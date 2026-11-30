@@ -1,0 +1,148 @@
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { packFrame } from '../exerciseFigure/rig/packFrame'
+import { OFF_FCONE, V4_FCONE } from '../exerciseFigure/rig/constants'
+import {
+  PACKED_FLOATS,
+  type ClipConsts,
+  type FrameInputs,
+  type Vec3,
+} from '../exerciseFigure/types'
+
+// Golden blocks: written by pack_frame() in runtime_fig/dump_inputs.py from the approved build
+// script, for 4 frames per clip. See lib/exerciseFigure/__fixtures__/rig/README.md.
+const FIX = join(__dirname, '../exerciseFigure/__fixtures__/rig')
+const TOL = 1e-5
+const CASES: [string, number][] = [
+  ['goblet', 0],
+  ['goblet', 18],
+  ['goblet', 37],
+  ['goblet', 55],
+  ['lunge', 0],
+  ['lunge', 18],
+  ['lunge', 36],
+  ['lunge', 54],
+]
+
+function loadClip(name: string): ClipConsts {
+  return JSON.parse(readFileSync(join(FIX, name, 'clip.json'), 'utf8'))
+}
+
+function loadInputs(name: string, frame: number): FrameInputs {
+  return JSON.parse(readFileSync(join(FIX, name, 'inputs.json'), 'utf8')).frames[String(frame)]
+}
+
+function loadGolden(name: string, frame: number): Float32Array {
+  const buf = readFileSync(join(FIX, name, `f_${String(frame).padStart(4, '0')}.f32`))
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+  return new Float32Array(ab)
+}
+
+/** Worst mismatch between two blocks, or null when every float is within TOL. */
+function worstMismatch(got: Float32Array, want: Float32Array) {
+  let worst = -1
+  let at = -1
+  for (let i = 0; i < PACKED_FLOATS; i++) {
+    const d = Math.abs(got[i] - want[i])
+    if (Number.isNaN(d) ? worst !== Infinity : d > worst) {
+      worst = Number.isNaN(d) ? Infinity : d
+      at = i
+    }
+  }
+  if (worst <= TOL) return null
+  return {
+    float: at,
+    vec4: `${at >> 2}.${'xyzw'[at & 3]}`,
+    got: got[at],
+    want: want[at],
+    diff: worst,
+  }
+}
+
+const fconeOf = (B: Float32Array, n: number) => {
+  const o = (OFF_FCONE + n * V4_FCONE) * 4
+  return {
+    r1: B[o + 3],
+    r2: B[o + 7],
+    k: B[o + 8],
+    obj: B[o + 9],
+    b: [B[o + 4], B[o + 5], B[o + 6]],
+  }
+}
+
+describe('packFrame (rig) against the Python reference', () => {
+  it('has 8 golden frames of the right size', () => {
+    for (const [name, frame] of CASES) expect(loadGolden(name, frame).length).toBe(PACKED_FLOATS)
+  })
+
+  it.each(CASES)('%s frame %i matches every float to 1e-5', (name, frame) => {
+    const got = packFrame(loadInputs(name, frame), loadClip(name))
+    expect(got.length).toBe(PACKED_FLOATS)
+    expect(worstMismatch(got, loadGolden(name, frame))).toBeNull()
+  })
+
+  it('reuses the given output and overwrites stale values', () => {
+    const clip = loadClip('goblet')
+    const out = new Float32Array(PACKED_FLOATS).fill(Number.NaN)
+    const got = packFrame(loadInputs('goblet', 18), clip, out)
+    expect(got).toBe(out)
+    expect(worstMismatch(out, loadGolden('goblet', 18))).toBeNull()
+    // pack a different frame into the same buffer
+    packFrame(loadInputs('lunge', 36), loadClip('lunge'), out)
+    expect(worstMismatch(out, loadGolden('lunge', 36))).toBeNull()
+  })
+
+  it('writes the header counts and prop kind', () => {
+    const B = packFrame(loadInputs('goblet', 0), loadClip('goblet'))
+    expect(Array.from(B.slice(12, 16))).toEqual([36, 32, 30, 1])
+  })
+
+  it('leaves the prop rows zero and the kind 0 without a prop', () => {
+    const clip = { ...loadClip('goblet'), prop: null }
+    const B = packFrame({ ...loadInputs('goblet', 0), propM: null }, clip)
+    expect(B[15]).toBe(0)
+    expect(Array.from(B.slice(34 * 4, 38 * 4)).every((x) => x === 0)).toBe(true)
+  })
+
+  it('draws an open hand as a mitten (radii x 1.15, blend 0.016)', () => {
+    const inputs = loadInputs('goblet', 0)
+    const j = { ...inputs.joints }
+    // straighten the left middle finger along hand -> middle_01: curl 0 deg
+    const h = j.hand_l
+    const m1 = j.middle_01_l
+    const d: Vec3 = [m1[0] - h[0], m1[1] - h[1], m1[2] - h[2]]
+    j.middle_02_l = [m1[0] + d[0] * 0.3, m1[1] + d[1] * 0.3, m1[2] + d[2] * 0.3]
+    j.middle_03_l = [m1[0] + d[0] * 0.5, m1[1] + d[1] * 0.5, m1[2] + d[2] * 0.5]
+    const B = packFrame({ ...inputs, joints: j }, loadClip('goblet'))
+    const index = fconeOf(B, 0)
+    expect(index.r1).toBeCloseTo(0.0122 * 1.15, 7)
+    expect(index.k).toBeCloseTo(0.016, 7)
+    expect(index.obj).toBe(0)
+    const thumb = fconeOf(B, 12)
+    expect(thumb.r1).toBeCloseTo(0.015 * 1.12, 7)
+    expect(thumb.obj).toBe(1)
+    // the right hand still grips
+    expect(fconeOf(B, 15).r1).toBeCloseTo(0.0122 * 1.05, 7)
+    expect(fconeOf(B, 15).k).toBeCloseTo(0.013, 7)
+  })
+
+  it('uses the barbell fist (radii x 1.12, tips x 1.05) on a barbell clip', () => {
+    const inputs = loadInputs('goblet', 0)
+    const B = packFrame(inputs, { ...loadClip('goblet'), prop: 'barbell' })
+    expect(B[15]).toBe(2)
+    const tipCone = fconeOf(B, 2) // left index, third segment
+    expect(tipCone.r1).toBeCloseTo(0.0109 * 1.12, 7)
+    const p2 = inputs.joints.index_02_l
+    const p3 = inputs.joints.index_03_l
+    for (let c = 0; c < 3; c++) expect(tipCone.b[c]).toBeCloseTo(p3[c] + (p3[c] - p2[c]) * 1.05, 6)
+  })
+
+  it('rejects a short output buffer and a missing joint', () => {
+    const clip = loadClip('goblet')
+    const inputs = loadInputs('goblet', 0)
+    expect(() => packFrame(inputs, clip, new Float32Array(10))).toThrow(/2440/)
+    const joints = { ...inputs.joints }
+    delete (joints as Record<string, Vec3 | undefined>).neck_02
+    expect(() => packFrame({ ...inputs, joints }, clip)).toThrow(/neck_02/)
+  })
+})

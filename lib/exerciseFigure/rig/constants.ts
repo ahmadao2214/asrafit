@@ -1,0 +1,81 @@
+/**
+ * Rig constants. Layout numbers come from CONTRACT.md; body numbers come from the approved
+ * build script (`exp_3d/scripts/build_scene.py`, BUILD 'r5'). Do not change any number here
+ * without changing the approved character.
+ */
+
+// ---------------------------------------------------------------- packed layout (vec4 indices)
+export const V4_HEADER = 40
+export const N_PRIM = 40
+export const V4_PRIM = 8
+export const N_CHAIN = 32
+export const V4_CHAIN = 5
+export const N_FCONE = 30
+export const V4_FCONE = 3
+export const OFF_PRIM = V4_HEADER
+export const OFF_CHAIN = OFF_PRIM + N_PRIM * V4_PRIM // 360
+export const OFF_FCONE = OFF_CHAIN + N_CHAIN * V4_CHAIN // 520
+export const V4_TOTAL = OFF_FCONE + N_FCONE * V4_FCONE // 610
+
+/** Groups, in the script's blend order. */
+export const GROUP = { torso: 0, arm_l: 1, leg_l: 2, arm_r: 3, leg_r: 4 } as const
+export const KIND = { cone: 0, ell: 1, chain: 2 } as const
+/** Tags; anything else (upper arm, forearm, hand) is 0, skin. */
+export const TAG = {
+  skin: 0,
+  pelvis: 1,
+  chest: 2,
+  neck: 3,
+  shoulder: 4,
+  thigh_l: 5,
+  thigh_r: 6,
+  calf_l: 7,
+  calf_r: 8,
+  shoe_l: 9,
+  shoe_r: 10,
+  sole_l: 11,
+  sole_r: 12,
+  tongue_l: 13,
+  tongue_r: 14,
+} as const
+export const PROP_KIND_ID = { kettlebell: 1, barbell: 2 } as const
+
+/** GROUP_ATTACH: group -> (joint, k0 = 0.05, radius R). k0 is fixed at 0.05 in the shader. */
+export const GROUP_ATTACH: readonly { group: number; joint: string; R: number }[] = [
+  { group: GROUP.arm_l, joint: 'upperarm_l', R: 0.13 },
+  { group: GROUP.leg_l, joint: 'thigh_l', R: 0.2 },
+  { group: GROUP.arm_r, joint: 'upperarm_r', R: 0.13 },
+  { group: GROUP.leg_r, joint: 'thigh_r', R: 0.2 },
+]
+
+// ---------------------------------------------------------------- trunk (round 3, R5 widths)
+export const SPINE = [
+  'pelvis',
+  'spine_01',
+  'spine_02',
+  'spine_03',
+  'spine_04',
+  'spine_05',
+  'neck_01',
+] as const
+export const SPINE_W = [20.0, 1, 1, 1, 1, 1, 20.0] as const
+export const TORSO_S = [0.0, 0.15, 0.32, 0.5, 0.66, 0.8, 0.9, 1.0]
+export const TORSO_W = [0.158, 0.156, 0.156, 0.16, 0.162, 0.158, 0.134, 0.078]
+export const TORSO_BACK = [0.118, 0.114, 0.11, 0.107, 0.105, 0.103, 0.1, 0.09]
+export const TORSO_FRONT = [0.1, 0.097, 0.097, 0.106, 0.118, 0.116, 0.098, 0.066]
+export const TORSO_RA = 0.05
+export const TORSO_STATIONS = N_CHAIN
+export const CHAIN_K = 0.04
+export const CHAIN_REACH = 0.17 + 0.07
+
+// ---------------------------------------------------------------- hands and fingers
+export const MITTEN_CURL = 60.0 // deg: a hand whose middle finger bends less than this is open
+export const MITTEN_R = 1.15
+export const MITTEN_K = 0.016
+export const FINGERS_FUSED = ['index', 'middle', 'ring', 'pinky'] as const
+export const THUMB_RS = [0.015, 0.0138, 0.0128, 0.0118] as const
+export const FINGER_RS = [0.0122, 0.0116, 0.0109, 0.01] as const
+
+// ---------------------------------------------------------------- feet, head, clothing
+export const BALL_TO_SOLE = 0.0075
+export const HEAD_H = 0.3
