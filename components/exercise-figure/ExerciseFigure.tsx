@@ -63,7 +63,15 @@ export function ExerciseFigure(props: ExerciseFigureProps) {
   )
 }
 
-function FigureFallback({ width, height, testID }: { width: number; height: number; testID?: string }) {
+function FigureFallback({
+  width,
+  height,
+  testID,
+}: {
+  width: number
+  height: number
+  testID?: string
+}) {
   return (
     <View
       testID={testID ? `${testID}-fallback` : 'exercise-figure-fallback'}
@@ -87,7 +95,9 @@ function useScreenFocused(): boolean {
 }
 
 function useAppActive(): boolean {
-  const [active, setActive] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive')
+  const [active, setActive] = useState(
+    AppState.currentState !== 'background' && AppState.currentState !== 'inactive'
+  )
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'))
     return () => sub.remove()
@@ -142,11 +152,18 @@ function FigureCanvas({
         return
       }
       device.lost.then((info) => {
-        if (!cancelled) callbacks.current.onError(new Error(`GPU device lost: ${info.reason} ${info.message}`))
+        if (!cancelled)
+          callbacks.current.onError(new Error(`GPU device lost: ${info.reason} ${info.message}`))
       })
+      // WebGPU reports a bad shader or pipeline here, not by throwing. Without this the
+      // canvas would stay blank instead of falling back.
+      device.onuncapturederror = (event) => {
+        if (!cancelled) callbacks.current.onError(new Error(`GPU error: ${event.error.message}`))
+      }
       setGpu({ adapter, device })
     })().catch((error: unknown) => {
-      if (!cancelled) callbacks.current.onError(error instanceof Error ? error : new Error(String(error)))
+      if (!cancelled)
+        callbacks.current.onError(error instanceof Error ? error : new Error(String(error)))
     })
     return () => {
       cancelled = true
@@ -181,7 +198,22 @@ function FigureCanvas({
         canvas.height = pixelHeight
         const format = navigator.gpu.getPreferredCanvasFormat()
         context.configure({ device, format, alphaMode: 'premultiplied' })
-        renderer = createRenderer(device, { format, width: pixelWidth, height: pixelHeight, propSdf })
+        // Shader and pipeline creation never throw: a compile error on this GPU arrives
+        // through the error scope.
+        device.pushErrorScope('validation')
+        renderer = createRenderer(device, {
+          format,
+          width: pixelWidth,
+          height: pixelHeight,
+          propSdf,
+        })
+        device.popErrorScope().then(
+          (error) => {
+            if (error && !cancelled)
+              callbacks.current.onError(new Error(`Figure renderer: ${error.message}`))
+          },
+          () => {}
+        )
         gpuState.current = { device, context, renderer }
         const info = adapter.info
         callbacks.current.onReady?.({
@@ -189,7 +221,10 @@ function FigureCanvas({
           pixelHeight,
           pixelRatio,
           format,
-          adapter: [info?.vendor, info?.architecture, info?.device, info?.description].filter(Boolean).join(' ') || 'unknown',
+          adapter:
+            [info?.vendor, info?.architecture, info?.device, info?.description]
+              .filter(Boolean)
+              .join(' ') || 'unknown',
         })
         setConfigured((n) => n + 1)
       } catch (error) {
@@ -209,8 +244,7 @@ function FigureCanvas({
   // 3. The loop. The animation clock only advances while running.
   const clock = useRef(0)
   useEffect(() => {
-    const state = gpuState.current
-    if (!running || !state || configured === 0) return
+    if (!running || !gpuState.current || configured === 0) return
     let stopped = false
     let handle = 0
     let inFlight = 0
@@ -231,6 +265,13 @@ function FigureCanvas({
         return
       }
       try {
+        // Read the renderer every frame: a size or renderer change destroys the old one
+        // before this effect restarts, and drawing with it would be a GPU error.
+        const state = gpuState.current
+        if (!state) {
+          handle = wgpu.requestAnimationFrame(frame)
+          return
+        }
         const { device, context, renderer } = state
         const packed = callbacks.current.getPacked(t)
         renderer.render(context.getCurrentTexture().createView(), packed)

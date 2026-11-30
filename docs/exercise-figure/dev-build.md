@@ -33,7 +33,7 @@ Then open the app with the T3 device tools:
 ## The dev screen
 
 `app/dev/exercise-figure.tsx` (route `/dev/exercise-figure`) shows the figure
-on the placeholder renderer at exercise-card size (330 pt square) and a
+at exercise-card size (330 pt square), both clips, drag to turn the camera, and a
 readout: frames per second, average and worst frame interval over the last
 120 frames, and the submit-to-done time per frame (`onSubmittedWorkDone`).
 
@@ -56,36 +56,31 @@ readout: frames per second, average and worst frame interval over the last
 
 ## Measurements (2026-11-30)
 
-Placeholder renderer: a 64-step sphere tracer over 8 blobs. Every pixel runs
-all 64 steps (no early exit), and each step does one linear 3D-texture sample.
-Then a second pass does a 9x9 `textureLoad` composite.
+The figure renderer (`lib/exerciseFigure/renderer`), both clips:
 
-| Where | Canvas | Format | fps | Frame interval avg / worst | Submit-to-done |
+| Where | Canvas | Format | fps | Frame interval avg | Submit-to-done |
 |---|---|---|---|---|---|
-| iPhone 17 Simulator, iOS 27.2 (Mac host GPU) | 330 pt = 990x990 px @3x | `bgra8unorm` | 30.0 | 33.3 / 34.7 ms | 21.6–22.3 ms |
-| Chromium 152 (T3 browser), web | 330 pt = 330x330 px @1x | `bgra8unorm` | 60.0 | 16.7 / 18.7 ms | 4.1–4.5 ms |
+| iPhone 17 Simulator, iOS 27.2 (Mac host GPU), screen quiet | 330 pt = 990x990 px @3x | `bgra8unorm` | 59.1 | 16.9 ms | 8.0 ms |
+| The same, while recording the screen | 990x990 px @3x | `bgra8unorm` | 33–46 | 21–30 ms | 15–17 ms |
+| M4 Mac GPU, headless (Dawn in Node), four passes | 990x990 px | `rgba8unorm` | n/a | n/a | about 6 ms |
 
 - Simulator GPU numbers say little about an iPhone; measure on a device before
   tuning the shader.
-- With backpressure on, the simulator delivered 32 frames/s over 18 s. No submit
-  happened while another frame was pending. Submit-to-done was 20 ms median,
-  23 ms p90 and 41 ms max.
+- An earlier test renderer (removed) showed the same features working in Chromium 152
+  on the web with no code change: 60 fps at 330x330 px.
 
-What worked on the simulator:
+What the renderer uses, all with default device limits:
 - A 9760-byte uniform buffer rewritten every frame.
-- An `r8unorm` 3D texture (87x59x61 texels), sampled with linear filtering
-  (`textureSampleLevel`) inside the loop.
+- An `r8unorm` 3D texture sampled with linear filtering (`textureSampleLevel`)
+  inside the loop.
 - An `rgba16float` render target at the canvas's physical size, read with
-  `textureLoad` in a second pass.
-- A 64-iteration fragment loop.
+  `textureLoad` in later passes.
+- Fragment loops of up to 200 iterations.
 
-No limits were raised; the default device limits were enough.
+## Notes
 
-## Notes for the real renderer
-
-- **Prop SDF orientation.** The prop SDF index is `(i * ny + j) * nz + k`, so `k`
-  is the fastest axis. The placeholder makes it the texture's width:
-  `size = [nz, ny, nx]`, and sampling `uvw` maps to `(k, j, i)`.
+- **Prop SDF orientation.** The prop SDF index is `(i * ny + j) * nz + k`. The
+  renderer reorders it once so `i` is the texture's x.
 - **Sampling in the loop.** Inside a non-uniform loop use `textureSampleLevel`
   (explicit LOD), not `textureSample`.
 - **Backpressure.** The host never has more than one frame in flight. Without

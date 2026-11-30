@@ -17,6 +17,19 @@ export const OFF_CHAIN = OFF_PRIM + N_PRIM * V4_PRIM // 360
 export const OFF_FCONE = OFF_CHAIN + N_CHAIN * V4_CHAIN // 520
 export const V4_TOTAL = OFF_FCONE + N_FCONE * V4_FCONE // 610
 
+// Header slots the renderer and the figure player also read (vec4 index).
+export const V4_COUNTS = 3
+export const V4_HEAD = 30
+export const V4_PROP = 34
+/** First reserved slot. The figure player writes the ground line's span here (x = start, y = end, metres along camera right). */
+export const V4_GROUND = 38
+
+// The kettlebell in its bind pose, metres: the bell is a sphere about (0, 0, KETTLEBELL_BELL_Z).
+export const KETTLEBELL_BELL_Z = 0.083
+export const KETTLEBELL_BELL_R = 0.091
+/** Further than this from the bell's centre is handle (the build script's material split). */
+export const KETTLEBELL_HANDLE_FROM = 0.095
+
 /** Groups, in the script's blend order. */
 export const GROUP = { torso: 0, arm_l: 1, leg_l: 2, arm_r: 3, leg_r: 4 } as const
 export const KIND = { cone: 0, ell: 1, chain: 2 } as const

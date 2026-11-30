@@ -1,3 +1,18 @@
+import {
+  N_CHAIN,
+  N_FCONE,
+  OFF_CHAIN,
+  OFF_FCONE,
+  OFF_PRIM,
+  PROP_KIND_ID,
+  V4_CHAIN,
+  V4_COUNTS,
+  V4_FCONE,
+  V4_GROUND,
+  V4_HEAD,
+  V4_PRIM,
+  V4_PROP,
+} from '../rig/constants'
 import type { FigureRenderer, FigureRendererOptions } from '../types'
 import { PACKED_FLOATS } from '../types'
 import { COMPOSE_WGSL, COVER_WGSL, MARCH_WGSL, MARKS_WGSL } from './figureWgsl'
@@ -47,12 +62,18 @@ export interface FigureRendererDebug extends FigureRenderer {
 
 const PARAM_FLOATS = 20
 
-// Packed block offsets (vec4 index * 4). Layout: CONTRACT.md.
-const O_PRIM = 40 * 4
-const O_CHAIN = 360 * 4
-const O_FCONE = 520 * 4
-/** First reserved slot: ground line span, metres along camera right (x = start, y = end). */
-export const O_GROUND = 38 * 4
+// Packed block offsets, in floats.
+const O_PRIM = OFF_PRIM * 4
+const O_CHAIN = OFF_CHAIN * 4
+const O_FCONE = OFF_FCONE * 4
+const O_COUNTS = V4_COUNTS * 4
+const O_HEAD = V4_HEAD * 4
+const O_PROP = V4_PROP * 4
+/** Ground line span: x = start, y = end, metres along camera right. */
+export const O_GROUND = V4_GROUND * 4
+const PRIM_FLOATS = V4_PRIM * 4
+const CHAIN_FLOATS = V4_CHAIN * 4
+const FCONE_FLOATS = V4_FCONE * 4
 
 /**
  * The figure's rectangle on the grid, from the packed block: every part's centre line grown
@@ -82,9 +103,9 @@ export function figureBounds(
     if (v + rp > y1) y1 = v + rp
   }
   const GARMENT = 0.0075
-  const n = f[12]
+  const n = f[O_COUNTS]
   for (let i = 0; i < n; i++) {
-    const o = O_PRIM + i * 32
+    const o = O_PRIM + i * PRIM_FLOATS
     const kind = f[o + 20]
     const k = f[o + 23] + GARMENT
     if (kind === 0) {
@@ -94,22 +115,22 @@ export function figureBounds(
     } else if (kind === 1) {
       add(f[o], f[o + 1], f[o + 2], Math.max(f[o + 4], f[o + 5], f[o + 6]) + k)
     } else {
-      for (let e = 0; e < 32; e++) {
-        const c = O_CHAIN + e * 20
+      for (let e = 0; e < N_CHAIN; e++) {
+        const c = O_CHAIN + e * CHAIN_FLOATS
         add(f[c], f[c + 1], f[c + 2], Math.max(f[c + 4], f[c + 5], f[c + 6]) + k)
       }
     }
   }
-  for (let c = 0; c < 30; c++) {
-    const o = O_FCONE + c * 12
+  for (let c = 0; c < N_FCONE; c++) {
+    const o = O_FCONE + c * FCONE_FLOATS
     const r = Math.max(f[o + 3], f[o + 7]) + f[o + 8]
     add(f[o], f[o + 1], f[o + 2], r)
     add(f[o + 4], f[o + 5], f[o + 6], r)
   }
-  add(f[120], f[121], f[122], 0.17) // head: the egg is 0.30 tall
-  if (prop && f[15] > 0.5) {
+  add(f[O_HEAD], f[O_HEAD + 1], f[O_HEAD + 2], 0.17) // head: the egg is 0.30 tall
+  if (prop && f[O_COUNTS + 3] === PROP_KIND_ID.kettlebell) {
     // grid corners, prop space -> world: the packed rows are world -> prop (rigid), so invert
-    const m = 136
+    const m = O_PROP
     for (let c = 0; c < 8; c++) {
       const q = [0, 1, 2].map(
         (a) => (prop.ijk0[a] + ((c >> a) & 1) * (prop.shape[a] - 1)) * prop.voxelM
@@ -124,6 +145,64 @@ export function figureBounds(
     }
   }
   return [x0, y0, x1, y1]
+}
+
+type Bounds = [number, number, number, number]
+/** x, y, width, height: a scissor rectangle. */
+export type Rect = [number, number, number, number]
+
+/** The corners clamped into a w x h target. Empty when a corner is not a number. */
+function clampRect(x0: number, y0: number, x1: number, y1: number, w: number, h: number): Rect {
+  if (!(Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1)))
+    return [0, 0, 0, 0]
+  const cx0 = Math.min(w, Math.max(0, Math.floor(x0)))
+  const cy0 = Math.min(h, Math.max(0, Math.floor(y0)))
+  const cx1 = Math.min(w, Math.max(cx0, Math.ceil(x1)))
+  const cy1 = Math.min(h, Math.max(cy0, Math.ceil(y1)))
+  return [cx0, cy0, cx1 - cx0, cy1 - cy0]
+}
+
+/**
+ * The scissor rectangle of each pass, from the figure's bounds on the grid. Each pass reads a
+ * few pixels around what the pass before it wrote, so the rectangles grow in turn. The last
+ * one is in output pixels and also covers the ground line (its span, and a few rows around
+ * the floor). Every rectangle lies inside its target; an off-screen figure gives empty ones.
+ */
+export function passRects(
+  b: Bounds,
+  packed: Float32Array,
+  gw: number,
+  gh: number,
+  ss: number,
+  scale: number,
+  look: Pick<typeof FIGURE_LOOK, 'innerPx' | 'outerPx'>
+): { tight: Rect; marked: Rect; stroked: Rect; out: Rect } {
+  const px = scale * ss
+  const stroke = (look.outerPx + look.innerPx) * px + 3
+  const grow = (m: number) => clampRect(b[0] - m, b[1] - m, b[2] + m, b[3] + m, gw, gh)
+  let x0 = b[0] - stroke
+  let y0 = b[1] - stroke
+  let x1 = b[2] + stroke
+  let y1 = b[3] + stroke
+  const figure = [x0, y0, x1, y1].every(Number.isFinite) && x1 > x0 && y1 > y0
+  if (packed[O_GROUND + 1] > packed[O_GROUND]) {
+    const ppm = gw / packed[11]
+    const fx0 = (packed[O_GROUND] - packed[3]) * ppm + gw / 2 - 2
+    const fx1 = (packed[O_GROUND + 1] - packed[3]) * ppm + gw / 2 + 2
+    const floor = gh / 2 + packed[7] * ppm
+    const fy0 = floor - 6 * px
+    const fy1 = floor + 6 * px
+    x0 = figure ? Math.min(x0, fx0) : fx0
+    y0 = figure ? Math.min(y0, fy0) : fy0
+    x1 = figure ? Math.max(x1, fx1) : fx1
+    y1 = figure ? Math.max(y1, fy1) : fy1
+  }
+  return {
+    tight: grow(2),
+    marked: grow(5),
+    stroked: grow(stroke),
+    out: clampRect(x0 / ss, y0 / ss, x1 / ss, y1 / ss, gw / ss, gh / ss),
+  }
 }
 
 export function createFigureRenderer(
@@ -181,7 +260,7 @@ export function createFigureRenderer(
   const params = new Float32Array(PARAM_FLOATS)
   params.set([gw, gh, ss, scale], 0)
   params.set([nx, ny, nz, sdf ? sdf.voxelM : 1], 4)
-  params.set(sdf ? [...sdf.ijk0, 0] : [0, 0, 0, 0], 8)
+  params.set(sdf ? [...sdf.ijk0, 1] : [0, 0, 0, 0], 8) // w: a prop grid is bound
   params.set(
     [look.innerPx * scale * ss, look.outerPx * scale * ss, look.depthJumpM, look.maxStepM],
     12
@@ -243,7 +322,6 @@ export function createFigureRenderer(
     : null
   let passIndex = 0
 
-  type Rect = [number, number, number, number]
   const BG = { r: 0xf7 / 255, g: 0xf5 / 255, b: 0xf0 / 255, a: 1 }
   const draw = (
     encoder: GPUCommandEncoder,
@@ -283,43 +361,14 @@ export function createFigureRenderer(
       device.queue.writeBuffer(frameBuf, 0, packed.buffer, packed.byteOffset, PACKED_FLOATS * 4)
       const encoder = device.createCommandEncoder()
       passIndex = 0
-      // Only the figure's rectangle is drawn; the rest is cleared to background. The margin
-      // covers the strokes, and the ground line's overhang on each side of the figure.
-      const b = opts.fullFrame ? [0, 0, gw, gh] : figureBounds(packed, gw, gh, sdf)
-      const px = scale * ss
-      const stroke = (look.outerPx + look.innerPx) * px + 3
-      const grow = (mx: number, my: number): Rect => {
-        const x0 = Math.max(0, Math.floor(b[0] - mx))
-        const y0 = Math.max(0, Math.floor(b[1] - my))
-        const x1 = Math.min(gw, Math.ceil(b[2] + mx))
-        const y1 = Math.min(gh, Math.ceil(b[3] + my))
-        return [x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)]
-      }
-      const tight = grow(2, 2)
-      const marked = grow(5, 5)
-      const stroked = grow(stroke, stroke)
-      // the last pass also draws the ground line: its span (metres along camera right, in the
-      // block's first reserved slot) and a few rows around the floor
-      const wide = grow(stroke, stroke)
-      if (packed[O_GROUND + 1] > packed[O_GROUND]) {
-        const ppm = gw / packed[11]
-        const fx0 = Math.floor((packed[O_GROUND] - packed[3]) * ppm + gw / 2) - 2
-        const fx1 = Math.ceil((packed[O_GROUND + 1] - packed[3]) * ppm + gw / 2) + 2
-        const fy1 = Math.ceil(gh / 2 + packed[7] * ppm + 6 * px)
-        const x0 = Math.max(0, Math.min(wide[0], fx0))
-        const y0 = wide[1]
-        const x1 = Math.min(gw, Math.max(wide[0] + wide[2], fx1))
-        const y1 = Math.min(gh, Math.max(wide[1] + wide[3], fy1))
-        wide[0] = x0
-        wide[2] = x1 - x0
-        wide[3] = y1 - y0
-      }
-      const outRect: Rect = [
-        Math.floor(wide[0] / ss),
-        Math.floor(wide[1] / ss),
-        Math.ceil((wide[0] + wide[2]) / ss) - Math.floor(wide[0] / ss),
-        Math.ceil((wide[1] + wide[3]) / ss) - Math.floor(wide[1] / ss),
-      ]
+      // Only the figure's rectangle is drawn; the rest is cleared to background.
+      const bounds: Bounds = opts.fullFrame ? [0, 0, gw, gh] : figureBounds(packed, gw, gh, sdf)
+      const {
+        tight,
+        marked,
+        stroked,
+        out: outRect,
+      } = passRects(bounds, packed, gw, gh, ss, scale, look)
       draw(encoder, idView, march, marchBind, tight, { r: 0, g: -1, b: -9, a: 1 })
       draw(encoder, markView, marks, marksBind, marked)
       draw(encoder, coverView, cover, coverBind, stroked)
@@ -354,6 +403,8 @@ export function createFigureRenderer(
         : undefined,
     destroy() {
       for (const t of [idTex, markTex, coverTex, propTex]) t.destroy()
+      querySet?.destroy()
+      queryBuf?.destroy()
       frameBuf.destroy()
       paramBuf.destroy()
     },

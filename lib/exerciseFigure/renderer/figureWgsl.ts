@@ -14,7 +14,16 @@
  *   4 compose  flat fills, strokes, the heavier outer contour, ground line, box filter
  */
 
+import {
+  KETTLEBELL_BELL_Z,
+  KETTLEBELL_HANDLE_FROM,
+  N_CHAIN,
+  N_FCONE,
+  N_PRIM,
+} from '../rig/constants'
+
 const COMMON = /* wgsl */ `
+// Array sizes come from the rig's block layout (rig/constants.ts).
 struct Prim { p0: vec4f, p1: vec4f, m0: vec4f, m1: vec4f, m2: vec4f, info: vec4f, lo: vec4f, hi: vec4f }
 struct Ell { c: vec4f, r: vec4f, m0: vec4f, m1: vec4f, m2: vec4f }
 struct FCone { a: vec4f, b: vec4f, info: vec4f }
@@ -31,14 +40,14 @@ struct Frame {
   head_c: vec4f, head0: vec4f, head1: vec4f, head2: vec4f,
   prop: array<vec4f, 4>,
   reserved: array<vec4f, 2>,
-  prims: array<Prim, 40>,
-  chain: array<Ell, 32>,
-  fcones: array<FCone, 30>,
+  prims: array<Prim, ${N_PRIM}>,
+  chain: array<Ell, ${N_CHAIN}>,
+  fcones: array<FCone, ${N_FCONE}>,
 }
 struct Params {
   grid: vec4f,     // grid width, grid height, supersample, scale (output width / 720)
   prop_n: vec4f,   // prop grid nx, ny, nz, voxel (m)
-  prop_o: vec4f,   // prop grid ijk0, 0
+  prop_o: vec4f,   // prop grid ijk0, 1 when a prop grid is bound
   stroke: vec4f,   // inner stroke px (grid), outer contour px (grid), depth jump (m), max step (m)
   tune: vec4f,     // min step (m), max iterations, 0, 0
 }
@@ -96,6 +105,10 @@ fn sd_ell(p: vec3f, c: vec3f, r: vec3f, m0: vec3f, m1: vec3f, m2: vec3f) -> f32 
   let k1 = length(q / (r * r));
   return k0 * (k0 - 1.0) / max(k1, 1e-9);
 }
+
+/// A prop is drawn when the clip has a kettlebell and its grid is bound. Other props (the
+/// barbell) have no grid yet, and their material split differs.
+fn prop_bound() -> bool { return U.prop_o.w > 0.5 && F.counts.w > 0.5 && F.counts.w < 1.5; }
 
 fn prop_sdf(p: vec3f) -> f32 {
   let q = vec3f(dot(F.prop[0].xyz, p) + F.prop[0].w, dot(F.prop[1].xyz, p) + F.prop[1].w, dot(F.prop[2].xyz, p) + F.prop[2].w);
@@ -169,7 +182,7 @@ fn classify(x: vec3f, tag: i32) -> i32 {
 
 /// The trunk: a hard union of the ellipsoids along the spine. \`list\` holds the ones this ray
 /// can come near (see trace_body).
-fn chain_dist(p: vec3f, list: ptr<function, array<i32, 32>>, cnt: i32) -> f32 {
+fn chain_dist(p: vec3f, list: ptr<function, array<i32, ${N_CHAIN}>>, cnt: i32) -> f32 {
   var d = 1.0;
   for (var k = 0; k < cnt; k++) {
     let e = (*list)[k];
@@ -180,7 +193,7 @@ fn chain_dist(p: vec3f, list: ptr<function, array<i32, 32>>, cnt: i32) -> f32 {
   return d;
 }
 
-fn prim_dist(i: i32, p: vec3f, list: ptr<function, array<i32, 32>>, cnt: i32) -> f32 {
+fn prim_dist(i: i32, p: vec3f, list: ptr<function, array<i32, ${N_CHAIN}>>, cnt: i32) -> f32 {
   let kind = i32(F.prims[i].info.x);
   var d = 1.0;
   if (kind == 0) {
@@ -199,7 +212,10 @@ fn prim_dist(i: i32, p: vec3f, list: ptr<function, array<i32, 32>>, cnt: i32) ->
 }
 
 fn slab(o: vec3f, d: vec3f, lo: vec3f, hi: vec3f) -> vec2f {
-  let inv = 1.0 / d;
+  // A level camera's rays have no vertical component: keep the division finite (WGSL does not
+  // promise infinities), which still puts that axis's slab at +-huge, as an exact zero would.
+  let dd = select(d, vec3f(1e-12), abs(d) < vec3f(1e-12));
+  let inv = 1.0 / dd;
   let t1 = (lo - o) * inv;
   let t2 = (hi - o) * inv;
   let a = min(t1, t2);
@@ -216,9 +232,9 @@ fn slab(o: vec3f, d: vec3f, lo: vec3f, hi: vec3f) -> vec2f {
 /// script), so the ray first finds which boxes it crosses and where, skips the empty space
 /// between them, and never steps past the entry of a box it has not reached yet.
 fn trace_body(o: vec3f, d: vec3f) -> vec2f {
-  var idx: array<i32, 40>;
-  var tn: array<f32, 40>;
-  var tf: array<f32, 40>;
+  var idx: array<i32, ${N_PRIM}>;
+  var tn: array<f32, ${N_PRIM}>;
+  var tf: array<f32, ${N_PRIM}>;
   let n = i32(F.counts.x);
   var m = 0;
   var t = 1e9;
@@ -235,10 +251,10 @@ fn trace_body(o: vec3f, d: vec3f) -> vec2f {
   if (m == 0) { return vec2f(-1e9, -1.0); }
   // Trunk ellipsoids this ray comes within CHAIN_NEAR of. One further away cannot touch the
   // surface along this ray, nor any blend with it (the widest blend is 0.05 m).
-  var list: array<i32, 32>;
+  var list: array<i32, ${N_CHAIN}>;
   var cnt = 0;
   if (on_chain) {
-    for (var e = 0; e < 32; e++) {
+    for (var e = 0; e < ${N_CHAIN}; e++) {
       let r = F.chain[e].r.xyz + vec3f(CHAIN_NEAR);
       let v = o - F.chain[e].c.xyz;
       let oq = vec3f(dot(v, F.chain[e].m0.xyz), dot(v, F.chain[e].m1.xyz), dot(v, F.chain[e].m2.xyz)) / r;
@@ -248,7 +264,7 @@ fn trace_body(o: vec3f, d: vec3f) -> vec2f {
     }
   }
   t = max(t, 0.0);
-  let has_prop = F.counts.w > 0.5;
+  let has_prop = prop_bound();
   let max_it = i32(U.tune.y);
   for (var it = 0; it < max_it; it++) {
     if (t > tend) { break; }
@@ -312,7 +328,7 @@ fn finger_field(c0: i32, c1: i32, p: vec3f) -> f32 {
   for (var c = c0; c < c1; c++) {
     D = smin(D, sd_roundcone(p, F.fcones[c].a.xyz, F.fcones[c].b.xyz, F.fcones[c].a.w, F.fcones[c].b.w), F.fcones[c].info.x);
   }
-  if (F.counts.w > 0.5) { D = max(D, -(prop_sdf(p) - 0.0012)); }
+  if (prop_bound()) { D = max(D, -(prop_sdf(p) - 0.0012)); }
   return -smin(-D, p.z, 0.002);
 }
 
@@ -378,7 +394,7 @@ fn trace_prop(o: vec3f, d: vec3f) -> vec2f {
     if (D < EPS) {
       let q = oq + dq * (t + D);
       var reg = 10.0;
-      if (length(q - vec3f(0.0, 0.0, 0.083)) > 0.095) { reg = 11.0; }
+      if (length(q - vec3f(0.0, 0.0, ${KETTLEBELL_BELL_Z})) > ${KETTLEBELL_HANDLE_FROM}) { reg = 11.0; }
       return vec2f(CAM_BACK - (t + D), reg);
     }
     let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);
@@ -413,7 +429,7 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   if (f3 > depth) { depth = f3; oid = 5.0; rid = 0.0; }
   let h = trace_head(o, d);
   if (h > depth) { depth = h; oid = 6.0; rid = 0.0; }
-  if (F.counts.w > 0.5) {
+  if (prop_bound()) {
     let pr = trace_prop(o, d);
     if (pr.x > depth) { depth = pr.x; oid = 7.0; rid = pr.y; }
   }

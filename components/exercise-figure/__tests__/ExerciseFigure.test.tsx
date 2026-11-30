@@ -25,7 +25,12 @@ describe('ExerciseFigure without the native WebGPU module', () => {
     const createRenderer = jest.fn()
     const getPacked = jest.fn()
     const { getByTestId, queryByTestId } = render(
-      <ExerciseFigure createRenderer={createRenderer} getPacked={getPacked} width={330} height={330} />,
+      <ExerciseFigure
+        createRenderer={createRenderer}
+        getPacked={getPacked}
+        width={330}
+        height={330}
+      />,
       { wrapper: AllTheProviders }
     )
 
@@ -39,10 +44,19 @@ describe('ExerciseFigure without the native WebGPU module', () => {
 
   it('uses the testID for the fallback', () => {
     const { getByTestId } = render(
-      <ExerciseFigure createRenderer={jest.fn()} getPacked={jest.fn()} width={100} height={80} testID="card-figure" />,
+      <ExerciseFigure
+        createRenderer={jest.fn()}
+        getPacked={jest.fn()}
+        width={100}
+        height={80}
+        testID="card-figure"
+      />,
       { wrapper: AllTheProviders }
     )
-    expect(getByTestId('card-figure-fallback').props.style).toMatchObject({ width: 100, height: 80 })
+    expect(getByTestId('card-figure-fallback').props.style).toMatchObject({
+      width: 100,
+      height: 80,
+    })
   })
 })
 

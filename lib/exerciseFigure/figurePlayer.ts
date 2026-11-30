@@ -5,14 +5,28 @@
  * turned about the figure) and the ground line's span.
  */
 import { decodeMotion, sampleMotion, createFrameInputs, type Motion } from './motion'
+import {
+  KETTLEBELL_BELL_R,
+  KETTLEBELL_BELL_Z,
+  N_FCONE,
+  OFF_FCONE,
+  OFF_PRIM,
+  V4_COUNTS,
+  V4_FCONE,
+  V4_GROUND,
+  V4_PRIM,
+} from './rig/constants'
 import { packFrame } from './rig/packFrame'
 import type { ClipConsts, FigureCamera, FrameInputs, Vec3 } from './types'
 import { PACKED_FLOATS } from './types'
 
-// Packed block offsets (floats). Layout: CONTRACT.md.
-const O_PRIM = 40 * 4
-const O_FCONE = 520 * 4
-const O_GROUND = 38 * 4
+// Packed block offsets, in floats.
+const O_PRIM = OFF_PRIM * 4
+const O_FCONE = OFF_FCONE * 4
+const O_GROUND = V4_GROUND * 4
+const O_COUNTS = V4_COUNTS * 4
+const PRIM_FLOATS = V4_PRIM * 4
+const FCONE_FLOATS = V4_FCONE * 4
 
 /** The approved frame is 720 px wide: the look's pixel sizes are fractions of the frame width. */
 const FRAME_PX = 720
@@ -62,9 +76,9 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
     packFrame(inputs, clip, block)
     pivot[0] += inputs.joints.pelvis[0] / motion.loopFrames
     pivot[1] += inputs.joints.pelvis[1] / motion.loopFrames
-    const prims = block[12]
+    const prims = block[O_COUNTS]
     for (let i = 0; i < prims; i++) {
-      const o = O_PRIM + i * 32
+      const o = O_PRIM + i * PRIM_FLOATS
       const kind = block[o + 20]
       if (kind === 0) cone(o, 0)
       else if (kind === 1)
@@ -76,11 +90,12 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
         )
       // the trunk (kind 2) is never the widest thing near the floor: limbs and shoes are
     }
-    for (let c = 0; c < 30; c++) cone(O_FCONE + c * 12, 0)
+    for (let c = 0; c < N_FCONE; c++) cone(O_FCONE + c * FCONE_FLOATS, 0)
     if (clip.prop === 'kettlebell' && inputs.propM) {
-      // the bell: a sphere of radius 0.091 about (0, 0, 0.083) in the prop's bind pose
+      // the bell: a sphere in the prop's bind pose
       const m = inputs.propM
-      add(m[0][2] * 0.083 + m[0][3], m[1][2] * 0.083 + m[1][3], m[2][2] * 0.083 + m[2][3], 0.091)
+      const z = KETTLEBELL_BELL_Z
+      add(m[0][2] * z + m[0][3], m[1][2] * z + m[1][3], m[2][2] * z + m[2][3], KETTLEBELL_BELL_R)
     }
   }
   return { spheres: Float32Array.from(out), pivot }
@@ -140,7 +155,8 @@ export function createFigurePlayer(bytes: Uint8Array): FigurePlayer {
   return {
     motion,
     period: motion.loopFrames / clip.fps,
-    packed(tSeconds, azimuthDeg = 0) {
+    packed(tSeconds, azimuth = 0) {
+      const azimuthDeg = Number.isFinite(azimuth) ? azimuth : 0
       if (azimuthDeg !== spanFor) {
         orbitCamera(clip.camera, azimuthDeg, pivot, turned.camera)
         span = groundSpan(spheres, turned.camera.right, clip)

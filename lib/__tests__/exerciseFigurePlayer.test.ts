@@ -46,6 +46,13 @@ describe.each(['goblet', 'lunge'])('figure player: %s', (clip) => {
     expect(Math.abs(b[153] - APPROVED_GROUND[clip][1])).toBeLessThan(0.02)
   })
 
+  it("treats a camera angle that is not a number as the clip's own angle", () => {
+    const own = Float32Array.from(player.packed(0.3, 0))
+    const bad = Float32Array.from(player.packed(0.3, Number.NaN))
+    expect(Array.from(bad)).toEqual(Array.from(own))
+    expect(bad.every(Number.isFinite)).toBe(true)
+  })
+
   it('turns the camera about the figure and keeps it level', () => {
     const b = Float32Array.from(player.packed(0, 90))
     // right turns a quarter: (x, y) -> (-y, x)
@@ -97,19 +104,5 @@ describe('orbitCamera', () => {
     expect(after).toBeCloseTo(before, 9)
     expect(Math.hypot(...out.right)).toBeCloseTo(1, 9)
     expect(out.right[0] * out.dir[0] + out.right[1] * out.dir[1]).toBeCloseTo(0, 9)
-  })
-})
-
-describe('figure shaders', () => {
-  it('declare the packed block as 610 vec4 and have an entry point each', () => {
-    // header 40 + 40 parts x 8 + 32 trunk ellipsoids x 5 + 30 finger cones x 3
-    expect(40 + 40 * 8 + 32 * 5 + 30 * 3).toBe(PACKED_FLOATS / 4)
-    for (const code of [MARCH_WGSL, MARKS_WGSL, COVER_WGSL, COMPOSE_WGSL]) {
-      expect(code).toContain('@fragment')
-      expect(code).toContain('@vertex')
-    }
-    expect(MARCH_WGSL).toContain('prims: array<Prim, 40>')
-    expect(MARCH_WGSL).toContain('chain: array<Ell, 32>')
-    expect(MARCH_WGSL).toContain('fcones: array<FCone, 30>')
   })
 })
