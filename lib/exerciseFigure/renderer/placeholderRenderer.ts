@@ -156,7 +156,12 @@ function sdfTexture(device: GPUDevice, opts: FigureRendererOptions): GPUTexture 
     format: 'r8unorm',
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   })
-  device.queue.writeTexture({ texture }, data as Uint8Array<ArrayBuffer>, { bytesPerRow: nz, rowsPerImage: ny }, size)
+  device.queue.writeTexture(
+    { texture },
+    data as Uint8Array<ArrayBuffer>,
+    { bytesPerRow: nz, rowsPerImage: ny },
+    size
+  )
   return texture
 }
 
@@ -202,7 +207,10 @@ export const createPlaceholderRenderer: CreateFigureRenderer = (device, opts) =>
     ],
   })
 
-  const compositeModule = device.createShaderModule({ label: 'figure-composite', code: compositeWGSL })
+  const compositeModule = device.createShaderModule({
+    label: 'figure-composite',
+    code: compositeWGSL,
+  })
   const compositePipeline = device.createRenderPipeline({
     label: 'figure-composite',
     layout: 'auto',
