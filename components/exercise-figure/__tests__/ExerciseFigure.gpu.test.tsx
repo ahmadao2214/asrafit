@@ -281,6 +281,9 @@ describe('ExerciseFigure on a GPU', () => {
 
   it('closes both error scopes and falls back when building the renderer throws', async () => {
     const gpu = installGpu()
+    // the GPU reports the same failure through a scope as well: the caller hears of it once
+    gpu.scopeErrors = [null, { message: 'no such texture format' }]
+    const onError = jest.fn()
     const view = render(
       <ExerciseFigure
         createRenderer={() => {
@@ -289,11 +292,14 @@ describe('ExerciseFigure on a GPU', () => {
         getPacked={() => packed}
         width={330}
         height={330}
+        onError={onError}
       />
     )
     await flush()
+    await flush()
     expect(gpu.pushed).toHaveLength(2)
     expect(gpu.popped).toBe(2)
+    expect(onError).toHaveBeenCalledTimes(1)
     expect(view.getByTestId('exercise-figure-fallback')).toBeTruthy()
   })
 })

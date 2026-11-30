@@ -46,6 +46,7 @@ export interface ExerciseFigureProps {
  */
 export function ExerciseFigure(props: ExerciseFigureProps) {
   const [failed, setFailed] = useState(false)
+  const reported = useRef(false)
   const wgpu = loadWebGPU()
   if (!wgpu || failed) {
     return <FigureFallback width={props.width} height={props.height} testID={props.testID} />
@@ -55,6 +56,10 @@ export function ExerciseFigure(props: ExerciseFigureProps) {
       {...props}
       wgpu={wgpu}
       onError={(error) => {
+        // one failure can be reported more than once (a throw and an error scope): tell
+        // the caller about the first only
+        if (reported.current) return
+        reported.current = true
         console.error('[exercise-figure]', error)
         setFailed(true)
         props.onError?.(error)
@@ -158,7 +163,7 @@ function FigureCanvas({
       // WebGPU reports a bad shader or pipeline here, not by throwing. Without this the
       // canvas would stay blank instead of falling back.
       // A listener, not `onuncapturederror`: react-native-webgpu only delivers the event to
-      // listeners. The device is destroyed on unmount, so the listener goes with it.
+      // listeners. It cannot be removed; the cleanup below lets the device go anyway.
       device.addEventListener('uncapturederror', (event) => {
         const message = (event as GPUUncapturedErrorEvent).error?.message ?? 'unknown'
         if (!cancelled) callbacks.current.onError(new Error(`GPU error: ${message}`))
@@ -171,6 +176,10 @@ function FigureCanvas({
     return () => {
       cancelled = true
       device?.destroy()
+      // The native device keeps the error listener for good (it has no working
+      // removeEventListener), and the listener's scope holds this variable. Clearing it
+      // stops a destroyed device from keeping itself alive through that loop.
+      device = null
     }
   }, [])
 
