@@ -56,4 +56,7 @@ export interface FigureRendererOptions {
   propSdf?: { data: Uint8Array; shape: [number, number, number]; voxelM: number; ijk0: Vec3 }
 }
 
-export type CreateFigureRenderer = (device: GPUDevice, opts: FigureRendererOptions) => FigureRenderer
+export type CreateFigureRenderer = (
+  device: GPUDevice,
+  opts: FigureRendererOptions
+) => FigureRenderer
