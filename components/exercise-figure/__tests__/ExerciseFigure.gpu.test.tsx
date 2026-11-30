@@ -36,23 +36,34 @@ jest.mock('../loadWebGPU', () => {
 })
 
 interface FakeGpu {
-  device: {
-    destroy: jest.Mock
-    onuncapturederror: ((e: { error: { message: string } }) => void) | null
-    workDone: (() => void)[]
-  }
-  scopeError: { message: string } | null
+  device: { destroy: jest.Mock; workDone: (() => void)[] }
+  /** What each popErrorScope resolves to, innermost scope first. */
+  scopeErrors: ({ message: string } | null)[]
+  pushed: string[]
+  popped: number
+  /** Deliver an event to the listeners the host added (the only way the native library reports one). */
+  fire: (type: string, event: object) => void
 }
 
 function installGpu(): FakeGpu {
+  const listeners: Record<string, ((event: object) => void)[]> = {}
   const gpu: FakeGpu = {
-    scopeError: null,
-    device: { destroy: jest.fn(), onuncapturederror: null, workDone: [] },
+    scopeErrors: [],
+    pushed: [],
+    popped: 0,
+    device: { destroy: jest.fn(), workDone: [] },
+    fire: (type, event) => (listeners[type] ?? []).forEach((listener) => listener(event)),
   }
   const device = Object.assign(gpu.device, {
     lost: new Promise(() => {}),
-    pushErrorScope: jest.fn(),
-    popErrorScope: () => Promise.resolve(gpu.scopeError),
+    addEventListener: (type: string, listener: (event: object) => void) => {
+      ;(listeners[type] ??= []).push(listener)
+    },
+    pushErrorScope: (filter: string) => void gpu.pushed.push(filter),
+    popErrorScope: () => {
+      gpu.popped++
+      return Promise.resolve(gpu.scopeErrors.shift() ?? null)
+    },
     queue: {
       onSubmittedWorkDone: () => new Promise<void>((resolve) => gpu.device.workDone.push(resolve)),
     },
@@ -201,7 +212,7 @@ describe('ExerciseFigure on a GPU', () => {
 
   it('falls back when the shader does not compile on this GPU', async () => {
     const gpu = installGpu()
-    gpu.scopeError = { message: 'WGSL: unknown function' }
+    gpu.scopeErrors = [null, { message: 'WGSL: unknown function' }]
     const { createRenderer } = makeRenderers()
     const onError = jest.fn()
     const view = render(
@@ -233,9 +244,7 @@ describe('ExerciseFigure on a GPU', () => {
       />
     )
     await flush()
-    await act(async () =>
-      gpu.device.onuncapturederror?.({ error: { message: 'validation failed' } })
-    )
+    await act(async () => gpu.fire('uncapturederror', { error: { message: 'validation failed' } }))
     expect(view.getByTestId('exercise-figure-fallback')).toBeTruthy()
 
     installGpu()
@@ -252,5 +261,39 @@ describe('ExerciseFigure on a GPU', () => {
     await flush()
     await runFrame()
     expect(second.getByTestId('exercise-figure-fallback')).toBeTruthy()
+  })
+  it('falls back when the GPU backend refuses the shader (an internal error)', async () => {
+    const gpu = installGpu()
+    gpu.scopeErrors = [{ message: 'Metal: failed to compile' }, null]
+    const view = render(
+      <ExerciseFigure
+        createRenderer={makeRenderers().createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+      />
+    )
+    await flush()
+    await flush()
+    expect(gpu.pushed).toEqual(['validation', 'internal'])
+    expect(view.getByTestId('exercise-figure-fallback')).toBeTruthy()
+  })
+
+  it('closes both error scopes and falls back when building the renderer throws', async () => {
+    const gpu = installGpu()
+    const view = render(
+      <ExerciseFigure
+        createRenderer={() => {
+          throw new Error('no such texture format')
+        }}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+      />
+    )
+    await flush()
+    expect(gpu.pushed).toHaveLength(2)
+    expect(gpu.popped).toBe(2)
+    expect(view.getByTestId('exercise-figure-fallback')).toBeTruthy()
   })
 })

@@ -39,8 +39,11 @@ import {
   TORSO_STATIONS,
   TORSO_W,
   V4_CHAIN,
+  V4_COUNTS,
   V4_FCONE,
+  V4_HEAD,
   V4_PRIM,
+  V4_PROP,
 } from './constants'
 import { spineFit, spinePoint, spineTangentRaw } from './spineFit'
 import {
@@ -566,7 +569,7 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
   }
 
   // ---- header
-  v4s(3, nPrim, TORSO_STATIONS, N_FCONE, clip.prop ? PROP_KIND_ID[clip.prop] : 0)
+  v4s(V4_COUNTS, nPrim, TORSO_STATIONS, N_FCONE, clip.prop ? PROP_KIND_ID[clip.prop] : 0)
   for (const g of GROUP_ATTACH) v4(3 + g.group, J(g.joint), g.R)
   v4(8, J('hand_l'))
   v4(9, J('hand_r'))
@@ -583,13 +586,13 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
   unit(t2, set(t2, -R[0][1], -R[1][1], -R[2][1])) // Rd @ (0, -1, 0)
   madd(t0, head, t1, HEAD_H / 2 - 0.068)
   madd(t0, t0, t2, 0.02)
-  v4(30, t0)
-  for (let c = 0; c < 3; c++) v4s(31 + c, R[0][c], R[1][c], R[2][c], 0)
+  v4(V4_HEAD, t0)
+  for (let c = 0; c < 3; c++) v4s(V4_HEAD + 1 + c, R[0][c], R[1][c], R[2][c], 0)
 
   // world-to-prop matrix rows
   if (inputs.propM) {
     invert4(inputs.propM)
     for (let r = 0; r < 4; r++)
-      v4s(34 + r, Minv[r * 4], Minv[r * 4 + 1], Minv[r * 4 + 2], Minv[r * 4 + 3])
+      v4s(V4_PROP + r, Minv[r * 4], Minv[r * 4 + 1], Minv[r * 4 + 2], Minv[r * 4 + 3])
   }
 }

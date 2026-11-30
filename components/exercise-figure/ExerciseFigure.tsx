@@ -157,9 +157,12 @@ function FigureCanvas({
       })
       // WebGPU reports a bad shader or pipeline here, not by throwing. Without this the
       // canvas would stay blank instead of falling back.
-      device.onuncapturederror = (event) => {
-        if (!cancelled) callbacks.current.onError(new Error(`GPU error: ${event.error.message}`))
-      }
+      // A listener, not `onuncapturederror`: react-native-webgpu only delivers the event to
+      // listeners. The device is destroyed on unmount, so the listener goes with it.
+      device.addEventListener('uncapturederror', (event) => {
+        const message = (event as GPUUncapturedErrorEvent).error?.message ?? 'unknown'
+        if (!cancelled) callbacks.current.onError(new Error(`GPU error: ${message}`))
+      })
       setGpu({ adapter, device })
     })().catch((error: unknown) => {
       if (!cancelled)
@@ -200,20 +203,25 @@ function FigureCanvas({
         context.configure({ device, format, alphaMode: 'premultiplied' })
         // Shader and pipeline creation never throw: a compile error on this GPU arrives
         // through the error scope.
+        // (validation: bad WGSL; internal: the backend's own compiler refused it.)
+        const report = (error: GPUError | null) => {
+          if (error && !cancelled)
+            callbacks.current.onError(new Error(`Figure renderer: ${error.message}`))
+        }
         device.pushErrorScope('validation')
-        renderer = createRenderer(device, {
-          format,
-          width: pixelWidth,
-          height: pixelHeight,
-          propSdf,
-        })
-        device.popErrorScope().then(
-          (error) => {
-            if (error && !cancelled)
-              callbacks.current.onError(new Error(`Figure renderer: ${error.message}`))
-          },
-          () => {}
-        )
+        device.pushErrorScope('internal')
+        try {
+          renderer = createRenderer(device, {
+            format,
+            width: pixelWidth,
+            height: pixelHeight,
+            propSdf,
+          })
+        } finally {
+          // scopes pop innermost first, and are popped even when creation throws
+          device.popErrorScope().then(report, () => {})
+          device.popErrorScope().then(report, () => {})
+        }
         gpuState.current = { device, context, renderer }
         const info = adapter.info
         callbacks.current.onReady?.({
