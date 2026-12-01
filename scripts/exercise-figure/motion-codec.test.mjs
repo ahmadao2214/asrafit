@@ -54,4 +54,21 @@ describe('motion encoder plan', () => {
     expect(worstError(clip.frames, recon, 'index_03_l') * 1000).toBeLessThan(1)
     expect(worstError(clip.frames, recon, 'middle_03_l') * 1000).toBeLessThan(1)
   })
+
+  it('gives up on a hand group when the fingers collapse onto the hand, without hanging', () => {
+    // no rotation fits a frame whose finger joints all sit on the hand
+    const collapsed = structuredClone(frame)
+    for (const j of fingerJoints('l')) collapsed.joints[j] = [...frame.joints.hand_l]
+    const clip = { name: 'test', consts, frames: [frame, collapsed] }
+
+    const plan = defaultPlan(clip)
+    expect(plan.groups.map((g) => g.anchor)).toEqual(['hand_r'])
+    for (const j of fingerJoints('l')) expect(plan.modes[j].mode).not.toBe(MODE.RIGID)
+    for (const j of fingerJoints('r')) expect(plan.modes[j].mode).toBe(MODE.RIGID)
+
+    const { recon } = encodeMotion(clip, { tol: 0.0004 })
+    for (const j of ['index_03_l', 'pinky_01_l', 'index_03_r']) {
+      expect(worstError(clip.frames, recon, j) * 1000).toBeLessThan(1)
+    }
+  })
 })

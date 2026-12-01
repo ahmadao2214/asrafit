@@ -423,24 +423,29 @@ fn trace_head(o: vec3f, d: vec3f) -> f32 {
 
 /// Where a ray (prop coordinates) is inside the plain cylinder of radius R about the bar's
 /// line, between a and b along it (a < b). Returns (enter, leave): empty when enter >= leave.
+///
+/// The camera is metres away and the shaft is millimetres wide, so the usual quadratic from
+/// the ray's origin cancels in f32 and drops rays that graze the shaft. This works from the
+/// point of the ray nearest the bar's centre, and from the ray's closest approach to the line.
 fn bar_span(oq: vec3f, dq: vec3f, R: f32, a: f32, b: f32) -> vec2f {
-  let v = oq - BAR_C;
+  let t0 = -dot(oq - BAR_C, dq);
+  let v = oq + dq * t0 - BAR_C;
   let da = dot(dq, BAR_AX);
   let va = dot(v, BAR_AX);
   let dp = dq - da * BAR_AX;
   let vp = v - va * BAR_AX;
   let qa = dot(dp, dp);
-  let qb = dot(vp, dp);
-  let qc = dot(vp, vp) - R * R;
   var lo = -1e9;
   var hi = 1e9;
   if (qa < 1e-12) {                                // along the bar: inside the radius or not
-    if (qc > 0.0) { return vec2f(1.0, -1.0); }
+    if (dot(vp, vp) > R * R) { return vec2f(1.0, -1.0); }
   } else {
-    let disc = qb * qb - qa * qc;
-    if (disc <= 0.0) { return vec2f(1.0, -1.0); }
-    let s = sqrt(disc);
-    lo = (-qb - s) / qa; hi = (-qb + s) / qa;
+    let tc = -dot(vp, dp) / qa;
+    let c = vp + dp * tc;                          // closest approach to the bar's line
+    let h2 = (R * R - dot(c, c)) / qa;
+    if (h2 <= 0.0) { return vec2f(1.0, -1.0); }
+    let h = sqrt(h2);
+    lo = tc - h; hi = tc + h;
   }
   if (abs(da) < 1e-9) {                            // across the bar: between the ends or not
     if (va < a || va > b) { return vec2f(1.0, -1.0); }
@@ -449,7 +454,7 @@ fn bar_span(oq: vec3f, dq: vec3f, R: f32, a: f32, b: f32) -> vec2f {
     let t2 = (b - va) / da;
     lo = max(lo, min(t1, t2)); hi = min(hi, max(t1, t2));
   }
-  return vec2f(lo, hi);
+  return vec2f(lo + t0, hi + t0);
 }
 
 /// Distance along a ray (prop coordinates) to the barbell, or 1e9. Each of the six cylinders

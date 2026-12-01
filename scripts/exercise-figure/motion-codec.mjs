@@ -603,12 +603,15 @@ const MIN_GROUP_MEMBERS = 3
 
 /**
  * The members that hold still on `anchor` within `tol`, as a rigid group. The member that
- * strays furthest is dropped, one at a time, until the rest fit. Null when too few are left.
+ * strays furthest is dropped, one at a time, until the rest fit. Null when too few are left,
+ * or when no rotation fits at all.
  */
 function rigidGroup(frames, anchor, members, tol) {
   let kept = [...members]
   while (kept.length >= MIN_GROUP_MEMBERS) {
     const resid = memberResiduals(frames, anchor, kept)
+    // joints that collapse onto the anchor have no rotation to fit: no group, own tracks
+    if (!resid.every(Number.isFinite)) return null
     const worst = resid.indexOf(Math.max(...resid))
     if (resid[worst] < tol) return { anchor, members: kept }
     kept = kept.filter((_, i) => i !== worst)
