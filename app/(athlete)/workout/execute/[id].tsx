@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { ExecuteScreen } from '../../../../components/screens/training/ExecuteScreen'
+import { ExecuteDemoFigure } from '../../../../components/screens/training/ExerciseDemoCard'
 import { ExerciseDetailScreen } from '../../../../components/screens/training/ExerciseDetailScreen'
 import { FinishStripScreen } from '../../../../components/screens/training/FinishStripScreen'
 import { WarmupScreen } from '../../../../components/screens/training/WarmupScreen'
@@ -149,6 +150,13 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   }
 
   return (
-    <ExecuteScreen sport={DEFAULT_SPORT} scheme={scheme} testID="execute" {...screen.execute} />
+    <ExecuteScreen
+      sport={DEFAULT_SPORT}
+      scheme={scheme}
+      testID="execute"
+      {...screen.execute}
+      // the lift's live form demo (development switch); nothing for a lift without one
+      figure={<ExecuteDemoFigure slug={screen.info?.demoSlug} />}
+    />
   )
 }

@@ -60,6 +60,8 @@ export interface ExecuteViewProps {
   onNextLift?: () => void
   /** Tap lift title to open form cues & exercise instructions. */
   onOpenLiftInfo?: () => void
+  /** Drawn under the lift's name: its live form demo, when it has one. */
+  figure?: ReactNode
   /** The load card: edit the set in hand before it is logged. */
   onEditLoad?: () => void
   /** A set row: edit that set. Rows are plain text when this is left out. */
@@ -425,6 +427,7 @@ export function ExecuteView({
   onPreviousLift,
   onNextLift,
   onOpenLiftInfo,
+  figure,
   onEditLoad,
   onEditSet,
   onAddSet,
@@ -547,6 +550,8 @@ export function ExecuteView({
               </Display>
             )}
           </YStack>
+
+          {figure}
 
           <XStack gap="$3">
             <MetricCard value={data.reps.value} label={data.reps.label} testID={`${testID}-reps`} />

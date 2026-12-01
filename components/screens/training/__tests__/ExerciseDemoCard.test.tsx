@@ -1,10 +1,12 @@
 import React from 'react'
+import { Text } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import * as workout from '../../../../stories/workbench/fixtures/workout'
 import { setFigureInWorkout } from '../../../exercise-figure/figureSwitch'
-import { ExerciseDemoCard } from '../ExerciseDemoCard'
+import { ExecuteScreen } from '../ExecuteScreen'
+import { ExecuteDemoFigure, ExerciseDemoCard } from '../ExerciseDemoCard'
 import { ExerciseDetailScreen } from '../ExerciseDetailScreen'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
@@ -90,5 +92,63 @@ describe('ExerciseDetailScreen with the live demo', () => {
       tree.indexOf('"exercise-detail-prescription"')
     )
     expect(detail('back_squat').queryByTestId('exercise-detail-figure')).toBeNull()
+  })
+})
+
+describe('the live demo on Execute', () => {
+  afterEach(() => act(() => setFigureInWorkout(false)))
+  const figure = (slug: string | null) =>
+    render(<ExecuteDemoFigure slug={slug} />, { wrapper: AllTheProviders })
+
+  it('draws nothing while the switch is off or the lift has no motion', () => {
+    expect(figure('goblet_squat').toJSON()).toBeNull()
+    act(() => setFigureInWorkout(true))
+    expect(figure('back_squat').toJSON()).toBeNull()
+    expect(figure(null).toJSON()).toBeNull()
+  })
+
+  it('shows nothing, not a message, where the figure cannot be drawn', () => {
+    setFigureInWorkout(true)
+    const view = figure('plank')
+    layOut(view, 'execute-demo', 300)
+    // Jest has no WebGPU, as a device without it
+    expect(view.queryByText('This device cannot draw the demo.')).toBeNull()
+    // no canvas, and no grey placeholder tile either
+    expect(view.queryByTestId('exercise-figure')).toBeNull()
+    expect(view.queryByTestId('exercise-figure-fallback')).toBeNull()
+  })
+
+  it('sits under the lift name and above the sets on Execute', () => {
+    const view = render(
+      <ExecuteScreen
+        sport="basketball"
+        scheme="chalkboard"
+        data={workout.EXECUTE}
+        figure={<Text testID="the-figure">figure</Text>}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    const tree = JSON.stringify(view.toJSON())
+    const at = (id: string) => tree.indexOf(`"${id}"`)
+    expect(at('execute-title')).toBeGreaterThan(-1)
+    expect(at('the-figure')).toBeGreaterThan(at('execute-title'))
+    expect(at('execute-sets')).toBeGreaterThan(at('the-figure'))
+  })
+
+  it('leaves Execute as it was when there is no figure', () => {
+    const screen = (figureNode?: React.ReactNode) =>
+      JSON.stringify(
+        render(
+          <ExecuteScreen
+            sport="basketball"
+            scheme="chalkboard"
+            data={workout.EXECUTE}
+            figure={figureNode}
+          />,
+          { wrapper: AllTheProviders }
+        ).toJSON()
+      )
+    // the switch is off: the demo element renders nothing at all
+    expect(screen(<ExecuteDemoFigure slug="goblet_squat" />)).toBe(screen())
   })
 })
