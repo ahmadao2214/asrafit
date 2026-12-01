@@ -1,0 +1,64 @@
+/** Runtime exercise figure: shared types. Metres, z up, floor at z = 0. */
+export type Vec3 = [number, number, number]
+
+/** One posed frame, as recorded. The motion file reproduces this; the rig consumes it. */
+export interface FrameInputs {
+  /** 55 named joint positions (ClipConsts.jointNames). */
+  joints: Record<string, Vec3>
+  footUpL: Vec3
+  footUpR: Vec3
+  /** 3x3, rows. Columns are the head's axes. */
+  headR: [Vec3, Vec3, Vec3]
+  /** 4x4, rows: prop bind pose to world. Null when the exercise has no prop. */
+  propM: number[][] | null
+}
+
+export type PropKind = 'kettlebell' | 'barbell' | null
+
+/** A level orthographic camera. */
+export interface FigureCamera {
+  right: Vec3
+  /** From the figure toward the camera. */
+  dir: Vec3
+  up: Vec3
+  /** Frame centre along `right`, metres. */
+  uc: number
+  /** Frame centre height, metres. */
+  zc: number
+  /** Frame width, metres. */
+  ortho: number
+  /** Frame width / height (the approved frame's shape; the plank's is 2). */
+  aspect: number
+}
+
+export interface ClipConsts {
+  clip: string
+  fps: number
+  frameCount: number
+  prop: PropKind
+  camera: FigureCamera
+  jointNames: string[]
+}
+
+/** Floats in one packed block (610 vec4). Layout: CONTRACT.md. */
+export const PACKED_FLOATS = 2440
+
+export interface FigureRenderer {
+  /** Draw one frame into `target`. `packed` has PACKED_FLOATS floats. */
+  render(target: GPUTextureView, packed: Float32Array): void
+  destroy(): void
+}
+
+export interface FigureRendererOptions {
+  format: GPUTextureFormat
+  /** Target size in physical pixels. */
+  width: number
+  height: number
+  /** Prop signed-distance grid, 8-bit: value = clamp(d / 0.014, -1, 1) * 127 + 128. Index (i * ny + j) * nz + k. */
+  propSdf?: { data: Uint8Array; shape: [number, number, number]; voxelM: number; ijk0: Vec3 }
+}
+
+export type CreateFigureRenderer = (
+  device: GPUDevice,
+  opts: FigureRendererOptions
+) => FigureRenderer

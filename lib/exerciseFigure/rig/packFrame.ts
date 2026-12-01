@@ -1,0 +1,598 @@
+/**
+ * The rig: one posed frame -> the packed block the figure shader reads (CONTRACT.md).
+ *
+ * A port of `pack_frame()` in runtime_fig/dump_inputs.py and the parts of the approved
+ * build script it packs (`body_prims`, `frame_of`, `spine_fit`, `Prim.bbox`, the finger
+ * cones, the clothing fields, `head_matrix`, `frame_setup`, `GROUP_ATTACH`), BUILD 'r5'.
+ * Every number is the script's. Doubles throughout; the output rounds to float32.
+ *
+ * Runs every animation frame: it allocates nothing per call except the output, and not even
+ * that when `out` is passed.
+ */
+import type { ClipConsts, FrameInputs, Vec3 } from '../types'
+import { PACKED_FLOATS } from '../types'
+import {
+  BALL_TO_SOLE,
+  CHAIN_K,
+  CHAIN_REACH,
+  FINGER_RS,
+  FINGERS_FUSED,
+  GROUP,
+  GROUP_ATTACH,
+  HEAD_H,
+  KIND,
+  MITTEN_CURL,
+  MITTEN_K,
+  MITTEN_R,
+  N_FCONE,
+  N_PRIM,
+  OFF_CHAIN,
+  OFF_FCONE,
+  OFF_PRIM,
+  PROP_KIND_ID,
+  TAG,
+  THUMB_RS,
+  TORSO_BACK,
+  TORSO_FRONT,
+  TORSO_RA,
+  TORSO_S,
+  TORSO_STATIONS,
+  TORSO_W,
+  V4_CHAIN,
+  V4_COUNTS,
+  V4_FCONE,
+  V4_HEAD,
+  V4_PRIM,
+  V4_PROP,
+} from './constants'
+import { spineFit, spinePoint, spineTangentRaw } from './spineFit'
+import {
+  copy,
+  cross,
+  dot,
+  frame,
+  frameOf,
+  interp,
+  lerp,
+  madd,
+  set,
+  sub,
+  unit,
+  vec,
+  type Frame,
+  type RV,
+  type V,
+} from './vec'
+
+// ---------------------------------------------------------------- scratch (module level, reused)
+const Rp = frame()
+const Rc = frame()
+const Rh = frame()
+const Rf = frame()
+const Rs = frame()
+const hipSide = vec()
+const shSide = vec()
+const coef = new Float64Array(12)
+const t0 = vec()
+const t1 = vec()
+const t2 = vec()
+const t3 = vec()
+const t4 = vec()
+const t5 = vec()
+const up = vec()
+const fwd = vec()
+const lat = vec()
+const sp = vec()
+const chainLo = vec()
+const chainHi = vec()
+const Minv = new Float64Array(16)
+const EMPTY_OUT = new Float32Array(0)
+const EMPTY_JOINTS: Record<string, Vec3> = {}
+
+// ---------------------------------------------------------------- writers
+let B: Float32Array = EMPTY_OUT
+let nPrim = 0
+
+function v4(i: number, xyz: RV, w = 0): void {
+  const o = i * 4
+  B[o] = xyz[0]
+  B[o + 1] = xyz[1]
+  B[o + 2] = xyz[2]
+  B[o + 3] = w
+}
+
+function v4s(i: number, x: number, y: number, z: number, w: number): void {
+  const o = i * 4
+  B[o] = x
+  B[o + 1] = y
+  B[o + 2] = z
+  B[o + 3] = w
+}
+
+function primSlot(): number {
+  if (nPrim >= N_PRIM) throw new Error(`packFrame: more than ${N_PRIM} prims`)
+  return OFF_PRIM + nPrim++ * V4_PRIM
+}
+
+/** Slot +5..+7: kind, group, tag, k; bbox lo + clip; bbox hi. */
+function primTail(
+  o: number,
+  kind: number,
+  group: number,
+  tag: number,
+  k: number,
+  clip: number,
+  lx: number,
+  ly: number,
+  lz: number,
+  hx: number,
+  hy: number,
+  hz: number
+): void {
+  v4s(o + 5, kind, group, tag, k)
+  v4s(o + 6, lx, ly, lz, clip)
+  v4s(o + 7, hx, hy, hz, 0)
+}
+
+function cone(
+  tag: number,
+  group: number,
+  a: RV,
+  b: RV,
+  r1: number,
+  r2: number,
+  k: number,
+  clip = 0
+): void {
+  const o = primSlot()
+  v4(o, a, r1)
+  v4(o + 1, b, r2)
+  const r = Math.max(r1, r2) + k + 0.01
+  primTail(
+    o,
+    KIND.cone,
+    group,
+    tag,
+    k,
+    clip,
+    Math.min(a[0], b[0]) - r,
+    Math.min(a[1], b[1]) - r,
+    Math.min(a[2], b[2]) - r,
+    Math.max(a[0], b[0]) + r,
+    Math.max(a[1], b[1]) + r,
+    Math.max(a[2], b[2]) + r
+  )
+}
+
+function ell(
+  tag: number,
+  group: number,
+  c: RV,
+  R: Frame,
+  rx: number,
+  ry: number,
+  rz: number,
+  k: number,
+  clip = 0
+): void {
+  const o = primSlot()
+  v4(o, c)
+  v4s(o + 1, rx, ry, rz, 0)
+  v4(o + 2, R.l)
+  v4(o + 3, R.f)
+  v4(o + 4, R.u)
+  const r = Math.max(rx, ry, rz) + k + 0.01
+  primTail(
+    o,
+    KIND.ell,
+    group,
+    tag,
+    k,
+    clip,
+    c[0] - r,
+    c[1] - r,
+    c[2] - r,
+    c[0] + r,
+    c[1] + r,
+    c[2] + r
+  )
+}
+
+function fcone(n: number, a: RV, b: RV, r1: number, r2: number, k: number, obj: number): void {
+  const o = OFF_FCONE + n * V4_FCONE
+  v4(o, a, r1)
+  v4(o + 1, b, r2)
+  v4s(o + 2, k, obj, 0, 0)
+}
+
+// ---------------------------------------------------------------- helpers
+let joints: Record<string, Vec3> = EMPTY_JOINTS
+
+function J(name: string): Vec3 {
+  const p = joints[name]
+  if (p === undefined) throw new Error(`packFrame: missing joint ${name}`)
+  return p
+}
+
+// Joint names per side, built once (no string building per frame). FINGER_SEGS is in the
+// packed order: the four fused fingers, then the thumb.
+const FINGER_SEGS = [...FINGERS_FUSED, 'thumb'].map(
+  (f) => [`${f}_01_`, `${f}_02_`, `${f}_03_`] as const
+)
+const SIDED = new Map<string, readonly [string, string]>()
+for (const prefix of [
+  'upperarm_',
+  'lowerarm_',
+  'hand_',
+  'clavicle_',
+  'thigh_',
+  'calf_',
+  'foot_',
+  'ball_',
+  ...FINGER_SEGS.flat(),
+]) {
+  SIDED.set(prefix, [prefix + 'l', prefix + 'r'])
+}
+
+/** Joint `<prefix>l` (k = 0) or `<prefix>r` (k = 1). */
+function Js(prefix: string, k: number): Vec3 {
+  const names = SIDED.get(prefix)
+  if (names === undefined) throw new Error(`packFrame: no sided joint ${prefix}`)
+  return J(names[k])
+}
+
+/** Angle between two vectors in degrees, as the script's curl test computes it. */
+function angleDeg(a: RV, b: RV): number {
+  unit(t4, a)
+  unit(t5, b)
+  const c = Math.min(1, Math.max(-1, dot(t4, t5)))
+  return (Math.acos(c) * 180) / Math.PI
+}
+
+/** The shoe's `at(p, h)`: p moved along `up` to height h above the sole plane. */
+function at(o: V, p: RV, h: number): V {
+  const d = h - ((p[0] - sp[0]) * up[0] + (p[1] - sp[1]) * up[1] + (p[2] - sp[2]) * up[2])
+  return madd(o, p, up, d)
+}
+
+/** General 4x4 inverse of a row-major matrix, into Minv (row-major). */
+function invert4(m: number[][]): void {
+  const a00 = m[0][0],
+    a01 = m[0][1],
+    a02 = m[0][2],
+    a03 = m[0][3]
+  const a10 = m[1][0],
+    a11 = m[1][1],
+    a12 = m[1][2],
+    a13 = m[1][3]
+  const a20 = m[2][0],
+    a21 = m[2][1],
+    a22 = m[2][2],
+    a23 = m[2][3]
+  const a30 = m[3][0],
+    a31 = m[3][1],
+    a32 = m[3][2],
+    a33 = m[3][3]
+  const b00 = a00 * a11 - a01 * a10
+  const b01 = a00 * a12 - a02 * a10
+  const b02 = a00 * a13 - a03 * a10
+  const b03 = a01 * a12 - a02 * a11
+  const b04 = a01 * a13 - a03 * a11
+  const b05 = a02 * a13 - a03 * a12
+  const b06 = a20 * a31 - a21 * a30
+  const b07 = a20 * a32 - a22 * a30
+  const b08 = a20 * a33 - a23 * a30
+  const b09 = a21 * a32 - a22 * a31
+  const b10 = a21 * a33 - a23 * a31
+  const b11 = a22 * a33 - a23 * a32
+  const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+  if (det === 0 || !Number.isFinite(det)) throw new Error('packFrame: prop matrix is singular')
+  const id = 1 / det
+  Minv[0] = (a11 * b11 - a12 * b10 + a13 * b09) * id
+  Minv[1] = (a02 * b10 - a01 * b11 - a03 * b09) * id
+  Minv[2] = (a31 * b05 - a32 * b04 + a33 * b03) * id
+  Minv[3] = (a22 * b04 - a21 * b05 - a23 * b03) * id
+  Minv[4] = (a12 * b08 - a10 * b11 - a13 * b07) * id
+  Minv[5] = (a00 * b11 - a02 * b08 + a03 * b07) * id
+  Minv[6] = (a32 * b02 - a30 * b05 - a33 * b01) * id
+  Minv[7] = (a20 * b05 - a22 * b02 + a23 * b01) * id
+  Minv[8] = (a10 * b10 - a11 * b08 + a13 * b06) * id
+  Minv[9] = (a01 * b08 - a00 * b10 - a03 * b06) * id
+  Minv[10] = (a30 * b04 - a31 * b02 + a33 * b00) * id
+  Minv[11] = (a21 * b02 - a20 * b04 - a23 * b00) * id
+  Minv[12] = (a11 * b07 - a10 * b09 - a12 * b06) * id
+  Minv[13] = (a00 * b09 - a01 * b07 + a02 * b06) * id
+  Minv[14] = (a31 * b01 - a30 * b03 - a32 * b00) * id
+  Minv[15] = (a20 * b03 - a21 * b01 + a22 * b00) * id
+}
+
+// ---------------------------------------------------------------- the rig
+/**
+ * Pack one frame. Returns `out` (or a new Float32Array of PACKED_FLOATS) filled with the
+ * 610-vec4 block described in CONTRACT.md.
+ */
+export function packFrame(inputs: FrameInputs, clip: ClipConsts, out?: Float32Array): Float32Array {
+  const dst = out ?? new Float32Array(PACKED_FLOATS)
+  if (dst.length < PACKED_FLOATS) throw new Error(`packFrame: out needs ${PACKED_FLOATS} floats`)
+  dst.fill(0, 0, PACKED_FLOATS)
+  B = dst
+  nPrim = 0
+  joints = inputs.joints
+  try {
+    packInto(inputs, clip)
+  } finally {
+    B = EMPTY_OUT
+    joints = EMPTY_JOINTS
+  }
+  return dst
+}
+
+function packInto(inputs: FrameInputs, clip: ClipConsts): void {
+  const barbell = clip.prop === 'barbell'
+
+  // ---- camera
+  const cam = clip.camera
+  v4(0, cam.right, cam.uc)
+  v4(1, cam.dir, cam.zc)
+  v4(2, cam.up, cam.ortho)
+
+  // ---- body frames (body_prims)
+  const pel = J('pelvis')
+  const s2 = J('spine_02')
+  const s3 = J('spine_03')
+  const neck1 = J('neck_01')
+  const neck2 = J('neck_02')
+  const head = J('head')
+  sub(hipSide, J('thigh_l'), J('thigh_r'))
+  sub(shSide, J('upperarm_l'), J('upperarm_r'))
+  frameOf(Rp, sub(t0, s2, pel), hipSide)
+  frameOf(Rc, sub(t0, neck1, s3), shSide)
+
+  // ---- torso: pelvis and seats
+  madd(t0, pel, Rp.u, 0.03)
+  madd(t0, t0, Rp.f, -0.005)
+  ell(TAG.pelvis, GROUP.torso, t0, Rp, 0.163, 0.116, 0.13, 0.0)
+  for (let k = 0; k < 2; k++) {
+    const s = k === 0 ? 1 : -1
+    madd(t0, J(k === 0 ? 'thigh_l' : 'thigh_r'), Rp.f, -0.045)
+    madd(t0, t0, Rp.u, 0.01)
+    madd(t0, t0, Rp.l, s * -0.012)
+    ell(TAG.pelvis, GROUP.torso, t0, Rp, 0.085, 0.076, 0.092, 0.05)
+  }
+
+  // ---- torso: one chain of ellipsoids swept along the fitted spine curve
+  spineFit(joints, coef)
+  {
+    const o = OFF_CHAIN
+    let lx = Infinity,
+      ly = Infinity,
+      lz = Infinity,
+      hx = -Infinity,
+      hy = -Infinity,
+      hz = -Infinity
+    for (let e = 0; e < TORSO_STATIONS; e++) {
+      const s = e === TORSO_STATIONS - 1 ? 1.0 : e * (1.0 / (TORSO_STATIONS - 1))
+      spinePoint(t0, coef, s)
+      unit(t1, spineTangentRaw(t1, coef, s))
+      // side_ = hip_side * (1 - s) + sh_side * s
+      set(
+        t2,
+        hipSide[0] * (1 - s) + shSide[0] * s,
+        hipSide[1] * (1 - s) + shSide[1] * s,
+        hipSide[2] * (1 - s) + shSide[2] * s
+      )
+      frameOf(Rs, t1, t2)
+      const w = interp(s, TORSO_S, TORSO_W)
+      const db = interp(s, TORSO_S, TORSO_BACK)
+      const df = interp(s, TORSO_S, TORSO_FRONT)
+      madd(t0, t0, Rs.f, (df - db) * 0.5)
+      const oc = o + e * V4_CHAIN
+      v4(oc, t0)
+      v4s(oc + 1, w, (df + db) * 0.5, TORSO_RA, 0)
+      v4(oc + 2, Rs.l)
+      v4(oc + 3, Rs.f)
+      v4(oc + 4, Rs.u)
+      lx = Math.min(lx, t0[0])
+      ly = Math.min(ly, t0[1])
+      lz = Math.min(lz, t0[2])
+      hx = Math.max(hx, t0[0])
+      hy = Math.max(hy, t0[1])
+      hz = Math.max(hz, t0[2])
+    }
+    const r = CHAIN_REACH + CHAIN_K + 0.01
+    set(chainLo, lx - r, ly - r, lz - r)
+    set(chainHi, hx + r, hy + r, hz + r)
+    const p = primSlot()
+    primTail(
+      p,
+      KIND.chain,
+      GROUP.torso,
+      TAG.chest,
+      CHAIN_K,
+      0,
+      chainLo[0],
+      chainLo[1],
+      chainLo[2],
+      chainHi[0],
+      chainHi[1],
+      chainHi[2]
+    )
+  }
+
+  // ---- neck (R5 radii)
+  madd(t0, neck1, Rc.u, -0.03)
+  cone(TAG.neck, GROUP.torso, t0, neck2, 0.068, 0.065, 0.03)
+  madd(t0, head, Rc.f, 0.005)
+  cone(TAG.neck, GROUP.torso, neck2, t0, 0.065, 0.062, 0.03)
+
+  // ---- per side: shoulder, arm, hand, fingers, leg, shoe
+  for (let k = 0; k < 2; k++) {
+    const left = k === 0
+    const s = left ? 1 : -1
+    const ga = left ? GROUP.arm_l : GROUP.arm_r
+    const gl = left ? GROUP.leg_l : GROUP.leg_r
+    const ua = Js('upperarm_', k)
+    const la = Js('lowerarm_', k)
+    const ha = Js('hand_', k)
+
+    // shoulder: clavicle out to the upper arm
+    const cl = Js('clavicle_', k)
+    madd(t0, cl, Rc.l, s * 0.035)
+    madd(t0, t0, Rc.u, 0.008)
+    madd(t1, ua, Rc.u, 0.01)
+    madd(t1, t1, Rc.l, s * 0.008)
+    cone(TAG.shoulder, GROUP.torso, t0, t1, 0.064, 0.07, 0.05)
+    cone(TAG.skin, ga, ua, la, 0.067, 0.052, 0.03)
+    cone(TAG.skin, ga, la, ha, 0.052, 0.035, 0.012)
+
+    // hand: flat palm plus a knuckle row
+    const kIndex = Js('index_01_', k)
+    const kMiddle = Js('middle_01_', k)
+    const kRing = Js('ring_01_', k)
+    const kPinky = Js('pinky_01_', k)
+    sub(t2, kIndex, kPinky) // across
+    set(
+      t3,
+      (kMiddle[0] + kRing[0]) * 0.5 - ha[0],
+      (kMiddle[1] + kRing[1]) * 0.5 - ha[1],
+      (kMiddle[2] + kRing[2]) * 0.5 - ha[2]
+    ) // along
+    frameOf(Rh, t3, t2)
+    madd(t0, ha, t3, 0.48)
+    ell(TAG.skin, ga, t0, Rh, 0.036, 0.0175, 0.04, 0.012)
+    cone(TAG.skin, ga, kIndex, kPinky, 0.0145, 0.0135, 0.01)
+    const th0 = Js('thumb_01_', k)
+    lerp(t0, ha, th0, 0.25)
+    cone(TAG.skin, ga, t0, th0, 0.019, 0.0165, 0.012)
+
+    // fingers: an open hand is a mitten, a curled one a fused grip (R5); thumb separate
+    const m1 = Js('middle_01_', k)
+    const m2 = Js('middle_02_', k)
+    const m3 = Js('middle_03_', k)
+    sub(t0, m1, ha)
+    sub(t1, m2, m1)
+    sub(t2, m3, m2)
+    const curl = angleDeg(t0, t1) + angleDeg(t1, t2)
+    const mitten = curl < MITTEN_CURL
+    const objFused = left ? 0 : 2
+    const base = left ? 0 : N_FCONE / 2
+    let n = base
+    for (let fi = 0; fi < 5; fi++) {
+      const thumb = fi === 4
+      const seg = FINGER_SEGS[fi]
+      const p1 = Js(seg[0], k)
+      const p2 = Js(seg[1], k)
+      const p3 = Js(seg[2], k)
+      const tipExt = !mitten && barbell && !thumb ? 1.05 : 0.85
+      sub(t0, p3, p2)
+      madd(t0, p3, t0, tipExt) // tip
+      const rs = thumb ? THUMB_RS : FINGER_RS
+      let scale: number
+      let kf: number
+      if (mitten) {
+        scale = thumb ? 1.12 : MITTEN_R
+        kf = thumb ? 0.003 : MITTEN_K
+      } else {
+        scale = thumb ? 1.06 : barbell ? 1.12 : 1.05
+        kf = thumb ? 0.003 : 0.013
+      }
+      const obj = thumb ? objFused + 1 : objFused
+      const at0 = thumb ? base + 12 : n
+      fcone(at0, p1, p2, rs[0] * scale, rs[1] * scale, kf, obj)
+      fcone(at0 + 1, p2, p3, rs[1] * scale, rs[2] * scale, kf, obj)
+      fcone(at0 + 2, p3, t0, rs[2] * scale, rs[3] * scale, kf, obj)
+      if (!thumb) n += 3
+    }
+
+    // leg
+    const th = Js('thigh_', k)
+    const ca = Js('calf_', k)
+    const fo = Js('foot_', k)
+    const ba = Js('ball_', k)
+    madd(t0, th, sub(t0, th, ca), 0.06)
+    cone(left ? TAG.thigh_l : TAG.thigh_r, gl, t0, ca, 0.098, 0.064, 0.04)
+    lerp(t1, ca, fo, 0.32) // mid
+    const tagCalf = left ? TAG.calf_l : TAG.calf_r
+    cone(tagCalf, gl, ca, t1, 0.061, 0.066, 0.018)
+    cone(tagCalf, gl, t1, fo, 0.066, 0.04, 0.025)
+
+    // shoe, in the foot frame (frame_setup: sole point = ball - up * 0.0075)
+    copy(up, left ? inputs.footUpL : inputs.footUpR)
+    madd(sp, ba, up, -BALL_TO_SOLE)
+    sub(t0, ba, fo)
+    madd(t0, t0, up, -dot(t0, up))
+    unit(fwd, t0)
+    cross(lat, fwd, up)
+    copy(Rf.l, lat)
+    copy(Rf.f, fwd)
+    copy(Rf.u, up)
+    const clipId = left ? 1 : 2
+    const tagShoe = left ? TAG.shoe_l : TAG.shoe_r
+    const tagSole = left ? TAG.sole_l : TAG.sole_r
+    ell(
+      tagShoe,
+      gl,
+      at(t0, madd(t0, fo, fwd, -0.018), 0.052),
+      Rf,
+      0.043,
+      0.054,
+      0.056,
+      0.02,
+      clipId
+    )
+    ell(tagShoe, gl, at(t0, lerp(t0, fo, ba, 0.5), 0.047), Rf, 0.047, 0.07, 0.05, 0.02, clipId)
+    ell(tagShoe, gl, at(t0, madd(t0, ba, fwd, 0.024), 0.034), Rf, 0.048, 0.046, 0.036, 0.02, clipId)
+    ell(tagSole, gl, at(t0, madd(t0, fo, fwd, -0.016), 0.014), Rf, 0.048, 0.06, 0.03, 0.006, clipId)
+    ell(tagSole, gl, at(t0, madd(t0, ba, fwd, 0.004), 0.014), Rf, 0.052, 0.07, 0.03, 0.006, clipId)
+    at(t0, madd(t0, fo, fwd, 0.052), 0.066)
+    at(t1, madd(t1, fo, fwd, 0.03), 0.104)
+    cone(left ? TAG.tongue_l : TAG.tongue_r, gl, t0, t1, 0.021, 0.017, 0.012, clipId)
+
+    // ---- header rows for this side (clothing fields)
+    // armhole centre (radii 0.090, 0.084, 0.120 in Rc)
+    madd(t0, ua, Rc.l, s * 0.04)
+    madd(t0, t0, Rc.u, -0.004)
+    v4(16 + k, t0)
+    // shorts hem
+    lerp(t0, th, ca, 0.5)
+    v4(18 + 2 * k, t0)
+    v4(19 + 2 * k, unit(t0, sub(t0, ca, th)))
+    // sole plane
+    v4(22 + 2 * k, sp)
+    v4(23 + 2 * k, up)
+    // shoe collar
+    sub(t0, fo, sp)
+    madd(t0, fo, up, 0.09 - dot(t0, up))
+    v4(26 + 2 * k, t0)
+    madd(t0, up, fwd, 0.18)
+    v4(27 + 2 * k, unit(t0, t0))
+  }
+
+  // ---- header
+  v4s(V4_COUNTS, nPrim, TORSO_STATIONS, N_FCONE, clip.prop ? PROP_KIND_ID[clip.prop] : 0)
+  for (const g of GROUP_ATTACH) v4(3 + g.group, J(g.joint), g.R)
+  v4(8, J('hand_l'))
+  v4(9, J('hand_r'))
+  v4(10, madd(t0, pel, Rp.u, 0.085)) // waist point pw
+  v4(11, unit(t0, sub(t0, s2, pel))) // waist normal nw
+  v4(12, neck1)
+  v4(13, Rc.l)
+  v4(14, Rc.f)
+  v4(15, Rc.u)
+
+  // head centre (head_matrix): head + up * (HEAD_H / 2 - 0.068) + forward * 0.02
+  const R = inputs.headR
+  unit(t1, set(t1, R[0][2], R[1][2], R[2][2])) // Rd @ (0, 0, 1)
+  unit(t2, set(t2, -R[0][1], -R[1][1], -R[2][1])) // Rd @ (0, -1, 0)
+  madd(t0, head, t1, HEAD_H / 2 - 0.068)
+  madd(t0, t0, t2, 0.02)
+  v4(V4_HEAD, t0)
+  for (let c = 0; c < 3; c++) v4s(V4_HEAD + 1 + c, R[0][c], R[1][c], R[2][c], 0)
+
+  // world-to-prop matrix rows
+  if (inputs.propM) {
+    invert4(inputs.propM)
+    for (let r = 0; r < 4; r++)
+      v4s(V4_PROP + r, Minv[r * 4], Minv[r * 4 + 1], Minv[r * 4 + 2], Minv[r * 4 + 3])
+  }
+}

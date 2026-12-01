@@ -53,6 +53,7 @@ export const WEB_ROUTE_PATTERNS: readonly string[] = [
   '/about',
   '/celebration',
   '/days',
+  '/dev/exercise-figure',
   '/google-save-callback',
   '/history',
   '/maxes',
