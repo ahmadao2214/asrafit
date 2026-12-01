@@ -107,6 +107,20 @@ describe('ExerciseDemoFigure', () => {
     expect(mockHost.props?.propSdf).toBeUndefined()
   })
 
+  it('fits a height limit: a square motion narrows, the plank keeps its width', () => {
+    setFigureInWorkout(true)
+    const limited = (slug: string, width: number) => (
+      <ExerciseDemoFigure slug={slug} width={width} maxHeight={200} fallback={null} />
+    )
+    const view = render(limited('goblet_squat', 330), { wrapper: AllTheProviders })
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([200, 200])
+    view.rerender(limited('plank', 330))
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([330, 165])
+    // room to spare: the limit decides
+    view.rerender(limited('plank', 500))
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([400, 200])
+  })
+
   it('shows the card as before for an exercise without a motion', () => {
     setFigureInWorkout(true)
     for (const slug of ['back_squat', 'toString', '', undefined]) {

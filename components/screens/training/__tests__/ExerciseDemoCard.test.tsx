@@ -1,12 +1,12 @@
 import React from 'react'
-import { Text } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import * as workout from '../../../../stories/workbench/fixtures/workout'
 import { setFigureInWorkout } from '../../../exercise-figure/figureSwitch'
 import { ExecuteScreen } from '../ExecuteScreen'
-import { ExecuteDemoFigure, ExerciseDemoCard } from '../ExerciseDemoCard'
+import { ExecuteDemoFigure, ExerciseDemoCard, useExecuteDemoFigure } from '../ExerciseDemoCard'
 import { ExerciseDetailScreen } from '../ExerciseDetailScreen'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
@@ -111,19 +111,20 @@ describe('the live demo on Execute', () => {
     setFigureInWorkout(true)
     // Jest has no WebGPU, as a device without it
     expect(figure('plank').toJSON()).toBeNull()
-    const screen = (figureNode?: React.ReactNode) =>
-      JSON.stringify(
-        render(
-          <ExecuteScreen
-            sport="basketball"
-            scheme="chalkboard"
-            data={workout.EXECUTE}
-            figure={figureNode}
-          />,
-          { wrapper: AllTheProviders }
-        ).toJSON()
-      )
-    expect(screen(<ExecuteDemoFigure slug="goblet_squat" />)).toBe(screen())
+    const view = render(
+      <ExecuteScreen
+        sport="basketball"
+        scheme="chalkboard"
+        data={workout.EXECUTE}
+        figure={<ExecuteDemoFigure slug="goblet_squat" />}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    // no stage: the figure's room is empty, and only as tall as the room Execute keeps
+    // open without a figure (ExecuteFigureRoom.test.tsx has the sum)
+    expect(view.queryByTestId('execute-demo-room')).toBeNull()
+    const room = view.getByTestId('execute-figure-room')
+    expect(StyleSheet.flatten(room.props.style).minHeight).toBe(32)
   })
 
   it('reads the arrow as the label it is given, "Coaching cues" by default', () => {
@@ -159,20 +160,31 @@ describe('the live demo on Execute', () => {
     expect(at('execute-sets')).toBeGreaterThan(at('the-figure'))
   })
 
-  it('leaves Execute as it was when there is no figure', () => {
-    const screen = (figureNode?: React.ReactNode) =>
-      JSON.stringify(
-        render(
-          <ExecuteScreen
-            sport="basketball"
-            scheme="chalkboard"
-            data={workout.EXECUTE}
-            figure={figureNode}
-          />,
-          { wrapper: AllTheProviders }
-        ).toJSON()
+  it('leaves Execute as it was when the lift has no live demo', () => {
+    function Screen({ slug }: { slug: string | null }) {
+      // as the route does
+      const demo = useExecuteDemoFigure(slug)
+      return (
+        <ExecuteScreen
+          sport="basketball"
+          scheme="chalkboard"
+          data={workout.EXECUTE}
+          figure={demo}
+        />
       )
-    // the switch is off: the demo element renders nothing at all
-    expect(screen(<ExecuteDemoFigure slug="goblet_squat" />)).toBe(screen())
+    }
+    const tree = (node: React.ReactElement) =>
+      JSON.stringify(render(node, { wrapper: AllTheProviders }).toJSON())
+    const untouched = tree(
+      <ExecuteScreen sport="basketball" scheme="chalkboard" data={workout.EXECUTE} />
+    )
+    // the switch is off, as in every release build
+    expect(tree(<Screen slug="goblet_squat" />)).toBe(untouched)
+    // the switch is on, and the lift has no motion
+    act(() => setFigureInWorkout(true))
+    expect(tree(<Screen slug="back_squat" />)).toBe(untouched)
+    expect(tree(<Screen slug={null} />)).toBe(untouched)
+    // a lift with a motion gets the figure's room
+    expect(tree(<Screen slug="goblet_squat" />)).not.toBe(untouched)
   })
 })

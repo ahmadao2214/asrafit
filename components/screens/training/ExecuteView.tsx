@@ -392,6 +392,11 @@ function RestTimer({
  */
 const QUEUE_TAB_RESERVE = MIN_TOUCH - 16
 
+/** The gap between Execute's blocks, points. */
+const CONTENT_GAP = 16
+/** The room kept open under the lift's name, points: where its demo is drawn. */
+const DEMO_ROOM = 48
+
 /**
  * The exercise tab: a narrow handle on the right edge, vertically centred,
  * with the lift's place in the workout ("2/5"). A tap opens the exercise
@@ -604,14 +609,14 @@ export function ExecuteView({
       >
         <Animated.View
           style={{
-            gap: 16,
+            gap: CONTENT_GAP,
             // Kept while the tab hides under a drawer or sheet, so nothing reflows beneath the scrim
             paddingRight: onOpenQueue ? QUEUE_TAB_RESERVE : 0,
             transform: [{ translateX: offset }],
           }}
         >
           {/* The room under the name stays open: a demo of the lift goes there later */}
-          <YStack gap="$1" pb={48}>
+          <YStack gap="$1" pb={figure ? 0 : DEMO_ROOM} testID={`${testID}-head`}>
             <XStack items="center" justify="space-between" gap="$3">
               <TextAction
                 label="Exit"
@@ -653,7 +658,12 @@ export function ExecuteView({
             )}
           </YStack>
 
-          {figure}
+          {/* The demo takes the room over. Without one to draw, the room is as it was. */}
+          {figure ? (
+            <YStack minH={DEMO_ROOM - CONTENT_GAP} testID={`${testID}-figure-room`}>
+              {figure}
+            </YStack>
+          ) : null}
 
           {/* Keyed by the lift, so moving to another lift doesn't animate its rows */}
           <SetTracker

@@ -12,9 +12,19 @@ jest.mock('../../../exercise-figure/ExerciseDemoFigure', () => {
   const { Text: MockText } = jest.requireActual<typeof import('react-native')>('react-native')
   const ReactActual = jest.requireActual<typeof import('react')>('react')
   return {
-    ExerciseDemoFigure: (props: { slug: string; width: number; onUnavailable?: () => void }) => {
+    ExerciseDemoFigure: (props: {
+      slug: string
+      width: number
+      maxHeight?: number
+      onUnavailable?: () => void
+    }) => {
       mockFigure.onUnavailable = props.onUnavailable
-      return ReactActual.createElement(MockText, null, `figure ${props.slug} ${props.width}`)
+      const limit = props.maxHeight === undefined ? '' : ` up to ${props.maxHeight} tall`
+      return ReactActual.createElement(
+        MockText,
+        null,
+        `figure ${props.slug} ${props.width}${limit}`
+      )
     },
   }
 })
@@ -47,11 +57,25 @@ describe('ExerciseDemoCard width', () => {
   })
 })
 
-describe('the demo on Execute after a GPU error', () => {
-  it('takes its slot away for that lift, and tries again on the next lift and on a return visit', () => {
+describe('the demo on Execute', () => {
+  it('draws on a stage as wide as its room and always the same height', () => {
+    const view = render(<ExecuteDemoFigure slug="plank" />, { wrapper: AllTheProviders })
+    // nothing is drawn before the stage knows its width, but the stage holds its height
+    expect(view.queryByText(/figure/)).toBeNull()
+    expect(view.getByTestId('execute-demo-room').props.style).toMatchObject({ height: 200 })
+    layOut(view, 'execute-demo', 330)
+    expect(view.getByText('figure plank 330 up to 200 tall')).toBeTruthy()
+    // another lift, a narrower phone: the same stage
+    view.rerender(<ExecuteDemoFigure slug="goblet_squat" />)
+    layOut(view, 'execute-demo', 260.4)
+    expect(view.getByText('figure goblet_squat 260 up to 200 tall')).toBeTruthy()
+    expect(view.getByTestId('execute-demo-room').props.style).toMatchObject({ height: 200 })
+  })
+
+  it('takes its stage away after a GPU error, and tries again on the next lift and on a return visit', () => {
     const view = render(<ExecuteDemoFigure slug="plank" />, { wrapper: AllTheProviders })
     layOut(view, 'execute-demo', 300)
-    expect(view.getByText('figure plank 220')).toBeTruthy()
+    expect(view.getByText('figure plank 300 up to 200 tall')).toBeTruthy()
 
     act(() => mockFigure.onUnavailable?.())
     expect(view.toJSON()).toBeNull()
@@ -61,9 +85,9 @@ describe('the demo on Execute after a GPU error', () => {
 
     view.rerender(<ExecuteDemoFigure slug="goblet_squat" />)
     layOut(view, 'execute-demo', 300)
-    expect(view.getByText('figure goblet_squat 220')).toBeTruthy()
+    expect(view.getByText('figure goblet_squat 300 up to 200 tall')).toBeTruthy()
 
     view.rerender(<ExecuteDemoFigure slug="plank" />)
-    expect(view.getByText('figure plank 220')).toBeTruthy()
+    expect(view.getByText('figure plank 300 up to 200 tall')).toBeTruthy()
   })
 })

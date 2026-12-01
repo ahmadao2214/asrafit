@@ -15,6 +15,8 @@ export interface LiveExerciseFigureProps {
   clip: string
   /** Width in points. The height follows the motion's frame shape. */
   width: number
+  /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
+  maxHeight?: number
   /** Shown where the figure cannot be drawn (no WebGPU, or a GPU error). */
   fallback: ReactNode
   /** Development: a frame-time readout under the figure, once it draws. */
@@ -29,7 +31,8 @@ export interface LiveExerciseFigureProps {
  */
 export function LiveExerciseFigure({
   clip,
-  width,
+  width: room,
+  maxHeight,
   fallback,
   showMeter,
   onUnavailable,
@@ -40,7 +43,9 @@ export function LiveExerciseFigure({
   const [meter] = useState(() => createFrameMeter(120))
   // Reduce Motion (or not yet known): hold one frame instead of looping
   const reducedMotion = useReducedMotion()
-  const height = Math.round(width / player.motion.consts.camera.aspect)
+  const aspect = player.motion.consts.camera.aspect
+  const width = maxHeight === undefined ? room : Math.min(room, Math.round(maxHeight * aspect))
+  const height = Math.round(width / aspect)
 
   // A GPU error leaves the host on its fallback for good. The next exercise gets a new host
   // (and a new device); while nothing fails, one host and one device serve every exercise.

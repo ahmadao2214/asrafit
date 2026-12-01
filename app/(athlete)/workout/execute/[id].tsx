@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { ExecuteScreen } from '../../../../components/screens/training/ExecuteScreen'
-import { ExecuteDemoFigure } from '../../../../components/screens/training/ExerciseDemoCard'
+import { useExecuteDemoFigure } from '../../../../components/screens/training/ExerciseDemoCard'
 import { ExerciseDetailScreen } from '../../../../components/screens/training/ExerciseDetailScreen'
 import { FinishStripScreen } from '../../../../components/screens/training/FinishStripScreen'
 import { WarmupScreen } from '../../../../components/screens/training/WarmupScreen'
@@ -87,6 +87,8 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     [router, from, direct, onLeave]
   )
   const screen = useExecuteScreen(sessionId, navigation)
+  // the lift's live form demo (development switch); undefined for a lift without one
+  const figure = useExecuteDemoFigure(screen.info?.demoSlug)
 
   // Catch Android hardware Back so overlays dismiss cleanly and Execute never leaves without pausing.
   useEffect(() => {
@@ -155,8 +157,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
       scheme={scheme}
       testID="execute"
       {...screen.execute}
-      // the lift's live form demo (development switch); nothing for a lift without one
-      figure={<ExecuteDemoFigure slug={screen.info?.demoSlug} />}
+      figure={figure}
     />
   )
 }

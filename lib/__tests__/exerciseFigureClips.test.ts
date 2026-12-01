@@ -1,6 +1,7 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { EXERCISES } from '../../convex/seedData'
-import { FIGURE_CLIP_BY_SLUG, figureClipForSlug } from '../exerciseFigure/clips'
+import { FIGURE_CLIP_BY_SLUG, FIGURE_PAPER, figureClipForSlug } from '../exerciseFigure/clips'
+import { COMPOSE_WGSL } from '../exerciseFigure/renderer/figureWgsl'
 
 describe('exercise figure clips', () => {
   it('maps real exercises to motions that ship', () => {
@@ -22,5 +23,19 @@ describe('exercise figure clips', () => {
     expect(figureClipForSlug('')).toBeNull()
     expect(figureClipForSlug(null)).toBeNull()
     expect(figureClipForSlug(undefined)).toBeNull()
+  })
+
+  it("names the shader's paper colour", () => {
+    const bg = /const BG = vec3f\(([\d.]+), ([\d.]+), ([\d.]+)\)/.exec(COMPOSE_WGSL)
+    if (!bg) throw new Error('the shader has no BG')
+    const hex = bg
+      .slice(1)
+      .map((channel) =>
+        Math.round(Number(channel) * 255)
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('')
+    expect(`#${hex}`.toUpperCase()).toBe(FIGURE_PAPER)
   })
 })
