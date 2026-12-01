@@ -19,13 +19,16 @@ and `prop_M`.
 
 | clip | frames | bytes | max joint error | RMS | planted feet | hands | prop |
 |---|---|---|---|---|---|---|---|
-| goblet | 74 | 1221 | 0.524 mm | 0.179 mm | 0.402 mm | 0.524 mm | 0.517 mm |
-| lunge | 75 | 1133 | 0.397 mm | 0.103 mm | 0.397 mm | 0.300 mm | 0.243 mm |
+| goblet | 74 | 1225 | 0.524 mm | 0.179 mm | 0.402 mm | 0.524 mm | 0.517 mm |
+| lunge | 75 | 1137 | 0.397 mm | 0.103 mm | 0.397 mm | 0.300 mm | 0.243 mm |
+| rdl | 83 | 1568 | 0.560 mm | 0.199 mm | 0.394 mm | 0.560 mm | 0.319 mm |
+| plank | 149 | 570 | 0.366 mm | 0.181 mm | 0.040 mm | 0.366 mm | none |
+| wgs | 122 | 1847 | 0.466 mm | 0.138 mm | 0.414 mm | 0.415 mm | none |
 
-Both targets are met: each file is under 3 KB (1.1–1.2 KB) and the max joint error is
-under 1 mm (≤ 0.52 mm) over all 55 joints and every recorded frame. The smallest
-files that stay under 1 mm are 989 B (goblet) and 945 B (lunge). At 3 KB the same format
-reaches 0.097 mm (goblet, 2851 B). The table below has the details.
+Both targets are met on all five clips: each file is under 3 KB (0.6–1.8 KB) and the max
+joint error is under 1 mm (≤ 0.56 mm) over all 55 joints and every recorded frame. For
+goblet and lunge, the smallest files that stay under 1 mm are 989 B and 945 B, and at
+3 KB the same format reaches 0.097 mm (goblet, 2851 B). The table below has the details.
 
 ## How it works
 
@@ -36,28 +39,36 @@ joint position:
    `parent + length × direction(t)`. A direction is two numbers (a stereographic
    projection about one of 26 fixed poles; the encoder picks the pole nearest all of
    the bone's directions, so the projection never nears its singular point). Each bone
-   stores its length once.
+   stores its length once. A bone whose length changes over the clip by more than 0.5 mm
+   cannot be stored this way, so its joint is stored as a position (three channels).
+   This happens where a retargeted limb was stretched to reach the floor: the left
+   forearm and hand in the stretch (2.9 mm), the calves and feet in the plank (0.6 mm).
+   Without it the stretch's hand was 4 mm off.
 2. **Closed loop.** The encoder fits each bone against the *decoded* parent position,
    not the recorded one. The direction then aims at where the joint really is, so
    errors do not add up from the pelvis to the fingertips. This is why the measured
    format (d) beats local rotations (c): in (c), a small pelvis or spine error swings
    everything above it.
 3. **Rigid groups.** The 30 finger joints are rigid relative to the hand (0.001 mm
-   residual in both clips). When both hands also keep a fixed distance (a two-handed
+   residual in goblet and lunge). When both hands also keep a fixed distance (a two-handed
    grip: 0.12 mm residual in goblet, 0.001 mm in lunge), the right hand, both hands'
    fingers and the kettlebell form one rigid group on `hand_l`. The group is one
    rotation track plus constant offsets. The hands then cannot drift off the handle:
    the hand-in-prop-frame error ("grip") is 0.15 mm, against 1.09 mm for raw positions.
+   The plank's clasped hands form one group too. In the RDL and the stretch the hands
+   move apart by more than 0.5 mm, so each hand is its own group and the barbell has
+   its own position and rotation tracks.
 4. **Curves.** Every channel is a periodic uniform cubic B-spline over the loop, with
    the fewest control points that keep that channel inside its error budget. Control
    points are quantised to a power of two and stored as 0th, 1st or 2nd differences
    (whichever is smallest), Rice coded. A still channel costs one value. The fit is
    least squares with a few reweighting passes towards minimax.
-5. **Loop.** Both recordings repeat frame 0 as their last frame (lunge exactly, goblet
-   within 0.06 mm). The encoder then loops over the other N − 1 frames
+5. **Loop.** Four recordings repeat frame 0 as their last frame (within 0.25 mm; lunge
+   exactly, goblet within 0.06 mm). The encoder then loops over the other N − 1 frames
    (`Motion.loopFrames`), so playback does not stall for one frame at the wrap. The
-   repeated frame is reproduced by frame 0. `ClipConsts.frameCount` stays the recorded
-   count. The loop period is `loopFrames / fps`.
+   repeated frame is reproduced by frame 0. The RDL does not repeat its first frame and
+   loops over all 83. `ClipConsts.frameCount` stays the recorded count. The loop period
+   is `loopFrames / fps`.
 
 Error budget: the encoder gets one number, the joint tolerance (shipped: 0.4 mm). A
 bone direction gets `tol / length` radians. A rotation gets `tol / lever` radians, where
@@ -66,6 +77,9 @@ head, 0.25 m for `foot_up`. Positions get `tol / √3` per axis. Quantisation ta
 most half of each channel's budget.
 
 ## Experiments
+
+These were measured on goblet and lunge with the version 1 header, which is 4 bytes
+smaller than today's.
 
 The script sweeps each encoding's error budget and keeps the smallest file whose max
 joint error is under 1 mm. Every size includes the same header (camera, clip name) and
@@ -117,23 +131,25 @@ with no margin for faster exercises. At a 0.4 mm budget the measured max is 0.40
 half the limit, for 190–230 extra bytes per clip. That is 1.1–1.2 KB a clip, about 95 KB
 for 80 exercises. The limit is about 2.3 mm (one physical pixel at 3x on a 330 pt card).
 
-## Byte layout (version 1)
+## Byte layout (version 2)
+
+Version 2 adds the frame's shape (`aspect`) to the camera. The decoder reads version 2 only.
 
 Little-endian header, then an MSB-first bit stream to the end of the file.
 
 | offset | size | field |
 |---|---|---|
 | 0 | 3 | magic `WFM` |
-| 3 | 1 | version (1) |
+| 3 | 1 | version (2) |
 | 4 | 1 | fps |
 | 5 | 2 | frameCount (recorded frames) |
 | 7 | 2 | loopFrames (frames in one loop; frameCount or frameCount − 1) |
 | 9 | 1 | prop kind: 0 none, 1 kettlebell, 2 barbell |
 | 10 | 1 | skeleton id (1 = the 55 joints in `skeleton.ts`) |
-| 11 | 48 | camera, 12 × float32: right xyz, dir xyz, up xyz, uc, zc, ortho |
-| 59 | 1 | clip name length L |
-| 60 | L | clip name, ASCII |
-| 60 + L | … | bit stream |
+| 11 | 52 | camera, 13 × float32: right xyz, dir xyz, up xyz, uc, zc, ortho, aspect (frame width / height: 1, or 2 for the plank) |
+| 63 | 1 | clip name length L |
+| 64 | L | clip name, ASCII |
+| 64 + L | … | bit stream |
 
 Bit stream, in order:
 
@@ -141,7 +157,8 @@ Bit stream, in order:
    `JOINT_ORDER`) and a **rotation track**.
 2. For each of the 55 joints in `JOINT_ORDER` (topological: every joint after its
    parent): mode (2 bits), then
-   - `0 POS`: 3 **channels** (x, y, z in metres). Used for the root.
+   - `0 POS`: 3 **channels** (x, y, z in metres). Used for the root, and for a joint
+     whose bone changes length.
    - `1 DIR`: length (EG8 unsigned, × 2⁻¹⁴ m), then a **direction track**. The joint is
      `parent + length × direction`.
    - `2 RIGID`: group (3 bits), offset (3 × EG8 signed, × 2⁻¹⁴ m, in the group's frame;

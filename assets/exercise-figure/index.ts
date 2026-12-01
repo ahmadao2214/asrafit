@@ -7,4 +7,7 @@
 export const MOTION_BASE64: Record<string, string> = {
   goblet: require('./goblet.wfm.ts').default,
   lunge: require('./lunge.wfm.ts').default,
+  rdl: require('./rdl.wfm.ts').default,
+  plank: require('./plank.wfm.ts').default,
+  wgs: require('./wgs.wfm.ts').default,
 }

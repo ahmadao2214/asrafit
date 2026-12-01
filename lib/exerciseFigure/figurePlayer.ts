@@ -6,6 +6,9 @@
  */
 import { decodeMotion, sampleMotion, createFrameInputs, type Motion } from './motion'
 import {
+  BARBELL_AXIS,
+  BARBELL_CENTRE,
+  BARBELL_PARTS,
   KETTLEBELL_BELL_R,
   KETTLEBELL_BELL_Z,
   N_FCONE,
@@ -14,8 +17,10 @@ import {
   V4_COUNTS,
   V4_FCONE,
   V4_GROUND,
+  V4_HEAD,
   V4_PRIM,
 } from './rig/constants'
+import { FIGURE_LOOK } from './renderer/createFigureRenderer'
 import { packFrame } from './rig/packFrame'
 import type { ClipConsts, FigureCamera, FrameInputs, Vec3 } from './types'
 import { PACKED_FLOATS } from './types'
@@ -25,6 +30,40 @@ const O_PRIM = OFF_PRIM * 4
 const O_FCONE = OFF_FCONE * 4
 const O_GROUND = V4_GROUND * 4
 const O_COUNTS = V4_COUNTS * 4
+const O_HEAD = V4_HEAD * 4
+/** The head egg as two spheres on its long axis: this far from the centre, this radius. */
+const HEAD_SPHERES = { offset: 0.03, r: 0.12 }
+/** Spheres round each barbell plate's rim. */
+const PLATE_RIM_SPHERES = 64
+
+/** Unit vectors across the bar, for walking round a plate's rim. */
+const BAR_SIDE: Vec3 = [0, 1, 0]
+const BAR_UP: Vec3 = [
+  BARBELL_AXIS[1] * BAR_SIDE[2] - BARBELL_AXIS[2] * BAR_SIDE[1],
+  BARBELL_AXIS[2] * BAR_SIDE[0] - BARBELL_AXIS[0] * BAR_SIDE[2],
+  BARBELL_AXIS[0] * BAR_SIDE[1] - BARBELL_AXIS[1] * BAR_SIDE[0],
+]
+
+/** The barbell in its bind pose as spheres [x, y, z, r]: both plates' rims and the bar's ends. */
+const BARBELL_SPHERES: number[][] = (() => {
+  const { plate, sleeve } = BARBELL_PARTS
+  const half = (plate.to - plate.from) / 2
+  const out: number[][] = []
+  const at = (t: number, a: number, b: number, r: number) =>
+    out.push([
+      ...BARBELL_CENTRE.map((c, i) => c + BARBELL_AXIS[i] * t + BAR_SIDE[i] * a + BAR_UP[i] * b),
+      r,
+    ])
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < PLATE_RIM_SPHERES; k++) {
+      const ang = (k / PLATE_RIM_SPHERES) * 2 * Math.PI
+      const ring = plate.r - half
+      at(s * (plate.from + half), Math.cos(ang) * ring, Math.sin(ang) * ring, half)
+    }
+    at(s * (sleeve.to - sleeve.r), 0, 0, sleeve.r)
+  }
+  return out
+})()
 const PRIM_FLOATS = V4_PRIM * 4
 const FCONE_FLOATS = V4_FCONE * 4
 
@@ -32,8 +71,8 @@ const FCONE_FLOATS = V4_FCONE * 4
 const FRAME_PX = 720
 /** The ground line spans what sits within this many frame pixels of the floor over the loop... */
 const NEAR_FLOOR_PX = 90
-/** ...plus this much on each side (and the 2 px outer contour). */
-const GROUND_OVERHANG_PX: [number, number] = [46, 47]
+/** ...drawn with its outer contour, plus this much on each side. */
+const GROUND_OVERHANG_PX: [number, number] = [44, 45]
 
 export interface FigurePlayer {
   motion: Motion
@@ -46,18 +85,20 @@ export interface FigurePlayer {
   packed(tSeconds: number, azimuthDeg?: number): Float32Array
 }
 
-/** A sphere that is part of the figure within NEAR_FLOOR of the floor, at some frame. */
+/** A sphere of the figure, grown by its outer contour, within NEAR_FLOOR of the floor at some frame. */
 type FloorSpheres = Float32Array // x, y, z, r, ...
 
 function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 } {
   const clip = motion.consts
-  const reach = (NEAR_FLOOR_PX * clip.camera.ortho) / FRAME_PX
+  const px = clip.camera.ortho / FRAME_PX
+  const reach = NEAR_FLOOR_PX * px
+  const contour = FIGURE_LOOK.outerPx * px
   const inputs = createFrameInputs(motion)
   const block = new Float32Array(PACKED_FLOATS)
   const out: number[] = []
   const pivot: Vec3 = [0, 0, 0]
   const add = (x: number, y: number, z: number, r: number) => {
-    if (z - r < reach) out.push(x, y, z, r)
+    if (z - r - contour < reach) out.push(x, y, z, r + contour)
   }
   const cone = (o: number, k: number) => {
     // a round cone as five spheres along its axis
@@ -71,6 +112,23 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       )
     }
   }
+  const ellipsoid = (o: number) => {
+    // as five spheres along its longest axis, as wide as its second longest
+    const r = [block[o + 4], block[o + 5], block[o + 6]]
+    const long = r.indexOf(Math.max(...r))
+    const wide = Math.max(...r.filter((_, i) => i !== long))
+    const reach = r[long] - wide
+    const ax = o + 8 + long * 4 // that axis: a column of the part's rotation
+    for (let s = -2; s <= 2; s++) {
+      const t = (s / 2) * reach
+      add(
+        block[o] + block[ax] * t,
+        block[o + 1] + block[ax + 1] * t,
+        block[o + 2] + block[ax + 2] * t,
+        wide
+      )
+    }
+  }
   for (let n = 0; n < motion.loopFrames; n++) {
     sampleMotion(motion, n / clip.fps, inputs)
     packFrame(inputs, clip, block)
@@ -81,21 +139,33 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       const o = O_PRIM + i * PRIM_FLOATS
       const kind = block[o + 20]
       if (kind === 0) cone(o, 0)
-      else if (kind === 1)
-        add(
-          block[o],
-          block[o + 1],
-          block[o + 2],
-          Math.max(block[o + 4], block[o + 5], block[o + 6])
-        )
+      else if (kind === 1) ellipsoid(o)
       // the trunk (kind 2) is never the widest thing near the floor: limbs and shoes are
     }
     for (let c = 0; c < N_FCONE; c++) cone(O_FCONE + c * FCONE_FLOATS, 0)
-    if (clip.prop === 'kettlebell' && inputs.propM) {
+    // the head: an egg along its own up axis (the third column of its rotation)
+    for (const s of [-HEAD_SPHERES.offset, HEAD_SPHERES.offset]) {
+      add(
+        block[O_HEAD] + block[O_HEAD + 12] * s,
+        block[O_HEAD + 1] + block[O_HEAD + 13] * s,
+        block[O_HEAD + 2] + block[O_HEAD + 14] * s,
+        HEAD_SPHERES.r
+      )
+    }
+    const m = inputs.propM
+    if (clip.prop === 'kettlebell' && m) {
       // the bell: a sphere in the prop's bind pose
-      const m = inputs.propM
       const z = KETTLEBELL_BELL_Z
       add(m[0][2] * z + m[0][3], m[1][2] * z + m[1][3], m[2][2] * z + m[2][3], KETTLEBELL_BELL_R)
+    } else if (clip.prop === 'barbell' && m) {
+      for (const [x, y, z, r] of BARBELL_SPHERES) {
+        add(
+          m[0][0] * x + m[0][1] * y + m[0][2] * z + m[0][3],
+          m[1][0] * x + m[1][1] * y + m[1][2] * z + m[1][3],
+          m[2][0] * x + m[2][1] * y + m[2][2] * z + m[2][3],
+          r
+        )
+      }
     }
   }
   return { spheres: Float32Array.from(out), pivot }
@@ -140,6 +210,7 @@ export function orbitCamera(
   out.uc = pivot[0] * out.right[0] + pivot[1] * out.right[1] + pivot[2] * out.right[2] + off
   out.zc = camera.zc
   out.ortho = camera.ortho
+  out.aspect = camera.aspect
   return out
 }
 

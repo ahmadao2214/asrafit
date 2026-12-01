@@ -21,6 +21,9 @@ const FIGURE_SIZE = 330
 const CLIPS = [
   { id: 'goblet', label: 'Goblet squat' },
   { id: 'lunge', label: 'Reverse lunge' },
+  { id: 'rdl', label: 'RDL' },
+  { id: 'plank', label: 'Plank' },
+  { id: 'wgs', label: 'Stretch' },
 ] as const
 type ClipId = (typeof CLIPS)[number]['id']
 /** Degrees the camera turns per point of horizontal drag. */
@@ -46,6 +49,8 @@ function ExerciseFigureDevScreen() {
   const player = useMemo(() => createFigurePlayer(base64ToBytes(MOTION_BASE64[clip])), [clip])
   const propSdf = useMemo(() => loadPropSdf(player.motion.consts.prop), [player])
   const bytes = useMemo(() => base64ToBytes(MOTION_BASE64[clip]).length, [clip])
+  // the approved frame's shape: square, except the plank's 2:1
+  const figureHeight = Math.round(FIGURE_SIZE / player.motion.consts.camera.aspect)
 
   // The camera angle lives outside React state: the draw loop reads it every frame.
   const azimuth = useRef(0)
@@ -93,13 +98,13 @@ function ExerciseFigureDevScreen() {
               getPacked={getPacked}
               propSdf={propSdf}
               width={FIGURE_SIZE}
-              height={FIGURE_SIZE}
+              height={figureHeight}
               meter={meter}
               onReady={setInfo}
               onError={(e) => setError(e.message)}
             />
           </View>
-          <XStack gap="$2">
+          <XStack gap="$2" flexWrap="wrap" justify="center">
             {CLIPS.map((c) => (
               <Button
                 key={c.id}

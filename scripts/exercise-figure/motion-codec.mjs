@@ -78,11 +78,11 @@ export const fingerJoints = (s) => FINGERS.flatMap((f) => [1, 2, 3].map((i) => `
 // Format constants (keep in sync with lib/exerciseFigure/motion/format.ts).
 
 export const MAGIC = [0x57, 0x46, 0x4d] // "WFM"
-export const VERSION = 1
+export const VERSION = 2
 export const SKELETON_ID = 1
 export const LEN_EXP = 14 // bone lengths and rigid offsets in units of 2^-14 m (0.061 mm)
 export const LEN_EG_K = 8 // Exp-Golomb order for lengths and offsets
-export const HEADER_BYTES = 11 + 12 * 4
+export const HEADER_BYTES = 11 + 13 * 4
 export const PROP_KINDS = { none: 0, kettlebell: 1, barbell: 2 }
 export const MODE = { POS: 0, DIR: 1, RIGID: 2 }
 
@@ -536,13 +536,20 @@ export function readQuatValues(big, ks) {
 /**
  * Default plan for skeleton 1: every joint is a bone direction from its parent,
  * except the fingers, which ride rigidly on their hand. When the two hands keep a
- * fixed distance (a two-handed grip) the right hand and the prop join the left
- * hand's rigid group too, so they cannot drift apart.
+ * fixed distance (a two-handed grip) the right hand and the prop join
+ * the left hand's rigid group too, so they cannot drift apart. A bone whose length changes
+ * over the clip by more than `lenTol` (a retargeted arm stretched to reach the floor) cannot
+ * be a direction of fixed length, so its joint is stored as a position.
  */
-export function defaultPlan(clip, { gripTol = 0.0005 } = {}) {
+export function defaultPlan(clip, { gripTol = 0.0005, lenTol = 0.0005 } = {}) {
   const { frames } = clip
   const plan = { modes: {}, groups: [], prop: null }
-  for (const j of JOINT_ORDER) plan.modes[j] = PARENT[j] ? { mode: MODE.DIR } : { mode: MODE.POS }
+  for (const j of JOINT_ORDER) {
+    const p = PARENT[j]
+    const lens = p ? frames.map((f) => norm(sub(f.joints[j], f.joints[p]))) : []
+    const fixed = p && Math.max(...lens) - Math.min(...lens) <= lenTol
+    plan.modes[j] = fixed ? { mode: MODE.DIR } : { mode: MODE.POS }
+  }
   const grip = ['l', 'r'].map((s) => ({ anchor: `hand_${s}`, members: fingerJoints(s) }))
   // two-handed grip: one rigid group
   const pts = [...fingerJoints('l'), 'hand_r', ...fingerJoints('r')]
@@ -809,8 +816,8 @@ export function encodeMotion(clip, opts = {}) {
   head[9] = propKind
   head[10] = SKELETON_ID
   const cam = consts.camera
-  ;[...cam.right, ...cam.dir, ...cam.up, cam.uc, cam.zc, cam.ortho].forEach((v, i) =>
-    dv.setFloat32(11 + 4 * i, v, true)
+  ;[...cam.right, ...cam.dir, ...cam.up, cam.uc, cam.zc, cam.ortho, frameAspect(cam)].forEach(
+    (v, i) => dv.setFloat32(11 + 4 * i, v, true)
   )
   // clip name: u8 length + ASCII
   const name = Uint8Array.from(Buffer.from(consts.clip, 'ascii'))
@@ -835,6 +842,13 @@ export function encodeMotion(clip, opts = {}) {
   })
   for (const k of Object.keys(stats.bits)) stats.bits[k] = Math.ceil(stats.bits[k] / 8)
   return { bytes, recon, stats, plan }
+}
+
+/** Frame width / height of the approved frame (`camera.res` in the dump's clip.json). */
+export function frameAspect(cam) {
+  const a = cam.res ? cam.res[0] / cam.res[1] : 1
+  if (!(a > 0) || !Number.isFinite(a)) throw new Error(`bad camera.res ${cam.res}`)
+  return a
 }
 
 /** A recording whose last frame repeats frame 0 (within 0.25 mm) loops over N - 1 frames. */

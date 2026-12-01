@@ -1,6 +1,6 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
-import { base64ToBytes } from '../exerciseFigure/motion'
+import { base64ToBytes, sampleMotion } from '../exerciseFigure/motion'
 import { loadPropSdf } from '../exerciseFigure/props'
 import {
   createFigureRenderer,
@@ -17,6 +17,9 @@ import {
   MARKS_WGSL,
 } from '../exerciseFigure/renderer/figureWgsl'
 import {
+  BARBELL_AXIS,
+  BARBELL_CENTRE,
+  BARBELL_PARTS,
   N_CHAIN,
   N_FCONE,
   N_PRIM,
@@ -64,6 +67,50 @@ describe('figure shaders against the rig layout', () => {
       for (let c = from; c < to; c++) expect(b[(OFF_FCONE + c * V4_FCONE + 2) * 4 + 1]).toBe(object)
     }
     expect(ranges[ranges.length - 1][1]).toBe(N_FCONE)
+  })
+})
+
+describe('the barbell', () => {
+  const rdl = createFigurePlayer(base64ToBytes(MOTION_BASE64.rdl))
+  const T = 1.2
+
+  it("is drawn from the build script's three cylinders, with no grid", () => {
+    expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.0135, 0.0, 0.558, 0.002)')
+    expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.025, 0.545, 0.812, 0.004)')
+    expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.155, 0.558, 0.626, 0.008)')
+    expect(Math.hypot(...BARBELL_AXIS)).toBeCloseTo(1, 7)
+    expect(loadPropSdf('barbell')).toBeUndefined()
+  })
+
+  it("widens the figure's rectangle to the plates and holds both ends of the bar", () => {
+    const size = 720
+    const b = Float32Array.from(rdl.packed(T))
+    const withBar = figureBounds(b, size, size)
+    const bare = Float32Array.from(b)
+    bare[15] = 0 // the same pose with no prop
+    const without = figureBounds(bare, size, size)
+    expect(withBar[0]).toBeLessThan(without[0] - 10)
+    expect(withBar[2]).toBeGreaterThan(without[2] + 10)
+
+    const camera = rdl.motion.consts.camera
+    const M = sampleMotion(rdl.motion, T).propM
+    if (!M) throw new Error('the RDL has a barbell')
+    const ppm = size / camera.ortho
+    for (const s of [-1, 1]) {
+      const q = BARBELL_CENTRE.map((c, a) => c + BARBELL_AXIS[a] * s * BARBELL_PARTS.sleeve.to)
+      const w = [0, 1, 2].map((r) => M[r][0] * q[0] + M[r][1] * q[1] + M[r][2] * q[2] + M[r][3])
+      const u =
+        (w[0] * camera.right[0] + w[1] * camera.right[1] + w[2] * camera.right[2] - camera.uc) *
+          ppm +
+        size / 2
+      const v = (camera.zc - w[2]) * ppm + size / 2
+      expect([u > withBar[0], u < withBar[2], v > withBar[1], v < withBar[3]]).toEqual([
+        true,
+        true,
+        true,
+        true,
+      ])
+    }
   })
 })
 

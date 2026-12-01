@@ -30,6 +30,23 @@ export const KETTLEBELL_BELL_R = 0.091
 /** Further than this from the bell's centre is handle (the build script's material split). */
 export const KETTLEBELL_HANDLE_FROM = 0.095
 
+/**
+ * The barbell in its bind pose, metres. The build script draws it as three cylinders with
+ * rounded edges about the bar's centre line, the same on both sides of the middle. The centre
+ * and axis are fitted to the script's own grid (they reproduce it to 0.03 mm).
+ */
+export const BARBELL_CENTRE = [-0.0001, 0, 0.20195] as const
+/** Unit vector along the bar: (1, 0, 0.0012) normalised. */
+export const BARBELL_AXIS = [0.99999928, 0, 0.00119999914] as const
+/** Each part: radius, where it starts and ends along the bar from the middle, edge rounding. */
+export const BARBELL_PARTS = {
+  shaft: { r: 0.0135, from: 0, to: 0.558, bevel: 0.002 },
+  sleeve: { r: 0.025, from: 0.545, to: 0.812, bevel: 0.004 },
+  plate: { r: 0.155, from: 0.558, to: 0.626, bevel: 0.008 },
+} as const
+/** Further than this from the bar's line is plate (the build script's material split). */
+export const BARBELL_PLATE_FROM = 0.03
+
 /** Groups, in the script's blend order. */
 export const GROUP = { torso: 0, arm_l: 1, leg_l: 2, arm_r: 3, leg_r: 4 } as const
 export const KIND = { cone: 0, ell: 1, chain: 2 } as const

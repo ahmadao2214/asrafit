@@ -27,7 +27,15 @@ interface Fixture {
     fps: number
     frameCount: number
     prop: string | null
-    camera: { right: Vec3; dir: Vec3; up: Vec3; uc: number; zc: number; ortho: number }
+    camera: {
+      right: Vec3
+      dir: Vec3
+      up: Vec3
+      uc: number
+      zc: number
+      ortho: number
+      aspect: number
+    }
     jointNames: string[]
     floatsPerFrame: number
   }
@@ -67,7 +75,9 @@ function rotAngle(A: number[][], B: number[][]): number {
   return Math.acos(Math.max(-1, Math.min(1, (tr - 1) / 2)))
 }
 
-const CLIPS = ['goblet', 'lunge'].map((clip) => ({ clip, b64: MOTION_BASE64[clip] }))
+/** Frames in one loop: a recording that repeats frame 0 as its last frame loops without it. */
+const LOOP_FRAMES: Record<string, number> = { goblet: 73, lunge: 74, rdl: 83, plank: 148, wgs: 121 }
+const CLIPS = Object.keys(LOOP_FRAMES).map((clip) => ({ clip, b64: MOTION_BASE64[clip] }))
 
 describe.each(CLIPS)('$clip.wfm', ({ clip, b64 }) => {
   const bytes = new Uint8Array(
@@ -92,8 +102,8 @@ describe.each(CLIPS)('$clip.wfm', ({ clip, b64 }) => {
     expect([...JOINT_NAMES]).toEqual(meta.jointNames)
     const cam = consts.camera
     const want = meta.camera
-    const got = [...cam.right, ...cam.dir, ...cam.up, cam.uc, cam.zc, cam.ortho]
-    const exp = [...want.right, ...want.dir, ...want.up, want.uc, want.zc, want.ortho]
+    const got = [...cam.right, ...cam.dir, ...cam.up, cam.uc, cam.zc, cam.ortho, cam.aspect]
+    const exp = [...want.right, ...want.dir, ...want.up, want.uc, want.zc, want.ortho, want.aspect]
     // float32 in the file
     got.forEach((v, i) => expect(Math.abs(v - exp[i])).toBeLessThan(1e-6))
   })
@@ -132,8 +142,8 @@ describe.each(CLIPS)('$clip.wfm', ({ clip, b64 }) => {
 
   it('loops: whole periods and negative times give the same pose, and the loop wraps smoothly', () => {
     const motion = decodeMotion(bytes)
-    // both recordings repeat frame 0 as their last frame, so the loop drops it
-    expect(motion.loopFrames).toBe(motion.consts.frameCount - 1)
+    expect(motion.loopFrames).toBe(LOOP_FRAMES[clip])
+    expect(motion.consts.frameCount - motion.loopFrames).toBeLessThanOrEqual(1)
     const period = motion.loopFrames / motion.consts.fps
     const snap = (t: number) => structuredClone(sampleMotion(motion, t))
     const maxDiff = (a: FrameInputs, b: FrameInputs) =>

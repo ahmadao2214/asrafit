@@ -22,6 +22,18 @@ const CASES: [string, number][] = [
   ['lunge', 18],
   ['lunge', 36],
   ['lunge', 54],
+  ['rdl', 1],
+  ['rdl', 21],
+  ['rdl', 42],
+  ['rdl', 62],
+  ['plank', 0],
+  ['plank', 37],
+  ['plank', 74],
+  ['plank', 111],
+  ['wgs', 1],
+  ['wgs', 31],
+  ['wgs', 61],
+  ['wgs', 92],
 ]
 
 function loadClip(name: string): ClipConsts {
@@ -71,7 +83,8 @@ const fconeOf = (B: Float32Array, n: number) => {
 }
 
 describe('packFrame (rig) against the Python reference', () => {
-  it('has 8 golden frames of the right size', () => {
+  it('has 20 golden frames of the right size', () => {
+    expect(CASES.length).toBe(20)
     for (const [name, frame] of CASES) expect(loadGolden(name, frame).length).toBe(PACKED_FLOATS)
   })
 
@@ -95,6 +108,12 @@ describe('packFrame (rig) against the Python reference', () => {
   it('writes the header counts and prop kind', () => {
     const B = packFrame(loadInputs('goblet', 0), loadClip('goblet'))
     expect(Array.from(B.slice(12, 16))).toEqual([36, 32, 30, 1])
+  })
+
+  it('packs the barbell clip as kind 2 and the bodyweight clips as kind 0', () => {
+    expect(packFrame(loadInputs('rdl', 42), loadClip('rdl'))[15]).toBe(2)
+    expect(packFrame(loadInputs('plank', 0), loadClip('plank'))[15]).toBe(0)
+    expect(packFrame(loadInputs('wgs', 61), loadClip('wgs'))[15]).toBe(0)
   })
 
   it('leaves the prop rows zero and the kind 0 without a prop', () => {

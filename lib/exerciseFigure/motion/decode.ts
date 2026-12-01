@@ -8,10 +8,10 @@ import type { ClipConsts, PropKind, Vec3 } from '../types'
 import { BitReader } from './bits'
 import { JOINT_NAMES, JOINT_ORDER, PARENT_INDEX } from './skeleton'
 
-export const WFM_VERSION = 1
+export const WFM_VERSION = 2
 const MAGIC = [0x57, 0x46, 0x4d] // "WFM"
 const SKELETON_ID = 1
-const HEADER_BYTES = 11 + 12 * 4
+const HEADER_BYTES = 11 + 13 * 4
 const LEN_Q = 2 ** -14
 const LEN_EG_K = 8
 const PROP_KINDS: PropKind[] = [null, 'kettlebell', 'barbell']
@@ -155,6 +155,8 @@ export function decodeMotion(bytes: Uint8Array): Motion {
   if (bytes[10] !== SKELETON_ID) throw new Error(`wfm: unknown skeleton ${bytes[10]}`)
   const f = (i: number) => dv.getFloat32(11 + 4 * i, true)
   const v3 = (i: number): Vec3 => [f(i), f(i + 1), f(i + 2)]
+  const aspect = f(12)
+  if (!(aspect > 0) || !Number.isFinite(aspect)) throw new Error('wfm: bad frame aspect')
   const nameLen = bytes[HEADER_BYTES]
   if (bytes.length < HEADER_BYTES + 1 + nameLen)
     throw new Error('wfm: file is truncated (clip name)')
@@ -166,7 +168,7 @@ export function decodeMotion(bytes: Uint8Array): Motion {
     fps,
     frameCount,
     prop: PROP_KINDS[propIndex],
-    camera: { right: v3(0), dir: v3(3), up: v3(6), uc: f(9), zc: f(10), ortho: f(11) },
+    camera: { right: v3(0), dir: v3(3), up: v3(6), uc: f(9), zc: f(10), ortho: f(11), aspect },
     jointNames: [...JOINT_NAMES],
   }
 

@@ -15,9 +15,14 @@ import { PACKED_FLOATS } from '../exerciseFigure/types'
 const APPROVED_GROUND: Record<string, [number, number]> = {
   goblet: [-0.5416, 0.4269],
   lunge: [-0.391, 1.0849],
+  rdl: [-0.6954, 0.4717],
+  plank: [-1.1884, 0.8917],
+  wgs: [-1.0523, 0.6065],
 }
+/** Prop kind in the packed block: 0 none, 1 kettlebell, 2 barbell. */
+const PROP_KIND: Record<string, number> = { goblet: 1, lunge: 1, rdl: 2, plank: 0, wgs: 0 }
 
-describe.each(['goblet', 'lunge'])('figure player: %s', (clip) => {
+describe.each(Object.keys(APPROVED_GROUND))('figure player: %s', (clip) => {
   const player = createFigurePlayer(base64ToBytes(MOTION_BASE64[clip]))
   const camera = player.motion.consts.camera
 
@@ -30,13 +35,13 @@ describe.each(['goblet', 'lunge'])('figure player: %s', (clip) => {
     expect(worst).toBeLessThan(1e-4)
   })
 
-  it('packs a full block with the clip camera and a kettlebell', () => {
+  it('packs a full block with the clip camera and its prop', () => {
     const b = player.packed(0)
     expect(b.length).toBe(PACKED_FLOATS)
     expect([b[0], b[1], b[2], b[3]]).toEqual([...camera.right, camera.uc].map(Math.fround))
     expect(b[11]).toBe(Math.fround(camera.ortho))
     expect(b[12]).toBe(36) // body parts
-    expect(b[15]).toBe(1) // kettlebell
+    expect(b[15]).toBe(PROP_KIND[clip])
     expect(b.every(Number.isFinite)).toBe(true)
   })
 
@@ -69,11 +74,12 @@ describe.each(['goblet', 'lunge'])('figure player: %s', (clip) => {
   it('bounds the figure on screen: every main joint is inside the rectangle', () => {
     const b = player.packed(0.5)
     const size = 720
-    const [x0, y0, x1, y1] = figureBounds(b, size, size)
+    const height = size / camera.aspect
+    const [x0, y0, x1, y1] = figureBounds(b, size, height)
     expect(x0).toBeGreaterThan(0)
     expect(y0).toBeGreaterThan(0)
     expect(x1).toBeLessThan(size)
-    expect(y1).toBeLessThan(size)
+    expect(y1).toBeLessThan(height)
     const ppm = size / camera.ortho
     // attachment joints (shoulders and hips) and the hands, straight from the block
     for (const v of [4, 5, 6, 7, 8, 9]) {
@@ -81,7 +87,7 @@ describe.each(['goblet', 'lunge'])('figure player: %s', (clip) => {
       const u =
         (x * camera.right[0] + y * camera.right[1] + z * camera.right[2] - camera.uc) * ppm +
         size / 2
-      const w = (camera.zc - z) * ppm + size / 2
+      const w = (camera.zc - z) * ppm + height / 2
       expect([u > x0, u < x1, w > y0, w < y1]).toEqual([true, true, true, true])
     }
   })
@@ -96,6 +102,7 @@ describe('orbitCamera', () => {
       uc: 0.3,
       zc: 0.9,
       ortho: 2.3,
+      aspect: 1,
     }
     const pivot: [number, number, number] = [0.2, -0.1, 0]
     const out = orbitCamera(cam, 37, pivot, { ...cam })

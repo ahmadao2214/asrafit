@@ -1,4 +1,7 @@
 import {
+  BARBELL_AXIS,
+  BARBELL_CENTRE,
+  BARBELL_PARTS,
   N_CHAIN,
   N_FCONE,
   OFF_CHAIN,
@@ -128,19 +131,32 @@ export function figureBounds(
     add(f[o + 4], f[o + 5], f[o + 6], r)
   }
   add(f[O_HEAD], f[O_HEAD + 1], f[O_HEAD + 2], 0.17) // head: the egg is 0.30 tall
+  // A point in prop space -> world: the packed rows are world -> prop (rigid), so invert.
+  const m = O_PROP
+  const addProp = (q: readonly number[], r: number) => {
+    const d = [q[0] - f[m + 3], q[1] - f[m + 7], q[2] - f[m + 11]]
+    add(
+      f[m] * d[0] + f[m + 4] * d[1] + f[m + 8] * d[2],
+      f[m + 1] * d[0] + f[m + 5] * d[1] + f[m + 9] * d[2],
+      f[m + 2] * d[0] + f[m + 6] * d[1] + f[m + 10] * d[2],
+      r
+    )
+  }
   if (prop && f[O_COUNTS + 3] === PROP_KIND_ID.kettlebell) {
-    // grid corners, prop space -> world: the packed rows are world -> prop (rigid), so invert
-    const m = O_PROP
+    // the grid's corners
     for (let c = 0; c < 8; c++) {
-      const q = [0, 1, 2].map(
-        (a) => (prop.ijk0[a] + ((c >> a) & 1) * (prop.shape[a] - 1)) * prop.voxelM
-      )
-      const d = [q[0] - f[m + 3], q[1] - f[m + 7], q[2] - f[m + 11]]
-      add(
-        f[m] * d[0] + f[m + 4] * d[1] + f[m + 8] * d[2],
-        f[m + 1] * d[0] + f[m + 5] * d[1] + f[m + 9] * d[2],
-        f[m + 2] * d[0] + f[m + 6] * d[1] + f[m + 10] * d[2],
+      addProp(
+        [0, 1, 2].map((a) => (prop.ijk0[a] + ((c >> a) & 1) * (prop.shape[a] - 1)) * prop.voxelM),
         0
+      )
+    }
+  } else if (f[O_COUNTS + 3] === PROP_KIND_ID.barbell) {
+    // the bar's two ends, grown by the plate's radius
+    for (const s of [-1, 1]) {
+      const t = s * BARBELL_PARTS.sleeve.to
+      addProp(
+        BARBELL_CENTRE.map((c, a) => c + BARBELL_AXIS[a] * t),
+        BARBELL_PARTS.plate.r
       )
     }
   }

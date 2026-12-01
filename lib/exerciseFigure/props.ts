@@ -7,7 +7,7 @@ const cache: Partial<Record<string, PropSdf>> = {}
 
 /**
  * The prop's signed-distance grid for the renderer, or undefined when the exercise has no
- * prop (or one that has no grid yet). Decoded once and kept.
+ * prop or one that needs no grid (the barbell is drawn from a formula). Decoded once and kept.
  */
 export function loadPropSdf(kind: PropKind): PropSdf | undefined {
   if (kind !== 'kettlebell') return undefined

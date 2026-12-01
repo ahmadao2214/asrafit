@@ -11,7 +11,7 @@ on iPhone (Metal), Android (Vulkan) and the web.
 ## Pipeline
 
 ```
-assets/exercise-figure/<clip>.wfm        motion file, about 1.2 KB
+assets/exercise-figure/<clip>.wfm        motion file, 0.6 to 1.8 KB
   └─ lib/exerciseFigure/motion           decodeMotion, sampleMotion(t) -> FrameInputs (55 joints, ...)
        └─ lib/exerciseFigure/rig         packFrame -> 2440 floats: the body's shapes for this frame
             └─ lib/exerciseFigure/renderer   createFigureRenderer: four WGSL passes -> pixels
@@ -22,7 +22,7 @@ assets/exercise-figure/<clip>.wfm        motion file, about 1.2 KB
 - `components/exercise-figure/ExerciseFigure.tsx` hosts any renderer on a WebGPU canvas. It pauses
   when the screen loses focus or the app goes to the background, and renders a plain view where
   WebGPU is missing (Expo Go, Jest).
-- `app/dev/exercise-figure.tsx` is a development-only screen: both clips, drag to turn, frame times.
+- `app/dev/exercise-figure.tsx` is a development-only screen: all five clips, drag to turn, frame times.
 
 ## The character
 
@@ -42,11 +42,18 @@ The shader's passes:
 
 Only the figure's rectangle is drawn; the rest of the frame is cleared.
 
+Props: the kettlebell is a small distance grid (below). The barbell needs no asset: the build
+script defines it as three cylinders (shaft, sleeve, plate), and the shader evaluates the same
+formula. Its centre line is fitted to the script's grid and reproduces it to 0.03 mm.
+
+The motion file's camera carries the approved frame's shape (`aspect`: 1, or 2 for the plank),
+so a host can size its canvas to match.
+
 ## Assets
 
 | File | Size | What |
 |---|---|---|
-| `goblet.wfm`, `lunge.wfm` | 1221 B, 1133 B | Motion files. Format: `motion-format.md`. |
+| `goblet.wfm`, `lunge.wfm`, `rdl.wfm`, `plank.wfm`, `wgs.wfm` | 1225, 1137, 1568, 570, 1847 B | Motion files. Format: `motion-format.md`. |
 | `kettlebell.sdf.ts` | 40,920 B (55 KB as base64) | The kettlebell's distance grid, 7 mm voxels. Shipped once per prop. |
 
 Make a motion file with `node scripts/exercise-figure/encode-motion.mjs`, and a prop grid with
@@ -60,7 +67,7 @@ through Dawn in Node (the `webgpu` package), headless.
 
 | Gate | Command | Passes when |
 |---|---|---|
-| Rig matches the approved script | `bun run test -- exerciseFigureRig` | every float within 1e-5 on 8 frames |
+| Rig matches the approved script | `bun run test -- exerciseFigureRig` | every float within 1e-5 on 20 frames (4 per clip) |
 | Motion file reproduces the recording | `bun run test -- exerciseFigureMotion` | joints within 1 mm, files under 3 KB |
 | Every frame against the approved frame | `score_loop.py <clip> --packed <dir>` | see the numbers below |
 | Hits sit on the approved field at any camera angle | `verify_hits.py <clip> <frame> 0 <angles>` | no missed rays; turned angles no worse than the clip's own |
@@ -72,15 +79,20 @@ frames at exercise-card width (330 px):
 |---|---|---|---|---|
 | Goblet | 74 | 0.977 / 0.976 | 0.954 / 0.936 | 0.997 / 0.991 |
 | Lunge | 75 | 0.972 / 0.923 | 0.950 / 0.936 | 0.995 / 0.992 |
+| RDL | 83 | 0.974 / 0.971 | 0.967 / 0.951 | 0.996 / 0.982 |
+| Plank | 149 | 0.981 / 0.979 | 0.953 / 0.938 | 0.993 / 0.988 |
+| Stretch | 122 | 0.980 / 0.976 | 0.949 / 0.928 | 0.991 / 0.983 |
 
 The lunge's 0.923 is frame 8: a raised foot and the ground line enclose a gap, and the scorer
 fills it in one image and not the other. The figure matches.
+
+The ground line's ends are found by the player from the shapes near the floor. They land within
+6 px (at 720) of the approved line's ends on every clip; the ends fade over 12 px.
 
 ## Not done yet
 
 - Frame time on a physical iPhone. On an M4 Mac the four passes take about 6 ms at 990 x 990 px.
   The simulator's GPU numbers say little about a phone.
 - The approved line's hand-drawn wobble. The strokes here are even.
-- Barbell grid, and the other three exercises (plank, Romanian deadlift, World's Greatest Stretch).
 - A still frame for lists and for Reduce Motion. One live canvas per list row is too many.
 - Android: the config plugin raises `minSdkVersion` to 26. Not yet run on a device.

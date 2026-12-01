@@ -27,6 +27,8 @@ export interface FigureCamera {
   zc: number
   /** Frame width, metres. */
   ortho: number
+  /** Frame width / height (the approved frame's shape; the plank's is 2). */
+  aspect: number
 }
 
 export interface ClipConsts {

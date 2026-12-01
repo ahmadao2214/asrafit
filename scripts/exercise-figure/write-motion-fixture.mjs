@@ -10,7 +10,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { JOINT_NAMES, loadClip } from './motion-codec.mjs'
+import { JOINT_NAMES, frameAspect, loadClip } from './motion-codec.mjs'
 
 const FLOATS_PER_FRAME = JOINT_NAMES.length * 3 + 3 + 3 + 9 + 16
 
@@ -45,6 +45,7 @@ const meta = {
     uc: consts.camera.uc,
     zc: consts.camera.zc,
     ortho: consts.camera.ortho,
+    aspect: frameAspect(consts.camera),
   },
   jointNames: JOINT_NAMES,
   floatsPerFrame: FLOATS_PER_FRAME,

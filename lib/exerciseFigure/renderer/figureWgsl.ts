@@ -15,12 +15,24 @@
  */
 
 import {
+  BARBELL_AXIS,
+  BARBELL_CENTRE,
+  BARBELL_PARTS,
+  BARBELL_PLATE_FROM,
   KETTLEBELL_BELL_Z,
   KETTLEBELL_HANDLE_FROM,
   N_CHAIN,
   N_FCONE,
   N_PRIM,
 } from '../rig/constants'
+
+/** A WGSL float literal (always with a decimal point). */
+const fl = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`)
+const vec3 = (v: readonly number[]) => `vec3f(${v.map(fl).join(', ')})`
+const cyl = (p: { r: number; from: number; to: number; bevel: number }) =>
+  `sd_cyl(rt.x, rt.y, ${fl(p.r)}, ${fl(p.from)}, ${fl(p.to)}, ${fl(p.bevel)})`
+/** The barbell reaches this far along its bar and out from it. */
+const BARBELL_REACH = { along: BARBELL_PARTS.sleeve.to, out: BARBELL_PARTS.plate.r }
 
 const COMMON = /* wgsl */ `
 // Array sizes come from the rig's block layout (rig/constants.ts).
@@ -106,12 +118,41 @@ fn sd_ell(p: vec3f, c: vec3f, r: vec3f, m0: vec3f, m1: vec3f, m2: vec3f) -> f32 
   return k0 * (k0 - 1.0) / max(k1, 1e-9);
 }
 
-/// A prop is drawn when the clip has a kettlebell and its grid is bound. Other props (the
-/// barbell) have no grid yet, and their material split differs.
-fn prop_bound() -> bool { return U.prop_o.w > 0.5 && F.counts.w > 0.5 && F.counts.w < 1.5; }
+const PROP_KETTLEBELL = 1; const PROP_BARBELL = 2;
+const BAR_C = ${vec3(BARBELL_CENTRE)};
+const BAR_AX = ${vec3(BARBELL_AXIS)};
+
+/// The prop to draw: 0 none. The kettlebell is a distance grid, drawn only when the grid is
+/// bound; the barbell is three cylinders and needs none.
+fn prop_kind() -> i32 {
+  let k = i32(F.counts.w + 0.5);
+  if (k == PROP_KETTLEBELL && U.prop_o.w > 0.5) { return k; }
+  if (k == PROP_BARBELL) { return k; }
+  return 0;
+}
+
+/// A cylinder of radius R from t0 to t1 along its axis, edges rounded by bev (build script).
+fn sd_cyl(r: f32, t: f32, R: f32, t0: f32, t1: f32, bev: f32) -> f32 {
+  let dr = r - (R - bev);
+  let dt = abs(t - (t0 + t1) * 0.5) - ((t1 - t0) * 0.5 - bev);
+  return length(max(vec2f(dr, dt), vec2f(0.0))) + min(max(dr, dt), 0.0) - bev;
+}
+
+/// (distance from the bar's line, distance along it from the middle), prop coordinates.
+fn bar_rt(q: vec3f) -> vec2f {
+  let v = q - BAR_C;
+  let t = dot(v, BAR_AX);
+  return vec2f(length(v - t * BAR_AX), abs(t));
+}
+
+fn barbell_sdf(q: vec3f) -> f32 {
+  let rt = bar_rt(q);
+  return min(min(${cyl(BARBELL_PARTS.shaft)}, ${cyl(BARBELL_PARTS.sleeve)}), ${cyl(BARBELL_PARTS.plate)});
+}
 
 fn prop_sdf(p: vec3f) -> f32 {
   let q = vec3f(dot(F.prop[0].xyz, p) + F.prop[0].w, dot(F.prop[1].xyz, p) + F.prop[1].w, dot(F.prop[2].xyz, p) + F.prop[2].w);
+  if (prop_kind() == PROP_BARBELL) { return barbell_sdf(q); }
   let g = q / U.prop_n.w - U.prop_o.xyz;
   if (any(g < vec3f(0.0)) || any(g >= U.prop_n.xyz - vec3f(1.0))) { return 0.014; }
   let v = textureSampleLevel(prop_tex, prop_smp, (g + vec3f(0.5)) / U.prop_n.xyz, 0.0).r;
@@ -264,7 +305,7 @@ fn trace_body(o: vec3f, d: vec3f) -> vec2f {
     }
   }
   t = max(t, 0.0);
-  let has_prop = prop_bound();
+  let has_prop = prop_kind() > 0;
   let max_it = i32(U.tune.y);
   for (var it = 0; it < max_it; it++) {
     if (t > tend) { break; }
@@ -328,7 +369,7 @@ fn finger_field(c0: i32, c1: i32, p: vec3f) -> f32 {
   for (var c = c0; c < c1; c++) {
     D = smin(D, sd_roundcone(p, F.fcones[c].a.xyz, F.fcones[c].b.xyz, F.fcones[c].a.w, F.fcones[c].b.w), F.fcones[c].info.x);
   }
-  if (prop_bound()) { D = max(D, -(prop_sdf(p) - 0.0012)); }
+  if (prop_kind() > 0) { D = max(D, -(prop_sdf(p) - 0.0012)); }
   return -smin(-D, p.z, 0.002);
 }
 
@@ -379,13 +420,18 @@ fn trace_head(o: vec3f, d: vec3f) -> f32 {
   return -1e9;
 }
 
-/// Returns (depth, material id): 10 = prop body, 11 = handle.
+/// Returns (depth, material id): 10 = the loaded part (bell, plates), 11 = handle or bar.
 fn trace_prop(o: vec3f, d: vec3f) -> vec2f {
+  let kind = prop_kind();
   let m0 = F.prop[0].xyz; let m1 = F.prop[1].xyz; let m2 = F.prop[2].xyz;
   let oq = vec3f(dot(m0, o) + F.prop[0].w, dot(m1, o) + F.prop[1].w, dot(m2, o) + F.prop[2].w);
   let dq = vec3f(dot(m0, d), dot(m1, d), dot(m2, d));
-  let lo = U.prop_o.xyz * U.prop_n.w;
-  let hi = (U.prop_o.xyz + U.prop_n.xyz - vec3f(1.0)) * U.prop_n.w;
+  var lo = U.prop_o.xyz * U.prop_n.w;
+  var hi = (U.prop_o.xyz + U.prop_n.xyz - vec3f(1.0)) * U.prop_n.w;
+  if (kind == PROP_BARBELL) {
+    let half = abs(BAR_AX) * ${fl(BARBELL_REACH.along)} + vec3f(${fl(BARBELL_REACH.out)}) + vec3f(0.005);
+    lo = BAR_C - half; hi = BAR_C + half;
+  }
   let s = slab(oq, dq, lo, hi);
   if (s.y <= max(s.x, 0.0)) { return vec2f(-1e9, -1.0); }
   var t = max(s.x, 0.0) + 1e-5;
@@ -394,7 +440,9 @@ fn trace_prop(o: vec3f, d: vec3f) -> vec2f {
     if (D < EPS) {
       let q = oq + dq * (t + D);
       var reg = 10.0;
-      if (length(q - vec3f(0.0, 0.0, ${KETTLEBELL_BELL_Z})) > ${KETTLEBELL_HANDLE_FROM}) { reg = 11.0; }
+      if (kind == PROP_BARBELL) {
+        if (bar_rt(q).x <= ${fl(BARBELL_PLATE_FROM)}) { reg = 11.0; }
+      } else if (length(q - vec3f(0.0, 0.0, ${KETTLEBELL_BELL_Z})) > ${KETTLEBELL_HANDLE_FROM}) { reg = 11.0; }
       return vec2f(CAM_BACK - (t + D), reg);
     }
     let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);
@@ -429,7 +477,7 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   if (f3 > depth) { depth = f3; oid = 5.0; rid = 0.0; }
   let h = trace_head(o, d);
   if (h > depth) { depth = h; oid = 6.0; rid = 0.0; }
-  if (prop_bound()) {
+  if (prop_kind() > 0) {
     let pr = trace_prop(o, d);
     if (pr.x > depth) { depth = pr.x; oid = 7.0; rid = pr.y; }
   }
