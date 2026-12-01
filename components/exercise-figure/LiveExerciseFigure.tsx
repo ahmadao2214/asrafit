@@ -44,8 +44,10 @@ export function LiveExerciseFigure({
   // Reduce Motion (or not yet known): hold one frame instead of looping
   const reducedMotion = useReducedMotion()
   const aspect = player.motion.consts.camera.aspect
-  const width = maxHeight === undefined ? room : Math.min(room, Math.round(maxHeight * aspect))
-  const height = Math.round(width / aspect)
+  // whole points, and never past the limit, even one that is a fraction
+  const width = maxHeight === undefined ? room : Math.min(room, Math.floor(maxHeight * aspect))
+  const fitted = Math.round(width / aspect)
+  const height = maxHeight === undefined ? fitted : Math.min(fitted, Math.floor(maxHeight))
 
   // A GPU error leaves the host on its fallback for good. The next exercise gets a new host
   // (and a new device); while nothing fails, one host and one device serve every exercise.

@@ -126,6 +126,8 @@ export function ExecuteDemoFigure({
   if (!live || failedSlug === slug || !loadWebGPU()) return null
   return (
     <YStack
+      // a picture of the lift, beside its name: nothing for assistive tech to read
+      aria-hidden
       height={EXECUTE_STAGE_HEIGHT}
       rounded={RADIUS_ROLES.container}
       overflow="hidden"

@@ -616,7 +616,7 @@ export function ExecuteView({
           }}
         >
           {/* The room under the name stays open: a demo of the lift goes there later */}
-          <YStack gap="$1" pb={figure ? 0 : DEMO_ROOM} testID={`${testID}-head`}>
+          <YStack gap="$1" pb={figure ? 0 : DEMO_ROOM}>
             <XStack items="center" justify="space-between" gap="$3">
               <TextAction
                 label="Exit"

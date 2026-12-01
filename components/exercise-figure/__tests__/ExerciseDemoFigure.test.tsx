@@ -109,8 +109,8 @@ describe('ExerciseDemoFigure', () => {
 
   it('fits a height limit: a square motion narrows, the plank keeps its width', () => {
     setFigureInWorkout(true)
-    const limited = (slug: string, width: number) => (
-      <ExerciseDemoFigure slug={slug} width={width} maxHeight={200} fallback={null} />
+    const limited = (slug: string, width: number, maxHeight = 200) => (
+      <ExerciseDemoFigure slug={slug} width={width} maxHeight={maxHeight} fallback={null} />
     )
     const view = render(limited('goblet_squat', 330), { wrapper: AllTheProviders })
     expect([mockHost.props?.width, mockHost.props?.height]).toEqual([200, 200])
@@ -119,6 +119,11 @@ describe('ExerciseDemoFigure', () => {
     // room to spare: the limit decides
     view.rerender(limited('plank', 500))
     expect([mockHost.props?.width, mockHost.props?.height]).toEqual([400, 200])
+    // a limit that is a fraction is never passed, by width or by rounding
+    view.rerender(limited('goblet_squat', 330, 199.75))
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([199, 199])
+    view.rerender(limited('plank', 199, 99.6))
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([199, 99])
   })
 
   it('shows the card as before for an exercise without a motion', () => {
