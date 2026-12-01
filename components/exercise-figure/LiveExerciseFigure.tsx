@@ -19,13 +19,21 @@ export interface LiveExerciseFigureProps {
   fallback: ReactNode
   /** Development: a frame-time readout under the figure, once it draws. */
   showMeter?: boolean
+  /** The figure stopped on a GPU error and `fallback` is showing in its place. */
+  onUnavailable?: () => void
 }
 
 /**
  * One motion drawn live for a card. `ExerciseDemoFigure` decides whether a card gets one;
  * this module holds everything the figure needs, and is loaded on first use.
  */
-export function LiveExerciseFigure({ clip, width, fallback, showMeter }: LiveExerciseFigureProps) {
+export function LiveExerciseFigure({
+  clip,
+  width,
+  fallback,
+  showMeter,
+  onUnavailable,
+}: LiveExerciseFigureProps) {
   const player = useMemo(() => createFigurePlayer(base64ToBytes(MOTION_BASE64[clip])), [clip])
   const propSdf = useMemo(() => loadPropSdf(player.motion.consts.prop), [player])
   const getPacked = useMemo(() => (t: number) => player.packed(t), [player])
@@ -62,6 +70,7 @@ export function LiveExerciseFigure({ clip, width, fallback, showMeter }: LiveExe
         onError={() => {
           setFailedClip(clip)
           setDrawing(null)
+          onUnavailable?.()
         }}
       />
       {showMeter && drawing === attempt ? <FrameTimeMeter meter={meter} /> : null}

@@ -149,6 +149,23 @@ describe('ExerciseDemoFigure', () => {
     expect(view.queryByTestId('frame-time-meter')).toBeNull()
   })
 
+  it('tells the card when the figure stops on a GPU error', () => {
+    setFigureInWorkout(true)
+    const onUnavailable = jest.fn()
+    render(
+      <ExerciseDemoFigure
+        slug="plank"
+        width={240}
+        fallback={<Text>icon tile</Text>}
+        onUnavailable={onUnavailable}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(onUnavailable).not.toHaveBeenCalled()
+    act(() => mockHost.props?.onError?.(new Error('device broke')))
+    expect(onUnavailable).toHaveBeenCalledTimes(1)
+  })
+
   it('shows no readout next to the icon where the figure cannot be drawn', () => {
     setFigureInWorkout(true)
     mockHost.canDraw = false

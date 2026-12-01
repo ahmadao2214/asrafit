@@ -11,6 +11,8 @@ export interface ExerciseDemoFigureProps {
   fallback: ReactNode
   /** Development: a frame-time readout under the figure. */
   showMeter?: boolean
+  /** The figure stopped on a GPU error and `fallback` is showing in its place. */
+  onUnavailable?: () => void
 }
 
 /**
@@ -21,11 +23,25 @@ export interface ExerciseDemoFigureProps {
  * The figure itself (motions, rig, shaders) is loaded on first use, not with the screen: a
  * card that never draws one, as in every release build, pays nothing for it.
  */
-export function ExerciseDemoFigure({ slug, width, fallback, showMeter }: ExerciseDemoFigureProps) {
+export function ExerciseDemoFigure({
+  slug,
+  width,
+  fallback,
+  showMeter,
+  onUnavailable,
+}: ExerciseDemoFigureProps) {
   const enabled = useFigureInWorkout()
   const clip = enabled ? figureClipForSlug(slug) : null
   if (!clip) return <>{fallback}</>
   const { LiveExerciseFigure } =
     require('./LiveExerciseFigure') as typeof import('./LiveExerciseFigure')
-  return <LiveExerciseFigure clip={clip} width={width} fallback={fallback} showMeter={showMeter} />
+  return (
+    <LiveExerciseFigure
+      clip={clip}
+      width={width}
+      fallback={fallback}
+      showMeter={showMeter}
+      onUnavailable={onUnavailable}
+    />
+  )
 }
