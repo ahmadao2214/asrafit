@@ -1,6 +1,6 @@
 import React from 'react'
 import { Text } from 'react-native'
-import { render } from '@testing-library/react-native'
+import { act, render } from '@testing-library/react-native'
 import { ExerciseDemoFigure } from '../ExerciseDemoFigure'
 import { setFigureInWorkout } from '../figureSwitch'
 
@@ -22,7 +22,8 @@ const card = (slug: string) => (
 )
 
 describe('ExerciseDemoFigure loads the figure on first use', () => {
-  afterEach(() => setFigureInWorkout(false))
+  // a card may still be on screen and following the switch
+  afterEach(() => act(() => setFigureInWorkout(false)))
 
   it('does not load it while the switch is off or the exercise has no motion', () => {
     const off = render(card('goblet_squat'))
