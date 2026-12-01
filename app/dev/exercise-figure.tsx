@@ -10,6 +10,10 @@ import {
 } from '../../components/exercise-figure/ExerciseFigure'
 import { FrameTimeMeter } from '../../components/exercise-figure/FrameTimeMeter'
 import { createFrameMeter } from '../../components/exercise-figure/frameMeter'
+import {
+  setFigureInWorkout,
+  useFigureInWorkout,
+} from '../../components/exercise-figure/figureSwitch'
 import { Body, Caption, numeric } from '../../components/Typography'
 import { createFigurePlayer } from '../../lib/exerciseFigure/figurePlayer'
 import { base64ToBytes } from '../../lib/exerciseFigure/motion'
@@ -45,6 +49,7 @@ function ExerciseFigureDevScreen() {
   const [info, setInfo] = useState<ExerciseFigureInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [clip, setClip] = useState<ClipId>('goblet')
+  const inWorkout = useFigureInWorkout()
 
   const player = useMemo(() => createFigurePlayer(base64ToBytes(MOTION_BASE64[clip])), [clip])
   const propSdf = useMemo(() => loadPropSdf(player.motion.consts.prop), [player])
@@ -129,6 +134,15 @@ function ExerciseFigureDevScreen() {
               Reset view
             </Button>
           </XStack>
+          <Button
+            size="$3"
+            onPress={() => setFigureInWorkout(!inWorkout)}
+            testID="exercise-figure-in-workout"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: inWorkout }}
+          >
+            {inWorkout ? 'In workouts: on' : 'In workouts: off'}
+          </Button>
           <YStack width={FIGURE_SIZE} gap="$2">
             <Caption style={numeric} testID="exercise-figure-motion">
               Motion file {bytes} bytes · loop {player.period.toFixed(2)} s · drag to turn

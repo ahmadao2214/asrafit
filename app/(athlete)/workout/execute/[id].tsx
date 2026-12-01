@@ -16,6 +16,7 @@ import { api } from '../../../../convex/_generated/api'
 import { Id } from '../../../../convex/_generated/dataModel'
 import { X, ChevronLeft, ChevronRight, Check, Trophy, Timer, Flag } from '@tamagui/lucide-icons'
 import { BugReportSheet } from '../../../../components/feedback'
+import { ExerciseDemoFigure } from '../../../../components/exercise-figure/ExerciseDemoFigure'
 import { ExerciseTypeIcon } from '../../../../components/workout/ExerciseTypeIcon'
 import { SetTracker } from '../../../../components/workout/SetTracker'
 import { InstructionsAccordion } from '../../../../components/workout/InstructionsAccordion'
@@ -55,6 +56,9 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Ticks every second, so its digits are fixed-width
+/** Width of the live exercise figure in the card, points. */
+const DEMO_FIGURE_WIDTH = 240
+
 const TimerDisplay = styled(Text, {
   fontFamily: '$body',
   fontWeight: '700',
@@ -956,11 +960,22 @@ export default function WorkoutExecutionScreen() {
         <ScrollView flex={1} showsVerticalScrollIndicator={false} {...panResponder.panHandlers}>
           <Animated.View style={{ transform: [{ translateX: slideAnim }] }}>
             <YStack px="$4" py="$5" gap="$5">
-              {/* Exercise Icon */}
+              {/* Exercise icon, or the live figure while its development switch is on */}
               <YStack items="center" py="$3">
-                <YStack bg="$color3" p="$4" rounded="$10">
-                  <ExerciseTypeIcon tags={exerciseDetails?.tags || []} size={48} color="$color10" />
-                </YStack>
+                <ExerciseDemoFigure
+                  slug={exerciseDetails?.slug}
+                  width={DEMO_FIGURE_WIDTH}
+                  showMeter={__DEV__}
+                  fallback={
+                    <YStack bg="$color3" p="$4" rounded="$10">
+                      <ExerciseTypeIcon
+                        tags={exerciseDetails?.tags || []}
+                        size={48}
+                        color="$color10"
+                      />
+                    </YStack>
+                  }
+                />
               </YStack>
 
               {/* Exercise Name and Prescription */}

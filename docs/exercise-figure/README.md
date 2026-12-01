@@ -23,6 +23,32 @@ assets/exercise-figure/<clip>.wfm        motion file, 0.6 to 1.8 KB
   when the screen loses focus or the app goes to the background, and renders a plain view where
   WebGPU is missing (Expo Go, Jest).
 - `app/dev/exercise-figure.tsx` is a development-only screen: all five clips, drag to turn, frame times.
+- `components/exercise-figure/ExerciseDemoFigure.tsx` is the figure for a workout card. See below.
+
+## In the workout (development switch)
+
+The workout execution screen (`app/(athlete)/workout/execute/[id].tsx`) shows the figure in
+place of the exercise icon when all of these hold; otherwise the card shows the icon as before:
+
+- the development switch is on: **In workouts** on the dev screen (`figureSwitch.ts`). It is off
+  after every reload and always off in a release build, so athletes see no change;
+- the exercise has a motion (`lib/exerciseFigure/clips.ts` maps exercise slugs to motions);
+- WebGPU is there and the GPU reports no error.
+
+With Reduce Motion on, the figure holds one frame. Touches pass through it, so the swipe between
+exercises still works. In development a frame-time readout sits under it.
+
+Checked on an iOS simulator on 2026-11-30, in a real workout (goblet squat, reverse lunge and
+plank with figures; hip thrust and a stretch without):
+
+| Check | Result |
+|---|---|
+| Scrolling the card with the figure on screen | The figure kept drawing at the same rate (about 50 fps on a busy Mac) |
+| Opening and closing the figure card 60 times | Memory grew 0.7 MB a cycle; with the switch off the same cycles grew 0.6 MB, so no leak shows above the development build's own growth |
+| App to the background and back | The workout came back with the figure drawing |
+| No WebGPU | Unit tests only: the card shows the icon |
+
+A simulator draws with the Mac's GPU. Frame rate on a real device is still to measure.
 
 ## The character
 
@@ -95,5 +121,5 @@ The ground line's ends are found by the player from the shapes near the floor. T
 - Frame time on a physical iPhone. On an M4 Mac the four passes take about 6 ms at 990 x 990 px.
   The simulator's GPU numbers say little about a phone.
 - The approved line's hand-drawn wobble. The strokes here are even.
-- A still frame for lists and for Reduce Motion. One live canvas per list row is too many.
+- A still frame for lists. One live canvas per list row is too many. (Reduce Motion holds one frame of the live figure.)
 - Android: the config plugin raises `minSdkVersion` to 26. Not yet run on a device.

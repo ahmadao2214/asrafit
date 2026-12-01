@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, PixelRatio, View } from 'react-native'
 import { useIsFocused } from 'expo-router'
 import type { CanvasRef, RNCanvasContext } from 'react-native-webgpu'
@@ -29,8 +29,10 @@ export interface ExerciseFigureProps {
   width: number
   height: number
   propSdf?: FigureRendererOptions['propSdf']
-  /** Stops the loop while true; the animation clock stops with it. */
+  /** Stops the loop while true; the animation clock stops with it. One still frame stays up. */
   paused?: boolean
+  /** Shown where the figure cannot be drawn (no WebGPU, or a GPU error). Default: a plain tile. */
+  fallback?: ReactNode
   /** Receives every presented frame and GPU timing. Read it outside React state. */
   meter?: FrameMeter
   onReady?: (info: ExerciseFigureInfo) => void
@@ -42,13 +44,15 @@ export interface ExerciseFigureProps {
  * Hosts a figure renderer on a WebGPU canvas: owns the device, the canvas and
  * its physical-pixel size, the animation loop (paused while the screen is not
  * focused or the app is in the background) and cleanup. Where WebGPU can't
- * run (Expo Go, Jest, browsers without it) it renders a plain view instead.
+ * run (Expo Go, Jest, browsers without it) it renders `fallback`, or a plain
+ * view, instead.
  */
 export function ExerciseFigure(props: ExerciseFigureProps) {
   const [failed, setFailed] = useState(false)
   const reported = useRef(false)
   const wgpu = loadWebGPU()
   if (!wgpu || failed) {
+    if (props.fallback !== undefined) return <>{props.fallback}</>
     return <FigureFallback width={props.width} height={props.height} testID={props.testID} />
   }
   return (
@@ -131,11 +135,17 @@ function FigureCanvas({
   onReady,
   onError,
   testID,
-}: ExerciseFigureProps & { wgpu: WebGPUModule; onError: (error: Error) => void }) {
+}: Omit<ExerciseFigureProps, 'fallback'> & {
+  wgpu: WebGPUModule
+  onError: (error: Error) => void
+}) {
   const canvasRef = useRef<CanvasRef>(null)
   const focused = useScreenFocused()
   const appActive = useAppActive()
-  const running = focused && appActive && !paused
+  const visible = focused && appActive
+  const running = visible && !paused
+  /** Paused from outside while on screen (Reduce Motion): hold one frame instead of a blank canvas. */
+  const still = visible && paused
 
   // Latest callbacks, read by the loop without restarting it.
   const callbacks = useRef({ getPacked, meter, onReady, onError })
@@ -261,7 +271,21 @@ function FigureCanvas({
   // 3. The loop. The animation clock only advances while running.
   const clock = useRef(0)
   useEffect(() => {
-    if (!running || !gpuState.current || configured === 0) return
+    if (!gpuState.current || configured === 0) return
+    if (still) {
+      try {
+        const { context, renderer } = gpuState.current
+        renderer.render(
+          context.getCurrentTexture().createView(),
+          callbacks.current.getPacked(clock.current)
+        )
+        if ('present' in context && typeof context.present === 'function') context.present()
+      } catch (error) {
+        callbacks.current.onError(error instanceof Error ? error : new Error(String(error)))
+      }
+      return
+    }
+    if (!running) return
     let stopped = false
     let handle = 0
     let inFlight = 0
@@ -322,7 +346,8 @@ function FigureCanvas({
       stopped = true
       wgpu.cancelAnimationFrame(handle)
     }
-  }, [running, configured, wgpu])
+    // a still frame follows the exercise: redraw it when the pose source changes
+  }, [running, still, configured, wgpu, still ? getPacked : null])
 
   return (
     <View style={{ width, height }} testID={testID ?? 'exercise-figure'}>

@@ -1,5 +1,5 @@
 import React from 'react'
-import { PixelRatio } from 'react-native'
+import { PixelRatio, Text } from 'react-native'
 import { act, render } from '@testing-library/react-native'
 import type { FigureRenderer, FigureRendererOptions } from '../../../lib/exerciseFigure/types'
 import { ExerciseFigure } from '../ExerciseFigure'
@@ -190,6 +190,60 @@ describe('ExerciseFigure on a GPU', () => {
     expect(made[0].destroy).toHaveBeenCalledTimes(1)
     expect(made[1].render).toHaveBeenCalled()
     // made[0].render throws once destroyed, which would have switched to the fallback
+    expect(view.queryByTestId('exercise-figure-fallback')).toBeNull()
+  })
+
+  it('holds one still frame while paused, follows the pose source, and loops again after', async () => {
+    installGpu()
+    const { made, createRenderer } = makeRenderers()
+    const first = new Float32Array(2440)
+    const second = new Float32Array(2440)
+    const figure = (getPacked: () => Float32Array, paused: boolean) => (
+      <ExerciseFigure
+        createRenderer={createRenderer}
+        getPacked={getPacked}
+        width={330}
+        height={330}
+        paused={paused}
+      />
+    )
+    const view = render(figure(() => first, true))
+    await flush()
+    // one frame on screen, and no loop
+    expect(made[0].render).toHaveBeenCalledTimes(1)
+    expect(made[0].render.mock.calls[0][1]).toBe(first)
+    expect(mockFrames.length).toBe(0)
+
+    // another exercise at the same size: the still frame is redrawn from the new source
+    view.rerender(figure(() => second, true))
+    await flush()
+    expect(made[0].render).toHaveBeenCalledTimes(2)
+    expect(made[0].render.mock.calls[1][1]).toBe(second)
+    expect(mockFrames.length).toBe(0)
+
+    view.rerender(figure(() => second, false))
+    await flush()
+    await runFrame()
+    expect(made[0].render).toHaveBeenCalledTimes(3)
+    expect(mockFrames.length).toBe(1)
+  })
+
+  it('shows the fallback it was given after a GPU error', async () => {
+    const gpu = installGpu()
+    const { createRenderer } = makeRenderers()
+    const view = render(
+      <ExerciseFigure
+        createRenderer={createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+        fallback={<Text>icon tile</Text>}
+      />
+    )
+    await flush()
+    expect(view.queryByText('icon tile')).toBeNull()
+    await act(async () => gpu.fire('uncapturederror', { error: { message: 'device broke' } }))
+    expect(view.getByText('icon tile')).toBeTruthy()
     expect(view.queryByTestId('exercise-figure-fallback')).toBeNull()
   })
 
