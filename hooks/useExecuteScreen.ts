@@ -370,6 +370,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
               exercise,
               primaryLabel: null,
             }),
+            demoSlug: exercise.exercise?.slug ?? null,
             onBack: closeOverlay,
           }
         : null,

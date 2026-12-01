@@ -14,12 +14,15 @@ import {
   TextAction,
   Title,
 } from '../../system'
+import { ExerciseDemoCard } from './ExerciseDemoCard'
 import { DetailTopBar, ListCard, TrainingScreen } from './TrainingParts'
 
 export interface ExerciseDetailScreenProps {
   sport?: Sport | string
   scheme?: Scheme
   data: ExerciseDetailData
+  /** The exercise's slug, for the live form demo (development switch). */
+  demoSlug?: string | null
   /** The start request is in flight. */
   starting?: boolean
   onBack?: () => void
@@ -63,6 +66,7 @@ function ExerciseDetailInner({
   sport,
   scheme,
   data,
+  demoSlug,
   starting = false,
   onBack,
   onWatchDemo,
@@ -96,6 +100,8 @@ function ExerciseDetailInner({
         </Display>
         {data.summary ? <Supporting>{data.summary}</Supporting> : null}
       </YStack>
+
+      <ExerciseDemoCard slug={demoSlug} sport={sport} scheme={scheme} testID={`${testID}-figure`} />
 
       {data.demo ? (
         <ListCard testID={`${testID}-demo`}>
