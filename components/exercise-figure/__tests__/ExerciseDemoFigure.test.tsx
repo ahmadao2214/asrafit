@@ -16,18 +16,37 @@ jest.mock('../../../hooks/useReducedMotion', () => ({
 
 // The host is tested on its own. Here it records what the card asks of it, and can stand in
 // for a device that cannot draw.
-const mockHost = { props: null as ExerciseFigureProps | null, canDraw: true }
+const mockHost = { props: null as ExerciseFigureProps | null, canDraw: true, mounts: 0 }
 jest.mock('../ExerciseFigure', () => {
   const { View: MockView } = jest.requireActual<typeof import('react-native')>('react-native')
   const ReactActual = jest.requireActual<typeof import('react')>('react')
   return {
     ExerciseFigure: (props: ExerciseFigureProps) => {
       mockHost.props = props
-      if (!mockHost.canDraw) return props.fallback
+      // like the real host: once it has failed it stays on its fallback until it is remounted
+      const [failed, setFailed] = ReactActual.useState(false)
+      ReactActual.useEffect(() => {
+        mockHost.mounts++
+      }, [])
+      mockHost.props = {
+        ...props,
+        onError: (error: Error) => {
+          setFailed(true)
+          props.onError?.(error)
+        },
+      }
+      if (!mockHost.canDraw || failed) return props.fallback
       return ReactActual.createElement(MockView, { testID: 'mock-figure-host' })
     },
   }
 })
+const READY = {
+  pixelWidth: 720,
+  pixelHeight: 720,
+  pixelRatio: 3,
+  format: 'bgra8unorm',
+  adapter: 'test',
+}
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -46,6 +65,7 @@ const show = (slug: string | undefined, showMeter = false) =>
 beforeEach(() => {
   mockHost.props = null
   mockHost.canDraw = true
+  mockHost.mounts = 0
   mockReducedMotion.value = false
   setFigureInWorkout(false)
 })
@@ -112,12 +132,49 @@ describe('ExerciseDemoFigure', () => {
     expect(mockHost.props?.paused).toBe(true)
   })
 
-  it('shows the frame-time readout only when asked', () => {
+  it('shows the frame-time readout only when asked, and only once the figure draws', () => {
     setFigureInWorkout(true)
-    expect(show('goblet_squat').queryByTestId('frame-time-meter')).toBeNull()
+    const quiet = show('goblet_squat')
+    act(() => mockHost.props?.onReady?.(READY as never))
+    expect(quiet.queryByTestId('frame-time-meter')).toBeNull()
     expect(mockHost.props?.meter).toBeUndefined()
-    expect(show('goblet_squat', true).getByTestId('frame-time-meter')).toBeTruthy()
+    quiet.unmount()
+
+    const view = show('goblet_squat', true)
     expect(mockHost.props?.meter).toBeDefined()
+    expect(view.queryByTestId('frame-time-meter')).toBeNull()
+    act(() => mockHost.props?.onReady?.(READY as never))
+    expect(view.getByTestId('frame-time-meter')).toBeTruthy()
+    act(() => mockHost.props?.onError?.(new Error('device broke')))
+    expect(view.queryByTestId('frame-time-meter')).toBeNull()
+  })
+
+  it('shows no readout next to the icon where the figure cannot be drawn', () => {
+    setFigureInWorkout(true)
+    mockHost.canDraw = false
+    const view = show('plank', true)
+    expect(view.getByText('icon tile')).toBeTruthy()
+    expect(view.queryByTestId('frame-time-meter')).toBeNull()
+  })
+
+  it('keeps one host across exercises, and starts a new one for the next exercise after a GPU error', () => {
+    setFigureInWorkout(true)
+    const view = show('goblet_squat')
+    view.rerender(card('reverse_lunge'))
+    expect(mockHost.mounts).toBe(1)
+
+    act(() => mockHost.props?.onError?.(new Error('device broke')))
+    expect(view.getByText('icon tile')).toBeTruthy()
+    // the same exercise stays on the icon
+    view.rerender(card('reverse_lunge'))
+    expect(mockHost.mounts).toBe(1)
+    expect(view.getByText('icon tile')).toBeTruthy()
+
+    // the next exercise tries again
+    view.rerender(card('plank'))
+    expect(mockHost.mounts).toBe(2)
+    expect(view.getByTestId('mock-figure-host')).toBeTruthy()
+    expect(view.queryByText('icon tile')).toBeNull()
   })
 })
 

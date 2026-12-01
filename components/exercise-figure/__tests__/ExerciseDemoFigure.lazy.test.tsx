@@ -1,0 +1,41 @@
+import React from 'react'
+import { Text } from 'react-native'
+import { render } from '@testing-library/react-native'
+import { ExerciseDemoFigure } from '../ExerciseDemoFigure'
+import { setFigureInWorkout } from '../figureSwitch'
+
+// The figure's code (motions, rig, shaders) must not load with the workout screen: only a
+// card that draws one may load it.
+const mockLiveLoaded = jest.fn()
+jest.mock('../LiveExerciseFigure', () => {
+  mockLiveLoaded()
+  const { Text: MockText } = jest.requireActual<typeof import('react-native')>('react-native')
+  const ReactActual = jest.requireActual<typeof import('react')>('react')
+  return {
+    LiveExerciseFigure: ({ clip }: { clip: string }) =>
+      ReactActual.createElement(MockText, null, `live ${clip}`),
+  }
+})
+
+const card = (slug: string) => (
+  <ExerciseDemoFigure slug={slug} width={240} fallback={<Text>icon tile</Text>} />
+)
+
+describe('ExerciseDemoFigure loads the figure on first use', () => {
+  afterEach(() => setFigureInWorkout(false))
+
+  it('does not load it while the switch is off or the exercise has no motion', () => {
+    const off = render(card('goblet_squat'))
+    expect(off.getByText('icon tile')).toBeTruthy()
+    off.unmount() // a mounted card follows the switch
+    setFigureInWorkout(true)
+    expect(render(card('back_squat')).getByText('icon tile')).toBeTruthy()
+    expect(mockLiveLoaded).not.toHaveBeenCalled()
+  })
+
+  it('loads it for the first card that draws a figure', () => {
+    setFigureInWorkout(true)
+    expect(render(card('plank')).getByText('live plank')).toBeTruthy()
+    expect(mockLiveLoaded).toHaveBeenCalledTimes(1)
+  })
+})

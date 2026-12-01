@@ -270,16 +270,20 @@ function FigureCanvas({
 
   // 3. The loop. The animation clock only advances while running.
   const clock = useRef(0)
+  /** What the still frame on screen was drawn with: a change of exercise and of canvas size arrive as two updates, and the frame is drawn once. */
+  const stillDrawn = useRef<{ renderer: FigureRenderer; getPacked: unknown } | null>(null)
   useEffect(() => {
+    if (!still) stillDrawn.current = null
     if (!gpuState.current || configured === 0) return
     if (still) {
+      const { context, renderer } = gpuState.current
+      const source = callbacks.current.getPacked
+      const drawn = stillDrawn.current
+      if (drawn && drawn.renderer === renderer && drawn.getPacked === source) return
       try {
-        const { context, renderer } = gpuState.current
-        renderer.render(
-          context.getCurrentTexture().createView(),
-          callbacks.current.getPacked(clock.current)
-        )
+        renderer.render(context.getCurrentTexture().createView(), source(clock.current))
         if ('present' in context && typeof context.present === 'function') context.present()
+        stillDrawn.current = { renderer, getPacked: source }
       } catch (error) {
         callbacks.current.onError(error instanceof Error ? error : new Error(String(error)))
       }

@@ -228,6 +228,32 @@ describe('ExerciseFigure on a GPU', () => {
     expect(mockFrames.length).toBe(1)
   })
 
+  it('draws a still frame once when the exercise and the canvas size change together', async () => {
+    installGpu()
+    const { made, createRenderer } = makeRenderers()
+    const first = new Float32Array(2440)
+    const second = new Float32Array(2440)
+    const figure = (getPacked: () => Float32Array, height: number) => (
+      <ExerciseFigure
+        createRenderer={createRenderer}
+        getPacked={getPacked}
+        width={240}
+        height={height}
+        paused
+      />
+    )
+    const view = render(figure(() => first, 240))
+    await flush()
+    expect(made[0].render).toHaveBeenCalledTimes(1)
+
+    view.rerender(figure(() => second, 120))
+    await flush()
+    await flush()
+    expect(made.length).toBe(2)
+    expect(made[1].render).toHaveBeenCalledTimes(1)
+    expect(made[1].render.mock.calls[0][1]).toBe(second)
+  })
+
   it('shows the fallback it was given after a GPU error', async () => {
     const gpu = installGpu()
     const { createRenderer } = makeRenderers()
