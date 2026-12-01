@@ -5,6 +5,7 @@ import { figureClipForSlug } from '../../../lib/exerciseFigure/clips'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { ExerciseDemoFigure } from '../../exercise-figure/ExerciseDemoFigure'
 import { useFigureInWorkout } from '../../exercise-figure/figureSwitch'
+import { loadWebGPU } from '../../exercise-figure/loadWebGPU'
 import { Caption, Divider, Supporting } from '../../system'
 import { ListCard } from './TrainingParts'
 
@@ -28,12 +29,15 @@ function DemoFigureTile({
   maxWidth,
   fallback,
   showMeter,
+  onUnavailable,
   testID,
 }: {
   slug: string | null | undefined
   maxWidth: number
   fallback: ReactNode
   showMeter?: boolean
+  /** The figure stopped on a GPU error and `fallback` is showing in its place. */
+  onUnavailable?: () => void
   testID: string
 }) {
   // the room on offer, known after the first layout
@@ -48,6 +52,7 @@ function DemoFigureTile({
             width={Math.min(maxWidth, room)}
             showMeter={showMeter}
             fallback={fallback}
+            onUnavailable={onUnavailable}
           />
         </View>
       ) : null}
@@ -99,7 +104,8 @@ export function ExerciseDemoCard({
 /**
  * The live form demo on Execute, under the lift's name. Like the card, it appears only while
  * the development switch is on and the exercise has a motion. Where the figure cannot be
- * drawn it shows nothing: Execute stays the instrument it was.
+ * drawn (no WebGPU, or a GPU error on this lift) it renders nothing at all, not an empty
+ * slot: Execute stays the instrument it was, spacing included.
  */
 export function ExecuteDemoFigure({
   slug,
@@ -108,8 +114,17 @@ export function ExecuteDemoFigure({
   slug: string | null | undefined
   testID?: string
 }) {
-  if (!useHasLiveDemo(slug)) return null
+  const live = useHasLiveDemo(slug)
+  // the lift whose figure stopped on a GPU error; the next lift tries again
+  const [failedSlug, setFailedSlug] = useState<string | null>(null)
+  if (!live || failedSlug === slug || !loadWebGPU()) return null
   return (
-    <DemoFigureTile slug={slug} maxWidth={EXECUTE_FIGURE_WIDTH} fallback={null} testID={testID} />
+    <DemoFigureTile
+      slug={slug}
+      maxWidth={EXECUTE_FIGURE_WIDTH}
+      fallback={null}
+      onUnavailable={() => setFailedSlug(slug ?? null)}
+      testID={testID}
+    />
   )
 }

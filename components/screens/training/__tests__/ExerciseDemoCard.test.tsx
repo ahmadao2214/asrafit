@@ -107,15 +107,39 @@ describe('the live demo on Execute', () => {
     expect(figure(null).toJSON()).toBeNull()
   })
 
-  it('shows nothing, not a message, where the figure cannot be drawn', () => {
+  it('renders nothing at all where the figure cannot be drawn, so Execute keeps its spacing', () => {
     setFigureInWorkout(true)
-    const view = figure('plank')
-    layOut(view, 'execute-demo', 300)
     // Jest has no WebGPU, as a device without it
-    expect(view.queryByText('This device cannot draw the demo.')).toBeNull()
-    // no canvas, and no grey placeholder tile either
-    expect(view.queryByTestId('exercise-figure')).toBeNull()
-    expect(view.queryByTestId('exercise-figure-fallback')).toBeNull()
+    expect(figure('plank').toJSON()).toBeNull()
+    const screen = (figureNode?: React.ReactNode) =>
+      JSON.stringify(
+        render(
+          <ExecuteScreen
+            sport="basketball"
+            scheme="chalkboard"
+            data={workout.EXECUTE}
+            figure={figureNode}
+          />,
+          { wrapper: AllTheProviders }
+        ).toJSON()
+      )
+    expect(screen(<ExecuteDemoFigure slug="goblet_squat" />)).toBe(screen())
+  })
+
+  it('reads the arrow as the label it is given, "Coaching cues" by default', () => {
+    const titleButton = (liftInfoLabel?: string) =>
+      render(
+        <ExecuteScreen
+          sport="basketball"
+          scheme="chalkboard"
+          data={workout.EXECUTE}
+          onOpenLiftInfo={() => {}}
+          liftInfoLabel={liftInfoLabel}
+        />,
+        { wrapper: AllTheProviders }
+      ).getByTestId('execute-title-button').props.accessibilityLabel as string
+    expect(titleButton()).toMatch(/\. Coaching cues\.$/)
+    expect(titleButton('Form demo')).toMatch(/\. Form demo\.$/)
   })
 
   it('sits under the lift name and above the sets on Execute', () => {

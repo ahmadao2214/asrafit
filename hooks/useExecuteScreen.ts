@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, Vibration } from 'react-native'
 import { useFigureInWorkout } from '../components/exercise-figure/figureSwitch'
 import { figureClipForSlug } from '../lib/exerciseFigure/clips'
@@ -355,6 +355,10 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const hasLiftInfo = Boolean(
     info && (info.data.cues.length > 0 || info.data.demo || hasLiveDemo)
   )
+  // The sheet closes if what it was opened for goes away (the figure's switch turned off)
+  useEffect(() => {
+    if (overlay === 'info' && !hasLiftInfo) setOverlay(null)
+  }, [overlay, hasLiftInfo])
   const blockWord = phaseWord(checkInPhase)
 
   /**
@@ -419,6 +423,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           onPreviousLift: queue.position > 0 ? onPreviousLift : undefined,
           onNextLift: queue.position < exercises.length - 1 ? onNextLift : undefined,
           onOpenLiftInfo: hasLiftInfo ? () => setOverlay('info') : undefined,
+          // a lift with a demo and no cues opens a form demo, not cues
+          liftInfoLabel: info && info.data.cues.length === 0 && hasLiveDemo ? 'Form demo' : undefined,
           onEditSet: (setNumber: number) => editSet(setNumber - 1),
           onAddSet,
           onSkipRest: endRest,

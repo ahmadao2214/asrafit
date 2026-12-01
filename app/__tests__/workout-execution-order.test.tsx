@@ -254,8 +254,16 @@ describe('Workout execution after reordering', () => {
     expect(queryByTestId('execute-title-button')).toBeNull()
     act(() => setFigureInWorkout(true))
     try {
+      // it opens a form demo, not cues, and says so
+      expect(getByTestId('execute-title-button').props.accessibilityLabel).toBe(
+        'Goblet Squat. Form demo.'
+      )
       fireEvent.press(getByTestId('execute-title-button'))
       expect(getByTestId('execute-exercise-info-figure')).toBeTruthy()
+      // the switch goes off with the sheet open: nothing is left to show, so it closes
+      act(() => setFigureInWorkout(false))
+      expect(queryByTestId('execute-exercise-info')).toBeNull()
+      expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
     } finally {
       act(() => setFigureInWorkout(false))
     }

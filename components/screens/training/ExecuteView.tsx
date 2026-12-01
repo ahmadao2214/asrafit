@@ -68,6 +68,8 @@ export interface ExecuteViewProps {
    * lift has none: no arrow, and the name isn't pressable.
    */
   onOpenLiftInfo?: () => void
+  /** What the arrow opens, read aloud after the lift's name. Default "Coaching cues". */
+  liftInfoLabel?: string
   /** Drawn under the lift's name: its live form demo, when it has one. */
   figure?: ReactNode
   /**
@@ -526,6 +528,7 @@ export function ExecuteView({
   onPreviousLift,
   onNextLift,
   onOpenLiftInfo,
+  liftInfoLabel = 'Coaching cues',
   figure,
   onEditSet,
   onAddSet,
@@ -630,7 +633,7 @@ export function ExecuteView({
                 testID={`${testID}-title-button`}
                 onPress={onOpenLiftInfo}
                 accessibilityRole="button"
-                accessibilityLabel={`${data.liftName}. Coaching cues.`}
+                accessibilityLabel={`${data.liftName}. ${liftInfoLabel}.`}
                 {...titleActions}
                 style={ROW_PRESS}
               >
