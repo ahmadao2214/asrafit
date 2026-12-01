@@ -1,5 +1,5 @@
 import React from 'react'
-import { act, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import * as workout from '../../../../stories/workbench/fixtures/workout'
@@ -32,8 +32,15 @@ const detail = (demoSlug: string | null) =>
     { wrapper: AllTheProviders }
   )
 
+/** The card measures its room before it draws: report a layout of this width. */
+function layOut(view: ReturnType<typeof render>, testID: string, width: number) {
+  fireEvent(view.getByTestId(`${testID}-room`), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width, height: 0 } },
+  })
+}
+
 describe('ExerciseDemoCard', () => {
-  afterEach(() => setFigureInWorkout(false))
+  afterEach(() => act(() => setFigureInWorkout(false)))
 
   it('draws nothing while the development switch is off', () => {
     expect(card('goblet_squat').toJSON()).toBeNull()
@@ -50,8 +57,11 @@ describe('ExerciseDemoCard', () => {
     const view = card('goblet_squat')
     expect(view.getByTestId('exercise-demo')).toBeTruthy()
     expect(view.getByText('Form demo')).toBeTruthy()
+    layOut(view, 'exercise-demo', 326)
     // Jest has no WebGPU, as a device without it
     expect(view.getByText('This device cannot draw the demo.')).toBeTruthy()
+    // and nothing on the card claims the demo is playing
+    expect(view.queryByText('Live')).toBeNull()
   })
 
   it('follows the switch while on screen', () => {
@@ -63,7 +73,7 @@ describe('ExerciseDemoCard', () => {
 })
 
 describe('ExerciseDetailScreen with the live demo', () => {
-  afterEach(() => setFigureInWorkout(false))
+  afterEach(() => act(() => setFigureInWorkout(false)))
 
   it('is unchanged while the switch is off, whatever the exercise', () => {
     const plain = JSON.stringify(detail(null).toJSON())
@@ -75,6 +85,10 @@ describe('ExerciseDetailScreen with the live demo', () => {
     const view = detail('reverse_lunge')
     expect(view.getByTestId('exercise-detail-figure')).toBeTruthy()
     expect(view.getByTestId('exercise-detail-prescription')).toBeTruthy()
+    const tree = JSON.stringify(view.toJSON())
+    expect(tree.indexOf('"exercise-detail-figure"')).toBeLessThan(
+      tree.indexOf('"exercise-detail-prescription"')
+    )
     expect(detail('back_squat').queryByTestId('exercise-detail-figure')).toBeNull()
   })
 })
