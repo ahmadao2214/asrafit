@@ -70,7 +70,8 @@ through Dawn in Node (the `webgpu` package), headless.
 | Rig matches the approved script | `bun run test -- exerciseFigureRig` | every float within 1e-5 on 20 frames (4 per clip) |
 | Motion file reproduces the recording | `bun run test -- exerciseFigureMotion` | joints within 1 mm, files under 3 KB |
 | Every frame against the approved frame | `score_loop.py <clip> --packed <dir>` | see the numbers below |
-| Hits sit on the approved field at any camera angle | `verify_hits.py <clip> <frame> 0 <angles>` | no missed rays; turned angles no worse than the clip's own |
+| Hits sit on the approved field at any camera angle | `verify_hits.py <clip> <frame> 0 <angles>` | no missed rays; far-off hits only at clothing edges |
+| No ray through the barbell is dropped | `bun barbell_check.ts <t> <angles>` | every ray that meets the barbell shows it, at ten camera angles |
 
 Numbers on 2026-11-30, the whole runtime path (motion file, rig, shader) against the approved
 frames at exercise-card width (330 px):
@@ -79,7 +80,7 @@ frames at exercise-card width (330 px):
 |---|---|---|---|---|
 | Goblet | 74 | 0.977 / 0.976 | 0.954 / 0.936 | 0.997 / 0.991 |
 | Lunge | 75 | 0.972 / 0.923 | 0.950 / 0.936 | 0.995 / 0.992 |
-| RDL | 83 | 0.974 / 0.971 | 0.967 / 0.951 | 0.996 / 0.982 |
+| RDL | 83 | 0.974 / 0.971 | 0.967 / 0.950 | 0.996 / 0.993 |
 | Plank | 149 | 0.981 / 0.979 | 0.953 / 0.938 | 0.993 / 0.988 |
 | Stretch | 122 | 0.980 / 0.976 | 0.949 / 0.928 | 0.991 / 0.983 |
 

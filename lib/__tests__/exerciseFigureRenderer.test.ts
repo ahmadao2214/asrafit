@@ -79,6 +79,12 @@ describe('the barbell', () => {
     expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.025, 0.545, 0.812, 0.004)')
     expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.155, 0.558, 0.626, 0.008)')
     expect(Math.hypot(...BARBELL_AXIS)).toBeCloseTo(1, 7)
+    // each cylinder is entered exactly before the short trace to its rounded edge: tracing
+    // from the barbell's whole box ran out of steps along a plate's face (barbell_check.ts)
+    expect(MARCH_WGSL).toContain('fn bar_span(')
+    expect(MARCH_WGSL).toContain(
+      'array<vec4f, 3>(vec4f(0.0135, 0.0, 0.558, 0.002), vec4f(0.025, 0.545, 0.812, 0.004), vec4f(0.155, 0.558, 0.626, 0.008))'
+    )
     expect(loadPropSdf('barbell')).toBeUndefined()
   })
 

@@ -31,8 +31,9 @@ const fl = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`)
 const vec3 = (v: readonly number[]) => `vec3f(${v.map(fl).join(', ')})`
 const cyl = (p: { r: number; from: number; to: number; bevel: number }) =>
   `sd_cyl(rt.x, rt.y, ${fl(p.r)}, ${fl(p.from)}, ${fl(p.to)}, ${fl(p.bevel)})`
-/** The barbell reaches this far along its bar and out from it. */
-const BARBELL_REACH = { along: BARBELL_PARTS.sleeve.to, out: BARBELL_PARTS.plate.r }
+/** One barbell part as (radius, from, to, bevel). */
+const part4 = (p: { r: number; from: number; to: number; bevel: number }) =>
+  `vec4f(${fl(p.r)}, ${fl(p.from)}, ${fl(p.to)}, ${fl(p.bevel)})`
 
 const COMMON = /* wgsl */ `
 // Array sizes come from the rig's block layout (rig/constants.ts).
@@ -420,18 +421,76 @@ fn trace_head(o: vec3f, d: vec3f) -> f32 {
   return -1e9;
 }
 
+/// Where a ray (prop coordinates) is inside the plain cylinder of radius R about the bar's
+/// line, between a and b along it (a < b). Returns (enter, leave): empty when enter >= leave.
+fn bar_span(oq: vec3f, dq: vec3f, R: f32, a: f32, b: f32) -> vec2f {
+  let v = oq - BAR_C;
+  let da = dot(dq, BAR_AX);
+  let va = dot(v, BAR_AX);
+  let dp = dq - da * BAR_AX;
+  let vp = v - va * BAR_AX;
+  let qa = dot(dp, dp);
+  let qb = dot(vp, dp);
+  let qc = dot(vp, vp) - R * R;
+  var lo = -1e9;
+  var hi = 1e9;
+  if (qa < 1e-12) {                                // along the bar: inside the radius or not
+    if (qc > 0.0) { return vec2f(1.0, -1.0); }
+  } else {
+    let disc = qb * qb - qa * qc;
+    if (disc <= 0.0) { return vec2f(1.0, -1.0); }
+    let s = sqrt(disc);
+    lo = (-qb - s) / qa; hi = (-qb + s) / qa;
+  }
+  if (abs(da) < 1e-9) {                            // across the bar: between the ends or not
+    if (va < a || va > b) { return vec2f(1.0, -1.0); }
+  } else {
+    let t1 = (a - va) / da;
+    let t2 = (b - va) / da;
+    lo = max(lo, min(t1, t2)); hi = min(hi, max(t1, t2));
+  }
+  return vec2f(lo, hi);
+}
+
+/// Distance along a ray (prop coordinates) to the barbell, or 1e9. Each of the six cylinders
+/// (three parts, both sides) is entered exactly, at its plain outline; the rounded edge is at
+/// most a few millimetres further in, so the trace from there is short even for a ray that
+/// runs along a plate's face. Tracing from the barbell's whole box ran out of steps on those.
+fn trace_barbell(oq: vec3f, dq: vec3f) -> f32 {
+  var parts = array<vec4f, 3>(${part4(BARBELL_PARTS.shaft)}, ${part4(BARBELL_PARTS.sleeve)}, ${part4(BARBELL_PARTS.plate)});
+  var best = 1e9;
+  for (var i = 0; i < 6; i++) {
+    let p = parts[i / 2];
+    var a = p.y;
+    var b = p.z;
+    if (i % 2 == 1) { a = -p.z; b = -p.y; }
+    let sp = bar_span(oq, dq, p.x, a, b);
+    var t = max(sp.x, 0.0);
+    if (sp.y <= t || t >= best) { continue; }
+    for (var it = 0; it < 64; it++) {
+      let D = barbell_sdf(oq + dq * t);
+      if (D < EPS) { best = min(best, t + D); break; }
+      t += max(D * 0.85, EPS * 0.5);
+      if (t > sp.y) { break; }
+    }
+  }
+  return best;
+}
+
 /// Returns (depth, material id): 10 = the loaded part (bell, plates), 11 = handle or bar.
 fn trace_prop(o: vec3f, d: vec3f) -> vec2f {
-  let kind = prop_kind();
   let m0 = F.prop[0].xyz; let m1 = F.prop[1].xyz; let m2 = F.prop[2].xyz;
   let oq = vec3f(dot(m0, o) + F.prop[0].w, dot(m1, o) + F.prop[1].w, dot(m2, o) + F.prop[2].w);
   let dq = vec3f(dot(m0, d), dot(m1, d), dot(m2, d));
-  var lo = U.prop_o.xyz * U.prop_n.w;
-  var hi = (U.prop_o.xyz + U.prop_n.xyz - vec3f(1.0)) * U.prop_n.w;
-  if (kind == PROP_BARBELL) {
-    let half = abs(BAR_AX) * ${fl(BARBELL_REACH.along)} + vec3f(${fl(BARBELL_REACH.out)}) + vec3f(0.005);
-    lo = BAR_C - half; hi = BAR_C + half;
+  if (prop_kind() == PROP_BARBELL) {
+    let tb = trace_barbell(oq, dq);
+    if (tb > 1e8) { return vec2f(-1e9, -1.0); }
+    var reg = 10.0;
+    if (bar_rt(oq + dq * tb).x <= ${fl(BARBELL_PLATE_FROM)}) { reg = 11.0; }
+    return vec2f(CAM_BACK - tb, reg);
   }
+  let lo = U.prop_o.xyz * U.prop_n.w;
+  let hi = (U.prop_o.xyz + U.prop_n.xyz - vec3f(1.0)) * U.prop_n.w;
   let s = slab(oq, dq, lo, hi);
   if (s.y <= max(s.x, 0.0)) { return vec2f(-1e9, -1.0); }
   var t = max(s.x, 0.0) + 1e-5;
@@ -440,9 +499,7 @@ fn trace_prop(o: vec3f, d: vec3f) -> vec2f {
     if (D < EPS) {
       let q = oq + dq * (t + D);
       var reg = 10.0;
-      if (kind == PROP_BARBELL) {
-        if (bar_rt(q).x <= ${fl(BARBELL_PLATE_FROM)}) { reg = 11.0; }
-      } else if (length(q - vec3f(0.0, 0.0, ${KETTLEBELL_BELL_Z})) > ${KETTLEBELL_HANDLE_FROM}) { reg = 11.0; }
+      if (length(q - vec3f(0.0, 0.0, ${KETTLEBELL_BELL_Z})) > ${KETTLEBELL_HANDLE_FROM}) { reg = 11.0; }
       return vec2f(CAM_BACK - (t + D), reg);
     }
     let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);

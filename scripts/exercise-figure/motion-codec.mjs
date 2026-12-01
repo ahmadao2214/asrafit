@@ -535,7 +535,8 @@ export function readQuatValues(big, ks) {
 
 /**
  * Default plan for skeleton 1: every joint is a bone direction from its parent,
- * except the fingers, which ride rigidly on their hand. When the two hands keep a
+ * except the fingers that hold still on their hand, which ride on it rigidly (a finger
+ * joint that moves on the hand keeps its own track). When the two hands keep a
  * fixed distance (a two-handed grip) the right hand and the prop join
  * the left hand's rigid group too, so they cannot drift apart. A bone whose length changes
  * over the clip by more than `lenTol` (a retargeted arm stretched to reach the floor) cannot
@@ -550,7 +551,9 @@ export function defaultPlan(clip, { gripTol = 0.0005, lenTol = 0.0005 } = {}) {
     const fixed = p && Math.max(...lens) - Math.min(...lens) <= lenTol
     plan.modes[j] = fixed ? { mode: MODE.DIR } : { mode: MODE.POS }
   }
-  const grip = ['l', 'r'].map((s) => ({ anchor: `hand_${s}`, members: fingerJoints(s) }))
+  const grip = ['l', 'r']
+    .map((s) => rigidGroup(frames, `hand_${s}`, fingerJoints(s), gripTol))
+    .filter(Boolean)
   // two-handed grip: one rigid group
   const pts = [...fingerJoints('l'), 'hand_r', ...fingerJoints('r')]
   const resid = rigidResidual(frames, 'hand_l', pts)
@@ -564,7 +567,7 @@ export function defaultPlan(clip, { gripTol = 0.0005, lenTol = 0.0005 } = {}) {
   if (frames[0].propM) {
     // the prop rides the first group if it is rigid in it, else its own track
     const g = groups[0]
-    const propResid = propRigidResidual(frames, g)
+    const propResid = g ? propRigidResidual(frames, g) : Infinity
     plan.prop = propResid < gripTol ? { mode: 'group', group: 0 } : { mode: 'own' }
   }
   return plan
@@ -580,16 +583,37 @@ function groupRotations(frames, anchor, members) {
   )
 }
 
-function rigidResidual(frames, anchor, members) {
+/** Per member: the furthest it gets from where the group's rotation puts it. */
+function memberResiduals(frames, anchor, members) {
   const Rs = groupRotations(frames, anchor, members)
-  let worst = 0
-  frames.forEach((f, n) => {
-    for (const m of members) {
-      const ref = sub(frames[0].joints[m], frames[0].joints[anchor])
-      worst = Math.max(worst, norm(sub(mv(Rs[n], ref), sub(f.joints[m], f.joints[anchor]))))
-    }
+  return members.map((m) => {
+    const ref = sub(frames[0].joints[m], frames[0].joints[anchor])
+    return Math.max(
+      ...frames.map((f, n) => norm(sub(mv(Rs[n], ref), sub(f.joints[m], f.joints[anchor]))))
+    )
   })
-  return worst
+}
+
+function rigidResidual(frames, anchor, members) {
+  return Math.max(...memberResiduals(frames, anchor, members))
+}
+
+/** Fewer points than this do not make a group worth a rotation track. */
+const MIN_GROUP_MEMBERS = 3
+
+/**
+ * The members that hold still on `anchor` within `tol`, as a rigid group. The member that
+ * strays furthest is dropped, one at a time, until the rest fit. Null when too few are left.
+ */
+function rigidGroup(frames, anchor, members, tol) {
+  let kept = [...members]
+  while (kept.length >= MIN_GROUP_MEMBERS) {
+    const resid = memberResiduals(frames, anchor, kept)
+    const worst = resid.indexOf(Math.max(...resid))
+    if (resid[worst] < tol) return { anchor, members: kept }
+    kept = kept.filter((_, i) => i !== worst)
+  }
+  return null
 }
 
 function propRigidResidual(frames, group) {
@@ -844,9 +868,9 @@ export function encodeMotion(clip, opts = {}) {
   return { bytes, recon, stats, plan }
 }
 
-/** Frame width / height of the approved frame (`camera.res` in the dump's clip.json). */
+/** Frame width / height of the approved frame: `camera.aspect`, or from `camera.res` in the dump's clip.json. */
 export function frameAspect(cam) {
-  const a = cam.res ? cam.res[0] / cam.res[1] : 1
+  const a = cam.aspect ?? (cam.res ? cam.res[0] / cam.res[1] : 1)
   if (!(a > 0) || !Number.isFinite(a)) throw new Error(`bad camera.res ${cam.res}`)
   return a
 }
