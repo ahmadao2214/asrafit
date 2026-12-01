@@ -115,8 +115,10 @@ export function ExecuteDemoFigure({
   testID?: string
 }) {
   const live = useHasLiveDemo(slug)
-  // the lift whose figure stopped on a GPU error; the next lift tries again
+  // the lift whose figure stopped on a GPU error. Moving to another lift forgets it, so the
+  // next lift, and this one on a return visit, try again
   const [failedSlug, setFailedSlug] = useState<string | null>(null)
+  if (failedSlug !== null && failedSlug !== slug) setFailedSlug(null)
   if (!live || failedSlug === slug || !loadWebGPU()) return null
   return (
     <DemoFigureTile
