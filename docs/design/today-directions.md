@@ -15,17 +15,66 @@ the day's state changes the light of the whole screen; type is the art; one
 obvious action; the date is an instrument; a rest day is designed, not empty.
 We did not copy its look.
 
+## Tuning tool (Poster)
+
+The owner loved the Poster and asked whether it matches the design system.
+The lab is now a tool to settle that by feel: **how far the Poster bends each
+rule, what it shows mid-workout, and what the hero says.** The settings he
+lands on are what ships: the Poster takes them as props (`PosterSettings` in
+`lib/todayLab.ts`), so shipping is deleting the panel and keeping the values.
+
+**Open it:** long-press the date on Today (dev build). The lab opens on the
+Poster with the Tune panel up. **Fold** shrinks the panel to its header so the
+whole poster shows; **×** closes it (the pill's **Tune** brings it back).
+Direction, State, Sport and Scheme are at the top of the dials.
+
+**Read it:** the orange line under the title lists the rules the current
+settings break, in plain words, live ("Breaks no rules: this is Today by the
+book." at zero). **Hold to compare with Strict** shows the by-the-book version
+while held. **Copy settings** puts every dial in one line on the clipboard (web)
+or the share sheet (iOS/Android), e.g. `Poster · court Faint · type dimmed lines
+(lines 40%) · headline 84 / big word 132 · accent Wash 45% by state · hero both
+· date ruler · mid-workout route+clock · below Up next · entrance on`, then the
+rules line. The last settings are kept across reloads (SecureStore on
+iOS/Android, localStorage on web; AsyncStorage isn't a dependency).
+
+**Presets:** *Strict rules* (every dial at what DESIGN.md allows today; built to
+look its best, not sandbagged), *As built* (the Poster as first shown), *Boldest*.
+Moving any dial after a preset shows *Custom*.
+
+| Dial | Options | DESIGN.md rule it relates to | What it maps to in code |
+|---|---|---|---|
+| Court on the ground | Off · Faint · Full | Today has no court (Off) | `BoardField` under the poster at 0 / 28% / 60% line strength; Off is the instrument ground |
+| Type on court lines | No backing · Dimmed lines · Solid backing | An opaque `boardSurface` halo where type crosses a line (Solid) | Solid: an opaque backing hugging each text block. Dimmed: a feathered band of the ground over the lines behind the type, at the line-strength slider. Only matters with the court on |
+| Line strength under the type | 0–100% (Dimmed only) | Same | The band's strength: 100% leaves the lines as they are |
+| Headline size | 28–96pt | The one Display is 28pt | The workout name's largest size; it steps down so the longest word always fits whole. The stats, schedule day names and the live clock scale with it (Title size at 28) |
+| Big word size | 28–132pt | Same | REST DAY, DONE and the giant numeral |
+| Accent light | None · Outline & labels · Wash | Marker marks chosen items and labels only, never a fill (Outline) | Wash: the sport colour as a gradient over the poster, strongest at the top; it also fills the LIVE tag. None removes the marker from the poster |
+| Wash strength | 0–100% (Wash only) | Same | The workout-day wash; mid-workout runs warmer (×1.4) |
+| Light changes with the state | By state · Always the same | none | By state: warmest mid-workout, out when done, the instrument ground on a rest day |
+| Hero | Name huge · Giant numeral · Both | none (sizes are the headline dials) | Numeral: exercises or minutes at the big-word size, the name under it at 28pt |
+| Date | Week ruler · Date row | One row: date left, week right (Date row) | The seven-day ruler vs the shipping Today's heading row |
+| Mid-workout | Poster only · Play's route · Scoreboard's clock · Route + clock | No play on Today (route) | Route: Play's route drawn on the court behind the type, pen up to where you are. Clock: the LIVE tag, the active-time clock and "exercise 3 of 5" (then it replaces the stats) |
+| Below the button | Nothing · Up next · Next two days | none | On a rest day, Up next grows into the next two days (the day's news), and those rows replace the "Preview Friday's workout" link |
+| Motion | Entrance on/off · Slow 0.25× · Replay | Reduced motion shows the final state | Slow motion stretches every duration and delay ×4, curves unchanged; Replay re-mounts the screen |
+
+Stories: `TuneStrict{Ready,Live,Rest}`, `TuneAsBuilt{Ready,Live,Rest}`,
+`TuneBoldest{Ready,Live,Rest}`, and `TunePanelOpen` (the lab as the owner sees
+it), both schemes through proto:check.
+
 ## How to open it
 
 - **Dev build, on the simulator:** on Today, long-press the date heading
   ("Wednesday, Nov 25 … Week 4") for about half a second. That opens
   `/(athlete)/today-lab`. In a dev build the link `wanderfit://today-lab`
   opens it too (untested on device).
-- **The picker** is the dark pill above the tab bar: **Poster · Scoreboard ·
-  Play**, **↻** replays the entrance, **More** opens State (Real, Ready, Live,
-  Done, Rest, Locked, No plan), Sport (Mine, Basketball, Soccer, Track) and
-  Scheme (App, Chalk, White). **×** hides the pill (a small "Lab" pill brings it
-  back).
+- **The lab opens on the Poster with the Tune panel** (see "Tuning tool"
+  above). Direction (Poster, Scoreboard, Play), State (Real, Ready, Live, Done,
+  Rest, Locked, No plan), Sport (Mine, Basketball, Soccer, Track) and Scheme
+  (App, Chalk, White) sit at the top of its dials. With the panel closed, the
+  dark pill above the tab bar has **Tune** (or **Poster**, from the other
+  directions), **↻** to replay, **More** for the same switches, and **×** to
+  hide it (a small "Lab" pill brings it back).
 - **Real** is the athlete's own data and its buttons work (Start, Resume, open
   the workout). Discard is off in the lab: it would throw away a real session
   with no dialog to ask first. The forced states use fixtures, and their
@@ -186,6 +235,11 @@ board's own play grammar yet).
   Storybook toolbar switch sport; proto:check ran basketball in both schemes).
 
 ## Files
+
+Tuning tool: `lib/todayLab.ts` (`PosterSettings`, presets, `rulesBroken`,
+`settingsSummary`, `parsePosterSettings`, `posterLight`),
+`components/screens/training/todayLab/TunePanel.tsx` (panel and slider),
+`tuneStorage.ts` / `tuneStorage.web.ts`, `PosterToday.tsx` (reads the settings).
 
 - `lib/todayLab.ts` (+ `lib/__tests__/todayLab.test.ts`): the one view-model,
   the week, the next two sessions, poster sizing, the play's geometry.

@@ -3,6 +3,7 @@ import { Spinner, YStack } from 'tamagui'
 import { SignOutButton } from '../../components/SignOutButton'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
+import { LabEntryButton } from '../../components/screens/training/todayLab'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { useTodayScreen } from '../../hooks/useTodayScreen'
 import { DEFAULT_SPORT } from '../../lib/sportTokens'
@@ -43,8 +44,9 @@ export default function TodayRoute() {
   const scheme = useSportScheme()
   const model = useTodayScreen()
   const router = useRouter()
-  // Dev builds only: long-press the date to open the Today lab (design
-  // exploration). Production builds pass nothing, so there is no way in.
+  // Dev builds only: the "Today lab" pill, or a long-press on the date, opens
+  // the Today lab (design exploration). Production builds pass nothing and
+  // draw no pill, so there is no way in.
   const openLab = __DEV__ ? () => router.push('/(athlete)/today-lab' as never) : undefined
 
   if (model.status === 'loading' || model.status === 'signed-out') {
@@ -57,29 +59,35 @@ export default function TodayRoute() {
 
   if (model.status === 'paused') {
     return (
-      <TodayPausedScreen
-        sport={model.sport}
-        scheme={scheme}
-        {...model.data}
-        busy={model.busy}
-        confirmingDiscard={model.confirmingDiscard}
-        {...model.actions}
-        onLongPressDate={openLab}
-      />
+      <>
+        <TodayPausedScreen
+          sport={model.sport}
+          scheme={scheme}
+          {...model.data}
+          busy={model.busy}
+          confirmingDiscard={model.confirmingDiscard}
+          {...model.actions}
+          onLongPressDate={openLab}
+        />
+        {openLab ? <LabEntryButton onPress={openLab} /> : null}
+      </>
     )
   }
 
   return (
-    <TodayScreen
-      sport={model.sport}
-      scheme={scheme}
-      {...model.data}
-      starting={model.starting}
-      startPending={model.startPending}
-      locked={model.locked}
-      warmupSheet={model.warmupSheet}
-      {...model.actions}
-      onLongPressDate={openLab}
-    />
+    <>
+      <TodayScreen
+        sport={model.sport}
+        scheme={scheme}
+        {...model.data}
+        starting={model.starting}
+        startPending={model.startPending}
+        locked={model.locked}
+        warmupSheet={model.warmupSheet}
+        {...model.actions}
+        onLongPressDate={openLab}
+      />
+      {openLab ? <LabEntryButton onPress={openLab} /> : null}
+    </>
   )
 }

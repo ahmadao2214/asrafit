@@ -64,7 +64,7 @@ export function readoutSize(text: string, width: number): number {
 }
 
 /** Digits over their unlit "8" segments, like a stadium board. One fixed cell per character. */
-function Readout({
+export function Readout({
   value,
   label,
   color,
@@ -99,7 +99,7 @@ function Readout({
 }
 
 /** The live clock: ticks once a second while the session runs, stands still while paused. */
-function LiveClockReadout({ model, color, size }: { model: TodayLabModel; color: ColorTokens; size: number }) {
+export function LiveClockReadout({ model, color, size }: { model: TodayLabModel; color: ColorTokens; size: number }) {
   const clock = model.live?.clock
   const ticking = useSessionClock({
     startedAt: clock?.startedAt,

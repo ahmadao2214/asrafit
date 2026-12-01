@@ -6,9 +6,16 @@ import {
   LAB_LONG_NAME,
   LAB_NOW,
   TodayDirectionView,
+  TodayLab,
   type TodayDirection,
 } from '../../components/screens/training/todayLab'
-import type { TodayLabModel, TodayLabState } from '../../lib/todayLab'
+import {
+  POSTER_PRESETS,
+  type PosterPresetId,
+  type PosterSettings,
+  type TodayLabModel,
+  type TodayLabState,
+} from '../../lib/todayLab'
 import { useFrame } from './frame/StoryFrame'
 
 // The Today lab (docs/design/today-directions.md): three directions for the
@@ -34,9 +41,32 @@ function pinClock(to: Date): () => void {
   }
 }
 
-function Lab({ direction, model }: { direction: TodayDirection; model: TodayLabModel }) {
+function Lab({
+  direction,
+  model,
+  settings,
+  tune = false,
+}: {
+  direction: TodayDirection
+  model: TodayLabModel
+  /** The Poster's dials (the Tune panel's presets). */
+  settings?: PosterSettings
+  /** Render the whole lab with its Tune panel open. */
+  tune?: boolean
+}) {
   const { sport, scheme } = useFrame()
-  return <TodayDirectionView direction={direction} model={model} sport={sport} scheme={scheme} actions={{}} />
+  if (tune) {
+    return (
+      <TodayLab
+        real={model}
+        realSport={sport}
+        appScheme={scheme}
+        initialState="ready"
+        initialSettings={settings ?? POSTER_PRESETS.asBuilt}
+      />
+    )
+  }
+  return <TodayDirectionView direction={direction} model={model} sport={sport} scheme={scheme} actions={{}} settings={settings} />
 }
 
 const meta = {
@@ -113,4 +143,29 @@ export const PlayNoPlan = story('play', 'setup')
 export const PlayLongestName: Story = {
   args: { direction: 'play', model: LAB_LONG_NAME },
   play: ({ canvasElement }) => settle(canvasElement, ['Start Workout', 'Farmer Carry']),
+}
+
+// The Poster's Tune presets: Strict rules (every dial at what DESIGN.md allows),
+// As built, and Boldest, on a workout day, mid-workout and a rest day.
+function tuned(preset: PosterPresetId, state: TodayLabState): Story {
+  return {
+    args: { direction: 'poster', model: LAB_FIXTURES[state], settings: POSTER_PRESETS[preset] },
+    play: ({ canvasElement }) => settle(canvasElement, COPY[state]),
+  }
+}
+
+export const TuneStrictReady = tuned('strict', 'ready')
+export const TuneStrictLive = tuned('strict', 'live')
+export const TuneStrictRest = tuned('strict', 'rest')
+export const TuneAsBuiltReady = tuned('asBuilt', 'ready')
+export const TuneAsBuiltLive = tuned('asBuilt', 'live')
+export const TuneAsBuiltRest = tuned('asBuilt', 'rest')
+export const TuneBoldestReady = tuned('boldest', 'ready')
+export const TuneBoldestLive = tuned('boldest', 'live')
+export const TuneBoldestRest = tuned('boldest', 'rest')
+
+/** The lab as the owner sees it: the Poster with the Tune panel open. */
+export const TunePanelOpen: Story = {
+  args: { direction: 'poster', model: LAB_FIXTURES.ready, tune: true },
+  play: ({ canvasElement }) => settle(canvasElement, ['Tune the Poster', /^Breaks 5 rules/]),
 }

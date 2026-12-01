@@ -5,7 +5,7 @@
  * Design exploration, dev only (app/(athlete)/today-lab.tsx). Nothing in the
  * shipping app imports this folder.
  */
-import React, { useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
+import React, { createContext, useContext, useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
 import { Platform, ScrollView, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, {
@@ -72,6 +72,17 @@ export const RISE_MS = 360
 export const STAGGER_MS = 60
 
 /**
+ * The lab's motion dials: entrance on or off, and a speed factor (4 is
+ * slow motion: every duration and delay stretched, the curve unchanged).
+ */
+export const LabMotionContext = createContext<{ entrance: boolean; slow: number }>({ entrance: true, slow: 1 })
+
+/** The lab's slow-motion factor (1 at normal speed). */
+export function useSlow(): number {
+  return useContext(LabMotionContext).slow
+}
+
+/**
  * Whether this screen may move. Decided once at mount: Reduce Motion, or not
  * known yet, shows the final state with no movement.
  */
@@ -79,9 +90,10 @@ export function useMayMove(): boolean {
   const reduced = useReducedMotion()
   // Decided at mount: if Reduce Motion isn't known yet, this screen doesn't
   // move at all, so an entrance never starts late and flashes.
+  const { entrance } = useContext(LabMotionContext)
   const decided = useRef<boolean | null>(null)
   if (decided.current === null) decided.current = reduced === false
-  return decided.current && reduced === false
+  return decided.current && reduced === false && entrance
 }
 
 /**
@@ -105,6 +117,7 @@ export function Rise({
   style?: StyleProp<ViewStyle>
 }) {
   const move = useMayMove()
+  const slow = useSlow()
   const shown = useSharedValue(move ? 0 : 1)
   useEffect(() => {
     if (!move) {
@@ -112,8 +125,8 @@ export function Rise({
       return
     }
     shown.value = 0
-    shown.value = withDelay(delay, withTiming(1, { duration, easing: ENTER_EASE }))
-  }, [cue, move, delay, duration, shown])
+    shown.value = withDelay(delay * slow, withTiming(1, { duration: duration * slow, easing: ENTER_EASE }))
+  }, [cue, move, delay, duration, slow, shown])
   const animated = useAnimatedStyle(() => ({
     opacity: shown.value,
     transform: [{ translateY: (1 - shown.value) * distance }],
@@ -123,11 +136,13 @@ export function Rise({
 
 /** An opacity that eases to `to` whenever it changes (the ground's light between states). */
 export function useEasedOpacity(to: number, duration = 320) {
-  const move = useMayMove()
+  // The light between states eases even with the entrance off; only Reduce Motion stills it.
+  const reduced = useReducedMotion()
+  const slow = useSlow()
   const value = useSharedValue(to)
   useEffect(() => {
-    value.value = move ? withTiming(to, { duration, easing: MOVE_EASE }) : to
-  }, [to, move, duration, value])
+    value.value = reduced === false ? withTiming(to, { duration: duration * slow, easing: MOVE_EASE }) : to
+  }, [to, reduced, duration, slow, value])
   return useAnimatedStyle(() => ({ opacity: value.value }))
 }
 
@@ -317,12 +332,15 @@ export function Headline({
   uppercase = true,
   tabular = false,
   lineHeight,
+  halo,
   testID,
   children,
   ...rest
 }: {
   size: number
   color: ColorTokens
+  /** An opaque backing in this colour, hugging the text (DESIGN.md's halo over lines). */
+  halo?: ColorTokens
   weight?: '600' | '700' | '800'
   uppercase?: boolean
   tabular?: boolean
@@ -340,8 +358,10 @@ export function Headline({
       fontFamily="$display"
       fontWeight={weight}
       fontSize={size}
-      lineHeight={lineHeight ?? Math.round(size * 0.92)}
+      // At the system's Display size the leading is Display's own (28/34).
+      lineHeight={lineHeight ?? (size <= 28 ? 34 : Math.round(size * 0.92))}
       letterSpacing={size >= 48 ? -size * 0.01 : 0}
+      {...(halo ? { bg: halo, px: '$1', self: 'flex-start' as const } : null)}
       textTransform={uppercase ? 'uppercase' : 'none'}
       color={color}
       style={tabular ? TABULAR : undefined}
@@ -365,11 +385,14 @@ export function WeekRuler({
   days,
   sport,
   scheme,
+  accent = true,
   testID,
 }: {
   days: readonly TodayLabDay[]
   sport: SportSlug
   scheme: Scheme
+  /** Today's tick in the pen (the chosen item). False keeps it in the words. */
+  accent?: boolean
   testID?: string
 }) {
   const roles = useSystemRoles({ sport, scheme })
@@ -387,7 +410,7 @@ export function WeekRuler({
       items="flex-end"
     >
       {days.map((day, i) => {
-        const color = day.isToday ? roles.marker : roles.words
+        const color = day.isToday && accent ? roles.marker : roles.words
         const tickH = day.isToday ? 22 : day.training ? 14 : 5
         return (
           <YStack key={i} width={22} items="center" gap="$1" aria-hidden>

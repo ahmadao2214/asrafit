@@ -45,6 +45,7 @@ import {
   STAGGER_MS,
   exercisesWord,
   useMayMove,
+  useSlow,
   useTopPad,
   WeekRuler,
   wordsAt,
@@ -64,7 +65,7 @@ function boardHeight(stops: number): number {
 }
 
 /** The default athlete: the marker dot with one ring (DESIGN.md: a plain dot, no number). */
-function AthleteDot({ color }: { color: ColorTokens }) {
+export function AthleteDot({ color }: { color: ColorTokens }) {
   return (
     <Svg width={36} height={36} viewBox="0 0 36 36">
       <Circle cx={18} cy={18} r={15} fill="none" stroke={String(color)} strokeOpacity={0.5} strokeWidth={1.6} />
@@ -74,7 +75,7 @@ function AthleteDot({ color }: { color: ColorTokens }) {
 }
 
 /** A stroke that draws on from 0 to `share` of its length, and redraws to a new share. */
-function DrawnPath({
+export function DrawnPath({
   d,
   length,
   share,
@@ -92,6 +93,7 @@ function DrawnPath({
   delay?: number
 }) {
   const move = useMayMove()
+  const slow = useSlow()
   const drawn = useSharedValue(move ? 0 : share)
   useEffect(() => {
     if (!move) {
@@ -99,10 +101,10 @@ function DrawnPath({
       return
     }
     const timer = setTimeout(() => {
-      drawn.value = withTiming(share, { duration: DRAW_MS, easing: DRAW_EASE })
-    }, delay)
+      drawn.value = withTiming(share, { duration: DRAW_MS * slow, easing: DRAW_EASE })
+    }, delay * slow)
     return () => clearTimeout(timer)
-  }, [share, move, delay, drawn])
+  }, [share, move, delay, slow, drawn])
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: length * (1 - drawn.value),
   }))

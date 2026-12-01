@@ -7,16 +7,25 @@
  * never takes the product's colours, so it never reads as part of a design.
  * Its raw colours are the spec's, not the app's roles. Dev only.
  */
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, Text as RNText, View, type TextStyle, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Scheme, SportSlug } from '../../../../lib/sportTokens'
-import type { TodayLabModel, TodayLabState } from '../../../../lib/todayLab'
+import {
+  POSTER_PRESETS,
+  SLOW_MOTION_FACTOR,
+  parsePosterSettings,
+  type PosterSettings,
+  type TodayLabModel,
+  type TodayLabState,
+} from '../../../../lib/todayLab'
 import { LAB_FIXTURES } from './fixtures'
 import { PlayToday } from './PlayToday'
 import { PosterToday } from './PosterToday'
 import { ScoreboardToday } from './ScoreboardToday'
-import type { TodayDirectionProps, TodayLabActions } from './parts'
+import { LabMotionContext, type TodayDirectionProps, type TodayLabActions } from './parts'
+import { TunePanel } from './TunePanel'
+import { loadTuneSettings, saveTuneSettings } from './tuneStorage'
 
 export type TodayDirection = 'poster' | 'scoreboard' | 'play'
 
@@ -33,10 +42,21 @@ const DIRECTION_COMPONENT: Record<TodayDirection, React.ComponentType<TodayDirec
 }
 
 /** One direction, by id. Stories and the lab route both render through this. */
-export function TodayDirectionView({ direction, ...props }: TodayDirectionProps & { direction: TodayDirection }) {
+export function TodayDirectionView({
+  direction,
+  settings,
+  ...props
+}: TodayDirectionProps & { direction: TodayDirection; settings?: PosterSettings }) {
+  if (direction === 'poster') return <PosterToday {...props} settings={settings} />
   const Component = DIRECTION_COMPONENT[direction]
   return <Component {...props} />
 }
+
+const DIRECTION_CHOICES: readonly { id: TodayDirection; label: string }[] = [
+  { id: 'poster', label: 'Poster' },
+  { id: 'scoreboard', label: 'Scoreboard' },
+  { id: 'play', label: 'Play' },
+]
 
 type StateChoice = 'real' | TodayLabState
 type SportChoice = 'real' | SportSlug
@@ -154,6 +174,20 @@ export interface TodayLabProps {
   actions?: TodayLabActions
   initialDirection?: TodayDirection
   initialState?: StateChoice
+  /** The Tune panel opens with the lab (the Poster is what's being decided). */
+  initialTune?: boolean
+  /** Settings to start from instead of the saved ones (stories). */
+  initialSettings?: PosterSettings
+}
+
+const STATE_NAME: Record<StateChoice, string> = {
+  real: 'your data',
+  ready: 'Ready',
+  live: 'Live',
+  done: 'Done',
+  rest: 'Rest',
+  locked: 'Locked',
+  setup: 'No plan',
 }
 
 export function TodayLab({
@@ -164,6 +198,8 @@ export function TodayLab({
   actions,
   initialDirection = 'poster',
   initialState = 'real',
+  initialTune = true,
+  initialSettings,
 }: TodayLabProps) {
   const insets = useSafeAreaInsets()
   const [direction, setDirection] = useState<TodayDirection>(initialDirection)
@@ -173,54 +209,111 @@ export function TodayLab({
   const [panel, setPanel] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [replay, setReplay] = useState(0)
+  const [tune, setTune] = useState(initialTune)
+  const [settings, setSettings] = useState<PosterSettings>(initialSettings ?? POSTER_PRESETS.asBuilt)
+  const [comparing, setComparing] = useState(false)
+  // Settings survive reloads: SecureStore on iOS and Android, localStorage on web.
+  const loaded = useRef(Boolean(initialSettings))
+  const touched = useRef(false)
+  useEffect(() => {
+    if (loaded.current) return
+    let active = true
+    void loadTuneSettings().then((raw) => {
+      loaded.current = true
+      if (active && raw && !touched.current) setSettings(parsePosterSettings(raw))
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+  useEffect(() => {
+    if (!touched.current) return
+    const t = setTimeout(() => void saveTuneSettings(JSON.stringify(settings)), 300)
+    return () => clearTimeout(t)
+  }, [settings])
+  const change = (next: PosterSettings) => {
+    touched.current = true
+    setSettings(next)
+  }
 
   const model = state === 'real' ? (real ?? LAB_FIXTURES.ready) : LAB_FIXTURES[state]
   const shownSport = sport === 'real' ? realSport : sport
   const shownScheme = scheme === 'app' ? appScheme : scheme
   // Forced states are fixtures: their buttons do nothing, except tabs.
   const shownActions = state === 'real' ? actions : { onSelectTab: actions?.onSelectTab }
+  const shown = comparing ? POSTER_PRESETS.strict : settings
+  const motion = useMemo(
+    () => ({ entrance: settings.entrance, slow: settings.slowMotion ? SLOW_MOTION_FACTOR : 1 }),
+    [settings.entrance, settings.slowMotion]
+  )
+
+  const viewRows = (
+    <View style={{ gap: 10 }}>
+      <Row title="Direction" options={DIRECTION_CHOICES} value={direction} onChange={setDirection} />
+      <Row title="State" options={STATE_CHOICES} value={state} onChange={setState} />
+      <Row title="Sport" options={SPORT_CHOICES} value={sport} onChange={setSport} />
+      <Row title="Scheme" options={SCHEME_CHOICES} value={scheme} onChange={setScheme} />
+    </View>
+  )
 
   return (
     <View style={{ flex: 1 }} testID="today-lab">
-      <TodayDirectionView
-        key={`${direction}-${shownSport}-${shownScheme}-${replay}`}
-        direction={direction}
-        model={model}
-        sport={shownSport}
-        scheme={shownScheme}
-        starting={state === 'real' ? starting : false}
-        actions={shownActions}
-      />
+      <LabMotionContext.Provider value={motion}>
+        <TodayDirectionView
+          key={`${direction}-${shownSport}-${shownScheme}-${replay}-${motion.entrance}-${motion.slow}`}
+          direction={direction}
+          model={model}
+          sport={shownSport}
+          scheme={shownScheme}
+          starting={state === 'real' ? starting : false}
+          actions={shownActions}
+          settings={shown}
+        />
+      </LabMotionContext.Provider>
 
-      <View
-        pointerEvents="box-none"
-        style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 76, alignItems: 'center', gap: 8 }}
-      >
-        {hidden ? (
-          <View style={PILL}>
-            <Item label="Lab" onPress={() => setHidden(false)} accessibilityLabel="Show the lab picker" testID="today-lab-show" />
-          </View>
-        ) : (
-          <>
-            {panel ? (
-              <View style={[PILL, { flexDirection: 'column', alignItems: 'stretch', borderRadius: 20, padding: 10, gap: 10, maxWidth: 380 }]}>
-                <Row title="State" options={STATE_CHOICES} value={state} onChange={setState} />
-                <Row title="Sport" options={SPORT_CHOICES} value={sport} onChange={setSport} />
-                <Row title="Scheme" options={SCHEME_CHOICES} value={scheme} onChange={setScheme} />
-              </View>
-            ) : null}
-            <View style={PILL} accessibilityRole="toolbar" accessibilityLabel="Today directions">
-              {TODAY_DIRECTIONS.map((d) => (
-                <Item key={d.id} label={d.name} active={d.id === direction} onPress={() => setDirection(d.id)} testID={`today-lab-direction-${d.id}`} />
-              ))}
-              <View style={{ width: 1, height: 16, marginHorizontal: 4, backgroundColor: DIVIDER }} />
-              <Item label="↻" onPress={() => setReplay((n) => n + 1)} accessibilityLabel="Replay the entrance" testID="today-lab-replay" />
-              <Item label={panel ? 'Less' : 'More'} active={panel} onPress={() => setPanel((p) => !p)} accessibilityLabel="State, sport and scheme" testID="today-lab-more" />
-              <Item label="×" onPress={() => { setHidden(true); setPanel(false) }} accessibilityLabel="Hide the lab picker" testID="today-lab-hide" />
+      {tune && direction === 'poster' ? (
+        <TunePanel
+          settings={settings}
+          onChange={change}
+          comparing={comparing}
+          onCompare={setComparing}
+          onReplay={() => setReplay((n) => n + 1)}
+          onShowLive={() => setState('live')}
+          stateLabel={`${STATE_NAME[state]} · ${SPORT_CHOICES.find((c) => c.id === sport)?.label ?? ''}`}
+          onClose={() => setTune(false)}
+          view={viewRows}
+        />
+      ) : (
+        <View
+          pointerEvents="box-none"
+          style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 76, alignItems: 'center', gap: 8 }}
+        >
+          {hidden ? (
+            <View style={PILL}>
+              <Item label="Lab" onPress={() => setHidden(false)} accessibilityLabel="Show the lab picker" testID="today-lab-show" />
             </View>
-          </>
-        )}
-      </View>
+          ) : (
+            <>
+              {panel ? (
+                <View style={[PILL, { flexDirection: 'column', alignItems: 'stretch', borderRadius: 20, padding: 10, gap: 10, maxWidth: 380 }]}>
+                  {viewRows}
+                </View>
+              ) : null}
+              <View style={PILL} accessibilityRole="toolbar" accessibilityLabel="Today lab">
+                {direction === 'poster' ? (
+                  <Item label="Tune" active onPress={() => { setTune(true); setPanel(false) }} accessibilityLabel="Open the Tune panel" testID="today-lab-tune" />
+                ) : (
+                  <Item label="Poster" onPress={() => setDirection('poster')} accessibilityLabel="Back to the Poster" testID="today-lab-poster" />
+                )}
+                <View style={{ width: 1, height: 16, marginHorizontal: 4, backgroundColor: DIVIDER }} />
+                <Item label="↻" onPress={() => setReplay((n) => n + 1)} accessibilityLabel="Replay the entrance" testID="today-lab-replay" />
+                <Item label={panel ? 'Less' : 'More'} active={panel} onPress={() => setPanel((p) => !p)} accessibilityLabel="Direction, state, sport and scheme" testID="today-lab-more" />
+                <Item label="×" onPress={() => { setHidden(true); setPanel(false) }} accessibilityLabel="Hide the lab picker" testID="today-lab-hide" />
+              </View>
+            </>
+          )}
+        </View>
+      )}
     </View>
   )
 }

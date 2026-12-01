@@ -1,4 +1,14 @@
 import {
+  BIG_WORD_RANGE,
+  HEADLINE_RANGE,
+  POSTER_PRESETS,
+  parsePosterSettings,
+  posterLight,
+  posterStatSize,
+  presetOf,
+  rulesBroken,
+  rulesLine,
+  settingsSummary,
   liveClockText,
   mondayOf,
   playDrawnShare,
@@ -225,5 +235,103 @@ describe('direction helpers', () => {
     expect(playDrawnShare(lengths, -1)).toBe(0)
     expect(playDrawnShare(lengths, 2)).toBe(1)
     expect(playDrawnShare(lengths, 1)).toBeGreaterThan(0)
+  })
+})
+
+describe('poster tuning settings', () => {
+  const { strict, asBuilt, boldest } = POSTER_PRESETS
+
+  it('names each preset, and calls anything else custom', () => {
+    expect(presetOf(strict)).toBe('strict')
+    expect(presetOf(asBuilt)).toBe('asBuilt')
+    expect(presetOf(boldest)).toBe('boldest')
+    expect(presetOf({ ...asBuilt, headline: 84 })).toBe('custom')
+  })
+
+  it('keeps Strict rules by the book: no rule broken', () => {
+    expect(rulesBroken(strict)).toEqual([])
+    expect(rulesLine(strict)).toBe('Breaks no rules')
+    expect(strict.headline).toBe(28)
+    expect(strict.court).toBe('off')
+    expect(strict.accent).toBe('outline')
+    expect(strict.backing).toBe('solid')
+    expect(strict.date).toBe('row')
+  })
+
+  it('lists each rule a dial breaks, in plain words', () => {
+    // The court with Strict's solid backing breaks only the court rule.
+    expect(rulesBroken({ ...strict, court: 'faint' })).toEqual(['court on Today'])
+    expect(rulesBroken({ ...strict, court: 'faint', backing: 'dimmed' })).toEqual([
+      'court on Today',
+      'type on court lines without a backing',
+    ])
+    expect(rulesBroken({ ...strict, bigWord: 29 })).toEqual(['headline over 28pt'])
+    expect(rulesBroken({ ...strict, accent: 'wash' })).toEqual(['accent used as light (a fill)'])
+    expect(rulesBroken({ ...strict, accent: 'none' })).toEqual([])
+    expect(rulesBroken({ ...strict, date: 'ruler' })).toEqual(['week ruler instead of the date row'])
+    expect(rulesBroken({ ...strict, midWorkout: 'clock' })).toEqual([])
+    expect(rulesBroken({ ...strict, midWorkout: 'routeClock' })).toEqual(['a play on Today'])
+    // A solid backing has nothing to back with the court off.
+    expect(rulesBroken({ ...strict, backing: 'none' })).toEqual([])
+    expect(rulesLine({ ...strict, court: 'full', backing: 'none', headline: 84 })).toBe(
+      'Breaks 3 rules: court on Today, headline over 28pt, type on court lines without a backing'
+    )
+    expect(rulesLine({ ...strict, date: 'ruler' })).toBe('Breaks 1 rule: week ruler instead of the date row')
+    expect(rulesBroken(boldest)).toHaveLength(6)
+  })
+
+  it('summarises every dial in one readable line', () => {
+    const line = settingsSummary({
+      ...asBuilt,
+      court: 'faint',
+      backing: 'dimmed',
+      lineStrength: 0.4,
+      headline: 84,
+      washStrength: 0.45,
+      midWorkout: 'routeClock',
+    })
+    expect(line).toContain('Poster · court Faint · type dimmed lines (lines 40%) · headline 84 / big word 132')
+    expect(line).toContain('accent Wash 45% by state')
+    expect(line).toContain('hero both · date ruler · mid-workout route+clock · below Up next · entrance on')
+    expect(line).toContain('\nBreaks 6 rules:')
+    expect(settingsSummary(strict)).toMatch(/^Poster \(Strict rules\) · court Off/)
+    expect(/1[23] weeks|\$35/.test(settingsSummary(boldest))).toBe(false)
+  })
+
+  it('reads settings back safely: bad or missing dials fall back to As built', () => {
+    expect(parsePosterSettings(null)).toEqual(asBuilt)
+    expect(parsePosterSettings('not json')).toEqual(asBuilt)
+    expect(parsePosterSettings('[1]')).toEqual(asBuilt)
+    const round = { ...boldest, headline: 70, lineStrength: 0.3 }
+    expect(parsePosterSettings(JSON.stringify(round))).toEqual(round)
+    const bad = parsePosterSettings(JSON.stringify({ court: 'huge', headline: 400, washStrength: -2, entrance: 'yes' }))
+    expect(bad.court).toBe(asBuilt.court)
+    expect(bad.headline).toBe(HEADLINE_RANGE.max)
+    expect(bad.washStrength).toBe(0)
+    expect(bad.entrance).toBe(asBuilt.entrance)
+  })
+
+  it('lights the ground from the dials and the state', () => {
+    expect(posterLight(strict, 'ready')).toEqual({ board: 0, wash: 0, lines: 0 })
+    expect(posterLight(asBuilt, 'ready')).toEqual({ board: 1, wash: 0.6, lines: 0.6 })
+    expect(posterLight(asBuilt, 'live').wash).toBeCloseTo(0.84)
+    expect(posterLight(asBuilt, 'done').wash).toBe(0)
+    expect(posterLight(asBuilt, 'rest').board).toBe(0)
+    // Light fixed: every state keeps a workout day's light.
+    expect(posterLight({ ...asBuilt, lightByState: false }, 'rest')).toEqual(posterLight(asBuilt, 'ready'))
+    expect(posterLight({ ...boldest }, 'live').wash).toBe(1)
+  })
+
+  it('scales the stats with the headline, Title size at the system Display', () => {
+    expect(posterStatSize(28)).toBe(24)
+    expect(posterStatSize(96)).toBe(58)
+    expect(posterStatSize(40)).toBe(28)
+  })
+
+  it('never sizes the name past the point where its longest word fits', () => {
+    for (const max of [28, 44, 60, 96]) {
+      const size = posterFontSize('Conditioning', 343, max, 28)
+      expect('CONDITIONING'.length * size * 0.5 <= 343 && size <= max).toBe(true)
+    }
   })
 })
