@@ -71,4 +71,19 @@ describe('motion encoder plan', () => {
       expect(worstError(clip.frames, recon, j) * 1000).toBeLessThan(1)
     }
   })
+
+  it('stores a joint that sits on its parent in every frame as a position', () => {
+    // a bone of no length, and no hand group to carry it (the hand collapses in frame two)
+    const first = structuredClone(frame)
+    first.joints.index_03_l = [...first.joints.index_02_l]
+    const collapsed = structuredClone(first)
+    for (const j of fingerJoints('l')) collapsed.joints[j] = [...first.joints.hand_l]
+    const clip = { name: 'test', consts, frames: [first, collapsed] }
+
+    expect(defaultPlan(clip).modes.index_03_l.mode).toBe(MODE.POS)
+    const { recon } = encodeMotion(clip, { tol: 0.0004 })
+    for (const j of ['index_02_l', 'index_03_l', 'thumb_01_l']) {
+      expect(worstError(clip.frames, recon, j) * 1000).toBeLessThan(1)
+    }
+  })
 })

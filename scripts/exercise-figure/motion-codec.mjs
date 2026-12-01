@@ -540,7 +540,8 @@ export function readQuatValues(big, ks) {
  * fixed distance (a two-handed grip) the right hand and the prop join
  * the left hand's rigid group too, so they cannot drift apart. A bone whose length changes
  * over the clip by more than `lenTol` (a retargeted arm stretched to reach the floor) cannot
- * be a direction of fixed length, so its joint is stored as a position.
+ * be a direction of fixed length, so its joint is stored as a position. So is a joint that
+ * sits on its parent (a bone of no length).
  */
 export function defaultPlan(clip, { gripTol = 0.0005, lenTol = 0.0005 } = {}) {
   const { frames } = clip
@@ -548,7 +549,9 @@ export function defaultPlan(clip, { gripTol = 0.0005, lenTol = 0.0005 } = {}) {
   for (const j of JOINT_ORDER) {
     const p = PARENT[j]
     const lens = p ? frames.map((f) => norm(sub(f.joints[j], f.joints[p]))) : []
-    const fixed = p && Math.max(...lens) - Math.min(...lens) <= lenTol
+    // a direction needs a bone: one whose stored length rounds to zero has none to aim along
+    const stored = Math.round(lens.reduce((s, l) => s + l, 0) / frames.length / 2 ** -LEN_EXP)
+    const fixed = p && stored > 0 && Math.max(...lens) - Math.min(...lens) <= lenTol
     plan.modes[j] = fixed ? { mode: MODE.DIR } : { mode: MODE.POS }
   }
   const grip = ['l', 'r']
