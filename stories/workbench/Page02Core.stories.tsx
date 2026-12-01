@@ -41,7 +41,12 @@ import {
   TODAY_WITH_WARMUP,
   WEEK_SCHEDULE,
   WEEK_SCHEDULE_EMPTY,
+  WEEK_SCHEDULE_HELD_MOVE,
+  WEEK_SCHEDULE_HELD_SWAP,
+  WEEK_SCHEDULE_IN_PROGRESS,
   WEEK_SCHEDULE_MOVING,
+  WEEK_SCHEDULE_REFUSED,
+  weekAfterMove,
 } from './fixtures/todayProgram'
 import type {
   MonthScheduleData,
@@ -149,9 +154,28 @@ function ProgramStory({ data = PROGRAM, week }: { data?: ProgramData; week?: num
 function seasonSlider(canvasElement: HTMLElement): HTMLElement {
   return within(canvasElement).getByRole('slider', { name: 'Season' })
 }
-function WeekScheduleStory({ data = WEEK_SCHEDULE }: { data?: WeekScheduleData }) {
+/** The week schedule, live: drag a workout or tap Move, and it moves or swaps here. */
+function WeekScheduleStory({
+  data = WEEK_SCHEDULE,
+  heldDrag,
+}: {
+  data?: WeekScheduleData
+  heldDrag?: React.ComponentProps<typeof ProgramWeekScheduleScreen>['heldDrag']
+}) {
   const { sport, scheme } = useFrame()
-  return <ProgramWeekScheduleScreen sport={sport} scheme={scheme} {...data} />
+  const [week, setWeek] = useState<WeekScheduleData>(data)
+  return (
+    <ProgramWeekScheduleScreen
+      sport={sport}
+      scheme={scheme}
+      {...week}
+      heldDrag={heldDrag}
+      onMoveWorkout={(day) => setWeek((w) => ({ ...w, moving: true, movingKey: day.key, notice: null }))}
+      onCancelMove={() => setWeek((w) => ({ ...w, moving: false, movingKey: null }))}
+      onMoveTo={(source, target) => setWeek((w) => weekAfterMove(w, source, target))}
+      onNotice={(notice) => setWeek((w) => ({ ...w, notice }))}
+    />
+  )
 }
 function MonthStory({ data = MONTH }: { data?: MonthScheduleData }) {
   const { sport, scheme } = useFrame()
@@ -178,6 +202,20 @@ function ExerciseDetailStory() {
   const { sport, scheme } = useFrame()
   return <ExerciseDetailScreen sport={sport} scheme={scheme} data={workout.EXERCISE_DETAIL} />
 }
+/** The lift's cues, opened from the arrow on Execute: no prescription, demo and cues first. */
+function ExerciseCuesFromExecuteStory() {
+  const { sport, scheme } = useFrame()
+  return (
+    <ExerciseDetailScreen
+      sport={sport}
+      scheme={scheme}
+      data={{ ...workout.EXERCISE_DETAIL, primaryLabel: null }}
+      showPrescription={false}
+      onBack={() => {}}
+      testID="execute-exercise-info"
+    />
+  )
+}
 function ExecuteStory() {
   const { sport, scheme } = useFrame()
   return (
@@ -187,7 +225,7 @@ function ExecuteStory() {
       data={workout.EXECUTE}
       clock={workout.EXECUTE_CLOCK}
       onOpenQueue={() => {}}
-      onEditLoad={() => {}}
+      onOpenLiftInfo={() => {}}
       onEditSet={() => {}}
     />
   )
@@ -219,6 +257,8 @@ function SetEditStory() {
       data={workout.SET_EDIT}
       open={open}
       onOpenChange={setOpen}
+      onSave={() => {}}
+      onSaveWithoutLogging={() => {}}
     />
   )
 }
@@ -481,7 +521,7 @@ export const ProgramWeekSchedule: Story = {
       'Month',
       'Nov 22 – 28, 2026',
       'Week 4 of 4',
-      'Tap Move, then a free day this week.',
+      'Drag a workout to another day, or tap Move.',
       'SUN',
       'Rest',
       'Power & Conditioning',
@@ -687,14 +727,85 @@ export const ProgramLongestNames: Story = {
   },
 }
 
+/** Move tapped on today's workout: a free day says Move to, each movable workout says Swap with. */
 export const ProgramWeekScheduleMoving: Story = {
   render: () => <WeekScheduleStory data={WEEK_SCHEDULE_MOVING} />,
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
     assertCopy(canvasElement, [
-      'Tap a free day this week to move it.',
-      'Drop here to reschedule to Thu, Nov 26',
+      'Drag it, or tap a day to move or swap.',
+      'Move to Thu, Nov 26',
+      'Swap with Upper Push/Pull',
+      'Swap with Power & Conditioning',
       'Cancel',
     ])
+    expect(canvasElement.textContent ?? '').not.toMatch(/drop/i)
+    // Each target is a button that names what moves where, 44pt or taller
+    const swap = canvas.getByRole('button', {
+      name: 'Swap Lower Body Foundation with Power & Conditioning, on Sat, Nov 28',
+    })
+    expect(swap.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    // A tap on a free day moves it there, and the mode ends
+    await userEvent.click(canvas.getByRole('button', { name: 'Move Lower Body Foundation to Thu, Nov 26' }))
+    await waitFor(() =>
+      expect(canvas.getByTestId('program-week-helper')).toHaveTextContent(
+        'Drag a workout to another day, or tap Move.'
+      )
+    )
+    await expect(canvas.getByTestId('program-week-day-26')).toHaveTextContent(/Lower Body Foundation/)
+    await expect(canvas.getByTestId('program-week-day-25')).toHaveTextContent(/Rest/)
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+/** Held mid-drag over the free Thursday: lifted, every target showing, the one under it in the marker. */
+export const ProgramWeekScheduleHeldMove: Story = {
+  render: () => <WeekScheduleStory heldDrag={WEEK_SCHEDULE_HELD_MOVE} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, [
+      'Move to Thu, Nov 26',
+      'Swap with Upper Push/Pull',
+      'Swap with Power & Conditioning',
+    ])
+    await expect(canvas.getByTestId('program-week-day-25-origin')).toBeInTheDocument()
+    expect(canvasElement.textContent ?? '').not.toMatch(/drop/i)
+  },
+}
+
+/** Held mid-drag over Saturday's workout: "Swap with Power & Conditioning" in the marker. */
+export const ProgramWeekScheduleHeldSwap: Story = {
+  render: () => <WeekScheduleStory heldDrag={WEEK_SCHEDULE_HELD_SWAP} />,
+  play: async ({ canvasElement, globals }) => {
+    const { sport, scheme } = resolveGlobals(globals)
+    const theme = sportTheme(sport, scheme)
+    const over = within(canvasElement).getByTestId('program-week-day-28-target-box')
+    expect(window.getComputedStyle(over).borderTopStyle).toBe('solid')
+    expect(window.getComputedStyle(over).borderTopColor).toBe(hexToRgbString(theme.marker.hex))
+    assertCopy(canvasElement, ['Swap with Power & Conditioning', 'Move to Thu, Nov 26'])
+    // The held card covers Saturday's box, so it says what letting go does
+    await expect(within(canvasElement).getByTestId('program-week-day-25-lift-note')).toHaveTextContent(
+      'Swap with Power & Conditioning'
+    )
+  },
+}
+
+/** A drop that didn't take: the reason sits under the helper, in Supporting. */
+export const ProgramWeekScheduleRefused: Story = {
+  render: () => <WeekScheduleStory data={WEEK_SCHEDULE_REFUSED} />,
+  play: async ({ canvasElement }) => {
+    assertCopy(canvasElement, ['Upper Push/Pull is done, so it stays on its day.'])
+  },
+}
+
+/** Today's workout under way: no grip, no Move, "In progress" under it. */
+export const ProgramWeekScheduleInProgress: Story = {
+  render: () => <WeekScheduleStory data={WEEK_SCHEDULE_IN_PROGRESS} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['In progress'])
+    expect(canvas.queryByTestId('program-week-day-25-move')).toBeNull()
+    expect(canvas.queryByTestId('program-week-day-25-grip')).toBeNull()
   },
 }
 
@@ -821,8 +932,25 @@ export const Execute: Story = {
     await expect(canvas.getByLabelText('Workout time 24 minutes')).toBeVisible()
     expect(canvas.queryByTestId('execute-queue')).toBeNull()
     expect(canvas.queryByText(/1 of 5/)).toBeNull()
-    await expect(canvas.getByTestId('execute-reps-value')).toHaveTextContent('6')
-    await expect(canvas.getByTestId('execute-load-value')).toHaveTextContent('135')
+    // No reps or load cards: the set in hand is the large row, the one place they show
+    expect(canvas.queryByTestId('execute-reps')).toBeNull()
+    expect(canvas.queryByTestId('execute-load')).toBeNull()
+    await expect(canvas.getByTestId('execute-set-2-reps')).toHaveTextContent('6 reps')
+    await expect(canvas.getByTestId('execute-set-2-load')).toHaveTextContent('135 lb')
+    const heroSize = parseFloat(
+      window.getComputedStyle(canvas.getByTestId('execute-set-2-reps')).fontSize
+    )
+    const rowSize = parseFloat(
+      window.getComputedStyle(canvas.getByTestId('execute-set-3-reps')).fontSize
+    )
+    expect(heroSize).toBeGreaterThan(rowSize)
+    expect(
+      canvas.getByTestId('execute-set-2-edit').getBoundingClientRect().height
+    ).toBeGreaterThanOrEqual(44)
+    // The arrow opens the lift's cues
+    await expect(
+      canvas.getByRole('button', { name: 'Back Squat. Coaching cues.' })
+    ).toBeVisible()
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
     assertGround(canvas.getByTestId('execute'), theme.instrumentBackground.hex)
@@ -882,6 +1010,20 @@ export const ExecutePauseAndExitDialog: Story = {
   },
 }
 
+/** The arrow beside the lift's name on Execute: cues (and demo), no prescription. */
+export const ExecuteCoachingCues: Story = {
+  render: () => <ExerciseCuesFromExecuteStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['Back Squat', 'Coaching cues', 'Brace core before descending'])
+    expect(canvas.queryByTestId('execute-exercise-info-prescription')).toBeNull()
+    expect(canvas.queryByText('Prescription')).toBeNull()
+    expect(canvas.queryByTestId('execute-exercise-info-primary')).toBeNull()
+    assertNoForbiddenCopy(canvasElement)
+    assertNoBoard(canvasElement)
+  },
+}
+
 export const SetEdit: Story = {
   parameters: figmaDesign('46:1429'),
   render: () => <SetEditStory />,
@@ -895,7 +1037,16 @@ export const SetEdit: Story = {
       }
     )
     const dialog = page.getByRole('dialog', { name: 'Set 2 · Back Squat' })
-    assertCopy(dialog, ['Set 2 · Back Squat', 'reps', 'load', 'lb', 'RPE', '3 reps left', 'Save'])
+    assertCopy(dialog, [
+      'Set 2 · Back Squat',
+      'reps',
+      'load',
+      'lb',
+      'RPE',
+      '3 reps left',
+      'Log Set',
+      'Save without logging',
+    ])
     expect(dialog.textContent ?? '').not.toMatch(/skip set/i)
     assertNoForbiddenCopy(canvasElement.ownerDocument.body)
     assertNoBoard(canvasElement.ownerDocument.body)

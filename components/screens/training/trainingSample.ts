@@ -133,13 +133,27 @@ export type ScheduleDay =
       meta: string
       status: 'done' | 'today' | 'scheduled'
     }
-  | { kind: 'drop'; day: string; date: number; hint: string }
+  | { kind: 'target'; day: string; date: number; hint: string }
 
-/** Week of Nov 22–28, 2026 (week 4 of 4). Wednesday is today and lifted to move. */
+/** Week of Nov 22–28, 2026 (week 4 of 4). Wednesday is today, picked up to move; Thursday is free. */
 export const SAMPLE_WEEK: readonly ScheduleDay[] = [
   { kind: 'rest', day: 'SUN', date: 22 },
-  { kind: 'session', day: 'MON', date: 23, name: 'Power & Conditioning', meta: '35 min', status: 'done' },
-  { kind: 'session', day: 'TUE', date: 24, name: 'Upper Push/Pull', meta: '40 min', status: 'done' },
+  {
+    kind: 'session',
+    day: 'MON',
+    date: 23,
+    name: 'Power & Conditioning',
+    meta: '35 min',
+    status: 'done',
+  },
+  {
+    kind: 'session',
+    day: 'TUE',
+    date: 24,
+    name: 'Upper Push/Pull',
+    meta: '40 min',
+    status: 'done',
+  },
   {
     kind: 'session',
     day: 'WED',
@@ -148,9 +162,23 @@ export const SAMPLE_WEEK: readonly ScheduleDay[] = [
     meta: '45 min · 5 exercises',
     status: 'today',
   },
-  { kind: 'drop', day: 'THU', date: 26, hint: 'Drop here to reschedule to Thu, Nov 26' },
-  { kind: 'session', day: 'FRI', date: 27, name: 'Upper Push/Pull', meta: '40 min', status: 'scheduled' },
-  { kind: 'session', day: 'SAT', date: 28, name: 'Power & Conditioning', meta: '35 min', status: 'scheduled' },
+  { kind: 'target', day: 'THU', date: 26, hint: 'Move to Thu, Nov 26' },
+  {
+    kind: 'session',
+    day: 'FRI',
+    date: 27,
+    name: 'Upper Push/Pull',
+    meta: '40 min',
+    status: 'scheduled',
+  },
+  {
+    kind: 'session',
+    day: 'SAT',
+    date: 28,
+    name: 'Power & Conditioning',
+    meta: '35 min',
+    status: 'scheduled',
+  },
 ]
 
 /** November 2026 starts on a Sunday and has 30 days. */

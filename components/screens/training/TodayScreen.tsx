@@ -65,6 +65,8 @@ export interface TodayScreenProps {
   /** No program yet: start the setup. */
   onGetStarted?: () => void
   onSelectTab?: (tab: SystemTabId) => void
+  /** Dev builds only: long-press on the date opens the Today lab. */
+  onLongPressDate?: () => void
   testID?: string
 }
 
@@ -78,14 +80,17 @@ export interface TodayScreenProps {
 export function TodayHeader({
   dateLabel,
   scorebug,
+  onLongPress,
   testID,
 }: {
   dateLabel: string
   scorebug: ScorebugData | null
+  /** Dev builds only: the way into the Today lab. Production passes nothing. */
+  onLongPress?: () => void
   testID: string
 }) {
   const week = scorebug ? `Week ${scorebug.week}` : null
-  return (
+  const heading = (
     // One id on both Today screens: the Maestro flows wait for it, paused or not.
     <XStack
       testID="today-heading"
@@ -105,6 +110,12 @@ export function TodayHeader({
         </Overline>
       ) : null}
     </XStack>
+  )
+  if (!onLongPress) return heading
+  return (
+    <Pressable onLongPress={onLongPress} delayLongPress={600} accessible={false} testID={`${testID}-heading-press`}>
+      {heading}
+    </Pressable>
   )
 }
 
@@ -256,6 +267,7 @@ function TodayInner({
   onOpenCheckIn,
   onGetStarted,
   onSelectTab,
+  onLongPressDate,
   hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<TodayScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -274,7 +286,7 @@ function TodayInner({
       hiddenFromAccessibility={hiddenFromAccessibility}
       testID={testID}
     >
-      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
+      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} onLongPress={onLongPressDate} testID={testID} />
 
       {!scorebug ? (
         <ListCard testID={`${testID}-setup`}>

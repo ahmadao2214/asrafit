@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, type ReactNode } from 'react'
-import { Platform, Pressable, ScrollView, type TextStyle, type ViewStyle } from 'react-native'
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewProps,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check } from '@tamagui/lucide-icons'
 import { View, XStack, YStack, type ColorTokens } from 'tamagui'
@@ -43,6 +50,15 @@ export interface TrainingScreenProps {
   overlay?: ReactNode
   /** Hide the screen beneath an overlay from assistive tech. */
   hiddenFromAccessibility?: boolean
+  /**
+   * The body's scroll, for a screen that drags rows: its ref (auto-scroll
+   * near the edges), whether it scrolls (not while a row is held), and its
+   * offset, layout and content size.
+   */
+  scroll?: Pick<
+    ScrollViewProps,
+    'scrollEnabled' | 'onScroll' | 'onLayout' | 'onContentSizeChange' | 'scrollEventThrottle'
+  > & { ref?: React.Ref<React.ComponentRef<typeof ScrollView>> }
   testID: string
   children: ReactNode
 }
@@ -60,6 +76,7 @@ export function TrainingScreen({
   footer,
   overlay,
   hiddenFromAccessibility = false,
+  scroll,
   testID,
   children,
 }: TrainingScreenProps) {
@@ -91,6 +108,7 @@ export function TrainingScreen({
         pointerEvents={hiddenFromAccessibility ? 'none' : 'auto'}
       >
         <ScrollView
+          {...scroll}
           testID={`${testID}-scroll`}
           style={{ flex: 1 }}
           contentContainerStyle={{ flexGrow: 1 }}

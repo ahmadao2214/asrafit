@@ -19,7 +19,7 @@ import {
   type SystemTabId,
 } from '../../system'
 import { TodayHeader } from './TodayScreen'
-import { ListCard, ProgressSegments, Scrim, TrainingScreen } from './TrainingParts'
+import { ListCard, Scrim, TrainingScreen } from './TrainingParts'
 
 const DISCARD_TITLE = 'Discard this workout?'
 
@@ -53,6 +53,8 @@ export interface TodayPausedScreenProps {
   onConfirmDiscard?: () => void
   onKeepWorkout?: () => void
   onSelectTab?: (tab: SystemTabId) => void
+  /** Dev builds only: long-press on the date opens the Today lab. */
+  onLongPressDate?: () => void
   testID?: string
 }
 
@@ -118,6 +120,7 @@ function TodayPausedInner({
   onConfirmDiscard,
   onKeepWorkout,
   onSelectTab,
+  onLongPressDate,
   testID,
 }: Required<Pick<TodayPausedScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<TodayPausedScreenProps, 'sport' | 'scheme' | 'testID'>) {
@@ -150,7 +153,7 @@ function TodayPausedInner({
       }
       testID={testID}
     >
-      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
+      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} onLongPress={onLongPressDate} testID={testID} />
 
       <ListCard testID={`${testID}-paused-card`}>
         <YStack p="$4" gap="$3">
@@ -161,8 +164,6 @@ function TodayPausedInner({
               {progress}
             </Supporting>
           </YStack>
-
-          {total > 0 ? <ProgressSegments total={total} filled={doneCount} /> : null}
 
           {next ? (
             <YStack gap="$0.5" testID={`${testID}-next`}>

@@ -64,6 +64,7 @@ jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanim
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
+import { setFigureInWorkout } from '../../components/exercise-figure/figureSwitch'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -204,6 +205,75 @@ describe('Workout execution after reordering', () => {
     expect(queryByTestId('execute-rest')).toBeNull()
   })
 
+  it('opens the coaching cues from the arrow, without the prescription', () => {
+    const withCues = {
+      ...template,
+      exercises: template.exercises.map((entry) =>
+        entry.exerciseId === 'goblet_squat'
+          ? {
+              ...entry,
+              exercise: { ...entry.exercise, instructions: 'Hold the bell at your chest. Sit between your heels.' },
+            }
+          : entry
+      ),
+    }
+    const { getByTestId, getByRole, queryByTestId, getByText } = renderSession({
+      ...session(inTemplateOrder),
+      template: withCues,
+    })
+    fireEvent.press(getByRole('button', { name: 'Goblet Squat. Coaching cues.' }))
+    expect(getByTestId('execute-exercise-info-cues')).toBeTruthy()
+    expect(getByText('Hold the bell at your chest.')).toBeTruthy()
+    // The set rows carry the reps and load: no prescription here, and nothing to start
+    expect(queryByTestId('execute-exercise-info-prescription')).toBeNull()
+    expect(queryByTestId('execute-exercise-info-primary')).toBeNull()
+    fireEvent.press(getByTestId('execute-exercise-info-back'))
+    expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+  })
+
+  it('has no arrow on a lift with no cues: the name is not a button', () => {
+    const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
+    expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+    expect(queryByTestId('execute-title-button')).toBeNull()
+  })
+
+  it('keeps the arrow on a lift with a live demo and no cues, while the figure switch is on', () => {
+    const withSlug = {
+      ...template,
+      exercises: template.exercises.map((entry) =>
+        entry.exerciseId === 'goblet_squat'
+          ? { ...entry, exercise: { ...entry.exercise, slug: 'goblet_squat' } }
+          : entry
+      ),
+    }
+    const { getByTestId, queryByTestId } = renderSession({
+      ...session(inTemplateOrder),
+      template: withSlug,
+    })
+    // switch off: a lift with no cues has nothing to open, demo or not
+    expect(queryByTestId('execute-title-button')).toBeNull()
+    act(() => setFigureInWorkout(true))
+    try {
+      fireEvent.press(getByTestId('execute-title-button'))
+      expect(getByTestId('execute-exercise-info-figure')).toBeTruthy()
+    } finally {
+      act(() => setFigureInWorkout(false))
+    }
+  })
+
+  it('plans a later set with Save, the only button, without logging it', () => {
+    const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
+    fireEvent.press(getByTestId('execute-set-3-edit'))
+    expect(getByTestId('execute-set-edit-primary')).toHaveTextContent('Save')
+    expect(queryByTestId('execute-set-edit-save-without-logging')).toBeNull()
+    fireEvent.press(getByTestId('execute-set-edit-load-increment'))
+    fireEvent.press(getByTestId('execute-set-edit-primary'))
+    expect(queryByTestId('execute-set-3-done')).toBeNull()
+    expect(getByTestId('execute-set-3-load')).toHaveTextContent('5 lb')
+    // The set in hand is still set 1, with no load
+    expect(getByTestId('execute-set-1-add-load')).toBeTruthy()
+  })
+
   it('edits a logged set through the Set edit sheet', async () => {
     const { getByTestId } = renderSession(session(inTemplateOrder))
 
@@ -229,21 +299,22 @@ describe('Workout execution after reordering', () => {
     expect(saved.exercises[1].sets[1].completed).toBe(false)
   })
 
-  it('adds a load from the load card without logging the set, and Log Set logs at it', async () => {
+  it('adds a load to the set in hand with Save without logging, and Log Set logs at it', async () => {
     const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
 
-    // No load yet: the card offers "+ Add load"
-    expect(getByTestId('execute-load-value')).toHaveTextContent('Add load')
-    fireEvent.press(getByTestId('execute-load'))
+    // No load yet: the set in hand offers "+ load", and its row opens the sheet
+    expect(getByTestId('execute-set-1-add-load')).toBeTruthy()
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    expect(getByTestId('execute-set-edit-primary')).toHaveTextContent('Log Set')
     fireEvent.press(getByTestId('execute-set-edit-load-increment'))
     fireEvent.press(getByTestId('execute-set-edit-load-increment'))
-    fireEvent.press(getByTestId('execute-set-edit-primary'))
+    fireEvent.press(getByTestId('execute-set-edit-save-without-logging'))
 
-    // Planned, not logged: no set done, no rest, and the card shows the load
+    // Planned, not logged: no set done, no rest, and the set in hand shows the load
     expect(getByTestId('execute-set-1-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
     expect(queryByTestId('execute-set-1-done')).toBeNull()
     expect(queryByTestId('execute-rest')).toBeNull()
-    expect(getByTestId('execute-load-value')).toHaveTextContent('10')
+    expect(queryByTestId('execute-set-1-add-load')).toBeNull()
     // The sets after it take the load too
     expect(getByTestId('execute-set-1-load')).toHaveTextContent('10 lb')
     expect(getByTestId('execute-set-6-load')).toHaveTextContent('10 lb')

@@ -178,23 +178,40 @@ export interface ProgramData {
   readonly notice?: string | null
 }
 
+/** Why a workout stays on its day: done, its phase locked, its day past, or the session under way. */
+export type ScheduleFixed = 'done' | 'locked' | 'past' | 'in-progress'
+
 export type ScheduleDay =
-  | { kind: 'rest'; key: string; day: string; date: number }
+  | {
+      kind: 'rest'
+      key: string
+      day: string
+      date: number
+      /** Local YYYY-MM-DD. */
+      dateISO?: string
+      /** "Thu, Nov 26" */
+      dateLabel?: string
+      /** Today or later: a workout can be moved here. */
+      free?: boolean
+    }
   | {
       kind: 'session'
       key: string
       day: string
       date: number
+      dateISO?: string
+      dateLabel?: string
       name: string
       meta: string
       status: 'done' | 'today' | 'scheduled'
-      /** True when this workout can be moved onto another free day in the week. */
+      /** True when this workout can be moved to a free day or swapped with another workout. */
       canMove?: boolean
+      /** Why it can't move, when it can't. */
+      fixed?: ScheduleFixed
       templateId?: string
       /** The plan slot, which the move mutation names. */
       slot?: { phase: Phase; week: number; day: number }
     }
-  | { kind: 'drop'; key: string; day: string; date: number; hint: string; dateISO?: string }
 
 /** One calendar week of the schedule. */
 export interface WeekScheduleData {
@@ -203,10 +220,35 @@ export interface WeekScheduleData {
   /** "Week 4 of 4": the plan week it was opened for, else its first workout's. */
   readonly supporting: string
   readonly days: readonly ScheduleDay[]
-  /** True while a workout is picked up to move. */
+  /** True while a workout is picked up with Move (the tap path). */
   readonly moving?: boolean
-  /** A workout is picked up, but no day of this week from today on is free to take it. */
-  readonly noFreeDay?: boolean
+  /** The picked-up workout's day key, while `moving`. */
+  readonly movingKey?: string | null
+  /** A workout is picked up, but nothing this week can take it: no free day, no workout to swap with. */
+  readonly noTarget?: boolean
+  /** Why the last move didn't happen, or didn't save. */
+  readonly notice?: string | null
+  /** A move is on its way to the server; the next one waits for it. Left out where nothing saves (the workbench). */
+  readonly saving?: boolean
+}
+
+/** While the last move is still saving, a new one waits. */
+export const WEEK_SAVING = 'Saving the last move…'
+
+/** Where a picked-up workout can go: a free day (move) or another workout (swap). */
+export interface ScheduleTarget {
+  readonly kind: 'move' | 'swap'
+  /** The target row's day key. */
+  readonly key: string
+  /** The date the workout moves to, and its label: "Thu, Nov 26". */
+  readonly dateISO: string
+  readonly dateLabel: string
+  /** What the target says: "Move to Thu, Nov 26" / "Swap with Upper Push/Pull". */
+  readonly label: string
+  /** The same, naming the workout that moves, for screen readers. */
+  readonly spoken: string
+  /** The swapped workout's name, on a swap. */
+  readonly swapName?: string
 }
 
 export interface MonthSelectedDay {
@@ -369,6 +411,15 @@ export function isoDate(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, '0')
   const d = String(date.getDate()).padStart(2, '0')
   return `${date.getFullYear()}-${m}-${d}`
+}
+
+/**
+ * The athlete's day, for the Convex functions that take `athleteDayArgs`: the
+ * device's date and its UTC offset, so "today" and "the past" are the
+ * athlete's, not the server's (UTC) day.
+ */
+export function athleteDayOf(now: Date): { today: string; timezoneOffsetMinutes: number } {
+  return { today: isoDate(now), timezoneOffsetMinutes: now.getTimezoneOffset() }
 }
 
 function fromISO(iso: string): Date {
@@ -933,16 +984,18 @@ export function calendarWeekOffset(today: Date, date: Date): number {
 }
 
 /**
- * One calendar week, Sunday to Saturday. A day with no session is rest. While
- * a workout is picked up (`moving`), every rest day from today on is a drop
- * target.
+ * One calendar week, Sunday to Saturday. A day with no session is rest; a
+ * rest day from today on is free to take a workout. While a workout is picked
+ * up with Move (`movingKey`), `moving` says so and `noTarget` says when
+ * nothing this week can take it (see `scheduleTargets`).
  */
 export function weekScheduleFrom(input: {
   calendar: CalendarDataInput
   anchor: Date
   today: Date
   weeksPerPhase: number
-  moving?: boolean
+  /** The day key of the workout picked up with Move, if any. */
+  movingKey?: string | null
   /**
    * The week of its phase it was opened for, from Program's week card. A
    * plan week can straddle two calendar weeks, so the label names the week
@@ -958,20 +1011,18 @@ export function weekScheduleFrom(input: {
     const date = addDays(start, i)
     const iso = isoDate(date)
     const day = DAY_SHORT[date.getDay()].toUpperCase()
+    const dateLabel = shortDateLabel(date)
     const workouts = input.calendar[iso]?.workouts ?? []
     if (workouts.length === 0) {
-      if (input.moving && iso >= todayISO) {
-        days.push({
-          kind: 'drop',
-          key: iso,
-          day,
-          date: date.getDate(),
-          hint: `Drop here to reschedule to ${shortDateLabel(date)}`,
-          dateISO: iso,
-        })
-      } else {
-        days.push({ kind: 'rest', key: iso, day, date: date.getDate() })
-      }
+      days.push({
+        kind: 'rest',
+        key: iso,
+        day,
+        date: date.getDate(),
+        dateISO: iso,
+        dateLabel,
+        free: iso >= todayISO,
+      })
       continue
     }
     for (let idx = 0; idx < workouts.length; idx++) {
@@ -979,12 +1030,23 @@ export function weekScheduleFrom(input: {
       if (!planWeek) planWeek = { phase: String(workout.phase), week: workout.week }
       // A locked workout is never today's: Today can't offer it.
       const isToday = iso === todayISO && !workout.isCompleted && !workout.isLocked
-      const canMove = !workout.isCompleted && !workout.isLocked && iso >= todayISO
+      // The order matters: a done workout reads as done before anything else.
+      const fixed: ScheduleFixed | undefined = workout.isCompleted
+        ? 'done'
+        : workout.isLocked
+          ? 'locked'
+          : iso < todayISO
+            ? 'past'
+            : workout.isInProgress
+              ? 'in-progress'
+              : undefined
       days.push({
         kind: 'session',
         key: idx === 0 ? iso : `${iso}-${workout.templateId}-${idx}`,
         day,
         date: date.getDate(),
+        dateISO: iso,
+        dateLabel,
         name: workout.name,
         meta: isToday
           ? sessionMeta({
@@ -993,7 +1055,8 @@ export function weekScheduleFrom(input: {
             })
           : sessionMeta({ minutes: workout.estimatedDurationMinutes }),
         status: workout.isCompleted ? 'done' : isToday ? 'today' : 'scheduled',
-        canMove,
+        canMove: !fixed,
+        ...(fixed ? { fixed } : {}),
         templateId: workout.templateId,
         slot: { phase: toPhase(workout.phase), week: workout.week, day: workout.day },
       })
@@ -1001,14 +1064,179 @@ export function weekScheduleFrom(input: {
   }
   const found = planWeek as { phase: string; week: number } | null
   const labelWeek = input.phaseWeek ?? found?.week
+  const source = input.movingKey ? movableAt(days, input.movingKey) : null
   return {
     title: weekRangeLabel(start),
     supporting:
       labelWeek != null ? `Week ${labelWeek} of ${input.weeksPerPhase}` : 'No sessions this week',
     days,
-    moving: !!input.moving,
-    noFreeDay: !!input.moving && !days.some((day) => day.kind === 'drop'),
+    moving: !!source,
+    movingKey: source ? source.key : null,
+    noTarget: !!source && Object.keys(scheduleTargets(days, source.key)).length === 0,
   }
+}
+
+type SessionDay = Extract<ScheduleDay, { kind: 'session' }>
+
+/** The workout on a day key, when it can be picked up. */
+function movableAt(days: readonly ScheduleDay[], key: string): SessionDay | null {
+  const day = days.find((d) => d.key === key)
+  return day && day.kind === 'session' && day.canMove !== false && !day.fixed && day.slot
+    ? day
+    : null
+}
+
+/** How many workouts sit on each date. A swap needs the target alone on its date. */
+function workoutsPerDate(days: readonly ScheduleDay[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const d of days) {
+    if (d.kind === 'session' && d.dateISO) counts.set(d.dateISO, (counts.get(d.dateISO) ?? 0) + 1)
+  }
+  return counts
+}
+
+/**
+ * Every place this week the workout on `sourceKey` can go, by the target
+ * row's key: a free day from today on (move), or another workout that can
+ * move itself, in the same phase and alone on its date (swap). The server
+ * moves a workout only within its own Sunday-to-Saturday week and swaps
+ * only within a phase; this week's rows are all one week.
+ */
+export function scheduleTargets(
+  days: readonly ScheduleDay[],
+  sourceKey: string
+): Record<string, ScheduleTarget> {
+  const source = movableAt(days, sourceKey)
+  if (!source) return {}
+  const counts = workoutsPerDate(days)
+  const targets: Record<string, ScheduleTarget> = {}
+  for (const d of days) {
+    if (d.key === source.key || !d.dateISO || d.dateISO === source.dateISO) continue
+    if (d.kind === 'rest') {
+      if (!d.free) continue
+      const label = `Move to ${d.dateLabel}`
+      targets[d.key] = {
+        kind: 'move',
+        key: d.key,
+        dateISO: d.dateISO,
+        dateLabel: d.dateLabel ?? '',
+        label,
+        spoken: `Move ${source.name} to ${d.dateLabel}`,
+      }
+      continue
+    }
+    if (!movableAt(days, d.key)) continue
+    if (d.slot?.phase !== source.slot?.phase) continue
+    if ((counts.get(d.dateISO) ?? 0) !== 1) continue
+    targets[d.key] = {
+      kind: 'swap',
+      key: d.key,
+      dateISO: d.dateISO,
+      dateLabel: d.dateLabel ?? '',
+      label: `Swap with ${d.name}`,
+      spoken: `Swap ${source.name} with ${d.name}, on ${d.dateLabel}`,
+      swapName: d.name,
+    }
+  }
+  return targets
+}
+
+/** Why a workout can't be picked up, in the words a notice uses. */
+export function fixedReason(day: ScheduleDay): string | null {
+  if (day.kind !== 'session' || !day.fixed) return null
+  switch (day.fixed) {
+    case 'done':
+      return `${day.name} is done, so it stays on its day.`
+    case 'locked':
+      return `${day.name} is locked until its phase opens.`
+    case 'past':
+      return `${day.name} was on a day that has passed.`
+    case 'in-progress':
+      return `${day.name} is in progress. Finish or end it before moving it.`
+  }
+}
+
+/**
+ * Why the workout on `sourceKey` can't go to `targetKey`, in the words a
+ * notice uses; null when it can (or when the target is its own row, which
+ * just puts it back).
+ */
+export function moveRefusal(
+  days: readonly ScheduleDay[],
+  sourceKey: string,
+  targetKey: string
+): string | null {
+  if (sourceKey === targetKey) return null
+  if (scheduleTargets(days, sourceKey)[targetKey]) return null
+  const source = days.find((d) => d.key === sourceKey)
+  if (!source || source.kind !== 'session') return null
+  const sourceFixed = fixedReason(source)
+  if (sourceFixed) return sourceFixed
+  const target = days.find((d) => d.key === targetKey)
+  if (!target) return null
+  if (target.dateISO && target.dateISO === source.dateISO) return null
+  if (target.kind === 'rest') return `${target.dateLabel ?? 'That day'} has passed.`
+  const targetFixed = fixedReason(target)
+  if (targetFixed) return targetFixed
+  if (target.slot?.phase !== source.slot?.phase) {
+    return 'Workouts swap only within a phase.'
+  }
+  return `${target.dateLabel ?? 'That day'} already has two workouts.`
+}
+
+/**
+ * The calendar as it will be once a move saves: the workout on `fromISO`
+ * goes to `toISO`, and on a swap the workout there comes to `fromISO`. The
+ * Week view draws this while the move saves, so it lands at once.
+ */
+export function applyScheduleMove(
+  calendar: CalendarDataInput,
+  move: { fromISO: string; toISO: string; templateId: string; swapTemplateId?: string }
+): CalendarDataInput {
+  const from = calendar[move.fromISO]?.workouts ?? []
+  const to = calendar[move.toISO]?.workouts ?? []
+  const moving = from.find((w) => w.templateId === move.templateId)
+  if (!moving) return calendar
+  const swapped = move.swapTemplateId
+    ? to.find((w) => w.templateId === move.swapTemplateId)
+    : undefined
+  return {
+    ...calendar,
+    [move.fromISO]: {
+      ...calendar[move.fromISO],
+      workouts: [...from.filter((w) => w !== moving), ...(swapped ? [swapped] : [])],
+    },
+    [move.toISO]: {
+      ...calendar[move.toISO],
+      workouts: [...to.filter((w) => w !== swapped), moving],
+    },
+  }
+}
+
+/** What a move that didn't save says, from the server's error. */
+export function moveFailureNotice(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  if (/only be moved within the same week|more than \d+ days forward/i.test(message)) {
+    return "A workout moves only within its own week. It's back where it was."
+  }
+  if (/past date/i.test(message)) return "That day has passed. It's back where it was."
+  if (/completed workout|already done/i.test(message)) {
+    return "A done workout stays on its day. It's back where it was."
+  }
+  if (/same phase/i.test(message))
+    return "Workouts swap only within a phase. It's back where it was."
+  if (/locked/i.test(message)) return "That phase is still locked. It's back where it was."
+  if (/in progress/i.test(message)) {
+    return "Finish or end the workout in progress first. It's back where it was."
+  }
+  return "Couldn't save the move. It's back where it was. Try again."
+}
+
+/** What a screen reader hears once a move saves. */
+export function moveDoneSpoken(sourceName: string, target: ScheduleTarget): string {
+  return target.kind === 'swap'
+    ? `Swapped ${sourceName} with ${target.swapName}.`
+    : `Moved ${sourceName} to ${target.dateLabel}.`
 }
 
 /** The month's line while a workout is picked up: the server moves it only within its own week. */
@@ -1069,7 +1297,9 @@ export function monthScheduleFrom(input: {
       }),
       templateId: workout.templateId,
       slot: { phase: toPhase(workout.phase), week: workout.week, day: workout.day },
-      canMove: !workout.isCompleted && !workout.isLocked && iso >= todayISO,
+      // The workout under way (or paused) stays on its day, as on the Week view.
+      canMove:
+        !workout.isCompleted && !workout.isLocked && !workout.isInProgress && iso >= todayISO,
     }
     if (input.selectedDate === date) {
       explicitSelected = { date, detail }

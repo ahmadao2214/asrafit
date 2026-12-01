@@ -1,8 +1,9 @@
 url: ${VERIFY_URL}
 ---
 # The workout journey on the redesigned screens: start from Workout detail,
-# log a set, edit that set in the Set edit sheet, log the rest, and finish on
-# the summary. An onboarded persona with no sessions.
+# log a set, edit that set in the Set edit sheet, plan and log the set in
+# hand from its row, log the rest, and finish on the summary. An onboarded
+# persona with no sessions.
 # Web reports an accessibility label as the id when there is one, so buttons
 # are matched by testID or label.
 - runFlow: ../subflows/_evidence-start.yaml
@@ -51,7 +52,35 @@ url: ${VERIFY_URL}
     id: "execute-primary|Log Set"
 - assertVisible:
     id: execute-set-1-done
+# No reps or load cards: set 2, the set in hand, is the large row
+- assertVisible:
+    id: execute-set-2-hero
+- assertNotVisible:
+    id: execute-load
 - takeScreenshot: 02-set-logged
+
+# The arrow beside the lift's name opens its coaching cues (no prescription).
+# A lift with no cues has no arrow, so this step is skipped there.
+- runFlow:
+    when:
+      visible:
+        id: "execute-title-button|.*Coaching cues\\."
+    commands:
+      - tapOn:
+          id: "execute-title-button|.*Coaching cues\\."
+      - extendedWaitUntil:
+          visible:
+            id: execute-exercise-info-cues
+          timeout: 10000
+      - assertNotVisible:
+          id: execute-exercise-info-prescription
+      - takeScreenshot: 02b-coaching-cues
+      - tapOn:
+          id: "execute-exercise-info-back|Back"
+      - extendedWaitUntil:
+          visible:
+            id: execute-title
+          timeout: 10000
 
 # Edit set 1: its row opens the Set edit sheet. One more rep, then Save.
 - tapOn:
@@ -75,8 +104,27 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: execute-set-2-done
 
-# Set 2 is the set in hand: its row's sheet logs it as entered (one rep
-# fewer), so a set typed in is never left "Not logged"
+# Set 2 is the set in hand. Its sheet's quiet "Save without logging" keeps
+# what was entered as the plan: nothing is logged, set 2 stays in hand
+- tapOn:
+    id: "execute-set-2-edit|Set 2, .*Edit set."
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- tapOn:
+    id: "execute-set-edit-save-without-logging|Save without logging"
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- assertNotVisible:
+    id: execute-set-2-done
+- assertVisible:
+    id: execute-set-2-hero
+
+# The sheet's Log Set logs the set in hand as entered (one rep fewer), so a
+# set typed in is never left "Not logged"
 - tapOn:
     id: "execute-set-2-edit|Set 2, .*Edit set."
 - extendedWaitUntil:

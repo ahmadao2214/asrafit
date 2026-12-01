@@ -85,7 +85,8 @@ export default function ProgramRoute() {
         onPreviousWeek={actions.onPreviousWeek}
         onNextWeek={actions.onNextWeek}
         onMoveWorkout={actions.onMoveWorkout}
-        onDropOnDay={actions.onDropOnDay}
+        onMoveTo={actions.onMoveTo}
+        onNotice={actions.onNotice}
         onCancelMove={actions.onCancelMove}
         onOpenWorkout={actions.onOpenWorkout}
         onSelectTab={actions.onSelectTab}

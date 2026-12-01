@@ -193,6 +193,7 @@ function SetEditFields({
   scheme,
   data,
   onSave,
+  onSaveWithoutLogging,
   onUnlog,
   onSkip,
   testID,
@@ -201,6 +202,7 @@ function SetEditFields({
   scheme: Scheme
   data: SetEditData
   onSave?: (set: SetEditValue) => void
+  onSaveWithoutLogging?: (set: SetEditValue) => void
   onUnlog?: () => void
   onSkip?: () => void
   testID: string
@@ -212,6 +214,7 @@ function SetEditFields({
   const [rpe, setRpe] = useState(data.rpe)
 
   const showUnlog = Boolean(data.isLogged && onUnlog)
+  const showPlan = Boolean(!data.isLogged && data.canSaveWithoutLogging && onSaveWithoutLogging)
   const showSkip = Boolean(!data.isSkipped && onSkip)
 
   return (
@@ -294,10 +297,17 @@ function SetEditFields({
         testID={`${testID}-primary`}
       />
 
-      {showUnlog || showSkip ? (
+      {showUnlog || showPlan || showSkip ? (
         <XStack items="center" justify="space-between" gap="$3">
           {showUnlog ? (
             <TextAction label="Un-log set" onPress={onUnlog} testID={`${testID}-unlog`} />
+          ) : showPlan ? (
+            // The set in hand, planned before lifting (a load added): kept, not logged
+            <TextAction
+              label="Save without logging"
+              onPress={() => onSaveWithoutLogging?.({ reps, load, rpe })}
+              testID={`${testID}-save-without-logging`}
+            />
           ) : (
             <YStack />
           )}
@@ -315,7 +325,13 @@ export interface SetEditSheetProps {
   onOpenChange?: (open: boolean) => void
   /** The set being edited. The steppers start from it each time the sheet opens. */
   data: SetEditData
+  /** The button: Log Set (the set in hand), or Save (a logged set, or a later one: plans it). */
   onSave?: (set: SetEditValue) => void
+  /**
+   * The set in hand's quiet second action: keep the reps and load as its plan
+   * without logging it. Shown when `data.canSaveWithoutLogging`.
+   */
+  onSaveWithoutLogging?: (set: SetEditValue) => void
   /** Clear a logged set back to unlogged. */
   onUnlog?: () => void
   /** Mark this set as skipped. */
@@ -325,7 +341,8 @@ export interface SetEditSheetProps {
 
 /**
  * The Set edit sheet (a `SystemSheet`), to open over Execute. Steppers + direct
- * numeric weight input, inline RPE selector, Save, and quiet Un-log / Skip actions.
+ * numeric weight input, inline RPE selector, Log Set or Save, and quiet
+ * Save without logging / Un-log / Skip actions.
  */
 export function SetEditSheet({
   sport,
@@ -334,6 +351,7 @@ export function SetEditSheet({
   onOpenChange,
   data,
   onSave,
+  onSaveWithoutLogging,
   onUnlog,
   onSkip,
   testID,
@@ -360,6 +378,7 @@ export function SetEditSheet({
         scheme={scheme}
         data={data}
         onSave={onSave}
+        onSaveWithoutLogging={onSaveWithoutLogging}
         onUnlog={onUnlog}
         onSkip={onSkip}
         testID={testID}

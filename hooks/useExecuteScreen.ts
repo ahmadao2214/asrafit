@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, Vibration } from 'react-native'
+import { useFigureInWorkout } from '../components/exercise-figure/figureSwitch'
+import { figureClipForSlug } from '../lib/exerciseFigure/clips'
 import { shouldRestAfter } from '../lib/restTimer'
 import { phaseWord } from '../lib/sportScreen'
-import { nextSetIndex } from '../lib/workout'
 import { withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
 import {
   WARMUP_QUEUE_ID,
@@ -78,8 +79,6 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const [editingSet, setEditingSet] = useState<number | null>(null)
   // The sheet keeps its last set while it closes
   const lastEditedSetRef = useRef(0)
-  // Where the sheet was opened: a set's row, or the load card (see `sheetLogsSet`)
-  const [editFrom, setEditFrom] = useState<'row' | 'load'>('row')
   const [moving, setMoving] = useState(false)
   const [pausing, setPausing] = useState(false)
   // The finish summary, frozen at the moment the athlete finished
@@ -164,18 +163,29 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     addSet(addedSet(sets, exercise))
   }, [exercise, sets, addSet])
 
-  const editSet = useCallback((setIndex: number, from: 'row' | 'load' = 'row') => {
+  const editSet = useCallback((setIndex: number) => {
     lastEditedSetRef.current = setIndex
-    setEditFrom(from)
     setEditingSet(setIndex)
   }, [])
 
-  /** The load card: edit the set in hand, or the last one when all are logged. */
-  const onEditLoad = useCallback(() => {
-    const current = nextSetIndex(sets)
-    editSet(current === -1 ? Math.max(0, sets.length - 1) : current, 'load')
-  }, [sets, editSet])
+  /**
+   * Plan a set not logged yet: its reps, load and RPE (and the sets after it
+   * planned at the same load) without logging it or starting the rest. Log
+   * Set logs it.
+   */
+  const planEdit = useCallback(
+    (edit: { reps: number; load: number; rpe: number | null }) => {
+      const setIndex = lastEditedSetRef.current
+      const planned = plannedSets(sets, setIndex, edit, exercise?.targetWeight)
+      planned.forEach((set, index) => {
+        if (set !== sets[index]) updateSet(index, set)
+      })
+      setEditingSet(null)
+    },
+    [sets, updateSet, exercise]
+  )
 
+  /** The sheet's button: correct a logged set, log the set in hand, or plan a later one. */
   const saveEdit = useCallback(
     (edit: { reps: number; load: number; rpe: number | null }) => {
       const setIndex = lastEditedSetRef.current
@@ -183,25 +193,20 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       if (previous?.completed && !previous.skipped) {
         // A logged set: Save corrects what was logged
         updateSet(setIndex, editedSet(previous, edit))
-      } else if (sheetLogsSet(sets, setIndex, editFrom)) {
-        // The set in hand, opened from its row: Log Set logs it as entered,
-        // and the rest starts as it does after the main button
+      } else if (sheetLogsSet(sets, setIndex)) {
+        // The set in hand: Log Set logs it as entered, and the rest starts as
+        // it does after the main button
         const logged = sheetLoggedSet(previous, edit)
         tap()
         updateSet(setIndex, logged)
         restAfter(sets.map((set, index) => (index === setIndex ? logged : set)))
       } else {
-        // A set not logged yet: Save plans it (and the sets after it planned
-        // at the same load) without logging it or starting the rest. Log Set
-        // logs it.
-        const planned = plannedSets(sets, setIndex, edit, exercise?.targetWeight)
-        planned.forEach((set, index) => {
-          if (set !== sets[index]) updateSet(index, set)
-        })
+        planEdit(edit)
+        return
       }
       setEditingSet(null)
     },
-    [sets, updateSet, exercise, editFrom, restAfter]
+    [sets, updateSet, restAfter, planEdit]
   )
 
   const unlogEdit = useCallback(() => {
@@ -326,6 +331,30 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
               : 'execute'
 
   const upcomingCount = Math.max(0, exercises.length - queue.position - 1)
+
+  const info = useMemo(
+    () =>
+      template && exercise
+        ? {
+            data: exerciseDetailData({
+              workoutName: template.name,
+              exercise,
+              primaryLabel: null,
+            }),
+            showPrescription: false,
+            demoSlug: exercise.exercise?.slug ?? null,
+            onBack: closeOverlay,
+          }
+        : null,
+    [template, exercise, closeOverlay]
+  )
+  // The live form demo: the figure's development switch is on and this lift has a motion
+  const figureOn = useFigureInWorkout()
+  const hasLiveDemo = figureOn && figureClipForSlug(info?.demoSlug) !== null
+  // A lift with no cues and no demo has nothing to open
+  const hasLiftInfo = Boolean(
+    info && (info.data.cues.length > 0 || info.data.demo || hasLiveDemo)
+  )
   const blockWord = phaseWord(checkInPhase)
 
   /**
@@ -361,19 +390,11 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     warmup,
     /** Back from the warm-up or the empty state: pauses, then back to the workout. */
     onLeave: () => void onLeaveToWorkout(),
-    /** Form cues & details for the active lift when tapped from Execute. */
-    info:
-      template && exercise
-        ? {
-            data: exerciseDetailData({
-              workoutName: template.name,
-              exercise,
-              primaryLabel: null,
-            }),
-            demoSlug: exercise.exercise?.slug ?? null,
-            onBack: closeOverlay,
-          }
-        : null,
+    /**
+     * The lift's coaching cues (and demo), opened from the arrow on Execute. No
+     * prescription: the set rows already carry the reps and load.
+     */
+    info,
     /** Props for `ExecuteScreen`. Null until there is an exercise to show. */
     execute: exercise
       ? {
@@ -397,8 +418,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           onOpenQueue: () => setOverlay('queue'),
           onPreviousLift: queue.position > 0 ? onPreviousLift : undefined,
           onNextLift: queue.position < exercises.length - 1 ? onNextLift : undefined,
-          onOpenLiftInfo: () => setOverlay('info'),
-          onEditLoad,
+          onOpenLiftInfo: hasLiftInfo ? () => setOverlay('info') : undefined,
           onEditSet: (setNumber: number) => editSet(setNumber - 1),
           onAddSet,
           onSkipRest: endRest,
@@ -422,12 +442,12 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
               exercise,
               sets,
               setIndex: editingSet ?? lastEditedSetRef.current,
-              logs: sheetLogsSet(sets, editingSet ?? lastEditedSetRef.current, editFrom),
             }),
             onOpenChange: (open: boolean) => {
               if (!open) setEditingSet(null)
             },
             onSave: saveEdit,
+            onSaveWithoutLogging: planEdit,
             onUnlog: unlogEdit,
             onSkip: skipEdit,
           },

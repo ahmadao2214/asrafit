@@ -85,6 +85,7 @@ function ExecuteNoWeightStory() {
       scheme={scheme}
       data={workout.EXECUTE_NO_WEIGHT}
       clock={workout.EXECUTE_CLOCK_PAST_HOUR}
+      onEditSet={() => {}}
     />
   )
 }
@@ -95,9 +96,32 @@ function ExecuteBodyweightStory() {
       sport={sport}
       scheme={scheme}
       data={workout.EXECUTE_BODYWEIGHT}
-      onEditLoad={() => {}}
       onEditSet={() => {}}
       onOpenQueue={() => {}}
+    />
+  )
+}
+function ExecuteBodyweightRepsStory() {
+  const { sport, scheme } = useFrame()
+  return (
+    <ExecuteScreen
+      sport={sport}
+      scheme={scheme}
+      data={workout.EXECUTE_BODYWEIGHT_REPS}
+      onEditSet={() => {}}
+      onOpenLiftInfo={() => {}}
+    />
+  )
+}
+function ExecuteTimedStory() {
+  const { sport, scheme } = useFrame()
+  return (
+    <ExecuteScreen
+      sport={sport}
+      scheme={scheme}
+      data={workout.EXECUTE_TIMED}
+      onEditSet={() => {}}
+      onSkipRest={() => {}}
     />
   )
 }
@@ -209,8 +233,14 @@ export const ExecuteNoWeight: Story = {
   render: () => <ExecuteNoWeightStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, [workout.LONGEST_NAME, 'Add load', 'Log Set'])
-    await expect(canvas.getByTestId('execute-load-label')).toHaveTextContent('Load')
+    assertCopy(canvasElement, [workout.LONGEST_NAME, '8-10 reps', 'load', 'Log Set'])
+    // No load yet: each set offers "+ load" where its load goes, the set in hand too
+    await expect(canvas.getByTestId('execute-set-1-add-load')).toHaveTextContent('load')
+    await expect(canvas.getByTestId('execute-set-2-add-load')).toBeTruthy()
+    expect(canvas.queryByTestId('execute-set-1-load')).toBeNull()
+    await expect(
+      canvas.getByRole('button', { name: 'Set 1, 8-10 reps, no load, Current. Edit set.' })
+    ).toBeTruthy()
     // Past an hour the clock reads h:mm:ss, the widest the header gets
     await expect(canvas.getByTestId('execute-clock')).toHaveTextContent('1:02:09')
     await expect(canvas.getByLabelText('Workout time 1 hour 2 minutes')).toBeVisible()
@@ -218,16 +248,48 @@ export const ExecuteNoWeight: Story = {
   },
 }
 
-/** A bodyweight lift with no load: "+ Add load" over "Bodyweight", the exercise tab on the edge. */
+/** A bodyweight hold: "30s · Bodyweight", the exercise tab on the edge. */
 export const ExecuteBodyweight: Story = {
   render: () => <ExecuteBodyweightStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, ['Copenhagen Plank', 'Add load', 'Bodyweight', '3/3'])
-    await expect(canvas.getByRole('button', { name: 'Add load, bodyweight' })).toBeTruthy()
+    assertCopy(canvasElement, ['Copenhagen Plank', '30s', 'Bodyweight', '3/3'])
+    await expect(canvas.getByTestId('execute-set-1-reps')).toHaveTextContent('30s')
+    await expect(canvas.getByTestId('execute-set-1-load')).toHaveTextContent('Bodyweight')
+    expect(canvas.queryByTestId('execute-set-1-add-load')).toBeNull()
+    // No cues for this lift: no arrow, and the name isn't a button
+    expect(canvas.queryByTestId('execute-title-button')).toBeNull()
     await expect(
       canvas.getByRole('button', { name: 'Exercises, 3 of 3. Open list to reorder.' })
     ).toBeTruthy()
+    assertNoBoard(canvasElement)
+  },
+}
+
+/** A bodyweight lift by reps: "8 reps · Bodyweight" in hand, set 1 logged. */
+export const ExecuteBodyweightReps: Story = {
+  render: () => <ExecuteBodyweightRepsStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['Pull-Up', 'Done'])
+    await expect(canvas.getByTestId('execute-set-2-reps')).toHaveTextContent('8 reps')
+    await expect(canvas.getByTestId('execute-set-2-load')).toHaveTextContent('Bodyweight')
+    await expect(canvas.getByTestId('execute-set-1-load')).toHaveTextContent('Bodyweight')
+    await expect(canvas.getByTestId('execute-set-1-done')).toHaveTextContent('Done')
+    assertNoBoard(canvasElement)
+  },
+}
+
+/** A timed lift with a load, resting after set 1: "40s · 70 lb" in hand. */
+export const ExecuteTimed: Story = {
+  render: () => <ExecuteTimedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ["Farmer's Hold", 'Rest'])
+    await expect(canvas.getByTestId('execute-set-2-reps')).toHaveTextContent('40s')
+    await expect(canvas.getByTestId('execute-set-2-load')).toHaveTextContent('70 lb')
+    await expect(canvas.getByTestId('execute-set-1-reps')).toHaveTextContent('40s')
+    await expect(canvas.getByTestId('execute-set-3-load')).toHaveTextContent('70 lb')
     assertNoBoard(canvasElement)
   },
 }

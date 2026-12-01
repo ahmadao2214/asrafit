@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router'
 import { Spinner, YStack } from 'tamagui'
 import { SignOutButton } from '../../components/SignOutButton'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
@@ -41,6 +42,10 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
 export default function TodayRoute() {
   const scheme = useSportScheme()
   const model = useTodayScreen()
+  const router = useRouter()
+  // Dev builds only: long-press the date to open the Today lab (design
+  // exploration). Production builds pass nothing, so there is no way in.
+  const openLab = __DEV__ ? () => router.push('/(athlete)/today-lab' as never) : undefined
 
   if (model.status === 'loading' || model.status === 'signed-out') {
     return (
@@ -59,6 +64,7 @@ export default function TodayRoute() {
         busy={model.busy}
         confirmingDiscard={model.confirmingDiscard}
         {...model.actions}
+        onLongPressDate={openLab}
       />
     )
   }
@@ -73,6 +79,7 @@ export default function TodayRoute() {
       locked={model.locked}
       warmupSheet={model.warmupSheet}
       {...model.actions}
+      onLongPressDate={openLab}
     />
   )
 }

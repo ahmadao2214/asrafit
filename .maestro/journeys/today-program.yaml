@@ -98,10 +98,36 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "program-view-week|Week schedule"
 - extendedWaitUntil:
-    visible: "Tap Move, then a free day this week."
+    visible: "Drag a workout to another day, or tap Move."
     timeout: 10000
 - assertVisible: "Week \\d+ of \\d+"
+- assertNotVisible: ".*Drop here.*"
 - takeScreenshot: 03-week-schedule
+# The tap path (drag has no web Maestro gesture): Move on the first workout
+# that can move picks it up. Its targets read what will happen: "Move to
+# <day>" on a free day, "Swap with <workout>" on another workout. A fresh
+# persona trains every day, so on its last training day of the week nothing
+# can take it, and the helper says so. Cancel puts it back: the journey moves
+# nothing on the backend. Move is labelled "Move <workout>", so web reports it
+# by its label.
+- tapOn:
+    id: "program-week-day-\\d+-move|Move .*"
+- extendedWaitUntil:
+    visible: "(Drag it, or tap a day to move or swap\\.|No free day or workout to swap with this week\\.)"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "Drag it, or tap a day to move or swap."
+    commands:
+      - assertVisible:
+          id: "program-week-day-\\d+-target|(Move|Swap) .*"
+- assertNotVisible: ".*Drop here.*"
+- takeScreenshot: 03b-week-move-targets
+- tapOn:
+    id: "program-week-cancel-move|Cancel"
+- extendedWaitUntil:
+    visible: "Drag a workout to another day, or tap Move."
+    timeout: 10000
 - tapOn:
     id: "program-week-back|Back to Program board"
 - extendedWaitUntil:

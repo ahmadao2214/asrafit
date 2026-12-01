@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
+  Easing,
   PanResponder,
   Platform,
   Pressable,
+  View,
   type AccessibilityActionEvent,
+  type LayoutChangeEvent,
 } from 'react-native'
 import {
   ArrowRight,
@@ -15,9 +18,10 @@ import {
   Pencil,
   Plus,
 } from '@tamagui/lucide-icons'
-import { View, XStack, YStack } from 'tamagui'
+import { View as TView, XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { claimsLiftSwipe, liftSwipeOf } from '../../../lib/liftSwipe'
+import { MOTION } from '../../../lib/motion'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import type { ExecuteData, ExecuteSetRow } from '../../../lib/workoutScreens'
@@ -29,6 +33,7 @@ import {
   DIVIDER_OPACITY,
   Display,
   GRAB_OPACITY,
+  MUTED_OPACITY,
   Overline,
   Supporting,
   TextAction,
@@ -58,13 +63,17 @@ export interface ExecuteViewProps {
   onPreviousLift?: () => void
   /** Swipe left on Execute: the lift after this one. Left out on the last lift. */
   onNextLift?: () => void
-  /** Tap lift title to open form cues & exercise instructions. */
+  /**
+   * The arrow beside the lift's name: its coaching cues. Left out when the
+   * lift has none: no arrow, and the name isn't pressable.
+   */
   onOpenLiftInfo?: () => void
   /** Drawn under the lift's name: its live form demo, when it has one. */
   figure?: ReactNode
-  /** The load card: edit the set in hand before it is logged. */
-  onEditLoad?: () => void
-  /** A set row: edit that set. Rows are plain text when this is left out. */
+  /**
+   * A set row (or its "+ load"): the set edit sheet. On the set in hand it
+   * logs; on a later set it plans. Rows are plain text when this is left out.
+   */
   onEditSet?: (setNumber: number) => void
   /** "+ Add set" under the sets: one more set like the last. Left out, no row. */
   onAddSet?: () => void
@@ -82,75 +91,6 @@ export interface ExecuteViewProps {
   testID: string
 }
 
-function MetricCard({
-  value,
-  unit,
-  label,
-  add = false,
-  accessibilityLabel,
-  onPress,
-  testID,
-}: {
-  value: string
-  unit?: string | null
-  label: string
-  /** No value yet: the value line is an add action ("+ Add load") in the marker. */
-  add?: boolean
-  accessibilityLabel?: string
-  onPress?: () => void
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  const content = (
-    <YStack
-      p="$4"
-      gap="$1"
-      minH={96}
-      justify="space-between"
-      pointerEvents={onPress ? 'none' : 'auto'}
-    >
-      {add ? (
-        // An empty load is an action, not a status (Profile's "+ Add max").
-        // minH matches the Title line so the card lines up with Reps.
-        <XStack minH={30} items="center" gap="$0.5">
-          <Plus size={16} strokeWidth={2.5} color={roles.marker} testID={`${testID}-add`} />
-          <Body fontWeight="600" color={roles.marker} shrink={1} testID={`${testID}-value`}>
-            {value}
-          </Body>
-        </XStack>
-      ) : (
-        <XStack items="baseline" gap="$1">
-          <Title numeric testID={`${testID}-value`}>
-            {value}
-          </Title>
-          {unit ? <Body>{unit}</Body> : null}
-        </XStack>
-      )}
-      <Supporting testID={`${testID}-label`}>{label}</Supporting>
-    </YStack>
-  )
-  return (
-    <YStack flex={1}>
-      <ListCard testID={testID}>
-        {onPress ? (
-          <Pressable
-            onPress={onPress}
-            accessibilityRole="button"
-            accessibilityLabel={
-              accessibilityLabel ?? `${value} ${unit ?? ''} ${label}`.replace(/\s+/g, ' ').trim()
-            }
-            style={ROW_PRESS}
-          >
-            {content}
-          </Pressable>
-        ) : (
-          content
-        )}
-      </ListCard>
-    </YStack>
-  )
-}
-
 const SET_STATUS: Record<ExecuteSetRow['state'], string> = {
   done: 'Done',
   current: 'Current',
@@ -158,6 +98,187 @@ const SET_STATUS: Record<ExecuteSetRow['state'], string> = {
   skipped: 'Skipped',
 }
 
+/**
+ * The hero row's numbers are already Title size. Past this text scale
+ * "Bodyweight" no longer fits its line on a 375pt screen and breaks mid-word.
+ */
+const HERO_MAX_FONT_SCALE = 1.6
+
+/** The size change of a set row: brief, strong ease-out. */
+const ROW_TWEEN_MS = MOTION.instrumentMs
+const ROW_TWEEN_EASE = Easing.bezier(0.23, 1, 0.32, 1)
+
+/**
+ * Eases a row's height when its content changes size (the set in hand grows,
+ * the set just logged shrinks), so the rows under it slide instead of jumping.
+ * One row shrinks as the next grows, on the same curve, so the list keeps its
+ * height. No motion under Reduce Motion, and none until it has measured.
+ */
+function HeightTween({ children }: { children: ReactNode }) {
+  const reducedMotion = useReducedMotion()
+  const height = useRef<Animated.Value | null>(null)
+  const last = useRef(0)
+  const [measured, setMeasured] = useState(false)
+  // Clipped only while it moves: at rest a clipped row would cut off the
+  // keyboard focus ring the browser draws outside the row's button
+  const [moving, setMoving] = useState(false)
+  const onLayout = (event: LayoutChangeEvent) => {
+    const next = Math.ceil(event.nativeEvent.layout.height)
+    if (next === last.current) return
+    last.current = next
+    if (!height.current) {
+      height.current = new Animated.Value(next)
+      setMeasured(true)
+      return
+    }
+    height.current.stopAnimation()
+    if (reducedMotion !== false) {
+      height.current.setValue(next)
+      return
+    }
+    setMoving(true)
+    Animated.timing(height.current, {
+      toValue: next,
+      duration: ROW_TWEEN_MS,
+      easing: ROW_TWEEN_EASE,
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      if (finished) setMoving(false)
+    })
+  }
+  return (
+    <Animated.View
+      style={
+        measured && height.current
+          ? { height: height.current, overflow: moving ? 'hidden' : 'visible' }
+          : undefined
+      }
+    >
+      <View
+        onLayout={onLayout}
+        style={measured ? { position: 'absolute', top: 0, left: 0, right: 0 } : undefined}
+      >
+        {children}
+      </View>
+    </Animated.View>
+  )
+}
+
+/** "+ load": a set with no load yet. It opens the set's sheet, as the row does. */
+function AddLoad({ large = false, testID }: { large?: boolean; testID: string }) {
+  const roles = useSystemRoles()
+  return (
+    <XStack items="center" gap="$1" testID={testID}>
+      <YStack aria-hidden>
+        <Plus size={large ? 18 : 14} strokeWidth={2.5} color={roles.words} />
+      </YStack>
+      <Body fontWeight="600" testID={`${testID}-label`}>
+        load
+      </Body>
+    </XStack>
+  )
+}
+
+/**
+ * The set in hand: large, so its reps and load read at arm's length mid-set
+ * ("6 reps · 135 lb", Title, tabular). The marker outline and arrow say current.
+ */
+function HeroSetRow({
+  set,
+  editable,
+  testID,
+}: {
+  set: ExecuteSetRow
+  editable: boolean
+  testID: string
+}) {
+  const roles = useSystemRoles()
+  const id = `${testID}-set-${set.number}`
+  return (
+    <YStack px="$3" py="$2.5" gap="$1">
+      <XStack items="center" gap="$3">
+        <YStack aria-hidden width={18} items="center">
+          <ArrowRight size={18} color={roles.marker} />
+        </YStack>
+        <Body numeric flex={1} fontWeight="600">{`Set ${set.number}`}</Body>
+        {editable ? (
+          // The quiet cue that the set opens Set edit (reps, load, RPE)
+          <YStack aria-hidden shrink={0} opacity={0.72} testID={`${id}-edit-cue`}>
+            <Pencil size={16} color={roles.words} />
+          </YStack>
+        ) : null}
+      </XStack>
+      {/* "6 reps · 135 lb". A long load wraps whole, with its dot, under the reps. */}
+      <XStack pl={30} items="center" columnGap="$2" flexWrap="wrap" testID={`${id}-hero`}>
+        <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-reps`}>
+          {set.reps}
+        </Title>
+        {set.load ? (
+          <XStack items="center" gap="$2">
+            <Title aria-hidden maxFontSizeMultiplier={HERO_MAX_FONT_SCALE}>
+              ·
+            </Title>
+            <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-load`}>
+              {set.load}
+            </Title>
+          </XStack>
+        ) : (
+          <YStack pl="$1">
+            <AddLoad large testID={`${id}-add-load`} />
+          </YStack>
+        )}
+      </XStack>
+    </YStack>
+  )
+}
+
+/** A set that isn't in hand: compact. A logged set reads Done; later sets are muted. */
+function CompactSetRow({ set, testID }: { set: ExecuteSetRow; testID: string }) {
+  const roles = useSystemRoles()
+  const id = `${testID}-set-${set.number}`
+  const isDone = set.state === 'done'
+  const Glyph = isDone ? Check : Circle
+  return (
+    <XStack
+      testID={`${id}-row`}
+      minH={MIN_TOUCH - 4}
+      px="$3"
+      gap="$3"
+      items="center"
+      opacity={isDone ? 1 : MUTED_OPACITY}
+    >
+      <YStack aria-hidden width={18} items="center">
+        <Glyph size={14} color={roles.words} />
+      </YStack>
+      <Body numeric width={56} shrink={0}>{`Set ${set.number}`}</Body>
+      {/* Reps and load wrap as two words, so a long load ("Bodyweight") drops under the reps instead of breaking mid-word. */}
+      <XStack flex={1} minW={0} flexWrap="wrap" columnGap="$3" items="center">
+        <Body numeric minW={72} testID={`${id}-reps`}>
+          {set.reps}
+        </Body>
+        {set.load ? (
+          <Body numeric testID={`${id}-load`}>
+            {set.load}
+          </Body>
+        ) : set.state === 'upcoming' ? (
+          <AddLoad testID={`${id}-add-load`} />
+        ) : null}
+      </XStack>
+      {isDone ? (
+        // Spelled out: scripts/verify/flows.test.mjs reads this testID from the source
+        <Body shrink={0} testID={`${testID}-set-${set.number}-done`}>
+          Done
+        </Body>
+      ) : null}
+      {set.state === 'skipped' ? <Body shrink={0}>Skipped</Body> : null}
+    </XStack>
+  )
+}
+
+/**
+ * The sets: the one place Execute shows reps and load. The set in hand is the
+ * large row, and it moves down the list set by set without a jump.
+ */
 function SetTracker({
   sets,
   onEditSet,
@@ -171,71 +292,49 @@ function SetTracker({
   return (
     <YStack gap="$1" testID={`${testID}-sets`}>
       {sets.map((set) => {
-        const isDone = set.state === 'done'
         const isCurrent = set.state === 'current'
-        const Glyph = isDone ? Check : isCurrent ? ArrowRight : Circle
-        const weight = isCurrent ? '700' : '400'
-        const label = `Set ${set.number}, ${set.reps}, ${set.load}, ${SET_STATUS[set.state]}`
+        const unlogged = isCurrent || set.state === 'upcoming'
+        const label = `Set ${set.number}, ${set.reps}, ${set.load ?? 'no load'}, ${SET_STATUS[set.state]}`
         const row = (
-          <XStack
+          <YStack
             testID={`${testID}-set-${set.number}`}
-            minH={MIN_TOUCH}
-            px="$3"
-            gap="$3"
-            items="center"
             rounded={RADIUS_ROLES.container}
-            borderWidth={isCurrent ? 2 : 0}
+            // The set in hand is the chosen item: a marker stroke, no fill. The
+            // others keep the stroke's room, so a row's size is its content's.
+            borderWidth={2}
             borderColor={isCurrent ? roles.marker : 'transparent'}
             accessible={!onEditSet}
             accessibilityLabel={onEditSet ? undefined : label}
             pointerEvents={onEditSet ? 'none' : 'auto'}
           >
-            <YStack aria-hidden width={18} items="center">
-              <Glyph size={isCurrent ? 18 : 14} color={isCurrent ? roles.marker : roles.words} />
-            </YStack>
-            <Body numeric width={56} shrink={0} fontWeight={weight}>{`Set ${set.number}`}</Body>
-            {/* Reps and load wrap as two words, so a long load ("Bodyweight") drops under the reps instead of breaking mid-word. */}
-            <XStack flex={1} minW={0} flexWrap="wrap" columnGap="$3" items="baseline">
-              <Body numeric minW={72} fontWeight={weight}>
-                {set.reps}
-              </Body>
-              <Body numeric fontWeight={weight} testID={`${testID}-set-${set.number}-load`}>
-                {set.load}
-              </Body>
-            </XStack>
-            {isDone ? (
-              <Body shrink={0} testID={`${testID}-set-${set.number}-done`}>
-                Done
-              </Body>
-            ) : null}
-            {set.state === 'skipped' ? <Body shrink={0}>Skipped</Body> : null}
-            {isCurrent && onEditSet ? (
-              // The quiet cue that a set opens Set edit (reps, load, RPE)
-              <YStack
-                aria-hidden
-                shrink={0}
-                opacity={0.72}
-                testID={`${testID}-set-${set.number}-edit-cue`}
-              >
-                <Pencil size={14} color={roles.words} />
-              </YStack>
-            ) : null}
-          </XStack>
+            {isCurrent ? (
+              <HeroSetRow set={set} editable={Boolean(onEditSet)} testID={testID} />
+            ) : (
+              <CompactSetRow set={set} testID={testID} />
+            )}
+          </YStack>
         )
-        return onEditSet ? (
-          <Pressable
-            key={set.number}
-            testID={`${testID}-set-${set.number}-edit`}
-            onPress={() => onEditSet(set.number)}
-            accessibilityRole="button"
-            accessibilityLabel={`${label}. Edit set.`}
-            accessibilityHint="Double tap to edit reps and load"
-            style={ROW_PRESS}
-          >
-            {row}
-          </Pressable>
-        ) : (
-          <React.Fragment key={set.number}>{row}</React.Fragment>
+        return (
+          <HeightTween key={set.number}>
+            {onEditSet ? (
+              <Pressable
+                testID={`${testID}-set-${set.number}-edit`}
+                onPress={() => onEditSet(set.number)}
+                accessibilityRole="button"
+                accessibilityLabel={`${label}. Edit set.`}
+                accessibilityHint={
+                  unlogged && !set.load
+                    ? 'Double tap to add a load or change the reps'
+                    : 'Double tap to edit reps and load'
+                }
+                style={ROW_PRESS}
+              >
+                {row}
+              </Pressable>
+            ) : (
+              row
+            )}
+          </HeightTween>
         )
       })}
     </YStack>
@@ -271,15 +370,15 @@ function RestTimer({
             testID={`${testID}-skip-rest`}
           />
         </XStack>
-        <View
+        <TView
           aria-hidden
           height={4}
           rounded={2}
           bg={hexWithAlpha(roles.words, GRAB_OPACITY / 2)}
           overflow="hidden"
         >
-          <View height={4} width={`${percent}%`} bg={roles.words} />
-        </View>
+          <TView height={4} width={`${percent}%`} bg={roles.words} />
+        </TView>
       </YStack>
     </ListCard>
   )
@@ -428,7 +527,6 @@ export function ExecuteView({
   onNextLift,
   onOpenLiftInfo,
   figure,
-  onEditLoad,
   onEditSet,
   onAddSet,
   onSkipRest,
@@ -509,7 +607,8 @@ export function ExecuteView({
             transform: [{ translateX: offset }],
           }}
         >
-          <YStack gap="$1">
+          {/* The room under the name stays open: a demo of the lift goes there later */}
+          <YStack gap="$1" pb={48}>
             <XStack items="center" justify="space-between" gap="$3">
               <TextAction
                 label="Exit"
@@ -531,7 +630,7 @@ export function ExecuteView({
                 testID={`${testID}-title-button`}
                 onPress={onOpenLiftInfo}
                 accessibilityRole="button"
-                accessibilityLabel={`${data.liftName}. View instructions and form cues.`}
+                accessibilityLabel={`${data.liftName}. Coaching cues.`}
                 {...titleActions}
                 style={ROW_PRESS}
               >
@@ -553,20 +652,13 @@ export function ExecuteView({
 
           {figure}
 
-          <XStack gap="$3">
-            <MetricCard value={data.reps.value} label={data.reps.label} testID={`${testID}-reps`} />
-            <MetricCard
-              value={data.load.value}
-              unit={data.load.unit}
-              label={data.load.label}
-              add={data.load.add}
-              accessibilityLabel={data.load.accessibilityLabel}
-              onPress={onEditLoad}
-              testID={`${testID}-load`}
-            />
-          </XStack>
-
-          <SetTracker sets={data.sets} onEditSet={onEditSet} testID={testID} />
+          {/* Keyed by the lift, so moving to another lift doesn't animate its rows */}
+          <SetTracker
+            key={`${data.queueTab.value}:${data.liftName}`}
+            sets={data.sets}
+            onEditSet={onEditSet}
+            testID={testID}
+          />
           {onAddSet && data.canAddSet ? (
             // Quiet, in the words colour: an extra set is opt-in, not the plan
             <XStack px="$3" mt={-8}>

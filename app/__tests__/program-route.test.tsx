@@ -1,4 +1,5 @@
 import React from 'react'
+import { AccessibilityInfo } from 'react-native'
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -6,6 +7,10 @@ import { sportTheme } from '../../lib/sportTokens'
 
 // Wed Nov 25, 2026. Week 2 of a three-week Build phase; three sessions a week.
 const NOW = new Date(2026, 10, 25, 9, 0, 0)
+// The athlete's day, sent with the calendar and every move
+const ATHLETE_DAY = { today: '2026-11-25', timezoneOffsetMinutes: NOW.getTimezoneOffset() }
+// Every query's arguments, by function, as the route last asked
+const mockQueryArgs: Record<string, unknown> = {}
 const mockProgramState = {
   phase: 'GPP',
   week: 2,
@@ -101,7 +106,7 @@ const mockMove = jest.fn().mockResolvedValue({ success: true })
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string, args: unknown) =>
-    args === 'skip'
+    (mockQueryArgs[name] = args) === 'skip'
       ? undefined
       : (
           {
@@ -245,11 +250,13 @@ describe('Program route', () => {
     expect(getByTestId('program-week-day-23-done')).toHaveTextContent('Done')
 
     fireEvent.press(getByTestId('program-week-day-25-move'))
-    expect(getByText('Drop here to reschedule to Thu, Nov 26')).toBeTruthy()
+    expect(getByText('Drag it, or tap a day to move or swap.')).toBeTruthy()
+    expect(getByTestId('program-week-day-26-target-label')).toHaveTextContent('Move to Thu, Nov 26')
     await act(async () => {
-      fireEvent.press(getByTestId('program-week-day-26-drop'))
+      fireEvent.press(getByTestId('program-week-day-26-target'))
     })
     expect(mockMove).toHaveBeenCalledWith({
+      ...ATHLETE_DAY,
       sourcePhase: 'GPP',
       sourceWeek: 2,
       sourceDay: 2,
@@ -260,6 +267,122 @@ describe('Program route', () => {
     expect(getByText('Nov 29 – Dec 5, 2026')).toBeTruthy()
     fireEvent.press(getByTestId('program-week-back'))
     expect(getByTestId('program-season')).toBeTruthy()
+  })
+
+  it("asks for the calendar on the athlete's day, not the server's", () => {
+    render(<ProgramRoute />, { wrapper })
+    expect(mockQueryArgs.getFullProgramCalendar).toEqual(ATHLETE_DAY)
+  })
+
+  it('lands a move at once, before the server answers, then draws what the server has', async () => {
+    let answer: (value: unknown) => void = () => {}
+    mockMove.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const { getByTestId, queryByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-day-25-move'))
+    fireEvent.press(getByTestId('program-week-day-26-target'))
+    // Thursday has the workout, Wednesday is rest, while it saves
+    expect(getByTestId('program-week-day-26')).toHaveTextContent(/Upper Push\/Pull/)
+    expect(getByTestId('program-week-day-25')).toHaveTextContent(/Rest/)
+    expect(queryByTestId('program-week-cancel-move')).toBeNull()
+    expect(AccessibilityInfo.announceForAccessibility).not.toHaveBeenCalled()
+    await act(async () => {
+      answer({ success: true })
+    })
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
+      'Moved Upper Push/Pull to Thu, Nov 26.'
+    )
+    // The mock calendar never changed, so the saved week draws as the server has it
+    expect(getByTestId('program-week-day-25')).toHaveTextContent(/Upper Push\/Pull/)
+  })
+
+  it('makes a second move wait while the first saves, then takes it', async () => {
+    let answer: (value: unknown) => void = () => {}
+    mockMove.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const { getByTestId, queryByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-day-25-move'))
+    fireEvent.press(getByTestId('program-week-day-26-target'))
+    // Still saving: Friday's workout can't be picked up and sent yet
+    fireEvent.press(getByTestId('program-week-day-27-move'))
+    fireEvent.press(getByTestId('program-week-day-28-target'))
+    expect(mockMove).toHaveBeenCalledTimes(1)
+    expect(getByTestId('program-week-notice')).toHaveTextContent('Saving the last move…')
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith('Saving the last move…')
+    await act(async () => {
+      answer({ success: true })
+    })
+    // Saved: the wait is over; Friday's is still picked up, and a tap now sends it
+    expect(queryByTestId('program-week-notice')).toBeNull()
+    expect(getByTestId('program-week-cancel-move')).toBeTruthy()
+    await act(async () => {
+      fireEvent.press(getByTestId('program-week-day-28-target'))
+    })
+    expect(mockMove).toHaveBeenCalledTimes(2)
+    expect(mockMove).toHaveBeenLastCalledWith({
+      ...ATHLETE_DAY,
+      sourcePhase: 'GPP',
+      sourceWeek: 2,
+      sourceDay: 3,
+      targetDateISO: '2026-11-28',
+    })
+  })
+
+  it('swaps two workouts with a tap, through the same move', async () => {
+    const { getByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-day-25-move'))
+    expect(getByTestId('program-week-day-27-target-label')).toHaveTextContent(
+      'Swap with Power & Conditioning'
+    )
+    await act(async () => {
+      fireEvent.press(getByTestId('program-week-day-27-target'))
+    })
+    expect(mockMove).toHaveBeenCalledWith({
+      ...ATHLETE_DAY,
+      sourcePhase: 'GPP',
+      sourceWeek: 2,
+      sourceDay: 2,
+      targetDateISO: '2026-11-27',
+    })
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
+      'Swapped Upper Push/Pull with Power & Conditioning.'
+    )
+  })
+
+  it('puts it back and says why when the server refuses the move', async () => {
+    mockMove.mockRejectedValueOnce(
+      new Error(
+        '[CONVEX M(workoutCalendar:moveWorkoutToDate)] Uncaught Error: Swaps must be within the same phase'
+      )
+    )
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const { getByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-day-25-move'))
+    await act(async () => {
+      fireEvent.press(getByTestId('program-week-day-27-target'))
+    })
+    expect(getByTestId('program-week-notice')).toHaveTextContent(
+      "Workouts swap only within a phase. It's back where it was."
+    )
+    expect(getByTestId('program-week-day-25')).toHaveTextContent(/Upper Push\/Pull/)
+    expect(getByTestId('program-week-day-27')).toHaveTextContent(/Power & Conditioning/)
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+    // The next pick-up clears it
+    fireEvent.press(getByTestId('program-week-day-25-move'))
+    expect(() => getByTestId('program-week-notice')).toThrow()
+  })
+
+  it('says why a done workout stays put', () => {
+    const { getByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    expect(() => getByTestId('program-week-day-23-move')).toThrow()
+    fireEvent(getByTestId('program-week-day-23-open'), 'longPress')
+    expect(getByTestId('program-week-notice')).toHaveTextContent(
+      'Lower Body Foundation is done, so it stays on its day.'
+    )
   })
 
   it('shows the month with today selected and opens its workout', () => {
@@ -402,7 +525,7 @@ describe('Program route', () => {
     const { getByTestId } = render(<ProgramRoute />, { wrapper })
     fireEvent.press(getByTestId('program-view-week'))
     expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'Tap Move, then a free day this week.'
+      'Drag a workout to another day, or tap Move.'
     )
     fireEvent.press(getByTestId('program-week-view-month'))
     fireEvent.press(getByTestId('program-month-reschedule'))
@@ -423,6 +546,7 @@ describe('Program route', () => {
       fireEvent.press(getByTestId('program-month-drop-28'))
     })
     expect(mockMove).toHaveBeenCalledWith({
+      ...ATHLETE_DAY,
       sourcePhase: 'GPP',
       sourceWeek: 2,
       sourceDay: 2,
@@ -454,7 +578,7 @@ describe('Program route', () => {
     expect(getByText('Dec 6 – 12, 2026')).toBeTruthy()
     // Nothing was picked up, so nothing moves
     expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'Tap Move, then a free day this week.'
+      'Drag a workout to another day, or tap Move.'
     )
     expect(queryByTestId('program-week-cancel-move')).toBeNull()
   })
@@ -474,14 +598,18 @@ describe('Program route', () => {
 
     expect(getByText('Nov 29 – Dec 5, 2026')).toBeTruthy()
     expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'Tap a free day this week to move it.'
+      'Drag it, or tap a day to move or swap.'
     )
-    // Sunday Nov 29 is the week's one free day
-    expect(queryByTestId('program-week-day-1-drop')).toBeNull()
+    // Sunday Nov 29 is the week's one free day; the other workouts would swap
+    expect(getByTestId('program-week-day-29-target-label')).toHaveTextContent('Move to Sun, Nov 29')
+    expect(getByTestId('program-week-day-1-target-label')).toHaveTextContent(
+      'Swap with Upper Push/Pull'
+    )
     await act(async () => {
-      fireEvent.press(getByTestId('program-week-day-29-drop'))
+      fireEvent.press(getByTestId('program-week-day-29-target'))
     })
     expect(mockMove).toHaveBeenCalledWith({
+      ...ATHLETE_DAY,
       sourcePhase: 'GPP',
       sourceWeek: 3,
       sourceDay: 3,
@@ -492,7 +620,8 @@ describe('Program route', () => {
 
   // Review round 2, D: on a Saturday, the month says the workout's week has no
   // free day left. Switching to Week with the move carried over said "Tap a
-  // free day…" with nothing to tap; it says the same as the month, with Cancel.
+  // free day…" with nothing to tap; it says nothing can take it (no free day,
+  // no workout to swap with), with Cancel.
   it('says there is no free day in the Week view when a carried-over move has nowhere to go', () => {
     jest.setSystemTime(new Date(2026, 10, 28, 9, 0, 0))
     mockCalendar = FULL_SATURDAY_CALENDAR
@@ -504,12 +633,14 @@ describe('Program route', () => {
 
     fireEvent.press(getByTestId('program-month-view-week'))
     expect(getByTestId('program-week-title')).toHaveTextContent('Nov 22 – 28, 2026')
-    expect(getByTestId('program-week-helper')).toHaveTextContent('No free day left this week.')
-    expect(queryAllByTestId(/^program-week-day-\d+-drop$/)).toHaveLength(0)
+    expect(getByTestId('program-week-helper')).toHaveTextContent(
+      'No free day or workout to swap with this week.'
+    )
+    expect(queryAllByTestId(/^program-week-day-\d+-target$/)).toHaveLength(0)
 
     fireEvent.press(getByTestId('program-week-cancel-move'))
     expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'Tap Move, then a free day this week.'
+      'Drag a workout to another day, or tap Move.'
     )
     expect(queryByTestId('program-week-cancel-move')).toBeNull()
     expect(mockMove).not.toHaveBeenCalled()
@@ -521,7 +652,9 @@ describe('Program route', () => {
     const { getByTestId } = render(<ProgramRoute />, { wrapper })
     fireEvent.press(getByTestId('program-view-week'))
     fireEvent.press(getByTestId('program-week-day-28-move'))
-    expect(getByTestId('program-week-helper')).toHaveTextContent('No free day left this week.')
+    expect(getByTestId('program-week-helper')).toHaveTextContent(
+      'No free day or workout to swap with this week.'
+    )
     expect(getByTestId('program-week-cancel-move')).toBeTruthy()
   })
 

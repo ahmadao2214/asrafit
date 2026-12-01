@@ -102,27 +102,22 @@ export type ExecuteSetState = 'done' | 'current' | 'upcoming' | 'skipped'
 export interface ExecuteSetRow {
   /** 1-based. */
   number: number
-  /** "6 reps", or "30s". */
+  /** "6 reps", "1 rep", or "30s": what was logged, or what is planned. */
   reps: string
-  /** "135 lb", "Bodyweight", or "—" when no load is known. */
-  load: string
+  /**
+   * "135 lb", or "Bodyweight" on a bodyweight lift with no load. Null when
+   * the set has no load: a set not logged yet offers "+ load" in its place.
+   */
+  load: string | null
   state: ExecuteSetState
 }
 
 export interface ExecuteData {
   liftName: string
-  reps: { value: string; label: string }
   /**
-   * The load card. With `add` there is no load yet: the card reads "+ Add
-   * load" in the marker over its label ("Bodyweight", or "Load").
+   * The sets, the one place Execute shows reps and load. The set in hand
+   * (`current`) is the large row; the others are compact.
    */
-  load: {
-    value: string
-    unit: string | null
-    label: string
-    add?: boolean
-    accessibilityLabel?: string
-  }
   sets: ExecuteSetRow[]
   /** Null when the athlete isn't resting. */
   rest: { elapsed: string; total: string; fraction: number } | null
@@ -167,6 +162,11 @@ export interface SetEditData {
    * it corrects a logged set or plans one. Read as "Save" when left out.
    */
   primaryLabel?: string
+  /**
+   * The set in hand: under Log Set, a quiet "Save without logging" keeps the
+   * reps and load as the set's plan without logging it.
+   */
+  canSaveWithoutLogging?: boolean
 }
 
 export interface FinishData {
@@ -205,7 +205,6 @@ export interface PrescribedExercise {
 }
 
 export const LOAD_UNIT = 'lb'
-const NO_LOAD = '—'
 
 const setsOf = (exercise: PrescribedExercise) => exercise.scaledSets ?? exercise.sets
 const repsOf = (exercise: PrescribedExercise) => exercise.scaledReps ?? exercise.reps
@@ -554,8 +553,11 @@ function setLabelOf(sets: readonly SetData[]): string {
   return sets.length === 1 ? 'Set logged' : `All ${sets.length} sets logged`
 }
 
-/** The load card's action when there is no load yet. */
-export const ADD_LOAD = 'Add load'
+/** "6 reps", "1 rep", or "30s" for a timed set. */
+function countLabel(count: number | string, timed: boolean): string {
+  if (timed) return `${count}s`
+  return `${count} ${String(count).trim() === '1' ? 'rep' : 'reps'}`
+}
 
 export function executeData(input: {
   /** Main exercises, in the athlete's order. */
@@ -570,48 +572,25 @@ export function executeData(input: {
   const reps = repsOf(exercise)
   const timed = isTimedReps(reps)
   const current = nextSetIndex(sets)
-  // The load card shows the set in hand; once all are logged, the last load
-  const planned =
-    current === -1
-      ? plannedLoad(sets, exercise.targetWeight)
-      : setPlannedLoad(sets, current, exercise.targetWeight)
-  const noLoad = exercise.isBodyweight ? 'Bodyweight' : NO_LOAD
   const isLast = position === exercises.length - 1
   const nextExercise = exercises[position + 1]
-  // Reps planned for the set in hand in Set edit, shown in place of the prescription
-  const currentReps = current !== -1 ? sets[current]?.repsCompleted : undefined
 
   const rows = sets.map((set, index): ExecuteSetRow => {
-    const done = set.completed && !set.skipped
+    const done = isLoggedSet(set)
     const count = timed
-      ? `${(done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ?? parseReps(reps)}s`
-      : `${set.repsCompleted ?? reps} reps`
+      ? ((done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ?? parseReps(reps))
+      : (set.repsCompleted ?? reps)
+    const weight = done ? set.weight : setPlannedLoad(sets, index, exercise.targetWeight)
     return {
       number: index + 1,
-      reps: count,
-      load:
-        formatLoad(done ? set.weight : setPlannedLoad(sets, index, exercise.targetWeight)) ??
-        noLoad,
+      reps: countLabel(count, timed),
+      load: formatLoad(weight) ?? (exercise.isBodyweight ? 'Bodyweight' : null),
       state: done ? 'done' : set.skipped ? 'skipped' : index === current ? 'current' : 'upcoming',
     }
   })
 
   return {
     liftName: nameOf(exercise),
-    reps: timed
-      ? { value: String(currentReps ?? parseReps(reps)), label: 'seconds' }
-      : { value: currentReps != null ? String(currentReps) : reps, label: 'reps' },
-    load: planned
-      ? { value: String(planned), unit: LOAD_UNIT, label: 'load · tap to edit' }
-      : exercise.isBodyweight
-        ? {
-            value: ADD_LOAD,
-            unit: null,
-            label: 'Bodyweight',
-            add: true,
-            accessibilityLabel: `${ADD_LOAD}, bodyweight`,
-          }
-        : { value: ADD_LOAD, unit: null, label: 'Load', add: true, accessibilityLabel: ADD_LOAD },
     sets: rows,
     rest: input.rest
       ? {
@@ -693,14 +672,13 @@ export function setEditData(input: {
   exercise: PrescribedExercise
   sets: readonly SetData[]
   setIndex: number
-  /** The sheet logs this set when it isn't logged yet (see `sheetLogsSet`). */
-  logs?: boolean
 }): SetEditData {
   const { exercise, sets, setIndex } = input
   const set = sets[setIndex]
   const reps = repsOf(exercise)
   const logged = isLoggedSet(set)
   const skipped = Boolean(set?.skipped)
+  const logs = sheetLogsSet(sets, setIndex)
   return {
     title: `Set ${setIndex + 1} · ${nameOf(exercise)}`,
     reps: logged
@@ -711,23 +689,21 @@ export function setEditData(input: {
     rpe: set?.rpe ?? SET_EDIT_DEFAULT_RPE,
     isLogged: logged,
     isSkipped: skipped,
-    primaryLabel: !logged && input.logs ? 'Log Set' : 'Save',
+    primaryLabel: logs ? 'Log Set' : 'Save',
+    canSaveWithoutLogging: logs,
   }
 }
 
 /**
- * Whether Set edit's button logs the set it opened on: the set in hand, opened
- * from its row. The athlete enters what they just did (6 reps, not 8) and
- * expects it logged; when Save only planned it, the set and the workout
- * finished as "Not logged". The load card plans the set in hand instead
- * ("+ Add load" before lifting), and any other unlogged set is planned too.
+ * Whether Set edit's button logs the set it opened on: the set in hand. The
+ * athlete enters what they just did (6 reps, not 8) and expects it logged;
+ * when Save only planned it, the set and the workout finished as "Not
+ * logged". The sheet's quiet "Save without logging" plans the set in hand
+ * instead (a load added before lifting), and any later unlogged set is
+ * planned by its Save.
  */
-export function sheetLogsSet(
-  sets: readonly SetData[],
-  setIndex: number,
-  from: 'row' | 'load'
-): boolean {
-  return from === 'row' && setIndex === nextSetIndex(sets)
+export function sheetLogsSet(sets: readonly SetData[], setIndex: number): boolean {
+  return setIndex === nextSetIndex(sets)
 }
 
 /**

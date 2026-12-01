@@ -137,8 +137,6 @@ export const EXECUTE_CLOCK_PAST_HOUR = {
 /** Set 2 of 4 of the Back Squat is the set in hand, 74 s into a 2:00 rest. */
 export const EXECUTE: ExecuteData = {
   liftName: 'Back Squat',
-  reps: { value: '6', label: 'reps' },
-  load: { value: '135', unit: 'lb', label: 'load · tap to edit' },
   sets: [
     { number: 1, reps: '6 reps', load: '135 lb', state: 'done' },
     { number: 2, reps: '6 reps', load: '135 lb', state: 'current' },
@@ -174,12 +172,16 @@ export const EXECUTE_QUEUE: ExecuteQueueData = {
   ],
 }
 
+/** Set 2, the set in hand: Log Set, and a quiet "Save without logging". */
 export const SET_EDIT: SetEditData = {
   title: 'Set 2 · Back Squat',
   reps: 6,
   load: 135,
   loadUnit: 'lb',
   rpe: 7,
+  isLogged: false,
+  primaryLabel: 'Log Set',
+  canSaveWithoutLogging: true,
 }
 
 export const FINISH: FinishData = {
@@ -275,12 +277,53 @@ export const EXECUTE_NO_WEIGHT: ExecuteData = executeData({
   rest: null,
 })
 
-/** A bodyweight lift with no load yet: the load card offers "+ Add load". */
+/** A bodyweight hold with no load yet: its sets read "30s · Bodyweight". */
 export const EXECUTE_BODYWEIGHT: ExecuteData = executeData({
   exercises: WORST_EXERCISES,
   position: 2,
   sets: [open, open],
   rest: null,
+})
+
+/** A bodyweight lift by reps, and a timed lift with a load. */
+export const SHAPE_EXERCISES: PrescribedExercise[] = [
+  {
+    exerciseId: 'pull-up',
+    sets: 3,
+    reps: '8',
+    restSeconds: 90,
+    isBodyweight: true,
+    exercise: {
+      name: 'Pull-Up',
+      tags: ['upper_body'],
+      equipment: ['pull_up_bar'],
+      instructions: 'Start from a dead hang. Pull your chest to the bar. Lower all the way down.',
+    },
+  },
+  {
+    exerciseId: 'farmers-hold',
+    sets: 3,
+    reps: '40s',
+    restSeconds: 60,
+    targetWeight: 70,
+    exercise: { name: "Farmer's Hold", tags: ['grip'], equipment: ['dumbbells'] },
+  },
+]
+
+/** A bodyweight lift by reps: set 1 logged, set 2 in hand ("8 reps · Bodyweight"). */
+export const EXECUTE_BODYWEIGHT_REPS: ExecuteData = executeData({
+  exercises: SHAPE_EXERCISES,
+  position: 0,
+  sets: [logged(8), open, open],
+  rest: null,
+})
+
+/** A timed lift with a load: set 1 logged, set 2 in hand ("40s · 70 lb"), resting. */
+export const EXECUTE_TIMED: ExecuteData = executeData({
+  exercises: SHAPE_EXERCISES,
+  position: 1,
+  sets: [logged(40, 70), open, open],
+  rest: { elapsedSeconds: 22, totalSeconds: 60, fraction: 22 / 60, done: false },
 })
 
 /** A one-set exercise, its one set in hand. */

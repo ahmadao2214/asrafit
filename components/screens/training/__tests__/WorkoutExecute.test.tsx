@@ -12,6 +12,8 @@ import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { TYPE_SCALE } from '../../../../lib/typeScale'
+import { MUTED_OPACITY } from '../../../system'
 import { ExecutePauseScreen } from '../ExecutePauseScreen'
 import { ExecuteQueueScreen } from '../ExecuteQueueScreen'
 import { ExecuteScreen } from '../ExecuteScreen'
@@ -217,11 +219,23 @@ describe('ExecuteScreen', () => {
       expect(rendered.getByTestId('execute-set-2').props.accessibilityLabel).toBe(
         'Set 2, 6 reps, 135 lb, Current'
       )
-      expect(rendered.getByTestId('execute-reps-value')).toHaveTextContent('6')
-      expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('135')
-      for (const id of ['execute-reps-value', 'execute-load-value']) {
-        expect(flatStyle(rendered.getByTestId(id)).fontVariant).toEqual(['tabular-nums'])
-      }
+      // No reps or load cards: the set rows are the one place for them
+      expect(rendered.queryByTestId('execute-reps')).toBeNull()
+      expect(rendered.queryByTestId('execute-load')).toBeNull()
+      // The set in hand reads large and tabular; the other sets stay compact
+      expect(rendered.getByTestId('execute-set-2-reps')).toHaveTextContent('6 reps')
+      expect(rendered.getByTestId('execute-set-2-load')).toHaveTextContent('135 lb')
+      // Already Title size: capped so a long load never breaks mid-word at large text sizes
+      expect(rendered.getByTestId('execute-set-2-load').props.maxFontSizeMultiplier).toBe(1.6)
+      expect(rendered.getByTestId('execute-set-2-reps').props.maxFontSizeMultiplier).toBe(1.6)
+      const hero = flatStyle(rendered.getByTestId('execute-set-2-reps'))
+      expect(hero.fontSize).toBe(TYPE_SCALE.title.size)
+      expect(hero.fontVariant).toEqual(['tabular-nums'])
+      const compact = flatStyle(rendered.getByTestId('execute-set-3-reps'))
+      expect(compact.fontSize).toBe(TYPE_SCALE.body.size)
+      expect(compact.fontVariant).toEqual(['tabular-nums'])
+      expect(rendered.getByTestId('execute-set-3-load')).toHaveTextContent('135 lb')
+      expect(rendered.getByTestId('execute-set-1-done')).toHaveTextContent('Done')
       expect(rendered.queryByRole('image')).toBeNull()
 
       // The current set is the chosen item: a marker stroke, no fill.
@@ -337,6 +351,42 @@ describe('SetEditScreen', () => {
     expectNeutralButton(rendered.getByTestId('set-edit-primary'), 'chalkboard')
     fireEvent.press(rendered.getByTestId('set-edit-primary'))
     expect(onSave).toHaveBeenCalledWith({ reps: 7, load: 140, rpe: 7 })
+  })
+
+  it('offers Save without logging on the set in hand, keeping what was entered as its plan', () => {
+    const onSave = jest.fn()
+    const onSaveWithoutLogging = jest.fn()
+    const rendered = render(
+      <SetEditScreen
+        sport="basketball"
+        scheme="chalkboard"
+        execute={workout.EXECUTE}
+        data={workout.SET_EDIT}
+        onSave={onSave}
+        onSaveWithoutLogging={onSaveWithoutLogging}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(rendered.getByTestId('set-edit-primary')).toHaveTextContent('Log Set')
+    fireEvent.press(rendered.getByTestId('set-edit-load-increment'))
+    fireEvent.press(rendered.getByRole('button', { name: 'Save without logging' }))
+    expect(onSaveWithoutLogging).toHaveBeenCalledWith({ reps: 6, load: 140, rpe: 7 })
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('has only Save on a later set: no Save without logging', () => {
+    const rendered = render(
+      <SetEditScreen
+        sport="basketball"
+        scheme="chalkboard"
+        execute={workout.EXECUTE}
+        data={{ ...workout.SET_EDIT, primaryLabel: 'Save', canSaveWithoutLogging: false }}
+        onSaveWithoutLogging={jest.fn()}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(rendered.getByTestId('set-edit-primary')).toHaveTextContent('Save')
+    expect(rendered.queryByTestId('set-edit-save-without-logging')).toBeNull()
   })
 
   it('accepts direct decimal weights, clears non-multiples of 5 to 0, and supports Un-log and Skip set', () => {
@@ -477,46 +527,114 @@ describe('Workout screens with real-shaped data', () => {
     expect(rendered.getByText('Lower under control.')).toBeTruthy()
   })
 
-  it('offers "+ Add load" for a set with no weight and hides the rest card when not resting', () => {
-    const onEditLoad = jest.fn()
-    const rendered = renderIn(
-      <ExecuteScreen data={workout.EXECUTE_NO_WEIGHT} onEditLoad={onEditLoad} />
-    )
-    expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('Add load')
-    expect(rendered.getByTestId('execute-load-add')).toBeTruthy()
-    expect(rendered.getByTestId('execute-load-label')).toHaveTextContent('Load')
-    fireEvent.press(rendered.getByRole('button', { name: 'Add load' }))
-    expect(onEditLoad).toHaveBeenCalledTimes(1)
-    expect(rendered.getByTestId('execute-title')).toHaveTextContent(workout.LONGEST_NAME)
-    expect(rendered.queryByTestId('execute-rest')).toBeNull()
-  })
-
   it.each(SCHEMES)(
-    'makes a bodyweight load an add action in the marker, the whole card the button, on %s',
+    'offers "+ load" in the words colour on each set with no load, opening its sheet, on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
-      const onEditLoad = jest.fn()
+      const onEditSet = jest.fn()
       const rendered = renderIn(
         <ExecuteScreen
           sport="basketball"
           scheme={scheme}
-          data={workout.EXECUTE_BODYWEIGHT}
-          onEditLoad={onEditLoad}
+          data={workout.EXECUTE_NO_WEIGHT}
+          onEditSet={onEditSet}
         />
       )
-      // "Bodyweight" stays the label; the value line is the action
-      expect(rendered.getByTestId('execute-load-label')).toHaveTextContent('Bodyweight')
-      expect(rendered.getByTestId('execute-load-value')).toHaveTextContent('Add load')
-      expect(flatStyle(rendered.getByTestId('execute-load-value')).color).toBe(theme.marker.hex)
-      expect(rendered.queryByText(/tap to add/)).toBeNull()
-
-      const button = rendered.getByRole('button', { name: 'Add load, bodyweight' })
-      // The card is the button, at least 44pt tall (its content is 96pt)
-      expect(button).toBeTruthy()
-      fireEvent.press(button)
-      expect(onEditLoad).toHaveBeenCalledTimes(1)
+      // The set in hand and the later sets: reps, then "+ load" where the load goes
+      expect(rendered.getByTestId('execute-set-1-reps')).toHaveTextContent('8-10 reps')
+      for (const number of [1, 2, 3]) {
+        expect(rendered.getByTestId(`execute-set-${number}-add-load`)).toHaveTextContent('load')
+        expect(rendered.queryByTestId(`execute-set-${number}-load`)).toBeNull()
+      }
+      expect(flatStyle(rendered.getByTestId('execute-set-1-add-load-label')).color).toBe(
+        scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+      )
+      // One target per set: the row (with its "+ load") opens the set edit sheet
+      const inHand = rendered.getByRole('button', {
+        name: 'Set 1, 8-10 reps, no load, Current. Edit set.',
+      })
+      expect(inHand.props.accessibilityHint).toBe('Double tap to add a load or change the reps')
+      fireEvent.press(inHand)
+      expect(onEditSet).toHaveBeenLastCalledWith(1)
+      fireEvent.press(rendered.getByTestId('execute-set-3-edit'))
+      expect(onEditSet).toHaveBeenLastCalledWith(3)
+      expect(rendered.getByTestId('execute-title')).toHaveTextContent(workout.LONGEST_NAME)
+      expect(rendered.queryByTestId('execute-rest')).toBeNull()
     }
   )
+
+  it('reads a bodyweight hold as "30s · Bodyweight", with no "+ load"', () => {
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_BODYWEIGHT} onEditSet={jest.fn()} />)
+    expect(rendered.getByTestId('execute-set-1-reps')).toHaveTextContent('30s')
+    expect(rendered.getByTestId('execute-set-1-load')).toHaveTextContent('Bodyweight')
+    expect(rendered.getByTestId('execute-set-2-reps')).toHaveTextContent('30s')
+    expect(rendered.getByTestId('execute-set-2-load')).toHaveTextContent('Bodyweight')
+    expect(rendered.queryByTestId('execute-set-1-add-load')).toBeNull()
+    expect(rendered.queryByText(/Add load/)).toBeNull()
+  })
+
+  it('reads a bodyweight lift by reps and a timed lift with a load', () => {
+    const reps = renderIn(<ExecuteScreen data={workout.EXECUTE_BODYWEIGHT_REPS} />)
+    expect(reps.getByTestId('execute-set-2-reps')).toHaveTextContent('8 reps')
+    expect(reps.getByTestId('execute-set-2-load')).toHaveTextContent('Bodyweight')
+    expect(reps.getByTestId('execute-set-1')).toHaveProp(
+      'accessibilityLabel',
+      'Set 1, 8 reps, Bodyweight, Done'
+    )
+    reps.unmount()
+
+    const timed = renderIn(<ExecuteScreen data={workout.EXECUTE_TIMED} />)
+    expect(timed.getByTestId('execute-set-2-reps')).toHaveTextContent('40s')
+    expect(timed.getByTestId('execute-set-2-load')).toHaveTextContent('70 lb')
+    expect(timed.getByTestId('execute-set-3')).toHaveProp(
+      'accessibilityLabel',
+      'Set 3, 40s, 70 lb, Up next'
+    )
+    // The rest sits under the sets, so it appearing moves nothing above it
+    expect(timed.getByTestId('execute-rest-elapsed')).toHaveTextContent('0:22')
+  })
+
+  it('mutes the sets to come, and keeps the logged ones at full strength', () => {
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE} onEditSet={jest.fn()} />)
+    const rowOpacity = (number: number) =>
+      flatStyle(rendered.getByTestId(`execute-set-${number}-row`)).opacity
+    expect(rowOpacity(3)).toBe(MUTED_OPACITY)
+    expect(rowOpacity(4)).toBe(MUTED_OPACITY)
+    expect(rowOpacity(1) ?? 1).toBe(1)
+    // The pencil cue is on the set in hand only
+    const hidden = { includeHiddenElements: true }
+    expect(rendered.getByTestId('execute-set-2-edit-cue', hidden)).toBeTruthy()
+    expect(rendered.queryByTestId('execute-set-3-edit-cue', hidden)).toBeNull()
+  })
+
+  it('opens the coaching cues from the arrow, and has no arrow on a lift without cues', () => {
+    const onOpenLiftInfo = jest.fn()
+    const withCues = renderIn(
+      <ExecuteScreen data={workout.EXECUTE} onOpenLiftInfo={onOpenLiftInfo} />
+    )
+    fireEvent.press(withCues.getByRole('button', { name: 'Back Squat. Coaching cues.' }))
+    expect(onOpenLiftInfo).toHaveBeenCalledTimes(1)
+    withCues.unmount()
+
+    const without = renderIn(<ExecuteScreen data={workout.EXECUTE} />)
+    expect(without.queryByTestId('execute-title-button')).toBeNull()
+    expect(without.getByTestId('execute-title')).toHaveTextContent('Back Squat')
+  })
+
+  it('leads the lift sheet from Execute with the cues, with no prescription', () => {
+    const rendered = renderIn(
+      <ExerciseDetailScreen
+        data={{ ...workout.EXERCISE_DETAIL, primaryLabel: null }}
+        showPrescription={false}
+        testID="execute-exercise-info"
+      />
+    )
+    expect(rendered.queryByTestId('execute-exercise-info-prescription')).toBeNull()
+    expect(rendered.queryByText('Prescription')).toBeNull()
+    expect(rendered.getByTestId('execute-exercise-info-cues')).toBeTruthy()
+    expect(rendered.getByTestId('execute-exercise-info-demo')).toBeTruthy()
+    expect(rendered.queryByTestId('execute-exercise-info-primary')).toBeNull()
+  })
 
   it('keeps the header to Exit and the workout clock: no Exercises action, no position line', () => {
     const onOpenQueue = jest.fn()
@@ -661,16 +779,15 @@ describe('Workout screens with real-shaped data', () => {
     expect(onNext).toHaveBeenCalledTimes(1)
   })
 
-  it('opens Set edit from the load card and from a set row', () => {
-    const onEditLoad = jest.fn()
+  it('opens Set edit from any set row: logged, in hand, or later', () => {
     const onEditSet = jest.fn()
-    const rendered = renderIn(
-      <ExecuteScreen data={workout.EXECUTE} onEditLoad={onEditLoad} onEditSet={onEditSet} />
-    )
-    fireEvent.press(rendered.getByLabelText('135 lb load · tap to edit'))
-    expect(onEditLoad).toHaveBeenCalledTimes(1)
+    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE} onEditSet={onEditSet} />)
+    fireEvent.press(rendered.getByLabelText('Set 2, 6 reps, 135 lb, Current. Edit set.'))
+    expect(onEditSet).toHaveBeenLastCalledWith(2)
     fireEvent.press(rendered.getByTestId('execute-set-1-edit'))
-    expect(onEditSet).toHaveBeenCalledWith(1)
+    expect(onEditSet).toHaveBeenLastCalledWith(1)
+    fireEvent.press(rendered.getByTestId('execute-set-4-edit'))
+    expect(onEditSet).toHaveBeenLastCalledWith(4)
   })
 
   it('opens the queue, the pause dialog and Set edit over the one Execute screen', () => {
