@@ -1,4 +1,5 @@
 /** Runtime exercise figure: shared types. Metres, z up, floor at z = 0. */
+import type { FigurePalette } from './palette'
 export type Vec3 = [number, number, number]
 
 /** One posed frame, as recorded. The motion file reproduces this; the rig consumes it. */
@@ -46,6 +47,10 @@ export const PACKED_FLOATS = 2440
 export interface FigureRenderer {
   /** Draw one frame into `target`. `packed` has PACKED_FLOATS floats. */
   render(target: GPUTextureView, packed: Float32Array): void
+  /** Recolour the figure (sport, scheme, earned kit): one uniform write, no shader rebuild. */
+  setPalette(palette: FigurePalette): void
+  /** GPU milliseconds per pass of the last frame, when created with `timing` (development). */
+  readTimings?: () => Promise<number[]>
   destroy(): void
 }
 
@@ -56,6 +61,10 @@ export interface FigureRendererOptions {
   height: number
   /** Prop signed-distance grid, 8-bit: value = clamp(d / 0.014, -1, 1) * 127 + 128. Index (i * ny + j) * nz + k. */
   propSdf?: { data: Uint8Array; shape: [number, number, number]; voxelM: number; ijk0: Vec3 }
+  /** The colours. Default: `deriveFigurePalette('basketball', 'whiteboard')`. */
+  palette?: FigurePalette
+  /** Measure GPU time per pass (needs the `timestamp-query` device feature). Development only. */
+  timing?: boolean
 }
 
 export type CreateFigureRenderer = (

@@ -1,6 +1,6 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { EXERCISES } from '../../convex/seedData'
-import { FIGURE_CLIP_BY_SLUG, FIGURE_PAPER, figureClipForSlug } from '../exerciseFigure/clips'
+import { FIGURE_CLIP_BY_SLUG, FIGURE_KEY_PHASE, figureClipForSlug } from '../exerciseFigure/clips'
 import { COMPOSE_WGSL } from '../exerciseFigure/renderer/figureWgsl'
 
 describe('exercise figure clips', () => {
@@ -25,17 +25,18 @@ describe('exercise figure clips', () => {
     expect(figureClipForSlug(undefined)).toBeNull()
   })
 
-  it("names the shader's paper colour", () => {
-    const bg = /const BG = vec3f\(([\d.]+), ([\d.]+), ([\d.]+)\)/.exec(COMPOSE_WGSL)
-    if (!bg) throw new Error('the shader has no BG')
-    const hex = bg
-      .slice(1)
-      .map((channel) =>
-        Math.round(Number(channel) * 255)
-          .toString(16)
-          .padStart(2, '0')
-      )
-      .join('')
-    expect(`#${hex}`.toUpperCase()).toBe(FIGURE_PAPER)
+  it('names a teaching pose for every motion, inside its loop', () => {
+    const clips = Object.values(FIGURE_CLIP_BY_SLUG)
+    const missing = clips.filter((clip) => typeof FIGURE_KEY_PHASE[clip] !== 'number')
+    expect(missing).toEqual([])
+    const outside = clips.filter(
+      (clip) => !(FIGURE_KEY_PHASE[clip] >= 0 && FIGURE_KEY_PHASE[clip] < 1)
+    )
+    expect(outside).toEqual([])
+  })
+
+  it('bakes no paper colour into the shader: the board comes from the palette', () => {
+    expect(COMPOSE_WGSL).not.toMatch(/const BG = vec3f/)
+    expect(COMPOSE_WGSL).toContain('var col = P.bg.rgb;')
   })
 })

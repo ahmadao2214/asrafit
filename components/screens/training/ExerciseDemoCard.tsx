@@ -1,11 +1,15 @@
 import React, { useState, type ReactNode } from 'react'
-import { View, type LayoutChangeEvent } from 'react-native'
-import { XStack, YStack } from 'tamagui'
-import { FIGURE_PAPER, figureClipForSlug } from '../../../lib/exerciseFigure/clips'
+import { Pressable, View, type LayoutChangeEvent } from 'react-native'
+import { XStack, YStack, type ColorTokens } from 'tamagui'
+import { figureClipForSlug } from '../../../lib/exerciseFigure/clips'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
-import type { Scheme, Sport } from '../../../lib/sportTokens'
+import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { ExerciseDemoFigure } from '../../exercise-figure/ExerciseDemoFigure'
-import { useFigureInWorkout } from '../../exercise-figure/figureSwitch'
+import {
+  setFigureTiming,
+  useFigureInWorkout,
+  useFigureTiming,
+} from '../../exercise-figure/figureSwitch'
 import { loadWebGPU } from '../../exercise-figure/loadWebGPU'
 import { Caption, Divider, Supporting } from '../../system'
 import { ListCard } from './TrainingParts'
@@ -19,6 +23,15 @@ const CARD_FIGURE_WIDTH = 280
  */
 export const EXECUTE_STAGE_HEIGHT = 200
 
+/**
+ * The board the figure is drawn on: the scheme's instrument background (#110c08 on the
+ * Chalkboard, #fdf7f1 on the Whiteboard). The figure's palette clears to the same colour, so
+ * the stage and the canvas read as one surface.
+ */
+export function figureBoardHex(sport: Sport | string, scheme: Scheme): string {
+  return sportTheme(resolveSportSlug(sport), scheme).instrumentBackground.hex
+}
+
 /** True while an exercise's live form demo can be shown: the development switch is on and the exercise has a motion. */
 function useHasLiveDemo(slug: string | null | undefined): boolean {
   const enabled = useFigureInWorkout()
@@ -26,17 +39,21 @@ function useHasLiveDemo(slug: string | null | undefined): boolean {
 }
 
 /**
- * The live figure in a rounded tile (it is drawn on its own paper), as wide as the room it
+ * The live figure in a rounded tile on the athlete's board colour, as wide as the room it
  * is given and `maxWidth` at most. A narrow phone gets a narrower figure.
  */
 function DemoFigureTile({
   slug,
+  sport,
+  scheme,
   maxWidth,
   fallback,
   showMeter,
   testID,
 }: {
   slug: string | null | undefined
+  sport: Sport | string
+  scheme: Scheme
   maxWidth: number
   fallback: ReactNode
   showMeter?: boolean
@@ -48,9 +65,18 @@ function DemoFigureTile({
   return (
     <YStack items="center" onLayout={onLayout} testID={`${testID}-room`}>
       {room !== null && room > 0 ? (
-        <View style={{ borderRadius: 12, overflow: 'hidden' }}>
+        <View
+          style={{
+            borderRadius: 12,
+            overflow: 'hidden',
+            backgroundColor: figureBoardHex(sport, scheme),
+          }}
+          testID={`${testID}-tile`}
+        >
           <ExerciseDemoFigure
             slug={slug}
+            sport={sport}
+            scheme={scheme}
             width={Math.min(maxWidth, room)}
             showMeter={showMeter}
             fallback={fallback}
@@ -91,6 +117,8 @@ export function ExerciseDemoCard({
         <YStack pt="$2">
           <DemoFigureTile
             slug={slug}
+            sport={sport}
+            scheme={scheme}
             maxWidth={CARD_FIGURE_WIDTH}
             showMeter={__DEV__}
             fallback={<Supporting>This device cannot draw the demo.</Supporting>}
@@ -103,20 +131,27 @@ export function ExerciseDemoCard({
 }
 
 /**
- * The live form demo on Execute, under the lift's name: the figure on a stage of its own
- * paper, as wide as the set rows and always `EXECUTE_STAGE_HEIGHT` tall. Like the card, it
+ * The live form demo on Execute, under the lift's name: the figure on a stage of the athlete's
+ * board colour, as wide as the set rows and always `EXECUTE_STAGE_HEIGHT` tall. Like the card, it
  * appears only while the development switch is on and the exercise has a motion. Where the
  * figure cannot be drawn (no WebGPU, or a GPU error on this lift) it renders nothing at all,
  * not an empty stage: Execute stays the instrument it was, spacing included.
  */
 export function ExecuteDemoFigure({
   slug,
+  sport,
+  scheme,
   testID = 'execute-demo',
 }: {
   slug: string | null | undefined
+  sport: Sport | string
+  scheme: Scheme
   testID?: string
 }) {
   const live = useHasLiveDemo(slug)
+  // development: the GPU timing switch also shows the frame-time readout here, under the
+  // figure (the stage grows to hold it)
+  const timing = useFigureTiming()
   // the lift whose figure stopped on a GPU error. Moving to another lift forgets it, so the
   // next lift, and this one on a return visit, try again
   const [failedSlug, setFailedSlug] = useState<string | null>(null)
@@ -126,25 +161,42 @@ export function ExecuteDemoFigure({
   if (!live || failedSlug === slug || !loadWebGPU()) return null
   return (
     <YStack
-      // a picture of the lift, beside its name: nothing for assistive tech to read
-      aria-hidden
-      height={EXECUTE_STAGE_HEIGHT}
+      height={timing ? undefined : EXECUTE_STAGE_HEIGHT}
+      minH={EXECUTE_STAGE_HEIGHT}
       rounded={RADIUS_ROLES.container}
       overflow="hidden"
       items="center"
       justify="center"
-      bg={FIGURE_PAPER}
+      bg={figureBoardHex(sport, scheme) as ColorTokens}
       onLayout={(event: LayoutChangeEvent) => setRoom(Math.floor(event.nativeEvent.layout.width))}
       testID={`${testID}-room`}
     >
       {room !== null && room > 0 ? (
-        <ExerciseDemoFigure
-          slug={slug}
-          width={room}
-          maxHeight={EXECUTE_STAGE_HEIGHT}
-          fallback={null}
-          onUnavailable={() => setFailedSlug(slug ?? null)}
-        />
+        <>
+          <ExerciseDemoFigure
+            slug={slug}
+            sport={sport}
+            scheme={scheme}
+            width={room}
+            maxHeight={EXECUTE_STAGE_HEIGHT}
+            showMeter={timing}
+            hideCanvasFromAccessibility
+            fallback={null}
+            onUnavailable={() => setFailedSlug(slug ?? null)}
+          />
+          {__DEV__ ? (
+            <Pressable
+              onPress={() => setFigureTiming(!timing)}
+              hitSlop={8}
+              style={{ position: 'absolute', top: 6, right: 8, opacity: 0.7 }}
+              testID={`${testID}-timing`}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: timing }}
+            >
+              <Caption>{timing ? 'GPU timing: on' : 'GPU timing: off'}</Caption>
+            </Pressable>
+          ) : null}
+        </>
       ) : null}
     </YStack>
   )
@@ -155,6 +207,12 @@ export function ExecuteDemoFigure({
  * (the development switch is off, or the exercise has no motion). With undefined Execute is
  * exactly the screen it is without this feature, as in every release build.
  */
-export function useExecuteDemoFigure(slug: string | null | undefined): ReactNode | undefined {
-  return useHasLiveDemo(slug) ? <ExecuteDemoFigure slug={slug} /> : undefined
+export function useExecuteDemoFigure(
+  slug: string | null | undefined,
+  sport: Sport | string,
+  scheme: Scheme
+): ReactNode | undefined {
+  return useHasLiveDemo(slug) ? (
+    <ExecuteDemoFigure slug={slug} sport={sport} scheme={scheme} />
+  ) : undefined
 }

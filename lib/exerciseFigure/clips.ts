@@ -17,7 +17,14 @@ export function figureClipForSlug(slug: string | null | undefined): string | nul
 }
 
 /**
- * The paper the figure is drawn on (`BG` in `renderer/figureWgsl.ts`). A surface around the
- * figure uses it, so the two read as one.
+ * Normalized loop phase (0..1) of the clearest teaching pose per clip: the frame held with
+ * Reduce Motion on or while paused. (The figure is drawn on the athlete's board colour,
+ * `sportTheme(sport, scheme).instrumentBackground`, through its palette.)
  */
-export const FIGURE_PAPER = '#F7F5F0'
+export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
+  goblet: 0,
+  lunge: 0.5,
+  rdl: 0.5,
+  plank: 0.25,
+  wgs: 0.25,
+}

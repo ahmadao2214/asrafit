@@ -50,7 +50,7 @@ export const BARBELL_PLATE_FROM = 0.03
 /** Groups, in the script's blend order. */
 export const GROUP = { torso: 0, arm_l: 1, leg_l: 2, arm_r: 3, leg_r: 4 } as const
 export const KIND = { cone: 0, ell: 1, chain: 2 } as const
-/** Tags; anything else (upper arm, forearm, hand) is 0, skin. */
+/** Tags; anything else (forearm, hand) is 0, skin. The upper arms carry a tag so a short sleeve can cover part of them. */
 export const TAG = {
   skin: 0,
   pelvis: 1,
@@ -67,6 +67,8 @@ export const TAG = {
   sole_r: 12,
   tongue_l: 13,
   tongue_r: 14,
+  upperarm_l: 15,
+  upperarm_r: 16,
 } as const
 export const PROP_KIND_ID = { kettlebell: 1, barbell: 2 } as const
 
@@ -96,7 +98,12 @@ export const TORSO_FRONT = [0.1, 0.097, 0.097, 0.106, 0.118, 0.116, 0.098, 0.066
 export const TORSO_RA = 0.05
 export const TORSO_STATIONS = N_CHAIN
 export const CHAIN_K = 0.04
-export const CHAIN_REACH = 0.17 + 0.07
+/**
+ * How far the trunk chain reaches past its stations (its bounding box). The Wedge's widest chest
+ * half-width is 0.158 * 1.42 = 0.2244 m, so the reach must clear that by CHAIN_CLEAR (0.07 m):
+ * 0.30 - 0.2244 = 0.0756. `chain_dist` in the march shader uses the same number.
+ */
+export const CHAIN_REACH = 0.3
 
 // ---------------------------------------------------------------- hands and fingers
 export const MITTEN_CURL = 60.0 // deg: a hand whose middle finger bends less than this is open
@@ -109,3 +116,28 @@ export const FINGER_RS = [0.0122, 0.0116, 0.0109, 0.01] as const
 // ---------------------------------------------------------------- feet, head, clothing
 export const BALL_TO_SOLE = 0.0075
 export const HEAD_H = 0.3
+
+// ---------------------------------------------------------------- The Wedge (Chalk-Rub Pastel, 2026-12-02)
+/**
+ * The locked Wedge silhouette: pinch at the joints, reverse-flared forearms and calves, a tapered
+ * shield head. Multipliers on the r5 numbers above, or radii in metres. The joints never move.
+ */
+export const WEDGE_RIG = {
+  /** Head size against the r5 head. */
+  head: 0.86,
+  neck: 0.62,
+  shoulder: 1.48,
+  /** Keeps the inner-thigh air gap open in the RDL and standing poses. */
+  pelvisScale: 0.74,
+  torsoDepth: 0.92,
+  /** Multipliers on TORSO_W at the eight TORSO_S stations, hip to neck. */
+  torsoW: [0.76, 0.5, 0.54, 0.92, 1.28, 1.42, 1.2, 0.96] as const,
+  /** Radii: upper arm at the shoulder, elbow, wrist base (the forearm flares to 2.15x the wrist). */
+  arm: [0.08, 0.024, 0.024] as const,
+  /** Radii: thigh at the hip, knee, calf top, calf belly, ankle. */
+  leg: [0.108, 0.028, 0.034, 0.082, 0.02] as const,
+  hand: 1.18,
+  /** Hard ceiling 1.22 so the feet never fuse in the RDL or standing. */
+  foot: 1.18,
+  footH: 0.82,
+} as const

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { PanResponder, ScrollView, View } from 'react-native'
 import { Redirect, Stack } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -12,13 +12,19 @@ import { FrameTimeMeter } from '../../components/exercise-figure/FrameTimeMeter'
 import { createFrameMeter } from '../../components/exercise-figure/frameMeter'
 import {
   setFigureInWorkout,
+  setFigureTiming,
   useFigureInWorkout,
+  useFigureTiming,
 } from '../../components/exercise-figure/figureSwitch'
+import { figureBoardHex } from '../../components/screens/training/ExerciseDemoCard'
 import { Body, Caption, numeric } from '../../components/Typography'
+import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import { createFigurePlayer } from '../../lib/exerciseFigure/figurePlayer'
 import { base64ToBytes } from '../../lib/exerciseFigure/motion'
+import { deriveFigurePalette } from '../../lib/exerciseFigure/palette'
 import { loadPropSdf } from '../../lib/exerciseFigure/props'
 import { createFigureRenderer } from '../../lib/exerciseFigure/renderer/createFigureRenderer'
+import { ALL_SPORTS, type Scheme, type SportSlug } from '../../lib/sportTokens'
 
 /** Exercise-card width, points. */
 const FIGURE_SIZE = 330
@@ -49,7 +55,18 @@ function ExerciseFigureDevScreen() {
   const [info, setInfo] = useState<ExerciseFigureInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [clip, setClip] = useState<ClipId>('goblet')
+  const [sport, setSport] = useState<SportSlug>('basketball')
+  const [scheme, setScheme] = useState<Scheme>('chalkboard')
+  const [targetHz, setTargetHz] = useState<'auto' | 60 | 120>('auto')
   const inWorkout = useFigureInWorkout()
+  const timing = useFigureTiming()
+  useEffect(() => {
+    if (!timing) meter.clearPasses()
+  }, [timing, meter])
+  useEffect(() => {
+    meter.setTargetMs(targetHz === 'auto' ? null : 1000 / targetHz)
+  }, [targetHz, meter])
+  const palette = useMemo(() => deriveFigurePalette(sport, scheme), [sport, scheme])
 
   const player = useMemo(() => createFigurePlayer(base64ToBytes(MOTION_BASE64[clip])), [clip])
   const propSdf = useMemo(() => loadPropSdf(player.motion.consts.prop), [player])
@@ -76,6 +93,7 @@ function ExerciseFigureDevScreen() {
     []
   )
   const getPacked = useMemo(() => (t: number) => player.packed(t, azimuth.current), [player])
+  const initialTime = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
 
   return (
     <>
@@ -97,14 +115,25 @@ function ExerciseFigureDevScreen() {
           pb={insets.bottom + 16}
           bg="$background"
         >
-          <View {...pan.panHandlers} testID="exercise-figure-drag">
+          <View
+            {...pan.panHandlers}
+            style={{
+              backgroundColor: figureBoardHex(sport, scheme),
+              borderRadius: 12,
+              overflow: 'hidden',
+            }}
+            testID="exercise-figure-drag"
+          >
             <ExerciseFigure
               createRenderer={createFigureRenderer}
               getPacked={getPacked}
               propSdf={propSdf}
+              palette={palette}
+              initialTime={initialTime}
               width={FIGURE_SIZE}
               height={figureHeight}
               meter={meter}
+              timing={timing}
               onReady={setInfo}
               onError={(e) => setError(e.message)}
             />
@@ -132,6 +161,42 @@ function ExerciseFigureDevScreen() {
               testID="exercise-figure-reset"
             >
               Reset view
+            </Button>
+          </XStack>
+          <XStack gap="$2" flexWrap="wrap" justify="center">
+            <Button
+              size="$3"
+              onPress={() =>
+                setSport(ALL_SPORTS[(ALL_SPORTS.indexOf(sport) + 1) % ALL_SPORTS.length])
+              }
+              testID="exercise-figure-sport"
+            >
+              {`Sport: ${sport}`}
+            </Button>
+            <Button
+              size="$3"
+              onPress={() => setScheme(scheme === 'chalkboard' ? 'whiteboard' : 'chalkboard')}
+              testID="exercise-figure-scheme"
+            >
+              {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'}
+            </Button>
+            <Button
+              size="$3"
+              onPress={() => setFigureTiming(!timing)}
+              testID="exercise-figure-timing"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: timing }}
+            >
+              {timing ? 'GPU timing: on' : 'GPU timing: off'}
+            </Button>
+            <Button
+              size="$3"
+              onPress={() =>
+                setTargetHz(targetHz === 'auto' ? 60 : targetHz === 60 ? 120 : 'auto')
+              }
+              testID="exercise-figure-target"
+            >
+              {targetHz === 'auto' ? 'Target: auto' : `Target: ${targetHz} Hz`}
             </Button>
           </XStack>
           <Button

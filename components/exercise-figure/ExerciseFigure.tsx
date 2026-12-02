@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, PixelRatio, View } from 'react-native'
 import { useIsFocused } from 'expo-router'
 import type { CanvasRef, RNCanvasContext } from 'react-native-webgpu'
+import type { FigurePalette } from '../../lib/exerciseFigure/palette'
 import type {
   CreateFigureRenderer,
   FigureRenderer,
@@ -29,8 +30,24 @@ export interface ExerciseFigureProps {
   width: number
   height: number
   propSdf?: FigureRendererOptions['propSdf']
+  /**
+   * The colours (`deriveFigurePalette`). A change is one uniform write: no pipeline or canvas
+   * is rebuilt, and a held still frame is redrawn.
+   */
+  palette: FigurePalette
+  /**
+   * Animation time (seconds) of the clip's teaching pose. The clock starts here, and returns
+   * here whenever the figure starts holding a still frame (Reduce Motion), so the held frame is
+   * always that pose.
+   */
+  initialTime?: number
   /** Stops the loop while true; the animation clock stops with it. One still frame stays up. */
   paused?: boolean
+  /**
+   * Development, with `meter`: measure GPU time per pass (where the GPU has timestamp queries)
+   * and report it to the meter.
+   */
+  timing?: boolean
   /** Shown where the figure cannot be drawn (no WebGPU, or a GPU error). Default: a plain tile. */
   fallback?: ReactNode
   /** Receives every presented frame and GPU timing. Read it outside React state. */
@@ -116,6 +133,12 @@ function useAppActive(): boolean {
 
 /** Frames submitted to the GPU and not yet done before the loop skips a frame. */
 const MAX_FRAMES_IN_FLIGHT = 1
+/** Cap the drawing buffer at 2x DPR (2.25x fewer pixels on 3x phones while keeping chalk edges crisp). */
+export const MAX_FIGURE_PIXEL_RATIO = 2
+/** With timing on, per-pass GPU times are read back once every this many frames. */
+const TIMING_EVERY = 30
+
+const isDev = () => typeof __DEV__ !== 'undefined' && __DEV__
 
 interface GpuState {
   device: GPUDevice
@@ -130,7 +153,10 @@ function FigureCanvas({
   width,
   height,
   propSdf,
+  palette,
+  initialTime,
   paused = false,
+  timing = false,
   meter,
   onReady,
   onError,
@@ -152,6 +178,12 @@ function FigureCanvas({
   useEffect(() => {
     callbacks.current = { getPacked, meter, onReady, onError }
   })
+  // The latest palette, for a renderer built after it changed (setup can wait for layout).
+  // It stays out of the renderer's dependencies: a sport or scheme change rebuilds nothing.
+  const paletteRef = useRef(palette)
+  paletteRef.current = palette
+  /** Per-pass GPU timing: development only, and only with a meter to report to. */
+  const profiling = isDev() && timing && !!meter
 
   // 1. The device, once per mount.
   const [gpu, setGpu] = useState<{ adapter: GPUAdapter; device: GPUDevice } | null>(null)
@@ -161,7 +193,12 @@ function FigureCanvas({
     ;(async () => {
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
       if (!adapter) throw new Error('No WebGPU adapter')
-      device = await adapter.requestDevice()
+      // Development builds ask for GPU timestamps where the GPU has them, so per-pass timing
+      // can be switched on without a new device. Release builds never do.
+      const timestamps = isDev() && adapter.features?.has('timestamp-query') === true
+      device = await adapter.requestDevice(
+        timestamps ? { requiredFeatures: ['timestamp-query'] } : undefined
+      )
       if (cancelled) {
         device.destroy()
         return
@@ -212,7 +249,7 @@ function FigureCanvas({
         return
       }
       try {
-        const pixelRatio = PixelRatio.get()
+        const pixelRatio = Math.min(PixelRatio.get(), MAX_FIGURE_PIXEL_RATIO)
         const pixelWidth = Math.max(1, Math.round(width * pixelRatio))
         const pixelHeight = Math.max(1, Math.round(height * pixelRatio))
         const canvas = context.canvas as { width: number; height: number }
@@ -235,6 +272,8 @@ function FigureCanvas({
             width: pixelWidth,
             height: pixelHeight,
             propSdf,
+            palette: paletteRef.current,
+            ...(profiling && device.features?.has('timestamp-query') ? { timing: true } : {}),
           })
         } finally {
           // scopes pop innermost first, and are popped even when creation throws
@@ -266,24 +305,49 @@ function FigureCanvas({
       gpuState.current = null
       renderer?.destroy()
     }
-  }, [gpu, wgpu, createRenderer, width, height, propSdf])
+  }, [gpu, wgpu, createRenderer, width, height, propSdf, profiling])
 
-  // 3. The loop. The animation clock only advances while running.
-  const clock = useRef(0)
-  /** What the still frame on screen was drawn with: a change of exercise and of canvas size arrive as two updates, and the frame is drawn once. */
-  const stillDrawn = useRef<{ renderer: FigureRenderer; getPacked: unknown } | null>(null)
+  // 3. A new palette is one uniform write. Declared before the loop, so a held still frame
+  // (below) is redrawn with it.
   useEffect(() => {
+    gpuState.current?.renderer.setPalette(palette)
+  }, [palette])
+
+  // 4. The loop. The animation clock only advances while running.
+  const clock = useRef(initialTime ?? 0)
+  const prevStill = useRef(false)
+  const prevSource = useRef(getPacked)
+  /** What the still frame on screen was drawn with: a change of exercise and of canvas size arrive as two updates, and the frame is drawn once. */
+  const stillDrawn = useRef<{
+    renderer: FigureRenderer
+    getPacked: unknown
+    palette: FigurePalette
+  } | null>(null)
+  useEffect(() => {
+    // Holding a still frame shows the teaching pose: entering it (Reduce Motion turned on
+    // mid-loop), or a new exercise while holding, puts the clock back on that pose.
+    if (still && (!prevStill.current || prevSource.current !== getPacked)) {
+      clock.current = initialTime ?? 0
+    }
+    prevStill.current = still
+    prevSource.current = getPacked
     if (!still) stillDrawn.current = null
     if (!gpuState.current || configured === 0) return
     if (still) {
       const { context, renderer } = gpuState.current
       const source = callbacks.current.getPacked
       const drawn = stillDrawn.current
-      if (drawn && drawn.renderer === renderer && drawn.getPacked === source) return
+      if (
+        drawn &&
+        drawn.renderer === renderer &&
+        drawn.getPacked === source &&
+        drawn.palette === paletteRef.current
+      )
+        return
       try {
         renderer.render(context.getCurrentTexture().createView(), source(clock.current))
         if ('present' in context && typeof context.present === 'function') context.present()
-        stillDrawn.current = { renderer, getPacked: source }
+        stillDrawn.current = { renderer, getPacked: source, palette: paletteRef.current }
       } catch (error) {
         callbacks.current.onError(error instanceof Error ? error : new Error(String(error)))
       }
@@ -294,11 +358,15 @@ function FigureCanvas({
     let handle = 0
     let inFlight = 0
     let start: number | null = null
+    let frames = 0
+    let reading = false
     const startClock = clock.current
     callbacks.current.meter?.restart()
 
     const frame = (now: number) => {
       if (stopped) return
+      // Display callback cadence before GPU backpressure skips frames.
+      callbacks.current.meter?.tick(now)
       if (start === null) start = now
       const t = startClock + (now - start) / 1000
       clock.current = t
@@ -323,6 +391,21 @@ function FigureCanvas({
         if ('present' in context && typeof context.present === 'function') context.present()
         // performance.now(), not the frame timestamp: the same clock as the GPU timing.
         callbacks.current.meter?.frame(performance.now())
+
+        // Development: per-pass GPU time, read back now and then (never two reads at once).
+        frames++
+        if (renderer.readTimings && !reading && frames % TIMING_EVERY === 0) {
+          reading = true
+          renderer.readTimings().then(
+            (ms) => {
+              reading = false
+              if (!stopped) callbacks.current.meter?.passes(ms)
+            },
+            () => {
+              reading = false
+            }
+          )
+        }
 
         // Submit-to-done time; with one frame in flight it is close to the
         // GPU time of the frame.
@@ -350,8 +433,8 @@ function FigureCanvas({
       stopped = true
       wgpu.cancelAnimationFrame(handle)
     }
-    // a still frame follows the exercise: redraw it when the pose source changes
-  }, [running, still, configured, wgpu, still ? getPacked : null])
+    // a still frame follows the exercise and the colours: redraw it when either changes
+  }, [running, still, configured, wgpu, still ? getPacked : null, still ? palette : null])
 
   return (
     <View style={{ width, height }} testID={testID ?? 'exercise-figure'}>

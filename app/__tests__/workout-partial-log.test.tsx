@@ -70,6 +70,17 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
+// and the scheme is whatever useSportScheme gives (mocked or real), as before.
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({
+    sport: 'basketball',
+    scheme: (
+      require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
+    ).useSportScheme(),
+    program: undefined,
+  }),
+}))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 import { workoutReviewData } from '../../lib/workoutScreens'
@@ -97,7 +108,12 @@ function renderFresh() {
     template: threeLifts,
     exercises: [
       { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: [open, open, open] },
-      { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: [open, open, open] },
+      {
+        exerciseId: 'romanian_deadlift',
+        completed: false,
+        skipped: false,
+        sets: [open, open, open],
+      },
       { exerciseId: 'split_squat', completed: false, skipped: false, sets: [open, open] },
     ],
     exerciseOrder: [0, 1, 2],
@@ -126,7 +142,9 @@ describe('A partly done workout logs every set the athlete entered', () => {
     fireEvent.press(getByTestId('execute-set-edit-primary'))
 
     expect(getByTestId('execute-set-1-done')).toHaveTextContent('Done')
-    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     expect(getByTestId('execute-rest')).toBeTruthy()
 
     // A later set opened from its row is planned, not logged

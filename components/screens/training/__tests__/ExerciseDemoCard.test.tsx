@@ -98,7 +98,9 @@ describe('ExerciseDetailScreen with the live demo', () => {
 describe('the live demo on Execute', () => {
   afterEach(() => act(() => setFigureInWorkout(false)))
   const figure = (slug: string | null) =>
-    render(<ExecuteDemoFigure slug={slug} />, { wrapper: AllTheProviders })
+    render(<ExecuteDemoFigure slug={slug} sport="basketball" scheme="chalkboard" />, {
+      wrapper: AllTheProviders,
+    })
 
   it('draws nothing while the switch is off or the lift has no motion', () => {
     expect(figure('goblet_squat').toJSON()).toBeNull()
@@ -116,7 +118,7 @@ describe('the live demo on Execute', () => {
         sport="basketball"
         scheme="chalkboard"
         data={workout.EXECUTE}
-        figure={<ExecuteDemoFigure slug="goblet_squat" />}
+        figure={<ExecuteDemoFigure slug="goblet_squat" sport="basketball" scheme="chalkboard" />}
       />,
       { wrapper: AllTheProviders }
     )
@@ -163,7 +165,7 @@ describe('the live demo on Execute', () => {
   it('leaves Execute as it was when the lift has no live demo', () => {
     function Screen({ slug }: { slug: string | null }) {
       // as the route does
-      const demo = useExecuteDemoFigure(slug)
+      const demo = useExecuteDemoFigure(slug, 'basketball', 'chalkboard')
       return (
         <ExecuteScreen
           sport="basketball"

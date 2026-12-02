@@ -1,8 +1,11 @@
 import React from 'react'
 import { PixelRatio, Text } from 'react-native'
 import { act, render } from '@testing-library/react-native'
+import { deriveFigurePalette } from '../../../lib/exerciseFigure/palette'
 import type { FigureRenderer, FigureRendererOptions } from '../../../lib/exerciseFigure/types'
-import { ExerciseFigure } from '../ExerciseFigure'
+import { ExerciseFigure, MAX_FIGURE_PIXEL_RATIO } from '../ExerciseFigure'
+
+const PALETTE = deriveFigurePalette('basketball', 'chalkboard')
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 
@@ -88,11 +91,16 @@ const runFrame = () =>
   })
 
 function makeRenderers() {
-  const made: (FigureRenderer & { render: jest.Mock; destroy: jest.Mock; destroyed: boolean })[] =
-    []
+  const made: (FigureRenderer & {
+    render: jest.Mock
+    destroy: jest.Mock
+    setPalette: jest.Mock
+    destroyed: boolean
+  })[] = []
   const createRenderer = jest.fn((_device: GPUDevice, _opts: FigureRendererOptions) => {
     const r = {
       destroyed: false,
+      setPalette: jest.fn(),
       render: jest.fn(() => {
         if (r.destroyed) throw new Error('drew with a destroyed renderer')
       }),
@@ -122,6 +130,7 @@ describe('ExerciseFigure on a GPU', () => {
     const getPacked = jest.fn(() => packed)
     render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={getPacked}
         width={330}
@@ -129,7 +138,7 @@ describe('ExerciseFigure on a GPU', () => {
       />
     )
     await flush()
-    const ratio = PixelRatio.get()
+    const ratio = Math.min(PixelRatio.get(), MAX_FIGURE_PIXEL_RATIO)
     expect(createRenderer).toHaveBeenCalledTimes(1)
     expect(createRenderer.mock.calls[0][1]).toMatchObject({
       format: 'bgra8unorm',
@@ -159,6 +168,7 @@ describe('ExerciseFigure on a GPU', () => {
     const getPacked = () => packed
     const view = render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={getPacked}
         width={330}
@@ -174,6 +184,7 @@ describe('ExerciseFigure on a GPU', () => {
     mockLaidOut.value = false
     view.rerender(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={getPacked}
         width={200}
@@ -200,6 +211,7 @@ describe('ExerciseFigure on a GPU', () => {
     const second = new Float32Array(2440)
     const figure = (getPacked: () => Float32Array, paused: boolean) => (
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={getPacked}
         width={330}
@@ -235,6 +247,7 @@ describe('ExerciseFigure on a GPU', () => {
     const second = new Float32Array(2440)
     const figure = (getPacked: () => Float32Array, height: number) => (
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={getPacked}
         width={240}
@@ -259,6 +272,7 @@ describe('ExerciseFigure on a GPU', () => {
     const { createRenderer } = makeRenderers()
     const view = render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={() => packed}
         width={330}
@@ -278,6 +292,7 @@ describe('ExerciseFigure on a GPU', () => {
     const { made, createRenderer } = makeRenderers()
     const view = render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={() => packed}
         width={330}
@@ -297,6 +312,7 @@ describe('ExerciseFigure on a GPU', () => {
     const onError = jest.fn()
     const view = render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={() => packed}
         width={330}
@@ -317,6 +333,7 @@ describe('ExerciseFigure on a GPU', () => {
     const { createRenderer } = makeRenderers()
     const view = render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={createRenderer}
         getPacked={() => packed}
         width={330}
@@ -330,6 +347,7 @@ describe('ExerciseFigure on a GPU', () => {
     installGpu()
     const second = render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={makeRenderers().createRenderer}
         getPacked={() => {
           throw new Error('bad motion file')
@@ -347,6 +365,7 @@ describe('ExerciseFigure on a GPU', () => {
     gpu.scopeErrors = [{ message: 'Metal: failed to compile' }, null]
     const view = render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={makeRenderers().createRenderer}
         getPacked={() => packed}
         width={330}
@@ -366,6 +385,7 @@ describe('ExerciseFigure on a GPU', () => {
     const onError = jest.fn()
     const view = render(
       <ExerciseFigure
+        palette={PALETTE}
         createRenderer={() => {
           throw new Error('no such texture format')
         }}
@@ -381,5 +401,122 @@ describe('ExerciseFigure on a GPU', () => {
     expect(gpu.popped).toBe(2)
     expect(onError).toHaveBeenCalledTimes(1)
     expect(view.getByTestId('exercise-figure-fallback')).toBeTruthy()
+  })
+
+  it('builds a renderer that was waiting for layout with the latest palette', async () => {
+    installGpu()
+    const { made, createRenderer } = makeRenderers()
+    const light = deriveFigurePalette('soccer', 'whiteboard')
+    mockLaidOut.value = false
+    const figure = (palette: typeof PALETTE) => (
+      <ExerciseFigure
+        palette={palette}
+        createRenderer={createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+      />
+    )
+    const view = render(figure(PALETTE))
+    await flush()
+    expect(createRenderer).not.toHaveBeenCalled()
+    // the scheme changes before the canvas is laid out
+    view.rerender(figure(light))
+    await flush()
+    mockLaidOut.value = true
+    await runFrame()
+    await flush()
+    expect(createRenderer).toHaveBeenCalledTimes(1)
+    expect(createRenderer.mock.calls[0][1].palette).toBe(light)
+    expect(made).toHaveLength(1)
+  })
+
+  it('recolours a held still frame without rebuilding anything', async () => {
+    installGpu()
+    const { made, createRenderer } = makeRenderers()
+    const getPacked = () => packed
+    const light = deriveFigurePalette('soccer', 'whiteboard')
+    const figure = (palette: typeof PALETTE) => (
+      <ExerciseFigure
+        palette={palette}
+        createRenderer={createRenderer}
+        getPacked={getPacked}
+        width={330}
+        height={330}
+        paused
+      />
+    )
+    const view = render(figure(PALETTE))
+    await flush()
+    const configured = mockContext.configure.mock.calls.length
+    expect(createRenderer.mock.calls[0][1].palette).toBe(PALETTE)
+    expect(made[0].render).toHaveBeenCalledTimes(1)
+
+    view.rerender(figure(light))
+    await flush()
+    expect(made[0].setPalette).toHaveBeenLastCalledWith(light)
+    // the uniform is written before the still frame is drawn again
+    expect(made[0].setPalette.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      made[0].render.mock.invocationCallOrder.at(-1) ?? 0
+    )
+    expect(made[0].render).toHaveBeenCalledTimes(2)
+    expect(createRenderer).toHaveBeenCalledTimes(1)
+    expect(mockContext.configure).toHaveBeenCalledTimes(configured)
+    expect(mockFrames.length).toBe(0)
+  })
+
+  it('holds the teaching pose when Reduce Motion turns on mid-loop, and starts the loop there', async () => {
+    const gpu = installGpu()
+    const { made, createRenderer } = makeRenderers()
+    const getPacked = jest.fn((_t: number) => packed)
+    const figure = (paused: boolean) => (
+      <ExerciseFigure
+        palette={PALETTE}
+        createRenderer={createRenderer}
+        getPacked={getPacked}
+        initialTime={1.5}
+        width={330}
+        height={330}
+        paused={paused}
+      />
+    )
+    const view = render(figure(false))
+    await flush()
+    await runFrame()
+    // the loop starts on the teaching pose
+    expect(getPacked.mock.calls[0][0]).toBeCloseTo(1.5)
+    for (let i = 0; i < 4; i++) {
+      await act(async () => gpu.device.workDone.splice(0).forEach((done) => done()))
+      await runFrame()
+    }
+    const playing = getPacked.mock.calls.at(-1)?.[0] ?? 0
+    expect(playing).toBeGreaterThan(1.5)
+
+    view.rerender(figure(true))
+    await flush()
+    expect(getPacked.mock.calls.at(-1)?.[0]).toBe(1.5)
+    expect(made[0].render).toHaveBeenCalledTimes(getPacked.mock.calls.length)
+  })
+
+  it('caps the drawing buffer at MAX_FIGURE_PIXEL_RATIO on 3x screens', async () => {
+    installGpu()
+    jest.spyOn(PixelRatio, 'get').mockReturnValue(3)
+    const { createRenderer } = makeRenderers()
+    const onReady = jest.fn()
+    render(
+      <ExerciseFigure
+        palette={PALETTE}
+        createRenderer={createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+        onReady={onReady}
+      />
+    )
+    await flush()
+    expect(createRenderer.mock.calls[0][1]).toMatchObject({ width: 660, height: 660 })
+    expect(onReady).toHaveBeenCalledWith(
+      expect.objectContaining({ pixelWidth: 660, pixelHeight: 660, pixelRatio: 2 })
+    )
   })
 })

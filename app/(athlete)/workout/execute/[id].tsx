@@ -7,8 +7,8 @@ import { ExerciseDetailScreen } from '../../../../components/screens/training/Ex
 import { FinishStripScreen } from '../../../../components/screens/training/FinishStripScreen'
 import { WarmupScreen } from '../../../../components/screens/training/WarmupScreen'
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
+import { useAthleteTheme } from '../../../../hooks/useAthleteTheme'
 import { useExecuteScreen } from '../../../../hooks/useExecuteScreen'
-import { useSportScheme } from '../../../../hooks/useSportScheme'
 import { DEFAULT_SPORT } from '../../../../lib/sportTokens'
 import { EXECUTE_ENTRY_DIRECT } from '../../../../lib/startWorkout'
 
@@ -49,7 +49,9 @@ export default function WorkoutExecutionScreen() {
 /** One visit to one session: everything here starts again on the next visit. */
 function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   const router = useRouter()
-  const scheme = useSportScheme()
+  // the athlete's sport colours the exercise figure and its detail card; the rest of Execute
+  // keeps the default sport
+  const { sport, scheme } = useAthleteTheme()
   // `from` is set when the workout detail opened this session (its origin
   // tab), and the detail sits under this screen. `entry=direct` marks a start
   // from Today's card: nothing of this workout sits under it. Today's Resume
@@ -88,7 +90,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   )
   const screen = useExecuteScreen(sessionId, navigation)
   // the lift's live form demo (development switch); undefined for a lift without one
-  const figure = useExecuteDemoFigure(screen.info?.demoSlug)
+  const figure = useExecuteDemoFigure(screen.info?.demoSlug, sport, scheme)
 
   // Catch Android hardware Back so overlays dismiss cleanly and Execute never leaves without pausing.
   useEffect(() => {
@@ -130,7 +132,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   if (screen.status === 'info' && screen.info) {
     return (
       <ExerciseDetailScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         testID="execute-exercise-info"
         {...screen.info}

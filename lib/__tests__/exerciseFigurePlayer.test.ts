@@ -10,14 +10,23 @@ import {
 } from '../exerciseFigure/renderer/figureWgsl'
 import { PACKED_FLOATS } from '../exerciseFigure/types'
 
-// The approved clips' ground line spans, metres along camera right (post.py, from the
+// The r5 approved clips' ground line spans, metres along camera right (post.py, from the
 // approved frames: what sits within 90 px of the floor over the loop, plus the overhang).
-const APPROVED_GROUND: Record<string, [number, number]> = {
+const R5_GROUND: Record<string, [number, number]> = {
   goblet: [-0.5416, 0.4269],
   lunge: [-0.391, 1.0849],
   rdl: [-0.6954, 0.4717],
   plank: [-1.1884, 0.8917],
   wgs: [-1.0523, 0.6065],
+}
+// Recalibrated for the Wedge (2026-12-02): its 1.18x feet and hands and the 4.8 px rim (was
+// 1.9) move the ends 0.3 to 3.6 cm out from the r5 spans, past the old 2 cm gate.
+const APPROVED_GROUND: Record<string, [number, number]> = {
+  goblet: [-0.5648, 0.4493],
+  lunge: [-0.413, 1.1094],
+  rdl: [-0.6986, 0.4779],
+  plank: [-1.1983, 0.9275],
+  wgs: [-1.0619, 0.6289],
 }
 /** Prop kind in the packed block: 0 none, 1 kettlebell, 2 barbell. */
 const PROP_KIND: Record<string, number> = { goblet: 1, lunge: 1, rdl: 2, plank: 0, wgs: 0 }
@@ -40,7 +49,7 @@ describe.each(Object.keys(APPROVED_GROUND))('figure player: %s', (clip) => {
     expect(b.length).toBe(PACKED_FLOATS)
     expect([b[0], b[1], b[2], b[3]]).toEqual([...camera.right, camera.uc].map(Math.fround))
     expect(b[11]).toBe(Math.fround(camera.ortho))
-    expect(b[12]).toBe(36) // body parts
+    expect(b[12]).toBe(38) // body parts (the Wedge's forearms are two cones)
     expect(b[15]).toBe(PROP_KIND[clip])
     expect(b.every(Number.isFinite)).toBe(true)
   })
@@ -49,6 +58,12 @@ describe.each(Object.keys(APPROVED_GROUND))('figure player: %s', (clip) => {
     const b = player.packed(0)
     expect(Math.abs(b[152] - APPROVED_GROUND[clip][0])).toBeLessThan(0.02)
     expect(Math.abs(b[153] - APPROVED_GROUND[clip][1])).toBeLessThan(0.02)
+  })
+
+  it('only ever widens the r5 span, by less than 4 cm a side', () => {
+    const b = player.packed(0)
+    const out = [R5_GROUND[clip][0] - b[152], b[153] - R5_GROUND[clip][1]]
+    expect(out.every((d) => d >= 0 && d < 0.04)).toBe(true)
   })
 
   it("treats a camera angle that is not a number as the clip's own angle", () => {

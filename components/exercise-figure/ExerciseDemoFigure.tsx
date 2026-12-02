@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react'
 import { figureClipForSlug } from '../../lib/exerciseFigure/clips'
+import type { Scheme, Sport } from '../../lib/sportTokens'
 import { useFigureInWorkout } from './figureSwitch'
 
 export interface ExerciseDemoFigureProps {
   /** The exercise's slug. Exercises without a figure motion show `fallback`. */
   slug: string | null | undefined
+  /** The athlete's sport: the figure's kit colours. */
+  sport: Sport | string
+  /** The board the figure is drawn on (its background, chalk or ink). */
+  scheme: Scheme
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
@@ -13,6 +18,8 @@ export interface ExerciseDemoFigureProps {
   fallback: ReactNode
   /** Development: a frame-time readout under the figure. */
   showMeter?: boolean
+  /** Hide the decorative canvas from assistive tech while keeping any dev readout accessible. */
+  hideCanvasFromAccessibility?: boolean
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void
 }
@@ -27,10 +34,13 @@ export interface ExerciseDemoFigureProps {
  */
 export function ExerciseDemoFigure({
   slug,
+  sport,
+  scheme,
   width,
   maxHeight,
   fallback,
   showMeter,
+  hideCanvasFromAccessibility,
   onUnavailable,
 }: ExerciseDemoFigureProps) {
   const enabled = useFigureInWorkout()
@@ -41,10 +51,13 @@ export function ExerciseDemoFigure({
   return (
     <LiveExerciseFigure
       clip={clip}
+      sport={sport}
+      scheme={scheme}
       width={width}
       maxHeight={maxHeight}
       fallback={fallback}
       showMeter={showMeter}
+      hideCanvasFromAccessibility={hideCanvasFromAccessibility}
       onUnavailable={onUnavailable}
     />
   )

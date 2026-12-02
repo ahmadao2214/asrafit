@@ -3,7 +3,8 @@
  *
  * A port of `pack_frame()` in runtime_fig/dump_inputs.py and the parts of the approved
  * build script it packs (`body_prims`, `frame_of`, `spine_fit`, `Prim.bbox`, the finger
- * cones, the clothing fields, `head_matrix`, `frame_setup`, `GROUP_ATTACH`), BUILD 'r5'.
+ * cones, the clothing fields, `head_matrix`, `frame_setup`, `GROUP_ATTACH`), BUILD 'r5', reshaped into the
+ * locked Wedge silhouette (`WEDGE_RIG` in constants.ts; the joints are unchanged).
  * Every number is the script's. Doubles throughout; the output rounds to float32.
  *
  * Runs every animation frame: it allocates nothing per call except the output, and not even
@@ -44,6 +45,7 @@ import {
   V4_HEAD,
   V4_PRIM,
   V4_PROP,
+  WEDGE_RIG,
 } from './constants'
 import { spineFit, spinePoint, spineTangentRaw } from './spineFit'
 import {
@@ -348,16 +350,27 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
   frameOf(Rp, sub(t0, s2, pel), hipSide)
   frameOf(Rc, sub(t0, neck1, s3), shSide)
 
-  // ---- torso: pelvis and seats
+  // ---- torso: pelvis and seats (Wedge: narrower pelvis, shallower trunk)
+  const PS = WEDGE_RIG.pelvisScale
+  const TD = WEDGE_RIG.torsoDepth
   madd(t0, pel, Rp.u, 0.03)
   madd(t0, t0, Rp.f, -0.005)
-  ell(TAG.pelvis, GROUP.torso, t0, Rp, 0.163, 0.116, 0.13, 0.0)
+  ell(TAG.pelvis, GROUP.torso, t0, Rp, 0.163 * PS, 0.116 * PS * TD, 0.13 * Math.max(0.82, PS), 0.0)
   for (let k = 0; k < 2; k++) {
     const s = k === 0 ? 1 : -1
     madd(t0, J(k === 0 ? 'thigh_l' : 'thigh_r'), Rp.f, -0.045)
     madd(t0, t0, Rp.u, 0.01)
     madd(t0, t0, Rp.l, s * -0.012)
-    ell(TAG.pelvis, GROUP.torso, t0, Rp, 0.085, 0.076, 0.092, 0.05)
+    ell(
+      TAG.pelvis,
+      GROUP.torso,
+      t0,
+      Rp,
+      0.085 * PS,
+      0.076 * PS * TD,
+      0.092 * Math.max(0.82, PS),
+      0.05
+    )
   }
 
   // ---- torso: one chain of ellipsoids swept along the fitted spine curve
@@ -382,9 +395,9 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
         hipSide[2] * (1 - s) + shSide[2] * s
       )
       frameOf(Rs, t1, t2)
-      const w = interp(s, TORSO_S, TORSO_W)
-      const db = interp(s, TORSO_S, TORSO_BACK)
-      const df = interp(s, TORSO_S, TORSO_FRONT)
+      const w = interp(s, TORSO_S, TORSO_W) * interp(s, TORSO_S, WEDGE_RIG.torsoW)
+      const db = interp(s, TORSO_S, TORSO_BACK) * TD
+      const df = interp(s, TORSO_S, TORSO_FRONT) * TD
       madd(t0, t0, Rs.f, (df - db) * 0.5)
       const oc = o + e * V4_CHAIN
       v4(oc, t0)
@@ -419,11 +432,12 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     )
   }
 
-  // ---- neck (R5 radii)
+  // ---- neck (R5 radii, Wedge-thinned)
+  const NK = WEDGE_RIG.neck
   madd(t0, neck1, Rc.u, -0.03)
-  cone(TAG.neck, GROUP.torso, t0, neck2, 0.068, 0.065, 0.03)
+  cone(TAG.neck, GROUP.torso, t0, neck2, 0.068 * NK, 0.065 * NK, 0.03)
   madd(t0, head, Rc.f, 0.005)
-  cone(TAG.neck, GROUP.torso, neck2, t0, 0.065, 0.062, 0.03)
+  cone(TAG.neck, GROUP.torso, neck2, t0, 0.065 * NK, 0.062 * NK, 0.03)
 
   // ---- per side: shoulder, arm, hand, fingers, leg, shoe
   for (let k = 0; k < 2; k++) {
@@ -441,9 +455,15 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     madd(t0, t0, Rc.u, 0.008)
     madd(t1, ua, Rc.u, 0.01)
     madd(t1, t1, Rc.l, s * 0.008)
-    cone(TAG.shoulder, GROUP.torso, t0, t1, 0.064, 0.07, 0.05)
-    cone(TAG.skin, ga, ua, la, 0.067, 0.052, 0.03)
-    cone(TAG.skin, ga, la, ha, 0.052, 0.035, 0.012)
+    const SH = WEDGE_RIG.shoulder
+    cone(TAG.shoulder, GROUP.torso, t0, t1, 0.064 * SH, 0.07 * SH, 0.05)
+    // Wedge arm: upper arm pinched at the elbow (tagged for the sleeve), then a forearm that
+    // flares out to 2.15x the wrist at 62% of the way and tapers back into the hand.
+    const AR = WEDGE_RIG.arm
+    cone(left ? TAG.upperarm_l : TAG.upperarm_r, ga, ua, la, AR[0], AR[1], 0.006)
+    lerp(t0, la, ha, 0.62)
+    cone(TAG.skin, ga, la, t0, AR[1] * 0.85, AR[2] * 2.15, 0.005)
+    cone(TAG.skin, ga, t0, ha, AR[2] * 2.15, AR[2] * 1.05, 0.005)
 
     // hand: flat palm plus a knuckle row
     const kIndex = Js('index_01_', k)
@@ -459,11 +479,12 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     ) // along
     frameOf(Rh, t3, t2)
     madd(t0, ha, t3, 0.48)
-    ell(TAG.skin, ga, t0, Rh, 0.036, 0.0175, 0.04, 0.012)
-    cone(TAG.skin, ga, kIndex, kPinky, 0.0145, 0.0135, 0.01)
+    const HK = WEDGE_RIG.hand
+    ell(TAG.skin, ga, t0, Rh, 0.036 * HK, 0.0175 * HK, 0.04 * HK, 0.012)
+    cone(TAG.skin, ga, kIndex, kPinky, 0.0145 * HK, 0.0135 * HK, 0.01)
     const th0 = Js('thumb_01_', k)
     lerp(t0, ha, th0, 0.25)
-    cone(TAG.skin, ga, t0, th0, 0.019, 0.0165, 0.012)
+    cone(TAG.skin, ga, t0, th0, 0.019 * HK, 0.0165 * HK, 0.012)
 
     // fingers: an open hand is a mitten, a curled one a fused grip (R5); thumb separate
     const m1 = Js('middle_01_', k)
@@ -498,6 +519,7 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
       }
       const obj = thumb ? objFused + 1 : objFused
       const at0 = thumb ? base + 12 : n
+      scale *= HK
       fcone(at0, p1, p2, rs[0] * scale, rs[1] * scale, kf, obj)
       fcone(at0 + 1, p2, p3, rs[1] * scale, rs[2] * scale, kf, obj)
       fcone(at0 + 2, p3, t0, rs[2] * scale, rs[3] * scale, kf, obj)
@@ -509,12 +531,14 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     const ca = Js('calf_', k)
     const fo = Js('foot_', k)
     const ba = Js('ball_', k)
-    madd(t0, th, sub(t0, th, ca), 0.06)
-    cone(left ? TAG.thigh_l : TAG.thigh_r, gl, t0, ca, 0.098, 0.064, 0.04)
-    lerp(t1, ca, fo, 0.32) // mid
+    // Wedge leg: thigh pinched at the knee, calf flaring to its belly at 42% and pinched at the ankle
+    const LG = WEDGE_RIG.leg
     const tagCalf = left ? TAG.calf_l : TAG.calf_r
-    cone(tagCalf, gl, ca, t1, 0.061, 0.066, 0.018)
-    cone(tagCalf, gl, t1, fo, 0.066, 0.04, 0.025)
+    madd(t0, th, sub(t0, th, ca), 0.06)
+    cone(left ? TAG.thigh_l : TAG.thigh_r, gl, t0, ca, LG[0], LG[1], 0.006)
+    lerp(t1, ca, fo, 0.42) // mid
+    cone(tagCalf, gl, ca, t1, LG[2], LG[3], 0.005)
+    cone(tagCalf, gl, t1, fo, LG[3], LG[4], 0.005)
 
     // shoe, in the foot frame (frame_setup: sole point = ball - up * 0.0075)
     copy(up, left ? inputs.footUpL : inputs.footUpR)
@@ -529,21 +553,64 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     const clipId = left ? 1 : 2
     const tagShoe = left ? TAG.shoe_l : TAG.shoe_r
     const tagSole = left ? TAG.sole_l : TAG.sole_r
+    // Wedge shoe: longer and wider (FK), lower profile (FH). The tongue stays unscaled.
+    const FK = WEDGE_RIG.foot
+    const FH = WEDGE_RIG.footH
     ell(
       tagShoe,
       gl,
-      at(t0, madd(t0, fo, fwd, -0.018), 0.052),
+      at(t0, madd(t0, fo, fwd, -0.018), 0.052 * FH),
       Rf,
-      0.043,
-      0.054,
-      0.056,
+      0.043 * FK,
+      0.054 * FK,
+      0.056 * FK * FH,
       0.02,
       clipId
     )
-    ell(tagShoe, gl, at(t0, lerp(t0, fo, ba, 0.5), 0.047), Rf, 0.047, 0.07, 0.05, 0.02, clipId)
-    ell(tagShoe, gl, at(t0, madd(t0, ba, fwd, 0.024), 0.034), Rf, 0.048, 0.046, 0.036, 0.02, clipId)
-    ell(tagSole, gl, at(t0, madd(t0, fo, fwd, -0.016), 0.014), Rf, 0.048, 0.06, 0.03, 0.006, clipId)
-    ell(tagSole, gl, at(t0, madd(t0, ba, fwd, 0.004), 0.014), Rf, 0.052, 0.07, 0.03, 0.006, clipId)
+    ell(
+      tagShoe,
+      gl,
+      at(t0, lerp(t0, fo, ba, 0.5), 0.047 * FH),
+      Rf,
+      0.047 * FK,
+      0.07 * FK,
+      0.05 * FK * FH,
+      0.02,
+      clipId
+    )
+    ell(
+      tagShoe,
+      gl,
+      at(t0, madd(t0, ba, fwd, 0.024 * FK), 0.034 * FH),
+      Rf,
+      0.048 * FK,
+      0.046 * FK,
+      0.036 * FK * FH,
+      0.02,
+      clipId
+    )
+    ell(
+      tagSole,
+      gl,
+      at(t0, madd(t0, fo, fwd, -0.016), 0.014 * FH),
+      Rf,
+      0.048 * FK,
+      0.06 * FK,
+      0.03 * FH,
+      0.006,
+      clipId
+    )
+    ell(
+      tagSole,
+      gl,
+      at(t0, madd(t0, ba, fwd, 0.004 * FK), 0.014 * FH),
+      Rf,
+      0.052 * FK,
+      0.07 * FK,
+      0.03 * FH,
+      0.006,
+      clipId
+    )
     at(t0, madd(t0, fo, fwd, 0.052), 0.066)
     at(t1, madd(t1, fo, fwd, 0.03), 0.104)
     cone(left ? TAG.tongue_l : TAG.tongue_r, gl, t0, t1, 0.021, 0.017, 0.012, clipId)
@@ -580,12 +647,12 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
   v4(14, Rc.f)
   v4(15, Rc.u)
 
-  // head centre (head_matrix): head + up * (HEAD_H / 2 - 0.068) + forward * 0.02
+  // head centre (head_matrix), Wedge head: head + up * (HEAD_H * 0.86 / 2 - 0.068) + forward * 0.02 * 0.86
   const R = inputs.headR
   unit(t1, set(t1, R[0][2], R[1][2], R[2][2])) // Rd @ (0, 0, 1)
   unit(t2, set(t2, -R[0][1], -R[1][1], -R[2][1])) // Rd @ (0, -1, 0)
-  madd(t0, head, t1, HEAD_H / 2 - 0.068)
-  madd(t0, t0, t2, 0.02)
+  madd(t0, head, t1, (HEAD_H * WEDGE_RIG.head) / 2 - 0.068)
+  madd(t0, t0, t2, 0.02 * WEDGE_RIG.head)
   v4(V4_HEAD, t0)
   for (let c = 0; c < 3; c++) v4s(V4_HEAD + 1 + c, R[0][c], R[1][c], R[2][c], 0)
 

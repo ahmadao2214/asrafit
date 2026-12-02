@@ -18,24 +18,30 @@ jest.mock('../LiveExerciseFigure', () => {
 })
 
 const card = (slug: string) => (
-  <ExerciseDemoFigure slug={slug} width={240} fallback={<Text>icon tile</Text>} />
+  <ExerciseDemoFigure
+    slug={slug}
+    sport="basketball"
+    scheme="chalkboard"
+    width={240}
+    fallback={<Text>icon tile</Text>}
+  />
 )
 
 describe('ExerciseDemoFigure loads the figure on first use', () => {
   // a card may still be on screen and following the switch
   afterEach(() => act(() => setFigureInWorkout(false)))
 
-  it('does not load it while the switch is off or the exercise has no motion', () => {
+  it('stays unloaded while off or unsupported, then loads on the first supported figure', () => {
     const off = render(card('goblet_squat'))
     expect(off.getByText('icon tile')).toBeTruthy()
     off.unmount() // a mounted card follows the switch
-    setFigureInWorkout(true)
-    expect(render(card('back_squat')).getByText('icon tile')).toBeTruthy()
-    expect(mockLiveLoaded).not.toHaveBeenCalled()
-  })
 
-  it('loads it for the first card that draws a figure', () => {
     setFigureInWorkout(true)
+    const unsupported = render(card('back_squat'))
+    expect(unsupported.getByText('icon tile')).toBeTruthy()
+    unsupported.unmount()
+    expect(mockLiveLoaded).not.toHaveBeenCalled()
+
     expect(render(card('plank')).getByText('live plank')).toBeTruthy()
     expect(mockLiveLoaded).toHaveBeenCalledTimes(1)
   })

@@ -6,6 +6,9 @@ import config from '../../../tamagui.config'
 import { ExerciseDemoFigure } from '../ExerciseDemoFigure'
 import type { ExerciseFigureProps } from '../ExerciseFigure'
 import { isFigureInWorkoutOn, setFigureInWorkout } from '../figureSwitch'
+import { MOTION_BASE64 } from '../../../assets/exercise-figure'
+import { base64ToBytes, decodeMotion } from '../../../lib/exerciseFigure/motion'
+import { deriveFigurePalette } from '../../../lib/exerciseFigure/palette'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 
@@ -54,6 +57,8 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 const card = (slug: string | undefined, showMeter = false) => (
   <ExerciseDemoFigure
     slug={slug}
+    sport="soccer"
+    scheme="whiteboard"
     width={240}
     showMeter={showMeter}
     fallback={<Text>icon tile</Text>}
@@ -91,6 +96,17 @@ describe('ExerciseDemoFigure', () => {
     expect(props.getPacked(0.5).length).toBe(2440)
   })
 
+  it("colours the figure from the athlete's sport and scheme and starts on the teaching pose", () => {
+    setFigureInWorkout(true)
+    show('romanian_deadlift')
+    const props = mockHost.props
+    if (!props) throw new Error('the host was not rendered')
+    expect(props.palette).toEqual(deriveFigurePalette('soccer', 'whiteboard'))
+    // the RDL's teaching pose is half way through its loop
+    const motion = decodeMotion(base64ToBytes(MOTION_BASE64.rdl))
+    expect(props.initialTime).toBeCloseTo((0.5 * motion.loopFrames) / motion.consts.fps)
+  })
+
   it('follows the switch while the card is on screen', () => {
     const view = show('reverse_lunge')
     expect(view.getByText('icon tile')).toBeTruthy()
@@ -110,7 +126,14 @@ describe('ExerciseDemoFigure', () => {
   it('fits a height limit: a square motion narrows, the plank keeps its width', () => {
     setFigureInWorkout(true)
     const limited = (slug: string, width: number, maxHeight = 200) => (
-      <ExerciseDemoFigure slug={slug} width={width} maxHeight={maxHeight} fallback={null} />
+      <ExerciseDemoFigure
+        slug={slug}
+        sport="soccer"
+        scheme="whiteboard"
+        width={width}
+        maxHeight={maxHeight}
+        fallback={null}
+      />
     )
     const view = render(limited('goblet_squat', 330), { wrapper: AllTheProviders })
     expect([mockHost.props?.width, mockHost.props?.height]).toEqual([200, 200])
@@ -168,12 +191,39 @@ describe('ExerciseDemoFigure', () => {
     expect(view.queryByTestId('frame-time-meter')).toBeNull()
   })
 
+  it('hides only the decorative canvas when hideCanvasFromAccessibility is set, leaving FrameTimeMeter readable', () => {
+    setFigureInWorkout(true)
+    const view = render(
+      <ExerciseDemoFigure
+        slug="goblet_squat"
+        sport="soccer"
+        scheme="whiteboard"
+        width={240}
+        showMeter
+        hideCanvasFromAccessibility
+        fallback={null}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    act(() => mockHost.props?.onReady?.(READY as never))
+    // decorative canvas is hidden from VoiceOver / TalkBack
+    expect(view.queryByTestId('mock-figure-host')).toBeNull()
+    expect(
+      view.getByTestId('exercise-demo-canvas', { includeHiddenElements: true }).props
+    ).toMatchObject({ 'aria-hidden': true })
+    // timing readout remains reachable by normal accessibility queries
+    expect(view.getByText(/0\.0 fps · avg 0\.0 ms/)).toBeTruthy()
+    expect(view.getByText(/median 0\.0 ms · dropped 0\.0%/)).toBeTruthy()
+  })
+
   it('tells the card when the figure stops on a GPU error', () => {
     setFigureInWorkout(true)
     const onUnavailable = jest.fn()
     render(
       <ExerciseDemoFigure
         slug="plank"
+        sport="soccer"
+        scheme="whiteboard"
         width={240}
         fallback={<Text>icon tile</Text>}
         onUnavailable={onUnavailable}

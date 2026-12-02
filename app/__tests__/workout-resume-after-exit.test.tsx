@@ -149,6 +149,17 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
+// and the scheme is whatever useSportScheme gives (mocked or real), as before.
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({
+    sport: 'basketball',
+    scheme: (
+      require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
+    ).useSportScheme(),
+    program: undefined,
+  }),
+}))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
@@ -238,7 +249,9 @@ describe('Resume after Back', () => {
     expect(mockBackend.session.pausedAt).toBeUndefined()
     // Reopening shows the set the pause saved
     expect(screen.getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
-    expect(screen.getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(screen.getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
 
     // A set logged after Resume reaches the backend
     await press(screen, 'execute-primary')
@@ -287,7 +300,9 @@ describe('Resume after Back', () => {
       expect(mockBack).not.toHaveBeenCalled()
       expect(alert).toHaveBeenCalledWith(PAUSE_FAILED_TITLE, PAUSE_FAILED_MESSAGE)
       expect(screen.getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
-      expect(screen.getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+      expect(screen.getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+        /, Current\. Edit set\.$/
+      )
 
       // Saving runs again: the next set autosaves with the first one
       await press(screen, 'execute-primary')
@@ -580,7 +595,9 @@ describe('Resume after Back', () => {
     await pauseAndExit(screen)
     await reopen({ id: 'session_1', from: 'program' })
 
-    expect(screen.getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(screen.getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     await press(screen, 'execute-primary')
     await press(screen, 'execute-next')
     expect(mockUpdateProgress).toHaveBeenCalled()
@@ -596,7 +613,9 @@ describe('Resume after Back', () => {
     await press(screen, 'execute-primary')
     await reopen({ id: 'session_1', entry: 'direct' })
     // The set logged on screen (not yet autosaved) is still there
-    expect(screen.getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(screen.getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     expect(mockResume).not.toHaveBeenCalled()
   })
 })

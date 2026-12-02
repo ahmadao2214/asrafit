@@ -72,6 +72,17 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
+// and the scheme is whatever useSportScheme gives (mocked or real), as before.
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({
+    sport: 'basketball',
+    scheme: (
+      require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
+    ).useSportScheme(),
+    program: undefined,
+  }),
+}))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
@@ -137,7 +148,11 @@ describe('+ Add set', () => {
     })
     const saved = mockComplete.mock.calls[0][0]
     expect(saved.exercises[0].sets).toHaveLength(3)
-    expect(saved.exercises[0].sets[2]).toMatchObject({ completed: true, weight: 35, repsCompleted: 10 })
+    expect(saved.exercises[0].sets[2]).toMatchObject({
+      completed: true,
+      weight: 35,
+      repsCompleted: 10,
+    })
     // The plan isn't changed: the template still prescribes 2
     expect(template.exercises[0].sets).toBe(2)
   })

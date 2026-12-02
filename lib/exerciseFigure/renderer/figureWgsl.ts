@@ -1,17 +1,20 @@
 /**
- * The runtime exercise figure, as WGSL.
+ * The runtime exercise figure, as WGSL: Chalk-Rub Pastel · The Wedge (locked 2026-12-02,
+ * docs/exercise-figure/README.md).
  *
- * The character is the approved signed-distance figure (round cones and ellipsoids on the
- * recorded joints, smooth unions per body part, limb blends near each attachment, garments a
- * few millimetres proud of the skin, everything clipped at the floor). Nothing here restyles
- * it: every constant comes from the approved build script, and the packed block (rig) carries
- * every per-frame value.
+ * The character is the signed-distance figure (round cones and ellipsoids on the recorded
+ * joints, smooth unions per body part, limb blends near each attachment, garments a few
+ * millimetres proud of the skin, everything clipped at the floor), in the Wedge silhouette
+ * the rig packs. The packed block (rig) carries every per-frame value; the colours arrive in a
+ * uniform (Palette), so a sport, scheme or kit change never recompiles a shader.
  *
  * Passes:
- *   1 march    sphere-trace each object per pixel -> object id, material id, depth
- *   2 marks    contour (object, depth and material changes) as one-pixel marks
- *   3 cover    anti-aliased stroke coverage from the distance to the nearest mark
- *   4 compose  flat fills, strokes, the heavier outer contour, ground line, box filter
+ *   1  march    sphere-trace each object per pixel -> object id, material id, depth, light
+ *   2  marks    contour (object, depth and material changes) as one-pixel marks
+ *   3  cover    anti-aliased stroke coverage from the distance to the nearest mark
+ *   3b dist_h   horizontal distance to the silhouette (bounded 1D scan)
+ *   3c dist_v   Euclidean distance to the silhouette (bounded 1D scan over 3b)
+ *   4  compose  chalk / dry-erase fills, peel shadow, powdery rim, wobbling inner line, ground
  */
 
 import {
@@ -19,11 +22,13 @@ import {
   BARBELL_CENTRE,
   BARBELL_PARTS,
   BARBELL_PLATE_FROM,
+  CHAIN_REACH,
   KETTLEBELL_BELL_Z,
   KETTLEBELL_HANDLE_FROM,
   N_CHAIN,
   N_FCONE,
   N_PRIM,
+  WEDGE_RIG,
 } from '../rig/constants'
 
 /** A WGSL float literal (always with a decimal point). */
@@ -81,8 +86,29 @@ export const MARCH_WGSL = /* wgsl */ `${COMMON}
 const EPS = 0.0004;
 const CAM_BACK = 4.0;
 const CHAIN_NEAR = 0.06;
-const CHAIN_CLEAR = 0.07;                         // reach 0.24 less the widest trunk radius (0.162), rounded down
+const CHAIN_REACH = ${fl(CHAIN_REACH)};                        // rig/constants.ts
+const CHAIN_CLEAR = 0.07;                         // reach 0.30 less the widest Wedge trunk radius (0.2244), rounded down
 const REG_SKIN = 0; const REG_TOP = 1; const REG_SHORTS = 2; const REG_SHOE = 3; const REG_SOLE = 4;
+const REG_SOCK = 5;
+const HS = ${fl(WEDGE_RIG.head)};                                // Wedge head size against the r5 head
+const SLEEVE_R = 0.095;                           // a short sleeve reaches this far from the armhole centre
+const SOCK = 0.22;                                // the share of the lower calf a low sock covers
+const GN = 0.0015;                                // tetrahedron step for the surface normal (m)
+
+/// The light, from the upper left and in front, in world space (camera basis).
+fn light_w() -> vec3f {
+  return normalize(-0.4575 * F.cam_right.xyz + 0.5592 * F.cam_up.xyz + 0.6913 * F.cam_dir.xyz);
+}
+
+/// dot(normal, light) from a 4-tap tetrahedron gradient (k * field(p + k * h) summed). A
+/// vanishing gradient faces the camera instead of dividing by zero.
+fn lit_from(grad: vec3f) -> f32 {
+  let gl = length(grad);
+  let n = select(F.cam_dir.xyz, grad / gl, gl > 1e-6);
+  return dot(n, light_w());
+}
+const TET0 = vec3f(1.0, -1.0, -1.0); const TET1 = vec3f(-1.0, -1.0, 1.0);
+const TET2 = vec3f(-1.0, 1.0, -1.0); const TET3 = vec3f(1.0, 1.0, 1.0);
 
 fn smin(a: f32, b: f32, k: f32) -> f32 {
   let kk = max(k, 1e-6);
@@ -185,25 +211,32 @@ fn f_neck(x: vec3f) -> f32 {
   return max(h - q.z, abs(q.x) - a);
 }
 
-fn f_armhole(x: vec3f, s: i32) -> f32 {
-  let v = x - F.armhole[s].xyz;
-  let q = vec3f(dot(v, F.rc0.xyz), dot(v, F.rc1.xyz), dot(v, F.rc2.xyz));
-  return length(q / vec3f(0.090, 0.084, 0.120)) - 1.0;
-}
-
 fn f_hem(x: vec3f, s: i32) -> f32 {
   let p = F.hem[s * 2].xyz;
   let n = F.hem[s * 2 + 1].xyz;
   return dot(x - p, n) - ring_bow(x, p, n, 0.016);
 }
 
-/// Material of a surface point, from the nearest primitive's tag and the clothing fields.
-fn classify(x: vec3f, tag: i32) -> i32 {
+/// Material of a surface point, from the nearest primitive (its tag, and for a calf the cone
+/// itself, \`owner\`) and the clothing fields: short sleeves on the upper arms, low socks.
+fn classify(x: vec3f, tag: i32, owner: i32) -> i32 {
+  if (tag >= 15) {                                  // upper arm: sleeve near the armhole, else skin
+    if (length(x - F.armhole[tag - 15].xyz) < SLEEVE_R) { return REG_TOP; }
+    return REG_SKIN;
+  }
   if (tag >= 7) {                                   // calf, shoe, sole, tongue (left is odd)
     let s = (tag + 1) % 2;
     var r = REG_SKIN;
     if (tag >= 9 || dot(x - F.collar[s * 2].xyz, F.collar[s * 2 + 1].xyz) < 0.0) { r = REG_SHOE; }
     if (dot(x - F.sole[s * 2].xyz, F.sole[s * 2 + 1].xyz) - 0.024 < 0.0) { r = REG_SOLE; }
+    if (r == REG_SKIN && owner >= 0) {              // the lower calf cone (narrowing to the ankle): sock
+      let a = F.prims[owner].p0;
+      let b = F.prims[owner].p1;
+      if (b.w < a.w) {
+        let ab = b.xyz - a.xyz;
+        if (dot(x - a.xyz, ab) / dot(ab, ab) > 1.0 - SOCK) { r = REG_SOCK; }
+      }
+    }
     return r;
   }
   if (tag >= 5) {                                   // thigh
@@ -214,28 +247,30 @@ fn classify(x: vec3f, tag: i32) -> i32 {
     if (f_waist(x) < 0.0) { return REG_SHORTS; }
     return REG_TOP;
   }
-  if (tag >= 2) {                                   // chest, neck, shoulder
+  if (tag >= 2) {                                   // chest, neck, shoulder (the sleeve covers the armholes)
     if (f_waist(x) < 0.0) { return REG_SHORTS; }
-    if (f_armhole(x, 0) < 0.0 || f_armhole(x, 1) < 0.0 || f_neck(x) < 0.0) { return REG_SKIN; }
+    if (f_neck(x) < 0.0) { return REG_SKIN; }
     return REG_TOP;
   }
   return REG_SKIN;
 }
 
-/// The trunk: a hard union of the ellipsoids along the spine. \`list\` holds the ones this ray
-/// can come near (see trace_body).
-fn chain_dist(p: vec3f, list: ptr<function, array<i32, ${N_CHAIN}>>, cnt: i32) -> f32 {
+/// The trunk: a hard union of the ellipsoids along the spine. \`cmask\` marks the ones this
+/// ray can come near (see trace_body), keeping per-pixel state in a single u32 register.
+fn chain_dist(p: vec3f, cmask: u32) -> f32 {
   var d = 1.0;
-  for (var k = 0; k < cnt; k++) {
-    let e = (*list)[k];
-    if (all(abs(p - F.chain[e].c.xyz) < vec3f(0.24))) {
+  var cm = cmask;
+  while (cm != 0u) {
+    let e = i32(countTrailingZeros(cm));
+    cm &= cm - 1u;
+    if (all(abs(p - F.chain[e].c.xyz) < vec3f(CHAIN_REACH))) {
       d = min(d, sd_ell(p, F.chain[e].c.xyz, F.chain[e].r.xyz, F.chain[e].m0.xyz, F.chain[e].m1.xyz, F.chain[e].m2.xyz));
     }
   }
   return d;
 }
 
-fn prim_dist(i: i32, p: vec3f, list: ptr<function, array<i32, ${N_CHAIN}>>, cnt: i32) -> f32 {
+fn prim_dist(i: i32, p: vec3f, cmask: u32) -> f32 {
   let kind = i32(F.prims[i].info.x);
   var d = 1.0;
   if (kind == 0) {
@@ -243,7 +278,7 @@ fn prim_dist(i: i32, p: vec3f, list: ptr<function, array<i32, ${N_CHAIN}>>, cnt:
   } else if (kind == 1) {
     d = sd_ell(p, F.prims[i].p0.xyz, F.prims[i].p1.xyz, F.prims[i].m0.xyz, F.prims[i].m1.xyz, F.prims[i].m2.xyz);
   } else {
-    d = chain_dist(p, list, cnt);
+    d = chain_dist(p, cmask);
   }
   let clip = i32(F.prims[i].lo.w);
   if (clip > 0) {
@@ -253,11 +288,7 @@ fn prim_dist(i: i32, p: vec3f, list: ptr<function, array<i32, ${N_CHAIN}>>, cnt:
   return d;
 }
 
-fn slab(o: vec3f, d: vec3f, lo: vec3f, hi: vec3f) -> vec2f {
-  // A level camera's rays have no vertical component: keep the division finite (WGSL does not
-  // promise infinities), which still puts that axis's slab at +-huge, as an exact zero would.
-  let dd = select(d, vec3f(1e-12), abs(d) < vec3f(1e-12));
-  let inv = 1.0 / dd;
+fn slab(o: vec3f, inv: vec3f, lo: vec3f, hi: vec3f) -> vec2f {
   let t1 = (lo - o) * inv;
   let t2 = (hi - o) * inv;
   let a = min(t1, t2);
@@ -265,36 +296,76 @@ fn slab(o: vec3f, d: vec3f, lo: vec3f, hi: vec3f) -> vec2f {
   return vec2f(max(max(a.x, a.y), a.z), min(min(b.x, b.y), b.z));
 }
 
-/// Sphere-traces the body. Returns (depth toward the camera, material id); depth is -1e9
-/// where the ray misses.
+fn blend_groups(p: vec3f, g0: f32, g1: f32, g2: f32, g3: f32, g4: f32) -> f32 {
+  var D = g0;
+  let a0 = F.attach[0];
+  D = smin(D, g1, 0.010 * clamp(1.0 - length(p - a0.xyz) / a0.w, 0.0, 1.0));
+  let a1 = F.attach[1];
+  D = smin(D, g2, 0.010 * clamp(1.0 - length(p - a1.xyz) / a1.w, 0.0, 1.0));
+  let a2 = F.attach[2];
+  D = smin(D, g3, 0.010 * clamp(1.0 - length(p - a2.xyz) / a2.w, 0.0, 1.0));
+  let a3 = F.attach[3];
+  D = smin(D, g4, 0.010 * clamp(1.0 - length(p - a3.xyz) / a3.w, 0.0, 1.0));
+  return D;
+}
+
+/// The body's smooth field at p, for the surface normal only: the parts whose box this ray
+/// crosses (not gated by where along the ray p is), the limb blends, the prop carve and the
+/// floor clip, but no garment step, so the light stays smooth across hems and collars.
+fn body_field(p: vec3f, pm_lo: u32, pm_hi: u32, cmask: u32, has_prop: bool) -> f32 {
+  var g0 = 1.0; var g1 = 1.0; var g2 = 1.0; var g3 = 1.0; var g4 = 1.0;
+  for (var word = 0; word < 2; word++) {
+    var pm = select(pm_hi, pm_lo, word == 0);
+    let base = word * 32;
+    while (pm != 0u) {
+      let i = base + i32(countTrailingZeros(pm));
+      pm &= pm - 1u;
+      let dist = prim_dist(i, p, cmask);
+      let k = F.prims[i].info.w;
+      let g = i32(F.prims[i].info.y);
+      if (g == 0) { g0 = smin(g0, dist, k); }
+      else if (g == 1) { g1 = smin(g1, dist, k); }
+      else if (g == 2) { g2 = smin(g2, dist, k); }
+      else if (g == 3) { g3 = smin(g3, dist, k); }
+      else { g4 = smin(g4, dist, k); }
+    }
+  }
+  var D = blend_groups(p, g0, g1, g2, g3, g4);
+  if (has_prop) {
+    for (var h = 0; h < 2; h++) {
+      if (all(abs(p - F.hand[h].xyz) < vec3f(0.14))) { D = max(D, -(prop_sdf(p) - 0.0012)); }
+    }
+  }
+  return -smin(-D, p.z, 0.003);
+}
+
+/// Sphere-traces the body. Returns (depth toward the camera, material id, light); depth is
+/// -1e9 where the ray misses.
 ///
 /// The body's field at a point is: per-part smooth union of the parts whose box holds the
 /// point, limb blends near each attachment, garment thickness, the prop carved out at the
-/// hands, and the floor clip. Each part only counts inside its own box (as in the build
-/// script), so the ray first finds which boxes it crosses and where, skips the empty space
-/// between them, and never steps past the entry of a box it has not reached yet.
-fn trace_body(o: vec3f, d: vec3f) -> vec2f {
-  var idx: array<i32, ${N_PRIM}>;
-  var tn: array<f32, ${N_PRIM}>;
-  var tf: array<f32, ${N_PRIM}>;
+/// hands, and the floor clip. Active primitives and trunk ellipsoids live in three u32
+/// bitmasks (no dynamically-indexed local arrays, avoiding register spills on mobile GPUs).
+fn trace_body(o: vec3f, d: vec3f, inv: vec3f, max_t: f32) -> vec3f {
   let n = i32(F.counts.x);
-  var m = 0;
+  var pm_lo_all = 0u;
+  var pm_hi_all = 0u;
   var t = 1e9;
   var tend = -1e9;
   var on_chain = false;
   for (var i = 0; i < n; i++) {
-    let s = slab(o, d, F.prims[i].lo.xyz, F.prims[i].hi.xyz);
+    let s = slab(o, inv, F.prims[i].lo.xyz, F.prims[i].hi.xyz);
     if (s.y > max(s.x, 0.0)) {
-      idx[m] = i; tn[m] = s.x; tf[m] = s.y; m++;
+      if (i < 32) { pm_lo_all |= (1u << u32(i)); } else { pm_hi_all |= (1u << u32(i - 32)); }
       t = min(t, s.x); tend = max(tend, s.y);
       if (F.prims[i].info.x > 1.5) { on_chain = true; }
     }
   }
-  if (m == 0) { return vec2f(-1e9, -1.0); }
+  if ((pm_lo_all | pm_hi_all) == 0u || t > max_t + EPS) { return vec3f(-1e9, -1.0, 1.0); }
+  tend = min(tend, max_t + EPS);
   // Trunk ellipsoids this ray comes within CHAIN_NEAR of. One further away cannot touch the
   // surface along this ray, nor any blend with it (the widest blend is 0.05 m).
-  var list: array<i32, ${N_CHAIN}>;
-  var cnt = 0;
+  var cmask = 0u;
   if (on_chain) {
     for (var e = 0; e < ${N_CHAIN}; e++) {
       let r = F.chain[e].r.xyz + vec3f(CHAIN_NEAR);
@@ -302,50 +373,62 @@ fn trace_body(o: vec3f, d: vec3f) -> vec2f {
       let oq = vec3f(dot(v, F.chain[e].m0.xyz), dot(v, F.chain[e].m1.xyz), dot(v, F.chain[e].m2.xyz)) / r;
       let dq = vec3f(dot(d, F.chain[e].m0.xyz), dot(d, F.chain[e].m1.xyz), dot(d, F.chain[e].m2.xyz)) / r;
       let b = dot(oq, dq);
-      if (dot(oq, oq) - b * b / dot(dq, dq) <= 1.0) { list[cnt] = e; cnt++; }
+      if (dot(oq, oq) - b * b / dot(dq, dq) <= 1.0) { cmask |= (1u << u32(e)); }
     }
   }
   t = max(t, 0.0);
+  var pm_lo = pm_lo_all;
+  var pm_hi = pm_hi_all;
   let has_prop = prop_kind() > 0;
   let max_it = i32(U.tune.y);
   for (var it = 0; it < max_it; it++) {
     if (t > tend) { break; }
     let p = o + d * t;
-    var G = array<f32, 5>(1.0, 1.0, 1.0, 1.0, 1.0);
+    var g0 = 1.0; var g1 = 1.0; var g2 = 1.0; var g3 = 1.0; var g4 = 1.0;
     var best = 1e9;
     var owner = -1;
     var inside = false;
     var nxt = 1e9;
     var bound = 1e9;
-    for (var c = 0; c < m; c++) {
-      if (tn[c] > t) { nxt = min(nxt, tn[c]); continue; }
-      if (tf[c] < t) { continue; }
-      inside = true;
-      let i = idx[c];
-      let dist = prim_dist(i, p, &list, cnt);
-      // The trunk reads 1.0 (a flag, not a distance) where no ellipsoid is within its reach
-      // box. The nearest one is then at least CHAIN_CLEAR away, which bounds the step.
-      if (dist >= 1.0 && cnt > 0 && F.prims[i].info.x > 1.5) { bound = CHAIN_CLEAR; }
-      let g = i32(F.prims[i].info.y);
-      G[g] = smin(G[g], dist, F.prims[i].info.w);
-      if (dist < best) { best = dist; owner = i; }
+    for (var word = 0; word < 2; word++) {
+      var pm = select(pm_hi, pm_lo, word == 0);
+      let base = word * 32;
+      while (pm != 0u) {
+        let bit = countTrailingZeros(pm);
+        let i = base + i32(bit);
+        pm &= pm - 1u;
+        let s = slab(o, inv, F.prims[i].lo.xyz, F.prims[i].hi.xyz);
+        if (s.x > t) { nxt = min(nxt, s.x); continue; }
+        if (s.y < t) {
+          if (word == 0) { pm_lo &= ~(1u << bit); } else { pm_hi &= ~(1u << bit); }
+          continue;
+        }
+        inside = true;
+        let dist = prim_dist(i, p, cmask);
+        // The trunk reads 1.0 (a flag, not a distance) where no ellipsoid is within its reach
+        // box. The nearest one is then at least CHAIN_CLEAR away, which bounds the step.
+        if (dist >= 1.0 && cmask != 0u && F.prims[i].info.x > 1.5) { bound = CHAIN_CLEAR; }
+        let k = F.prims[i].info.w;
+        let g = i32(F.prims[i].info.y);
+        if (g == 0) { g0 = smin(g0, dist, k); }
+        else if (g == 1) { g1 = smin(g1, dist, k); }
+        else if (g == 2) { g2 = smin(g2, dist, k); }
+        else if (g == 3) { g3 = smin(g3, dist, k); }
+        else { g4 = smin(g4, dist, k); }
+        if (dist < best) { best = dist; owner = i; }
+      }
     }
     if (!inside) {                                 // empty space: jump to the next part's box
       if (nxt > 1e8) { break; }
       t = nxt + 1e-5;
       continue;
     }
-    var D = G[0];
-    for (var g = 1; g < 5; g++) {
-      let a = F.attach[g - 1];
-      let kk = 0.05 * clamp(1.0 - length(p - a.xyz) / a.w, 0.0, 1.0);
-      D = smin(D, G[g], kk);
-    }
+    var D = blend_groups(p, g0, g1, g2, g3, g4);
     var tag = 0;
     if (owner >= 0) { tag = i32(F.prims[owner].info.z); }
     var margin = 0.0075;                           // a garment can sit this far proud of the skin
     if (abs(D) < 0.02) {
-      let reg = classify(p, tag);
+      let reg = classify(p, tag, owner);
       if (reg == REG_TOP) { D -= 0.0035; } else if (reg == REG_SHORTS) { D -= 0.0075; }
       margin = 0.0;
     }
@@ -357,12 +440,18 @@ fn trace_body(o: vec3f, d: vec3f) -> vec2f {
     D = -smin(-D, p.z, 0.003);
     if (D < EPS) {
       let th = t + D;
-      return vec2f(CAM_BACK - th, f32(classify(o + d * th, tag)));
+      if (th > max_t) { return vec3f(-1e9, -1.0, 1.0); }
+      let x = o + d * th;
+      let grad = TET0 * body_field(x + TET0 * GN, pm_lo_all, pm_hi_all, cmask, has_prop)
+               + TET1 * body_field(x + TET1 * GN, pm_lo_all, pm_hi_all, cmask, has_prop)
+               + TET2 * body_field(x + TET2 * GN, pm_lo_all, pm_hi_all, cmask, has_prop)
+               + TET3 * body_field(x + TET3 * GN, pm_lo_all, pm_hi_all, cmask, has_prop);
+      return vec3f(CAM_BACK - th, f32(classify(x, tag, owner)), lit_from(grad));
     }
     let st = clamp((min(D, bound) - margin) * 0.85, U.tune.x, U.stroke.w);
     t += min(st, max(nxt - t + 1e-5, U.tune.x));
   }
-  return vec2f(-1e9, -1.0);
+  return vec3f(-1e9, -1.0, 1.0);
 }
 
 fn finger_field(c0: i32, c1: i32, p: vec3f) -> f32 {
@@ -374,7 +463,11 @@ fn finger_field(c0: i32, c1: i32, p: vec3f) -> f32 {
   return -smin(-D, p.z, 0.002);
 }
 
-fn trace_finger(c0: i32, c1: i32, o: vec3f, d: vec3f) -> f32 {
+/// (depth, light) of one hand's fingers; depth is -1e9 where the ray misses.
+fn trace_finger(c0: i32, c1: i32, o: vec3f, d: vec3f, inv: vec3f, hand_idx: i32, max_t: f32) -> vec2f {
+  // Broad-phase cull against the hand joint before looping over the finger cones.
+  let hs = slab(o, inv, F.hand[hand_idx].xyz - vec3f(0.28), F.hand[hand_idx].xyz + vec3f(0.28));
+  if (hs.y <= max(hs.x, 0.0) || hs.x > max_t + 0.0005) { return vec2f(-1e9, 1.0); }
   var lo = vec3f(1e9);
   var hi = vec3f(-1e9);
   for (var c = c0; c < c1; c++) {
@@ -383,42 +476,57 @@ fn trace_finger(c0: i32, c1: i32, o: vec3f, d: vec3f) -> f32 {
     hi = max(hi, max(F.fcones[c].a.xyz, F.fcones[c].b.xyz) + vec3f(r));
   }
   lo -= vec3f(0.01); hi += vec3f(0.01); lo.z = -0.01;
-  let s = slab(o, d, lo, hi);
-  if (s.y <= max(s.x, 0.0)) { return -1e9; }
+  let s = slab(o, inv, lo, hi);
+  let smax = min(s.y, max_t + 0.0005);
+  if (smax <= max(s.x, 0.0)) { return vec2f(-1e9, 1.0); }
   var t = max(s.x, 0.0);
   for (var it = 0; it < 96; it++) {
     let D = finger_field(c0, c1, o + d * t);
-    if (D < 0.0002) { return CAM_BACK - (t + D); }
+    if (D < 0.0002) {
+      let x = o + d * (t + D);
+      let grad = TET0 * finger_field(c0, c1, x + TET0 * GN) + TET1 * finger_field(c0, c1, x + TET1 * GN)
+               + TET2 * finger_field(c0, c1, x + TET2 * GN) + TET3 * finger_field(c0, c1, x + TET3 * GN);
+      return vec2f(CAM_BACK - (t + D), lit_from(grad));
+    }
     let st = clamp(D * 0.85, 0.0001, U.stroke.w);
-    if (t + st >= s.y) { break; }
+    if (t + st >= smax) { break; }
     t += st;
   }
-  return -1e9;
+  return vec2f(-1e9, 1.0);
 }
 
+/// The Wedge's shield head: a superellipsoid (power 3) that tapers toward the crown. No hair,
+/// no face. The cube root is taken of a value kept above zero (some mobile compilers return
+/// NaN for pow(0, 1/3)).
 fn head_field(p: vec3f) -> f32 {
   let v = p - F.head_c.xyz;
-  let q = vec3f(dot(v, F.head0.xyz), dot(v, F.head1.xyz), dot(v, F.head2.xyz));
-  let z = q.z / 0.15;
-  let s = 1.0 + 0.10 * z;
-  let x = q.x / (s * 0.116);
-  let m = max(0.0, -z);
-  let y = (q.y + 0.012 * m * m) / (s * 0.125);
-  return (sqrt(x * x + y * y + z * z) - 1.0) * 0.105;
+  let q = vec3f(dot(v, F.head0.xyz), dot(v, F.head1.xyz), dot(v, F.head2.xyz)) / HS;
+  let zt = q.z / 0.148;
+  let s = 1.0 + 0.18 * zt;
+  let u = abs(vec3f(q.x / (s * 0.106), q.y / (s * 0.114), zt));
+  let sum = u.x * u.x * u.x + u.y * u.y * u.y + u.z * u.z * u.z;
+  return (pow(max(sum, 1e-12), 1.0 / 3.0) - 1.0) * 0.095 * HS;
 }
 
-fn trace_head(o: vec3f, d: vec3f) -> f32 {
-  let s = slab(o, d, F.head_c.xyz - vec3f(0.2), F.head_c.xyz + vec3f(0.2));
-  if (s.y <= max(s.x, 0.0)) { return -1e9; }
+/// (depth, light) of the head; depth is -1e9 where the ray misses. The shield's field
+/// overstates distance near its flat faces, so the steps are shorter (0.55) and more (120).
+fn trace_head(o: vec3f, d: vec3f, inv: vec3f) -> vec2f {
+  let s = slab(o, inv, F.head_c.xyz - vec3f(0.2), F.head_c.xyz + vec3f(0.2));
+  if (s.y <= max(s.x, 0.0)) { return vec2f(-1e9, 1.0); }
   var t = max(s.x, 0.0);
-  for (var it = 0; it < 96; it++) {
+  for (var it = 0; it < 120; it++) {
     let D = head_field(o + d * t);
-    if (D < EPS) { return CAM_BACK - (t + D); }
-    let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);
+    if (D < EPS) {
+      let x = o + d * (t + D);
+      let grad = TET0 * head_field(x + TET0 * GN) + TET1 * head_field(x + TET1 * GN)
+               + TET2 * head_field(x + TET2 * GN) + TET3 * head_field(x + TET3 * GN);
+      return vec2f(CAM_BACK - (t + D), lit_from(grad));
+    }
+    let st = clamp(D * 0.55, EPS * 0.5, U.stroke.w);
     if (t + st >= s.y) { break; }
     t += st;
   }
-  return -1e9;
+  return vec2f(-1e9, 1.0);
 }
 
 /// Where a ray (prop coordinates) is inside the plain cylinder of radius R about the bar's
@@ -482,22 +590,30 @@ fn trace_barbell(oq: vec3f, dq: vec3f) -> f32 {
   return best;
 }
 
-/// Returns (depth, material id): 10 = the loaded part (bell, plates), 11 = handle or bar.
-fn trace_prop(o: vec3f, d: vec3f) -> vec2f {
+/// dot(normal, light) of the prop at x (world), from its field with tetrahedron step h.
+fn prop_lit(x: vec3f, h: f32) -> f32 {
+  let grad = TET0 * prop_sdf(x + TET0 * h) + TET1 * prop_sdf(x + TET1 * h)
+           + TET2 * prop_sdf(x + TET2 * h) + TET3 * prop_sdf(x + TET3 * h);
+  return lit_from(grad);
+}
+
+/// Returns (depth, material id, light): 10 = the loaded part (bell, plates), 11 = handle or bar.
+fn trace_prop(o: vec3f, d: vec3f) -> vec3f {
   let m0 = F.prop[0].xyz; let m1 = F.prop[1].xyz; let m2 = F.prop[2].xyz;
   let oq = vec3f(dot(m0, o) + F.prop[0].w, dot(m1, o) + F.prop[1].w, dot(m2, o) + F.prop[2].w);
   let dq = vec3f(dot(m0, d), dot(m1, d), dot(m2, d));
   if (prop_kind() == PROP_BARBELL) {
     let tb = trace_barbell(oq, dq);
-    if (tb > 1e8) { return vec2f(-1e9, -1.0); }
+    if (tb > 1e8) { return vec3f(-1e9, -1.0, 1.0); }
     var reg = 10.0;
     if (bar_rt(oq + dq * tb).x <= ${fl(BARBELL_PLATE_FROM)}) { reg = 11.0; }
-    return vec2f(CAM_BACK - tb, reg);
+    return vec3f(CAM_BACK - tb, reg, prop_lit(o + d * tb, GN));
   }
   let lo = U.prop_o.xyz * U.prop_n.w;
   let hi = (U.prop_o.xyz + U.prop_n.xyz - vec3f(1.0)) * U.prop_n.w;
-  let s = slab(oq, dq, lo, hi);
-  if (s.y <= max(s.x, 0.0)) { return vec2f(-1e9, -1.0); }
+  let dqs = select(dq, vec3f(1e-12), abs(dq) < vec3f(1e-12));
+  let s = slab(oq, 1.0 / dqs, lo, hi);
+  if (s.y <= max(s.x, 0.0)) { return vec3f(-1e9, -1.0, 1.0); }
   var t = max(s.x, 0.0) + 1e-5;
   for (var it = 0; it < 96; it++) {
     let D = prop_sdf(o + d * t);
@@ -505,13 +621,20 @@ fn trace_prop(o: vec3f, d: vec3f) -> vec2f {
       let q = oq + dq * (t + D);
       var reg = 10.0;
       if (length(q - vec3f(0.0, 0.0, ${KETTLEBELL_BELL_Z})) > ${KETTLEBELL_HANDLE_FROM}) { reg = 11.0; }
-      return vec2f(CAM_BACK - (t + D), reg);
+      // the grid is coarse: a tetrahedron step of at least one voxel keeps the light unfaceted
+      return vec3f(CAM_BACK - (t + D), reg, prop_lit(o + d * (t + D), max(GN, U.prop_n.w)));
     }
     let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);
     if (t + st >= s.y) { break; }
     t += st;
   }
-  return vec2f(-1e9, -1.0);
+  return vec3f(-1e9, -1.0, 1.0);
+}
+
+/// True when a candidate hit beats the current winner: closer depth wins, and exact ties go
+/// to the smaller object id (preserving the canonical body -> fingers -> head -> prop order).
+fn beats(cand_d: f32, cand_oid: f32, cur_d: f32, cur_oid: f32) -> bool {
+  return cand_d > -1e8 && (cand_d > cur_d || (cand_d == cur_d && cand_oid < cur_oid));
 }
 
 @fragment
@@ -522,29 +645,37 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let dirv = F.cam_dir.xyz;
   let o = u * F.cam_right.xyz + v * F.cam_up.xyz + dirv * CAM_BACK;
   let d = -dirv;
+  // A level camera's rays have no vertical component: keep the division finite (WGSL does not
+  // promise infinities), which still puts that axis's slab at +-huge, as an exact zero would.
+  let dd = select(d, vec3f(1e-12), abs(d) < vec3f(1e-12));
+  let inv = 1.0 / dd;
 
   var depth = -1e9;
   var oid = 0.0;
   var rid = -1.0;
-  let b = trace_body(o, d);
-  if (b.x > depth) { depth = b.x; oid = 1.0; rid = b.y; }
-  // the build script's object order: thumb then the fused four fingers, left hand then right
-  let f0 = trace_finger(12, 15, o, d);
-  if (f0 > depth) { depth = f0; oid = 2.0; rid = 0.0; }
-  let f1 = trace_finger(0, 12, o, d);
-  if (f1 > depth) { depth = f1; oid = 3.0; rid = 0.0; }
-  let f2 = trace_finger(27, 30, o, d);
-  if (f2 > depth) { depth = f2; oid = 4.0; rid = 0.0; }
-  let f3 = trace_finger(15, 27, o, d);
-  if (f3 > depth) { depth = f3; oid = 5.0; rid = 0.0; }
-  let h = trace_head(o, d);
-  if (h > depth) { depth = h; oid = 6.0; rid = 0.0; }
+  var lit = 1.0;
+  // Trace cheap occluders (head, prop, fingers) first so trace_body can stop early behind them,
+  // while beats() preserves the canonical tie priority (smaller oid wins at equal depth).
+  let h = trace_head(o, d, inv);
+  if (beats(h.x, 6.0, depth, oid)) { depth = h.x; oid = 6.0; rid = 0.0; lit = h.y; }
   if (prop_kind() > 0) {
     let pr = trace_prop(o, d);
-    if (pr.x > depth) { depth = pr.x; oid = 7.0; rid = pr.y; }
+    if (beats(pr.x, 7.0, depth, oid)) { depth = pr.x; oid = 7.0; rid = pr.y; lit = pr.z; }
   }
-  if (oid < 0.5) { depth = -9.0; }
-  return vec4f(oid, rid, depth, 1.0);
+  // the build script's object order: thumb then the fused four fingers, left hand then right
+  let f0 = trace_finger(12, 15, o, d, inv, 0, CAM_BACK - depth);
+  if (beats(f0.x, 2.0, depth, oid)) { depth = f0.x; oid = 2.0; rid = 0.0; lit = f0.y; }
+  let f1 = trace_finger(0, 12, o, d, inv, 0, CAM_BACK - depth);
+  if (beats(f1.x, 3.0, depth, oid)) { depth = f1.x; oid = 3.0; rid = 0.0; lit = f1.y; }
+  let f2 = trace_finger(27, 30, o, d, inv, 1, CAM_BACK - depth);
+  if (beats(f2.x, 4.0, depth, oid)) { depth = f2.x; oid = 4.0; rid = 0.0; lit = f2.y; }
+  let f3 = trace_finger(15, 27, o, d, inv, 1, CAM_BACK - depth);
+  if (beats(f3.x, 5.0, depth, oid)) { depth = f3.x; oid = 5.0; rid = 0.0; lit = f3.y; }
+  let b = trace_body(o, d, inv, CAM_BACK - depth);
+  if (beats(b.x, 1.0, depth, oid)) { depth = b.x; oid = 1.0; rid = b.y; lit = b.z; }
+  if (oid < 0.5) { depth = -9.0; lit = 1.0; }
+  // w: dot(surface normal, light), exact at the hit (rgba16float keeps it to well under a degree)
+  return vec4f(oid, rid, depth, lit);
 }
 `
 
@@ -610,6 +741,7 @@ export const COVER_WGSL = /* wgsl */ `${COMMON}
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let q = vec2i(pos.xy);
   let half = U.stroke.x * 0.5;
+  if (textureLoad(marks, q, 0).r > 0.5) { return vec4f(clamp(half + 0.5, 0.0, 1.0), 0.0, 0.0, 1.0); }
   let rmax = half + 1.5;
   let p = i32(ceil(rmax));
   let size = vec2i(U.grid.xy);
@@ -626,35 +758,132 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 }
 `
 
+/** Distance-pass sentinel: "no silhouette within reach". Finite, and well inside r16float (max 65504). */
+export const DIST_INF = 4096
+
+/**
+ * Pass 3b: horizontal distance (grid pixels) to the nearest silhouette pixel in this row, out
+ * to p = ceil(outer contour + one frame pixel); DIST_INF beyond. The silhouette is the figure
+ * (ids.x) or its inner stroke (cover). The two 1D passes give the exact Euclidean distance for
+ * every d <= p, the only distances the rim reads.
+ */
+export const DIST_H_WGSL = /* wgsl */ `${COMMON}
+@group(0) @binding(0) var<uniform> U: Params;
+@group(0) @binding(1) var ids: texture_2d<f32>;
+@group(0) @binding(2) var cover: texture_2d<f32>;
+
+const DIST_INF: f32 = ${fl(DIST_INF)};
+
+@fragment
+fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let g = vec2i(pos.xy);
+  if (textureLoad(ids, g, 0).x > 0.5 || textureLoad(cover, g, 0).r > 0.5) {
+    return vec4f(0.0, 0.0, 0.0, 1.0);
+  }
+  let size = vec2i(U.grid.xy);
+  let px = U.grid.z * U.grid.w;
+  let p = i32(ceil(U.stroke.y + px));
+  var best = DIST_INF;
+  for (var dx = -p; dx <= p; dx++) {
+    let x = g.x + dx;
+    if (x < 0 || x >= size.x) { continue; }
+    let q = vec2i(x, g.y);
+    if (textureLoad(ids, q, 0).x > 0.5 || textureLoad(cover, q, 0).r > 0.5) {
+      best = min(best, abs(f32(dx)));
+    }
+  }
+  return vec4f(best, 0.0, 0.0, 1.0);
+}
+`
+
+/** Pass 3c: Euclidean distance to the silhouette from pass 3b's rows, out to the same p. */
+export const DIST_V_WGSL = /* wgsl */ `${COMMON}
+@group(0) @binding(0) var<uniform> U: Params;
+@group(0) @binding(1) var silHoriz: texture_2d<f32>;
+
+const DIST_INF: f32 = ${fl(DIST_INF)};
+
+@fragment
+fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let g = vec2i(pos.xy);
+  let h0 = textureLoad(silHoriz, g, 0).r;
+  if (h0 <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  let size = vec2i(U.grid.xy);
+  let px = U.grid.z * U.grid.w;
+  let p = i32(ceil(U.stroke.y + px));
+  var minD2 = select(1e9, h0 * h0, h0 < 4000.0);
+  for (var dy = -p; dy <= p; dy++) {
+    let dy2 = f32(dy * dy);
+    if (dy2 >= minD2) { continue; }
+    let y = g.y + dy;
+    if (y < 0 || y >= size.y) { continue; }
+    let hx = textureLoad(silHoriz, vec2i(g.x, y), 0).r;
+    if (hx < 4000.0) { minD2 = min(minD2, hx * hx + dy2); }
+  }
+  return vec4f(select(DIST_INF, sqrt(minD2), minD2 < 1e8), 0.0, 0.0, 1.0);
+}
+`
+
 export const COMPOSE_WGSL = /* wgsl */ `${COMMON}
 @group(0) @binding(0) var<uniform> U: Params;
 @group(0) @binding(1) var ids: texture_2d<f32>;
 @group(0) @binding(2) var cover: texture_2d<f32>;
 @group(0) @binding(3) var<uniform> F: Frame;
+@group(0) @binding(4) var<uniform> P: Palette;
+@group(0) @binding(5) var silDist: texture_2d<f32>;
 
-const BG = vec3f(0.96862745, 0.96078431, 0.94117647);       // #F7F5F0
-const LINE = vec3f(0.10980392, 0.10980392, 0.10980392);     // #1C1C1C
-const GROUND = vec3f(0.16470588, 0.16470588, 0.16470588);   // #2A2A2A
+// The colours (lib/exerciseFigure/palette.ts), sRGB 0..1. bg.w = 1 on a light board (the
+// Whiteboard). A fill slot's w = 1 when its seams are drawn in charcoal on the dark board.
+struct Palette {
+  bg: vec4f, line: vec4f, inner: vec4f, ground: vec4f,
+  skin: vec4f, top: vec4f, shorts: vec4f, shoe: vec4f,
+  sole: vec4f, sock: vec4f, load: vec4f, handle: vec4f,
+}
 
-fn fill(rid: f32) -> vec3f {
+const SEED: f32 = 1.0;          // fixed: the board's grain stands still at a fixed canvas size
+const WOBBLE: f32 = 0.48;       // how far the hand-drawn inner line wanders, frame pixels
+const SHADE_STEP: f32 = 0.16;   // surfaces with light below this are 16% darker
+
+fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn vnoise(p: vec2f) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash2(i), hash2(i + vec2f(1.0, 0.0)), u.x),
+    mix(hash2(i + vec2f(0.0, 1.0)), hash2(i + vec2f(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+fn wander(fp: vec2f) -> vec2f {
+  let s = fp / 13.0 + vec2f(SEED * 17.3, SEED * 9.1);
+  return (vec2f(vnoise(s), vnoise(s + vec2f(31.7, 11.3))) - vec2f(0.5)) * 2.0 * WOBBLE;
+}
+
+/// The fill of a material id (march pass): 0 skin, 1 top, 2 shorts, 3 shoe, 4 sole, 5 sock,
+/// 10 the loaded part of the prop, 11 its handle or bar.
+fn fillSlot(rid: f32) -> vec4f {
   let r = i32(rid);
-  if (r == 0) { return vec3f(0.92549020, 0.90980392, 0.88627451); }   // skin   #ECE8E2
-  if (r == 1) { return vec3f(0.81176471, 0.80392157, 0.78823529); }   // top    #CFCDC9
-  if (r == 2) { return vec3f(0.63921569, 0.63137255, 0.61568627); }   // shorts #A3A19D
-  if (r == 3 || r == 10) { return vec3f(0.94117647, 0.47843137, 0.18039216); }  // shoe, bell #F07A2E
-  if (r == 11) { return vec3f(0.43529412, 0.42352941, 0.41176471); }  // handle #6F6C69
-  return vec3f(1.0);                                                  // sole, lace
+  if (r == 0) { return P.skin; }
+  if (r == 1) { return P.top; }
+  if (r == 2) { return P.shorts; }
+  if (r == 3) { return P.shoe; }
+  if (r == 4) { return P.sole; }
+  if (r == 5) { return P.sock; }
+  if (r == 10) { return P.load; }
+  if (r == 11) { return P.handle; }
+  return P.sole;
 }
 
 fn shade(g: vec2i) -> vec3f {
   let size = vec2i(U.grid.xy);
   let px = U.grid.z * U.grid.w;                    // one 720-frame pixel, in grid pixels
+  let fp = (vec2f(g) + 0.5) / px;                  // frame pixels: the grain's scale
+  let lightBg = P.bg.w > 0.5;
   let c = textureLoad(ids, g, 0);
-  let cov = textureLoad(cover, g, 0).r;
-  var col = BG;
-  // Ground line at the floor, as in the approved frames: a fixed span per exercise (what sits
-  // near the floor over the whole loop), a slow wobble in height and weight, faded ends.
-  // Everything here is in pixels of the 720-wide frame.
+  var col = P.bg.rgb;
+  // 1. Ground line at the floor: a fixed span per exercise (what sits near the floor over the
+  // whole loop), a slow wobble in height and weight, faded ends. In 720-frame pixels.
   if (F.reserved[0].y > F.reserved[0].x) {
     let ppm = 720.0 / F.cam_up.w;
     let floor_row = U.grid.y / px * 0.5 + F.cam_dir.w * ppm;
@@ -666,26 +895,71 @@ fn shade(g: vec2i) -> vec3f {
       let yc = floor_row + 0.5 + 0.35 * sin(x / 37.0) + 0.2 * sin(x / 11.0 + 1.3);
       let hw = 0.95 + 0.2 * sin(x / 53.0 + 0.4);
       let ramp = clamp(min(x - x0, x1 - 1.0 - x) / 12.0, 0.0, 1.0);
-      col = mix(col, GROUND, clamp(hw + 0.5 - abs(y - yc), 0.0, 1.0) * ramp);
+      col = mix(col, P.ground.rgb, clamp(hw + 0.5 - abs(y - yc), 0.0, 1.0) * ramp);
     }
   }
   if (c.x > 0.5) {
-    col = fill(c.y);
+    // 2. The figure: its material's colour, one flat shadow step from the exact light (ids.w),
+    // rubbed into the board as chalk (dark) or washed on as dry-erase ink (light).
+    col = fillSlot(c.y).rgb;
+    if (c.w < SHADE_STEP) { col = col * (1.0 - SHADE_STEP); }
+    if (!lightBg) {
+      let tooth = 0.55 * vnoise(fp * 0.72) + 0.45 * vnoise(fp * 1.95);
+      let rub = 0.5 + 0.5 * sin((fp.x - fp.y) * 0.52 + 2.4 * vnoise(fp * 0.12 + vec2f(SEED)));
+      let covFill = clamp(0.58 + 0.38 * tooth * (0.74 + 0.26 * rub), 0.48, 0.98);
+      col = mix(P.bg.rgb, col, covFill);
+    } else {
+      let mstr = vnoise(vec2f((fp.x + fp.y) * 0.24, (fp.x - fp.y) * 0.028) + vec2f(SEED * 2.0));
+      col = mix(P.bg.rgb, col, clamp(0.66 + 0.28 * mstr, 0.60, 0.94));
+    }
   } else {
-    let r = U.stroke.y;
-    let p = i32(ceil(r));
-    var outer = false;
-    for (var dy = -p; dy <= p && !outer; dy++) {
-      for (var dx = -p; dx <= p; dx++) {
-        if (f32(dx * dx + dy * dy) > r * r + 1e-9) { continue; }
-        let n = g + vec2i(dx, dy);
-        if (n.x < 0 || n.y < 0 || n.x >= size.x || n.y >= size.y) { continue; }
-        if (textureLoad(ids, n, 0).x > 0.5 || textureLoad(cover, n, 0).r > 0.5) { outer = true; break; }
+    // 3. Around the figure: the peel shadow first (Whiteboard), then the rim over it.
+    let r = U.stroke.y;                            // outer contour, grid pixels
+    let d = textureLoad(silDist, g, 0).r;
+    if (lightBg) {
+      let shCoord = g - vec2i(i32(round(3.2 * px)), i32(round(4.4 * px)));
+      var dSh = ${fl(DIST_INF)};
+      if (shCoord.x >= 0 && shCoord.y >= 0 && shCoord.x < size.x && shCoord.y < size.y) {
+        dSh = textureLoad(silDist, shCoord, 0).r;
+      }
+      if (dSh < r + 0.6 * px) {
+        let shMask = 1.0 - smoothstep(r - 0.6 * px, r + 0.6 * px, dSh);
+        col = mix(col, vec3f(0.14, 0.12, 0.10), 0.22 * shMask);
       }
     }
-    if (outer) { col = LINE; }
+    // Hand-cut powdery chalk rim (dark) or matte cut-out card rim (light).
+    let rimNoise = (vnoise(fp * 0.34 + vec2f(SEED)) - 0.5) * 1.15 * px;
+    let dEdge = d + rimNoise;
+    let rimMask = 1.0 - smoothstep(r - 1.25 * px, r + 0.35 * px, dEdge);
+    if (rimMask > 0.001) {
+      var rimCol = P.line.rgb;
+      if (lightBg) {
+        let edge = smoothstep(r - 1.45 * px, r - 0.15 * px, d);
+        rimCol = mix(rimCol, vec3f(0.14, 0.12, 0.10), 0.28 * edge);
+        let paper = 0.94 + 0.06 * vnoise(fp * 1.1);
+        col = mix(col, rimCol * paper, rimMask);
+      } else {
+        let dust = 0.78 + 0.22 * vnoise(fp * 1.15);
+        col = mix(col, rimCol, rimMask * dust);
+      }
+    }
   }
-  return mix(col, LINE, cov);
+  // 4. The hand-drawn inner line: the stroke coverage read a fraction of a pixel off (bilinear),
+  // so the wobble survives a phone's 1x grid. Seams on pale materials on the dark board are
+  // charcoal (decided per material, never per pixel, so no halo and no speckle).
+  let qf = clamp(vec2f(g) + wander(fp) * px, vec2f(0.0), vec2f(size - vec2i(1)));
+  let qi = vec2i(floor(qf));
+  let q1 = min(qi + vec2i(1), size - vec2i(1));
+  let f = qf - vec2f(qi);
+  let c00 = textureLoad(cover, qi, 0).r;
+  let c10 = textureLoad(cover, vec2i(q1.x, qi.y), 0).r;
+  let c01 = textureLoad(cover, vec2i(qi.x, q1.y), 0).r;
+  let c11 = textureLoad(cover, q1, 0).r;
+  var ink = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+  ink = ink * (0.72 + 0.28 * vnoise(fp / 21.0 + vec2f(SEED * 5.0)));
+  let darkInk = c.x > 0.5 && fillSlot(c.y).w > 0.5;
+  let inkCol = select(P.inner.rgb, vec3f(0.10, 0.085, 0.075), darkInk);
+  return mix(col, inkCol, ink);
 }
 
 @fragment
@@ -696,6 +970,7 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   for (var sy = 0; sy < ss; sy++) {
     for (var sx = 0; sx < ss; sx++) { acc += shade(base + vec2i(sx, sy)); }
   }
+  // Always opaque: the fills already sit over P.bg, so a fractional alpha would tint twice.
   return vec4f(acc / f32(ss * ss), 1.0);
 }
 `

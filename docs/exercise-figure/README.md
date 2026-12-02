@@ -14,7 +14,8 @@ on iPhone (Metal), Android (Vulkan) and the web.
 assets/exercise-figure/<clip>.wfm        motion file, 0.6 to 1.8 KB
   └─ lib/exerciseFigure/motion           decodeMotion, sampleMotion(t) -> FrameInputs (55 joints, ...)
        └─ lib/exerciseFigure/rig         packFrame -> 2440 floats: the body's shapes for this frame
-            └─ lib/exerciseFigure/renderer   createFigureRenderer: four WGSL passes -> pixels
+            └─ lib/exerciseFigure/renderer   createFigureRenderer: six WGSL passes -> pixels
+                 (colours: lib/exerciseFigure/palette.ts, from the athlete's sport and scheme)
 ```
 
 - `lib/exerciseFigure/figurePlayer.ts` ties the first three together: `createFigurePlayer(bytes)`
@@ -52,19 +53,41 @@ A simulator draws with the Mac's GPU. Frame rate on a real device is still to me
 
 ## The character
 
-The body is the approved signed-distance character: round cones and ellipsoids on the recorded
-joints, a smooth union per body part, limb blends near each attachment, garments a few
-millimetres proud of the skin, everything clipped at the floor. Every number comes from the
-approved build script; the rig and the shader restyle nothing. Golden tests pin the rig to that
-script (`lib/__tests__/exerciseFigureRig.test.ts`).
+**Chalk-Rub Pastel · The Wedge** (locked by Azhar 2026-12-02; spec:
+`docs/exercise-figure/chalk-rub-pastel-handoff.md` on `t3/character-discovery`).
+
+The body is the signed-distance character: round cones and ellipsoids on the recorded joints, a
+smooth union per body part, limb blends near each attachment, garments a few millimetres proud
+of the skin, everything clipped at the floor. The rig reshapes the r5 body into the Wedge
+(`WEDGE_RIG` in `rig/constants.ts`): pinches at shoulder, elbow, hip and knee, reverse-flared
+forearms and calves, a narrow pelvis, larger hands and lower, longer shoes, and a tapered shield
+head with no hair and no face. Short sleeves and low socks are drawn on it. **The recorded joints
+never move** (0 m drift; the rig test checks the packed joint rows).
+
+Golden tests pin the rig to the character-discovery prototype's Wedge packer, run independently
+(`lib/__tests__/exerciseFigureRig.test.ts`, `exerciseFigureParity.test.ts`; provenance in
+`lib/exerciseFigure/__fixtures__/rig/README.md`).
 
 The shader's passes:
 
 1. **march**: sphere-trace the body, each hand's fingers, the head and the prop per pixel; write
-   object id, material id and depth.
+   object id, material id, depth, and the surface's exact light (dot of the SDF normal and the
+   light, from a 4-tap tetrahedron gradient at the hit).
 2. **marks**: the contour, one pixel wide: object, material and depth changes.
-3. **cover**: anti-aliased stroke coverage from the distance to the nearest mark.
-4. **compose**: flat fills, strokes, the heavier outer contour, the ground line.
+3. **cover**: anti-aliased inner-stroke coverage from the distance to the nearest mark.
+4. **dist_h**, 5. **dist_v**: distance to the silhouette, as two bounded 1D scans (exact out to the
+   rim's reach; `r16float`, 4096 meaning nothing near).
+6. **compose**: the fills rubbed into the board as chalk (Chalkboard) or washed on as dry-erase
+   ink (Whiteboard), one flat shadow step, the Whiteboard's peel shadow, the powdery rim
+   (4.8 px at 720), the wobbling hand-drawn inner line (1.85 px), the ground line. Always opaque.
+
+Colour comes from `deriveFigurePalette(sport, scheme, kit?)` as a uniform: a sport, scheme or
+earned-kit change rewrites 192 bytes, never a shader or a pipeline. A jersey that would read too
+close to the skin on the Chalkboard (10 warm and tan sports) is lifted to its sport's own hue.
+White shoes and socks get charcoal seams on the Chalkboard. Hosts sit the canvas on the scheme's
+instrument background, the colour the figure clears to.
+
+Reduce Motion holds each clip's clearest teaching pose (`FIGURE_KEY_PHASE` in `clips.ts`).
 
 Only the figure's rectangle is drawn; the rest of the frame is cleared.
 
@@ -118,8 +141,13 @@ The ground line's ends are found by the player from the shapes near the floor. T
 
 ## Not done yet
 
-- Frame time on a physical iPhone. On an M4 Mac the four passes take about 6 ms at 990 x 990 px.
-  The simulator's GPU numbers say little about a phone.
-- The approved line's hand-drawn wobble. The strokes here are even.
+- Frame time on a physical iPhone. The gate: all six passes within 4.0 ms of GPU time on the
+  200 pt Execute stage, a 16.7 ms median frame interval with under 1% dropped (8.5 ms and 2% at
+  120 Hz). Development builds measure it: **GPU timing** on the dev screen turns on per-pass
+  timestamps (where the GPU has them) and adds a median and dropped-frame readout, here and on
+  Execute.
+- The Gates table above was measured on the r5 look (2026-11-30). The Wedge's reference frames
+  are still to re-capture and approve; until then the offline references are
+  `.demo-work/character-directions/r18-viewer` and `r19-viewer` on `t3/character-discovery`.
 - A still frame for lists. One live canvas per list row is too many. (Reduce Motion holds one frame of the live figure.)
 - Android: the config plugin raises `minSdkVersion` to 26. Not yet run on a device.

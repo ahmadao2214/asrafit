@@ -1,7 +1,16 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { packFrame } from '../exerciseFigure/rig/packFrame'
-import { OFF_FCONE, V4_FCONE } from '../exerciseFigure/rig/constants'
+import {
+  CHAIN_REACH,
+  GROUP_ATTACH,
+  N_CHAIN,
+  OFF_CHAIN,
+  OFF_FCONE,
+  V4_CHAIN,
+  V4_FCONE,
+  WEDGE_RIG,
+} from '../exerciseFigure/rig/constants'
 import {
   PACKED_FLOATS,
   type ClipConsts,
@@ -9,8 +18,9 @@ import {
   type Vec3,
 } from '../exerciseFigure/types'
 
-// Golden blocks: written by pack_frame() in runtime_fig/dump_inputs.py from the approved build
-// script, for 4 frames per clip. See lib/exerciseFigure/__fixtures__/rig/README.md.
+// Golden blocks: the Wedge, written by the character-discovery prototype's packFrame (with
+// CHAIN_REACH = 0.30) from the recorded r5 inputs, for 4 frames per clip. Independent of the
+// runtime rig under test. See lib/exerciseFigure/__fixtures__/rig/README.md.
 const FIX = join(__dirname, '../exerciseFigure/__fixtures__/rig')
 const TOL = 1e-5
 const CASES: [string, number][] = [
@@ -82,7 +92,7 @@ const fconeOf = (B: Float32Array, n: number) => {
   }
 }
 
-describe('packFrame (rig) against the Python reference', () => {
+describe('packFrame (rig) against the Wedge reference', () => {
   it('has 20 golden frames of the right size', () => {
     expect(CASES.length).toBe(20)
     for (const [name, frame] of CASES) expect(loadGolden(name, frame).length).toBe(PACKED_FLOATS)
@@ -107,7 +117,7 @@ describe('packFrame (rig) against the Python reference', () => {
 
   it('writes the header counts and prop kind', () => {
     const B = packFrame(loadInputs('goblet', 0), loadClip('goblet'))
-    expect(Array.from(B.slice(12, 16))).toEqual([36, 32, 30, 1])
+    expect(Array.from(B.slice(12, 16))).toEqual([38, 32, 30, 1])
   })
 
   it('packs the barbell clip as kind 2 and the bodyweight clips as kind 0', () => {
@@ -123,7 +133,7 @@ describe('packFrame (rig) against the Python reference', () => {
     expect(Array.from(B.slice(34 * 4, 38 * 4)).every((x) => x === 0)).toBe(true)
   })
 
-  it('draws an open hand as a mitten (radii x 1.15, blend 0.016)', () => {
+  it('draws an open hand as a Wedge mitten (radii x 1.15 x 1.18, blend 0.016)', () => {
     const inputs = loadInputs('goblet', 0)
     const j = { ...inputs.joints }
     // straighten the left middle finger along hand -> middle_01: curl 0 deg
@@ -134,26 +144,55 @@ describe('packFrame (rig) against the Python reference', () => {
     j.middle_03_l = [m1[0] + d[0] * 0.5, m1[1] + d[1] * 0.5, m1[2] + d[2] * 0.5]
     const B = packFrame({ ...inputs, joints: j }, loadClip('goblet'))
     const index = fconeOf(B, 0)
-    expect(index.r1).toBeCloseTo(0.0122 * 1.15, 7)
+    const HK = WEDGE_RIG.hand
+    expect(index.r1).toBeCloseTo(0.0122 * 1.15 * HK, 7)
     expect(index.k).toBeCloseTo(0.016, 7)
     expect(index.obj).toBe(0)
     const thumb = fconeOf(B, 12)
-    expect(thumb.r1).toBeCloseTo(0.015 * 1.12, 7)
+    expect(thumb.r1).toBeCloseTo(0.015 * 1.12 * HK, 7)
     expect(thumb.obj).toBe(1)
     // the right hand still grips
-    expect(fconeOf(B, 15).r1).toBeCloseTo(0.0122 * 1.05, 7)
+    expect(fconeOf(B, 15).r1).toBeCloseTo(0.0122 * 1.05 * HK, 7)
     expect(fconeOf(B, 15).k).toBeCloseTo(0.013, 7)
   })
 
-  it('uses the barbell fist (radii x 1.12, tips x 1.05) on a barbell clip', () => {
+  it('uses the barbell fist (radii x 1.12 x 1.18, tips x 1.05) on a barbell clip', () => {
     const inputs = loadInputs('goblet', 0)
     const B = packFrame(inputs, { ...loadClip('goblet'), prop: 'barbell' })
     expect(B[15]).toBe(2)
     const tipCone = fconeOf(B, 2) // left index, third segment
-    expect(tipCone.r1).toBeCloseTo(0.0109 * 1.12, 7)
+    expect(tipCone.r1).toBeCloseTo(0.0109 * 1.12 * WEDGE_RIG.hand, 7)
     const p2 = inputs.joints.index_02_l
     const p3 = inputs.joints.index_03_l
     for (let c = 0; c < 3; c++) expect(tipCone.b[c]).toBeCloseTo(p3[c] + (p3[c] - p2[c]) * 1.05, 6)
+  })
+
+  it.each(CASES)('%s frame %i moves no joint (0 m drift in the packed headers)', (name, frame) => {
+    const inputs = loadInputs(name, frame)
+    const B = packFrame(inputs, loadClip(name))
+    const f = (v: number) => Math.fround(v)
+    const row = (v4: number) => Array.from(B.slice(v4 * 4, v4 * 4 + 3))
+    // limb attachments (GROUP_ATTACH), hands, neck: exactly the recorded joints
+    for (const g of GROUP_ATTACH) expect(row(3 + g.group)).toEqual(inputs.joints[g.joint].map(f))
+    expect(row(8)).toEqual(inputs.joints.hand_l.map(f))
+    expect(row(9)).toEqual(inputs.joints.hand_r.map(f))
+    expect(row(12)).toEqual(inputs.joints.neck_01.map(f))
+  })
+
+  it('tags the upper arms for the sleeve and widens the chain reach to clear the Wedge chest', () => {
+    const B = packFrame(loadInputs('goblet', 0), loadClip('goblet'))
+    const tags = new Set<number>()
+    for (let i = 0; i < B[12]; i++) tags.add(B[(40 + i * 8) * 4 + 22])
+    expect(tags.has(15)).toBe(true)
+    expect(tags.has(16)).toBe(true)
+    // Exported CHAIN_REACH clears the actual widest packed torso-chain radius by CHAIN_CLEAR (0.07)
+    let maxChestR = 0
+    for (let e = 0; e < N_CHAIN; e++) {
+      const o = (OFF_CHAIN + e * V4_CHAIN + 1) * 4
+      maxChestR = Math.max(maxChestR, B[o], B[o + 1], B[o + 2])
+    }
+    expect(maxChestR).toBeGreaterThan(0.22)
+    expect(CHAIN_REACH - maxChestR).toBeGreaterThan(0.07)
   })
 
   it('rejects a short output buffer and a missing joint', () => {

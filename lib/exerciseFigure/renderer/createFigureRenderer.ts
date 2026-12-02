@@ -16,16 +16,25 @@ import {
   V4_PRIM,
   V4_PROP,
 } from '../rig/constants'
+import { deriveFigurePalette, packPalette, PALETTE_FLOATS } from '../palette'
 import type { FigureRenderer, FigureRendererOptions } from '../types'
 import { PACKED_FLOATS } from '../types'
-import { COMPOSE_WGSL, COVER_WGSL, MARCH_WGSL, MARKS_WGSL } from './figureWgsl'
+import {
+  COMPOSE_WGSL,
+  COVER_WGSL,
+  DIST_H_WGSL,
+  DIST_INF,
+  DIST_V_WGSL,
+  MARCH_WGSL,
+  MARKS_WGSL,
+} from './figureWgsl'
 
 /** Look constants, in pixels of the approved 720-wide frame. */
 export const FIGURE_LOOK = {
-  /** Inner stroke width. Line Art's nominal 2.7 renders at about 1.2 (calibrated on the goblet). */
-  innerPx: 1.2,
-  /** How far the figure is grown, in the line colour, for the heavier outer contour. */
-  outerPx: 1.9,
+  /** Inner stroke width: the Chalk-Rub Pastel hand-drawn line. */
+  innerPx: 1.85,
+  /** The rim round the silhouette (powdery chalk, or the cut-out card's edge). */
+  outerPx: 4.8,
   /** A depth step on one object bigger than this (metres) can be a contour. */
   depthJumpM: 0.035,
   /**
@@ -46,8 +55,6 @@ export interface FigureRendererExtras {
   /** Format of the id/depth buffer. `rgba16float` everywhere; `rgba32float` for exact tests. */
   idFormat?: GPUTextureFormat
   look?: Partial<typeof FIGURE_LOOK>
-  /** Measure GPU time per pass (needs the `timestamp-query` device feature). */
-  timing?: boolean
   /** Draw every pixel instead of only the figure's rectangle (tests). */
   fullFrame?: boolean
   /** Replace the march shader (regression tests against an earlier version). */
@@ -59,7 +66,7 @@ export interface FigureRendererDebug extends FigureRenderer {
   idTexture: GPUTexture
   gridWidth: number
   gridHeight: number
-  /** GPU milliseconds per pass for the last frame (march, marks, cover, compose), when `timing` is on. */
+  /** GPU milliseconds per pass for the last frame (march, marks, cover, distH, distV, compose), when `timing` is on. */
   readTimings?: () => Promise<number[]>
 }
 
@@ -178,11 +185,15 @@ function clampRect(x0: number, y0: number, x1: number, y1: number, w: number, h:
   return [cx0, cy0, cx1 - cx0, cy1 - cy0]
 }
 
+/** The Whiteboard peel shadow's offset, frame pixels (right, down). */
+export const PEEL_SHADOW_PX: readonly [number, number] = [3.2, 4.4]
+
 /**
  * The scissor rectangle of each pass, from the figure's bounds on the grid. Each pass reads a
  * few pixels around what the pass before it wrote, so the rectangles grow in turn. The last
  * one is in output pixels and also covers the ground line (its span, and a few rows around
- * the floor). Every rectangle lies inside its target; an off-screen figure gives empty ones.
+ * the floor) and the Whiteboard peel shadow (offset right and down). Every rectangle lies
+ * inside its target; an off-screen figure gives empty ones.
  */
 export function passRects(
   b: Bounds,
@@ -192,14 +203,18 @@ export function passRects(
   ss: number,
   scale: number,
   look: Pick<typeof FIGURE_LOOK, 'innerPx' | 'outerPx'>
-): { tight: Rect; marked: Rect; stroked: Rect; out: Rect } {
+): { tight: Rect; marked: Rect; stroked: Rect; silHoriz: Rect; silDist: Rect; out: Rect } {
   const px = scale * ss
-  const stroke = (look.outerPx + look.innerPx) * px + 3
+  const r = look.outerPx * px
+  // the inner stroke's reach (cover pass); never less than the marks' 5
+  const innerPad = Math.max(5, Math.ceil((look.innerPx * 0.5 + 2.5) * px) + 2)
+  // the rim's reach past the stroke: contour, rim noise and the outer feather
+  const dtPad = Math.ceil(r + (look.innerPx * 0.5 + 1.0) * px) + 3
   const grow = (m: number) => clampRect(b[0] - m, b[1] - m, b[2] + m, b[3] + m, gw, gh)
-  let x0 = b[0] - stroke
-  let y0 = b[1] - stroke
-  let x1 = b[2] + stroke
-  let y1 = b[3] + stroke
+  let x0 = b[0] - dtPad
+  let y0 = b[1] - dtPad
+  let x1 = b[2] + dtPad + Math.ceil(PEEL_SHADOW_PX[0] * px)
+  let y1 = b[3] + dtPad + Math.ceil(PEEL_SHADOW_PX[1] * px)
   const figure = [x0, y0, x1, y1].every(Number.isFinite) && x1 > x0 && y1 > y0
   if (packed[O_GROUND + 1] > packed[O_GROUND]) {
     const ppm = gw / packed[11]
@@ -216,7 +231,9 @@ export function passRects(
   return {
     tight: grow(2),
     marked: grow(5),
-    stroked: grow(stroke),
+    stroked: grow(innerPad),
+    silHoriz: clampRect(b[0] - dtPad, b[1] - innerPad, b[2] + dtPad, b[3] + innerPad, gw, gh),
+    silDist: grow(dtPad),
     out: clampRect(x0 / ss, y0 / ss, x1 / ss, y1 / ss, gw / ss, gh / ss),
   }
 }
@@ -293,6 +310,23 @@ export function createFigureRenderer(
   const idTex = target(idFormat, gw, gh, GPUTextureUsage.COPY_SRC)
   const markTex = target('r8unorm', gw, gh)
   const coverTex = target('r8unorm', gw, gh)
+  // distance to the silhouette (grid pixels): horizontal, then Euclidean
+  const silHorizTex = target('r16float', gw, gh)
+  const silDistTex = target('r16float', gw, gh)
+
+  const paletteBuf = device.createBuffer({
+    size: PALETTE_FLOATS * 4,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  })
+  const paletteData = new Float32Array(PALETTE_FLOATS)
+  /** Compose's clear colour outside the figure's rectangle: the palette's board. */
+  let clearBg: GPUColor = { r: 1, g: 1, b: 1, a: 1 }
+  const setPalette = (palette: Parameters<FigureRenderer['setPalette']>[0]) => {
+    packPalette(palette, paletteData)
+    device.queue.writeBuffer(paletteBuf, 0, paletteData)
+    clearBg = { r: paletteData[0], g: paletteData[1], b: paletteData[2], a: 1 }
+  }
+  setPalette(opts.palette ?? deriveFigurePalette('basketball', 'whiteboard'))
 
   const pipeline = (code: string, format: GPUTextureFormat) => {
     const module = device.createShaderModule({ code })
@@ -306,6 +340,8 @@ export function createFigureRenderer(
   const march = pipeline(opts.marchWgsl ?? MARCH_WGSL, idFormat)
   const marks = pipeline(MARKS_WGSL, 'r8unorm')
   const cover = pipeline(COVER_WGSL, 'r8unorm')
+  const distH = pipeline(DIST_H_WGSL, 'r16float')
+  const distV = pipeline(DIST_V_WGSL, 'r16float')
   const compose = pipeline(COMPOSE_WGSL, opts.format)
 
   const bind = (p: GPURenderPipeline, resources: GPUBindingResource[]) =>
@@ -316,6 +352,8 @@ export function createFigureRenderer(
   const idView = idTex.createView()
   const markView = markTex.createView()
   const coverView = coverTex.createView()
+  const silHorizView = silHorizTex.createView()
+  const silDistView = silDistTex.createView()
   const marchBind = bind(march, [
     { buffer: frameBuf },
     { buffer: paramBuf },
@@ -324,9 +362,18 @@ export function createFigureRenderer(
   ])
   const marksBind = bind(marks, [{ buffer: paramBuf }, idView])
   const coverBind = bind(cover, [{ buffer: paramBuf }, markView])
-  const composeBind = bind(compose, [{ buffer: paramBuf }, idView, coverView, { buffer: frameBuf }])
+  const distHBind = bind(distH, [{ buffer: paramBuf }, idView, coverView])
+  const distVBind = bind(distV, [{ buffer: paramBuf }, silHorizView])
+  const composeBind = bind(compose, [
+    { buffer: paramBuf },
+    idView,
+    coverView,
+    { buffer: frameBuf },
+    { buffer: paletteBuf },
+    silDistView,
+  ])
 
-  const PASSES = 4
+  const PASSES = 6
   const querySet = opts.timing
     ? device.createQuerySet({ type: 'timestamp', count: PASSES * 2 })
     : null
@@ -338,7 +385,8 @@ export function createFigureRenderer(
     : null
   let passIndex = 0
 
-  const BG = { r: 0xf7 / 255, g: 0xf5 / 255, b: 0xf0 / 255, a: 1 }
+  /** Outside its rectangle a distance reads "nothing near". */
+  const FAR: GPUColor = { r: DIST_INF, g: 0, b: 0, a: 1 }
   const draw = (
     encoder: GPUCommandEncoder,
     view: GPUTextureView,
@@ -383,12 +431,16 @@ export function createFigureRenderer(
         tight,
         marked,
         stroked,
+        silHoriz,
+        silDist,
         out: outRect,
       } = passRects(bounds, packed, gw, gh, ss, scale, look)
       draw(encoder, idView, march, marchBind, tight, { r: 0, g: -1, b: -9, a: 1 })
       draw(encoder, markView, marks, marksBind, marked)
       draw(encoder, coverView, cover, coverBind, stroked)
-      draw(encoder, targetView, compose, composeBind, outRect, BG)
+      draw(encoder, silHorizView, distH, distHBind, silHoriz, FAR)
+      draw(encoder, silDistView, distV, distVBind, silDist, FAR)
+      draw(encoder, targetView, compose, composeBind, outRect, clearBg)
       if (querySet && queryBuf) encoder.resolveQuerySet(querySet, 0, PASSES * 2, queryBuf, 0)
       device.queue.submit([encoder.finish()])
     },
@@ -417,12 +469,14 @@ export function createFigureRenderer(
             })
           }
         : undefined,
+    setPalette,
     destroy() {
-      for (const t of [idTex, markTex, coverTex, propTex]) t.destroy()
+      for (const t of [idTex, markTex, coverTex, silHorizTex, silDistTex, propTex]) t.destroy()
       querySet?.destroy()
       queryBuf?.destroy()
       frameBuf.destroy()
       paramBuf.destroy()
+      paletteBuf.destroy()
     },
   }
 }

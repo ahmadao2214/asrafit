@@ -30,7 +30,11 @@ const template = {
 }
 
 const sets = (n: number, done = false) =>
-  Array.from({ length: n }, () => ({ completed: done, skipped: false, repsCompleted: done ? 12 : undefined }))
+  Array.from({ length: n }, () => ({
+    completed: done,
+    skipped: false,
+    repsCompleted: done ? 12 : undefined,
+  }))
 
 let mockSession: any
 const mockUpdateProgress = jest.fn().mockResolvedValue(undefined)
@@ -73,6 +77,17 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
+// and the scheme is whatever useSportScheme gives (mocked or real), as before.
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({
+    sport: 'basketball',
+    scheme: (
+      require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
+    ).useSportScheme(),
+    program: undefined,
+  }),
+}))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
