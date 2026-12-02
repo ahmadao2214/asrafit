@@ -46,6 +46,8 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    scheduleOverrides: { getWeekSchedule: 'getWeekSchedule' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -97,7 +99,12 @@ function renderFresh() {
     template: threeLifts,
     exercises: [
       { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: [open, open, open] },
-      { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: [open, open, open] },
+      {
+        exerciseId: 'romanian_deadlift',
+        completed: false,
+        skipped: false,
+        sets: [open, open, open],
+      },
       { exerciseId: 'split_squat', completed: false, skipped: false, sets: [open, open] },
     ],
     exerciseOrder: [0, 1, 2],
@@ -126,7 +133,9 @@ describe('A partly done workout logs every set the athlete entered', () => {
     fireEvent.press(getByTestId('execute-set-edit-primary'))
 
     expect(getByTestId('execute-set-1-done')).toBeTruthy()
-    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     expect(getByTestId('execute-rest')).toBeTruthy()
 
     // A later set opened from its row is planned, not logged

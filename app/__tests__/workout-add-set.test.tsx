@@ -48,6 +48,8 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    scheduleOverrides: { getWeekSchedule: 'getWeekSchedule' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -137,7 +139,11 @@ describe('+ Add set', () => {
     })
     const saved = mockComplete.mock.calls[0][0]
     expect(saved.exercises[0].sets).toHaveLength(3)
-    expect(saved.exercises[0].sets[2]).toMatchObject({ completed: true, weight: 35, repsCompleted: 10 })
+    expect(saved.exercises[0].sets[2]).toMatchObject({
+      completed: true,
+      weight: 35,
+      repsCompleted: 10,
+    })
     // The plan isn't changed: the template still prescribes 2
     expect(template.exercises[0].sets).toBe(2)
   })

@@ -48,6 +48,8 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    scheduleOverrides: { getWeekSchedule: 'getWeekSchedule' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -388,7 +390,7 @@ describe('Workout execution telemetry', () => {
       await finishWorkout(getByTestId, findByTestId)
 
       expect(mockTrackWorkoutCompleted).toHaveBeenCalledWith(
-        expect.objectContaining({ duration_seconds: 455 }),
+        expect.objectContaining({ duration_seconds: 455 })
       )
     })
 

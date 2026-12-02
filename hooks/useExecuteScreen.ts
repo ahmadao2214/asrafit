@@ -69,6 +69,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     updateSet,
     elapsedSecondsNow,
     cancelPendingSave,
+    storedMaxes,
+    weekProgress,
   } = execution
   const rest = useRestTimer()
   const { start: startRest, skip: endRest } = rest
@@ -118,11 +120,23 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
         // An added set left unlogged isn't part of the workout (the save drops it too)
         completions: exercises.map((exercise, position) => {
           const completion = completionAt(position)
-          return completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
+          return (
+            completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
+          )
         }),
+        weekProgress,
+        maxes: storedMaxes,
       })
     )
-  }, [template, cancelPendingSave, elapsedSecondsNow, exercises, completionAt])
+  }, [
+    template,
+    cancelPendingSave,
+    elapsedSecondsNow,
+    exercises,
+    completionAt,
+    weekProgress,
+    storedMaxes,
+  ])
 
   /** Save and move on; past the last exercise, show the summary. */
   const { next } = execution

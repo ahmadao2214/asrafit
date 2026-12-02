@@ -96,7 +96,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 | Exercise detail | Instrument | One lift. No play. |
 | Execute | Instrument | The lift, the set, the reps, the load. No court. |
 | Set edit | Instrument | A sheet on Execute. No court. |
-| Finish strip | Instrument summary, with a strip | The summary ground is `instrumentBackground`. On it, a strip of the first leg on `boardSurface`, one X in the words colour, and Done. Not a full court. Not its own route. |
+| Finish strip | Instrument summary, with a strip | The summary ground is `instrumentBackground`. On it, a 232 pt Pure Board on `boardSurface` (slate blooms and grain on a chalkboard, an enamel sheen on a whiteboard; no court lines, no route line). Chalk dust in the words colour claps into the day's best number and settles into `marker`. Drag to wipe it; hold and let go, or bring two fingers together, to clap again. Each later clap moves silently to the next card of the deck: a new best opens it, then a completed week, then volume (a bodyweight session opens on sets). No instructions, dots, arrows or confetti on the board; a screen reader reads the card and activating it moves on. Done is neutral and tappable from the first frame. Not its own route. |
 | History empty | Board | The play already drawn, before the first session. |
 | History | Instrument | A session in the list. No play. |
 | Check-in | Instrument | No play. |

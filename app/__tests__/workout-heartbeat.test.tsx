@@ -17,10 +17,16 @@ const mockTouch = jest.fn()
 const mockPauseAbandoned = jest.fn()
 jest.mock('convex/react', () => ({
   useMutation: (name: string) =>
-    name === 'touchSession' ? mockTouch : name === 'pauseAbandonedSession' ? mockPauseAbandoned : jest.fn(),
+    name === 'touchSession'
+      ? mockTouch
+      : name === 'pauseAbandonedSession'
+        ? mockPauseAbandoned
+        : jest.fn(),
 }))
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    scheduleOverrides: { getWeekSchedule: 'getWeekSchedule' },
     gppWorkoutSessions: {
       touchSession: 'touchSession',
       pauseAbandonedSession: 'pauseAbandonedSession',
@@ -227,7 +233,7 @@ describe('the workout heartbeat', () => {
     expect(mockTouch).toHaveBeenCalledTimes(1)
   })
 
-  it("never re-renders the workout screen", async () => {
+  it('never re-renders the workout screen', async () => {
     render(running)
     await settle()
     const before = renders
@@ -442,7 +448,10 @@ describe('the workout heartbeat', () => {
   })
 
   it("a beat retries a failed left-open resume, but never the athlete's own Exit", async () => {
-    const resumeSession = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+    const resumeSession = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({})
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     const { rerender, claim } = renderScreen(running, resumeSession)
     await settle()

@@ -46,6 +46,8 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    scheduleOverrides: { getWeekSchedule: 'getWeekSchedule' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -113,7 +115,7 @@ describe('Finishing a workout', () => {
   })
 
   it('shows the summary with the strip, and completes the session on Done', async () => {
-    const { getByTestId, getByText, getAllByRole, findByTestId } = renderLastLift()
+    const { getByTestId, getByText, queryAllByRole, findByTestId } = renderLastLift()
     fireEvent.press(getByTestId('execute-primary'))
     await act(async () => {
       fireEvent.press(getByTestId('execute-primary'))
@@ -122,10 +124,11 @@ describe('Finishing a workout', () => {
     expect(await findByTestId('finish-title')).toHaveTextContent('Session complete')
     expect(getByText('Every planned set logged.')).toBeTruthy()
     expect(getByText('35 lb')).toBeTruthy()
-    // The strip is the summary's one drawing
-    expect(getAllByRole('image')).toHaveLength(1)
-    expect(getByTestId('finish-strip').props.accessibilityLabel).toBe(
-      'Basketball training play with the first leg done.'
+    // The strip is a Pure Board, named for the deck's opening card: the day's volume
+    expect(queryAllByRole('image')).toHaveLength(0)
+    expect(getByTestId('finish-strip').props.accessibilityRole).toBe('button')
+    expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(
+      /^Total volume, [\d,]+ lb moved\.$/
     )
     // Nothing is completed until Done
     expect(mockComplete).not.toHaveBeenCalled()

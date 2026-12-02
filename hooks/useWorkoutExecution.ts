@@ -4,6 +4,7 @@ import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { activeSeconds } from '../lib/sessionTiming'
+import { finishWeekProgress } from '../lib/workoutScreens'
 import {
   completionSlotAt,
   previousSetsFor,
@@ -101,6 +102,27 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     session?.templateId ? { templateId: session.templateId } : 'skip'
   )
 
+  // What the finish strip's deck reads: stored maxes (for a new best) and the week so far
+  const finishExerciseIds = useMemo(
+    () => (session?.template?.exercises ?? []).map((exercise) => exercise.exerciseId),
+    [session?.template?.exercises]
+  )
+  const storedMaxes = useQuery(
+    api.userMaxes.getMaxesForExercises,
+    finishExerciseIds.length ? { exerciseIds: finishExerciseIds } : 'skip'
+  )
+  const programState = useQuery(api.userPrograms.getCurrentProgramState, sessionId ? {} : 'skip')
+  const weekSchedule = useQuery(
+    api.scheduleOverrides.getWeekSchedule,
+    session?.template && programState
+      ? { phase: session.template.phase, week: programState.week }
+      : 'skip'
+  )
+  const recentSessions = useQuery(
+    api.gppWorkoutSessions.getHistory,
+    sessionId ? { limit: 20 } : 'skip'
+  )
+
   const updateProgress = useMutation(api.gppWorkoutSessions.updateProgress)
   const completeSession = useMutation(api.gppWorkoutSessions.completeSession)
   const pauseSession = useMutation(api.gppWorkoutSessions.pauseSession)
@@ -181,7 +203,11 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     onPaused: () => resumeIfPausedRef.current(),
   })
 
-  const { pause, resumeIfPaused, claim: claimPause } = usePauseResume({
+  const {
+    pause,
+    resumeIfPaused,
+    claim: claimPause,
+  } = usePauseResume({
     session,
     endedRef,
     cancelPendingSave: setLog.cancelPendingSave,
@@ -419,30 +445,47 @@ export function useWorkoutExecution(sessionId: string | undefined) {
    * passes `track: false`: the workout hasn't started for analytics, so a
    * pause there would have no matching workout_started.
    */
-  const pauseAndExit = useCallback(async ({ track = true }: { track?: boolean } = {}): Promise<boolean> => {
-    const elapsedSeconds = elapsedSecondsNow()
-    const setsCompleted = setCounts(completions).completed
-    const paused = await pause({
-      sessionId: sessionId as SessionId,
-      exercises: currentPayload(),
-      exerciseOrder,
-    })
-    if (paused && track && template) {
-      analytics.trackWorkoutPaused({
-        phase: template.phase,
-        week: template.week,
-        day: template.day,
-        elapsed_seconds: elapsedSeconds,
-        sets_completed: setsCompleted,
+  const pauseAndExit = useCallback(
+    async ({ track = true }: { track?: boolean } = {}): Promise<boolean> => {
+      const elapsedSeconds = elapsedSecondsNow()
+      const setsCompleted = setCounts(completions).completed
+      const paused = await pause({
+        sessionId: sessionId as SessionId,
+        exercises: currentPayload(),
+        exerciseOrder,
       })
-    }
-    return paused
-  }, [pause, elapsedSecondsNow, completions, sessionId, currentPayload, exerciseOrder, template])
+      if (paused && track && template) {
+        analytics.trackWorkoutPaused({
+          phase: template.phase,
+          week: template.week,
+          day: template.day,
+          elapsed_seconds: elapsedSeconds,
+          sets_completed: setsCompleted,
+        })
+      }
+      return paused
+    },
+    [pause, elapsedSecondsNow, completions, sessionId, currentPayload, exerciseOrder, template]
+  )
 
   const currentExercise = queue.current
   const previousSets = useMemo(
     () => previousSetsFor(lastCompletedSession?.exercises, currentExercise?.exerciseId),
     [lastCompletedSession, currentExercise]
+  )
+
+  const weekProgress = useMemo(
+    () =>
+      template
+        ? finishWeekProgress({
+            sessionId,
+            template,
+            programWeek: programState?.week,
+            plannedSessions: weekSchedule?.length,
+            history: recentSessions,
+          })
+        : null,
+    [sessionId, template, programState?.week, weekSchedule?.length, recentSessions]
   )
 
   return {
@@ -463,6 +506,10 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     currentCompletion: completionAt(queue.position),
     previousSets,
     totals: sessionTotals(setLog.completions),
+    /** Stored maxes by exercise id; `undefined` while loading, `null`/`{}` when none. */
+    storedMaxes,
+    /** The week this session belongs to, counting it; null when it isn't known yet. */
+    weekProgress,
     updateSet,
     addSet,
     next,

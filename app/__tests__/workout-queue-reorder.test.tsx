@@ -30,7 +30,11 @@ const template = {
 }
 
 const sets = (n: number, done = false) =>
-  Array.from({ length: n }, () => ({ completed: done, skipped: false, repsCompleted: done ? 12 : undefined }))
+  Array.from({ length: n }, () => ({
+    completed: done,
+    skipped: false,
+    repsCompleted: done ? 12 : undefined,
+  }))
 
 let mockSession: any
 const mockUpdateProgress = jest.fn().mockResolvedValue(undefined)
@@ -48,6 +52,8 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    scheduleOverrides: { getWeekSchedule: 'getWeekSchedule' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',

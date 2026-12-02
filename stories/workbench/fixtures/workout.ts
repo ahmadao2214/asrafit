@@ -9,6 +9,7 @@
  * story shows what real data does to the screen.
  */
 import {
+  buildFinishClapDeck,
   executeData,
   executeQueueData,
   exerciseDetailData,
@@ -204,6 +205,46 @@ export const FINISH: FinishData = {
     { id: 'walking-lunge', name: 'Walking Lunge', detail: '3 × 10 · 25 lb', done: true },
     { id: 'plank', name: 'Plank', detail: '3 × 30s', done: true },
   ],
+  // An everyday mid-week session: opens on volume, week last
+  clapDeck: buildFinishClapDeck({
+    workoutName: 'Lower Body Foundation',
+    setsLogged: 16,
+    totalWeightMoved: 14_200,
+    topSet: { load: 135, liftName: 'Back Squat' },
+    weekProgress: { completed: 2, total: 3, week: 4, phase: 'GPP' },
+  }),
+}
+
+/** The same session closing out the week: opens on the week tally. */
+export const FINISH_WEEK_COMPLETE: FinishData = {
+  ...FINISH,
+  message: 'Week 4 locked in. Every planned session complete.',
+  clapDeck: buildFinishClapDeck({
+    workoutName: 'Lower Body Foundation',
+    setsLogged: 16,
+    totalWeightMoved: 14_200,
+    topSet: { load: 135, liftName: 'Back Squat' },
+    weekProgress: { completed: 3, total: 3, week: 4, phase: 'GPP' },
+  }),
+}
+
+/** A new Back Squat best, with a distinct Trap Bar Deadlift top set: opens on the PR. */
+export const FINISH_PR: FinishData = {
+  ...FINISH,
+  stats: [
+    { value: '45', label: 'min' },
+    { value: '16', label: 'sets' },
+    { value: '245 lb', label: 'top set' },
+  ],
+  message: 'New Back Squat best. Next up: Power & Conditioning on Fri.',
+  clapDeck: buildFinishClapDeck({
+    workoutName: 'Lower Body Foundation',
+    setsLogged: 16,
+    totalWeightMoved: 16_800,
+    topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
+    weekProgress: { completed: 3, total: 3, week: 4, phase: 'GPP' },
+    newPR: { load: 245, liftName: 'Back Squat' },
+  }),
 }
 
 /** The dialog a finished block puts over the summary. */

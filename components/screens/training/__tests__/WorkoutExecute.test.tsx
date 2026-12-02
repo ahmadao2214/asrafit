@@ -163,7 +163,9 @@ describe('WorkoutReviewScreen', () => {
       '2 of 3 sets'
     )
     expect(rendered.queryByText('4/4 sets')).toBeNull()
-    expect(rendered.getByLabelText('Back Squat, 135 lb × 6, 6, 6, 6 · RPE 7, Done, Plan 4 × 6 · 135 lb')).toBeTruthy()
+    expect(
+      rendered.getByLabelText('Back Squat, 135 lb × 6, 6, 6, 6 · RPE 7, Done, Plan 4 × 6 · 135 lb')
+    ).toBeTruthy()
 
     fireEvent.press(rendered.getByTestId('workout-review-again'))
     expect(onDoAgain).toHaveBeenCalledTimes(1)
@@ -443,7 +445,7 @@ describe('SetEditScreen', () => {
 
 describe('FinishStripScreen', () => {
   it.each(SCHEMES)(
-    'puts a finishStrip board on the instrument summary with Done on %s',
+    'puts a Pure Board chalk clap on the instrument summary with Done on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
       const onDone = jest.fn()
@@ -460,12 +462,16 @@ describe('FinishStripScreen', () => {
       expect(flatStyle(rendered.getByTestId('finish-strip')).backgroundColor).toBe(
         theme.instrumentBackground.hex
       )
+      // The board is a button named for the card it shows: an everyday session opens on volume
       const strip = rendered.getByTestId('finish-strip-strip')
-      expect(strip.props.accessibilityLabel).toBe(
-        'Basketball training play with the first leg done.'
-      )
+      expect(strip.props.accessibilityRole).toBe('button')
+      expect(strip.props.accessibilityLabel).toBe('Total volume, 14,200 lb moved.')
+      expect(flatStyle(strip).height).toBe(232)
       expect(flatStyle(strip).backgroundColor).toBe(theme.boardSurface.hex)
-      expect(rendered.getAllByRole('image')).toHaveLength(1)
+      // A Pure Board: no court or play drawing, and no instructions, dots or arrows
+      expect(rendered.queryAllByRole('image')).toHaveLength(0)
+      const copy = JSON.stringify(rendered.toJSON())
+      expect(copy).not.toMatch(/drag|wipe|hold to|clap|let go/i)
 
       expect(rendered.getByText('Session complete')).toBeTruthy()
       expect(
@@ -477,6 +483,47 @@ describe('FinishStripScreen', () => {
       expectNoForbiddenCopy(rendered)
     }
   )
+
+  it('moves to the next card when a screen reader activates the board, and wraps around', () => {
+    const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+      wrapper: AllTheProviders,
+    })
+    const activate = () =>
+      fireEvent(rendered.getByTestId('finish-strip-strip'), 'accessibilityAction', {
+        nativeEvent: { actionName: 'activate' },
+      })
+    const label = () => rendered.getByTestId('finish-strip-strip').props.accessibilityLabel
+    activate()
+    expect(label()).toBe('Lower Body Foundation, 16 sets logged.')
+    activate()
+    expect(label()).toBe('Top set, Back Squat, 135 lb.')
+    activate()
+    expect(label()).toBe('Week 4, 2 of 3 sessions done.')
+    activate()
+    expect(label()).toBe('Total volume, 14,200 lb moved.')
+  })
+
+  it('opens on the new best on a PR day and on the week when it completes', () => {
+    const pr = render(<FinishStripScreen data={workout.FINISH_PR} />, { wrapper: AllTheProviders })
+    expect(pr.getByTestId('finish-strip-strip').props.accessibilityLabel).toBe(
+      'New best, Back Squat, 245 lb.'
+    )
+    pr.unmount()
+    const week = render(<FinishStripScreen data={workout.FINISH_WEEK_COMPLETE} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(week.getByTestId('finish-strip-strip').props.accessibilityLabel).toBe(
+      'Week 4 complete, 3 of 3 sessions.'
+    )
+  })
+
+  it('falls back to a sets card for data built without a deck', () => {
+    const { clapDeck: _deck, ...legacy } = workout.FINISH
+    const rendered = render(<FinishStripScreen data={legacy} />, { wrapper: AllTheProviders })
+    expect(rendered.getByTestId('finish-strip-strip').props.accessibilityLabel).toBe(
+      'Lower Body Foundation, 16 sets logged.'
+    )
+  })
 })
 
 // The contract with data a story never shows by default: the worst cases in
@@ -569,7 +616,9 @@ describe('Workout screens with real-shaped data', () => {
   )
 
   it('reads a bodyweight hold as "30s · Bodyweight", with no "+ load"', () => {
-    const rendered = renderIn(<ExecuteScreen data={workout.EXECUTE_BODYWEIGHT} onEditSet={jest.fn()} />)
+    const rendered = renderIn(
+      <ExecuteScreen data={workout.EXECUTE_BODYWEIGHT} onEditSet={jest.fn()} />
+    )
     expect(rendered.getByTestId('execute-set-1-reps')).toHaveTextContent('30s')
     expect(rendered.getByTestId('execute-set-1-load')).toHaveTextContent('Bodyweight')
     expect(rendered.getByTestId('execute-set-2-reps')).toHaveTextContent('30s')
@@ -651,7 +700,9 @@ describe('Workout screens with real-shaped data', () => {
     expect(rendered.getByTestId('execute-clock')).toHaveTextContent('12:04')
     expect(rendered.queryByTestId('execute-queue')).toBeNull()
     expect(rendered.queryByTestId('execute-position')).toBeNull()
-    expect(rendered.queryByRole('button', { name: 'Open the exercises in this workout' })).toBeNull()
+    expect(
+      rendered.queryByRole('button', { name: 'Open the exercises in this workout' })
+    ).toBeNull()
     expect(rendered.queryByText(/1 of 5/)).toBeNull()
   })
 

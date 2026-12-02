@@ -38,6 +38,8 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    scheduleOverrides: { getWeekSchedule: 'getWeekSchedule' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -114,7 +116,9 @@ describe('Workout execution after reordering', () => {
     const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder, [2, 1]))
 
     expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
-    expect(getByTestId('execute-set-1-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(getByTestId('execute-set-1-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     expect(getByTestId('execute-set-3')).toBeTruthy()
     expect(queryByTestId('execute-set-4')).toBeNull()
     // Goblet Squat follows, with its own prescription
@@ -142,7 +146,9 @@ describe('Workout execution after reordering', () => {
     const { getByTestId } = renderSession(session(inTemplateOrder, [2, 1]))
 
     fireEvent.press(getByTestId('execute-primary'))
-    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     expect(getByTestId('execute-set-1-done')).toBeTruthy()
     await act(async () => {
       jest.advanceTimersByTime(2500)
@@ -211,7 +217,10 @@ describe('Workout execution after reordering', () => {
         entry.exerciseId === 'goblet_squat'
           ? {
               ...entry,
-              exercise: { ...entry.exercise, instructions: 'Hold the bell at your chest. Sit between your heels.' },
+              exercise: {
+                ...entry.exercise,
+                instructions: 'Hold the bell at your chest. Sit between your heels.',
+              },
             }
           : entry
       ),
@@ -259,7 +268,9 @@ describe('Workout execution after reordering', () => {
     fireEvent.press(getByTestId('execute-set-edit-load-increment'))
     fireEvent.press(getByTestId('execute-set-edit-primary'))
     // Still one set logged: an edit changes the set, it doesn't log another
-    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     await act(async () => {
       jest.advanceTimersByTime(2500)
     })
@@ -286,7 +297,9 @@ describe('Workout execution after reordering', () => {
     fireEvent.press(getByTestId('execute-set-edit-save-without-logging'))
 
     // Planned, not logged: no set done, no rest, and the set in hand shows the load
-    expect(getByTestId('execute-set-1-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(getByTestId('execute-set-1-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     expect(queryByTestId('execute-set-1-done')).toBeNull()
     expect(queryByTestId('execute-rest')).toBeNull()
     expect(queryByTestId('execute-set-1-add-load')).toBeNull()
@@ -304,7 +317,9 @@ describe('Workout execution after reordering', () => {
 
     // Log Set logs set 1 at the planned load and starts the rest
     fireEvent.press(getByTestId('execute-primary'))
-    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(/, Current\. Edit set\.$/)
+    expect(getByTestId('execute-set-2-edit').props.accessibilityLabel).toMatch(
+      /, Current\. Edit set\.$/
+    )
     expect(getByTestId('execute-rest')).toBeTruthy()
     await act(async () => {
       jest.advanceTimersByTime(2500)

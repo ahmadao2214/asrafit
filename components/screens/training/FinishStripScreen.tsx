@@ -3,7 +3,7 @@ import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import { SportBoard } from '../../board/SportBoard'
+import { ChalkClapBoard } from '../../board/ChalkClapBoard'
 import {
   ActionButton,
   Body,
@@ -18,7 +18,7 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ListCard, TrainingScreen } from './TrainingParts'
-import type { FinishData } from '../../../lib/workoutScreens'
+import { finishClapDeckOf, type FinishData } from '../../../lib/workoutScreens'
 import { ExecuteDialog, type ExecuteDialogProps } from './ExecutePauseScreen'
 
 export interface FinishStripScreenProps {
@@ -44,6 +44,7 @@ function FinishStripInner({
 }: Required<Pick<FinishStripScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<FinishStripScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
+  const deck = finishClapDeckOf(data)
   return (
     <TrainingScreen
       sport={sport}
@@ -64,9 +65,7 @@ function FinishStripInner({
       }
     >
       <YStack gap="$0.5">
-        <Display testID={`${testID}-title`}>
-          Session complete
-        </Display>
+        <Display testID={`${testID}-title`}>Session complete</Display>
         <Supporting>{data.subtitle}</Supporting>
       </YStack>
 
@@ -74,8 +73,21 @@ function FinishStripInner({
         <XStack px="$2" py="$3">
           {data.stats.map((stat, index) => (
             <XStack key={stat.label} flex={1}>
-              {index > 0 ? <YStack width={1} self="stretch" bg={hexWithAlpha(roles.words, DIVIDER_OPACITY)} aria-hidden /> : null}
-              <YStack flex={1} px="$3" gap="$0.5" accessible accessibilityLabel={`${stat.value} ${stat.label}`}>
+              {index > 0 ? (
+                <YStack
+                  width={1}
+                  self="stretch"
+                  bg={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
+                  aria-hidden
+                />
+              ) : null}
+              <YStack
+                flex={1}
+                px="$3"
+                gap="$0.5"
+                accessible
+                accessibilityLabel={`${stat.value} ${stat.label}`}
+              >
                 <Title numeric>{stat.value}</Title>
                 <Supporting>{stat.label}</Supporting>
               </YStack>
@@ -84,9 +96,9 @@ function FinishStripInner({
         </XStack>
       </ListCard>
 
-      {/* The strip: the first leg on boardSurface, one X in the words colour, and Done. Not a full court. */}
+      {/* The strip: a Pure Board on boardSurface. Chalk dust claps into the day's best number. */}
       <YStack rounded={RADIUS_ROLES.container} overflow="hidden" testID={`${testID}-strip-frame`}>
-        <SportBoard sport={sport} scheme={scheme} variant="finishStrip" testID={`${testID}-strip`} />
+        <ChalkClapBoard sport={sport} scheme={scheme} deck={deck} testID={`${testID}-strip`} />
       </YStack>
 
       <Body testID={`${testID}-message`}>{data.message}</Body>
@@ -126,8 +138,9 @@ function FinishStripInner({
 
 /**
  * Finish strip (Instrument summary, with a strip). The summary ground is
- * `instrumentBackground`; the strip is the first leg on `boardSurface` with
- * one X in the words colour and Done. Not a full court, not its own route.
+ * `instrumentBackground`; the strip is a Pure Board on `boardSurface` where
+ * chalk dust claps into the day's best number, and each later clap moves to
+ * the next card of the deck. No confetti, not its own route.
  */
 export function FinishStripScreen({
   sport = DEFAULT_SPORT,

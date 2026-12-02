@@ -24,6 +24,7 @@ import {
   type Scheme,
   type SportSlug,
 } from '../../lib/sportTokens'
+import type { FinishData } from '../../lib/workoutScreens'
 import { figmaDesign } from './frame/design'
 import * as workout from './fixtures/workout'
 import { useFrame } from './frame/StoryFrame'
@@ -311,9 +312,9 @@ function WarmupStory() {
     />
   )
 }
-function FinishStripStory() {
+function FinishStripStory({ data = workout.FINISH }: { data?: FinishData }) {
   const { sport, scheme } = useFrame()
-  return <FinishStripScreen sport={sport} scheme={scheme} data={workout.FINISH} />
+  return <FinishStripScreen sport={sport} scheme={scheme} data={data} />
 }
 
 const meta = {
@@ -1177,13 +1178,40 @@ export const FinishStrip: Story = {
       'Done',
     ])
     assertNoForbiddenCopy(canvasElement)
-    // Summary ground is instrumentBackground; the strip is a finishStrip board on boardSurface.
+    // Summary ground is instrumentBackground; the strip is a Pure Board on boardSurface.
     assertGround(canvas.getByTestId('finish-strip'), theme.instrumentBackground.hex)
     const strip = canvas.getByTestId('finish-strip-strip')
     assertGround(strip, theme.boardSurface.hex)
-    await expect(strip).toHaveAttribute('aria-label', expect.stringMatching(/first leg done/))
-    expect(strip.getBoundingClientRect().height).toBeLessThan(200)
+    // Everyday mid-week: the deck opens on volume, and the board says nothing about how to play
+    await expect(strip).toHaveAttribute('aria-label', 'Total volume, 14,200 lb moved.')
+    await expect(strip).toHaveAttribute('role', 'button')
+    expect(strip.textContent ?? '').toBe('')
+    expect(Math.round(strip.getBoundingClientRect().height)).toBe(232)
+    // Keyboard: Enter moves to the next card with no motion
+    strip.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(strip).toHaveAttribute('aria-label', 'Lower Body Foundation, 16 sets logged.')
+    )
     assertNeutralPrimaryCta(canvas.getByTestId('finish-strip-primary'), sport, scheme)
+  },
+}
+
+export const FinishStripWeekComplete: Story = {
+  render: () => <FinishStripStory data={workout.FINISH_WEEK_COMPLETE} />,
+  play: async ({ canvasElement }) => {
+    const strip = within(canvasElement).getByTestId('finish-strip-strip')
+    await expect(strip).toHaveAttribute('aria-label', 'Week 4 complete, 3 of 3 sessions.')
+    assertNoForbiddenCopy(canvasElement)
+  },
+}
+
+export const FinishStripPR: Story = {
+  render: () => <FinishStripStory data={workout.FINISH_PR} />,
+  play: async ({ canvasElement }) => {
+    const strip = within(canvasElement).getByTestId('finish-strip-strip')
+    await expect(strip).toHaveAttribute('aria-label', 'New best, Back Squat, 245 lb.')
+    assertNoForbiddenCopy(canvasElement)
   },
 }
 

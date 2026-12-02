@@ -40,6 +40,7 @@
     "@lottiefiles/dotlottie-react": "^0.17.10",
     "@react-navigation/native": "^7.1.6",
     "@sentry/react-native": "~8.28.0",
+    "@shopify/react-native-skia": "2.14.0",
     "@tamagui/colors": "^1.139.2",
     "@tamagui/config": "^1.139.2",
     "@tamagui/lucide-icons": "^1.139.2",

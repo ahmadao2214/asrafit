@@ -15,6 +15,7 @@ import {
   type SetData,
 } from './workoutExecution'
 import type { RestReading } from './restTimer'
+import { phaseWord } from './sportScreen'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The contract
@@ -169,12 +170,43 @@ export interface SetEditData {
   canSaveWithoutLogging?: boolean
 }
 
+export type FinishClapCardKind = 'pr' | 'week' | 'volume' | 'sets' | 'topSet'
+
+/** One card of the finish strip's Clap-to-Cycle deck: what the chalk dust spells. */
+export interface FinishClapCard {
+  kind: FinishClapCardKind
+  /** The chalk-dust headline: "3 / 3", "14.2K", "16", "245". */
+  hero: string
+  /** The small line above the dust: "WEEK 4 COMPLETE", "NEW BEST · BACK SQUAT". */
+  eyebrow: string
+  /** The line below the dust: "SESSIONS", "LB MOVED", "SETS LOGGED", "LB". */
+  unit: string
+  /** The card in plain words, for VoiceOver and TalkBack. */
+  accessibilityLabel: string
+}
+
+/** The week the finished session belongs to, counting the session itself. */
+export interface FinishWeekProgress {
+  completed: number
+  total: number
+  week: number
+  phase: string | null | undefined
+}
+
+/** A lift and its load: the day's top set or a new best. */
+export interface FinishLift {
+  load: number
+  liftName: string
+}
+
 export interface FinishData {
   /** "Lower Body Foundation · Wed, Nov 25". */
   subtitle: string
   stats: { value: string; label: string }[]
   message: string
   logged: { id: string; name: string; detail: string; done: boolean }[]
+  /** The finish strip's cards, in clap order. Never empty when built by `finishData`. */
+  clapDeck?: readonly FinishClapCard[]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -797,6 +829,208 @@ export function skippedSet(previous: SetData | undefined): SetData {
   }
 }
 
+/** "14.2K" from 10,000 lb up, "4,850" under it. */
+export function compactLoad(total: number): string {
+  const rounded = Math.round(total)
+  if (rounded >= 10_000) {
+    const thousands = Math.round(rounded / 100) / 10
+    return `${Number.isInteger(thousands) ? thousands.toFixed(0) : thousands.toFixed(1)}K`
+  }
+  return rounded.toLocaleString('en-US')
+}
+
+const sameLift = (a: FinishLift, b: FinishLift) =>
+  a.liftName.toLowerCase() === b.liftName.toLowerCase() && Math.round(a.load) === Math.round(b.load)
+
+/**
+ * The finish strip's Clap-to-Cycle deck. Only cards backed by real, non-zero
+ * data; the opening card follows the day's biggest news:
+ * 1. A new best: pr, (week if complete), volume, sets, topSet, (week if mid-week).
+ * 2. The week completes: week, volume, sets, topSet.
+ * 3. Any other day: volume, sets, topSet, week.
+ * A bodyweight session has no volume card, so it opens on sets. Never empty.
+ */
+export function buildFinishClapDeck(input: {
+  workoutName: string
+  setsLogged: number
+  totalWeightMoved: number
+  topSet: FinishLift | null
+  weekProgress?: FinishWeekProgress | null
+  newPR?: FinishLift | null
+}): FinishClapCard[] {
+  const { workoutName, setsLogged, totalWeightMoved, topSet, weekProgress, newPR } = input
+  const unitWord = LOAD_UNIT.toUpperCase()
+
+  const pr: FinishClapCard | null =
+    newPR && newPR.load > 0
+      ? {
+          kind: 'pr',
+          hero: String(Math.round(newPR.load)),
+          eyebrow: `NEW BEST · ${newPR.liftName.toUpperCase()}`,
+          unit: unitWord,
+          accessibilityLabel: `New best, ${newPR.liftName}, ${Math.round(newPR.load)} ${LOAD_UNIT}.`,
+        }
+      : null
+
+  const weekDone = Boolean(
+    weekProgress && weekProgress.total > 0 && weekProgress.completed >= weekProgress.total
+  )
+  const week: FinishClapCard | null =
+    weekProgress && weekProgress.total > 0
+      ? (() => {
+          const completed = Math.min(weekProgress.completed, weekProgress.total)
+          return weekDone
+            ? {
+                kind: 'week' as const,
+                hero: `${completed} / ${weekProgress.total}`,
+                eyebrow: `WEEK ${weekProgress.week} COMPLETE`,
+                unit: 'SESSIONS',
+                accessibilityLabel: `Week ${weekProgress.week} complete, ${completed} of ${weekProgress.total} sessions.`,
+              }
+            : {
+                kind: 'week' as const,
+                hero: `${completed} / ${weekProgress.total}`,
+                eyebrow: `${phaseWord(weekProgress.phase).toUpperCase()} · WEEK ${weekProgress.week}`,
+                unit: 'THIS WEEK',
+                accessibilityLabel: `Week ${weekProgress.week}, ${completed} of ${weekProgress.total} sessions done.`,
+              }
+        })()
+      : null
+
+  const volume: FinishClapCard | null =
+    totalWeightMoved > 0
+      ? {
+          kind: 'volume',
+          hero: compactLoad(totalWeightMoved),
+          eyebrow: 'TOTAL VOLUME',
+          unit: `${unitWord} MOVED`,
+          accessibilityLabel: `Total volume, ${Math.round(totalWeightMoved).toLocaleString('en-US')} ${LOAD_UNIT} moved.`,
+        }
+      : null
+
+  const sets: FinishClapCard =
+    setsLogged > 0
+      ? {
+          kind: 'sets',
+          hero: String(setsLogged),
+          eyebrow: workoutName.toUpperCase(),
+          unit: setsLogged === 1 ? 'SET LOGGED' : 'SETS LOGGED',
+          accessibilityLabel: `${workoutName}, ${plural(setsLogged, 'set', 'sets')} logged.`,
+        }
+      : {
+          kind: 'sets',
+          hero: '0',
+          eyebrow: workoutName.toUpperCase(),
+          unit: 'DONE',
+          accessibilityLabel: `${workoutName}, done.`,
+        }
+
+  const top: FinishClapCard | null =
+    topSet && topSet.load > 0 && !(newPR && newPR.load > 0 && sameLift(topSet, newPR))
+      ? {
+          kind: 'topSet',
+          hero: String(Math.round(topSet.load)),
+          eyebrow: `TOP SET · ${topSet.liftName.toUpperCase()}`,
+          unit: unitWord,
+          accessibilityLabel: `Top set, ${topSet.liftName}, ${Math.round(topSet.load)} ${LOAD_UNIT}.`,
+        }
+      : null
+
+  const order: (FinishClapCard | null)[] = pr
+    ? [pr, weekDone ? week : null, volume, sets, top, weekDone ? null : week]
+    : weekDone
+      ? [week, volume, sets, top]
+      : [volume, sets, top, week]
+  return order.filter((card): card is FinishClapCard => card != null)
+}
+
+/** Estimated 1RM of a set (Epley); a single is its own load. */
+export function estimatedMax(weight: number, reps: number): number {
+  if (weight <= 0 || reps <= 0) return 0
+  return reps === 1 ? weight : weight * (1 + reps / 30)
+}
+
+/**
+ * A new best on a tracked lift: a logged set whose estimated max beats the
+ * stored max for that exercise. Null while maxes aren't loaded, or when the
+ * athlete has no stored max for any lift they logged: never an invented PR.
+ */
+export function detectNewPR(input: {
+  exercises: readonly PrescribedExercise[]
+  completions: readonly (ExerciseCompletion | undefined)[]
+  maxes: Readonly<Record<string, number>> | null | undefined
+}): FinishLift | null {
+  const { maxes } = input
+  if (!maxes) return null
+  let best: (FinishLift & { margin: number }) | null = null
+  input.exercises.forEach((exercise, index) => {
+    const stored = maxes[exercise.exerciseId]
+    if (!stored || stored <= 0) return
+    for (const set of input.completions[index]?.sets ?? []) {
+      if (!set.completed || set.skipped) continue
+      const weight = set.weight ?? 0
+      const estimate = estimatedMax(weight, set.repsCompleted ?? 0)
+      const margin = estimate - stored
+      if (
+        margin > 0 &&
+        (!best || weight > best.load || (weight === best.load && margin > best.margin))
+      ) {
+        best = { load: weight, liftName: nameOf(exercise), margin }
+      }
+    }
+  })
+  if (!best) return null
+  const { load, liftName } = best
+  return { load, liftName }
+}
+
+/**
+ * The week the finished session belongs to, counting it: the distinct days
+ * completed in the athlete's latest run of this phase and template week
+ * (history is newest first, and stops at the first completed session of
+ * another week), plus this session's day. Null when the week's size or the
+ * program's week isn't known.
+ */
+export function finishWeekProgress(input: {
+  sessionId: string | undefined
+  template: { phase: string; week: number; day: number }
+  /** The athlete's week of the plan, as Program shows it. */
+  programWeek: number | null | undefined
+  /** Sessions planned this week. */
+  plannedSessions: number | null | undefined
+  history:
+    | readonly { _id: string; status?: string; phase?: string; week?: number; day?: number }[]
+    | null
+    | undefined
+}): FinishWeekProgress | null {
+  const { template, programWeek, plannedSessions } = input
+  if (!programWeek || !plannedSessions || plannedSessions <= 0) return null
+  const days = new Set<number>([template.day])
+  for (const session of input.history ?? []) {
+    if (session._id === input.sessionId || session.status !== 'completed') continue
+    if (session.phase !== template.phase || session.week !== template.week) break
+    if (session.day != null) days.add(session.day)
+  }
+  return {
+    completed: Math.min(days.size, plannedSessions),
+    total: plannedSessions,
+    week: programWeek,
+    phase: template.phase,
+  }
+}
+
+/**
+ * The deck a finish strip shows: the one `finishData` built, or, for data
+ * built without one, a sets card from the stats. Never empty.
+ */
+export function finishClapDeckOf(data: FinishData): readonly FinishClapCard[] {
+  if (data.clapDeck?.length) return data.clapDeck
+  const setsStat = data.stats.find((stat) => stat.label === 'set' || stat.label === 'sets')
+  const setsLogged = Number(setsStat?.value ?? 0) || 0
+  const workoutName = data.subtitle.split(' · ')[0] || 'Workout'
+  return buildFinishClapDeck({ workoutName, setsLogged, totalWeightMoved: 0, topSet: null })
+}
+
 export function finishData(input: {
   workoutName: string
   now: Date
@@ -805,6 +1039,10 @@ export function finishData(input: {
   exercises: readonly PrescribedExercise[]
   /** The set log of each exercise, by position in the athlete's order. */
   completions: readonly (ExerciseCompletion | undefined)[]
+  /** The week this session belongs to, counting it; omitted when not known. */
+  weekProgress?: FinishWeekProgress | null
+  /** Stored maxes by exercise id; omitted (no PR) while they aren't loaded. */
+  maxes?: Readonly<Record<string, number>> | null
 }): FinishData {
   const { exercises } = input
   const completions = input.completions.filter(
@@ -818,6 +1056,19 @@ export function finishData(input: {
       completion.sets.filter((set) => set.completed && !set.skipped).map((set) => set.weight ?? 0)
     )
   )
+  // Tonnage and the heaviest set's lift, over logged sets, by position in the athlete's order
+  let totalWeightMoved = 0
+  let topSetLiftName: string | null = null
+  exercises.forEach((exercise, index) => {
+    for (const set of input.completions[index]?.sets ?? []) {
+      if (!set.completed || set.skipped) continue
+      const weight = set.weight ?? 0
+      totalWeightMoved += (set.repsCompleted ?? 0) * weight
+      if (weight > 0 && weight === topSet && topSetLiftName == null)
+        topSetLiftName = nameOf(exercise)
+    }
+  })
+  const newPR = detectNewPR({ exercises, completions: input.completions, maxes: input.maxes })
   const ids = liftIds(exercises)
   const logged = exercises.map((exercise, index) => {
     const completion = input.completions[index]
@@ -846,5 +1097,13 @@ export function finishData(input: {
         ? 'Every planned set logged.'
         : `${setsLogged} of ${plural(planned, 'planned set', 'planned sets')} logged.`,
     logged,
+    clapDeck: buildFinishClapDeck({
+      workoutName: input.workoutName,
+      setsLogged,
+      totalWeightMoved,
+      topSet: topSet > 0 && topSetLiftName ? { load: topSet, liftName: topSetLiftName } : null,
+      weekProgress: input.weekProgress,
+      newPR,
+    }),
   }
 }
