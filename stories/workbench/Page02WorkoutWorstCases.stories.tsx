@@ -376,7 +376,7 @@ export const FinishStripCheckIn: Story = {
   render: () => <FinishStripCheckInStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const dialog = canvas.getByRole('alertdialog', { name: 'Your Build block is over' })
+    const dialog = canvas.getByRole('alertdialog', { name: 'Your Build phase is over' })
     assertCopy(dialog, ['Start check-in', "I'll do it later"])
     assertNoForbiddenCopy(canvasElement)
     // The board stays under the dialog, on its opening card

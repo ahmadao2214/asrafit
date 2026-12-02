@@ -156,7 +156,7 @@ describe('Finishing a workout', () => {
     expect(getByText('Not logged')).toBeTruthy()
   })
 
-  it('offers the check-in when the block is over, and leaves the choice to the athlete', async () => {
+  it('offers the check-in when the phase is over, and leaves the choice to the athlete', async () => {
     mockAdvance.mockResolvedValue({ triggerReassessment: true, completedPhase: 'GPP' })
     const { getByTestId, findByTestId, getByText } = renderLastLift()
     await act(async () => {
@@ -166,7 +166,7 @@ describe('Finishing a workout', () => {
       fireEvent.press(await findByTestId('finish-primary'))
     })
 
-    expect(getByText('Your Build block is over')).toBeTruthy()
+    expect(getByText('Your Build phase is over')).toBeTruthy()
     expect(mockReplace).not.toHaveBeenCalled()
     fireEvent.press(getByTestId('finish-prompt-primary'))
     expect(mockReplace).toHaveBeenCalledWith('/(reassessment)/celebration')

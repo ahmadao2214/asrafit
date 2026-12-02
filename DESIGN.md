@@ -90,7 +90,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 | About | Instrument | The about question. No play. |
 | Sign in | Instrument | No play. |
 | Save plan | Instrument | No play. |
-| Today | Instrument | The Today scoreboard (below). No play, no court, and not the week scorebug. One heading row above the board: the date on the left and “Week 4” on the right, both Overline, the week tabular. No phase word on the board or the heading, no week bars, no “Week N of M”. The only lines that name a phase are the check-in line (“Your Build block is over”) and the locked line (“Unlocks after your Train check-in.”), because there the phase is the news. The tab bar opens Program. |
+| Today | Instrument | The Today scoreboard (below). No play, no court, and not the week scorebug. One heading row above the board: the date on the left and “Week 4” on the right, both Overline, the week tabular. No phase word on the board or the heading, no week bars, no “Week N of M”. The only lines that name a phase are the check-in card (“Your Build phase is over”, “A 3-step check-in unlocks Train”, “Start check-in ›”: one bordered card, pressable end to end, the action in `marker` text, never a fill) and the locked line (“Unlocks after your Train check-in.”), because there the phase is the news. The tab bar opens Program. |
 | Program | Board | The living scorebug (the week the ruler is on), the season as the Week Ruler (Build, Train, and Sharpen as connected brackets on one baseline, with no word at its end), and one week card that follows it. The ruler and the week card are the one place the phase shows; the scorebug's numeral takes the phase's `phaseMarker`. The card's title is the dates alone off this week (the scorebug carries the number), and the schedule link reads "Modify your schedule". No court, no total number of weeks, and no "First game". |
 | Workout detail | Instrument | The session’s lifts. No play. |
 | Exercise detail | Instrument | One lift. No play. |
@@ -144,9 +144,9 @@ The board's face is `boardSurface` with one 1px hairline in the words at 0.72 an
 | Workout to do | PRE-GAME | the workout | Exercises · Minutes | the sport's start word and the first lift (“Tip-off · Back Squat first”), or “First up” | Start Workout, then Up next (two sessions) |
 | Session running | LIVE (filled) | the workout | Clock (ticking) · Exercise 3/5 | Now · the next lift | Resume Workout, Discard workout (asks first) |
 | Session paused | PAUSED | the workout | Clock (still) · Exercise 3/5 | Next · the next lift | Resume Workout, Discard workout (asks first) |
-| Done today | FINAL | the workout, and Done | Time · Exercises 5/5 | none | View Workout, then Up next |
+| Done today | none: no status strip (owner, 2026-12-02) | the workout; no Done word, the title's label says Done | Time · Exercises 5/5 | none | View Workout, then Up next. While a check-in waits: NEXT · the next phase's first week, dimmed, “Unlocks after your check-in” |
 | Rest day | OFF DAY | Rest day, with “No session today. Recover and come back for the next one.” under it | Next · FRI 27 · Exercises | Next · the next session's name and minutes; the ticker is a button that opens it | After that: the session after it. The next session is on the board, so the list doesn't repeat it. |
-| Locked phase | PREVIEW | the workout | Exercises · Minutes | Locked · the reason | View Workout, the check-in as text |
+| Locked phase | PREVIEW | the workout | Exercises · Minutes | Locked · the reason | View Workout, then Start check-in as text |
 | No program | NO PLAN YET | Complete your setup | none | none (one line under the title) | Get Started |
 
 Running or paused is read from the session: `pausedAt` set means the athlete paused it. A session left running (the app was closed mid-workout) reads LIVE.

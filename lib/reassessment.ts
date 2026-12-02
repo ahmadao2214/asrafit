@@ -45,7 +45,7 @@ export function blockRecap(phase: Phase, completed: number, expected: number): B
     case 'partial':
       return {
         outcome,
-        title: `Your ${phaseWord(phase)} block is over`,
+        title: `Your ${phaseWord(phase)} phase is over`,
         sessions,
         summary: `You trained ${plural(completed, 'session')} of the ${expected} planned.`,
         celebrate: false,
@@ -53,7 +53,7 @@ export function blockRecap(phase: Phase, completed: number, expected: number): B
     case 'none':
       return {
         outcome,
-        title: `Your ${phaseWord(phase)} block is over`,
+        title: `Your ${phaseWord(phase)} phase is over`,
         sessions,
         summary: 'No sessions were logged in this block.',
         celebrate: false,

@@ -75,7 +75,12 @@ export const TODAY: TodayData = {
 /** The real template names, as long as they run ("Lower Body A - Build"). */
 export const TODAY_REAL_NAME: TodayData = {
   ...TODAY,
-  workout: { ...TODAY.workout!, name: 'Power & Conditioning - Foundation', minutes: 35, exerciseCount: 6 },
+  workout: {
+    ...TODAY.workout!,
+    name: 'Power & Conditioning - Foundation',
+    minutes: 35,
+    exerciseCount: 6,
+  },
 }
 
 /** The longest names the templates carry, at the first week with no set season. */
@@ -126,7 +131,19 @@ export const TODAY_DONE: TodayData = {
 }
 
 /** A finished phase waiting on the check-in. */
-export const TODAY_CHECK_IN: TodayData = { ...TODAY, checkIn: { phase: 'Build' } }
+export const TODAY_CHECK_IN: TodayData = {
+  ...TODAY,
+  checkIn: {
+    phase: 'Build',
+    next: 'Train',
+    preview: [
+      { templateId: 'train-1', name: 'Lower Body Power', meta: '45 min · 5 exercises' },
+      { templateId: 'train-2', name: 'Speed & Agility', meta: '35 min · 6 exercises' },
+      { templateId: 'train-3', name: 'Upper Strength', meta: '40 min · 5 exercises' },
+      { templateId: 'train-4', name: 'Conditioning', meta: '30 min · 4 exercises' },
+    ],
+  },
+}
 
 /** Signed in, intake not finished: no program yet. */
 export const TODAY_NO_PROGRAM: TodayData = {

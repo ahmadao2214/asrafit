@@ -74,7 +74,8 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
 const PENDING = {
@@ -172,17 +173,25 @@ describe('celebration route → CheckInScreen', () => {
     (scheme) => {
       mockScheme = scheme
       setData()
-      const { getByText, getByTestId, queryByText } = render(<CheckInRoute />, { wrapper: AllTheProviders })
+      const { getByText, getByTestId, queryByText } = render(<CheckInRoute />, {
+        wrapper: AllTheProviders,
+      })
       expect(getByText('How did Build feel?')).toBeTruthy()
-      expect(getByText('Week 4 of 4 is done. Tell us how the block went.')).toBeTruthy()
+      expect(getByText('Week 4 of 4 is done. Tell us how the phase went.')).toBeTruthy()
       expect(getByText('Build · Step 1 of 3')).toBeTruthy()
       const theme = sportTheme('soccer', scheme)
-      expect(flatStyle(getByTestId('check-in')).backgroundColor).toBe(theme.instrumentBackground.hex)
-      expect(flatStyle(getByTestId('check-in-effort-just-right')).borderColor).not.toBe(theme.marker.hex)
+      expect(flatStyle(getByTestId('check-in')).backgroundColor).toBe(
+        theme.instrumentBackground.hex
+      )
+      expect(flatStyle(getByTestId('check-in-effort-just-right')).borderColor).not.toBe(
+        theme.marker.hex
+      )
       fireEvent.press(getByTestId('check-in-effort-just-right'))
-      expect(flatStyle(getByTestId('check-in-effort-just-right')).borderColor).toBe(theme.marker.hex)
+      expect(flatStyle(getByTestId('check-in-effort-just-right')).borderColor).toBe(
+        theme.marker.hex
+      )
       expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
-    },
+    }
   )
 
   it('waits for both answers, then carries them to the maxes step', () => {
@@ -333,21 +342,23 @@ describe('results route → ReassessmentScreen', () => {
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
   })
 
-  it('states a block with sessions missed as over, with the answers and the real count', () => {
+  it('states a phase with sessions missed as over, with the answers and the real count', () => {
     setData()
     mockParams = ON_MAXES
     const { getByText, queryByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
-    expect(getByText('Your Build block is over')).toBeTruthy()
+    expect(getByText('Your Build phase is over')).toBeTruthy()
     expect(queryByText('You finished Build')).toBeNull()
     expect(getByText('14 of 16')).toBeTruthy()
     expect(getByText('You trained 14 of 16 planned sessions in this phase.')).toBeTruthy()
     expect(getByText('Just right · Moderate energy')).toBeTruthy()
-    expect(getByText('Run another Build block at your current maxes.')).toBeTruthy()
+    expect(getByText('Move on to Train')).toBeTruthy()
     expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
   })
 
   it('says a full block is complete', () => {
-    setData({ status: { ...PENDING, completionStats: { ...PENDING.completionStats, completed: 16 } } })
+    setData({
+      status: { ...PENDING, completionStats: { ...PENDING.completionStats, completed: 16 } },
+    })
     mockParams = ON_MAXES
     const { getByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
     expect(getByText('Build complete')).toBeTruthy()
@@ -381,31 +392,32 @@ describe('results route → ReassessmentScreen', () => {
       maxesUpdated: true,
       decision: 'move_on',
     })
-    expect(view.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Train/)
+    expect(view.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(
+      /moved to Train/
+    )
 
     // The save lands: the query no longer reports a check-in. The screen keeps its words and stays.
     setData({ status: NOT_PENDING })
     view.rerender(<DecisionRoute />)
-    expect(view.getByText('Your Build block is over')).toBeTruthy()
+    expect(view.getByText('Your Build phase is over')).toBeTruthy()
     expect(mockReplace).not.toHaveBeenCalled()
 
     fireEvent.press(view.getByTestId('reassessment-done'))
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
   })
 
-  it('Repeat saves the repeat and draws Build', async () => {
+  it('offers no Repeat: confirming always moves on and draws Train', async () => {
     setData()
     mockParams = ON_MAXES
-    const { getByTestId, getByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
-    fireEvent.press(getByTestId('reassessment-next-repeat'))
-    expect(getByText('Confirm & repeat Build')).toBeTruthy()
+    const { getByTestId, queryByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(queryByText(/Repeat/)).toBeNull()
     await act(async () => {
       fireEvent.press(getByTestId('reassessment-confirm'))
     })
     expect(mockCompleteReassessment).toHaveBeenCalledWith(
-      expect.objectContaining({ decision: 'repeat', notes: undefined, maxesUpdated: false }),
+      expect.objectContaining({ decision: 'move_on', notes: undefined, maxesUpdated: false })
     )
-    expect(getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Build/)
+    expect(getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Train/)
   })
 
   it('keeps the screen, the play still, and says so when saving fails', async () => {

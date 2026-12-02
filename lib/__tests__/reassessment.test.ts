@@ -3,11 +3,11 @@ import { blockDates, blockEnd, blockOutcome, blockRecap, decisionCopy } from '..
 // Audit F04 acceptance: zero, partial and full completion are tested
 // separately, and the wording matches the evidence.
 describe('blockRecap', () => {
-  it('zero sessions: says the block is over, with no celebration', () => {
+  it('zero sessions: says the phase is over, with no celebration', () => {
     const recap = blockRecap('GPP', 0, 12)
     expect(recap).toMatchObject({
       outcome: 'none',
-      title: 'Your Build block is over',
+      title: 'Your Build phase is over',
       sessions: '0 of 12 sessions',
       celebrate: false,
     })
@@ -17,7 +17,7 @@ describe('blockRecap', () => {
   it('some sessions: states the count, with no celebration', () => {
     expect(blockRecap('SPP', 9, 12)).toMatchObject({
       outcome: 'partial',
-      title: 'Your Train block is over',
+      title: 'Your Train phase is over',
       sessions: '9 of 12 sessions',
       summary: 'You trained 9 sessions of the 12 planned.',
       celebrate: false,
@@ -58,7 +58,9 @@ describe('blockOutcome', () => {
 
 describe('blockDates', () => {
   it('shows the start and end days', () => {
-    expect(blockDates(new Date(2026, 9, 19).getTime(), new Date(2026, 10, 15).getTime())).toBe('Oct 19 – Nov 15')
+    expect(blockDates(new Date(2026, 9, 19).getTime(), new Date(2026, 10, 15).getTime())).toBe(
+      'Oct 19 – Nov 15'
+    )
   })
 })
 
@@ -84,6 +86,8 @@ describe('decisionCopy', () => {
 
   it('describes moving on, and a new cycle after SSP', () => {
     expect(decisionCopy('move_on', 'GPP', 'SPP', false).label).toBe('Move on to Train')
-    expect(decisionCopy('move_on', 'SSP', 'GPP', true).detail).toBe('Start a new cycle at Build, week 1.')
+    expect(decisionCopy('move_on', 'SSP', 'GPP', true).detail).toBe(
+      'Start a new cycle at Build, week 1.'
+    )
   })
 })

@@ -114,7 +114,9 @@ function assertNothingOverflows(root: HTMLElement) {
     const box = el.getBoundingClientRect()
     return box.width > 0 && box.right > right + 1
   })
-  expect(wide.map((el) => el.getAttribute('data-testid') ?? el.textContent?.slice(0, 40))).toEqual([])
+  expect(wide.map((el) => el.getAttribute('data-testid') ?? el.textContent?.slice(0, 40))).toEqual(
+    []
+  )
 }
 
 /** Scrolls App settings so the connector card starts at the top of the shot. */
@@ -148,7 +150,8 @@ const HOSTILE_MAXES: readonly ProfileMax[] = [
 ]
 
 /** A connector address with no hyphen or space to break at. */
-const HOSTILE_ADDRESS = 'https://wanderfitproductiondeploymentwithaverylongname0123456789.convex.site/mcp'
+const HOSTILE_ADDRESS =
+  'https://wanderfitproductiondeploymentwithaverylongname0123456789.convex.site/mcp'
 
 // ---- Story views -------------------------------------------------------------
 
@@ -224,7 +227,6 @@ function ReassessmentMaxesView() {
 
 function ReassessmentView() {
   const { sport, scheme } = useFrame()
-  const [nextStep, setNextStep] = useState<NextStepChoice>('move-on')
   // The screen is controlled: the route (hooks/useReassessment.ts) sets `confirmed` once the save lands.
   const [confirmed, setConfirmed] = useState<NextStepChoice | null>(null)
   return (
@@ -233,10 +235,8 @@ function ReassessmentView() {
       scheme={scheme}
       completedSessions={10}
       plannedSessions={10}
-      nextStep={nextStep}
-      onChangeNextStep={setNextStep}
       confirmed={confirmed}
-      onConfirm={() => setConfirmed(nextStep)}
+      onConfirm={() => setConfirmed('move-on')}
       onDone={() => {}}
       onBack={() => {}}
     />
@@ -447,7 +447,9 @@ function DisclaimerLargeTextView() {
         scheme={scheme}
         onOpenRow={() => setOpen(true)}
         onBack={() => {}}
-        overlay={<HealthDisclaimerSheet open={open} onOpenChange={setOpen} sport={sport} scheme={scheme} />}
+        overlay={
+          <HealthDisclaimerSheet open={open} onOpenChange={setOpen} sport={sport} scheme={scheme} />
+        }
       />
     </TextScalePreview>
   )
@@ -692,24 +694,15 @@ export const Reassessment: Story = {
       window.getComputedStyle(canvas.getByTestId('reassessment-count')).fontVariantNumeric
     ).toContain('tabular-nums')
 
-    // The finished play stays still while they choose. Confirm is what draws the next leg.
+    // The finished play stays still until Confirm, which draws the next leg.
     const board = canvas.getByTestId('reassessment-board')
     await expect(board).toBeVisible()
     expect(canvasElement.querySelectorAll('[data-testid="sport-board-svg"]')).toHaveLength(1)
     await expect(board).not.toHaveAccessibleName(/moved to/)
 
-    const repeat = canvas.getByTestId('reassessment-next-repeat')
-    const moveOn = canvas.getByTestId('reassessment-next-move-on')
-    await userEvent.click(repeat)
-    await waitFor(() => expect(repeat).toHaveAttribute('aria-checked', 'true'))
-    await expect(canvas.getByTestId('reassessment-confirm')).toHaveTextContent(
-      'Confirm & repeat Build'
-    )
-    await expect(board).not.toHaveAccessibleName(/moved to/)
-    await userEvent.click(moveOn)
-    await waitFor(() => expect(moveOn).toHaveAttribute('aria-checked', 'true'))
-    expect(window.getComputedStyle(moveOn).backgroundColor).toBe('rgba(0, 0, 0, 0)')
-    await expect(board).not.toHaveAccessibleName(/moved to/)
+    // No Repeat: the check-in always moves on (owner, 2026-12-02)
+    expect(canvas.queryByText(/Repeat/)).toBeNull()
+    await expect(canvas.getByTestId('reassessment-next')).toHaveTextContent('Move on to Train')
 
     const cta = canvas.getByTestId('reassessment-confirm')
     await expect(cta).toHaveTextContent('Confirm & start Train')
@@ -717,10 +710,9 @@ export const Reassessment: Story = {
     assertAtMostOneFilledButton(canvasElement, sport, scheme)
     await userEvent.click(cta)
     await waitFor(() => expect(board).toHaveAccessibleName(/moved to Train/))
-    // Saved: the one button now leaves for Today, and the choice can't change.
+    // Saved: the one button now leaves for Today.
     await expect(canvas.getByTestId('reassessment-done')).toHaveTextContent('Go to Today')
     expect(canvas.queryByTestId('reassessment-confirm')).toBeNull()
-    await expect(moveOn).toHaveAttribute('aria-checked', 'true')
     blurActive(canvasElement.ownerDocument)
   },
 }
@@ -838,7 +830,7 @@ function feedbackSheetStory(
   name: string,
   dialogName: string,
   frameTestID: string,
-  submitTestID: string,
+  submitTestID: string
 ): Story {
   return {
     name,
@@ -856,9 +848,9 @@ function feedbackSheetStory(
       assertNoPlay(canvasElement.ownerDocument.body)
       assertGround(page.getByTestId(frameTestID), theme.instrumentBackground.hex)
       // Close is text in the words; the send button is the one filled button
-      expect(window.getComputedStyle(page.getByRole('button', { name: 'Close' })).backgroundColor).toBe(
-        'rgba(0, 0, 0, 0)'
-      )
+      expect(
+        window.getComputedStyle(page.getByRole('button', { name: 'Close' })).backgroundColor
+      ).toBe('rgba(0, 0, 0, 0)')
       assertNeutralPrimaryCta(page.getByTestId(submitTestID), sport, scheme)
       assertAtMostOneFilledButton(dialog, sport, scheme)
       expect(dialog.innerHTML).not.toMatch(/F59E0B|245, 158, 11/i)
@@ -871,21 +863,21 @@ export const FeedbackRateSheet = feedbackSheetStory(
   'Feedback: Rate AsraFit sheet',
   'Rate AsraFit',
   'rating-feedback-sheet-sheet-frame',
-  'rating-submit-button',
+  'rating-submit-button'
 )
 export const FeedbackBugSheet = feedbackSheetStory(
   'bug',
   'Feedback: Report a bug sheet',
   'Report a bug',
   'bug-report-sheet-sheet-frame',
-  'bug-submit-button',
+  'bug-submit-button'
 )
 export const FeedbackFeatureSheet = feedbackSheetStory(
   'feature',
   'Feedback: Request a feature sheet',
   'Request a feature',
   'feature-request-sheet-sheet-frame',
-  'feature-submit-button',
+  'feature-submit-button'
 )
 
 export const TrainingScience: Story = {
@@ -999,7 +991,9 @@ export const Settings: Story = {
     await expect(canvas.getByTestId('settings-copy-prompt')).toHaveTextContent('Copy setup prompt')
     // One copy action: the address has none of its own, and says how to copy it by hand
     expect(canvas.queryByTestId('settings-copy')).toBeNull()
-    await expect(canvas.getByTestId('settings-address-hint')).toHaveTextContent('Select the address to copy it.')
+    await expect(canvas.getByTestId('settings-address-hint')).toHaveTextContent(
+      'Select the address to copy it.'
+    )
     expect(canvasElement.textContent ?? '').not.toMatch(/claude\.ai|Claude desktop/)
     // Row labels sit flush left inside role="button" rows (RNW centres text there by default).
     expect(window.getComputedStyle(canvas.getByTestId('settings-privacy-label')).textAlign).toBe(
@@ -1052,7 +1046,9 @@ export const ProfileWorstCaseLargeText: Story = {
     await expect(canvas.getByTestId('profile-maxes-rows')).toBeVisible()
     // The title is drawn at the Display cap, not the phone's 3.1
     const title = canvas.getByTestId('profile-title')
-    expect(Number.parseFloat(window.getComputedStyle(title).fontSize)).toBeCloseTo(28 * MAX_FONT_SCALE.display)
+    expect(Number.parseFloat(window.getComputedStyle(title).fontSize)).toBeCloseTo(
+      28 * MAX_FONT_SCALE.display
+    )
     assertNothingOverflows(canvas.getByTestId('profile'))
   },
 }
@@ -1104,9 +1100,12 @@ export const MaxSheetLargeText: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(page.getByRole('dialog', { name: 'Back squat 1RM' })).toBeVisible(), {
-      timeout: 3000,
-    })
+    await waitFor(
+      () => expect(page.getByRole('dialog', { name: 'Back squat 1RM' })).toBeVisible(),
+      {
+        timeout: 3000,
+      }
+    )
     assertNothingOverflows(page.getByTestId('max-sheet-frame'))
   },
 }
@@ -1118,7 +1117,9 @@ export const SettingsWorstCase: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByTestId('settings-address')).toHaveTextContent(HOSTILE_ADDRESS)
     await expect(canvas.getByTestId('settings-privacy-error')).toBeVisible()
-    await expect(canvas.getByRole('switch', { name: 'Help test with masked screen replays' })).toBeVisible()
+    await expect(
+      canvas.getByRole('switch', { name: 'Help test with masked screen replays' })
+    ).toBeVisible()
     assertNothingOverflows(canvas.getByTestId('settings'))
     // The shot is the connector card: the address with no break opportunity wraps inside it
     showConnector(canvasElement)
@@ -1131,12 +1132,16 @@ export const SettingsWorstCaseLargeText: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const title = canvas.getByTestId('settings-title')
-    expect(Number.parseFloat(window.getComputedStyle(title).fontSize)).toBeCloseTo(28 * MAX_FONT_SCALE.display)
+    expect(Number.parseFloat(window.getComputedStyle(title).fontSize)).toBeCloseTo(
+      28 * MAX_FONT_SCALE.display
+    )
     // The switch and the row icon stay in view beside a tall row
     for (const id of ['settings-analytics-switch', 'settings-analytics-icon']) {
       const box = canvas.getByTestId(id).getBoundingClientRect()
       expect(box.width).toBeGreaterThan(0)
-      expect(box.right).toBeLessThanOrEqual(canvas.getByTestId('settings').getBoundingClientRect().right)
+      expect(box.right).toBeLessThanOrEqual(
+        canvas.getByTestId('settings').getBoundingClientRect().right
+      )
     }
     assertNothingOverflows(canvas.getByTestId('settings'))
     showConnector(canvasElement)
@@ -1160,14 +1165,21 @@ export const DisclaimerSheetLargeText: Story = {
   render: () => <DisclaimerLargeTextView />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(page.getByTestId('health-disclaimer-sheet-sheet-frame')).toBeVisible(), {
-      timeout: 3000,
-    })
+    await waitFor(
+      () => expect(page.getByTestId('health-disclaimer-sheet-sheet-frame')).toBeVisible(),
+      {
+        timeout: 3000,
+      }
+    )
     assertNothingOverflows(page.getByTestId('health-disclaimer-sheet-sheet-frame'))
   },
 }
 
-function feedbackLargeTextStory(initial: ProfileFeedback, name: string, frameTestID: string): Story {
+function feedbackLargeTextStory(
+  initial: ProfileFeedback,
+  name: string,
+  frameTestID: string
+): Story {
   return {
     name,
     render: () => (
@@ -1186,16 +1198,15 @@ function feedbackLargeTextStory(initial: ProfileFeedback, name: string, frameTes
 export const FeedbackRateSheetLargeText = feedbackLargeTextStory(
   'rate',
   'Feedback: Rate AsraFit sheet · largest text',
-  'rating-feedback-sheet-sheet-frame',
+  'rating-feedback-sheet-sheet-frame'
 )
 export const FeedbackBugSheetLargeText = feedbackLargeTextStory(
   'bug',
   'Feedback: Report a bug sheet · largest text',
-  'bug-report-sheet-sheet-frame',
+  'bug-report-sheet-sheet-frame'
 )
 export const FeedbackFeatureSheetLargeText = feedbackLargeTextStory(
   'feature',
   'Feedback: Request a feature sheet · largest text',
-  'feature-request-sheet-sheet-frame',
+  'feature-request-sheet-sheet-frame'
 )
-

@@ -198,9 +198,7 @@ describe('Today route', () => {
     jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
     try {
       const { getByRole } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      fireEvent.press(
-        getByRole('button', { name: /^Upper Push\/Pull\. Open workout\.$/ })
-      )
+      fireEvent.press(getByRole('button', { name: /^Upper Push\/Pull\. Open workout\.$/ }))
       expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
       fireEvent.press(getByRole('button', { name: /Up next: Monday 16/ }))
       expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_2')
@@ -429,12 +427,12 @@ describe('Today route', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/history')
   })
 
-  it('offers the check-in when a phase is over, as text', () => {
+  it('offers the check-in when a phase is over, as a pressable card', () => {
     mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
     try {
       const { getByText } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      expect(getByText('Your Build block is over')).toBeTruthy()
-      fireEvent.press(getByText('Check in'))
+      expect(getByText('Your Build phase is over')).toBeTruthy()
+      fireEvent.press(getByText('Start check-in'))
       expect(mockPush).toHaveBeenCalledWith('/(reassessment)/celebration')
     } finally {
       mockReassessment = null

@@ -66,7 +66,7 @@ describe('lockedPhaseNotice', () => {
   it('points to the check-in when a reassessment is due', () => {
     expect(lockedPhaseNotice('SPP', true)).toEqual({
       text: 'Complete your reassessment to unlock Train workouts',
-      actionLabel: 'Take Assessment',
+      actionLabel: 'Start check-in',
     })
   })
 })

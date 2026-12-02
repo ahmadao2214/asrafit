@@ -123,7 +123,11 @@ export function useCheckInStep(): StepState<CheckInScreenProps> {
         if (!effort || !energy) return
         router.push({
           pathname: MAXES_ROUTE,
-          params: checkInParams({ difficulty: difficultyOf(effort), energy: energyOf(energy), notes: notes.trim() }),
+          params: checkInParams({
+            difficulty: difficultyOf(effort),
+            energy: energyOf(energy),
+            notes: notes.trim(),
+          }),
         })
       },
       onBack,
@@ -208,7 +212,6 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
   const onBack = useBack()
   const answers = useCheckInAnswers()
   const completeReassessment = useMutation(api.userPrograms.completeReassessment)
-  const [nextStep, setNextStep] = useState<NextStep>('move-on')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState<NextStep | null>(null)
@@ -228,14 +231,13 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
       felt: feltLine(answers),
       maxesUpdated: answers.maxesUpdated,
       skillLevelUp: skillLevelUp(pending, answers.difficulty),
-      nextStep,
-      onChangeNextStep: setNextStep,
       saving,
       error,
       confirmed,
       onConfirm: async () => {
         if (saving || confirmed) return
-        const choice = nextStep
+        // The check-in always moves on: there is no Repeat choice (owner, 2026-12-02)
+        const choice: NextStep = 'move-on'
         held.current = true
         setSaving(true)
         setError(null)

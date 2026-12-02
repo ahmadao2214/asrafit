@@ -506,7 +506,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           prompt:
             checkInPhase !== undefined
               ? {
-                  title: `Your ${blockWord} block is over`,
+                  title: `Your ${blockWord} phase is over`,
                   body: `A short check-in, then you choose: move on or repeat ${blockWord}.`,
                   primaryLabel: 'Start check-in',
                   onPrimary: navigation.toCheckIn,

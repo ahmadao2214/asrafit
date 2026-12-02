@@ -36,6 +36,7 @@ import {
   weekOffsetFor,
   weekStart,
   workoutSlotsDone,
+  checkInFrom,
   type CalendarDataInput,
   type CalendarWorkoutInput,
   type PrescriptionInput,
@@ -369,7 +370,40 @@ describe('Today', () => {
     })
     expect(today.workout).toBeNull()
     expect(today.upNext?.name).toBe('Upper Push/Pull')
-    expect(today.checkIn).toEqual({ phase: 'Build' })
+    expect(today.checkIn).toMatchObject({ phase: 'Build', next: 'Train' })
+  })
+})
+
+describe('checkInFrom', () => {
+  const slot = (phase: string, week: number, day: number, name: string) => ({
+    templateId: `${phase}-${week}-${day}`,
+    name,
+    phase,
+    week,
+    day,
+    exerciseCount: 5,
+    estimatedDurationMinutes: 40,
+    isCompleted: false,
+    isLocked: true,
+  })
+  const calendar = {
+    '2026-12-07': { workouts: [slot('SPP', 1, 2, 'Speed & Agility')] },
+    '2026-12-06': { workouts: [slot('SPP', 1, 1, 'Lower Body Power')] },
+    '2026-12-13': { workouts: [slot('SPP', 2, 1, 'Lower Body Power')] },
+    '2026-12-01': { workouts: [slot('GPP', 4, 4, 'Conditioning')] },
+  }
+
+  it("previews the next phase's first week in day order, and nothing after it", () => {
+    const checkIn = checkInFrom('GPP', calendar)
+    expect(checkIn.phase).toBe('Build')
+    expect(checkIn.next).toBe('Train')
+    expect(checkIn.preview.map((row) => row.name)).toEqual(['Lower Body Power', 'Speed & Agility'])
+    expect(checkIn.preview[0].meta).toBe('40 min · 5 exercises')
+  })
+
+  it('has no next phase after Sharpen, and no preview without a calendar', () => {
+    expect(checkInFrom('SSP', calendar)).toEqual({ phase: 'Sharpen', next: null, preview: [] })
+    expect(checkInFrom('GPP', null).preview).toEqual([])
   })
 })
 

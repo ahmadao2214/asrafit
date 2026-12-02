@@ -66,12 +66,14 @@ export function ReassessmentMaxesScreen({
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const [focused, setFocused] = useState<CheckInMax['slug'] | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(maxes.map((max) => [max.slug, max.value === null ? '' : String(max.value)])),
+    Object.fromEntries(maxes.map((max) => [max.slug, max.value === null ? '' : String(max.value)]))
   )
-  const edits = Object.fromEntries(maxes.map((max) => [max.slug, parsePounds(drafts[max.slug] ?? '')]))
+  const edits = Object.fromEntries(
+    maxes.map((max) => [max.slug, parsePounds(drafts[max.slug] ?? '')])
+  )
   const canContinue = maxesReady(
     maxes.map((max) => currentMaxes.find((m) => m.slug === max.slug) ?? max),
-    edits,
+    edits
   )
 
   return (
@@ -79,7 +81,7 @@ export function ReassessmentMaxesScreen({
       sport={sport}
       scheme={scheme}
       title="Update your maxes"
-      supporting="Adjust any core lift before starting your next block."
+      supporting="Adjust any core lift before starting your next phase."
       onBack={onBack}
       contextLabel={`${phase} · Step 2 of 3`}
       testID={testID}
@@ -112,14 +114,21 @@ export function ReassessmentMaxesScreen({
           const current = currentMaxes.find((m) => m.slug === max.slug) ?? max
           const isFocused = focused === max.slug
           return (
-            <SurfaceCard key={max.slug} sport={sport} scheme={scheme} testID={`${testID}-${max.slug}`}>
+            <SurfaceCard
+              key={max.slug}
+              sport={sport}
+              scheme={scheme}
+              testID={`${testID}-${max.slug}`}
+            >
               <XStack items="center" gap="$3">
                 <YStack flex={1} shrink={1} gap="$1">
                   <Body fontWeight="600" testID={`${testID}-${max.slug}-name`}>
                     {max.name}
                   </Body>
                   <Supporting numeric testID={`${testID}-${max.slug}-current`}>
-                    {current.value === null ? 'No max yet · 1RM' : `Current ${formatPounds(current.value)} · 1RM`}
+                    {current.value === null
+                      ? 'No max yet · 1RM'
+                      : `Current ${formatPounds(current.value)} · 1RM`}
                   </Supporting>
                 </YStack>
                 <XStack

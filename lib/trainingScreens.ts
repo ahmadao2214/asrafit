@@ -72,6 +72,48 @@ export interface UpNextData {
 /** A finished phase waiting on the check-in. */
 export interface CheckInData {
   readonly phase: PhaseName
+  /** The phase the check-in can unlock; null after the last phase. */
+  readonly next: PhaseName | null
+  /** That phase's first week, in day order, shown locked until the check-in. */
+  readonly preview: readonly PhasePreviewRow[]
+}
+
+/** One session of the next phase's first week, as Today previews it. */
+export interface PhasePreviewRow {
+  readonly templateId: string
+  readonly name: string
+  /** "45 min · 5 exercises" */
+  readonly meta: string
+}
+
+/**
+ * The check-in Today offers when a phase is over: the next phase, and its
+ * first week's sessions from the program calendar (where they sit locked).
+ */
+export function checkInFrom(
+  phase: Phase | string,
+  calendar: CalendarDataInput | null | undefined
+): CheckInData {
+  const nextPhase = PHASES[PHASES.indexOf(phase as Phase) + 1] ?? null
+  const byDay = new Map<number, CalendarWorkoutInput>()
+  if (nextPhase && calendar) {
+    for (const iso of Object.keys(calendar).sort()) {
+      for (const w of calendar[iso].workouts) {
+        if (w.phase === nextPhase && w.week === 1 && !byDay.has(w.day)) byDay.set(w.day, w)
+      }
+    }
+  }
+  return {
+    phase: phaseWord(phase),
+    next: nextPhase ? phaseWord(nextPhase) : null,
+    preview: [...byDay.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, w]) => ({
+        templateId: w.templateId,
+        name: w.name,
+        meta: sessionMeta({ minutes: w.estimatedDurationMinutes, exerciseCount: w.exerciseCount }),
+      })),
+  }
 }
 
 /** Everything Today shows. A null scorebug means there is no program yet. */
@@ -745,7 +787,7 @@ export function todayFrom(input: {
     workout: workout ? todayWorkoutFrom(workout, state, input.todaySession, input.calendar) : null,
     upNext: upcoming[0] ?? null,
     upcoming,
-    checkIn: input.checkInPhase ? { phase: phaseWord(input.checkInPhase) } : null,
+    checkIn: input.checkInPhase ? checkInFrom(input.checkInPhase, input.calendar) : null,
   }
 }
 

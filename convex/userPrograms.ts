@@ -198,7 +198,9 @@ export const getCurrentProgramState = query({
       totalProgramWeeks: program.totalProgramWeeks ?? null,
       weeksPerPhase: program.weeksPerPhase ?? null,
       // When the first game is, from the intake that set the season; null with no set season
-      seasonStartsAt: supplied ? seasonStartsAt(supplied.completedAt, supplied.weeksUntilSeason) : null,
+      seasonStartsAt: supplied
+        ? seasonStartsAt(supplied.completedAt, supplied.weeksUntilSeason)
+        : null,
       // Sport and category info
       sportName,
       categoryName,
@@ -826,11 +828,11 @@ export const getReassessmentStatus = query({
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
       .collect()
 
-    const completedCount = completedInBlock(
-      sessions,
-      pendingPhase,
-      program.phaseStartDate,
-      weeksPerPhase
+    // Capped at the plan: some plans hold more distinct workouts in a phase
+    // than weeks × days, and the check-in showed "15 of 12"
+    const completedCount = Math.min(
+      completedInBlock(sessions, pendingPhase, program.phaseStartDate, weeksPerPhase),
+      expectedWorkouts
     )
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
 

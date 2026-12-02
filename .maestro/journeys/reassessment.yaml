@@ -4,15 +4,15 @@ url: ${VERIFY_URL}
 # tells the truth (design audit F04, F11).
 # Persona state phase-end: a GPP (Build) block ran its full length with no sessions
 # logged, and the check-in is pending. The result must not congratulate, the
-# athlete chooses Repeat or Move on, and nothing advances on a timer.
+# athlete moves on to Train (no Repeat, owner 2026-12-02), and nothing advances on a timer.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
 - extendedWaitUntil:
-    visible: "Your Build block is over"
+    visible: "Your Build phase is over"
     timeout: 90000
 - takeScreenshot: 01-today-check-in
-- tapOn: "Check in"
+- tapOn: "Start check-in"
 
 # Step 1 of 3: how the block felt. Continue waits for both answers.
 - extendedWaitUntil:
@@ -46,32 +46,31 @@ url: ${VERIFY_URL}
     visible:
       id: reassessment
     timeout: 30000
-- assertVisible: "Your Build block is over"
+- assertVisible: "Your Build phase is over"
 - assertVisible: "0 of .*"
 - assertVisible: "You trained 0 of .* planned sessions in this phase."
 - assertVisible: "Just right · Moderate energy"
 - assertNotVisible: "You finished Build"
 - assertNotVisible: "Build complete"
 - assertVisible: "Move on to Train"
-- assertVisible: "Repeat Build"
+# No Repeat choice: the check-in always moves on (owner, 2026-12-02)
+- assertNotVisible: "Repeat Build"
 - takeScreenshot: 03-result
-- tapOn:
-    id: reassessment-next-repeat
-- tapOn: "Confirm & repeat Build"
+- tapOn: "Confirm & start Train"
 
-# Saved: the Build leg draws on this screen, and it waits for the athlete
+# Saved: the Train leg draws on this screen, and it waits for the athlete
 - extendedWaitUntil:
     visible: "Go to Today"
     timeout: 30000
 - takeScreenshot: 04-next-leg
 - tapOn: "Go to Today"
 
-# Today: Build again from week 1, and the check-in is gone
+# Today: Train from week 1, and the check-in is gone
 - extendedWaitUntil:
     visible:
       id: today-workout-card
     timeout: 30000
-- assertNotVisible: "Your Build block is over"
-- assertVisible: "Build W1 D1.*"
-- takeScreenshot: 05-today-repeated
+- assertNotVisible: "Your Build phase is over"
+- assertVisible: "Week 1"
+- takeScreenshot: 05-today-train
 - runFlow: ../subflows/_evidence-stop.yaml

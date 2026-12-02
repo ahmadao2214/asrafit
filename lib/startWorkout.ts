@@ -23,7 +23,7 @@ export function lockedPhaseNotice(
   return reassessmentPending
     ? {
         text: `Complete your reassessment to unlock ${phaseWord(phase)} workouts`,
-        actionLabel: 'Take Assessment',
+        actionLabel: 'Start check-in',
       }
     : { text: `Preview mode — complete ${phaseWord(phase === 'SPP' ? 'GPP' : 'SPP')} to unlock` }
 }

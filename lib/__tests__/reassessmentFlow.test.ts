@@ -16,7 +16,7 @@ import {
   legOf,
   maxesParams,
   maxesReady,
-  nextStepChoices,
+  nextStepLine,
   parseCheckInParams,
   pendingCheckInFrom,
   phaseAfter,
@@ -31,7 +31,13 @@ import {
 const PENDING_STATUS = {
   reassessmentPending: true,
   pendingForPhase: 'GPP',
-  completionStats: { expected: 16, completed: 14, completionRate: 0.875, weeksPerPhase: 4, blockStartedAt: 0 },
+  completionStats: {
+    expected: 16,
+    completed: 14,
+    completionRate: 0.875,
+    weeksPerPhase: 4,
+    blockStartedAt: 0,
+  },
   nextPhase: 'SPP',
   isFullCycleComplete: false,
   currentSkillLevel: 'Novice',
@@ -53,9 +59,16 @@ describe('check-in answers', () => {
   })
 
   it('round-trips the answers through route params', () => {
-    const answers = { difficulty: 'challenging' as const, energy: 'high' as const, notes: 'Left knee sore' }
+    const answers = {
+      difficulty: 'challenging' as const,
+      energy: 'high' as const,
+      notes: 'Left knee sore',
+    }
     expect(parseCheckInParams(checkInParams(answers))).toEqual({ ...answers, maxesUpdated: false })
-    expect(parseCheckInParams(maxesParams(answers, true))).toEqual({ ...answers, maxesUpdated: true })
+    expect(parseCheckInParams(maxesParams(answers, true))).toEqual({
+      ...answers,
+      maxesUpdated: true,
+    })
   })
 
   it('refuses missing or unknown answers instead of saving a guess', () => {
@@ -75,7 +88,9 @@ describe('check-in answers', () => {
   })
 
   it('reads the answers back as one line', () => {
-    expect(feltLine({ difficulty: 'just_right', energy: 'moderate' })).toBe('Just right · Moderate energy')
+    expect(feltLine({ difficulty: 'just_right', energy: 'moderate' })).toBe(
+      'Just right · Moderate energy'
+    )
     expect(feltLine({ difficulty: 'too_hard', energy: 'low' })).toBe('Too hard · Low energy')
   })
 })
@@ -85,7 +100,7 @@ describe('the pending block', () => {
     expect(pendingCheckInFrom(undefined)).toBeNull()
     expect(pendingCheckInFrom(null)).toBeNull()
     expect(
-      pendingCheckInFrom({ ...PENDING_STATUS, reassessmentPending: false, pendingForPhase: null }),
+      pendingCheckInFrom({ ...PENDING_STATUS, reassessmentPending: false, pendingForPhase: null })
     ).toBeNull()
   })
 
@@ -104,6 +119,15 @@ describe('the pending block', () => {
     expect(phaseNameOf('unknown')).toBe('Build')
   })
 
+  it('never counts more sessions trained than were planned ("15 of 12")', () => {
+    const pending = pendingCheckInFrom({
+      ...PENDING_STATUS,
+      completionStats: { ...PENDING_STATUS.completionStats!, expected: 12, completed: 15 },
+    })
+    expect(pending?.completedSessions).toBe(12)
+    expect(pending?.plannedSessions).toBe(12)
+  })
+
   it('wraps Sharpen to Build as a full cycle', () => {
     const pending = pendingCheckInFrom({
       ...PENDING_STATUS,
@@ -111,7 +135,11 @@ describe('the pending block', () => {
       nextPhase: 'GPP',
       isFullCycleComplete: true,
     })
-    expect(pending).toMatchObject({ phase: 'Sharpen', nextPhase: 'Build', isFullCycleComplete: true })
+    expect(pending).toMatchObject({
+      phase: 'Sharpen',
+      nextPhase: 'Build',
+      isFullCycleComplete: true,
+    })
   })
 
   it('treats missing stats as zero of zero', () => {
@@ -128,7 +156,11 @@ describe('the pending block', () => {
     expect(skillLevelUp(pending, 'just_right')).toBe('Moderate')
     expect(skillLevelUp(pending, 'challenging')).toBeNull()
     expect(skillLevelUp(pending, 'too_hard')).toBeNull()
-    const noRaise = pendingCheckInFrom({ ...PENDING_STATUS, canUpgradeSkillLevel: false, nextSkillLevel: null })!
+    const noRaise = pendingCheckInFrom({
+      ...PENDING_STATUS,
+      canUpgradeSkillLevel: false,
+      nextSkillLevel: null,
+    })!
     expect(skillLevelUp(noRaise, 'too_easy')).toBeNull()
   })
 })
@@ -139,12 +171,15 @@ describe('the result in words', () => {
     expect(isBlockFinished(17, 16)).toBe(true)
     expect(isBlockFinished(15, 16)).toBe(false)
     expect(isBlockFinished(0, 0)).toBe(false)
-    expect(reassessmentHeadline('Build', 16, 16)).toEqual({ title: 'Build complete', label: 'You finished Build' })
+    expect(reassessmentHeadline('Build', 16, 16)).toEqual({
+      title: 'Build complete',
+      label: 'You finished Build',
+    })
     expect(reassessmentHeadline('Train', 9, 16)).toEqual({
-      title: 'Your Train block is over',
+      title: 'Your Train phase is over',
       label: 'Sessions trained in Train',
     })
-    expect(reassessmentHeadline('Build', 0, 16).title).toBe('Your Build block is over')
+    expect(reassessmentHeadline('Build', 0, 16).title).toBe('Your Build phase is over')
   })
 
   it('counts sessions plainly', () => {
@@ -167,41 +202,32 @@ describe('the choice', () => {
     expect(legOf(phaseAfter('repeat', 'Sharpen', 'Build'))).toBe(2)
   })
 
-  it('words both choices for the real phases', () => {
-    const [moveOn, repeat] = nextStepChoices({
-      phase: 'Build',
-      nextPhase: 'Train',
-      isFullCycleComplete: false,
-      maxesUpdated: true,
-      skillLevelUp: null,
-    })
-    expect(moveOn).toEqual({
-      id: 'move-on',
-      label: 'Move on to Train',
-      supporting: 'Next phase draws onto your board today.',
-    })
-    expect(repeat).toEqual({
-      id: 'repeat',
-      label: 'Repeat Build',
-      supporting: 'Run another Build block at your updated maxes.',
-    })
+  it('states the one next step for the real phases', () => {
+    expect(
+      nextStepLine({
+        phase: 'Build',
+        nextPhase: 'Train',
+        isFullCycleComplete: false,
+        maxesUpdated: true,
+        skillLevelUp: null,
+      })
+    ).toEqual({ label: 'Move on to Train', supporting: 'Train draws onto your board today.' })
   })
 
-  it('says a new cycle, a skill raise, and current maxes when they apply', () => {
-    const [moveOn, repeat] = nextStepChoices({
-      phase: 'Sharpen',
-      nextPhase: 'Build',
-      isFullCycleComplete: true,
-      maxesUpdated: false,
-      skillLevelUp: 'Advanced',
-    })
-    expect(moveOn.supporting).toBe('A new cycle draws onto your board today. Your skill level goes up to Advanced.')
-    expect(repeat.supporting).toBe('Run another Sharpen block at your current maxes.')
+  it('says a new cycle and a skill raise when they apply', () => {
+    expect(
+      nextStepLine({
+        phase: 'Sharpen',
+        nextPhase: 'Build',
+        isFullCycleComplete: true,
+        maxesUpdated: false,
+        skillLevelUp: 'Advanced',
+      }).supporting
+    ).toBe('A new cycle draws onto your board today. Your skill level goes up to Advanced.')
   })
 
   it('labels the confirm button with what happens', () => {
-    expect(confirmLabel('move-on', 'Build', 'Train')).toBe('Confirm & start Train')
-    expect(confirmLabel('repeat', 'Build', 'Train')).toBe('Confirm & repeat Build')
+    expect(confirmLabel('Train')).toBe('Confirm & start Train')
   })
 })
 
@@ -224,9 +250,9 @@ describe('maxes', () => {
   })
 
   it('leaves out a core lift the query did not return', () => {
-    expect(checkInMaxesFrom([{ slug: 'bench_press', name: 'Bench Press', currentMax: 145 }])).toEqual([
-      { slug: 'bench_press', name: 'Bench press', value: 145 },
-    ])
+    expect(
+      checkInMaxesFrom([{ slug: 'bench_press', name: 'Bench Press', currentMax: 145 }])
+    ).toEqual([{ slug: 'bench_press', name: 'Bench press', value: 145 }])
   })
 
   const current: CheckInMax[] = [

@@ -52,9 +52,9 @@ export interface CheckInScreenProps {
 /** The line under the check-in title. */
 export function checkInSupporting(weeksInBlock: number | null): string {
   if (weeksInBlock && weeksInBlock > 0) {
-    return `Week ${weeksInBlock} of ${weeksInBlock} is done. Tell us how the block went.`
+    return `Week ${weeksInBlock} of ${weeksInBlock} is done. Tell us how the phase went.`
   }
-  return 'Tell us how the block went.'
+  return 'Tell us how the phase went.'
 }
 
 /**

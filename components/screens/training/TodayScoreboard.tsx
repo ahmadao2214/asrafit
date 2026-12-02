@@ -2,7 +2,7 @@
  * Today's scoreboard (DESIGN.md, "The Today scoreboard"): one board on the
  * instrument ground that follows the day like a broadcast graphic.
  *
- *   status strip   PRE-GAME · LIVE · PAUSED · FINAL · OFF DAY · PREVIEW · NO PLAN YET
+ *   status strip   PRE-GAME · LIVE · PAUSED · OFF DAY · PREVIEW · NO PLAN YET (none once done)
  *   title row      the workout's name (Display); a button into the workout detail;
  *                  Done beside it once logged
  *   readouts       two tabular numbers over their own unlit "8"s
@@ -13,7 +13,13 @@
  * (docs/design/today-directions.md).
  */
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native'
+import {
+  Pressable,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -126,7 +132,19 @@ export function readoutFootprint(value: string, clock: boolean): string {
   return widest.length < '88:88'.length ? '88:88' : widest
 }
 
-function Digits({ value, size, color, opacity, testID }: { value: string; size: number; color: ColorTokens; opacity?: number; testID?: string }) {
+function Digits({
+  value,
+  size,
+  color,
+  opacity,
+  testID,
+}: {
+  value: string
+  size: number
+  color: ColorTokens
+  opacity?: number
+  testID?: string
+}) {
   const line = Math.round(size * 0.95)
   return (
     <XStack testID={testID}>
@@ -155,11 +173,28 @@ function Digits({ value, size, color, opacity, testID }: { value: string; size: 
  * A number on the board, over its own unlit segments ("8"s at low strength),
  * the way a stadium board shows them. The screen reader hears `label`.
  */
-export function Readout({ value, label, size, testID }: { value: string; label: string; size: number; testID?: string }) {
+export function Readout({
+  value,
+  label,
+  size,
+  testID,
+}: {
+  value: string
+  label: string
+  size: number
+  testID?: string
+}) {
   const roles = useSystemRoles()
   return (
     <YStack self="flex-start" accessible accessibilityRole="text" accessibilityLabel={label}>
-      <YStack position="absolute" t={0} l={0} aria-hidden accessible={false} importantForAccessibility="no-hide-descendants">
+      <YStack
+        position="absolute"
+        t={0}
+        l={0}
+        aria-hidden
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+      >
         <Digits value={value} size={size} color={roles.words} opacity={0.07} />
       </YStack>
       <Digits value={value} size={size} color={roles.words} testID={testID} />
@@ -177,7 +212,11 @@ export function clockLabel(seconds: number, running: boolean): string {
   const h = Math.floor(whole / 3600)
   const m = Math.floor((whole % 3600) / 60)
   const s = whole % 60
-  const parts = [h > 0 ? plural(h, 'hour') : null, plural(m, 'minute'), running ? null : plural(s, 'second')]
+  const parts = [
+    h > 0 ? plural(h, 'hour') : null,
+    plural(m, 'minute'),
+    running ? null : plural(s, 'second'),
+  ]
   return `Clock, ${parts.filter(Boolean).join(' ')}`
 }
 
@@ -318,7 +357,10 @@ export function Scoreboard({
   const inner = cells.length > 1 ? Math.floor((width - 1) / 2) - 32 : width - 32
   const size = Math.min(
     ...cells.map((c) =>
-      readoutSize(typeof c.value === 'string' ? c.value : readoutFootprint(formatWorkoutClock(0), true), inner)
+      readoutSize(
+        typeof c.value === 'string' ? c.value : readoutFootprint(formatWorkoutClock(0), true),
+        inner
+      )
     ),
     READOUT_MAX
   )
@@ -326,7 +368,12 @@ export function Scoreboard({
   const titleText = (
     // Capped (MAX_FONT_SCALE.instrument, not Display's 1.25): it is the one thing on the board.
     // Past it "Conditioning" is wider than the title column and would break mid-word
-    <Display testID={`${idPrefix}-workout-name`} flex={1} accessibilityRole="text" maxFontSizeMultiplier={MAX_FONT_SCALE.instrument}>
+    <Display
+      testID={`${idPrefix}-workout-name`}
+      flex={1}
+      accessibilityRole="text"
+      maxFontSizeMultiplier={MAX_FONT_SCALE.instrument}
+    >
       {title}
     </Display>
   )
@@ -342,11 +389,20 @@ export function Scoreboard({
         overflow="hidden"
         onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}
       >
-        <XStack px="$4" minH={MIN_TOUCH} items="center" borderBottomWidth={1} borderColor={hairline}>
-          <Rise cue={`${cue}-${status}`}>
-            <StatusTag status={status} testID={`${idPrefix}-status`} />
-          </Rise>
-        </XStack>
+        {/* A finished workout needs no tag: the readouts already say what it took (owner, 2026-12-02) */}
+        {status !== 'final' ? (
+          <XStack
+            px="$4"
+            minH={MIN_TOUCH}
+            items="center"
+            borderBottomWidth={1}
+            borderColor={hairline}
+          >
+            <Rise cue={`${cue}-${status}`}>
+              <StatusTag status={status} testID={`${idPrefix}-status`} />
+            </Rise>
+          </XStack>
+        ) : null}
 
         <YStack px="$4" pt="$3" pb={cells.length > 0 ? '$1' : '$3'}>
           <Rise cue={cue} delay={SCOREBOARD_STAGGER_MS}>
@@ -389,7 +445,12 @@ export function Scoreboard({
                     {typeof c.value === 'string' ? (
                       <Readout value={c.value} label={c.label} size={size} testID={c.testID} />
                     ) : (
-                      <ClockReadout clock={c.value.clock} width={inner} size={size} testID={c.testID} />
+                      <ClockReadout
+                        clock={c.value.clock}
+                        width={inner}
+                        size={size}
+                        testID={c.testID}
+                      />
                     )}
                   </Rise>
                 </YStack>
@@ -418,7 +479,10 @@ export function Scoreboard({
                       {ticker.text}
                     </Body>
                     {ticker.sub ? (
-                      <Supporting numeric testID={ticker.testID ? `${ticker.testID}-load` : undefined}>
+                      <Supporting
+                        numeric
+                        testID={ticker.testID ? `${ticker.testID}-load` : undefined}
+                      >
                         {ticker.sub}
                       </Supporting>
                     ) : null}
@@ -454,7 +518,15 @@ export function Scoreboard({
             accessibilityLabel={`Warm-up, ${warmup.summary.replace(/ · /g, ', ')}. Open warm-up.`}
             style={{ ...ROW_PRESS, minHeight: 48, justifyContent: 'center' }}
           >
-            <XStack px="$4" py="$2.5" gap="$3" items="center" borderTopWidth={1} borderColor={hairline} pointerEvents="none">
+            <XStack
+              px="$4"
+              py="$2.5"
+              gap="$3"
+              items="center"
+              borderTopWidth={1}
+              borderColor={hairline}
+              pointerEvents="none"
+            >
               <Overline minW={64}>Warm-up</Overline>
               <Body flex={1} numeric>
                 {warmup.summary}
@@ -500,30 +572,37 @@ export function ScheduleRows({
       {upcoming.map((u, at) => {
         const i = at + shownOnBoard
         return (
-        <Pressable
-          key={`${u.dayShort}-${u.date}`}
-          onPress={() => onOpen?.(u.templateId)}
-          testID={i === 0 ? `${idPrefix}-up-next` : `${idPrefix}-up-next-${i + 1}`}
-          accessibilityRole="button"
-          accessibilityLabel={`${i === 0 ? 'Up next' : 'Then'}: ${u.dayName} ${u.date}, ${u.name}${u.meta ? `, ${u.meta}` : ''}`}
-          style={{ ...ROW_PRESS, minHeight: 64, justifyContent: 'center' }}
-        >
-          <XStack py="$2.5" gap="$4" items="center" borderTopWidth={1} borderColor={hairline} pointerEvents="none">
-            <YStack items="center" minW={36}>
-              <Caption>{u.dayShort}</Caption>
-              <SectionTitle numeric accessibilityRole="text">
-                {String(u.date)}
-              </SectionTitle>
-            </YStack>
-            <YStack flex={1} gap="$0.5">
-              <Body fontWeight="600">{u.name}</Body>
-              {u.meta ? <Supporting numeric>{u.meta}</Supporting> : null}
-            </YStack>
-            <YStack aria-hidden>
-              <ChevronRight size={20} color={roles.words} />
-            </YStack>
-          </XStack>
-        </Pressable>
+          <Pressable
+            key={`${u.dayShort}-${u.date}`}
+            onPress={() => onOpen?.(u.templateId)}
+            testID={i === 0 ? `${idPrefix}-up-next` : `${idPrefix}-up-next-${i + 1}`}
+            accessibilityRole="button"
+            accessibilityLabel={`${i === 0 ? 'Up next' : 'Then'}: ${u.dayName} ${u.date}, ${u.name}${u.meta ? `, ${u.meta}` : ''}`}
+            style={{ ...ROW_PRESS, minHeight: 64, justifyContent: 'center' }}
+          >
+            <XStack
+              py="$2.5"
+              gap="$4"
+              items="center"
+              borderTopWidth={1}
+              borderColor={hairline}
+              pointerEvents="none"
+            >
+              <YStack items="center" minW={36}>
+                <Caption>{u.dayShort}</Caption>
+                <SectionTitle numeric accessibilityRole="text">
+                  {String(u.date)}
+                </SectionTitle>
+              </YStack>
+              <YStack flex={1} gap="$0.5">
+                <Body fontWeight="600">{u.name}</Body>
+                {u.meta ? <Supporting numeric>{u.meta}</Supporting> : null}
+              </YStack>
+              <YStack aria-hidden>
+                <ChevronRight size={20} color={roles.words} />
+              </YStack>
+            </XStack>
+          </Pressable>
         )
       })}
     </YStack>

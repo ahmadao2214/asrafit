@@ -5,7 +5,7 @@ import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   confirmLabel,
   legOf,
-  nextStepChoices,
+  nextStepLine,
   phaseAfter,
   reassessmentHeadline,
   reassessmentSummary,
@@ -16,7 +16,6 @@ import { SportBoard } from '../../board/SportBoard'
 import {
   ActionButton,
   Body,
-  ChoiceRow,
   Overline,
   Supporting,
   SurfaceCard,
@@ -27,7 +26,6 @@ import { RecordShell } from './RecordShell'
 
 export { reassessmentSummary }
 
-export const NEXT_STEP_IDS = ['move-on', 'repeat'] as const satisfies readonly NextStep[]
 export type NextStepChoice = NextStep
 
 export interface ReassessmentScreenProps {
@@ -49,9 +47,7 @@ export interface ReassessmentScreenProps {
   maxesUpdated?: boolean
   /** The skill level moving on raises the athlete to, if it does. */
   skillLevelUp?: string | null
-  nextStep: NextStepChoice
-  onChangeNextStep: (choice: NextStepChoice) => void
-  /** The choice is saving: the confirm button shows its spinner and the rows wait. */
+  /** The move is saving: the confirm button shows its spinner. */
   saving?: boolean
   /** Shown above the button when the save failed. */
   error?: string | null
@@ -86,8 +82,6 @@ export function ReassessmentScreen({
   felt = 'Just right · Moderate energy',
   maxesUpdated = true,
   skillLevelUp = null,
-  nextStep,
-  onChangeNextStep,
   saving = false,
   error = null,
   confirmed = null,
@@ -97,7 +91,7 @@ export function ReassessmentScreen({
   testID = 'reassessment',
 }: ReassessmentScreenProps) {
   const headline = reassessmentHeadline(phase, completedSessions, plannedSessions)
-  const choices = nextStepChoices({ phase, nextPhase, isFullCycleComplete, maxesUpdated, skillLevelUp })
+  const next = nextStepLine({ phase, nextPhase, isFullCycleComplete, maxesUpdated, skillLevelUp })
   const locked = saving || confirmed !== null
 
   return (
@@ -118,7 +112,7 @@ export function ReassessmentScreen({
           ) : null}
           {confirmed === null ? (
             <ActionButton
-              label={confirmLabel(nextStep, phase, nextPhase)}
+              label={confirmLabel(nextPhase)}
               onPress={onConfirm}
               loading={saving}
               loadingLabel="Saving…"
@@ -153,21 +147,16 @@ export function ReassessmentScreen({
 
       <YStack gap="$2">
         <Overline>What’s next</Overline>
-        <YStack gap="$2" role="radiogroup" accessibilityLabel="What’s next" testID={`${testID}-next`}>
-          {choices.map((choice) => (
-            <ChoiceRow
-              key={choice.id}
-              label={choice.label}
-              supporting={choice.supporting}
-              selected={(confirmed ?? nextStep) === choice.id}
-              onPress={() => onChangeNextStep(choice.id)}
-              disabled={locked}
-              sport={sport}
-              scheme={scheme}
-              testID={`${testID}-next-${choice.id}`}
-            />
-          ))}
-        </YStack>
+        <SurfaceCard sport={sport} scheme={scheme} testID={`${testID}-next`}>
+          <YStack
+            gap="$1"
+            accessible
+            accessibilityLabel={`What’s next: ${next.label}. ${next.supporting}`}
+          >
+            <Body fontWeight="700">{next.label}</Body>
+            <Supporting>{next.supporting}</Supporting>
+          </YStack>
+        </SurfaceCard>
       </YStack>
     </RecordShell>
   )
@@ -185,7 +174,14 @@ export function ReassessmentLoading({
 }) {
   const roles = systemRoles(sport, scheme)
   return (
-    <YStack flex={1} bg={roles.instrumentBackground} items="center" justify="center" gap="$4" testID={testID}>
+    <YStack
+      flex={1}
+      bg={roles.instrumentBackground}
+      items="center"
+      justify="center"
+      gap="$4"
+      testID={testID}
+    >
       <Spinner size="large" color={roles.words} />
       <Supporting sport={sport} scheme={scheme}>
         Loading...

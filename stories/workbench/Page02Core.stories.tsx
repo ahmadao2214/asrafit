@@ -685,7 +685,7 @@ export const TodayCheckIn: Story = {
     await settled()
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
-    assertCopy(canvasElement, ['Your Build block is over', 'Check in', 'Start Workout'])
+    assertCopy(canvasElement, ['Your Build phase is over', 'Start check-in', 'Start Workout'])
     // Check in is text; Start Workout stays the one filled button.
     assertNeutralPrimaryCta(canvas.getByTestId('today-primary'), sport, scheme)
   },

@@ -36,7 +36,8 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 )
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
 function screenText(rendered: ReturnType<typeof render>): string {
@@ -85,7 +86,9 @@ describe('Today scoreboard: PRE-GAME', () => {
       { wrapper }
     )
     // The instrument ground, the date row with the week, and the board on its own face.
-    expect(flatStyle(rendered.getByTestId('today')).backgroundColor).toBe(theme.instrumentBackground.hex)
+    expect(flatStyle(rendered.getByTestId('today')).backgroundColor).toBe(
+      theme.instrumentBackground.hex
+    )
     const heading = rendered.getByTestId('today-heading')
     expect(heading.props.accessibilityRole).toBe('header')
     expect(heading.props.accessibilityLabel).toBe('Wednesday, Nov 25, week 4')
@@ -135,7 +138,11 @@ describe('Today scoreboard: PRE-GAME', () => {
     const onOpenUpNext = jest.fn()
     const rendered = render(<TodayScreen {...TODAY} onOpenUpNext={onOpenUpNext} />, { wrapper })
     fireEvent.press(rendered.getByRole('button', { name: /^Up next: Friday 27, Upper Push\/Pull/ }))
-    fireEvent.press(rendered.getByRole('button', { name: /^Then: Saturday 28, Power & Conditioning - Foundation/ }))
+    fireEvent.press(
+      rendered.getByRole('button', {
+        name: /^Then: Saturday 28, Power & Conditioning - Foundation/,
+      })
+    )
     expect(onOpenUpNext.mock.calls).toEqual([[undefined], [undefined]])
     const withIds = render(
       <TodayScreen
@@ -159,7 +166,12 @@ describe('Today scoreboard: PRE-GAME', () => {
     const onStartWorkout = jest.fn()
     const onOpenWorkout = jest.fn()
     const rendered = render(
-      <TodayScreen {...TODAY} starting onStartWorkout={onStartWorkout} onOpenWorkout={onOpenWorkout} />,
+      <TodayScreen
+        {...TODAY}
+        starting
+        onStartWorkout={onStartWorkout}
+        onOpenWorkout={onOpenWorkout}
+      />,
       { wrapper }
     )
     const start = rendered.getByTestId('today-primary')
@@ -175,17 +187,19 @@ describe('Today scoreboard: PRE-GAME', () => {
 
   it('waits on Start while the session or the open phases are loading', () => {
     const onStartWorkout = jest.fn()
-    const rendered = render(<TodayScreen {...TODAY} startPending onStartWorkout={onStartWorkout} />, { wrapper })
+    const rendered = render(
+      <TodayScreen {...TODAY} startPending onStartWorkout={onStartWorkout} />,
+      { wrapper }
+    )
     fireEvent.press(rendered.getByTestId('today-primary'))
     expect(onStartWorkout).not.toHaveBeenCalled()
   })
 
   it('opens the warm-up sheet over Today from the board, reading only', () => {
     const onOpenWarmup = jest.fn()
-    const rendered = render(
-      <TodayScreen {...TODAY_WITH_WARMUP} onOpenWarmup={onOpenWarmup} />,
-      { wrapper }
-    )
+    const rendered = render(<TodayScreen {...TODAY_WITH_WARMUP} onOpenWarmup={onOpenWarmup} />, {
+      wrapper,
+    })
     const row = rendered.getByTestId('today-warmup')
     expect(row.props.accessibilityLabel).toBe('Warm-up, ~8 min, 6 exercises. Open warm-up.')
     expect(row).toHaveTextContent(/Warm-up.*~8 min · 6 exercises/)
@@ -230,13 +244,16 @@ describe('Today scoreboard: PRE-GAME', () => {
   })
 })
 
-describe('Today scoreboard: FINAL, OFF DAY, PREVIEW, no plan', () => {
+describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
   it('says what a logged session took, and opens its review with View Workout', () => {
     const onOpenWorkout = jest.fn()
-    const rendered = render(<TodayScreen {...TODAY_DONE} onOpenWorkout={onOpenWorkout} />, { wrapper })
-    expect(rendered.getByText('Final')).toBeTruthy()
-    // Done is the word Done in the words colour, beside the title.
-    expect(rendered.getByTestId('today-workout-done')).toHaveTextContent('Done')
+    const rendered = render(<TodayScreen {...TODAY_DONE} onOpenWorkout={onOpenWorkout} />, {
+      wrapper,
+    })
+    // No FINAL tag and no Done word: the readouts say it, and the title's label says Done (owner, 2026-12-02)
+    expect(rendered.queryByText('Final')).toBeNull()
+    expect(rendered.queryByTestId('today-status')).toBeNull()
+    expect(rendered.queryByTestId('today-workout-done')).toBeNull()
     expect(rendered.getByTestId('today-final-time')).toHaveTextContent('47:10')
     expect(rendered.getByLabelText('Time, 47 minutes')).toBeTruthy()
     expect(rendered.getByTestId('today-exercises')).toHaveTextContent('5/5')
@@ -244,7 +261,9 @@ describe('Today scoreboard: FINAL, OFF DAY, PREVIEW, no plan', () => {
     expect(rendered.queryByText('Start Workout')).toBeNull()
     fireEvent.press(rendered.getByTestId('today-primary'))
     expect(onOpenWorkout).toHaveBeenCalledTimes(1)
-    expect(rendered.getByRole('button', { name: 'Lower Body Foundation, Done. Open workout.' })).toBeTruthy()
+    expect(
+      rendered.getByRole('button', { name: 'Lower Body Foundation, Done. Open workout.' })
+    ).toBeTruthy()
     expect(rendered.queryByTestId('today-warmup')).toBeNull()
     expect(rendered.getByTestId('today-up-next')).toBeTruthy()
   })
@@ -254,7 +273,7 @@ describe('Today scoreboard: FINAL, OFF DAY, PREVIEW, no plan', () => {
       <TodayScreen {...TODAY} workout={{ ...TODAY.workout!, done: true, final: null }} />,
       { wrapper }
     )
-    expect(rendered.getByText('Final')).toBeTruthy()
+    expect(rendered.queryByText('Final')).toBeNull()
     expect(rendered.getByTestId('today-exercises')).toHaveTextContent('5')
     expect(rendered.queryByTestId('today-final-time')).toBeNull()
   })
@@ -267,14 +286,18 @@ describe('Today scoreboard: FINAL, OFF DAY, PREVIEW, no plan', () => {
     expect(rendered.getByTestId('today-next-date')).toHaveTextContent('27')
     expect(rendered.getByLabelText('Next session Friday the 27')).toBeTruthy()
     expect(rendered.getByTestId('today-next-exercises')).toHaveTextContent('5')
-    expect(board.getByText('No session today. Recover and come back for the next one.')).toBeTruthy()
+    expect(
+      board.getByText('No session today. Recover and come back for the next one.')
+    ).toBeTruthy()
     expect(rendered.queryByTestId('today-primary')).toBeNull()
     expect(rendered.getByTestId('today-up-next')).toBeTruthy()
   })
 
   it('shows the next session once on a rest day: on the board, where a tap opens it, and not again in the list', () => {
     const onOpenUpNext = jest.fn()
-    const rendered = render(<TodayScreen {...TODAY_REST_DAY} onOpenUpNext={onOpenUpNext} />, { wrapper })
+    const rendered = render(<TodayScreen {...TODAY_REST_DAY} onOpenUpNext={onOpenUpNext} />, {
+      wrapper,
+    })
     const next = TODAY_REST_DAY.upcoming?.[0] ?? TODAY_REST_DAY.upNext!
     // On the board: the ticker names it and is the button
     const ticker = rendered.getByTestId('today-up-next')
@@ -294,7 +317,9 @@ describe('Today scoreboard: FINAL, OFF DAY, PREVIEW, no plan', () => {
   })
 
   it('keeps a rest day with nothing ahead calm', () => {
-    const rendered = render(<TodayScreen {...TODAY_REST_DAY} upNext={null} upcoming={[]} />, { wrapper })
+    const rendered = render(<TodayScreen {...TODAY_REST_DAY} upNext={null} upcoming={[]} />, {
+      wrapper,
+    })
     expect(rendered.getByText('Off day')).toBeTruthy()
     expect(rendered.queryByTestId('today-next-date')).toBeNull()
     expect(rendered.queryByTestId('today-schedule')).toBeNull()
@@ -306,7 +331,10 @@ describe('Today scoreboard: FINAL, OFF DAY, PREVIEW, no plan', () => {
     const rendered = render(
       <TodayScreen
         {...TODAY}
-        locked={{ text: 'Complete your reassessment to unlock Train workouts', actionLabel: 'Take Assessment' }}
+        locked={{
+          text: 'Complete your reassessment to unlock Train workouts',
+          actionLabel: 'Take Assessment',
+        }}
         onOpenWorkout={onOpenWorkout}
         onOpenCheckIn={onOpenCheckIn}
       />,
@@ -324,18 +352,32 @@ describe('Today scoreboard: FINAL, OFF DAY, PREVIEW, no plan', () => {
     expect(onOpenCheckIn).toHaveBeenCalledTimes(1)
   })
 
-  it('offers the check-in as text above the board, keeping Start Workout the one filled button', () => {
+  it('offers the check-in as one pressable card above the board, keeping Start Workout the one filled button', () => {
     const onOpenCheckIn = jest.fn()
-    const rendered = render(<TodayScreen {...TODAY_CHECK_IN} onOpenCheckIn={onOpenCheckIn} />, { wrapper })
-    expect(rendered.getByText('Your Build block is over')).toBeTruthy()
-    fireEvent.press(rendered.getByTestId('today-check-in-action'))
+    const rendered = render(<TodayScreen {...TODAY_CHECK_IN} onOpenCheckIn={onOpenCheckIn} />, {
+      wrapper,
+    })
+    expect(rendered.getByText('Your Build phase is over')).toBeTruthy()
+    expect(rendered.getByText('A 3-step check-in unlocks Train')).toBeTruthy()
+    const card = rendered.getByTestId('today-check-in-action')
+    // The whole card is the button: the action is its name, the reason its hint
+    expect(card.props.accessibilityLabel).toBe('Start check-in')
+    expect(card.props.accessibilityHint).toBe(
+      'Your Build phase is over. A 3-step check-in unlocks Train.'
+    )
+    // Train's first week waits under the board, locked
+    expect(within(rendered.getByTestId('today-next-phase')).getByText('Next · Train')).toBeTruthy()
+    expect(rendered.getByText('Lower Body Power')).toBeTruthy()
+    fireEvent.press(card)
     expect(onOpenCheckIn).toHaveBeenCalledTimes(1)
     expect(rendered.getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
   })
 
   it('has no week and one Get Started before there is a program', () => {
     const onGetStarted = jest.fn()
-    const rendered = render(<TodayScreen {...TODAY_NO_PROGRAM} onGetStarted={onGetStarted} />, { wrapper })
+    const rendered = render(<TodayScreen {...TODAY_NO_PROGRAM} onGetStarted={onGetStarted} />, {
+      wrapper,
+    })
     expect(rendered.queryByTestId('today-week')).toBeNull()
     expect(rendered.getByTestId('today-heading').props.accessibilityLabel).toBe('Wednesday, Nov 25')
     expect(rendered.getByText('No plan yet')).toBeTruthy()
@@ -351,45 +393,52 @@ describe('Today scoreboard: a session under way', () => {
     jest.useRealTimers()
   })
 
-  it.each(SCHEMES)('reads PAUSED with the clock still when the athlete paused it, on %s', (scheme) => {
-    const theme = sportTheme('basketball', scheme)
-    const onResumeWorkout = jest.fn()
-    const onDiscardWorkout = jest.fn()
-    const rendered = render(
-      <TodayPausedScreen
-        sport="basketball"
-        scheme={scheme}
-        {...TODAY_PAUSED}
-        onResumeWorkout={onResumeWorkout}
-        onDiscardWorkout={onDiscardWorkout}
-      />,
-      { wrapper }
-    )
-    const tag = rendered.getByTestId('today-paused-status')
-    expect(tag).toHaveTextContent('Paused')
-    // Only LIVE is filled; a paused session's tag is an outline.
-    expect(flatStyle(tag).backgroundColor).not.toBe(theme.marker.hex)
-    expect(rendered.getByTestId('today-paused-clock')).toHaveTextContent('18:42')
-    expect(rendered.getByLabelText('Clock, 18 minutes 42 seconds')).toBeTruthy()
-    expect(rendered.getByTestId('today-paused-exercise')).toHaveTextContent('3/5')
-    expect(rendered.getByLabelText('Exercise 3 of 5')).toBeTruthy()
-    expect(rendered.getByTestId('today-paused-next')).toHaveTextContent('Single-Leg Romanian Deadlift')
-    // Sets × reps, then the load when there is one, on their own line under the name
-    expect(rendered.getByTestId('today-paused-next-load')).toHaveTextContent('3 × 8 · 30 lb each side')
-    expect(rendered.getByText('Next')).toBeTruthy()
-    expect(rendered.queryByText('Start Workout')).toBeNull()
+  it.each(SCHEMES)(
+    'reads PAUSED with the clock still when the athlete paused it, on %s',
+    (scheme) => {
+      const theme = sportTheme('basketball', scheme)
+      const onResumeWorkout = jest.fn()
+      const onDiscardWorkout = jest.fn()
+      const rendered = render(
+        <TodayPausedScreen
+          sport="basketball"
+          scheme={scheme}
+          {...TODAY_PAUSED}
+          onResumeWorkout={onResumeWorkout}
+          onDiscardWorkout={onDiscardWorkout}
+        />,
+        { wrapper }
+      )
+      const tag = rendered.getByTestId('today-paused-status')
+      expect(tag).toHaveTextContent('Paused')
+      // Only LIVE is filled; a paused session's tag is an outline.
+      expect(flatStyle(tag).backgroundColor).not.toBe(theme.marker.hex)
+      expect(rendered.getByTestId('today-paused-clock')).toHaveTextContent('18:42')
+      expect(rendered.getByLabelText('Clock, 18 minutes 42 seconds')).toBeTruthy()
+      expect(rendered.getByTestId('today-paused-exercise')).toHaveTextContent('3/5')
+      expect(rendered.getByLabelText('Exercise 3 of 5')).toBeTruthy()
+      expect(rendered.getByTestId('today-paused-next')).toHaveTextContent(
+        'Single-Leg Romanian Deadlift'
+      )
+      // Sets × reps, then the load when there is one, on their own line under the name
+      expect(rendered.getByTestId('today-paused-next-load')).toHaveTextContent(
+        '3 × 8 · 30 lb each side'
+      )
+      expect(rendered.getByText('Next')).toBeTruthy()
+      expect(rendered.queryByText('Start Workout')).toBeNull()
 
-    const resume = rendered.getByTestId('today-paused-primary')
-    expectNeutralButton(resume, scheme)
-    fireEvent.press(resume)
-    expect(onResumeWorkout).toHaveBeenCalledTimes(1)
-    const discard = rendered.getByTestId('today-paused-discard')
-    expect(flatStyle(discard).backgroundColor).toBe('transparent')
-    expect(flatStyle(discard).minHeight).toBeGreaterThanOrEqual(44)
-    fireEvent.press(discard)
-    expect(onDiscardWorkout).toHaveBeenCalledTimes(1)
-    expectNoForbiddenCopy(rendered)
-  })
+      const resume = rendered.getByTestId('today-paused-primary')
+      expectNeutralButton(resume, scheme)
+      fireEvent.press(resume)
+      expect(onResumeWorkout).toHaveBeenCalledTimes(1)
+      const discard = rendered.getByTestId('today-paused-discard')
+      expect(flatStyle(discard).backgroundColor).toBe('transparent')
+      expect(flatStyle(discard).minHeight).toBeGreaterThanOrEqual(44)
+      fireEvent.press(discard)
+      expect(onDiscardWorkout).toHaveBeenCalledTimes(1)
+      expectNoForbiddenCopy(rendered)
+    }
+  )
 
   it('stays still while paused: the clock does not move', () => {
     jest.useFakeTimers({ now: new Date(2026, 10, 25, 9, 0, 0) })
@@ -405,7 +454,12 @@ describe('Today scoreboard: a session under way', () => {
     jest.useFakeTimers({ now: startedAt + 1122_000 })
     const theme = sportTheme('basketball', 'chalkboard')
     const rendered = render(
-      <TodayPausedScreen sport="basketball" scheme="chalkboard" {...TODAY_LIVE} clock={{ startedAt }} />,
+      <TodayPausedScreen
+        sport="basketball"
+        scheme="chalkboard"
+        {...TODAY_LIVE}
+        clock={{ startedAt }}
+      />,
       { wrapper }
     )
     const tag = rendered.getByTestId('today-paused-status')

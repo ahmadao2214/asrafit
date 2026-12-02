@@ -53,7 +53,10 @@ export function energyLabelOf(energy: EnergyLevel): EnergyLabel {
 }
 
 function isDifficulty(value: unknown): value is PhaseDifficulty {
-  return typeof value === 'string' && Object.values(DIFFICULTY_BY_LABEL).includes(value as PhaseDifficulty)
+  return (
+    typeof value === 'string' &&
+    Object.values(DIFFICULTY_BY_LABEL).includes(value as PhaseDifficulty)
+  )
 }
 
 function isEnergy(value: unknown): value is EnergyLevel {
@@ -83,7 +86,10 @@ export function checkInParams(answers: CheckInAnswers): Record<string, string> {
 }
 
 /** The route params the maxes step hands to the last step. */
-export function maxesParams(answers: CheckInAnswers, maxesUpdated: boolean): Record<string, string> {
+export function maxesParams(
+  answers: CheckInAnswers,
+  maxesUpdated: boolean
+): Record<string, string> {
   return { ...checkInParams(answers), maxesUpdated: maxesUpdated ? 'true' : 'false' }
 }
 
@@ -154,7 +160,11 @@ export function pendingCheckInFrom(status: StatusShape | null | undefined): Pend
     phase,
     nextPhase: status.nextPhase ? phaseNameOf(status.nextPhase) : phase,
     isFullCycleComplete: status.isFullCycleComplete,
-    completedSessions: status.completionStats?.completed ?? 0,
+    // Never more than planned: some plans hold more distinct workouts than weeks × days ("15 of 12")
+    completedSessions: Math.min(
+      status.completionStats?.completed ?? 0,
+      status.completionStats?.expected ?? Number.POSITIVE_INFINITY
+    ),
     plannedSessions: status.completionStats?.expected ?? 0,
     weeksInBlock: status.completionStats?.weeksPerPhase ?? null,
     skillLevelOnMoveOn: status.canUpgradeSkillLevel ? status.nextSkillLevel : null,
@@ -188,7 +198,11 @@ export function phaseAfter(step: NextStep, phase: PhaseName, nextPhase: PhaseNam
 export type CoreLiftSlug = 'back_squat' | 'bench_press' | 'trap_bar_deadlift'
 
 /** The core lifts in the order the app lists them (CORE_LIFT_SLUGS in convex/userMaxes.ts). */
-export const CORE_LIFT_ORDER: readonly CoreLiftSlug[] = ['back_squat', 'bench_press', 'trap_bar_deadlift']
+export const CORE_LIFT_ORDER: readonly CoreLiftSlug[] = [
+  'back_squat',
+  'bench_press',
+  'trap_bar_deadlift',
+]
 
 /** A core lift on the maxes step. `value` is null when the athlete has never set one. */
 export interface CheckInMax {
@@ -214,7 +228,13 @@ export function checkInMaxesFrom(lifts: readonly CoreLiftShape[]): CheckInMax[] 
   return CORE_LIFT_ORDER.flatMap((slug) => {
     const lift = lifts.find((l) => l.slug === slug)
     if (!lift) return []
-    return [{ slug, name: sentenceCase(lift.name), value: lift.currentMax && lift.currentMax > 0 ? lift.currentMax : null }]
+    return [
+      {
+        slug,
+        name: sentenceCase(lift.name),
+        value: lift.currentMax && lift.currentMax > 0 ? lift.currentMax : null,
+      },
+    ]
   })
 }
 
@@ -225,7 +245,10 @@ const MAX_POUNDS = 2000
  * Whether the maxes step can continue: every field holds a max the app will
  * save, except a lift that had no max and is still empty.
  */
-export function maxesReady(current: readonly CheckInMax[], edits: Readonly<Record<string, number | null>>): boolean {
+export function maxesReady(
+  current: readonly CheckInMax[],
+  edits: Readonly<Record<string, number | null>>
+): boolean {
   return current.every((lift) => {
     const value = lift.slug in edits ? edits[lift.slug] : lift.value
     if (value === null) return lift.value === null
@@ -236,7 +259,7 @@ export function maxesReady(current: readonly CheckInMax[], edits: Readonly<Recor
 /** The maxes to save: only the lifts whose value changed. */
 export function changedMaxes(
   current: readonly CheckInMax[],
-  edits: Readonly<Record<string, number | null>>,
+  edits: Readonly<Record<string, number | null>>
 ): { exerciseSlug: CoreLiftSlug; oneRepMax: number }[] {
   return current.flatMap((lift) => {
     const value = edits[lift.slug]
@@ -263,7 +286,7 @@ export function isBlockFinished(completed: number, planned: number): boolean {
 export function reassessmentHeadline(phase: PhaseName, completed: number, planned: number) {
   return isBlockFinished(completed, planned)
     ? { title: `${phase} complete`, label: `You finished ${phase}` }
-    : { title: `Your ${phase} block is over`, label: `Sessions trained in ${phase}` }
+    : { title: `Your ${phase} phase is over`, label: `Sessions trained in ${phase}` }
 }
 
 export interface NextStepContext {
@@ -276,23 +299,19 @@ export interface NextStepContext {
   skillLevelUp: string | null
 }
 
-/** The two choices on the last step, in the athlete's terms. */
-export function nextStepChoices(ctx: NextStepContext): { id: NextStep; label: string; supporting: string }[] {
+/**
+ * What the last step says comes next. The check-in always moves on (owner,
+ * 2026-12-02): there is no Repeat choice, so this is a statement, not a pick.
+ */
+export function nextStepLine(ctx: NextStepContext): { label: string; supporting: string } {
   const draws = ctx.isFullCycleComplete
     ? 'A new cycle draws onto your board today.'
-    : 'Next phase draws onto your board today.'
+    : `${ctx.nextPhase} draws onto your board today.`
   const raise = ctx.skillLevelUp ? ` Your skill level goes up to ${ctx.skillLevelUp}.` : ''
-  return [
-    { id: 'move-on', label: `Move on to ${ctx.nextPhase}`, supporting: `${draws}${raise}` },
-    {
-      id: 'repeat',
-      label: `Repeat ${ctx.phase}`,
-      supporting: `Run another ${ctx.phase} block at your ${ctx.maxesUpdated ? 'updated' : 'current'} maxes.`,
-    },
-  ]
+  return { label: `Move on to ${ctx.nextPhase}`, supporting: `${draws}${raise}` }
 }
 
-/** The confirm button's label for a choice. */
-export function confirmLabel(step: NextStep, phase: PhaseName, nextPhase: PhaseName): string {
-  return step === 'move-on' ? `Confirm & start ${nextPhase}` : `Confirm & repeat ${phase}`
+/** The confirm button's label. */
+export function confirmLabel(nextPhase: PhaseName): string {
+  return `Confirm & start ${nextPhase}`
 }

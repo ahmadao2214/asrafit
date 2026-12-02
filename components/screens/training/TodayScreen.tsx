@@ -1,10 +1,13 @@
 import React from 'react'
-import { XStack, YStack } from 'tamagui'
+import { Pressable } from 'react-native'
+import { ChevronRight, Lock } from '@tamagui/lucide-icons'
+import { Text, XStack, YStack } from 'tamagui'
 import { formatWorkoutClock } from '../../../hooks/useSessionClock'
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { pregameTicker } from '../../../lib/today'
 import type {
   CheckInData,
+  PhasePreviewRow,
   ScorebugData,
   TodayWorkoutData,
   UpNextData,
@@ -16,9 +19,12 @@ import {
   Supporting,
   SystemThemeProvider,
   TextAction,
+  DIVIDER_OPACITY,
+  hexWithAlpha,
+  useSystemRoles,
   type SystemTabId,
 } from '../../system'
-import { DoneWord, TrainingScreen } from './TrainingParts'
+import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
 import { ScheduleRows, Scoreboard, type ReadoutCell } from './TodayScoreboard'
 import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 
@@ -229,7 +235,13 @@ function TodayInner({
       />
     )
     action = (
-      <ActionButton label="Get Started" onPress={onGetStarted} sport={sport} scheme={scheme} testID={`${testID}-primary`} />
+      <ActionButton
+        label="Get Started"
+        onPress={onGetStarted}
+        sport={sport}
+        scheme={scheme}
+        testID={`${testID}-primary`}
+      />
     )
   } else if (workout) {
     const ticker =
@@ -248,7 +260,6 @@ function TodayInner({
         onOpenTitle={onOpenWorkout}
         titleDisabled={starting}
         titleLabel={`${workout.name}${workout.done ? ', Done' : ''}. Open workout.`}
-        titleAccessory={workout.done ? <DoneWord testID={`${testID}-workout-done`} /> : null}
         cells={workoutCells(workout, testID)}
         ticker={ticker}
         warmup={
@@ -264,9 +275,19 @@ function TodayInner({
     action =
       workout.done || isLocked ? (
         <YStack gap="$1" testID={isLocked ? `${testID}-locked` : undefined}>
-          <ActionButton label="View Workout" onPress={onOpenWorkout} sport={sport} scheme={scheme} testID={`${testID}-primary`} />
+          <ActionButton
+            label="View Workout"
+            onPress={onOpenWorkout}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-primary`}
+          />
           {isLocked && locked?.actionLabel && onOpenCheckIn ? (
-            <TextAction label={locked.actionLabel} onPress={onOpenCheckIn} testID={`${testID}-locked-action`} />
+            <TextAction
+              label={locked.actionLabel}
+              onPress={onOpenCheckIn}
+              testID={`${testID}-locked-action`}
+            />
           ) : null}
         </YStack>
       ) : (
@@ -322,17 +343,22 @@ function TodayInner({
       <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
 
       {scorebug && checkIn ? (
-        <YStack testID={`${testID}-check-in`} gap="$0.5">
-          <Body fontWeight="600">{`Your ${checkIn.phase} block is over`}</Body>
-          <Supporting>{"Check in to choose what's next"}</Supporting>
-          <TextAction label="Check in" onPress={onOpenCheckIn} testID={`${testID}-check-in-action`} />
-        </YStack>
+        <CheckInCard
+          phase={checkIn.phase}
+          next={checkIn.next}
+          onPress={onOpenCheckIn}
+          testID={testID}
+        />
       ) : null}
 
       {board}
 
       {/* The one action is there from the first frame: only the board makes an entrance. */}
       {action}
+
+      {scorebug && checkIn && checkIn.next && checkIn.preview.length > 0 ? (
+        <NextPhasePreview next={checkIn.next} rows={checkIn.preview} testID={testID} />
+      ) : null}
 
       {scorebug ? (
         <ScheduleRows
@@ -382,5 +408,108 @@ export function TodayScreen({
         ) : null}
       </YStack>
     </SystemThemeProvider>
+  )
+}
+
+/**
+ * The pending check-in: one bordered card, pressable end to end, with
+ * "Check in ›" in the marker so it reads as the way in. Not a filled button:
+ * Start Workout stays the screen's one filled button.
+ */
+function CheckInCard({
+  phase,
+  next,
+  onPress,
+  testID,
+}: {
+  phase: string
+  next: string | null
+  onPress?: () => void
+  testID: string
+}) {
+  const line = next ? `A 3-step check-in unlocks ${next}` : "Check in to choose what's next"
+  const roles = useSystemRoles()
+  return (
+    <YStack testID={`${testID}-check-in`}>
+      <ListCard>
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel="Start check-in"
+          accessibilityHint={`Your ${phase} phase is over. ${line}.`}
+          testID={`${testID}-check-in-action`}
+          style={({ pressed }) => ({
+            ...ROW_PRESS,
+            minHeight: MIN_TOUCH + 20,
+            opacity: pressed ? 0.72 : 1,
+          })}
+        >
+          <YStack px="$4" py="$3" gap="$2" pointerEvents="none">
+            <YStack gap="$0.5">
+              <Body fontWeight="600">{`Your ${phase} phase is over`}</Body>
+              <Supporting>{line}</Supporting>
+            </YStack>
+            <XStack items="center" gap="$1">
+              <Text fontFamily="$body" fontSize={16} fontWeight="700" color={roles.marker}>
+                Start check-in
+              </Text>
+              <ChevronRight aria-hidden size={18} color={roles.marker} />
+            </XStack>
+          </YStack>
+        </Pressable>
+      </ListCard>
+    </YStack>
+  )
+}
+
+/**
+ * The next phase's first week while the check-in waits: what the check-in
+ * opens, dimmed and locked. Not pressable; the check-in card is the way in.
+ */
+function NextPhasePreview({
+  next,
+  rows,
+  testID,
+}: {
+  next: string
+  rows: readonly PhasePreviewRow[]
+  testID: string
+}) {
+  const roles = useSystemRoles()
+  return (
+    <YStack gap="$2" testID={`${testID}-next-phase`}>
+      <XStack items="center" justify="space-between" gap="$3">
+        <Overline>{`Next · ${next}`}</Overline>
+        <XStack items="center" gap="$1.5" aria-hidden>
+          <Lock size={12} color={roles.words} opacity={0.62} />
+          <Supporting>Unlocks after your check-in</Supporting>
+        </XStack>
+      </XStack>
+      <ListCard>
+        <YStack
+          accessible
+          accessibilityLabel={`Next, ${next}, locked until your check-in: ${rows.map((r) => r.name).join(', ')}.`}
+        >
+          {rows.map((row, index) => (
+            <XStack
+              key={row.templateId}
+              px="$4"
+              minH={MIN_TOUCH + 8}
+              items="center"
+              gap="$3"
+              opacity={0.55}
+              borderTopWidth={index > 0 ? 1 : 0}
+              borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
+              testID={`${testID}-next-phase-${index}`}
+            >
+              <Body flex={1} fontWeight="600" numberOfLines={1}>
+                {row.name}
+              </Body>
+              <Supporting numeric>{row.meta.split(' · ')[0]}</Supporting>
+            </XStack>
+          ))}
+        </YStack>
+      </ListCard>
+    </YStack>
   )
 }
