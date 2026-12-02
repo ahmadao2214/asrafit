@@ -246,6 +246,54 @@ describe('createChalkClap', () => {
   })
 })
 
+describe('updateSlides', () => {
+  it('takes a new deck mid-wipe: same card, same dust, no clap, and the next clap moves through it', () => {
+    const b = board()
+    b.run(SETTLE_MS + 1200)
+    expect(b.sim.engaged()).toBe(true)
+    holdAndClap(b)
+    b.run(SETTLE_MS + 1200)
+    expect(b.sim.activeIndex()).toBe(1)
+    // A wipe in progress
+    b.sim.pointer('down', 7, 90, 110)
+    b.sim.pointer('move', 7, 140, 110)
+    b.run(STEP_MS)
+    const grains = b.sim.grains().length
+    const dabs = b.sim.dabs().length
+    // Late data puts two cards in front: the card shown is now at index 3
+    const next = [
+      block(20, 20, 30, 30),
+      block(60, 20, 30, 30),
+      block(200, 20, 30, 30),
+      SLIDES[1],
+      SLIDES[2],
+    ]
+    b.sim.updateSlides(next, 3)
+    expect(b.sim.activeIndex()).toBe(3)
+    expect(b.sim.grains().length).toBe(grains)
+    expect(b.sim.dabs().length).toBe(dabs)
+    b.sim.pointer('move', 7, 200, 110)
+    b.sim.pointer('up', 7, 200, 110)
+    b.run(1000)
+    expect(b.claps).toEqual([0, 1])
+    expect(b.changes).toEqual([1])
+    holdAndClap(b)
+    expect(b.sim.activeIndex()).toBe(4)
+  })
+
+  it('is not engaged until the opening clap lands or the board is used', () => {
+    const b = board()
+    expect(b.sim.engaged()).toBe(false)
+    b.run(50)
+    expect(b.sim.engaged()).toBe(false)
+    b.sim.pointer('down', 1, 10, 10)
+    expect(b.sim.engaged()).toBe(true)
+    const quiet = board()
+    quiet.sim.next()
+    expect(quiet.sim.engaged()).toBe(true)
+  })
+})
+
 describe('samplePoints', () => {
   it('keeps every other pixel whose alpha is over 110, and is never empty', () => {
     const w = 6

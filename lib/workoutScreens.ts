@@ -848,8 +848,13 @@ export function compactLoad(total: number): string {
   return rounded.toLocaleString('en-US')
 }
 
+/** A load as a card shows it: "245", "152.5", "100.25"; never "245.0". */
+export function cardLoad(load: number): string {
+  return String(Math.round(load * 100) / 100)
+}
+
 const sameLift = (a: FinishLift, b: FinishLift) =>
-  a.liftName.toLowerCase() === b.liftName.toLowerCase() && Math.round(a.load) === Math.round(b.load)
+  a.liftName.toLowerCase() === b.liftName.toLowerCase() && cardLoad(a.load) === cardLoad(b.load)
 
 /**
  * The finish strip's Clap-to-Cycle deck. Only cards backed by real, non-zero
@@ -874,10 +879,10 @@ export function buildFinishClapDeck(input: {
     newPR && newPR.load > 0
       ? {
           kind: 'pr',
-          hero: String(Math.round(newPR.load)),
+          hero: cardLoad(newPR.load),
           eyebrow: `${newPR.single ? 'NEW BEST' : 'NEW EST. 1RM'} · ${newPR.liftName.toUpperCase()}`,
           unit: unitWord,
-          accessibilityLabel: `${newPR.single ? 'New best' : 'New estimated 1RM'}, ${newPR.liftName}, ${Math.round(newPR.load)} ${LOAD_UNIT}.`,
+          accessibilityLabel: `${newPR.single ? 'New best' : 'New estimated 1RM'}, ${newPR.liftName}, ${cardLoad(newPR.load)} ${LOAD_UNIT}.`,
         }
       : null
 
@@ -938,10 +943,10 @@ export function buildFinishClapDeck(input: {
     topSet && topSet.load > 0 && !(newPR && newPR.load > 0 && sameLift(topSet, newPR))
       ? {
           kind: 'topSet',
-          hero: String(Math.round(topSet.load)),
+          hero: cardLoad(topSet.load),
           eyebrow: `TOP SET · ${topSet.liftName.toUpperCase()}`,
           unit: unitWord,
-          accessibilityLabel: `Top set, ${topSet.liftName}, ${Math.round(topSet.load)} ${LOAD_UNIT}.`,
+          accessibilityLabel: `Top set, ${topSet.liftName}, ${cardLoad(topSet.load)} ${LOAD_UNIT}.`,
         }
       : null
 
@@ -954,17 +959,18 @@ export function buildFinishClapDeck(input: {
 }
 
 /**
- * Estimated 1RM of a set, rounded as Convex stores it (`calculateAndSaveMax`):
- * a single is its own load, more reps go through Epley.
+ * The 1RM of a set exactly as `userMaxes.calculateAndSaveMax` computes it: a
+ * single is its own load, unrounded (152.5 stays 152.5); more reps go through
+ * Epley, rounded to the pound.
  */
 export function estimatedMax(weight: number, reps: number): number {
   if (weight <= 0 || reps <= 0) return 0
-  return reps === 1 ? Math.round(weight) : Math.round(weight * (1 + reps / 30))
+  return reps === 1 ? weight : Math.round(weight * (1 + reps / 30))
 }
 
 /**
- * A new best on a tracked lift: a logged set whose rounded estimated max is
- * strictly over the stored (rounded) max for that exercise. Timed holds don't
+ * A new best on a tracked lift: a logged set whose 1RM (as Convex computes it)
+ * is strictly over the stored max for that exercise. Timed holds don't
  * count: their "reps" are seconds. Null while maxes aren't loaded, or when no
  * stored max is beaten: never an invented PR.
  */
@@ -983,7 +989,8 @@ export function detectNewPR(input: {
       if (!set.completed || set.skipped) continue
       const reps = set.repsCompleted ?? 0
       const estimate = estimatedMax(set.weight ?? 0, reps)
-      if (estimate > Math.round(stored) && (!best || estimate > best.load)) {
+      // Strictly over the stored max, unrounded, as calculateAndSaveMax compares
+      if (estimate > stored && (!best || estimate > best.load)) {
         best = { load: estimate, liftName: nameOf(exercise), single: reps === 1 }
       }
     }
@@ -1044,10 +1051,16 @@ export function finishWeekProgress(input: {
     workouts.find((w) => w.templateId === templateId && w.isInProgress && !w.isCompleted)
   if (!slot) return null
   const days = new Set<number>([slot.day])
+  // A slot is done only when every row with its key is: the calendar also adds
+  // a history row (always completed) on the day a workout was logged, keyed by
+  // the template's own week, which can land on another week's key. The real
+  // scheduled slot is the one that can still read not done.
+  const doneByKey = new Map<number, boolean>()
   for (const w of workouts) {
-    if (w.isCompleted && w.phase === slot.phase && w.week === slot.week && w.day <= total)
-      days.add(w.day)
+    if (w.phase !== slot.phase || w.week !== slot.week || w.day > total) continue
+    doneByKey.set(w.day, (doneByKey.get(w.day) ?? true) && w.isCompleted)
   }
+  for (const [day, done] of doneByKey) if (done) days.add(day)
   return {
     completed: Math.min(days.size, total),
     total,

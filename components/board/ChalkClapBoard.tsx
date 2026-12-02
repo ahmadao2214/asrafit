@@ -29,6 +29,7 @@ import {
 } from '@shopify/react-native-skia'
 import { useSharedValue } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import type { FinishClapCard } from '../../lib/workoutScreens'
 import {
   ALPHA,
   EYEBROW_BASELINE,
@@ -48,6 +49,7 @@ import {
   CHALK_CLAP_HEIGHT,
   chalkClapPalette,
   deckKey,
+  remapIndex,
   rgba,
   useActiveCard,
   type ChalkClapBoardProps,
@@ -61,7 +63,11 @@ type Fonts = { display: SkTypeface; body: SkTypeface }
 
 const color = (css: string) => Skia.Color(css)
 
-/** Release a Skia object now rather than at garbage collection (mocks have no dispose). */
+/**
+ * Release a JS-only offscreen Skia object now rather than at garbage
+ * collection (mocks have no dispose). Never for a picture handed to the UI
+ * thread, or anything a picture draws: the UI runtime may still hold it.
+ */
 const dispose = (object: { dispose?: () => void } | null | undefined) => object?.dispose?.()
 
 /** RN's frame callback (its timestamp is `performance.now()`, like the browser's). */
@@ -311,19 +317,21 @@ export function ChalkClapBoard({
   testID,
 }: ChalkClapBoardProps) {
   const reduceMotion = useReducedMotion()
-  const { card, setActive, announce, advance } = useActiveCard(deck)
+  const { card, activeRef, engagedRef, select, advance } = useActiveCard(deck)
   const [width, setWidth] = useState(0)
   const display = useTypeface(DISPLAY_TTF)
   const body = useTypeface(BODY_TTF)
+  // Pictures handed to the UI thread are never disposed from JS: the UI
+  // runtime may still hold one, so they are left to garbage collection
   const blank = useMemo(() => emptyPicture(), [])
   const picture = useSharedValue<SkPicture>(blank)
   const simRef = useRef<ChalkClap | null>(null)
   const wakeRef = useRef<() => void>(() => {})
-  // The card the athlete is on and the deck it belongs to, so a board rebuilt
-  // for a new size stays on that card
-  const activeRef = useRef(0)
-  const builtKeyRef = useRef<string | null>(null)
-  const touchIds = useRef(new Set<number>())
+  // The deck the engine was given, and how to sample a new one at its size
+  const deckRef = useRef(deck)
+  const resampleRef = useRef<((next: readonly FinishClapCard[]) => Point[][]) | null>(null)
+  // Bumped to rebuild the engine for a new deck before anyone has used the board
+  const [generation, setGeneration] = useState(0)
   const key = deckKey(deck)
   const palette = useMemo(() => chalkClapPalette(sport, scheme), [sport, scheme])
 
@@ -338,40 +346,34 @@ export function ChalkClapBoard({
     const T = palette
     const fonts: Fonts = { display, body }
     const board = makePureBoard(W, H, T)
-    const slides = deck.map((slide) =>
-      sampleHero(W, H, slide.hero, Skia.Font(display, heroFontSize(slide.kind, W, H)), T.words)
-    )
-    const resume = builtKeyRef.current === key ? activeRef.current : undefined
-    builtKeyRef.current = key
-    if (resume === undefined) activeRef.current = 0
+    const resample = (next: readonly FinishClapCard[]) =>
+      next.map((slide) =>
+        sampleHero(W, H, slide.hero, Skia.Font(display, heroFontSize(slide.kind, W, H)), T.words)
+      )
+    resampleRef.current = resample
+    const current = deckRef.current
+    // Once the board has been used (or a screen reader moved on before the
+    // first layout), a rebuilt board starts settled on the card shown
+    const startAt = engagedRef.current || activeRef.current > 0 ? activeRef.current : undefined
     const sim = createChalkClap({
       width: W,
       height: H,
       dark: T.dark,
-      slides,
+      slides: resample(current),
       reduceMotion,
-      startAt: resume,
-      onSlideChange: (index) => {
-        activeRef.current = index
-        setActive(index)
-        announce(index)
-      },
+      startAt,
+      onSlideChange: (index) => select(index, true),
       onClap: (index) => {
         if (reduceMotion) return
-        if (deck[index]?.kind === 'pr')
+        if (deckRef.current[index]?.kind === 'pr')
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
       },
     })
     simRef.current = sim
-    // A replaced picture may still be on screen for a frame, so it is released two frames later
-    const shown: SkPicture[] = []
     const draw = () => {
-      const slide = deck[sim.activeIndex()]
-      const next = recordFrame(sim, W, H, T, board, fonts, slide)
-      picture.value = next
-      shown.push(next)
-      if (shown.length > 2) dispose(shown.shift())
+      const slide = deckRef.current[sim.activeIndex()]
+      picture.value = recordFrame(sim, W, H, T, board, fonts, slide)
     }
     const loop = createFrameLoop({ sim, draw, scheduler: nativeFrames })
     wakeRef.current = loop.wake
@@ -380,46 +382,125 @@ export function ChalkClapBoard({
     return () => {
       loop.stop()
       simRef.current = null
+      resampleRef.current = null
       wakeRef.current = () => {}
+      // Back to the blank picture, which lives as long as the board
       picture.value = blank
-      shown.forEach(dispose)
-      dispose(board)
     }
-    // The deck is read through its key
+    // The deck reaches the engine through deckRef and the deck effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, height, key, palette, display, body, reduceMotion])
+  }, [width, height, palette, display, body, reduceMotion, generation])
 
-  useEffect(() => () => dispose(blank), [blank])
+  // Late data (the week, a new best) changes the deck. Before the board is
+  // used, it opens on the new deck's first card; after, the card on screen,
+  // the dust and any wipe in progress stay, and later claps take the new cards.
+  useEffect(() => {
+    const previous = deckRef.current
+    if (deckKey(previous) === key) return
+    deckRef.current = deck
+    const sim = simRef.current
+    const engaged = engagedRef.current || Boolean(sim?.engaged())
+    if (!engaged) {
+      select(0)
+      if (sim) setGeneration((n) => n + 1)
+      return
+    }
+    const index = remapIndex(previous, deck, activeRef.current)
+    select(index)
+    const resample = resampleRef.current
+    if (sim && resample) sim.updateSlides(resample(deck), index)
+    wakeRef.current()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
 
-  // Every finger is its own hand. The board keeps the responder, and the
-  // screen's scroll is switched off while a finger is down, so a vertical wipe
-  // isn't taken for a scroll.
-  const touches = useCallback(
-    (event: GestureResponderEvent, type: 'down' | 'move' | 'up' | 'cancel') => {
-      const ids = touchIds.current
-      const wasTouching = ids.size > 0
-      const sim = simRef.current
-      if (type === 'cancel') {
-        // The system took the touch: every finger on the board lets go
-        for (const id of ids) sim?.pointer('cancel', id, 0, 0)
-        ids.clear()
-      } else {
-        const list: readonly NativeTouchEvent[] =
-          type === 'move' ? event.nativeEvent.touches : event.nativeEvent.changedTouches
-        for (const t of list) {
-          if (type === 'down') ids.add(t.identifier)
-          if (type === 'up') ids.delete(t.identifier)
-          sim?.pointer(type, t.identifier, t.locationX, t.locationY)
-        }
-      }
-      if (wasTouching !== ids.size > 0) onTouchingChange?.(ids.size > 0)
-      wakeRef.current()
+  // Every finger the board owns, by id. Fabric can send a finger's end just
+  // before cancelling the whole gesture, so an end is held for a tick and
+  // becomes a cancel if the terminate follows: no clap, no buzz.
+  const ownedRef = useRef(new Set<number>())
+  const pendingUpsRef = useRef<{ id: number; x: number; y: number }[]>([])
+  const flushRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const report = useCallback(
+    (wasTouching: boolean) => {
+      const touching = ownedRef.current.size > 0
+      if (wasTouching !== touching) onTouchingChange?.(touching)
     },
     [onTouchingChange]
   )
+  const flushUps = useCallback(() => {
+    if (flushRef.current) clearTimeout(flushRef.current)
+    flushRef.current = null
+    const ups = pendingUpsRef.current
+    pendingUpsRef.current = []
+    for (const up of ups) simRef.current?.pointer('up', up.id, up.x, up.y)
+    if (ups.length) wakeRef.current()
+  }, [])
+  useEffect(
+    () => () => {
+      if (flushRef.current) clearTimeout(flushRef.current)
+    },
+    []
+  )
+
+  const onDown = useCallback(
+    (event: GestureResponderEvent) => {
+      flushUps()
+      const owned = ownedRef.current
+      const was = owned.size > 0
+      for (const t of event.nativeEvent.changedTouches) {
+        if (owned.has(t.identifier)) continue
+        owned.add(t.identifier)
+        engagedRef.current = true
+        simRef.current?.pointer('down', t.identifier, t.locationX, t.locationY)
+      }
+      report(was)
+      wakeRef.current()
+    },
+    [flushUps, report, engagedRef]
+  )
+  const onMove = useCallback((event: GestureResponderEvent) => {
+    const owned = ownedRef.current
+    for (const t of event.nativeEvent.touches as readonly NativeTouchEvent[]) {
+      if (owned.has(t.identifier))
+        simRef.current?.pointer('move', t.identifier, t.locationX, t.locationY)
+    }
+  }, [])
+  /** Fingers lifting: only the board's own, each once. */
+  const onEnd = useCallback(
+    (event: GestureResponderEvent, final: boolean) => {
+      const owned = ownedRef.current
+      const was = owned.size > 0
+      for (const t of event.nativeEvent.changedTouches) {
+        if (!owned.delete(t.identifier)) continue
+        pendingUpsRef.current.push({ id: t.identifier, x: t.locationX, y: t.locationY })
+      }
+      if (final) {
+        // The gesture is over for the board, whatever a sibling view still holds
+        for (const id of owned) pendingUpsRef.current.push({ id, x: 0, y: 0 })
+        owned.clear()
+      }
+      report(was)
+      if (final) flushUps()
+      else if (!flushRef.current && pendingUpsRef.current.length)
+        flushRef.current = setTimeout(flushUps, 0)
+    },
+    [report, flushUps]
+  )
+  /** The system took the gesture: every finger lets go without a clap. */
+  const onTerminate = useCallback(() => {
+    if (flushRef.current) clearTimeout(flushRef.current)
+    flushRef.current = null
+    const sim = simRef.current
+    for (const up of pendingUpsRef.current) sim?.pointer('cancel', up.id, up.x, up.y)
+    pendingUpsRef.current = []
+    for (const id of ownedRef.current) sim?.pointer('cancel', id, 0, 0)
+    ownedRef.current.clear()
+    onTouchingChange?.(false)
+    wakeRef.current()
+  }, [onTouchingChange])
 
   /** VoiceOver and TalkBack: the next card, with no motion, announced. */
   const advanceForAssistive = useCallback(() => {
+    engagedRef.current = true
     const sim = simRef.current
     if (!sim) {
       advance()
@@ -427,7 +508,7 @@ export function ChalkClapBoard({
     }
     sim.next()
     wakeRef.current()
-  }, [advance])
+  }, [advance, engagedRef])
 
   return (
     <View
@@ -447,18 +528,12 @@ export function ChalkClapBoard({
       onStartShouldSetResponderCapture={() => true}
       onMoveShouldSetResponderCapture={() => true}
       onResponderTerminationRequest={() => false}
-      onResponderGrant={(event) => touches(event, 'down')}
-      onResponderStart={(event) => {
-        // A second finger landing (the first came through grant)
-        if (event.nativeEvent.touches.length > 1) touches(event, 'down')
-      }}
-      onResponderMove={(event) => touches(event, 'move')}
-      onResponderEnd={(event) => {
-        // A finger lifting while others stay down
-        if (event.nativeEvent.touches.length > 0) touches(event, 'up')
-      }}
-      onResponderRelease={(event) => touches(event, 'up')}
-      onResponderTerminate={(event) => touches(event, 'cancel')}
+      onResponderGrant={onDown}
+      onResponderStart={onDown}
+      onResponderMove={onMove}
+      onResponderEnd={(event) => onEnd(event, false)}
+      onResponderRelease={(event) => onEnd(event, true)}
+      onResponderTerminate={onTerminate}
       style={{ height, width: '100%', backgroundColor: palette.surface }}
     >
       <Canvas

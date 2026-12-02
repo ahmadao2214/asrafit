@@ -471,13 +471,18 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [lastCompletedSession, currentExercise]
   )
 
+  // A redo repeats a workout already done: it adds nothing to any week, so it
+  // never gets a week card (its template may also sit in a later week's slot)
+  const isRedo = Boolean(session?.redo)
   const weekProgress = useMemo(
     () =>
-      finishWeekProgress({
-        templateId: session?.templateId ? String(session.templateId) : undefined,
-        calendar,
-      }),
-    [session?.templateId, calendar]
+      isRedo
+        ? undefined
+        : finishWeekProgress({
+            templateId: session?.templateId ? String(session.templateId) : undefined,
+            calendar,
+          }),
+    [isRedo, session?.templateId, calendar]
   )
 
   return {

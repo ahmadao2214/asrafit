@@ -144,6 +144,15 @@ export interface ChalkClap {
   step(t: number): void
   /** Jump to the next card with no motion (screen readers, keyboard, Reduce Motion). */
   next(): void
+  /**
+   * A new deck for the same board, mid-flight: the dust on screen, any wipe or
+   * chalk-up in progress, and the card shown all stay; `activeIndex` is that
+   * card's place in the new deck. The next clap moves on through the new deck.
+   * Nothing claps, so nothing buzzes.
+   */
+  updateSlides(next: readonly (readonly Point[])[], activeIndex: number): void
+  /** The opening clap has landed, or a finger or screen reader has used the board. */
+  engaged(): boolean
   /** The grains to draw this frame: loose dust and any palm being chalked. */
   grains(): Grain[]
   dabs(): readonly Dab[]
@@ -228,7 +237,9 @@ export function seededRandom(seed: number): () => number {
 export const grainBudget = (width: number, height: number) => Math.round((width * height) / 30)
 
 export function createChalkClap(options: ChalkClapOptions): ChalkClap {
-  const { width: W, height: H, dark, slides } = options
+  const { width: W, height: H, dark } = options
+  // Replaced in place when late data adds cards (`updateSlides`)
+  let slides = options.slides
   const R = options.random ?? Math.random
   const reduce = Boolean(options.reduceMotion)
   if (!slides.length) throw new Error('createChalkClap needs at least one slide')
@@ -243,6 +254,7 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
 
   let activeIdx = 0
   let clapsFired = 0
+  let touched = false
   let P: Grain[] = []
   let now = 0
   let clapT = -1e9
@@ -594,6 +606,7 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
     width: W,
     height: H,
     pointer(type, id, x, y) {
+      if (type === 'down') touched = true
       if (reduce) {
         // Reduce Motion: a tap moves to the next card with no motion; drags stay calm
         if (type === 'down')
@@ -782,8 +795,17 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
     },
 
     next() {
+      touched = true
       snapTo((activeIdx + 1) % slides.length)
     },
+
+    updateSlides(next, activeIndex) {
+      if (!next.length) return
+      slides = next
+      activeIdx = Math.min(Math.max(0, activeIndex), next.length - 1)
+    },
+
+    engaged: () => touched || clapsFired > 0,
 
     grains() {
       const all: Grain[] = []

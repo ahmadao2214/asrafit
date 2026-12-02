@@ -24,7 +24,8 @@ import { SetEditScreen } from '../SetEditScreen'
 import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from '../../../../stories/workbench/fixtures/workout'
-import { setMockTypeface } from '../../../../jest/skiaMock'
+import { mockDisposedPictures, setMockTypeface } from '../../../../jest/skiaMock'
+import { buildFinishClapDeck } from '../../../../lib/workoutScreens'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
@@ -505,7 +506,7 @@ describe('FinishStripScreen', () => {
     activate()
     expect(label()).toBe('Lower Body Foundation, 16 sets logged.')
     activate()
-    expect(label()).toBe('Top set, Back Squat, 135 lb.')
+    expect(label()).toBe('Top set, Trap Bar Deadlift, 185 lb.')
     activate()
     expect(label()).toBe('Week 4, 2 of 3 sessions done.')
     activate()
@@ -568,6 +569,190 @@ describe('FinishStripScreen', () => {
     afterEach(() => {
       setMockTypeface(null)
       jest.useRealTimers()
+    })
+
+    const layout = (rendered: ReturnType<typeof render>) =>
+      act(() => {
+        fireEvent(rendered.getByTestId('finish-strip-strip'), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width: 339, height: 232 } },
+        })
+      })
+    const tick = (ms: number) =>
+      act(() => {
+        jest.advanceTimersByTime(ms)
+      })
+    const touch = (identifier: number, locationX = 40, locationY = 60) => ({
+      identifier,
+      locationX,
+      locationY,
+    })
+    const haptics = () =>
+      (Haptics.impactAsync as jest.Mock).mock.calls.length +
+      (Haptics.notificationAsync as jest.Mock).mock.calls.length
+    const label = (rendered: ReturnType<typeof render>) =>
+      rendered.getByTestId('finish-strip-strip').props.accessibilityLabel
+    const scrollEnabled = (rendered: ReturnType<typeof render>) =>
+      rendered.getByTestId('finish-strip-scroll').props.scrollEnabled !== false
+    beforeEach(() => {
+      ;(Haptics.impactAsync as jest.Mock).mockClear()
+      ;(Haptics.notificationAsync as jest.Mock).mockClear()
+    })
+
+    it('never disposes a picture it published, through a StrictMode remount and unmount', () => {
+      const before = mockDisposedPictures()
+      const rendered = render(
+        <React.StrictMode>
+          <FinishStripScreen data={workout.FINISH} />
+        </React.StrictMode>,
+        { wrapper: AllTheProviders }
+      )
+      layout(rendered)
+      tick(4000)
+      rendered.unmount()
+      expect(mockDisposedPictures() - before).toBe(0)
+    })
+
+    it('keeps the card, the wipe and the haptics when the week and a best land mid-wipe', () => {
+      const early = {
+        ...workout.FINISH,
+        clapDeck: buildFinishClapDeck({
+          workoutName: 'Lower Body Foundation',
+          setsLogged: 16,
+          totalWeightMoved: 7485,
+          topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
+        }),
+      }
+      const late = {
+        ...workout.FINISH,
+        clapDeck: buildFinishClapDeck({
+          workoutName: 'Lower Body Foundation',
+          setsLogged: 16,
+          totalWeightMoved: 7485,
+          topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
+          weekProgress: { completed: 3, total: 3, week: 4, phase: 'GPP' },
+          newPR: { load: 240, liftName: 'Back Squat', single: false },
+        }),
+      }
+      const rendered = render(<FinishStripScreen data={early} />, { wrapper: AllTheProviders })
+      layout(rendered)
+      tick(2000)
+      expect(haptics()).toBe(1)
+      fireEvent(rendered.getByTestId('finish-strip-strip'), 'accessibilityTap')
+      expect(label(rendered)).toBe('Lower Body Foundation, 16 sets logged.')
+      // A wipe in progress on Sets
+      const strip = () => rendered.getByTestId('finish-strip-strip')
+      fireEvent(strip(), 'responderGrant', {
+        nativeEvent: { touches: [touch(5)], changedTouches: [touch(5)] },
+      })
+      fireEvent(strip(), 'responderMove', {
+        nativeEvent: { touches: [touch(5, 120)], changedTouches: [touch(5, 120)] },
+      })
+      tick(100)
+      // The week and a new best land
+      rendered.rerender(<FinishStripScreen data={late} />)
+      tick(3000)
+      expect(label(rendered)).toBe('Lower Body Foundation, 16 sets logged.')
+      expect(haptics()).toBe(1)
+      fireEvent(strip(), 'responderMove', {
+        nativeEvent: { touches: [touch(5, 200)], changedTouches: [touch(5, 200)] },
+      })
+      fireEvent(strip(), 'responderRelease', {
+        nativeEvent: { touches: [], changedTouches: [touch(5, 200)] },
+      })
+      tick(3000)
+      expect(haptics()).toBe(1)
+      expect(label(rendered)).toBe('Lower Body Foundation, 16 sets logged.')
+      // The next card is the one after Sets in the new deck
+      fireEvent(strip(), 'accessibilityTap')
+      expect(label(rendered)).toBe('Top set, Trap Bar Deadlift, 185 lb.')
+      rendered.unmount()
+    })
+
+    it('opens on the new deck when it lands before the board is used', () => {
+      const early = {
+        ...workout.FINISH,
+        clapDeck: buildFinishClapDeck({
+          workoutName: 'Lower Body Foundation',
+          setsLogged: 16,
+          totalWeightMoved: 7485,
+          topSet: null,
+        }),
+      }
+      const rendered = render(<FinishStripScreen data={early} />, { wrapper: AllTheProviders })
+      layout(rendered)
+      tick(50)
+      rendered.rerender(<FinishStripScreen data={workout.FINISH_PR} />)
+      tick(2000)
+      expect(label(rendered)).toBe('New estimated 1RM, Back Squat, 240 lb.')
+      // One opening clap, on the best: one success buzz and nothing else
+      expect((Haptics.notificationAsync as jest.Mock).mock.calls.length).toBe(1)
+      expect(haptics()).toBe(1)
+      rendered.unmount()
+    })
+
+    it('cancels without a clap when an end comes just before a terminate, and unlocks the scroll', () => {
+      const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(rendered)
+      tick(2000)
+      expect(haptics()).toBe(1)
+      const strip = () => rendered.getByTestId('finish-strip-strip')
+      fireEvent(strip(), 'responderGrant', {
+        nativeEvent: { touches: [touch(1)], changedTouches: [touch(1)] },
+      })
+      expect(scrollEnabled(rendered)).toBe(false)
+      // Held long enough to chalk up
+      tick(400)
+      // Fabric's partial cancel: the finger's end, then the terminate, in one tick
+      fireEvent(strip(), 'responderEnd', {
+        nativeEvent: { touches: [], changedTouches: [touch(1)] },
+      })
+      fireEvent(strip(), 'responderTerminate', {
+        nativeEvent: { touches: [], changedTouches: [touch(1)] },
+      })
+      expect(scrollEnabled(rendered)).toBe(true)
+      tick(4000)
+      expect(haptics()).toBe(1)
+      expect(label(rendered)).toBe('Total volume, 7,485 lb moved.')
+      rendered.unmount()
+    })
+
+    it('unlocks the scroll when its last finger lifts while a finger stays on another view', () => {
+      const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(rendered)
+      tick(2000)
+      const strip = () => rendered.getByTestId('finish-strip-strip')
+      fireEvent(strip(), 'responderGrant', {
+        nativeEvent: { touches: [touch(2)], changedTouches: [touch(2)] },
+      })
+      expect(scrollEnabled(rendered)).toBe(false)
+      fireEvent(strip(), 'responderRelease', {
+        nativeEvent: { touches: [touch(9, 300, 600)], changedTouches: [touch(2)] },
+      })
+      expect(scrollEnabled(rendered)).toBe(true)
+      tick(2000)
+      expect(haptics()).toBe(1)
+      expect(label(rendered)).toBe('Total volume, 7,485 lb moved.')
+      rendered.unmount()
+    })
+
+    it('keeps a VoiceOver choice made before the first layout: no opening clap over it', () => {
+      const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent(rendered.getByTestId('finish-strip-strip'), 'accessibilityTap')
+      expect(label(rendered)).toBe('Lower Body Foundation, 16 sets logged.')
+      layout(rendered)
+      tick(3000)
+      expect(label(rendered)).toBe('Lower Body Foundation, 16 sets logged.')
+      expect(haptics()).toBe(0)
+      // The board is on Sets: the next card is the top set
+      fireEvent(rendered.getByTestId('finish-strip-strip'), 'accessibilityTap')
+      expect(label(rendered)).toBe('Top set, Trap Bar Deadlift, 185 lb.')
+      rendered.unmount()
     })
 
     it('mounts, runs the opening clap from frame timestamps, and claps once', () => {

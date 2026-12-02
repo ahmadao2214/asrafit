@@ -1001,10 +1001,13 @@ describe('detectNewPR', () => {
     { exerciseId: 'back_squat', completed: true, skipped: false, sets },
   ]
 
-  it('rounds the estimate as Convex stores a max', () => {
+  it('computes a max exactly as userMaxes.calculateAndSaveMax does', () => {
+    // More reps: Epley, rounded to the pound
     expect(estimatedMax(245, 3)).toBe(270)
     expect(estimatedMax(100, 4)).toBe(113)
-    expect(estimatedMax(135.4, 1)).toBe(135)
+    // A single is its own load, unrounded
+    expect(estimatedMax(152.5, 1)).toBe(152.5)
+    expect(estimatedMax(100.25, 1)).toBe(100.25)
     expect(estimatedMax(0, 5)).toBe(0)
   })
 
@@ -1035,22 +1038,40 @@ describe('detectNewPR', () => {
     ).toEqual({ load: 255, liftName: 'Back Squat', single: true })
   })
 
-  it('needs the rounded estimate strictly over the rounded stored max', () => {
-    // 100 × 4 is 113.33, which Convex stores as 113: no PR over a stored 113
-    expect(
+  it('compares strictly against the stored max, unrounded, as Convex does', () => {
+    const pr = (set: SetData, stored: number) =>
       detectNewPR({
         exercises: [squat],
-        completions: squatSets(logged(4, 100)),
-        maxes: { back_squat: 113 },
+        completions: squatSets(set),
+        maxes: { back_squat: stored },
       })
-    ).toBeNull()
-    expect(
-      detectNewPR({
-        exercises: [squat],
-        completions: squatSets(logged(4, 100)),
-        maxes: { back_squat: 112.6 },
-      })
-    ).toBeNull()
+    // A fractional single keeps its load, on the card too
+    expect(pr(logged(1, 152.5), 150)).toEqual({ load: 152.5, liftName: 'Back Squat', single: true })
+    expect(pr(logged(1, 100.25), 100)).toEqual({
+      load: 100.25,
+      liftName: 'Back Squat',
+      single: true,
+    })
+    // 100 × 4 is 113, which is over a stored 112.75 and not over a stored 113
+    expect(pr(logged(4, 100), 112.75)).toEqual({ load: 113, liftName: 'Back Squat', single: false })
+    expect(pr(logged(4, 100), 113)).toBeNull()
+  })
+
+  it('shows a fractional best as it is, and a whole one without a decimal', () => {
+    const card = (load: number) =>
+      buildFinishClapDeck({
+        workoutName: 'Lower',
+        setsLogged: 1,
+        totalWeightMoved: 0,
+        topSet: null,
+        newPR: { load, liftName: 'Back Squat', single: true },
+      })[0]
+    expect(card(152.5)).toMatchObject({
+      hero: '152.5',
+      accessibilityLabel: 'New best, Back Squat, 152.5 lb.',
+    })
+    expect(card(100.25).hero).toBe('100.25')
+    expect(card(245).hero).toBe('245')
   })
 
   it('never invents one: no maxes loaded, no stored max, or not beaten', () => {
@@ -1130,6 +1151,22 @@ describe('finishWeekProgress', () => {
       ]),
     })
     expect(progress).toEqual({ completed: 3, total: 3, week: 3, phase: 'GPP' })
+  })
+
+  it('ignores a history row the calendar adds for a late-logged earlier workout', () => {
+    // Week 3's own slots are all still to do. An earlier workout (template
+    // week 3, day 2) logged late shows on one of week 3's days as a history
+    // row, keyed GPP-3-2 and always completed: it is not week 3's day 2.
+    const progress = finishWeekProgress({
+      templateId: T1,
+      calendar: calendar({ week: 3, day: 1 }, [
+        slot(T1, 3, 1, false, true),
+        slot(T2, 3, 2, false),
+        slot(T3, 3, 3, false),
+        slot('late_logged', 3, 2, true),
+      ]),
+    })
+    expect(progress).toEqual({ completed: 1, total: 3, week: 3, phase: 'GPP' })
   })
 
   it('finds an overridden workout by the slot it sits in', () => {

@@ -14,6 +14,9 @@ const noop = () => {}
 const canvas = new Proxy({}, { get: () => noop })
 const paint = new Proxy({}, { get: () => noop })
 const picture = { __picture: true }
+let disposedPictures = 0
+/** How many pictures a test's code disposed: published pictures must never be. */
+export const mockDisposedPictures = () => disposedPictures
 const builder: Record<string, unknown> = new Proxy(
   {},
   { get: (_t, key) => (key === 'build' ? () => ({}) : () => builder) }
@@ -33,7 +36,12 @@ export const Skia = {
       finishRecordingAsPicture: () => {
         if (!began)
           throw new Error('finishRecordingAsPicture() before beginRecording(): crashes Skia')
-        return { ...picture }
+        return {
+          ...picture,
+          dispose: () => {
+            disposedPictures++
+          },
+        }
       },
     }
   },

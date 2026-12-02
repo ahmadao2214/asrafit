@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo } from 'react-native'
 import type { FinishClapCard } from '../../lib/workoutScreens'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
@@ -59,33 +59,53 @@ export function deckKey(deck: readonly FinishClapCard[]): string {
 }
 
 /**
- * The active card's index, kept for the accessibility label, and announced
- * when it changes (VoiceOver and TalkBack read the new summary).
+ * Where the card on screen sits in a new deck: the same kind of card if the
+ * new deck has one, else the same place (clamped). Late data that adds a week
+ * or a best never moves the athlete off the card they are on.
+ */
+export function remapIndex(
+  previous: readonly FinishClapCard[],
+  next: readonly FinishClapCard[],
+  index: number
+): number {
+  const kind = previous[index]?.kind
+  const found = kind ? next.findIndex((card) => card.kind === kind) : -1
+  return found >= 0 ? found : Math.min(Math.max(0, index), Math.max(0, next.length - 1))
+}
+
+/**
+ * The card the board shows, for its accessibility label. `activeRef` mirrors
+ * it for the engine's callbacks; `engagedRef` turns true once a finger or a
+ * screen reader has used the board, after which nothing resets the card.
  */
 export function useActiveCard(deck: readonly FinishClapCard[]) {
   const [active, setActive] = useState(0)
-  const key = deckKey(deck)
-  // A new deck starts on its opening card
-  useEffect(() => setActive(0), [key])
+  const activeRef = useRef(0)
+  const engagedRef = useRef(false)
   const card = deck[Math.min(active, deck.length - 1)] ?? deck[0]
   return useMemo(() => {
     const announce = (index: number) => {
       const next = deck[index]
       if (next) AccessibilityInfo.announceForAccessibility(next.accessibilityLabel)
     }
+    /** Show this card; say it aloud only when the athlete moved to it. */
+    const select = (index: number, say = false) => {
+      activeRef.current = index
+      setActive(index)
+      if (say) announce(index)
+    }
     return {
       card,
-      active,
-      setActive,
-      announce,
+      activeRef,
+      engagedRef,
+      select,
       /** The next card with no board behind it yet (still loading, or no Skia). */
       advance: () => {
-        const index = (active + 1) % Math.max(1, deck.length)
-        setActive(index)
-        announce(index)
+        engagedRef.current = true
+        select((activeRef.current + 1) % Math.max(1, deck.length), true)
       },
     }
-  }, [card, active, deck])
+  }, [card, deck])
 }
 
 export const DISPLAY_FONT_WEB =

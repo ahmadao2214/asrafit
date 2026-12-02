@@ -192,8 +192,9 @@ export const FINISH: FinishData = {
   subtitle: 'Lower Body Foundation · Wed, Nov 25',
   stats: [
     { value: '45', label: 'min' },
+    // The heaviest logged set: Trap Bar Deadlift at 185 lb
     { value: '16', label: 'sets' },
-    { value: '135 lb', label: 'top set' },
+    { value: '185 lb', label: 'top set' },
   ],
   message: 'Every planned set logged. Next up: Power & Conditioning on Fri.',
   logged: [
@@ -213,7 +214,7 @@ export const FINISH: FinishData = {
     workoutName: 'Lower Body Foundation',
     setsLogged: 16,
     totalWeightMoved: FINISH_TONNAGE,
-    topSet: { load: 135, liftName: 'Back Squat' },
+    topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
     weekProgress: { completed: 2, total: 3, week: 4, phase: 'GPP' },
   }),
 }
@@ -226,7 +227,7 @@ export const FINISH_WEEK_COMPLETE: FinishData = {
     workoutName: 'Lower Body Foundation',
     setsLogged: 16,
     totalWeightMoved: FINISH_TONNAGE,
-    topSet: { load: 135, liftName: 'Back Squat' },
+    topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
     weekProgress: { completed: 3, total: 3, week: 4, phase: 'GPP' },
   }),
 }

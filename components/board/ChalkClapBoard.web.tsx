@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View, type LayoutChangeEvent } from 'react-native'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import type { FinishClapCard } from '../../lib/workoutScreens'
 import {
   ALPHA,
   EYEBROW_BASELINE,
@@ -22,6 +23,7 @@ import {
   DISPLAY_FONT_WEB,
   chalkClapPalette,
   deckKey,
+  remapIndex,
   rgba,
   useActiveCard,
   type ChalkClapBoardProps,
@@ -149,20 +151,20 @@ export function ChalkClapBoard({
   testID,
 }: ChalkClapBoardProps) {
   const reduceMotion = useReducedMotion()
-  const { card, setActive, announce, advance } = useActiveCard(deck)
+  const { card, activeRef, engagedRef, select, advance } = useActiveCard(deck)
   const [width, setWidth] = useState(0)
   // The device pixel ratio changes when the window moves to another screen
   const [dpr, setDpr] = useState(DPR)
   // What a keyboard or screen-reader advance says (RN Web's announce is a no-op)
   const [liveText, setLiveText] = useState('')
-  const wrapRef = useRef<ComponentRef<typeof View>>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const simRef = useRef<ChalkClap | null>(null)
   const wakeRef = useRef<() => void>(() => {})
-  // The card the athlete is on and the deck it belongs to, so a board rebuilt
-  // for a new size stays on that card
-  const activeRef = useRef(0)
-  const builtKeyRef = useRef<string | null>(null)
+  // The deck the engine was given, and how to sample a new one at its size
+  const deckRef = useRef(deck)
+  const resampleRef = useRef<((next: readonly FinishClapCard[]) => Point[][]) | null>(null)
+  // Bumped to rebuild the engine for a new deck before anyone has used the board
+  const [generation, setGeneration] = useState(0)
   const touchingRef = useRef(new Set<number>())
   const key = deckKey(deck)
   const palette = chalkClapPalette(sport, scheme)
@@ -234,7 +236,7 @@ export function ChalkClapBoard({
         ctx.globalAlpha = 1
       }
       const la = sim.labelAlpha()
-      const slide = deck[sim.activeIndex()]
+      const slide = deckRef.current[sim.activeIndex()]
       if (la > 0 && slide) {
         ctx.textAlign = 'center'
         ctx.globalAlpha = la * 0.85
@@ -250,24 +252,20 @@ export function ChalkClapBoard({
     const start = () => {
       if (cancelled) return
       board = makePureBoard(W, H, T, Math.random)
-      const slides = deck.map((slide) =>
-        sampleHero(W, H, slide.hero, heroFontSize(slide.kind, W, H), T.words)
-      )
-      const resume = builtKeyRef.current === key ? activeRef.current : undefined
-      builtKeyRef.current = key
-      if (resume === undefined) activeRef.current = 0
+      const resample = (next: readonly FinishClapCard[]) =>
+        next.map((slide) => sampleHero(W, H, slide.hero, heroFontSize(slide.kind, W, H), T.words))
+      resampleRef.current = resample
+      // Once the board has been used (or moved on before it was laid out), a
+      // rebuilt board starts settled on the card shown
+      const resume = engagedRef.current || activeRef.current > 0 ? activeRef.current : undefined
       const sim = createChalkClap({
         width: W,
         height: H,
         dark: T.dark,
-        slides,
+        slides: resample(deckRef.current),
         reduceMotion,
         startAt: resume,
-        onSlideChange: (index) => {
-          activeRef.current = index
-          setActive(index)
-          announce(index)
-        },
+        onSlideChange: (index) => select(index, true),
       })
       simRef.current = sim
       loop = createFrameLoop({ sim, draw: () => draw(sim), scheduler: browserFrames })
@@ -288,11 +286,35 @@ export function ChalkClapBoard({
       cancelled = true
       loop?.stop()
       simRef.current = null
+      resampleRef.current = null
       wakeRef.current = () => {}
     }
-    // palette is read through paletteKey; the deck through its key
+    // palette is read through paletteKey; the deck through deckRef and the deck effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, height, dpr, key, paletteKey, reduceMotion])
+  }, [width, height, dpr, paletteKey, reduceMotion, generation])
+
+  // Late data (the week, a new best) changes the deck. Before the board is
+  // used, it opens on the new deck's first card; after, the card on screen,
+  // the dust and any wipe in progress stay, and later claps take the new cards.
+  useEffect(() => {
+    const previous = deckRef.current
+    if (deckKey(previous) === key) return
+    deckRef.current = deck
+    setLiveText('')
+    const sim = simRef.current
+    const engaged = engagedRef.current || Boolean(sim?.engaged())
+    if (!engaged) {
+      select(0)
+      if (sim) setGeneration((n) => n + 1)
+      return
+    }
+    const index = remapIndex(previous, deck, activeRef.current)
+    select(index)
+    const resample = resampleRef.current
+    if (sim && resample) sim.updateSlides(resample(deck), index)
+    wakeRef.current()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
 
   // Pointers: each finger is its own hand; capture keeps a drag on the board
   useEffect(() => {
@@ -313,6 +335,7 @@ export function ChalkClapBoard({
       canvas.setPointerCapture?.(e.pointerId)
       const was = touching.size > 0
       touching.add(e.pointerId)
+      engagedRef.current = true
       const [x, y] = pos(e)
       sim.pointer('down', e.pointerId, x, y)
       report(was)
@@ -346,49 +369,39 @@ export function ChalkClapBoard({
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onCancel)
     }
-  }, [width, reduceMotion, onTouchingChange])
+  }, [width, reduceMotion, onTouchingChange, engagedRef])
 
   /** Keyboard and screen readers: the next card, with no motion, said aloud. */
   const next = useCallback(() => {
+    engagedRef.current = true
     const sim = simRef.current
-    const index = sim
-      ? (sim.activeIndex() + 1) % deck.length
-      : (activeRef.current + 1) % deck.length
+    const current = deckRef.current
+    const index = ((sim ? sim.activeIndex() : activeRef.current) + 1) % Math.max(1, current.length)
     if (sim) {
       sim.next()
       wakeRef.current()
-    } else {
-      activeRef.current = index
-      advance()
-    }
-    setLiveText(deck[index]?.accessibilityLabel ?? '')
-  }, [advance, deck])
+    } else advance()
+    setLiveText(current[index]?.accessibilityLabel ?? '')
+  }, [advance, activeRef, engagedRef])
 
-  useEffect(() => {
-    const el = wrapRef.current as unknown as HTMLElement | null
-    if (!el || typeof el.addEventListener !== 'function') return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault()
+  // React Native Web forwards these to the element (RN's own types don't list them)
+  const keyboard = {
+    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
         next()
       }
-    }
+    },
     // A click with no pointer behind it (detail 0) is a screen reader activating the button
-    const onClick = (e: MouseEvent) => {
-      if (e.detail === 0) next()
-    }
-    el.addEventListener('keydown', onKey)
-    el.addEventListener('click', onClick)
-    return () => {
-      el.removeEventListener('keydown', onKey)
-      el.removeEventListener('click', onClick)
-    }
-  }, [next])
+    onClick: (event: { detail?: number }) => {
+      if (event.detail === 0) next()
+    },
+  }
 
   return (
     <View style={{ height, width: '100%' }}>
       <View
-        ref={wrapRef}
+        {...(keyboard as object)}
         onLayout={onLayout}
         focusable
         accessible
