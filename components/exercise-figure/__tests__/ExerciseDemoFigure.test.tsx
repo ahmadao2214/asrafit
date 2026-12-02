@@ -9,6 +9,7 @@ import { isFigureInWorkoutOn, setFigureInWorkout } from '../figureSwitch'
 import { MOTION_BASE64 } from '../../../assets/exercise-figure'
 import { base64ToBytes, decodeMotion } from '../../../lib/exerciseFigure/motion'
 import { deriveFigurePalette } from '../../../lib/exerciseFigure/palette'
+import { PACKED_FLOATS } from '../../../lib/exerciseFigure/types'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 
@@ -93,7 +94,7 @@ describe('ExerciseDemoFigure', () => {
     expect([props.width, props.height]).toEqual([240, 240])
     expect(props.paused).toBe(false)
     expect(props.propSdf).toBeDefined() // the kettlebell's grid
-    expect(props.getPacked(0.5).length).toBe(2440)
+    expect(props.getPacked(0.5).length).toBe(PACKED_FLOATS)
   })
 
   it("colours the figure from the athlete's sport and scheme and starts on the teaching pose", () => {
@@ -151,7 +152,7 @@ describe('ExerciseDemoFigure', () => {
 
   it('shows the card as before for an exercise without a motion', () => {
     setFigureInWorkout(true)
-    for (const slug of ['back_squat', 'toString', '', undefined]) {
+    for (const slug of ['nordic_curl', 'toString', '', undefined]) {
       const view = show(slug)
       expect(view.getByText('icon tile')).toBeTruthy()
       expect(view.queryByTestId('exercise-demo-figure')).toBeNull()

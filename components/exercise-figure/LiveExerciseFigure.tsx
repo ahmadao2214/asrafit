@@ -51,7 +51,10 @@ export function LiveExerciseFigure({
   onUnavailable,
 }: LiveExerciseFigureProps) {
   const player = useMemo(() => createFigurePlayer(base64ToBytes(MOTION_BASE64[clip])), [clip])
-  const propSdf = useMemo(() => loadPropSdf(player.motion.consts.prop), [player])
+  const propSdf = useMemo(
+    () => loadPropSdf(player.motion.consts.prop) ?? loadPropSdf(player.motion.consts.prop2 ?? null),
+    [player]
+  )
   const getPacked = useMemo(() => (t: number) => player.packed(t), [player])
   const palette = useMemo(() => deriveFigurePalette(sport, scheme), [sport, scheme])
   // the clip's clearest teaching pose: where the clock starts, and the frame Reduce Motion holds

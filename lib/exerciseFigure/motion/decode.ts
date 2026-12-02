@@ -4,17 +4,19 @@
  *
  * Runs in Hermes and the browser: no Node APIs, no dependencies.
  */
-import type { ClipConsts, PropKind, Vec3 } from '../types'
+import type { ClipConsts, EnvKind, PropKind, Vec3 } from '../types'
 import { BitReader } from './bits'
 import { JOINT_NAMES, JOINT_ORDER, PARENT_INDEX } from './skeleton'
 
 export const WFM_VERSION = 2
+export const WFM_VERSION_V3 = 3
 const MAGIC = [0x57, 0x46, 0x4d] // "WFM"
 const SKELETON_ID = 1
 const HEADER_BYTES = 11 + 13 * 4
 const LEN_Q = 2 ** -14
 const LEN_EG_K = 8
-const PROP_KINDS: PropKind[] = [null, 'kettlebell', 'barbell']
+const PROP_KINDS: PropKind[] = [null, 'kettlebell', 'barbell', 'dumbbell', 'medball', 'trapbar']
+const ENV_KINDS: EnvKind[] = [null, 'bench', 'box', 'highbar', 'lowbar', 'dipbars']
 
 export const MODE_POS = 0
 export const MODE_DIR = 1
@@ -72,6 +74,7 @@ export interface Motion {
   footUpL: DirTrack
   footUpR: DirTrack
   prop: PropOp | null
+  prop2: PropOp | null
   /** Scratch reused by every sample (no allocation per frame). */
   scratch: {
     vals: Float64Array
@@ -143,7 +146,9 @@ export function decodeMotion(bytes: Uint8Array): Motion {
   if (bytes[0] !== MAGIC[0] || bytes[1] !== MAGIC[1] || bytes[2] !== MAGIC[2]) {
     throw new Error('wfm: not a motion file (bad magic)')
   }
-  if (bytes[3] !== WFM_VERSION) throw new Error(`wfm: unsupported version ${bytes[3]}`)
+  const version = bytes[3]
+  if (version !== WFM_VERSION && version !== WFM_VERSION_V3)
+    throw new Error(`wfm: unsupported version ${version}`)
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const fps = bytes[4]
   const frameCount = dv.getUint16(5, true)
@@ -151,28 +156,100 @@ export function decodeMotion(bytes: Uint8Array): Motion {
   if (fps === 0 || frameCount === 0 || loopFrames === 0) throw new Error('wfm: empty clip')
   if (loopFrames > frameCount) throw new Error('wfm: loop is longer than the clip')
   const propIndex = bytes[9]
-  if (propIndex >= PROP_KINDS.length) throw new Error(`wfm: unknown prop kind ${propIndex}`)
+  const maxPropIdx = version === WFM_VERSION ? 2 : PROP_KINDS.length - 1
+  if (propIndex > maxPropIdx) throw new Error(`wfm: unknown prop kind ${propIndex}`)
   if (bytes[10] !== SKELETON_ID) throw new Error(`wfm: unknown skeleton ${bytes[10]}`)
   const f = (i: number) => dv.getFloat32(11 + 4 * i, true)
   const v3 = (i: number): Vec3 => [f(i), f(i + 1), f(i + 2)]
+  const right = v3(0)
+  const dir = v3(3)
+  const up = v3(6)
+  const uc = f(9)
+  const zc = f(10)
+  const ortho = f(11)
   const aspect = f(12)
   if (!(aspect > 0) || !Number.isFinite(aspect)) throw new Error('wfm: bad frame aspect')
+  if (
+    !Number.isFinite(uc) ||
+    !Number.isFinite(zc) ||
+    !(ortho > 0) ||
+    !Number.isFinite(ortho) ||
+    ![...right, ...dir, ...up].every(Number.isFinite) ||
+    Math.hypot(...right) < 1e-6 ||
+    Math.hypot(...dir) < 1e-6 ||
+    Math.hypot(...up) < 1e-6
+  ) {
+    throw new Error('wfm: bad camera')
+  }
   const nameLen = bytes[HEADER_BYTES]
   if (bytes.length < HEADER_BYTES + 1 + nameLen)
     throw new Error('wfm: file is truncated (clip name)')
   let clip = ''
   for (let i = 0; i < nameLen; i++) clip += String.fromCharCode(bytes[HEADER_BYTES + 1 + i])
 
+  let bodyOffset = HEADER_BYTES + 1 + nameLen
+  let prop2: PropKind = null
+  let env: EnvKind = null
+  let envM: number[][] | null = null
+  let envDims: [number, number, number, number] | null = null
+  if (version === WFM_VERSION_V3) {
+    if (bytes.length < bodyOffset + 2) throw new Error('wfm: file is truncated (v3 header)')
+    const prop2Index = bytes[bodyOffset++]
+    const envIndex = bytes[bodyOffset++]
+    if (prop2Index >= PROP_KINDS.length) throw new Error(`wfm: unknown prop2 kind ${prop2Index}`)
+    if (envIndex >= ENV_KINDS.length) throw new Error(`wfm: unknown env kind ${envIndex}`)
+    prop2 = PROP_KINDS[prop2Index]
+    env = ENV_KINDS[envIndex]
+    if (env !== null) {
+      if (bytes.length < bodyOffset + 64) throw new Error('wfm: file is truncated (v3 env)')
+      envM = [
+        [
+          dv.getFloat32(bodyOffset + 0, true),
+          dv.getFloat32(bodyOffset + 4, true),
+          dv.getFloat32(bodyOffset + 8, true),
+          dv.getFloat32(bodyOffset + 12, true),
+        ],
+        [
+          dv.getFloat32(bodyOffset + 16, true),
+          dv.getFloat32(bodyOffset + 20, true),
+          dv.getFloat32(bodyOffset + 24, true),
+          dv.getFloat32(bodyOffset + 28, true),
+        ],
+        [
+          dv.getFloat32(bodyOffset + 32, true),
+          dv.getFloat32(bodyOffset + 36, true),
+          dv.getFloat32(bodyOffset + 40, true),
+          dv.getFloat32(bodyOffset + 44, true),
+        ],
+        [0, 0, 0, 1],
+      ]
+      envDims = [
+        dv.getFloat32(bodyOffset + 48, true),
+        dv.getFloat32(bodyOffset + 52, true),
+        dv.getFloat32(bodyOffset + 56, true),
+        dv.getFloat32(bodyOffset + 60, true),
+      ]
+      bodyOffset += 64
+      const flatM = [...envM[0], ...envM[1], ...envM[2]]
+      if (!flatM.every(Number.isFinite)) throw new Error('wfm: bad env matrix')
+      const [[a, b, c], [d, e, g], [h, k, l]] = envM
+      const det3 = a * (e * l - g * k) - b * (d * l - g * h) + c * (d * k - e * h)
+      if (!Number.isFinite(det3) || Math.abs(det3) < 1e-6) throw new Error('wfm: singular env matrix')
+      if (!envDims.every((x) => Number.isFinite(x) && x >= 0)) throw new Error('wfm: bad env dims')
+    }
+  }
+
   const consts: ClipConsts = {
     clip,
     fps,
     frameCount,
     prop: PROP_KINDS[propIndex],
-    camera: { right: v3(0), dir: v3(3), up: v3(6), uc: f(9), zc: f(10), ortho: f(11), aspect },
+    ...(version === WFM_VERSION_V3 ? { prop2, env, envM, envDims } : {}),
+    camera: { right, dir, up, uc, zc, ortho, aspect },
     jointNames: [...JOINT_NAMES],
   }
 
-  const br = new BitReader(bytes, HEADER_BYTES + 1 + nameLen)
+  const br = new BitReader(bytes, bodyOffset)
   const ctrl: number[] = []
   const chStart: number[] = []
   const chCount: number[] = []
@@ -263,22 +340,24 @@ export function decodeMotion(bytes: Uint8Array): Motion {
   const head = readRot()
   const footUpL = readDir()
   const footUpR = readDir()
-  let prop: PropOp | null = null
-  if (consts.prop !== null) {
+  const readProp = (): PropOp => {
     if (br.bit() === 0) {
       const group = br.bits(3)
       if (!groups[group]) throw new Error(`wfm: prop rides missing group ${group}`)
       const R = readQuat(br)
       const offset = new Float64Array(3)
       for (let c = 0; c < 3; c++) offset[c] = br.seK(LEN_EG_K) * LEN_Q
-      prop = { mode: 'group', group, R, offset }
-    } else {
-      const ch = readChannel()
-      readChannel()
-      readChannel()
-      prop = { mode: 'own', ch, rot: readRot() }
+      return { mode: 'group', group, R, offset }
     }
+    const ch = readChannel()
+    readChannel()
+    readChannel()
+    return { mode: 'own', ch, rot: readRot() }
   }
+
+  const prop: PropOp | null = consts.prop !== null ? readProp() : null
+  const prop2Op: PropOp | null =
+    version === WFM_VERSION_V3 && prop2 !== null ? readProp() : null
 
   return {
     consts,
@@ -292,6 +371,7 @@ export function decodeMotion(bytes: Uint8Array): Motion {
     footUpL,
     footUpR,
     prop,
+    prop2: prop2Op,
     scratch: {
       vals: new Float64Array(chStart.length),
       pos: new Float64Array(JOINT_ORDER.length * 3),

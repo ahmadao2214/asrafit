@@ -1,0 +1,231 @@
+{
+  "_doc": "Wave 1 manifest for WanderFit exercise figures (deterministic TricksUp FBX -> extract-fbx.py -> .wfm v2/v3). Never feed TricksUp assets into AI models (Fab EULA).",
+  "equipmentMeshes": {
+    "barbell": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/SKM_Barbell.FBX",
+    "bench": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Bench/SKM_Bench.FBX",
+    "dumbbell": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/SKM_Dummbell.FBX",
+    "kettlebell": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/SKM_Kettlebell.FBX",
+    "medball": "UltSportsAnimBundle/MedicineBallAnimPack/Equipment/MedicineBall/MedicineBall.fbx",
+    "dipbars": "UltSportsAnimBundle/DipBarsAnimPack/Equipment/DipBars.fbx"
+  },
+  "clips": [
+    {
+      "clip": "back_squat",
+      "slugs": ["back_squat"],
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_003_Back_Squat.FBX",
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_003.FBX",
+      "prop_bone": "Bar"
+    },
+    {
+      "clip": "pull_up",
+      "slugs": ["pull_up", "weighted_pull_up"],
+      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_005_Regular_Pull_Ups.FBX",
+      "env": "highbar"
+    },
+    {
+      "clip": "push_press",
+      "slugs": ["push_press"],
+      "body": "UltSportsAnimBundle/KettlebellAnimPack/Animations/AS_Kettlebell_010_Push_Press.FBX",
+      "prop": "kettlebell",
+      "prop_anim": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/Kettlebell_Animations/AS_Kettlebell_010.FBX",
+      "prop_bone": "Handle"
+    },
+    {
+      "clip": "front_squat",
+      "slugs": ["front_squat"],
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_002_Front_Squat.FBX",
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_002.FBX",
+      "prop_bone": "Bar"
+    },
+    {
+      "clip": "jump_squat",
+      "slugs": ["jump_squat"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_007_Jump_Squats.FBX"
+    },
+    {
+      "clip": "hip_90_90",
+      "slugs": ["90_90_hip_stretch"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_048_Seated_Leg_Rotations.FBX"
+    },
+    {
+      "clip": "hip_thrust",
+      "slugs": ["hip_thrust"],
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_046_Glute_Bridge_Bench.FBX",
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_046.FBX",
+      "prop_bone": "Bar",
+      "env": "bench",
+      "env_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Bench/Bench_Animations/AS_BarbellBench_046.FBX",
+      "env_bone": "Handle"
+    },
+    {
+      "clip": "trap_bar_deadlift",
+      "slugs": ["trap_bar_deadlift"],
+      "body": "UltSportsAnimBundle/DumbbellAnimPack/Animations/AS_Dumbbell_002_Suitcase_Deadlift.FBX",
+      "prop": "trapbar",
+      "trapbar_left_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_002_left.FBX",
+      "trapbar_right_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_002_right.FBX"
+    },
+    {
+      "clip": "single_leg_glute_bridge",
+      "slugs": ["single_leg_glute_bridge"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_024_Single_Leg_Glute_Bridge.FBX"
+    },
+    {
+      "clip": "bench_press",
+      "slugs": ["bench_press"],
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_009_Bench_Press.FBX",
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_009.FBX",
+      "prop_bone": "Bar",
+      "env": "bench",
+      "env_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Bench/Bench_Animations/AS_BarbellBench_009.FBX",
+      "env_bone": "Handle"
+    },
+    {
+      "clip": "kroc_row",
+      "slugs": ["kroc_row"],
+      "body": "UltSportsAnimBundle/KettlebellAnimPack/Animations/AS_Kettlebell_028_One_Arm_Row.FBX",
+      "prop": "kettlebell",
+      "prop_anim": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/Kettlebell_Animations/AS_Kettlebell_028.FBX",
+      "prop_bone": "Handle"
+    },
+    {
+      "clip": "single_leg_rdl",
+      "slugs": ["single_leg_deadlift", "single_leg_rdl"],
+      "body": "UltSportsAnimBundle/KettlebellAnimPack/Animations/AS_Kettlebell_016_Single_Leg_Deadlift.FBX",
+      "prop": "kettlebell",
+      "prop_anim": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/Kettlebell_Animations/AS_Kettlebell_016.FBX",
+      "prop_bone": "Handle"
+    },
+    {
+      "clip": "woodchop",
+      "slugs": ["cable_woodchop", "low_high_woodchop", "band_woodchop"],
+      "body": "UltSportsAnimBundle/KettlebellAnimPack/Animations/AS_Kettlebell_032_WoodChop.FBX",
+      "prop": "kettlebell",
+      "prop_anim": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/Kettlebell_Animations/AS_Kettlebell_032.FBX",
+      "prop_bone": "Handle"
+    },
+    {
+      "clip": "inverted_row",
+      "slugs": ["inverted_row", "elevated_inverted_row"],
+      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_003_Australian_Pull_Ups.FBX",
+      "env": "lowbar"
+    },
+    {
+      "clip": "toes_to_bar",
+      "slugs": ["toes_to_bar"],
+      "body": "UltSportsAnimBundle/DipBarsAnimPack/Animations/AS_DipBars_012_Toes_To_Bar.FBX",
+      "env": "dipbars",
+      "env_anim": "UltSportsAnimBundle/DipBarsAnimPack/Equipment/DipBars_Animations/DipBars_012.FBX"
+    },
+    {
+      "clip": "push_up",
+      "slugs": ["push_up"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_004_Push_ups.FBX"
+    },
+    {
+      "clip": "dead_bug",
+      "slugs": ["dead_bug"],
+      "body": "UltSportsAnimBundle/MedicineBallAnimPack/Animations/AS_MedicineBall_010_Tabletop_Pullover_Single_Leg_Extension.FBX",
+      "prop": "medball",
+      "prop_anim": "UltSportsAnimBundle/MedicineBallAnimPack/Equipment/MedicineBall/MedicineBall_Animations/AS_MedicineBall_010.FBX",
+      "prop_bone": "Ball"
+    },
+    {
+      "clip": "side_plank_hip_dip",
+      "slugs": ["side_plank_hip_dip"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_037_Side_Plank_Hip_Lifts.FBX"
+    },
+    {
+      "clip": "overhead_press",
+      "slugs": ["overhead_press"],
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_006_Strict_Press.FBX",
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_006.FBX",
+      "prop_bone": "Bar"
+    },
+    {
+      "clip": "box_jump",
+      "slugs": ["box_jump"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_133_Box_Jumps.FBX",
+      "env": "box"
+    },
+    {
+      "clip": "bulgarian_split_squat",
+      "slugs": ["bulgarian_split_squat"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_121_Box_Split_Squat.FBX",
+      "env": "box"
+    },
+    {
+      "clip": "cossack_squat",
+      "slugs": ["cossack_squat"],
+      "body": "UltSportsAnimBundle/KettlebellAnimPack/Animations/AS_Kettlebell_039_Cossack_Squat.FBX",
+      "prop": "kettlebell",
+      "prop_anim": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/Kettlebell_Animations/AS_Kettlebell_039.FBX",
+      "prop_bone": "Handle"
+    },
+    {
+      "clip": "conventional_deadlift",
+      "slugs": ["conventional_deadlift"],
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_016_Deadlift.FBX",
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_016.FBX",
+      "prop_bone": "Bar"
+    },
+    {
+      "clip": "hanging_leg_raise",
+      "slugs": ["hanging_leg_raise"],
+      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_029_Full_Leg_Raises.FBX",
+      "env": "highbar"
+    },
+    {
+      "clip": "kettlebell_swing",
+      "slugs": ["kettlebell_swing"],
+      "body": "UltSportsAnimBundle/KettlebellAnimPack/Animations/AS_Kettlebell_001_Swing.FBX",
+      "prop": "kettlebell",
+      "prop_anim": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/Kettlebell_Animations/AS_Kettlebell_001.FBX",
+      "prop_bone": "Handle"
+    },
+    {
+      "clip": "db_shoulder_press",
+      "slugs": ["db_shoulder_press"],
+      "body": "UltSportsAnimBundle/DumbbellAnimPack/Animations/AS_Dumbbell_009_Neutral_Shoulder_Press.FBX",
+      "prop": "dumbbell",
+      "prop_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_009_left.FBX",
+      "prop_bone": "Handle",
+      "prop2": "dumbbell",
+      "prop2_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_009_right.FBX",
+      "prop2_bone": "Handle"
+    },
+    {
+      "clip": "kickstand_rdl",
+      "slugs": ["kickstand_rdl"],
+      "body": "UltSportsAnimBundle/DumbbellAnimPack/Animations/AS_Dumbbell_020_Staggered_Deadlift.FBX",
+      "prop": "dumbbell",
+      "prop_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_020_left.FBX",
+      "prop_bone": "Handle",
+      "prop2": "dumbbell",
+      "prop2_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_020_right.FBX",
+      "prop2_bone": "Handle"
+    },
+    {
+      "clip": "step_up",
+      "slugs": ["step_up"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_127_Box_Step_Up.FBX",
+      "env": "box"
+    },
+    {
+      "clip": "glute_bridge",
+      "slugs": ["glute_bridge"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_023_Glute_Bridge.FBX"
+    },
+    {
+      "clip": "plank_shoulder_taps",
+      "slugs": ["plank_shoulder_taps"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_040_Shoulder_Taps_in_Plank_Position.FBX"
+    }
+  ]
+}

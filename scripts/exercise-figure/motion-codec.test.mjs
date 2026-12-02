@@ -86,4 +86,130 @@ describe('motion encoder plan', () => {
       expect(worstError(clip.frames, recon, j) * 1000).toBeLessThan(1)
     }
   })
+
+  it('encodes v3 clips with dual props and a static environment prop cleanly', () => {
+    const first = structuredClone(frame)
+    const second = structuredClone(frame)
+    const m1 = [
+      [1, 0, 0, 0.2],
+      [0, 1, 0, 0.1],
+      [0, 0, 1, 0.9],
+      [0, 0, 0, 1],
+    ]
+    const m2 = [
+      [1, 0, 0, -0.2],
+      [0, 1, 0, 0.1],
+      [0, 0, 1, 0.9],
+      [0, 0, 0, 1],
+    ]
+    const envM = [
+      [1, 0, 0, 0],
+      [0, 1, 0, 0],
+      [0, 0, 1, 0],
+      [0, 0, 0, 1],
+    ]
+    first.propM = m1
+    first.prop2M = m2
+    second.propM = m1
+    second.prop2M = m2
+    const v3Consts = {
+      ...consts,
+      clip: 'db_bench_test',
+      prop: 'dumbbell',
+      prop2: 'dumbbell',
+      env: 'bench',
+      envM,
+      envDims: [0.564, 0.185, 0.42, 0.055],
+    }
+    const { bytes, recon } = encodeMotion({ name: 'db_bench_test', consts: v3Consts, frames: [first, second] })
+    expect(bytes[3]).toBe(3)
+    expect(recon[0].propM[0][3]).toBeCloseTo(0.2, 3)
+    expect(recon[0].prop2M[0][3]).toBeCloseTo(-0.2, 3)
+
+    // Declared prop2 without frame prop2M must throw instead of emitting a truncated file
+    const missingProp2 = structuredClone(first)
+    missingProp2.prop2M = null
+    expect(() =>
+      encodeMotion({ name: 'bad_prop2', consts: v3Consts, frames: [missingProp2, missingProp2] })
+    ).toThrow(/prop2.*missing/i)
+
+    // Undeclared propM on repeated final frame must throw (validated before loop trimming)
+    const repeatWithExtraProp = structuredClone(frame)
+    repeatWithExtraProp.propM = m1
+    expect(() =>
+      encodeMotion({
+        name: 'extra_last_prop',
+        consts,
+        frames: [frame, frame, repeatWithExtraProp],
+      })
+    ).toThrow(/without declared prop kind/i)
+
+    // Supplied envM/envDims with env: null must throw instead of silently dropping
+    expect(() =>
+      encodeMotion({
+        name: 'undeclared_env',
+        consts: { ...consts, env: null, envM, envDims: [0.5, 0.2, 0.4, 0.05] },
+        frames: [frame, frame],
+      })
+    ).toThrow(/without declared env kind/i)
+
+    // Malformed envDims length (3) and 3-column envM must throw
+    expect(() =>
+      encodeMotion({
+        name: 'short_dims',
+        consts: { ...v3Consts, envDims: [0.5, 0.2, 0.4] },
+        frames: [first, second],
+      })
+    ).toThrow(/envDims/i)
+    expect(() =>
+      encodeMotion({
+        name: 'narrow_envM',
+        consts: {
+          ...v3Consts,
+          envM: [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+          ],
+        },
+        frames: [first, second],
+      })
+    ).toThrow(/envM/i)
+
+    // Float32 boundary checks: diag(1, 1, 1e-6) underflows det3 below 1e-6 in f32,
+    // 1e39 overflows to Infinity in f32, and sparse holes must not slip past validation.
+    expect(() =>
+      encodeMotion({
+        name: 'f32_singular_envM',
+        consts: {
+          ...v3Consts,
+          envM: [
+            [1, 0, 0, 0],
+            [0, 1, 0, 0],
+            [0, 0, 1e-6, 0],
+            [0, 0, 0, 1],
+          ],
+        },
+        frames: [first, second],
+      })
+    ).toThrow(/singular/i)
+    expect(() =>
+      encodeMotion({
+        name: 'f32_overflow_dims',
+        consts: { ...v3Consts, envDims: [1e39, 0, 0, 0] },
+        frames: [first, second],
+      })
+    ).toThrow(/envDims/i)
+    const sparseDims = new Array(4)
+    sparseDims[0] = 0.5
+    sparseDims[2] = 0.4
+    sparseDims[3] = 0.05
+    expect(() =>
+      encodeMotion({
+        name: 'sparse_dims',
+        consts: { ...v3Consts, envDims: sparseDims },
+        frames: [first, second],
+      })
+    ).toThrow(/envDims/i)
+  })
 })

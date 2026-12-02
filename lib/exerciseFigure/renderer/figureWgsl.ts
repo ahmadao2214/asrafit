@@ -23,11 +23,21 @@ import {
   BARBELL_PARTS,
   BARBELL_PLATE_FROM,
   CHAIN_REACH,
+  DUMBBELL_CENTRE,
+  DUMBBELL_PARTS,
   KETTLEBELL_BELL_Z,
   KETTLEBELL_HANDLE_FROM,
+  MEDBALL_CENTRE,
+  MEDBALL_RADIUS,
   N_CHAIN,
   N_FCONE,
   N_PRIM,
+  TRAPBAR_HALF_GRIP_X,
+  TRAPBAR_HALF_LEN_Y,
+  TRAPBAR_PLATE_FROM,
+  TRAPBAR_PLATE_R,
+  TRAPBAR_PLATE_TO,
+  TRAPBAR_SLEEVE_TO,
   WEDGE_RIG,
 } from '../rig/constants'
 
@@ -61,6 +71,10 @@ struct Frame {
   prims: array<Prim, ${N_PRIM}>,
   chain: array<Ell, ${N_CHAIN}>,
   fcones: array<FCone, ${N_FCONE}>,
+  prop2: array<vec4f, 4>,
+  env: array<vec4f, 4>,
+  env_dims: vec4f,
+  prop_meta: vec4f,
 }
 struct Params {
   grid: vec4f,     // grid width, grid height, supersample, scale (output width / 720)
@@ -146,15 +160,31 @@ fn sd_ell(p: vec3f, c: vec3f, r: vec3f, m0: vec3f, m1: vec3f, m2: vec3f) -> f32 
 }
 
 const PROP_KETTLEBELL = 1; const PROP_BARBELL = 2;
+const PROP_DUMBBELL = 3; const PROP_MEDBALL = 4; const PROP_TRAPBAR = 5;
+const ENV_BENCH = 1; const ENV_BOX = 2; const ENV_HIGHBAR = 3; const ENV_LOWBAR = 4; const ENV_DIPBARS = 5;
 const BAR_C = ${vec3(BARBELL_CENTRE)};
 const BAR_AX = ${vec3(BARBELL_AXIS)};
+const DB_C = ${vec3(DUMBBELL_CENTRE)};
+const MB_C = ${vec3(MEDBALL_CENTRE)};
 
-/// The prop to draw: 0 none. The kettlebell is a distance grid, drawn only when the grid is
-/// bound; the barbell is three cylinders and needs none.
+/// Primary prop kind: 0 none. Kettlebell needs a bound 3D distance grid; all others are analytic.
 fn prop_kind() -> i32 {
   let k = i32(F.counts.w + 0.5);
   if (k == PROP_KETTLEBELL && U.prop_o.w > 0.5) { return k; }
-  if (k == PROP_BARBELL) { return k; }
+  if (k >= PROP_BARBELL && k <= PROP_TRAPBAR) { return k; }
+  return 0;
+}
+
+fn prop2_kind() -> i32 {
+  let k = i32(F.prop_meta.x + 0.5);
+  if (k == PROP_KETTLEBELL && U.prop_o.w > 0.5) { return k; }
+  if (k >= PROP_BARBELL && k <= PROP_TRAPBAR) { return k; }
+  return 0;
+}
+
+fn env_kind() -> i32 {
+  let k = i32(F.prop_meta.y + 0.5);
+  if (k >= ENV_BENCH && k <= ENV_DIPBARS) { return k; }
   return 0;
 }
 
@@ -163,6 +193,21 @@ fn sd_cyl(r: f32, t: f32, R: f32, t0: f32, t1: f32, bev: f32) -> f32 {
   let dr = r - (R - bev);
   let dt = abs(t - (t0 + t1) * 0.5) - ((t1 - t0) * 0.5 - bev);
   return length(max(vec2f(dr, dt), vec2f(0.0))) + min(max(dr, dt), 0.0) - bev;
+}
+
+fn sd_box(p: vec3f, b: vec3f, r: f32) -> f32 {
+  let q = abs(p) - (b - vec3f(r));
+  return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+}
+
+fn sd_cap_x(p: vec3f, a: f32, b: f32, r: f32) -> f32 {
+  return length(vec3f(p.x - clamp(p.x, a, b), p.y, p.z)) - r;
+}
+fn sd_cap_y(p: vec3f, a: f32, b: f32, r: f32) -> f32 {
+  return length(vec3f(p.x, p.y - clamp(p.y, a, b), p.z)) - r;
+}
+fn sd_cap_z(p: vec3f, a: f32, b: f32, r: f32) -> f32 {
+  return length(vec3f(p.x, p.y, p.z - clamp(p.z, a, b))) - r;
 }
 
 /// (distance from the bar's line, distance along it from the middle), prop coordinates.
@@ -177,13 +222,61 @@ fn barbell_sdf(q: vec3f) -> f32 {
   return min(min(${cyl(BARBELL_PARTS.shaft)}, ${cyl(BARBELL_PARTS.sleeve)}), ${cyl(BARBELL_PARTS.plate)});
 }
 
-fn prop_sdf(p: vec3f) -> f32 {
-  let q = vec3f(dot(F.prop[0].xyz, p) + F.prop[0].w, dot(F.prop[1].xyz, p) + F.prop[1].w, dot(F.prop[2].xyz, p) + F.prop[2].w);
-  if (prop_kind() == PROP_BARBELL) { return barbell_sdf(q); }
+fn dumbbell_sdf(q: vec3f) -> f32 {
+  let v = q - DB_C;
+  let r = length(v.yz);
+  let t = abs(v.x);
+  return min(
+    sd_cyl(r, t, ${fl(DUMBBELL_PARTS.handle.r)}, ${fl(DUMBBELL_PARTS.handle.from)}, ${fl(DUMBBELL_PARTS.handle.to)}, ${fl(DUMBBELL_PARTS.handle.bevel)}),
+    sd_cyl(r, t, ${fl(DUMBBELL_PARTS.head.r)}, ${fl(DUMBBELL_PARTS.head.from)}, ${fl(DUMBBELL_PARTS.head.to)}, ${fl(DUMBBELL_PARTS.head.bevel)})
+  );
+}
+
+fn medball_sdf(q: vec3f) -> f32 {
+  return length(q - MB_C) - ${fl(MEDBALL_RADIUS)};
+}
+
+fn trapbar_sdf(q: vec3f) -> f32 {
+  let d_hand = sd_cap_y(vec3f(abs(q.x) - ${fl(TRAPBAR_HALF_GRIP_X)}, q.y, q.z), ${fl(-TRAPBAR_HALF_LEN_Y)}, ${fl(TRAPBAR_HALF_LEN_Y)}, 0.016);
+  let d_rail = sd_cap_x(vec3f(q.x, abs(q.y) - ${fl(TRAPBAR_HALF_LEN_Y)}, q.z), ${fl(-TRAPBAR_HALF_GRIP_X)}, ${fl(TRAPBAR_HALF_GRIP_X)}, 0.016);
+  let r = length(q.yz);
+  let t = abs(q.x);
+  let d_slv = sd_cyl(r, t, 0.024, ${fl(TRAPBAR_HALF_GRIP_X)}, ${fl(TRAPBAR_SLEEVE_TO)}, 0.004);
+  let d_plt = sd_cyl(r, t, ${fl(TRAPBAR_PLATE_R)}, ${fl(TRAPBAR_PLATE_FROM)}, ${fl(TRAPBAR_PLATE_TO)}, 0.008);
+  return min(min(d_hand, d_rail), min(d_slv, d_plt));
+}
+
+fn prop_sdf_local(k: i32, q: vec3f) -> f32 {
+  if (k == PROP_BARBELL) { return barbell_sdf(q); }
+  if (k == PROP_DUMBBELL) { return dumbbell_sdf(q); }
+  if (k == PROP_MEDBALL) { return medball_sdf(q); }
+  if (k == PROP_TRAPBAR) { return trapbar_sdf(q); }
   let g = q / U.prop_n.w - U.prop_o.xyz;
   if (any(g < vec3f(0.0)) || any(g >= U.prop_n.xyz - vec3f(1.0))) { return 0.014; }
   let v = textureSampleLevel(prop_tex, prop_smp, (g + vec3f(0.5)) / U.prop_n.xyz, 0.0).r;
   return (v * 255.0 - 128.0) / 127.0 * 0.014;
+}
+
+fn prop_sdf(p: vec3f) -> f32 {
+  let k = prop_kind();
+  let q = vec3f(dot(F.prop[0].xyz, p) + F.prop[0].w, dot(F.prop[1].xyz, p) + F.prop[1].w, dot(F.prop[2].xyz, p) + F.prop[2].w);
+  if (k == PROP_BARBELL) { return barbell_sdf(q); }
+  if (k == PROP_KETTLEBELL) {
+    let g = q / U.prop_n.w - U.prop_o.xyz;
+    if (any(g < vec3f(0.0)) || any(g >= U.prop_n.xyz - vec3f(1.0))) { return 0.014; }
+    let v = textureSampleLevel(prop_tex, prop_smp, (g + vec3f(0.5)) / U.prop_n.xyz, 0.0).r;
+    return (v * 255.0 - 128.0) / 127.0 * 0.014;
+  }
+  return 1.0;
+}
+
+fn has_grip_cut() -> bool {
+  let k = prop_kind();
+  return k == PROP_KETTLEBELL || k == PROP_BARBELL;
+}
+
+fn grip_cut_sdf(p: vec3f) -> f32 {
+  return prop_sdf(p);
 }
 
 fn ring_bow(x: vec3f, p: vec3f, n: vec3f, amount: f32) -> f32 {
@@ -333,7 +426,7 @@ fn body_field(p: vec3f, pm_lo: u32, pm_hi: u32, cmask: u32, has_prop: bool) -> f
   var D = blend_groups(p, g0, g1, g2, g3, g4);
   if (has_prop) {
     for (var h = 0; h < 2; h++) {
-      if (all(abs(p - F.hand[h].xyz) < vec3f(0.14))) { D = max(D, -(prop_sdf(p) - 0.0012)); }
+      if (all(abs(p - F.hand[h].xyz) < vec3f(0.14))) { D = max(D, -(grip_cut_sdf(p) - 0.0012)); }
     }
   }
   return -smin(-D, p.z, 0.003);
@@ -379,7 +472,7 @@ fn trace_body(o: vec3f, d: vec3f, inv: vec3f, max_t: f32) -> vec3f {
   t = max(t, 0.0);
   var pm_lo = pm_lo_all;
   var pm_hi = pm_hi_all;
-  let has_prop = prop_kind() > 0;
+  let has_prop = has_grip_cut();
   let max_it = i32(U.tune.y);
   for (var it = 0; it < max_it; it++) {
     if (t > tend) { break; }
@@ -434,7 +527,7 @@ fn trace_body(o: vec3f, d: vec3f, inv: vec3f, max_t: f32) -> vec3f {
     }
     if (has_prop) {
       for (var h = 0; h < 2; h++) {
-        if (all(abs(p - F.hand[h].xyz) < vec3f(0.14))) { D = max(D, -(prop_sdf(p) - 0.0012)); }
+        if (all(abs(p - F.hand[h].xyz) < vec3f(0.14))) { D = max(D, -(grip_cut_sdf(p) - 0.0012)); }
       }
     }
     D = -smin(-D, p.z, 0.003);
@@ -459,7 +552,7 @@ fn finger_field(c0: i32, c1: i32, p: vec3f) -> f32 {
   for (var c = c0; c < c1; c++) {
     D = smin(D, sd_roundcone(p, F.fcones[c].a.xyz, F.fcones[c].b.xyz, F.fcones[c].a.w, F.fcones[c].b.w), F.fcones[c].info.x);
   }
-  if (prop_kind() > 0) { D = max(D, -(prop_sdf(p) - 0.0012)); }
+  if (has_grip_cut()) { D = max(D, -(grip_cut_sdf(p) - 0.0012)); }
   return -smin(-D, p.z, 0.002);
 }
 
@@ -597,18 +690,82 @@ fn prop_lit(x: vec3f, h: f32) -> f32 {
   return lit_from(grad);
 }
 
-/// Returns (depth, material id, light): 10 = the loaded part (bell, plates), 11 = handle or bar.
-fn trace_prop(o: vec3f, d: vec3f) -> vec3f {
-  let m0 = F.prop[0].xyz; let m1 = F.prop[1].xyz; let m2 = F.prop[2].xyz;
-  let oq = vec3f(dot(m0, o) + F.prop[0].w, dot(m1, o) + F.prop[1].w, dot(m2, o) + F.prop[2].w);
+/// dot(normal, light) from a local-space gradient rotated to world via rigid world->local rows m0..m2.
+fn local_lit(gl: vec3f, m0: vec3f, m1: vec3f, m2: vec3f) -> f32 {
+  let gw = m0 * gl.x + m1 * gl.y + m2 * gl.z;
+  return lit_from(gw);
+}
+
+/// Trace any prop kind given its world->local rigid rows (m0, m1, m2) and translation (mw).
+fn trace_prop_mat(kind: i32, m0: vec3f, m1: vec3f, m2: vec3f, mw: vec3f, o: vec3f, d: vec3f, is_primary: bool) -> vec3f {
+  let oq = vec3f(dot(m0, o) + mw.x, dot(m1, o) + mw.y, dot(m2, o) + mw.z);
   let dq = vec3f(dot(m0, d), dot(m1, d), dot(m2, d));
-  if (prop_kind() == PROP_BARBELL) {
+  if (kind == PROP_BARBELL) {
     let tb = trace_barbell(oq, dq);
     if (tb > 1e8) { return vec3f(-1e9, -1.0, 1.0); }
     var reg = 10.0;
     if (bar_rt(oq + dq * tb).x <= ${fl(BARBELL_PLATE_FROM)}) { reg = 11.0; }
-    return vec3f(CAM_BACK - tb, reg, prop_lit(o + d * tb, GN));
+    if (is_primary) { return vec3f(CAM_BACK - tb, reg, prop_lit(o + d * tb, GN)); }
+    let q = oq + dq * tb;
+    let gl = TET0 * barbell_sdf(q + TET0 * GN) + TET1 * barbell_sdf(q + TET1 * GN)
+           + TET2 * barbell_sdf(q + TET2 * GN) + TET3 * barbell_sdf(q + TET3 * GN);
+    return vec3f(CAM_BACK - tb, reg, local_lit(gl, m0, m1, m2));
   }
+  if (kind == PROP_MEDBALL) {
+    let oc = oq - MB_C;
+    let b = dot(oc, dq);
+    let disc = b * b - (dot(oc, oc) - ${fl(MEDBALL_RADIUS * MEDBALL_RADIUS)});
+    if (disc < 0.0) { return vec3f(-1e9, -1.0, 1.0); }
+    let t = -b - sqrt(disc);
+    if (t < 0.0) { return vec3f(-1e9, -1.0, 1.0); }
+    let q = oq + dq * t;
+    return vec3f(CAM_BACK - t, 10.0, local_lit(q - MB_C, m0, m1, m2));
+  }
+  if (kind == PROP_DUMBBELL) {
+    let dqs = select(dq, vec3f(1e-12), abs(dq) < vec3f(1e-12));
+    let s = slab(oq, 1.0 / dqs, vec3f(-0.178, -0.074, -0.012), vec3f(0.178, 0.074, 0.138));
+    if (s.y <= max(s.x, 0.0)) { return vec3f(-1e9, -1.0, 1.0); }
+    var t = max(s.x, 0.0);
+    for (var it = 0; it < 64; it++) {
+      let D = dumbbell_sdf(oq + dq * t);
+      if (D < EPS) {
+        let th = t + D;
+        let q = oq + dq * th;
+        let v = q - DB_C;
+        let reg = select(11.0, 10.0, length(v.yz) > 0.028 || abs(v.x) > 0.072);
+        let gl = TET0 * dumbbell_sdf(q + TET0 * GN) + TET1 * dumbbell_sdf(q + TET1 * GN)
+               + TET2 * dumbbell_sdf(q + TET2 * GN) + TET3 * dumbbell_sdf(q + TET3 * GN);
+        return vec3f(CAM_BACK - th, reg, local_lit(gl, m0, m1, m2));
+      }
+      let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);
+      if (t + st >= s.y) { break; }
+      t += st;
+    }
+    return vec3f(-1e9, -1.0, 1.0);
+  }
+  if (kind == PROP_TRAPBAR) {
+    let dqs = select(dq, vec3f(1e-12), abs(dq) < vec3f(1e-12));
+    let s = slab(oq, 1.0 / dqs, vec3f(-0.74, -0.29, -0.168), vec3f(0.74, 0.29, 0.168));
+    if (s.y <= max(s.x, 0.0)) { return vec3f(-1e9, -1.0, 1.0); }
+    var t = max(s.x, 0.0);
+    for (var it = 0; it < 96; it++) {
+      let D = trapbar_sdf(oq + dq * t);
+      if (D < EPS) {
+        let th = t + D;
+        let q = oq + dq * th;
+        let is_plate = abs(q.x) >= ${fl(TRAPBAR_PLATE_FROM - 0.008)} && abs(q.x) <= ${fl(TRAPBAR_PLATE_TO + 0.008)} && length(q.yz) > 0.028;
+        let reg = select(11.0, 10.0, is_plate);
+        let gl = TET0 * trapbar_sdf(q + TET0 * GN) + TET1 * trapbar_sdf(q + TET1 * GN)
+               + TET2 * trapbar_sdf(q + TET2 * GN) + TET3 * trapbar_sdf(q + TET3 * GN);
+        return vec3f(CAM_BACK - th, reg, local_lit(gl, m0, m1, m2));
+      }
+      let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);
+      if (t + st >= s.y) { break; }
+      t += st;
+    }
+    return vec3f(-1e9, -1.0, 1.0);
+  }
+  // Kettlebell: 3D distance grid
   let lo = U.prop_o.xyz * U.prop_n.w;
   let hi = (U.prop_o.xyz + U.prop_n.xyz - vec3f(1.0)) * U.prop_n.w;
   let dqs = select(dq, vec3f(1e-12), abs(dq) < vec3f(1e-12));
@@ -616,19 +773,120 @@ fn trace_prop(o: vec3f, d: vec3f) -> vec3f {
   if (s.y <= max(s.x, 0.0)) { return vec3f(-1e9, -1.0, 1.0); }
   var t = max(s.x, 0.0) + 1e-5;
   for (var it = 0; it < 96; it++) {
-    let D = prop_sdf(o + d * t);
+    let D = select(prop_sdf_local(kind, oq + dq * t), prop_sdf(o + d * t), is_primary);
     if (D < EPS) {
       let q = oq + dq * (t + D);
       var reg = 10.0;
       if (length(q - vec3f(0.0, 0.0, ${KETTLEBELL_BELL_Z})) > ${KETTLEBELL_HANDLE_FROM}) { reg = 11.0; }
-      // the grid is coarse: a tetrahedron step of at least one voxel keeps the light unfaceted
-      return vec3f(CAM_BACK - (t + D), reg, prop_lit(o + d * (t + D), max(GN, U.prop_n.w)));
+      let h_step = max(GN, U.prop_n.w);
+      if (is_primary) { return vec3f(CAM_BACK - (t + D), reg, prop_lit(o + d * (t + D), h_step)); }
+      let gl = TET0 * prop_sdf_local(kind, q + TET0 * h_step) + TET1 * prop_sdf_local(kind, q + TET1 * h_step)
+             + TET2 * prop_sdf_local(kind, q + TET2 * h_step) + TET3 * prop_sdf_local(kind, q + TET3 * h_step);
+      return vec3f(CAM_BACK - (t + D), reg, local_lit(gl, m0, m1, m2));
     }
     let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);
     if (t + st >= s.y) { break; }
     t += st;
   }
   return vec3f(-1e9, -1.0, 1.0);
+}
+
+fn env_sdf_mat(k: i32, q: vec3f) -> vec2f {
+  let d = F.env_dims;
+  if (k == ENV_BENCH) {
+    let hx = d.x; let hy = d.y; let hz = d.z; let th = d.w;
+    let d_pad = sd_box(q - vec3f(0.0, 0.0, hz - th * 0.5), vec3f(hx, hy, th * 0.5), 0.014);
+    let lx = hx * 0.72;
+    let lh = max(0.05, hz - th);
+    let d_beam = sd_box(q - vec3f(0.0, 0.0, lh - 0.024), vec3f(lx, 0.030, 0.024), 0.006);
+    let d_leg = sd_box(vec3f(abs(q.x) - lx, q.y, q.z - lh * 0.5), vec3f(0.028, 0.028, lh * 0.5), 0.006);
+    let d_foot = sd_box(vec3f(abs(q.x) - lx, q.y, q.z - 0.018), vec3f(0.032, hy * 0.92, 0.018), 0.006);
+    let d_frame = min(d_beam, min(d_leg, d_foot));
+    return vec2f(min(d_pad, d_frame), select(11.0, 10.0, d_pad <= d_frame));
+  }
+  if (k == ENV_BOX) {
+    let bev = max(d.w, 0.008);
+    let d_box = sd_box(q - vec3f(0.0, 0.0, d.z * 0.5), vec3f(d.x, d.y, d.z * 0.5), bev);
+    return vec2f(d_box, 10.0);
+  }
+  if (k == ENV_HIGHBAR || k == ENV_LOWBAR) {
+    let hx = d.x; let bz = d.y; let br = d.z; let pr = d.w;
+    let d_bar = sd_cap_x(vec3f(q.x, q.y, q.z - bz), -hx, hx, br);
+    let d_post = sd_cap_z(vec3f(abs(q.x) - hx, q.y, q.z), 0.018, bz + 0.05, pr);
+    let d_foot = sd_box(vec3f(abs(q.x) - hx, q.y, q.z - 0.018), vec3f(0.035, 0.24, 0.018), 0.006);
+    let d_frame = min(d_post, d_foot);
+    return vec2f(min(d_bar, d_frame), select(10.0, 11.0, d_bar <= d_frame));
+  }
+  if (k == ENV_DIPBARS) {
+    let hx = d.x; let hy = d.y; let bz = d.z; let rr = d.w;
+    let qx = abs(q.x) - hx;
+    let d_rail = sd_cap_y(vec3f(qx, q.y, q.z - bz), -hy, hy, rr);
+    let d_post = sd_cap_z(vec3f(qx, abs(q.y) - (hy - 0.04), q.z), 0.018, bz, rr);
+    let d_base = sd_cap_y(vec3f(qx, q.y, q.z - 0.020), -hy, hy, rr);
+    let d_frame = min(d_post, d_base);
+    return vec2f(min(d_rail, d_frame), select(10.0, 11.0, d_rail <= d_frame));
+  }
+  return vec2f(1e9, 10.0);
+}
+
+/// March an analytic environment piece within a single local slab [lo, hi]. Returns hit t or 1e9.
+fn march_env_slab(k: i32, oq: vec3f, dq: vec3f, invq: vec3f, lo: vec3f, hi: vec3f, best: f32) -> f32 {
+  let s = slab(oq, invq, lo, hi);
+  var t = max(s.x, 0.0);
+  if (s.y <= t || t >= best) { return 1e9; }
+  let tend = min(s.y, best);
+  for (var it = 0; it < 48; it++) {
+    let D = env_sdf_mat(k, oq + dq * t).x;
+    if (D < EPS) { return t + D; }
+    let st = clamp(D, EPS * 0.5, U.stroke.w);
+    if (t + st >= tend) { break; }
+    t += st;
+  }
+  return 1e9;
+}
+
+/// Trace static environment prop (bench, box, highbar, lowbar, dipbars) using tight sub-slabs.
+fn trace_env(o: vec3f, d: vec3f) -> vec3f {
+  let k = env_kind();
+  let m0 = F.env[0].xyz; let m1 = F.env[1].xyz; let m2 = F.env[2].xyz;
+  let oq = vec3f(dot(m0, o) + F.env[0].w, dot(m1, o) + F.env[1].w, dot(m2, o) + F.env[2].w);
+  let dq = vec3f(dot(m0, d), dot(m1, d), dot(m2, d));
+  let dqs = select(dq, vec3f(1e-12), abs(dq) < vec3f(1e-12));
+  let invq = 1.0 / dqs;
+  let dm = F.env_dims;
+  var best = 1e9;
+  if (k == ENV_BOX) {
+    // Rounded box lies strictly inside its sharp box [-hx..hx, -hy..hy, 0..hz]: zero wasted grazing steps.
+    let s = slab(oq, invq, vec3f(-dm.x, -dm.y, 0.0), vec3f(dm.x, dm.y, dm.z));
+    if (s.y > max(s.x, 0.0)) {
+      best = march_env_slab(k, oq, dq, invq, vec3f(-dm.x, -dm.y, 0.0), vec3f(dm.x, dm.y, dm.z), best);
+    }
+  } else if (k == ENV_BENCH) {
+    let hx = dm.x; let hy = dm.y; let hz = dm.z; let th = dm.w;
+    let lx = hx * 0.72;
+    let lh = max(0.05, hz - th);
+    // Top cushion + under-beam + two legs/feet as tight sub-slabs
+    best = min(best, march_env_slab(k, oq, dq, invq, vec3f(-hx, -hy, lh - 0.05), vec3f(hx, hy, hz), best));
+    best = min(best, march_env_slab(k, oq, dq, invq, vec3f(-lx - 0.036, -hy, 0.0), vec3f(-lx + 0.036, hy, lh + 0.01), best));
+    best = min(best, march_env_slab(k, oq, dq, invq, vec3f(lx - 0.036, -hy, 0.0), vec3f(lx + 0.036, hy, lh + 0.01), best));
+  } else if (k == ENV_HIGHBAR || k == ENV_LOWBAR) {
+    let hx = dm.x; let bz = dm.y; let br = dm.z + 0.004; let pr = dm.w + 0.005;
+    let post_top = bz + 0.05 + pr;
+    // Crossbar + two slim uprights (skips all empty air inside the frame)
+    best = min(best, march_env_slab(k, oq, dq, invq, vec3f(-hx - pr, -br, bz - br), vec3f(hx + pr, br, bz + br), best));
+    best = min(best, march_env_slab(k, oq, dq, invq, vec3f(-hx - pr - 0.012, -0.25, 0.0), vec3f(-hx + pr + 0.012, 0.25, post_top), best));
+    best = min(best, march_env_slab(k, oq, dq, invq, vec3f(hx - pr - 0.012, -0.25, 0.0), vec3f(hx + pr + 0.012, 0.25, post_top), best));
+  } else if (k == ENV_DIPBARS) {
+    let hx = dm.x; let hy = dm.y + 0.025; let bz = dm.z + 0.025; let rr = dm.w + 0.005;
+    best = min(best, march_env_slab(k, oq, dq, invq, vec3f(-hx - rr, -hy, 0.0), vec3f(-hx + rr, hy, bz), best));
+    best = min(best, march_env_slab(k, oq, dq, invq, vec3f(hx - rr, -hy, 0.0), vec3f(hx + rr, hy, bz), best));
+  }
+  if (best > 1e8) { return vec3f(-1e9, -1.0, 1.0); }
+  let q = oq + dq * best;
+  let dm_hit = env_sdf_mat(k, q);
+  let gl = TET0 * env_sdf_mat(k, q + TET0 * GN).x + TET1 * env_sdf_mat(k, q + TET1 * GN).x
+         + TET2 * env_sdf_mat(k, q + TET2 * GN).x + TET3 * env_sdf_mat(k, q + TET3 * GN).x;
+  return vec3f(CAM_BACK - best, dm_hit.y, local_lit(gl, m0, m1, m2));
 }
 
 /// True when a candidate hit beats the current winner: closer depth wins, and exact ties go
@@ -658,9 +916,30 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   // while beats() preserves the canonical tie priority (smaller oid wins at equal depth).
   let h = trace_head(o, d, inv);
   if (beats(h.x, 6.0, depth, oid)) { depth = h.x; oid = 6.0; rid = 0.0; lit = h.y; }
-  if (prop_kind() > 0) {
-    let pr = trace_prop(o, d);
-    if (beats(pr.x, 7.0, depth, oid)) { depth = pr.x; oid = 7.0; rid = pr.y; lit = pr.z; }
+  // Trace primary prop (oid=7) and optional secondary prop (oid=8) through one call site
+  // so Dawn/Metal only inlines trace_prop_mat once (keeping fragment register count low).
+  let pk1 = prop_kind();
+  let pk2 = prop2_kind();
+  if (pk1 > 0 || pk2 > 0) {
+    for (var pi = 0; pi < 2; pi++) {
+      let pk = select(pk2, pk1, pi == 0);
+      if (pk <= 0) { continue; }
+      let m0 = select(F.prop2[0].xyz, F.prop[0].xyz, pi == 0);
+      let m1 = select(F.prop2[1].xyz, F.prop[1].xyz, pi == 0);
+      let m2 = select(F.prop2[2].xyz, F.prop[2].xyz, pi == 0);
+      let mw = select(
+        vec3f(F.prop2[0].w, F.prop2[1].w, F.prop2[2].w),
+        vec3f(F.prop[0].w, F.prop[1].w, F.prop[2].w),
+        pi == 0
+      );
+      let pr = trace_prop_mat(pk, m0, m1, m2, mw, o, d, pi == 0);
+      let p_oid = select(8.0, 7.0, pi == 0);
+      if (beats(pr.x, p_oid, depth, oid)) { depth = pr.x; oid = p_oid; rid = pr.y; lit = pr.z; }
+    }
+  }
+  if (env_kind() > 0) {
+    let ev = trace_env(o, d);
+    if (beats(ev.x, 9.0, depth, oid)) { depth = ev.x; oid = 9.0; rid = ev.y; lit = ev.z; }
   }
   // the build script's object order: thumb then the fused four fingers, left hand then right
   let f0 = trace_finger(12, 15, o, d, inv, 0, CAM_BACK - depth);

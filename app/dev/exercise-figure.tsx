@@ -34,6 +34,36 @@ const CLIPS = [
   { id: 'rdl', label: 'RDL' },
   { id: 'plank', label: 'Plank' },
   { id: 'wgs', label: 'Stretch' },
+  { id: 'back_squat', label: 'Back squat' },
+  { id: 'front_squat', label: 'Front squat' },
+  { id: 'jump_squat', label: 'Jump squat' },
+  { id: 'bench_press', label: 'Bench press' },
+  { id: 'pull_up', label: 'Pull-up' },
+  { id: 'inverted_row', label: 'Inverted row' },
+  { id: 'hip_thrust', label: 'Hip thrust' },
+  { id: 'trap_bar_deadlift', label: 'Trap bar DL' },
+  { id: 'conventional_deadlift', label: 'Deadlift' },
+  { id: 'kroc_row', label: 'Kroc row' },
+  { id: 'push_press', label: 'Push press' },
+  { id: 'overhead_press', label: 'Overhead press' },
+  { id: 'db_shoulder_press', label: 'DB shoulder' },
+  { id: 'single_leg_rdl', label: 'SL RDL' },
+  { id: 'kickstand_rdl', label: 'Kickstand RDL' },
+  { id: 'bulgarian_split_squat', label: 'Bulgarian SS' },
+  { id: 'cossack_squat', label: 'Cossack squat' },
+  { id: 'box_jump', label: 'Box jump' },
+  { id: 'step_up', label: 'Step-up' },
+  { id: 'kettlebell_swing', label: 'KB swing' },
+  { id: 'woodchop', label: 'Woodchop' },
+  { id: 'toes_to_bar', label: 'Toes to bar' },
+  { id: 'hanging_leg_raise', label: 'Hanging leg raise' },
+  { id: 'push_up', label: 'Push-up' },
+  { id: 'dead_bug', label: 'Dead bug' },
+  { id: 'glute_bridge', label: 'Glute bridge' },
+  { id: 'single_leg_glute_bridge', label: 'SL glute bridge' },
+  { id: 'hip_90_90', label: '90/90 hip' },
+  { id: 'side_plank_hip_dip', label: 'Side plank dip' },
+  { id: 'plank_shoulder_taps', label: 'Shoulder taps' },
 ] as const
 type ClipId = (typeof CLIPS)[number]['id']
 /** Degrees the camera turns per point of horizontal drag. */
@@ -69,7 +99,10 @@ function ExerciseFigureDevScreen() {
   const palette = useMemo(() => deriveFigurePalette(sport, scheme), [sport, scheme])
 
   const player = useMemo(() => createFigurePlayer(base64ToBytes(MOTION_BASE64[clip])), [clip])
-  const propSdf = useMemo(() => loadPropSdf(player.motion.consts.prop), [player])
+  const propSdf = useMemo(
+    () => loadPropSdf(player.motion.consts.prop) ?? loadPropSdf(player.motion.consts.prop2 ?? null),
+    [player]
+  )
   const bytes = useMemo(() => base64ToBytes(MOTION_BASE64[clip]).length, [clip])
   // the approved frame's shape: square, except the plank's 2:1
   const figureHeight = Math.round(FIGURE_SIZE / player.motion.consts.camera.aspect)
@@ -138,7 +171,12 @@ function ExerciseFigureDevScreen() {
               onError={(e) => setError(e.message)}
             />
           </View>
-          <XStack gap="$2" flexWrap="wrap" justify="center">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }}
+            style={{ maxWidth: '100%' }}
+          >
             {CLIPS.map((c) => (
               <Button
                 key={c.id}
@@ -153,6 +191,8 @@ function ExerciseFigureDevScreen() {
                 {c.label}
               </Button>
             ))}
+          </ScrollView>
+          <XStack gap="$2" flexWrap="wrap" justify="center">
             <Button
               size="$3"
               onPress={() => {

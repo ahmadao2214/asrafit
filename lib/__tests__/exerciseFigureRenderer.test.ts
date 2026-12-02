@@ -431,4 +431,35 @@ describe('createFigureRenderer on a recording device', () => {
     expect(alive.size).toBe(0)
     expect(textures.every((t) => t.destroyed())).toBe(true)
   })
+
+  it('encloses all four trap-bar rail corners in figureBounds at oblique orbit angles', () => {
+    const tbPlayer = createFigurePlayer(base64ToBytes(MOTION_BASE64.trap_bar_deadlift))
+    const packed = tbPlayer.packed((29 / 36) * tbPlayer.period, 29)
+    const [x0, y0, x1, y1] = figureBounds(packed, 400, 400)
+    const ppm = 400 / packed[11]
+    const uc = packed[3]
+    const zc = packed[7]
+    const m = 34 * 4
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        const d0 = sx * 0.31 - packed[m + 3]
+        const d1 = sy * 0.26 - packed[m + 7]
+        const d2 = 0 - packed[m + 11]
+        const wx = packed[m] * d0 + packed[m + 4] * d1 + packed[m + 8] * d2
+        const wy = packed[m + 1] * d0 + packed[m + 5] * d1 + packed[m + 9] * d2
+        const wz = packed[m + 2] * d0 + packed[m + 6] * d1 + packed[m + 10] * d2
+        const u = (wx * packed[0] + wy * packed[1] + wz * packed[2] - uc) * ppm + 200
+        const v = (zc - (wx * packed[8] + wy * packed[9] + wz * packed[10])) * ppm + 200
+        expect(u).toBeGreaterThanOrEqual(x0)
+        expect(u).toBeLessThanOrEqual(x1)
+        expect(v).toBeGreaterThanOrEqual(y0)
+        expect(v).toBeLessThanOrEqual(y1)
+      }
+    }
+  })
+
+  it('extends highbar/lowbar upright tracing slabs above the rounded capsule cap', () => {
+    expect(MARCH_WGSL).toContain('let post_top = bz + 0.05 + pr;')
+    expect(MARCH_WGSL).not.toContain('bz + 0.06')
+  })
 })

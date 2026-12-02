@@ -2,19 +2,32 @@ import {
   BARBELL_AXIS,
   BARBELL_CENTRE,
   BARBELL_PARTS,
+  DUMBBELL_CENTRE,
+  DUMBBELL_PARTS,
+  ENV_KIND_ID,
+  MEDBALL_CENTRE,
+  MEDBALL_RADIUS,
   N_CHAIN,
   N_FCONE,
   OFF_CHAIN,
   OFF_FCONE,
   OFF_PRIM,
   PROP_KIND_ID,
+  TRAPBAR_HALF_GRIP_X,
+  TRAPBAR_HALF_LEN_Y,
+  TRAPBAR_PLATE_R,
+  TRAPBAR_SLEEVE_TO,
   V4_CHAIN,
   V4_COUNTS,
+  V4_ENV,
+  V4_ENV_DIMS,
   V4_FCONE,
   V4_GROUND,
   V4_HEAD,
   V4_PRIM,
   V4_PROP,
+  V4_PROP2,
+  V4_PROP_META,
 } from '../rig/constants'
 import { deriveFigurePalette, packPalette, PALETTE_FLOATS } from '../palette'
 import type { FigureRenderer, FigureRendererOptions } from '../types'
@@ -79,6 +92,10 @@ const O_FCONE = OFF_FCONE * 4
 const O_COUNTS = V4_COUNTS * 4
 const O_HEAD = V4_HEAD * 4
 const O_PROP = V4_PROP * 4
+const O_PROP2 = V4_PROP2 * 4
+const O_ENV = V4_ENV * 4
+const O_ENV_DIMS = V4_ENV_DIMS * 4
+const O_PROP_META = V4_PROP_META * 4
 /** Ground line span: x = start, y = end, metres along camera right. */
 export const O_GROUND = V4_GROUND * 4
 const PRIM_FLOATS = V4_PRIM * 4
@@ -138,33 +155,82 @@ export function figureBounds(
     add(f[o + 4], f[o + 5], f[o + 6], r)
   }
   add(f[O_HEAD], f[O_HEAD + 1], f[O_HEAD + 2], 0.17) // head: the egg is 0.30 tall
-  // A point in prop space -> world: the packed rows are world -> prop (rigid), so invert.
-  const m = O_PROP
-  const addProp = (q: readonly number[], r: number) => {
-    const d = [q[0] - f[m + 3], q[1] - f[m + 7], q[2] - f[m + 11]]
+  // A point in local prop/env space -> world: packed rows are world -> local (rigid), so invert.
+  const addRigid = (m: number, q: readonly number[], r: number) => {
+    const d0 = q[0] - f[m + 3]
+    const d1 = q[1] - f[m + 7]
+    const d2 = q[2] - f[m + 11]
     add(
-      f[m] * d[0] + f[m + 4] * d[1] + f[m + 8] * d[2],
-      f[m + 1] * d[0] + f[m + 5] * d[1] + f[m + 9] * d[2],
-      f[m + 2] * d[0] + f[m + 6] * d[1] + f[m + 10] * d[2],
+      f[m] * d0 + f[m + 4] * d1 + f[m + 8] * d2,
+      f[m + 1] * d0 + f[m + 5] * d1 + f[m + 9] * d2,
+      f[m + 2] * d0 + f[m + 6] * d1 + f[m + 10] * d2,
       r
     )
   }
-  if (prop && f[O_COUNTS + 3] === PROP_KIND_ID.kettlebell) {
-    // the grid's corners
-    for (let c = 0; c < 8; c++) {
-      addProp(
-        [0, 1, 2].map((a) => (prop.ijk0[a] + ((c >> a) & 1) * (prop.shape[a] - 1)) * prop.voxelM),
-        0
-      )
+  const addPropBounds = (kind: number, m: number) => {
+    if (prop && kind === PROP_KIND_ID.kettlebell) {
+      for (let c = 0; c < 8; c++) {
+        addRigid(
+          m,
+          [0, 1, 2].map((a) => (prop.ijk0[a] + ((c >> a) & 1) * (prop.shape[a] - 1)) * prop.voxelM),
+          0
+        )
+      }
+    } else if (kind === PROP_KIND_ID.barbell) {
+      for (const s of [-1, 1]) {
+        const t = s * BARBELL_PARTS.sleeve.to
+        addRigid(
+          m,
+          BARBELL_CENTRE.map((c, a) => c + BARBELL_AXIS[a] * t),
+          BARBELL_PARTS.plate.r
+        )
+      }
+    } else if (kind === PROP_KIND_ID.dumbbell) {
+      for (const s of [-1, 1]) {
+        addRigid(
+          m,
+          [DUMBBELL_CENTRE[0] + s * DUMBBELL_PARTS.head.to, DUMBBELL_CENTRE[1], DUMBBELL_CENTRE[2]],
+          DUMBBELL_PARTS.head.r + 0.01
+        )
+      }
+    } else if (kind === PROP_KIND_ID.medball) {
+      addRigid(m, MEDBALL_CENTRE, MEDBALL_RADIUS + 0.01)
+    } else if (kind === PROP_KIND_ID.trapbar) {
+      for (const s of [-1, 1]) {
+        addRigid(m, [s * TRAPBAR_SLEEVE_TO, 0, 0], TRAPBAR_PLATE_R + 0.01)
+      }
+      // All four capsule endpoints of the rectangular grip frame
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          addRigid(m, [sx * TRAPBAR_HALF_GRIP_X, sy * TRAPBAR_HALF_LEN_Y, 0], 0.025)
+        }
+      }
     }
-  } else if (f[O_COUNTS + 3] === PROP_KIND_ID.barbell) {
-    // the bar's two ends, grown by the plate's radius
-    for (const s of [-1, 1]) {
-      const t = s * BARBELL_PARTS.sleeve.to
-      addProp(
-        BARBELL_CENTRE.map((c, a) => c + BARBELL_AXIS[a] * t),
-        BARBELL_PARTS.plate.r
-      )
+  }
+  addPropBounds(f[O_COUNTS + 3], O_PROP)
+  if (f.length >= O_PROP_META + 4) {
+    const p2k = f[O_PROP_META]
+    const envk = f[O_PROP_META + 1]
+    if (p2k > 0) addPropBounds(p2k, O_PROP2)
+    if (envk > 0) {
+      const d0 = f[O_ENV_DIMS]
+      const d1 = f[O_ENV_DIMS + 1]
+      const d2 = f[O_ENV_DIMS + 2]
+      const d3 = f[O_ENV_DIMS + 3]
+      if (envk === ENV_KIND_ID.bench || envk === ENV_KIND_ID.box) {
+        for (const sx of [-1, 1])
+          for (const sy of [-1, 1])
+            for (const z of [0, d2]) addRigid(O_ENV, [sx * d0, sy * d1, z], 0.03)
+      } else if (envk === ENV_KIND_ID.highbar || envk === ENV_KIND_ID.lowbar) {
+        for (const sx of [-1, 1]) {
+          addRigid(O_ENV, [sx * d0, 0, 0], 0.28)
+          addRigid(O_ENV, [sx * d0, 0, d1 + 0.05], d3 + 0.02)
+        }
+      } else if (envk === ENV_KIND_ID.dipbars) {
+        for (const sx of [-1, 1])
+          for (const sy of [-1, 1])
+            for (const z of [0, d2]) addRigid(O_ENV, [sx * d0, sy * d1, z], d3 + 0.03)
+      }
     }
   }
   return [x0, y0, x1, y1]

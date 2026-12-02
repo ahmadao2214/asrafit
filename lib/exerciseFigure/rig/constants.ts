@@ -15,7 +15,13 @@ export const V4_FCONE = 3
 export const OFF_PRIM = V4_HEADER
 export const OFF_CHAIN = OFF_PRIM + N_PRIM * V4_PRIM // 360
 export const OFF_FCONE = OFF_CHAIN + N_CHAIN * V4_CHAIN // 520
-export const V4_TOTAL = OFF_FCONE + N_FCONE * V4_FCONE // 610
+export const V4_BASE = OFF_FCONE + N_FCONE * V4_FCONE // 610 (v2 prefix, invariant)
+/** Trailing v3 multi-prop / environment slots (10 vec4 after fcones). */
+export const V4_PROP2 = V4_BASE // 610..613: world -> prop2 inverse 4x4 rows
+export const V4_ENV = V4_BASE + 4 // 614..617: world -> env inverse 4x4 rows
+export const V4_ENV_DIMS = V4_BASE + 8 // 618: env analytic dimensions
+export const V4_PROP_META = V4_BASE + 9 // 619: (prop2Kind, envKind, 0, 0)
+export const V4_TOTAL = V4_BASE + 10 // 620
 
 // Header slots the renderer and the figure player also read (vec4 index).
 export const V4_COUNTS = 3
@@ -70,7 +76,40 @@ export const TAG = {
   upperarm_l: 15,
   upperarm_r: 16,
 } as const
-export const PROP_KIND_ID = { kettlebell: 1, barbell: 2 } as const
+export const PROP_KIND_ID = {
+  kettlebell: 1,
+  barbell: 2,
+  dumbbell: 3,
+  medball: 4,
+  trapbar: 5,
+} as const
+
+export const ENV_KIND_ID = {
+  bench: 1,
+  box: 2,
+  highbar: 3,
+  lowbar: 4,
+  dipbars: 5,
+} as const
+
+/** Measured TricksUp dumbbell bind-pose parameters (metres, handle along X at z=0.0621). */
+export const DUMBBELL_CENTRE = [0, 0, 0.0621] as const
+export const DUMBBELL_PARTS = {
+  handle: { r: 0.017, from: 0, to: 0.075, bevel: 0.002 },
+  head: { r: 0.065, from: 0.068, to: 0.169, bevel: 0.008 },
+} as const
+
+/** Measured TricksUp medicine ball bind-pose parameters (metres, sphere resting at z=0). */
+export const MEDBALL_CENTRE = [0, 0, 0.125] as const
+export const MEDBALL_RADIUS = 0.125
+
+/** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
+export const TRAPBAR_HALF_GRIP_X = 0.31
+export const TRAPBAR_HALF_LEN_Y = 0.26
+export const TRAPBAR_SLEEVE_TO = 0.72
+export const TRAPBAR_PLATE_R = 0.155
+export const TRAPBAR_PLATE_FROM = 0.38
+export const TRAPBAR_PLATE_TO = 0.45
 
 /** GROUP_ATTACH: group -> (joint, k0 = 0.05, radius R). k0 is fixed at 0.05 in the shader. */
 export const GROUP_ATTACH: readonly { group: number; joint: string; R: number }[] = [

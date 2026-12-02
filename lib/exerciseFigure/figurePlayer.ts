@@ -9,11 +9,17 @@ import {
   BARBELL_AXIS,
   BARBELL_CENTRE,
   BARBELL_PARTS,
+  DUMBBELL_CENTRE,
+  DUMBBELL_PARTS,
   KETTLEBELL_BELL_R,
   KETTLEBELL_BELL_Z,
+  MEDBALL_CENTRE,
+  MEDBALL_RADIUS,
   N_FCONE,
   OFF_FCONE,
   OFF_PRIM,
+  TRAPBAR_PLATE_R,
+  TRAPBAR_SLEEVE_TO,
   V4_COUNTS,
   V4_FCONE,
   V4_GROUND,
@@ -22,7 +28,7 @@ import {
 } from './rig/constants'
 import { FIGURE_LOOK } from './renderer/createFigureRenderer'
 import { packFrame } from './rig/packFrame'
-import type { ClipConsts, FigureCamera, FrameInputs, Vec3 } from './types'
+import type { ClipConsts, FigureCamera, FrameInputs, PropKind, Vec3 } from './types'
 import { PACKED_FLOATS } from './types'
 
 // Packed block offsets, in floats.
@@ -152,20 +158,58 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
         HEAD_SPHERES.r
       )
     }
-    const m = inputs.propM
-    if (clip.prop === 'kettlebell' && m) {
-      // the bell: a sphere in the prop's bind pose
-      const z = KETTLEBELL_BELL_Z
-      add(m[0][2] * z + m[0][3], m[1][2] * z + m[1][3], m[2][2] * z + m[2][3], KETTLEBELL_BELL_R)
-    } else if (clip.prop === 'barbell' && m) {
-      for (const [x, y, z, r] of BARBELL_SPHERES) {
+    const addPropSpheres = (kind: PropKind | undefined, m: number[][] | null | undefined) => {
+      if (!kind || !m) return
+      const xf = (x: number, y: number, z: number, r: number) =>
         add(
           m[0][0] * x + m[0][1] * y + m[0][2] * z + m[0][3],
           m[1][0] * x + m[1][1] * y + m[1][2] * z + m[1][3],
           m[2][0] * x + m[2][1] * y + m[2][2] * z + m[2][3],
           r
         )
+      if (kind === 'kettlebell') {
+        xf(0, 0, KETTLEBELL_BELL_Z, KETTLEBELL_BELL_R)
+      } else if (kind === 'barbell') {
+        for (const [x, y, z, r] of BARBELL_SPHERES) xf(x, y, z, r)
+      } else if (kind === 'dumbbell') {
+        for (const s of [-1, 1]) {
+          xf(
+            DUMBBELL_CENTRE[0] + s * 0.12,
+            DUMBBELL_CENTRE[1],
+            DUMBBELL_CENTRE[2],
+            DUMBBELL_PARTS.head.r
+          )
+        }
+      } else if (kind === 'medball') {
+        xf(MEDBALL_CENTRE[0], MEDBALL_CENTRE[1], MEDBALL_CENTRE[2], MEDBALL_RADIUS)
+      } else if (kind === 'trapbar') {
+        for (const s of [-1, 1]) xf(s * 0.42, 0, 0, TRAPBAR_PLATE_R)
+        for (const s of [-1, 1]) xf(s * TRAPBAR_SLEEVE_TO, 0, 0, 0.03)
       }
+    }
+    addPropSpheres(clip.prop, inputs.propM)
+    addPropSpheres(clip.prop2, inputs.prop2M)
+  }
+  if (clip.env && clip.envM && clip.envDims) {
+    const m = clip.envM
+    const d = clip.envDims
+    const xf = (x: number, y: number, z: number, r: number) =>
+      add(
+        m[0][0] * x + m[0][1] * y + m[0][2] * z + m[0][3],
+        m[1][0] * x + m[1][1] * y + m[1][2] * z + m[1][3],
+        m[2][0] * x + m[2][1] * y + m[2][2] * z + m[2][3],
+        r
+      )
+    if (clip.env === 'bench') {
+      const fx = d[0] * 0.72
+      const fy = d[1] * 0.92
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) xf(sx * fx, sy * fy, 0.02, 0.04)
+    } else if (clip.env === 'box') {
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) xf(sx * d[0], sy * d[1], 0.02, 0.03)
+    } else if (clip.env === 'highbar' || clip.env === 'lowbar') {
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) xf(sx * d[0], sy * 0.24, 0.02, 0.04)
+    } else if (clip.env === 'dipbars') {
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) xf(sx * d[0], sy * d[1], 0.02, 0.03)
     }
   }
   return { spheres: Float32Array.from(out), pivot }

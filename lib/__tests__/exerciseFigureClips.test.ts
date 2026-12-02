@@ -12,13 +12,18 @@ describe('exercise figure clips', () => {
     expect(missing).toEqual([])
   })
 
-  it('uses every shipped motion once', () => {
-    expect(Object.values(FIGURE_CLIP_BY_SLUG).sort()).toEqual(Object.keys(MOTION_BASE64).sort())
+  it('uses every shipped motion at least once', () => {
+    expect([...new Set(Object.values(FIGURE_CLIP_BY_SLUG))].sort()).toEqual(
+      Object.keys(MOTION_BASE64).sort()
+    )
   })
 
   it('finds a motion by slug, and nothing for anything else', () => {
     expect(figureClipForSlug('romanian_deadlift')).toBe('rdl')
-    expect(figureClipForSlug('back_squat')).toBeNull()
+    expect(figureClipForSlug('back_squat')).toBe('back_squat')
+    expect(figureClipForSlug('bench_press')).toBe('bench_press')
+    expect(figureClipForSlug('pull_up')).toBe('pull_up')
+    expect(figureClipForSlug('nordic_curl')).toBeNull()
     expect(figureClipForSlug('constructor')).toBeNull()
     expect(figureClipForSlug('')).toBeNull()
     expect(figureClipForSlug(null)).toBeNull()

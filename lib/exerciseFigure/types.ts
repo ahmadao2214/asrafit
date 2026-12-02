@@ -12,9 +12,12 @@ export interface FrameInputs {
   headR: [Vec3, Vec3, Vec3]
   /** 4x4, rows: prop bind pose to world. Null when the exercise has no prop. */
   propM: number[][] | null
+  /** 4x4, rows: optional secondary moving prop (e.g. second dumbbell). */
+  prop2M?: number[][] | null
 }
 
-export type PropKind = 'kettlebell' | 'barbell' | null
+export type PropKind = 'kettlebell' | 'barbell' | 'dumbbell' | 'medball' | 'trapbar' | null
+export type EnvKind = 'bench' | 'box' | 'highbar' | 'lowbar' | 'dipbars' | null
 
 /** A level orthographic camera. */
 export interface FigureCamera {
@@ -37,12 +40,22 @@ export interface ClipConsts {
   fps: number
   frameCount: number
   prop: PropKind
+  /** Optional secondary moving prop (v3 .wfm; null on v2). */
+  prop2?: PropKind
+  /** Optional static environment prop (v3 .wfm; null on v2). */
+  env?: EnvKind
+  /** Static 4x4 row-major world transform of `env` (v3 .wfm). */
+  envM?: number[][] | null
+  /** Analytic dimensions for `env` (4 floats, meaning depends on `env` kind). */
+  envDims?: [number, number, number, number] | null
   camera: FigureCamera
   jointNames: string[]
 }
 
-/** Floats in one packed block (610 vec4). Layout: CONTRACT.md. */
-export const PACKED_FLOATS = 2440
+/** Floats in the base v2 packed prefix (610 vec4). */
+export const PACKED_BASE_FLOATS = 2440
+/** Floats in one packed block (620 vec4: 610 base + 10 v3 multi-prop/env). */
+export const PACKED_FLOATS = 2480
 
 export interface FigureRenderer {
   /** Draw one frame into `target`. `packed` has PACKED_FLOATS floats. */

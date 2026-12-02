@@ -9,6 +9,10 @@ import {
   sampleMotion,
 } from '../exerciseFigure/motion'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
+import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
+import { figureBounds } from '../exerciseFigure/renderer/createFigureRenderer'
+import { ENV_KIND_ID, PROP_KIND_ID, V4_ENV_DIMS, V4_PROP_META } from '../exerciseFigure/rig/constants'
+import { PACKED_FLOATS } from '../exerciseFigure/types'
 
 const ROOT = path.join(__dirname, '..', '..')
 const FIXTURES = path.join(ROOT, 'lib/exerciseFigure/__fixtures__/motion')
@@ -230,5 +234,117 @@ describe('decodeMotion rejects bad files', () => {
 
   it('empty input', () => {
     expect(() => decodeMotion(new Uint8Array(0))).toThrow('wfm: file is truncated')
+  })
+
+  it('rejects bad v3 prop2/env kinds and truncated v3 extension headers', () => {
+    const v3Bytes = base64ToBytes(MOTION_BASE64.bench_press)
+    expect(v3Bytes[3]).toBe(3)
+    const nameLen = v3Bytes[63]
+    const extOff = 64 + nameLen
+    const badProp2 = v3Bytes.slice()
+    badProp2[extOff] = 99
+    expect(() => decodeMotion(badProp2)).toThrow('wfm: unknown prop2 kind 99')
+    const badEnv = v3Bytes.slice()
+    badEnv[extOff + 1] = 99
+    expect(() => decodeMotion(badEnv)).toThrow('wfm: unknown env kind 99')
+    expect(() => decodeMotion(v3Bytes.slice(0, extOff + 1))).toThrow('wfm: file is truncated')
+    expect(() => decodeMotion(v3Bytes.slice(0, extOff + 10))).toThrow('wfm: file is truncated')
+
+    // Non-finite camera floats (v2 & v3)
+    const badCam = bytes.slice()
+    new DataView(badCam.buffer).setFloat32(11 + 4 * 9, Number.NaN, true)
+    expect(() => decodeMotion(badCam)).toThrow('wfm: bad camera')
+    const badOrtho = bytes.slice()
+    new DataView(badOrtho.buffer).setFloat32(11 + 4 * 11, 0, true)
+    expect(() => decodeMotion(badOrtho)).toThrow('wfm: bad camera')
+
+    // Non-finite / singular envM and non-finite / negative envDims
+    const badEnvM = v3Bytes.slice()
+    new DataView(badEnvM.buffer).setFloat32(extOff + 2, Number.NaN, true)
+    expect(() => decodeMotion(badEnvM)).toThrow('wfm: bad env matrix')
+
+    const singularEnvM = v3Bytes.slice()
+    const sdv = new DataView(singularEnvM.buffer)
+    for (let i = 0; i < 12; i++) sdv.setFloat32(extOff + 2 + i * 4, 0, true)
+    expect(() => decodeMotion(singularEnvM)).toThrow('wfm: singular env matrix')
+
+    const infEnvDims = v3Bytes.slice()
+    new DataView(infEnvDims.buffer).setFloat32(extOff + 2 + 48, Number.POSITIVE_INFINITY, true)
+    expect(() => decodeMotion(infEnvDims)).toThrow('wfm: bad env dims')
+
+    const negEnvDims = v3Bytes.slice()
+    new DataView(negEnvDims.buffer).setFloat32(extOff + 2 + 48, -0.1, true)
+    expect(() => decodeMotion(negEnvDims)).toThrow('wfm: bad env dims')
+  })
+})
+
+describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
+  const allClips = Object.keys(MOTION_BASE64)
+
+  it('ships 35 motions, each matching its .wfm file and fitting in 3 KB', () => {
+    expect(allClips.length).toBe(35)
+    for (const clip of allClips) {
+      const disk = new Uint8Array(
+        fs.readFileSync(path.join(ROOT, `assets/exercise-figure/${clip}.wfm`))
+      )
+      const mod = base64ToBytes(MOTION_BASE64[clip])
+      expect(disk.length).toBeLessThanOrEqual(MAX_BYTES)
+      expect(Array.from(mod)).toEqual(Array.from(disk))
+    }
+  })
+
+  it.each(allClips)('%s decodes, packs, and bounds cleanly across the loop', (clip) => {
+    const player = createFigurePlayer(base64ToBytes(MOTION_BASE64[clip]))
+    expect(player.period).toBeGreaterThan(0.5)
+    expect(player.motion.consts.clip).toBe(clip)
+    for (const phase of [0, 0.25, 0.5, 0.75]) {
+      const packed = player.packed(phase * player.period)
+      expect(packed.length).toBe(PACKED_FLOATS)
+      for (let i = 0; i < packed.length; i++) expect(Number.isFinite(packed[i])).toBe(true)
+      const [x0, y0, x1, y1] = figureBounds(packed, 400, 400)
+      expect(x1).toBeGreaterThan(x0)
+      expect(y1).toBeGreaterThan(y0)
+    }
+  })
+
+  it('packs v3 prop2 and env metadata accurately for every new prop & environment kind', () => {
+    // Dual dumbbells (db_shoulder_press & kickstand_rdl)
+    const dbPress = createFigurePlayer(base64ToBytes(MOTION_BASE64.db_shoulder_press))
+    expect(dbPress.motion.consts.prop).toBe('dumbbell')
+    expect(dbPress.motion.consts.prop2).toBe('dumbbell')
+    const pDb = dbPress.packed(0)
+    expect(pDb[15]).toBe(PROP_KIND_ID.dumbbell)
+    expect(pDb[V4_PROP_META * 4]).toBe(PROP_KIND_ID.dumbbell)
+    expect(pDb[V4_PROP_META * 4 + 1]).toBe(0)
+
+    // Barbell + bench (bench_press)
+    const bench = createFigurePlayer(base64ToBytes(MOTION_BASE64.bench_press))
+    expect(bench.motion.consts.prop).toBe('barbell')
+    expect(bench.motion.consts.env).toBe('bench')
+    const pBench = bench.packed(0)
+    expect(pBench[15]).toBe(PROP_KIND_ID.barbell)
+    expect(pBench[V4_PROP_META * 4 + 1]).toBe(ENV_KIND_ID.bench)
+    expect(pBench[V4_ENV_DIMS * 4 + 2]).toBeCloseTo(0.42, 2)
+
+    // Medball (dead_bug)
+    const deadBug = createFigurePlayer(base64ToBytes(MOTION_BASE64.dead_bug))
+    expect(deadBug.motion.consts.prop).toBe('medball')
+    expect(deadBug.packed(0)[15]).toBe(PROP_KIND_ID.medball)
+
+    // Trap bar (trap_bar_deadlift)
+    const trap = createFigurePlayer(base64ToBytes(MOTION_BASE64.trap_bar_deadlift))
+    expect(trap.motion.consts.prop).toBe('trapbar')
+    expect(trap.packed(0)[15]).toBe(PROP_KIND_ID.trapbar)
+
+    // Highbar (pull_up), lowbar (inverted_row), box (box_jump)
+    expect(createFigurePlayer(base64ToBytes(MOTION_BASE64.pull_up)).packed(0)[V4_PROP_META * 4 + 1]).toBe(
+      ENV_KIND_ID.highbar
+    )
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.inverted_row)).packed(0)[V4_PROP_META * 4 + 1]
+    ).toBe(ENV_KIND_ID.lowbar)
+    expect(createFigurePlayer(base64ToBytes(MOTION_BASE64.box_jump)).packed(0)[V4_PROP_META * 4 + 1]).toBe(
+      ENV_KIND_ID.box
+    )
   })
 })

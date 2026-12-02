@@ -3,7 +3,7 @@ import { join } from 'path'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
 import { packFrame } from '../exerciseFigure/rig/packFrame'
-import { PACKED_FLOATS } from '../exerciseFigure/types'
+import { PACKED_BASE_FLOATS, PACKED_FLOATS } from '../exerciseFigure/types'
 
 // Blocks written by the character-discovery prototype's packFrame with the Wedge style and
 // CHAIN_REACH = 0.30, from the committed motions (see __fixtures__/rig/README.md). The runtime
@@ -26,10 +26,14 @@ describe('packFrame parity with the prototype Wedge packer', () => {
     const period = motion.loopFrames / motion.consts.fps
     const got = packFrame(sampleMotion(motion, phase * period), motion.consts)
     const want = load(clip, phase)
-    expect(want.length).toBe(PACKED_FLOATS)
+    expect(want.length).toBe(PACKED_BASE_FLOATS)
+    expect(got.length).toBe(PACKED_FLOATS)
     const bad: { float: number; got: number; want: number }[] = []
-    for (let i = 0; i < PACKED_FLOATS; i++) {
+    for (let i = 0; i < PACKED_BASE_FLOATS; i++) {
       if (!(Math.abs(got[i] - want[i]) <= TOL)) bad.push({ float: i, got: got[i], want: want[i] })
+    }
+    for (let i = PACKED_BASE_FLOATS; i < PACKED_FLOATS; i++) {
+      if (got[i] !== 0) bad.push({ float: i, got: got[i], want: 0 })
     }
     expect(bad.slice(0, 5)).toEqual([])
   })

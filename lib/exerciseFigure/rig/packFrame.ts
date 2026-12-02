@@ -16,6 +16,7 @@ import {
   BALL_TO_SOLE,
   CHAIN_K,
   CHAIN_REACH,
+  ENV_KIND_ID,
   FINGER_RS,
   FINGERS_FUSED,
   GROUP,
@@ -41,10 +42,14 @@ import {
   TORSO_W,
   V4_CHAIN,
   V4_COUNTS,
+  V4_ENV,
+  V4_ENV_DIMS,
   V4_FCONE,
   V4_HEAD,
   V4_PRIM,
   V4_PROP,
+  V4_PROP2,
+  V4_PROP_META,
   WEDGE_RIG,
 } from './constants'
 import { spineFit, spinePoint, spineTangentRaw } from './spineFit'
@@ -661,5 +666,24 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     invert4(inputs.propM)
     for (let r = 0; r < 4; r++)
       v4s(V4_PROP + r, Minv[r * 4], Minv[r * 4 + 1], Minv[r * 4 + 2], Minv[r * 4 + 3])
+  }
+
+  // v3 trailing slots (610..619): stay all-zero on v2 clips
+  const prop2Id = clip.prop2 ? PROP_KIND_ID[clip.prop2] : 0
+  const envId = clip.env ? ENV_KIND_ID[clip.env] : 0
+  if (prop2Id > 0 && inputs.prop2M) {
+    invert4(inputs.prop2M)
+    for (let r = 0; r < 4; r++)
+      v4s(V4_PROP2 + r, Minv[r * 4], Minv[r * 4 + 1], Minv[r * 4 + 2], Minv[r * 4 + 3])
+  }
+  if (envId > 0 && clip.envM) {
+    invert4(clip.envM)
+    for (let r = 0; r < 4; r++)
+      v4s(V4_ENV + r, Minv[r * 4], Minv[r * 4 + 1], Minv[r * 4 + 2], Minv[r * 4 + 3])
+    const d = clip.envDims ?? [0, 0, 0, 0]
+    v4s(V4_ENV_DIMS, d[0], d[1], d[2], d[3])
+  }
+  if (prop2Id > 0 || envId > 0) {
+    v4s(V4_PROP_META, prop2Id, envId, 0, 0)
   }
 }

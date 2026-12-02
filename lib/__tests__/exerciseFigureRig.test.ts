@@ -12,6 +12,7 @@ import {
   WEDGE_RIG,
 } from '../exerciseFigure/rig/constants'
 import {
+  PACKED_BASE_FLOATS,
   PACKED_FLOATS,
   type ClipConsts,
   type FrameInputs,
@@ -60,15 +61,20 @@ function loadGolden(name: string, frame: number): Float32Array {
   return new Float32Array(ab)
 }
 
-/** Worst mismatch between two blocks, or null when every float is within TOL. */
+/** Worst mismatch between two blocks over the v2 base prefix, or null when every float is within TOL. */
 function worstMismatch(got: Float32Array, want: Float32Array) {
   let worst = -1
   let at = -1
-  for (let i = 0; i < PACKED_FLOATS; i++) {
+  for (let i = 0; i < PACKED_BASE_FLOATS; i++) {
     const d = Math.abs(got[i] - want[i])
     if (Number.isNaN(d) ? worst !== Infinity : d > worst) {
       worst = Number.isNaN(d) ? Infinity : d
       at = i
+    }
+  }
+  for (let i = PACKED_BASE_FLOATS; i < PACKED_FLOATS; i++) {
+    if (got[i] !== 0) {
+      return { float: i, vec4: `${i >> 2}.${'xyzw'[i & 3]}`, got: got[i], want: 0, diff: Math.abs(got[i]) }
     }
   }
   if (worst <= TOL) return null
@@ -95,7 +101,7 @@ const fconeOf = (B: Float32Array, n: number) => {
 describe('packFrame (rig) against the Wedge reference', () => {
   it('has 20 golden frames of the right size', () => {
     expect(CASES.length).toBe(20)
-    for (const [name, frame] of CASES) expect(loadGolden(name, frame).length).toBe(PACKED_FLOATS)
+    for (const [name, frame] of CASES) expect(loadGolden(name, frame).length).toBe(PACKED_BASE_FLOATS)
   })
 
   it.each(CASES)('%s frame %i matches every float to 1e-5', (name, frame) => {
@@ -198,7 +204,7 @@ describe('packFrame (rig) against the Wedge reference', () => {
   it('rejects a short output buffer and a missing joint', () => {
     const clip = loadClip('goblet')
     const inputs = loadInputs('goblet', 0)
-    expect(() => packFrame(inputs, clip, new Float32Array(10))).toThrow(/2440/)
+    expect(() => packFrame(inputs, clip, new Float32Array(10))).toThrow(new RegExp(String(PACKED_FLOATS)))
     const joints = { ...inputs.joints }
     delete (joints as Record<string, Vec3 | undefined>).neck_02
     expect(() => packFrame({ ...inputs, joints }, clip)).toThrow(/neck_02/)

@@ -79,11 +79,13 @@ export const fingerJoints = (s) => FINGERS.flatMap((f) => [1, 2, 3].map((i) => `
 
 export const MAGIC = [0x57, 0x46, 0x4d] // "WFM"
 export const VERSION = 2
+export const VERSION_V3 = 3
 export const SKELETON_ID = 1
 export const LEN_EXP = 14 // bone lengths and rigid offsets in units of 2^-14 m (0.061 mm)
 export const LEN_EG_K = 8 // Exp-Golomb order for lengths and offsets
 export const HEADER_BYTES = 11 + 13 * 4
-export const PROP_KINDS = { none: 0, kettlebell: 1, barbell: 2 }
+export const PROP_KINDS = { none: 0, kettlebell: 1, barbell: 2, dumbbell: 3, medball: 4, trapbar: 5 }
+export const ENV_KINDS = { none: 0, bench: 1, box: 2, highbar: 3, lowbar: 4, dipbars: 5 }
 export const MODE = { POS: 0, DIR: 1, RIGID: 2 }
 
 // ---------------------------------------------------------------------------
@@ -91,6 +93,8 @@ export const MODE = { POS: 0, DIR: 1, RIGID: 2 }
 
 export function loadClip(clipDir) {
   const consts = JSON.parse(fs.readFileSync(path.join(clipDir, 'clip.json'), 'utf8'))
+  if (consts.env_M !== undefined && consts.envM === undefined) consts.envM = consts.env_M
+  if (consts.env_dims !== undefined && consts.envDims === undefined) consts.envDims = consts.env_dims
   const raw = JSON.parse(fs.readFileSync(path.join(clipDir, 'inputs.json'), 'utf8'))
   const keys = Object.keys(raw.frames)
     .map(Number)
@@ -103,6 +107,7 @@ export function loadClip(clipDir) {
       footUpR: f.foot_up_r,
       headR: f.head_R,
       propM: f.prop_M ?? null,
+      prop2M: f.prop2_M ?? null,
     }
   })
   const expected = consts.last - consts.first + 1
@@ -545,7 +550,7 @@ export function readQuatValues(big, ks) {
  */
 export function defaultPlan(clip, { gripTol = 0.0005, lenTol = 0.0005 } = {}) {
   const { frames } = clip
-  const plan = { modes: {}, groups: [], prop: null }
+  const plan = { modes: {}, groups: [], prop: null, prop2: null }
   for (const j of JOINT_ORDER) {
     const p = PARENT[j]
     const lens = p ? frames.map((f) => norm(sub(f.joints[j], f.joints[p]))) : []
@@ -567,12 +572,20 @@ export function defaultPlan(clip, { gripTol = 0.0005, lenTol = 0.0005 } = {}) {
     plan.groups.push(g)
     for (const m of g.members) plan.modes[m] = { mode: MODE.RIGID, group: gi }
   })
-  if (frames[0].propM) {
-    // the prop rides the first group if it is rigid in it, else its own track
-    const g = groups[0]
-    const propResid = g ? propRigidResidual(frames, g) : Infinity
-    plan.prop = propResid < gripTol ? { mode: 'group', group: 0 } : { mode: 'own' }
+  const bestGroupForProp = (key) => {
+    let bestGi = -1
+    let bestRes = Infinity
+    groups.forEach((g, gi) => {
+      const r = propRigidResidual(frames, g, key)
+      if (r < bestRes) {
+        bestRes = r
+        bestGi = gi
+      }
+    })
+    return bestGi >= 0 && bestRes < gripTol ? { mode: 'group', group: bestGi } : { mode: 'own' }
   }
+  if (frames[0].propM) plan.prop = bestGroupForProp('propM')
+  if (frames[0].prop2M) plan.prop2 = bestGroupForProp('prop2M')
   return plan
 }
 
@@ -622,16 +635,17 @@ function rigidGroup(frames, anchor, members, tol) {
   return null
 }
 
-function propRigidResidual(frames, group) {
+function propRigidResidual(frames, group, propKey = 'propM') {
   const Rs = groupRotations(frames, group.anchor, group.members)
-  const P0 = frames[0].propM
+  const P0 = frames[0][propKey]
   const t0 = sub(trans3(P0), frames[0].joints[group.anchor])
   let worst = 0
   frames.forEach((f, n) => {
-    const t = sub(trans3(f.propM), f.joints[group.anchor])
+    const Pm = f[propKey]
+    const t = sub(trans3(Pm), f.joints[group.anchor])
     worst = Math.max(worst, norm(sub(mv(Rs[n], t0), t)))
     // rotation error at 0.2 m lever
-    worst = Math.max(worst, 0.2 * rotAngle(mm(Rs[n], rot3(P0)), rot3(f.propM)))
+    worst = Math.max(worst, 0.2 * rotAngle(mm(Rs[n], rot3(P0)), rot3(Pm)))
   })
   return worst
 }
@@ -653,9 +667,76 @@ export function encodeMotion(clip, opts = {}) {
     ...opts,
     rotLever: { ...DEFAULT_OPTS.rotLever, ...opts.rotLever },
   }
-  const plan = opts.plan ?? defaultPlan(clip)
   const { consts } = clip
   const recorded = clip.frames
+
+  // Validate declared prop/prop2/env kinds against ALL recorded frames before trimming the loop
+  const propKind = PROP_KINDS[consts.prop ?? 'none']
+  if (propKind === undefined) throw new Error(`unknown prop ${consts.prop}`)
+  const prop2Kind = PROP_KINDS[consts.prop2 ?? 'none']
+  if (prop2Kind === undefined) throw new Error(`unknown prop2 ${consts.prop2}`)
+  const envKind = ENV_KINDS[consts.env ?? 'none']
+  if (envKind === undefined) throw new Error(`unknown env ${consts.env}`)
+  const hasProp1 = recorded.every((f) => Boolean(f.propM))
+  const anyProp1 = recorded.some((f) => Boolean(f.propM))
+  if (propKind > 0 && !hasProp1)
+    throw new Error(`prop "${consts.prop}" declared but frame propM is missing`)
+  if (propKind === 0 && anyProp1) throw new Error(`frame propM present without declared prop kind`)
+  const hasProp2 = recorded.every((f) => Boolean(f.prop2M))
+  const anyProp2 = recorded.some((f) => Boolean(f.prop2M))
+  if (prop2Kind > 0 && !hasProp2)
+    throw new Error(`prop2 "${consts.prop2}" declared but frame prop2M is missing`)
+  if (prop2Kind === 0 && anyProp2)
+    throw new Error(`frame prop2M present without declared prop2 kind`)
+  if (envKind === 0) {
+    if (consts.envM != null || consts.envDims != null) {
+      throw new Error(`envM/envDims provided without declared env kind`)
+    }
+  } else {
+    const M = consts.envM
+    const D = consts.envDims
+    if (!Array.isArray(M) || M.length < 3) {
+      throw new Error(`env "${consts.env}" requires a finite 3x4/4x4 envM matrix`)
+    }
+    const fM = []
+    for (let r = 0; r < 3; r++) {
+      const row = M[r]
+      if (!Array.isArray(row) || row.length !== 4) {
+        throw new Error(`env "${consts.env}" requires a finite 3x4/4x4 envM matrix`)
+      }
+      const fRow = []
+      for (let c = 0; c < 4; c++) {
+        if (!(c in row) || typeof row[c] !== 'number') {
+          throw new Error(`env "${consts.env}" requires a finite 3x4/4x4 envM matrix`)
+        }
+        const fv = Math.fround(row[c])
+        if (!Number.isFinite(fv)) {
+          throw new Error(`env "${consts.env}" requires a finite float32 envM matrix`)
+        }
+        fRow.push(fv)
+      }
+      fM.push(fRow)
+    }
+    const [[a, b, c], [d, e, g], [h, k, l]] = fM
+    const det3 = a * (e * l - g * k) - b * (d * l - g * h) + c * (d * k - e * h)
+    if (!Number.isFinite(det3) || Math.abs(det3) < 1e-6) {
+      throw new Error(`env "${consts.env}" has a singular float32 envM matrix`)
+    }
+    if (!Array.isArray(D) || D.length !== 4) {
+      throw new Error(`env "${consts.env}" requires 4 non-negative finite envDims`)
+    }
+    for (let i = 0; i < 4; i++) {
+      if (!(i in D) || typeof D[i] !== 'number') {
+        throw new Error(`env "${consts.env}" requires 4 non-negative finite envDims`)
+      }
+      const fv = Math.fround(D[i])
+      if (!Number.isFinite(fv) || fv < 0) {
+        throw new Error(`env "${consts.env}" requires 4 non-negative finite float32 envDims`)
+      }
+    }
+  }
+
+  const plan = opts.plan ?? defaultPlan(clip)
   // When the recording repeats frame 0 as its last frame, loop over the others so the
   // loop does not stall for a frame; the repeated frame is then reproduced by frame 0.
   const loopFrames = loopLength(recorded)
@@ -791,58 +872,61 @@ export function encodeMotion(clip, opts = {}) {
       o.tol / o.rotLever.footUp
     )
   })
-  tally('prop', () => {
-    if (!frames[0].propM) return
-    if (plan.prop.mode === 'group') {
+  const encodePropTrack = (propKey, propPlan) => {
+    if (propPlan.mode === 'group') {
       bw.bit(0)
-      const gi = plan.prop.group
+      const gi = propPlan.group
       bw.bits(gi, 3)
       const g = plan.groups[gi]
       const A = decoded[g.anchor]
       // prop rotation and origin, constant in the group frame
       const Rl = orthonormalize(
         frames
-          .map((f, n) => mm(transpose(groupRot[gi][n]), orthonormalize(rot3(f.propM))))
+          .map((f, n) => mm(transpose(groupRot[gi][n]), orthonormalize(rot3(f[propKey]))))
           .reduce((s, R) => s.map((r, a) => r.map((v, b) => v + R[a][b] / N)))
       )
       const R0 = writeQuat(bw, Rl)
       const acc = [0, 0, 0]
       frames.forEach((f, n) => {
-        const local = mtv(groupRot[gi][n], sub(trans3(f.propM), A[n]))
+        const local = mtv(groupRot[gi][n], sub(trans3(f[propKey]), A[n]))
         for (let c = 0; c < 3; c++) acc[c] += local[c] / N
       })
       const ks = acc.map((v) => Math.round(v / LQ))
       ks.forEach((k) => bw.seK(k, LEN_EG_K))
       const off = ks.map((k) => k * LQ)
-      extras.propM = frames.map((_, n) =>
+      return frames.map((_, n) =>
         toM4(mm(groupRot[gi][n], R0), add(A[n], mv(groupRot[gi][n], off)))
       )
-    } else {
-      bw.bit(1)
-      const pos = [0, 1, 2].map((c) =>
-        fitWrite(
-          frames.map((f) => f.propM[c][3]),
-          o.tol / Math.sqrt(3)
-        )
-      )
-      const Rs = writeRotTrack(
-        frames.map((f) => orthonormalize(rot3(f.propM))),
-        o.rotLever.prop
-      )
-      extras.propM = frames.map((_, n) => toM4(Rs[n], [pos[0][n], pos[1][n], pos[2][n]]))
     }
+    bw.bit(1)
+    const pos = [0, 1, 2].map((c) =>
+      fitWrite(
+        frames.map((f) => f[propKey][c][3]),
+        o.tol / Math.sqrt(3)
+      )
+    )
+    const Rs = writeRotTrack(
+      frames.map((f) => orthonormalize(rot3(f[propKey]))),
+      o.rotLever.prop
+    )
+    return frames.map((_, n) => toM4(Rs[n], [pos[0][n], pos[1][n], pos[2][n]]))
+  }
+
+  tally('prop', () => {
+    if (propKind > 0) extras.propM = encodePropTrack('propM', plan.prop)
+    if (prop2Kind > 0) extras.prop2M = encodePropTrack('prop2M', plan.prop2)
   })
+
+  const useV3 = opts.version === 3 || propKind > 2 || prop2Kind > 0 || envKind > 0
 
   // header
   const head = new Uint8Array(HEADER_BYTES)
   const dv = new DataView(head.buffer)
   head.set(MAGIC, 0)
-  head[3] = VERSION
+  head[3] = useV3 ? VERSION_V3 : VERSION
   head[4] = consts.fps
   dv.setUint16(5, recorded.length, true)
   dv.setUint16(7, loopFrames, true)
-  const propKind = PROP_KINDS[consts.prop ?? 'none']
-  if (propKind === undefined) throw new Error(`unknown prop ${consts.prop}`)
   head[9] = propKind
   head[10] = SKELETON_ID
   const cam = consts.camera
@@ -853,12 +937,43 @@ export function encodeMotion(clip, opts = {}) {
   const name = Uint8Array.from(Buffer.from(consts.clip, 'ascii'))
   if (name.length > 255 || !/^[\x20-\x7e]*$/.test(consts.clip))
     throw new Error(`bad clip name ${consts.clip}`)
+
+  let v3Ext = new Uint8Array(0)
+  if (useV3) {
+    const extBytes = envKind > 0 ? 2 + 64 : 2
+    v3Ext = new Uint8Array(extBytes)
+    v3Ext[0] = prop2Kind
+    v3Ext[1] = envKind
+    if (envKind > 0) {
+      const edv = new DataView(v3Ext.buffer)
+      const M = consts.envM ?? [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+      ]
+      const dims = consts.envDims ?? [0, 0, 0, 0]
+      let off = 2
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 4; c++) {
+          edv.setFloat32(off, M[r][c], true)
+          off += 4
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        edv.setFloat32(off, dims[i], true)
+        off += 4
+      }
+    }
+  }
+
   const body = bw.finish()
-  const bytes = new Uint8Array(HEADER_BYTES + 1 + name.length + body.length)
+  const bytes = new Uint8Array(HEADER_BYTES + 1 + name.length + v3Ext.length + body.length)
   bytes.set(head, 0)
   bytes[HEADER_BYTES] = name.length
   bytes.set(name, HEADER_BYTES + 1)
-  bytes.set(body, HEADER_BYTES + 1 + name.length)
+  bytes.set(v3Ext, HEADER_BYTES + 1 + name.length)
+  bytes.set(body, HEADER_BYTES + 1 + name.length + v3Ext.length)
   // the encoder's own reconstruction (the decoder must match it)
   const recon = recorded.map((_, r) => {
     const n = r % N
@@ -868,6 +983,7 @@ export function encodeMotion(clip, opts = {}) {
       footUpR: extras.footUpR[n],
       headR: extras.headR[n],
       propM: extras.propM ? extras.propM[n] : null,
+      ...(extras.prop2M ? { prop2M: extras.prop2M[n] } : {}),
     }
   })
   for (const k of Object.keys(stats.bits)) stats.bits[k] = Math.ceil(stats.bits[k] / 8)
@@ -891,6 +1007,7 @@ export function loopLength(frames) {
   const b = frames[N - 1]
   let d = Math.max(...JOINT_ORDER.map((j) => norm(sub(a.joints[j], b.joints[j]))))
   if (a.propM && b.propM) d = Math.max(d, norm(sub(trans3(a.propM), trans3(b.propM))))
+  if (a.prop2M && b.prop2M) d = Math.max(d, norm(sub(trans3(a.prop2M), trans3(b.prop2M))))
   return d < REPEAT_TOL ? N - 1 : N
 }
 

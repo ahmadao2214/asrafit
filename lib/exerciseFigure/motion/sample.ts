@@ -3,14 +3,31 @@
  * writes into reusable arrays and allocates nothing once `out` exists.
  */
 import type { FrameInputs, Vec3 } from '../types'
-import { type DirTrack, type Motion, type RotTrack, MODE_DIR, MODE_POS, quatToMat } from './decode'
+import {
+  type DirTrack,
+  type Motion,
+  type PropOp,
+  type RotTrack,
+  MODE_DIR,
+  MODE_POS,
+  quatToMat,
+} from './decode'
 import { JOINT_ORDER } from './skeleton'
+
+function identityM4(): number[][] {
+  return [
+    [1, 0, 0, 0],
+    [0, 1, 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 1],
+  ]
+}
 
 /** A FrameInputs to pass back into sampleMotion() as `out`. */
 export function createFrameInputs(motion: Motion): FrameInputs {
   const joints: Record<string, Vec3> = {}
   for (const j of JOINT_ORDER) joints[j] = [0, 0, 0]
-  return {
+  const res: FrameInputs = {
     joints,
     footUpL: [0, 0, 1],
     footUpR: [0, 0, 1],
@@ -19,16 +36,10 @@ export function createFrameInputs(motion: Motion): FrameInputs {
       [0, 1, 0],
       [0, 0, 1],
     ],
-    propM:
-      motion.consts.prop === null
-        ? null
-        : [
-            [1, 0, 0, 0],
-            [0, 1, 0, 0],
-            [0, 0, 1, 0],
-            [0, 0, 0, 1],
-          ],
+    propM: motion.consts.prop === null ? null : identityM4(),
   }
+  if (motion.prop2 !== null) res.prop2M = identityM4()
+  return res
 }
 
 /** Periodic uniform cubic B-spline of every channel at loop position s (frames). */
@@ -163,9 +174,7 @@ export function sampleMotion(motion: Motion, tSeconds: number, out?: FrameInputs
   evalDir(motion, motion.footUpL, res.footUpL, 0)
   evalDir(motion, motion.footUpR, res.footUpR, 0)
 
-  const prop = motion.prop
-  const M = res.propM
-  if (prop && M) {
+  const evalProp = (prop: PropOp, M: number[][]) => {
     if (prop.mode === 'group') {
       const R = prop.group * 9
       const a = motion.groups[prop.group].anchor * 3
@@ -187,6 +196,12 @@ export function sampleMotion(motion: Motion, tSeconds: number, out?: FrameInputs
     M[3][1] = 0
     M[3][2] = 0
     M[3][3] = 1
+  }
+
+  if (motion.prop && res.propM) evalProp(motion.prop, res.propM)
+  if (motion.prop2) {
+    if (!res.prop2M) res.prop2M = identityM4()
+    evalProp(motion.prop2, res.prop2M)
   }
   return res
 }
