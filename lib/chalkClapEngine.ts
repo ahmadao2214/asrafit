@@ -7,11 +7,11 @@
  * simulation at 60 Hz and draw what it holds. The engine never draws.
  *
  * - The board opens with two pre-loaded palms clapping into card 0.
- * - A drag (more than 12 pt) wipes: striated dabs, clear circles, and the dust
+ * - A drag (more than 6 pt) wipes: striated dabs, clear circles, and the dust
  *   pushed aside, which then pulls back into the digits.
- * - Holding still for 140 ms chalks up a palm; letting go (or flicking, or
- *   bringing two loaded fingers together) claps, and every clap after the
- *   opening one silently moves to the next card of the deck.
+ * - Holding still for 340 ms (or 140 ms with two fingers) chalks up a palm;
+ *   letting go (or flicking, or bringing two loaded fingers together) claps,
+ *   and every clap after the opening one silently moves to the next card.
  * - Once every grain rests, `settled` turns true so the renderer can stop its
  *   frame loop until the next touch.
  */
@@ -24,11 +24,14 @@ export const ALPHA = [0.3, 0.52, 0.76, 0.95] as const
 /** One simulation step: the engine runs at a fixed 60 Hz. */
 export const STEP_MS = 1000 / 60
 
-/** A hold longer than this chalks up a palm. */
-export const HOLD_MS = 140
+/** A single-finger hold longer than this chalks up a palm (forgiving enough for slow wipes). */
+export const HOLD_MS = 340
 
-/** A move further than this from the touch-down point is a wipe. */
-export const WIPE_SLOP = 12
+/** Two fingers landing together chalk up faster for a two-handed clap. */
+export const TWO_FINGER_HOLD_MS = 140
+
+/** A move further than this from the touch-down point locks into a wipe. */
+export const WIPE_SLOP = 6
 
 /** After the last clap, the board can rest once this much time has passed. */
 export const SETTLE_MS = 3400
@@ -696,8 +699,10 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
       const bf = Math.floor(t / 83)
       const reboil = bf !== boil
       boil = bf
+      const liveFingers = [...hands.values()].filter((h) => !h.demo).length
+      const holdMs = liveFingers >= 2 ? TWO_FINGER_HOLD_MS : HOLD_MS
       for (const h of hands.values()) {
-        if (h.mode === 'pending' && t - h.t0 > HOLD_MS) {
+        if (h.mode === 'pending' && t - h.t0 > holdMs) {
           h.mode = 'load'
           crumble()
         }

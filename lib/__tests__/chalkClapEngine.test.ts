@@ -187,6 +187,25 @@ describe('createChalkClap', () => {
     expect(inBlock(b.sim, SLIDES[0])).toBeGreaterThan(0.9)
   })
 
+  it('lets a hesitant or slow drag enter wipe instead of hijacking it into a clap', () => {
+    const b = board()
+    b.run(SETTLE_MS + 1200)
+    b.sim.pointer('down', 1, 90, 110)
+    // Pause 220 ms (past the old 140 ms hair-trigger) before starting a gentle wipe
+    b.run(220)
+    expect(b.sim.grains().some((p) => p.fall)).toBe(false)
+    b.sim.pointer('move', 1, 98, 110)
+    b.run(STEP_MS)
+    expect(b.sim.dabs().length).toBeGreaterThan(0)
+    // Even if the finger pauses mid-wipe past HOLD_MS, it stays in wipe and never claps
+    b.run(HOLD_MS + 300)
+    b.sim.pointer('move', 1, 200, 110)
+    b.run(STEP_MS)
+    b.sim.pointer('up', 1, 200, 110)
+    expect(b.sim.activeIndex()).toBe(0)
+    expect(b.claps).toEqual([0])
+  })
+
   it('chalks up on a hold: the old dust crumbles and the palm loads', () => {
     const b = board()
     b.run(SETTLE_MS + 1200)
