@@ -170,7 +170,7 @@ export interface SetEditData {
   canSaveWithoutLogging?: boolean
 }
 
-export type FinishClapCardKind = 'pr' | 'week' | 'volume' | 'sets' | 'topSet'
+export type FinishClapCardKind = 'pr' | 'week' | 'volume' | 'sets' | 'topSet' | 'reps' | 'exercises'
 
 /** One card of the finish strip's Clap-to-Cycle deck: what the chalk dust spells. */
 export interface FinishClapCard {
@@ -860,20 +860,33 @@ const sameLift = (a: FinishLift, b: FinishLift) =>
  * The finish strip's Clap-to-Cycle deck. Only cards backed by real, non-zero
  * data; the opening card follows the day's biggest news:
  * 1. A new best: pr, (week if complete), volume, sets, topSet, (week if mid-week).
- * 2. The week completes: week, volume, sets, topSet.
- * 3. Any other day: volume, sets, topSet, week.
- * A bodyweight session has no volume card, so it opens on sets. Never empty.
+ * 2. The week completes: week, volume, sets, topSet (or sets, reps, exercises on bodyweight).
+ * 3. Any other day: volume, sets, topSet, week (or sets, reps, exercises, week on bodyweight).
+ * A bodyweight session has no volume card, so it opens on sets and cycles
+ * through reps and exercises too. Never empty.
  */
 export function buildFinishClapDeck(input: {
   workoutName: string
   setsLogged: number
   totalWeightMoved: number
   topSet: FinishLift | null
+  totalReps?: number
+  exercises?: { completed: number; total: number } | null
   weekProgress?: FinishWeekProgress | null
   newPR?: FinishPR | null
 }): FinishClapCard[] {
-  const { workoutName, setsLogged, totalWeightMoved, topSet, weekProgress, newPR } = input
+  const {
+    workoutName,
+    setsLogged,
+    totalWeightMoved,
+    topSet,
+    totalReps = 0,
+    exercises,
+    weekProgress,
+    newPR,
+  } = input
   const unitWord = LOAD_UNIT.toUpperCase()
+  const bodyweight = totalWeightMoved <= 0
 
   const pr: FinishClapCard | null =
     newPR && newPR.load > 0
@@ -950,11 +963,36 @@ export function buildFinishClapDeck(input: {
         }
       : null
 
+  const reps: FinishClapCard | null =
+    bodyweight && totalReps > 0
+      ? {
+          kind: 'reps',
+          hero: compactLoad(totalReps),
+          eyebrow: 'TOTAL REPS',
+          unit: totalReps === 1 ? 'REP LOGGED' : 'REPS LOGGED',
+          accessibilityLabel: `Total reps, ${plural(Math.round(totalReps), 'rep', 'reps')} logged.`,
+        }
+      : null
+
+  const exercisesCard: FinishClapCard | null =
+    bodyweight && exercises && exercises.completed > 0 && exercises.total > 0
+      ? (() => {
+          const completed = Math.min(exercises.completed, exercises.total)
+          return {
+            kind: 'exercises' as const,
+            hero: `${completed} / ${exercises.total}`,
+            eyebrow: workoutName.toUpperCase(),
+            unit: 'EXERCISES',
+            accessibilityLabel: `${workoutName}, ${completed} of ${exercises.total} exercises logged.`,
+          }
+        })()
+      : null
+
   const order: (FinishClapCard | null)[] = pr
-    ? [pr, weekDone ? week : null, volume, sets, top, weekDone ? null : week]
+    ? [pr, weekDone ? week : null, volume, sets, top, reps, exercisesCard, weekDone ? null : week]
     : weekDone
-      ? [week, volume, sets, top]
-      : [volume, sets, top, week]
+      ? [week, volume, sets, top, reps, exercisesCard]
+      : [volume, sets, top, reps, exercisesCard, week]
   return order.filter((card): card is FinishClapCard => card != null)
 }
 
@@ -1077,8 +1115,17 @@ export function finishClapDeckOf(data: FinishData): readonly FinishClapCard[] {
   if (data.clapDeck?.length) return data.clapDeck
   const setsStat = data.stats.find((stat) => stat.label === 'set' || stat.label === 'sets')
   const setsLogged = Number(setsStat?.value ?? 0) || 0
+  const exercisesStat = data.stats.find((stat) => stat.label === 'exercises')
+  const match = exercisesStat?.value.match(/^(\d+)\s*\/\s*(\d+)$/)
+  const exercises = match ? { completed: Number(match[1]), total: Number(match[2]) } : null
   const workoutName = data.subtitle.split(' · ')[0] || 'Workout'
-  return buildFinishClapDeck({ workoutName, setsLogged, totalWeightMoved: 0, topSet: null })
+  return buildFinishClapDeck({
+    workoutName,
+    setsLogged,
+    totalWeightMoved: 0,
+    topSet: null,
+    exercises,
+  })
 }
 
 export function finishData(input: {
@@ -1106,16 +1153,21 @@ export function finishData(input: {
       completion.sets.filter((set) => set.completed && !set.skipped).map((set) => set.weight ?? 0)
     )
   )
-  // Tonnage and the heaviest set's lift, over logged sets, by position in the athlete's order.
-  // A timed hold's "reps" are seconds, so it moves no tonnage.
+  // Tonnage, non-timed reps, and the heaviest set's lift, over logged sets, in the athlete's order.
+  // A timed hold's "reps" are seconds, so it moves no tonnage and adds no reps.
   let totalWeightMoved = 0
+  let totalReps = 0
   let topSetLiftName: string | null = null
   exercises.forEach((exercise, index) => {
     const timed = isTimedReps(repsOf(exercise))
     for (const set of input.completions[index]?.sets ?? []) {
       if (!set.completed || set.skipped) continue
       const weight = set.weight ?? 0
-      if (!timed) totalWeightMoved += (set.repsCompleted ?? 0) * weight
+      const reps = set.repsCompleted ?? 0
+      if (!timed) {
+        totalReps += reps
+        totalWeightMoved += reps * weight
+      }
       if (weight > 0 && weight === topSet && topSetLiftName == null)
         topSetLiftName = nameOf(exercise)
     }
@@ -1154,6 +1206,8 @@ export function finishData(input: {
       setsLogged,
       totalWeightMoved,
       topSet: topSet > 0 && topSetLiftName ? { load: topSet, liftName: topSetLiftName } : null,
+      totalReps,
+      exercises: { completed: exercisesLogged, total: exercises.length },
       weekProgress: input.weekProgress,
       newPR,
     }),

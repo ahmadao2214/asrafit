@@ -106,6 +106,22 @@ describe('createChalkClap', () => {
     expect(inBlock(b.sim, SLIDES[0])).toBeGreaterThan(0.9)
   })
 
+  it('still forms a dense next card and full labels after a brisk hold just past HOLD_MS', () => {
+    const b = board()
+    b.run(SETTLE_MS + 1200)
+    b.sim.pointer('down', 1, W / 2, H * 0.75)
+    // Just 80 ms past the hold threshold (~6% of a full load)
+    b.run(HOLD_MS + 80)
+    b.sim.pointer('up', 1, W / 2, H * 0.75)
+    expect(b.sim.activeIndex()).toBe(1)
+    expect(b.claps).toEqual([0, 1])
+    b.run(SETTLE_MS + 1500)
+    const targeted = b.sim.grains().filter((p) => p.tx !== undefined)
+    expect(targeted.length).toBeGreaterThan(grainBudget(W, H) * 0.4)
+    expect(inBlock(b.sim, SLIDES[1])).toBeGreaterThan(0.9)
+    expect(b.sim.labelAlpha()).toBe(1)
+  })
+
   it('brings the opening palms together when a finger lands early, and claps once, on the next step', () => {
     const b = board()
     b.run(50)

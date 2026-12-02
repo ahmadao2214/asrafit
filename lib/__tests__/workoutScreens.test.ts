@@ -936,19 +936,83 @@ describe('buildFinishClapDeck', () => {
     expect(kinds(deck)).toEqual(['pr', 'volume', 'sets', 'topSet'])
   })
 
-  it('opens a bodyweight session on sets', () => {
+  it('opens a bodyweight session on sets and cycles through reps and exercises too', () => {
     const deck = buildFinishClapDeck({
       ...base,
       totalWeightMoved: 0,
       topSet: null,
+      totalReps: 72,
+      exercises: { completed: 5, total: 5 },
       weekProgress: midWeek,
     })
-    expect(kinds(deck)).toEqual(['sets', 'week'])
+    expect(kinds(deck)).toEqual(['sets', 'reps', 'exercises', 'week'])
     expect(deck[0]).toMatchObject({
       hero: '16',
       eyebrow: 'LOWER BODY FOUNDATION',
       unit: 'SETS LOGGED',
     })
+    expect(deck[1]).toEqual({
+      kind: 'reps',
+      hero: '72',
+      eyebrow: 'TOTAL REPS',
+      unit: 'REPS LOGGED',
+      accessibilityLabel: 'Total reps, 72 reps logged.',
+    })
+    expect(deck[2]).toEqual({
+      kind: 'exercises',
+      hero: '5 / 5',
+      eyebrow: 'LOWER BODY FOUNDATION',
+      unit: 'EXERCISES',
+      accessibilityLabel: 'Lower Body Foundation, 5 of 5 exercises logged.',
+    })
+  })
+
+  it('gives a bodyweight redo with no week progress multiple cards and excludes timed holds from reps', () => {
+    const row = {
+      exerciseId: 'inverted_row',
+      sets: 3,
+      reps: '8',
+      isBodyweight: true,
+      exercise: { name: 'Inverted Row' },
+    }
+    const pushUp = {
+      exerciseId: 'push_up',
+      sets: 3,
+      reps: '8',
+      isBodyweight: true,
+      exercise: { name: 'Push-Up' },
+    }
+    const data = finishData({
+      workoutName: 'Upper Body B - Deload',
+      now: new Date(2026, 11, 2),
+      elapsedSeconds: 60,
+      exercises: [row, pushUp, plank],
+      completions: [
+        {
+          exerciseId: 'inverted_row',
+          completed: true,
+          skipped: false,
+          sets: [logged(8), logged(8), logged(8)],
+        },
+        {
+          exerciseId: 'push_up',
+          completed: true,
+          skipped: false,
+          sets: [logged(8), logged(8), logged(8)],
+        },
+        { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30)] },
+      ],
+      weekProgress: null,
+    })
+    expect(kinds([...(data.clapDeck ?? [])])).toEqual(['sets', 'reps', 'exercises'])
+    expect(data.clapDeck?.[0]).toMatchObject({ hero: '7', unit: 'SETS LOGGED' })
+    // 48 reps from row + push-up; plank's 30s hold is excluded
+    expect(data.clapDeck?.[1]).toMatchObject({
+      hero: '48',
+      eyebrow: 'TOTAL REPS',
+      unit: 'REPS LOGGED',
+    })
+    expect(data.clapDeck?.[2]).toMatchObject({ hero: '3 / 3', unit: 'EXERCISES' })
   })
 
   it('is never empty, and a single set reads in the singular', () => {

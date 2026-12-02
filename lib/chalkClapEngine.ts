@@ -245,6 +245,8 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
   if (!slides.length) throw new Error('createChalkClap needs at least one slide')
 
   const MAX = grainBudget(W, H)
+  /** Every user clap carries enough chalk to spell a crisp next card, even after a brisk hold. */
+  const MIN_CLAP_GRAINS = Math.round(MAX * 0.72)
   const RATE = MAX / (1300 / STEP_MS)
   const PSTEP = 2
   const TF = 0.74
@@ -395,9 +397,19 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
     options.onSlideChange?.(index)
   }
 
-  function clap(grains: Grain[], fvx = 0, fvy = 0) {
-    const n = grains.length
-    if (!n) return
+  function clap(grains: Grain[], fvx = 0, fvy = 0, ox = cx, oy = cy) {
+    if (!grains.length) return
+    const burst = grains.slice()
+    if (burst.length < MIN_CLAP_GRAINS) {
+      const r0 = 5 + 26 * Math.sqrt(MIN_CLAP_GRAINS / MAX)
+      for (let k = burst.length; k < MIN_CLAP_GRAINS; k++) {
+        const g = newGrain(ox, oy)
+        g.x = ox + Math.cos(g.a) * g.rr * r0
+        g.y = oy + Math.sin(g.a) * g.rr * r0
+        burst.push(g)
+      }
+    }
+    const n = burst.length
     // Every clap after the opening one moves to the next card
     if (clapsFired > 0) setActive((activeIdx + 1) % slides.length)
     clapsFired++
@@ -410,7 +422,7 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
     const base = fling ? Math.atan2(fvy, fvx) : -Math.PI / 2
     const arc = fling ? Math.PI * 0.7 : Math.PI * 1.6
     const boost = fling ? 1 + Math.min(1.5, fsp / 12) : 1
-    grains.forEach((p, i) => {
+    burst.forEach((p, i) => {
       const ang = base + (R() - 0.5) * arc
       const sp = (0.15 + Math.pow(R(), 0.6)) * W * 0.028 * power * boost
       p.vx = Math.cos(ang) * sp
@@ -537,7 +549,7 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
     const h = hands.get(id)
     if (!h) return
     if (h.mode === 'load') {
-      if (type === 'up') clap(h.grains, h.vx, h.vy)
+      if (type === 'up') clap(h.grains, h.vx, h.vy, h.x, h.y)
       else {
         h.grains.forEach((g) => {
           g.fall = true
@@ -720,7 +732,13 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
       if (L.length >= 2) {
         const [a, b] = L
         if (Math.hypot(a.x - b.x, a.y - b.y) < radius(a) + radius(b) + 8) {
-          clap(a.grains.concat(b.grains), (a.vx + b.vx) / 2, (a.vy + b.vy) / 2)
+          clap(
+            a.grains.concat(b.grains),
+            (a.vx + b.vx) / 2,
+            (a.vy + b.vy) / 2,
+            (a.x + b.x) / 2,
+            (a.y + b.y) / 2
+          )
           a.grains = []
           b.grains = []
           a.mode = 'done'
@@ -842,6 +860,8 @@ export const HERO_SIZE_FACTOR = {
   topSet: 0.5,
   volume: 0.4,
   sets: 0.54,
+  reps: 0.5,
+  exercises: 0.43,
   week: 0.43,
 } as const
 
