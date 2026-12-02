@@ -85,7 +85,18 @@ export const LEN_EXP = 14 // bone lengths and rigid offsets in units of 2^-14 m 
 export const LEN_EG_K = 8 // Exp-Golomb order for lengths and offsets
 export const HEADER_BYTES = 11 + 13 * 4
 export const PROP_KINDS = { none: 0, kettlebell: 1, barbell: 2, dumbbell: 3, medball: 4, trapbar: 5 }
-export const ENV_KINDS = { none: 0, bench: 1, box: 2, highbar: 3, lowbar: 4, dipbars: 5 }
+export const ENV_KINDS = {
+  none: 0,
+  bench: 1,
+  box: 2,
+  highbar: 3,
+  lowbar: 4,
+  dipbars: 5,
+  incline_bench: 6,
+  foam_roller: 7,
+  stability_ball: 8,
+  wall: 9,
+}
 export const MODE = { POS: 0, DIR: 1, RIGID: 2 }
 
 // ---------------------------------------------------------------------------

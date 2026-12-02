@@ -17,7 +17,17 @@ export interface FrameInputs {
 }
 
 export type PropKind = 'kettlebell' | 'barbell' | 'dumbbell' | 'medball' | 'trapbar' | null
-export type EnvKind = 'bench' | 'box' | 'highbar' | 'lowbar' | 'dipbars' | null
+export type EnvKind =
+  | 'bench'
+  | 'box'
+  | 'highbar'
+  | 'lowbar'
+  | 'dipbars'
+  | 'incline_bench'
+  | 'foam_roller'
+  | 'stability_ball'
+  | 'wall'
+  | null
 
 /** A level orthographic camera. */
 export interface FigureCamera {

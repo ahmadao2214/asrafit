@@ -16,7 +16,18 @@ const HEADER_BYTES = 11 + 13 * 4
 const LEN_Q = 2 ** -14
 const LEN_EG_K = 8
 const PROP_KINDS: PropKind[] = [null, 'kettlebell', 'barbell', 'dumbbell', 'medball', 'trapbar']
-const ENV_KINDS: EnvKind[] = [null, 'bench', 'box', 'highbar', 'lowbar', 'dipbars']
+const ENV_KINDS: EnvKind[] = [
+  null,
+  'bench',
+  'box',
+  'highbar',
+  'lowbar',
+  'dipbars',
+  'incline_bench',
+  'foam_roller',
+  'stability_ball',
+  'wall',
+]
 
 export const MODE_POS = 0
 export const MODE_DIR = 1

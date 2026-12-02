@@ -162,6 +162,7 @@ fn sd_ell(p: vec3f, c: vec3f, r: vec3f, m0: vec3f, m1: vec3f, m2: vec3f) -> f32 
 const PROP_KETTLEBELL = 1; const PROP_BARBELL = 2;
 const PROP_DUMBBELL = 3; const PROP_MEDBALL = 4; const PROP_TRAPBAR = 5;
 const ENV_BENCH = 1; const ENV_BOX = 2; const ENV_HIGHBAR = 3; const ENV_LOWBAR = 4; const ENV_DIPBARS = 5;
+const ENV_INCLINE_BENCH = 6; const ENV_FOAM_ROLLER = 7; const ENV_STABILITY_BALL = 8; const ENV_WALL = 9;
 const BAR_C = ${vec3(BARBELL_CENTRE)};
 const BAR_AX = ${vec3(BARBELL_AXIS)};
 const DB_C = ${vec3(DUMBBELL_CENTRE)};
@@ -184,7 +185,7 @@ fn prop2_kind() -> i32 {
 
 fn env_kind() -> i32 {
   let k = i32(F.prop_meta.y + 0.5);
-  if (k >= ENV_BENCH && k <= ENV_DIPBARS) { return k; }
+  if (k >= ENV_BENCH && k <= ENV_WALL) { return k; }
   return 0;
 }
 
@@ -826,6 +827,39 @@ fn env_sdf_mat(k: i32, q: vec3f) -> vec2f {
     let d_frame = min(d_post, d_base);
     return vec2f(min(d_rail, d_frame), select(10.0, 11.0, d_rail <= d_frame));
   }
+  if (k == ENV_INCLINE_BENCH) {
+    // d = (seatLen, backLen, halfWid, angleRad); pivot at (0, 0, 0.40)
+    let sl = d.x; let bl = d.y; let hy = d.z; let ang = d.w;
+    let ca = cos(ang); let sa = sin(ang);
+    let d_seat = sd_box(q - vec3f(-sl * 0.5, 0.0, 0.395), vec3f(sl * 0.5, hy, 0.028), 0.012);
+    // Rotate q around pivot (0, 0, 0.40) into backrest local frame
+    let qb = q - vec3f(0.0, 0.0, 0.40);
+    let bx = qb.x * ca + qb.z * sa;
+    let bz = -qb.x * sa + qb.z * ca;
+    let d_back = sd_box(vec3f(bx - bl * 0.5, qb.y, bz), vec3f(bl * 0.5, hy, 0.028), 0.012);
+    let d_pad = min(d_seat, d_back);
+    let lx0 = -sl * 0.72;
+    let lx1 = bl * ca * 0.72;
+    let d_leg0 = sd_box(q - vec3f(lx0, 0.0, 0.19), vec3f(0.026, 0.026, 0.19), 0.006);
+    let d_leg1 = sd_box(q - vec3f(lx1, 0.0, (0.40 + bl * sa * 0.72) * 0.5), vec3f(0.026, 0.026, (0.40 + bl * sa * 0.72) * 0.5), 0.006);
+    let d_beam = sd_box(q - vec3f((lx0 + lx1) * 0.5, 0.0, 0.18), vec3f(abs(lx1 - lx0) * 0.5, 0.026, 0.024), 0.006);
+    let d_ft0 = sd_box(q - vec3f(lx0, 0.0, 0.018), vec3f(0.030, hy * 0.92, 0.018), 0.006);
+    let d_ft1 = sd_box(q - vec3f(lx1, 0.0, 0.018), vec3f(0.030, hy * 0.92, 0.018), 0.006);
+    let d_frame = min(min(d_leg0, d_leg1), min(d_beam, min(d_ft0, d_ft1)));
+    return vec2f(min(d_pad, d_frame), select(11.0, 10.0, d_pad <= d_frame));
+  }
+  if (k == ENV_FOAM_ROLLER) {
+    let hl = d.x; let r = d.y;
+    let v = q - vec3f(0.0, 0.0, r);
+    return vec2f(sd_cyl(length(v.yz), abs(v.x), r, 0.0, hl, 0.010), 10.0);
+  }
+  if (k == ENV_STABILITY_BALL) {
+    let r = d.x;
+    return vec2f(length(q - vec3f(0.0, 0.0, r)) - r, 10.0);
+  }
+  if (k == ENV_WALL) {
+    return vec2f(sd_box(q - vec3f(0.0, 0.0, d.z * 0.5), vec3f(d.x, d.y, d.z * 0.5), 0.010), 10.0);
+  }
   return vec2f(1e9, 10.0);
 }
 
@@ -880,6 +914,28 @@ fn trace_env(o: vec3f, d: vec3f) -> vec3f {
     let hx = dm.x; let hy = dm.y + 0.025; let bz = dm.z + 0.025; let rr = dm.w + 0.005;
     best = min(best, march_env_slab(k, oq, dq, invq, vec3f(-hx - rr, -hy, 0.0), vec3f(-hx + rr, hy, bz), best));
     best = min(best, march_env_slab(k, oq, dq, invq, vec3f(hx - rr, -hy, 0.0), vec3f(hx + rr, hy, bz), best));
+  } else if (k == ENV_INCLINE_BENCH) {
+    let ca = cos(dm.w); let sa = sin(dm.w);
+    let minX = min(-dm.x, -0.04) - 0.04;
+    let maxX = max(dm.y * ca + 0.04, 0.08) + 0.04;
+    let maxZ = max(0.46, 0.44 + dm.y * sa + 0.04) + 0.04;
+    best = march_env_slab(k, oq, dq, invq, vec3f(minX, -dm.z - 0.04, 0.0), vec3f(maxX, dm.z + 0.04, maxZ), best);
+  } else if (k == ENV_FOAM_ROLLER) {
+    let hl = dm.x + 0.01; let r = dm.y + 0.01;
+    best = march_env_slab(k, oq, dq, invq, vec3f(-hl, -r, 0.0), vec3f(hl, r, r * 2.0), best);
+  } else if (k == ENV_STABILITY_BALL) {
+    let r = dm.x;
+    let c = vec3f(0.0, 0.0, r);
+    let oc = oq - c;
+    let b = dot(oc, dq);
+    let disc = b * b - (dot(oc, oc) - r * r);
+    if (disc >= 0.0) {
+      let t = -b - sqrt(disc);
+      if (t >= 0.0) { return vec3f(CAM_BACK - t, 10.0, local_lit(oq + dq * t - c, m0, m1, m2)); }
+    }
+    return vec3f(-1e9, -1.0, 1.0);
+  } else if (k == ENV_WALL) {
+    best = march_env_slab(k, oq, dq, invq, vec3f(-dm.x - 0.005, -dm.y - 0.005, 0.0), vec3f(dm.x + 0.005, dm.y + 0.005, dm.z + 0.005), best);
   }
   if (best > 1e8) { return vec3f(-1e9, -1.0, 1.0); }
   let q = oq + dq * best;

@@ -230,6 +230,29 @@ export function figureBounds(
         for (const sx of [-1, 1])
           for (const sy of [-1, 1])
             for (const z of [0, d2]) addRigid(O_ENV, [sx * d0, sy * d1, z], d3 + 0.03)
+      } else if (envk === ENV_KIND_ID.incline_bench) {
+        // d = [seatLen, backLen, halfWid, angleRad]; seat in [-seatLen..0], backrest angled up in +X/+Z
+        const ca = Math.cos(d3)
+        const sa = Math.sin(d3)
+        const topX = d1 * ca
+        const topZ = 0.42 + d1 * sa
+        for (const sy of [-1, 1]) {
+          addRigid(O_ENV, [-d0, sy * d2, 0], 0.06)
+          addRigid(O_ENV, [-d0, sy * d2, 0.44], 0.06)
+          addRigid(O_ENV, [topX, sy * d2, 0], 0.06)
+          addRigid(O_ENV, [topX, sy * d2, topZ], 0.08)
+        }
+      } else if (envk === ENV_KIND_ID.foam_roller) {
+        // d = [halfLen, radius, 0, 0] along local X resting on z = 0
+        for (const sx of [-1, 1]) addRigid(O_ENV, [sx * d0, 0, d1], d1 + 0.02)
+      } else if (envk === ENV_KIND_ID.stability_ball) {
+        // d = [radius, 0, 0, 0] sphere centered at (0, 0, radius)
+        addRigid(O_ENV, [0, 0, d0], d0 + 0.02)
+      } else if (envk === ENV_KIND_ID.wall) {
+        // d = [halfW, halfThick, height, 0] vertical wall slab on z = 0
+        for (const sx of [-1, 1])
+          for (const sy of [-1, 1])
+            for (const z of [0, d2]) addRigid(O_ENV, [sx * d0, sy * d1, z], 0.03)
       }
     }
   }

@@ -90,6 +90,10 @@ export const ENV_KIND_ID = {
   highbar: 3,
   lowbar: 4,
   dipbars: 5,
+  incline_bench: 6,
+  foam_roller: 7,
+  stability_ball: 8,
+  wall: 9,
 } as const
 
 /** Measured TricksUp dumbbell bind-pose parameters (metres, handle along X at z=0.0621). */

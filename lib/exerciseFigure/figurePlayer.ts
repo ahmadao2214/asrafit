@@ -210,6 +210,14 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) xf(sx * d[0], sy * 0.24, 0.02, 0.04)
     } else if (clip.env === 'dipbars') {
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) xf(sx * d[0], sy * d[1], 0.02, 0.03)
+    } else if (clip.env === 'incline_bench') {
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) xf(sx * 0.45, sy * d[2], 0.02, 0.04)
+    } else if (clip.env === 'foam_roller') {
+      for (const sx of [-1, 1]) xf(sx * d[0], 0, d[1], d[1])
+    } else if (clip.env === 'stability_ball') {
+      xf(0, 0, d[0], d[0])
+    } else if (clip.env === 'wall') {
+      for (const sx of [-1, 1]) xf(sx * d[0], 0, 0.02, d[1] + 0.02)
     }
   }
   return { spheres: Float32Array.from(out), pivot }

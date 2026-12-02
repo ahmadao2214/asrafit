@@ -305,6 +305,29 @@ def env_extents(env_kind, env_M, env_dims):
             for sy in (-1, 1):
                 pts.append((np.array([sx * hx, sy * hy, 0.0]), r + 0.03))
                 pts.append((np.array([sx * hx, sy * hy, hz]), r + 0.03))
+    elif env_kind == 'incline_bench':
+        sl, bl, hy, ang = env_dims
+        ca, sa = math.cos(ang), math.sin(ang)
+        top_x = bl * ca
+        top_z = 0.42 + bl * sa
+        for sy in (-1, 1):
+            pts.append((np.array([-sl, sy * hy, 0.0]), 0.06))
+            pts.append((np.array([-sl, sy * hy, 0.44]), 0.06))
+            pts.append((np.array([top_x, sy * hy, 0.0]), 0.06))
+            pts.append((np.array([top_x, sy * hy, top_z]), 0.08))
+    elif env_kind == 'foam_roller':
+        hl, r, _, _ = env_dims
+        for sx in (-1, 1):
+            pts.append((np.array([sx * hl, 0.0, r]), r + 0.02))
+    elif env_kind == 'stability_ball':
+        r, _, _, _ = env_dims
+        pts.append((np.array([0.0, 0.0, r]), r + 0.02))
+    elif env_kind == 'wall':
+        hx, hy, hz, _ = env_dims
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for z in (0.0, hz):
+                    pts.append((np.array([sx * hx, sy * hy, z]), 0.03))
     out = []
     R = env_M[:3, :3]
     t = env_M[:3, 3]
@@ -651,6 +674,20 @@ def main():
         else:
             env_M = np.eye(4, dtype=np.float64)
             env_dims = JOB.get('env_dims') or [0.35, 0.525, 1.02, 0.022]
+    elif env_kind == 'incline_bench':
+        env_M = np.array(JOB['env_M'], dtype=np.float64) if JOB.get('env_M') else np.eye(4, dtype=np.float64)
+        env_dims = JOB.get('env_dims') or [0.36, 0.78, 0.165, 0.5236]  # 30 deg default
+    elif env_kind == 'foam_roller':
+        env_M = np.array(JOB['env_M'], dtype=np.float64) if JOB.get('env_M') else np.eye(4, dtype=np.float64)
+        env_dims = JOB.get('env_dims') or [0.24, 0.075, 0.0, 0.0]
+    elif env_kind == 'stability_ball':
+        env_M = np.array(JOB['env_M'], dtype=np.float64) if JOB.get('env_M') else np.eye(4, dtype=np.float64)
+        env_dims = JOB.get('env_dims') or [0.325, 0.0, 0.0, 0.0]
+    elif env_kind == 'wall':
+        env_M = np.array(JOB['env_M'], dtype=np.float64) if JOB.get('env_M') else np.eye(4, dtype=np.float64)
+        env_dims = JOB.get('env_dims') or [0.75, 0.06, 2.25, 0.0]
+    if JOB.get('env_M') and env_M is not None and env_kind in ('bench', 'highbar', 'lowbar', 'dipbars'):
+        env_M = np.array(JOB['env_M'], dtype=np.float64)
 
     # 4. Sample every frame
     PB = arm.pose.bones
