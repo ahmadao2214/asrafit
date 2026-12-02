@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
@@ -45,11 +45,14 @@ function FinishStripInner({
   Omit<FinishStripScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
   const deck = finishClapDeckOf(data)
+  // A finger on the board wipes or claps: the summary doesn't scroll under it
+  const [boardHeld, setBoardHeld] = useState(false)
   return (
     <TrainingScreen
       sport={sport}
       scheme={scheme}
       ground="instrument"
+      scroll={{ scrollEnabled: !boardHeld }}
       testID={testID}
       hiddenFromAccessibility={Boolean(prompt)}
       overlay={prompt ? <ExecuteDialog {...prompt} testID={`${testID}-prompt`} /> : undefined}
@@ -98,7 +101,13 @@ function FinishStripInner({
 
       {/* The strip: a Pure Board on boardSurface. Chalk dust claps into the day's best number. */}
       <YStack rounded={RADIUS_ROLES.container} overflow="hidden" testID={`${testID}-strip-frame`}>
-        <ChalkClapBoard sport={sport} scheme={scheme} deck={deck} testID={`${testID}-strip`} />
+        <ChalkClapBoard
+          sport={sport}
+          scheme={scheme}
+          deck={deck}
+          onTouchingChange={setBoardHeld}
+          testID={`${testID}-strip`}
+        />
       </YStack>
 
       <Body testID={`${testID}-message`}>{data.message}</Body>

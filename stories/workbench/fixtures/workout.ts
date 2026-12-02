@@ -185,6 +185,9 @@ export const SET_EDIT: SetEditData = {
   canSaveWithoutLogging: true,
 }
 
+/** The logged lifts' tonnage (sets × reps × load); the plank is a timed hold and moves none. */
+const FINISH_TONNAGE = 4 * 6 * 135 + 3 * 5 * 185 + 3 * 8 * 30 + 3 * 10 * 25
+
 export const FINISH: FinishData = {
   subtitle: 'Lower Body Foundation · Wed, Nov 25',
   stats: [
@@ -209,7 +212,7 @@ export const FINISH: FinishData = {
   clapDeck: buildFinishClapDeck({
     workoutName: 'Lower Body Foundation',
     setsLogged: 16,
-    totalWeightMoved: 14_200,
+    totalWeightMoved: FINISH_TONNAGE,
     topSet: { load: 135, liftName: 'Back Squat' },
     weekProgress: { completed: 2, total: 3, week: 4, phase: 'GPP' },
   }),
@@ -222,7 +225,7 @@ export const FINISH_WEEK_COMPLETE: FinishData = {
   clapDeck: buildFinishClapDeck({
     workoutName: 'Lower Body Foundation',
     setsLogged: 16,
-    totalWeightMoved: 14_200,
+    totalWeightMoved: FINISH_TONNAGE,
     topSet: { load: 135, liftName: 'Back Squat' },
     weekProgress: { completed: 3, total: 3, week: 4, phase: 'GPP' },
   }),
@@ -234,16 +237,20 @@ export const FINISH_PR: FinishData = {
   stats: [
     { value: '45', label: 'min' },
     { value: '16', label: 'sets' },
-    { value: '245 lb', label: 'top set' },
+    { value: '200 lb', label: 'top set' },
   ],
   message: 'New Back Squat best. Next up: Power & Conditioning on Fri.',
+  logged: FINISH.logged.map((lift) =>
+    lift.id === 'back-squat' ? { ...lift, detail: '4 × 6 · 200 lb' } : lift
+  ),
+  // 4 × 6 at 200 lb is an estimated 1RM of 240 (Epley, rounded), over a stored 230
   clapDeck: buildFinishClapDeck({
     workoutName: 'Lower Body Foundation',
     setsLogged: 16,
-    totalWeightMoved: 16_800,
-    topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
+    totalWeightMoved: 4 * 6 * 200 + 3 * 5 * 185 + 3 * 8 * 30 + 3 * 10 * 25,
+    topSet: { load: 200, liftName: 'Back Squat' },
     weekProgress: { completed: 3, total: 3, week: 4, phase: 'GPP' },
-    newPR: { load: 245, liftName: 'Back Squat' },
+    newPR: { load: 240, liftName: 'Back Squat', single: false },
   }),
 }
 

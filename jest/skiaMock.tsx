@@ -1,7 +1,11 @@
 /**
  * A Jest stand-in for `@shopify/react-native-skia`: the native Skia binaries
  * don't load in Node. `Canvas` renders a plain View; drawing calls do nothing;
- * `useTypeface` stays null, so a board never starts its simulation in a test.
+ * `useTypeface` stays null, so a board never starts its simulation in a test,
+ * unless a test hands it a typeface with `setMockTypeface`.
+ *
+ * Like the real binary, a recorder must begin before it finishes: Skia
+ * dereferences a null record otherwise and crashes the app on mount.
  */
 import React from 'react'
 import { View, type ViewProps } from 'react-native'
@@ -19,10 +23,20 @@ export const Skia = {
   Color: (value: string) => value,
   Paint: () => paint,
   XYWHRect: (x: number, y: number, width: number, height: number) => ({ x, y, width, height }),
-  PictureRecorder: () => ({
-    beginRecording: () => canvas,
-    finishRecordingAsPicture: () => picture,
-  }),
+  PictureRecorder: () => {
+    let began = false
+    return {
+      beginRecording: (_bounds?: unknown) => {
+        began = true
+        return canvas
+      },
+      finishRecordingAsPicture: () => {
+        if (!began)
+          throw new Error('finishRecordingAsPicture() before beginRecording(): crashes Skia')
+        return { ...picture }
+      },
+    }
+  },
   Surface: { Make: () => null, MakeOffscreen: () => null },
   PathBuilder: { Make: () => builder },
   Font: () => ({ measureText: () => ({ x: 0, y: 0, width: 0, height: 0 }) }),
@@ -30,7 +44,22 @@ export const Skia = {
   MaskFilter: { MakeBlur: noop },
 }
 
-export const useTypeface = () => null
+let mockTypeface: object | null = null
+/** Hand the boards a typeface (or null again), so a test can run the full mount. */
+export function setMockTypeface(value: object | null) {
+  mockTypeface = value
+}
+export const useTypeface = () => mockTypeface
+
+export function createPicture(
+  draw: (c: typeof canvas) => void,
+  rect?: { width: number; height: number }
+) {
+  const recorder = Skia.PictureRecorder()
+  const c = recorder.beginRecording(Skia.XYWHRect(0, 0, rect?.width ?? 1, rect?.height ?? 1))
+  draw(c)
+  return recorder.finishRecordingAsPicture()
+}
 export const useFont = () => null
 
 export function Canvas({

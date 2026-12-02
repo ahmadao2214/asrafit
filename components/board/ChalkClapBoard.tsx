@@ -18,6 +18,7 @@ import {
   Skia,
   StrokeCap,
   TileMode,
+  createPicture,
   useTypeface,
   type SkCanvas,
   type SkFont,
@@ -33,10 +34,10 @@ import {
   EYEBROW_BASELINE,
   EYEBROW_SIZE,
   HERO_BASELINE,
-  STEP_MS,
   UNIT_BASELINE,
   UNIT_SIZE,
   createChalkClap,
+  createFrameLoop,
   hazeCells,
   heroFontSize,
   samplePoints,
@@ -59,6 +60,15 @@ const BODY_TTF = require('@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakar
 type Fonts = { display: SkTypeface; body: SkTypeface }
 
 const color = (css: string) => Skia.Color(css)
+
+/** Release a Skia object now rather than at garbage collection (mocks have no dispose). */
+const dispose = (object: { dispose?: () => void } | null | undefined) => object?.dispose?.()
+
+/** RN's frame callback (its timestamp is `performance.now()`, like the browser's). */
+const nativeFrames = {
+  request: (callback: (timestamp: number) => void) => requestAnimationFrame(callback),
+  cancel: (handle: number) => cancelAnimationFrame(handle),
+}
 
 /** The Pure Board, drawn once per size and palette into an image: no court, no route, no copy. */
 function makePureBoard(W: number, H: number, T: ChalkClapPalette): SkImage | null {
@@ -114,11 +124,7 @@ function makePureBoard(W: number, H: number, T: ChalkClapPalette): SkImage | nul
       Skia.Shader.MakeLinearGradient(
         { x: 0, y: 0 },
         { x: W, y: H },
-        [
-          color('rgba(255,255,255,0.55)'),
-          color('rgba(255,255,255,0)'),
-          color('rgba(255,255,255,0.15)'),
-        ],
+        [color(rgba(T.chalk, 0.55)), color(rgba(T.chalk, 0)), color(rgba(T.chalk, 0.15))],
         [0, 0.45, 1],
         TileMode.Clamp
       )
@@ -138,25 +144,31 @@ function makePureBoard(W: number, H: number, T: ChalkClapPalette): SkImage | nul
     }
   }
   surface.flush()
-  return surface.makeImageSnapshot()
+  const image = surface.makeImageSnapshot()
+  dispose(surface)
+  return image
 }
 
 /** The hero's glyphs, sampled offscreen in Barlow Condensed. */
-function sampleHero(W: number, H: number, text: string, font: SkFont): Point[] {
+function sampleHero(W: number, H: number, text: string, font: SkFont, ink: string): Point[] {
   const surface = Skia.Surface.Make(W, H)
   if (!surface) return [[W / 2, H / 2]]
   const c = surface.getCanvas()
   const paint = Skia.Paint()
-  paint.setColor(color('#ffffff'))
+  // Only the alpha channel is read, so the ink's own colour doesn't matter
+  paint.setColor(color(ink))
   const width = font.measureText(text).width
   c.drawText(text, W * 0.5 - width / 2, H * HERO_BASELINE, paint, font)
   surface.flush()
-  const pixels = surface.makeImageSnapshot().readPixels(0, 0, {
+  const image = surface.makeImageSnapshot()
+  const pixels = image.readPixels(0, 0, {
     width: W,
     height: H,
     colorType: ColorType.RGBA_8888,
     alphaType: AlphaType.Unpremul,
   })
+  dispose(image)
+  dispose(surface)
   return pixels ? samplePoints(pixels, W, H, 2) : [[W / 2, H / 2]]
 }
 
@@ -280,7 +292,8 @@ function recordFrame(
   return recorder.finishRecordingAsPicture()
 }
 
-const emptyPicture = () => Skia.PictureRecorder().finishRecordingAsPicture()
+/** A blank picture for the first frame. A recorder must begin before it finishes. */
+const emptyPicture = () => createPicture(() => {}, { width: 1, height: 1 })
 
 /**
  * The finish strip's Pure Board on iOS and Android, drawn with Skia. Drag to
@@ -294,6 +307,7 @@ export function ChalkClapBoard({
   scheme,
   deck,
   height = CHALK_CLAP_HEIGHT,
+  onTouchingChange,
   testID,
 }: ChalkClapBoardProps) {
   const reduceMotion = useReducedMotion()
@@ -305,6 +319,11 @@ export function ChalkClapBoard({
   const picture = useSharedValue<SkPicture>(blank)
   const simRef = useRef<ChalkClap | null>(null)
   const wakeRef = useRef<() => void>(() => {})
+  // The card the athlete is on and the deck it belongs to, so a board rebuilt
+  // for a new size stays on that card
+  const activeRef = useRef(0)
+  const builtKeyRef = useRef<string | null>(null)
+  const touchIds = useRef(new Set<number>())
   const key = deckKey(deck)
   const palette = useMemo(() => chalkClapPalette(sport, scheme), [sport, scheme])
 
@@ -320,21 +339,20 @@ export function ChalkClapBoard({
     const fonts: Fonts = { display, body }
     const board = makePureBoard(W, H, T)
     const slides = deck.map((slide) =>
-      sampleHero(W, H, slide.hero, Skia.Font(display, heroFontSize(slide.kind, W, H)))
+      sampleHero(W, H, slide.hero, Skia.Font(display, heroFontSize(slide.kind, W, H)), T.words)
     )
-    let cancelled = false
-    let raf = 0
-    let running = false
-    let simT = 0
-    let acc = 0
-    let lastMs = 0
+    const resume = builtKeyRef.current === key ? activeRef.current : undefined
+    builtKeyRef.current = key
+    if (resume === undefined) activeRef.current = 0
     const sim = createChalkClap({
       width: W,
       height: H,
       dark: T.dark,
       slides,
       reduceMotion,
+      startAt: resume,
       onSlideChange: (index) => {
+        activeRef.current = index
         setActive(index)
         announce(index)
       },
@@ -346,63 +364,62 @@ export function ChalkClapBoard({
       },
     })
     simRef.current = sim
+    // A replaced picture may still be on screen for a frame, so it is released two frames later
+    const shown: SkPicture[] = []
     const draw = () => {
       const slide = deck[sim.activeIndex()]
-      picture.value = recordFrame(sim, W, H, T, board, fonts, slide)
+      const next = recordFrame(sim, W, H, T, board, fonts, slide)
+      picture.value = next
+      shown.push(next)
+      if (shown.length > 2) dispose(shown.shift())
     }
-    const frame = (nowMs: number) => {
-      if (cancelled) return
-      const dt = Math.min(50, nowMs - lastMs)
-      lastMs = nowMs
-      acc += dt
-      while (acc >= STEP_MS) {
-        simT += STEP_MS
-        sim.step(simT)
-        acc -= STEP_MS
-      }
-      draw()
-      // Rest once the dust has settled: no frames until the next touch
-      if (sim.settled()) {
-        running = false
-        return
-      }
-      raf = requestAnimationFrame(frame)
-    }
-    const wake = () => {
-      if (running || cancelled) return
-      running = true
-      acc = 0
-      lastMs = Date.now()
-      raf = requestAnimationFrame(frame)
-    }
-    wakeRef.current = wake
+    const loop = createFrameLoop({ sim, draw, scheduler: nativeFrames })
+    wakeRef.current = loop.wake
     draw()
-    if (!reduceMotion) wake()
+    if (!reduceMotion) loop.wake()
     return () => {
-      cancelled = true
-      cancelAnimationFrame(raf)
+      loop.stop()
       simRef.current = null
       wakeRef.current = () => {}
+      picture.value = blank
+      shown.forEach(dispose)
+      dispose(board)
     }
     // The deck is read through its key
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [width, height, key, palette, display, body, reduceMotion])
 
-  // Every finger is its own hand. The board keeps the responder, so a parent
-  // ScrollView doesn't take a wipe for a scroll.
+  useEffect(() => () => dispose(blank), [blank])
+
+  // Every finger is its own hand. The board keeps the responder, and the
+  // screen's scroll is switched off while a finger is down, so a vertical wipe
+  // isn't taken for a scroll.
   const touches = useCallback(
     (event: GestureResponderEvent, type: 'down' | 'move' | 'up' | 'cancel') => {
+      const ids = touchIds.current
+      const wasTouching = ids.size > 0
       const sim = simRef.current
-      if (!sim) return
-      const list: readonly NativeTouchEvent[] =
-        type === 'move' ? event.nativeEvent.touches : event.nativeEvent.changedTouches
-      for (const t of list) sim.pointer(type, t.identifier, t.locationX, t.locationY)
+      if (type === 'cancel') {
+        // The system took the touch: every finger on the board lets go
+        for (const id of ids) sim?.pointer('cancel', id, 0, 0)
+        ids.clear()
+      } else {
+        const list: readonly NativeTouchEvent[] =
+          type === 'move' ? event.nativeEvent.touches : event.nativeEvent.changedTouches
+        for (const t of list) {
+          if (type === 'down') ids.add(t.identifier)
+          if (type === 'up') ids.delete(t.identifier)
+          sim?.pointer(type, t.identifier, t.locationX, t.locationY)
+        }
+      }
+      if (wasTouching !== ids.size > 0) onTouchingChange?.(ids.size > 0)
       wakeRef.current()
     },
-    []
+    [onTouchingChange]
   )
 
-  const next = useCallback(() => {
+  /** VoiceOver and TalkBack: the next card, with no motion, announced. */
+  const advanceForAssistive = useCallback(() => {
     const sim = simRef.current
     if (!sim) {
       advance()
@@ -421,8 +438,10 @@ export function ChalkClapBoard({
       accessibilityLabel={card?.accessibilityLabel}
       accessibilityActions={[{ name: 'activate' }]}
       onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === 'activate') next()
+        if (event.nativeEvent.actionName === 'activate') advanceForAssistive()
       }}
+      // iOS routes VoiceOver's double-tap here, not to the activate action
+      onAccessibilityTap={advanceForAssistive}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onStartShouldSetResponderCapture={() => true}

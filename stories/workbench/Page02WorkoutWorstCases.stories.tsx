@@ -317,11 +317,7 @@ export const ExecuteLastLiftDone: Story = {
   play: async ({ canvasElement, globals }) => {
     const canvas = within(canvasElement)
     const { sport, scheme } = resolveGlobals(globals)
-    assertCopy(canvasElement, [
-      'Copenhagen Plank',
-      'Bodyweight',
-      'Finish Workout',
-    ])
+    assertCopy(canvasElement, ['Copenhagen Plank', 'Bodyweight', 'Finish Workout'])
     assertNeutralPrimaryCta(canvas.getByTestId('execute-primary'), sport, scheme)
     assertNoBoard(canvasElement)
   },
@@ -365,6 +361,14 @@ export const FinishStripPartial: Story = {
       'top set',
     ])
     assertNoForbiddenCopy(canvasElement)
+    // The board is a button named for the deck's opening card, with nothing written on it
+    const strip = within(canvasElement).getByTestId('finish-strip-strip')
+    await expect(strip).toHaveAttribute('role', 'button')
+    await expect(strip).toHaveAttribute(
+      'aria-label',
+      workout.FINISH_PARTIAL.clapDeck?.[0]?.accessibilityLabel ?? ''
+    )
+    expect(strip.textContent ?? '').toBe('')
   },
 }
 
@@ -375,5 +379,10 @@ export const FinishStripCheckIn: Story = {
     const dialog = canvas.getByRole('alertdialog', { name: 'Your Build block is over' })
     assertCopy(dialog, ['Start check-in', "I'll do it later"])
     assertNoForbiddenCopy(canvasElement)
+    // The board stays under the dialog, on its opening card
+    await expect(canvas.getByTestId('finish-strip-strip')).toHaveAttribute(
+      'aria-label',
+      workout.FINISH.clapDeck?.[0]?.accessibilityLabel ?? ''
+    )
   },
 }

@@ -3,6 +3,7 @@ import {
   SETTLE_MS,
   STEP_MS,
   createChalkClap,
+  createFrameLoop,
   grainBudget,
   hazeCells,
   heroFontSize,
@@ -105,12 +106,47 @@ describe('createChalkClap', () => {
     expect(inBlock(b.sim, SLIDES[0])).toBeGreaterThan(0.9)
   })
 
-  it('claps the opening palms at once when a finger lands early', () => {
+  it('brings the opening palms together when a finger lands early, and claps once, on the next step', () => {
     const b = board()
     b.run(50)
     b.sim.pointer('down', 1, 20, 20)
+    // Nothing fires on the finger itself: the clap is on the next step, where it is seen
+    expect(b.claps).toEqual([])
+    b.run(STEP_MS)
     expect(b.claps).toEqual([0])
     b.sim.pointer('up', 1, 20, 20)
+    b.run(1000)
+    expect(b.claps).toEqual([0])
+    expect(b.sim.activeIndex()).toBe(0)
+  })
+
+  it('reforms the card when a chalk-up is cancelled, without moving on', () => {
+    const b = board()
+    b.run(SETTLE_MS + 1200)
+    b.sim.pointer('down', 1, W / 2, H * 0.8)
+    b.run(HOLD_MS + 400)
+    // The chalk-up crumbled the digits
+    expect(b.sim.grains().some((p) => !p.fall && p.tx !== undefined)).toBe(false)
+    b.sim.pointer('cancel', 1, W / 2, H * 0.8)
+    expect(b.sim.activeIndex()).toBe(0)
+    expect(b.claps).toEqual([0])
+    b.run(SETTLE_MS + 1500)
+    expect(inBlock(b.sim, SLIDES[0])).toBeGreaterThan(0.95)
+    expect(b.sim.grains().filter((p) => p.tx !== undefined).length).toBeGreaterThan(500)
+    expect(b.sim.labelAlpha()).toBeGreaterThan(0.2)
+    expect(b.sim.settled()).toBe(true)
+  })
+
+  it('starts settled on a given card, with no opening clap and no slide change', () => {
+    const b = board({ startAt: 2 })
+    expect(b.sim.activeIndex()).toBe(2)
+    expect(b.claps).toEqual([])
+    expect(b.changes).toEqual([])
+    expect(inBlock(b.sim, SLIDES[2])).toBe(1)
+    expect(b.sim.settled()).toBe(true)
+    // The next clap moves on from there
+    holdAndClap(b)
+    expect(b.sim.activeIndex()).toBe(0)
   })
 
   it('wipes on a drag: dabs, clear circles, and dust pushed aside that pulls back', () => {
@@ -246,5 +282,81 @@ describe('heroFontSize and hazeCells', () => {
     )
     expect([cols, rows]).toEqual([2, 2])
     expect([...cells]).toEqual([2, 0, 0, 1])
+  })
+})
+
+describe('createFrameLoop', () => {
+  /** RN and the browser pass a boot-relative `performance.now()`, nowhere near `Date.now()`. */
+  function fakeFrames(start = 100) {
+    let queued: ((t: number) => void) | null = null
+    let t = start
+    let requests = 0
+    return {
+      scheduler: {
+        request: (cb: (t: number) => void) => {
+          queued = cb
+          requests++
+          return requests
+        },
+        cancel: () => {
+          queued = null
+        },
+      },
+      /** Run queued frames, 60 a second, until none is queued or `max` have run. */
+      run(max: number) {
+        let ran = 0
+        while (queued && ran < max) {
+          const cb = queued
+          queued = null
+          t += 1000 / 60
+          cb(t)
+          ran++
+        }
+        return ran
+      },
+      pending: () => queued !== null,
+    }
+  }
+
+  it('steps the board from boot-relative frame timestamps: it claps, settles and stops', () => {
+    const claps: number[] = []
+    const sim = createChalkClap({
+      width: W,
+      height: H,
+      dark: true,
+      slides: SLIDES,
+      random: seededRandom(3),
+      onClap: (i) => claps.push(i),
+    })
+    const frames = fakeFrames(100)
+    let draws = 0
+    const loop = createFrameLoop({ sim, draw: () => draws++, scheduler: frames.scheduler })
+    loop.wake()
+    frames.run(60)
+    expect(loop.time()).toBeGreaterThan(900)
+    expect(claps).toEqual([0])
+    const ran = frames.run(2000)
+    expect(ran).toBeLessThan(2000)
+    expect(sim.settled()).toBe(true)
+    expect(loop.running()).toBe(false)
+    expect(frames.pending()).toBe(false)
+    expect(draws).toBe(60 + ran)
+  })
+
+  it('advances one step on the first frame after a wake, never a jump', () => {
+    const sim = createChalkClap({ width: W, height: H, dark: true, slides: SLIDES, startAt: 0 })
+    const frames = fakeFrames(5_000_000)
+    const loop = createFrameLoop({ sim, draw: () => {}, scheduler: frames.scheduler })
+    loop.wake()
+    frames.run(1)
+    expect(loop.time()).toBeCloseTo(STEP_MS)
+    expect(loop.running()).toBe(false)
+    // Waking again after a long pause still advances one step
+    sim.pointer('down', 1, 10, 10)
+    loop.wake()
+    frames.run(1)
+    expect(loop.time()).toBeCloseTo(2 * STEP_MS)
+    loop.stop()
+    expect(frames.pending()).toBe(false)
   })
 })

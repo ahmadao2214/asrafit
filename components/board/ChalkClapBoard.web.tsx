@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { View, type LayoutChangeEvent } from 'react-native'
+import { Text, View, type LayoutChangeEvent } from 'react-native'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import {
   ALPHA,
   EYEBROW_BASELINE,
   EYEBROW_SIZE,
   HERO_BASELINE,
-  STEP_MS,
   UNIT_BASELINE,
   UNIT_SIZE,
   createChalkClap,
+  createFrameLoop,
   heroFontSize,
   samplePoints,
   type ChalkClap,
@@ -30,6 +30,20 @@ import {
 
 const DPR = () => Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)
 
+const browserFrames = {
+  request: (callback: (timestamp: number) => void) => requestAnimationFrame(callback),
+  cancel: (handle: number) => cancelAnimationFrame(handle),
+}
+
+/** Read by screen readers, never seen. */
+const VISUALLY_HIDDEN = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  opacity: 0,
+} as const
+
 function offscreen(W: number, H: number, hi = true): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas')
   const dpr = hi ? DPR() : 1
@@ -40,12 +54,13 @@ function offscreen(W: number, H: number, hi = true): [HTMLCanvasElement, CanvasR
   return [c, x]
 }
 
-function sampleHero(W: number, H: number, text: string, size: number): Point[] {
+function sampleHero(W: number, H: number, text: string, size: number, ink: string): Point[] {
   const c = document.createElement('canvas')
   c.width = W
   c.height = H
   const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
-  x.fillStyle = '#fff'
+  // Only the alpha channel is read, so the ink's own colour doesn't matter
+  x.fillStyle = ink
   x.font = `700 ${size}px ${DISPLAY_FONT_WEB}`
   x.textAlign = 'center'
   x.textBaseline = 'alphabetic'
@@ -87,9 +102,9 @@ function makePureBoard(W: number, H: number, T: ChalkClapPalette, R: () => numbe
     x.globalAlpha = 1
   } else {
     const g = x.createLinearGradient(0, 0, W, H)
-    g.addColorStop(0, 'rgba(255,255,255,0.55)')
-    g.addColorStop(0.45, 'rgba(255,255,255,0)')
-    g.addColorStop(1, 'rgba(255,255,255,0.15)')
+    g.addColorStop(0, rgba(T.chalk, 0.55))
+    g.addColorStop(0.45, rgba(T.chalk, 0))
+    g.addColorStop(1, rgba(T.chalk, 0.15))
     x.fillStyle = g
     x.fillRect(0, 0, W, H)
     x.strokeStyle = rgba(T.words, 0.035)
@@ -130,21 +145,38 @@ export function ChalkClapBoard({
   scheme,
   deck,
   height = CHALK_CLAP_HEIGHT,
+  onTouchingChange,
   testID,
 }: ChalkClapBoardProps) {
   const reduceMotion = useReducedMotion()
   const { card, setActive, announce, advance } = useActiveCard(deck)
   const [width, setWidth] = useState(0)
+  // The device pixel ratio changes when the window moves to another screen
+  const [dpr, setDpr] = useState(DPR)
+  // What a keyboard or screen-reader advance says (RN Web's announce is a no-op)
+  const [liveText, setLiveText] = useState('')
   const wrapRef = useRef<ComponentRef<typeof View>>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const simRef = useRef<ChalkClap | null>(null)
   const wakeRef = useRef<() => void>(() => {})
+  // The card the athlete is on and the deck it belongs to, so a board rebuilt
+  // for a new size stays on that card
+  const activeRef = useRef(0)
+  const builtKeyRef = useRef<string | null>(null)
+  const touchingRef = useRef(new Set<number>())
   const key = deckKey(deck)
   const palette = chalkClapPalette(sport, scheme)
-  const paletteKey = `${palette.surface}|${palette.words}|${palette.marker}`
+  const paletteKey = `${palette.surface}|${palette.words}|${palette.marker}|${palette.chalk}`
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     setWidth(Math.round(event.nativeEvent.layout.width))
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onResize = () => setDpr(DPR())
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
   }, [])
 
   useEffect(() => {
@@ -153,18 +185,13 @@ export function ChalkClapBoard({
     const W = width
     const H = height
     const T = palette
-    const dpr = DPR()
     canvas.width = Math.round(W * dpr)
     canvas.height = Math.round(H * dpr)
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     let cancelled = false
-    let raf = 0
-    let simT = 0
-    let acc = 0
-    let lastMs = 0
-    let running = false
+    let loop: ReturnType<typeof createFrameLoop> | null = null
     const [haze, hz] = offscreen(Math.ceil(W / 4), Math.ceil(H / 4), false)
     let board: HTMLCanvasElement | null = null
 
@@ -220,53 +247,33 @@ export function ChalkClapBoard({
       }
     }
 
-    const frame = (nowMs: number) => {
-      const sim = simRef.current
-      if (cancelled || !sim) return
-      const dt = Math.min(50, nowMs - lastMs)
-      lastMs = nowMs
-      acc += dt
-      while (acc >= STEP_MS) {
-        simT += STEP_MS
-        sim.step(simT)
-        acc -= STEP_MS
-      }
-      draw(sim)
-      // Rest once the dust has settled: no frames until the next touch
-      if (sim.settled()) {
-        running = false
-        return
-      }
-      raf = requestAnimationFrame(frame)
-    }
-    const wake = () => {
-      if (running || cancelled) return
-      running = true
-      acc = 0
-      lastMs = performance.now()
-      raf = requestAnimationFrame(frame)
-    }
-    wakeRef.current = wake
-
     const start = () => {
       if (cancelled) return
       board = makePureBoard(W, H, T, Math.random)
       const slides = deck.map((slide) =>
-        sampleHero(W, H, slide.hero, heroFontSize(slide.kind, W, H))
+        sampleHero(W, H, slide.hero, heroFontSize(slide.kind, W, H), T.words)
       )
-      simRef.current = createChalkClap({
+      const resume = builtKeyRef.current === key ? activeRef.current : undefined
+      builtKeyRef.current = key
+      if (resume === undefined) activeRef.current = 0
+      const sim = createChalkClap({
         width: W,
         height: H,
         dark: T.dark,
         slides,
         reduceMotion,
+        startAt: resume,
         onSlideChange: (index) => {
+          activeRef.current = index
           setActive(index)
           announce(index)
         },
       })
-      draw(simRef.current)
-      if (!reduceMotion) wake()
+      simRef.current = sim
+      loop = createFrameLoop({ sim, draw: () => draw(sim), scheduler: browserFrames })
+      wakeRef.current = loop.wake
+      draw(sim)
+      if (!reduceMotion && resume === undefined) loop.wake()
     }
     // The dust spells the hero in Barlow Condensed: wait for the face before sampling
     const fonts = typeof document !== 'undefined' ? document.fonts : undefined
@@ -279,29 +286,36 @@ export function ChalkClapBoard({
 
     return () => {
       cancelled = true
-      cancelAnimationFrame(raf)
+      loop?.stop()
       simRef.current = null
       wakeRef.current = () => {}
     }
     // palette is read through paletteKey; the deck through its key
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, height, key, paletteKey, reduceMotion])
+  }, [width, height, dpr, key, paletteKey, reduceMotion])
 
   // Pointers: each finger is its own hand; capture keeps a drag on the board
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    const touching = touchingRef.current
     const pos = (e: PointerEvent): [number, number] => {
       const r = canvas.getBoundingClientRect()
       return [e.clientX - r.left, e.clientY - r.top]
+    }
+    const report = (was: boolean) => {
+      if (was !== touching.size > 0) onTouchingChange?.(touching.size > 0)
     }
     const down = (e: PointerEvent) => {
       const sim = simRef.current
       if (!sim) return
       e.preventDefault()
       canvas.setPointerCapture?.(e.pointerId)
+      const was = touching.size > 0
+      touching.add(e.pointerId)
       const [x, y] = pos(e)
       sim.pointer('down', e.pointerId, x, y)
+      report(was)
       wakeRef.current()
     }
     const move = (e: PointerEvent) => {
@@ -311,6 +325,9 @@ export function ChalkClapBoard({
       sim.pointer('move', e.pointerId, x, y)
     }
     const up = (type: 'up' | 'cancel') => (e: PointerEvent) => {
+      const was = touching.size > 0
+      touching.delete(e.pointerId)
+      report(was)
       const sim = simRef.current
       if (!sim) return
       const [x, y] = pos(e)
@@ -329,18 +346,23 @@ export function ChalkClapBoard({
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onCancel)
     }
-  }, [width, reduceMotion])
+  }, [width, reduceMotion, onTouchingChange])
 
-  /** Keyboard and screen readers: the next card, with no motion. */
+  /** Keyboard and screen readers: the next card, with no motion, said aloud. */
   const next = useCallback(() => {
     const sim = simRef.current
-    if (!sim) {
+    const index = sim
+      ? (sim.activeIndex() + 1) % deck.length
+      : (activeRef.current + 1) % deck.length
+    if (sim) {
+      sim.next()
+      wakeRef.current()
+    } else {
+      activeRef.current = index
       advance()
-      return
     }
-    sim.next()
-    wakeRef.current()
-  }, [advance])
+    setLiveText(deck[index]?.accessibilityLabel ?? '')
+  }, [advance, deck])
 
   useEffect(() => {
     const el = wrapRef.current as unknown as HTMLElement | null
@@ -364,24 +386,33 @@ export function ChalkClapBoard({
   }, [next])
 
   return (
-    <View
-      ref={wrapRef}
-      onLayout={onLayout}
-      focusable
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={card?.accessibilityLabel}
-      testID={testID}
-      style={{ height, width: '100%', backgroundColor: palette.surface }}
-    >
-      {width > 0 ? (
-        <canvas
-          ref={canvasRef}
-          aria-hidden
-          data-testid={testID ? `${testID}-canvas` : undefined}
-          style={{ width, height, display: 'block', touchAction: 'none', cursor: 'grab' }}
-        />
-      ) : null}
+    <View style={{ height, width: '100%' }}>
+      <View
+        ref={wrapRef}
+        onLayout={onLayout}
+        focusable
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={card?.accessibilityLabel}
+        testID={testID}
+        style={{ height, width: '100%', backgroundColor: palette.surface }}
+      >
+        {width > 0 ? (
+          <canvas
+            ref={canvasRef}
+            aria-hidden
+            data-testid={testID ? `${testID}-canvas` : undefined}
+            style={{ width, height, display: 'block', touchAction: 'none', cursor: 'grab' }}
+          />
+        ) : null}
+      </View>
+      <Text
+        accessibilityLiveRegion="polite"
+        testID={testID ? `${testID}-live` : undefined}
+        style={VISUALLY_HIDDEN}
+      >
+        {liveText}
+      </Text>
     </View>
   )
 }

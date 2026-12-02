@@ -4,6 +4,7 @@ import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { activeSeconds } from '../lib/sessionTiming'
+import { athleteDayOf } from '../lib/trainingScreens'
 import { finishWeekProgress } from '../lib/workoutScreens'
 import {
   completionSlotAt,
@@ -111,16 +112,12 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     api.userMaxes.getMaxesForExercises,
     finishExerciseIds.length ? { exerciseIds: finishExerciseIds } : 'skip'
   )
-  const programState = useQuery(api.userPrograms.getCurrentProgramState, sessionId ? {} : 'skip')
-  const weekSchedule = useQuery(
-    api.scheduleOverrides.getWeekSchedule,
-    session?.template && programState
-      ? { phase: session.template.phase, week: programState.week }
-      : 'skip'
-  )
-  const recentSessions = useQuery(
-    api.gppWorkoutSessions.getHistory,
-    sessionId ? { limit: 20 } : 'skip'
+  // The program calendar is the week's source of truth: the athlete's own
+  // weeks, overrides and moved dates, as Program shows them
+  const [athleteDay] = useState(() => athleteDayOf(new Date()))
+  const calendar = useQuery(
+    api.workoutCalendar.getFullProgramCalendar,
+    sessionId ? athleteDay : 'skip'
   )
 
   const updateProgress = useMutation(api.gppWorkoutSessions.updateProgress)
@@ -476,16 +473,11 @@ export function useWorkoutExecution(sessionId: string | undefined) {
 
   const weekProgress = useMemo(
     () =>
-      template
-        ? finishWeekProgress({
-            sessionId,
-            template,
-            programWeek: programState?.week,
-            plannedSessions: weekSchedule?.length,
-            history: recentSessions,
-          })
-        : null,
-    [sessionId, template, programState?.week, weekSchedule?.length, recentSessions]
+      finishWeekProgress({
+        templateId: session?.templateId ? String(session.templateId) : undefined,
+        calendar,
+      }),
+    [session?.templateId, calendar]
   )
 
   return {
@@ -508,7 +500,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     totals: sessionTotals(setLog.completions),
     /** Stored maxes by exercise id; `undefined` while loading, `null`/`{}` when none. */
     storedMaxes,
-    /** The week this session belongs to, counting it; null when it isn't known yet. */
+    /** The week this session belongs to, counting it: `undefined` while loading, null when unknown. */
     weekProgress,
     updateSet,
     addSet,

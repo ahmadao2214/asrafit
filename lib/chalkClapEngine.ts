@@ -129,6 +129,11 @@ export interface ChalkClapOptions {
   onClap?: (index: number) => void
   /** The active card changed. */
   onSlideChange?: (index: number) => void
+  /**
+   * Start settled on this card, with no opening clap: a board rebuilt for a
+   * new size keeps the card the athlete is on.
+   */
+  startAt?: number
 }
 
 export interface ChalkClap {
@@ -421,7 +426,7 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
   }
 
   /** The card's dust, already resting in its digits: no burst, no motion. */
-  function snapTo(index: number) {
+  function snapTo(index: number, notify = true) {
     hands.clear()
     dabs = []
     wipes = []
@@ -446,7 +451,32 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
     clapT = -1e9
     lastLoad = MAX
     clapsFired = Math.max(1, clapsFired)
-    setActive(index)
+    if (notify) setActive(index)
+    else activeIdx = index
+  }
+
+  /**
+   * A cancelled chalk-up (the system took the touch) leaves the board empty:
+   * the card's dust drifts back into its digits, on the same card.
+   */
+  function reform() {
+    const pts = slides[activeIdx]
+    const n = Math.round(MAX * TF)
+    const tg = pickPts(pts, n)
+    for (let i = 0; i < n; i++) {
+      const [x, y] = tg[i]
+      const t = tooth(x, y)
+      if (t <= 0.2) continue
+      const g = newGrain(x + gauss() * 10, y + gauss() * 10)
+      g.tx = x
+      g.ty = y
+      g.ct = now - 1020
+      g.d = R() * 200
+      g.b = t > 0.6 ? 3 : t > 0.45 ? 2 : t > 0.32 ? 1 : 0
+      P.push(g)
+    }
+    clapT = now - 2000
+    lastLoad = MAX
   }
 
   function near(
@@ -496,12 +526,18 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
     if (!h) return
     if (h.mode === 'load') {
       if (type === 'up') clap(h.grains, h.vx, h.vy)
-      else
+      else {
         h.grains.forEach((g) => {
           g.fall = true
           g.fade = now + 600
           P.push(g)
         })
+        hands.delete(id)
+        const othersLoading = [...hands.values()].some((other) => other.mode === 'load')
+        const hero = P.some((p) => !p.dead && !p.fall && p.tx !== undefined)
+        if (!othersLoading && !hero) reform()
+        return
+      }
     } else if (h.mode === 'pending' && type === 'up') {
       // A quick tap puffs the dust away from the finger
       for (const p of P) {
@@ -549,7 +585,9 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
     })
   }
 
-  if (reduce) snapTo(0)
+  if (options.startAt !== undefined)
+    snapTo(Math.min(Math.max(0, options.startAt), slides.length - 1), false)
+  else if (reduce) snapTo(0)
   else spawnOpeningClap()
 
   return {
@@ -583,10 +621,12 @@ export function createChalkClap(options: ChalkClapOptions): ChalkClap {
         return
       }
       if (type === 'down') {
-        const demo = [...hands.values()].filter((h) => h.demo)
-        if (demo.length) {
-          clap(demo.flatMap((h) => h.grains))
-          for (const [k, h] of hands) if (h.demo) hands.delete(k)
+        // A finger landing before the opening palms meet brings them together:
+        // they clap on the next step, where the clap is seen (and felt) once
+        for (const h of hands.values()) {
+          if (!h.demo) continue
+          h.x = cx
+          h.born = -1e9
         }
         hands.set(id, {
           x,
@@ -806,4 +846,74 @@ export function hazeCells(
   for (const p of grains) add(p.x, p.y)
   for (const d of dabs) add(d.x, d.y)
   return { cols: cw, rows: ch, cells }
+}
+
+/** Schedules one frame; RN and the browser both pass a `performance.now()` timestamp. */
+export type FrameScheduler = {
+  request: (callback: (timestamp: number) => void) => number
+  cancel: (handle: number) => void
+}
+
+export interface FrameLoop {
+  /** Run frames until the board settles. Safe to call while running. */
+  wake(): void
+  stop(): void
+  running(): boolean
+  /** Simulation time, in ms. */
+  time(): number
+}
+
+/**
+ * Steps a board at a fixed 60 Hz from frame timestamps and draws each frame,
+ * stopping once the board settles. Only frame timestamps are compared with
+ * each other (never `Date.now()`), and the first frame after a wake advances
+ * one step, so a pause never turns into a jump.
+ */
+export function createFrameLoop(input: {
+  sim: ChalkClap
+  draw: () => void
+  scheduler: FrameScheduler
+}): FrameLoop {
+  const { sim, draw, scheduler } = input
+  let simT = sim.now()
+  let acc = 0
+  let lastMs: number | null = null
+  let handle: number | null = null
+  let stopped = false
+
+  const frame = (nowMs: number) => {
+    handle = null
+    if (stopped) return
+    const dt = lastMs === null ? STEP_MS : Math.max(0, Math.min(50, nowMs - lastMs))
+    lastMs = nowMs
+    acc += dt
+    while (acc >= STEP_MS - 1e-9) {
+      simT += STEP_MS
+      sim.step(simT)
+      acc -= STEP_MS
+    }
+    draw()
+    // Rest once the dust has settled: no frames until the next touch
+    if (sim.settled()) {
+      lastMs = null
+      return
+    }
+    handle = scheduler.request(frame)
+  }
+
+  return {
+    wake() {
+      if (stopped || handle !== null) return
+      lastMs = null
+      acc = 0
+      handle = scheduler.request(frame)
+    },
+    stop() {
+      stopped = true
+      if (handle !== null) scheduler.cancel(handle)
+      handle = null
+    },
+    running: () => handle !== null,
+    time: () => simT,
+  }
 }

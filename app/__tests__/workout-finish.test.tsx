@@ -29,13 +29,16 @@ const logged = { completed: true, skipped: false, repsCompleted: 10, weight: 35 
 const open = { completed: false, skipped: false }
 
 let mockSession: any
+// The program calendar: `undefined` while loading, null with no program
+let mockCalendar: any = null
 const mockComplete = jest.fn().mockResolvedValue({ success: true })
 const mockAdvance = jest.fn().mockResolvedValue({})
 const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 
 jest.mock('convex/react', () => ({
-  useQuery: (name: string) => (name === 'getById' ? mockSession : null),
+  useQuery: (name: string) =>
+    name === 'getById' ? mockSession : name === 'getFullProgramCalendar' ? mockCalendar : null,
   useMutation: (name: string) =>
     ({
       completeSession: mockComplete,
@@ -47,7 +50,7 @@ jest.mock('convex/react', () => ({
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
-    scheduleOverrides: { getWeekSchedule: 'getWeekSchedule' },
+    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -198,5 +201,45 @@ describe('Finishing a workout', () => {
     mockSession = undefined
     const { getByText } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
     expect(getByText('Loading workout...')).toBeTruthy()
+  })
+
+  it('fills in the week when the calendar lands just after the summary froze', async () => {
+    mockCalendar = undefined
+    const slot = (templateId: string, day: number, isCompleted: boolean) => ({
+      templateId,
+      phase: 'GPP',
+      week: 3,
+      day,
+      isCompleted,
+    })
+    const { getByTestId, findByTestId, rerender } = renderLastLift({ templateId: 'template_1' })
+    fireEvent.press(getByTestId('execute-primary'))
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-primary'))
+    })
+    await findByTestId('finish-title')
+    // Still loading: no week card is made up, the deck opens on the day's volume
+    expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(/^Total volume/)
+
+    mockCalendar = {
+      calendarData: {
+        '2026-11-23': { workouts: [slot('template_a', 1, true), slot('template_b', 2, true)] },
+        '2026-11-27': { workouts: [slot('template_1', 3, false)] },
+      },
+      trainingDays: [1, 3, 5],
+      currentPhase: 'GPP',
+      currentWeek: 3,
+      currentDay: 3,
+    }
+    await act(async () => {
+      rerender(<WorkoutExecutionScreen />)
+    })
+    // The week this session closes opens the deck now
+    expect(getByTestId('finish-strip').props.accessibilityLabel).toBe(
+      'Week 3 complete, 3 of 3 sessions.'
+    )
+    // The logged sets stayed as they were frozen
+    expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
+    mockCalendar = null
   })
 })

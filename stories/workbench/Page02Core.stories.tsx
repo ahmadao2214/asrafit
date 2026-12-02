@@ -1183,7 +1183,7 @@ export const FinishStrip: Story = {
     const strip = canvas.getByTestId('finish-strip-strip')
     assertGround(strip, theme.boardSurface.hex)
     // Everyday mid-week: the deck opens on volume, and the board says nothing about how to play
-    await expect(strip).toHaveAttribute('aria-label', 'Total volume, 14,200 lb moved.')
+    await expect(strip).toHaveAttribute('aria-label', 'Total volume, 7,485 lb moved.')
     await expect(strip).toHaveAttribute('role', 'button')
     expect(strip.textContent ?? '').toBe('')
     expect(Math.round(strip.getBoundingClientRect().height)).toBe(232)
@@ -1210,7 +1210,7 @@ export const FinishStripPR: Story = {
   render: () => <FinishStripStory data={workout.FINISH_PR} />,
   play: async ({ canvasElement }) => {
     const strip = within(canvasElement).getByTestId('finish-strip-strip')
-    await expect(strip).toHaveAttribute('aria-label', 'New best, Back Squat, 245 lb.')
+    await expect(strip).toHaveAttribute('aria-label', 'New estimated 1RM, Back Squat, 240 lb.')
     assertNoForbiddenCopy(canvasElement)
   },
 }

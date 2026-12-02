@@ -12,6 +12,8 @@ export interface ChalkClapBoardProps {
   /** The Clap-to-Cycle deck, in clap order. Never empty. */
   deck: readonly FinishClapCard[]
   height?: number
+  /** A finger went down on the board (true) or the last one lifted (false): lock the screen's scroll. */
+  onTouchingChange?: (touching: boolean) => void
   testID?: string
 }
 
@@ -24,6 +26,8 @@ export interface ChalkClapPalette {
   surface: string
   words: string
   marker: string
+  /** Only for the whiteboard's enamel sheen. */
+  chalk: string
   dark: boolean
 }
 
@@ -34,6 +38,7 @@ export function chalkClapPalette(sport: Sport | string, scheme: Scheme): ChalkCl
     surface: theme.boardSurface.hex,
     words: dark ? theme.chalk.hex : theme.ink.hex,
     marker: theme.marker.hex,
+    chalk: theme.chalk.hex,
     dark,
   }
 }
@@ -46,7 +51,11 @@ export function rgba(hex: string, alpha: number): string {
 
 /** A key that changes when the deck's dust would spell something else. */
 export function deckKey(deck: readonly FinishClapCard[]): string {
-  return deck.map((card) => `${card.kind}:${card.hero}`).join('|')
+  return deck
+    .map((card) =>
+      [card.kind, card.hero, card.eyebrow, card.unit, card.accessibilityLabel].join('\u0001')
+    )
+    .join('\u0002')
 }
 
 /**

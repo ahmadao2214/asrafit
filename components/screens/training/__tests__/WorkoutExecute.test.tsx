@@ -8,7 +8,8 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import { fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
+import * as Haptics from 'expo-haptics'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
@@ -23,8 +24,16 @@ import { SetEditScreen } from '../SetEditScreen'
 import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from '../../../../stories/workbench/fixtures/workout'
+import { setMockTypeface } from '../../../../jest/skiaMock'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
+
+jest.mock('expo-haptics', () => ({
+  impactAsync: jest.fn(() => Promise.resolve()),
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: { Medium: 'medium' },
+  NotificationFeedbackType: { Success: 'success' },
+}))
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
@@ -465,7 +474,7 @@ describe('FinishStripScreen', () => {
       // The board is a button named for the card it shows: an everyday session opens on volume
       const strip = rendered.getByTestId('finish-strip-strip')
       expect(strip.props.accessibilityRole).toBe('button')
-      expect(strip.props.accessibilityLabel).toBe('Total volume, 14,200 lb moved.')
+      expect(strip.props.accessibilityLabel).toBe('Total volume, 7,485 lb moved.')
       expect(flatStyle(strip).height).toBe(232)
       expect(flatStyle(strip).backgroundColor).toBe(theme.boardSurface.hex)
       // A Pure Board: no court or play drawing, and no instructions, dots or arrows
@@ -500,13 +509,13 @@ describe('FinishStripScreen', () => {
     activate()
     expect(label()).toBe('Week 4, 2 of 3 sessions done.')
     activate()
-    expect(label()).toBe('Total volume, 14,200 lb moved.')
+    expect(label()).toBe('Total volume, 7,485 lb moved.')
   })
 
   it('opens on the new best on a PR day and on the week when it completes', () => {
     const pr = render(<FinishStripScreen data={workout.FINISH_PR} />, { wrapper: AllTheProviders })
     expect(pr.getByTestId('finish-strip-strip').props.accessibilityLabel).toBe(
-      'New best, Back Squat, 245 lb.'
+      'New estimated 1RM, Back Squat, 240 lb.'
     )
     pr.unmount()
     const week = render(<FinishStripScreen data={workout.FINISH_WEEK_COMPLETE} />, {
@@ -523,6 +532,68 @@ describe('FinishStripScreen', () => {
     expect(rendered.getByTestId('finish-strip-strip').props.accessibilityLabel).toBe(
       'Lower Body Foundation, 16 sets logged.'
     )
+  })
+
+  it('moves on when VoiceOver double-taps the board (iOS routes it to onAccessibilityTap)', () => {
+    const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+      wrapper: AllTheProviders,
+    })
+    const strip = () => rendered.getByTestId('finish-strip-strip')
+    fireEvent(strip(), 'accessibilityTap')
+    expect(strip().props.accessibilityLabel).toBe('Lower Body Foundation, 16 sets logged.')
+  })
+
+  it('holds the summary still while a finger is on the board', () => {
+    const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+      wrapper: AllTheProviders,
+    })
+    const touch = { identifier: 1, locationX: 40, locationY: 60 }
+    const scrollEnabled = () => rendered.getByTestId('finish-strip-scroll').props.scrollEnabled
+    expect(scrollEnabled()).not.toBe(false)
+    fireEvent(rendered.getByTestId('finish-strip-strip'), 'responderGrant', {
+      nativeEvent: { touches: [touch], changedTouches: [touch] },
+    })
+    expect(scrollEnabled()).toBe(false)
+    fireEvent(rendered.getByTestId('finish-strip-strip'), 'responderRelease', {
+      nativeEvent: { touches: [], changedTouches: [touch] },
+    })
+    expect(scrollEnabled()).not.toBe(false)
+  })
+
+  describe('with Skia ready', () => {
+    beforeEach(() => {
+      jest.useFakeTimers()
+      setMockTypeface({})
+    })
+    afterEach(() => {
+      setMockTypeface(null)
+      jest.useRealTimers()
+    })
+
+    it('mounts, runs the opening clap from frame timestamps, and claps once', () => {
+      const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      // The skia mock throws on a recorder finished without beginning, as the real binary crashes
+      act(() => {
+        fireEvent(rendered.getByTestId('finish-strip-strip'), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width: 339, height: 232 } },
+        })
+      })
+      act(() => {
+        jest.advanceTimersByTime(2000)
+      })
+      expect(Haptics.impactAsync).toHaveBeenCalledTimes(1)
+      expect(rendered.getByTestId('finish-strip-strip').props.accessibilityLabel).toBe(
+        'Total volume, 7,485 lb moved.'
+      )
+      // A screen reader still moves through the deck on the live board
+      fireEvent(rendered.getByTestId('finish-strip-strip'), 'accessibilityTap')
+      expect(rendered.getByTestId('finish-strip-strip').props.accessibilityLabel).toBe(
+        'Lower Body Foundation, 16 sets logged.'
+      )
+      rendered.unmount()
+    })
   })
 })
 

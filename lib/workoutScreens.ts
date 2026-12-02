@@ -199,6 +199,15 @@ export interface FinishLift {
   liftName: string
 }
 
+/**
+ * A new best on a tracked lift, in the same rounded quantity Convex stores: a
+ * single's load, or the estimated 1RM (Epley) of a set of more reps.
+ */
+export interface FinishPR extends FinishLift {
+  /** The best was a single (a true max), not an estimate. */
+  single: boolean
+}
+
 export interface FinishData {
   /** "Lower Body Foundation · Wed, Nov 25". */
   subtitle: string
@@ -856,7 +865,7 @@ export function buildFinishClapDeck(input: {
   totalWeightMoved: number
   topSet: FinishLift | null
   weekProgress?: FinishWeekProgress | null
-  newPR?: FinishLift | null
+  newPR?: FinishPR | null
 }): FinishClapCard[] {
   const { workoutName, setsLogged, totalWeightMoved, topSet, weekProgress, newPR } = input
   const unitWord = LOAD_UNIT.toUpperCase()
@@ -866,9 +875,9 @@ export function buildFinishClapDeck(input: {
       ? {
           kind: 'pr',
           hero: String(Math.round(newPR.load)),
-          eyebrow: `NEW BEST · ${newPR.liftName.toUpperCase()}`,
+          eyebrow: `${newPR.single ? 'NEW BEST' : 'NEW EST. 1RM'} · ${newPR.liftName.toUpperCase()}`,
           unit: unitWord,
-          accessibilityLabel: `New best, ${newPR.liftName}, ${Math.round(newPR.load)} ${LOAD_UNIT}.`,
+          accessibilityLabel: `${newPR.single ? 'New best' : 'New estimated 1RM'}, ${newPR.liftName}, ${Math.round(newPR.load)} ${LOAD_UNIT}.`,
         }
       : null
 
@@ -944,78 +953,106 @@ export function buildFinishClapDeck(input: {
   return order.filter((card): card is FinishClapCard => card != null)
 }
 
-/** Estimated 1RM of a set (Epley); a single is its own load. */
+/**
+ * Estimated 1RM of a set, rounded as Convex stores it (`calculateAndSaveMax`):
+ * a single is its own load, more reps go through Epley.
+ */
 export function estimatedMax(weight: number, reps: number): number {
   if (weight <= 0 || reps <= 0) return 0
-  return reps === 1 ? weight : weight * (1 + reps / 30)
+  return reps === 1 ? Math.round(weight) : Math.round(weight * (1 + reps / 30))
 }
 
 /**
- * A new best on a tracked lift: a logged set whose estimated max beats the
- * stored max for that exercise. Null while maxes aren't loaded, or when the
- * athlete has no stored max for any lift they logged: never an invented PR.
+ * A new best on a tracked lift: a logged set whose rounded estimated max is
+ * strictly over the stored (rounded) max for that exercise. Timed holds don't
+ * count: their "reps" are seconds. Null while maxes aren't loaded, or when no
+ * stored max is beaten: never an invented PR.
  */
 export function detectNewPR(input: {
   exercises: readonly PrescribedExercise[]
   completions: readonly (ExerciseCompletion | undefined)[]
   maxes: Readonly<Record<string, number>> | null | undefined
-}): FinishLift | null {
+}): FinishPR | null {
   const { maxes } = input
   if (!maxes) return null
-  let best: (FinishLift & { margin: number }) | null = null
+  let best: FinishPR | null = null
   input.exercises.forEach((exercise, index) => {
     const stored = maxes[exercise.exerciseId]
-    if (!stored || stored <= 0) return
+    if (!stored || stored <= 0 || isTimedReps(repsOf(exercise))) return
     for (const set of input.completions[index]?.sets ?? []) {
       if (!set.completed || set.skipped) continue
-      const weight = set.weight ?? 0
-      const estimate = estimatedMax(weight, set.repsCompleted ?? 0)
-      const margin = estimate - stored
-      if (
-        margin > 0 &&
-        (!best || weight > best.load || (weight === best.load && margin > best.margin))
-      ) {
-        best = { load: weight, liftName: nameOf(exercise), margin }
+      const reps = set.repsCompleted ?? 0
+      const estimate = estimatedMax(set.weight ?? 0, reps)
+      if (estimate > Math.round(stored) && (!best || estimate > best.load)) {
+        best = { load: estimate, liftName: nameOf(exercise), single: reps === 1 }
       }
     }
   })
-  if (!best) return null
-  const { load, liftName } = best
-  return { load, liftName }
+  return best
+}
+
+/** One workout on the program calendar (`workoutCalendar.getFullProgramCalendar`). */
+export interface CalendarWorkout {
+  templateId: string
+  phase: string
+  /** The athlete's week in the phase, not the template's week. */
+  week: number
+  day: number
+  isCompleted: boolean
+  isInProgress?: boolean
+}
+
+/** What the finish strip reads from the program calendar. */
+export interface FinishCalendar {
+  calendarData: Readonly<Record<string, { workouts: readonly CalendarWorkout[] }>>
+  trainingDays: readonly unknown[]
+  currentPhase: string
+  currentWeek: number
+  currentDay: number
 }
 
 /**
- * The week the finished session belongs to, counting it: the distinct days
- * completed in the athlete's latest run of this phase and template week
- * (history is newest first, and stops at the first completed session of
- * another week), plus this session's day. Null when the week's size or the
- * program's week isn't known.
+ * The week the finished session belongs to, from the program calendar (the
+ * same slots Program shows, overrides and moved dates included), counting the
+ * session itself.
+ *
+ * The session's slot is the program's current slot when it holds this
+ * workout, else the slot whose workout is in progress. Several weeks of a
+ * phase can share a workout, so the template's own week is never used.
+ *
+ * `undefined` while the calendar loads; null when the slot can't be told (a
+ * redo of a finished workout, or no program).
  */
 export function finishWeekProgress(input: {
-  sessionId: string | undefined
-  template: { phase: string; week: number; day: number }
-  /** The athlete's week of the plan, as Program shows it. */
-  programWeek: number | null | undefined
-  /** Sessions planned this week. */
-  plannedSessions: number | null | undefined
-  history:
-    | readonly { _id: string; status?: string; phase?: string; week?: number; day?: number }[]
-    | null
-    | undefined
-}): FinishWeekProgress | null {
-  const { template, programWeek, plannedSessions } = input
-  if (!programWeek || !plannedSessions || plannedSessions <= 0) return null
-  const days = new Set<number>([template.day])
-  for (const session of input.history ?? []) {
-    if (session._id === input.sessionId || session.status !== 'completed') continue
-    if (session.phase !== template.phase || session.week !== template.week) break
-    if (session.day != null) days.add(session.day)
+  templateId: string | undefined
+  calendar: FinishCalendar | null | undefined
+}): FinishWeekProgress | null | undefined {
+  const { calendar, templateId } = input
+  if (calendar === undefined) return undefined
+  if (!calendar || !templateId) return null
+  const total = calendar.trainingDays.length
+  if (total <= 0) return null
+  const workouts = Object.values(calendar.calendarData).flatMap((date) => date.workouts)
+  const key = (w: { phase: string; week: number; day: number }) => `${w.phase}-${w.week}-${w.day}`
+  const current = key({
+    phase: calendar.currentPhase,
+    week: calendar.currentWeek,
+    day: calendar.currentDay,
+  })
+  const slot =
+    workouts.find((w) => w.templateId === templateId && key(w) === current && !w.isCompleted) ??
+    workouts.find((w) => w.templateId === templateId && w.isInProgress && !w.isCompleted)
+  if (!slot) return null
+  const days = new Set<number>([slot.day])
+  for (const w of workouts) {
+    if (w.isCompleted && w.phase === slot.phase && w.week === slot.week && w.day <= total)
+      days.add(w.day)
   }
   return {
-    completed: Math.min(days.size, plannedSessions),
-    total: plannedSessions,
-    week: programWeek,
-    phase: template.phase,
+    completed: Math.min(days.size, total),
+    total,
+    week: slot.week,
+    phase: slot.phase,
   }
 }
 
@@ -1039,7 +1076,7 @@ export function finishData(input: {
   exercises: readonly PrescribedExercise[]
   /** The set log of each exercise, by position in the athlete's order. */
   completions: readonly (ExerciseCompletion | undefined)[]
-  /** The week this session belongs to, counting it; omitted when not known. */
+  /** The week this session belongs to, counting it; omitted while loading or not known. */
   weekProgress?: FinishWeekProgress | null
   /** Stored maxes by exercise id; omitted (no PR) while they aren't loaded. */
   maxes?: Readonly<Record<string, number>> | null
@@ -1056,14 +1093,16 @@ export function finishData(input: {
       completion.sets.filter((set) => set.completed && !set.skipped).map((set) => set.weight ?? 0)
     )
   )
-  // Tonnage and the heaviest set's lift, over logged sets, by position in the athlete's order
+  // Tonnage and the heaviest set's lift, over logged sets, by position in the athlete's order.
+  // A timed hold's "reps" are seconds, so it moves no tonnage.
   let totalWeightMoved = 0
   let topSetLiftName: string | null = null
   exercises.forEach((exercise, index) => {
+    const timed = isTimedReps(repsOf(exercise))
     for (const set of input.completions[index]?.sets ?? []) {
       if (!set.completed || set.skipped) continue
       const weight = set.weight ?? 0
-      totalWeightMoved += (set.repsCompleted ?? 0) * weight
+      if (!timed) totalWeightMoved += (set.repsCompleted ?? 0) * weight
       if (weight > 0 && weight === topSet && topSetLiftName == null)
         topSetLiftName = nameOf(exercise)
     }

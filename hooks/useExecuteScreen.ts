@@ -19,12 +19,22 @@ import {
   skippedSet,
   unloggedSet,
   type FinishData,
+  type FinishWeekProgress,
 } from '../lib/workoutScreens'
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 
 export const PAUSE_FAILED_TITLE = "Couldn't pause"
 export const PAUSE_FAILED_MESSAGE = 'Your sets are still here. Check your connection and try again.'
+
+/** What the summary keeps from the moment the athlete finished. */
+type FrozenFinish = Omit<Parameters<typeof finishData>[0], 'weekProgress' | 'maxes'>
+
+/** What the summary takes from queries that may still be loading (`undefined`). */
+interface FinishContext {
+  weekProgress?: FinishWeekProgress | null
+  maxes?: Readonly<Record<string, number>> | null
+}
 
 /** Where the Execute route can send the athlete. The route owns the router. */
 export interface ExecuteNavigation {
@@ -81,8 +91,12 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const lastEditedSetRef = useRef(0)
   const [moving, setMoving] = useState(false)
   const [pausing, setPausing] = useState(false)
-  // The finish summary, frozen at the moment the athlete finished
-  const [summary, setSummary] = useState<FinishData | null>(null)
+  // The finish summary: the sets and the time are frozen at the moment the
+  // athlete finished; the week and the stored maxes are taken as soon as they
+  // load (at that moment, or just after), then held, so Done's own writes
+  // don't change the summary under the athlete
+  const [frozen, setFrozen] = useState<FrozenFinish | null>(null)
+  const [finishContext, setFinishContext] = useState<FinishContext>({})
   const [completing, setCompleting] = useState(false)
   const completingRef = useRef(false)
   // Set once the block's time is up: `null` when the phase isn't known
@@ -111,23 +125,18 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const showSummary = useCallback(() => {
     if (!template) return
     cancelPendingSave()
-    setSummary(
-      finishData({
-        workoutName: template.name,
-        now: new Date(),
-        elapsedSeconds: elapsedSecondsNow(),
-        exercises,
-        // An added set left unlogged isn't part of the workout (the save drops it too)
-        completions: exercises.map((exercise, position) => {
-          const completion = completionAt(position)
-          return (
-            completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
-          )
-        }),
-        weekProgress,
-        maxes: storedMaxes,
-      })
-    )
+    setFrozen({
+      workoutName: template.name,
+      now: new Date(),
+      elapsedSeconds: elapsedSecondsNow(),
+      exercises,
+      // An added set left unlogged isn't part of the workout (the save drops it too)
+      completions: exercises.map((exercise, position) => {
+        const completion = completionAt(position)
+        return completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
+      }),
+    })
+    setFinishContext({ weekProgress, maxes: storedMaxes })
   }, [
     template,
     cancelPendingSave,
@@ -137,6 +146,30 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     weekProgress,
     storedMaxes,
   ])
+
+  // A query that was still loading when the summary froze fills in once it lands
+  const needsWeek =
+    frozen !== null && finishContext.weekProgress === undefined && weekProgress !== undefined
+  const needsMaxes =
+    frozen !== null && finishContext.maxes === undefined && storedMaxes !== undefined
+  if (needsWeek || needsMaxes) {
+    setFinishContext((context) => ({
+      weekProgress: context.weekProgress === undefined ? weekProgress : context.weekProgress,
+      maxes: context.maxes === undefined ? storedMaxes : context.maxes,
+    }))
+  }
+
+  const summary = useMemo<FinishData | null>(
+    () =>
+      frozen
+        ? finishData({
+            ...frozen,
+            weekProgress: finishContext.weekProgress ?? undefined,
+            maxes: finishContext.maxes,
+          })
+        : null,
+    [frozen, finishContext]
+  )
 
   /** Save and move on; past the last exercise, show the summary. */
   const { next } = execution
