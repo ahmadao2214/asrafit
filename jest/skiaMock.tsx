@@ -50,6 +50,15 @@ export const Skia = {
   Font: () => ({ measureText: () => ({ x: 0, y: 0, width: 0, height: 0 }) }),
   Shader: { MakeRadialGradient: noop, MakeLinearGradient: noop },
   MaskFilter: { MakeBlur: noop },
+  FontMgr: {
+    System: () => ({ matchFamilyStyle: () => mockSystemFont }),
+  },
+}
+
+let mockSystemFont: object | null = null
+/** Hand the boards a system face for their font fallback (null: the system has none). */
+export function setMockSystemFont(value: object | null) {
+  mockSystemFont = value
 }
 
 let mockTypeface: object | null = null
@@ -109,4 +118,13 @@ export enum ColorType {
 }
 export enum AlphaType {
   Unpremul = 3,
+}
+export enum FontWeight {
+  Normal = 400,
+  Bold = 700,
+}
+export enum FontSlant {
+  Upright = 0,
+  Italic = 1,
+  Oblique = 2,
 }

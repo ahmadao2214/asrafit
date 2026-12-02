@@ -24,7 +24,8 @@ import { SetEditScreen } from '../SetEditScreen'
 import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from '../../../../stories/workbench/fixtures/workout'
-import { mockDisposedPictures, setMockTypeface } from '../../../../jest/skiaMock'
+import { mockDisposedPictures, setMockSystemFont, setMockTypeface } from '../../../../jest/skiaMock'
+import { FONT_WAIT_MS, forgetBoardFaces } from '../../../board/ChalkClapBoard'
 import { buildFinishClapDeck } from '../../../../lib/workoutScreens'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
@@ -568,6 +569,8 @@ describe('FinishStripScreen', () => {
     })
     afterEach(() => {
       setMockTypeface(null)
+      setMockSystemFont(null)
+      forgetBoardFaces()
       jest.useRealTimers()
     })
 
@@ -752,6 +755,41 @@ describe('FinishStripScreen', () => {
       // The board is on Sets: the next card is the top set
       fireEvent(rendered.getByTestId('finish-strip-strip'), 'accessibilityTap')
       expect(label(rendered)).toBe('Top set, Trap Bar Deadlift, 185 lb.')
+      rendered.unmount()
+    })
+
+    it('draws on a board mounted after its font can no longer load (a retried workout)', () => {
+      const first = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(first)
+      tick(2000)
+      first.unmount()
+      ;(Haptics.impactAsync as jest.Mock).mockClear()
+      // The face's asset is gone (in a dev build, Metro stopped): the second board keeps the first's face
+      setMockTypeface(null)
+      const second = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(second)
+      tick(2000)
+      expect(Haptics.impactAsync).toHaveBeenCalledTimes(1)
+      second.unmount()
+    })
+
+    it("draws in the system's bold when its own font never loads", () => {
+      setMockTypeface(null)
+      setMockSystemFont({})
+      const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(rendered)
+      tick(FONT_WAIT_MS - 100)
+      expect(Haptics.impactAsync).not.toHaveBeenCalled()
+      // The system face arrives; the board mounts its simulation once React has rendered it
+      tick(200)
+      tick(2000)
+      expect(Haptics.impactAsync).toHaveBeenCalledTimes(1)
       rendered.unmount()
     })
 
@@ -1167,7 +1205,7 @@ describe('Workout screens with real-shaped data', () => {
       rendered.getByText('4 of 6 planned sets logged.', { includeHiddenElements: true })
     ).toBeTruthy()
     expect(rendered.getByText('Not logged', { includeHiddenElements: true })).toBeTruthy()
-    expect(rendered.getByText('Your Build block is over')).toBeTruthy()
+    expect(rendered.getByText('Your Build phase is over')).toBeTruthy()
     // The summary beneath is hidden while the dialog is up
     expect(rendered.queryByText('Session complete')).toBeNull()
     fireEvent.press(rendered.getByTestId('finish-strip-prompt-primary'))
