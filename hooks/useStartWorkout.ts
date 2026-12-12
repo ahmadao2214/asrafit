@@ -4,6 +4,7 @@ import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { PAUSED_SESSION_MESSAGE } from '../lib/sessionTiming'
 import { startErrorMessage } from '../lib/startWorkout'
+import { athleteDayOf } from '../lib/trainingScreens'
 
 export interface StartWorkoutRequest {
   templateId: Id<'program_templates'>
@@ -39,7 +40,13 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
       try {
         // Keep Today in step with the workout the athlete is actually doing
         if (makeTodayFocus) await setTodayFocus({ templateId })
-        const result = await startSession({ templateId, exerciseOrder })
+        // The athlete's day at the press: a future workout cascades into
+        // their today, not the server's (UTC) one
+        const result = await startSession({
+          ...athleteDayOf(new Date()),
+          templateId,
+          exerciseOrder,
+        })
         toExecute(result.sessionId)
       } catch (error) {
         console.error('Failed to start workout:', error)

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, Vibration } from 'react-native'
 import { shouldRestAfter } from '../lib/restTimer'
+import { PHASES } from '../lib/phase'
 import { phaseWord } from '../lib/sportScreen'
 import { withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
 import {
@@ -23,6 +24,7 @@ import {
 } from '../lib/workoutScreens'
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
+import type { Phase } from '../types'
 
 export const PAUSE_FAILED_TITLE = "Couldn't pause"
 export const PAUSE_FAILED_MESSAGE = 'Your sets are still here. Check your connection and try again.'
@@ -395,6 +397,11 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   // A lift with no cues and no demo has nothing to open
   const hasLiftInfo = Boolean(info && (info.data.cues.length > 0 || info.data.demo))
   const blockWord = phaseWord(checkInPhase)
+  // The check-in moves the athlete on by itself (no repeat), so the prompt
+  // names the phase it unlocks, in Today's words; null when the phase isn't
+  // known or was the last
+  const checkInIndex = checkInPhase ? PHASES.indexOf(checkInPhase as Phase) : -1
+  const unlocksPhase = checkInIndex >= 0 ? (PHASES[checkInIndex + 1] ?? null) : null
 
   /**
    * Android hardware Back: dismiss overlays/sheets first; on Execute open
@@ -507,7 +514,9 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
             checkInPhase !== undefined
               ? {
                   title: `Your ${blockWord} phase is over`,
-                  body: `A short check-in, then you choose: move on or repeat ${blockWord}.`,
+                  body: unlocksPhase
+                    ? `A 3-step check-in unlocks ${phaseWord(unlocksPhase)}.`
+                    : "Check in to choose what's next.",
                   primaryLabel: 'Start check-in',
                   onPrimary: navigation.toCheckIn,
                   secondaryLabel: "I'll do it later",

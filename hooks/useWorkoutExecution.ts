@@ -396,7 +396,11 @@ export function useWorkoutExecution(sessionId: string | undefined) {
 
       if (session?.userProgramId) {
         try {
-          const result = await advanceToNextDay({ programId: session.userProgramId })
+          // The session just completed: a redo of a done workout doesn't advance
+          const result = await advanceToNextDay({
+            programId: session.userProgramId,
+            sessionId: sessionId as SessionId,
+          })
           if (result?.triggerReassessment) {
             outcome = { kind: 'reassessment', phase: result.completedPhase ?? null }
           }

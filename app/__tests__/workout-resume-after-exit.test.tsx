@@ -369,7 +369,7 @@ describe('Resume after Back', () => {
     expect(saved.exercises.map((e: any) => e.sets.filter((s: any) => s.completed).length)).toEqual([
       2, 1,
     ])
-    expect(mockAdvance).toHaveBeenCalledWith({ programId: 'program_1' })
+    expect(mockAdvance).toHaveBeenCalledWith({ programId: 'program_1', sessionId: 'session_1' })
     expect(mockBackend.session.status).toBe('completed')
     // Only one pause was ever sent
     expect(mockPause).toHaveBeenCalledTimes(1)

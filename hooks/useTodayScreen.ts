@@ -11,6 +11,7 @@ import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { resolveSportSlug, type SportSlug } from '../lib/sportTokens'
 import { EXECUTE_ENTRY_DIRECT, lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import {
+  athleteDayOf,
   todayFrom,
   todayPausedFrom,
   type TodayData,
@@ -101,11 +102,14 @@ export function useTodayScreen(): TodayScreenModel {
   const { starting, start } = useStartWorkout(toExecute)
 
   const signedIn = user ? {} : 'skip'
+  // The athlete's day, as Program sends it: today's pick and the calendar's
+  // today follow their clock, not the server's UTC day
+  const athleteDay = user ? athleteDayOf(now) : 'skip'
   const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
-  const todayWorkout = useQuery(api.scheduleOverrides.getTodayWorkout, signedIn)
+  const todayWorkout = useQuery(api.scheduleOverrides.getTodayWorkout, athleteDay)
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)
-  const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, signedIn)
+  const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, athleteDay)
   const scaledTodayWorkout = useQuery(
     api.programTemplates.getWorkoutWithScaling,
     todayWorkout ? { templateId: todayWorkout._id } : 'skip'

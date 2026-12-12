@@ -170,6 +170,7 @@ jest.mock('../../components/feedback', () => ({
 import { fireEvent, within } from '@testing-library/react-native'
 import AthleteDashboard from '../(athlete)/index'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
+import { athleteDayOf } from '../../lib/trainingScreens'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -232,7 +233,11 @@ describe('Today route', () => {
       fireEvent.press(getByTestId('today-primary'))
     })
     // The template's own order: no exerciseOrder, and Today is already its focus
-    expect(mockStart).toHaveBeenCalledWith({ templateId: 'template_1', exerciseOrder: undefined })
+    expect(mockStart).toHaveBeenCalledWith({
+      ...athleteDayOf(new Date()),
+      templateId: 'template_1',
+      exerciseOrder: undefined,
+    })
     expect(mockPush).toHaveBeenCalledTimes(1)
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/(athlete)/workout/execute/[id]',
@@ -307,7 +312,11 @@ describe('Today route', () => {
     await act(async () => {
       fireEvent.press(getByTestId('today-primary'))
     })
-    expect(mockStart).toHaveBeenCalledWith({ templateId: 'template_1', exerciseOrder: undefined })
+    expect(mockStart).toHaveBeenCalledWith({
+      ...athleteDayOf(new Date()),
+      templateId: 'template_1',
+      exerciseOrder: undefined,
+    })
   })
 
   describe("when today's workout is in a locked phase", () => {

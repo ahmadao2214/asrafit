@@ -142,7 +142,8 @@ describe('Finishing a workout', () => {
     const saved = mockComplete.mock.calls[0][0]
     expect(saved.sessionId).toBe('session_1')
     expect(saved.exercises[1].sets[0]).toMatchObject({ completed: true, repsCompleted: 10 })
-    expect(mockAdvance).toHaveBeenCalledWith({ programId: 'program_1' })
+    // With the session just completed, so a redo of a done workout doesn't move the program on
+    expect(mockAdvance).toHaveBeenCalledWith({ programId: 'program_1', sessionId: 'session_1' })
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
   })
 
@@ -156,9 +157,9 @@ describe('Finishing a workout', () => {
     expect(getByText('Not logged')).toBeTruthy()
   })
 
-  it('offers the check-in when the phase is over, and leaves the choice to the athlete', async () => {
+  it('offers the check-in when the phase is over, and says the check-in moves the athlete on', async () => {
     mockAdvance.mockResolvedValue({ triggerReassessment: true, completedPhase: 'GPP' })
-    const { getByTestId, findByTestId, getByText } = renderLastLift()
+    const { getByTestId, findByTestId, getByText, queryByText } = renderLastLift()
     await act(async () => {
       fireEvent.press(getByTestId('execute-next'))
     })
@@ -167,9 +168,25 @@ describe('Finishing a workout', () => {
     })
 
     expect(getByText('Your Build phase is over')).toBeTruthy()
+    // The check-in has no repeat choice: it unlocks the next phase
+    expect(getByText('A 3-step check-in unlocks Train.')).toBeTruthy()
+    expect(queryByText(/repeat/i)).toBeNull()
     expect(mockReplace).not.toHaveBeenCalled()
     fireEvent.press(getByTestId('finish-prompt-primary'))
     expect(mockReplace).toHaveBeenCalledWith('/(reassessment)/celebration')
+  })
+
+  it('after the last phase, the prompt names no next phase', async () => {
+    mockAdvance.mockResolvedValue({ triggerReassessment: true, completedPhase: 'SSP' })
+    const { getByTestId, findByTestId, getByText } = renderLastLift()
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-next'))
+    })
+    await act(async () => {
+      fireEvent.press(await findByTestId('finish-primary'))
+    })
+    expect(getByText('Your Sharpen phase is over')).toBeTruthy()
+    expect(getByText("Check in to choose what's next.")).toBeTruthy()
   })
 
   it('goes back to Today when completing fails', async () => {

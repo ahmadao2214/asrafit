@@ -99,6 +99,7 @@ import {
   openWorkoutFromProgram,
   resetProgramReturn,
 } from '../../lib/programReturn'
+import { athleteDayOf } from '../../lib/trainingScreens'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -135,7 +136,11 @@ describe('Workout detail', () => {
     await act(async () => {
       fireEvent.press(getByTestId('workout-detail-primary'))
     })
-    expect(mockStart).toHaveBeenCalledWith({ templateId: 'template_1', exerciseOrder: undefined })
+    expect(mockStart).toHaveBeenCalledWith({
+      ...athleteDayOf(new Date()),
+      templateId: 'template_1',
+      exerciseOrder: undefined,
+    })
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/(athlete)/workout/execute/[id]',
       params: { id: 'session_9', from: 'today' },
@@ -197,7 +202,11 @@ describe('Workout detail', () => {
     await act(async () => {
       fireEvent.press(getByTestId('workout-detail-primary'))
     })
-    expect(mockStart).toHaveBeenCalledWith({ templateId: 'template_1', exerciseOrder: [2, 1] })
+    expect(mockStart).toHaveBeenCalledWith({
+      ...athleteDayOf(new Date()),
+      templateId: 'template_1',
+      exerciseOrder: [2, 1],
+    })
   })
 
   it('opens a lift in a sheet over the detail and closes it', () => {
@@ -235,7 +244,11 @@ describe('Workout detail', () => {
     await act(async () => {
       fireEvent.press(getByTestId('workout-detail-primary'))
     })
-    expect(mockStart).toHaveBeenCalledWith({ templateId: 'template_1', exerciseOrder: undefined })
+    expect(mockStart).toHaveBeenCalledWith({
+      ...athleteDayOf(new Date()),
+      templateId: 'template_1',
+      exerciseOrder: undefined,
+    })
   })
 
   it('opens the warm-up in a sheet from its row', () => {

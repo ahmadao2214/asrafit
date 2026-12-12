@@ -5,6 +5,7 @@ import type { Id } from '../convex/_generated/dataModel'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
 import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
+import { athleteDayOf } from '../lib/trainingScreens'
 import { orderedMainExercises } from '../lib/workoutExecution'
 import {
   exerciseDetailData,
@@ -15,6 +16,7 @@ import {
   type WorkoutNotice,
 } from '../lib/workoutScreens'
 import { useAuth } from './useAuth'
+import { useCurrentDate } from './useCurrentDate'
 import { useStartWorkout } from './useStartWorkout'
 import type { SessionExercise } from './useWorkoutExecution'
 import { warmupSheetDataOf } from './useWarmupSequence'
@@ -42,6 +44,7 @@ export function useWorkoutDetailScreen(
   options: { openWarmup?: boolean } = {}
 ) {
   const { user } = useAuth()
+  const now = useCurrentDate()
   const { starting: isStarting, start: startWorkout } = useStartWorkout(navigation.toExecute)
   // The lift opened in a sheet, by its row id. It stays set while the sheet closes.
   const [openLiftId, setOpenLiftId] = useState<string | null>(null)
@@ -68,7 +71,11 @@ export function useWorkoutDetailScreen(
   const unlockedPhases = useQuery(api.userPrograms.getUnlockedPhases, user ? {} : 'skip')
   // A check-in that is due gates the next phase's workouts
   const reassessmentStatus = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
-  const todayWorkout = useQuery(api.scheduleOverrides.getTodayWorkout, user ? {} : 'skip')
+  // On the athlete's clock, as Today reads it, so Start knows the same focus
+  const todayWorkout = useQuery(
+    api.scheduleOverrides.getTodayWorkout,
+    user ? athleteDayOf(now) : 'skip'
+  )
   // A workout paused elsewhere has to be resumed or discarded first
   const currentSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
 
