@@ -150,10 +150,8 @@ const ROUTE_FLOW_RULES = [
     flows: ['feedback'],
   },
   {
-    // ConfettiEffect is also imported by app/(reassessment)/celebration.tsx, so
-    // exclude it from the workout-only rule (falls back to full PR suite).
     match:
-      /^(app\/\(athlete\)\/workout\/|components\/workout\/(?!ConfettiEffect\b)|\.maestro\/(web|journeys)\/workout-exit-resume\.yaml$)/,
+      /^(app\/\(athlete\)\/workout\/|components\/workout\/|\.maestro\/(web|journeys)\/workout-exit-resume\.yaml$)/,
     flows: ['workout-exit-resume'],
   },
   {

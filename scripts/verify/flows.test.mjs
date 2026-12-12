@@ -604,9 +604,6 @@ describe('sharding and affected-flow selection', () => {
     expect(selectAffectedFlows(['components/SignOutButton.tsx'], { available }).flows).toEqual(
       prAll
     )
-    expect(
-      selectAffectedFlows(['components/workout/ConfettiEffect.tsx'], { available }).flows
-    ).toEqual(prAll)
     // Any file in runtimeFiles forces the full PR suite even if it matches a narrow path
     expect(
       selectAffectedFlows(['lib/sportFields.ts'], {

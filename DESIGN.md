@@ -2,8 +2,6 @@
 
 Follow this file. Do not open the decisions log to paint a screen. Colour comes from `sportTheme(sport, scheme)` in `lib/sportTokens.ts`, which generates perceptually uniform OKLCH pairs for all 27 seeded sports across `chalkboard` and `whiteboard` (starting from the 3 reference masters `basketball`, `soccer`, and `track`). A paint role that function does not return does not exist.
 
-`lib/directionB.ts` is old copy and not the system.
-
 Paint with the role tokens. A raw hex in a screen is a bug. Electric Blue `#2563EB` is not a role. A phase has no fill. The phase words are Build, Train, and Sharpen. GPP, SPP, and SSP are those same words, in that order.
 
 **Boards & Source of Truth (Founder Decisions 1B + 2B):**
