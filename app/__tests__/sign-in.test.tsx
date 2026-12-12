@@ -171,4 +171,62 @@ describe('Sign in route', () => {
     fireEvent.press(screen.getByTestId('sign-in-build-plan'))
     expect(mockRouter.push).toHaveBeenCalledWith('/(first-run)')
   })
+
+  it('keeps Continue with Google, and hides Apple when EXPO_PUBLIC_APPLE_SIGN_IN is not 1', () => {
+    const screen = renderRoute()
+    expect(screen.getByTestId('sign-in-google')).toBeTruthy()
+    expect(screen.queryByTestId('sign-in-apple')).toBeNull()
+  })
+})
+
+describe('Sign in route with Sign in with Apple enabled', () => {
+  const previous = process.env.EXPO_PUBLIC_APPLE_SIGN_IN
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_APPLE_SIGN_IN = '1'
+  })
+  afterEach(() => {
+    if (previous === undefined) delete process.env.EXPO_PUBLIC_APPLE_SIGN_IN
+    else process.env.EXPO_PUBLIC_APPLE_SIGN_IN = previous
+  })
+
+  it('offers Apple and Google above the email field', () => {
+    const screen = renderRoute()
+    expect(screen.getByTestId('sign-in-google')).toBeTruthy()
+    expect(screen.getByTestId('sign-in-apple').props.accessibilityLabel).toBe('Continue with Apple')
+    expect(screen.getByTestId('sign-in-email-input')).toBeTruthy()
+  })
+
+  it('signs a returning athlete in with Apple through Clerk SSO and goes to Today', async () => {
+    jest.useFakeTimers()
+    try {
+      const ssoSetActive = jest.fn().mockResolvedValue(undefined)
+      mockStartSSOFlow.mockResolvedValue({ createdSessionId: 'sess_apple', setActive: ssoSetActive })
+      const screen = renderRoute()
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('sign-in-apple'))
+      })
+      expect(mockStartSSOFlow).toHaveBeenCalledWith({ strategy: 'oauth_apple', redirectUrl: 'myapp://oauth' })
+      expect(ssoSetActive).toHaveBeenCalledWith({ session: 'sess_apple' })
+      act(() => {
+        jest.advanceTimersByTime(500)
+      })
+      expect(mockRouter.replace).toHaveBeenCalledWith('/')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('shows why when Apple sign-in does not finish, and stays on the screen', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockStartSSOFlow.mockRejectedValue(new Error('cancelled'))
+    const screen = renderRoute()
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('sign-in-apple'))
+    })
+    expect(screen.getByTestId('sign-in-error').props.children).toBe(
+      "Apple sign-in didn't finish. Try again, or sign in with email.",
+    )
+    expect(mockRouter.replace).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
 })

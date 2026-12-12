@@ -111,6 +111,8 @@ export interface EmailCodeSignInState {
   verifyCode: (payload: { email: string; code: string }) => Promise<void>
   resendCode: (email: string) => Promise<void>
   continueWithGoogle: () => Promise<void>
+  /** Sign in with Apple. The route offers it only when `isAppleSignInEnabled()`. */
+  continueWithApple: () => Promise<void>
   /** "Build your play": a new athlete starts the First Run instead. */
   buildPlanInstead: () => void
 }
@@ -182,30 +184,47 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
     [sendCode],
   )
 
-  const continueWithGoogle = useCallback(async () => {
-    if (inFlight.current) return
-    inFlight.current = true
-    setError('')
-    setIsSubmitting(true)
-    try {
-      const result = await startSSOFlow({ strategy: 'oauth_google', redirectUrl: ssoRedirect() })
-      let sessionId = result.createdSessionId
-      if (!sessionId && result.signUp) sessionId = (await result.signUp.create({})).createdSessionId
-      if (!sessionId) return
-      await result.setActive!({ session: sessionId })
-      goToToday()
-    } catch (err) {
-      console.error('Google sign-in failed:', err)
-      setError("Google sign-in didn't finish. Try again, or sign in with email.")
-    } finally {
-      inFlight.current = false
-      setIsSubmitting(false)
-    }
-  }, [startSSOFlow, goToToday])
+  // Google and Apple both go through Clerk SSO. A new account arrives as a
+  // transferable sign-up and is created here, as in the First Run's save sheet.
+  const continueWithSso = useCallback(
+    async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
+      if (inFlight.current) return
+      inFlight.current = true
+      setError('')
+      setIsSubmitting(true)
+      try {
+        const result = await startSSOFlow({ strategy, redirectUrl: ssoRedirect() })
+        let sessionId = result.createdSessionId
+        if (!sessionId && result.signUp) sessionId = (await result.signUp.create({})).createdSessionId
+        if (!sessionId) return
+        await result.setActive!({ session: sessionId })
+        goToToday()
+      } catch (err) {
+        console.error(`${label} sign-in failed:`, err)
+        setError(`${label} sign-in didn't finish. Try again, or sign in with email.`)
+      } finally {
+        inFlight.current = false
+        setIsSubmitting(false)
+      }
+    },
+    [startSSOFlow, goToToday],
+  )
+
+  const continueWithGoogle = useCallback(() => continueWithSso('oauth_google', 'Google'), [continueWithSso])
+  const continueWithApple = useCallback(() => continueWithSso('oauth_apple', 'Apple'), [continueWithSso])
 
   const buildPlanInstead = useCallback(() => {
     router.push('/(first-run)')
   }, [router])
 
-  return { error, isSubmitting, sendCode, verifyCode, resendCode, continueWithGoogle, buildPlanInstead }
+  return {
+    error,
+    isSubmitting,
+    sendCode,
+    verifyCode,
+    resendCode,
+    continueWithGoogle,
+    continueWithApple,
+    buildPlanInstead,
+  }
 }

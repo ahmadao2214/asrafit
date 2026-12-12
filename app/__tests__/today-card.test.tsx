@@ -149,6 +149,23 @@ jest.mock('../../hooks/useAuth', () => ({
 }))
 jest.mock('../../components/SignOutButton', () => ({ SignOutButton: () => null }))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
+type MockPromptOptions = { enabled: boolean; isFocused?: boolean; suppressPrompts?: boolean }
+let mockRatingSheetOpen = false
+const mockSetRatingSheetOpen = jest.fn()
+const mockDismissRatingPrompt = jest.fn()
+const mockUseFeedbackPrompts = jest.fn((_options: MockPromptOptions) => ({
+  ratingSheetOpen: mockRatingSheetOpen,
+  setRatingSheetOpen: mockSetRatingSheetOpen,
+  handleDismissRatingPrompt: mockDismissRatingPrompt,
+}))
+jest.mock('../../hooks/useFeedbackPrompts', () => ({
+  useFeedbackPrompts: (options: MockPromptOptions) => mockUseFeedbackPrompts(options),
+}))
+const mockRatingSheet = jest.fn((_props: Record<string, unknown>) => null)
+jest.mock('../../components/feedback', () => ({
+  ...jest.requireActual('../../components/feedback'),
+  RatingFeedbackSheet: (props: Record<string, unknown>) => mockRatingSheet(props),
+}))
 
 import { fireEvent, within } from '@testing-library/react-native'
 import AthleteDashboard from '../(athlete)/index'
@@ -656,6 +673,82 @@ describe('Today route', () => {
       fireEvent.press(getByTestId('today-paused-keep'))
       expect(queryByTestId('today-paused-discard-dialog')).toBeNull()
       expect(mockAbandon).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('feedback prompts', () => {
+    const lastPromptOptions = () =>
+      mockUseFeedbackPrompts.mock.calls[mockUseFeedbackPrompts.mock.calls.length - 1][0]
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+      mockRatingSheetOpen = false
+      mockCurrentSession = null
+      mockReassessment = null
+    })
+    afterEach(() => {
+      jest.useRealTimers()
+      mockCurrentSession = null
+      mockReassessment = null
+      mockRatingSheetOpen = false
+    })
+
+    it('asks for prompts on a focused Today with a program and nothing under way', () => {
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions()).toEqual({ enabled: true, isFocused: true, suppressPrompts: false })
+      expect(mockRatingSheet).not.toHaveBeenCalled()
+    })
+
+    it('holds prompts while the current session is still loading', () => {
+      mockCurrentSession = undefined
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('holds prompts while the check-in status is still loading', () => {
+      mockReassessment = undefined
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('holds prompts while a phase check-in is due', () => {
+      mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('holds prompts while a workout is paused', () => {
+      mockCurrentSession = {
+        _id: 'session_1',
+        templateId: 'template_1',
+        status: 'in_progress',
+        startedAt: new Date(2026, 10, 14, 8, 0, 0).getTime(),
+        pausedAt: new Date(2026, 10, 14, 8, 20, 0).getTime(),
+        templateSnapshot: { name: 'Upper Push/Pull' },
+        template: { name: 'Upper Push/Pull' },
+        exercises: [],
+      }
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('opens the private rating sheet with the program context and Today\'s paint when eligible', () => {
+      mockRatingSheetOpen = true
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(mockRatingSheet).toHaveBeenCalled()
+      const props = mockRatingSheet.mock.calls[mockRatingSheet.mock.calls.length - 1][0]
+      expect(props).toEqual(
+        expect.objectContaining({
+          open: true,
+          trigger: 'post_workout_prompt',
+          screenRoute: '/(athlete)',
+          programContext: { phase: 'GPP', week: 2, day: 1, skillLevel: undefined },
+          sport: 'basketball',
+          scheme: mockScheme,
+          onOpenChange: mockSetRatingSheetOpen,
+          onDismiss: mockDismissRatingPrompt,
+        }),
+      )
     })
   })
 })

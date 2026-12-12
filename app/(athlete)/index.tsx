@@ -1,10 +1,17 @@
+import { useQuery } from 'convex/react'
+import { api } from 'convex/_generated/api'
+import { useIsFocused } from 'expo-router'
 import { Spinner, YStack } from 'tamagui'
+import { RatingFeedbackSheet } from '../../components/feedback'
 import { SignOutButton } from '../../components/SignOutButton'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
+import { useAuth } from '../../hooks/useAuth'
+import { useFeedbackPrompts } from '../../hooks/useFeedbackPrompts'
 import { useSportScheme } from '../../hooks/useSportScheme'
-import { useTodayScreen } from '../../hooks/useTodayScreen'
-import { DEFAULT_SPORT } from '../../lib/sportTokens'
+import { useTodayScreen, type TodayScreenModel } from '../../hooks/useTodayScreen'
+import { DEFAULT_SPORT, type Scheme, type SportSlug } from '../../lib/sportTokens'
+import type { Phase } from '../../types'
 
 /** Loading and signed-out states, on the instrument ground. */
 function TodayStatus({ signedOut }: { signedOut: boolean }) {
@@ -35,6 +42,54 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
 }
 
 /**
+ * The private rating sheet (2nd completed workout) and the native store review
+ * (5th workout or 1st check-in, native builds with EXPO_PUBLIC_ENABLE_STORE_REVIEW),
+ * as Today had them before the redesign. They wait while Today is out of focus,
+ * a check-in is due, or a session is under way, and while any of those queries
+ * is still loading, so a paused session that arrives late is never covered.
+ * The queries are the ones useTodayScreen makes, so Convex shares them.
+ */
+function TodayFeedbackPrompts({ sport, scheme }: { sport: SportSlug; scheme: Scheme }) {
+  const { user } = useAuth()
+  const isFocused = useIsFocused()
+  const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
+  const reassessment = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
+  const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
+
+  const { ratingSheetOpen, setRatingSheetOpen, handleDismissRatingPrompt } = useFeedbackPrompts({
+    enabled: Boolean(user && programState),
+    isFocused,
+    suppressPrompts:
+      reassessment === undefined ||
+      activeSession === undefined ||
+      Boolean(reassessment?.reassessmentPending || activeSession),
+  })
+
+  if (!ratingSheetOpen) return null
+  return (
+    <RatingFeedbackSheet
+      open={ratingSheetOpen}
+      onOpenChange={setRatingSheetOpen}
+      trigger="post_workout_prompt"
+      screenRoute="/(athlete)"
+      programContext={
+        programState
+          ? {
+              phase: programState.phase as Phase,
+              week: programState.week,
+              day: programState.day,
+              skillLevel: programState.skillLevel,
+            }
+          : undefined
+      }
+      onDismiss={handleDismissRatingPrompt}
+      sport={sport}
+      scheme={scheme}
+    />
+  )
+}
+
+/**
  * Today tab: the scoreboard (components/screens/training/TodayScreen), fed by
  * useTodayScreen. A session under way shows Today in progress instead (LIVE or
  * PAUSED, from the session).
@@ -42,7 +97,19 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
 export default function TodayRoute() {
   const scheme = useSportScheme()
   const model = useTodayScreen()
+  const sport = model.status === 'today' || model.status === 'paused' ? model.sport : DEFAULT_SPORT
 
+  // The prompts stay mounted at one place across Today's states, so a prompt
+  // already shown this visit is not shown again when the state changes.
+  return (
+    <>
+      <TodayContent model={model} scheme={scheme} />
+      <TodayFeedbackPrompts sport={sport} scheme={scheme} />
+    </>
+  )
+}
+
+function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Scheme }) {
   if (model.status === 'loading' || model.status === 'signed-out') {
     return (
       <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>

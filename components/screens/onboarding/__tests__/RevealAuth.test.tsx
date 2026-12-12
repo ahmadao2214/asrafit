@@ -412,6 +412,33 @@ describe('SavePlanSheet sign-up steps', () => {
 })
 
 describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', () => {
+  it('shows Continue with Apple only when given a handler, and holds it while submitting', () => {
+    const onContinueWithApple = jest.fn()
+    const without = render(<SignInScreen onContinueWithGoogle={jest.fn()} testID="signin" />, {
+      wrapper: AllTheProviders,
+    })
+    expect(without.queryByTestId('signin-apple')).toBeNull()
+    without.unmount()
+
+    const withApple = render(
+      <SignInScreen onContinueWithApple={onContinueWithApple} testID="signin" />,
+      { wrapper: AllTheProviders },
+    )
+    expect(withApple.getByText('Continue with Apple')).toBeTruthy()
+    // Apple alone still gets the divider above the email field.
+    expect(withApple.getByTestId('signin-divider', { includeHiddenElements: true })).toBeTruthy()
+    fireEvent.press(withApple.getByTestId('signin-apple'))
+    expect(onContinueWithApple).toHaveBeenCalledTimes(1)
+    withApple.unmount()
+
+    const submitting = render(
+      <SignInScreen onContinueWithApple={onContinueWithApple} isSubmitting testID="signin" />,
+      { wrapper: AllTheProviders },
+    )
+    fireEvent.press(submitting.getByTestId('signin-apple'))
+    expect(onContinueWithApple).toHaveBeenCalledTimes(1)
+  })
+
   it('offers Continue with Google alongside email code and preserves suffix digits when editing a middle box', () => {
     const onContinueWithGoogle = jest.fn()
     const onVerifyCode = jest.fn()

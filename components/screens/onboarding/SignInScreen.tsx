@@ -117,6 +117,58 @@ function validateCode(raw: string): string | null {
   return null
 }
 
+/**
+ * A hairline outline button for Google or Apple, as on the First Run's save
+ * sheet: the filled button stays "Send code".
+ */
+function SsoButton({
+  brand,
+  onPress,
+  disabled = false,
+  testID,
+}: {
+  brand: 'google' | 'apple'
+  onPress: () => void
+  disabled?: boolean
+  testID: string
+}) {
+  const roles = useSystemRoles()
+  const borderColor = hexWithAlpha(roles.words, MUTED_OPACITY)
+  const label = brand === 'google' ? 'Continue with Google' : 'Continue with Apple'
+
+  return (
+    <Pressable
+      testID={testID}
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      aria-disabled={disabled}
+      style={({ pressed }) => ({
+        width: '100%',
+        minHeight: ACTION_BUTTON_HEIGHT,
+        borderRadius: ACTION_BUTTON_RADIUS,
+        borderWidth: 1,
+        borderColor: String(borderColor),
+        backgroundColor: 'transparent',
+        paddingHorizontal: SPACE[4],
+        justifyContent: 'center',
+        alignItems: 'center',
+        opacity: disabled ? 0.5 : pressed ? MUTED_OPACITY : 1,
+        cursor: Platform.OS === 'web' && !disabled ? 'pointer' : 'auto',
+      })}
+    >
+      <XStack items="center" gap="$2.5">
+        {brand === 'google' ? <GoogleIcon size={18} /> : null}
+        <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} fontWeight="600" color={roles.words}>
+          {label}
+        </Text>
+      </XStack>
+    </Pressable>
+  )
+}
+
 export type SignInStep = 'email' | 'code'
 
 export interface SignInScreenProps {
@@ -141,6 +193,8 @@ export interface SignInScreenProps {
   onVerifyCode?: (payload: { email: string; code: string }) => void
   onResendCode?: (email: string) => void | Promise<void>
   onContinueWithGoogle?: () => void
+  /** Shows "Continue with Apple". Pass it only when Sign in with Apple is enabled. */
+  onContinueWithApple?: () => void
   onBuildPlanInstead?: () => void
   testID?: string
 }
@@ -157,6 +211,7 @@ function SignInScreenInner({
   onVerifyCode,
   onResendCode,
   onContinueWithGoogle,
+  onContinueWithApple,
   onBuildPlanInstead,
   testID,
 }: Required<Pick<SignInScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -298,42 +353,24 @@ function SignInScreenInner({
                 </YStack>
 
                 <YStack gap="$3">
-                  {onContinueWithGoogle ? (
+                  {onContinueWithGoogle || onContinueWithApple ? (
                     <>
-                      <Pressable
-                        testID={`${testID}-google`}
-                        onPress={isSubmitting ? undefined : onContinueWithGoogle}
-                        disabled={isSubmitting}
-                        accessibilityRole="button"
-                        accessibilityLabel="Continue with Google"
-                        accessibilityState={{ disabled: Boolean(isSubmitting) }}
-                        aria-disabled={Boolean(isSubmitting)}
-                        style={({ pressed }) => ({
-                          width: '100%',
-                          minHeight: ACTION_BUTTON_HEIGHT,
-                          borderRadius: ACTION_BUTTON_RADIUS,
-                          borderWidth: 1,
-                          borderColor: String(hairlineColor),
-                          backgroundColor: 'transparent',
-                          paddingHorizontal: SPACE[4],
-                          justifyContent: 'center',
-                          alignItems: 'center',
-                          opacity: isSubmitting ? 0.5 : pressed ? MUTED_OPACITY : 1,
-                          cursor: Platform.OS === 'web' && !isSubmitting ? 'pointer' : 'auto',
-                        })}
-                      >
-                        <XStack items="center" gap="$2.5">
-                          <GoogleIcon size={18} />
-                          <Text
-                            fontFamily="$body"
-                            fontSize={TYPE_SCALE.body.size}
-                            fontWeight="600"
-                            color={roles.words}
-                          >
-                            Continue with Google
-                          </Text>
-                        </XStack>
-                      </Pressable>
+                      {onContinueWithGoogle ? (
+                        <SsoButton
+                          testID={`${testID}-google`}
+                          brand="google"
+                          onPress={onContinueWithGoogle}
+                          disabled={isSubmitting}
+                        />
+                      ) : null}
+                      {onContinueWithApple ? (
+                        <SsoButton
+                          testID={`${testID}-apple`}
+                          brand="apple"
+                          onPress={onContinueWithApple}
+                          disabled={isSubmitting}
+                        />
+                      ) : null}
                       <Divider sport={sport} scheme={scheme} testID={`${testID}-divider`} />
                     </>
                   ) : null}
