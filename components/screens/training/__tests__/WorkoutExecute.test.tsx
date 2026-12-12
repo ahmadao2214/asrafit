@@ -1113,6 +1113,12 @@ describe('Workout screens with real-shaped data', () => {
     expect(rendered.getByTestId('execute-set-3').props.accessibilityLabel).toMatch(/, Current$/)
     expect(rendered.getByTestId('execute-set-1-done')).toBeTruthy()
     expect(rendered.getByTestId('execute-set-2-done')).toBeTruthy()
+    // The check alone on screen; the label says Done
+    expect(rendered.getByTestId('execute-set-2')).toHaveProp(
+      'accessibilityLabel',
+      'Set 2, 8 reps, 50 lb, Done'
+    )
+    expect(rendered.getByTestId('execute-set-2')).not.toHaveTextContent(/Done/)
   })
 
   it('turns the filled button into Finish Workout on the last lift, and Next moves on', () => {

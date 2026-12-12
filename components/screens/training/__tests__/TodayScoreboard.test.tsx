@@ -4,6 +4,7 @@ import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { MUTED_OPACITY } from '../../../system'
 import { TodayPausedScreen } from '../TodayPausedScreen'
 import { TodayScreen } from '../TodayScreen'
 import { clockLabel, READOUT_MAX, readoutFootprint, readoutSize } from '../TodayScoreboard'
@@ -368,6 +369,10 @@ describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
     // Train's first week waits under the board, locked
     expect(within(rendered.getByTestId('today-next-phase')).getByText('Next · Train')).toBeTruthy()
     expect(rendered.getByText('Lower Body Power')).toBeTruthy()
+    // Dimmed in the text, never the row: a faded row stacks on Supporting's muted
+    // opacity and drops the meta under 4.5:1 (axe, both schemes)
+    expect(flatStyle(rendered.getByTestId('today-next-phase-0')).opacity ?? 1).toBe(1)
+    expect(flatStyle(rendered.getByText('Lower Body Power')).opacity).toBe(MUTED_OPACITY)
     fireEvent.press(card)
     expect(onOpenCheckIn).toHaveBeenCalledTimes(1)
     expect(rendered.getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)

@@ -20,6 +20,7 @@ import {
   SystemThemeProvider,
   TextAction,
   DIVIDER_OPACITY,
+  MUTED_OPACITY,
   hexWithAlpha,
   useSystemRoles,
   type SystemTabId,
@@ -497,12 +498,13 @@ function NextPhasePreview({
               minH={MIN_TOUCH + 8}
               items="center"
               gap="$3"
-              opacity={0.55}
               borderTopWidth={index > 0 ? 1 : 0}
               borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
               testID={`${testID}-next-phase-${index}`}
             >
-              <Body flex={1} fontWeight="600" numberOfLines={1}>
+              {/* Dimmed in the text, not the row: a faded row stacks on Supporting's own
+                  muted opacity and drops the meta under 4.5:1. */}
+              <Body flex={1} fontWeight="600" opacity={MUTED_OPACITY} numberOfLines={1}>
                 {row.name}
               </Body>
               <Supporting numeric>{row.meta.split(' · ')[0]}</Supporting>

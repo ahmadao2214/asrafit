@@ -271,11 +271,16 @@ export const ExecuteBodyweightReps: Story = {
   render: () => <ExecuteBodyweightRepsStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    assertCopy(canvasElement, ['Pull-Up', 'Done'])
+    assertCopy(canvasElement, ['Pull-Up'])
     await expect(canvas.getByTestId('execute-set-2-reps')).toHaveTextContent('8 reps')
     await expect(canvas.getByTestId('execute-set-2-load')).toHaveTextContent('Bodyweight')
     await expect(canvas.getByTestId('execute-set-1-load')).toHaveTextContent('Bodyweight')
-    await expect(canvas.getByTestId('execute-set-1-done')).toHaveTextContent('Done')
+    // A logged set shows the check alone; its button's label says Done
+    await expect(canvas.getByTestId('execute-set-1-done')).toBeVisible()
+    expect(canvas.getByTestId('execute-set-1').textContent).not.toContain('Done')
+    await expect(
+      canvas.getByRole('button', { name: 'Set 1, 8 reps, Bodyweight, Done. Edit set.' })
+    ).toBeTruthy()
     assertNoBoard(canvasElement)
   },
 }
@@ -307,7 +312,10 @@ export const ExecutePausedSession: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     assertCopy(canvasElement, ['45 lb', '50 lb'])
-    await expect(canvas.getByTestId('execute-set-2-done')).toHaveTextContent('Done')
+    // A logged set shows the check alone; the set's label says Done
+    await expect(canvas.getByTestId('execute-set-2-done')).toBeVisible()
+    expect(canvas.getByTestId('execute-set-2').textContent).not.toContain('Done')
+    await expect(canvas.getByLabelText('Set 2, 8 reps, 50 lb, Done')).toBeTruthy()
     assertNoBoard(canvasElement)
   },
 }

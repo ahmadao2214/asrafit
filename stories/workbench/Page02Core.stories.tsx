@@ -674,7 +674,14 @@ export const TodayDone: Story = {
   render: () => <TodayStory data={TODAY_DONE} />,
   play: async ({ canvasElement }) => {
     await settled()
-    assertCopy(canvasElement, ['Lower Body Foundation', 'Done', 'View Workout'])
+    const canvas = within(canvasElement)
+    assertCopy(canvasElement, ['Lower Body Foundation', 'View Workout'])
+    // No Done word on the board (owner, 2026-12-02): the readouts show it, the title's label says it
+    expect(canvas.queryByTestId('today-workout-done')).toBeNull()
+    expect(canvas.getByTestId('today-workout-card').textContent).not.toContain('Done')
+    await expect(
+      canvas.getByRole('button', { name: 'Lower Body Foundation, Done. Open workout.' })
+    ).toBeTruthy()
     expect(canvasElement.textContent).not.toContain('Start Workout')
   },
 }
