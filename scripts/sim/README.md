@@ -6,9 +6,8 @@ How an agent shows a changed journey working before review. The rule is in `AGEN
 
 1. Start Metro against dev: `npx expo start --port 8083`. It loads `.env.local`. Never point it at prod.
 2. Open the iOS simulator through T3 `device_open`. Load the app with `agent-device open host.exp.Exponent exp://127.0.0.1:8083`.
-3. Sign in as the shared test account. Its credentials are `TEST_USER_EMAIL` and `TEST_USER_PASSWORD` in the main checkout's `.env.local`.
-   - The fields are `id=sign-in-email`, `id=sign-in-password` and `id=sign-in-submit`. Labels are only placeholders.
-   - Paste the password; never type it. iOS briefly shows each typed character in screenshots and video.
+3. Sign in as the shared test account with Clerk's email code. Its address is `TEST_USER_EMAIL` in the main checkout's `.env.local`: a `+clerk_test` address on the Clerk development instance, so the code is always `424242` and no email is sent. Never print the address.
+   - Fill `id=sign-in-email-input`, press `id=sign-in-send-code`, wait for `id=sign-in-code-input-digit-0`, type `424242` into it (the first cell spreads all six digits), then press `id=sign-in-verify-code`.
 4. Screenshot each step.
 
 ## Cloud (one capped run per pull request, for the recording)

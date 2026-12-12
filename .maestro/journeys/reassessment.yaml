@@ -5,14 +5,25 @@ url: ${VERIFY_URL}
 # Persona state phase-end: a GPP (Build) block ran its full length with no sessions
 # logged, and the check-in is pending. The result must not congratulate, the
 # athlete moves on to Train (no Repeat, owner 2026-12-02), and nothing advances on a timer.
+# After the flow, run.mjs inspects the account: SPP week 1 day 1, SPP unlocked,
+# one GPP check-in saved as move_on (scripts/verify/run.mjs assertReassessment).
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
+# Today's check-in card is one labelled button ("Start check-in"), so web
+# reports it by its label; its words sit in the label's hint.
 - extendedWaitUntil:
-    visible: "Your Build phase is over"
+    visible:
+      id: "today-check-in-action|Start check-in"
     timeout: 90000
+# The last week of Build: plan week 4 of 12, read with the date as one heading.
+- assertVisible:
+    id: "today-heading|.*, week 4"
+# Train's first week waits, locked, under the board.
+- assertVisible: "Next · Train"
 - takeScreenshot: 01-today-check-in
-- tapOn: "Start check-in"
+- tapOn:
+    id: "today-check-in-action|Start check-in"
 
 # Step 1 of 3: how the block felt. Continue waits for both answers.
 - extendedWaitUntil:
@@ -52,7 +63,8 @@ url: ${VERIFY_URL}
 - assertVisible: "Just right · Moderate energy"
 - assertNotVisible: "You finished Build"
 - assertNotVisible: "Build complete"
-- assertVisible: "Move on to Train"
+# What's next is one labelled card: "What’s next: Move on to Train. …"
+- assertVisible: ".*Move on to Train.*"
 # No Repeat choice: the check-in always moves on (owner, 2026-12-02)
 - assertNotVisible: "Repeat Build"
 - takeScreenshot: 03-result
@@ -65,12 +77,19 @@ url: ${VERIFY_URL}
 - takeScreenshot: 04-next-leg
 - tapOn: "Go to Today"
 
-# Today: Train from week 1, and the check-in is gone
+# Today: Train's first week, which is plan week 5 (Build ran weeks 1-4), its
+# first workout ready to start, and the check-in gone.
 - extendedWaitUntil:
     visible:
       id: today-workout-card
     timeout: 30000
-- assertNotVisible: "Your Build phase is over"
-- assertVisible: "Week 1"
+- assertVisible:
+    id: "today-heading|.*, week 5"
+- assertNotVisible:
+    id: "today-check-in-action|Start check-in"
+- assertNotVisible: "Next · Train"
+- assertVisible:
+    id: "today-status|Pre-game"
+- assertVisible: "Start Workout"
 - takeScreenshot: 05-today-train
 - runFlow: ../subflows/_evidence-stop.yaml

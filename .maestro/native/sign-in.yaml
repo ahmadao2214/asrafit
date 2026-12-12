@@ -3,7 +3,9 @@
 # Same steps as .maestro/journeys/sign-in.yaml, which signs out through a web
 # URL; native scrolls the Profile list to the button instead, and hides the
 # keyboard before Sign In.
-# The runner passes PERSONA_EMAIL and PERSONA_PASSWORD with -e. The shared
+# The runner passes PERSONA_EMAIL with -e. Sign-in is Clerk's email code:
+# personas are `+clerk_test` addresses on the Clerk development instance,
+# where the code is always 424242 and no email is sent. No password is typed. The shared
 # subflows are headed `url: ${VERIFY_URL}`; the runner passes VERIFY_URL=native
 # so that header resolves, and this entry's appId picks the device driver.
 appId: com.offseason.asrafit
@@ -15,18 +17,27 @@ appId: com.offseason.asrafit
 - runFlow: ../subflows/_open-sign-in.yaml
 - takeScreenshot: 01-sign-in
 # Same steps as ../subflows/_sign-in.yaml, plus hideKeyboard: on Android the
-# keyboard covers Sign In, and Maestro can't find a covered button. The shared
-# subflow stays as is for web, which has no on-screen keyboard.
+# keyboard covers the buttons, and Maestro can't find a covered button. The
+# shared subflow stays as is for web, which has no on-screen keyboard.
 - tapOn:
-    id: sign-in-email
+    id: sign-in-email-input
 - inputText: ${PERSONA_EMAIL}
-- tapOn:
-    id: sign-in-password
-- inputText: ${PERSONA_PASSWORD}
 - takeScreenshot: 02-filled
 - hideKeyboard
 - tapOn:
-    id: sign-in-submit
+    id: sign-in-send-code
+- extendedWaitUntil:
+    visible:
+      id: sign-in-code-input-digit-0
+    timeout: 30000
+# The first cell takes all six digits and spreads them across the row.
+- tapOn:
+    id: sign-in-code-input-digit-0
+- inputText: "424242"
+- takeScreenshot: 02b-code
+- hideKeyboard
+- tapOn:
+    id: sign-in-verify-code
 - extendedWaitUntil:
     visible:
       id: today-heading

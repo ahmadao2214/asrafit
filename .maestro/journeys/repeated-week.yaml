@@ -12,10 +12,18 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
+# Week 3 of the plan, read with the date as one heading; web reports it by its label.
 - extendedWaitUntil:
-    visible: "GPP W3 D1.*"
+    visible:
+      id: "today-heading|.*, week 3"
     timeout: 30000
+# Actionable: the board reads PRE-GAME (not FINAL) and the one button starts
+# the workout (not View Workout, which a done workout shows).
+- assertVisible:
+    id: "today-status|Pre-game"
+- assertNotVisible:
+    id: "today-status|Final"
 - assertVisible: "Start Workout"
-- assertNotVisible: "Done"
+- assertNotVisible: "View Workout"
 - takeScreenshot: 01-today-week-3
 - runFlow: ../subflows/_evidence-stop.yaml

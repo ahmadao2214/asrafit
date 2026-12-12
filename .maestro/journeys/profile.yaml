@@ -22,8 +22,6 @@ url: ${VERIFY_URL}
 - assertVisible: "Trap bar deadlift"
 # Section labels are uppercase on screen, so match either case.
 - assertVisible: "(?i)training info"
-# No feedback or settings logic on this branch, so Profile leaves those rows off.
-- assertNotVisible: "App settings"
 - takeScreenshot: 01-profile
 - tapOn: "Back squat"
 - extendedWaitUntil:

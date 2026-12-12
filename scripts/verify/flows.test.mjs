@@ -469,9 +469,9 @@ describe('native queue reorder flow', () => {
       true,
       true,
     ])
-    expect(steps.slice(reopen).some((s) => s.assertVisible?.text === '(?i)${SECOND_UPCOMING}')).toBe(
-      true
-    )
+    expect(
+      steps.slice(reopen).some((s) => s.assertVisible?.text === '(?i)${SECOND_UPCOMING}')
+    ).toBe(true)
   })
 })
 
@@ -566,31 +566,81 @@ describe('sharding and affected-flow selection', () => {
     expect(selectAffectedFlows(['app/(reassessment)/results.tsx'], { available }).flows).toEqual([
       'reassessment',
     ])
-    expect(selectAffectedFlows(['components/workout/SetTracker.tsx'], { available }).flows).toEqual(
-      ['workout-exit-resume']
-    )
+    // Execute and workout detail run the journeys that start, log, leave and finish a workout.
+    for (const file of [
+      'app/(athlete)/workout/execute/[id].tsx',
+      'app/(athlete)/workout/execute/_layout.tsx',
+      'app/(athlete)/workout/[id].tsx',
+      'components/screens/training/ExecuteScreen.tsx',
+      'components/screens/training/ExecuteView.tsx',
+      'components/screens/training/ExecuteQueueScreen.tsx',
+      'components/screens/training/ExecutePauseScreen.tsx',
+      'components/screens/training/SetEditScreen.tsx',
+      'components/screens/training/FinishStripScreen.tsx',
+    ]) {
+      expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
+        file,
+        flows: ['workout-exit-resume', 'workout-log-finish'],
+      })
+    }
+    // History review: History opens a finished session's review.
+    for (const file of [
+      'app/(athlete)/workout/review/[id].tsx',
+      'app/(athlete)/history.tsx',
+      'components/screens/record/HistoryScreen.tsx',
+      'components/screens/record/HistoryEmptyScreen.tsx',
+    ]) {
+      expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
+        file,
+        flows: ['history'],
+      })
+    }
     for (const file of [
       'app/(athlete)/settings.tsx',
-      'components/settings/TelemetryPreferencesCard.tsx',
-      '.maestro/journeys/settings-telemetry.yaml',
       'components/settings/DeleteAccountSheet.tsx',
-      '.maestro/journeys/settings-legal.yaml',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
         flows: ['app-settings', 'settings-legal', 'settings-telemetry', 'sign-in'],
       })
     }
-    expect(selectAffectedFlows(['.maestro/journeys/feedback.yaml'], { available }).flows).toEqual([
-      'feedback',
-    ])
-    expect(selectAffectedFlows(['app/(athlete)/profile.tsx'], { available }).flows).toEqual([
-      'app-settings',
-      'feedback',
-      'settings-legal',
-      'settings-telemetry',
-      'sign-in',
-    ])
+    // A journey's own files run that journey and nothing else.
+    for (const flow of available) {
+      for (const file of [`.maestro/web/${flow}.yaml`, `.maestro/journeys/${flow}.yaml`]) {
+        expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
+          file,
+          flows: [flow],
+        })
+      }
+    }
+    // Profile hosts the maxes, Training Science, Feedback & support, App settings and Sign out.
+    for (const file of [
+      'app/(athlete)/profile.tsx',
+      'components/screens/record/ProfileScreen.tsx',
+    ]) {
+      expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
+        file,
+        flows: [
+          'app-settings',
+          'feedback',
+          'profile',
+          'settings-legal',
+          'settings-telemetry',
+          'sign-in',
+        ],
+      })
+    }
+    expect(
+      selectAffectedFlows(['components/screens/record/MaxSheet.tsx'], { available }).flows
+    ).toEqual(['profile'])
+    // Shared workout pieces and the workout stack's layout run the full PR suite.
+    expect(
+      selectAffectedFlows(['components/screens/training/WorkoutReviewScreen.tsx'], { available })
+        .flows
+    ).toEqual(prAll)
+    expect(selectAffectedFlows(['app/(athlete)/workout/_layout.tsx'], { available }).flows).toEqual(
+      prAll
+    )
     // The feedback sheets are also opened from workout screens and the crash screen.
     expect(
       selectAffectedFlows(['components/feedback/BugReportSheet.tsx'], { available }).flows

@@ -4,7 +4,7 @@ In a GPP block longer than four weeks, some template weeks run twice (`convex/we
 
 ## Sub-features
 
-- `repeated-week-today-offers-repeat`: at GPP W3 D1 with weeks 1-2 done, the Today card reads `GPP W3 D1`, shows `Start Workout`, and does not show `Done`.
+- `repeated-week-today-offers-repeat`: at GPP W3 D1 with weeks 1-2 done, Today's heading reads week 3, the board reads `Pre-game` (not `Final`), and the one button is **Start Workout** (not **View Workout**, which a done workout shows).
 - Redo (doing a finished workout again) is logged but doesn't move the program or fill the next repeat. That is covered by `convex/__tests__/longPhaseAndRedo.test.ts`, not this flow.
 
 ## How to get to it (user POV)
@@ -20,10 +20,10 @@ Preconditions:
 
 - **Whole journey.** Run `node scripts/verify/run.mjs all repeated-week`. It exits `0` with `- repeated-week: passed`, and the persona and its sessions are deleted.
 - **Sign in.** The journey runs `.maestro/subflows/_open-sign-in.yaml` and `.maestro/subflows/_sign-in.yaml` and waits for `id: today-workout-card`.
-- **Week 3 card.** It waits for `GPP W3 D1.*`, asserts `Start Workout` and that `Done` is not visible (`01-today-week-3`).
+- **Week 3 card.** It waits for `id: "today-heading|.*, week 3"` (web reports the heading by its label), asserts `id: "today-status|Pre-game"`, not `Final`, `Start Workout`, and not `View Workout` (`01-today-week-3`).
 - **Proof.** `e2e-artifacts/repeated-week/web/<timestamp>/repeated-week/` holds `01-today-week-3.png` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/repeated-week/web/result.json` with `"status": "passed"`.
 
 ## Gotchas
 
-- The card's position line is the program's position (`W3 D1`), not the template's week (`W2`).
-- A `Done` badge on the week-3 card for this persona is the #145 bug, not drift.
+- The heading's week is the plan's week (`week 3`), not the template's week (`W2`). The redesign has no `GPP W3 D1` position line.
+- A `Final` status or a **View Workout** button on the week-3 board for this persona is the #145 bug, not drift.

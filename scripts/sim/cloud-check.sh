@@ -39,17 +39,18 @@ if [[ -n "$FIRST_RUN" ]]; then
   export FIRST_RUN_PASSWORD="Fr-$(openssl rand -hex 8)!"
   echo "First Run account: $FIRST_RUN_EMAIL (delete it afterwards)"
 # Credentials: the environment, or the gitignored .env.local in the main checkout. Never printed.
-elif [[ -z "${TEST_USER_EMAIL:-}" || -z "${TEST_USER_PASSWORD:-}" ]]; then
+elif [[ -z "${TEST_USER_EMAIL:-}" ]]; then
   ENV_FILE="${SIM_ENV_FILE:-$(git worktree list --porcelain | head -1 | cut -d' ' -f2-)/.env.local}"
   # dotenv values may be quoted; drop one surrounding pair.
   env_value() { local v; v="$(grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2-)"; v="${v%$'\r'}"
     [[ ${#v} -ge 2 && ( "$v" == \"*\" || "$v" == \'*\' ) ]] && v="${v:1:${#v}-2}"; printf '%s' "$v"; }
   TEST_USER_EMAIL="$(env_value TEST_USER_EMAIL)"
-  TEST_USER_PASSWORD="$(env_value TEST_USER_PASSWORD)"
 fi
 if [[ -z "$FIRST_RUN" ]]; then
-  [[ -n "$TEST_USER_EMAIL" && -n "$TEST_USER_PASSWORD" ]] || { echo "TEST_USER_EMAIL/TEST_USER_PASSWORD not found" >&2; exit 1; }
-  export TEST_USER_EMAIL TEST_USER_PASSWORD
+  [[ -n "$TEST_USER_EMAIL" ]] || { echo "TEST_USER_EMAIL not found" >&2; exit 1; }
+  # Email-code sign-in only works without a real inbox for Clerk test addresses (code 424242).
+  [[ "$TEST_USER_EMAIL" == *+clerk_test@* ]] || { echo "TEST_USER_EMAIL must be a +clerk_test address (Clerk test mode, code 424242)" >&2; exit 1; }
+  export TEST_USER_EMAIL
 fi
 
 # The tunnel host, from the running Metro's manifest. Start Metro first with `npm run sim:tunnel`.
