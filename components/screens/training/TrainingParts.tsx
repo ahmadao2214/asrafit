@@ -8,7 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Check } from '@tamagui/lucide-icons'
+import { Check, Flag } from '@tamagui/lucide-icons'
 import { View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -320,16 +320,46 @@ export function Segmented<T extends string>({
   )
 }
 
-/** Back, then the context line on the right. Shared by the detail screens. */
+/**
+ * Report a problem with what is on screen: a quiet flag, the screen's only
+ * way to report. The label names what the report is about.
+ */
+export function ReportControl({
+  label,
+  onPress,
+  testID,
+}: {
+  label: string
+  onPress: () => void
+  testID: string
+}) {
+  const roles = useSystemRoles()
+  return (
+    <IconControl label={label} onPress={onPress} testID={testID}>
+      <YStack opacity={MUTED_OPACITY}>
+        <Flag size={18} color={roles.words} />
+      </YStack>
+    </IconControl>
+  )
+}
+
+/**
+ * Back, then the context line on the right. Shared by the detail screens.
+ * With `onReport`, a report flag closes the row.
+ */
 export function DetailTopBar({
   context,
   onBack,
   backLabel = 'Back',
+  onReport,
+  reportLabel = 'Report a problem',
   testID,
 }: {
   context: string
   onBack?: () => void
   backLabel?: string
+  onReport?: () => void
+  reportLabel?: string
   testID: string
 }) {
   return (
@@ -338,6 +368,11 @@ export function DetailTopBar({
       <Supporting numeric text="right" flex={1} testID={`${testID}-context`}>
         {context}
       </Supporting>
+      {onReport ? (
+        <XStack mr={-12}>
+          <ReportControl label={reportLabel} onPress={onReport} testID={`${testID}-report`} />
+        </XStack>
+      ) : null}
     </XStack>
   )
 }

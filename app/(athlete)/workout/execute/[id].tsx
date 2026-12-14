@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler } from 'react-native'
+import { useQuery } from 'convex/react'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { api } from '../../../../convex/_generated/api'
+import type { Id } from '../../../../convex/_generated/dataModel'
+import { BugReportSheet } from '../../../../components/feedback'
 import { ExecuteScreen } from '../../../../components/screens/training/ExecuteScreen'
 import { ExerciseDetailScreen } from '../../../../components/screens/training/ExerciseDetailScreen'
 import { FinishStripScreen } from '../../../../components/screens/training/FinishStripScreen'
@@ -8,6 +12,7 @@ import { WarmupScreen } from '../../../../components/screens/training/WarmupScre
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
 import { useExecuteScreen } from '../../../../hooks/useExecuteScreen'
 import { useSportScheme } from '../../../../hooks/useSportScheme'
+import { executeReportContext } from '../../../../lib/feedbackReportContext'
 import { DEFAULT_SPORT } from '../../../../lib/sportTokens'
 import { EXECUTE_ENTRY_DIRECT } from '../../../../lib/startWorkout'
 
@@ -86,6 +91,13 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     [router, from, direct, onLeave]
   )
   const screen = useExecuteScreen(sessionId, navigation)
+  // The session `useExecuteScreen` reads (one shared subscription), for a
+  // report to name the session, its workout, and the lift in hand
+  const session = useQuery(
+    api.gppWorkoutSessions.getById,
+    sessionId ? { sessionId: sessionId as Id<'gpp_workout_sessions'> } : 'skip'
+  )
+  const [reportOpen, setReportOpen] = useState(false)
 
   // Catch Android hardware Back so overlays dismiss cleanly and Execute never leaves without pausing.
   useEffect(() => {
@@ -149,6 +161,28 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   }
 
   return (
-    <ExecuteScreen sport={DEFAULT_SPORT} scheme={scheme} testID="execute" {...screen.execute} />
+    <>
+      <ExecuteScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        testID="execute"
+        onReport={() => setReportOpen(true)}
+        {...screen.execute}
+      />
+      {reportOpen ? (
+        <BugReportSheet
+          open
+          onOpenChange={setReportOpen}
+          source="workout_execute"
+          screenRoute="/(athlete)/workout/execute/[id]"
+          workoutContext={executeReportContext({
+            session,
+            liftName: screen.execute.data.liftName,
+          })}
+          sport={DEFAULT_SPORT}
+          scheme={scheme}
+        />
+      ) : null}
+    </>
   )
 }

@@ -3,6 +3,7 @@ import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
+import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
@@ -183,8 +184,14 @@ export function useWorkoutDetailScreen(
           ? 'review'
           : 'detail'
 
+  // What a report from the detail is filed against: the workout, and the athlete's session of it
+  const report: WorkoutReportContext | null = template
+    ? { templateId: template._id, ...(session?._id ? { gppSessionId: session._id } : {}) }
+    : null
+
   return {
     status,
+    report,
     /** Props for `WorkoutDetailScreen`. */
     detail: detail
       ? {

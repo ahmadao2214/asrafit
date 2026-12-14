@@ -11,6 +11,7 @@ import {
   toProfileMaxes,
   type ProfileMaxWithDate,
 } from '../lib/profileScreen'
+import { programFeedbackContext } from '../lib/feedbackReportContext'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
 
@@ -110,6 +111,8 @@ export function useProfileScreen() {
   return {
     sport,
     scheme,
+    /** Where the athlete is in the program, for a report filed from Profile. */
+    programContext: programFeedbackContext(program),
     profile,
     maxes,
     sheet,

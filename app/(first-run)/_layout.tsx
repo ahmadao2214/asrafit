@@ -3,6 +3,7 @@ import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { Theme } from 'tamagui'
 import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
+import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { DEFAULT_SPORT, sportTheme } from '../../lib/sportTokens'
@@ -33,28 +34,31 @@ export default function FirstRunLayout() {
   const isDark = scheme === 'chalkboard'
   const ground = sportTheme(DEFAULT_SPORT, scheme).boardSurface.hex
 
+  // Never in a session replay: the answers are about the athlete
   return (
-    <Theme name={isDark ? 'dark' : 'light'}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <FlowErrorBoundary
-        fallbackRoute="/(first-run)"
-        errorMessage="Something went wrong building your plan. Your answers are saved, so let's pick up again."
-      >
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: pageTurn(Platform.OS, reduced),
-            contentStyle: { backgroundColor: ground },
-          }}
+    <ReplayExcludedSurface>
+      <Theme name={isDark ? 'dark' : 'light'}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <FlowErrorBoundary
+          fallbackRoute="/(first-run)"
+          errorMessage="Something went wrong building your plan. Your answers are saved, so let's pick up again."
         >
-          <Stack.Screen name="index" />
-          <Stack.Screen name="sport" />
-          <Stack.Screen name="season" />
-          <Stack.Screen name="days" />
-          <Stack.Screen name="about" />
-          <Stack.Screen name="reveal" />
-        </Stack>
-      </FlowErrorBoundary>
-    </Theme>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: pageTurn(Platform.OS, reduced),
+              contentStyle: { backgroundColor: ground },
+            }}
+          >
+            <Stack.Screen name="index" />
+            <Stack.Screen name="sport" />
+            <Stack.Screen name="season" />
+            <Stack.Screen name="days" />
+            <Stack.Screen name="about" />
+            <Stack.Screen name="reveal" />
+          </Stack>
+        </FlowErrorBoundary>
+      </Theme>
+    </ReplayExcludedSurface>
   )
 }

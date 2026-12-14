@@ -1,5 +1,7 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { BugReportSheet } from '../../../components/feedback'
+import { ReplayExcludedSurface } from '../../../components/ReplayExcludedSurface'
 import { WorkoutDetailScreen } from '../../../components/screens/training/WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../../../components/screens/training/WorkoutReviewScreen'
 import { WorkoutStatusScreen } from '../../../components/screens/training/WorkoutStatusScreen'
@@ -21,6 +23,16 @@ import { DEFAULT_SPORT } from '../../../lib/sportTokens'
  * draws the screen, and navigates.
  */
 export default function WorkoutDetailRoute() {
+  // Never in a session replay, in any state: a completed workout opens as its
+  // review, which shows the athlete's logged sets
+  return (
+    <ReplayExcludedSurface>
+      <WorkoutDetailContent />
+    </ReplayExcludedSurface>
+  )
+}
+
+function WorkoutDetailContent() {
   const router = useRouter()
   const scheme = useSportScheme()
   const { id, from, sheet } = useLocalSearchParams<{ id: string; from?: string; sheet?: string }>()
@@ -51,6 +63,7 @@ export default function WorkoutDetailRoute() {
     [router, origin]
   )
   const screen = useWorkoutDetailScreen(id, navigation, { openWarmup: sheet === 'warmup' })
+  const [reportOpen, setReportOpen] = useState(false)
 
   if (screen.status === 'signed-out') {
     return (
@@ -99,11 +112,25 @@ export default function WorkoutDetailRoute() {
   }
 
   return (
-    <WorkoutDetailScreen
-      sport={DEFAULT_SPORT}
-      scheme={scheme}
-      onBack={handleBack}
-      {...screen.detail}
-    />
+    <>
+      <WorkoutDetailScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        onBack={handleBack}
+        onReport={screen.report ? () => setReportOpen(true) : undefined}
+        {...screen.detail}
+      />
+      {reportOpen && screen.report ? (
+        <BugReportSheet
+          open
+          onOpenChange={setReportOpen}
+          source="workout_detail"
+          screenRoute="/(athlete)/workout/[id]"
+          workoutContext={screen.report}
+          sport={DEFAULT_SPORT}
+          scheme={scheme}
+        />
+      ) : null}
+    </>
   )
 }

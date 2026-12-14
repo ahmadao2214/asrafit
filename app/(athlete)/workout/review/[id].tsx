@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { BackHandler } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { ReplayExcludedSurface } from '../../../../components/ReplayExcludedSurface'
 import { WorkoutReviewScreen } from '../../../../components/screens/training/WorkoutReviewScreen'
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
 import { useSessionReviewScreen } from '../../../../hooks/useSessionReviewScreen'
@@ -16,6 +17,15 @@ import { DEFAULT_SPORT } from '../../../../lib/sportTokens'
  * athlete opens it from Today or Program.
  */
 export default function SessionReviewRoute() {
+  // Never in a session replay, in any state: the review shows the athlete's logged sets
+  return (
+    <ReplayExcludedSurface>
+      <SessionReviewContent />
+    </ReplayExcludedSurface>
+  )
+}
+
+function SessionReviewContent() {
   const router = useRouter()
   const scheme = useSportScheme()
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>()

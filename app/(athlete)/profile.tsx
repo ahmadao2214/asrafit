@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Platform } from 'react-native'
 import { type Href, useRouter } from 'expo-router'
 import { BugReportSheet, FeatureRequestSheet, RatingFeedbackSheet } from '../../components/feedback'
+import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
 import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
@@ -26,80 +27,87 @@ export default function ProfilePage() {
 
   if (!screen.profile) {
     return (
-      <RecordLoadingScreen sport={screen.sport} scheme={screen.scheme} testID="profile-loading" />
+      <ReplayExcludedSurface>
+        <RecordLoadingScreen sport={screen.sport} scheme={screen.scheme} testID="profile-loading" />
+      </ReplayExcludedSurface>
     )
   }
 
   const { sheet } = screen
 
   return (
-    <ProfileScreen
-      sport={screen.sport}
-      scheme={screen.scheme}
-      hostTabBar
-      profile={screen.profile}
-      maxes={screen.maxes}
-      onEditMax={screen.editMax}
-      onOpenTrainingScience={() => router.push('/(athlete)/training-science')}
-      onOpenFeedback={(which) => setFeedbackOpen(which)}
-      onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
-      onSignOut={signOut}
-      overlay={
-        <>
-          {sheet ? (
-            <MaxSheet
-              open={sheet.open}
-              onOpenChange={(open) => {
-                if (!open) screen.closeSheet()
-              }}
-              sport={screen.sport}
-              scheme={screen.scheme}
-              lift={sheet.lift}
-              value={sheet.value}
-              onChangeValue={screen.setDraft}
-              onSave={screen.saveMax}
-              lastTestedLabel={sheet.lastTestedLabel}
-              saving={sheet.saving}
-              error={sheet.error}
-            />
-          ) : null}
-          {feedbackOpen === 'rate' ? (
-            <RatingFeedbackSheet
-              open
-              onOpenChange={(open) => {
-                if (!open) setFeedbackOpen(null)
-              }}
-              trigger="profile_manual"
-              screenRoute="/(athlete)/profile"
-              sport={screen.sport}
-              scheme={screen.scheme}
-            />
-          ) : null}
-          {feedbackOpen === 'bug' ? (
-            <BugReportSheet
-              open
-              onOpenChange={(open) => {
-                if (!open) setFeedbackOpen(null)
-              }}
-              source="profile"
-              screenRoute="/(athlete)/profile"
-              sport={screen.sport}
-              scheme={screen.scheme}
-            />
-          ) : null}
-          {feedbackOpen === 'feature' ? (
-            <FeatureRequestSheet
-              open
-              onOpenChange={(open) => {
-                if (!open) setFeedbackOpen(null)
-              }}
-              screenRoute="/(athlete)/profile"
-              sport={screen.sport}
-              scheme={screen.scheme}
-            />
-          ) : null}
-        </>
-      }
-    />
+    <ReplayExcludedSurface>
+      <ProfileScreen
+        sport={screen.sport}
+        scheme={screen.scheme}
+        hostTabBar
+        profile={screen.profile}
+        maxes={screen.maxes}
+        onEditMax={screen.editMax}
+        onOpenTrainingScience={() => router.push('/(athlete)/training-science')}
+        onOpenFeedback={(which) => setFeedbackOpen(which)}
+        onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
+        onSignOut={signOut}
+        overlay={
+          <>
+            {sheet ? (
+              <MaxSheet
+                open={sheet.open}
+                onOpenChange={(open) => {
+                  if (!open) screen.closeSheet()
+                }}
+                sport={screen.sport}
+                scheme={screen.scheme}
+                lift={sheet.lift}
+                value={sheet.value}
+                onChangeValue={screen.setDraft}
+                onSave={screen.saveMax}
+                lastTestedLabel={sheet.lastTestedLabel}
+                saving={sheet.saving}
+                error={sheet.error}
+              />
+            ) : null}
+            {feedbackOpen === 'rate' ? (
+              <RatingFeedbackSheet
+                open
+                onOpenChange={(open) => {
+                  if (!open) setFeedbackOpen(null)
+                }}
+                trigger="profile_manual"
+                screenRoute="/(athlete)/profile"
+                programContext={screen.programContext}
+                sport={screen.sport}
+                scheme={screen.scheme}
+              />
+            ) : null}
+            {feedbackOpen === 'bug' ? (
+              <BugReportSheet
+                open
+                onOpenChange={(open) => {
+                  if (!open) setFeedbackOpen(null)
+                }}
+                source="profile"
+                screenRoute="/(athlete)/profile"
+                programContext={screen.programContext}
+                sport={screen.sport}
+                scheme={screen.scheme}
+              />
+            ) : null}
+            {feedbackOpen === 'feature' ? (
+              <FeatureRequestSheet
+                open
+                onOpenChange={(open) => {
+                  if (!open) setFeedbackOpen(null)
+                }}
+                screenRoute="/(athlete)/profile"
+                programContext={screen.programContext}
+                sport={screen.sport}
+                scheme={screen.scheme}
+              />
+            ) : null}
+          </>
+        }
+      />
+    </ReplayExcludedSurface>
   )
 }

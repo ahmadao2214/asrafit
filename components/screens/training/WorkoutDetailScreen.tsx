@@ -139,6 +139,8 @@ export interface WorkoutDetailScreenProps {
   onStartWorkout?: () => void
   /** The text action under the notice. */
   onNoticeAction?: () => void
+  /** The flag at the end of the top bar: report a problem with this workout. */
+  onReport?: () => void
   testID?: string
 }
 
@@ -154,6 +156,7 @@ function WorkoutDetailInner({
   onOpenWarmup,
   onStartWorkout,
   onNoticeAction,
+  onReport,
   hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -183,7 +186,13 @@ function WorkoutDetailInner({
       }
     >
       <YStack gap="$2">
-        <DetailTopBar context={data.context} onBack={onBack} testID={testID} />
+        <DetailTopBar
+          context={data.context}
+          onBack={onBack}
+          onReport={onReport}
+          reportLabel="Report a problem with this workout"
+          testID={testID}
+        />
         <Display testID={`${testID}-title`}>{data.name}</Display>
         {meta ? (
           <Body numeric testID={`${testID}-meta`}>

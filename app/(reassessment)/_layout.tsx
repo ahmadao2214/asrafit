@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router'
+import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 
 /**
  * The end-of-block check-in, three steps (SPEC.md slice 6):
@@ -7,16 +8,19 @@ import { Stack } from 'expo-router'
  * 3. results — the result in words, then advance to the next phase
  */
 export default function ReassessmentLayout() {
+  // Never in a session replay: the check-in shows the athlete's maxes
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        animation: 'slide_from_right',
-      }}
-    >
-      <Stack.Screen name="celebration" />
-      <Stack.Screen name="maxes" />
-      <Stack.Screen name="results" />
-    </Stack>
+    <ReplayExcludedSurface>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'slide_from_right',
+        }}
+      >
+        <Stack.Screen name="celebration" />
+        <Stack.Screen name="maxes" />
+        <Stack.Screen name="results" />
+      </Stack>
+    </ReplayExcludedSurface>
   )
 }

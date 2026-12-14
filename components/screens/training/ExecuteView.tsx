@@ -34,7 +34,7 @@ import {
   hexWithAlpha,
   useSystemRoles,
 } from '../../system'
-import { ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
+import { ListCard, MIN_TOUCH, ReportControl, TrainingScreen, ROW_PRESS } from './TrainingParts'
 import { WorkoutClock } from './WorkoutClock'
 
 export interface ExecuteViewProps {
@@ -74,6 +74,8 @@ export interface ExecuteViewProps {
   onPrimary?: () => void
   /** The Next row: move on without logging the sets that are left. */
   onNext?: () => void
+  /** The flag in the header: report a problem with the lift in hand. */
+  onReport?: () => void
   /** The filled button's request is in flight. */
   busy?: boolean
   /** Drawn over Execute: a scrim with a drawer or dialog. */
@@ -515,6 +517,7 @@ export function ExecuteView({
   onSkipRest,
   onPrimary,
   onNext,
+  onReport,
   busy = false,
   overlay,
   hiddenFromAccessibility,
@@ -599,15 +602,26 @@ export function ExecuteView({
                 onPress={onExit}
                 testID={`${testID}-exit`}
               />
-              {clock ? (
-                <WorkoutClock
-                  startedAt={clock.startedAt}
-                  pausedAt={clock.pausedAt}
-                  pausedSeconds={clock.pausedSeconds}
-                  paused={clock.paused}
-                  testID={`${testID}-clock`}
-                />
-              ) : null}
+              <XStack items="center" gap="$1">
+                {clock ? (
+                  <WorkoutClock
+                    startedAt={clock.startedAt}
+                    pausedAt={clock.pausedAt}
+                    pausedSeconds={clock.pausedSeconds}
+                    paused={clock.paused}
+                    testID={`${testID}-clock`}
+                  />
+                ) : null}
+                {onReport ? (
+                  <XStack mr={-12}>
+                    <ReportControl
+                      label={`Report a problem with ${data.liftName}`}
+                      onPress={onReport}
+                      testID={`${testID}-report`}
+                    />
+                  </XStack>
+                ) : null}
+              </XStack>
             </XStack>
             {onOpenLiftInfo ? (
               <Pressable
