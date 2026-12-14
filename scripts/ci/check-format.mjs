@@ -13,6 +13,7 @@ const FORMATTABLE_EXT = /\.(?:[cm]?[jt]sx?|json)$/i
 
 const IGNORED_FORMAT_PATTERNS = [
   /^convex\/_generated\//,
+  /^lib\/sportMarks\.ts$/,
   /^docs\//,
   /^\.claude\//,
   /^patches\//,

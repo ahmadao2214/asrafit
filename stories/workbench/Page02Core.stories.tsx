@@ -122,7 +122,7 @@ const FIVE_LIFTS = ['Back Squat', 'Trap Bar Deadlift', 'Walking Lunge', 'Plank']
 
 function TodayStory({ data = TODAY }: { data?: TodayData }) {
   const { sport, scheme } = useFrame()
-  return <TodayScreen sport={sport} scheme={scheme} {...data} />
+  return <TodayScreen sport={sport} scheme={scheme} onOpenWorkout={() => {}} {...data} />
 }
 /** Today with the warm-up row; the row opens the warm-up sheet over Today. */
 function TodayWarmupStory() {

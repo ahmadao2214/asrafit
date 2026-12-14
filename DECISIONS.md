@@ -164,3 +164,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-02 Azhar: a phase change has two moments, Build complete (check-in confirm) and Train starts (Today); unlock motion picked per moment, pick pending (artifact Vosxvs41PMGCeou7j51Cxw).
 - 2026-12-12 Builder: SPEC slice 7 sweep removed code no route, story or tooling imports: `lib/directionB.ts` (old Direction B copy) and its test, `ConfettiEffect` and its test (the reassessment celebration no longer imports it, so `scripts/verify/flows.mjs` drops its workout-rule exception), and legacy `ExerciseAccordionItem`, `FieldLabel` (top-level; feedback keeps its own), `ScreenWrapper`, `SocialSignInButtons`, `VerificationCodeInput` (+ test), `hooks/useDragReorder.ts`; DESIGN.md drops the directionB note.
 - 2026-12-14 Lead: Program’s welcome workout uses the athlete’s local day, both sign-in paths share the Apple flag, and the check-in advances automatically to the next phase.
+
+- 2026-12-14 — Keep generated sport marks byte-for-byte reproducible by excluding them from formatting. Give the Today story its workout action so Storybook exercises the same accessible control as the app.
