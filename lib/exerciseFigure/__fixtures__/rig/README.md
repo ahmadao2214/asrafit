@@ -28,3 +28,11 @@ they are no longer an independent check of the port. The recorded inputs are unc
 Toe crease (2026-12-02): the blocks in `rig/` and `rig-parity/` were rewritten from the runtime
 `packFrame` again when the shoe gained a toe pad and a bend at the ball (40 body parts, the bend in
 the w of each sole-plane row). The inputs are unchanged.
+
+Cross-trainer (2026-12-14): the blocks in `rig/` and `rig-parity/` were rewritten from the runtime
+`packFrame` when each shoe became the approved flagship cross-trainer (character discovery
+`wedge_soccer_dark`, seed 1, `foot` 1.18, `footH` 0.82, `crossTrainer: true`): one `KIND.trainer`
+part per foot in place of the two uppers, toe box, three sole pads and tongue, so 28 body parts
+(was 40). Before writing, every float outside the shoe parts was checked equal to the previous
+blocks: the header (toe bend in the sole rows, collars, head, prop), the trunk chain, the finger
+cones and the 16 parts packed before the first shoe. The inputs are unchanged.

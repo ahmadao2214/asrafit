@@ -386,6 +386,38 @@ fn chain_dist(p: vec3f, cmask: u32) -> f32 {
   return d;
 }
 
+/// The cross-trainer (part kind 3): a side profile extruded across the foot, as a rounded box
+/// whose top, bottom and width follow the shoe from toe (fraction 0) to heel (1). Toe spring,
+/// instep, collar scoop, heel counter and a waisted midfoot. The toes bend back about the
+/// crease line through the ball (p0) by the TOE_FLEX angle (cos, sin in m2.xy), blended over a
+/// short span so the upper creases instead of kinking. Slots: p0 ball sole point, rear; p1
+/// forward, front; m0 up, height; m1 across, half width.
+fn trainer_dist(i: i32, p: vec3f) -> f32 {
+  let shoe = F.prims[i];
+  let v = p - shoe.p0.xyz;
+  let straight = vec2f(dot(v, shoe.p1.xyz), dot(v, shoe.m0.xyz));
+  let bent = vec2f(dot(straight, shoe.m2.xy), dot(straight, vec2f(-shoe.m2.y, shoe.m2.x)));
+  let bend_axis = (straight.x + bent.x) * 0.5;
+  let flex_span = 0.018 + 0.065 * smoothstep(0.002, 0.078, min(straight.y, bent.y));
+  let local = mix(straight, bent, smoothstep(-flex_span, flex_span, bend_axis));
+  let shoe_length = shoe.p0.w + shoe.p1.w;
+  let from_toe = shoe.p1.w - local.x;
+  let fraction = clamp(from_toe / shoe_length, 0.0, 1.0);
+  let instep = 0.56 + 0.45 * smoothstep(0.12, 0.65, fraction);
+  let scoop = 0.26 * smoothstep(0.61, 0.72, fraction);
+  let heel = 0.18 * smoothstep(0.78, 0.88, fraction);
+  let tip = 0.14 * (1.0 - smoothstep(0.0, 0.11, fraction));
+  let top = shoe.m0.w * (instep - scoop + heel - tip);
+  let bottom = 0.019 * (1.0 - smoothstep(0.0, 0.13, fraction));
+  let width = shoe.m1.w * (0.75 + 0.25 * smoothstep(0.0, 0.19, fraction)
+    - 0.23 * smoothstep(0.32, 0.64, fraction) + 0.10 * smoothstep(0.66, 0.86, fraction));
+  let radius = min(0.021, 0.46 * (top - bottom));
+  let heel_inset = 0.008 + 0.026 * smoothstep(0.018, 0.12, local.y);
+  let sides = vec3f(max(-from_toe, from_toe - shoe_length + heel_inset),
+    abs(dot(v, shoe.m1.xyz)) - width, max(bottom - local.y, local.y - top)) + vec3f(radius);
+  return length(sides - min(sides, vec3f(0.0))) + min(max(sides.x, max(sides.y, sides.z)), 0.0) - radius;
+}
+
 fn prim_dist(i: i32, p: vec3f, cmask: u32) -> f32 {
   let kind = i32(F.prims[i].info.x);
   var d = 1.0;
@@ -393,6 +425,8 @@ fn prim_dist(i: i32, p: vec3f, cmask: u32) -> f32 {
     d = sd_roundcone(p, F.prims[i].p0.xyz, F.prims[i].p1.xyz, F.prims[i].p0.w, F.prims[i].p1.w);
   } else if (kind == 1) {
     d = sd_ell(p, F.prims[i].p0.xyz, F.prims[i].p1.xyz, F.prims[i].m0.xyz, F.prims[i].m1.xyz, F.prims[i].m2.xyz);
+  } else if (kind == 3) {
+    d = trainer_dist(i, p);
   } else {
     d = chain_dist(p, cmask);
   }
@@ -474,7 +508,7 @@ fn trace_body(o: vec3f, d: vec3f, inv: vec3f, max_t: f32) -> vec3f {
     if (s.y > max(s.x, 0.0)) {
       if (i < 32) { pm_lo_all |= (1u << u32(i)); } else { pm_hi_all |= (1u << u32(i - 32)); }
       t = min(t, s.x); tend = max(tend, s.y);
-      if (F.prims[i].info.x > 1.5) { on_chain = true; }
+      if (F.prims[i].info.x == 2.0) { on_chain = true; }
     }
   }
   if ((pm_lo_all | pm_hi_all) == 0u || t > max_t + EPS) { return vec3f(-1e9, -1.0, 1.0); }
@@ -523,7 +557,7 @@ fn trace_body(o: vec3f, d: vec3f, inv: vec3f, max_t: f32) -> vec3f {
         let dist = prim_dist(i, p, cmask);
         // The trunk reads 1.0 (a flag, not a distance) where no ellipsoid is within its reach
         // box. The nearest one is then at least CHAIN_CLEAR away, which bounds the step.
-        if (dist >= 1.0 && cmask != 0u && F.prims[i].info.x > 1.5) { bound = CHAIN_CLEAR; }
+        if (dist >= 1.0 && cmask != 0u && F.prims[i].info.x == 2.0) { bound = CHAIN_CLEAR; }
         let k = F.prims[i].info.w;
         let g = i32(F.prims[i].info.y);
         if (g == 0) { g0 = smin(g0, dist, k); }

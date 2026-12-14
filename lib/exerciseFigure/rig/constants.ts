@@ -55,7 +55,8 @@ export const BARBELL_PLATE_FROM = 0.03
 
 /** Groups, in the script's blend order. */
 export const GROUP = { torso: 0, arm_l: 1, leg_l: 2, arm_r: 3, leg_r: 4 } as const
-export const KIND = { cone: 0, ell: 1, chain: 2 } as const
+/** Part kinds. `trainer` is the cross-trainer shoe, one part per foot (`trainer_dist` in the march shader). */
+export const KIND = { cone: 0, ell: 1, chain: 2, trainer: 3 } as const
 /** Tags; anything else (forearm, hand) is 0, skin. The upper arms carry a tag so a short sleeve can cover part of them. */
 export const TAG = {
   skin: 0,
@@ -177,6 +178,27 @@ export const TOE_FLEX = {
   liftFrom: 0.02,
   /** ...and from this high, none: a foot in the air keeps a rigid shoe. */
   liftTo: 0.05,
+} as const
+/**
+ * The flagship cross-trainer (approved 2026-12-14, character discovery `wedge_soccer_dark`
+ * seed 1 with `crossTrainer: true`): one exact side profile per foot, extruded across the foot
+ * and bent at the ball by the TOE_FLEX angle. Metres, in the foot frame from the ball's sole
+ * point; `foot` and `footH` (WEDGE_RIG) scale them. The profile itself (toe spring, instep,
+ * collar scoop, heel counter, waist) lives in `trainer_dist` in the march shader.
+ */
+export const TRAINER = {
+  /** Behind the ankle's projection onto the foot line: heel pad... */
+  heelPad: 0.016,
+  /** ...plus this much per unit of `foot`. */
+  heelReach: 0.06,
+  /** Ahead of the ball, per unit of `foot`. */
+  toeReach: 0.07,
+  /** Height scale of the side profile (the instep tops out at about this), per unit of `footH`. */
+  height: 0.145,
+  /** Half the width across the forefoot, per unit of `foot`. */
+  halfWidth: 0.049,
+  /** Blend into the ankle (the leg group's smooth union). */
+  k: 0.009,
 } as const
 export const HEAD_H = 0.3
 

@@ -2,13 +2,19 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { packFrame } from '../exerciseFigure/rig/packFrame'
 import {
+  BALL_TO_SOLE,
   CHAIN_REACH,
   GROUP_ATTACH,
+  KIND,
   N_CHAIN,
   OFF_CHAIN,
   OFF_FCONE,
+  OFF_PRIM,
+  TAG,
+  TRAINER,
   V4_CHAIN,
   V4_FCONE,
+  V4_PRIM,
   TOE_FLEX,
   WEDGE_RIG,
 } from '../exerciseFigure/rig/constants'
@@ -20,9 +26,10 @@ import {
   type Vec3,
 } from '../exerciseFigure/types'
 
-// Golden blocks: the Wedge, written by the character-discovery prototype's packFrame (with
-// CHAIN_REACH = 0.30) from the recorded r5 inputs, for 4 frames per clip. Independent of the
-// runtime rig under test. See lib/exerciseFigure/__fixtures__/rig/README.md.
+// Golden blocks: the Wedge, first written by the character-discovery prototype's packFrame (with
+// CHAIN_REACH = 0.30) from the recorded r5 inputs, for 4 frames per clip; since the model
+// overhaul they are rewritten from the runtime rig and pin it against regressions (latest: the
+// cross-trainer, 2026-12-14). See lib/exerciseFigure/__fixtures__/rig/README.md.
 const FIX = join(__dirname, '../exerciseFigure/__fixtures__/rig')
 const TOL = 1e-5
 const CASES: [string, number][] = [
@@ -124,7 +131,7 @@ describe('packFrame (rig) against the Wedge reference', () => {
 
   it('writes the header counts and prop kind', () => {
     const B = packFrame(loadInputs('goblet', 0), loadClip('goblet'))
-    expect(Array.from(B.slice(12, 16))).toEqual([40, 32, 30, 1])
+    expect(Array.from(B.slice(12, 16))).toEqual([28, 32, 30, 1])
   })
 
   it('packs the barbell clip as kind 2 and the bodyweight clips as kind 0', () => {
@@ -212,21 +219,78 @@ describe('packFrame (rig) against the Wedge reference', () => {
   })
 })
 
+/** The packed float offset of side k's cross-trainer (KIND.trainer, tagged as that side's sole). */
+function trainerOf(B: Float32Array, k: number): number {
+  const found: number[] = []
+  for (let i = 0; i < B[12]; i++) {
+    const o = (OFF_PRIM + i * V4_PRIM) * 4
+    if (B[o + 20] === KIND.trainer && B[o + 22] === (k === 0 ? TAG.sole_l : TAG.sole_r)) found.push(o)
+  }
+  expect(found.length).toBe(1)
+  return found[0]
+}
+
+describe('the flagship cross-trainer', () => {
+  // the toe bend rides in the w of each side's sole-plane row (vec4 23 left, 25 right)
+  const bend = (B: Float32Array, k: number) => B[(23 + 2 * k) * 4 + 3]
+  it.each(CASES)('%s frame %i draws each shoe as one trainer, sized by the Wedge foot', (name, frame) => {
+    const B = packFrame(loadInputs(name, frame), loadClip(name))
+    const tags: number[] = []
+    for (let i = 0; i < B[12]; i++) tags.push(B[(OFF_PRIM + i * V4_PRIM) * 4 + 22])
+    // no ellipsoid uppers, toe pads or tongues left over from the old shoe
+    for (const t of [TAG.shoe_l, TAG.shoe_r, TAG.tongue_l, TAG.tongue_r]) expect(tags).not.toContain(t)
+    for (const k of [0, 1]) {
+      const o = trainerOf(B, k)
+      const inputs = loadInputs(name, frame)
+      const side = k === 0 ? 'l' : 'r'
+      // sole point: the ball dropped BALL_TO_SOLE along the foot's up
+      const up = k === 0 ? inputs.footUpL : inputs.footUpR
+      const ball = inputs.joints[`ball_${side}`]
+      for (let i = 0; i < 3; i++) expect(B[o + i]).toBeCloseTo(ball[i] - up[i] * BALL_TO_SOLE, 5)
+      // the sole plane row carries the same point
+      for (let i = 0; i < 3; i++) expect(B[o + i]).toBe(B[(22 + 2 * k) * 4 + i])
+      // forward, up and across are an orthonormal foot frame
+      const ax = [4, 8, 12].map((a) => [B[o + a], B[o + a + 1], B[o + a + 2]])
+      const dotp = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+      for (const a of ax) expect(dotp(a, a)).toBeCloseTo(1, 5)
+      expect(dotp(ax[0], ax[1])).toBeCloseTo(0, 5)
+      expect(dotp(ax[0], ax[2])).toBeCloseTo(0, 5)
+      // heel behind the ankle, toes ahead of the ball, at the approved Wedge foot scales
+      const foot = inputs.joints[`foot_${side}`]
+      const ankleBehind = -dotp([0, 1, 2].map((i) => foot[i] - B[o + i]), ax[0])
+      expect(B[o + 3]).toBeCloseTo(ankleBehind + TRAINER.heelPad + TRAINER.heelReach * WEDGE_RIG.foot, 5)
+      expect(B[o + 7]).toBeCloseTo(TRAINER.toeReach * WEDGE_RIG.foot, 6)
+      expect(B[o + 11]).toBeCloseTo(TRAINER.height * WEDGE_RIG.footH, 6)
+      expect(B[o + 15]).toBeCloseTo(TRAINER.halfWidth * WEDGE_RIG.foot, 6)
+      // toe bend as cos/sin of the sole row's bend; blended into the ankle, no floor clip
+      expect(B[o + 16]).toBeCloseTo(Math.cos(bend(B, k)), 6)
+      expect(B[o + 17]).toBeCloseTo(Math.sin(bend(B, k)), 6)
+      expect(B[o + 23]).toBeCloseTo(TRAINER.k, 7)
+      expect(B[o + 24 + 3]).toBe(0)
+      // its box holds the heel and the toe ends of the sole, and stops just under the floor
+      for (const a of [-B[o + 3], B[o + 7]]) {
+        for (let i = 0; i < 3; i++) {
+          const x = B[o + i] + ax[0][i] * a
+          expect(x).toBeGreaterThanOrEqual(B[o + 24 + i])
+          expect(x).toBeLessThanOrEqual(B[o + 28 + i])
+        }
+      }
+      expect(B[o + 26]).toBeGreaterThan(-0.12)
+    }
+  })
+})
+
 describe('the shoe creases at the ball of the foot', () => {
   // the toe bend rides in the w of each side's sole-plane row (vec4 23 left, 25 right)
   const bend = (B: Float32Array, k: number) => B[(23 + 2 * k) * 4 + 3]
   const toeBoxOf = (B: Float32Array, k: number) => {
-    // the toe box: the shoe ellipsoid whose centre sits furthest along the foot from the ankle
-    const shoeTag = k === 0 ? 9 : 10
-    let best: { z: number; f: number[] } | null = null
-    for (let i = 0; i < B[12]; i++) {
-      const o = (40 + i * 8) * 4
-      if (B[o + 20] !== 1 || B[o + 22] !== shoeTag) continue
-      const c = [B[o], B[o + 1], B[o + 2]]
-      const f = [B[o + 12], B[o + 13], B[o + 14]] // the ellipsoid's forward axis
-      if (!best || c[2] < best.z) best = { z: c[2], f }
-    }
-    return best!
+    // the toe box: the side's cross-trainer forward axis turned up by its toe bend (cos, sin
+    // in slot +4), as the shader bends it
+    const o = trainerOf(B, k)
+    const c = B[o + 16]
+    const s = B[o + 17]
+    const f = [0, 1, 2].map((i) => B[o + 4 + i] * c + B[o + 8 + i] * s)
+    return { f, bend: Math.atan2(s, c) }
   }
 
   it('keeps a flat foot a rigid shoe', () => {
@@ -247,8 +311,10 @@ describe('the shoe creases at the ball of the foot', () => {
     expect(bend(B, 1)).toBeGreaterThan(0.5)
     expect(bend(B, 1)).toBeLessThanOrEqual(TOE_FLEX.max)
     // the toe box's forward axis is level within the dead zone
-    const { f } = toeBoxOf(B, 1)
+    const { f, bend: shoeBend } = toeBoxOf(B, 1)
     expect(Math.abs(f[2])).toBeLessThan(Math.sin(TOE_FLEX.dead) + 1e-3)
+    // the shoe and the sole plane bend by the same angle, so the sole colour follows the toes
+    expect(shoeBend).toBeCloseTo(bend(B, 1), 6)
   })
 
   it('leaves the toes straight on a foot in the air', () => {
