@@ -53,22 +53,28 @@ appId: com.offseason.asrafit
 - takeScreenshot: 03-today
 - tapOn: "Profile"
 - extendedWaitUntil:
-    visible: "Training info"
+    visible:
+      id: profile-title
     timeout: 30000
+# Sign out is the last thing on Profile, below the fold: scroll to it.
 - scrollUntilVisible:
     element:
-      id: sign-out
+      id: profile-sign-out
     direction: DOWN
     timeout: 30000
 - takeScreenshot: 04-profile
 - tapOn:
-    id: sign-out
+    id: profile-sign-out
 # Signed out means the First Run, with "I have an account" one tap away.
 - extendedWaitUntil:
     visible: "Let's build your plan for this season."
     timeout: 90000
 - assertVisible:
     id: first-run-sign-in
+# Signed out for real: Today and the tab bar are gone.
+- assertNotVisible:
+    id: today-heading
+- assertNotVisible: "Profile"
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: 05-signed-out

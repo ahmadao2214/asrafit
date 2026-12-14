@@ -170,8 +170,15 @@ describe('web flows', () => {
       if (id.startsWith('save-plan-')) {
         return !screens.includes('${testID}-' + id.slice('save-plan-'.length))
       }
+      // The scorebug's cells: `${testID}-val-${cell.key}` under testID="first-run-progress".
+      if (id.startsWith('first-run-progress-val-')) {
+        return !(screens.includes("testID = 'first-run-progress'") && screens.includes('${testID}-val-${cell.key}'))
+      }
       return true
     })
+    // The about screen is answered by id: the age row, checked on the scorebug, then the years row.
+    expect(screens).toContain('testID={`age-choice-${choice.value}`}')
+    expect(screens).toContain('testID={`years-choice-${choice.value}`}')
     expect(missing).toEqual([])
     const order = [
       'startRecording: recording',
@@ -183,8 +190,10 @@ describe('web flows', () => {
       'tapOn: "No set season"',
       'visible: "3 sessions a week"',
       'visible: "Tell us about your training"',
-      'tapOn: "Performance"',
-      'tapOn: "New to training"',
+      'id: "age-choice-18-35"',
+      'id: first-run-progress-val-age',
+      'text: "18-35"',
+      'id: "years-choice-new"',
       'tapOn: "See your play"',
       'visible: "Basketball plan"',
       'assertVisible: "FINAL"',
@@ -199,6 +208,7 @@ describe('web flows', () => {
       'id: save-plan-code',
       'inputText: "424242"',
       'visible: "Up next · .*"',
+      'id: "program-season|Season"',
       'assertNotVisible: "WARMUP"',
       'takeScreenshot: 09-program',
       'stopRecording',

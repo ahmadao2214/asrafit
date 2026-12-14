@@ -26,7 +26,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 
 ## Gotchas
 
-- Maestro web reports a pressable's accessibility label as its id. The screens' buttons (`ActionButton` labels itself) and choice rows are tapped by their text (`tapOn: "Continue"`, `tapOn: "No set season"`), sport tiles by their label (`id: "Basketball"`). Inputs keep their testID (`save-plan-email-input`, `save-plan-name`, `save-plan-password`, `save-plan-code`).
+- Maestro web reports a pressable's accessibility label as its id. The screens' buttons (`ActionButton` labels itself) and choice rows are tapped by their text (`tapOn: "Continue"`, `tapOn: "No set season"`), sport tiles by their label (`id: "Basketball"`). The about screen's rows carry no label, so they are tapped by testID (`age-choice-18-35`, `years-choice-new`), and the scorebug's `first-run-progress-val-age` must read `18-35` before `See your play` (a text tap on `Performance` once left the age unset and the button disabled). After the code the flow waits for `Up next · …` and the Program season slider (`id: "program-season|Season"`). Inputs keep their testID (`save-plan-email-input`, `save-plan-name`, `save-plan-password`, `save-plan-code`).
 - The season calendar pushes `No set season` below the 625px viewport, and the years choices and `Save my plan` sit below it too, so the journey swipes the inner list before tapping them.
 - Section labels such as `Popular` are uppercased with `textTransform`; the journey asserts titles and values, which are plain strings.
 - No set season keeps the program the same whatever the date. A season date would make it depend on the day the flow runs.

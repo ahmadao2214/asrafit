@@ -20,7 +20,7 @@ Preconditions:
 
 - **Whole journey.** Run `node scripts/verify/run.mjs all repeated-week`. It exits `0` with `- repeated-week: passed`, and the persona and its sessions are deleted.
 - **Sign in.** The journey runs `.maestro/subflows/_open-sign-in.yaml` and `.maestro/subflows/_sign-in.yaml` and waits for `id: today-workout-card`.
-- **Week 3 card.** It waits for `id: "today-heading|.*, week 3"` (web reports the heading by its label), asserts `id: "today-status|Pre-game"`, not `Final`, `Start Workout`, and not `View Workout` (`01-today-week-3`).
+- **Week 3 card.** It waits for the text `(?i)(.*, )?week 3` (native reads the heading label `<date>, week 3`; web shows `Week 3`), asserts the status tag's words `(?i)pre-game` (never the bare `today-status` id, which PREVIEW or OFF DAY would also carry), asserts no done marker by text or id (`<name>, Done. Open workout.` on the title, `N of M exercises done` on the readout; a FINAL board has no tag), then `Start Workout` and not `View Workout` (`01-today-week-3`).
 - **Proof.** `e2e-artifacts/repeated-week/web/<timestamp>/repeated-week/` holds `01-today-week-3.png` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/repeated-week/web/result.json` with `"status": "passed"`.
 
 ## Gotchas

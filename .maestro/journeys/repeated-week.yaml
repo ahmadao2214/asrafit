@@ -12,17 +12,30 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
-# Week 3 of the plan, read with the date as one heading; web reports it by its label.
+# Week 3 of the plan. Native reads the heading as one label ("<date>, week 3");
+# web shows the week as its own text ("Week 3"). Either way it names week 3,
+# so a wrong week can't pass on the bare today-heading id.
 - extendedWaitUntil:
     visible:
-      id: "today-heading|.*, week 3"
+      text: "(?i)(.*, )?week 3"
     timeout: 30000
-# Actionable: the board reads PRE-GAME (not FINAL) and the one button starts
-# the workout (not View Workout, which a done workout shows).
+# Actionable: the board's status tag reads PRE-GAME, matched by its words on
+# both platforms (native: the tag's label; web: its text), never by the bare
+# today-status id, which a PREVIEW or OFF DAY tag would also carry.
 - assertVisible:
-    id: "today-status|Pre-game"
+    text: "(?i)pre-game"
+# Not FINAL: a done workout drops the tag, marks the title "<name>, Done.
+# Open workout." and reads "N of M exercises done". Native exposes those
+# labels as text; web reports them as the id, so check both.
 - assertNotVisible:
-    id: "today-status|Final"
+    text: ".*, Done\\. Open workout\\."
+- assertNotVisible:
+    id: ".*, Done\\. Open workout\\."
+- assertNotVisible:
+    text: "\\d+ of \\d+ exercises? done"
+- assertNotVisible:
+    id: "\\d+ of \\d+ exercises? done"
+# The one button starts the workout, not View Workout, which a done workout shows.
 - assertVisible: "Start Workout"
 - assertNotVisible: "View Workout"
 - takeScreenshot: 01-today-week-3

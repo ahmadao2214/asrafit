@@ -46,12 +46,22 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
-- tapOn: "Performance"
+# Tap the age row by its id: a tap on the "Performance" words landed while the
+# screen was still settling and left the age unset (the scorebug read AGE —
+# and See your play stayed disabled). The scorebug's AGE cell confirms it.
+- tapOn:
+    id: "age-choice-18-35"
+- extendedWaitUntil:
+    visible:
+      id: first-run-progress-val-age
+      text: "18-35"
+    timeout: 15000
 - swipe:
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
-- tapOn: "New to training"
+- tapOn:
+    id: "years-choice-new"
 - takeScreenshot: 05-about
 - tapOn: "See your play"
 # The reveal: the play, the phases in words, and the plan's facts.
@@ -82,10 +92,13 @@ url: ${VERIFY_URL}
     id: save-plan-email-input
 - inputText: ${PERSONA_EMAIL}
 - tapOn: "Send code"
+# A new email goes on to a first-name step and then the code. A Clerk
+# instance that still requires a password shows the account step instead
+# (name, password, Create account); cover both.
 - runFlow:
     when:
       visible:
-        id: save-plan-name
+        id: save-plan-password
     commands:
       - tapOn:
           id: save-plan-name
@@ -95,6 +108,16 @@ url: ${VERIFY_URL}
       - inputText: ${PERSONA_PASSWORD}
       - takeScreenshot: 08-account
       - tapOn: "Create account"
+- runFlow:
+    when:
+      visible:
+        id: save-plan-name
+    commands:
+      - tapOn:
+          id: save-plan-name
+      - inputText: "Verify Athlete"
+      - takeScreenshot: 08-name
+      - tapOn: "Send code"
 - extendedWaitUntil:
     visible: "Check your email"
     timeout: 90000
@@ -106,7 +129,10 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Up next · .*"
     timeout: 90000
-- assertVisible: "Build the base"
+# Program's season slider is the board (the old "Build the base" phase line
+# is gone from Program in the redesign).
+- assertVisible:
+    id: "program-season|Season"
 - assertNotVisible: "WARMUP"
 - takeScreenshot: 09-program
 - runFlow: ../subflows/_evidence-stop.yaml
