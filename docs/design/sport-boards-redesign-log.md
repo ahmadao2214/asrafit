@@ -1,8 +1,8 @@
 # Sport Boards Spatial Grammar Redesign & Blind Audit Log
 
-**Date:** 2026-11-28  
-**Branch:** `t3/complete-design-tokens-figma`  
-**Base Commit:** `b2f599b3`  
+**Date:** 2026-11-28\
+**Branch:** `t3/complete-design-tokens-figma`\
+**Base Commit:** `b2f599b3`\
 **Playbook:** `figure-it-out` (Rigor: Standard — UI/geometry change with visual + browser + adversarial review verification) + `/swarm`
 
 ---

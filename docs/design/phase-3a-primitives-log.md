@@ -1,8 +1,8 @@
 # Phase 3A — Shared Redesign Primitives Audit Log
 
-**Date:** 2026-11-28  
-**Branch:** `t3/complete-design-tokens-figma`  
-**Base Commit:** `b42b15e0`  
+**Date:** 2026-11-28\
+**Branch:** `t3/complete-design-tokens-figma`\
+**Base Commit:** `b42b15e0`\
 **Playbook:** `figure-it-out` (Standard rigor) + `/swarm`
 
 ---

@@ -1,8 +1,8 @@
 # Phase 3B — Page 01 Onboarding & Marketing Audit Log
 
-**Date:** 2026-11-28  
-**Branch:** `t3/complete-design-tokens-figma`  
-**Base Commit:** `c61c3ee2`  
+**Date:** 2026-11-28\
+**Branch:** `t3/complete-design-tokens-figma`\
+**Base Commit:** `c61c3ee2`\
 **Playbook:** `figure-it-out` (Standard rigor) + `/swarm`
 
 ---
