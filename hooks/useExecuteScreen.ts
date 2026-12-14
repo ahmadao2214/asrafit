@@ -529,7 +529,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
                     ? `A 3-step check-in unlocks ${phaseWord(unlocksPhase)}.`
                     : lastPhaseOver
                       ? 'Check in to start a new Build cycle.'
-                      : "Check in to choose what's next.",
+                      : 'Check in to continue your training.',
                   primaryLabel: 'Start check-in',
                   onPrimary: navigation.toCheckIn,
                   secondaryLabel: "I'll do it later",

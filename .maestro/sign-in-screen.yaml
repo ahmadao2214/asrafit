@@ -8,13 +8,13 @@ url: ${VERIFY_URL}
 - assertVisible: "Email address"
 - assertVisible: "Send code"
 - assertVisible:
-    id: sign-in-email-input
+    id: "sign-in-email-input|Email address"
 - assertVisible:
-    id: sign-in-send-code
+    id: "sign-in-send-code|Send code"
 - assertVisible:
-    id: sign-in-build-plan
+    id: "sign-in-build-plan|Build your play"
 - takeScreenshot: 01-sign-in
 - tapOn:
-    id: sign-in-email-input
+    id: "sign-in-email-input|Email address"
 - assertVisible: "Send code"
 - takeScreenshot: 02-email-focused

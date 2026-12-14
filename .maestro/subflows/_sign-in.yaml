@@ -3,19 +3,34 @@ url: ${VERIFY_URL}
 # Email-code sign-in. Personas are `+clerk_test` addresses on the Clerk
 # development instance, where the code is always 424242 and no email is sent.
 - tapOn:
-    id: sign-in-email-input
+    id: "sign-in-email-input|Email address"
 - inputText: ${PERSONA_EMAIL}
 - takeScreenshot: 02-filled
 - tapOn:
-    id: sign-in-send-code
+    id: "sign-in-send-code|Send code"
 - extendedWaitUntil:
     visible:
-      id: sign-in-code-input-digit-0
+      id: "sign-in-code-input-digit-0|Digit 1 of 6"
     timeout: 30000
-# The first cell takes all six digits and spreads them across the row.
+# Maestro types key by key. Target each cell as the code input moves focus.
 - tapOn:
-    id: sign-in-code-input-digit-0
-- inputText: "424242"
+    id: "sign-in-code-input-digit-0|Digit 1 of 6"
+- inputText: "4"
+- tapOn:
+    id: "sign-in-code-input-digit-1|Digit 2 of 6"
+- inputText: "2"
+- tapOn:
+    id: "sign-in-code-input-digit-2|Digit 3 of 6"
+- inputText: "4"
+- tapOn:
+    id: "sign-in-code-input-digit-3|Digit 4 of 6"
+- inputText: "2"
+- tapOn:
+    id: "sign-in-code-input-digit-4|Digit 5 of 6"
+- inputText: "4"
+- tapOn:
+    id: "sign-in-code-input-digit-5|Digit 6 of 6"
+- inputText: "2"
 - takeScreenshot: 02b-code
 - tapOn:
-    id: sign-in-verify-code
+    id: "sign-in-verify-code|Verify and sign in"

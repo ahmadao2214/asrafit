@@ -46,9 +46,11 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
-# Tap the age row by its id: a tap on the "Performance" words landed while the
-# screen was still settling and left the age unset (the scorebug read AGE —
-# and See your play stayed disabled). The scorebug's AGE cell confirms it.
+# Scroll the age row above the fixed footer on the short web viewport.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 55%
+    duration: 800
 - tapOn:
     id: "age-choice-18-35"
 - extendedWaitUntil:
@@ -73,57 +75,67 @@ url: ${VERIFY_URL}
 - assertVisible: "Build"
 - assertVisible: "Train"
 - assertVisible: "Sharpen"
-- assertVisible: "3 days / week"
 - takeScreenshot: 06-reveal
 # Save my plan sits below the 625px viewport inside the reveal's ScrollView.
 - swipe:
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
+- assertVisible: "3 days / week"
 - tapOn: "Save my plan"
 - extendedWaitUntil:
     visible:
-      id: save-plan-email-input
+      id: "save-plan-email-input|Email address"
     timeout: 30000
 - assertVisible: "Save your plan"
 - assertNotVisible: "Skip"
 - takeScreenshot: 07-save-plan
 - tapOn:
-    id: save-plan-email-input
+    id: "save-plan-email-input|Email address"
 - inputText: ${PERSONA_EMAIL}
-- tapOn: "Send code"
+- tapOn:
+    id: "save-plan-submit|Send code"
+- extendedWaitUntil:
+    visible:
+      id: "save-plan-name|First name|save-plan-code|Verification code"
+    timeout: 90000
 # A new email goes on to a first-name step and then the code. A Clerk
 # instance that still requires a password shows the account step instead
 # (name, password, Create account); cover both.
 - runFlow:
     when:
       visible:
-        id: save-plan-password
+        id: "save-plan-password|Password"
     commands:
       - tapOn:
-          id: save-plan-name
+          id: "save-plan-name|First name"
       - inputText: "Verify Athlete"
       - tapOn:
-          id: save-plan-password
+          id: "save-plan-password|Password"
       - inputText: ${PERSONA_PASSWORD}
       - takeScreenshot: 08-account
-      - tapOn: "Create account"
+      - tapOn:
+          id: "save-plan-create|Create account"
+      - extendedWaitUntil:
+          visible: "Check your email"
+          timeout: 90000
 - runFlow:
     when:
       visible:
-        id: save-plan-name
+        id: "save-plan-name|First name"
     commands:
       - tapOn:
-          id: save-plan-name
+          id: "save-plan-name|First name"
       - inputText: "Verify Athlete"
       - takeScreenshot: 08-name
-      - tapOn: "Send code"
+      - tapOn:
+          id: "save-plan-name-continue|Send code"
 - extendedWaitUntil:
     visible: "Check your email"
     timeout: 90000
 # Clerk's fixed code for +clerk_test addresses; the sheet submits at six digits.
 - tapOn:
-    id: save-plan-code
+    id: "save-plan-code|Verification code"
 - inputText: "424242"
 # The save lands on the Program tab with Day 1 up next. Nothing auto-starts.
 - extendedWaitUntil:

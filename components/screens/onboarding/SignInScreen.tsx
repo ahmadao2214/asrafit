@@ -93,6 +93,7 @@ function CodeCells({
           ref={(node) => {
             inputs.current[index] = node
           }}
+          nativeID={`${testID}-digit-${index}`}
           testID={`${testID}-digit-${index}`}
           value={value[index] ?? ''}
           editable={!disabled}

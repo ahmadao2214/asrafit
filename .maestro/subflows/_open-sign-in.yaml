@@ -6,8 +6,8 @@ url: ${VERIFY_URL}
     visible: "Let's build your plan for this season."
     timeout: 90000
 - tapOn:
-    id: first-run-sign-in
+    id: "first-run-sign-in|I have an account"
 - extendedWaitUntil:
     visible:
-      id: sign-in-email-input
+      id: "sign-in-email-input|Email address"
     timeout: 30000

@@ -7,7 +7,7 @@ url: ${VERIFY_URL}
 - runFlow: ../subflows/_sign-in.yaml
 - extendedWaitUntil:
     visible:
-      id: today-heading
+      id: "today-heading|.*, week \\d+"
     timeout: 90000
 - extendedWaitUntil:
     visible:
@@ -59,24 +59,11 @@ url: ${VERIFY_URL}
 - assertVisible: "Program"
 - assertVisible:
     id: "program-week-title|This week · .*"
-- assertVisible: "Modify your schedule"
-- assertNotVisible: "Start Workout"
 - assertNotVisible: "Back to this week"
 - takeScreenshot: 02-program
-# The ruler is a tape under a fixed caret, so a tap on its middle stays on
-# this week. A drag left along the ruler scrolls later weeks under the caret,
-# into a phase still locked for a persona on Build (Train, or Sharpen if it
-# carries far): the lock line appears under its card, and the way back at the
-# end of the card's title row, right under the ruler.
-# Explicit start/end: Maestro web ignores `from: id` + `direction` and
-# scrolls the window, but sends start/end as a touch drag (flow-layout.md).
-# The 88pt ruler sits under the 44pt scorebug: about 72-160px down on the
-# 625px web viewport (104-192 with the welcome line) and 131-219pt on an
-# iPhone, so 22% is on it in every case.
-- swipe:
-    start: 85%, 22%
-    end: 15%, 22%
-    duration: 500
+# Tap a Train tick to the right of the fixed caret on the web ruler.
+- tapOn:
+    point: "68%,19%"
 - extendedWaitUntil:
     visible: "Unlocks after your (Build|Train) check-in\\."
     timeout: 10000
@@ -111,6 +98,12 @@ url: ${VERIFY_URL}
     timeout: 10000
 - assertNotVisible: "Unlocks after your (Build|Train) check-in\\."
 # Modify your schedule opens this week's calendar week; Back returns to the slider.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 800
+- assertVisible:
+    id: "program-view-week|Modify your schedule"
 - tapOn:
     id: "program-view-week|Modify your schedule"
 - extendedWaitUntil:

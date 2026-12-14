@@ -20,10 +20,10 @@ url: ${VERIFY_URL}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
     visible:
-      id: profile-app-settings
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - tapOn:
-    id: profile-app-settings
+    id: "profile-app-settings|App settings"
 - extendedWaitUntil:
     visible:
       id: settings-title
@@ -73,6 +73,16 @@ url: ${VERIFY_URL}
 - assertVisible: '.*workout history.*'
 - assertVisible: '.*App Store or Google Play.*'
 - takeScreenshot: 03-delete-explain
+- repeat:
+    while:
+      notVisible:
+        id: 'delete-account-continue|Continue'
+    times: 4
+    commands:
+      - swipe:
+          start: '50%, 85%'
+          end: '50%, 45%'
+          duration: 400
 - tapOn:
     id: 'delete-account-continue|Continue'
 - extendedWaitUntil:

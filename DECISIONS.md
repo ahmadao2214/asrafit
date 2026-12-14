@@ -166,3 +166,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-14 Lead: Program’s welcome workout uses the athlete’s local day, both sign-in paths share the Apple flag, and the check-in advances automatically to the next phase.
 
 - 2026-12-14 — Keep generated sport marks byte-for-byte reproducible by excluding them from formatting. Give the Today story its workout action so Storybook exercises the same accessible control as the app.
+
+- 2026-12-14 — Give each sign-in digit a unique native ID. Match web accessibility labels in Maestro and scroll short Set edit sheets before tapping actions. Use the active exercise ID for reports and retire the name lookup.
