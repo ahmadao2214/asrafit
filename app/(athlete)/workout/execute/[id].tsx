@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler } from 'react-native'
-import { useQuery } from 'convex/react'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { api } from '../../../../convex/_generated/api'
-import type { Id } from '../../../../convex/_generated/dataModel'
 import { BugReportSheet } from '../../../../components/feedback'
 import { ExecuteScreen } from '../../../../components/screens/training/ExecuteScreen'
 import { useExecuteDemoFigure } from '../../../../components/screens/training/ExerciseDemoCard'
@@ -13,7 +10,6 @@ import { WarmupScreen } from '../../../../components/screens/training/WarmupScre
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
 import { useAthleteTheme } from '../../../../hooks/useAthleteTheme'
 import { useExecuteScreen } from '../../../../hooks/useExecuteScreen'
-import { executeReportContext } from '../../../../lib/feedbackReportContext'
 import { DEFAULT_SPORT } from '../../../../lib/sportTokens'
 import { EXECUTE_ENTRY_DIRECT } from '../../../../lib/startWorkout'
 
@@ -94,12 +90,6 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     [router, from, direct, onLeave]
   )
   const screen = useExecuteScreen(sessionId, navigation)
-  // The session `useExecuteScreen` reads (one shared subscription), for a
-  // report to name the session, its workout, and the lift in hand
-  const session = useQuery(
-    api.gppWorkoutSessions.getById,
-    sessionId ? { sessionId: sessionId as Id<'gpp_workout_sessions'> } : 'skip'
-  )
   const [reportOpen, setReportOpen] = useState(false)
   // the lift's live form demo; undefined for a lift without a clip or on a device without WebGPU
   const figure = useExecuteDemoFigure(screen.info?.demoSlug, sport, scheme)
@@ -181,10 +171,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
           onOpenChange={setReportOpen}
           source="workout_execute"
           screenRoute="/(athlete)/workout/execute/[id]"
-          workoutContext={executeReportContext({
-            session,
-            liftName: screen.execute.data.liftName,
-          })}
+          workoutContext={screen.report}
           sport={DEFAULT_SPORT}
           scheme={scheme}
         />

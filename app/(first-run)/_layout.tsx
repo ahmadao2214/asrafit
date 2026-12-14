@@ -40,6 +40,7 @@ export default function FirstRunLayout() {
       <Theme name={isDark ? 'dark' : 'light'}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <FlowErrorBoundary
+          flowName="first-run"
           fallbackRoute="/(first-run)"
           errorMessage="Something went wrong building your plan. Your answers are saved, so let's pick up again."
         >

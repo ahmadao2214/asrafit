@@ -18,9 +18,16 @@ jest.mock('expo-router', () => {
   }
 })
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }))
-jest.mock('../../components/FlowErrorBoundary', () => ({
-  FlowErrorBoundary: ({ children }: { children: React.ReactNode }) => children,
-}))
+// The boundary stands in as a marker named for its flow, so a test can see
+// that the flow's errors are caught and tagged
+jest.mock('../../components/FlowErrorBoundary', () => {
+  const { createElement } = jest.requireActual('react')
+  const { View } = jest.requireActual('react-native')
+  return {
+    FlowErrorBoundary: ({ children, flowName }: { children: React.ReactNode; flowName?: string }) =>
+      createElement(View, { testID: `flow-boundary-${flowName ?? 'unnamed'}` }, children),
+  }
+})
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
 jest.mock('react-native-safe-area-context', () => ({
@@ -65,6 +72,14 @@ describe('Replay-excluded routes', () => {
   ])('draws every screen of %s inside the replay-excluded surface', (_name, Layout) => {
     const { getByTestId } = render(<Layout />, { wrapper: AllTheProviders })
     expect(within(getByTestId('replay-excluded')).getByTestId('stack')).toBeTruthy()
+  })
+
+  it.each([
+    ['First Run', FirstRunLayout, 'first-run'],
+    ['the check-in', ReassessmentLayout, 'reassessment'],
+  ])('catches errors in %s with a boundary tagged %s', (_name, Layout, flowName) => {
+    const { getByTestId } = render(<Layout />, { wrapper: AllTheProviders })
+    expect(within(getByTestId(`flow-boundary-${flowName}`)).getByTestId('stack')).toBeTruthy()
   })
 
   it("draws History's session review inside the replay-excluded surface", () => {

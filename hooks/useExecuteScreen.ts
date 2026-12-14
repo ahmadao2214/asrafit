@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, Vibration } from 'react-native'
 import { useLiveDemo } from '../components/exercise-figure/figureSwitch'
+import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { shouldRestAfter } from '../lib/restTimer'
 import { PHASES } from '../lib/phase'
 import { phaseWord } from '../lib/sportScreen'
@@ -410,9 +411,10 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const blockWord = phaseWord(checkInPhase)
   // The check-in moves the athlete on by itself (no repeat), so the prompt
   // names the phase it unlocks, in Today's words; null when the phase isn't
-  // known or was the last
+  // known or was the last. After the last, the check-in starts Build again.
   const checkInIndex = checkInPhase ? PHASES.indexOf(checkInPhase as Phase) : -1
   const unlocksPhase = checkInIndex >= 0 ? (PHASES[checkInIndex + 1] ?? null) : null
+  const lastPhaseOver = checkInIndex === PHASES.length - 1
 
   /**
    * Android hardware Back: dismiss overlays/sheets first; on Execute open
@@ -440,6 +442,13 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     return false
   }, [editingSet, overlay, status, onLeaveToWorkout])
 
+  // What a report from Execute names: the session, its workout, and the lift
+  // in hand by its own id, so two lifts that share a name never mix up
+  const report: WorkoutReportContext = {
+    ...(session ? { gppSessionId: session._id, templateId: session.templateId } : {}),
+    ...(exercise ? { exerciseId: exercise.exerciseId, exerciseName: exercise.exercise?.name } : {}),
+  }
+
   return {
     status,
     handleHardwareBack,
@@ -452,6 +461,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
      * prescription: the set rows already carry the reps and load.
      */
     info,
+    /** What a report filed from Execute names. */
+    report,
     /** Props for `ExecuteScreen`. Null until there is an exercise to show. */
     execute: exercise
       ? {
@@ -529,7 +540,9 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
                   title: `Your ${blockWord} phase is over`,
                   body: unlocksPhase
                     ? `A 3-step check-in unlocks ${phaseWord(unlocksPhase)}.`
-                    : "Check in to choose what's next.",
+                    : lastPhaseOver
+                      ? 'Check in to start a new Build cycle.'
+                      : "Check in to choose what's next.",
                   primaryLabel: 'Start check-in',
                   onPrimary: navigation.toCheckIn,
                   secondaryLabel: "I'll do it later",

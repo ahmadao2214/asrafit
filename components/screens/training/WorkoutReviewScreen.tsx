@@ -20,6 +20,8 @@ export interface WorkoutReviewScreenProps {
   onBack?: () => void
   /** Left out when the workout can't be done again (a locked phase). */
   onDoAgain?: () => void
+  /** The flag at the end of the top bar: report a problem with this workout. */
+  onReport?: () => void
   testID?: string
 }
 
@@ -83,13 +85,20 @@ function WorkoutReviewInner({
   data,
   onBack,
   onDoAgain,
+  onReport,
   testID,
 }: Required<Pick<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>) {
   return (
     <TrainingScreen sport={sport} scheme={scheme} ground="instrument" testID={testID}>
       <YStack gap="$2">
-        <DetailTopBar context={data.context} onBack={onBack} testID={testID} />
+        <DetailTopBar
+          context={data.context}
+          onBack={onBack}
+          onReport={onReport}
+          reportLabel="Report a problem with this workout"
+          testID={testID}
+        />
         <Display testID={`${testID}-title`}>{data.name}</Display>
         <Body numeric>{data.meta}</Body>
       </YStack>

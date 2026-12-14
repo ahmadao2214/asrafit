@@ -378,6 +378,25 @@ describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
     expect(rendered.getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
   })
 
+  it('after the last phase, the check-in card says it starts a new Build cycle', () => {
+    const rendered = render(
+      <TodayScreen
+        {...TODAY_CHECK_IN}
+        checkIn={{ phase: 'Sharpen', next: null, preview: [] }}
+        onOpenCheckIn={jest.fn()}
+      />,
+      { wrapper }
+    )
+    expect(rendered.getByText('Your Sharpen phase is over')).toBeTruthy()
+    expect(rendered.getByText('Check in to start a new Build cycle')).toBeTruthy()
+    expect(rendered.queryByText(/choose what's next/)).toBeNull()
+    // The hint carries the same line, so VoiceOver hears what the card shows
+    expect(rendered.getByTestId('today-check-in-action').props.accessibilityHint).toBe(
+      'Your Sharpen phase is over. Check in to start a new Build cycle.'
+    )
+    expect(rendered.queryByTestId('today-next-phase')).toBeNull()
+  })
+
   it('has no week and one Get Started before there is a program', () => {
     const onGetStarted = jest.fn()
     const rendered = render(<TodayScreen {...TODAY_NO_PROGRAM} onGetStarted={onGetStarted} />, {

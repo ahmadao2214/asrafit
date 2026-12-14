@@ -26,12 +26,14 @@ const mockTemplate = {
   ],
 }
 let mockSession: any = null
+let mockLastCompleted: any = null
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string) =>
     ({
       getWorkoutWithScaling: mockTemplate,
       getSessionForTemplate: mockSession,
+      getLastCompletedSessionForTemplate: mockLastCompleted,
       getUnlockedPhases: { phases: ['GPP'] },
       getReassessmentStatus: null,
     })[name] ?? null,
@@ -97,6 +99,7 @@ describe('Workout detail: report and replay privacy', () => {
   beforeEach(() => {
     mockBugSheet.mockClear()
     mockSession = null
+    mockLastCompleted = null
   })
 
   it('draws the detail inside the replay-excluded surface', () => {
@@ -128,5 +131,47 @@ describe('Workout detail: report and replay privacy', () => {
         workoutContext: { templateId: 'template_1', gppSessionId: 'session_1' },
       })
     )
+  })
+
+  describe('a completed workout, opened as its review', () => {
+    beforeEach(() => {
+      mockSession = { _id: 'session_done', status: 'completed', templateId: 'template_1' }
+      mockLastCompleted = {
+        _id: 'session_done',
+        status: 'completed',
+        templateId: 'template_1',
+        startedAt: 1_700_000_000_000,
+        completedAt: 1_700_002_400_000,
+        totalDurationSeconds: 2400,
+        exercises: [],
+      }
+    })
+
+    it('draws the review with one report control, labelled for the workout', () => {
+      const { getByTestId, getAllByRole } = render(<WorkoutDetailRoute />, {
+        wrapper: AllTheProviders,
+      })
+      expect(within(getByTestId('replay-excluded')).getByTestId('workout-review')).toBeTruthy()
+      expect(
+        getAllByRole('button', { name: /report/i }).map((b) => b.props.accessibilityLabel)
+      ).toEqual(['Report a problem with this workout'])
+    })
+
+    it('files the report against the workout and the completed session', async () => {
+      const { getByTestId } = render(<WorkoutDetailRoute />, { wrapper: AllTheProviders })
+
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-review-report'))
+      })
+
+      expect(mockBugSheet).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          open: true,
+          source: 'workout_detail',
+          screenRoute: '/(athlete)/workout/[id]',
+          workoutContext: { templateId: 'template_1', gppSessionId: 'session_done' },
+        })
+      )
+    })
   })
 })
