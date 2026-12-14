@@ -1,0 +1,211 @@
+/**
+ * Rig constants. Layout numbers come from CONTRACT.md; body numbers come from the approved
+ * build script (`exp_3d/scripts/build_scene.py`, BUILD 'r5'). Do not change any number here
+ * without changing the approved character.
+ */
+
+// ---------------------------------------------------------------- packed layout (vec4 indices)
+export const V4_HEADER = 40
+export const N_PRIM = 40
+export const V4_PRIM = 8
+export const N_CHAIN = 32
+export const V4_CHAIN = 5
+export const N_FCONE = 30
+export const V4_FCONE = 3
+export const OFF_PRIM = V4_HEADER
+export const OFF_CHAIN = OFF_PRIM + N_PRIM * V4_PRIM // 360
+export const OFF_FCONE = OFF_CHAIN + N_CHAIN * V4_CHAIN // 520
+export const V4_BASE = OFF_FCONE + N_FCONE * V4_FCONE // 610 (v2 prefix, invariant)
+/** Trailing v3 multi-prop / environment slots (10 vec4 after fcones). */
+export const V4_PROP2 = V4_BASE // 610..613: world -> prop2 inverse 4x4 rows
+export const V4_ENV = V4_BASE + 4 // 614..617: world -> env inverse 4x4 rows
+export const V4_ENV_DIMS = V4_BASE + 8 // 618: env analytic dimensions
+export const V4_PROP_META = V4_BASE + 9 // 619: (prop2Kind, envKind, 0, 0)
+export const V4_TOTAL = V4_BASE + 10 // 620
+
+// Header slots the renderer and the figure player also read (vec4 index).
+export const V4_COUNTS = 3
+export const V4_HEAD = 30
+export const V4_PROP = 34
+/** First reserved slot. The figure player writes the ground line's span here (x = start, y = end, metres along camera right). */
+export const V4_GROUND = 38
+
+// The kettlebell in its bind pose, metres: the bell is a sphere about (0, 0, KETTLEBELL_BELL_Z).
+export const KETTLEBELL_BELL_Z = 0.083
+export const KETTLEBELL_BELL_R = 0.091
+/** Further than this from the bell's centre is handle (the build script's material split). */
+export const KETTLEBELL_HANDLE_FROM = 0.095
+
+/**
+ * The barbell in its bind pose, metres. The build script draws it as three cylinders with
+ * rounded edges about the bar's centre line, the same on both sides of the middle. The centre
+ * and axis are fitted to the script's own grid (they reproduce it to 0.03 mm).
+ */
+export const BARBELL_CENTRE = [-0.0001, 0, 0.20195] as const
+/** Unit vector along the bar: (1, 0, 0.0012) normalised. */
+export const BARBELL_AXIS = [0.99999928, 0, 0.00119999914] as const
+/** Each part: radius, where it starts and ends along the bar from the middle, edge rounding. */
+export const BARBELL_PARTS = {
+  shaft: { r: 0.0135, from: 0, to: 0.558, bevel: 0.002 },
+  sleeve: { r: 0.025, from: 0.545, to: 0.812, bevel: 0.004 },
+  plate: { r: 0.155, from: 0.558, to: 0.668, bevel: 0.01 },
+} as const
+/** Further than this from the bar's line is plate (the build script's material split). */
+export const BARBELL_PLATE_FROM = 0.03
+
+/** Groups, in the script's blend order. */
+export const GROUP = { torso: 0, arm_l: 1, leg_l: 2, arm_r: 3, leg_r: 4 } as const
+export const KIND = { cone: 0, ell: 1, chain: 2 } as const
+/** Tags; anything else (forearm, hand) is 0, skin. The upper arms carry a tag so a short sleeve can cover part of them. */
+export const TAG = {
+  skin: 0,
+  pelvis: 1,
+  chest: 2,
+  neck: 3,
+  shoulder: 4,
+  thigh_l: 5,
+  thigh_r: 6,
+  calf_l: 7,
+  calf_r: 8,
+  shoe_l: 9,
+  shoe_r: 10,
+  sole_l: 11,
+  sole_r: 12,
+  tongue_l: 13,
+  tongue_r: 14,
+  upperarm_l: 15,
+  upperarm_r: 16,
+} as const
+export const PROP_KIND_ID = {
+  kettlebell: 1,
+  barbell: 2,
+  dumbbell: 3,
+  medball: 4,
+  trapbar: 5,
+  dowel: 6,
+} as const
+
+/** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
+export const DOWEL_HALF_LEN = 0.68
+export const DOWEL_RADIUS = 0.014
+
+export const ENV_KIND_ID = {
+  bench: 1,
+  box: 2,
+  highbar: 3,
+  lowbar: 4,
+  dipbars: 5,
+  incline_bench: 6,
+  foam_roller: 7,
+  stability_ball: 8,
+  wall: 9,
+} as const
+
+/** Measured TricksUp dumbbell bind-pose parameters (metres, handle along X at z=0.0621). */
+export const DUMBBELL_CENTRE = [0, 0, 0.0621] as const
+export const DUMBBELL_PARTS = {
+  handle: { r: 0.017, from: 0, to: 0.075, bevel: 0.002 },
+  head: { r: 0.065, from: 0.068, to: 0.169, bevel: 0.008 },
+} as const
+
+/** Measured TricksUp medicine ball bind-pose parameters (metres, sphere resting at z=0). */
+export const MEDBALL_CENTRE = [0, 0, 0.125] as const
+export const MEDBALL_RADIUS = 0.125
+
+/** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
+export const TRAPBAR_HALF_GRIP_X = 0.31
+export const TRAPBAR_HALF_LEN_Y = 0.26
+export const TRAPBAR_SLEEVE_TO = 0.72
+export const TRAPBAR_PLATE_R = 0.155
+export const TRAPBAR_PLATE_FROM = 0.38
+export const TRAPBAR_PLATE_TO = 0.45
+
+/** GROUP_ATTACH: group -> (joint, k0 = 0.05, radius R). k0 is fixed at 0.05 in the shader. */
+export const GROUP_ATTACH: readonly { group: number; joint: string; R: number }[] = [
+  { group: GROUP.arm_l, joint: 'upperarm_l', R: 0.13 },
+  { group: GROUP.leg_l, joint: 'thigh_l', R: 0.2 },
+  { group: GROUP.arm_r, joint: 'upperarm_r', R: 0.13 },
+  { group: GROUP.leg_r, joint: 'thigh_r', R: 0.2 },
+]
+
+// ---------------------------------------------------------------- trunk (round 3, R5 widths)
+export const SPINE = [
+  'pelvis',
+  'spine_01',
+  'spine_02',
+  'spine_03',
+  'spine_04',
+  'spine_05',
+  'neck_01',
+] as const
+export const SPINE_W = [20.0, 1, 1, 1, 1, 1, 20.0] as const
+export const TORSO_S = [0.0, 0.15, 0.32, 0.5, 0.66, 0.8, 0.9, 1.0]
+export const TORSO_W = [0.158, 0.156, 0.156, 0.16, 0.162, 0.158, 0.134, 0.078]
+export const TORSO_BACK = [0.118, 0.114, 0.11, 0.107, 0.105, 0.103, 0.1, 0.09]
+export const TORSO_FRONT = [0.1, 0.097, 0.097, 0.106, 0.118, 0.116, 0.098, 0.066]
+export const TORSO_RA = 0.05
+export const TORSO_STATIONS = N_CHAIN
+export const CHAIN_K = 0.04
+/**
+ * How far the trunk chain reaches past its stations (its bounding box). The Wedge's widest chest
+ * half-width is 0.158 * 1.32 = 0.2086 m, so the reach must clear that by CHAIN_CLEAR (0.07 m):
+ * 0.30 - 0.2086 = 0.0914. `chain_dist` in the march shader uses the same number.
+ */
+export const CHAIN_REACH = 0.3
+
+// ---------------------------------------------------------------- hands and fingers
+export const MITTEN_CURL = 60.0 // deg: a hand whose middle finger bends less than this is open
+export const MITTEN_R = 1.15
+export const MITTEN_K = 0.016
+export const FINGERS_FUSED = ['index', 'middle', 'ring', 'pinky'] as const
+export const THUMB_RS = [0.015, 0.0138, 0.0128, 0.0118] as const
+export const FINGER_RS = [0.0122, 0.0116, 0.0109, 0.01] as const
+
+// ---------------------------------------------------------------- feet, head, clothing
+export const BALL_TO_SOLE = 0.0075
+/**
+ * The shoe creases at the ball of the foot: with the ball on the floor and the heel up, the toe
+ * box turns back about the ball by the foot's pitch, so it stays flat on the floor. Radians and
+ * metres; driven only by the foot pitch and the ball's height, never authored per clip.
+ */
+export const TOE_FLEX = {
+  /** Pitch below this stays a rigid shoe (a planted foot is never perfectly flat). */
+  dead: 0.05,
+  /** The most the toes bend back (toe dorsiflexion on a deep lunge's back foot). */
+  max: 1.15,
+  /** The ball's sole point this high above the floor still bends the toes fully... */
+  liftFrom: 0.02,
+  /** ...and from this high, none: a foot in the air keeps a rigid shoe. */
+  liftTo: 0.05,
+} as const
+export const HEAD_H = 0.3
+
+// ---------------------------------------------------------------- The Wedge (Chalk-Rub Pastel, 2026-12-02)
+/**
+ * The locked Wedge silhouette: pinch at the joints, reverse-flared forearms and calves, a tapered
+ * shield head. Multipliers on the r5 numbers above, or radii in metres. The joints never move.
+ */
+export const WEDGE_RIG = {
+  /** Head size against the r5 head. */
+  head: 0.86,
+  neck: 0.62,
+  /** Shoulder caps: an athletic tee, not pads (was 1.48). */
+  shoulder: 1.22,
+  /** Keeps the inner-thigh air gap open in the RDL and standing poses. */
+  pelvisScale: 0.74,
+  torsoDepth: 0.92,
+  /** Multipliers on TORSO_W at the eight TORSO_S stations, hip to neck. */
+  torsoW: [0.76, 0.5, 0.54, 0.92, 1.24, 1.32, 1.12, 0.96] as const,
+  /** The glute seats against r5 (trimmed so the backside reads lean). */
+  seat: 0.75,
+  /** Radii: upper arm at the shoulder, upper arm at the elbow, forearm belly, wrist. The biceps stay fuller than the forearm. */
+  arm: [0.066, 0.042, 0.043, 0.026] as const,
+  /** Radii: thigh at the hip, thigh at the knee, calf at the knee, calf belly, ankle. Thigh fuller than calf, round knee. */
+  leg: [0.104, 0.06, 0.054, 0.066, 0.033] as const,
+  /** Blend radius where the thigh meets the calf: a soft knee, never a point. */
+  kneeK: 0.018,
+  hand: 1.18,
+  /** Hard ceiling 1.22 so the feet never fuse in the RDL or standing. */
+  foot: 1.18,
+  footH: 0.82,
+} as const

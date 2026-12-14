@@ -73,6 +73,10 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
+// Execute reads the athlete's sport for the form demo (useAthleteTheme); here it is the default
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({ sport: 'basketball', scheme: 'whiteboard', program: undefined }),
+}))
 
 const mockBugSheet = jest.fn()
 jest.mock('../../components/feedback', () => ({

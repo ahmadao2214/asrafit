@@ -72,6 +72,32 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
+// and the scheme is whatever useSportScheme gives (mocked or real), as before.
+const mockAthlete = { sport: 'basketball' }
+// the figure's hook, watched: Execute must hand it the athlete's sport and scheme
+const mockDemoFigure = jest.fn()
+jest.mock('../../components/screens/training/ExerciseDemoCard', () => {
+  const actual = jest.requireActual<
+    typeof import('../../components/screens/training/ExerciseDemoCard')
+  >('../../components/screens/training/ExerciseDemoCard')
+  return {
+    ...actual,
+    useExecuteDemoFigure: (...args: Parameters<typeof actual.useExecuteDemoFigure>) => {
+      mockDemoFigure(...args)
+      return actual.useExecuteDemoFigure(...args)
+    },
+  }
+})
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({
+    sport: mockAthlete.sport,
+    scheme: (
+      require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
+    ).useSportScheme(),
+    program: undefined,
+  }),
+}))
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
 
@@ -103,7 +129,20 @@ function renderSession(overrides: Record<string, unknown> = {}) {
 describe('Workout execution on the sport theme', () => {
   afterEach(() => {
     mockScheme = 'whiteboard'
+    mockAthlete.sport = 'basketball'
   })
+
+  it.each(SPORT_SCHEMES)(
+    "hands the exercise figure the athlete's sport and the %s scheme",
+    (scheme) => {
+      mockScheme = scheme
+      mockAthlete.sport = 'soccer'
+      mockDemoFigure.mockClear()
+      renderSession()
+      expect(mockDemoFigure).toHaveBeenCalled()
+      expect(mockDemoFigure.mock.calls.at(-1)?.slice(1)).toEqual(['soccer', scheme])
+    }
+  )
 
   it.each(SPORT_SCHEMES)(
     'paints the %s instrument ground and the neutral Log Set button',

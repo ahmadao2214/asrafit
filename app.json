@@ -105,7 +105,8 @@
           "enableFullScreenImage_legacy": true
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "react-native-webgpu"
     ],
     "experiments": {
       "typedRoutes": true,

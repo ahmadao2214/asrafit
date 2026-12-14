@@ -64,8 +64,26 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
+// and the scheme is whatever useSportScheme gives (mocked or real), as before.
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({
+    sport: 'basketball',
+    scheme: (
+      require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
+    ).useSportScheme(),
+    program: undefined,
+  }),
+}))
+
+// Whether this device can run WebGPU (Jest has none): only the live-demo test says yes
+const mockGpu = { available: false }
+jest.mock('../../components/exercise-figure/loadWebGPU', () => ({
+  loadWebGPU: () => (mockGpu.available ? {} : null),
+}))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
+import { setFigureInWorkout } from '../../components/exercise-figure/figureSwitch'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -243,6 +261,44 @@ describe('Workout execution after reordering', () => {
     const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
     expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
     expect(queryByTestId('execute-title-button')).toBeNull()
+  })
+
+  it('opens a live form demo by default on a lift with a motion and no cues', () => {
+    const withSlug = {
+      ...template,
+      exercises: template.exercises.map((entry) =>
+        entry.exerciseId === 'goblet_squat'
+          ? { ...entry, exercise: { ...entry.exercise, slug: 'goblet_squat' } }
+          : entry
+      ),
+    }
+    // a device without WebGPU: a lift with no cues has nothing to open, demo or not
+    const plain = renderSession({ ...session(inTemplateOrder), template: withSlug })
+    expect(plain.queryByTestId('execute-title-button')).toBeNull()
+    expect(plain.queryByTestId('execute-demo-room')).toBeNull()
+    plain.unmount()
+
+    mockGpu.available = true
+    try {
+      const { getByTestId, queryByTestId } = renderSession({
+        ...session(inTemplateOrder),
+        template: withSlug,
+      })
+      // the figure's stage sits on Execute, and the arrow opens a form demo, not cues
+      expect(getByTestId('execute-demo-room')).toBeTruthy()
+      expect(getByTestId('execute-title-button').props.accessibilityLabel).toBe(
+        'Goblet Squat. Form demo.'
+      )
+      fireEvent.press(getByTestId('execute-title-button'))
+      expect(getByTestId('execute-exercise-info-figure')).toBeTruthy()
+      // a developer turns the switch off with the sheet open: nothing is left to show, so it closes
+      act(() => setFigureInWorkout(false))
+      expect(queryByTestId('execute-exercise-info')).toBeNull()
+      expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+    } finally {
+      mockGpu.available = false
+      act(() => setFigureInWorkout(true))
+    }
   })
 
   it('plans a later set with Save, the only button, without logging it', () => {

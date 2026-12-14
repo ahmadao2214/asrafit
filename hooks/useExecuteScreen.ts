@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, Vibration } from 'react-native'
+import { useLiveDemo } from '../components/exercise-figure/figureSwitch'
 import { shouldRestAfter } from '../lib/restTimer'
 import { PHASES } from '../lib/phase'
 import { phaseWord } from '../lib/sportScreen'
@@ -389,13 +390,23 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
               primaryLabel: null,
             }),
             showPrescription: false,
+            demoSlug: exercise.exercise?.slug ?? null,
             onBack: closeOverlay,
           }
         : null,
     [template, exercise, closeOverlay]
   )
+  // The live form demo: this lift has a motion and the device can draw it (on by default;
+  // a developer can turn the switch off)
+  const hasLiveDemo = useLiveDemo(info?.demoSlug)
   // A lift with no cues and no demo has nothing to open
-  const hasLiftInfo = Boolean(info && (info.data.cues.length > 0 || info.data.demo))
+  const hasLiftInfo = Boolean(
+    info && (info.data.cues.length > 0 || info.data.demo || hasLiveDemo)
+  )
+  // The sheet closes if what it was opened for goes away (the figure's switch turned off)
+  useEffect(() => {
+    if (overlay === 'info' && !hasLiftInfo) setOverlay(null)
+  }, [overlay, hasLiftInfo])
   const blockWord = phaseWord(checkInPhase)
   // The check-in moves the athlete on by itself (no repeat), so the prompt
   // names the phase it unlocks, in Today's words; null when the phase isn't
@@ -468,6 +479,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           onPreviousLift: queue.position > 0 ? onPreviousLift : undefined,
           onNextLift: queue.position < exercises.length - 1 ? onNextLift : undefined,
           onOpenLiftInfo: hasLiftInfo ? () => setOverlay('info') : undefined,
+          // a lift with a demo and no cues opens a form demo, not cues
+          liftInfoLabel: info && info.data.cues.length === 0 && hasLiveDemo ? 'Form demo' : undefined,
           onEditSet: (setNumber: number) => editSet(setNumber - 1),
           onAddSet,
           onSkipRest: endRest,

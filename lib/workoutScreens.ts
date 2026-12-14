@@ -237,6 +237,8 @@ export interface PrescribedExercise {
   isBodyweight?: boolean
   exercise?: {
     name?: string
+    /** Names the exercise's live form demo, where it has one. */
+    slug?: string
     instructions?: string
     equipment?: string[]
     tags?: string[]
