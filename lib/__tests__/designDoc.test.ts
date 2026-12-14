@@ -5,7 +5,14 @@ const doc = readFileSync('DESIGN.md', 'utf8')
 
 describe('DESIGN.md', () => {
   it('names the roles and the file they come from', () => {
-    for (const role of ['marker', 'boardSurface', 'ink', 'chalk', 'button', 'instrumentBackground']) {
+    for (const role of [
+      'marker',
+      'boardSurface',
+      'ink',
+      'chalk',
+      'button',
+      'instrumentBackground',
+    ]) {
       expect(doc).toContain(role)
     }
     expect(doc).toContain('board surface')

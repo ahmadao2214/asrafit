@@ -3,7 +3,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { View, XStack, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
-import { ActionButton, Display, Supporting, SystemThemeProvider, TextAction, useSystemRoles } from '../../system'
+import {
+  ActionButton,
+  Display,
+  Supporting,
+  SystemThemeProvider,
+  TextAction,
+  useSystemRoles,
+} from '../../system'
 
 export const APP_NAME = 'AsraFit'
 
@@ -107,13 +114,28 @@ function SplashScreenInner({
       </YStack>
 
       {primaryAction || secondaryAction ? (
-        <YStack position="absolute" l="$6" r="$6" b={insets.bottom + 16} gap="$1" testID={`${testID}-actions`}>
+        <YStack
+          position="absolute"
+          l="$6"
+          r="$6"
+          b={insets.bottom + 16}
+          gap="$1"
+          testID={`${testID}-actions`}
+        >
           {primaryAction ? (
-            <ActionButton label={primaryAction.label} onPress={primaryAction.onPress} testID={primaryAction.testID} />
+            <ActionButton
+              label={primaryAction.label}
+              onPress={primaryAction.onPress}
+              testID={primaryAction.testID}
+            />
           ) : null}
           {secondaryAction ? (
             <XStack justify="center">
-              <TextAction label={secondaryAction.label} onPress={secondaryAction.onPress} testID={secondaryAction.testID} />
+              <TextAction
+                label={secondaryAction.label}
+                onPress={secondaryAction.onPress}
+                testID={secondaryAction.testID}
+              />
             </XStack>
           ) : null}
         </YStack>

@@ -6,7 +6,8 @@ function points(d: string): number[] {
   const out: number[] = []
   for (const [, command, rest] of d.matchAll(/([MLAZ])([^MLAZ]*)/g)) {
     const numbers = (rest.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
-    if (command === 'A') for (let i = 0; i + 6 < numbers.length + 1; i += 7) out.push(numbers[i + 5], numbers[i + 6])
+    if (command === 'A')
+      for (let i = 0; i + 6 < numbers.length + 1; i += 7) out.push(numbers[i + 5], numbers[i + 6])
     else out.push(...numbers)
   }
   return out
@@ -26,11 +27,21 @@ describe('sport marks', () => {
   })
 
   it('draws track as the stadium oval: the track with the infield cut out, a lane line, and a finish line', () => {
-    expect(SPORT_MARKS['track-sprints-jumps'].map((layer) => [layer.kind, layer.evenOdd ?? false])).toEqual([['body', true], ['seam', false], ['seam', false]])
+    expect(
+      SPORT_MARKS['track-sprints-jumps'].map((layer) => [layer.kind, layer.evenOdd ?? false])
+    ).toEqual([
+      ['body', true],
+      ['seam', false],
+      ['seam', false],
+    ])
   })
 
   it.each(ALL_SPORTS)('%s uses only M, L, A, Q, T, H, V and Z', (slug) => {
-    expect(SPORT_MARKS[slug].filter((layer) => !/^[MLAQTHVZ0-9 .-]+$/.test(layer.d)).map((layer) => layer.d)).toEqual([])
+    expect(
+      SPORT_MARKS[slug]
+        .filter((layer) => !/^[MLAQTHVZ0-9 .-]+$/.test(layer.d))
+        .map((layer) => layer.d)
+    ).toEqual([])
   })
 
   it.each(ALL_SPORTS)('%s stays inside the grid', (slug) => {
@@ -45,7 +56,9 @@ describe('sport marks', () => {
     const loose = ALL_SPORTS.filter((slug) => {
       const layers = SPORT_MARKS[slug]
       const firstBody = layers.findIndex((layer) => layer.kind === 'body')
-      return layers.some((layer, i) => (layer.kind === 'seam' || layer.kind === 'patch') && i < firstBody)
+      return layers.some(
+        (layer, i) => (layer.kind === 'seam' || layer.kind === 'patch') && i < firstBody
+      )
     })
     expect(loose).toEqual([])
   })

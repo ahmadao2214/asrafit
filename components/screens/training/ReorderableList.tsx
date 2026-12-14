@@ -71,7 +71,7 @@ export function ReorderableList<T>({
         onReorder?.(from, to)
       }
     },
-    [items.length, onReorder],
+    [items.length, onReorder]
   )
 
   const moveHandleProps = useCallback(
@@ -91,7 +91,7 @@ export function ReorderableList<T>({
         commitReorder(index, event.key === 'ArrowUp' ? index - 1 : index + 1)
       },
     }),
-    [commitReorder],
+    [commitReorder]
   )
 
   useEffect(() => {
@@ -220,7 +220,8 @@ export function ReorderableList<T>({
     <YStack gap={gap} testID={testID}>
       {items.map((item, index) => {
         const isDragging = draggingIndex === index
-        const isDropTarget = draggingIndex !== null && hoverIndex === index && draggingIndex !== index
+        const isDropTarget =
+          draggingIndex !== null && hoverIndex === index && draggingIndex !== index
         const webRowProps = {
           onDragOver: (event: { preventDefault: () => void }) => {
             event.preventDefault()

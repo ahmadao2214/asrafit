@@ -11,13 +11,7 @@ import {
 } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { SportMark } from '../../sport-icon/SportMark'
-import {
-  MUTED_OPACITY,
-  Overline,
-  Supporting,
-  hexWithAlpha,
-  systemRoles,
-} from '../../system'
+import { MUTED_OPACITY, Overline, Supporting, hexWithAlpha, systemRoles } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
@@ -140,7 +134,7 @@ function SportTile({
             if (!current || !group) return
 
             const enabled = Array.from(
-              group.querySelectorAll<HTMLElement>('[role="radio"]:not([aria-disabled="true"])'),
+              group.querySelectorAll<HTMLElement>('[role="radio"]:not([aria-disabled="true"])')
             )
             const index = enabled.indexOf(current)
             if (index === -1 || enabled.length === 0) return
@@ -209,7 +203,9 @@ function SportTile({
 
 function SportGrid({ children }: { children: React.ReactNode }) {
   return (
-    <RNView style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}>
+    <RNView
+      style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}
+    >
       {children}
     </RNView>
   )
@@ -241,16 +237,13 @@ export function FirstRunSportScreen({
   const restSports = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
     const rest = ALL_SPORTS.filter((slug) => !PINNED.has(slug)).sort((a, b) =>
-      SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b]),
+      SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b])
     )
     if (!trimmed) return rest
     return rest.filter((slug) => matches(slug, trimmed))
   }, [query])
 
-  const visibleSports = useMemo(
-    () => [...PINNED_SPORTS, ...restSports],
-    [restSports],
-  )
+  const visibleSports = useMemo(() => [...PINNED_SPORTS, ...restSports], [restSports])
 
   const tabStopSlug = useMemo(() => {
     return visibleSports.find((s) => s === selectedSlug) ?? visibleSports[0]
@@ -270,12 +263,7 @@ export function FirstRunSportScreen({
       onBack={onBack}
       testID={testID}
     >
-      <YStack
-        gap="$3"
-        role="radiogroup"
-        accessibilityLabel="Sports"
-        testID="sport-radio-group"
-      >
+      <YStack gap="$3" role="radiogroup" accessibilityLabel="Sports" testID="sport-radio-group">
         <Overline testID="sport-popular-label">Popular</Overline>
         <SportGrid>
           {PINNED_SPORTS.map((slug) => (
@@ -322,9 +310,7 @@ export function FirstRunSportScreen({
           }}
         />
         {restSports.length === 0 ? (
-          <Supporting testID="sport-search-empty">
-            No sports match that search.
-          </Supporting>
+          <Supporting testID="sport-search-empty">No sports match that search.</Supporting>
         ) : (
           <SportGrid>
             {restSports.map((slug) => (

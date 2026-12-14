@@ -20,7 +20,8 @@ const popB = bowlB - 12
 // The 30-yard circle: a semicircle about each set of stumps, joined by straights.
 const r30 = 66
 
-const ellipse = (rx: number, ry: number) => `M${cx - rx} ${cy}A${rx} ${ry} 0 1 1 ${cx + rx} ${cy}A${rx} ${ry} 0 1 1 ${cx - rx} ${cy}Z`
+const ellipse = (rx: number, ry: number) =>
+  `M${cx - rx} ${cy}A${rx} ${ry} 0 1 1 ${cx + rx} ${cy}A${rx} ${ry} 0 1 1 ${cx - rx} ${cy}Z`
 const ring30 = `M${cx - r30} ${bowlB}V${bowlT}A${r30} ${r30} 0 0 1 ${cx + r30} ${bowlT}V${bowlB}A${r30} ${r30} 0 0 1 ${cx - r30} ${bowlB}Z`
 const strip = `M${cx - pW} ${pT}H${cx + pW}V${pB}H${cx - pW}Z`
 
@@ -34,7 +35,14 @@ const lines: FieldLine[] = [
   // Boundary rope.
   { d: ellipse(bx, by), amp: 0.6 },
   // Sight-screen at the far boundary, behind the bowler's arm.
-  { d: `M${cx - 22} ${cy + by + 3.5}Q${cx} ${cy + by + 5} ${cx + 22} ${cy + by + 3.5}`, tone: 'dim', ghost: false, over: 0, amp: 0.2, width: 3 },
+  {
+    d: `M${cx - 22} ${cy + by + 3.5}Q${cx} ${cy + by + 5} ${cx + 22} ${cy + by + 3.5}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.2,
+    width: 3,
+  },
   // The 30-yard fielding circle.
   { d: ring30, tone: 'dim', ghost: false, dash: [5, 5], amp: 0.3 },
   // The pitch.
@@ -68,7 +76,9 @@ export const cricketBoard: SportBoardSpec = {
     { x: cx + 3, y: bowlB, r: 1.3 },
   ],
   // The striker's wicket at the top: three stumps and the bails.
-  finishMarks: [{ d: `M${cx - 4.5} ${bowlT}H${cx + 4.5}`, ghost: false, over: 0, amp: 0, width: 3.2 }],
+  finishMarks: [
+    { d: `M${cx - 4.5} ${bowlT}H${cx + 4.5}`, ghost: false, over: 0, amp: 0, width: 3.2 },
+  ],
   // A sweeping three-leg run-up from the boundary past the 30-yard ring into the popping crease.
   route: {
     legs: [

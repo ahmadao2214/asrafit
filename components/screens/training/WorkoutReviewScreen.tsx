@@ -25,9 +25,7 @@ export interface WorkoutReviewScreenProps {
 
 /** One lift, read aloud as one line: what was done, then how it went against the plan. */
 function liftLabel(lift: ReviewLift): string {
-  return [lift.name, lift.logged, lift.status, lift.shortfall, lift.plan]
-    .filter(Boolean)
-    .join(', ')
+  return [lift.name, lift.logged, lift.status, lift.shortfall, lift.plan].filter(Boolean).join(', ')
 }
 
 /**

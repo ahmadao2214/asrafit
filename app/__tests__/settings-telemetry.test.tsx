@@ -130,7 +130,9 @@ describe('SettingsScreen', () => {
     expect(getByTestId('settings-analytics-supporting').props.children).toMatch(
       /send usage data from this account/
     )
-    expect(getByTestId('settings-analytics').props.accessibilityState).toMatchObject({ checked: false })
+    expect(getByTestId('settings-analytics').props.accessibilityState).toMatchObject({
+      checked: false,
+    })
   })
 
   it('shows the adult web replay opt-in only for 18+ athletes on web with the env flag on', async () => {

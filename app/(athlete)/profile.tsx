@@ -19,11 +19,15 @@ export default function ProfilePage() {
   const [feedbackOpen, setFeedbackOpen] = useState<ProfileFeedback | null>(null)
   // The Maestro sign-in flow opens /profile#sign-out and needs the control in view
   useSignOutFollow(() =>
-    Platform.OS === 'web' ? document.querySelector<HTMLElement>('[data-testid="profile-sign-out"]') : null,
+    Platform.OS === 'web'
+      ? document.querySelector<HTMLElement>('[data-testid="profile-sign-out"]')
+      : null
   )
 
   if (!screen.profile) {
-    return <RecordLoadingScreen sport={screen.sport} scheme={screen.scheme} testID="profile-loading" />
+    return (
+      <RecordLoadingScreen sport={screen.sport} scheme={screen.scheme} testID="profile-loading" />
+    )
   }
 
   const { sheet } = screen

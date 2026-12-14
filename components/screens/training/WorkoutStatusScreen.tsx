@@ -25,10 +25,20 @@ function WorkoutStatusInner({
 }: Omit<WorkoutStatusScreenProps, 'sport' | 'scheme'>) {
   const roles = useSystemRoles()
   return (
-    <YStack testID={testID} flex={1} bg={roles.instrumentBackground} items="center" justify="center" gap="$3" px="$4">
+    <YStack
+      testID={testID}
+      flex={1}
+      bg={roles.instrumentBackground}
+      items="center"
+      justify="center"
+      gap="$3"
+      px="$4"
+    >
       {loading ? <Spinner size="large" color={roles.words} /> : null}
       <Body text="center">{message}</Body>
-      {actionLabel ? <TextAction label={actionLabel} onPress={onAction} testID={`${testID}-action`} /> : null}
+      {actionLabel ? (
+        <TextAction label={actionLabel} onPress={onAction} testID={`${testID}-action`} />
+      ) : null}
     </YStack>
   )
 }

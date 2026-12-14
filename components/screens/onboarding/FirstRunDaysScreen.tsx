@@ -75,7 +75,13 @@ export function FirstRunDaysScreen({
       testID={testID}
     >
       <YStack gap="$4" items="center">
-        <XStack gap="$1.5" width="100%" flexWrap="wrap" justify="center" testID="training-days-grid">
+        <XStack
+          gap="$1.5"
+          width="100%"
+          flexWrap="wrap"
+          justify="center"
+          testID="training-days-grid"
+        >
           {TRAINING_WEEKDAYS.map((item) => {
             const selected = selectedSet.has(item.day)
             const borderColor = selected ? roles.marker : mutedColor

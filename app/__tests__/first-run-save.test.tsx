@@ -13,7 +13,12 @@ jest.mock('../../lib/firstRunStorage', () => ({
 
 // Clerk: a sign-up that verifies, and a session whose user appears on setActive.
 const mockClerk: {
-  user: null | { id: string; primaryEmailAddress: { emailAddress: string }; fullName: string; firstName: string }
+  user: null | {
+    id: string
+    primaryEmailAddress: { emailAddress: string }
+    fullName: string
+    firstName: string
+  }
   signOut: jest.Mock
 } = { user: null, signOut: jest.fn(async () => {}) }
 // The signed-in user the sheet sees through useUser
@@ -28,7 +33,12 @@ const mockSignUp = {
   })),
 }
 const signIn = () => {
-  mockClerk.user = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' }, fullName: 'Sam', firstName: 'Sam' }
+  mockClerk.user = {
+    id: 'user_1',
+    primaryEmailAddress: { emailAddress: 'a@b.co' },
+    fullName: 'Sam',
+    firstName: 'Sam',
+  }
 }
 const mockSetActive = jest.fn(async (_args: unknown) => signIn())
 const mockStartSSOFlow = jest.fn()
@@ -47,7 +57,9 @@ jest.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
   useQuery: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
-    return name === 'sports:list' ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS : undefined
+    return name === 'sports:list'
+      ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS
+      : undefined
   },
   useMutation: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
@@ -137,7 +149,9 @@ describe('Save your plan', () => {
   it('checks the email before asking for anything else', async () => {
     await show()
     await submitEmail('not-an-email')
-    expect(screen.getByTestId('save-plan-email-error').props.children).toBe('Enter a valid email address.')
+    expect(screen.getByTestId('save-plan-email-error').props.children).toBe(
+      'Enter a valid email address.'
+    )
     expect(screen.queryByTestId('save-plan-code')).toBeNull()
   })
 
@@ -146,7 +160,9 @@ describe('Save your plan', () => {
     await signUpWithEmailCode()
 
     expect(mockSignUp.create).toHaveBeenCalledWith({ emailAddress: 'a@b.co' })
-    expect(mockSignUp.prepareEmailAddressVerification).toHaveBeenCalledWith({ strategy: 'email_code' })
+    expect(mockSignUp.prepareEmailAddressVerification).toHaveBeenCalledWith({
+      strategy: 'email_code',
+    })
     expect(mockSignUp.attemptEmailAddressVerification).toHaveBeenCalledWith({ code: '424242' })
     expect(mockCreateUser).toHaveBeenCalledWith({
       clerkId: 'user_1',
@@ -166,7 +182,10 @@ describe('Save your plan', () => {
         firstLaunchAt: 1000,
       })
     )
-    expect(router.replace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', next: NEXT } })
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/(athlete)/program',
+      params: { welcome: '1', next: NEXT },
+    })
     expect(testDraft.current.current()).toBeNull()
     expect((await testDraft.reopen()).answers).toEqual({})
   })
@@ -175,7 +194,10 @@ describe('Save your plan', () => {
     mockCompleteIntake.mockResolvedValueOnce({ keptExistingProgram: true })
     await show()
     await signUpWithEmailCode()
-    expect(router.replace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', kept: '1' } })
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/(athlete)/program',
+      params: { welcome: '1', kept: '1' },
+    })
   })
 
   it('keeps the draft and says so when saving fails', async () => {
@@ -183,7 +205,9 @@ describe('Save your plan', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     await show()
     await signUpWithEmailCode()
-    expect(screen.getByTestId('save-plan-email-error').props.children).toMatch(/couldn't save your plan/)
+    expect(screen.getByTestId('save-plan-email-error').props.children).toMatch(
+      /couldn't save your plan/
+    )
     expect(router.replace).not.toHaveBeenCalled()
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
   })
@@ -241,7 +265,8 @@ describe('Save your plan', () => {
     mockSignUp.attemptEmailAddressVerification.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          finishVerify = () => resolve({ status: 'complete', createdSessionId: 'sess_1', createdUserId: 'user_1' })
+          finishVerify = () =>
+            resolve({ status: 'complete', createdSessionId: 'sess_1', createdUserId: 'user_1' })
         })
     )
     await show()
@@ -270,8 +295,13 @@ describe('Save your plan', () => {
     await show()
     await press('save-plan-google')
     await act(async () => {})
-    expect(mockStartSSOFlow).toHaveBeenCalledWith(expect.objectContaining({ strategy: 'oauth_google' }))
+    expect(mockStartSSOFlow).toHaveBeenCalledWith(
+      expect.objectContaining({ strategy: 'oauth_google' })
+    )
     expect(mockCompleteIntake).toHaveBeenCalled()
-    expect(router.replace).toHaveBeenCalledWith({ pathname: '/(athlete)/program', params: { welcome: '1', next: NEXT } })
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/(athlete)/program',
+      params: { welcome: '1', next: NEXT },
+    })
   })
 })

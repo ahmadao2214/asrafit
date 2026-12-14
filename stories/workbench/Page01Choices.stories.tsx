@@ -9,7 +9,10 @@ import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { getSportAnimation } from '../../lib/sportAnimations'
 import { ALL_SPORTS } from '../../lib/sportTokens'
 import { Caption, Overline, SystemThemeProvider, useSystemRoles } from '../../components/system'
-import { PINNED_SPORTS, SPORT_DISPLAY_NAMES } from '../../components/screens/onboarding/FirstRunSportScreen'
+import {
+  PINNED_SPORTS,
+  SPORT_DISPLAY_NAMES,
+} from '../../components/screens/onboarding/FirstRunSportScreen'
 import { SportBoard } from '../../components/board/SportBoard'
 import { SportMark } from '../../components/sport-icon/SportMark'
 import { useFrame } from './frame/StoryFrame'
@@ -62,10 +65,18 @@ function ChoicesBody({ insetsTop, insetsBottom }: { insetsTop: number; insetsBot
         <Overline>Icon directions</Overline>
 
         <XStack gap="$2">
-          <Caption width={COLUMN} testID="icon-object">Object</Caption>
-          <Caption width={COLUMN} testID="icon-line">Line</Caption>
-          <Caption width={COLUMN} testID="icon-tint">Tint</Caption>
-          <Caption width={COLUMN} testID="icon-solid">Solid</Caption>
+          <Caption width={COLUMN} testID="icon-object">
+            Object
+          </Caption>
+          <Caption width={COLUMN} testID="icon-line">
+            Line
+          </Caption>
+          <Caption width={COLUMN} testID="icon-tint">
+            Tint
+          </Caption>
+          <Caption width={COLUMN} testID="icon-solid">
+            Solid
+          </Caption>
         </XStack>
 
         {SPORTS.map((slug) => (
@@ -76,7 +87,14 @@ function ChoicesBody({ insetsTop, insetsBottom }: { insetsTop: number; insetsBot
                 <ObjectMark slug={slug} size={MARK} />
               </YStack>
               <YStack width={COLUMN} height={MARK}>
-                <SportMark sport={slug} size={MARK} finish="line" color={marker} ground={ground} testID={`icon-line-${slug}`} />
+                <SportMark
+                  sport={slug}
+                  size={MARK}
+                  finish="line"
+                  color={marker}
+                  ground={ground}
+                  testID={`icon-line-${slug}`}
+                />
               </YStack>
               <YStack width={COLUMN} height={MARK}>
                 <SportMark sport={slug} size={MARK} finish="tint" color={marker} ground={ground} />
@@ -93,7 +111,12 @@ function ChoicesBody({ insetsTop, insetsBottom }: { insetsTop: number; insetsBot
         <XStack gap="$2" flexWrap="wrap" testID="icon-play">
           {PINNED_SPORTS.map((slug) => (
             <YStack key={slug} width={108} gap="$1">
-              <SportBoard sport={slug} scheme={scheme} variant="paywallStill" style={{ width: 108, height: 105, borderRadius: 8, overflow: 'hidden' }} />
+              <SportBoard
+                sport={slug}
+                scheme={scheme}
+                variant="paywallStill"
+                style={{ width: 108, height: 105, borderRadius: 8, overflow: 'hidden' }}
+              />
               <Caption>{SPORT_DISPLAY_NAMES[slug]}</Caption>
             </YStack>
           ))}
@@ -103,17 +126,34 @@ function ChoicesBody({ insetsTop, insetsBottom }: { insetsTop: number; insetsBot
         <Caption>Not picked: Line in the words colour.</Caption>
         <XStack gap="$3" flexWrap="wrap" testID="icon-rowsize-line">
           {SPORTS.map((slug) => (
-            <SportMark key={slug} sport={slug} size={28} finish="line" color={words} ground={ground} />
+            <SportMark
+              key={slug}
+              sport={slug}
+              size={28}
+              finish="line"
+              color={words}
+              ground={ground}
+            />
           ))}
         </XStack>
         <Caption>Picked: Solid in the marker.</Caption>
         <XStack gap="$3" flexWrap="wrap" testID="icon-rowsize-solid">
           {SPORTS.map((slug) => (
-            <SportMark key={slug} sport={slug} size={28} finish="solid" color={marker} ground={ground} />
+            <SportMark
+              key={slug}
+              sport={slug}
+              size={28}
+              finish="solid"
+              color={marker}
+              ground={ground}
+            />
           ))}
         </XStack>
 
-        <Caption>Object is the color file we already have. Line, Tint, and Solid are one drawing with three finishes.</Caption>
+        <Caption>
+          Object is the color file we already have. Line, Tint, and Solid are one drawing with three
+          finishes.
+        </Caption>
       </YStack>
     </ScrollView>
   )

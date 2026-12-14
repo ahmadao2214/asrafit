@@ -7,12 +7,29 @@ import {
   toProfileMaxes,
 } from '../profileScreen'
 
-const PROGRAM = { phase: 'SPP', week: 3, skillLevel: 'Intermediate', sportName: 'Soccer', categoryName: 'Endurance' }
-const INTAKE = { preferredTrainingDaysPerWeek: 4, yearsOfExperience: 2, completedAt: new Date(2026, 8, 28, 10).getTime() }
+const PROGRAM = {
+  phase: 'SPP',
+  week: 3,
+  skillLevel: 'Intermediate',
+  sportName: 'Soccer',
+  categoryName: 'Endurance',
+}
+const INTAKE = {
+  preferredTrainingDaysPerWeek: 4,
+  yearsOfExperience: 2,
+  completedAt: new Date(2026, 8, 28, 10).getTime(),
+}
 
 describe('toProfileFacts', () => {
   it('maps the program and the latest intake to the facts Profile shows', () => {
-    expect(toProfileFacts({ name: 'Jordan Lee', email: 'j@example.com', program: PROGRAM, intake: INTAKE })).toEqual({
+    expect(
+      toProfileFacts({
+        name: 'Jordan Lee',
+        email: 'j@example.com',
+        program: PROGRAM,
+        intake: INTAKE,
+      })
+    ).toEqual({
       name: 'Jordan Lee',
       email: 'j@example.com',
       sport: 'Soccer',
@@ -34,7 +51,9 @@ describe('toProfileFacts', () => {
   })
 
   it('names a blank account Athlete rather than showing an empty title', () => {
-    expect(toProfileFacts({ name: '  ', email: null, program: null, intake: null }).name).toBe('Athlete')
+    expect(toProfileFacts({ name: '  ', email: null, program: null, intake: null }).name).toBe(
+      'Athlete'
+    )
   })
 
   it('keeps a very long name whole: the screen wraps it', () => {
@@ -66,7 +85,9 @@ describe('toProfileMaxes', () => {
   })
 
   it('reads a zero max as not set', () => {
-    expect(toProfileMaxes([{ slug: 'back_squat', currentMax: 0, lastUpdated: null }])[0].value).toBeNull()
+    expect(
+      toProfileMaxes([{ slug: 'back_squat', currentMax: 0, lastUpdated: null }])[0].value
+    ).toBeNull()
   })
 
   it('covers exactly the core lifts in convex/userMaxes.ts', () => {

@@ -107,7 +107,9 @@ describe('TrainingSciencePage', () => {
     const { getByTestId } = renderPage()
     fireEvent.press(getByTestId('training-science-category-row'))
     expect(getByTestId('training-science-category-name')).toHaveTextContent('Strength')
-    expect(getByTestId('training-science-category-body')).toHaveTextContent(/Maximum Strength & Power/)
+    expect(getByTestId('training-science-category-body')).toHaveTextContent(
+      /Maximum Strength & Power/
+    )
     expect(getByTestId('training-science-category-body')).not.toHaveTextContent(/Category 4/)
   })
 
@@ -122,9 +124,11 @@ describe('TrainingSciencePage', () => {
     const { getByTestId, queryByTestId } = renderPage()
     fireEvent.press(getByTestId('training-science-numbers-row'))
     expect(queryByTestId('training-science')).toBeNull()
-    expect(getByTestId('understanding-numbers-title')).toHaveTextContent('Understanding your numbers')
+    expect(getByTestId('understanding-numbers-title')).toHaveTextContent(
+      'Understanding your numbers'
+    )
     expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(
-      'Your back squat 1RM is 200 lb. A Build set at 75% of it is 150 lb, rounded down to the nearest 5 lb.',
+      'Your back squat 1RM is 200 lb. A Build set at 75% of it is 150 lb, rounded down to the nearest 5 lb.'
     )
     fireEvent.press(getByTestId('understanding-numbers-back'))
     expect(getByTestId('training-science')).toBeTruthy()
@@ -135,21 +139,25 @@ describe('TrainingSciencePage', () => {
     mockCoreLifts = [{ slug: 'back_squat', currentMax: null, lastUpdated: null }]
     const { getByTestId } = renderPage()
     fireEvent.press(getByTestId('training-science-numbers-row'))
-    expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(/^Say your back squat 1RM is 135 lb\./)
+    expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(
+      /^Say your back squat 1RM is 135 lb\./
+    )
   })
 
   it('handles Android hardware Back to close Understanding your numbers in place', () => {
     const listeners: Array<() => boolean | null | undefined> = []
-    const spy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
-      const fn = handler as unknown as () => boolean | null | undefined
-      listeners.push(fn)
-      return {
-        remove: () => {
-          const idx = listeners.indexOf(fn)
-          if (idx >= 0) listeners.splice(idx, 1)
-        },
-      }
-    })
+    const spy = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_event, handler) => {
+        const fn = handler as unknown as () => boolean | null | undefined
+        listeners.push(fn)
+        return {
+          remove: () => {
+            const idx = listeners.indexOf(fn)
+            if (idx >= 0) listeners.splice(idx, 1)
+          },
+        }
+      })
     try {
       const { getByTestId, queryByTestId } = renderPage()
       fireEvent.press(getByTestId('training-science-numbers-row'))

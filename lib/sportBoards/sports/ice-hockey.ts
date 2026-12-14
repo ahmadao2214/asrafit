@@ -11,7 +11,8 @@ const R = cx + 42.5 * k
 const T = 34
 const B = T + 200 * k
 const cr = 28 * k
-const arc = (r: number, x: number, y: number, large = 0, sweep = 0) => `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
+const arc = (r: number, x: number, y: number, large = 0, sweep = 0) =>
+  `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
 const red = T + 100 * k
 const faceR = 15 * k
 const dotR = 2.2
@@ -22,7 +23,10 @@ const lines: FieldLine[] = [
   { d: rink, over: 0, amp: 0.5 },
   // Centre red line, broken, and the centre faceoff circle.
   { d: `M${L} ${red}H${R}`, width: 2.4, ghost: false, over: 0, amp: 0.3, dash: [10, 5] },
-  { d: `M${cx - faceR} ${red}${arc(faceR, cx + faceR, red, 1, 1)}${arc(faceR, cx - faceR, red, 1, 1)}`, ghost: false },
+  {
+    d: `M${cx - faceR} ${red}${arc(faceR, cx + faceR, red, 1, 1)}${arc(faceR, cx - faceR, red, 1, 1)}`,
+    ghost: false,
+  },
   // Referee's crease against the near boards.
   { d: `M${R} ${red - 10 * k}${arc(10 * k, R, red + 10 * k, 0, 0)}`, tone: 'dim', ghost: false },
 ]
@@ -47,12 +51,27 @@ for (const end of [1, -1] as const) {
   // End-zone faceoff circles with their hash marks and dots.
   const fy = y(31 * k)
   for (const fx of [cx - 22 * k, cx + 22 * k]) {
-    lines.push({ d: `M${fx - faceR} ${fy}${arc(faceR, fx + faceR, fy, 1, 1)}${arc(faceR, fx - faceR, fy, 1, 1)}`, ghost: false })
+    lines.push({
+      d: `M${fx - faceR} ${fy}${arc(faceR, fx + faceR, fy, 1, 1)}${arc(faceR, fx - faceR, fy, 1, 1)}`,
+      ghost: false,
+    })
     const hy = 2.9 * k
     const hx = Math.sqrt(faceR * faceR - hy * hy)
     for (const s of [-1, 1]) {
-      lines.push({ d: `M${fx + s * hx} ${fy - hy}h${s * 2 * k}`, tone: 'dim', ghost: false, over: 0, amp: 0.15 })
-      lines.push({ d: `M${fx + s * hx} ${fy + hy}h${s * 2 * k}`, tone: 'dim', ghost: false, over: 0, amp: 0.15 })
+      lines.push({
+        d: `M${fx + s * hx} ${fy - hy}h${s * 2 * k}`,
+        tone: 'dim',
+        ghost: false,
+        over: 0,
+        amp: 0.15,
+      })
+      lines.push({
+        d: `M${fx + s * hx} ${fy + hy}h${s * 2 * k}`,
+        tone: 'dim',
+        ghost: false,
+        over: 0,
+        amp: 0.15,
+      })
     }
     dots.push({ x: fx, y: fy, r: dotR })
     // Neutral-zone dots, 5 ft outside the blue line.
@@ -68,7 +87,14 @@ for (const end of [1, -1] as const) {
     amp: 0.2,
     width: 2.2,
   }
-  if (end === 1) finishMarks.push(goal, { d: `M${cx - gw} ${gl}H${cx + gw}`, ghost: false, over: 0, amp: 0.1, width: 3 })
+  if (end === 1)
+    finishMarks.push(goal, {
+      d: `M${cx - gw} ${gl}H${cx + gw}`,
+      ghost: false,
+      over: 0,
+      amp: 0.1,
+      width: 3,
+    })
   else lines.push({ ...goal, tone: 'dim' })
 }
 

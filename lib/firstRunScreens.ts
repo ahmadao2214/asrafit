@@ -32,14 +32,20 @@ export function slugForSportName(name: string): SportSlug | null {
 }
 
 /** The slug of the sport the draft holds, or null when none is chosen (or it isn't seeded). */
-export function draftSportSlug(sports: readonly SeededSport[] | undefined, sportId: string | undefined): SportSlug | null {
+export function draftSportSlug(
+  sports: readonly SeededSport[] | undefined,
+  sportId: string | undefined
+): SportSlug | null {
   if (!sports || !sportId) return null
   const sport = sports.find((s) => s._id === sportId)
   return sport ? slugForSportName(sport.name) : null
 }
 
 /** The Convex id for a tapped slug, or null when that sport isn't seeded in this deployment. */
-export function sportIdForSlug(sports: readonly SeededSport[] | undefined, slug: SportSlug): string | null {
+export function sportIdForSlug(
+  sports: readonly SeededSport[] | undefined,
+  slug: SportSlug
+): string | null {
   return sports?.find((s) => slugForSportName(s.name) === slug)?._id ?? null
 }
 
@@ -74,7 +80,9 @@ export function shownTrainingDays(stored: readonly number[] | undefined): number
 }
 
 /** Where to send an athlete who reaches the reveal with a gap in the answers. */
-export function firstUnanswered(answers: FirstRunAnswers): (typeof STEP_ROUTES)[keyof typeof STEP_ROUTES] {
+export function firstUnanswered(
+  answers: FirstRunAnswers
+): (typeof STEP_ROUTES)[keyof typeof STEP_ROUTES] {
   if (!answers.sportId) return STEP_ROUTES.sport
   if (answers.seasonStart === undefined) return STEP_ROUTES.season
   if (!answers.trainingDays?.length) return STEP_ROUTES.days

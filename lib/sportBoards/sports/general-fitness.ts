@@ -33,10 +33,30 @@ const lines: FieldLine[] = [
 for (let i = 0; i < 25; i++) {
   const y = at(i)
   if (i % 5 === 0) {
-    lines.push({ d: `M${tL} ${y}H${tR}`, tone: i === 0 ? 'line' : 'dim', ghost: false, over: 0, amp: 0.2 })
+    lines.push({
+      d: `M${tL} ${y}H${tR}`,
+      tone: i === 0 ? 'line' : 'dim',
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+    })
   } else {
-    lines.push({ d: `M${tL} ${y}H${tL + 6}`, tone: 'dim', ghost: false, over: 0, amp: 0.1, width: 1.2 })
-    lines.push({ d: `M${tR - 6} ${y}H${tR}`, tone: 'dim', ghost: false, over: 0, amp: 0.1, width: 1.2 })
+    lines.push({
+      d: `M${tL} ${y}H${tL + 6}`,
+      tone: 'dim',
+      ghost: false,
+      over: 0,
+      amp: 0.1,
+      width: 1.2,
+    })
+    lines.push({
+      d: `M${tR - 6} ${y}H${tR}`,
+      tone: 'dim',
+      ghost: false,
+      over: 0,
+      amp: 0.1,
+      width: 1.2,
+    })
   }
 }
 
@@ -50,10 +70,29 @@ const bays = [0, 1, 2].map((i) => ({ y0: T + 18 + i * 98, y1: T + 18 + i * 98 + 
 const dots: ChalkDot[] = []
 
 for (const b of bays) {
-  lines.push({ d: rect(bayL0, b.y0, bayL1, b.y1), tone: 'dim', ghost: false, amp: 0.25, width: 1.1 })
-  lines.push({ d: rect(bayR0, b.y0, bayR1, b.y1), tone: 'dim', ghost: false, amp: 0.25, width: 1.1 })
+  lines.push({
+    d: rect(bayL0, b.y0, bayL1, b.y1),
+    tone: 'dim',
+    ghost: false,
+    amp: 0.25,
+    width: 1.1,
+  })
+  lines.push({
+    d: rect(bayR0, b.y0, bayR1, b.y1),
+    tone: 'dim',
+    ghost: false,
+    amp: 0.25,
+    width: 1.1,
+  })
   // Subtle rack crossbar in the left bays.
-  lines.push({ d: `M${bayL0 + 10} ${b.y0 + 20}H${bayL1 - 10}`, tone: 'dim', ghost: false, over: 0, amp: 0.15, width: 1.1 })
+  lines.push({
+    d: `M${bayL0 + 10} ${b.y0 + 20}H${bayL1 - 10}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.15,
+    width: 1.1,
+  })
   // Subtle kettlebell / dumbbell spots in the right perimeter bays.
   for (const dx of [0.32, 0.68]) {
     dots.push({ x: bayR0 + dx * (bayR1 - bayR0), y: (b.y0 + b.y1) / 2, r: 2.2, tone: 'dim' })

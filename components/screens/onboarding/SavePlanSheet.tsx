@@ -122,7 +122,13 @@ function SheetField({
         {...input}
       />
       {error ? (
-        <Supporting testID={`${testID}-error`} opacity={1} color="words" accessibilityLiveRegion="polite" role="alert">
+        <Supporting
+          testID={`${testID}-error`}
+          opacity={1}
+          color="words"
+          accessibilityLiveRegion="polite"
+          role="alert"
+        >
           {error}
         </Supporting>
       ) : null}
@@ -268,7 +274,13 @@ function SavePlanSheetInner({
         </Supporting>
 
         {error && step !== 'choose' ? (
-          <Supporting testID={`${testID}-error`} opacity={1} color="words" accessibilityLiveRegion="polite" role="alert">
+          <Supporting
+            testID={`${testID}-error`}
+            opacity={1}
+            color="words"
+            accessibilityLiveRegion="polite"
+            role="alert"
+          >
             {error}
           </Supporting>
         ) : null}
@@ -283,15 +295,30 @@ function SavePlanSheetInner({
         {step === 'choose' && signedInAs ? (
           <YStack gap="$3">
             {error ? (
-              <Supporting testID={`${testID}-error`} opacity={1} color="words" accessibilityLiveRegion="polite" role="alert">
+              <Supporting
+                testID={`${testID}-error`}
+                opacity={1}
+                color="words"
+                accessibilityLiveRegion="polite"
+                role="alert"
+              >
                 {error}
               </Supporting>
             ) : null}
             <Supporting numberOfLines={1} ellipsizeMode="middle" testID={`${testID}-signed-in-as`}>
               {`Signed in as ${signedInAs}`}
             </Supporting>
-            <ActionButton testID={`${testID}-signed-in`} label="Save to this account" onPress={onSaveSignedIn} loading={isSubmitting} />
-            <TextAction testID={`${testID}-switch-account`} label="Use a different account" onPress={onSwitchAccount} />
+            <ActionButton
+              testID={`${testID}-signed-in`}
+              label="Save to this account"
+              onPress={onSaveSignedIn}
+              loading={isSubmitting}
+            />
+            <TextAction
+              testID={`${testID}-switch-account`}
+              label="Use a different account"
+              onPress={onSwitchAccount}
+            />
           </YStack>
         ) : null}
 
@@ -369,7 +396,11 @@ function SavePlanSheetInner({
                 loading={isSubmitting}
               />
               {accountExists ? (
-                <TextAction testID={`${testID}-sign-in`} label="Sign in instead" onPress={onSignInInstead} />
+                <TextAction
+                  testID={`${testID}-sign-in`}
+                  label="Sign in instead"
+                  onPress={onSignInInstead}
+                />
               ) : null}
             </YStack>
           </>
@@ -449,7 +480,11 @@ function SavePlanSheetInner({
               }}
             />
             {accountExists ? (
-              <TextAction testID={`${testID}-sign-in`} label="Sign in instead" onPress={onSignInInstead} />
+              <TextAction
+                testID={`${testID}-sign-in`}
+                label="Sign in instead"
+                onPress={onSignInInstead}
+              />
             ) : null}
             <TextAction
               testID={`${testID}-change-email`}
@@ -497,7 +532,11 @@ function SavePlanSheetInner({
             />
             {/* Hidden while the code is checked, so a late success can't save to the old address. */}
             {isSubmitting ? null : (
-              <TextAction testID={`${testID}-change-email`} label="Change email" onPress={onChangeEmail} />
+              <TextAction
+                testID={`${testID}-change-email`}
+                label="Change email"
+                onPress={onChangeEmail}
+              />
             )}
           </YStack>
         ) : null}

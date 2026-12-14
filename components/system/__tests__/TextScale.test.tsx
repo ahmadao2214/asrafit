@@ -64,22 +64,25 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
       <Role testID="text" maxFontSizeMultiplier={1.6}>
         Words
       </Role>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(rendered.getByTestId('text').props.maxFontSizeMultiplier).toBe(1.6)
   })
 
-  it.each(ROLES)('%s draws at its capped size under a story preview, as iOS would', (_name, Role, cap, type) => {
-    const rendered = render(
-      <TextScalePreview scale={3}>
-        <Role testID="text">Words</Role>
-      </TextScalePreview>,
-      { wrapper: AllTheProviders },
-    )
-    const style = flatStyle(rendered.getByTestId('text'))
-    expect(style.fontSize).toBeCloseTo(type.size * cap)
-    expect(style.lineHeight).toBe(Math.round(type.lineHeight * cap))
-  })
+  it.each(ROLES)(
+    '%s draws at its capped size under a story preview, as iOS would',
+    (_name, Role, cap, type) => {
+      const rendered = render(
+        <TextScalePreview scale={3}>
+          <Role testID="text">Words</Role>
+        </TextScalePreview>,
+        { wrapper: AllTheProviders }
+      )
+      const style = flatStyle(rendered.getByTestId('text'))
+      expect(style.fontSize).toBeCloseTo(type.size * cap)
+      expect(style.lineHeight).toBe(Math.round(type.lineHeight * cap))
+    }
+  )
 
   it("scales a caller's own size under the preview, up to the cap the caller gives", () => {
     const rendered = render(
@@ -91,7 +94,7 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
           Words
         </Body>
       </TextScalePreview>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(flatStyle(rendered.getByTestId('big')).fontSize).toBeCloseTo(52 * MAX_FONT_SCALE.display)
     expect(flatStyle(rendered.getByTestId('small')).fontSize).toBeCloseTo(16 * 1.2)
@@ -102,7 +105,7 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
       <TextScalePreview scale={1.1}>
         <Body testID="text">Words</Body>
       </TextScalePreview>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(flatStyle(rendered.getByTestId('text')).fontSize).toBeCloseTo(16 * 1.1)
   })
@@ -113,7 +116,7 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
         <ActionButton label="Permanently delete my account" testID="button" />
         <TextAction label="Share setup prompt" testID="action" />
       </>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     const label = rendered.getByText('Permanently delete my account')
     expect(label.props.maxFontSizeMultiplier).toBe(MAX_FONT_SCALE.control)
@@ -121,13 +124,15 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
     expect(label.props.numberOfLines).toBe(1)
     expect(label.props.adjustsFontSizeToFit).toBe(true)
     expect(flatStyle(rendered.getByTestId('button')).height).toBe(48)
-    expect(rendered.getByText('Share setup prompt').props.maxFontSizeMultiplier).toBe(MAX_FONT_SCALE.control)
+    expect(rendered.getByText('Share setup prompt').props.maxFontSizeMultiplier).toBe(
+      MAX_FONT_SCALE.control
+    )
   })
 
   it('caps tab labels at 1.15 and keeps each on one line that fits its quarter', () => {
     const rendered = render(
       <TabBar activeTab="profile" onSelect={() => {}} sport="basketball" scheme="chalkboard" />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     for (const id of ['today', 'program', 'history', 'profile']) {
       const label = rendered.getByTestId(`tab-${id}-label`)
@@ -141,21 +146,38 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
     const rendered = render(
       <>
         <Scorebug sport="basketball" scheme="chalkboard" week={4} testID="bug" />
-        <SystemSheet open onOpenChange={() => {}} sport="basketball" scheme="chalkboard" title="Rate AsraFit" testID="sheet">
+        <SystemSheet
+          open
+          onOpenChange={() => {}}
+          sport="basketball"
+          scheme="chalkboard"
+          title="Rate AsraFit"
+          testID="sheet"
+        >
           <Body>Body</Body>
         </SystemSheet>
       </>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(rendered.getByText('WEEK').props.maxFontSizeMultiplier).toBe(MAX_FONT_SCALE.overline)
-    expect(rendered.getByTestId('bug-week-value').props.maxFontSizeMultiplier).toBe(MAX_FONT_SCALE.display)
-    expect(rendered.getByTestId('sheet-title').props.maxFontSizeMultiplier).toBe(MAX_FONT_SCALE.heading)
+    expect(rendered.getByTestId('bug-week-value').props.maxFontSizeMultiplier).toBe(
+      MAX_FONT_SCALE.display
+    )
+    expect(rendered.getByTestId('sheet-title').props.maxFontSizeMultiplier).toBe(
+      MAX_FONT_SCALE.heading
+    )
   })
 
   it('caps text inputs and choice chips like running text', () => {
     const rendered = render(
       <>
-        <FeedbackField label="Details" value="" onChangeText={() => {}} maxLength={10} testID="field" />
+        <FeedbackField
+          label="Details"
+          value=""
+          onChangeText={() => {}}
+          maxLength={10}
+          testID="field"
+        />
         <FeedbackChoices
           label="How much did it get in the way?"
           options={[
@@ -168,7 +190,7 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
           testIDPrefix="chip"
         />
       </>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     const input = rendered.UNSAFE_getByType(TextInput)
     expect(input.props.maxFontSizeMultiplier).toBe(MAX_FONT_SCALE.running)
@@ -188,7 +210,7 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
             testIDPrefix="chip"
           />
         </TextScalePreview>,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
       return flatStyle(rendered.getByTestId('chip-a')).minWidth
     }

@@ -107,91 +107,105 @@ export function MaxSheet({
 
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
-    <SystemSheet
-      open={open}
-      onOpenChange={onOpenChange}
-      sport={sport}
-      scheme={scheme}
-      title={`${lift.name} 1RM`}
-      snapPoints={[56]}
-      testID={testID}
-      headerAction={
-        <TextAction label="Close" onPress={() => onOpenChange(false)} testID={`${testID}-close`} />
-      }
-    >
-      <Supporting numeric sport={sport} scheme={scheme} testID={`${testID}-tested`}>
-        {lastTestedLabel ? `One-rep max · last tested ${lastTestedLabel}` : 'One-rep max · not set yet'}
-      </Supporting>
-
-      <XStack
-        minH={96}
-        items="center"
-        gap="$2"
-        px="$4"
-        rounded={RADIUS_ROLES.container}
-        borderWidth={1}
-        borderColor={mutedColor}
-        accessibilityRole="text"
-        accessibilityLabel={`${lift.name} one-rep max, ${value} pounds`}
-        testID={`${testID}-value-box`}
-      >
-        <Display
-          numeric
-          sport={sport}
-          scheme={scheme}
-          accessibilityRole="text"
-          fontSize={52}
-          lineHeight={60}
-          testID={`${testID}-value`}
-        >
-          {String(value)}
-        </Display>
-        <Body sport={sport} scheme={scheme} fontWeight="600" opacity={MUTED_OPACITY} fontSize={TYPE_SCALE.section.size}>
-          lb
-        </Body>
-        <YStack flex={1} />
-        <Overline sport={sport} scheme={scheme}>1RM</Overline>
-      </XStack>
-
-      <XStack gap="$2">
-        <StepperButton
-          label={`− ${MAX_STEP_LB} lb`}
-          accessibilityLabel={`Decrease by ${MAX_STEP_LB} pounds`}
-          onPress={() => onChangeValue(nextLower)}
-          disabled={nextLower <= 0}
-          borderColor={String(mutedColor)}
-          testID={`${testID}-decrease`}
-        />
-        <StepperButton
-          label={`+ ${MAX_STEP_LB} lb`}
-          accessibilityLabel={`Increase by ${MAX_STEP_LB} pounds`}
-          onPress={() => onChangeValue(value + MAX_STEP_LB)}
-          borderColor={String(mutedColor)}
-          testID={`${testID}-increase`}
-        />
-      </XStack>
-
-      <Supporting sport={sport} scheme={scheme}>
-        Working weights scale automatically from your 1RM.
-      </Supporting>
-
-      {error ? (
-        <Supporting sport={sport} scheme={scheme} opacity={1} testID={`${testID}-error`}>
-          {error}
-        </Supporting>
-      ) : null}
-
-      <ActionButton
-        label="Save max"
-        onPress={canSave && !saving ? onSave : undefined}
-        disabled={!canSave}
-        loading={saving}
-        loadingLabel="Saving..."
+      <SystemSheet
+        open={open}
+        onOpenChange={onOpenChange}
         sport={sport}
         scheme={scheme}
-        testID={`${testID}-save`}
-      />
-    </SystemSheet>
+        title={`${lift.name} 1RM`}
+        snapPoints={[56]}
+        testID={testID}
+        headerAction={
+          <TextAction
+            label="Close"
+            onPress={() => onOpenChange(false)}
+            testID={`${testID}-close`}
+          />
+        }
+      >
+        <Supporting numeric sport={sport} scheme={scheme} testID={`${testID}-tested`}>
+          {lastTestedLabel
+            ? `One-rep max · last tested ${lastTestedLabel}`
+            : 'One-rep max · not set yet'}
+        </Supporting>
+
+        <XStack
+          minH={96}
+          items="center"
+          gap="$2"
+          px="$4"
+          rounded={RADIUS_ROLES.container}
+          borderWidth={1}
+          borderColor={mutedColor}
+          accessibilityRole="text"
+          accessibilityLabel={`${lift.name} one-rep max, ${value} pounds`}
+          testID={`${testID}-value-box`}
+        >
+          <Display
+            numeric
+            sport={sport}
+            scheme={scheme}
+            accessibilityRole="text"
+            fontSize={52}
+            lineHeight={60}
+            testID={`${testID}-value`}
+          >
+            {String(value)}
+          </Display>
+          <Body
+            sport={sport}
+            scheme={scheme}
+            fontWeight="600"
+            opacity={MUTED_OPACITY}
+            fontSize={TYPE_SCALE.section.size}
+          >
+            lb
+          </Body>
+          <YStack flex={1} />
+          <Overline sport={sport} scheme={scheme}>
+            1RM
+          </Overline>
+        </XStack>
+
+        <XStack gap="$2">
+          <StepperButton
+            label={`− ${MAX_STEP_LB} lb`}
+            accessibilityLabel={`Decrease by ${MAX_STEP_LB} pounds`}
+            onPress={() => onChangeValue(nextLower)}
+            disabled={nextLower <= 0}
+            borderColor={String(mutedColor)}
+            testID={`${testID}-decrease`}
+          />
+          <StepperButton
+            label={`+ ${MAX_STEP_LB} lb`}
+            accessibilityLabel={`Increase by ${MAX_STEP_LB} pounds`}
+            onPress={() => onChangeValue(value + MAX_STEP_LB)}
+            borderColor={String(mutedColor)}
+            testID={`${testID}-increase`}
+          />
+        </XStack>
+
+        <Supporting sport={sport} scheme={scheme}>
+          Working weights scale automatically from your 1RM.
+        </Supporting>
+
+        {error ? (
+          <Supporting sport={sport} scheme={scheme} opacity={1} testID={`${testID}-error`}>
+            {error}
+          </Supporting>
+        ) : null}
+
+        <ActionButton
+          label="Save max"
+          onPress={canSave && !saving ? onSave : undefined}
+          disabled={!canSave}
+          loading={saving}
+          loadingLabel="Saving..."
+          sport={sport}
+          scheme={scheme}
+          testID={`${testID}-save`}
+        />
+      </SystemSheet>
     </SystemThemeProvider>
   )
 }

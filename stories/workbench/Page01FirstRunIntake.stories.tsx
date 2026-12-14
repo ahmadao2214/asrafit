@@ -34,11 +34,7 @@ function assertNoForbiddenCopy(root: HTMLElement) {
   expect(text).not.toMatch(/\bSSP\b/)
 }
 
-function assertNeutralPrimaryCta(
-  cta: HTMLElement,
-  sport: SportSlug,
-  scheme: Scheme,
-) {
+function assertNeutralPrimaryCta(cta: HTMLElement, sport: SportSlug, scheme: Scheme) {
   const theme = sportTheme(sport, scheme)
   const bg = window.getComputedStyle(cta).backgroundColor
   expect(bg).toBe(hexToRgbString(theme.button.hex))
@@ -162,13 +158,13 @@ export const Step1Sport: StoryObj<typeof meta> = {
     await userEvent.clear(searchInput)
     await userEvent.type(searchInput, 'zzzz-none')
     await expect(canvas.getByTestId('sport-search-empty')).toHaveTextContent(
-      'No sports match that search.',
+      'No sports match that search.'
     )
 
     await userEvent.clear(searchInput)
     await userEvent.click(canvas.getByTestId(`sport-row-${sport}`))
     await waitFor(() =>
-      expect(canvas.getByTestId(`sport-row-${sport}`)).toHaveAttribute('aria-checked', 'true'),
+      expect(canvas.getByTestId(`sport-row-${sport}`)).toHaveAttribute('aria-checked', 'true')
     )
     assertNoForbiddenCopy(canvasElement)
   },
@@ -211,7 +207,7 @@ export const Step2FirstGame: StoryObj<typeof meta> = {
 
     const expectedEvent = boardSpecFor(sport).firstEvent.toLowerCase()
     await expect(canvas.getByTestId('first-run-title')).toHaveTextContent(
-      `When is your ${expectedEvent}?`,
+      `When is your ${expectedEvent}?`
     )
 
     const noSeasonChoice = canvas.getByTestId('season-choice-none')
@@ -222,7 +218,7 @@ export const Step2FirstGame: StoryObj<typeof meta> = {
 
     await userEvent.click(canvas.getByTestId('season-day-2027-05-16'))
     await waitFor(() =>
-      expect(canvas.getByTestId('season-date-display')).toHaveTextContent('Sun, May 16'),
+      expect(canvas.getByTestId('season-date-display')).toHaveTextContent('Sun, May 16')
     )
 
     await userEvent.click(noSeasonChoice)
@@ -231,7 +227,7 @@ export const Step2FirstGame: StoryObj<typeof meta> = {
 
     await userEvent.click(canvas.getByTestId('season-day-2027-05-15'))
     await waitFor(() =>
-      expect(canvas.getByTestId('season-date-display')).toHaveTextContent('Sat, May 15'),
+      expect(canvas.getByTestId('season-date-display')).toHaveTextContent('Sat, May 15')
     )
     assertNoForbiddenCopy(canvasElement)
   },
@@ -277,7 +273,7 @@ export const Step3TrainingDays: StoryObj<typeof meta> = {
     await userEvent.click(monday)
     await userEvent.click(wednesday)
     await waitFor(() =>
-      expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('3 sessions a week'),
+      expect(canvas.getByTestId('training-days-summary')).toHaveTextContent('3 sessions a week')
     )
     await expect(cta).not.toHaveAttribute('aria-disabled', 'true')
     assertNoForbiddenCopy(canvasElement)

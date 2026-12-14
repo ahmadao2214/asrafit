@@ -1,4 +1,11 @@
-import { bandHeight, daysSummary, mixHex, monthGrid, spokenWeeks, workoutShortName } from '../firstRunStory'
+import {
+  bandHeight,
+  daysSummary,
+  mixHex,
+  monthGrid,
+  spokenWeeks,
+  workoutShortName,
+} from '../firstRunStory'
 
 describe('mixHex', () => {
   it('returns the base at 0, the color at 1, and a blend between', () => {
@@ -25,7 +32,11 @@ describe('monthGrid', () => {
     expect(cells[14]).toEqual({ day: 15, iso: '2026-11-15', disabled: true })
     expect(cells[15]).toEqual({ day: 16, iso: '2026-11-16', disabled: false })
     // December 2026 starts on a Tuesday.
-    expect(monthGrid(2026, 11, new Date(2026, 10, 15)).slice(0, 3).map((c) => c?.day ?? null)).toEqual([null, null, 1])
+    expect(
+      monthGrid(2026, 11, new Date(2026, 10, 15))
+        .slice(0, 3)
+        .map((c) => c?.day ?? null)
+    ).toEqual([null, null, 1])
   })
 })
 

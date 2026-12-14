@@ -74,15 +74,27 @@ describe('msUntilNextMidnight', () => {
 })
 
 describe('the PRE-GAME ticker', () => {
-  it('uses the sport\'s own word for the start where it reads naturally', () => {
-    expect(pregameTicker('basketball', 'Back Squat')).toEqual({ key: 'Tip-off', text: 'Back Squat first' })
-    expect(pregameTicker('soccer', 'Back Squat')).toEqual({ key: 'Kickoff', text: 'Back Squat first' })
-    expect(pregameTicker('track-sprints-jumps', 'Box Jump')).toEqual({ key: 'On your marks', text: 'Box Jump first' })
+  it("uses the sport's own word for the start where it reads naturally", () => {
+    expect(pregameTicker('basketball', 'Back Squat')).toEqual({
+      key: 'Tip-off',
+      text: 'Back Squat first',
+    })
+    expect(pregameTicker('soccer', 'Back Squat')).toEqual({
+      key: 'Kickoff',
+      text: 'Back Squat first',
+    })
+    expect(pregameTicker('track-sprints-jumps', 'Box Jump')).toEqual({
+      key: 'On your marks',
+      text: 'Box Jump first',
+    })
     expect(pregameWord('baseball')).toBe('First pitch')
   })
 
   it('says "First up" for every other sport, and nothing without a lift', () => {
-    expect(pregameTicker('weightlifting', 'Back Squat')).toEqual({ key: 'First up', text: 'Back Squat' })
+    expect(pregameTicker('weightlifting', 'Back Squat')).toEqual({
+      key: 'First up',
+      text: 'Back Squat',
+    })
     expect(pregameTicker('basketball', null)).toBeNull()
   })
 })

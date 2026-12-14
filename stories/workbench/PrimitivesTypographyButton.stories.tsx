@@ -3,11 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { XStack, YStack } from 'tamagui'
 import { expect, userEvent, within } from 'storybook/test'
-import {
-  resolveSportSlug,
-  sportTheme,
-  type Scheme,
-} from '../../lib/sportTokens'
+import { resolveSportSlug, sportTheme, type Scheme } from '../../lib/sportTokens'
 import {
   DIVIDER_OPACITY,
   hexWithAlpha,

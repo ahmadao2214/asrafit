@@ -1,4 +1,11 @@
-import { generateTemplate, generateTemplateName, PHASES, SKILL_LEVELS, WEEKS, DAYS } from '../generateTemplates'
+import {
+  generateTemplate,
+  generateTemplateName,
+  PHASES,
+  SKILL_LEVELS,
+  WEEKS,
+  DAYS,
+} from '../generateTemplates'
 import type { GppCategoryId, TemplateDefinition } from '../generateTemplates'
 
 // ═══════════════════════════════════════════════════════════════════════════════

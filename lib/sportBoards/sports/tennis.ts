@@ -37,7 +37,14 @@ const lines: FieldLine[] = [
   { d: `M${cx} ${B}V${B - 7}`, ghost: false, over: 0, amp: 0.15 },
   // The net: a bold cord post to post, the mesh a dim dashed line, the centre strap.
   { d: `M${postL} ${net}H${postR}`, width: 3, ghost: false, over: 0, amp: 0.35 },
-  { d: `M${postL} ${net + 4}H${postR}`, tone: 'dim', ghost: false, over: 0, amp: 0.2, dash: [2, 3] },
+  {
+    d: `M${postL} ${net + 4}H${postR}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.2,
+    dash: [2, 3],
+  },
   { d: `M${cx} ${net - 5}V${net + 6}`, width: 2, ghost: false, over: 0, amp: 0 },
 ]
 
@@ -63,7 +70,15 @@ export const tennisBoard: SportBoardSpec = {
     { x: postR, y: net, r: 2.8 },
   ],
   // The far baseline corner of the singles court is the finish.
-  finishMarks: [{ d: `M${sR - corner} ${T + 3}H${sR - 3}V${T + corner}`, ghost: false, over: 0, amp: 0.2, width: 3 }],
+  finishMarks: [
+    {
+      d: `M${sR - corner} ${T + 3}H${sR - 3}V${T + corner}`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 3,
+    },
+  ],
   route: {
     legs: ['M102 414 Q176 418 236 378', 'M236 378 Q214 342 114 328', 'M114 328 Q166 318 194 284'],
     styles: ['cut', 'cut', 'cut'],

@@ -2,9 +2,16 @@ import { formatWorkoutClock, workoutClockLabel } from '../useSessionClock'
 
 describe('formatWorkoutClock', () => {
   it('reads m:ss under an hour', () => {
-    expect(
-      [0, 5, 59, 60, 61, 9 * 60 + 59, 10 * 60, 59 * 60 + 59].map(formatWorkoutClock)
-    ).toEqual(['0:00', '0:05', '0:59', '1:00', '1:01', '9:59', '10:00', '59:59'])
+    expect([0, 5, 59, 60, 61, 9 * 60 + 59, 10 * 60, 59 * 60 + 59].map(formatWorkoutClock)).toEqual([
+      '0:00',
+      '0:05',
+      '0:59',
+      '1:00',
+      '1:01',
+      '9:59',
+      '10:00',
+      '59:59',
+    ])
   })
 
   it('reads h:mm:ss from an hour on', () => {

@@ -10,8 +10,10 @@ const rin = 60
 const lane = 7
 const n = 6
 const rout = rin + lane * n
-const arc = (r: number, x: number, y: number, large = 0, sweep = 0) => `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
-const oval = (r: number) => `M${cx + r} ${bot}V${top}${arc(r, cx - r, top, 0, 0)}V${bot}${arc(r, cx + r, bot, 0, 0)}Z`
+const arc = (r: number, x: number, y: number, large = 0, sweep = 0) =>
+  `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
+const oval = (r: number) =>
+  `M${cx + r} ${bot}V${top}${arc(r, cx - r, top, 0, 0)}V${bot}${arc(r, cx + r, bot, 0, 0)}Z`
 
 const lines: FieldLine[] = []
 for (let i = 0; i <= n; i++) {

@@ -13,7 +13,10 @@ let mockSportsLoaded = true
 jest.mock('convex/react', () => ({
   useQuery: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
-    if (name === 'sports:list') return mockSportsLoaded ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS : undefined
+    if (name === 'sports:list')
+      return mockSportsLoaded
+        ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS
+        : undefined
     return undefined
   },
 }))
@@ -40,8 +43,12 @@ import FirstRunDays from '../(first-run)/days'
 import FirstRunAbout from '../(first-run)/about'
 
 function isOn(node: { props: Record<string, unknown> }): unknown {
-  const state = node.props.accessibilityState as { checked?: unknown; selected?: unknown } | undefined
-  return node.props['aria-checked'] ?? node.props['aria-pressed'] ?? state?.checked ?? state?.selected
+  const state = node.props.accessibilityState as
+    | { checked?: unknown; selected?: unknown }
+    | undefined
+  return (
+    node.props['aria-checked'] ?? node.props['aria-pressed'] ?? state?.checked ?? state?.selected
+  )
 }
 function isDisabled(node: { props: Record<string, unknown> }): unknown {
   const state = node.props.accessibilityState as { disabled?: unknown } | undefined
@@ -131,7 +138,9 @@ describe('First Run season', () => {
 
   it('starts on the default date and stores it on Continue', async () => {
     await show(<FirstRunSeason />)
-    expect(screen.getByTestId('season-date-display').props.children).toBe(formatSeasonDate(fallback))
+    expect(screen.getByTestId('season-date-display').props.children).toBe(
+      formatSeasonDate(fallback)
+    )
     expect(isOn(screen.getByTestId('season-choice-none'))).toBe(false)
     await press('first-run-primary-cta')
     expect(answers()?.seasonStart).toBe(fallback)

@@ -31,12 +31,36 @@ import { wrestlingBoard } from './sports/wrestling'
 import type { BoardGeometry, BoardVariant, SportBoardSpec } from './types'
 
 export * from './types'
-export { boardLettering, buildBoard, cropBleed, cropFor, dayTickPoints, frameContent, labelBox, placeLabels, routeLegs, turn, turnBox, LABEL_SIZE, MAX_BLEED, PHASE_WORDS, ROUTE_WIDTH, ATHLETE_R, TURN_TRANSFORM } from './build'
+export {
+  boardLettering,
+  buildBoard,
+  cropBleed,
+  cropFor,
+  dayTickPoints,
+  frameContent,
+  labelBox,
+  placeLabels,
+  routeLegs,
+  turn,
+  turnBox,
+  LABEL_SIZE,
+  MAX_BLEED,
+  PHASE_WORDS,
+  ROUTE_WIDTH,
+  ATHLETE_R,
+  TURN_TRANSFORM,
+} from './build'
 export { athletePointAt, drawEase, pointAlong, progressAt } from './timing'
 export { seededRandom, sample, flatten, wobble, toD, boundsOf, pathPoints } from './wobble'
 
 /** The five Gate 2 pilot sports (featured in the compact Pilot Contact Sheet). */
-export const PILOT_SPORTS = ['basketball', 'soccer', 'track-sprints-jumps', 'baseball', 'swimming'] as const satisfies readonly SportSlug[]
+export const PILOT_SPORTS = [
+  'basketball',
+  'soccer',
+  'track-sprints-jumps',
+  'baseball',
+  'swimming',
+] as const satisfies readonly SportSlug[]
 
 /** Every seeded sport has its own bespoke declarative board spec (Decision 1B). */
 export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
@@ -81,7 +105,11 @@ export function boardSpecFor(sport: Sport | string | null | undefined): SportBoa
 const cache = new Map<string, BoardGeometry>()
 
 /** Board geometry for a sport and variant. Pure and memoised: the same input draws the same board on every platform. */
-export function boardGeometry(sport: Sport | string | null | undefined, variant: BoardVariant, options: BuildOptions = {}): BoardGeometry {
+export function boardGeometry(
+  sport: Sport | string | null | undefined,
+  variant: BoardVariant,
+  options: BuildOptions = {}
+): BoardGeometry {
   const spec = boardSpecFor(sport)
   const days = options.dayMarks?.join('.') ?? 'default'
   const key = `${spec.sport}:${variant}:${options.nextLeg ?? 1}:${days}:${options.rings ?? 0}:${options.shot === false ? 0 : 1}`
@@ -99,7 +127,7 @@ const LEG_PHASE_LABELS = ['Build', 'Train', 'Sharpen'] as const
 export function boardAccessibilityLabel(
   sport: Sport | string | null | undefined,
   variant: BoardVariant,
-  nextLeg: 0 | 1 | 2 = 1,
+  nextLeg: 0 | 1 | 2 = 1
 ): string {
   const slug = resolveSportSlug(sport)
   const own = BOARD_SPECS[slug]

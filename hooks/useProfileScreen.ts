@@ -41,7 +41,11 @@ export function useProfileScreen() {
   const [error, setError] = useState<string | null>(null)
 
   const loading =
-    authLoading || !user || program === undefined || intakeHistory === undefined || coreLifts === undefined
+    authLoading ||
+    !user ||
+    program === undefined ||
+    intakeHistory === undefined ||
+    coreLifts === undefined
 
   const profile: ProfileFacts | null = useMemo(
     () =>
@@ -53,7 +57,7 @@ export function useProfileScreen() {
             program,
             intake: intakeHistory?.[0] ?? null,
           }),
-    [loading, user?.name, user?.email, program, intakeHistory],
+    [loading, user?.name, user?.email, program, intakeHistory]
   )
   const maxes: ProfileMaxWithDate[] = useMemo(() => toProfileMaxes(coreLifts ?? []), [coreLifts])
 
@@ -65,7 +69,7 @@ export function useProfileScreen() {
       setError(null)
       setEditing(slug)
     },
-    [maxes],
+    [maxes]
   )
 
   const closeSheet = useCallback(() => {
@@ -95,7 +99,9 @@ export function useProfileScreen() {
         lift: { slug: editingMax.slug, name: editingMax.name, value: draft },
         value: draft,
         lastTestedLabel:
-          editingMax.value !== null && editingMax.lastUpdated ? shortDateLabel(editingMax.lastUpdated) : null,
+          editingMax.value !== null && editingMax.lastUpdated
+            ? shortDateLabel(editingMax.lastUpdated)
+            : null,
         saving,
         error,
       }

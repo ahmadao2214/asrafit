@@ -74,7 +74,7 @@ export function isSavableMax(value: number | null): value is number {
  */
 export function maxTilesFit(
   maxes: readonly { name: string; value: number | null }[],
-  { innerWidth, fontScale }: { innerWidth: number; fontScale: number },
+  { innerWidth, fontScale }: { innerWidth: number; fontScale: number }
 ): boolean {
   // The caps (MAX_FONT_SCALE): Body and Caption 1.5, Title 1.35
   const running = Math.min(Math.max(fontScale, 1), 1.5)

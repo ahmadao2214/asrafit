@@ -101,7 +101,9 @@ export function parseArgs(argv) {
       } else if (SPORTS.includes(sport)) {
         options.sports = [sport]
       } else {
-        throw new Error(`--sport must be "all" or a sport slug (${SPORTS.join('|')}), got "${sport}"`)
+        throw new Error(
+          `--sport must be "all" or a sport slug (${SPORTS.join('|')}), got "${sport}"`
+        )
       }
     } else if (arg === '--scheme') {
       const scheme = value()
@@ -152,7 +154,7 @@ export function contrastProblems(results) {
       const data = node.any?.find((check) => check.id === 'color-contrast')?.data
       const detail = data
         ? `${data.contrastRatio}:1 (${data.fgColor} on ${data.bgColor}, needs ${data.expectedContrastRatio})`
-        : node.failureSummary?.split('\n').join(' ') ?? 'insufficient contrast'
+        : (node.failureSummary?.split('\n').join(' ') ?? 'insufficient contrast')
       problems.push(`color-contrast: ${target} ${detail}`)
     }
   }

@@ -88,11 +88,7 @@ function RecordShellInner({
             {hasTopRow ? (
               <XStack minH={48} items="center" justify="space-between" gap="$3">
                 {onBack ? (
-                  <TextAction
-                    label={backLabel}
-                    onPress={onBack}
-                    testID={`${testID}-back`}
-                  />
+                  <TextAction label={backLabel} onPress={onBack} testID={`${testID}-back`} />
                 ) : (
                   <YStack />
                 )}

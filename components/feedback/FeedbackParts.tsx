@@ -135,7 +135,13 @@ export function FeedbackChoices<T extends string>({
   return (
     <YStack gap="$2">
       <FieldLabel>{label}</FieldLabel>
-      <XStack gap="$2" flexWrap="wrap" role="radiogroup" aria-label={label} accessibilityLabel={label}>
+      <XStack
+        gap="$2"
+        flexWrap="wrap"
+        role="radiogroup"
+        aria-label={label}
+        accessibilityLabel={label}
+      >
         {options.map((option) => {
           const selected = option.value === value
           const stroke = selected ? 2 : 1

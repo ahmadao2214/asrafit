@@ -220,7 +220,14 @@ function SetEditFields({
   return (
     <YStack gap="$3">
       <XStack gap="$3">
-        <Stepper value={reps} label="reps" min={1} step={1} onChange={setReps} testID={`${testID}-reps`} />
+        <Stepper
+          value={reps}
+          label="reps"
+          min={1}
+          step={1}
+          onChange={setReps}
+          testID={`${testID}-reps`}
+        />
         <Stepper
           value={load}
           unit={data.loadUnit}
@@ -311,7 +318,9 @@ function SetEditFields({
           ) : (
             <YStack />
           )}
-          {showSkip ? <TextAction label="Skip set" onPress={onSkip} testID={`${testID}-skip`} /> : null}
+          {showSkip ? (
+            <TextAction label="Skip set" onPress={onSkip} testID={`${testID}-skip`} />
+          ) : null}
         </XStack>
       ) : null}
     </YStack>
@@ -367,7 +376,12 @@ export function SetEditSheet({
       snapPoints={[56]}
       keyboardSnapPoints={[82]}
       headerAction={
-        <TextAction label="Close" accessibilityLabel="Close set edit" onPress={close} testID={`${testID}-close`} />
+        <TextAction
+          label="Close"
+          accessibilityLabel="Close set edit"
+          onPress={close}
+          testID={`${testID}-close`}
+        />
       }
       testID={`${testID}-sheet`}
     >
@@ -387,7 +401,10 @@ export function SetEditSheet({
   )
 }
 
-export interface SetEditScreenProps extends Omit<SetEditSheetProps, 'sport' | 'scheme' | 'open' | 'testID'> {
+export interface SetEditScreenProps extends Omit<
+  SetEditSheetProps,
+  'sport' | 'scheme' | 'open' | 'testID'
+> {
   sport?: Sport | string
   scheme?: Scheme
   /** Whether the sheet is open. Default true: this is the Set edit state. */

@@ -20,7 +20,9 @@ export const ATHLETE_TAB_ROUTES: Record<AthleteTabId, string> = {
  */
 export function workoutOriginTab(from: string | string[] | undefined): AthleteTabId {
   const value = Array.isArray(from) ? from[0] : from
-  return (ATHLETE_TAB_IDS as readonly string[]).includes(value ?? '') ? (value as AthleteTabId) : 'today'
+  return (ATHLETE_TAB_IDS as readonly string[]).includes(value ?? '')
+    ? (value as AthleteTabId)
+    : 'today'
 }
 
 /** Tab → the route name inside `app/(athlete)/_layout.tsx`. */
@@ -47,6 +49,7 @@ export const ROUTES_WITH_LAYOUT_TAB_BAR: readonly string[] = ['history', 'profil
 export function tabForRoute(routeName: string): AthleteTabId {
   if (routeName === 'program') return 'program'
   if (routeName === 'history') return 'history'
-  if (routeName === 'profile' || routeName === 'training-science' || routeName === 'settings') return 'profile'
+  if (routeName === 'profile' || routeName === 'training-science' || routeName === 'settings')
+    return 'profile'
   return 'today'
 }

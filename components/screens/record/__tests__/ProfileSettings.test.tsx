@@ -1,5 +1,12 @@
 import React from 'react'
-import { Dimensions, Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import {
+  Dimensions,
+  Platform,
+  StyleSheet,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -26,13 +33,14 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
 /** Boards on screen: SportBoard is the only element read aloud as an image. */
 function boardsOf(rendered: ReturnType<typeof render>) {
   return rendered.UNSAFE_root.findAll(
-    (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'image',
+    (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'image'
   )
 }
 
@@ -50,8 +58,12 @@ describe('ProfileScreen', () => {
   it('clips a long email in the middle on one line, and shows it in full on a tap', () => {
     const email = 'alexandra.montgomery-okonkwo@example.com'
     const rendered = render(
-      <ProfileScreen sport="soccer" scheme="chalkboard" profile={{ name: 'Alexandra', email, category: 'Power' }} />,
-      { wrapper: AllTheProviders },
+      <ProfileScreen
+        sport="soccer"
+        scheme="chalkboard"
+        profile={{ name: 'Alexandra', email, category: 'Power' }}
+      />,
+      { wrapper: AllTheProviders }
     )
     const value = rendered.getByTestId('profile-email-value')
     // One line, clipped in the middle so the start and the domain both stay
@@ -71,7 +83,9 @@ describe('ProfileScreen', () => {
 
   /** Renders at a phone width and text size (React Native's Jest setup reports a font scale of 2). */
   function atSize<T>(fontScale: number, width: number, body: () => T): T {
-    const dims = jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 874, scale: 3, fontScale })
+    const dims = jest
+      .spyOn(Dimensions, 'get')
+      .mockReturnValue({ width, height: 874, scale: 3, fontScale })
     try {
       return body()
     } finally {
@@ -82,9 +96,12 @@ describe('ProfileScreen', () => {
   it('keeps three max tiles across at the default text size, and lists them one per row at large sizes', () => {
     const layout = (fontScale: number, width: number) =>
       atSize(fontScale, width, () => {
-        const rendered = render(<ProfileScreen sport="soccer" scheme="chalkboard" maxes={SAMPLE_UNSET_MAXES} />, {
-          wrapper: AllTheProviders,
-        })
+        const rendered = render(
+          <ProfileScreen sport="soccer" scheme="chalkboard" maxes={SAMPLE_UNSET_MAXES} />,
+          {
+            wrapper: AllTheProviders,
+          }
+        )
         return rendered.queryByTestId('profile-maxes-tiles') ? 'tiles' : 'rows'
       })
     expect(layout(1, 402)).toBe('tiles')
@@ -105,7 +122,7 @@ describe('ProfileScreen', () => {
             { slug: 'trap_bar_deadlift', name: 'Trap bar deadlift', value: 235 },
           ]}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
       expect(rendered.getByTestId('profile-maxes-rows')).toBeTruthy()
       // The value and "lb" sit in a row that never shrinks, so the number can't break across lines
@@ -115,9 +132,13 @@ describe('ProfileScreen', () => {
       const add = rendered.getByTestId('profile-max-bench_press-value')
       expect(add.props.children).toBe('Add max')
       // The lift name takes the rest of the row and wraps by word; it is never clipped to two lines here
-      expect(rendered.getByTestId('profile-max-trap_bar_deadlift-label').props.numberOfLines).toBeUndefined()
+      expect(
+        rendered.getByTestId('profile-max-trap_bar_deadlift-label').props.numberOfLines
+      ).toBeUndefined()
       // Each row still opens the Max sheet, and says what it holds
-      expect(rendered.getByTestId('profile-max-bench_press').props.accessibilityLabel).toBe('Add Bench press max')
+      expect(rendered.getByTestId('profile-max-bench_press').props.accessibilityLabel).toBe(
+        'Add Bench press max'
+      )
     })
   })
 
@@ -126,13 +147,18 @@ describe('ProfileScreen', () => {
       maxTilesFit([{ name: 'Single-arm landmine Romanian deadlift variation', value: 100 }], {
         innerWidth: 368,
         fontScale: 1,
-      }),
+      })
     ).toBe(false)
-    expect(maxTilesFit([{ name: 'Supercalifragilisticexpialidocious', value: 100 }], { innerWidth: 368, fontScale: 1 })).toBe(
-      false,
-    )
+    expect(
+      maxTilesFit([{ name: 'Supercalifragilisticexpialidocious', value: 100 }], {
+        innerWidth: 368,
+        fontScale: 1,
+      })
+    ).toBe(false)
     // A long value at the default size: "1999.5 lb" doesn't fit a third of the card
-    expect(maxTilesFit([{ name: 'Back squat', value: 1999.5 }], { innerWidth: 368, fontScale: 1 })).toBe(false)
+    expect(
+      maxTilesFit([{ name: 'Back squat', value: 1999.5 }], { innerWidth: 368, fontScale: 1 })
+    ).toBe(false)
     expect(maxTilesFit(SAMPLE_MAXES, { innerWidth: 341, fontScale: 1 })).toBe(true)
   })
 
@@ -141,9 +167,13 @@ describe('ProfileScreen', () => {
       <ProfileScreen
         sport="soccer"
         scheme="chalkboard"
-        profile={{ name: 'Jordan', category: 'Explosive power and change of direction', experience: 'More than ten years' }}
+        profile={{
+          name: 'Jordan',
+          category: 'Explosive power and change of direction',
+          experience: 'More than ten years',
+        }}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     const sides = flatStyle(rendered.getByTestId('profile-category-sides'))
     expect(sides.flexWrap).toBe('wrap')
@@ -153,135 +183,164 @@ describe('ProfileScreen', () => {
     expect(flatStyle(value).flexShrink).toBe(1)
     expect(flatStyle(value).textAlign).toBe('left')
     // The icon and the row's other end never shrink
-    expect(flatStyle(rendered.getByTestId('profile-category-icon', { hidden: true })).flexShrink).toBe(0)
+    expect(
+      flatStyle(rendered.getByTestId('profile-category-icon', { hidden: true })).flexShrink
+    ).toBe(0)
   })
 
   it('centres a row icon on the row, like the chevron at its other end', () => {
-    const rendered = render(<ProfileScreen sport="soccer" scheme="chalkboard" />, { wrapper: AllTheProviders })
+    const rendered = render(<ProfileScreen sport="soccer" scheme="chalkboard" />, {
+      wrapper: AllTheProviders,
+    })
     const icon = rendered.getByTestId('profile-training-science-icon', { hidden: true })
-    expect(flatStyle(icon.parent as never).alignItems ?? flatStyle((icon.parent as any).parent).alignItems).toBe('center')
+    expect(
+      flatStyle(icon.parent as never).alignItems ??
+        flatStyle((icon.parent as any).parent).alignItems
+    ).toBe('center')
   })
 
-  it.each(SCHEMES)('shows the name, max tiles, training info, learn, feedback, and Sign out as text on %s', (scheme) => {
-    const theme = sportTheme('basketball', scheme)
-    const onEditMax = jest.fn()
-    const onOpenTrainingScience = jest.fn()
-    const onOpenFeedback = jest.fn()
-    const onOpenSettings = jest.fn()
-    const onSignOut = jest.fn()
-    const rendered = render(
-      <ProfileScreen
-        sport="basketball"
-        scheme={scheme}
-        onEditMax={onEditMax}
-        onOpenTrainingScience={onOpenTrainingScience}
-        onOpenFeedback={onOpenFeedback}
-        onOpenSettings={onOpenSettings}
-        onSignOut={onSignOut}
-      />,
-      { wrapper: AllTheProviders },
-    )
+  it.each(SCHEMES)(
+    'shows the name, max tiles, training info, learn, feedback, and Sign out as text on %s',
+    (scheme) => {
+      const theme = sportTheme('basketball', scheme)
+      const onEditMax = jest.fn()
+      const onOpenTrainingScience = jest.fn()
+      const onOpenFeedback = jest.fn()
+      const onOpenSettings = jest.fn()
+      const onSignOut = jest.fn()
+      const rendered = render(
+        <ProfileScreen
+          sport="basketball"
+          scheme={scheme}
+          onEditMax={onEditMax}
+          onOpenTrainingScience={onOpenTrainingScience}
+          onOpenFeedback={onOpenFeedback}
+          onOpenSettings={onOpenSettings}
+          onSignOut={onSignOut}
+        />,
+        { wrapper: AllTheProviders }
+      )
 
-    expect(flatStyle(rendered.getByTestId('profile')).backgroundColor).toBe(theme.instrumentBackground.hex)
-    expect(boardsOf(rendered)).toHaveLength(0)
-    expect(rendered.getByText('Jordan Lee')).toBeTruthy()
-    expect(rendered.getByTestId('profile-supporting').props.children).toBe('Novice · Basketball')
-    expect(rendered.getByTestId('profile-phase').props.children).toBe('Build')
-    expect(rendered.getByTestId('profile-week').props.children).toBe('Week 4')
-    expect(rendered.getByTestId('profile-category-value').props.children).toBe('Power')
-    expect(rendered.getByTestId('profile-training-days-value').props.children).toBe('3 a week')
-    expect(rendered.getByTestId('profile-experience-value').props.children).toBe('1–2 years')
-    // A short address sits on one line like the other facts, and isn't a button
-    expect(rendered.getByTestId('profile-email-value').props.children).toBe('jordan.lee@example.com')
-    expect(rendered.queryByTestId('profile-email-supporting')).toBeNull()
+      expect(flatStyle(rendered.getByTestId('profile')).backgroundColor).toBe(
+        theme.instrumentBackground.hex
+      )
+      expect(boardsOf(rendered)).toHaveLength(0)
+      expect(rendered.getByText('Jordan Lee')).toBeTruthy()
+      expect(rendered.getByTestId('profile-supporting').props.children).toBe('Novice · Basketball')
+      expect(rendered.getByTestId('profile-phase').props.children).toBe('Build')
+      expect(rendered.getByTestId('profile-week').props.children).toBe('Week 4')
+      expect(rendered.getByTestId('profile-category-value').props.children).toBe('Power')
+      expect(rendered.getByTestId('profile-training-days-value').props.children).toBe('3 a week')
+      expect(rendered.getByTestId('profile-experience-value').props.children).toBe('1–2 years')
+      // A short address sits on one line like the other facts, and isn't a button
+      expect(rendered.getByTestId('profile-email-value').props.children).toBe(
+        'jordan.lee@example.com'
+      )
+      expect(rendered.queryByTestId('profile-email-supporting')).toBeNull()
 
-    expect(rendered.getByText('Back squat')).toBeTruthy()
-    const squatValue = rendered.getByTestId('profile-max-back_squat-value')
-    expect(squatValue.props.children).toBe('135')
-    expect(flatStyle(squatValue).fontVariant).toEqual(['tabular-nums'])
-    fireEvent.press(rendered.getByTestId('profile-max-back_squat'))
-    expect(onEditMax).toHaveBeenCalledWith('back_squat')
+      expect(rendered.getByText('Back squat')).toBeTruthy()
+      const squatValue = rendered.getByTestId('profile-max-back_squat-value')
+      expect(squatValue.props.children).toBe('135')
+      expect(flatStyle(squatValue).fontVariant).toEqual(['tabular-nums'])
+      fireEvent.press(rendered.getByTestId('profile-max-back_squat'))
+      expect(onEditMax).toHaveBeenCalledWith('back_squat')
 
-    expect(rendered.getByText('Understand your program')).toBeTruthy()
-    for (const id of [
-      'profile-training-science',
-      'profile-feedback-rate',
-      'profile-feedback-bug',
-      'profile-feedback-feature',
-      'profile-app-settings',
-    ]) {
-      expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
+      expect(rendered.getByText('Understand your program')).toBeTruthy()
+      for (const id of [
+        'profile-training-science',
+        'profile-feedback-rate',
+        'profile-feedback-bug',
+        'profile-feedback-feature',
+        'profile-app-settings',
+      ]) {
+        expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
+      }
+      // Training info rows carry an icon too, so each fact is recognisable at a glance
+      for (const id of [
+        'profile-category',
+        'profile-training-days',
+        'profile-experience',
+        'profile-assessment',
+        'profile-email',
+      ]) {
+        expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
+      }
+      fireEvent.press(rendered.getByTestId('profile-training-science'))
+      expect(onOpenTrainingScience).toHaveBeenCalledTimes(1)
+      fireEvent.press(rendered.getByTestId('profile-feedback-bug'))
+      expect(onOpenFeedback).toHaveBeenCalledWith('bug')
+      fireEvent.press(rendered.getByTestId('profile-app-settings'))
+      expect(onOpenSettings).toHaveBeenCalledTimes(1)
+
+      const signOut = rendered.getByTestId('profile-sign-out')
+      expect(flatStyle(signOut).backgroundColor).toBe('transparent')
+      expect(flatStyle(signOut).borderWidth).toBe(0)
+      expect(flatStyle(signOut).minHeight).toBeGreaterThanOrEqual(44)
+      fireEvent.press(signOut)
+      expect(onSignOut).toHaveBeenCalledTimes(1)
+
+      // No filled button face anywhere on Profile.
+      const filled = rendered.UNSAFE_root.findAll(
+        (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button'
+      ).filter((node) => flatStyle(node).backgroundColor === theme.button.hex)
+      expect(filled).toHaveLength(0)
+
+      expect(rendered.getByTestId('tab-profile').props.accessibilityState).toMatchObject({
+        selected: true,
+      })
+      expectNoForbiddenCopy(rendered)
     }
-    // Training info rows carry an icon too, so each fact is recognisable at a glance
-    for (const id of ['profile-category', 'profile-training-days', 'profile-experience', 'profile-assessment', 'profile-email']) {
-      expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
-    }
-    fireEvent.press(rendered.getByTestId('profile-training-science'))
-    expect(onOpenTrainingScience).toHaveBeenCalledTimes(1)
-    fireEvent.press(rendered.getByTestId('profile-feedback-bug'))
-    expect(onOpenFeedback).toHaveBeenCalledWith('bug')
-    fireEvent.press(rendered.getByTestId('profile-app-settings'))
-    expect(onOpenSettings).toHaveBeenCalledTimes(1)
-
-    const signOut = rendered.getByTestId('profile-sign-out')
-    expect(flatStyle(signOut).backgroundColor).toBe('transparent')
-    expect(flatStyle(signOut).borderWidth).toBe(0)
-    expect(flatStyle(signOut).minHeight).toBeGreaterThanOrEqual(44)
-    fireEvent.press(signOut)
-    expect(onSignOut).toHaveBeenCalledTimes(1)
-
-    // No filled button face anywhere on Profile.
-    const filled = rendered
-      .UNSAFE_root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')
-      .filter((node) => flatStyle(node).backgroundColor === theme.button.hex)
-    expect(filled).toHaveLength(0)
-
-    expect(rendered.getByTestId('tab-profile').props.accessibilityState).toMatchObject({ selected: true })
-    expectNoForbiddenCopy(rendered)
-  })
+  )
 })
 
 describe('MaxSheet', () => {
-  it.each(SCHEMES)('edits the Back squat max with 5 lb steps and one neutral Save on %s', (scheme) => {
-    const theme = sportTheme('basketball', scheme)
-    const onChangeValue = jest.fn()
-    const onSave = jest.fn()
-    const onOpenChange = jest.fn()
-    const rendered = render(
-      <MaxSheet
-        open
-        onOpenChange={onOpenChange}
-        sport="basketball"
-        scheme={scheme}
-        lift={SAMPLE_MAXES[0]}
-        value={135}
-        onChangeValue={onChangeValue}
-        onSave={onSave}
-      />,
-      { wrapper: AllTheProviders },
-    )
+  it.each(SCHEMES)(
+    'edits the Back squat max with 5 lb steps and one neutral Save on %s',
+    (scheme) => {
+      const theme = sportTheme('basketball', scheme)
+      const onChangeValue = jest.fn()
+      const onSave = jest.fn()
+      const onOpenChange = jest.fn()
+      const rendered = render(
+        <MaxSheet
+          open
+          onOpenChange={onOpenChange}
+          sport="basketball"
+          scheme={scheme}
+          lift={SAMPLE_MAXES[0]}
+          value={135}
+          onChangeValue={onChangeValue}
+          onSave={onSave}
+        />,
+        { wrapper: AllTheProviders }
+      )
 
-    expect(rendered.getByText('Back squat 1RM')).toBeTruthy()
-    expect(boardsOf(rendered)).toHaveLength(0)
-    const value = rendered.getByTestId('max-sheet-value')
-    expect(value.props.children).toBe('135')
-    expect(flatStyle(value).fontVariant).toEqual(['tabular-nums'])
+      expect(rendered.getByText('Back squat 1RM')).toBeTruthy()
+      expect(boardsOf(rendered)).toHaveLength(0)
+      const value = rendered.getByTestId('max-sheet-value')
+      expect(value.props.children).toBe('135')
+      expect(flatStyle(value).fontVariant).toEqual(['tabular-nums'])
 
-    fireEvent.press(rendered.getByTestId('max-sheet-increase'))
-    expect(onChangeValue).toHaveBeenLastCalledWith(140)
-    fireEvent.press(rendered.getByTestId('max-sheet-decrease'))
-    expect(onChangeValue).toHaveBeenLastCalledWith(130)
-    expect(flatStyle(rendered.getByTestId('max-sheet-increase')).backgroundColor).toBe('transparent')
-    expect(flatStyle(rendered.getByTestId('max-sheet-increase')).minHeight).toBeGreaterThanOrEqual(44)
+      fireEvent.press(rendered.getByTestId('max-sheet-increase'))
+      expect(onChangeValue).toHaveBeenLastCalledWith(140)
+      fireEvent.press(rendered.getByTestId('max-sheet-decrease'))
+      expect(onChangeValue).toHaveBeenLastCalledWith(130)
+      expect(flatStyle(rendered.getByTestId('max-sheet-increase')).backgroundColor).toBe(
+        'transparent'
+      )
+      expect(
+        flatStyle(rendered.getByTestId('max-sheet-increase')).minHeight
+      ).toBeGreaterThanOrEqual(44)
 
-    const save = rendered.getByTestId('max-sheet-save')
-    expect(flatStyle(save).backgroundColor).toBe(theme.button.hex)
-    fireEvent.press(save)
-    expect(onSave).toHaveBeenCalledTimes(1)
+      const save = rendered.getByTestId('max-sheet-save')
+      expect(flatStyle(save).backgroundColor).toBe(theme.button.hex)
+      fireEvent.press(save)
+      expect(onSave).toHaveBeenCalledTimes(1)
 
-    fireEvent.press(rendered.getByTestId('max-sheet-close'))
-    expect(onOpenChange).toHaveBeenCalledWith(false)
-  })
+      fireEvent.press(rendered.getByTestId('max-sheet-close'))
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    }
+  )
 
   it('stops decreasing at zero and will not save it', () => {
     const onChangeValue = jest.fn()
@@ -297,7 +356,7 @@ describe('MaxSheet', () => {
         onChangeValue={onChangeValue}
         onSave={onSave}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent.press(rendered.getByTestId('max-sheet-decrease'))
     expect(onChangeValue).not.toHaveBeenCalled()
@@ -319,7 +378,7 @@ describe('MaxSheet', () => {
         value={5}
         onChangeValue={onChangeValue}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent.press(rendered.getByTestId('max-sheet-decrease'))
     expect(onChangeValue).not.toHaveBeenCalled()
@@ -332,11 +391,11 @@ describe('TrainingScienceScreen', () => {
     const onOpenNumbers = jest.fn()
     const rendered = render(
       <TrainingScienceScreen sport="basketball" scheme={scheme} onOpenNumbers={onOpenNumbers} />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(flatStyle(rendered.getByTestId('training-science')).backgroundColor).toBe(
-      theme.instrumentBackground.hex,
+      theme.instrumentBackground.hex
     )
     expect(boardsOf(rendered)).toHaveLength(0)
     expect(rendered.getByText('Build')).toBeTruthy()
@@ -344,9 +403,9 @@ describe('TrainingScienceScreen', () => {
     expect(rendered.getByText('Sharpen')).toBeTruthy()
     expect(rendered.getByText('60–75%')).toBeTruthy()
     for (const phase of ['build', 'train', 'sharpen']) {
-      expect(flatStyle(rendered.getByTestId(`training-science-phase-${phase}`)).backgroundColor).toBe(
-        theme.instrumentBackground.hex,
-      )
+      expect(
+        flatStyle(rendered.getByTestId(`training-science-phase-${phase}`)).backgroundColor
+      ).toBe(theme.instrumentBackground.hex)
     }
     // The current phase is marked by a marker label, not a fill.
     const current = rendered.getByTestId('training-science-current')
@@ -358,7 +417,7 @@ describe('TrainingScienceScreen', () => {
     expect(onOpenNumbers).toHaveBeenCalledTimes(1)
     expect(rendered.getByText('What is 1RM?')).toBeTruthy()
     expect(rendered.getByTestId('training-science-numbers-body-prescription').props.children).toBe(
-      '4 × 8 @ 135 lb',
+      '4 × 8 @ 135 lb'
     )
     expectNoForbiddenCopy(rendered)
   })
@@ -378,12 +437,12 @@ describe('UnderstandingNumbersScreen', () => {
     })
 
     expect(flatStyle(rendered.getByTestId('understanding-numbers')).backgroundColor).toBe(
-      theme.instrumentBackground.hex,
+      theme.instrumentBackground.hex
     )
     expect(boardsOf(rendered)).toHaveLength(0)
     expect(rendered.getByText('The most weight you can lift once, with good form.')).toBeTruthy()
     expect(rendered.getByTestId('understanding-numbers-worked').props.children).toBe(
-      'Your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.',
+      'Your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.'
     )
     const prescription = rendered.getByTestId('understanding-numbers-prescription')
     expect(prescription.props.children).toBe('4 × 8 @ 100 lb')
@@ -399,11 +458,18 @@ describe('SettingsScreen', () => {
     const onOpenRow = jest.fn()
     const onDeleteAccount = jest.fn()
     const rendered = render(
-      <SettingsScreen sport="soccer" scheme={scheme} onOpenRow={onOpenRow} onDeleteAccount={onDeleteAccount} />,
-      { wrapper: AllTheProviders },
+      <SettingsScreen
+        sport="soccer"
+        scheme={scheme}
+        onOpenRow={onOpenRow}
+        onDeleteAccount={onDeleteAccount}
+      />,
+      { wrapper: AllTheProviders }
     )
 
-    expect(flatStyle(rendered.getByTestId('settings')).backgroundColor).toBe(theme.instrumentBackground.hex)
+    expect(flatStyle(rendered.getByTestId('settings')).backgroundColor).toBe(
+      theme.instrumentBackground.hex
+    )
     expect(boardsOf(rendered)).toHaveLength(0)
     expect(rendered.getByText('Privacy')).toBeTruthy()
     expect(rendered.getByText('Connect your AI assistant')).toBeTruthy()
@@ -414,12 +480,14 @@ describe('SettingsScreen', () => {
     expect(analytics.props.accessibilityState).toMatchObject({ checked: true })
     expect(rendered.queryByTestId('settings-analytics-value')).toBeNull()
     expect(rendered.getByTestId('settings-analytics-switch', { hidden: true })).toBeTruthy()
-    expect(rendered.getByTestId('settings-address').props.children).toBe('https://example.convex.site/mcp')
+    expect(rendered.getByTestId('settings-address').props.children).toBe(
+      'https://example.convex.site/mcp'
+    )
 
     fireEvent.press(rendered.getByTestId('settings-privacy'))
     expect(onOpenRow).toHaveBeenCalledWith('privacy')
     expect(rendered.getByTestId('settings-privacy').props.accessibilityLabel).toBe(
-      'Privacy Policy, opens in browser',
+      'Privacy Policy, opens in browser'
     )
     // Every Settings row carries an icon, the switch rows included
     for (const id of ['analytics', 'support', 'privacy', 'terms', 'disclaimer', 'delete-account']) {
@@ -433,38 +501,50 @@ describe('SettingsScreen', () => {
     fireEvent.press(del)
     expect(onDeleteAccount).toHaveBeenCalledTimes(1)
 
-    const filled = rendered
-      .UNSAFE_root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')
-      .filter((node) => flatStyle(node).backgroundColor === theme.button.hex)
+    const filled = rendered.UNSAFE_root.findAll(
+      (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'button'
+    ).filter((node) => flatStyle(node).backgroundColor === theme.button.hex)
     expect(filled).toHaveLength(0)
     expect(rendered.queryByTestId('tab-profile')).toBeNull()
     expect(JSON.stringify(rendered.toJSON())).not.toMatch(/upgrade|% off|free trial/i)
     expectNoForbiddenCopy(rendered)
   })
 
-  it.each(SCHEMES)('paints the analytics switch thumb with marker when on and the muted words when off, on %s', (scheme) => {
-    const theme = sportTheme('soccer', scheme)
-    const onToggleAnalytics = jest.fn()
-    const on = render(
-      <SettingsScreen sport="soccer" scheme={scheme} analyticsOn onToggleAnalytics={onToggleAnalytics} />,
-      { wrapper: AllTheProviders },
-    )
-    expect(flatStyle(on.getByTestId('settings-analytics-switch-thumb', { hidden: true })).backgroundColor).toBe(
-      theme.marker.hex,
-    )
-    // The whole row is the switch: a press anywhere on it flips the setting
-    fireEvent.press(on.getByTestId('settings-analytics'))
-    expect(onToggleAnalytics).toHaveBeenCalledWith(false)
-    on.unmount()
+  it.each(SCHEMES)(
+    'paints the analytics switch thumb with marker when on and the muted words when off, on %s',
+    (scheme) => {
+      const theme = sportTheme('soccer', scheme)
+      const onToggleAnalytics = jest.fn()
+      const on = render(
+        <SettingsScreen
+          sport="soccer"
+          scheme={scheme}
+          analyticsOn
+          onToggleAnalytics={onToggleAnalytics}
+        />,
+        { wrapper: AllTheProviders }
+      )
+      expect(
+        flatStyle(on.getByTestId('settings-analytics-switch-thumb', { hidden: true }))
+          .backgroundColor
+      ).toBe(theme.marker.hex)
+      // The whole row is the switch: a press anywhere on it flips the setting
+      fireEvent.press(on.getByTestId('settings-analytics'))
+      expect(onToggleAnalytics).toHaveBeenCalledWith(false)
+      on.unmount()
 
-    const off = render(<SettingsScreen sport="soccer" scheme={scheme} analyticsOn={false} />, {
-      wrapper: AllTheProviders,
-    })
-    expect(
-      flatStyle(off.getByTestId('settings-analytics-switch-thumb', { hidden: true })).backgroundColor,
-    ).not.toBe(theme.marker.hex)
-    expect(off.getByTestId('settings-analytics').props.accessibilityState).toMatchObject({ checked: false })
-  })
+      const off = render(<SettingsScreen sport="soccer" scheme={scheme} analyticsOn={false} />, {
+        wrapper: AllTheProviders,
+      })
+      expect(
+        flatStyle(off.getByTestId('settings-analytics-switch-thumb', { hidden: true }))
+          .backgroundColor
+      ).not.toBe(theme.marker.hex)
+      expect(off.getByTestId('settings-analytics').props.accessibilityState).toMatchObject({
+        checked: false,
+      })
+    }
+  )
 
   it('flips the analytics switch on Space on web, and leaves other keys alone', () => {
     const os = Platform.OS
@@ -472,8 +552,13 @@ describe('SettingsScreen', () => {
     try {
       const onToggleAnalytics = jest.fn()
       const { getByTestId } = render(
-        <SettingsScreen sport="soccer" scheme="chalkboard" analyticsOn onToggleAnalytics={onToggleAnalytics} />,
-        { wrapper: AllTheProviders },
+        <SettingsScreen
+          sport="soccer"
+          scheme="chalkboard"
+          analyticsOn
+          onToggleAnalytics={onToggleAnalytics}
+        />,
+        { wrapper: AllTheProviders }
       )
       const row = getByTestId('settings-analytics')
       const preventDefault = jest.fn()
@@ -498,11 +583,13 @@ describe('SettingsScreen', () => {
         onCopyPrompt={onCopyPrompt}
         promptStatus=""
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     const text = JSON.stringify(rendered.toJSON())
     expect(text).not.toMatch(/claude\.ai|Claude desktop|Open Claude/)
-    expect(rendered.getByTestId('settings-address').props.children).toBe('https://happy-otter-123.convex.site/mcp')
+    expect(rendered.getByTestId('settings-address').props.children).toBe(
+      'https://happy-otter-123.convex.site/mcp'
+    )
     expect(rendered.getByTestId('settings-step-1')).toBeTruthy()
     expect(rendered.getByTestId('settings-copy-prompt-icon', { hidden: true })).toBeTruthy()
     expect(rendered.getByTestId('settings-copy-prompt-status')).toBeTruthy()
@@ -513,8 +600,12 @@ describe('SettingsScreen', () => {
 
   it('has one copy action in the connector card: the address is selectable text, the prompt is the action', () => {
     const rendered = render(
-      <SettingsScreen sport="basketball" scheme="chalkboard" connectorAddress="https://happy-otter-123.convex.site/mcp" />,
-      { wrapper: AllTheProviders },
+      <SettingsScreen
+        sport="basketball"
+        scheme="chalkboard"
+        connectorAddress="https://happy-otter-123.convex.site/mcp"
+      />,
+      { wrapper: AllTheProviders }
     )
     const address = rendered.getByTestId('settings-address')
     // React Native's Text reads userSelect from the style as `selectable`
@@ -529,9 +620,12 @@ describe('SettingsScreen', () => {
   })
 
   it('says the build has no address, and offers nothing to copy, when there is none', () => {
-    const rendered = render(<SettingsScreen sport="basketball" scheme="whiteboard" connectorAddress={null} />, {
-      wrapper: AllTheProviders,
-    })
+    const rendered = render(
+      <SettingsScreen sport="basketball" scheme="whiteboard" connectorAddress={null} />,
+      {
+        wrapper: AllTheProviders,
+      }
+    )
     expect(rendered.getByTestId('settings-no-address')).toBeTruthy()
     expect(rendered.queryByTestId('settings-copy-prompt')).toBeNull()
     expect(rendered.queryByTestId('settings-copy')).toBeNull()

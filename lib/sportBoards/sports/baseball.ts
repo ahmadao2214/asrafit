@@ -14,7 +14,8 @@ const third = { x: home.x + d, y: home.y + d }
 const mound = { x: home.x, y: home.y + 60.5 * s }
 const L = 16
 const R = 324
-const arc = (r: number, x: number, y: number, large = 0, sweep = 0) => `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
+const arc = (r: number, x: number, y: number, large = 0, sweep = 0) =>
+  `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
 
 // Foul lines run 45° from home to the left- and right-field foul poles.
 const foulT = home.x - L
@@ -41,7 +42,8 @@ const tints: TintZone[] = [
   { d: diamond, opacity: 0.05 },
 ]
 
-const base = (p: { x: number; y: number }, r = 4.5) => `M${p.x} ${p.y - r}L${p.x + r} ${p.y}L${p.x} ${p.y + r}L${p.x - r} ${p.y}Z`
+const base = (p: { x: number; y: number }, r = 4.5) =>
+  `M${p.x} ${p.y - r}L${p.x + r} ${p.y}L${p.x} ${p.y + r}L${p.x - r} ${p.y}Z`
 
 const lines: FieldLine[] = [
   { d: `M${home.x} ${home.y}L${L} ${foulY}` },
@@ -61,10 +63,17 @@ const lines: FieldLine[] = [
   { d: base(second), ghost: false, over: 0, amp: 0.3 },
   { d: base(third), ghost: false, over: 0, amp: 0.3 },
   // Pitcher's mound and rubber.
-  { d: `M${mound.x - 11.5} ${mound.y}${arc(11.5, mound.x + 11.5, mound.y, 1, 1)}${arc(11.5, mound.x - 11.5, mound.y, 1, 1)}`, ghost: false },
+  {
+    d: `M${mound.x - 11.5} ${mound.y}${arc(11.5, mound.x + 11.5, mound.y, 1, 1)}${arc(11.5, mound.x - 11.5, mound.y, 1, 1)}`,
+    ghost: false,
+  },
   { d: `M${mound.x - 3.5} ${mound.y}H${mound.x + 3.5}`, ghost: false, over: 0, amp: 0 },
   // Home-plate circle and batter's boxes.
-  { d: `M${home.x - 17} ${home.y}${arc(17, home.x + 17, home.y, 1, 1)}${arc(17, home.x - 17, home.y, 1, 1)}`, tone: 'dim', ghost: false },
+  {
+    d: `M${home.x - 17} ${home.y}${arc(17, home.x + 17, home.y, 1, 1)}${arc(17, home.x - 17, home.y, 1, 1)}`,
+    tone: 'dim',
+    ghost: false,
+  },
   { d: `M${home.x - 14} ${home.y - 8}h8v16h-8Z`, tone: 'dim', ghost: false, over: 0 },
   { d: `M${home.x + 6} ${home.y - 8}h8v16h-8Z`, tone: 'dim', ghost: false, over: 0 },
 ]
@@ -84,7 +93,13 @@ export const baseballBoard: SportBoardSpec = {
   ],
   // Home plate is the active finish.
   finishMarks: [
-    { d: `M${home.x - 4.5} ${home.y + 2}V${home.y - 1.5}L${home.x} ${home.y - 5.5}L${home.x + 4.5} ${home.y - 1.5}V${home.y + 2}Z`, ghost: false, over: 0, amp: 0.2, width: 2 },
+    {
+      d: `M${home.x - 4.5} ${home.y + 2}V${home.y - 1.5}L${home.x} ${home.y - 5.5}L${home.x + 4.5} ${home.y - 1.5}V${home.y + 2}Z`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 2,
+    },
   ],
   // Rounding the bases from first: 1B → 2B → 3B → home, swung wide of the base paths.
   route: {

@@ -12,7 +12,8 @@ const legsC: readonly [Cubic, Cubic, Cubic] = [
   [P(112, 300), P(126, 262), P(214, 266), P(212, 214)],
   [P(212, 214), P(210, 168), P(170, 160), P(170, 96)],
 ]
-const cubicD = ([a, b, c, e]: Cubic, move = true) => `${move ? `M${a.x} ${a.y} ` : ''}C${b.x} ${b.y} ${c.x} ${c.y} ${e.x} ${e.y}`
+const cubicD = ([a, b, c, e]: Cubic, move = true) =>
+  `${move ? `M${a.x} ${a.y} ` : ''}C${b.x} ${b.y} ${c.x} ${c.y} ${e.x} ${e.y}`
 
 const at = ([a, b, c, e]: Cubic, t: number): Pt => {
   const u = 1 - t

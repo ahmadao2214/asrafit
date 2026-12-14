@@ -5,8 +5,14 @@ import { renderContactSheet } from '../contactSheet'
 
 const LONG = ['M58 394 Q26 316 66 232', 'M66 232 Q150 318 254 268', 'M254 268 Q302 214 214 172']
 
-function section(html: string, screen: 'program' | 'execute', scheme: (typeof SCHEMES)[number]): string {
-  const match = html.match(new RegExp(`<section data-screen="${screen}" data-scheme="${scheme}"[\\s\\S]*?</section>`))
+function section(
+  html: string,
+  screen: 'program' | 'execute',
+  scheme: (typeof SCHEMES)[number]
+): string {
+  const match = html.match(
+    new RegExp(`<section data-screen="${screen}" data-scheme="${scheme}"[\\s\\S]*?</section>`)
+  )
   if (!match) throw new Error(`missing ${screen} ${scheme}`)
   return match[0]
 }
@@ -46,7 +52,9 @@ describe('program and execute contact sheet', () => {
       const label = scheme === 'chalkboard' ? theme.ink.hex : theme.chalk.hex
       for (const screen of ['program', 'execute'] as const) {
         const frame = section(sheet, screen, scheme)
-        expect(frame).toContain(`data-role="main-button" style="background:${theme.button.hex};color:${label}"`)
+        expect(frame).toContain(
+          `data-role="main-button" style="background:${theme.button.hex};color:${label}"`
+        )
         expect(frame).not.toContain(`background:${theme.marker.hex}`)
       }
     }

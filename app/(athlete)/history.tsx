@@ -21,11 +21,17 @@ export default function HistoryPage() {
   const navigation = useMemo(
     () => ({
       toReview: (sessionId: string) =>
-        router.push({ pathname: '/(athlete)/workout/review/[id]', params: { id: sessionId, from: 'history' } }),
+        router.push({
+          pathname: '/(athlete)/workout/review/[id]',
+          params: { id: sessionId, from: 'history' },
+        }),
       toWorkout: (templateId: string) =>
-        router.push({ pathname: '/(athlete)/workout/[id]', params: { id: templateId, from: 'history' } }),
+        router.push({
+          pathname: '/(athlete)/workout/[id]',
+          params: { id: templateId, from: 'history' },
+        }),
     }),
-    [router],
+    [router]
   )
   const { sport, scheme, state, onOpenSession } = useHistoryScreen(navigation)
 

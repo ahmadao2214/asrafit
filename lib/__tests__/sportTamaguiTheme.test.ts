@@ -42,7 +42,10 @@ const PRIMARY_ROLE = [
 
 describe('light and dark', () => {
   it('take the neutral button face as primary: ink in light, chalk in dark', () => {
-    expect([val('light', 'primary'), val('dark', 'primary')]).toEqual([white.button.hex, chalk.button.hex])
+    expect([val('light', 'primary'), val('dark', 'primary')]).toEqual([
+      white.button.hex,
+      chalk.button.hex,
+    ])
   })
 
   it('give every primary-role key that face, never the marker', () => {
@@ -52,9 +55,9 @@ describe('light and dark', () => {
         ['dark', chalk],
       ] as const
     ).flatMap(([scheme, sport]) =>
-      PRIMARY_ROLE.filter((key) => val(scheme, key) !== sport.button.hex || val(scheme, key) === sport.marker.hex).map(
-        (key) => `${scheme}.${key}`,
-      ),
+      PRIMARY_ROLE.filter(
+        (key) => val(scheme, key) !== sport.button.hex || val(scheme, key) === sport.marker.hex
+      ).map((key) => `${scheme}.${key}`)
     )
     expect(wrong).toEqual([])
   })
@@ -63,14 +66,16 @@ describe('light and dark', () => {
     const left = (['light', 'dark'] as const).flatMap((scheme) =>
       Object.keys(themes[scheme])
         .filter((key) => PHASE_KEY.test(key))
-        .map((key) => `${scheme}.${key}`),
+        .map((key) => `${scheme}.${key}`)
     )
     expect(left).toEqual([])
   })
 
   it('paint no primary-role key Electric Blue', () => {
     const blue = (['light', 'dark'] as const).flatMap((scheme) =>
-      PRIMARY_ROLE.filter((key) => val(scheme, key)?.toUpperCase() === ELECTRIC_BLUE).map((key) => `${scheme}.${key}`),
+      PRIMARY_ROLE.filter((key) => val(scheme, key)?.toUpperCase() === ELECTRIC_BLUE).map(
+        (key) => `${scheme}.${key}`
+      )
     )
     expect(blue).toEqual([])
   })
@@ -108,7 +113,7 @@ describe('basketball sport themes', () => {
     const wrong = (['chalkboard', 'whiteboard'] as const).flatMap((scheme) =>
       Object.entries(sportThemeOverrides('basketball', scheme))
         .filter(([key, hex]) => val(scheme, key) !== hex)
-        .map(([key]) => `${scheme}.${key}`),
+        .map(([key]) => `${scheme}.${key}`)
     )
     expect(wrong).toEqual([])
   })
@@ -117,7 +122,7 @@ describe('basketball sport themes', () => {
     const blue = (['chalkboard', 'whiteboard'] as const).flatMap((scheme) =>
       Object.keys(sportThemeOverrides('basketball', scheme))
         .filter((key) => val(scheme, key)?.toUpperCase() === '#2563EB')
-        .map((key) => `${scheme}.${key}`),
+        .map((key) => `${scheme}.${key}`)
     )
     expect(blue).toEqual([])
   })
@@ -132,7 +137,7 @@ describe('basketball sport themes', () => {
     ).flatMap(([sport, base]) =>
       Object.keys(themes[base])
         .filter((key) => !owned.has(key) && val(sport, key) !== val(base, key))
-        .map((key) => `${sport}.${key}`),
+        .map((key) => `${sport}.${key}`)
     )
     expect(gaps).toEqual([])
   })
@@ -149,16 +154,13 @@ describe('SportThemeProof', () => {
 
   it('holds no Electric Blue, phase name or score', () => {
     const found = ['#2563EB', 'GPP', 'SPP', 'SSP', 'SCORE'].filter((word) =>
-      proof.toUpperCase().includes(word.toUpperCase()),
+      proof.toUpperCase().includes(word.toUpperCase())
     )
     expect(found).toEqual([])
   })
 
   it('holds no raw colour and no svg path', () => {
-    expect([proof.match(RAW_HEX), /<Path|<Svg|react-native-svg/.test(proof)]).toEqual([
-      null,
-      false,
-    ])
+    expect([proof.match(RAW_HEX), /<Path|<Svg|react-native-svg/.test(proof)]).toEqual([null, false])
   })
 
   it('is not mounted from the app root', () => {
@@ -169,14 +171,19 @@ describe('SportThemeProof', () => {
 describe('Option A2: nested sport sub-themes', () => {
   const DARK = { background: 'dark-bg', color: 'dark-color', borderColor: 'dark-border' }
   const LIGHT = { background: 'light-bg', color: 'light-color', borderColor: 'light-border' }
-  const built = buildAllSportTamaguiThemes(DARK, LIGHT) as unknown as Record<string, Record<string, string>>
+  const built = buildAllSportTamaguiThemes(DARK, LIGHT) as unknown as Record<
+    string,
+    Record<string, string>
+  >
   const slugs = Object.keys(SPORT_ANIMATIONS)
 
   it('keys every sport as one segment with no _ or -, and no two alike', () => {
     const keys = slugs.map((slug) => sportThemeKey(slug))
     expect(keys.filter((key) => !/^[a-z0-9]+$/.test(key))).toEqual([])
     expect(new Set(keys).size).toBe(27)
-    expect(slugs.filter((slug) => !ALL_SPORTS.includes(slug as (typeof ALL_SPORTS)[number]))).toEqual([])
+    expect(
+      slugs.filter((slug) => !ALL_SPORTS.includes(slug as (typeof ALL_SPORTS)[number]))
+    ).toEqual([])
   })
 
   it.each([
@@ -199,7 +206,11 @@ describe('Option A2: nested sport sub-themes', () => {
   it('builds 2 full themes and 54 sub-themes, 56 in all', () => {
     const names = Object.keys(built)
     expect(names).toHaveLength(56)
-    const expected = ['chalkboard', 'whiteboard', ...SCHEMES.flatMap((s) => ALL_SPORTS.map((sport) => sportSubThemeName(sport, s)))]
+    const expected = [
+      'chalkboard',
+      'whiteboard',
+      ...SCHEMES.flatMap((s) => ALL_SPORTS.map((sport) => sportSubThemeName(sport, s))),
+    ]
     expect(names.sort()).toEqual(expected.sort())
   })
 
@@ -213,7 +224,7 @@ describe('Option A2: nested sport sub-themes', () => {
           sub.marker !== theme.marker.hex ||
           sub.boardSurface !== theme.boardSurface.hex
         )
-      }).map((sport) => `${scheme}_${sport}`),
+      }).map((sport) => `${scheme}_${sport}`)
     )
     expect(wrong).toEqual([])
     expect(sportSubThemeOverrides('soccer', 'whiteboard')).toEqual({
@@ -242,6 +253,8 @@ describe('Option A2: nested sport sub-themes', () => {
       ...DARK,
       ...sportThemeOverrides('basketball', 'chalkboard'),
     })
-    expect(Object.keys(sportThemeOverrides('basketball', 'chalkboard'))).not.toContain('boardSurface')
+    expect(Object.keys(sportThemeOverrides('basketball', 'chalkboard'))).not.toContain(
+      'boardSurface'
+    )
   })
 })

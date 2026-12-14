@@ -35,7 +35,7 @@ function useCopyAction(
     copied: string
     /** Announced when the browser refuses the clipboard. */
     failed: string
-  },
+  }
 ) {
   const isWeb = Platform.OS === 'web'
   const [copied, setCopied] = useState(false)
@@ -46,7 +46,7 @@ function useCopyAction(
     () => () => {
       if (timer.current) clearTimeout(timer.current)
     },
-    [],
+    []
   )
 
   const onPress = async () => {
@@ -152,7 +152,12 @@ export default function AthleteSettingsScreen() {
               scheme={scheme}
             />
             {user ? (
-              <DeleteAccountSheet open={deleteOpen} onOpenChange={setDeleteOpen} sport={sport} scheme={scheme} />
+              <DeleteAccountSheet
+                open={deleteOpen}
+                onOpenChange={setDeleteOpen}
+                sport={sport}
+                scheme={scheme}
+              />
             ) : null}
           </>
         }

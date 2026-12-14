@@ -75,11 +75,7 @@ export function useSetLog<TId extends string>({
    */
   const payload = useCallback(
     (main: readonly ExerciseCompletion<TId>[]) =>
-      withWarmupRecords(
-        templateExercises,
-        warmupRef.current,
-        dropUnloggedExtras(main, prescribed)
-      ),
+      withWarmupRecords(templateExercises, warmupRef.current, dropUnloggedExtras(main, prescribed)),
     [templateExercises, prescribed]
   )
 

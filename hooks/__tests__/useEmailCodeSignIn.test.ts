@@ -19,7 +19,9 @@ import {
   type EmailCodeSignIn,
 } from '../useEmailCodeSignIn'
 
-const clerkError = (code: string, extra: Record<string, string> = {}) => ({ errors: [{ code, ...extra }] })
+const clerkError = (code: string, extra: Record<string, string> = {}) => ({
+  errors: [{ code, ...extra }],
+})
 
 function fakeSignIn(overrides: Partial<Record<keyof EmailCodeSignIn, jest.Mock>> = {}) {
   const signIn = {
@@ -30,7 +32,9 @@ function fakeSignIn(overrides: Partial<Record<keyof EmailCodeSignIn, jest.Mock>>
       ],
     }),
     prepareFirstFactor: jest.fn().mockResolvedValue({}),
-    attemptFirstFactor: jest.fn().mockResolvedValue({ status: 'complete', createdSessionId: 'sess_1' }),
+    attemptFirstFactor: jest
+      .fn()
+      .mockResolvedValue({ status: 'complete', createdSessionId: 'sess_1' }),
     ...overrides,
   }
   return signIn as typeof signIn & EmailCodeSignIn
@@ -41,24 +45,37 @@ describe('sendSignInCode', () => {
     const signIn = fakeSignIn()
     await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({ ok: true })
     expect(signIn.create).toHaveBeenCalledWith({ identifier: 'runner@example.com' })
-    expect(signIn.prepareFirstFactor).toHaveBeenCalledWith({ strategy: 'email_code', emailAddressId: 'idn_1' })
+    expect(signIn.prepareFirstFactor).toHaveBeenCalledWith({
+      strategy: 'email_code',
+      emailAddressId: 'idn_1',
+    })
   })
 
   it('says so when the account has no email-code factor, and sends nothing', async () => {
     const signIn = fakeSignIn({
       create: jest.fn().mockResolvedValue({ supportedFirstFactors: [{ strategy: 'password' }] }),
     })
-    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({ ok: false, error: NO_EMAIL_CODE })
+    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({
+      ok: false,
+      error: NO_EMAIL_CODE,
+    })
     expect(signIn.prepareFirstFactor).not.toHaveBeenCalled()
   })
 
   it('treats missing factors as no email-code factor', async () => {
-    const signIn = fakeSignIn({ create: jest.fn().mockResolvedValue({ supportedFirstFactors: null }) })
-    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({ ok: false, error: NO_EMAIL_CODE })
+    const signIn = fakeSignIn({
+      create: jest.fn().mockResolvedValue({ supportedFirstFactors: null }),
+    })
+    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({
+      ok: false,
+      error: NO_EMAIL_CODE,
+    })
   })
 
   it('maps an unknown email to a message', async () => {
-    const signIn = fakeSignIn({ create: jest.fn().mockRejectedValue(clerkError('form_identifier_not_found')) })
+    const signIn = fakeSignIn({
+      create: jest.fn().mockRejectedValue(clerkError('form_identifier_not_found')),
+    })
     await expect(sendSignInCode(signIn, 'nobody@example.com')).resolves.toEqual({
       ok: false,
       error: 'No account found with this email address.',
@@ -66,34 +83,57 @@ describe('sendSignInCode', () => {
   })
 
   it('reports a failure to send the code', async () => {
-    const signIn = fakeSignIn({ prepareFirstFactor: jest.fn().mockRejectedValue(new Error('offline')) })
-    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({ ok: false, error: SEND_CODE_FALLBACK })
+    const signIn = fakeSignIn({
+      prepareFirstFactor: jest.fn().mockRejectedValue(new Error('offline')),
+    })
+    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({
+      ok: false,
+      error: SEND_CODE_FALLBACK,
+    })
   })
 })
 
 describe('verifySignInCode', () => {
   it('returns the new session when the code is right', async () => {
     const signIn = fakeSignIn()
-    await expect(verifySignInCode(signIn, '424242')).resolves.toEqual({ ok: true, sessionId: 'sess_1' })
-    expect(signIn.attemptFirstFactor).toHaveBeenCalledWith({ strategy: 'email_code', code: '424242' })
+    await expect(verifySignInCode(signIn, '424242')).resolves.toEqual({
+      ok: true,
+      sessionId: 'sess_1',
+    })
+    expect(signIn.attemptFirstFactor).toHaveBeenCalledWith({
+      strategy: 'email_code',
+      code: '424242',
+    })
   })
 
   it('stops at a second factor the app does not support', async () => {
     const signIn = fakeSignIn({
-      attemptFirstFactor: jest.fn().mockResolvedValue({ status: 'needs_second_factor', createdSessionId: null }),
+      attemptFirstFactor: jest
+        .fn()
+        .mockResolvedValue({ status: 'needs_second_factor', createdSessionId: null }),
     })
-    await expect(verifySignInCode(signIn, '424242')).resolves.toEqual({ ok: false, error: SECOND_FACTOR_REQUIRED })
+    await expect(verifySignInCode(signIn, '424242')).resolves.toEqual({
+      ok: false,
+      error: SECOND_FACTOR_REQUIRED,
+    })
   })
 
   it('does not report success without a session', async () => {
     const signIn = fakeSignIn({
-      attemptFirstFactor: jest.fn().mockResolvedValue({ status: 'complete', createdSessionId: null }),
+      attemptFirstFactor: jest
+        .fn()
+        .mockResolvedValue({ status: 'complete', createdSessionId: null }),
     })
-    await expect(verifySignInCode(signIn, '424242')).resolves.toEqual({ ok: false, error: SIGN_IN_INCOMPLETE })
+    await expect(verifySignInCode(signIn, '424242')).resolves.toEqual({
+      ok: false,
+      error: SIGN_IN_INCOMPLETE,
+    })
   })
 
   it('maps a wrong code to a message', async () => {
-    const signIn = fakeSignIn({ attemptFirstFactor: jest.fn().mockRejectedValue(clerkError('form_code_incorrect')) })
+    const signIn = fakeSignIn({
+      attemptFirstFactor: jest.fn().mockRejectedValue(clerkError('form_code_incorrect')),
+    })
     await expect(verifySignInCode(signIn, '000000')).resolves.toEqual({
       ok: false,
       error: "That code isn't right. Check your email and try again.",
@@ -120,7 +160,10 @@ describe('sendCodeErrorMessage', () => {
 describe('verifyCodeErrorMessage', () => {
   const cases: Array<[unknown, string]> = [
     [clerkError('form_code_incorrect'), "That code isn't right. Check your email and try again."],
-    [clerkError('verification_expired'), 'This code has expired. Tap Use a different email to send a new one.'],
+    [
+      clerkError('verification_expired'),
+      'This code has expired. Tap Use a different email to send a new one.',
+    ],
     [clerkError('verification_failed'), 'Too many attempts. Wait a moment, then send a new code.'],
     [clerkError('too_many_requests'), 'Too many attempts. Wait a moment, then send a new code.'],
     [clerkError('something_new', { longMessage: 'Clerk says why.' }), 'Clerk says why.'],

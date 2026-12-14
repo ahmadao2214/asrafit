@@ -49,8 +49,14 @@ export function pointAlong(path: readonly Pt[], p: number): Pt {
  * the marker dot never outruns the drawn stroke during a multi-leg reveal.
  */
 export function athletePointAt(
-  athlete: { x: number; y: number; path: readonly Pt[] | null; move: Timing | null; segments?: readonly AthleteSegment[] },
-  clockMs: number,
+  athlete: {
+    x: number
+    y: number
+    path: readonly Pt[] | null
+    move: Timing | null
+    segments?: readonly AthleteSegment[]
+  },
+  clockMs: number
 ): Pt {
   'worklet'
   const segments = athlete.segments

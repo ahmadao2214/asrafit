@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { sportTheme } from '../sportTokens'
-import { gameReadout, renderToday, renderTodaySheet, thirdCell, TODAY_SAMPLES, type TodayInput } from '../todayScorebug'
+import {
+  gameReadout,
+  renderToday,
+  renderTodaySheet,
+  thirdCell,
+  TODAY_SAMPLES,
+  type TodayInput,
+} from '../todayScorebug'
 
 const OPEN = TODAY_SAMPLES[0].input
 const DAYS = TODAY_SAMPLES[1].input
@@ -47,7 +54,9 @@ describe('Today scorebug', () => {
       expect(html).not.toContain(`background:${theme.boardSurface.hex}`)
       expect(html).not.toContain(`background:${theme.marker.hex}`)
       expect(html).not.toContain(`background:${theme.button.hex}`)
-      expect(html).toContain(`<span class="val">${input.phase} ${input.phaseStep}/${input.phaseOf}</span>`)
+      expect(html).toContain(
+        `<span class="val">${input.phase} ${input.phaseStep}/${input.phaseOf}</span>`
+      )
     }
   })
 

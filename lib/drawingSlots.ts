@@ -61,10 +61,9 @@ export type Slot = SharedSlot | 'ball'
 export type SlotRow = { slot: Slot } & Record<SportSlug, Fill>
 
 function row(slot: Slot, fill: (board: SportBoard) => Fill): SlotRow {
-  const cells = Object.fromEntries(ALL_SPORTS.map((sport) => [sport, fill(SPORT_BOARDS[sport])])) as Record<
-    SportSlug,
-    Fill
-  >
+  const cells = Object.fromEntries(
+    ALL_SPORTS.map((sport) => [sport, fill(SPORT_BOARDS[sport])])
+  ) as Record<SportSlug, Fill>
   return { slot, ...cells }
 }
 
@@ -82,5 +81,7 @@ export function slotFill(sport: Sport, slot: Slot): Fill | undefined {
 }
 
 export function unsharedSlots(): Slot[] {
-  return SLOT_TABLE.filter((item) => ALL_SPORTS.some((sport) => item[sport] === 'none')).map((item) => item.slot)
+  return SLOT_TABLE.filter((item) => ALL_SPORTS.some((sport) => item[sport] === 'none')).map(
+    (item) => item.slot
+  )
 }

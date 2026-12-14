@@ -8,7 +8,13 @@ import { SportMark, sportMarkWeights } from '../SportMark'
 const INK = '#d8875b'
 const GROUND = '#1b1511'
 
-type PathProps = { d: string; fill?: string; stroke?: string; strokeWidth?: number; fillOpacity?: number }
+type PathProps = {
+  d: string
+  fill?: string
+  stroke?: string
+  strokeWidth?: number
+  fillOpacity?: number
+}
 
 function paths(): PathProps[] {
   return screen.UNSAFE_getAllByType(Path).map((node) => node.props as PathProps)
@@ -29,7 +35,9 @@ describe('SportMark', () => {
 
   it('fills a solid mark and cuts its seams out in the ground colour', () => {
     render(<SportMark sport="soccer" finish="solid" color={INK} ground={GROUND} testID="mark" />)
-    const [body, patches, seams] = SPORT_MARKS.soccer.map((layer) => paths().find((p) => p.d === layer.d))
+    const [body, patches, seams] = SPORT_MARKS.soccer.map((layer) =>
+      paths().find((p) => p.d === layer.d)
+    )
     expect(body).toMatchObject({ fill: INK, fillOpacity: 1 })
     expect(patches).toMatchObject({ fill: GROUND })
     expect(seams).toMatchObject({ stroke: GROUND })
@@ -59,6 +67,8 @@ describe('SportMark', () => {
 
   it('holds a one point outline at 28pt', () => {
     const { outline, seam, fine } = sportMarkWeights(28)
-    expect([outline, seam, fine].map((units) => Math.round((units * 28) / 100 * 10) / 10)).toEqual([1, 0.7, 0.6])
+    expect(
+      [outline, seam, fine].map((units) => Math.round(((units * 28) / 100) * 10) / 10)
+    ).toEqual([1, 0.7, 0.6])
   })
 })

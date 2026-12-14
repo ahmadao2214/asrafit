@@ -353,7 +353,7 @@ describe('a workout left without Exit', () => {
       expect((await t.run((ctx) => ctx.db.get(ids.sessionId)))?.pausedAt).toBeUndefined()
     })
 
-    it("never pauses before the session started or after now", async () => {
+    it('never pauses before the session started or after now', async () => {
       const { asAthlete, ids, t } = await setup()
       // A lastActiveAt out of range, as a bad clock or a hand-edited row might leave
       await t.run((ctx) => ctx.db.patch(ids.sessionId, { lastActiveAt: at(8, 0) }))
@@ -562,10 +562,16 @@ describe('a workout left without Exit', () => {
       const { asAthlete, ids, t } = await setup()
       jest.setSystemTime(at(9, 10))
       await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
-      expect(await stored(t, ids.sessionId)).toMatchObject({ pausedAt: at(9, 10), pauseReason: 'exit' })
+      expect(await stored(t, ids.sessionId)).toMatchObject({
+        pausedAt: at(9, 10),
+        pauseReason: 'exit',
+      })
       jest.setSystemTime(at(9, 12))
       await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
-      expect(await stored(t, ids.sessionId)).toMatchObject({ pausedAt: at(9, 10), pauseReason: 'exit' })
+      expect(await stored(t, ids.sessionId)).toMatchObject({
+        pausedAt: at(9, 10),
+        pauseReason: 'exit',
+      })
     })
 
     it('Exit returns the pausedAt it wrote, the first one on a second Exit', async () => {
@@ -655,7 +661,9 @@ describe('a workout left without Exit', () => {
       const { asAthlete, ids } = await setup()
       jest.setSystemTime(at(9, 10))
       await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { sessionId: ids.sessionId })
-      const byId = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId: ids.sessionId })
+      const byId = await asAthlete.query(api.gppWorkoutSessions.getById, {
+        sessionId: ids.sessionId,
+      })
       expect(byId?.pauseReason).toBe('exit')
       expect(byId).not.toHaveProperty('lastActiveAt')
       const current = await asAthlete.query(api.gppWorkoutSessions.getCurrentSession, {})

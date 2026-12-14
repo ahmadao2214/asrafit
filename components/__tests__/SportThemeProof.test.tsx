@@ -9,7 +9,8 @@ import { SportThemeProof } from '../SportThemeProof'
 type Styled = { props: { style?: unknown }; parent: Styled | null }
 
 function paint(node: { props: { style?: unknown } }) {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
 // Tamagui wraps the button label. The face is the first ancestor that paints a background.
@@ -54,13 +55,15 @@ describe('SportThemeProof', () => {
       const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
       const block = within(getByTestId(`sport-theme-proof-${scheme}`))
       expect(paint(getByTestId(`sport-theme-proof-${scheme}`)).backgroundColor).toBe(
-        theme.instrumentBackground.hex,
+        theme.instrumentBackground.hex
       )
       expect(paint(block.getByText('Build')).color).toBe(words)
       const label = block.getByText('Log Set')
       expect(paint(label).color).toBe(theme.instrumentBackground.hex)
       expect(nearestBackground(label)).toBe(theme.button.hex)
-      expect(paint(block.getByText('Drive left, kick out to the corner.')).color).toBe(theme.marker.hex)
+      expect(paint(block.getByText('Drive left, kick out to the corner.')).color).toBe(
+        theme.marker.hex
+      )
     }
   })
 })

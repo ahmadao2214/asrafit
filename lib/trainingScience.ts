@@ -41,7 +41,9 @@ export const TRAINING_CATEGORIES: Record<number, TrainingCategory> = {
   },
 }
 
-export function trainingCategory(gppCategoryId: number | null | undefined): TrainingCategory | null {
+export function trainingCategory(
+  gppCategoryId: number | null | undefined
+): TrainingCategory | null {
   if (gppCategoryId === null || gppCategoryId === undefined) return null
   return TRAINING_CATEGORIES[gppCategoryId] ?? null
 }

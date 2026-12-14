@@ -11,6 +11,7 @@ import { useCheckInStep } from '../../hooks/useReassessment'
  */
 export default function CheckInRoute() {
   const step = useCheckInStep()
-  if (step.kind === 'loading') return <ReassessmentLoading sport={step.sport} scheme={step.scheme} />
+  if (step.kind === 'loading')
+    return <ReassessmentLoading sport={step.sport} scheme={step.scheme} />
   return <CheckInScreen {...step.props} />
 }

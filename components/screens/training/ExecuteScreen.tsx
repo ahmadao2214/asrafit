@@ -9,8 +9,10 @@ import { SetEditSheet, type SetEditSheetProps } from './SetEditScreen'
 
 export { ExecuteView, type ExecuteViewProps } from './ExecuteView'
 
-export interface ExecuteScreenProps
-  extends Omit<ExecuteViewProps, 'sport' | 'scheme' | 'testID' | 'overlay' | 'hiddenFromAccessibility'> {
+export interface ExecuteScreenProps extends Omit<
+  ExecuteViewProps,
+  'sport' | 'scheme' | 'testID' | 'overlay' | 'hiddenFromAccessibility'
+> {
   sport?: Sport | string
   scheme?: Scheme
   /** Open the exercise queue drawer over Execute. */
@@ -56,7 +58,9 @@ export function ExecuteScreen({
           overlay={overlay}
           hiddenFromAccessibility={overlay !== null || Boolean(setEdit?.open)}
         />
-        {setEdit ? <SetEditSheet {...setEdit} sport={sport} scheme={scheme} testID={`${testID}-set-edit`} /> : null}
+        {setEdit ? (
+          <SetEditSheet {...setEdit} sport={sport} scheme={scheme} testID={`${testID}-set-edit`} />
+        ) : null}
       </YStack>
     </SystemThemeProvider>
   )

@@ -51,7 +51,7 @@ export function sportThemeOverrides(sport: Sport, scheme: Scheme) {
 export function sportTamaguiTheme<Base extends Record<string, string>>(
   sport: Sport,
   scheme: Scheme,
-  base: Base,
+  base: Base
 ): SportTamaguiTheme<Base> {
   return { ...base, ...sportThemeOverrides(sport, scheme) }
 }
@@ -64,7 +64,9 @@ export type SportTamaguiTheme<Base> = Omit<Base, keyof Overrides> & Overrides
 // sub-themes compile to about 31 KB of CSS where 54 full themes were about 473 KB.
 
 /** `ice-hockey` → `icehockey`, at the type level. */
-type Unhyphenated<S extends string> = S extends `${infer Head}-${infer Tail}` ? `${Head}${Unhyphenated<Tail>}` : S
+type Unhyphenated<S extends string> = S extends `${infer Head}-${infer Tail}`
+  ? `${Head}${Unhyphenated<Tail>}`
+  : S
 
 export type SportThemeKey = Unhyphenated<SportSlug>
 export type SportSubThemeName = `${Scheme}_${SportThemeKey}`
@@ -79,7 +81,10 @@ export function sportThemeKey(sport: Sport | string | null | undefined): SportTh
 }
 
 /** The nested Tamagui theme name for a sport on a scheme, e.g. `whiteboard_tracksprintsjumps`. */
-export function sportSubThemeName(sport: Sport | string | null | undefined, scheme: Scheme): SportSubThemeName {
+export function sportSubThemeName(
+  sport: Sport | string | null | undefined,
+  scheme: Scheme
+): SportSubThemeName {
   return `${scheme}_${sportThemeKey(sport)}`
 }
 
@@ -106,8 +111,11 @@ export function buildAllSportTamaguiThemes<
 >(darkBase: BaseDark, lightBase: BaseLight): AllSportTamaguiThemes<BaseDark, BaseLight> {
   const subThemes = Object.fromEntries(
     SCHEMES.flatMap((scheme) =>
-      ALL_SPORTS.map((sport) => [sportSubThemeName(sport, scheme), sportSubThemeOverrides(sport, scheme)] as const),
-    ),
+      ALL_SPORTS.map(
+        (sport) =>
+          [sportSubThemeName(sport, scheme), sportSubThemeOverrides(sport, scheme)] as const
+      )
+    )
   ) as Record<SportSubThemeName, SportSubTheme>
   return {
     chalkboard: {

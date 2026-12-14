@@ -36,7 +36,8 @@ export function renderedText(tree: unknown): string {
     if (node == null) return
     if (typeof node === 'string') out.push(node)
     else if (Array.isArray(node)) node.forEach(walk)
-    else if (typeof node === 'object' && 'children' in (node as object)) walk((node as { children: unknown }).children)
+    else if (typeof node === 'object' && 'children' in (node as object))
+      walk((node as { children: unknown }).children)
   }
   walk(tree)
   return out.join(' ')

@@ -14,7 +14,15 @@ import {
 } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { Body, Divider, Overline, SectionTitle, Supporting, SurfaceCard, TextAction } from '../../system'
+import {
+  Body,
+  Divider,
+  Overline,
+  SectionTitle,
+  Supporting,
+  SurfaceCard,
+  TextAction,
+} from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
@@ -30,7 +38,9 @@ export const CONNECTOR_STEPS = [
 
 /** How to copy the address by hand: a long press on a phone, a selection on the web. */
 export const ADDRESS_HINT =
-  Platform.OS === 'web' ? 'Select the address to copy it.' : 'Touch and hold the address to copy it.'
+  Platform.OS === 'web'
+    ? 'Select the address to copy it.'
+    : 'Touch and hold the address to copy it.'
 
 export const ANALYTICS_ON_COPY = 'Helps us make workouts better. Never includes your name or email.'
 export const ANALYTICS_OFF_COPY = "Off. AsraFit doesn't send usage data from this account."
@@ -122,7 +132,12 @@ export function SettingsScreen({
     >
       {showPrivacy ? (
         <YStack gap="$2">
-          <RecordGroup sport={sport} scheme={scheme} label="Privacy" testID={`${testID}-privacy-group`}>
+          <RecordGroup
+            sport={sport}
+            scheme={scheme}
+            label="Privacy"
+            testID={`${testID}-privacy-group`}
+          >
             <RecordRow
               icon={ChartNoAxesColumn}
               label="Share anonymous usage analytics"
@@ -210,7 +225,12 @@ export function SettingsScreen({
               <YStack gap="$3">
                 <Overline>Or add it yourself</Overline>
                 {CONNECTOR_STEPS.map((step, index) => (
-                  <XStack key={step} gap="$3" items="flex-start" testID={`${testID}-step-${index + 1}`}>
+                  <XStack
+                    key={step}
+                    gap="$3"
+                    items="flex-start"
+                    testID={`${testID}-step-${index + 1}`}
+                  >
                     {/* Body's line height, so the number sits on the step's first line at any text size */}
                     <Supporting numeric shrink={0} lineHeight={TYPE_SCALE.body.lineHeight}>
                       {String(index + 1)}
@@ -258,7 +278,12 @@ export function SettingsScreen({
 
       {showAccount ? (
         <YStack gap="$2" testID={`${testID}-account`}>
-          <RecordGroup sport={sport} scheme={scheme} label="Account" testID={`${testID}-account-rows`}>
+          <RecordGroup
+            sport={sport}
+            scheme={scheme}
+            label="Account"
+            testID={`${testID}-account-rows`}
+          >
             <RecordRow
               icon={Trash2}
               label="Delete account"

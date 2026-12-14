@@ -1,5 +1,12 @@
 import React, { memo, useEffect, useMemo, useState } from 'react'
-import { Platform, Pressable, ScrollView, View as RNView, type StyleProp, type ViewStyle } from 'react-native'
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  View as RNView,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg'
 import Animated, {
   Easing,
@@ -107,9 +114,30 @@ const GENERAL_FITNESS_OPTION_B: SportBoardSpec = {
     { d: `M${F_L} ${BOX_Y}H${F_R}`, tone: 'dim', ghost: false, over: 0, amp: 0, dash: [5, 5] },
     { d: `M${F_L} ${MID_BAR_Y}H${F_R}`, tone: 'dim', ghost: false, over: 0, amp: 0, dash: [5, 5] },
     // Left elevation height ticks along the left rail.
-    { d: `M${F_L} ${RIG_TOP}V${FLOOR_Y}`, tone: 'dim', ghost: false, over: 0, amp: 0.2, width: 1.2 },
-    { d: `M${F_L} ${PEAK_Y}H${F_L + 10}`, tone: 'dim', ghost: false, over: 0, amp: 0.1, width: 1.4 },
-    { d: `M${F_L} ${MID_BAR_Y}H${F_L + 10}`, tone: 'dim', ghost: false, over: 0, amp: 0.1, width: 1.4 },
+    {
+      d: `M${F_L} ${RIG_TOP}V${FLOOR_Y}`,
+      tone: 'dim',
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 1.2,
+    },
+    {
+      d: `M${F_L} ${PEAK_Y}H${F_L + 10}`,
+      tone: 'dim',
+      ghost: false,
+      over: 0,
+      amp: 0.1,
+      width: 1.4,
+    },
+    {
+      d: `M${F_L} ${MID_BAR_Y}H${F_L + 10}`,
+      tone: 'dim',
+      ghost: false,
+      over: 0,
+      amp: 0.1,
+      width: 1.4,
+    },
     { d: `M${F_L} ${BOX_Y}H${F_L + 10}`, tone: 'dim', ghost: false, over: 0, amp: 0.1, width: 1.4 },
     // Stepped plyo box profile on the floor.
     { d: rect(BOX_L, BOX_Y, BOX_R, FLOOR_Y), amp: 0.3, width: 1.6 },
@@ -119,7 +147,14 @@ const GENERAL_FITNESS_OPTION_B: SportBoardSpec = {
     // Mid-height pull/press bar spanning the rig.
     { d: `M${RIG_L} ${MID_BAR_Y}H${RIG_R}`, amp: 0.25, width: 1.8 },
     // Top crossbeam above the overhead peak bar.
-    { d: `M${RIG_L - 8} ${RIG_TOP}H${RIG_R + 8}`, tone: 'dim', ghost: false, over: 0, amp: 0.2, width: 1.4 },
+    {
+      d: `M${RIG_L - 8} ${RIG_TOP}H${RIG_R + 8}`,
+      tone: 'dim',
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 1.4,
+    },
   ],
   dots: [
     // Floor kettlebell/plate anchor dots at base.
@@ -131,7 +166,13 @@ const GENERAL_FITNESS_OPTION_B: SportBoardSpec = {
     // Bold overhead peak lockout / climb finish bar inside the rig.
     { d: `M${RIG_L} ${PEAK_Y}H${RIG_R}`, ghost: false, over: 0, amp: 0.25, width: 3.4 },
     // Crisp peak target chevron centered above the overhead bar.
-    { d: `M${192} ${PEAK_Y - 12}L${201} ${PEAK_Y - 20}L${210} ${PEAK_Y - 12}`, ghost: false, over: 0, amp: 0.15, width: 2.0 },
+    {
+      d: `M${192} ${PEAK_Y - 12}L${201} ${PEAK_Y - 20}L${210} ${PEAK_Y - 12}`,
+      ghost: false,
+      over: 0,
+      amp: 0.15,
+      width: 2.0,
+    },
   ],
   route: {
     // Leg 1 (Build): floor launch onto plyo box.
@@ -185,7 +226,10 @@ function SpecBoardPreview({
     }
     if (reduced === null) return
     clock.value = 0
-    clock.value = withTiming(geometry.totalMs, { duration: geometry.totalMs, easing: Easing.linear })
+    clock.value = withTiming(geometry.totalMs, {
+      duration: geometry.totalMs,
+      easing: Easing.linear,
+    })
   }, [still, reduced, geometry, clock])
 
   const frame = geometry.frame ?? BOARD_VIEWBOX
@@ -238,7 +282,13 @@ const PreviewDrawing = memo(function PreviewDrawing({
       preserveAspectRatio="xMidYMid meet"
       accessible={Platform.OS === 'web' ? undefined : false}
     >
-      <Rect x={g.crop.x} y={g.crop.y} width={g.crop.w} height={g.crop.h} fill={colors.boardSurface} />
+      <Rect
+        x={g.crop.x}
+        y={g.crop.y}
+        width={g.crop.w}
+        height={g.crop.h}
+        fill={colors.boardSurface}
+      />
       <G transform={g.transform}>
         {g.tints.map((t) => (
           <PreviewFadePath
@@ -275,7 +325,9 @@ const PreviewDrawing = memo(function PreviewDrawing({
         {g.labels.map((l) => (
           <PreviewLabel key={l.id} node={l} colors={colors} clock={clock} />
         ))}
-        {g.athlete.visible ? <PreviewAthlete geometry={g} fill={colors.marker} clock={clock} /> : null}
+        {g.athlete.visible ? (
+          <PreviewAthlete geometry={g} fill={colors.marker} clock={clock} />
+        ) : null}
       </G>
       {g.overlay.strokes.map((s) => (
         <PreviewStroke key={s.id} node={s} colors={colors} clock={clock} />
@@ -287,7 +339,15 @@ const PreviewDrawing = memo(function PreviewDrawing({
   )
 })
 
-function PreviewStroke({ node, colors, clock }: { node: StrokeNode; colors: Colors; clock: SharedValue<number> }) {
+function PreviewStroke({
+  node,
+  colors,
+  clock,
+}: {
+  node: StrokeNode
+  colors: Colors
+  clock: SharedValue<number>
+}) {
   if (!node.draw && !node.fade) {
     const dash = node.dash ? [...node.dash] : undefined
     return (
@@ -355,7 +415,14 @@ function PreviewFadePath({
   clock: SharedValue<number>
 }) {
   if (!fade) {
-    return <Path d={d} fill={fill} fillOpacity={fillOpacity} fillRule={evenOdd ? 'evenodd' : 'nonzero'} />
+    return (
+      <Path
+        d={d}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        fillRule={evenOdd ? 'evenodd' : 'nonzero'}
+      />
+    )
   }
   return (
     <AnimatedPreviewFadePath
@@ -384,7 +451,9 @@ function AnimatedPreviewFadePath({
   fade: StrokeNode['fade']
   clock: SharedValue<number>
 }) {
-  const animatedProps = useAnimatedProps(() => ({ fillOpacity: fillOpacity * progressAt(clock.value, fade) }))
+  const animatedProps = useAnimatedProps(() => ({
+    fillOpacity: fillOpacity * progressAt(clock.value, fade),
+  }))
   return (
     <AnimatedPath
       d={d}
@@ -416,7 +485,15 @@ function PreviewFadeCircle({
     return <Circle cx={x} cy={y} r={r} fill={fill} opacity={opacity} />
   }
   return (
-    <AnimatedPreviewFadeCircle x={x} y={y} r={r} fill={fill} opacity={opacity} fade={fade} clock={clock} />
+    <AnimatedPreviewFadeCircle
+      x={x}
+      y={y}
+      r={r}
+      fill={fill}
+      opacity={opacity}
+      fade={fade}
+      clock={clock}
+    />
   )
 }
 
@@ -437,7 +514,9 @@ function AnimatedPreviewFadeCircle({
   fade: StrokeNode['fade']
   clock: SharedValue<number>
 }) {
-  const animatedProps = useAnimatedProps(() => ({ fillOpacity: opacity * progressAt(clock.value, fade) }))
+  const animatedProps = useAnimatedProps(() => ({
+    fillOpacity: opacity * progressAt(clock.value, fade),
+  }))
   return <AnimatedCircle cx={x} cy={y} r={r} fill={fill} animatedProps={animatedProps} />
 }
 
@@ -469,7 +548,15 @@ function PreviewLabelContent({ node, colors }: { node: LabelNode; colors: Colors
   )
 }
 
-function PreviewLabel({ node, colors, clock }: { node: LabelNode; colors: Colors; clock: SharedValue<number> }) {
+function PreviewLabel({
+  node,
+  colors,
+  clock,
+}: {
+  node: LabelNode
+  colors: Colors
+  clock: SharedValue<number>
+}) {
   if (!node.fade) {
     return (
       <G>
@@ -575,7 +662,12 @@ function ToolbarPill({
         borderWidth={1.5}
         borderColor={active ? palette.marker : palette.button}
       >
-        <Text fontSize={13} fontWeight="700" color={active ? palette.text : buttonInk} selectable={false}>
+        <Text
+          fontSize={13}
+          fontWeight="700"
+          color={active ? palette.text : buttonInk}
+          selectable={false}
+        >
           {label}
         </Text>
       </View>

@@ -77,7 +77,10 @@ export const SAMPLE_PROFILE_NEW_ATHLETE: ProfileFacts = {
   email: 'alexandra.montgomery-okonkwo@example.com',
 }
 
-export const SAMPLE_UNSET_MAXES: readonly ProfileMax[] = SAMPLE_MAXES.map((max) => ({ ...max, value: null }))
+export const SAMPLE_UNSET_MAXES: readonly ProfileMax[] = SAMPLE_MAXES.map((max) => ({
+  ...max,
+  value: null,
+}))
 
 export type ProfileFeedback = 'rate' | 'bug' | 'feature'
 
@@ -101,7 +104,6 @@ export interface ProfileScreenProps {
   testID?: string
 }
 
-
 /** Past this many characters an address no longer fits beside its label on a phone. */
 const EMAIL_FITS = 24
 
@@ -115,7 +117,15 @@ function EmailRow({ email, testID }: { email: string; testID: string }) {
   const [full, setFull] = useState(false)
   const long = email.length > EMAIL_FITS
   if (!long) {
-    return <RecordRow icon={Mail} label="Email" value={email} accessibilityLabel={`Email, ${email}`} testID={testID} />
+    return (
+      <RecordRow
+        icon={Mail}
+        label="Email"
+        value={email}
+        accessibilityLabel={`Email, ${email}`}
+        testID={testID}
+      />
+    )
   }
   return (
     <RecordRow
@@ -176,7 +186,12 @@ function MaxesCard({
       // An empty max is an action, not a status: "+ Add max" in the marker.
       // minH matches the Title line so empty and set tiles line up.
       <XStack minH={layout === 'tile' ? 30 : undefined} items="center" gap="$0.5" shrink={0}>
-        <Plus size={16} strokeWidth={2.5} color={roles.marker} testID={`${testID}-max-${max.slug}-add`} />
+        <Plus
+          size={16}
+          strokeWidth={2.5}
+          color={roles.marker}
+          testID={`${testID}-max-${max.slug}-add`}
+        />
         <Body fontWeight="600" color={roles.marker} testID={`${testID}-max-${max.slug}-value`}>
           Add max
         </Body>
@@ -234,8 +249,8 @@ function MaxesCard({
                   <Caption numberOfLines={2} testID={`${testID}-max-${max.slug}-label`}>
                     {max.name}
                   </Caption>
-                </YStack>,
-              ),
+                </YStack>
+              )
             )}
           </XStack>
         ) : (
@@ -265,8 +280,8 @@ function MaxesCard({
                   {max.name}
                 </Body>
                 {amount(max, 'row')}
-              </XStack>,
-            ),
+              </XStack>
+            )
           )
         )}
       </YStack>
@@ -297,7 +312,11 @@ export function ProfileScreen({
 }: ProfileScreenProps) {
   const supporting = [profile.skillLevel, profile.sport].filter(Boolean).join(' · ')
   const hasTrainingInfo = Boolean(
-    profile.category || profile.daysPerWeek || profile.experience || profile.lastAssessment || profile.email,
+    profile.category ||
+    profile.daysPerWeek ||
+    profile.experience ||
+    profile.lastAssessment ||
+    profile.email
   )
 
   return (
@@ -313,7 +332,12 @@ export function ProfileScreen({
       testID={testID}
     >
       {profile.phase ? (
-        <XStack justify="space-between" columnGap="$3" flexWrap="wrap" testID={`${testID}-phase-line`}>
+        <XStack
+          justify="space-between"
+          columnGap="$3"
+          flexWrap="wrap"
+          testID={`${testID}-phase-line`}
+        >
           <Supporting testID={`${testID}-phase`}>{profile.phase}</Supporting>
           {profile.week ? (
             <Supporting numeric testID={`${testID}-week`}>{`Week ${profile.week}`}</Supporting>
@@ -321,12 +345,28 @@ export function ProfileScreen({
         </XStack>
       ) : null}
 
-      <MaxesCard sport={sport} scheme={scheme} maxes={maxes} onEditMax={onEditMax} testID={testID} />
+      <MaxesCard
+        sport={sport}
+        scheme={scheme}
+        maxes={maxes}
+        onEditMax={onEditMax}
+        testID={testID}
+      />
 
       {hasTrainingInfo ? (
-        <RecordGroup sport={sport} scheme={scheme} label="Training info" testID={`${testID}-training-info`}>
+        <RecordGroup
+          sport={sport}
+          scheme={scheme}
+          label="Training info"
+          testID={`${testID}-training-info`}
+        >
           {profile.category ? (
-            <RecordRow icon={Target} label="Category" value={profile.category} testID={`${testID}-category`} />
+            <RecordRow
+              icon={Target}
+              label="Category"
+              value={profile.category}
+              testID={`${testID}-category`}
+            />
           ) : null}
           {profile.daysPerWeek ? (
             <RecordRow
@@ -355,9 +395,7 @@ export function ProfileScreen({
               testID={`${testID}-assessment`}
             />
           ) : null}
-          {profile.email ? (
-            <EmailRow email={profile.email} testID={`${testID}-email`} />
-          ) : null}
+          {profile.email ? <EmailRow email={profile.email} testID={`${testID}-email`} /> : null}
         </RecordGroup>
       ) : null}
 
@@ -372,7 +410,12 @@ export function ProfileScreen({
       </RecordGroup>
 
       {onOpenFeedback ? (
-        <RecordGroup sport={sport} scheme={scheme} label="Feedback & support" testID={`${testID}-feedback`}>
+        <RecordGroup
+          sport={sport}
+          scheme={scheme}
+          label="Feedback & support"
+          testID={`${testID}-feedback`}
+        >
           <RecordRow
             icon={Star}
             label="Rate AsraFit"

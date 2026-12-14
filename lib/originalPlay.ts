@@ -12,7 +12,10 @@ export const ORIGINAL_PLAY = {
 export function renderOriginalPlay(scheme: Scheme, legs: 'long' | 'short' = 'long'): string {
   const theme = sportTheme('basketball', scheme)
   const paths = ORIGINAL_PLAY.basketball[legs]
-    .map((d) => `<path d="${d}" fill="none" stroke="${theme.marker.hex}" stroke-width="2.8" stroke-linecap="round"/>`)
+    .map(
+      (d) =>
+        `<path d="${d}" fill="none" stroke="${theme.marker.hex}" stroke-width="2.8" stroke-linecap="round"/>`
+    )
     .join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${ORIGINAL_PLAY.viewBox}"><rect width="340" height="700" fill="${theme.boardSurface.hex}"/>${paths}</svg>`
 }

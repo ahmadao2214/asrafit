@@ -39,7 +39,7 @@ export function restReading(clock: RestClock, now: number): RestReading {
  */
 export function shouldRestAfter(
   sets: readonly { completed: boolean; skipped: boolean }[],
-  restSeconds: number | undefined,
+  restSeconds: number | undefined
 ): boolean {
   if (!restSeconds || restSeconds <= 0) return false
   return sets.some((set) => !set.completed && !set.skipped)

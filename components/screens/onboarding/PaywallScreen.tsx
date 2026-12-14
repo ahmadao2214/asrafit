@@ -141,11 +141,7 @@ function PaywallScreenInner({
                 label="Restore purchase"
                 onPress={onRestorePurchase}
               />
-              <TextAction
-                testID="paywall-dismiss-action"
-                label="Not now"
-                onPress={onDismiss}
-              />
+              <TextAction testID="paywall-dismiss-action" label="Not now" onPress={onDismiss} />
             </XStack>
           </YStack>
         </YStack>

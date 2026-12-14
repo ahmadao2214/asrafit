@@ -83,7 +83,9 @@ function DiscardDialog({
       >
         <YStack gap="$1.5">
           <SectionTitle>{DISCARD_TITLE}</SectionTitle>
-          <Body>{"The sets you logged won't count. You can start this workout fresh any time."}</Body>
+          <Body>
+            {"The sets you logged won't count. You can start this workout fresh any time."}
+          </Body>
         </YStack>
         <YStack gap="$1">
           <ActionButton
@@ -92,7 +94,12 @@ function DiscardDialog({
             loading={busy}
             testID={`${testID}-discard-confirm`}
           />
-          <TextAction label="Keep it" onPress={onKeepWorkout} disabled={busy} testID={`${testID}-keep`} />
+          <TextAction
+            label="Keep it"
+            onPress={onKeepWorkout}
+            disabled={busy}
+            testID={`${testID}-keep`}
+          />
         </YStack>
       </YStack>
     </YStack>
@@ -193,22 +200,22 @@ function TodayPausedInner({
 
       {/* The one action is there from the first frame: only the board makes an entrance. */}
       <YStack gap="$1">
-          <ActionButton
-            label="Resume Workout"
-            onPress={onResumeWorkout}
-            disabled={busy || confirmingDiscard}
-            sport={sport}
-            scheme={scheme}
-            testID={`${testID}-primary`}
-          />
-          <TextAction
-            label="Discard workout"
-            onPress={onDiscardWorkout}
-            disabled={busy || confirmingDiscard}
-            sport={sport}
-            scheme={scheme}
-            testID={`${testID}-discard`}
-          />
+        <ActionButton
+          label="Resume Workout"
+          onPress={onResumeWorkout}
+          disabled={busy || confirmingDiscard}
+          sport={sport}
+          scheme={scheme}
+          testID={`${testID}-primary`}
+        />
+        <TextAction
+          label="Discard workout"
+          onPress={onDiscardWorkout}
+          disabled={busy || confirmingDiscard}
+          sport={sport}
+          scheme={scheme}
+          testID={`${testID}-discard`}
+        />
       </YStack>
     </TrainingScreen>
   )

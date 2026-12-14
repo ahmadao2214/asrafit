@@ -17,11 +17,20 @@ import {
 import { SCHEMES, sportTheme, type Scheme } from '../sportTokens'
 
 const LONG = ['M58 394 Q26 316 66 232', 'M66 232 Q150 318 254 268', 'M254 268 Q302 214 214 172']
-const INSTRUMENTS: Run3ScreenId[] = ['history', 'reassessment', 'check-in', 'profile', 'settings', 'max-sheet']
+const INSTRUMENTS: Run3ScreenId[] = [
+  'history',
+  'reassessment',
+  'check-in',
+  'profile',
+  'settings',
+  'max-sheet',
+]
 
 const theme = (scheme: Scheme) => sportTheme('basketball', scheme)
-const wordsHex = (scheme: Scheme) => (scheme === 'chalkboard' ? theme(scheme).chalk.hex : theme(scheme).ink.hex)
-const labelHex = (scheme: Scheme) => (scheme === 'chalkboard' ? theme(scheme).ink.hex : theme(scheme).chalk.hex)
+const wordsHex = (scheme: Scheme) =>
+  scheme === 'chalkboard' ? theme(scheme).chalk.hex : theme(scheme).ink.hex
+const labelHex = (scheme: Scheme) =>
+  scheme === 'chalkboard' ? theme(scheme).ink.hex : theme(scheme).chalk.hex
 
 const mainButton = (text: string, scheme: Scheme) =>
   `<button class="main" type="button" data-role="main-button" style="background:${theme(scheme).button.hex};color:${labelHex(scheme)}">${text}</button>`
@@ -72,7 +81,9 @@ function expectPhaseWordsOnly(html: string) {
 
 function expectInstrument(html: string, scheme: Scheme) {
   const t = theme(scheme)
-  expect(html).toContain(`style="background:${t.instrumentBackground.hex};color:${wordsHex(scheme)}"`)
+  expect(html).toContain(
+    `style="background:${t.instrumentBackground.hex};color:${wordsHex(scheme)}"`
+  )
   expect(html).not.toContain('<svg')
   expect(html).not.toContain('<path')
   expect(html).not.toContain(t.boardSurface.hex)
@@ -99,10 +110,14 @@ describe('Run 3 harness', () => {
 
     it('shows History empty as a board with the play already drawn', () => {
       const html = renderRun3Screen('history-empty', scheme)
-      expect(html).toContain(`data-screen="history-empty" data-scheme="${scheme}" style="background:${t.boardSurface.hex};color:${wordsHex(scheme)}"><h1>History</h1>`)
+      expect(html).toContain(
+        `data-screen="history-empty" data-scheme="${scheme}" style="background:${t.boardSurface.hex};color:${wordsHex(scheme)}"><h1>History</h1>`
+      )
       expect(html).toContain(`<rect width="340" height="700" fill="${t.boardSurface.hex}"/>`)
       for (const d of LONG) {
-        expect(html).toContain(`<path d="${d}" fill="none" stroke="${t.marker.hex}" stroke-width="2.8" stroke-linecap="round"/>`)
+        expect(html).toContain(
+          `<path d="${d}" fill="none" stroke="${t.marker.hex}" stroke-width="2.8" stroke-linecap="round"/>`
+        )
       }
       expect(html.match(/<path /g)).toHaveLength(3)
       for (const d of ORIGINAL_PLAY.basketball.short) expect(html).not.toContain(d)
@@ -143,7 +158,8 @@ describe('Run 3 harness', () => {
       expect(html).toContain('<h1 class="say" id="check-in-title">How did Build feel?</h1>')
       const choice = (text: string, on: boolean) =>
         `<button class="choice" type="button" role="radio" aria-checked="${on}" style="border-color:${on ? t.marker.hex : wordsHex(scheme)}">${text}</button>`
-      for (const item of ['Too easy', 'Challenging', 'Too hard', 'Low', 'High']) expect(html).toContain(choice(item, false))
+      for (const item of ['Too easy', 'Challenging', 'Too hard', 'Low', 'High'])
+        expect(html).toContain(choice(item, false))
       expect(html).toContain(choice('Just right', true))
       expect(html).toContain(choice('Moderate', true))
       expect(html.match(/aria-checked="true"/g)).toHaveLength(2)
@@ -165,7 +181,9 @@ describe('Run 3 harness', () => {
       ]) {
         expect(html).toContain(`<dt>${k}</dt><dd>${v}</dd>`)
       }
-      expect(html).toContain('<h2>My maxes</h2><button class="rowbtn" type="button" data-role="max-row" aria-haspopup="dialog"')
+      expect(html).toContain(
+        '<h2>My maxes</h2><button class="rowbtn" type="button" data-role="max-row" aria-haspopup="dialog"'
+      )
       expect(html).toContain('<span>Back squat</span><span class="val">135 lb</span>')
       expect(html).toContain('<h2>Learn</h2>')
       expect(html).toContain('Training Science<span class="sub">Understand your program</span>')
@@ -178,7 +196,9 @@ describe('Run 3 harness', () => {
 
     it('gives Settings one text action and no toggles', () => {
       const html = renderSettingsPhone(scheme)
-      expect(html).toContain('<h1>Settings</h1><button class="text" type="button">Sign Out</button></main>')
+      expect(html).toContain(
+        '<h1>Settings</h1><button class="text" type="button">Sign Out</button></main>'
+      )
       expect(html.match(/<button/g)).toHaveLength(1)
       expect(html).not.toMatch(/switch|checkbox|toggle/i)
       expect(filledButtons(html, scheme)).toEqual([])
@@ -195,8 +215,12 @@ describe('Run 3 harness', () => {
       const sheet = html.slice(html.indexOf('<section class="sheet"'), html.indexOf('</section>'))
       expect(sheet).toContain('role="dialog" aria-modal="true" aria-labelledby="max-sheet-title"')
       expect(sheet).toContain(`style="background:${t.instrumentBackground.hex};`)
-      expect(sheet).toContain('<h2 id="max-sheet-title">Back squat</h2><button class="text" type="button">Close</button>')
-      expect(sheet).toContain('<button type="button" aria-label="Less load">−</button><output>135 lb</output><button type="button" aria-label="More load">+</button>')
+      expect(sheet).toContain(
+        '<h2 id="max-sheet-title">Back squat</h2><button class="text" type="button">Close</button>'
+      )
+      expect(sheet).toContain(
+        '<button type="button" aria-label="Less load">−</button><output>135 lb</output><button type="button" aria-label="More load">+</button>'
+      )
       expect(filledButtons(sheet, scheme)).toEqual([mainButton('Save', scheme)])
       expect(filledButtons(html, scheme)).toEqual([mainButton('Save', scheme)])
       expect(sheet).not.toContain('<input')
@@ -204,7 +228,9 @@ describe('Run 3 harness', () => {
   })
 
   it('makes the scrim 0.72 opaque', () => {
-    expect(renderRun3Screen('max-sheet')).toContain('.scrim { position: absolute; inset: 0; opacity: 0.72; }')
+    expect(renderRun3Screen('max-sheet')).toContain(
+      '.scrim { position: absolute; inset: 0; opacity: 0.72; }'
+    )
   })
 
   it('marks a chosen check-in with a thicker border and no extra weight', () => {
@@ -236,7 +262,9 @@ describe('Run 3 harness', () => {
       for (const scheme of SCHEMES) {
         const html = RUN3_PHONES[id](scheme)
         const sheetPart = html.slice(html.indexOf('<section'))
-        const stepButtons = (sheetPart.match(/<button type="button" aria-label="(Less|More) load">/g) ?? []).length
+        const stepButtons = (
+          sheetPart.match(/<button type="button" aria-label="(Less|More) load">/g) ?? []
+        ).length
         const classed = (html.match(/<button class="([a-z]+)"/g) ?? []).map((b) => b.slice(15, -1))
         const uncovered = classed.filter((c) => !covered.includes(c))
         expect({ id, uncovered }).toEqual({ id, uncovered: [] })

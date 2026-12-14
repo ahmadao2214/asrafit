@@ -13,7 +13,14 @@ export interface FirstRunLoadingProps {
 function FirstRunLoadingInner({ label, testID }: { label: string; testID: string }) {
   const roles = useSystemRoles()
   return (
-    <YStack flex={1} bg={roles.instrumentBackground} items="center" justify="center" gap="$4" testID={testID}>
+    <YStack
+      flex={1}
+      bg={roles.instrumentBackground}
+      items="center"
+      justify="center"
+      gap="$4"
+      testID={testID}
+    >
       <Spinner size="large" color={roles.words} />
       <Supporting>{label}</Supporting>
     </YStack>

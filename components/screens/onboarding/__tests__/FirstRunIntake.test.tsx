@@ -106,10 +106,10 @@ describe('First Run Intake (Steps 1–4)', () => {
           onSelectSport={jest.fn()}
           onContinue={jest.fn()}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
       expect(flatStyle(step1.getByTestId('first-run-sport-screen')).backgroundColor).toBe(
-        theme.boardSurface.hex,
+        theme.boardSurface.hex
       )
       expect(flatStyle(step1.getByTestId('first-run-header')).paddingTop).toBe(44 + 12)
       expect(flatStyle(step1.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
@@ -132,14 +132,14 @@ describe('First Run Intake (Steps 1–4)', () => {
           onContinue={jest.fn()}
           onBack={jest.fn()}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
       expect(flatStyle(step2.getByTestId('first-run-season-screen')).backgroundColor).toBe(
-        theme.boardSurface.hex,
+        theme.boardSurface.hex
       )
       expect(step2.getByTestId('first-run-step').props.children).toBe('2/5')
       expect(flatStyle(step2.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
-        theme.button.hex,
+        theme.button.hex
       )
       expectNoForbiddenCopy(step2.toJSON())
       step2.unmount()
@@ -153,15 +153,15 @@ describe('First Run Intake (Steps 1–4)', () => {
           onContinue={jest.fn()}
           onBack={jest.fn()}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
       expect(flatStyle(step3.getByTestId('first-run-days-screen')).backgroundColor).toBe(
-        theme.boardSurface.hex,
+        theme.boardSurface.hex
       )
       expect(step3.getByTestId('first-run-step').props.children).toBe('3/5')
       expect(step3.getByTestId('first-run-progress-val-days').props.children).toBe('3/WK')
       expect(flatStyle(step3.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
-        theme.button.hex,
+        theme.button.hex
       )
       expectNoForbiddenCopy(step3.toJSON())
       step3.unmount()
@@ -177,37 +177,50 @@ describe('First Run Intake (Steps 1–4)', () => {
           onContinue={jest.fn()}
           onBack={jest.fn()}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
       expect(flatStyle(step4.getByTestId('first-run-about-screen')).backgroundColor).toBe(
-        theme.boardSurface.hex,
+        theme.boardSurface.hex
       )
       expect(step4.getByTestId('first-run-step').props.children).toBe('4/5')
       expect(step4.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
       expect(flatStyle(step4.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
-        theme.button.hex,
+        theme.button.hex
       )
       expectNoForbiddenCopy(step4.toJSON())
       step4.unmount()
-    },
+    }
   )
 
   describe('Step 1: FirstRunSportScreen', () => {
     it('draws the picked sport solid in the marker and every other sport as a line in the words colour', () => {
       const theme = sportTheme('soccer', 'chalkboard')
       render(
-        <FirstRunSportScreen sport="soccer" scheme="chalkboard" onSelectSport={jest.fn()} onContinue={jest.fn()} />,
-        { wrapper: AllTheProviders },
+        <FirstRunSportScreen
+          sport="soccer"
+          scheme="chalkboard"
+          onSelectSport={jest.fn()}
+          onContinue={jest.fn()}
+        />,
+        { wrapper: AllTheProviders }
       )
       const bodyOf = (slug: string) => {
         const icon = screen.getByTestId(`sport-icon-${slug}`, { includeHiddenElements: true })
-        return within(icon).UNSAFE_getAllByType(Path).find((node) => node.props.d === SPORT_MARKS[slug as 'soccer'][0].d)?.props
+        return within(icon)
+          .UNSAFE_getAllByType(Path)
+          .find((node) => node.props.d === SPORT_MARKS[slug as 'soccer'][0].d)?.props
       }
-      expect(bodyOf('soccer')).toMatchObject({ fill: theme.marker.hex, stroke: theme.marker.hex, fillOpacity: 1 })
-      expect(ALL_SPORTS.filter((slug) => slug !== 'soccer').filter((slug) => {
-        const body = bodyOf(slug)
-        return body?.fill !== 'none' || body?.stroke !== theme.chalk.hex
-      })).toEqual([])
+      expect(bodyOf('soccer')).toMatchObject({
+        fill: theme.marker.hex,
+        stroke: theme.marker.hex,
+        fillOpacity: 1,
+      })
+      expect(
+        ALL_SPORTS.filter((slug) => slug !== 'soccer').filter((slug) => {
+          const body = bodyOf(slug)
+          return body?.fill !== 'none' || body?.stroke !== theme.chalk.hex
+        })
+      ).toEqual([])
     })
 
     it('renders all 27 sports inside a radiogroup, styles selected row with marker border/label (never filled), and fires onSelectSport', () => {
@@ -223,7 +236,7 @@ describe('First Run Intake (Steps 1–4)', () => {
           onSelectSport={onSelectSport}
           onContinue={onContinue}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
 
       const searchInput = getByLabelText('Search sports')
@@ -237,7 +250,7 @@ describe('First Run Intake (Steps 1–4)', () => {
       for (const slug of ALL_SPORTS) {
         expect(getByTestId(`sport-row-${slug}`)).toBeTruthy()
         expect(getByTestId(`sport-row-${slug}-label`).props.children).toBe(
-          SPORT_DISPLAY_NAMES[slug],
+          SPORT_DISPLAY_NAMES[slug]
         )
       }
 
@@ -268,7 +281,7 @@ describe('First Run Intake (Steps 1–4)', () => {
           onSelectSport={jest.fn()}
           onContinue={jest.fn()}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
 
       const searchInput = getByTestId('sport-search-input')
@@ -301,7 +314,7 @@ describe('First Run Intake (Steps 1–4)', () => {
           onContinue={jest.fn()}
           onBack={onBack}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
 
       expect(getByTestId('first-run-title').props.children).toBe('When is your first game?')
@@ -339,7 +352,7 @@ describe('First Run Intake (Steps 1–4)', () => {
           onChangeSeasonStart={onChangeSeasonStart}
           onContinue={jest.fn()}
           onBack={onBack}
-        />,
+        />
       )
 
       expect(getByText('When is your first meet?')).toBeTruthy()
@@ -366,7 +379,7 @@ describe('First Run Intake (Steps 1–4)', () => {
           onChangeTrainingDays={onChangeTrainingDays}
           onContinue={onContinue}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
 
       for (const item of TRAINING_WEEKDAYS) {
@@ -407,7 +420,7 @@ describe('First Run Intake (Steps 1–4)', () => {
           trainingDays={[]}
           onChangeTrainingDays={onChangeTrainingDays}
           onContinue={onContinue}
-        />,
+        />
       )
       expect(getByTestId('training-days-summary').props.children).toBe('0 sessions a week')
       expect(getByTestId('training-days-list').props.children).toBe('Pick at least one day')
@@ -433,7 +446,7 @@ describe('First Run Intake (Steps 1–4)', () => {
           onSelectYears={onSelectYears}
           onContinue={onContinue}
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
 
       expect(getByTestId('about-age-group').props.role).toBe('radiogroup')
@@ -466,7 +479,7 @@ describe('First Run Intake (Steps 1–4)', () => {
           onSelectAgeGroup={onSelectAgeGroup}
           onSelectYears={onSelectYears}
           onContinue={onContinue}
-        />,
+        />
       )
 
       expect(isChecked(getByTestId('age-choice-18-35'))).toBe(true)

@@ -71,25 +71,58 @@ export function renderToday(input: TodayInput): string {
 export const TODAY_SAMPLES: { caption: string; input: TodayInput }[] = [
   {
     caption: '8 weeks out',
-    input: { sport: 'basketball', scheme: 'chalkboard', week: 4, phase: 'Build', phaseStep: 1, phaseOf: 3, season: { kind: 'dated', daysToGame: 56 } },
+    input: {
+      sport: 'basketball',
+      scheme: 'chalkboard',
+      week: 4,
+      phase: 'Build',
+      phaseStep: 1,
+      phaseOf: 3,
+      season: { kind: 'dated', daysToGame: 56 },
+    },
   },
   {
     caption: '10 days out',
-    input: { sport: 'basketball', scheme: 'whiteboard', week: 11, phase: 'Sharpen', phaseStep: 3, phaseOf: 3, season: { kind: 'dated', daysToGame: 10 } },
+    input: {
+      sport: 'basketball',
+      scheme: 'whiteboard',
+      week: 11,
+      phase: 'Sharpen',
+      phaseStep: 3,
+      phaseOf: 3,
+      season: { kind: 'dated', daysToGame: 10 },
+    },
   },
   {
     caption: 'no set season',
-    input: { sport: 'soccer', scheme: 'chalkboard', week: 4, phase: 'Build', phaseStep: 1, phaseOf: 3, season: { kind: 'open', done: 4, total: 12 } },
+    input: {
+      sport: 'soccer',
+      scheme: 'chalkboard',
+      week: 4,
+      phase: 'Build',
+      phaseStep: 1,
+      phaseOf: 3,
+      season: { kind: 'open', done: 4, total: 12 },
+    },
   },
   {
     caption: 'after the first game',
-    input: { sport: 'track', scheme: 'whiteboard', week: 1, phase: 'Build', phaseStep: 1, phaseOf: 3, season: { kind: 'in-season' } },
+    input: {
+      sport: 'track',
+      scheme: 'whiteboard',
+      week: 1,
+      phase: 'Build',
+      phaseStep: 1,
+      phaseOf: 3,
+      season: { kind: 'in-season' },
+    },
   },
 ]
 
 export function renderTodaySheet(): string {
   const cells = TODAY_SAMPLES.map(
-    ({ caption, input }) => `<div class="cell-wrap"><p class="cap">${caption}</p>${renderTodayPhone(input)}</div>`
+    ({ caption, input }) =>
+      `<div class="cell-wrap"><p class="cap">${caption}</p>${renderTodayPhone(input)}</div>`
   ).join('')
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Today</title>${STYLE}</head><body><div class="sheet">${cells}</div></body></html>`
 }

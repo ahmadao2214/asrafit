@@ -10,8 +10,10 @@ const T = 56
 const B = T + 110 * k
 const cx = 170
 const half = T + 55 * k
-const arc = (r: number, x: number, y: number, large = 0, sweep = 0) => `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
-const ring = (x: number, y: number, r: number) => `M${x - r} ${y}${arc(r, x + r, y, 1, 1)}${arc(r, x - r, y, 1, 1)}`
+const arc = (r: number, x: number, y: number, large = 0, sweep = 0) =>
+  `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
+const ring = (x: number, y: number, r: number) =>
+  `M${x - r} ${y}${arc(r, x + r, y, 1, 1)}${arc(r, x - r, y, 1, 1)}`
 
 // Goals stand 15 yd in from each end line; the crease is a 9 ft circle.
 const goalIn = 15 * k
@@ -55,10 +57,14 @@ for (const end of [1, -1] as const) {
     // Restraining line and the attack box.
     { d: `M${L} ${y(restrain)}H${R}` },
     { d: `M${L + boxIn} ${base}V${y(restrain)}`, tone: 'dim', ghost: false },
-    { d: `M${R - boxIn} ${base}V${y(restrain)}`, tone: 'dim', ghost: false },
+    { d: `M${R - boxIn} ${base}V${y(restrain)}`, tone: 'dim', ghost: false }
   )
   // The goal: the line across the crease and the net folding back toward the end line.
-  const goal: FieldLine = { d: `M${cx - mouth / 2} ${gy}L${cx} ${gy - end * netD}L${cx + mouth / 2} ${gy}Z`, amp: 0.25, ghost: false }
+  const goal: FieldLine = {
+    d: `M${cx - mouth / 2} ${gy}L${cx} ${gy - end * netD}L${cx + mouth / 2} ${gy}Z`,
+    amp: 0.25,
+    ghost: false,
+  }
   const creaseLine: FieldLine = { d: ring(cx, gy, crease), amp: 0.35, ghost: false }
   if (end === 1) finishMarks.push(creaseLine, goal)
   else lines.push(creaseLine, goal)

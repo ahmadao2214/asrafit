@@ -4,14 +4,27 @@ describe('restReading', () => {
   const clock = { startedAt: 1_000_000, totalSeconds: 120 }
 
   it('counts up in whole seconds', () => {
-    expect(restReading(clock, 1_000_000)).toEqual({ elapsedSeconds: 0, totalSeconds: 120, fraction: 0, done: false })
+    expect(restReading(clock, 1_000_000)).toEqual({
+      elapsedSeconds: 0,
+      totalSeconds: 120,
+      fraction: 0,
+      done: false,
+    })
     expect(restReading(clock, 1_074_900)).toMatchObject({ elapsedSeconds: 74, done: false })
     expect(restReading(clock, 1_074_900).fraction).toBeCloseTo(74 / 120)
   })
 
   it('stops on the prescribed rest', () => {
-    expect(restReading(clock, 1_120_000)).toMatchObject({ elapsedSeconds: 120, fraction: 1, done: true })
-    expect(restReading(clock, 1_900_000)).toMatchObject({ elapsedSeconds: 120, fraction: 1, done: true })
+    expect(restReading(clock, 1_120_000)).toMatchObject({
+      elapsedSeconds: 120,
+      fraction: 1,
+      done: true,
+    })
+    expect(restReading(clock, 1_900_000)).toMatchObject({
+      elapsedSeconds: 120,
+      fraction: 1,
+      done: true,
+    })
   })
 
   it('never reads below zero when the clock is ahead', () => {

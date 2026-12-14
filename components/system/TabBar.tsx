@@ -6,7 +6,13 @@ import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { selectionFeedback } from '../../lib/haptics'
 import { SPACE } from '../../lib/spaceScale'
-import { MUTED_ALPHA, resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
+import {
+  MUTED_ALPHA,
+  resolveSportSlug,
+  sportTheme,
+  type Scheme,
+  type Sport,
+} from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
 import { useScaledType } from './textScale'
 
@@ -171,7 +177,11 @@ export function TabBar({ activeTab, onSelect, sport, scheme, testID }: TabBarPro
     onSelect(id)
   }
 
-  const handleWebKeyDown = (index: number, id: SystemTabId, event: { key: string; preventDefault: () => void }) => {
+  const handleWebKeyDown = (
+    index: number,
+    id: SystemTabId,
+    event: { key: string; preventDefault: () => void }
+  ) => {
     if (event.key === ' ') {
       event.preventDefault()
       select(id)
@@ -179,7 +189,8 @@ export function TabBar({ activeTab, onSelect, sport, scheme, testID }: TabBarPro
     }
     let nextIndex: number | null = null
     if (event.key === 'ArrowRight') nextIndex = (index + 1) % TAB_CONFIG.length
-    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TAB_CONFIG.length) % TAB_CONFIG.length
+    else if (event.key === 'ArrowLeft')
+      nextIndex = (index - 1 + TAB_CONFIG.length) % TAB_CONFIG.length
     else if (event.key === 'Home') nextIndex = 0
     else if (event.key === 'End') nextIndex = TAB_CONFIG.length - 1
     if (nextIndex === null) return

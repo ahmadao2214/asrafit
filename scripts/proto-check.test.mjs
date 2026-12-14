@@ -36,7 +36,15 @@ describe('parseArgs', () => {
 
   it('narrows to one sport, one scheme and a filter', () => {
     expect(
-      parseArgs(['--sport', 'ice-hockey', '--scheme', 'whiteboard', '--filter', 'today', '--no-build'])
+      parseArgs([
+        '--sport',
+        'ice-hockey',
+        '--scheme',
+        'whiteboard',
+        '--filter',
+        'today',
+        '--no-build',
+      ])
     ).toEqual({
       sports: ['ice-hockey'],
       schemes: ['whiteboard'],
@@ -50,7 +58,9 @@ describe('parseArgs', () => {
   })
 
   it('rejects an unknown sport or scheme, a missing value and an unknown flag', () => {
-    expect(() => parseArgs(['--sport', 'pickleball'])).toThrow('--sport must be "all" or a sport slug')
+    expect(() => parseArgs(['--sport', 'pickleball'])).toThrow(
+      '--sport must be "all" or a sport slug'
+    )
     expect(() => parseArgs(['--scheme', 'dark'])).toThrow(
       '--scheme must be one of chalkboard|whiteboard'
     )

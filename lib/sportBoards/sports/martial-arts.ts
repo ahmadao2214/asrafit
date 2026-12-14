@@ -26,17 +26,45 @@ const lines: FieldLine[] = [{ d: rect(L, T, R, B), amp: 0.5 }]
 // Subtle woven tatami joinery: 2 m module grid split alternately into horizontal
 // and vertical 1 × 2 m tatami mats so the floor reads as tatami, never brick.
 for (let i = 1; i < 5; i++) {
-  lines.push({ d: `M${L} ${T + i * 2 * m}H${R}`, tone: 'ghost', ghost: false, over: 0, amp: 0.15, width: 0.85 })
-  lines.push({ d: `M${L + i * 2 * m} ${T}V${B}`, tone: 'ghost', ghost: false, over: 0, amp: 0.15, width: 0.85 })
+  lines.push({
+    d: `M${L} ${T + i * 2 * m}H${R}`,
+    tone: 'ghost',
+    ghost: false,
+    over: 0,
+    amp: 0.15,
+    width: 0.85,
+  })
+  lines.push({
+    d: `M${L + i * 2 * m} ${T}V${B}`,
+    tone: 'ghost',
+    ghost: false,
+    over: 0,
+    amp: 0.15,
+    width: 0.85,
+  })
 }
 for (let row = 0; row < 5; row++) {
   for (let col = 0; col < 5; col++) {
     const x0 = L + col * 2 * m
     const y0 = T + row * 2 * m
     if ((row + col) % 2 === 0) {
-      lines.push({ d: `M${x0} ${y0 + m}H${x0 + 2 * m}`, tone: 'ghost', ghost: false, over: 0, amp: 0.15, width: 0.85 })
+      lines.push({
+        d: `M${x0} ${y0 + m}H${x0 + 2 * m}`,
+        tone: 'ghost',
+        ghost: false,
+        over: 0,
+        amp: 0.15,
+        width: 0.85,
+      })
     } else {
-      lines.push({ d: `M${x0 + m} ${y0}V${y0 + 2 * m}`, tone: 'ghost', ghost: false, over: 0, amp: 0.15, width: 0.85 })
+      lines.push({
+        d: `M${x0 + m} ${y0}V${y0 + 2 * m}`,
+        tone: 'ghost',
+        ghost: false,
+        over: 0,
+        amp: 0.15,
+        width: 0.85,
+      })
     }
   }
 }
@@ -51,11 +79,23 @@ for (const [sx, sy] of [
 ] as const) {
   const x = cx + sx * (R - cx - 12)
   const y = cy + sy * (B - cy - 12)
-  lines.push({ d: `M${x - sx * 16} ${y}L${x} ${y}L${x} ${y - sy * 16}`, ghost: false, over: 0, amp: 0.15, width: 1.8 })
+  lines.push({
+    d: `M${x - sx * 16} ${y}L${x} ${y}L${x} ${y - sy * 16}`,
+    ghost: false,
+    over: 0,
+    amp: 0.15,
+    width: 1.8,
+  })
 }
 // Opposing bow / stance lines facing each other across the centre clash zone.
 for (const sign of [-1, 1]) {
-  lines.push({ d: `M${cx - 14} ${cy + sign * 42}H${cx + 14}`, ghost: false, over: 0, amp: 0.2, width: 2.6 })
+  lines.push({
+    d: `M${cx - 14} ${cy + sign * 42}H${cx + 14}`,
+    ghost: false,
+    over: 0,
+    amp: 0.2,
+    width: 2.6,
+  })
 }
 // Referee's mark near the top flat of the competition ring.
 lines.push({ d: `M${cx - 9} ${cy - 88}H${cx + 9}`, tone: 'dim', ghost: false, over: 0, amp: 0.15 })

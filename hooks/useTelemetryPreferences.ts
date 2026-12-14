@@ -83,7 +83,11 @@ export function useTelemetryPreferences({
     analyticsOn: !analyticsOptOut,
     setAnalytics,
     replay: showReplay
-      ? { on: !analyticsOptOut && sessionReplayOptIn, disabled: analyticsOptOut, onToggle: setReplay }
+      ? {
+          on: !analyticsOptOut && sessionReplayOptIn,
+          disabled: analyticsOptOut,
+          onToggle: setReplay,
+        }
       : null,
     saving,
     error,

@@ -36,7 +36,8 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
@@ -46,20 +47,22 @@ describe('SplashScreen', () => {
     mockReduced.value = false
   })
 
-  it.each(SCHEMES)('renders static mark on instrumentBackground with no SVG board on %s', (scheme) => {
-    const theme = sportTheme('basketball', scheme)
-    const rendered = render(
-      <SplashScreen sport="basketball" scheme={scheme} testID="splash" />,
-      { wrapper: AllTheProviders },
-    )
+  it.each(SCHEMES)(
+    'renders static mark on instrumentBackground with no SVG board on %s',
+    (scheme) => {
+      const theme = sportTheme('basketball', scheme)
+      const rendered = render(<SplashScreen sport="basketball" scheme={scheme} testID="splash" />, {
+        wrapper: AllTheProviders,
+      })
 
-    expect(flatStyle(rendered.getByTestId('splash')).backgroundColor).toBe(
-      theme.instrumentBackground.hex,
-    )
-    expect(rendered.getByText('AsraFit')).toBeTruthy()
-    expect(rendered.getByText('Training built around your season')).toBeTruthy()
-    expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(0)
-  })
+      expect(flatStyle(rendered.getByTestId('splash')).backgroundColor).toBe(
+        theme.instrumentBackground.hex
+      )
+      expect(rendered.getByText('AsraFit')).toBeTruthy()
+      expect(rendered.getByText('Training built around your season')).toBeTruthy()
+      expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(0)
+    }
+  )
 })
 
 describe('FirstRunRevealScreen', () => {
@@ -87,7 +90,7 @@ describe('FirstRunRevealScreen', () => {
           onAdjustAnswers={onAdjustAnswers}
           testID="reveal"
         />,
-        { wrapper: AllTheProviders },
+        { wrapper: AllTheProviders }
       )
 
       expect(flatStyle(rendered.getByTestId('reveal')).backgroundColor).toBe(theme.boardSurface.hex)
@@ -132,7 +135,7 @@ describe('FirstRunRevealScreen', () => {
       // Replay triggers without crashing.
       fireEvent.press(rendered.getByTestId('reveal-replay'))
       expect(rendered.getByTestId('reveal-board')).toBeTruthy()
-    },
+    }
   )
 
   it('shows Open season when seasonStart is null', () => {
@@ -144,7 +147,7 @@ describe('FirstRunRevealScreen', () => {
         trainingDays={[1, 2, 4, 5]}
         testID="reveal-open"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(getByText('Open season')).toBeTruthy()
@@ -175,7 +178,7 @@ describe('SavePlanSheet', () => {
         onSubmitEmail={onSubmitEmail}
         testID="save-sheet"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(getByText('Save your plan')).toBeTruthy()
@@ -220,7 +223,7 @@ describe('SavePlanSheet', () => {
         scheme="whiteboard"
         testID="closed-save-sheet"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(queryByText('Save your plan')).toBeNull()
@@ -248,11 +251,11 @@ describe('SignInScreen', () => {
         onBuildPlanInstead={onBuildPlanInstead}
         testID="sign-in"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(flatStyle(rendered.getByTestId('sign-in')).backgroundColor).toBe(
-      theme.instrumentBackground.hex,
+      theme.instrumentBackground.hex
     )
     expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(0)
 
@@ -307,12 +310,14 @@ describe('SplashScreen as the First Run opening', () => {
         secondaryAction={{ label: 'I have an account', onPress: onSignIn, testID: 'sign-in' }}
         testID="splash"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(rendered.getByText("Let's build your plan for this season.")).toBeTruthy()
     expect(rendered.queryByText('Training built around your season')).toBeNull()
     expect(flatStyle(rendered.getByTestId('start')).backgroundColor).toBe(theme.button.hex)
-    expect(flatStyle(rendered.getByTestId('sign-in')).backgroundColor ?? 'transparent').toBe('transparent')
+    expect(flatStyle(rendered.getByTestId('sign-in')).backgroundColor ?? 'transparent').toBe(
+      'transparent'
+    )
     fireEvent.press(rendered.getByTestId('start'))
     fireEvent.press(rendered.getByTestId('sign-in'))
     expect(onStart).toHaveBeenCalledTimes(1)
@@ -347,8 +352,13 @@ describe('SavePlanSheet sign-up steps', () => {
   it('collects a first name and password on the account step', () => {
     const onCreateAccount = jest.fn()
     const { getByTestId, getByText, queryByTestId } = render(
-      <SavePlanSheet {...base} step="account" onCreateAccount={onCreateAccount} fieldErrors={{ name: 'Enter your first name.' }} />,
-      { wrapper: AllTheProviders },
+      <SavePlanSheet
+        {...base}
+        step="account"
+        onCreateAccount={onCreateAccount}
+        fieldErrors={{ name: 'Enter your first name.' }}
+      />,
+      { wrapper: AllTheProviders }
     )
     expect(getByText('Create your account for a@b.co.')).toBeTruthy()
     expect(getByText('Enter your first name.')).toBeTruthy()
@@ -361,9 +371,12 @@ describe('SavePlanSheet sign-up steps', () => {
 
   it('submits the code at six digits and keeps only digits', () => {
     const onSubmitCode = jest.fn()
-    const { getByTestId, getByText } = render(<SavePlanSheet {...base} step="code" onSubmitCode={onSubmitCode} />, {
-      wrapper: AllTheProviders,
-    })
+    const { getByTestId, getByText } = render(
+      <SavePlanSheet {...base} step="code" onSubmitCode={onSubmitCode} />,
+      {
+        wrapper: AllTheProviders,
+      }
+    )
     expect(getByText('Check your email')).toBeTruthy()
     expect(getByText('Enter the 6-digit code we sent to a@b.co.')).toBeTruthy()
     fireEvent.changeText(getByTestId('sheet-code'), '42 4')
@@ -376,7 +389,7 @@ describe('SavePlanSheet sign-up steps', () => {
     const onSaveSignedIn = jest.fn()
     const { getByTestId, getByText, queryByTestId } = render(
       <SavePlanSheet {...base} signedInAs="a@b.co" onSaveSignedIn={onSaveSignedIn} />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(getByText('Signed in as a@b.co')).toBeTruthy()
     expect(queryByTestId('sheet-google')).toBeNull()
@@ -386,7 +399,9 @@ describe('SavePlanSheet sign-up steps', () => {
   })
 
   it('holds while the plan saves', () => {
-    const { getByTestId, getByText } = render(<SavePlanSheet {...base} step="saving" />, { wrapper: AllTheProviders })
+    const { getByTestId, getByText } = render(<SavePlanSheet {...base} step="saving" />, {
+      wrapper: AllTheProviders,
+    })
     expect(getByTestId('sheet-saving')).toBeTruthy()
     expect(getByText('Saving your plan…')).toBeTruthy()
   })
@@ -396,7 +411,7 @@ describe('SavePlanSheet sign-up steps', () => {
     const onChangeEmail = jest.fn()
     const choose = render(
       <SavePlanSheet {...base} initialEmail="a@b.co" isSubmitting onSubmitEmail={onSubmitEmail} />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent(choose.getByTestId('sheet-email-input'), 'submitEditing')
     expect(onSubmitEmail).not.toHaveBeenCalled()
@@ -404,7 +419,7 @@ describe('SavePlanSheet sign-up steps', () => {
 
     const account = render(
       <SavePlanSheet {...base} step="account" isSubmitting onChangeEmail={onChangeEmail} />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent.press(account.getByTestId('sheet-change-email'))
     expect(onChangeEmail).not.toHaveBeenCalled()
@@ -422,7 +437,7 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
 
     const withApple = render(
       <SignInScreen onContinueWithApple={onContinueWithApple} testID="signin" />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(withApple.getByText('Continue with Apple')).toBeTruthy()
     // Apple alone still gets the divider above the email field.
@@ -433,7 +448,7 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
 
     const submitting = render(
       <SignInScreen onContinueWithApple={onContinueWithApple} isSubmitting testID="signin" />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent.press(submitting.getByTestId('signin-apple'))
     expect(onContinueWithApple).toHaveBeenCalledTimes(1)
@@ -452,7 +467,7 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
         onResendCode={onResendCode}
         testID="signin"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent.press(rendered.getByTestId('signin-google'))
     expect(onContinueWithGoogle).toHaveBeenCalledTimes(1)
@@ -469,7 +484,7 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
         onResendCode={onResendCode}
         testID="signin"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     // Correcting digit index 2 preserves digits 456 after it.
     fireEvent.changeText(codeStep.getByTestId('signin-code-input-digit-2'), '9')
@@ -491,7 +506,7 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
         onSendCode={onSendCode}
         testID="signin"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent(emailStep.getByTestId('signin-email-input'), 'submitEditing')
     expect(onSendCode).not.toHaveBeenCalled()
@@ -508,7 +523,7 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
         onVerifyCode={onVerifyCode}
         testID="signin"
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent(codeStep.getByTestId('signin-code-input-digit-5'), 'submitEditing')
     fireEvent(codeStep.getByTestId('signin-code-input-digit-5'), 'submitEditing')

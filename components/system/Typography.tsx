@@ -34,7 +34,7 @@ export type SystemTextProps = Omit<GetProps<typeof Text>, 'color'> & {
 
 function resolveTextColor(
   color: SystemTextColor | undefined,
-  roles: SystemColorRoles,
+  roles: SystemColorRoles
 ): ColorTokens {
   if (!color || color === 'words') return roles.words
   if (color === 'marker') return roles.marker
@@ -44,7 +44,7 @@ function resolveTextColor(
 
 function mergeNumericStyle(
   isNumeric: boolean | undefined,
-  style: SystemTextProps['style'],
+  style: SystemTextProps['style']
 ): SystemTextProps['style'] {
   if (!isNumeric) return style
   if (!style) return numeric
@@ -63,7 +63,7 @@ function useRoleType(
   role: TypeRole,
   cap: SystemTextProps['maxFontSizeMultiplier'],
   fontSize: SystemTextProps['fontSize'],
-  lineHeight: SystemTextProps['lineHeight'],
+  lineHeight: SystemTextProps['lineHeight']
 ) {
   const preview = useTextScalePreview()
   const size = fontSize ?? TYPE_SCALE[role].size

@@ -767,7 +767,10 @@ describe('an extra set the athlete added ("+ Add set")', () => {
       exercises: review!.exercises as never,
       plan: [],
     })
-    expect(data.lifts[0]).toMatchObject({ status: 'Done', logged: '45 lb × 10, 45 lb × 10, 50 lb × 10' })
+    expect(data.lifts[0]).toMatchObject({
+      status: 'Done',
+      logged: '45 lb × 10, 45 lb × 10, 50 lb × 10',
+    })
     expect(data.meta).toContain('3 sets logged')
   })
 })

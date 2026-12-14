@@ -19,7 +19,10 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
   }, [position])
 
   // order is normalized on load: every main exercise once, by template index
-  const exercises = useMemo(() => orderedMainExercises(templateExercises, order), [templateExercises, order])
+  const exercises = useMemo(
+    () => orderedMainExercises(templateExercises, order),
+    [templateExercises, order]
+  )
 
   // Follow the list actually shown, so the bounds hold even when a stale order
   // names fewer exercises than were loaded
@@ -28,11 +31,14 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
   }, [exercises.length])
 
   /** Seed the queue from a saved session. */
-  const load = useCallback((savedOrder: readonly number[], startPosition: number, count: number) => {
-    setOrder([...savedOrder])
-    setPosition(startPosition)
-    countRef.current = count
-  }, [])
+  const load = useCallback(
+    (savedOrder: readonly number[], startPosition: number, count: number) => {
+      setOrder([...savedOrder])
+      setPosition(startPosition)
+      countRef.current = count
+    },
+    []
+  )
 
   const goTo = useCallback((next: number) => setPosition(next), [])
 
@@ -51,11 +57,14 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
   }, [])
 
   /** Move an upcoming exercise. False when the move isn't allowed. */
-  const reorder = useCallback((fromPosition: number, toPosition: number): boolean => {
-    if (moveUpcoming(order, fromPosition, toPosition, positionRef.current) === order) return false
-    setOrder((prev) => [...moveUpcoming(prev, fromPosition, toPosition, positionRef.current)])
-    return true
-  }, [order])
+  const reorder = useCallback(
+    (fromPosition: number, toPosition: number): boolean => {
+      if (moveUpcoming(order, fromPosition, toPosition, positionRef.current) === order) return false
+      setOrder((prev) => [...moveUpcoming(prev, fromPosition, toPosition, positionRef.current)])
+      return true
+    },
+    [order]
+  )
 
   return {
     /** Template indices of the main exercises, in the athlete's order. */

@@ -75,7 +75,12 @@ function ToolbarPill({
         borderWidth={1.5}
         borderColor={active ? palette.marker : palette.button}
       >
-        <Text fontSize={13} fontWeight="700" color={active ? palette.text : buttonInk} selectable={false}>
+        <Text
+          fontSize={13}
+          fontWeight="700"
+          color={active ? palette.text : buttonInk}
+          selectable={false}
+        >
           {label}
         </Text>
       </View>

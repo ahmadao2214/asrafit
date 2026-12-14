@@ -110,8 +110,8 @@ describe('abandonedPause', () => {
   })
 
   it('keeps the pause between the start and now', () => {
-    expect(abandonedPause({ startedAt: start, lastActiveAt: start - 5 * MIN }, start + 60 * MIN)).toEqual(
-      { pausedAt: start }
-    )
+    expect(
+      abandonedPause({ startedAt: start, lastActiveAt: start - 5 * MIN }, start + 60 * MIN)
+    ).toEqual({ pausedAt: start })
   })
 })

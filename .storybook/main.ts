@@ -59,7 +59,10 @@ const config: StorybookConfig = {
                   () => ({ contents: '', loader: 'js' })
                 )
                 build.onLoad(
-                  { filter: /react-native-svg[\\/]lib[\\/]module[\\/]fabric[\\/]NativeSvgSoundModule\.js$/ },
+                  {
+                    filter:
+                      /react-native-svg[\\/]lib[\\/]module[\\/]fabric[\\/]NativeSvgSoundModule\.js$/,
+                  },
                   () => ({ contents: 'export default null;', loader: 'js' })
                 )
               },

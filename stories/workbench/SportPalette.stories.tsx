@@ -28,7 +28,8 @@ function SportPaletteMatrix() {
           27 SPORT PALETTES
         </Text>
         <Text fontSize={13} color={palette.text} opacity={0.72}>
-          {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'} · OKLCH contrast verified (216/216 AA)
+          {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'} · OKLCH contrast verified (216/216
+          AA)
         </Text>
       </YStack>
 
@@ -52,12 +53,7 @@ function SportPaletteMatrix() {
               borderColor={(isSelected ? t.marker.hex : palette.text) as FrameColor}
             >
               <XStack items="center" gap="$2.5" flex={1}>
-                <View
-                  width={18}
-                  height={18}
-                  rounded={999}
-                  bg={t.marker.hex as FrameColor}
-                />
+                <View width={18} height={18} rounded={999} bg={t.marker.hex as FrameColor} />
                 <YStack flex={1}>
                   <Text fontSize={14} fontWeight="600" color={palette.text}>
                     {SPORT_NAMES[slug]}

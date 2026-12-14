@@ -127,7 +127,8 @@ export function CheckInScreen({
             const webProps =
               Platform.OS === 'web'
                 ? ({
-                    tabIndex: selected || (energy === null && choice === ENERGY_CHOICES[0]) ? 0 : -1,
+                    tabIndex:
+                      selected || (energy === null && choice === ENERGY_CHOICES[0]) ? 0 : -1,
                     onKeyDown: (event: { key: string; preventDefault: () => void }) => {
                       const index = ENERGY_CHOICES.indexOf(choice)
                       if (event.key === ' ') {
@@ -144,7 +145,7 @@ export function CheckInScreen({
                       onChangeEnergy(ENERGY_CHOICES[nextIndex])
                       if (typeof document !== 'undefined') {
                         const next = document.querySelector<HTMLElement>(
-                          `[data-testid="${testID}-energy-${slugOf(ENERGY_CHOICES[nextIndex])}"]`,
+                          `[data-testid="${testID}-energy-${slugOf(ENERGY_CHOICES[nextIndex])}"]`
                         )
                         next?.focus()
                       }

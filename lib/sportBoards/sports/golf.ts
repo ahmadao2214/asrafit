@@ -29,7 +29,8 @@ const side = (sgn: 1 | -1): Pt[] =>
     const w = half(t) * sgn
     return { x: p.x + ((b.y - a.y) / m) * w, y: p.y - ((b.x - a.x) / m) * w }
   })
-const poly = (pts: Pt[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('')
+const poly = (pts: Pt[]) =>
+  pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('')
 const left = side(1)
 const right = side(-1)
 const fairway = poly([...left, ...right.slice().reverse()]) + 'Z'
@@ -64,14 +65,26 @@ const lines: FieldLine[] = [
   { d: blob(green.x, green.y, 50, 36, 6, 3) },
   { d: blob(green.x, green.y, 58, 44, 7, 3), tone: 'dim', ghost: false, dash: [3, 5], amp: 0.4 },
   // A tier line across the green.
-  { d: `M${green.x - 38} ${green.y + 14}Q${green.x} ${green.y - 2} ${green.x + 40} ${green.y + 18}`, tone: 'dim', ghost: false, over: 0, amp: 0.3 },
+  {
+    d: `M${green.x - 38} ${green.y + 14}Q${green.x} ${green.y - 2} ${green.x + 40} ${green.y + 18}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.3,
+  },
   // Bunkers guarding the approach, front left and front right.
   { d: blob(150, 156, 18, 11, -4, 3), ghost: false, amp: 0.4 },
   { d: blob(268, 158, 15, 10, 3, -2), ghost: false, amp: 0.4 },
   // A fairway bunker at the corner of the dogleg.
   { d: blob(176, 258, 13, 8, 2, 2), tone: 'dim', ghost: false, amp: 0.3 },
   // 150-yard stake on the fairway edge.
-  { d: `M${right[12].x.toFixed(1)} ${right[12].y.toFixed(1)}l8 -3`, tone: 'dim', ghost: false, over: 0, amp: 0 },
+  {
+    d: `M${right[12].x.toFixed(1)} ${right[12].y.toFixed(1)}l8 -3`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0,
+  },
 ]
 
 export const golfBoard: SportBoardSpec = {
@@ -95,9 +108,20 @@ export const golfBoard: SportBoardSpec = {
   ],
   // The cup, the flagstick and the pennant.
   finishMarks: [
-    { d: `M${cup.x - 3} ${cup.y}A3 3 0 1 1 ${cup.x + 3} ${cup.y}A3 3 0 1 1 ${cup.x - 3} ${cup.y}Z`, ghost: false, amp: 0, width: 1.8 },
+    {
+      d: `M${cup.x - 3} ${cup.y}A3 3 0 1 1 ${cup.x + 3} ${cup.y}A3 3 0 1 1 ${cup.x - 3} ${cup.y}Z`,
+      ghost: false,
+      amp: 0,
+      width: 1.8,
+    },
     { d: `M${cup.x} ${cup.y}V${cup.y - 44}`, ghost: false, over: 0, amp: 0.2, width: 1.8 },
-    { d: `M${cup.x} ${cup.y - 44}L${cup.x + 22} ${cup.y - 38}L${cup.x} ${cup.y - 32}`, ghost: false, over: 0, amp: 0.2, width: 2 },
+    {
+      d: `M${cup.x} ${cup.y - 44}L${cup.x + 22} ${cup.y - 38}L${cup.x} ${cup.y - 32}`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 2,
+    },
   ],
   // Tee to landing zone, round the dogleg, up onto the green.
   route: {

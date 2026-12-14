@@ -45,18 +45,24 @@ for (const end of [1, -1] as const) {
   lines.push(
     { d: `M${L} ${y(22 * k)}H${R}` },
     { d: `M${L} ${y(40 * k)}H${R}`, tone: 'dim', ghost: false, dash: [8, 7] },
-    { d: `M${L} ${y(5 * k)}H${R}`, tone: 'dim', ghost: false, amp: 0.4, dash: [3, 12] },
+    { d: `M${L} ${y(5 * k)}H${R}`, tone: 'dim', ghost: false, amp: 0.4, dash: [3, 12] }
   )
 }
 // The 5 m and 15 m lines in from each touchline, dashed between the 5 m lines.
 for (const x of [L + 5 * k, L + 15 * k, R - 15 * k, R - 5 * k]) {
-  lines.push({ d: `M${x} ${tryTop + 5 * k}V${tryBot - 5 * k}`, tone: 'dim', ghost: false, amp: 0.4, dash: [4, 16] })
+  lines.push({
+    d: `M${x} ${tryTop + 5 * k}V${tryBot - 5 * k}`,
+    tone: 'dim',
+    ghost: false,
+    amp: 0.4,
+    dash: [4, 16],
+  })
 }
 // The far posts.
 lines.push(
   { d: `M${cx - postW} ${tryBot}V${tryBot + postH}`, over: 0, ghost: false, amp: 0.3 },
   { d: `M${cx + postW} ${tryBot}V${tryBot + postH}`, over: 0, ghost: false, amp: 0.3 },
-  { d: `M${cx - postW} ${tryBot + barH}H${cx + postW}`, over: 0, ghost: false, amp: 0.3 },
+  { d: `M${cx - postW} ${tryBot + barH}H${cx + postW}`, over: 0, ghost: false, amp: 0.3 }
 )
 
 // The finish: the top try line and the H posts.

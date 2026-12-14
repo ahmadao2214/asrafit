@@ -12,7 +12,8 @@ const cx = 170
 const keyW = (16 * k) / 2
 const keyD = 19 * k
 const r3 = 23.75 * k
-const arc = (r: number, x: number, y: number, large = 0, sweep = 0) => `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
+const arc = (r: number, x: number, y: number, large = 0, sweep = 0) =>
+  `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
 
 const lines: FieldLine[] = [
   { d: `M${L} ${T}H${R}` },
@@ -20,7 +21,9 @@ const lines: FieldLine[] = [
   { d: `M${L} ${T}V${B}` },
   { d: `M${L} ${B}H${R}` },
   { d: `M${L} ${T + 47 * k}H${R}` },
-  { d: `M${cx - 6 * k} ${T + 47 * k}${arc(6 * k, cx + 6 * k, T + 47 * k, 1, 1)}${arc(6 * k, cx - 6 * k, T + 47 * k, 1, 1)}` },
+  {
+    d: `M${cx - 6 * k} ${T + 47 * k}${arc(6 * k, cx + 6 * k, T + 47 * k, 1, 1)}${arc(6 * k, cx - 6 * k, T + 47 * k, 1, 1)}`,
+  },
 ]
 const finishMarks: FieldLine[] = []
 for (const end of [1, -1] as const) {
@@ -34,13 +37,24 @@ for (const end of [1, -1] as const) {
     { d: `M${cx - keyW} ${base}V${y(keyD)}H${cx + keyW}V${base}` },
     { d: `M${cx - 6 * k} ${y(keyD)}${arc(6 * k, cx + 6 * k, y(keyD), 0, sw)}` },
     // The far half of the free-throw circle is dashed.
-    { d: `M${cx - 6 * k} ${y(keyD)}${arc(6 * k, cx + 6 * k, y(keyD), 0, 1 - sw)}`, tone: 'dim', ghost: false, dash: [5, 5] },
-    { d: `M${L + cornerX} ${base}V${ry + end * dy}${arc(r3, R - cornerX, ry + end * dy, 0, sw)}V${base}` },
+    {
+      d: `M${cx - 6 * k} ${y(keyD)}${arc(6 * k, cx + 6 * k, y(keyD), 0, 1 - sw)}`,
+      tone: 'dim',
+      ghost: false,
+      dash: [5, 5],
+    },
+    {
+      d: `M${L + cornerX} ${base}V${ry + end * dy}${arc(r3, R - cornerX, ry + end * dy, 0, sw)}V${base}`,
+    },
     { d: `M${cx - 4 * k} ${ry}${arc(4 * k, cx + 4 * k, ry, 0, sw)}`, ghost: false },
     // Backboard.
-    { d: `M${cx - 3 * k} ${y(4 * k)}H${cx + 3 * k}`, over: 0, ghost: false },
+    { d: `M${cx - 3 * k} ${y(4 * k)}H${cx + 3 * k}`, over: 0, ghost: false }
   )
-  const rim: FieldLine = { d: `M${cx - 6} ${ry}${arc(6, cx + 6, ry, 1, 1)}${arc(6, cx - 6, ry, 1, 1)}`, amp: 0.25, ghost: false }
+  const rim: FieldLine = {
+    d: `M${cx - 6} ${ry}${arc(6, cx + 6, ry, 1, 1)}${arc(6, cx - 6, ry, 1, 1)}`,
+    amp: 0.25,
+    ghost: false,
+  }
   if (end === 1) finishMarks.push(rim)
   else lines.push(rim)
 }

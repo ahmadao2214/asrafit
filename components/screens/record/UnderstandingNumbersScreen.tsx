@@ -1,14 +1,7 @@
 import React from 'react'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import {
-  Body,
-  Divider,
-  Overline,
-  Supporting,
-  SurfaceCard,
-  Title,
-} from '../../system'
+import { Body, Divider, Overline, Supporting, SurfaceCard, Title } from '../../system'
 import { formatPounds } from './maxes'
 import { RecordShell } from './RecordShell'
 
@@ -116,7 +109,11 @@ export function UnderstandingNumbersBody({
           {RPE_ROWS.map((row) => (
             <YStack key={row.rpe} gap="$1">
               <Divider sport={sport} scheme={scheme} />
-              <KeyRow figure={`RPE ${row.rpe}`} label={row.reserve} testID={`${testID}-rpe-${row.rpe}`} />
+              <KeyRow
+                figure={`RPE ${row.rpe}`}
+                label={row.reserve}
+                testID={`${testID}-rpe-${row.rpe}`}
+              />
             </YStack>
           ))}
         </YStack>

@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react'
 import { AccessibilityInfo, Platform } from 'react-native'
 
 function initialReducedMotion(): boolean | null {
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function'
+  ) {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches
   }
   return null

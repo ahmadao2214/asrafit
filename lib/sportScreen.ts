@@ -40,7 +40,11 @@ export function phaseStep(phase: Phase | string | null | undefined): number {
 }
 
 /** The week of the whole plan: phase week 2 of SPP, 4 weeks a phase, is week 6. */
-export function programWeek(phase: Phase | string | null | undefined, week: number, weeksPerPhase: number): number {
+export function programWeek(
+  phase: Phase | string | null | undefined,
+  week: number,
+  weeksPerPhase: number
+): number {
   const w = Math.min(Math.max(1, week), weeksPerPhase)
   return (phaseStep(phase) - 1) * weeksPerPhase + w
 }
@@ -69,7 +73,10 @@ export function seasonSource<T extends SeasonIntake>(intakes: readonly T[]): T |
  * When the first game is, from the intake: it said the season starts
  * `weeksUntilSeason` weeks after it was answered. Null when there is no set season.
  */
-export function seasonStartsAt(intakeCompletedAt: number, weeksUntilSeason: number | null | undefined): number | null {
+export function seasonStartsAt(
+  intakeCompletedAt: number,
+  weeksUntilSeason: number | null | undefined
+): number | null {
   if (weeksUntilSeason === null || weeksUntilSeason === undefined) return null
   return intakeCompletedAt + weeksUntilSeason * WEEK_MS
 }

@@ -38,7 +38,14 @@ const lines: FieldLine[] = [
   { d: `M${cx} ${short[1]}V${B}` },
   // The net: a bold tape between the posts on the doubles sidelines, the mesh dashed below.
   { d: `M${L - 6} ${net}H${R + 6}`, width: 3, ghost: false, over: 0, amp: 0.35 },
-  { d: `M${L - 6} ${net + 4}H${R + 6}`, tone: 'dim', ghost: false, over: 0, amp: 0.2, dash: [2, 3] },
+  {
+    d: `M${L - 6} ${net + 4}H${R + 6}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.2,
+    dash: [2, 3],
+  },
 ]
 
 const tints: TintZone[] = [
@@ -65,7 +72,15 @@ export const badmintonBoard: SportBoardSpec = {
     { x: R + 6, y: net, r: 2.8 },
   ],
   // The far back corner is the finish: the smash lands between the back line and the service line.
-  finishMarks: [{ d: `M${L + 3} ${T + 3}H${L + zoneW - 3}V${long[0] - 3}H${L + 3}Z`, ghost: false, over: 0, amp: 0.25, width: 2.4 }],
+  finishMarks: [
+    {
+      d: `M${L + 3} ${T + 3}H${L + zoneW - 3}V${long[0] - 3}H${L + 3}Z`,
+      ghost: false,
+      over: 0,
+      amp: 0.25,
+      width: 2.4,
+    },
+  ],
   route: {
     legs: ['M230 398 Q168 402 106 372', 'M106 372 Q166 352 226 310', 'M226 310 Q186 308 156 276'],
     styles: ['cut', 'cut', 'cut'],

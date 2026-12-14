@@ -115,9 +115,7 @@ function ExerciseDetailInner({
     >
       <YStack gap="$2">
         <DetailTopBar context={data.context} onBack={onBack} testID={testID} />
-        <Display testID={`${testID}-title`}>
-          {data.name}
-        </Display>
+        <Display testID={`${testID}-title`}>{data.name}</Display>
         {data.summary ? <Supporting>{data.summary}</Supporting> : null}
       </YStack>
 

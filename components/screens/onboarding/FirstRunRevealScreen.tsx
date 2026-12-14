@@ -78,7 +78,7 @@ function FirstRunRevealInner({
 
   const normalizedDays = useMemo(
     () => normalizeTrainingDays(trainingDays ?? DEFAULT_TRAINING_DAYS),
-    [trainingDays],
+    [trainingDays]
   )
 
   const resolvedFirstSession = useMemo(() => {
@@ -110,10 +110,7 @@ function FirstRunRevealInner({
 
   return (
     <YStack testID={testID} flex={1} bg={roles.boardSurface}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1 }}
-      >
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
         <YStack
           flex={1}
           pt={insets.top + 12}

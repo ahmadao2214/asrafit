@@ -45,8 +45,20 @@ for (let i = 1; i < 9; i++) {
 
 // The iconic center X.
 const xr = 8
-lines.push({ d: `M${cx - xr} ${cy - xr}L${cx + xr} ${cy + xr}`, ghost: false, over: 0.5, amp: 0.2, width: 2.2 })
-lines.push({ d: `M${cx + xr} ${cy - xr}L${cx - xr} ${cy + xr}`, ghost: false, over: 0.5, amp: 0.2, width: 2.2 })
+lines.push({
+  d: `M${cx - xr} ${cy - xr}L${cx + xr} ${cy + xr}`,
+  ghost: false,
+  over: 0.5,
+  amp: 0.2,
+  width: 2.2,
+})
+lines.push({
+  d: `M${cx + xr} ${cy - xr}L${cx - xr} ${cy + xr}`,
+  ghost: false,
+  over: 0.5,
+  amp: 0.2,
+  width: 2.2,
+})
 
 // Symmetrical 8-count V / pyramid stunt formation dots, mirrored across center strip.
 const formationRows = [
@@ -65,8 +77,24 @@ for (const [dx, y] of formationRows) {
 const [frontDx, frontY] = formationRows[0]
 const [backDx, backY] = formationRows[formationRows.length - 1]
 lines.push(
-  { d: `M${cx - backDx} ${backY}L${cx - frontDx} ${frontY}`, tone: 'dim', ghost: false, over: 0, amp: 0, dash: [4, 4], width: 1.5 },
-  { d: `M${cx + backDx} ${backY}L${cx + frontDx} ${frontY}`, tone: 'dim', ghost: false, over: 0, amp: 0, dash: [4, 4], width: 1.5 },
+  {
+    d: `M${cx - backDx} ${backY}L${cx - frontDx} ${frontY}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0,
+    dash: [4, 4],
+    width: 1.5,
+  },
+  {
+    d: `M${cx + backDx} ${backY}L${cx + frontDx} ${frontY}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0,
+    dash: [4, 4],
+    width: 1.5,
+  }
 )
 
 // 3-leg choreographic blocking coordinates (100% inside the 9-strip mat).
@@ -92,10 +120,28 @@ export const cheerleadingBoard: SportBoardSpec = {
   dots,
   finishMarks: [
     // Stage-front accent line inside the front boundary across the center 3 strips.
-    { d: `M${L + 3 * strip} ${stageY}H${L + 6 * strip}`, ghost: false, over: 0, amp: 0.2, width: 3.4 },
+    {
+      d: `M${L + 3 * strip} ${stageY}H${L + 6 * strip}`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 3.4,
+    },
     // Center-front showpiece hit brackets framing the final hit spot inside the floor.
-    { d: `M${cx - 16} ${hitY - 10}L${cx - 21} ${hitY}L${cx - 16} ${hitY + 10}`, ghost: false, over: 0, amp: 0.15, width: 2.2 },
-    { d: `M${cx + 16} ${hitY - 10}L${cx + 21} ${hitY}L${cx + 16} ${hitY + 10}`, ghost: false, over: 0, amp: 0.15, width: 2.2 },
+    {
+      d: `M${cx - 16} ${hitY - 10}L${cx - 21} ${hitY}L${cx - 16} ${hitY + 10}`,
+      ghost: false,
+      over: 0,
+      amp: 0.15,
+      width: 2.2,
+    },
+    {
+      d: `M${cx + 16} ${hitY - 10}L${cx + 21} ${hitY}L${cx + 16} ${hitY + 10}`,
+      ghost: false,
+      over: 0,
+      amp: 0.15,
+      width: 2.2,
+    },
   ],
   route: {
     // Leg 1: back-left formation entry curving toward center.

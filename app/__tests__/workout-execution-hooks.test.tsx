@@ -261,7 +261,8 @@ describe('usePauseResume', () => {
     | undefined
   const leftOpen = (pausedAt: number) =>
     ({ _id: 'session_1', pausedAt, pauseReason: 'left_open' }) as const
-  const exited = (pausedAt: number) => ({ _id: 'session_1', pausedAt, pauseReason: 'exit' }) as const
+  const exited = (pausedAt: number) =>
+    ({ _id: 'session_1', pausedAt, pauseReason: 'exit' }) as const
 
   function setup(
     session: TestSession,

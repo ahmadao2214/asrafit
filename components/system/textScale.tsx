@@ -11,7 +11,9 @@ import { useWindowDimensions } from 'react-native'
 const TextScalePreviewContext = createContext<number | null>(null)
 
 export function TextScalePreview({ scale, children }: { scale: number; children: ReactNode }) {
-  return <TextScalePreviewContext.Provider value={scale}>{children}</TextScalePreviewContext.Provider>
+  return (
+    <TextScalePreviewContext.Provider value={scale}>{children}</TextScalePreviewContext.Provider>
+  )
 }
 
 /** The preview scale, or null in the app (the OS scales the text there). */
@@ -37,7 +39,7 @@ export function useFontScale(): number {
 export function useScaledType(
   type: { size: number; lineHeight: number },
   /** The role's `maxFontSizeMultiplier`. Null or 0 means no cap, as in React Native. */
-  cap: number | null | undefined,
+  cap: number | null | undefined
 ): { fontSize: number; lineHeight: number } {
   const preview = useTextScalePreview()
   if (preview === null) return { fontSize: type.size, lineHeight: type.lineHeight }

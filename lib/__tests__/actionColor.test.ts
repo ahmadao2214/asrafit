@@ -6,7 +6,8 @@ import { contrastRatio } from '../contrast'
 // The action color is the neutral button face (issue #210): $primary fills
 // buttons under $background labels, and $primaryText (the same face) colors
 // action text and icons on the screen and on cards.
-const themes = (config as unknown as { themes: Record<string, Record<string, { val: string }>> }).themes
+const themes = (config as unknown as { themes: Record<string, Record<string, { val: string }>> })
+  .themes
 
 describe('action color', () => {
   for (const mode of ['light', 'dark'] as const) {

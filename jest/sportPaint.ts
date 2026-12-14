@@ -7,11 +7,13 @@ import type { SportThemeName } from '../lib/sportTamaguiTheme'
 
 type Styled = { props: { style?: unknown }; parent: Styled | null }
 
-export const SPORT_SCHEMES = ['chalkboard', 'whiteboard'] as const satisfies readonly (Scheme & SportThemeName)[]
+export const SPORT_SCHEMES = ['chalkboard', 'whiteboard'] as const satisfies readonly (Scheme &
+  SportThemeName)[]
 
 /** The flattened style a node paints with. */
 export function paint(node: { props: { style?: unknown } }) {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
 /** Tamagui wraps a button label. The face is the first ancestor that paints a background. */
@@ -57,12 +59,21 @@ export function sportPaint(scheme: Scheme) {
 }
 
 /** Every colour a node or its descendants paint, for "this never shows up" checks. */
-export function paintedColors(node: { props: { style?: unknown }; children?: unknown[] }): string[] {
+export function paintedColors(node: {
+  props: { style?: unknown }
+  children?: unknown[]
+}): string[] {
   const out: string[] = []
   const walk = (n: unknown) => {
     if (!n || typeof n !== 'object' || !('props' in n)) return
     const style = paint(n as { props: { style?: unknown } })
-    for (const key of ['color', 'backgroundColor', 'borderColor', 'borderTopColor', 'borderLeftColor'] as const) {
+    for (const key of [
+      'color',
+      'backgroundColor',
+      'borderColor',
+      'borderTopColor',
+      'borderLeftColor',
+    ] as const) {
       const value = style[key]
       if (typeof value === 'string') out.push(value.toUpperCase())
     }

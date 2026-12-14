@@ -60,7 +60,8 @@ function useFirstRunBase() {
   const ready = draft !== null && sports !== undefined
   const now = useMemo(() => new Date(), [])
   // Back without history (a relaunch that resumed mid-way) goes to the step before.
-  const backTo = (route: string) => () => (router.canGoBack() ? router.back() : router.replace(href(route)))
+  const backTo = (route: string) => () =>
+    router.canGoBack() ? router.back() : router.replace(href(route))
   const scorebug = {
     seasonStart: draft?.answers.seasonStart,
     trainingDays: draft?.answers.trainingDays,
@@ -71,7 +72,8 @@ function useFirstRunBase() {
 }
 
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
-  const { router, scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo } = useFirstRunBase()
+  const { router, scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo } =
+    useFirstRunBase()
   useReachStep('sport')
   if (!ready || !draft) return { ready: false, props: null }
 
@@ -196,7 +198,12 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
 export type AdaptedReveal =
   | { state: 'loading' }
   | { state: 'redirect'; to: Href }
-  | { state: 'ready'; props: Omit<FirstRunRevealScreenProps, 'onSavePlan'>; sport: SportSlug; now: Date }
+  | {
+      state: 'ready'
+      props: Omit<FirstRunRevealScreenProps, 'onSavePlan'>
+      sport: SportSlug
+      now: Date
+    }
 
 /**
  * The reveal's props. An athlete who reaches it with a gap in the answers is

@@ -151,8 +151,22 @@ export type StrokeNode = {
   fade?: Timing | null
 }
 
-export type TintNode = { id: string; d: string; opacity: number; evenOdd: boolean; fade: Timing | null }
-export type DotNode = { id: string; x: number; y: number; r: number; paint: Paint; opacity: number; fade: Timing | null }
+export type TintNode = {
+  id: string
+  d: string
+  opacity: number
+  evenOdd: boolean
+  fade: Timing | null
+}
+export type DotNode = {
+  id: string
+  x: number
+  y: number
+  r: number
+  paint: Paint
+  opacity: number
+  fade: Timing | null
+}
 export type LabelNode = {
   id: string
   text: string

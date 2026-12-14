@@ -1,13 +1,22 @@
-import { PHASE_WORDS, phaseStep, phaseWord, programWeek, seasonSource, seasonStartsAt, sportSchemeFor, todaySeason } from '../sportScreen'
+import {
+  PHASE_WORDS,
+  phaseStep,
+  phaseWord,
+  programWeek,
+  seasonSource,
+  seasonStartsAt,
+  sportSchemeFor,
+  todaySeason,
+} from '../sportScreen'
 
 describe('sportSchemeFor', () => {
   it('maps dark to the chalkboard and everything else to the whiteboard', () => {
-    expect([sportSchemeFor('dark'), sportSchemeFor('light'), sportSchemeFor(null), sportSchemeFor(undefined)]).toEqual([
-      'chalkboard',
-      'whiteboard',
-      'whiteboard',
-      'whiteboard',
-    ])
+    expect([
+      sportSchemeFor('dark'),
+      sportSchemeFor('light'),
+      sportSchemeFor(null),
+      sportSchemeFor(undefined),
+    ]).toEqual(['chalkboard', 'whiteboard', 'whiteboard', 'whiteboard'])
   })
 })
 
@@ -23,13 +32,17 @@ describe('phase words', () => {
   })
 
   it('steps the phases 1, 2, 3', () => {
-    expect([phaseStep('GPP'), phaseStep('SPP'), phaseStep('SSP'), phaseStep(null)]).toEqual([1, 2, 3, 1])
+    expect([phaseStep('GPP'), phaseStep('SPP'), phaseStep('SSP'), phaseStep(null)]).toEqual([
+      1, 2, 3, 1,
+    ])
   })
 })
 
 describe('programWeek', () => {
   it('counts weeks across the whole plan', () => {
-    expect([programWeek('GPP', 1, 4), programWeek('SPP', 2, 4), programWeek('SSP', 4, 4)]).toEqual([1, 6, 12])
+    expect([programWeek('GPP', 1, 4), programWeek('SPP', 2, 4), programWeek('SSP', 4, 4)]).toEqual([
+      1, 6, 12,
+    ])
   })
 
   it('clamps a phase week into the phase', () => {
@@ -73,19 +86,27 @@ describe('todaySeason', () => {
 
   it('counts the days to a dated first game', () => {
     const game = new Date(2026, 10, 24, 9, 0).getTime()
-    expect(todaySeason({ seasonStartsAt: game, week: 11, programWeeks: 12, now })).toEqual({ kind: 'dated', daysToGame: 10 })
+    expect(todaySeason({ seasonStartsAt: game, week: 11, programWeeks: 12, now })).toEqual({
+      kind: 'dated',
+      daysToGame: 10,
+    })
   })
 
   it('reads in season once the game day comes', () => {
     const game = new Date(2026, 10, 14, 7, 0).getTime()
-    expect(todaySeason({ seasonStartsAt: game, week: 12, programWeeks: 12, now })).toEqual({ kind: 'in-season' })
+    expect(todaySeason({ seasonStartsAt: game, week: 12, programWeeks: 12, now })).toEqual({
+      kind: 'in-season',
+    })
   })
 
   it('counts a daylight-saving night as one calendar day', () => {
     // 1 Nov 2026 is the US fall-back. The local night can last 25 hours.
     const now = new Date(2026, 9, 31, 23, 30)
     const game = new Date(2026, 10, 1, 0, 30).getTime()
-    expect(todaySeason({ seasonStartsAt: game, week: 1, programWeeks: 12, now })).toEqual({ kind: 'dated', daysToGame: 1 })
+    expect(todaySeason({ seasonStartsAt: game, week: 1, programWeeks: 12, now })).toEqual({
+      kind: 'dated',
+      daysToGame: 1,
+    })
   })
 
   it('falls back to the plan count with no date', () => {

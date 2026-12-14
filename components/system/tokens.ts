@@ -111,7 +111,7 @@ export function SystemThemeProvider({ sport, scheme, children }: SystemThemeProv
       scheme,
       roles: systemRoles(slug, scheme),
     }),
-    [slug, scheme],
+    [slug, scheme]
   )
   return React.createElement(SystemThemeContext.Provider, { value }, children)
 }

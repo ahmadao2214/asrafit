@@ -22,7 +22,10 @@ const FOCUSABLE_SELECTOR =
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => el.tabIndex >= 0 && !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true',
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.hasAttribute('disabled') &&
+      el.getAttribute('aria-disabled') !== 'true'
   )
 }
 
@@ -121,7 +124,8 @@ export function SystemSheet({
       return node instanceof HTMLElement ? node : null
     }
 
-    const activeBefore = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const activeBefore =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     const initialDialog = getDialogEl()
     if (activeBefore && (!initialDialog || !initialDialog.contains(activeBefore))) {
       openerRef.current = activeBefore
@@ -136,7 +140,8 @@ export function SystemSheet({
     }
 
     focusInside()
-    const rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(focusInside) : null
+    const rafId =
+      typeof requestAnimationFrame === 'function' ? requestAnimationFrame(focusInside) : null
 
     const handleKeyDown = (event: KeyboardEvent) => {
       const dialogEl = getDialogEl()
@@ -207,10 +212,7 @@ export function SystemSheet({
       dismissOnSnapToBottom={dismissOnSnapToBottom}
       animationConfig={sheetAnimationConfig}
     >
-      <Sheet.Overlay
-        testID={testID ? `${testID}-overlay` : undefined}
-        bg={scrimColor}
-      />
+      <Sheet.Overlay testID={testID ? `${testID}-overlay` : undefined} bg={scrimColor} />
       <Sheet.Frame
         testID={testID ? `${testID}-frame` : undefined}
         bg={groundColor}

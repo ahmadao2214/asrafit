@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react'
 import { YStack } from 'tamagui'
 import { Redirect } from 'expo-router'
-import { FirstRunLoading, FirstRunRevealScreen, SavePlanSheet } from '../../components/screens/onboarding'
+import {
+  FirstRunLoading,
+  FirstRunRevealScreen,
+  SavePlanSheet,
+} from '../../components/screens/onboarding'
 import { useFirstRunReveal } from '../../hooks/useFirstRunScreens'
 import { useSavePlanSheet } from '../../hooks/useSavePlanSheet'
 import { useSportScheme } from '../../hooks/useSportScheme'
@@ -37,12 +41,18 @@ export default function FirstRunReveal() {
   const scheme = useSportScheme()
   const adapted = useFirstRunReveal()
   if (adapted.state === 'redirect') return <Redirect href={adapted.to} />
-  if (adapted.state === 'loading') return <FirstRunLoading scheme={scheme} label="Building your plan…" testID="reveal-loading" />
+  if (adapted.state === 'loading')
+    return <FirstRunLoading scheme={scheme} label="Building your plan…" testID="reveal-loading" />
 
-  const nextLabel = dayLabel(firstTrainingDate(adapted.props.trainingDays, adapted.now), adapted.now)
+  const nextLabel = dayLabel(
+    firstTrainingDate(adapted.props.trainingDays, adapted.now),
+    adapted.now
+  )
   return (
     <SavePlan sport={adapted.sport} scheme={scheme} nextLabel={nextLabel}>
-      {(show) => <FirstRunRevealScreen {...adapted.props} onSavePlan={show} testID="first-run-reveal" />}
+      {(show) => (
+        <FirstRunRevealScreen {...adapted.props} onSavePlan={show} testID="first-run-reveal" />
+      )}
     </SavePlan>
   )
 }

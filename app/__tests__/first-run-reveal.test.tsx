@@ -18,7 +18,9 @@ jest.mock('../../lib/firstRunStorage', () => ({
 jest.mock('convex/react', () => ({
   useQuery: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
-    return name === 'sports:list' ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS : undefined
+    return name === 'sports:list'
+      ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS
+      : undefined
   },
 }))
 jest.mock('expo-router', () => jest.requireActual('../../jest/firstRunRouteMocks').expoRouterMock())
@@ -82,7 +84,9 @@ describe('First Run reveal', () => {
     await show()
     expect(screen.getByTestId('first-run-reveal')).toBeTruthy()
     expect(screen.getByTestId('first-run-reveal-title').props.children).toBe('Basketball plan')
-    expect(screen.getByTestId('first-run-reveal-payoff').props.children).toBe(formatSeasonDate(answers.seasonStart!))
+    expect(screen.getByTestId('first-run-reveal-payoff').props.children).toBe(
+      formatSeasonDate(answers.seasonStart!)
+    )
     expect(screen.getByText('3 days / week')).toBeTruthy()
     const now = new Date()
     expect(screen.getByText(dayLabel(firstTrainingDate([1, 3, 5], now), now))).toBeTruthy()

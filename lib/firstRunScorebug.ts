@@ -30,7 +30,7 @@ export function seasonCellLabel(slug: SportSlug): string {
 export function seasonCellValue(
   seasonStart: string | null | undefined,
   step: number,
-  now: Date,
+  now: Date
 ): string {
   if (typeof seasonStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(seasonStart)) {
     const [y, m, d] = seasonStart.split('-').map(Number)

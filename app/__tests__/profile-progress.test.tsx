@@ -112,7 +112,11 @@ describe('Profile', () => {
   beforeEach(() => {
     mockProgram = PROGRAM
     mockIntakes = []
-    mockCoreLifts = [lift('back_squat', 135), lift('bench_press', null), lift('trap_bar_deadlift', 235)]
+    mockCoreLifts = [
+      lift('back_squat', 135),
+      lift('bench_press', null),
+      lift('trap_bar_deadlift', 235),
+    ]
     mockUser = { _id: 'user_1', name: 'Test Athlete', email: 'athlete@example.com' }
     mockSetMax.mockReset()
     mockSetMax.mockResolvedValue(null)
@@ -151,7 +155,13 @@ describe('Profile', () => {
   })
 
   it('states the assessment baseline in words, not a 0 tile', () => {
-    mockIntakes = [{ preferredTrainingDaysPerWeek: 3, yearsOfExperience: 0, completedAt: new Date(2026, 10, 15).getTime() }]
+    mockIntakes = [
+      {
+        preferredTrainingDaysPerWeek: 3,
+        yearsOfExperience: 0,
+        completedAt: new Date(2026, 10, 15).getTime(),
+      },
+    ]
     const { getByTestId, queryByText } = renderProfile()
     expect(getByTestId('profile-training-days-value')).toHaveTextContent('3 a week')
     expect(getByTestId('profile-experience-value')).toHaveTextContent('New to training')
@@ -173,8 +183,12 @@ describe('Profile', () => {
     expect(getByTestId('profile-max-back_squat-label')).toHaveTextContent('Back squat')
     expect(getByTestId('profile-max-back_squat-value')).toHaveTextContent('135')
     expect(getByTestId('profile-max-bench_press-value')).toHaveTextContent('Add max')
-    expect(getByTestId('profile-max-bench_press').props.accessibilityLabel).toBe('Add Bench press max')
-    expect(getByTestId('profile-max-back_squat').props.accessibilityLabel).toBe('Edit Back squat max, 135 pounds')
+    expect(getByTestId('profile-max-bench_press').props.accessibilityLabel).toBe(
+      'Add Bench press max'
+    )
+    expect(getByTestId('profile-max-back_squat').props.accessibilityLabel).toBe(
+      'Edit Back squat max, 135 pounds'
+    )
     expect(getByTestId('profile-max-trap_bar_deadlift-value')).toHaveTextContent('235')
   })
 
@@ -217,7 +231,11 @@ describe('Profile', () => {
     await act(async () => {
       fireEvent.press(getByTestId('max-sheet-save'))
     })
-    expect(mockSetMax).toHaveBeenCalledWith({ exerciseSlug: 'back_squat', oneRepMax: 140, source: 'user_input' })
+    expect(mockSetMax).toHaveBeenCalledWith({
+      exerciseSlug: 'back_squat',
+      oneRepMax: 140,
+      source: 'user_input',
+    })
     expect(queryByTestId('max-sheet-error')).toBeNull()
   })
 
@@ -237,7 +255,9 @@ describe('Profile', () => {
     await act(async () => {
       fireEvent.press(getByTestId('max-sheet-save'))
     })
-    expect(getByTestId('max-sheet-error')).toHaveTextContent('Could not save. Check your connection and try again.')
+    expect(getByTestId('max-sheet-error')).toHaveTextContent(
+      'Could not save. Check your connection and try again.'
+    )
     expect(getByTestId('max-sheet-value')).toBeTruthy()
     ;(console.error as jest.Mock).mockRestore()
   })
@@ -249,7 +269,9 @@ describe('Profile', () => {
       const root = getByTestId('profile') as unknown as Parameters<typeof paintedColors>[0]
       expect(paint(root).backgroundColor).toBe(sportPaint(scheme).ground)
       const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
-      expect(paintedColors(root).filter((c) => [...fills, '#2563EB', '#EFF6FF', '#DBEAFE'].includes(c))).toEqual([])
+      expect(
+        paintedColors(root).filter((c) => [...fills, '#2563EB', '#EFF6FF', '#DBEAFE'].includes(c))
+      ).toEqual([])
     } finally {
       mockScheme = 'whiteboard'
     }

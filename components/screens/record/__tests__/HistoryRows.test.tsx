@@ -30,7 +30,7 @@ describe('sessionAccessibilityLabel', () => {
 
   it('says a session not finished opens its workout', () => {
     expect(sessionAccessibilityLabel({ ...base, status: 'not-finished' })).toBe(
-      'Upper Push/Pull, Tue, Nov 24. Not finished. Open workout.',
+      'Upper Push/Pull, Tue, Nov 24. Not finished. Open workout.'
     )
   })
 })
@@ -39,11 +39,20 @@ describe('History rows', () => {
   it('are buttons with a chevron when the screen can open them, and pass the tapped session', () => {
     const onOpenSession = jest.fn()
     const { getByTestId, getByRole } = renderIt(
-      <HistoryScreen sport="basketball" scheme="chalkboard" weeks={SAMPLE_HISTORY_EDGE_WEEKS} onOpenSession={onOpenSession} />,
+      <HistoryScreen
+        sport="basketball"
+        scheme="chalkboard"
+        weeks={SAMPLE_HISTORY_EDGE_WEEKS}
+        onOpenSession={onOpenSession}
+      />
     )
-    const unfinished = getByRole('button', { name: 'Power & Conditioning, Mon, Nov 23. Not finished. Open workout.' })
+    const unfinished = getByRole('button', {
+      name: 'Power & Conditioning, Mon, Nov 23. Not finished. Open workout.',
+    })
     fireEvent.press(unfinished)
-    expect(onOpenSession).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'e1', status: 'not-finished' }))
+    expect(onOpenSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'e1', status: 'not-finished' })
+    )
 
     fireEvent.press(getByTestId('history-session-e0'))
     expect(onOpenSession).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'e0' }))
@@ -52,7 +61,7 @@ describe('History rows', () => {
 
   it('stay plain text with no chevron when nothing opens them', () => {
     const { queryAllByRole, queryByTestId, getByTestId } = renderIt(
-      <HistoryScreen sport="basketball" scheme="chalkboard" weeks={SAMPLE_HISTORY_EDGE_WEEKS} />,
+      <HistoryScreen sport="basketball" scheme="chalkboard" weeks={SAMPLE_HISTORY_EDGE_WEEKS} />
     )
     expect(queryAllByRole('button', { name: /Open (review|workout)/ })).toEqual([])
     expect(queryByTestId('history-session-e0-trail', { includeHiddenElements: true })).toBeNull()

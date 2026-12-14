@@ -98,7 +98,9 @@ export const Default: StoryObj<typeof meta> = {
     // The scoreboard rises in (under 600 ms); let it land before checking what shows.
     await canvas.findByTestId('today-workout-card')
     await new Promise((resolve) => setTimeout(resolve, 900))
-    await waitFor(() => expect(canvas.getByTestId('today-workout-card')).toBeVisible(), { timeout: 3000 })
+    await waitFor(() => expect(canvas.getByTestId('today-workout-card')).toBeVisible(), {
+      timeout: 3000,
+    })
     await expect(canvas.getByText('Upper Push/Pull')).toBeVisible()
     // The plan week sits on the date row; the card no longer names the week in the phase.
     await expect(canvas.getByText('Wednesday, Nov 25')).toBeVisible()

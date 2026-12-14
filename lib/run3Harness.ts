@@ -138,7 +138,13 @@ const STYLE = `<style>
   .cap { margin: 0 0 8px; font-size: 13px; color: CanvasText; }
 </style>`
 
-function phone(screen: Run3ScreenId, scheme: Scheme, ground: string, w: Words, body: string): string {
+function phone(
+  screen: Run3ScreenId,
+  scheme: Scheme,
+  ground: string,
+  w: Words,
+  body: string
+): string {
   return `<main class="phone" data-screen="${screen}" data-scheme="${scheme}" style="background:${ground};color:${w.words}">${body}</main>`
 }
 
@@ -245,9 +251,15 @@ const ROW_SCREENS = RUN3_SCREEN_IDS.filter((id) => id !== 'max-sheet')
 
 export const RUN3_SHEET_CELLS: { caption: string; render: () => string }[] = [
   ...(['chalkboard', 'whiteboard'] as const).flatMap((scheme) =>
-    ROW_SCREENS.map((id) => ({ caption: `${RUN3_TITLES[id]} · ${scheme}`, render: () => RUN3_PHONES[id](scheme) }))
+    ROW_SCREENS.map((id) => ({
+      caption: `${RUN3_TITLES[id]} · ${scheme}`,
+      render: () => RUN3_PHONES[id](scheme),
+    }))
   ),
-  { caption: `${RUN3_TITLES['max-sheet']} · chalkboard`, render: () => renderMaxSheetPhone('chalkboard') },
+  {
+    caption: `${RUN3_TITLES['max-sheet']} · chalkboard`,
+    render: () => renderMaxSheetPhone('chalkboard'),
+  },
 ]
 
 export function renderRun3Sheet(): string {

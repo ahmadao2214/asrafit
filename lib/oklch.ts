@@ -59,7 +59,9 @@ export function channels(hex: string): Oklch {
   const match = hex.trim().match(/^#([0-9a-f]{6})$/i)
   if (!match) throw new Error(`Unsupported color: ${hex}`)
   const digits = match[1]
-  const [r, g, b] = [0, 2, 4].map((index) => linearFromSrgb(parseInt(digits.slice(index, index + 2), 16) / 255))
+  const [r, g, b] = [0, 2, 4].map((index) =>
+    linearFromSrgb(parseInt(digits.slice(index, index + 2), 16) / 255)
+  )
   const lmsL = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
   const lmsM = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
   const lmsS = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b

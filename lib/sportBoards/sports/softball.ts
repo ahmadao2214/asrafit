@@ -15,7 +15,8 @@ const third = { x: home.x + d, y: home.y + d }
 const rubber = { x: home.x, y: home.y + 43 * s }
 const L = 30
 const R = 310
-const arc = (r: number, x: number, y: number, large = 0, sweep = 0) => `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
+const arc = (r: number, x: number, y: number, large = 0, sweep = 0) =>
+  `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
 
 // Foul lines run 45° from home to the foul poles; the fence is a short, round arc.
 const foulT = home.x - L
@@ -42,7 +43,8 @@ const tints: TintZone[] = [
   { d: skin, opacity: 0.14 },
 ]
 
-const base = (p: { x: number; y: number }, r = 4) => `M${p.x} ${p.y - r}L${p.x + r} ${p.y}L${p.x} ${p.y + r}L${p.x - r} ${p.y}Z`
+const base = (p: { x: number; y: number }, r = 4) =>
+  `M${p.x} ${p.y - r}L${p.x + r} ${p.y}L${p.x} ${p.y + r}L${p.x - r} ${p.y}Z`
 // The double (safety) first base sits beside the bag, in foul territory.
 const safety = { x: first.x - 4, y: first.y - 4 }
 
@@ -65,10 +67,19 @@ const lines: FieldLine[] = [
   { d: base(second), ghost: false, over: 0, amp: 0.3 },
   { d: base(third), ghost: false, over: 0, amp: 0.3 },
   // The 8 ft pitcher's circle, flat ground, and the rubber.
-  { d: `M${rubber.x - circleR} ${rubber.y}${arc(circleR, rubber.x + circleR, rubber.y, 1, 1)}${arc(circleR, rubber.x - circleR, rubber.y, 1, 1)}`, ghost: false },
+  {
+    d: `M${rubber.x - circleR} ${rubber.y}${arc(circleR, rubber.x + circleR, rubber.y, 1, 1)}${arc(circleR, rubber.x - circleR, rubber.y, 1, 1)}`,
+    ghost: false,
+  },
   { d: `M${rubber.x - 3.5} ${rubber.y}H${rubber.x + 3.5}`, ghost: false, over: 0, amp: 0 },
   // The 3 ft running lane up the first-base line.
-  { d: `M${home.x - 30 * s / Math.SQRT2 - 3} ${home.y + 30 * s / Math.SQRT2 - 3}L${first.x - 3} ${first.y - 3}`, tone: 'dim', ghost: false, over: 0, amp: 0.3 },
+  {
+    d: `M${home.x - (30 * s) / Math.SQRT2 - 3} ${home.y + (30 * s) / Math.SQRT2 - 3}L${first.x - 3} ${first.y - 3}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.3,
+  },
   // Batter's boxes.
   { d: `M${home.x - 13} ${home.y - 7}h7v14h-7Z`, tone: 'dim', ghost: false, over: 0 },
   { d: `M${home.x + 6} ${home.y - 7}h7v14h-7Z`, tone: 'dim', ghost: false, over: 0 },
@@ -89,7 +100,13 @@ export const softballBoard: SportBoardSpec = {
   ],
   // Home plate is the active finish.
   finishMarks: [
-    { d: `M${home.x - 4.5} ${home.y + 2}V${home.y - 1.5}L${home.x} ${home.y - 5.5}L${home.x + 4.5} ${home.y - 1.5}V${home.y + 2}Z`, ghost: false, over: 0, amp: 0.2, width: 2 },
+    {
+      d: `M${home.x - 4.5} ${home.y + 2}V${home.y - 1.5}L${home.x} ${home.y - 5.5}L${home.x + 4.5} ${home.y - 1.5}V${home.y + 2}Z`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 2,
+    },
   ],
   // Rounding the bases from first: 1B → 2B → 3B → home, swung wide of the basepaths.
   route: {

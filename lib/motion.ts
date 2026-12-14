@@ -51,7 +51,9 @@ const PAGE = (scheme: Scheme, body: string, script = '') => {
 function legs(reduced: boolean): string {
   return ORIGINAL_PLAY.basketball.long
     .map((d, index) => {
-      const delay = reduced ? 'transition:none;stroke-dashoffset:0' : `transition-delay:${legDelayMs(index)}ms`
+      const delay = reduced
+        ? 'transition:none;stroke-dashoffset:0'
+        : `transition-delay:${legDelayMs(index)}ms`
       return `<path class="leg" pathLength="1" d="${d}" style="${delay}"/>`
     })
     .join('')
@@ -61,7 +63,9 @@ export function renderTrip(reduced = false): string {
   const theme = sportTheme('basketball', 'chalkboard')
   const drawn = reduced ? ' play' : ''
   const reducedAttr = reduced ? ' data-reduced="1"' : ''
-  const script = reduced ? '' : '<script>requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("svg").classList.add("play")))</script>'
+  const script = reduced
+    ? ''
+    : '<script>requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("svg").classList.add("play")))</script>'
   const body = `<main class="board"${reducedAttr} style="background:${theme.boardSurface.hex};color:${theme.chalk.hex}"><h2>Program</h2><div class="field"><svg class="${drawn.trim()}" xmlns="http://www.w3.org/2000/svg" viewBox="${ORIGINAL_PLAY.viewBox}"><rect width="340" height="700" fill="${theme.boardSurface.hex}"/>${legs(reduced)}</svg></div></main>`
   return PAGE('chalkboard', body, script).replace('<html>', `<html${reducedAttr}>`)
 }
@@ -69,6 +73,7 @@ export function renderTrip(reduced = false): string {
 export function renderPress(): string {
   const theme = sportTheme('basketball', 'chalkboard')
   const body = `<main class="board" style="background:${theme.instrumentBackground.hex};color:${theme.chalk.hex}"><h2>Execute</h2><div class="field"></div><button type="button">Log Set</button></main>`
-  const script = '<script>requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("button").classList.add("press")))</script>'
+  const script =
+    '<script>requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("button").classList.add("press")))</script>'
   return PAGE('chalkboard', body, script)
 }

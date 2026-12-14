@@ -49,9 +49,12 @@ describe('useKeepScreenAwake', () => {
   })
 
   it('lets the screen lock again once the workout is finished or exited', () => {
-    const { rerender } = renderHook(({ active }: { active: boolean }) => useKeepScreenAwake(active), {
-      initialProps: { active: true },
-    })
+    const { rerender } = renderHook(
+      ({ active }: { active: boolean }) => useKeepScreenAwake(active),
+      {
+        initialProps: { active: true },
+      }
+    )
     rerender({ active: false })
     expect(mockDeactivate).toHaveBeenCalledTimes(1)
     expect(mockActivate).toHaveBeenCalledTimes(1)
@@ -65,7 +68,7 @@ describe('useKeepScreenAwake', () => {
     expect(mockDeactivate).toHaveBeenCalledTimes(1)
   })
 
-  it("stays quiet when the browser refuses the wake lock", async () => {
+  it('stays quiet when the browser refuses the wake lock', async () => {
     mockActivate.mockRejectedValue(new Error('NotAllowedError'))
     mockDeactivate.mockRejectedValue(new Error('NotAllowedError'))
     const { unmount } = renderHook(() => useKeepScreenAwake(true))

@@ -155,7 +155,9 @@ export function FirstRunSeasonScreen({
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {cells.map((cell, index) => {
             if (!cell) {
-              return <View key={`empty-${index}`} style={{ width: `${100 / 7}%`, height: DAY_ROW }} />
+              return (
+                <View key={`empty-${index}`} style={{ width: `${100 / 7}%`, height: DAY_ROW }} />
+              )
             }
             const disabled = cell.disabled || cell.iso > latest
             const selected = hasDate && cell.iso === seasonStart

@@ -17,7 +17,17 @@ import {
   type StrokeNode,
   type Timing,
 } from './types'
-import { boundsOf, dribble, pathPoints, polylineLength, sample, seededRandom, toD, wobble, type SamplePt } from './wobble'
+import {
+  boundsOf,
+  dribble,
+  pathPoints,
+  polylineLength,
+  sample,
+  seededRandom,
+  toD,
+  wobble,
+  type SamplePt,
+} from './wobble'
 
 export const PHASE_WORDS = ['Build', 'Train', 'Sharpen'] as const
 
@@ -56,17 +66,44 @@ type Leg = { pts: SamplePt[]; L: number }
 
 const fade = (delayMs: number, durationMs: number): Timing => ({ delayMs, durationMs })
 
-export function labelBox(text: string, x: number, y: number, anchor: 'start' | 'middle' | 'end'): Box {
+export function labelBox(
+  text: string,
+  x: number,
+  y: number,
+  anchor: 'start' | 'middle' | 'end'
+): Box {
   const w = text.length * CHAR_W
   const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2
-  return { x0: x0 - HALO_PAD, x1: x0 + w + HALO_PAD, y0: y - LABEL_SIZE * 0.78 - HALO_PAD, y1: y + LABEL_SIZE * 0.22 + HALO_PAD }
+  return {
+    x0: x0 - HALO_PAD,
+    x1: x0 + w + HALO_PAD,
+    y0: y - LABEL_SIZE * 0.78 - HALO_PAD,
+    y1: y + LABEL_SIZE * 0.22 + HALO_PAD,
+  }
 }
 
-const overlaps = (a: Box, b: Box, gap = 0) => a.x0 < b.x1 + gap && a.x1 > b.x0 - gap && a.y0 < b.y1 + gap && a.y1 > b.y0 - gap
-const padBox = (b: Box, p: number): Box => ({ x0: b.x0 - p, y0: b.y0 - p, x1: b.x1 + p, y1: b.y1 + p })
-const merge = (a: Box, b: Box): Box => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) })
+const overlaps = (a: Box, b: Box, gap = 0) =>
+  a.x0 < b.x1 + gap && a.x1 > b.x0 - gap && a.y0 < b.y1 + gap && a.y1 > b.y0 - gap
+const padBox = (b: Box, p: number): Box => ({
+  x0: b.x0 - p,
+  y0: b.y0 - p,
+  x1: b.x1 + p,
+  y1: b.y1 + p,
+})
+const merge = (a: Box, b: Box): Box => ({
+  x0: Math.min(a.x0, b.x0),
+  y0: Math.min(a.y0, b.y0),
+  x1: Math.max(a.x1, b.x1),
+  y1: Math.max(a.y1, b.y1),
+})
 
-function chalkStroke(id: string, line: FieldLine, rnd: () => number, paint: Paint, opacityScale = 1): StrokeNode[] {
+function chalkStroke(
+  id: string,
+  line: FieldLine,
+  rnd: () => number,
+  paint: Paint,
+  opacityScale = 1
+): StrokeNode[] {
   const sampled = sample(line.d, 3)
   const tone = line.tone ?? 'line'
   const amp = line.amp ?? 0.7
@@ -154,21 +191,30 @@ export function dayTickPoints(legs: Leg[]): SamplePt[] {
   const uFirst = legs[0].L * 0.35
   const a = uFirst + 16
   const b = legs[0].L + legs[1].L - 32
-  return Array.from({ length: DAY_TICKS }, (_, i) => pointAt(legs, a + ((b - a) * i) / (DAY_TICKS - 1)))
+  return Array.from({ length: DAY_TICKS }, (_, i) =>
+    pointAt(legs, a + ((b - a) * i) / (DAY_TICKS - 1))
+  )
 }
 
 type Occupied = { boxes: Box[]; points: Pt[] }
 
 function free(box: Box, occ: Occupied, bounds: Box): boolean {
-  if (box.x0 < bounds.x0 || box.x1 > bounds.x1 || box.y0 < bounds.y0 || box.y1 > bounds.y1) return false
-  for (const p of occ.points) if (p.x > box.x0 - 6 && p.x < box.x1 + 6 && p.y > box.y0 - 6 && p.y < box.y1 + 6) return false
+  if (box.x0 < bounds.x0 || box.x1 > bounds.x1 || box.y0 < bounds.y0 || box.y1 > bounds.y1)
+    return false
+  for (const p of occ.points)
+    if (p.x > box.x0 - 6 && p.x < box.x1 + 6 && p.y > box.y0 - 6 && p.y < box.y1 + 6) return false
   for (const o of occ.boxes) if (overlaps(o, box, 4)) return false
   return true
 }
 
 type Candidate = { x: number; y: number; anchor: 'start' | 'middle' | 'end' }
 
-function place(text: string, cands: Candidate[], occ: Occupied, bounds: Box): Candidate & { box: Box } {
+function place(
+  text: string,
+  cands: Candidate[],
+  occ: Occupied,
+  bounds: Box
+): Candidate & { box: Box } {
   for (const c of cands) {
     const box = labelBox(text, c.x, c.y, c.anchor)
     if (free(box, occ, bounds)) {
@@ -191,7 +237,11 @@ function legCandidates(leg: Leg): Candidate[] {
         const m = leg.pts[Math.floor((n - 1) * f)]
         const cx = m.x + m.nx * dd * sg
         const cy = m.y + m.ny * dd * sg
-        out.push({ x: cx - 4, y: cy + 5, anchor: 'end' }, { x: cx + 4, y: cy + 5, anchor: 'start' }, { x: cx, y: cy + 5, anchor: 'middle' })
+        out.push(
+          { x: cx - 4, y: cy + 5, anchor: 'end' },
+          { x: cx + 4, y: cy + 5, anchor: 'start' },
+          { x: cx, y: cy + 5, anchor: 'middle' }
+        )
       }
     }
   }
@@ -211,13 +261,27 @@ export function placeLabels(spec: SportBoardSpec, legs: Leg[]) {
     y1: Math.min(BOARD_VIEWBOX.h - LABEL_INSET, routeBox.y1 + 30),
   }
   const occ: Occupied = { boxes: [], points: [...all, ...dayTickPoints(legs)] }
-  for (const p of [start, end, ...(spec.runOut ? [spec.runOut] : [])]) occ.boxes.push(padBox({ x0: p.x, x1: p.x, y0: p.y, y1: p.y }, ATHLETE_R + 6))
+  for (const p of [start, end, ...(spec.runOut ? [spec.runOut] : [])])
+    occ.boxes.push(padBox({ x0: p.x, x1: p.x, y0: p.y, y1: p.y }, ATHLETE_R + 6))
   if (spec.target) {
-    occ.boxes.push(padBox({ x0: spec.target.x, x1: spec.target.x, y0: spec.target.y, y1: spec.target.y }, 12))
-    for (let t = 0.1; t < 0.95; t += 0.1) occ.points.push({ x: end.x + (spec.target.x - end.x) * t, y: end.y + (spec.target.y - end.y) * t })
+    occ.boxes.push(
+      padBox({ x0: spec.target.x, x1: spec.target.x, y0: spec.target.y, y1: spec.target.y }, 12)
+    )
+    for (let t = 0.1; t < 0.95; t += 0.1)
+      occ.points.push({
+        x: end.x + (spec.target.x - end.x) * t,
+        y: end.y + (spec.target.y - end.y) * t,
+      })
   }
-  if (spec.ballRest) occ.boxes.push(padBox({ x0: spec.ballRest.x, x1: spec.ballRest.x, y0: spec.ballRest.y, y1: spec.ballRest.y }, 10))
-  for (const l of spec.labels ?? []) occ.boxes.push(labelBox(l.text.toUpperCase(), l.x, l.y, l.anchor ?? 'start'))
+  if (spec.ballRest)
+    occ.boxes.push(
+      padBox(
+        { x0: spec.ballRest.x, x1: spec.ballRest.x, y0: spec.ballRest.y, y1: spec.ballRest.y },
+        10
+      )
+    )
+  for (const l of spec.labels ?? [])
+    occ.boxes.push(labelBox(l.text.toUpperCase(), l.x, l.y, l.anchor ?? 'start'))
 
   const finishText = spec.firstEvent.toUpperCase()
   const anchorPt = spec.target ?? end
@@ -232,7 +296,7 @@ export function placeLabels(spec: SportBoardSpec, legs: Leg[]) {
       { x: end.x - 22, y: end.y + 40, anchor: 'end' },
     ],
     occ,
-    bounds,
+    bounds
   )
   const phases = legs.map((leg, i) => {
     const text = PHASE_WORDS[i].toUpperCase()
@@ -249,12 +313,18 @@ export function placeLabels(spec: SportBoardSpec, legs: Leg[]) {
  */
 export const MAX_BLEED = 0.08
 
-function fit(content: Box, aspect: number, W: number, H: number): { x: number; y: number; w: number; h: number } {
+function fit(
+  content: Box,
+  aspect: number,
+  W: number,
+  H: number
+): { x: number; y: number; w: number; h: number } {
   const w = Math.max(content.x1 - content.x0, (content.y1 - content.y0) * aspect)
   const h = w / aspect
   const cx = (content.x0 + content.x1) / 2
   const cy = (content.y0 + content.y1) / 2
-  const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b))
+  const clamp = (v: number, a: number, b: number) =>
+    Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b))
   // Inside the board when it fits; centred on the board when it has to bleed.
   const x = w <= W ? clamp(cx - w / 2, 0, W - w) : clamp(cx - w / 2, W - w, 0)
   const y = h <= H ? clamp(cy - h / 2, 0, H - h) : clamp(cy - h / 2, H - h, 0)
@@ -265,12 +335,23 @@ function fit(content: Box, aspect: number, W: number, H: number): { x: number; y
 export function cropBleed(crop: BoardCrop): number {
   const W = crop.rotate ? BOARD_VIEWBOX.h : BOARD_VIEWBOX.w
   const H = crop.rotate ? BOARD_VIEWBOX.w : BOARD_VIEWBOX.h
-  return Math.max(0, -crop.x / crop.w, (crop.x + crop.w - W) / crop.w, -crop.y / crop.h, (crop.y + crop.h - H) / crop.h)
+  return Math.max(
+    0,
+    -crop.x / crop.w,
+    (crop.x + crop.w - W) / crop.w,
+    -crop.y / crop.h,
+    (crop.y + crop.h - H) / crop.h
+  )
 }
 
 /** Board space to view space for a quarter turn: up the board runs to the right. */
 export const turn = (p: Pt): Pt => ({ x: BOARD_VIEWBOX.h - p.y, y: p.x })
-export const turnBox = (b: Box): Box => ({ x0: BOARD_VIEWBOX.h - b.y1, x1: BOARD_VIEWBOX.h - b.y0, y0: b.x0, y1: b.x1 })
+export const turnBox = (b: Box): Box => ({
+  x0: BOARD_VIEWBOX.h - b.y1,
+  x1: BOARD_VIEWBOX.h - b.y0,
+  y0: b.x0,
+  y1: b.x1,
+})
 export const TURN_TRANSFORM = `matrix(0 1 -1 0 ${BOARD_VIEWBOX.h} 0)`
 
 /**
@@ -280,12 +361,20 @@ export const TURN_TRANSFORM = `matrix(0 1 -1 0 ${BOARD_VIEWBOX.h} 0)`
 export function cropFor(content: Box, aspect: number, allowTurn: boolean): BoardCrop {
   const flat: BoardCrop = { ...fit(content, aspect, BOARD_VIEWBOX.w, BOARD_VIEWBOX.h), rotate: 0 }
   if (!allowTurn || cropBleed(flat) === 0) return flat
-  const turned: BoardCrop = { ...fit(turnBox(content), aspect, BOARD_VIEWBOX.h, BOARD_VIEWBOX.w), rotate: 90 }
+  const turned: BoardCrop = {
+    ...fit(turnBox(content), aspect, BOARD_VIEWBOX.h, BOARD_VIEWBOX.w),
+    rotate: 90,
+  }
   return cropBleed(turned) < cropBleed(flat) ? turned : flat
 }
 
 /** The content each frame must show, in board space. */
-export function frameContent(spec: SportBoardSpec, frame: keyof typeof BOARD_FRAMES, legs: Leg[], nextLeg = 1): Box {
+export function frameContent(
+  spec: SportBoardSpec,
+  frame: keyof typeof BOARD_FRAMES,
+  legs: Leg[],
+  nextLeg = 1
+): Box {
   if (frame === 'strip') return padBox(boundsOf(legs[0].pts), 16)
   if (frame === 'nextLeg') return padBox(boundsOf(legs[nextLeg].pts), 18)
   let box = boundsOf(legs.flatMap((l) => l.pts))
@@ -294,7 +383,8 @@ export function frameContent(spec: SportBoardSpec, frame: keyof typeof BOARD_FRA
   box = padBox(box, ATHLETE_R + 4)
   for (const f of spec.finishMarks) box = merge(box, padBox(boundsOf(pathPoints(f.d)), 4))
   if (spec.frameBounds) box = merge(box, spec.frameBounds)
-  for (const l of spec.labels ?? []) box = merge(box, labelBox(l.text.toUpperCase(), l.x, l.y, l.anchor ?? 'start'))
+  for (const l of spec.labels ?? [])
+    box = merge(box, labelBox(l.text.toUpperCase(), l.x, l.y, l.anchor ?? 'start'))
   if (frame === 'stage') {
     const labels = placeLabels(spec, legs)
     for (const l of [labels.finish, ...labels.phases]) box = merge(box, l.box)
@@ -304,9 +394,18 @@ export function frameContent(spec: SportBoardSpec, frame: keyof typeof BOARD_FRA
 
 // ---------- the board
 
-const STAGE_LEGS: Partial<Record<BoardVariant, number>> = { stage1: 0, stage2: 1, stage3: 2, stage4: 3 }
+const STAGE_LEGS: Partial<Record<BoardVariant, number>> = {
+  stage1: 0,
+  stage2: 1,
+  stage3: 2,
+  stage4: 3,
+}
 
-export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options: BuildOptions = {}): BoardGeometry {
+export function buildBoard(
+  spec: SportBoardSpec,
+  variant: BoardVariant,
+  options: BuildOptions = {}
+): BoardGeometry {
   const rnd = seededRandom(spec.seed)
   const legs = routeLegs(spec)
   const nextLeg = options.nextLeg ?? 1
@@ -315,7 +414,11 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
   const crop: BoardCrop =
     frameName === 'board'
       ? { x: 0, y: 0, w: BOARD_VIEWBOX.w, h: BOARD_VIEWBOX.h, rotate: 0 }
-      : cropFor(frameContent(spec, frameName, legs, nextLeg), frame!.w / frame!.h, frameName === 'strip' || frameName === 'nextLeg')
+      : cropFor(
+          frameContent(spec, frameName, legs, nextLeg),
+          frame!.w / frame!.h,
+          frameName === 'strip' || frameName === 'nextLeg'
+        )
 
   const isStage = variant in STAGE_LEGS
   const drawsField = variant === 'stage1'
@@ -334,14 +437,19 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
     for (const s of chalkStroke(`line-${i}`, line, rnd, 'words')) {
       if (drawsField) {
         if (s.dash) s.fade = fade(fieldDelay(i), MOTION.drawOnMs)
-        else s.draw = { delayMs: fieldDelay(i) + (s.id.endsWith('ghost') ? 70 : 0), durationMs: MOTION.drawOnMs }
+        else
+          s.draw = {
+            delayMs: fieldDelay(i) + (s.id.endsWith('ghost') ? 70 : 0),
+            durationMs: MOTION.drawOnMs,
+          }
       }
       field.push(s)
     }
   })
   spec.finishMarks.forEach((line, i) => {
     for (const s of chalkStroke(`finish-${i}`, line, rnd, 'marker')) {
-      if (drawsField) s.draw = { delayMs: fieldDelay(spec.lines.length), durationMs: MOTION.drawOnMs }
+      if (drawsField)
+        s.draw = { delayMs: fieldDelay(spec.lines.length), durationMs: MOTION.drawOnMs }
       field.push(s)
     }
   })
@@ -366,7 +474,13 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
           ? STAGE_LEGS[variant]!
           : 3
   const firstDrawn =
-    variant === 'reveal' ? 0 : variant === 'nextLeg' ? nextLeg : isStage && variant !== 'stage1' ? shown - 1 : Infinity
+    variant === 'reveal'
+      ? 0
+      : variant === 'nextLeg'
+        ? nextLeg
+        : isStage && variant !== 'stage1'
+          ? shown - 1
+          : Infinity
   const legTiming = (i: number): Timing | null =>
     i >= firstDrawn ? { delayMs: legDelayMs(i - firstDrawn), durationMs: MOTION.drawOnMs } : null
 
@@ -375,9 +489,18 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
   const legRnd = seededRandom(spec.seed + 18)
   for (let i = 0; i < shown; i++) {
     const leg = legs[i]
-    const pts = spec.route.styles[i] === 'dribble' ? dribble(leg.pts, leg.L) : wobble(leg.pts, 0.6, legRnd)
+    const pts =
+      spec.route.styles[i] === 'dribble' ? dribble(leg.pts, leg.L) : wobble(leg.pts, 0.6, legRnd)
     const draw = legTiming(i)
-    route.push({ id: `leg-${i}`, d: toD(pts), paint: 'marker', opacity: 1, width: ROUTE_WIDTH, length: polylineLength(pts), draw })
+    route.push({
+      id: `leg-${i}`,
+      d: toD(pts),
+      paint: 'marker',
+      opacity: 1,
+      width: ROUTE_WIDTH,
+      length: polylineLength(pts),
+      draw,
+    })
     const md = endMark(leg.pts[leg.pts.length - 1], spec.route.ends[i])
     marks.push({
       id: `end-${i}`,
@@ -386,15 +509,22 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
       opacity: 1,
       width: spec.route.ends[i] === 'arrow' ? 2.4 : 3.2,
       length: 24,
-      draw: draw ? { delayMs: draw.delayMs + Math.round(MOTION.drawOnMs * MOTION.drawStagger), durationMs: 90 } : null,
+      draw: draw
+        ? {
+            delayMs: draw.delayMs + Math.round(MOTION.drawOnMs * MOTION.drawStagger),
+            durationMs: 90,
+          }
+        : null,
     })
   }
-  const legsEnd = firstDrawn === Infinity ? 0 : legDelayMs(shown - 1 - firstDrawn) + MOTION.drawOnMs + 90
+  const legsEnd =
+    firstDrawn === Infinity ? 0 : legDelayMs(shown - 1 - firstDrawn) + MOTION.drawOnMs + 90
 
   // Training-day crosses sit in fixed Monday-first slots. Without a selection,
   // the Days stage still draws seven neutral ticks.
   const selectedDays = options.dayMarks
-  const daysOnBoard = selectedDays && (variant === 'stage3' || variant === 'stage4' || variant === 'reveal')
+  const daysOnBoard =
+    selectedDays && (variant === 'stage3' || variant === 'stage4' || variant === 'reveal')
   if (daysOnBoard) {
     const slots = dayTickPoints(legs)
     const chosen = new Set(selectedDays)
@@ -403,13 +533,31 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
       const p = slots[i]
       const L = 5
       const d = `M${(p.x - L).toFixed(1)} ${(p.y - L).toFixed(1)}L${(p.x + L).toFixed(1)} ${(p.y + L).toFixed(1)}M${(p.x + L).toFixed(1)} ${(p.y - L).toFixed(1)}L${(p.x - L).toFixed(1)} ${(p.y + L).toFixed(1)}`
-      marks.push({ id: `day-${dow}`, d, paint: 'marker', opacity: 1, width: 1.8, length: 28, draw: null, fade: fade(legsEnd + i * 40, MOTION.instrumentMs) })
+      marks.push({
+        id: `day-${dow}`,
+        d,
+        paint: 'marker',
+        opacity: 1,
+        width: 1.8,
+        length: 28,
+        draw: null,
+        fade: fade(legsEnd + i * 40, MOTION.instrumentMs),
+      })
     })
   } else if (variant === 'stage3') {
     dayTickPoints(legs).forEach((p, i) => {
       const L = 5
       const d = `M${(p.x - L).toFixed(1)} ${(p.y - L).toFixed(1)}L${(p.x + L).toFixed(1)} ${(p.y + L).toFixed(1)}M${(p.x + L).toFixed(1)} ${(p.y - L).toFixed(1)}L${(p.x - L).toFixed(1)} ${(p.y + L).toFixed(1)}`
-      marks.push({ id: `day-${i}`, d, paint: 'words', opacity: CHALK_TONE.line.opacity, width: 1.6, length: 28, draw: null, fade: fade(legsEnd + i * 40, MOTION.instrumentMs) })
+      marks.push({
+        id: `day-${i}`,
+        d,
+        paint: 'words',
+        opacity: CHALK_TONE.line.opacity,
+        width: 1.6,
+        length: 28,
+        draw: null,
+        fade: fade(legsEnd + i * 40, MOTION.instrumentMs),
+      })
     })
   }
 
@@ -448,15 +596,45 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
     .map((l, i) => {
       const text = l.text.toUpperCase()
       const anchor = l.anchor ?? 'start'
-      return { id: `field-label-${i}`, text, x: l.x, y: l.y, anchor, paint: 'words' as Paint, halo: labelBox(text, l.x, l.y, anchor), fade: drawsField ? fade(fieldEnd - MOTION.drawOnMs / 2, MOTION.instrumentMs) : null }
+      return {
+        id: `field-label-${i}`,
+        text,
+        x: l.x,
+        y: l.y,
+        anchor,
+        paint: 'words' as Paint,
+        halo: labelBox(text, l.x, l.y, anchor),
+        fade: drawsField ? fade(fieldEnd - MOTION.drawOnMs / 2, MOTION.instrumentMs) : null,
+      }
     })
     .filter((l) => !isZoomedCrop || insideCrop(l.halo))
   if (variant === 'reveal' || variant === 'program') {
     const placed = placeLabels(spec, legs)
     placed.phases.forEach((p, i) => {
-      labels.push({ id: `phase-${i}`, text: p.text, x: p.x, y: p.y, anchor: p.anchor, paint: 'words', halo: p.box, fade: variant === 'reveal' ? fade(legDelayMs(i) + MOTION.drawOnMs / 2, MOTION.instrumentMs) : null })
+      labels.push({
+        id: `phase-${i}`,
+        text: p.text,
+        x: p.x,
+        y: p.y,
+        anchor: p.anchor,
+        paint: 'words',
+        halo: p.box,
+        fade:
+          variant === 'reveal'
+            ? fade(legDelayMs(i) + MOTION.drawOnMs / 2, MOTION.instrumentMs)
+            : null,
+      })
     })
-    labels.push({ id: 'finish-label', text: placed.finish.text, x: placed.finish.x, y: placed.finish.y, anchor: placed.finish.anchor, paint: 'marker', halo: placed.finish.box, fade: variant === 'reveal' ? fade(payoffAt, MOTION.instrumentMs) : null })
+    labels.push({
+      id: 'finish-label',
+      text: placed.finish.text,
+      x: placed.finish.x,
+      y: placed.finish.y,
+      anchor: placed.finish.anchor,
+      paint: 'marker',
+      halo: placed.finish.box,
+      fade: variant === 'reveal' ? fade(payoffAt, MOTION.instrumentMs) : null,
+    })
   }
 
   // The athlete: a plain marker dot, no number.
@@ -479,7 +657,10 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
   else if (variant === 'finishStrip') athletePos = legs[0].pts[legs[0].pts.length - 1]
   else if (payoff) {
     if (variant === 'reveal') {
-      const whole: Leg = { pts: legs.flatMap((l, i) => (i ? l.pts.slice(1) : l.pts)), L: legs.reduce((a, l) => a + l.L, 0) }
+      const whole: Leg = {
+        pts: legs.flatMap((l, i) => (i ? l.pts.slice(1) : l.pts)),
+        L: legs.reduce((a, l) => a + l.L, 0),
+      }
       athletePath = legPath(whole)
       athleteMove = { delayMs: 0, durationMs: legsEnd }
       athleteSegments = legs.map((leg, i) => ({
@@ -505,7 +686,13 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
   if (spec.ball === 'ball' && spec.ballProp) {
     if (payoff) {
       const rest = spec.ballRest ?? spec.target ?? end
-      ball = { x: rest.x, y: rest.y, scale: 0.8, prop: spec.ballProp, fade: variant === 'reveal' ? fade(payoffAt, MOTION.instrumentMs) : null }
+      ball = {
+        x: rest.x,
+        y: rest.y,
+        scale: 0.8,
+        prop: spec.ballProp,
+        fade: variant === 'reveal' ? fade(payoffAt, MOTION.instrumentMs) : null,
+      }
     } else if (variant !== 'finishStrip') {
       const p = athletePos
       const side = p.x > BOARD_VIEWBOX.w / 2 ? -1 : 1
@@ -514,7 +701,12 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
         y: p.y - 4,
         scale: 1,
         prop: spec.ballProp,
-        fade: athleteMove ? fade((athleteMove as Timing).delayMs + (athleteMove as Timing).durationMs, MOTION.instrumentMs) : null,
+        fade: athleteMove
+          ? fade(
+              (athleteMove as Timing).delayMs + (athleteMove as Timing).durationMs,
+              MOTION.instrumentMs
+            )
+          : null,
       }
     }
   }
@@ -538,10 +730,20 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
     const anchor = roomRight > 4 * CHAR_W + 8 ? 'start' : 'end'
     const lx = anchor === 'start' ? v.x + r + 8 : v.x - r - 8
     const ly = Math.min(Math.max(v.y + 5, crop.y + LABEL_SIZE + 4), crop.y + crop.h - 6)
-    overlay.labels.push({ id: 'done', text: 'DONE', x: lx, y: ly, anchor, paint: 'words', halo: labelBox('DONE', lx, ly, anchor), fade: null })
+    overlay.labels.push({
+      id: 'done',
+      text: 'DONE',
+      x: lx,
+      y: ly,
+      anchor,
+      paint: 'words',
+      halo: labelBox('DONE', lx, ly, anchor),
+      fade: null,
+    })
   }
 
-  const athleteFade = variant === 'stage1' ? fade(fieldEnd - MOTION.drawOnMs / 2, MOTION.instrumentMs) : null
+  const athleteFade =
+    variant === 'stage1' ? fade(fieldEnd - MOTION.drawOnMs / 2, MOTION.instrumentMs) : null
   const timings: (Timing | null | undefined)[] = [
     ...tints.map((t) => t.fade),
     ...field.flatMap((s) => [s.draw, s.fade]),
@@ -555,7 +757,10 @@ export function buildBoard(spec: SportBoardSpec, variant: BoardVariant, options:
     athleteFade,
     ball?.fade,
   ]
-  const totalMs = timings.reduce<number>((a, t) => (t ? Math.max(a, t.delayMs + t.durationMs) : a), 0)
+  const totalMs = timings.reduce<number>(
+    (a, t) => (t ? Math.max(a, t.delayMs + t.durationMs) : a),
+    0
+  )
 
   return {
     sport: spec.sport,

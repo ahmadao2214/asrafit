@@ -9,7 +9,13 @@ import type { Phase } from '../types'
 export function mixHex(color: string, base: string, amount: number): string {
   const parse = (hex: string) => {
     const h = hex.replace('#', '')
-    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+    const full =
+      h.length === 3
+        ? h
+            .split('')
+            .map((c) => c + c)
+            .join('')
+        : h
     return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16))
   }
   const a = parse(color)
@@ -37,7 +43,15 @@ export type MovementFamily = 'roll' | 'bounce' | 'water'
 /** Monday first, as athletes plan their week. Index 0 = Sunday. */
 export const WEEK_ORDER: readonly number[] = [1, 2, 3, 4, 5, 6, 0]
 export const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
-export const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+export const DAY_FULL = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const
 
 /** "3 sessions a week" and "Mon / Wed / Fri". */
 export function daysSummary(days: readonly number[]): { count: string; list: string } {

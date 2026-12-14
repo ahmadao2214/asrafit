@@ -7,7 +7,12 @@ import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
 import { HistoryScreen, SAMPLE_HISTORY_EDGE_WEEKS, sessionMeta } from '../HistoryScreen'
 import { MaxSheet } from '../MaxSheet'
 import { SAMPLE_MAXES } from '../maxes'
-import { ProfileScreen, SAMPLE_PROFILE, SAMPLE_PROFILE_NEW_ATHLETE, SAMPLE_UNSET_MAXES } from '../ProfileScreen'
+import {
+  ProfileScreen,
+  SAMPLE_PROFILE,
+  SAMPLE_PROFILE_NEW_ATHLETE,
+  SAMPLE_UNSET_MAXES,
+} from '../ProfileScreen'
 import { RecordLoadingScreen } from '../RecordLoadingScreen'
 import { TrainingScienceScreen } from '../TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../UnderstandingNumbersScreen'
@@ -40,7 +45,9 @@ describe('History, with real-data states', () => {
   })
 
   it('says Not finished in words, with no check, and Done with one', () => {
-    const { getByTestId } = renderIt(<HistoryScreen sport="basketball" scheme="chalkboard" weeks={SAMPLE_HISTORY_EDGE_WEEKS} />)
+    const { getByTestId } = renderIt(
+      <HistoryScreen sport="basketball" scheme="chalkboard" weeks={SAMPLE_HISTORY_EDGE_WEEKS} />
+    )
     expect(getByTestId('history-session-e1-status')).toHaveTextContent('Not finished')
     expect(getByTestId('history-session-e3-status')).toHaveTextContent('Done')
     expect(getByTestId('history-session-e3-name')).toHaveTextContent(/Landing Mechanics$/)
@@ -48,9 +55,15 @@ describe('History, with real-data states', () => {
 
   it('shows the summary it is given in place of the row count', () => {
     const { getByTestId } = renderIt(
-      <HistoryScreen sport="basketball" scheme="chalkboard" summary="15 workouts done · 2 weeks on plan" />,
+      <HistoryScreen
+        sport="basketball"
+        scheme="chalkboard"
+        summary="15 workouts done · 2 weeks on plan"
+      />
     )
-    expect(getByTestId('history-supporting')).toHaveTextContent('15 workouts done · 2 weeks on plan')
+    expect(getByTestId('history-supporting')).toHaveTextContent(
+      '15 workouts done · 2 weeks on plan'
+    )
   })
 
   it('draws no tab bar of its own when the host navigator draws one', () => {
@@ -73,24 +86,32 @@ describe('Profile, with real-data states', () => {
         profile={SAMPLE_PROFILE_NEW_ATHLETE}
         maxes={SAMPLE_UNSET_MAXES}
         onEditMax={() => {}}
-      />,
+      />
     )
     expect(getByTestId('profile-title')).toHaveTextContent('Alexandra Montgomery-Okonkwo')
     expect(queryByTestId('profile-supporting')).toBeNull()
     expect(queryByTestId('profile-phase-line')).toBeNull()
     expect(queryByTestId('profile-category')).toBeNull()
     // A long address stays on one line, clipped in the middle; the row still says all of it
-    expect(getByTestId('profile-email-value')).toHaveTextContent(SAMPLE_PROFILE_NEW_ATHLETE.email ?? '')
-    expect(getByTestId('profile-email').props.accessibilityLabel).toBe(`Email, ${SAMPLE_PROFILE_NEW_ATHLETE.email}`)
+    expect(getByTestId('profile-email-value')).toHaveTextContent(
+      SAMPLE_PROFILE_NEW_ATHLETE.email ?? ''
+    )
+    expect(getByTestId('profile-email').props.accessibilityLabel).toBe(
+      `Email, ${SAMPLE_PROFILE_NEW_ATHLETE.email}`
+    )
     for (const max of SAMPLE_UNSET_MAXES) {
       expect(getByTestId(`profile-max-${max.slug}-value`)).toHaveTextContent('Add max')
       expect(getByTestId(`profile-max-${max.slug}-add`)).toBeTruthy()
-      expect(getByTestId(`profile-max-${max.slug}`).props.accessibilityLabel).toBe(`Add ${max.name} max`)
+      expect(getByTestId(`profile-max-${max.slug}`).props.accessibilityLabel).toBe(
+        `Add ${max.name} max`
+      )
     }
   })
 
   it('shows Feedback and Settings only when they are wired', () => {
-    const bare = renderIt(<ProfileScreen sport="basketball" scheme="whiteboard" profile={SAMPLE_PROFILE} />)
+    const bare = renderIt(
+      <ProfileScreen sport="basketball" scheme="whiteboard" profile={SAMPLE_PROFILE} />
+    )
     expect(bare.queryByTestId('profile-feedback')).toBeNull()
     expect(bare.queryByTestId('profile-settings')).toBeNull()
     const onOpenFeedback = jest.fn()
@@ -101,7 +122,7 @@ describe('Profile, with real-data states', () => {
         profile={SAMPLE_PROFILE}
         onOpenFeedback={onOpenFeedback}
         onOpenSettings={() => {}}
-      />,
+      />
     )
     fireEvent.press(wired.getByTestId('profile-feedback-bug'))
     expect(onOpenFeedback).toHaveBeenCalledWith('bug')
@@ -109,7 +130,9 @@ describe('Profile, with real-data states', () => {
   })
 
   it('draws no tab bar of its own when the host navigator draws one', () => {
-    const { queryByTestId } = renderIt(<ProfileScreen sport="basketball" scheme="whiteboard" hostTabBar />)
+    const { queryByTestId } = renderIt(
+      <ProfileScreen sport="basketball" scheme="whiteboard" hostTabBar />
+    )
     expect(queryByTestId('profile-tab-bar')).toBeNull()
   })
 })
@@ -130,10 +153,12 @@ describe('Max sheet, with real-data states', () => {
   )
 
   it('says not set yet with no tested date, and the date when there is one', () => {
-    expect(renderIt(sheet({})).getByTestId('max-sheet-tested')).toHaveTextContent('One-rep max · not set yet')
-    expect(renderIt(sheet({ lastTestedLabel: 'Sep 28' })).getByTestId('max-sheet-tested')).toHaveTextContent(
-      'One-rep max · last tested Sep 28',
+    expect(renderIt(sheet({})).getByTestId('max-sheet-tested')).toHaveTextContent(
+      'One-rep max · not set yet'
     )
+    expect(
+      renderIt(sheet({ lastTestedLabel: 'Sep 28' })).getByTestId('max-sheet-tested')
+    ).toHaveTextContent('One-rep max · last tested Sep 28')
   })
 
   it('takes no second save while one is in flight', () => {
@@ -152,7 +177,12 @@ describe('Max sheet, with real-data states', () => {
 describe('Training Science, with real-data states', () => {
   it('leaves the category section and Current off before there is a program', () => {
     const { queryByTestId, queryByText } = renderIt(
-      <TrainingScienceScreen sport="basketball" scheme="chalkboard" currentPhase={null} categoryName={null} />,
+      <TrainingScienceScreen
+        sport="basketball"
+        scheme="chalkboard"
+        currentPhase={null}
+        categoryName={null}
+      />
     )
     expect(queryByTestId('training-science-category-row')).toBeNull()
     expect(queryByText('Current')).toBeNull()
@@ -161,7 +191,7 @@ describe('Training Science, with real-data states', () => {
   it('calls onOpenNumbers when the section opens, not when it closes', () => {
     const onOpenNumbers = jest.fn()
     const { getByTestId } = renderIt(
-      <TrainingScienceScreen sport="basketball" scheme="chalkboard" onOpenNumbers={onOpenNumbers} />,
+      <TrainingScienceScreen sport="basketball" scheme="chalkboard" onOpenNumbers={onOpenNumbers} />
     )
     fireEvent.press(getByTestId('training-science-numbers-row'))
     fireEvent.press(getByTestId('training-science-numbers-row'))
@@ -170,17 +200,19 @@ describe('Training Science, with real-data states', () => {
 
   it('works the example from a sample max, and says so, when no max is set', () => {
     const { getByTestId } = renderIt(
-      <UnderstandingNumbersScreen sport="basketball" scheme="chalkboard" oneRepMax={null} />,
+      <UnderstandingNumbersScreen sport="basketball" scheme="chalkboard" oneRepMax={null} />
     )
     expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(
-      'Say your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.',
+      'Say your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.'
     )
   })
 })
 
 describe('RecordLoadingScreen', () => {
   it('shows a spinner and Loading... on the instrument ground', () => {
-    const { getByTestId, getByText } = renderIt(<RecordLoadingScreen sport="soccer" scheme="whiteboard" testID="x" />)
+    const { getByTestId, getByText } = renderIt(
+      <RecordLoadingScreen sport="soccer" scheme="whiteboard" testID="x" />
+    )
     expect(getByText('Loading...')).toBeTruthy()
     const style = Array.isArray(getByTestId('x').props.style)
       ? Object.assign({}, ...getByTestId('x').props.style)

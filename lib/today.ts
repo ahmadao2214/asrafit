@@ -93,7 +93,10 @@ export function pregameWord(sport: string): string | null {
 }
 
 /** The PRE-GAME ticker: the sport's start word and the first lift, or "First up" and the lift. */
-export function pregameTicker(sport: string, firstLift: string | null | undefined): { key: string; text: string } | null {
+export function pregameTicker(
+  sport: string,
+  firstLift: string | null | undefined
+): { key: string; text: string } | null {
   if (!firstLift) return null
   const word = pregameWord(sport)
   return word ? { key: word, text: `${firstLift} first` } : { key: 'First up', text: firstLift }

@@ -46,12 +46,7 @@ function LandingScreenInner({
   }
 
   const playHero = (
-    <YStack
-      width="100%"
-      items="center"
-      justify="center"
-      flex={isWide ? 1 : 0}
-    >
+    <YStack width="100%" items="center" justify="center" flex={isWide ? 1 : 0}>
       <SportBoard
         key={`landing-play-${replayKey}`}
         sport={sport}
@@ -64,12 +59,7 @@ function LandingScreenInner({
   )
 
   const editorialBlock = (
-    <YStack
-      width="100%"
-      maxW={isWide ? 420 : undefined}
-      flex={isWide ? 1 : 0}
-      gap="$4"
-    >
+    <YStack width="100%" maxW={isWide ? 420 : undefined} flex={isWide ? 1 : 0} gap="$4">
       <YStack gap="$2">
         <Display testID="landing-headline">Train for your season</Display>
         <Supporting testID="landing-subline">
@@ -79,16 +69,8 @@ function LandingScreenInner({
       </YStack>
 
       <YStack gap="$1.5">
-        <ActionButton
-          testID="landing-build-button"
-          label="Build your play"
-          onPress={onBuildPlay}
-        />
-        <TextAction
-          testID="landing-replay-action"
-          label="Replay the play"
-          onPress={handleReplay}
-        />
+        <ActionButton testID="landing-build-button" label="Build your play" onPress={onBuildPlay} />
+        <TextAction testID="landing-replay-action" label="Replay the play" onPress={handleReplay} />
       </YStack>
     </YStack>
   )
@@ -113,11 +95,7 @@ function LandingScreenInner({
         >
           <XStack items="center" justify="space-between" gap="$3">
             <SectionTitle testID="landing-wordmark">AsraFit</SectionTitle>
-            <TextAction
-              testID="landing-sign-in-action"
-              label="Sign in"
-              onPress={onSignIn}
-            />
+            <TextAction testID="landing-sign-in-action" label="Sign in" onPress={onSignIn} />
           </XStack>
 
           {isWide ? (

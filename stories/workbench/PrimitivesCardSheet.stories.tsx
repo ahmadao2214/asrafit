@@ -3,7 +3,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { Button, Input, ScrollView, Text, YStack, type ColorTokens } from 'tamagui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { ChoiceRow, Divider, FactRow, SurfaceCard, hexWithAlpha } from '../../components/system/Card'
+import {
+  ChoiceRow,
+  Divider,
+  FactRow,
+  SurfaceCard,
+  hexWithAlpha,
+} from '../../components/system/Card'
 import { SystemSheet } from '../../components/system/SystemSheet'
 import { MUTED_ALPHA, resolveSportSlug, sportTheme } from '../../lib/sportTokens'
 import { RADIUS_ROLES } from '../../lib/spaceScale'
@@ -146,13 +152,7 @@ function SheetDemo({ initialOpen = false }: { initialOpen?: boolean }) {
       gap="$4"
     >
       <SurfaceCard sport={sport} scheme={scheme}>
-        <FactRow
-          sport={sport}
-          scheme={scheme}
-          label="Back squat"
-          value="Set 2 of 4"
-          numericValue
-        />
+        <FactRow sport={sport} scheme={scheme} label="Back squat" value="Set 2 of 4" numericValue />
         <Divider sport={sport} scheme={scheme} />
         <FactRow
           sport={sport}
@@ -333,7 +333,9 @@ export const SheetInteractive: StoryObj<typeof meta> = {
     await expect(page.getByText('6 reps')).toBeVisible()
 
     // Focus moves inside dialog on open and stays contained across Tab; Escape dismisses and restores focus.
-    await waitFor(() => expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true))
+    await waitFor(() =>
+      expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true)
+    )
     await userEvent.keyboard('{Tab}')
     await expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true)
 
@@ -351,7 +353,9 @@ export const SheetOpen: StoryObj<typeof meta> = {
     const dialog = page.getByRole('dialog', { name: 'Edit set' })
     await expect(dialog).toBeVisible()
     await expect(page.getByTestId('primitive-sheet-title')).toHaveTextContent('Edit set')
-    await waitFor(() => expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true))
+    await waitFor(() =>
+      expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true)
+    )
     await userEvent.keyboard('{Tab}')
     await expect(dialog.contains(canvasElement.ownerDocument.activeElement)).toBe(true)
   },

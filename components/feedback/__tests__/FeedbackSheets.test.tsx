@@ -57,7 +57,8 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle & TextStyle
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
 // Sheet mount + Tamagui animations take ~5s on a cold CI runner.
@@ -291,19 +292,23 @@ describe('Feedback sheets', () => {
         )
         await act(async () => {})
 
-        expect(flatStyle(getAllByTestId('feature-request-sheet-sheet-frame')[0]).backgroundColor).toBe(
-          theme.instrumentBackground.hex
-        )
+        expect(
+          flatStyle(getAllByTestId('feature-request-sheet-sheet-frame')[0]).backgroundColor
+        ).toBe(theme.instrumentBackground.hex)
         const close = getByLabelText('Close')
         expect(flatStyle(close).backgroundColor).toBe('transparent')
-        expect(flatStyle(getByTestId('feature-submit-button')).backgroundColor).toBe(theme.button.hex)
+        expect(flatStyle(getByTestId('feature-submit-button')).backgroundColor).toBe(
+          theme.button.hex
+        )
 
         // The chosen area takes the marker as its stroke, never a fill
         const chosen = getByTestId('feature-category-workouts_exercises')
         expect(chosen.props.accessibilityState).toMatchObject({ checked: true })
         expect(flatStyle(chosen).borderColor).toBe(theme.marker.hex)
         expect(flatStyle(chosen).backgroundColor).toBe('transparent')
-        expect(flatStyle(getByTestId('feature-category-other')).borderColor).not.toBe(theme.marker.hex)
+        expect(flatStyle(getByTestId('feature-category-other')).borderColor).not.toBe(
+          theme.marker.hex
+        )
       }
     )
 
@@ -315,10 +320,14 @@ describe('Feedback sheets', () => {
       )
       await act(async () => {})
 
-      expect(getByTestId('feature-submit-button').props.accessibilityState).toMatchObject({ disabled: true })
+      expect(getByTestId('feature-submit-button').props.accessibilityState).toMatchObject({
+        disabled: true,
+      })
       fireEvent.changeText(getByTestId('feature-title-input'), 'Home mode')
       fireEvent.changeText(getByTestId('feature-details-input'), 'Dumbbells only')
-      expect(getByTestId('feature-submit-button').props.accessibilityState).toMatchObject({ disabled: false })
+      expect(getByTestId('feature-submit-button').props.accessibilityState).toMatchObject({
+        disabled: false,
+      })
 
       await act(async () => {
         fireEvent.press(getByTestId('feature-submit-button'))
@@ -349,13 +358,15 @@ describe('Feedback sheets', () => {
       // Four stars filled with the words colour; the marker is never a fill
       const filledWith = (hex: string) =>
         UNSAFE_root.findAll(
-          (node) => typeof node.props.fill === 'string' && node.props.fill.toLowerCase() === hex.toLowerCase(),
+          (node) =>
+            typeof node.props.fill === 'string' &&
+            node.props.fill.toLowerCase() === hex.toLowerCase()
         )
       // Whiteboard: the words are ink
       expect(filledWith(theme.ink.hex).length).toBeGreaterThanOrEqual(4)
       expect(filledWith(theme.marker.hex)).toHaveLength(0)
       expect(
-        UNSAFE_root.findAll((node) => String(node.props.fill ?? '').toUpperCase() === '#F59E0B'),
+        UNSAFE_root.findAll((node) => String(node.props.fill ?? '').toUpperCase() === '#F59E0B')
       ).toHaveLength(0)
     })
   })

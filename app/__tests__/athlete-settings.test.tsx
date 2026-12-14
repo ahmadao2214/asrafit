@@ -47,7 +47,9 @@ describe('App settings', () => {
 
   it('renders the record SettingsScreen, with no Privacy or Account rows when signed out', () => {
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
-    const { getByTestId, queryByTestId, queryByText } = render(<AthleteSettingsScreen />, { wrapper })
+    const { getByTestId, queryByTestId, queryByText } = render(<AthleteSettingsScreen />, {
+      wrapper,
+    })
     expect(getByTestId('settings-title')).toHaveTextContent('App settings')
     expect(queryByTestId('settings-privacy-group')).toBeNull()
     expect(queryByTestId('settings-account')).toBeNull()
@@ -65,9 +67,12 @@ describe('App settings', () => {
 
   it('has one share action, the setup prompt; the address is selectable text with no action of its own', () => {
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
-    const { getByTestId, queryByTestId, queryByLabelText, getAllByRole } = render(<AthleteSettingsScreen />, {
-      wrapper,
-    })
+    const { getByTestId, queryByTestId, queryByLabelText, getAllByRole } = render(
+      <AthleteSettingsScreen />,
+      {
+        wrapper,
+      }
+    )
     // React Native's Text reads userSelect from the style as `selectable`
     expect(StyleSheet.flatten(getByTestId('settings-address').props.style).userSelect).toBe('text')
     expect(queryByTestId('settings-copy')).toBeNull()
@@ -75,7 +80,9 @@ describe('App settings', () => {
     expect(queryByLabelText('Share connector address')).toBeNull()
     expect(queryByLabelText('Copy connector address')).toBeNull()
     // Native: the share sheet opens with the prompt, which has the address in it
-    const shares = getAllByRole('button').filter((node) => /share|copy/i.test(String(node.props.accessibilityLabel)))
+    const shares = getAllByRole('button').filter((node) =>
+      /share|copy/i.test(String(node.props.accessibilityLabel))
+    )
     expect(shares.map((node) => node.props.accessibilityLabel)).toEqual(['Share setup prompt'])
   })
 
@@ -124,7 +131,7 @@ describe('App settings', () => {
         fireEvent.press(getByLabelText('Copy setup prompt'))
       })
       expect(writeText).toHaveBeenCalledWith(
-        connectorSetupPrompt('https://accomplished-tapir-54.convex.site/mcp'),
+        connectorSetupPrompt('https://accomplished-tapir-54.convex.site/mcp')
       )
       expect(getByTestId('settings-copy-prompt-status').props.children).toBe('Setup prompt copied')
       expect(getByText('Copied')).toBeTruthy()
@@ -142,7 +149,7 @@ describe('App settings', () => {
     await onWeb(writeText, async () => {
       const { getByLabelText, getByTestId, getByText, queryByText } = render(
         <AthleteSettingsScreen />,
-        { wrapper },
+        { wrapper }
       )
       await act(async () => {
         fireEvent.press(getByLabelText('Copy setup prompt'))
@@ -150,7 +157,7 @@ describe('App settings', () => {
       expect(queryByText('Copied')).toBeNull()
       expect(getByText("Couldn't copy")).toBeTruthy()
       expect(getByTestId('settings-copy-prompt-status').props.children).toBe(
-        "Couldn't copy the setup prompt. Use the address above instead.",
+        "Couldn't copy the setup prompt. Use the address above instead."
       )
       await act(async () => {
         jest.advanceTimersByTime(2000)

@@ -60,7 +60,11 @@ export function workoutPausedLabel(seconds: number): string {
  * count, and the clock stands still while the session is paused. Use it in a
  * small leaf component: every tick re-renders whatever calls it.
  */
-export function useSessionClock({ startedAt, pausedAt, pausedSeconds }: SessionClockFields): number {
+export function useSessionClock({
+  startedAt,
+  pausedAt,
+  pausedSeconds,
+}: SessionClockFields): number {
   const [elapsed, setElapsed] = useState(() =>
     startedAt ? activeSeconds({ startedAt, pausedAt, pausedSeconds }, Date.now()) : 0
   )

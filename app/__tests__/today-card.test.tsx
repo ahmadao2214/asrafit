@@ -704,7 +704,11 @@ describe('Today route', () => {
 
     it('asks for prompts on a focused Today with a program and nothing under way', () => {
       render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      expect(lastPromptOptions()).toEqual({ enabled: true, isFocused: true, suppressPrompts: false })
+      expect(lastPromptOptions()).toEqual({
+        enabled: true,
+        isFocused: true,
+        suppressPrompts: false,
+      })
       expect(mockRatingSheet).not.toHaveBeenCalled()
     })
 
@@ -741,7 +745,7 @@ describe('Today route', () => {
       expect(lastPromptOptions().suppressPrompts).toBe(true)
     })
 
-    it('opens the private rating sheet with the program context and Today\'s paint when eligible', () => {
+    it("opens the private rating sheet with the program context and Today's paint when eligible", () => {
       mockRatingSheetOpen = true
       render(<AthleteDashboard />, { wrapper: AllTheProviders })
       expect(mockRatingSheet).toHaveBeenCalled()
@@ -756,7 +760,7 @@ describe('Today route', () => {
           scheme: mockScheme,
           onOpenChange: mockSetRatingSheetOpen,
           onDismiss: mockDismissRatingPrompt,
-        }),
+        })
       )
     })
   })

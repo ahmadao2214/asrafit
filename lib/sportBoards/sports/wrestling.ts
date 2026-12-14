@@ -17,7 +17,8 @@ const rOut = 4.5 * m
 const rIn = 3.5 * m
 const rStart = 1.5 * m
 const rCentre = 0.64 * m
-const circle = (r: number) => `M${cx - r} ${cy}A${r} ${r} 0 1 1 ${cx + r} ${cy}A${r} ${r} 0 1 1 ${cx - r} ${cy}Z`
+const circle = (r: number) =>
+  `M${cx - r} ${cy}A${r} ${r} 0 1 1 ${cx + r} ${cy}A${r} ${r} 0 1 1 ${cx - r} ${cy}Z`
 
 const lines: FieldLine[] = [
   // Mat edge.
@@ -35,7 +36,13 @@ for (const [sx, sy] of [
 ] as const) {
   const x = cx + sx * 5.1 * m
   const y = cy + sy * 5.1 * m
-  lines.push({ d: `M${x - sx * 0.7 * m} ${y}L${x} ${y}L${x} ${y - sy * 0.7 * m}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 })
+  lines.push({
+    d: `M${x - sx * 0.7 * m} ${y}L${x} ${y}L${x} ${y - sy * 0.7 * m}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.2,
+  })
 }
 
 export const wrestlingBoard: SportBoardSpec = {
@@ -53,8 +60,20 @@ export const wrestlingBoard: SportBoardSpec = {
   // Centre control ring and the two parallel starting lines in marker paint.
   finishMarks: [
     { d: circle(rCentre), ghost: false, amp: 0.25, width: 2.8 },
-    { d: `M${cx - 0.56 * m} ${cy - 1.2 * m}H${cx + 0.56 * m}`, ghost: false, over: 0, amp: 0.2, width: 2.4 },
-    { d: `M${cx - 0.56 * m} ${cy + 1.2 * m}H${cx + 0.56 * m}`, ghost: false, over: 0, amp: 0.2, width: 2.4 },
+    {
+      d: `M${cx - 0.56 * m} ${cy - 1.2 * m}H${cx + 0.56 * m}`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 2.4,
+    },
+    {
+      d: `M${cx - 0.56 * m} ${cy + 1.2 * m}H${cx + 0.56 * m}`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 2.4,
+    },
   ],
   route: {
     // Centripetal takedown sequence inside the 7 m circle: stance entry along the

@@ -34,11 +34,31 @@ const lines: FieldLine[] = [
 
   // Horizontal water surface line and subtle deep-well strata.
   { d: `M${poolL} ${waterY}H${poolR}`, amp: 0.45, width: 1.8, over: 0 },
-  { d: `M${poolL + 12} ${waterY + 20}H${poolR - 12}`, tone: 'ghost', ghost: false, amp: 0.35, over: 0, dash: [8, 8] },
-  { d: `M${poolL + 18} ${waterY + 42}H${poolR - 18}`, tone: 'ghost', ghost: false, amp: 0.3, over: 0, dash: [6, 10] },
+  {
+    d: `M${poolL + 12} ${waterY + 20}H${poolR - 12}`,
+    tone: 'ghost',
+    ghost: false,
+    amp: 0.35,
+    over: 0,
+    dash: [8, 8],
+  },
+  {
+    d: `M${poolL + 18} ${waterY + 42}H${poolR - 18}`,
+    tone: 'ghost',
+    ghost: false,
+    amp: 0.3,
+    over: 0,
+    dash: [6, 10],
+  },
 
   // Pool exit ladder on the far-right wall.
-  { d: `M298 ${deckY - 12}Q298 ${deckY - 18} 304 ${deckY - 18}H310V${deckY}`, tone: 'dim', ghost: false, amp: 0.15, over: 0 },
+  {
+    d: `M298 ${deckY - 12}Q298 ${deckY - 18} 304 ${deckY - 18}H310V${deckY}`,
+    tone: 'dim',
+    ghost: false,
+    amp: 0.15,
+    over: 0,
+  },
   { d: `M298 ${deckY - 12}V374`, tone: 'dim', ghost: false, amp: 0.15, over: 0 },
 
   // Vertical concrete diving tower column and rear access ladder rail.
@@ -54,11 +74,24 @@ const lines: FieldLine[] = [
 
   // 3 m springboard cantilevered below, with its fulcrum roller and support bracket.
   { d: `M${tR} ${p3Y}H${p3Tip}`, amp: 0.25, width: 2, over: 0 },
-  { d: `M${tR} ${p3Y + 10}H${fulcrumX + 8}L${tR} ${p3Y + 24}`, tone: 'dim', ghost: false, amp: 0.2, over: 0 },
+  {
+    d: `M${tR} ${p3Y + 10}H${fulcrumX + 8}L${tR} ${p3Y + 24}`,
+    tone: 'dim',
+    ghost: false,
+    amp: 0.2,
+    over: 0,
+  },
   { d: circle(fulcrumX, p3Y + 5, 4.5), tone: 'dim', ghost: false, amp: 0.15 },
 
   // Subtle vertical plunge reference beneath the entry target.
-  { d: `M${entryX} ${waterY + 12}V${basinB - 6}`, tone: 'ghost', ghost: false, amp: 0.15, over: 0, dash: [3, 5] },
+  {
+    d: `M${entryX} ${waterY + 12}V${basinB - 6}`,
+    tone: 'ghost',
+    ghost: false,
+    amp: 0.15,
+    over: 0,
+    dash: [3, 5],
+  },
 ]
 
 // Access ladder rungs up the back of the tower.
@@ -87,8 +120,21 @@ export const divingBoard: SportBoardSpec = {
   // Crisp water-entry surface target and foreshortened ripple arcs.
   finishMarks: [
     { d: `M${entryX - 18} ${waterY}H${entryX + 18}`, ghost: false, over: 0, amp: 0.2, width: 3 },
-    { d: `M${entryX - 14} ${waterY + 5}Q${entryX} ${waterY + 10} ${entryX + 14} ${waterY + 5}`, ghost: false, over: 0, amp: 0.2, width: 1.8 },
-    { d: `M${entryX - 21} ${waterY + 10}Q${entryX} ${waterY + 16} ${entryX + 21} ${waterY + 10}`, ghost: false, over: 0, amp: 0.2, width: 1.3, dash: [4, 4] },
+    {
+      d: `M${entryX - 14} ${waterY + 5}Q${entryX} ${waterY + 10} ${entryX + 14} ${waterY + 5}`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 1.8,
+    },
+    {
+      d: `M${entryX - 21} ${waterY + 10}Q${entryX} ${waterY + 16} ${entryX + 21} ${waterY + 10}`,
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+      width: 1.3,
+      dash: [4, 4],
+    },
   ],
   route: {
     // Approach & takeoff spring off the platform tip, soaring parabolic apex, crisp vertical plunge into water.

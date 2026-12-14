@@ -43,7 +43,10 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   } else {
     const weeks = groupHistoryWeeks(sessions, today, resumable?._id ?? null)
     const count = weeks.reduce((sum, week) => sum + week.sessions.length, 0)
-    state = count === 0 ? { kind: 'empty' } : { kind: 'sessions', weeks, summary: historySummary(progress, count) }
+    state =
+      count === 0
+        ? { kind: 'empty' }
+        : { kind: 'sessions', weeks, summary: historySummary(progress, count) }
   }
 
   const onOpenSession = useCallback(
@@ -52,7 +55,7 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
       if (target?.kind === 'review') navigation.toReview(target.sessionId)
       else if (target?.kind === 'workout') navigation.toWorkout(target.templateId)
     },
-    [sessions, navigation],
+    [sessions, navigation]
   )
 
   return { sport, scheme, state, onOpenSession }

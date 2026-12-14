@@ -57,7 +57,6 @@ export interface RecordRowProps {
   testID: string
 }
 
-
 /**
  * Web only: Space flips a switch (the ARIA switch pattern). React Native Web
  * presses on Space only for buttons, so a switch row needs its own handler.
@@ -164,7 +163,15 @@ export function RecordRow({
           <YStack shrink={0} gap="$0.5" testID={`${testID}-sides`}>
             {words}
           </YStack>
-          <Body {...valueProps} text="right" flex={1} shrink={1} minW={0} numberOfLines={1} ellipsizeMode="middle">
+          <Body
+            {...valueProps}
+            text="right"
+            flex={1}
+            shrink={1}
+            minW={0}
+            numberOfLines={1}
+            ellipsizeMode="middle"
+          >
             {value}
           </Body>
         </>

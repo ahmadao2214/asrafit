@@ -83,11 +83,21 @@ function QueueRow({
           accessibilityLabel={`${entry.name}, ${entry.meta}`}
           style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 12, justifyContent: 'center' }}
         >
-          <XStack pl={isDraggable ? '$2' : '$3'} pr="$3" py="$2" gap="$3" items="center" pointerEvents="none">
+          <XStack
+            pl={isDraggable ? '$2' : '$3'}
+            pr="$3"
+            py="$2"
+            gap="$3"
+            items="center"
+            pointerEvents="none"
+          >
             {!isDraggable ? (
               <YStack aria-hidden width={18} items="center">
                 {Glyph ? (
-                  <Glyph size={isCurrent ? 18 : 16} color={isCurrent ? roles.marker : roles.words} />
+                  <Glyph
+                    size={isCurrent ? 18 : 16}
+                    color={isCurrent ? roles.marker : roles.words}
+                  />
                 ) : null}
               </YStack>
             ) : null}
@@ -120,7 +130,7 @@ function QueueDrawer({
     const previous = document.activeElement as HTMLElement | null
     const container = drawerRef.current as HTMLElement | null
     const firstFocusable = container?.querySelector<HTMLElement>(
-      'button, [role="button"], [tabindex]:not([tabindex="-1"])',
+      'button, [role="button"], [tabindex]:not([tabindex="-1"])'
     )
     firstFocusable?.focus()
 
@@ -167,9 +177,16 @@ function QueueDrawer({
           <SectionTitle testID={`${testID}-drawer-title`}>Exercises</SectionTitle>
           <Supporting numeric>{data.summary}</Supporting>
         </YStack>
-        <TextAction label="Close" accessibilityLabel="Close exercises" onPress={onClose} testID={`${testID}-close`} />
+        <TextAction
+          label="Close"
+          accessibilityLabel="Close exercises"
+          onPress={onClose}
+          testID={`${testID}-close`}
+        />
       </XStack>
-      <Caption>{reorderable ? 'Tap to jump · Drag a handle to reorder what is next' : 'Tap to jump'}</Caption>
+      <Caption>
+        {reorderable ? 'Tap to jump · Drag a handle to reorder what is next' : 'Tap to jump'}
+      </Caption>
 
       {/* A long workout scrolls inside the drawer */}
       <ScrollView
@@ -179,7 +196,13 @@ function QueueDrawer({
       >
         <YStack gap="$2" testID={`${testID}-list`}>
           {lockedEntries.map((entry) => (
-            <QueueRow key={entry.id} entry={entry} reorderable={false} onJump={onJump} testID={testID} />
+            <QueueRow
+              key={entry.id}
+              entry={entry}
+              reorderable={false}
+              onJump={onJump}
+              testID={testID}
+            />
           ))}
           {upcomingEntries.length > 0 ? (
             <ReorderableList

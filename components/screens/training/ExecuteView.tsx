@@ -9,14 +9,7 @@ import {
   type AccessibilityActionEvent,
   type LayoutChangeEvent,
 } from 'react-native'
-import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
-  Plus,
-} from '@tamagui/lucide-icons'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Circle, Plus } from '@tamagui/lucide-icons'
 import { View as TView, XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { claimsLiftSwipe, liftSwipeOf } from '../../../lib/liftSwipe'

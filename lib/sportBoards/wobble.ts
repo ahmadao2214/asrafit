@@ -32,7 +32,15 @@ function tokenize(d: string): Cmd[] {
 const ARITY: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, Q: 4, C: 6, A: 7, Z: 0 }
 
 /** SVG endpoint arc to points (SVG 1.1 F.6.5). */
-function arcPoints(p0: Pt, rx: number, ry: number, phiDeg: number, large: number, sweep: number, p1: Pt): Pt[] {
+function arcPoints(
+  p0: Pt,
+  rx: number,
+  ry: number,
+  phiDeg: number,
+  large: number,
+  sweep: number,
+  p1: Pt
+): Pt[] {
   if (rx === 0 || ry === 0) return [p1]
   const phi = (phiDeg * Math.PI) / 180
   const cos = Math.cos(phi)
@@ -124,7 +132,11 @@ export function flatten(d: string): { pts: Pt[]; closed: boolean }[] {
       }
       if (cmd === 'L' || cmd === 'H' || cmd === 'V') {
         const next =
-          cmd === 'L' ? { x: a[0] + ox, y: a[1] + oy } : cmd === 'H' ? { x: a[0] + ox, y: p.y } : { x: p.x, y: a[0] + oy }
+          cmd === 'L'
+            ? { x: a[0] + ox, y: a[1] + oy }
+            : cmd === 'H'
+              ? { x: a[0] + ox, y: p.y }
+              : { x: p.x, y: a[0] + oy }
         cur.pts.push(next)
         p = next
       } else if (cmd === 'Q') {
@@ -137,8 +149,8 @@ export function flatten(d: string): { pts: Pt[]; closed: boolean }[] {
               x: (1 - t) * (1 - t) * s.x + 2 * (1 - t) * t * c.x + t * t * e.x,
               y: (1 - t) * (1 - t) * s.y + 2 * (1 - t) * t * c.y + t * t * e.y,
             }),
-            dist(s, c) + dist(c, e),
-          ),
+            dist(s, c) + dist(c, e)
+          )
         )
         p = e
       } else if (cmd === 'C') {
@@ -147,13 +159,16 @@ export function flatten(d: string): { pts: Pt[]; closed: boolean }[] {
         const e = { x: a[4] + ox, y: a[5] + oy }
         const s = p
         cur.pts.push(
-          ...curvePoints((t) => {
-            const u = 1 - t
-            return {
-              x: u * u * u * s.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * e.x,
-              y: u * u * u * s.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * e.y,
-            }
-          }, dist(s, c1) + dist(c1, c2) + dist(c2, e)),
+          ...curvePoints(
+            (t) => {
+              const u = 1 - t
+              return {
+                x: u * u * u * s.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * e.x,
+                y: u * u * u * s.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * e.y,
+              }
+            },
+            dist(s, c1) + dist(c1, c2) + dist(c2, e)
+          )
         )
         p = e
       } else if (cmd === 'A') {
@@ -184,7 +199,10 @@ export function resample(dense: Pt[], step = 3, closed = false): Sampled {
     const j = lo
     const seg = cum[j] - cum[j - 1] || 1
     const t = Math.min(1, Math.max(0, (s - cum[j - 1]) / seg))
-    return { x: dense[j - 1].x + (dense[j].x - dense[j - 1].x) * t, y: dense[j - 1].y + (dense[j].y - dense[j - 1].y) * t }
+    return {
+      x: dense[j - 1].x + (dense[j].x - dense[j - 1].x) * t,
+      y: dense[j - 1].y + (dense[j].y - dense[j - 1].y) * t,
+    }
   }
   for (let i = 0; i <= n; i++) {
     const s = (L * i) / n
@@ -216,7 +234,12 @@ export const toD = (pts: readonly Pt[]) =>
   pts.length ? 'M' + pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L') : ''
 
 /** The reference's two-sine chalk wobble along the normal, plus overshoot at open ends. */
-export function wobble(pts: readonly SamplePt[], amp: number, rnd: () => number, overshoot = 0): SamplePt[] {
+export function wobble(
+  pts: readonly SamplePt[],
+  amp: number,
+  rnd: () => number,
+  overshoot = 0
+): SamplePt[] {
   const f1 = 18 + rnd() * 14
   const f2 = 7 + rnd() * 5
   const p1 = rnd() * 6.28

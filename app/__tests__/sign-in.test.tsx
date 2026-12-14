@@ -76,7 +76,10 @@ beforeEach(() => {
     supportedFirstFactors: [{ strategy: 'email_code', emailAddressId: 'idn_1' }],
   })
   mockSignIn.prepareFirstFactor.mockResolvedValue({})
-  mockSignIn.attemptFirstFactor.mockResolvedValue({ status: 'complete', createdSessionId: 'sess_1' })
+  mockSignIn.attemptFirstFactor.mockResolvedValue({
+    status: 'complete',
+    createdSessionId: 'sess_1',
+  })
   mockSetActive.mockResolvedValue(undefined)
 })
 
@@ -94,7 +97,9 @@ describe('Sign in route', () => {
   it('keeps the email field at 16pt or larger', () => {
     const screen = renderRoute()
     const input = screen.getByTestId('sign-in-email-input')
-    const style = Array.isArray(input.props.style) ? Object.assign({}, ...input.props.style) : input.props.style
+    const style = Array.isArray(input.props.style)
+      ? Object.assign({}, ...input.props.style)
+      : input.props.style
     expect(style.fontSize).toBeGreaterThanOrEqual(16)
   })
 
@@ -104,11 +109,17 @@ describe('Sign in route', () => {
       const screen = renderRoute()
       await sendCodeTo(screen)
       expect(mockSignIn.create).toHaveBeenCalledWith({ identifier: EMAIL })
-      expect(mockSignIn.prepareFirstFactor).toHaveBeenCalledWith({ strategy: 'email_code', emailAddressId: 'idn_1' })
+      expect(mockSignIn.prepareFirstFactor).toHaveBeenCalledWith({
+        strategy: 'email_code',
+        emailAddressId: 'idn_1',
+      })
       await waitFor(() => expect(screen.getByText('Check your email')).toBeTruthy())
 
       await enterCode(screen, '424242')
-      expect(mockSignIn.attemptFirstFactor).toHaveBeenCalledWith({ strategy: 'email_code', code: '424242' })
+      expect(mockSignIn.attemptFirstFactor).toHaveBeenCalledWith({
+        strategy: 'email_code',
+        code: '424242',
+      })
       expect(mockSetActive).toHaveBeenCalledWith({ session: 'sess_1' })
       expect(mockRouter.replace).not.toHaveBeenCalled()
 
@@ -128,7 +139,9 @@ describe('Sign in route', () => {
     await act(async () => {
       fireEvent.press(screen.getByTestId('sign-in-send-code'))
     })
-    expect(screen.getByTestId('sign-in-error').props.children).toBe('No account found with this email address.')
+    expect(screen.getByTestId('sign-in-error').props.children).toBe(
+      'No account found with this email address.'
+    )
     expect(screen.getByTestId('sign-in-email-step')).toBeTruthy()
     expect(screen.queryByText('Check your email')).toBeNull()
   })
@@ -141,7 +154,7 @@ describe('Sign in route', () => {
 
     await enterCode(screen, '000000')
     expect(screen.getByTestId('sign-in-error').props.children).toBe(
-      "That code isn't right. Check your email and try again.",
+      "That code isn't right. Check your email and try again."
     )
 
     // Editing clears the message; the same wrong code shows it again.
@@ -149,7 +162,7 @@ describe('Sign in route', () => {
     expect(screen.queryByTestId('sign-in-error')).toBeNull()
     await enterCode(screen, '000000')
     expect(screen.getByTestId('sign-in-error').props.children).toBe(
-      "That code isn't right. Check your email and try again.",
+      "That code isn't right. Check your email and try again."
     )
     expect(mockSetActive).not.toHaveBeenCalled()
     expect(mockRouter.replace).not.toHaveBeenCalled()
@@ -200,12 +213,18 @@ describe('Sign in route with Sign in with Apple enabled', () => {
     jest.useFakeTimers()
     try {
       const ssoSetActive = jest.fn().mockResolvedValue(undefined)
-      mockStartSSOFlow.mockResolvedValue({ createdSessionId: 'sess_apple', setActive: ssoSetActive })
+      mockStartSSOFlow.mockResolvedValue({
+        createdSessionId: 'sess_apple',
+        setActive: ssoSetActive,
+      })
       const screen = renderRoute()
       await act(async () => {
         fireEvent.press(screen.getByTestId('sign-in-apple'))
       })
-      expect(mockStartSSOFlow).toHaveBeenCalledWith({ strategy: 'oauth_apple', redirectUrl: 'myapp://oauth' })
+      expect(mockStartSSOFlow).toHaveBeenCalledWith({
+        strategy: 'oauth_apple',
+        redirectUrl: 'myapp://oauth',
+      })
       expect(ssoSetActive).toHaveBeenCalledWith({ session: 'sess_apple' })
       act(() => {
         jest.advanceTimersByTime(500)
@@ -224,7 +243,7 @@ describe('Sign in route with Sign in with Apple enabled', () => {
       fireEvent.press(screen.getByTestId('sign-in-apple'))
     })
     expect(screen.getByTestId('sign-in-error').props.children).toBe(
-      "Apple sign-in didn't finish. Try again, or sign in with email.",
+      "Apple sign-in didn't finish. Try again, or sign in with email."
     )
     expect(mockRouter.replace).not.toHaveBeenCalled()
     error.mockRestore()

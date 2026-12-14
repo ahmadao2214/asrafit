@@ -11,7 +11,11 @@ describe('trainingCategory', () => {
   })
 
   it('has no category for a missing or unknown id', () => {
-    expect([trainingCategory(null), trainingCategory(undefined), trainingCategory(9)]).toEqual([null, null, null])
+    expect([trainingCategory(null), trainingCategory(undefined), trainingCategory(9)]).toEqual([
+      null,
+      null,
+      null,
+    ])
   })
 
   it('keeps phase codes out of the copy', () => {
@@ -22,11 +26,11 @@ describe('trainingCategory', () => {
 
 describe('currentPhaseWord', () => {
   it('turns the phase code into its word, or null with no program', () => {
-    expect([currentPhaseWord('GPP'), currentPhaseWord('SPP'), currentPhaseWord('SSP'), currentPhaseWord(null)]).toEqual([
-      'Build',
-      'Train',
-      'Sharpen',
-      null,
-    ])
+    expect([
+      currentPhaseWord('GPP'),
+      currentPhaseWord('SPP'),
+      currentPhaseWord('SSP'),
+      currentPhaseWord(null),
+    ]).toEqual(['Build', 'Train', 'Sharpen', null])
   })
 })

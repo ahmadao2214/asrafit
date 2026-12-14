@@ -10,7 +10,8 @@ const T = 74
 const B = T + 91.4 * k
 const cx = 170
 const half = T + 45.7 * k
-const arc = (r: number, x: number, y: number, large = 0, sweep = 0) => `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
+const arc = (r: number, x: number, y: number, large = 0, sweep = 0) =>
+  `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
 
 const gw = (3.66 * k) / 2
 const depth = 1.2 * k
@@ -47,7 +48,7 @@ for (const end of [1, -1] as const) {
   lines.push(
     { d: `M${L} ${y(quarter)}H${R}` },
     { d: dPath(base, end, D) },
-    { d: dPath(base, end, D5), tone: 'dim', ghost: false, dash: [6, 6] },
+    { d: dPath(base, end, D5), tone: 'dim', ghost: false, dash: [6, 6] }
   )
   // Penalty-corner marks on the backline, 5 m and 10 m from each post.
   for (const off of [5, 10]) {
@@ -58,16 +59,34 @@ for (const end of [1, -1] as const) {
   }
   // Long-corner marks on each sideline, 5 m from the backline.
   for (const x of [L, R]) {
-    lines.push({ d: `M${x} ${y(5 * k)}H${x + (x === L ? 1 : -1) * 1.6 * k}`, over: 0, ghost: false, amp: 0 })
+    lines.push({
+      d: `M${x} ${y(5 * k)}H${x + (x === L ? 1 : -1) * 1.6 * k}`,
+      over: 0,
+      ghost: false,
+      amp: 0,
+    })
   }
   dots.push({ x: cx, y: y(6.475 * k), r: 1.6 })
-  const goal: FieldLine = { d: `M${cx - gw} ${base}V${y(-depth)}H${cx + gw}V${base}`, over: 0, ghost: false, amp: 0.3 }
-  if (end === 1) finishMarks.push(goal, { d: `M${cx - gw} ${base}H${cx + gw}`, over: 0, ghost: false, amp: 0.2 })
+  const goal: FieldLine = {
+    d: `M${cx - gw} ${base}V${y(-depth)}H${cx + gw}V${base}`,
+    over: 0,
+    ghost: false,
+    amp: 0.3,
+  }
+  if (end === 1)
+    finishMarks.push(goal, { d: `M${cx - gw} ${base}H${cx + gw}`, over: 0, ghost: false, amp: 0.2 })
   else lines.push(goal)
 }
 // The net behind the top goal.
 for (let i = 1; i < 4; i++) {
-  lines.push({ d: `M${cx - gw + (i * gw) / 2} ${T - depth}V${T}`, tone: 'dim', amp: 0, over: 0, ghost: false, width: 0.8 })
+  lines.push({
+    d: `M${cx - gw + (i * gw) / 2} ${T - depth}V${T}`,
+    tone: 'dim',
+    amp: 0,
+    over: 0,
+    ghost: false,
+    width: 0.8,
+  })
 }
 
 export const fieldHockeyBoard: SportBoardSpec = {

@@ -73,14 +73,20 @@ const session = (overrides: Record<string, unknown>) => ({
   startedAt: Date.now() - 1000,
   status: 'completed',
   templateName: 'Lower Body Foundation',
-  templateSnapshot: { name: 'Lower Body Foundation', phase: 'GPP', week: 1, day: 1, workoutDate: 0 },
+  templateSnapshot: {
+    name: 'Lower Body Foundation',
+    phase: 'GPP',
+    week: 1,
+    day: 1,
+    workoutDate: 0,
+  },
   ...overrides,
 })
 
 /** Boards on screen: SportBoard is the only element read aloud as an image. */
 function boardsOf(rendered: ReturnType<typeof render>) {
   return rendered.UNSAFE_root.findAll(
-    (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'image',
+    (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'image'
   )
 }
 
@@ -105,7 +111,9 @@ describe('History tab', () => {
 
   it('shows the loading state until sessions and progress arrive', () => {
     mockSessions = undefined
-    const { getByTestId, getByText, queryByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    const { getByTestId, getByText, queryByTestId } = render(<HistoryPage />, {
+      wrapper: AllTheProviders,
+    })
     expect(getByTestId('history-loading')).toBeTruthy()
     expect(getByText('Loading...')).toBeTruthy()
     expect(queryByTestId('history')).toBeNull()
@@ -151,7 +159,9 @@ describe('History tab', () => {
     // No screen title: the tab bar already says History
     expect(rendered.queryByTestId('history-title')).toBeNull()
     expect(getByTestId('history-session-session_1-name')).toHaveTextContent('Lower Body Foundation')
-    expect(getByTestId('history-session-session_1-meta')).toHaveTextContent(/^\w{3}, \w{3} \d{1,2} · 42 min · Build$/)
+    expect(getByTestId('history-session-session_1-meta')).toHaveTextContent(
+      /^\w{3}, \w{3} \d{1,2} · 42 min · Build$/
+    )
     expect(getByTestId('history-session-session_1-status')).toHaveTextContent('Done')
     expect(getByTestId('history-week-0')).toHaveTextContent(/This week/i)
     expect(queryByText(/GPP/)).toBeNull()
@@ -160,7 +170,9 @@ describe('History tab', () => {
   })
 
   it('falls back to the template name when a session has no snapshot', () => {
-    mockSessions = [session({ templateSnapshot: undefined, templateName: 'Upper Push/Pull', phase: 'SPP' })]
+    mockSessions = [
+      session({ templateSnapshot: undefined, templateName: 'Upper Push/Pull', phase: 'SPP' }),
+    ]
     const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
     expect(getByTestId('history-session-session_1-name')).toHaveTextContent('Upper Push/Pull')
     expect(getByTestId('history-session-session_1-meta')).toHaveTextContent(/· Train$/)
@@ -235,10 +247,15 @@ describe('History tab', () => {
     const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
     const done = getByTestId('history-session-done')
     const quit = getByTestId('history-session-quit')
-    expect([done.props.accessibilityRole, quit.props.accessibilityRole]).toEqual(['button', 'button'])
-    expect(done.props.accessibilityLabel).toMatch(/^Lower Body Foundation, \w{3}, \w{3} \d{1,2}\. Open review\.$/)
+    expect([done.props.accessibilityRole, quit.props.accessibilityRole]).toEqual([
+      'button',
+      'button',
+    ])
+    expect(done.props.accessibilityLabel).toMatch(
+      /^Lower Body Foundation, \w{3}, \w{3} \d{1,2}\. Open review\.$/
+    )
     expect(quit.props.accessibilityLabel).toMatch(
-      /^Lower Body Foundation, \w{3}, \w{3} \d{1,2}\. Not finished\. Open workout\.$/,
+      /^Lower Body Foundation, \w{3}, \w{3} \d{1,2}\. Not finished\. Open workout\.$/
     )
     // The chevron is decoration, hidden from VoiceOver
     expect(getByTestId('history-session-done-trail', { includeHiddenElements: true })).toBeTruthy()
@@ -250,7 +267,7 @@ describe('History tab', () => {
     expect(rendered.getByText('No workouts logged yet')).toBeTruthy()
     expect(boardsOf(rendered)).toHaveLength(1)
     expect(paint(rendered.getByTestId('history-empty')).backgroundColor).toBe(
-      sportTheme('basketball', mockScheme).boardSurface.hex,
+      sportTheme('basketball', mockScheme).boardSurface.hex
     )
   })
 
@@ -264,7 +281,7 @@ describe('History tab', () => {
     mockProgram = { sportName: 'Soccer' }
     const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
     expect(paint(getByTestId('history-empty')).backgroundColor).toBe(
-      sportTheme('soccer', mockScheme).boardSurface.hex,
+      sportTheme('soccer', mockScheme).boardSurface.hex
     )
   })
 
@@ -274,17 +291,20 @@ describe('History tab', () => {
     expect(queryByTestId('history-tab-bar')).toBeNull()
   })
 
-  it.each(SPORT_SCHEMES)('sits on the %s instrument ground with no phase fill or Electric Blue', (scheme) => {
-    mockScheme = scheme
-    try {
-      mockSessions = [session({ totalDurationSeconds: 42 * 60 })]
-      const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
-      const root = getByTestId('history') as unknown as Parameters<typeof paintedColors>[0]
-      expect(paint(root).backgroundColor).toBe(sportPaint(scheme).ground)
-      const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
-      expect(paintedColors(root).filter((c) => [...fills, '#2563EB'].includes(c))).toEqual([])
-    } finally {
-      mockScheme = 'whiteboard'
+  it.each(SPORT_SCHEMES)(
+    'sits on the %s instrument ground with no phase fill or Electric Blue',
+    (scheme) => {
+      mockScheme = scheme
+      try {
+        mockSessions = [session({ totalDurationSeconds: 42 * 60 })]
+        const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+        const root = getByTestId('history') as unknown as Parameters<typeof paintedColors>[0]
+        expect(paint(root).backgroundColor).toBe(sportPaint(scheme).ground)
+        const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
+        expect(paintedColors(root).filter((c) => [...fills, '#2563EB'].includes(c))).toEqual([])
+      } finally {
+        mockScheme = 'whiteboard'
+      }
     }
-  })
+  )
 })

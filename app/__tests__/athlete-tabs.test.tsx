@@ -8,7 +8,7 @@ import { sportTheme } from '../../lib/sportTokens'
 jest.mock('expo-router', () => ({
   Tabs: Object.assign(
     jest.fn(({ children }: { children: React.ReactNode }) => children),
-    { Screen: jest.fn(() => null) },
+    { Screen: jest.fn(() => null) }
   ),
 }))
 
@@ -25,7 +25,15 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-const ROUTES = ['index', 'program', 'history', 'profile', 'workout', 'training-science', 'settings'].map((name) => ({
+const ROUTES = [
+  'index',
+  'program',
+  'history',
+  'profile',
+  'workout',
+  'training-science',
+  'settings',
+].map((name) => ({
   key: `${name}-key`,
   name,
 }))
@@ -41,7 +49,15 @@ describe('athlete tab layout', () => {
     render(<AthleteLayout />)
     const { Tabs } = jest.requireMock('expo-router')
     const names = Tabs.Screen.mock.calls.map(([props]: [{ name: string }]) => props.name)
-    expect(names).toEqual(['index', 'program', 'history', 'profile', 'workout', 'training-science', 'settings'])
+    expect(names).toEqual([
+      'index',
+      'program',
+      'history',
+      'profile',
+      'workout',
+      'training-science',
+      'settings',
+    ])
     const props = Tabs.mock.calls[0][0]
     expect(props.screenOptions.headerShown).toBe(false)
     expect(typeof props.tabBar).toBe('function')
@@ -50,9 +66,12 @@ describe('athlete tab layout', () => {
   it.each(['index', 'program', 'workout', 'training-science', 'settings'])(
     'draws no layout tab bar on %s',
     (name) => {
-      const { queryByTestId } = render(<AthleteTabBar state={stateAt(name)} navigateToTab={jest.fn()} />, { wrapper })
+      const { queryByTestId } = render(
+        <AthleteTabBar state={stateAt(name)} navigateToTab={jest.fn()} />,
+        { wrapper }
+      )
       expect(queryByTestId('athlete-tab-bar')).toBeNull()
-    },
+    }
   )
 
   it.each([
@@ -60,7 +79,10 @@ describe('athlete tab layout', () => {
     ['profile', 'profile'],
   ])('lights the right tab on %s and navigates by route key', (name, tab) => {
     const navigateToTab = jest.fn()
-    const { getByTestId } = render(<AthleteTabBar state={stateAt(name)} navigateToTab={navigateToTab} />, { wrapper })
+    const { getByTestId } = render(
+      <AthleteTabBar state={stateAt(name)} navigateToTab={navigateToTab} />,
+      { wrapper }
+    )
     expect(getByTestId('athlete-tab-bar')).toBeTruthy()
     expect(getByTestId(`tab-${tab}`).props.accessibilityState).toMatchObject({ selected: true })
     fireEvent.press(getByTestId('tab-program'))
@@ -68,9 +90,14 @@ describe('athlete tab layout', () => {
   })
 
   it('paints the active tab in the marker, never Electric Blue', () => {
-    const { getByTestId } = render(<AthleteTabBar state={stateAt('history')} navigateToTab={jest.fn()} />, { wrapper })
+    const { getByTestId } = render(
+      <AthleteTabBar state={stateAt('history')} navigateToTab={jest.fn()} />,
+      { wrapper }
+    )
     const label = getByTestId('tab-history-label')
-    const color = (Array.isArray(label.props.style) ? Object.assign({}, ...label.props.style) : label.props.style)?.color
+    const color = (
+      Array.isArray(label.props.style) ? Object.assign({}, ...label.props.style) : label.props.style
+    )?.color
     expect(color).toBe(sportTheme('basketball', 'whiteboard').marker.hex)
     expect(String(color).toUpperCase()).not.toBe('#2563EB')
   })

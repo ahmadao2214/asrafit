@@ -64,10 +64,14 @@ describe('Program harness', () => {
   it.each(SCHEMES)('shows Program on %s as a board with the play already drawn', (scheme) => {
     const theme = sportTheme('basketball', scheme)
     const html = renderProgram(scheme)
-    expect(html).toContain(`<main class="phone" data-screen="program" data-scheme="${scheme}" style="background:${theme.boardSurface.hex};color:${wordsHex(scheme)}"><h1>Program</h1>`)
+    expect(html).toContain(
+      `<main class="phone" data-screen="program" data-scheme="${scheme}" style="background:${theme.boardSurface.hex};color:${wordsHex(scheme)}"><h1>Program</h1>`
+    )
     expect(html).toContain(`<rect width="340" height="700" fill="${theme.boardSurface.hex}"/>`)
     for (const d of LONG) {
-      expect(html).toContain(`<path d="${d}" fill="none" stroke="${theme.marker.hex}" stroke-width="2.8" stroke-linecap="round"/>`)
+      expect(html).toContain(
+        `<path d="${d}" fill="none" stroke="${theme.marker.hex}" stroke-width="2.8" stroke-linecap="round"/>`
+      )
     }
     expect(html.match(/<path /g)).toHaveLength(3)
     for (const d of ORIGINAL_PLAY.basketball.short) expect(html).not.toContain(d)
@@ -88,8 +92,12 @@ describe('Program harness', () => {
   it('labels the button ink on a chalkboard and chalk on a whiteboard', () => {
     const chalkboard = sportTheme('basketball', 'chalkboard')
     const whiteboard = sportTheme('basketball', 'whiteboard')
-    expect(renderProgram('chalkboard')).toContain(`background:${chalkboard.button.hex};color:${chalkboard.ink.hex}">Start`)
-    expect(renderProgram('whiteboard')).toContain(`background:${whiteboard.button.hex};color:${whiteboard.chalk.hex}">Start`)
+    expect(renderProgram('chalkboard')).toContain(
+      `background:${chalkboard.button.hex};color:${chalkboard.ink.hex}">Start`
+    )
+    expect(renderProgram('whiteboard')).toContain(
+      `background:${whiteboard.button.hex};color:${whiteboard.chalk.hex}">Start`
+    )
   })
 
   it.each(SCHEMES)('keeps Execute on %s an instrument with the set as copy', (scheme) => {

@@ -27,7 +27,13 @@ export default function TrainingSciencePage() {
   }, [showNumbers])
 
   if (screen.loading) {
-    return <RecordLoadingScreen sport={screen.sport} scheme={screen.scheme} testID="training-science-loading" />
+    return (
+      <RecordLoadingScreen
+        sport={screen.sport}
+        scheme={screen.scheme}
+        testID="training-science-loading"
+      />
+    )
   }
 
   if (showNumbers) {
@@ -51,7 +57,9 @@ export default function TrainingSciencePage() {
       categoryDescription={screen.category?.description}
       onOpenNumbers={() => setShowNumbers(true)}
       // Tabs keep no back history, so Back names Profile
-      onBack={() => (router.canDismiss() ? router.dismiss() : router.navigate('/(athlete)/profile'))}
+      onBack={() =>
+        router.canDismiss() ? router.dismiss() : router.navigate('/(athlete)/profile')
+      }
     />
   )
 }

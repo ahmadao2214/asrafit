@@ -14,10 +14,33 @@ import { ALL_SPORTS } from '../sportTokens'
 
 /** What `api.sports.list` returns in a seeded deployment, ids aside. */
 const SEEDED_NAMES = [
-  'Basketball', 'Soccer', 'Track (Sprints/Jumps)', 'Football', 'Baseball', 'Softball', 'Volleyball', 'Tennis',
-  'Badminton', 'Racquetball', 'Lacrosse', 'Field Hockey', 'Rugby', 'Ultimate Frisbee', 'Cricket', 'Ice Hockey',
-  'Swimming', 'Diving', 'Track (Distance)', 'Cross Country', 'Golf', 'Wrestling', 'Martial Arts', 'Gymnastics',
-  'Cheerleading', 'Weightlifting', 'General Fitness',
+  'Basketball',
+  'Soccer',
+  'Track (Sprints/Jumps)',
+  'Football',
+  'Baseball',
+  'Softball',
+  'Volleyball',
+  'Tennis',
+  'Badminton',
+  'Racquetball',
+  'Lacrosse',
+  'Field Hockey',
+  'Rugby',
+  'Ultimate Frisbee',
+  'Cricket',
+  'Ice Hockey',
+  'Swimming',
+  'Diving',
+  'Track (Distance)',
+  'Cross Country',
+  'Golf',
+  'Wrestling',
+  'Martial Arts',
+  'Gymnastics',
+  'Cheerleading',
+  'Weightlifting',
+  'General Fitness',
 ]
 const SPORTS = [
   { _id: 'id-basketball', name: 'Basketball' },
@@ -64,7 +87,10 @@ describe('seasonScreenState', () => {
   const fallback = seasonStartForWeeks(12, now)
 
   it('starts an unanswered calendar on the default date, picked', () => {
-    expect(seasonScreenState(undefined, now, null)).toEqual({ seasonStart: fallback, defaultDate: fallback })
+    expect(seasonScreenState(undefined, now, null)).toEqual({
+      seasonStart: fallback,
+      defaultDate: fallback,
+    })
   })
 
   it('shows a stored date', () => {
@@ -75,7 +101,10 @@ describe('seasonScreenState', () => {
   })
 
   it('remembers the last date under No set season, so a tap brings it back', () => {
-    expect(seasonScreenState(null, now, '2027-03-06')).toEqual({ seasonStart: null, defaultDate: '2027-03-06' })
+    expect(seasonScreenState(null, now, '2027-03-06')).toEqual({
+      seasonStart: null,
+      defaultDate: '2027-03-06',
+    })
     expect(seasonScreenState(null, now, null)).toEqual({ seasonStart: null, defaultDate: fallback })
   })
 })
@@ -93,10 +122,12 @@ describe('firstUnanswered', () => {
     expect(firstUnanswered({})).toBe('/(first-run)/sport')
     expect(firstUnanswered({ sportId: 's' })).toBe('/(first-run)/season')
     expect(firstUnanswered({ sportId: 's', seasonStart: null })).toBe('/(first-run)/days')
-    expect(firstUnanswered({ sportId: 's', seasonStart: null, trainingDays: [1] })).toBe('/(first-run)/about')
-    expect(firstUnanswered({ sportId: 's', seasonStart: null, trainingDays: [1], ageGroup: '18-35' })).toBe(
+    expect(firstUnanswered({ sportId: 's', seasonStart: null, trainingDays: [1] })).toBe(
       '/(first-run)/about'
     )
+    expect(
+      firstUnanswered({ sportId: 's', seasonStart: null, trainingDays: [1], ageGroup: '18-35' })
+    ).toBe('/(first-run)/about')
   })
 })
 

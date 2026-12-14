@@ -71,7 +71,12 @@ function Specs({
   return (
     <XStack gap="$2" pt="$1">
       {specs.map((spec) => (
-        <YStack key={spec.label} flex={1} gap="$1" testID={`${testID}-spec-${spec.label.toLowerCase()}`}>
+        <YStack
+          key={spec.label}
+          flex={1}
+          gap="$1"
+          testID={`${testID}-spec-${spec.label.toLowerCase()}`}
+        >
           <Caption fontWeight="600">{spec.label}</Caption>
           <Body fontWeight="700" numeric={spec.label === 'Load'}>
             {spec.value}
@@ -121,17 +126,24 @@ export function TrainingScienceScreen({
       <YStack gap="$2" testID={`${testID}-phases`}>
         <SectionTitle>The three phases</SectionTitle>
         <Supporting>
-          Your program follows a proven periodization model with three distinct training phases, each
-          building on the last.
+          Your program follows a proven periodization model with three distinct training phases,
+          each building on the last.
         </Supporting>
         {PHASES.map((phase) => {
           const isCurrent = phase.word === currentPhase
           const phaseId = phase.word.toLowerCase()
           return (
-            <SurfaceCard key={phase.word} sport={sport} scheme={scheme} testID={`${testID}-phase-${phaseId}`}>
+            <SurfaceCard
+              key={phase.word}
+              sport={sport}
+              scheme={scheme}
+              testID={`${testID}-phase-${phaseId}`}
+            >
               <YStack gap="$2">
                 <XStack items="center" justify="space-between" gap="$3">
-                  <SectionTitle testID={`${testID}-phase-${phaseId}-title`}>{phase.word}</SectionTitle>
+                  <SectionTitle testID={`${testID}-phase-${phaseId}-title`}>
+                    {phase.word}
+                  </SectionTitle>
                   {isCurrent ? (
                     <Supporting color="marker" opacity={1} testID={`${testID}-current`}>
                       Current

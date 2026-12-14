@@ -8,7 +8,10 @@ import { useSportScheme } from '../../hooks/useSportScheme'
 import { DEFAULT_SPORT, sportTheme } from '../../lib/sportTokens'
 
 /** Between questions: a slide on iOS, a crossfade on web, nothing with Reduce Motion. */
-export function pageTurn(platform: string, reduced: boolean | null): 'slide_from_right' | 'fade' | 'none' {
+export function pageTurn(
+  platform: string,
+  reduced: boolean | null
+): 'slide_from_right' | 'fade' | 'none' {
   if (reduced !== false) return 'none'
   return platform === 'web' ? 'fade' : 'slide_from_right'
 }

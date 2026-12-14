@@ -19,7 +19,10 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
  * (DESIGN.md: the tab bar has no fill and sits on the screen's ground), and
  * non-tab routes (`workout`, `training-science`, `settings`) never show a tab bar.
  */
-export function AthleteTabBar({ state, navigateToTab }: Pick<BottomTabBarProps, 'state' | 'navigateToTab'>) {
+export function AthleteTabBar({
+  state,
+  navigateToTab,
+}: Pick<BottomTabBarProps, 'state' | 'navigateToTab'>) {
   const scheme = useSportScheme()
   const routeName = state.routes[state.index]?.name ?? 'index'
   if (!ROUTES_WITH_LAYOUT_TAB_BAR.includes(routeName)) return null

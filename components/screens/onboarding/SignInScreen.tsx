@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  TextInput,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Input, Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
@@ -75,7 +82,11 @@ function CodeCells({
   }
 
   return (
-    <View testID={testID} accessibilityLabel="Verification code" style={{ flexDirection: 'row', gap: 8 }}>
+    <View
+      testID={testID}
+      accessibilityLabel="Verification code"
+      style={{ flexDirection: 'row', gap: 8 }}
+    >
       {Array.from({ length: CODE_LENGTH }, (_, index) => (
         <TextInput
           key={index}
@@ -161,7 +172,12 @@ function SsoButton({
     >
       <XStack items="center" gap="$2.5">
         {brand === 'google' ? <GoogleIcon size={18} /> : null}
-        <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} fontWeight="600" color={roles.words}>
+        <Text
+          fontFamily="$body"
+          fontSize={TYPE_SCALE.body.size}
+          fontWeight="600"
+          color={roles.words}
+        >
           {label}
         </Text>
       </XStack>
@@ -279,7 +295,7 @@ function SignInScreenInner({
         },
         () => {
           sendingRef.current = false
-        },
+        }
       )
       return
     }
@@ -438,7 +454,7 @@ function SignInScreenInner({
                 <YStack gap="$2">
                   <Display testID={`${testID}-title`}>Check your email</Display>
                   <Supporting testID={`${testID}-supporting`}>
-                    {(codeSentTo || email.trim())
+                    {codeSentTo || email.trim()
                       ? `Enter the 6-digit code sent to ${codeSentTo || email.trim()}.`
                       : 'Enter the 6-digit code from your email.'}
                   </Supporting>

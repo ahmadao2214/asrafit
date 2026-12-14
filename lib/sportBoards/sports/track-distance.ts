@@ -13,8 +13,10 @@ const rin = 58
 const lane = 7
 const n = 6
 const rout = rin + lane * n
-const arc = (r: number, x: number, y: number, large = 0, sweep = 0) => `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
-const oval = (r: number) => `M${cx + r} ${bot}V${top}${arc(r, cx - r, top, 0, 0)}V${bot}${arc(r, cx + r, bot, 0, 0)}Z`
+const arc = (r: number, x: number, y: number, large = 0, sweep = 0) =>
+  `A${r} ${r} 0 ${large} ${sweep} ${x} ${y}`
+const oval = (r: number) =>
+  `M${cx + r} ${bot}V${top}${arc(r, cx - r, top, 0, 0)}V${bot}${arc(r, cx + r, bot, 0, 0)}Z`
 const lane3 = cx + rin + lane * 2.5
 
 const lines: FieldLine[] = []
@@ -26,7 +28,12 @@ for (let i = 0; i <= n; i++) {
 {
   const x0 = cx - rin - lane
   const x1 = cx - rout
-  lines.push({ d: `M${x0} ${top + 30}Q${(x0 + x1) / 2} ${top + 22} ${x1} ${top + 6}`, ghost: false, over: 0, amp: 0.3 })
+  lines.push({
+    d: `M${x0} ${top + 30}Q${(x0 + x1) / 2} ${top + 22} ${x1} ${top + 6}`,
+    ghost: false,
+    over: 0,
+    amp: 0.3,
+  })
 }
 // The waterfall start: an arc across every lane, just after the home-straight finish.
 {
@@ -35,7 +42,12 @@ for (let i = 0; i <= n; i++) {
   const p0 = pt(rin, a0)
   const p1 = pt(rout, a0 - 0.18)
   const c = pt((rin + rout) / 2, a0 - 0.02)
-  lines.push({ d: `M${p0.x.toFixed(1)} ${p0.y.toFixed(1)}Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`, ghost: false, over: 0, amp: 0.3 })
+  lines.push({
+    d: `M${p0.x.toFixed(1)} ${p0.y.toFixed(1)}Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
+    ghost: false,
+    over: 0,
+    amp: 0.3,
+  })
 }
 // 100 m split ticks on the outer kerb, where each bend meets a straight.
 for (const [x, y] of [
@@ -49,7 +61,13 @@ for (const [x, y] of [
 // Steeplechase water jump on the inside of the bottom bend, with its barrier
 // and the detour lane in and out of the oval.
 const pit = { x0: cx - 26, x1: cx + 26, y0: bot + 22, y1: bot + 36 }
-lines.push({ d: `M${pit.x0} ${pit.y0}H${pit.x1}V${pit.y1}H${pit.x0}Z`, tone: 'dim', ghost: false, over: 0, amp: 0.3 })
+lines.push({
+  d: `M${pit.x0} ${pit.y0}H${pit.x1}V${pit.y1}H${pit.x0}Z`,
+  tone: 'dim',
+  ghost: false,
+  over: 0,
+  amp: 0.3,
+})
 lines.push({ d: `M${pit.x0} ${pit.y0}H${pit.x1}`, ghost: false, over: 0, amp: 0.2, width: 2.4 })
 lines.push({
   d: `M${cx - rin + 6} ${bot + 8}Q${pit.x0 - 4} ${pit.y0 - 10} ${pit.x0 + 6} ${pit.y0 - 6}`,

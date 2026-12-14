@@ -15,7 +15,9 @@ const wordsOf = (scheme: Scheme) => (scheme === 'chalkboard' ? 'chalk' : 'ink')
 function board(scheme: Scheme, reduced: boolean): string {
   let index = 0
   const svg = renderOriginalPlay(scheme, 'long').replace(/<path /g, () => {
-    const style = reduced ? 'stroke-dasharray:1;stroke-dashoffset:0' : `transition-delay:${legDelayMs(index)}ms`
+    const style = reduced
+      ? 'stroke-dasharray:1;stroke-dashoffset:0'
+      : `transition-delay:${legDelayMs(index)}ms`
     index += 1
     return `<path class="leg" pathLength="1" style="${style}" `
   })

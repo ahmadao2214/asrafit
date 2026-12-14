@@ -18,14 +18,27 @@ describe('landing play', () => {
     expect([...ORIGINAL_PLAY.basketball.long]).toEqual(LONG)
     expect(ORIGINAL_PLAY.viewBox).toBe('0 0 340 700')
     for (const [name, page] of Object.entries(pages)) {
-      for (const leg of LONG) expect({ name, leg, times: count(page, `d="${leg}"`) }).toEqual({ name, leg, times: 2 })
-      for (const leg of ORIGINAL_PLAY.basketball.short) expect({ name, leg, found: page.includes(leg) }).toEqual({ name, leg, found: false })
+      for (const leg of LONG)
+        expect({ name, leg, times: count(page, `d="${leg}"`) }).toEqual({ name, leg, times: 2 })
+      for (const leg of ORIGINAL_PLAY.basketball.short)
+        expect({ name, leg, found: page.includes(leg) }).toEqual({ name, leg, found: false })
       expect({ name, paths: count(page, '<path ') }).toEqual({ name, paths: 6 })
-      expect({ name, viewBoxes: count(page, 'viewBox="0 0 340 700"') }).toEqual({ name, viewBoxes: 2 })
+      expect({ name, viewBoxes: count(page, 'viewBox="0 0 340 700"') }).toEqual({
+        name,
+        viewBoxes: 2,
+      })
       expect({ name, width: count(page, 'stroke-width="2.8"') }).toEqual({ name, width: 6 })
-      expect({ name, circles: count(page, '<circle'), lines: count(page, '<line') }).toEqual({ name, circles: 0, lines: 0 })
+      expect({ name, circles: count(page, '<circle'), lines: count(page, '<line') }).toEqual({
+        name,
+        circles: 0,
+        lines: 0,
+      })
       for (const banned of ['#2563EB', 'SCORE', 'GPP', 'SPP', 'SSP']) {
-        expect({ name, banned, found: page.includes(banned) }).toEqual({ name, banned, found: false })
+        expect({ name, banned, found: page.includes(banned) }).toEqual({
+          name,
+          banned,
+          found: false,
+        })
       }
       expect(page).toContain(`width: ${LANDING_WIDTH}px`)
     }
@@ -58,7 +71,9 @@ describe('landing play', () => {
     expect(scroll).toContain('IntersectionObserver')
     expect(scroll).toContain('entry.intersectionRatio < 0.33')
     expect(scroll).not.toContain('entry.isIntersecting')
-    expect(scroll).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.leg \{ stroke-dashoffset: 0; transition: none; \}/)
+    expect(scroll).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.leg \{ stroke-dashoffset: 0; transition: none; \}/
+    )
   })
 
   it('shows the reduced page already drawn, with no motion at all', () => {
@@ -66,7 +81,13 @@ describe('landing play', () => {
     expect(count(reduced, 'stroke-dashoffset:0')).toBe(6)
     expect(reduced).toContain('stroke-dashoffset: 0')
     expect(reduced).not.toContain('stroke-dashoffset: 1')
-    for (const banned of ['<script', 'requestAnimationFrame', '@keyframes', 'transition', 'animation']) {
+    for (const banned of [
+      '<script',
+      'requestAnimationFrame',
+      '@keyframes',
+      'transition',
+      'animation',
+    ]) {
       expect({ banned, found: reduced.includes(banned) }).toEqual({ banned, found: false })
     }
   })

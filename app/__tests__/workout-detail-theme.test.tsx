@@ -20,7 +20,10 @@ let mockTemplate: any = {
   week: 1,
   day: 1,
   estimatedDurationMinutes: 40,
-  exercises: [exercise('goblet_squat', 'Goblet Squat'), exercise('romanian_deadlift', 'Romanian Deadlift')],
+  exercises: [
+    exercise('goblet_squat', 'Goblet Squat'),
+    exercise('romanian_deadlift', 'Romanian Deadlift'),
+  ],
 }
 let mockUnlocked: any = { phases: ['GPP', 'SPP'] }
 let mockReassessment: any = null
@@ -45,13 +48,22 @@ jest.mock('../../convex/_generated/api', () => ({
       startSession: 'startSession',
       reorderExercises: 'reorderExercises',
     },
-    userPrograms: { getUnlockedPhases: 'getUnlockedPhases', getReassessmentStatus: 'getReassessmentStatus' },
+    userPrograms: {
+      getUnlockedPhases: 'getUnlockedPhases',
+      getReassessmentStatus: 'getReassessmentStatus',
+    },
     scheduleOverrides: { setTodayFocus: 'setTodayFocus', getTodayWorkout: 'getTodayWorkout' },
   },
 }))
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: () => true, canDismiss: () => false }),
+  useRouter: () => ({
+    back: jest.fn(),
+    push: jest.fn(),
+    replace: jest.fn(),
+    canGoBack: () => true,
+    canDismiss: () => false,
+  }),
   useLocalSearchParams: () => ({ id: 'template_1' }),
 }))
 jest.mock('react-native-safe-area-context', () => ({
@@ -81,25 +93,38 @@ describe('Workout detail on the sport theme', () => {
     mockReassessment = null
   })
 
-  it.each(SPORT_SCHEMES)('paints the %s instrument with the neutral Start button and the phase as a word', (scheme) => {
-    mockScheme = scheme
-    const colors = sportPaint(scheme)
-    const { getByTestId, getAllByRole, queryByText } = render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
-    expect(paint(getByTestId('workout-detail')).backgroundColor).toBe(colors.ground)
-    expect(getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
-    expect(paint(getByTestId('workout-detail-primary')).backgroundColor).toBe(colors.button)
-    expect(getByTestId('workout-detail-context')).toHaveTextContent('Train · Week 1')
-    expect(getByTestId('workout-detail-meta')).toHaveTextContent('40 min · 2 exercises · Hold grip to reorder')
-    expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
-    // The old phase fills (light and dark), deleted in issue #210
-    const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
-    const painted = paintedColors(getByTestId('workout-detail'))
-    expect(painted.length).toBeGreaterThan(10)
-    expect(painted.filter((c) => [...fills, '#2563EB', '#EFF6FF', '#DBEAFE', colors.board.toUpperCase()].includes(c))).toEqual([])
-  })
+  it.each(SPORT_SCHEMES)(
+    'paints the %s instrument with the neutral Start button and the phase as a word',
+    (scheme) => {
+      mockScheme = scheme
+      const colors = sportPaint(scheme)
+      const { getByTestId, getAllByRole, queryByText } = render(<WorkoutDetailScreen />, {
+        wrapper: AllTheProviders,
+      })
+      expect(paint(getByTestId('workout-detail')).backgroundColor).toBe(colors.ground)
+      expect(getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
+      expect(paint(getByTestId('workout-detail-primary')).backgroundColor).toBe(colors.button)
+      expect(getByTestId('workout-detail-context')).toHaveTextContent('Train · Week 1')
+      expect(getByTestId('workout-detail-meta')).toHaveTextContent(
+        '40 min · 2 exercises · Hold grip to reorder'
+      )
+      expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
+      // The old phase fills (light and dark), deleted in issue #210
+      const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
+      const painted = paintedColors(getByTestId('workout-detail'))
+      expect(painted.length).toBeGreaterThan(10)
+      expect(
+        painted.filter((c) =>
+          [...fills, '#2563EB', '#EFF6FF', '#DBEAFE', colors.board.toUpperCase()].includes(c)
+        )
+      ).toEqual([])
+    }
+  )
 
   it('moves a lift down from the grip without a drag', () => {
-    const { getByTestId, getAllByTestId } = render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
+    const { getByTestId, getAllByTestId } = render(<WorkoutDetailScreen />, {
+      wrapper: AllTheProviders,
+    })
     const grip = getByTestId('workout-detail-lift-goblet_squat-grip')
     expect(grip.props.accessibilityActions).toEqual([
       { name: 'decrement', label: 'Move up' },
@@ -114,7 +139,9 @@ describe('Workout detail on the sport theme', () => {
   it('names the locked phase as a word', () => {
     mockTemplate = { ...mockTemplate, phase: 'SSP' }
     try {
-      const { getByText, queryByText, queryByTestId } = render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
+      const { getByText, queryByText, queryByTestId } = render(<WorkoutDetailScreen />, {
+        wrapper: AllTheProviders,
+      })
       expect(getByText(/complete Train to unlock/)).toBeTruthy()
       expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
       // A locked workout can be read but not started

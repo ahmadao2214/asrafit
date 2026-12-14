@@ -51,23 +51,19 @@ describe('PaywallScreen', () => {
 
       const rootStyle = StyleSheet.flatten(rendered.getByTestId('paywall-screen').props.style)
       const stillContainerStyle = StyleSheet.flatten(
-        rendered.getByTestId('paywall-still-container').props.style,
+        rendered.getByTestId('paywall-still-container').props.style
       )
       const boardStillStyle = StyleSheet.flatten(
-        rendered.getByTestId('paywall-board-still').props.style,
+        rendered.getByTestId('paywall-board-still').props.style
       )
       const primaryBtnStyle = StyleSheet.flatten(
-        rendered.getByTestId('paywall-start-button').props.style,
+        rendered.getByTestId('paywall-start-button').props.style
       )
-      const primaryLabelStyle = StyleSheet.flatten(
-        rendered.getByText('Start training').props.style,
-      )
+      const primaryLabelStyle = StyleSheet.flatten(rendered.getByText('Start training').props.style)
 
       expect(rootStyle.backgroundColor).toBe(theme.instrumentBackground.hex)
       expect(stillContainerStyle.backgroundColor).toBe(theme.boardSurface.hex)
-      expect(
-        stillContainerStyle.borderRadius ?? stillContainerStyle.borderTopLeftRadius,
-      ).toBe(12)
+      expect(stillContainerStyle.borderRadius ?? stillContainerStyle.borderTopLeftRadius).toBe(12)
       expect(boardStillStyle.width).toBe(192)
       expect(boardStillStyle.height).toBe(187)
 
@@ -78,8 +74,8 @@ describe('PaywallScreen', () => {
       expect(rendered.getByText('Your play is ready')).toBeTruthy()
       expect(
         rendered.getByText(
-          'Structured strength and conditioning built around your sport and schedule.',
-        ),
+          'Structured strength and conditioning built around your sport and schedule.'
+        )
       ).toBeTruthy()
       expect(rendered.getByText('Phases')).toBeTruthy()
       expect(rendered.getByText('Build, Train, Sharpen')).toBeTruthy()
@@ -90,7 +86,7 @@ describe('PaywallScreen', () => {
       expect(rendered.getByText('Membership details confirm at checkout')).toBeTruthy()
 
       expectNoForbiddenCopy(rendered.toJSON())
-    },
+    }
   )
 
   it('fires primary, restore, and dismiss callbacks', () => {
@@ -106,7 +102,7 @@ describe('PaywallScreen', () => {
         onRestorePurchase={onRestorePurchase}
         onDismiss={onDismiss}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     fireEvent.press(getByTestId('paywall-start-button'))
@@ -133,10 +129,10 @@ describe('LandingScreen', () => {
       const rootStyle = StyleSheet.flatten(rendered.getByTestId('landing-screen').props.style)
       const boardStyle = StyleSheet.flatten(rendered.getByTestId('landing-play-board').props.style)
       const primaryBtnStyle = StyleSheet.flatten(
-        rendered.getByTestId('landing-build-button').props.style,
+        rendered.getByTestId('landing-build-button').props.style
       )
       const primaryLabelStyle = StyleSheet.flatten(
-        rendered.getByText('Build your play').props.style,
+        rendered.getByText('Build your play').props.style
       )
 
       expect(rootStyle.backgroundColor).toBe(theme.boardSurface.hex)
@@ -152,13 +148,13 @@ describe('LandingScreen', () => {
       expect(rendered.getByText('Train for your season')).toBeTruthy()
       expect(
         rendered.getByText(
-          'A strength and conditioning play drawn for your sport, your training days, and your first game.',
-        ),
+          'A strength and conditioning play drawn for your sport, your training days, and your first game.'
+        )
       ).toBeTruthy()
       expect(rendered.getByText('Replay the play')).toBeTruthy()
 
       expectNoForbiddenCopy(rendered.toJSON())
-    },
+    }
   )
 
   it('fires primary CTA, sign-in, and replay callbacks', () => {
@@ -174,7 +170,7 @@ describe('LandingScreen', () => {
         onSignIn={onSignIn}
         onReplay={onReplay}
       />,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     fireEvent.press(getByTestId('landing-build-button'))

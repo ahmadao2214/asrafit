@@ -13,7 +13,12 @@ export interface HealthDisclaimerSheetProps {
 }
 
 /** The full Health & Fitness Disclaimer, readable without leaving the app. */
-export function HealthDisclaimerSheet({ open, onOpenChange, sport, scheme }: HealthDisclaimerSheetProps) {
+export function HealthDisclaimerSheet({
+  open,
+  onOpenChange,
+  sport,
+  scheme,
+}: HealthDisclaimerSheetProps) {
   return (
     <FeedbackSheetFrame
       open={open}

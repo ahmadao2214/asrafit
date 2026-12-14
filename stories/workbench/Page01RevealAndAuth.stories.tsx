@@ -34,7 +34,11 @@ function assertNoForbiddenCopy(root: HTMLElement) {
   expect(text).not.toMatch(/\bSS[P]\b/)
 }
 
-function SplashStoryView({ direction = 'mark' as const }: { direction?: 'mark' | 'word' | 'play' }) {
+function SplashStoryView({
+  direction = 'mark' as const,
+}: {
+  direction?: 'mark' | 'word' | 'play'
+}) {
   const { sport, scheme } = useFrame()
   return <SplashScreen sport={sport} scheme={scheme} direction={direction} testID="splash-story" />
 }
@@ -47,8 +51,16 @@ function SplashOpeningStoryView() {
       sport={sport}
       scheme={scheme}
       tagline="Let's build your plan for this season."
-      primaryAction={{ label: 'Choose your sport', onPress: () => {}, testID: 'splash-story-start' }}
-      secondaryAction={{ label: 'I have an account', onPress: () => {}, testID: 'splash-story-sign-in' }}
+      primaryAction={{
+        label: 'Choose your sport',
+        onPress: () => {},
+        testID: 'splash-story-start',
+      }}
+      secondaryAction={{
+        label: 'I have an account',
+        onPress: () => {},
+        testID: 'splash-story-sign-in',
+      }}
       testID="splash-story"
     />
   )
@@ -72,7 +84,15 @@ function SavePlanStepStoryView({
   )
 }
 
-function SavePlanStepInner({ step, signedInAs, error }: { step: SavePlanStep; signedInAs: string | null; error?: string }) {
+function SavePlanStepInner({
+  step,
+  signedInAs,
+  error,
+}: {
+  step: SavePlanStep
+  signedInAs: string | null
+  error?: string
+}) {
   const { sport, scheme } = useFrame()
   const roles = useSystemRoles()
   const [open, setOpen] = useState(true)
@@ -226,7 +246,7 @@ export const Splash: StoryObj<typeof meta> = {
 
     // Instrument screen: instrumentBackground ground and zero SVG court.
     expect(window.getComputedStyle(root).backgroundColor).toBe(
-      hexToRgbString(theme.instrumentBackground.hex),
+      hexToRgbString(theme.instrumentBackground.hex)
     )
     expect(canvasElement.querySelectorAll('svg').length).toBe(0)
   },
@@ -247,7 +267,9 @@ export const SplashFirstRunOpening: StoryObj<typeof meta> = {
     // One neutral filled button; the account link is text only. Still no court.
     const start = canvas.getByTestId('splash-story-start')
     expect(window.getComputedStyle(start).backgroundColor).toBe(hexToRgbString(theme.button.hex))
-    expect(window.getComputedStyle(canvas.getByTestId('splash-story-sign-in')).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(
+      window.getComputedStyle(canvas.getByTestId('splash-story-sign-in')).backgroundColor
+    ).toBe('rgba(0, 0, 0, 0)')
     expect(canvasElement.querySelectorAll('svg').length).toBe(0)
   },
 }
@@ -304,15 +326,14 @@ export const Step5Reveal: StoryObj<typeof meta> = {
     const page = within(canvasElement.ownerDocument.body)
     await waitFor(
       () => expect(page.getByRole('dialog', { name: 'Save your plan' })).toBeVisible(),
-      { timeout: 3000 },
+      { timeout: 3000 }
     )
     assertNoForbiddenCopy(page.getByRole('dialog', { name: 'Save your plan' }))
 
     await userEvent.keyboard('{Escape}')
-    await waitFor(
-      () => expect(page.queryByRole('dialog', { name: 'Save your plan' })).toBeNull(),
-      { timeout: 3000 },
-    )
+    await waitFor(() => expect(page.queryByRole('dialog', { name: 'Save your plan' })).toBeNull(), {
+      timeout: 3000,
+    })
   },
 }
 
@@ -327,7 +348,7 @@ export const SavePlanSheetInteractive: StoryObj<typeof meta> = {
     const page = within(canvasElement.ownerDocument.body)
     await waitFor(
       () => expect(page.getByRole('dialog', { name: 'Save your plan' })).toBeVisible(),
-      { timeout: 3000 },
+      { timeout: 3000 }
     )
     const dialog = page.getByRole('dialog', { name: 'Save your plan' })
     assertNoForbiddenCopy(dialog)
@@ -335,26 +356,23 @@ export const SavePlanSheetInteractive: StoryObj<typeof meta> = {
     // Empty email shows inline validation message.
     await userEvent.click(page.getByTestId('interactive-save-sheet-submit'))
     await waitFor(() =>
-      expect(page.getByText('Enter your email address to save your plan.')).toBeVisible(),
+      expect(page.getByText('Enter your email address to save your plan.')).toBeVisible()
     )
 
     // Valid email clears validation and submits cleanly.
     const emailInput = page.getByLabelText('Email address')
     await userEvent.type(emailInput, 'athlete@wanderfit.test')
     await userEvent.click(page.getByTestId('interactive-save-sheet-submit'))
-    await waitFor(() =>
-      expect(page.queryByTestId('interactive-save-sheet-email-error')).toBeNull(),
-    )
+    await waitFor(() => expect(page.queryByTestId('interactive-save-sheet-email-error')).toBeNull())
     await expect(canvas.getByTestId('save-sheet-status')).toHaveTextContent(
-      'Saved for athlete@wanderfit.test',
+      'Saved for athlete@wanderfit.test'
     )
 
     // Escape dismisses modal dialog and restores focus to opener.
     await userEvent.keyboard('{Escape}')
-    await waitFor(
-      () => expect(page.queryByRole('dialog', { name: 'Save your plan' })).toBeNull(),
-      { timeout: 3000 },
-    )
+    await waitFor(() => expect(page.queryByRole('dialog', { name: 'Save your plan' })).toBeNull(), {
+      timeout: 3000,
+    })
     await waitFor(() => expect(opener).toHaveFocus())
   },
 }
@@ -370,7 +388,7 @@ export const SavePlanSheetOpen: StoryObj<typeof meta> = {
     const page = within(canvasElement.ownerDocument.body)
     await waitFor(
       () => expect(page.getByRole('dialog', { name: 'Save your plan' })).toBeVisible(),
-      { timeout: 3000 },
+      { timeout: 3000 }
     )
     const dialog = page.getByRole('dialog', { name: 'Save your plan' })
     assertNoForbiddenCopy(dialog)
@@ -406,7 +424,7 @@ export const SignInDefault: StoryObj<typeof meta> = {
     // Empty email triggers inline validation.
     await userEvent.click(canvas.getByTestId('sign-in-default-send-code'))
     await waitFor(() =>
-      expect(canvas.getByText('Enter your email address to continue.')).toBeVisible(),
+      expect(canvas.getByText('Enter your email address to continue.')).toBeVisible()
     )
 
     // Valid email transitions cleanly to code verification step.
@@ -447,7 +465,9 @@ export const SignInValidation: StoryObj<typeof meta> = {
 
 async function openStepDialog(canvasElement: HTMLElement) {
   const page = within(canvasElement.ownerDocument.body)
-  await waitFor(() => expect(page.getByTestId('step-save-sheet-dialog')).toBeVisible(), { timeout: 3000 })
+  await waitFor(() => expect(page.getByTestId('step-save-sheet-dialog')).toBeVisible(), {
+    timeout: 3000,
+  })
   assertNoForbiddenCopy(page.getByTestId('step-save-sheet-dialog'))
   return page
 }
@@ -471,7 +491,10 @@ export const SavePlanSheetCode: StoryObj<typeof meta> = {
     const page = await openStepDialog(canvasElement)
     await expect(page.getByText('Check your email')).toBeVisible()
     await expect(page.getByLabelText('Verification code')).toBeVisible()
-    await expect(page.getByTestId('step-save-sheet-verify')).toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByTestId('step-save-sheet-verify')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
   },
 }
 

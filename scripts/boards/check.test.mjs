@@ -32,13 +32,17 @@ describe('boards check', () => {
 
   it('catches a ball prop with no radius', () => {
     const prop = { ...basketball.ballProp, r: 0 }
-    expect(checkSpec({ ...basketball, ballProp: prop }, boards, slots).join('\n')).toMatch(/ball prop has no radius/)
+    expect(checkSpec({ ...basketball, ballProp: prop }, boards, slots).join('\n')).toMatch(
+      /ball prop has no radius/
+    )
   })
 
   it('catches a play too tall to frame', () => {
     const legs = ['M60 690 V400', 'M60 400 Q170 300 280 400', 'M280 400 V20']
     const spec = { ...basketball, route: { ...basketball.route, legs } }
-    expect(checkSpec(spec, boards, slots).join('\n')).toMatch(/off the board in the 370×360 frame|does not fit its subject/)
+    expect(checkSpec(spec, boards, slots).join('\n')).toMatch(
+      /off the board in the 370×360 frame|does not fit its subject/
+    )
   })
 
   it('catches a multi-subpath FieldLine that sample() would silently truncate', () => {

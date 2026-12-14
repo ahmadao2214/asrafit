@@ -40,11 +40,21 @@ const lines: FieldLine[] = [
 // Yard lines every five yards between the goal lines; the tens read bolder.
 for (let yd = 5; yd < 100; yd += 5) {
   const y = goalTop + yd * k
-  lines.push(yd % 10 === 0 ? { d: `M${L} ${y}H${R}` } : { d: `M${L} ${y}H${R}`, tone: 'dim', ghost: false })
+  lines.push(
+    yd % 10 === 0 ? { d: `M${L} ${y}H${R}` } : { d: `M${L} ${y}H${R}`, tone: 'dim', ghost: false }
+  )
 }
 // The hashes, drawn the way a play sheet does: a dashed column, one dash a yard.
 for (const x of [cx - hash, cx + hash]) {
-  lines.push({ d: `M${x} ${goalTop + k}V${goalBot - k}`, tone: 'dim', amp: 0.3, over: 0, ghost: false, dash: [2.4, k - 2.4], width: 1.2 })
+  lines.push({
+    d: `M${x} ${goalTop + k}V${goalBot - k}`,
+    tone: 'dim',
+    amp: 0.3,
+    over: 0,
+    ghost: false,
+    dash: [2.4, k - 2.4],
+    width: 1.2,
+  })
 }
 // Try marks on the three-yard line.
 for (const [y, end] of [
@@ -56,14 +66,24 @@ for (const [y, end] of [
 // The far goalpost, below the bottom end line.
 lines.push(
   { d: `M${cx} ${B}V${B + barY}`, over: 0, ghost: false, amp: 0.3 },
-  { d: `M${cx - postW} ${B + postH}V${B + barY}H${cx + postW}V${B + postH}`, over: 0, ghost: false, amp: 0.3 },
+  {
+    d: `M${cx - postW} ${B + postH}V${B + barY}H${cx + postW}V${B + postH}`,
+    over: 0,
+    ghost: false,
+    amp: 0.3,
+  }
 )
 
 // The finish: the top goal line and the goalpost (stem, crossbar, uprights).
 const finishMarks: FieldLine[] = [
   { d: `M${L} ${goalTop}H${R}`, ghost: false },
   { d: `M${cx} ${T}V${T - barY}`, over: 0, ghost: false, amp: 0.3 },
-  { d: `M${cx - postW} ${T - postH}V${T - barY}H${cx + postW}V${T - postH}`, over: 0, ghost: false, amp: 0.3 },
+  {
+    d: `M${cx - postW} ${T - postH}V${T - barY}H${cx + postW}V${T - postH}`,
+    over: 0,
+    ghost: false,
+    amp: 0.3,
+  },
 ]
 
 export const footballBoard: SportBoardSpec = {

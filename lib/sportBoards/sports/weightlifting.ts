@@ -33,7 +33,14 @@ const lines: FieldLine[] = [
   // Platform floor slab: bold top deck, outer steel frame, inner wood/rubber seam.
   { d: `M${pL} ${floorY}H${pR}`, amp: 0.35, width: 2.4 },
   { d: `M${pL} ${floorY}V${slabB}H${pR}V${floorY}`, amp: 0.3, over: 0 },
-  { d: `M${pL + 4} ${floorY + 7}H${pR - 4}`, tone: 'dim', ghost: false, amp: 0.2, over: 0, width: 1.1 },
+  {
+    d: `M${pL + 4} ${floorY + 7}H${pR - 4}`,
+    tone: 'dim',
+    ghost: false,
+    amp: 0.2,
+    over: 0,
+    width: 1.1,
+  },
   { d: `M110 ${floorY}V${slabB}`, tone: 'dim', ghost: false, amp: 0.1, over: 0 },
   { d: `M230 ${floorY}V${slabB}`, tone: 'dim', ghost: false, amp: 0.1, over: 0 },
   // Floor horizon extensions past the platform ends.

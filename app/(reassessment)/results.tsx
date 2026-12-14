@@ -1,4 +1,7 @@
-import { ReassessmentLoading, ReassessmentScreen } from '../../components/screens/record/ReassessmentScreen'
+import {
+  ReassessmentLoading,
+  ReassessmentScreen,
+} from '../../components/screens/record/ReassessmentScreen'
 import { useDecisionStep } from '../../hooks/useReassessment'
 
 /**
@@ -8,6 +11,7 @@ import { useDecisionStep } from '../../hooks/useReassessment'
  */
 export default function DecisionRoute() {
   const step = useDecisionStep()
-  if (step.kind === 'loading') return <ReassessmentLoading sport={step.sport} scheme={step.scheme} />
+  if (step.kind === 'loading')
+    return <ReassessmentLoading sport={step.sport} scheme={step.scheme} />
   return <ReassessmentScreen {...step.props} />
 }

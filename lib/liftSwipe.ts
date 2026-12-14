@@ -22,7 +22,10 @@ export function claimsLiftSwipe(dx: number, dy: number): boolean {
 export function liftSwipeOf(dx: number, dy: number, vx: number): LiftSwipe | null {
   if (Math.abs(dx) <= Math.abs(dy)) return null
   const far = Math.abs(dx) > LIFT_SWIPE_DISTANCE
-  const flick = Math.abs(dx) > FLICK_DISTANCE && Math.abs(vx) > LIFT_SWIPE_VELOCITY && Math.sign(vx) === Math.sign(dx)
+  const flick =
+    Math.abs(dx) > FLICK_DISTANCE &&
+    Math.abs(vx) > LIFT_SWIPE_VELOCITY &&
+    Math.sign(vx) === Math.sign(dx)
   if (!far && !flick) return null
   return dx > 0 ? 'previous' : 'next'
 }

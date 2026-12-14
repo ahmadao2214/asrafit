@@ -27,8 +27,22 @@ const lines: FieldLine[] = [
 for (const y of attack) {
   lines.push({ d: `M${L} ${y}H${R}` })
   // The attack line runs on past each sideline as a broken line.
-  lines.push({ d: `M${R + 4} ${y}H${R + 42}`, tone: 'dim', ghost: false, over: 0, amp: 0.2, dash: [4, 5] })
-  lines.push({ d: `M${L - 42} ${y}H${L - 4}`, tone: 'dim', ghost: false, over: 0, amp: 0.2, dash: [4, 5] })
+  lines.push({
+    d: `M${R + 4} ${y}H${R + 42}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.2,
+    dash: [4, 5],
+  })
+  lines.push({
+    d: `M${L - 42} ${y}H${L - 4}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.2,
+    dash: [4, 5],
+  })
 }
 // Service-zone ticks behind each end line, in line with the sidelines.
 for (const [y0, y1] of [
@@ -42,9 +56,16 @@ for (const [y0, y1] of [
 // two antennas standing on the sidelines.
 lines.push(
   { d: `M${postL} ${net}H${postR}`, width: 3.2, ghost: false, over: 0, amp: 0.35 },
-  { d: `M${postL} ${net + 4}H${postR}`, tone: 'dim', ghost: false, over: 0, amp: 0.2, dash: [2, 3] },
+  {
+    d: `M${postL} ${net + 4}H${postR}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.2,
+    dash: [2, 3],
+  },
   { d: `M${L} ${net - 9}V${net + 9}`, width: 2.2, ghost: false, over: 0, amp: 0.15 },
-  { d: `M${R} ${net - 9}V${net + 9}`, width: 2.2, ghost: false, over: 0, amp: 0.15 },
+  { d: `M${R} ${net - 9}V${net + 9}`, width: 2.2, ghost: false, over: 0, amp: 0.15 }
 )
 
 const tints: TintZone[] = [
@@ -68,7 +89,15 @@ export const volleyballBoard: SportBoardSpec = {
     { x: postR, y: net, r: 3 },
   ],
   // The far back corner is the finish: a chalked target box.
-  finishMarks: [{ d: `M${L + 4} ${T + 4}h${zone - 8}v${zone - 8}h${-(zone - 8)}Z`, ghost: false, over: 0, amp: 0.3, width: 2.4 }],
+  finishMarks: [
+    {
+      d: `M${L + 4} ${T + 4}h${zone - 8}v${zone - 8}h${-(zone - 8)}Z`,
+      ghost: false,
+      over: 0,
+      amp: 0.3,
+      width: 2.4,
+    },
+  ],
   route: {
     legs: ['M236 404 Q162 408 90 374', 'M90 374 Q124 342 186 334', 'M186 334 Q236 316 222 277'],
     styles: ['cut', 'cut', 'cut'],

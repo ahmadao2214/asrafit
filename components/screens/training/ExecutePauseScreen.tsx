@@ -53,7 +53,7 @@ export function ExecuteDialog({
     const previous = document.activeElement as HTMLElement | null
     const container = dialogRef.current as HTMLElement | null
     const firstFocusable = container?.querySelector<HTMLElement>(
-      'button, [role="button"], [tabindex]:not([tabindex="-1"])',
+      'button, [role="button"], [tabindex]:not([tabindex="-1"])'
     )
     firstFocusable?.focus()
 
@@ -93,8 +93,17 @@ export function ExecuteDialog({
             <Body testID={`${testID}-dialog-body`}>{body}</Body>
           </YStack>
           <YStack gap="$1">
-            <ActionButton label={primaryLabel} onPress={onPrimary} loading={busy} testID={`${testID}-primary`} />
-            <TextAction label={secondaryLabel} onPress={onSecondary} testID={`${testID}-keep-going`} />
+            <ActionButton
+              label={primaryLabel}
+              onPress={onPrimary}
+              loading={busy}
+              testID={`${testID}-primary`}
+            />
+            <TextAction
+              label={secondaryLabel}
+              onPress={onSecondary}
+              testID={`${testID}-keep-going`}
+            />
           </YStack>
         </YStack>
       </YStack>
@@ -111,7 +120,12 @@ export interface ExecutePauseOverlayProps {
 }
 
 /** The pause and exit dialog over its scrim, to draw over Execute. */
-export function ExecutePauseOverlay({ onKeepGoing, onPauseAndExit, pausing, testID }: ExecutePauseOverlayProps) {
+export function ExecutePauseOverlay({
+  onKeepGoing,
+  onPauseAndExit,
+  pausing,
+  testID,
+}: ExecutePauseOverlayProps) {
   return (
     <ExecuteDialog
       title="Pause this workout?"

@@ -30,7 +30,9 @@ export function useRestTimer() {
 
   const skip = useCallback(() => setClock(null), [])
 
-  const reading: RestReading | null = clock ? restReading(clock, Math.max(now, clock.startedAt)) : null
+  const reading: RestReading | null = clock
+    ? restReading(clock, Math.max(now, clock.startedAt))
+    : null
 
   return {
     /** Null when the athlete isn't resting. */

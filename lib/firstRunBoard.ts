@@ -12,7 +12,9 @@ const wordsOf = (scheme: Scheme) => (scheme === 'chalkboard' ? 'chalk' : 'ink')
 function legs(theme: ReturnType<typeof sportTheme>, reduced: boolean): string {
   return ORIGINAL_PLAY.basketball.long
     .map((d, index) => {
-      const delay = reduced ? 'transition:none;stroke-dashoffset:0' : `transition-delay:${legDelayMs(index)}ms`
+      const delay = reduced
+        ? 'transition:none;stroke-dashoffset:0'
+        : `transition-delay:${legDelayMs(index)}ms`
       return `<path class="leg" pathLength="1" d="${d}" stroke="${theme.marker.hex}" style="${delay}"/>`
     })
     .join('')

@@ -20,11 +20,27 @@ const lines: FieldLine[] = [
   { d: `M${L} ${B}H${R}` },
 ]
 // Lane ropes: a dashed line of floats.
-for (const x of ropes) lines.push({ d: `M${x} ${T}V${B}`, tone: 'dim', ghost: false, over: 0, amp: 0.3, dash: [4, 4], width: 2 })
+for (const x of ropes)
+  lines.push({
+    d: `M${x} ${T}V${B}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.3,
+    dash: [4, 4],
+    width: 2,
+  })
 // Backstroke flags 5 m from each wall: a dashed line with pennants.
 for (const y of [T + 5 * m, B - 5 * m]) {
   lines.push({ d: `M${L} ${y}H${R}`, tone: 'dim', ghost: false, over: 0, dash: [2, 6] })
-  for (const x of centres) lines.push({ d: `M${x - 5} ${y}L${x} ${y + 6}L${x + 5} ${y}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 })
+  for (const x of centres)
+    lines.push({
+      d: `M${x - 5} ${y}L${x} ${y + 6}L${x + 5} ${y}`,
+      tone: 'dim',
+      ghost: false,
+      over: 0,
+      amp: 0.2,
+    })
 }
 // T-marks on the pool bottom, 2 m short of each wall.
 for (const x of centres) {
@@ -33,7 +49,13 @@ for (const x of centres) {
   lines.push({ d: `M${x - 7} ${B - 2 * m}H${x + 7}`, tone: 'dim', ghost: false, over: 0, amp: 0.2 })
 }
 // Starting blocks on the deck above the touch wall.
-for (const x of centres) lines.push({ d: `M${x - 10} ${T - 4}V${T - 14}H${x + 10}V${T - 4}`, ghost: false, over: 0, amp: 0.3 })
+for (const x of centres)
+  lines.push({
+    d: `M${x - 10} ${T - 4}V${T - 14}H${x + 10}V${T - 4}`,
+    ghost: false,
+    over: 0,
+    amp: 0.3,
+  })
 
 // Lane 4: three swims a lane-third apart, flip turn at each wall.
 const lane = centres[3]
@@ -53,7 +75,9 @@ export const swimmingBoard: SportBoardSpec = {
   ],
   lines,
   // The touch pad in lane 4 is the finish.
-  finishMarks: [{ d: `M${ropes[2] + 3} ${T + 3}H${ropes[3] - 3}`, ghost: false, over: 0, amp: 0.2, width: 3.2 }],
+  finishMarks: [
+    { d: `M${ropes[2] + 3} ${T + 3}H${ropes[3] - 3}`, ghost: false, over: 0, amp: 0.2, width: 3.2 },
+  ],
   route: {
     legs: [
       `M${a} ${B - 14} V${T + 20}`,

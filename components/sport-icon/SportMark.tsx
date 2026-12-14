@@ -38,7 +38,14 @@ export function sportMarkWeights(size: number) {
 }
 
 /** A sport's mark, drawn in one colour. It is decoration: the sport's name sits beside it. */
-export function SportMark({ sport, size = 44, finish = 'line', color, ground, testID }: SportMarkProps) {
+export function SportMark({
+  sport,
+  size = 44,
+  finish = 'line',
+  color,
+  ground,
+  testID,
+}: SportMarkProps) {
   const weights = sportMarkWeights(size)
   const solid = finish === 'solid'
   const detail = solid ? ground : color

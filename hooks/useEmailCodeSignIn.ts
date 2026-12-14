@@ -22,7 +22,10 @@ type ClerkErrorLike = { code?: string; message?: string; longMessage?: string }
 type SignInResource = NonNullable<ReturnType<typeof useSignIn>['signIn']>
 
 /** The few Clerk calls this flow makes. Clerk's `signIn` satisfies it. */
-export type EmailCodeSignIn = Pick<SignInResource, 'create' | 'prepareFirstFactor' | 'attemptFirstFactor'>
+export type EmailCodeSignIn = Pick<
+  SignInResource,
+  'create' | 'prepareFirstFactor' | 'attemptFirstFactor'
+>
 
 export type SendCodeResult = { ok: true } | { ok: false; error: string }
 export type VerifyCodeResult = { ok: true; sessionId: string } | { ok: false; error: string }
@@ -30,7 +33,8 @@ export type VerifyCodeResult = { ok: true; sessionId: string } | { ok: false; er
 export const SEND_CODE_FALLBACK = "We couldn't send a code. Check your connection and try again."
 export const VERIFY_CODE_FALLBACK = "We couldn't check that code. Try again."
 export const NO_EMAIL_CODE = "This account can't get a sign-in code. Contact support to sign in."
-export const SECOND_FACTOR_REQUIRED = "This account needs two-step sign-in, which the app doesn't support yet."
+export const SECOND_FACTOR_REQUIRED =
+  "This account needs two-step sign-in, which the app doesn't support yet."
 export const SIGN_IN_INCOMPLETE = "Sign-in didn't finish. Try again."
 
 function firstClerkError(err: unknown): ClerkErrorLike | undefined {
@@ -74,12 +78,18 @@ export function verifyCodeErrorMessage(err: unknown): string {
 }
 
 /** Starts a sign-in for `email` and sends the 6-digit code to it. */
-export async function sendSignInCode(signIn: EmailCodeSignIn, email: string): Promise<SendCodeResult> {
+export async function sendSignInCode(
+  signIn: EmailCodeSignIn,
+  email: string
+): Promise<SendCodeResult> {
   try {
     const attempt = await signIn.create({ identifier: email })
     const factor = attempt.supportedFirstFactors?.find((f) => f.strategy === 'email_code')
     if (!factor || !('emailAddressId' in factor)) return { ok: false, error: NO_EMAIL_CODE }
-    await signIn.prepareFirstFactor({ strategy: 'email_code', emailAddressId: factor.emailAddressId })
+    await signIn.prepareFirstFactor({
+      strategy: 'email_code',
+      emailAddressId: factor.emailAddressId,
+    })
     return { ok: true }
   } catch (err) {
     return { ok: false, error: sendCodeErrorMessage(err) }
@@ -87,13 +97,17 @@ export async function sendSignInCode(signIn: EmailCodeSignIn, email: string): Pr
 }
 
 /** Checks the code against the sign-in that `sendSignInCode` started. */
-export async function verifySignInCode(signIn: EmailCodeSignIn, code: string): Promise<VerifyCodeResult> {
+export async function verifySignInCode(
+  signIn: EmailCodeSignIn,
+  code: string
+): Promise<VerifyCodeResult> {
   try {
     const attempt = await signIn.attemptFirstFactor({ strategy: 'email_code', code })
     if (attempt.status === 'complete' && attempt.createdSessionId) {
       return { ok: true, sessionId: attempt.createdSessionId }
     }
-    if (attempt.status === 'needs_second_factor') return { ok: false, error: SECOND_FACTOR_REQUIRED }
+    if (attempt.status === 'needs_second_factor')
+      return { ok: false, error: SECOND_FACTOR_REQUIRED }
     return { ok: false, error: SIGN_IN_INCOMPLETE }
   } catch (err) {
     return { ok: false, error: verifyCodeErrorMessage(err) }
@@ -149,7 +163,7 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
         setIsSubmitting(false)
       }
     },
-    [isLoaded, signIn],
+    [isLoaded, signIn]
   )
 
   const verifyCode = useCallback(
@@ -174,14 +188,14 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
         setIsSubmitting(false)
       }
     },
-    [isLoaded, signIn, setActive, goToToday],
+    [isLoaded, signIn, setActive, goToToday]
   )
 
   const resendCode = useCallback(
     async (email: string) => {
       await sendCode(email)
     },
-    [sendCode],
+    [sendCode]
   )
 
   // Google and Apple both go through Clerk SSO. A new account arrives as a
@@ -195,7 +209,8 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
       try {
         const result = await startSSOFlow({ strategy, redirectUrl: ssoRedirect() })
         let sessionId = result.createdSessionId
-        if (!sessionId && result.signUp) sessionId = (await result.signUp.create({})).createdSessionId
+        if (!sessionId && result.signUp)
+          sessionId = (await result.signUp.create({})).createdSessionId
         if (!sessionId) return
         await result.setActive!({ session: sessionId })
         goToToday()
@@ -207,11 +222,17 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
         setIsSubmitting(false)
       }
     },
-    [startSSOFlow, goToToday],
+    [startSSOFlow, goToToday]
   )
 
-  const continueWithGoogle = useCallback(() => continueWithSso('oauth_google', 'Google'), [continueWithSso])
-  const continueWithApple = useCallback(() => continueWithSso('oauth_apple', 'Apple'), [continueWithSso])
+  const continueWithGoogle = useCallback(
+    () => continueWithSso('oauth_google', 'Google'),
+    [continueWithSso]
+  )
+  const continueWithApple = useCallback(
+    () => continueWithSso('oauth_apple', 'Apple'),
+    [continueWithSso]
+  )
 
   const buildPlanInstead = useCallback(() => {
     router.push('/(first-run)')

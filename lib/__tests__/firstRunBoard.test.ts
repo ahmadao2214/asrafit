@@ -55,8 +55,12 @@ describe('First Run board', () => {
   })
 
   it('matches the pages on disk', () => {
-    expect(readFileSync('design/first-run/trip.html', 'utf8')).toBe(renderFirstRun('basketball', 'chalkboard', false))
-    expect(readFileSync('design/first-run/reduced.html', 'utf8')).toBe(renderFirstRun('basketball', 'chalkboard', true))
+    expect(readFileSync('design/first-run/trip.html', 'utf8')).toBe(
+      renderFirstRun('basketball', 'chalkboard', false)
+    )
+    expect(readFileSync('design/first-run/reduced.html', 'utf8')).toBe(
+      renderFirstRun('basketball', 'chalkboard', true)
+    )
     expect(readFileSync('design/first-run/sheet.html', 'utf8')).toBe(renderFirstRunSheet())
   })
 })

@@ -21,7 +21,13 @@ const lines: FieldLine[] = [
   { d: `M${L} ${T}V${B}` },
   { d: `M${R} ${T}V${B}` },
   { d: `M${L} ${B}H${R}` },
-  { d: `M${L - wall} ${T - wall}V${B + wall}H${R + wall}V${T - wall}`, tone: 'dim', ghost: false, over: 0, amp: 0.4 },
+  {
+    d: `M${L - wall} ${T - wall}V${B + wall}H${R + wall}V${T - wall}`,
+    tone: 'dim',
+    ghost: false,
+    over: 0,
+    amp: 0.4,
+  },
   // Service zone: the service line and the short line.
   { d: `M${L} ${service}H${R}` },
   { d: `M${L} ${short}H${R}` },
@@ -55,7 +61,13 @@ export const racquetballBoard: SportBoardSpec = {
   // The front wall is the finish: a thick chalk wall the kill shot lands on.
   finishMarks: [
     { d: `M${L - wall} ${T}H${R + wall}`, ghost: false, over: 0, amp: 0.25, width: 4 },
-    { d: `M${target.x - 12} ${T + 5}H${target.x + 12}`, ghost: false, over: 0, amp: 0.15, width: 2 },
+    {
+      d: `M${target.x - 12} ${T + 5}H${target.x + 12}`,
+      ghost: false,
+      over: 0,
+      amp: 0.15,
+      width: 2,
+    },
   ],
   route: {
     legs: ['M232 400 Q264 352 214 336', 'M214 336 Q150 366 118 330', 'M118 330 Q104 296 148 282'],

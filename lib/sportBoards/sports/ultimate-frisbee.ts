@@ -37,7 +37,7 @@ const lines: FieldLine[] = [
 for (const y of [lineTop + brick, lineBot - brick]) {
   lines.push(
     { d: `M${cx - 4} ${y - 4}L${cx + 4} ${y + 4}`, over: 0, ghost: false, amp: 0.2 },
-    { d: `M${cx + 4} ${y - 4}L${cx - 4} ${y + 4}`, over: 0, ghost: false, amp: 0.2 },
+    { d: `M${cx + 4} ${y - 4}L${cx - 4} ${y + 4}`, over: 0, ghost: false, amp: 0.2 }
   )
 }
 // Cones on the four corners of each end zone.
