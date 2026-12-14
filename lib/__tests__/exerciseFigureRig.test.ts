@@ -9,6 +9,7 @@ import {
   OFF_FCONE,
   V4_CHAIN,
   V4_FCONE,
+  TOE_FLEX,
   WEDGE_RIG,
 } from '../exerciseFigure/rig/constants'
 import {
@@ -123,7 +124,7 @@ describe('packFrame (rig) against the Wedge reference', () => {
 
   it('writes the header counts and prop kind', () => {
     const B = packFrame(loadInputs('goblet', 0), loadClip('goblet'))
-    expect(Array.from(B.slice(12, 16))).toEqual([38, 32, 30, 1])
+    expect(Array.from(B.slice(12, 16))).toEqual([40, 32, 30, 1])
   })
 
   it('packs the barbell clip as kind 2 and the bodyweight clips as kind 0', () => {
@@ -197,7 +198,7 @@ describe('packFrame (rig) against the Wedge reference', () => {
       const o = (OFF_CHAIN + e * V4_CHAIN + 1) * 4
       maxChestR = Math.max(maxChestR, B[o], B[o + 1], B[o + 2])
     }
-    expect(maxChestR).toBeGreaterThan(0.22)
+    expect(maxChestR).toBeGreaterThan(0.2) // 0.158 * 1.32 after the shoulder trim
     expect(CHAIN_REACH - maxChestR).toBeGreaterThan(0.07)
   })
 
@@ -208,5 +209,56 @@ describe('packFrame (rig) against the Wedge reference', () => {
     const joints = { ...inputs.joints }
     delete (joints as Record<string, Vec3 | undefined>).neck_02
     expect(() => packFrame({ ...inputs, joints }, clip)).toThrow(/neck_02/)
+  })
+})
+
+describe('the shoe creases at the ball of the foot', () => {
+  // the toe bend rides in the w of each side's sole-plane row (vec4 23 left, 25 right)
+  const bend = (B: Float32Array, k: number) => B[(23 + 2 * k) * 4 + 3]
+  const toeBoxOf = (B: Float32Array, k: number) => {
+    // the toe box: the shoe ellipsoid whose centre sits furthest along the foot from the ankle
+    const shoeTag = k === 0 ? 9 : 10
+    let best: { z: number; f: number[] } | null = null
+    for (let i = 0; i < B[12]; i++) {
+      const o = (40 + i * 8) * 4
+      if (B[o + 20] !== 1 || B[o + 22] !== shoeTag) continue
+      const c = [B[o], B[o + 1], B[o + 2]]
+      const f = [B[o + 12], B[o + 13], B[o + 14]] // the ellipsoid's forward axis
+      if (!best || c[2] < best.z) best = { z: c[2], f }
+    }
+    return best!
+  }
+
+  it('keeps a flat foot a rigid shoe', () => {
+    for (const [name, frame] of [
+      ['goblet', 0],
+      ['goblet', 37],
+      ['rdl', 42],
+      ['lunge', 36],
+    ] as const) {
+      const B = packFrame(loadInputs(name, frame), loadClip(name))
+      expect(bend(B, 0)).toBe(0)
+      if (name !== 'lunge') expect(bend(B, 1)).toBe(0)
+    }
+  })
+
+  it('bends the back foot of a lunge by its pitch, up to the cap, and lays the toe box flat', () => {
+    const B = packFrame(loadInputs('lunge', 54), loadClip('lunge'))
+    expect(bend(B, 1)).toBeGreaterThan(0.5)
+    expect(bend(B, 1)).toBeLessThanOrEqual(TOE_FLEX.max)
+    // the toe box's forward axis is level within the dead zone
+    const { f } = toeBoxOf(B, 1)
+    expect(Math.abs(f[2])).toBeLessThan(Math.sin(TOE_FLEX.dead) + 1e-3)
+  })
+
+  it('leaves the toes straight on a foot in the air', () => {
+    const inputs = loadInputs('lunge', 54)
+    const lifted = {
+      ...inputs,
+      joints: Object.fromEntries(
+        Object.entries(inputs.joints).map(([j, p]) => [j, [p[0], p[1], p[2] + 0.3] as Vec3])
+      ),
+    }
+    expect(bend(packFrame(lifted, loadClip('lunge')), 1)).toBe(0)
   })
 })

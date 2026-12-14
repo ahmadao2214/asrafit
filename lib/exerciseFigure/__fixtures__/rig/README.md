@@ -18,3 +18,13 @@ Blocks source (2026-12-02, Chalk-Rub Pastel · The Wedge): the character-discove
 `t3/character-discovery`) with the Wedge style (`directions12.mjs` `SPECIES.wedge`, sleeve 0.095,
 sock 0.22) and `CHAIN_REACH` raised to 0.30, run from a temporary copy. They are independent of the
 runtime rig they check. The recorded joints are unchanged (0 m drift; the rig test checks it).
+
+Model overhaul (2026-12-02, after the live WebGPU review): the blocks in `rig/<clip>/f_NNNN.f32` and
+`rig-parity/` were rewritten from the runtime `packFrame` itself, for the re-sculpted body (trimmed
+glute seats and shoulder caps, fuller thighs and biceps, round knees, a smooth calf), the fixed-length
+trainer shoe and the wider barbell plates. From here they pin the runtime rig against regressions;
+they are no longer an independent check of the port. The recorded inputs are unchanged.
+
+Toe crease (2026-12-02): the blocks in `rig/` and `rig-parity/` were rewritten from the runtime
+`packFrame` again when the shoe gained a toe pad and a bend at the ball (40 body parts, the bend in
+the w of each sole-plane row). The inputs are unchanged.

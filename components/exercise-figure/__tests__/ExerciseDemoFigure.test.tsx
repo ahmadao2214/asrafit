@@ -152,7 +152,7 @@ describe('ExerciseDemoFigure', () => {
 
   it('shows the card as before for an exercise without a motion', () => {
     setFigureInWorkout(true)
-    for (const slug of ['nordic_curl', 'toString', '', undefined]) {
+    for (const slug of ['unmapped_placeholder_lift', 'toString', '', undefined]) {
       const view = show(slug)
       expect(view.getByText('icon tile')).toBeTruthy()
       expect(view.queryByTestId('exercise-demo-figure')).toBeNull()

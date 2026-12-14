@@ -84,7 +84,7 @@ export const SKELETON_ID = 1
 export const LEN_EXP = 14 // bone lengths and rigid offsets in units of 2^-14 m (0.061 mm)
 export const LEN_EG_K = 8 // Exp-Golomb order for lengths and offsets
 export const HEADER_BYTES = 11 + 13 * 4
-export const PROP_KINDS = { none: 0, kettlebell: 1, barbell: 2, dumbbell: 3, medball: 4, trapbar: 5 }
+export const PROP_KINDS = { none: 0, kettlebell: 1, barbell: 2, dumbbell: 3, medball: 4, trapbar: 5, dowel: 6 }
 export const ENV_KINDS = {
   none: 0,
   bench: 1,
@@ -220,6 +220,64 @@ export function logMap(R) {
   if (s < 1e-12) return [2 * x, 2 * y, 2 * z]
   const th = 2 * Math.atan2(s, w)
   return [(x / s) * th, (y / s) * th, (z / s) * th]
+}
+
+/** Angle between two rotations, radians. */
+function angleBetween(A, B) {
+  const R = mm(transpose(A), B)
+  return Math.acos(Math.max(-1, Math.min(1, (R[0][0] + R[1][1] + R[2][2] - 1) / 2)))
+}
+
+/**
+ * The frame rotation nearest the middle of a track: the one whose furthest other frame is
+ * closest. Rotation vectors about it stay short (under pi for any track spanning less than a
+ * full turn), so they never reach the log map's wrap at pi.
+ */
+export function rotationCentre(Rs) {
+  let best = Rs[0]
+  let bestWorst = Infinity
+  for (const C of Rs) {
+    let worst = 0
+    for (const R of Rs) {
+      worst = Math.max(worst, angleBetween(C, R))
+      if (worst >= bestWorst) break
+    }
+    if (worst < bestWorst) {
+      bestWorst = worst
+      best = C
+    }
+  }
+  return best
+}
+
+/**
+ * Rotation vectors of `Rs` in R0's frame, unwrapped: v and v - 2 pi v/|v| are the same
+ * rotation, and each frame takes the one nearest the frame before, so every channel is
+ * continuous for the curve fit.
+ */
+export function rotationVectors(Rs, R0) {
+  const R0t = transpose(R0)
+  const out = []
+  for (const R of Rs) {
+    let v = logMap(mm(R0t, R))
+    const prev = out[out.length - 1]
+    const th = norm(v)
+    if (prev && th > 1e-9) {
+      let best = v
+      let bestD = norm(sub(v, prev))
+      for (const k of [-2, -1, 1, 2]) {
+        const alt = scale(v, (th + 2 * Math.PI * k) / th)
+        const d = norm(sub(alt, prev))
+        if (d < bestD) {
+          best = alt
+          bestD = d
+        }
+      }
+      v = best
+    }
+    out.push(v)
+  }
+  return out
 }
 
 /** Rotation R minimising sum |R a_i - b_i|^2 (Horn's quaternion method). */
@@ -733,9 +791,18 @@ export function encodeMotion(clip, opts = {}) {
     if (!Number.isFinite(det3) || Math.abs(det3) < 1e-6) {
       throw new Error(`env "${consts.env}" has a singular float32 envM matrix`)
     }
+    for (let r = 0; r < 3; r++) {
+      for (let col = 0; col < 3; col++) {
+        const dp = fM[r][0] * fM[col][0] + fM[r][1] * fM[col][1] + fM[r][2] * fM[col][2]
+        if (Math.abs(dp - (r === col ? 1 : 0)) > 1e-3) {
+          throw new Error(`env "${consts.env}" requires an orthonormal rigid envM matrix`)
+        }
+      }
+    }
     if (!Array.isArray(D) || D.length !== 4) {
       throw new Error(`env "${consts.env}" requires 4 non-negative finite envDims`)
     }
+    const fD = []
     for (let i = 0; i < 4; i++) {
       if (!(i in D) || typeof D[i] !== 'number') {
         throw new Error(`env "${consts.env}" requires 4 non-negative finite envDims`)
@@ -744,6 +811,24 @@ export function encodeMotion(clip, opts = {}) {
       if (!Number.isFinite(fv) || fv < 0) {
         throw new Error(`env "${consts.env}" requires 4 non-negative finite float32 envDims`)
       }
+      fD.push(fv)
+    }
+    const [d0, d1, d2, d3] = fD
+    const env = consts.env
+    const dimsOk =
+      env === 'bench' || env === 'highbar' || env === 'lowbar' || env === 'dipbars'
+        ? d0 > 0 && d1 > 0 && d2 > 0 && d3 > 0
+        : env === 'box' || env === 'wall'
+          ? d0 > 0 && d1 > 0 && d2 > 0
+          : env === 'incline_bench'
+            ? d0 > 0 && d1 > 0 && d2 > 0 && d3 >= 0 && d3 < Math.PI / 2
+            : env === 'foam_roller'
+              ? d0 > 0 && d1 > 0
+              : env === 'stability_ball'
+                ? d0 > 0
+                : true
+    if (!dimsOk) {
+      throw new Error(`env "${consts.env}" has out-of-range envDims`)
     }
   }
 
@@ -769,10 +854,12 @@ export function encodeMotion(clip, opts = {}) {
   }
   const LQ = 2 ** -LEN_EXP
 
-  // rotation track: q0 + 3 rotation-vector channels in q0's frame
+  // rotation track: q0 + 3 rotation-vector channels in q0's frame. q0 sits at the middle of
+  // the track's range and the vectors are unwrapped, so no channel jumps by 2 pi between frames
+  // (a jump the curve fit smooths into a full spin between two frames).
   const writeRotTrack = (Rs, lever) => {
-    const R0 = writeQuat(bw, Rs[0])
-    const vs = Rs.map((R) => logMap(mm(transpose(R0), R)))
+    const R0 = writeQuat(bw, rotationCentre(Rs))
+    const vs = rotationVectors(Rs, R0)
     const tol = o.tol / lever / Math.sqrt(3)
     const dec = [0, 1, 2].map((c) =>
       fitWrite(

@@ -10,29 +10,52 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { base64Module, encodeMotion, loadClip } from './motion-codec.mjs'
+import { base64Module, defaultPlan, encodeMotion, fingerJoints, loadClip, MODE } from './motion-codec.mjs'
 import { measure } from './motion-metrics.mjs'
 
 /** Per-joint error budget the curves are fitted to. Measured max error: ~0.5 mm. */
 export const SHIPPED_TOL_MM = 0.4
 
+function splitHandPlan(clip) {
+  const plan = defaultPlan(clip)
+  if (plan.groups[0]?.members.includes('hand_r')) {
+    plan.groups = ['l', 'r'].map((s) => ({ anchor: `hand_${s}`, members: fingerJoints(s) }))
+    plan.modes.hand_r = { mode: MODE.DIR }
+    plan.groups.forEach(({ members }, group) => {
+      for (const j of members) plan.modes[j] = { mode: MODE.RIGID, group }
+    })
+    if (clip.consts.prop) plan.prop = { mode: 'own' }
+  }
+  return plan
+}
+
 function main(argv) {
   const args = argv.slice(2)
   let tolMm = SHIPPED_TOL_MM
+  let splitHands = false
   const i = args.indexOf('--tol-mm')
   if (i >= 0) {
     tolMm = Number(args[i + 1])
     args.splice(i, 2)
   }
+  const si = args.indexOf('--split-hands')
+  if (si >= 0) {
+    splitHands = true
+    args.splice(si, 1)
+  }
   if (args.length !== 2 || !(tolMm > 0)) {
     console.error(
-      'usage: node scripts/exercise-figure/encode-motion.mjs <data dir>/<clip> <out dir> [--tol-mm 0.4]'
+      'usage: node scripts/exercise-figure/encode-motion.mjs <data dir>/<clip> <out dir> [--tol-mm 0.4] [--split-hands]'
     )
     process.exit(2)
   }
   const [clipDir, outDir] = args
   const clip = loadClip(clipDir)
-  const { bytes, recon } = encodeMotion(clip, { tol: tolMm / 1000 })
+  // Med-ball throws swing both hands rapidly overhead; keep hand_r as a DIR track so forearm
+  // length stays exact between frames rather than chord-shortening across a shared rigid group.
+  const useSplit = splitHands || clip.consts.prop === 'medball'
+  const opts = useSplit ? { tol: tolMm / 1000, plan: splitHandPlan(clip) } : { tol: tolMm / 1000 }
+  const { bytes, recon } = encodeMotion(clip, opts)
   const m = measure(clip.frames, recon)
   fs.mkdirSync(outDir, { recursive: true })
   const out = path.join(outDir, `${clip.name}.wfm`)

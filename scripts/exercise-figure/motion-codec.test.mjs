@@ -1,7 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { JOINT_NAMES, MODE, defaultPlan, encodeMotion, fingerJoints } from './motion-codec.mjs'
+import {
+  JOINT_NAMES,
+  MODE,
+  defaultPlan,
+  encodeMotion,
+  expMap,
+  fingerJoints,
+  rotationCentre,
+  rotationVectors,
+} from './motion-codec.mjs'
 
 const FIXTURES = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -211,5 +220,72 @@ describe('motion encoder plan', () => {
         frames: [first, second],
       })
     ).toThrow(/envDims/i)
+
+    // Per-EnvKind range checks & rigid-orthonormal envM checks
+    expect(() =>
+      encodeMotion({
+        name: 'zero_ball',
+        consts: { ...v3Consts, env: 'stability_ball', envDims: [0, 0, 0, 0] },
+        frames: [first, second],
+      })
+    ).toThrow(/out-of-range envDims/i)
+    expect(() =>
+      encodeMotion({
+        name: 'bad_incline_angle',
+        consts: { ...v3Consts, env: 'incline_bench', envDims: [0.3, 0.75, 0.16, Math.PI] },
+        frames: [first, second],
+      })
+    ).toThrow(/out-of-range envDims/i)
+    expect(() =>
+      encodeMotion({
+        name: 'zero_wall_thick',
+        consts: { ...v3Consts, env: 'wall', envDims: [0.4, 0, 2, 0] },
+        frames: [first, second],
+      })
+    ).toThrow(/out-of-range envDims/i)
+    expect(() =>
+      encodeMotion({
+        name: 'scaled_envM',
+        consts: {
+          ...v3Consts,
+          env: 'stability_ball',
+          envDims: [0.325, 0, 0, 0],
+          envM: [
+            [2, 0, 0, 0],
+            [0, 1, 0, 0],
+            [0, 0, 1, 0],
+            [0, 0, 0, 1],
+          ],
+        },
+        frames: [first, second],
+      })
+    ).toThrow(/orthonormal rigid envM/i)
+  })
+})
+
+describe('rotation tracks', () => {
+  const aboutX = (deg) => {
+    const a = (deg * Math.PI) / 180
+    return expMap([a, 0, 0])
+  }
+  // a bell swinging 300 degrees about one axis, 10 degrees a frame
+  const sweep = Array.from({ length: 31 }, (_, n) => aboutX(n * 10))
+
+  it('takes the middle of the sweep as the reference, so no vector reaches pi', () => {
+    const R0 = rotationCentre(sweep)
+    const vs = rotationVectors(sweep, R0)
+    expect(Math.max(...vs.map((v) => Math.hypot(...v)))).toBeLessThan(Math.PI)
+  })
+
+  it('unwraps the vectors so no channel jumps between frames', () => {
+    // about the first frame the sweep passes pi; unwrapped, every step stays 10 degrees
+    const vs = rotationVectors(sweep, sweep[0])
+    const steps = vs.slice(1).map((v, n) => Math.hypot(...v.map((x, c) => x - vs[n][c])))
+    expect(Math.max(...steps)).toBeLessThan(0.18)
+    vs.forEach((v, n) => {
+      const R = expMap(v)
+      for (let r = 0; r < 3; r++)
+        for (let c = 0; c < 3; c++) expect(Math.abs(R[r][c] - sweep[n][r][c])).toBeLessThan(1e-9)
+    })
   })
 })

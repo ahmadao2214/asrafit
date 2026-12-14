@@ -1,0 +1,51 @@
+{
+  "_doc": "Lower body & plyometric clips. Deterministic TricksUp FBX extraction only (Fab EULA: never fed to AI/ML). Multi-rep sources are trimmed to one clean rep with first/last. Custom clips are built by build-lower-plyo-custom.py from these dumps.",
+  "equipmentMeshes": {
+    "dipbars": "UltSportsAnimBundle/DipBarsAnimPack/Equipment/DipBars.fbx"
+  },
+  "clips": [
+    {
+      "clip": "bodyweight_squat",
+      "slugs": [
+        "bodyweight_squat"
+      ],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_001_Squats.FBX",
+      "key_phase": 0.45
+    },
+    {
+      "clip": "vertical_jump_warmup",
+      "slugs": [
+        "vertical_jump_warmup"
+      ],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_007_Jump_Squats.FBX",
+      "key_phase": 0.4
+    },
+    {
+      "clip": "split_squat_jump",
+      "slugs": [
+        "split_squat_jump"
+      ],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_122_Plyo_Split_Squat.FBX",
+      "key_phase": 0.4
+    },
+    {
+      "clip": "skater_jump",
+      "slugs": [
+        "skater_jump",
+        "skater_hops",
+        "ascending_skater_jumps",
+        "lateral_single_leg_bounds"
+      ],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_008_Side_to_Side_Jumps.FBX",
+      "key_phase": 0.3
+    },
+    {
+      "clip": "lateral_lean",
+      "slugs": [
+        "lateral_lean"
+      ],
+      "body": "UltSportsAnimBundle/DumbbellAnimPack/Animations/AS_Dumbbell_048_Alt_Lateral_Squats.FBX",
+      "key_phase": 0.25
+    }
+  ]
+}

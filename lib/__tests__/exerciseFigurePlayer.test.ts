@@ -49,7 +49,7 @@ describe.each(Object.keys(APPROVED_GROUND))('figure player: %s', (clip) => {
     expect(b.length).toBe(PACKED_FLOATS)
     expect([b[0], b[1], b[2], b[3]]).toEqual([...camera.right, camera.uc].map(Math.fround))
     expect(b[11]).toBe(Math.fround(camera.ortho))
-    expect(b[12]).toBe(38) // body parts (the Wedge's forearms are two cones)
+    expect(b[12]).toBe(40) // body parts (the Wedge's forearms are two cones, each shoe a creased toe)
     expect(b[15]).toBe(PROP_KIND[clip])
     expect(b.every(Number.isFinite)).toBe(true)
   })

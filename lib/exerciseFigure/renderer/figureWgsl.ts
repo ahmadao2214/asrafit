@@ -23,6 +23,8 @@ import {
   BARBELL_PARTS,
   BARBELL_PLATE_FROM,
   CHAIN_REACH,
+  DOWEL_HALF_LEN,
+  DOWEL_RADIUS,
   DUMBBELL_CENTRE,
   DUMBBELL_PARTS,
   KETTLEBELL_BELL_Z,
@@ -160,7 +162,7 @@ fn sd_ell(p: vec3f, c: vec3f, r: vec3f, m0: vec3f, m1: vec3f, m2: vec3f) -> f32 
 }
 
 const PROP_KETTLEBELL = 1; const PROP_BARBELL = 2;
-const PROP_DUMBBELL = 3; const PROP_MEDBALL = 4; const PROP_TRAPBAR = 5;
+const PROP_DUMBBELL = 3; const PROP_MEDBALL = 4; const PROP_TRAPBAR = 5; const PROP_DOWEL = 6;
 const ENV_BENCH = 1; const ENV_BOX = 2; const ENV_HIGHBAR = 3; const ENV_LOWBAR = 4; const ENV_DIPBARS = 5;
 const ENV_INCLINE_BENCH = 6; const ENV_FOAM_ROLLER = 7; const ENV_STABILITY_BALL = 8; const ENV_WALL = 9;
 const BAR_C = ${vec3(BARBELL_CENTRE)};
@@ -172,14 +174,14 @@ const MB_C = ${vec3(MEDBALL_CENTRE)};
 fn prop_kind() -> i32 {
   let k = i32(F.counts.w + 0.5);
   if (k == PROP_KETTLEBELL && U.prop_o.w > 0.5) { return k; }
-  if (k >= PROP_BARBELL && k <= PROP_TRAPBAR) { return k; }
+  if (k >= PROP_BARBELL && k <= PROP_DOWEL) { return k; }
   return 0;
 }
 
 fn prop2_kind() -> i32 {
   let k = i32(F.prop_meta.x + 0.5);
   if (k == PROP_KETTLEBELL && U.prop_o.w > 0.5) { return k; }
-  if (k >= PROP_BARBELL && k <= PROP_TRAPBAR) { return k; }
+  if (k >= PROP_BARBELL && k <= PROP_DOWEL) { return k; }
   return 0;
 }
 
@@ -247,11 +249,16 @@ fn trapbar_sdf(q: vec3f) -> f32 {
   return min(min(d_hand, d_rail), min(d_slv, d_plt));
 }
 
+fn dowel_sdf(q: vec3f) -> f32 {
+  return sd_cyl(length(q.yz), q.x, ${fl(DOWEL_RADIUS)}, ${fl(-DOWEL_HALF_LEN)}, ${fl(DOWEL_HALF_LEN)}, 0.003);
+}
+
 fn prop_sdf_local(k: i32, q: vec3f) -> f32 {
   if (k == PROP_BARBELL) { return barbell_sdf(q); }
   if (k == PROP_DUMBBELL) { return dumbbell_sdf(q); }
   if (k == PROP_MEDBALL) { return medball_sdf(q); }
   if (k == PROP_TRAPBAR) { return trapbar_sdf(q); }
+  if (k == PROP_DOWEL) { return dowel_sdf(q); }
   let g = q / U.prop_n.w - U.prop_o.xyz;
   if (any(g < vec3f(0.0)) || any(g >= U.prop_n.xyz - vec3f(1.0))) { return 0.014; }
   let v = textureSampleLevel(prop_tex, prop_smp, (g + vec3f(0.5)) / U.prop_n.xyz, 0.0).r;
@@ -305,6 +312,21 @@ fn f_neck(x: vec3f) -> f32 {
   return max(h - q.z, abs(q.x) - a);
 }
 
+/// Height of x above side s's sole, bent at the toe crease: the sole plane (point, up) behind it,
+/// and that plane turned back by the toe bend (the up row's w) about the crease line through the
+/// point ahead of it. The foot's forward axis is the collar normal (up + 0.18 forward) less its
+/// up part. A shoe point must be above both planes, so the height is the lower of the two.
+fn sole_h(x: vec3f, s: i32) -> f32 {
+  let p = F.sole[s * 2].xyz;
+  let n = F.sole[s * 2 + 1].xyz;
+  let h = dot(x - p, n);
+  let th = F.sole[s * 2 + 1].w;
+  if (th <= 0.0) { return h; }
+  let c = F.collar[s * 2 + 1].xyz;
+  let f = normalize(c - n * dot(c, n));
+  return min(h, dot(x - p, n * cos(th) - f * sin(th)));
+}
+
 fn f_hem(x: vec3f, s: i32) -> f32 {
   let p = F.hem[s * 2].xyz;
   let n = F.hem[s * 2 + 1].xyz;
@@ -322,7 +344,7 @@ fn classify(x: vec3f, tag: i32, owner: i32) -> i32 {
     let s = (tag + 1) % 2;
     var r = REG_SKIN;
     if (tag >= 9 || dot(x - F.collar[s * 2].xyz, F.collar[s * 2 + 1].xyz) < 0.0) { r = REG_SHOE; }
-    if (dot(x - F.sole[s * 2].xyz, F.sole[s * 2 + 1].xyz) - 0.024 < 0.0) { r = REG_SOLE; }
+    if (sole_h(x, s) - 0.024 < 0.0) { r = REG_SOLE; }
     if (r == REG_SKIN && owner >= 0) {              // the lower calf cone (narrowing to the ankle): sock
       let a = F.prims[owner].p0;
       let b = F.prims[owner].p1;
@@ -376,7 +398,7 @@ fn prim_dist(i: i32, p: vec3f, cmask: u32) -> f32 {
   }
   let clip = i32(F.prims[i].lo.w);
   if (clip > 0) {
-    let h = -dot(p - F.sole[(clip - 1) * 2].xyz, F.sole[(clip - 1) * 2 + 1].xyz);
+    let h = -sole_h(p, clip - 1);
     d = -smin(-d, -h, 0.002);
   }
   return d;
@@ -766,6 +788,26 @@ fn trace_prop_mat(kind: i32, m0: vec3f, m1: vec3f, m2: vec3f, mw: vec3f, o: vec3
     }
     return vec3f(-1e9, -1.0, 1.0);
   }
+  if (kind == PROP_DOWEL) {
+    let dqs = select(dq, vec3f(1e-12), abs(dq) < vec3f(1e-12));
+    let s = slab(oq, 1.0 / dqs, vec3f(${fl(-DOWEL_HALF_LEN - 0.01)}, ${fl(-DOWEL_RADIUS - 0.01)}, ${fl(-DOWEL_RADIUS - 0.01)}), vec3f(${fl(DOWEL_HALF_LEN + 0.01)}, ${fl(DOWEL_RADIUS + 0.01)}, ${fl(DOWEL_RADIUS + 0.01)}));
+    if (s.y <= max(s.x, 0.0)) { return vec3f(-1e9, -1.0, 1.0); }
+    var t = max(s.x, 0.0);
+    for (var it = 0; it < 48; it++) {
+      let D = dowel_sdf(oq + dq * t);
+      if (D < EPS) {
+        let th = t + D;
+        let q = oq + dq * th;
+        let gl = TET0 * dowel_sdf(q + TET0 * GN) + TET1 * dowel_sdf(q + TET1 * GN)
+               + TET2 * dowel_sdf(q + TET2 * GN) + TET3 * dowel_sdf(q + TET3 * GN);
+        return vec3f(CAM_BACK - th, 11.0, local_lit(gl, m0, m1, m2));
+      }
+      let st = clamp(D * 0.85, EPS * 0.5, U.stroke.w);
+      if (t + st >= s.y) { break; }
+      t += st;
+    }
+    return vec3f(-1e9, -1.0, 1.0);
+  }
   // Kettlebell: 3D distance grid
   let lo = U.prop_o.xyz * U.prop_n.w;
   let hi = (U.prop_o.xyz + U.prop_n.xyz - vec3f(1.0)) * U.prop_n.w;
@@ -851,7 +893,7 @@ fn env_sdf_mat(k: i32, q: vec3f) -> vec2f {
   if (k == ENV_FOAM_ROLLER) {
     let hl = d.x; let r = d.y;
     let v = q - vec3f(0.0, 0.0, r);
-    return vec2f(sd_cyl(length(v.yz), abs(v.x), r, 0.0, hl, 0.010), 10.0);
+    return vec2f(sd_cyl(length(v.yz), v.x, r, -hl, hl, 0.010), 10.0);
   }
   if (k == ENV_STABILITY_BALL) {
     let r = d.x;
@@ -925,13 +967,15 @@ fn trace_env(o: vec3f, d: vec3f) -> vec3f {
     best = march_env_slab(k, oq, dq, invq, vec3f(-hl, -r, 0.0), vec3f(hl, r, r * 2.0), best);
   } else if (k == ENV_STABILITY_BALL) {
     let r = dm.x;
-    let c = vec3f(0.0, 0.0, r);
-    let oc = oq - c;
-    let b = dot(oc, dq);
-    let disc = b * b - (dot(oc, oc) - r * r);
-    if (disc >= 0.0) {
-      let t = -b - sqrt(disc);
-      if (t >= 0.0) { return vec3f(CAM_BACK - t, 10.0, local_lit(oq + dq * t - c, m0, m1, m2)); }
+    if (r > 0.0) {
+      let c = vec3f(0.0, 0.0, r);
+      let oc = oq - c;
+      let b = dot(oc, dq);
+      let disc = b * b - (dot(oc, oc) - r * r);
+      if (disc >= 0.0) {
+        let t = -b - sqrt(disc);
+        if (t >= 0.0) { return vec3f(CAM_BACK - t, 10.0, local_lit(oq + dq * t - c, m0, m1, m2)); }
+      }
     }
     return vec3f(-1e9, -1.0, 1.0);
   } else if (k == ENV_WALL) {
@@ -1020,7 +1064,15 @@ export const MARKS_WGSL = /* wgsl */ `${COMMON}
 
 fn at(q: vec2i) -> vec4f { return textureLoad(ids, q, 0); }
 fn ok(q: vec2i) -> bool { return q.x >= 0 && q.y >= 0 && q.x < i32(U.grid.x) && q.y < i32(U.grid.y); }
-fn differs(a: vec4f, b: vec4f) -> bool { return (a.x != b.x || a.y != b.y) && (a.x > 0.5 || b.x > 0.5); }
+/// Fingers (objects 2..5) and the body's skin (object 1, material 0) are one hand: where they
+/// meet at nearly the same depth there is no edge, so no line runs across the palm.
+fn hand_seam(a: vec4f, b: vec4f) -> bool {
+  let fa = a.x > 1.5 && a.x < 5.5;
+  let fb = b.x > 1.5 && b.x < 5.5;
+  let skin = a.y == 0.0 && b.y == 0.0;
+  return skin && ((fa && b.x == 1.0) || (fb && a.x == 1.0)) && abs(a.z - b.z) < 0.012;
+}
+fn differs(a: vec4f, b: vec4f) -> bool { return (a.x != b.x || a.y != b.y) && (a.x > 0.5 || b.x > 0.5) && !hand_seam(a, b); }
 
 /// A depth break on one object: a step much bigger than the steps beside it.
 fn depth_break(q: vec2i, e: vec2i, c: vec4f) -> bool {

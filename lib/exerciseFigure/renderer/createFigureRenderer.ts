@@ -2,6 +2,8 @@ import {
   BARBELL_AXIS,
   BARBELL_CENTRE,
   BARBELL_PARTS,
+  DOWEL_HALF_LEN,
+  DOWEL_RADIUS,
   DUMBBELL_CENTRE,
   DUMBBELL_PARTS,
   ENV_KIND_ID,
@@ -204,6 +206,10 @@ export function figureBounds(
         for (const sy of [-1, 1]) {
           addRigid(m, [sx * TRAPBAR_HALF_GRIP_X, sy * TRAPBAR_HALF_LEN_Y, 0], 0.025)
         }
+      }
+    } else if (kind === PROP_KIND_ID.dowel) {
+      for (const sx of [-1, 1]) {
+        addRigid(m, [sx * DOWEL_HALF_LEN, 0, 0], DOWEL_RADIUS + 0.015)
       }
     }
   }

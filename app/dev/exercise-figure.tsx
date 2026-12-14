@@ -28,44 +28,11 @@ import { ALL_SPORTS, type Scheme, type SportSlug } from '../../lib/sportTokens'
 
 /** Exercise-card width, points. */
 const FIGURE_SIZE = 330
-const CLIPS = [
-  { id: 'goblet', label: 'Goblet squat' },
-  { id: 'lunge', label: 'Reverse lunge' },
-  { id: 'rdl', label: 'RDL' },
-  { id: 'plank', label: 'Plank' },
-  { id: 'wgs', label: 'Stretch' },
-  { id: 'back_squat', label: 'Back squat' },
-  { id: 'front_squat', label: 'Front squat' },
-  { id: 'jump_squat', label: 'Jump squat' },
-  { id: 'bench_press', label: 'Bench press' },
-  { id: 'pull_up', label: 'Pull-up' },
-  { id: 'inverted_row', label: 'Inverted row' },
-  { id: 'hip_thrust', label: 'Hip thrust' },
-  { id: 'trap_bar_deadlift', label: 'Trap bar DL' },
-  { id: 'conventional_deadlift', label: 'Deadlift' },
-  { id: 'kroc_row', label: 'Kroc row' },
-  { id: 'push_press', label: 'Push press' },
-  { id: 'overhead_press', label: 'Overhead press' },
-  { id: 'db_shoulder_press', label: 'DB shoulder' },
-  { id: 'single_leg_rdl', label: 'SL RDL' },
-  { id: 'kickstand_rdl', label: 'Kickstand RDL' },
-  { id: 'bulgarian_split_squat', label: 'Bulgarian SS' },
-  { id: 'cossack_squat', label: 'Cossack squat' },
-  { id: 'box_jump', label: 'Box jump' },
-  { id: 'step_up', label: 'Step-up' },
-  { id: 'kettlebell_swing', label: 'KB swing' },
-  { id: 'woodchop', label: 'Woodchop' },
-  { id: 'toes_to_bar', label: 'Toes to bar' },
-  { id: 'hanging_leg_raise', label: 'Hanging leg raise' },
-  { id: 'push_up', label: 'Push-up' },
-  { id: 'dead_bug', label: 'Dead bug' },
-  { id: 'glute_bridge', label: 'Glute bridge' },
-  { id: 'single_leg_glute_bridge', label: 'SL glute bridge' },
-  { id: 'hip_90_90', label: '90/90 hip' },
-  { id: 'side_plank_hip_dip', label: 'Side plank dip' },
-  { id: 'plank_shoulder_taps', label: 'Shoulder taps' },
-] as const
-type ClipId = (typeof CLIPS)[number]['id']
+const CLIPS = Object.keys(MOTION_BASE64).map((id) => ({
+  id,
+  label: id.replace(/^adapt_/, '').replace(/_clean$/, '').replace(/_/g, ' '),
+}))
+type ClipId = string
 /** Degrees the camera turns per point of horizontal drag. */
 const TURN_PER_POINT = 0.6
 

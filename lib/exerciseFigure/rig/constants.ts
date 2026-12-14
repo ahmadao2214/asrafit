@@ -48,7 +48,7 @@ export const BARBELL_AXIS = [0.99999928, 0, 0.00119999914] as const
 export const BARBELL_PARTS = {
   shaft: { r: 0.0135, from: 0, to: 0.558, bevel: 0.002 },
   sleeve: { r: 0.025, from: 0.545, to: 0.812, bevel: 0.004 },
-  plate: { r: 0.155, from: 0.558, to: 0.626, bevel: 0.008 },
+  plate: { r: 0.155, from: 0.558, to: 0.668, bevel: 0.01 },
 } as const
 /** Further than this from the bar's line is plate (the build script's material split). */
 export const BARBELL_PLATE_FROM = 0.03
@@ -82,7 +82,12 @@ export const PROP_KIND_ID = {
   dumbbell: 3,
   medball: 4,
   trapbar: 5,
+  dowel: 6,
 } as const
+
+/** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
+export const DOWEL_HALF_LEN = 0.68
+export const DOWEL_RADIUS = 0.014
 
 export const ENV_KIND_ID = {
   bench: 1,
@@ -143,8 +148,8 @@ export const TORSO_STATIONS = N_CHAIN
 export const CHAIN_K = 0.04
 /**
  * How far the trunk chain reaches past its stations (its bounding box). The Wedge's widest chest
- * half-width is 0.158 * 1.42 = 0.2244 m, so the reach must clear that by CHAIN_CLEAR (0.07 m):
- * 0.30 - 0.2244 = 0.0756. `chain_dist` in the march shader uses the same number.
+ * half-width is 0.158 * 1.32 = 0.2086 m, so the reach must clear that by CHAIN_CLEAR (0.07 m):
+ * 0.30 - 0.2086 = 0.0914. `chain_dist` in the march shader uses the same number.
  */
 export const CHAIN_REACH = 0.3
 
@@ -158,6 +163,21 @@ export const FINGER_RS = [0.0122, 0.0116, 0.0109, 0.01] as const
 
 // ---------------------------------------------------------------- feet, head, clothing
 export const BALL_TO_SOLE = 0.0075
+/**
+ * The shoe creases at the ball of the foot: with the ball on the floor and the heel up, the toe
+ * box turns back about the ball by the foot's pitch, so it stays flat on the floor. Radians and
+ * metres; driven only by the foot pitch and the ball's height, never authored per clip.
+ */
+export const TOE_FLEX = {
+  /** Pitch below this stays a rigid shoe (a planted foot is never perfectly flat). */
+  dead: 0.05,
+  /** The most the toes bend back (toe dorsiflexion on a deep lunge's back foot). */
+  max: 1.15,
+  /** The ball's sole point this high above the floor still bends the toes fully... */
+  liftFrom: 0.02,
+  /** ...and from this high, none: a foot in the air keeps a rigid shoe. */
+  liftTo: 0.05,
+} as const
 export const HEAD_H = 0.3
 
 // ---------------------------------------------------------------- The Wedge (Chalk-Rub Pastel, 2026-12-02)
@@ -169,16 +189,21 @@ export const WEDGE_RIG = {
   /** Head size against the r5 head. */
   head: 0.86,
   neck: 0.62,
-  shoulder: 1.48,
+  /** Shoulder caps: an athletic tee, not pads (was 1.48). */
+  shoulder: 1.22,
   /** Keeps the inner-thigh air gap open in the RDL and standing poses. */
   pelvisScale: 0.74,
   torsoDepth: 0.92,
   /** Multipliers on TORSO_W at the eight TORSO_S stations, hip to neck. */
-  torsoW: [0.76, 0.5, 0.54, 0.92, 1.28, 1.42, 1.2, 0.96] as const,
-  /** Radii: upper arm at the shoulder, elbow, wrist base (the forearm flares to 2.15x the wrist). */
-  arm: [0.08, 0.024, 0.024] as const,
-  /** Radii: thigh at the hip, knee, calf top, calf belly, ankle. */
-  leg: [0.108, 0.028, 0.034, 0.082, 0.02] as const,
+  torsoW: [0.76, 0.5, 0.54, 0.92, 1.24, 1.32, 1.12, 0.96] as const,
+  /** The glute seats against r5 (trimmed so the backside reads lean). */
+  seat: 0.75,
+  /** Radii: upper arm at the shoulder, upper arm at the elbow, forearm belly, wrist. The biceps stay fuller than the forearm. */
+  arm: [0.066, 0.042, 0.043, 0.026] as const,
+  /** Radii: thigh at the hip, thigh at the knee, calf at the knee, calf belly, ankle. Thigh fuller than calf, round knee. */
+  leg: [0.104, 0.06, 0.054, 0.066, 0.033] as const,
+  /** Blend radius where the thigh meets the calf: a soft knee, never a point. */
+  kneeK: 0.018,
   hand: 1.18,
   /** Hard ceiling 1.22 so the feet never fuse in the RDL or standing. */
   foot: 1.18,

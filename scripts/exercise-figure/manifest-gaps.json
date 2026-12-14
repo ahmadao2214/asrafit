@@ -1,0 +1,56 @@
+{
+  "reference": "assets/exercise-figure/goblet.wfm",
+  "groups": {
+    "foam": {
+      "foam_roll_quads": { "seconds": 2.7, "azimuth": 65, "aspect": 2 },
+      "foam_roll_hamstrings": { "seconds": 2.7, "azimuth": 54, "aspect": 2 },
+      "foam_roll_it_band": { "seconds": 2.8, "azimuth": 65, "aspect": 2 },
+      "foam_roll_calves": { "seconds": 2.8, "azimuth": 58, "aspect": 2 },
+      "foam_roll_glutes": { "seconds": 2.8, "azimuth": 45, "aspect": 2 },
+      "foam_roll_adductors": { "seconds": 2.8, "azimuth": 42, "aspect": 2 },
+      "foam_roll_thoracic": { "seconds": 2.8, "azimuth": 64, "aspect": 2 },
+      "foam_roll_lats": { "seconds": 2.8, "azimuth": 74, "aspect": 2 }
+    },
+    "mobility": {
+      "cat_cow": { "seconds": 3.2, "azimuth": 69, "aspect": 2 },
+      "bird_dog": { "seconds": 3.2, "azimuth": 68, "aspect": 2 },
+      "bird_dog_crunch": { "seconds": 3.8, "azimuth": 62, "aspect": 2 },
+      "bird_dog_band": { "seconds": 3.5, "azimuth": 56, "aspect": 2 },
+      "quadruped_belly_lift": { "seconds": 3.1, "azimuth": 67, "aspect": 2 },
+      "ankle_circles": { "seconds": 1.8, "azimuth": 39, "aspect": 1 },
+      "arm_cross_body_stretch": { "seconds": 3.4, "azimuth": 33, "aspect": 1 },
+      "shoulder_pass_through": { "seconds": 3.8, "azimuth": 44, "aspect": 1 },
+      "scorpion_stretch": { "seconds": 3.5, "azimuth": 36, "aspect": 2 },
+      "walking_quad_stretch": { "seconds": 3.6, "azimuth": 48, "aspect": 1 },
+      "walking_cradle_stretch": { "seconds": 3.6, "azimuth": 38, "aspect": 1 }
+    },
+    "locomotion": {
+      "jog": { "seconds": 0.81, "azimuth": 52, "aspect": 1 },
+      "sprint": { "seconds": 0.66, "azimuth": 60, "aspect": 1 },
+      "shuttle_sprint": { "seconds": 2.15, "azimuth": 20, "aspect": 1 },
+      "skip": { "seconds": 1.02, "azimuth": 48, "aspect": 1 },
+      "a_skip": { "seconds": 0.88, "azimuth": 53, "aspect": 1 },
+      "b_skip": { "seconds": 0.98, "azimuth": 55, "aspect": 1 },
+      "power_skip": { "seconds": 1.1, "azimuth": 52, "aspect": 1 },
+      "lateral_skip": { "seconds": 1.1, "azimuth": 25, "aspect": 1 },
+      "butt_kicks": { "seconds": 0.78, "azimuth": 60, "aspect": 1 },
+      "carioca": { "seconds": 1.5, "azimuth": 33, "aspect": 1 },
+      "heel_toe_walk": { "seconds": 1.55, "azimuth": 46, "aspect": 1 },
+      "bear_crawl": { "seconds": 1.6, "azimuth": 66, "aspect": 2 },
+      "reverse_bear_crawl": { "seconds": 1.6, "azimuth": 67, "aspect": 2 }
+    },
+    "sled": {
+      "sled_push": { "seconds": 1.12, "azimuth": 58, "aspect": 1 },
+      "sled_pull": { "seconds": 1.44, "azimuth": 55, "aspect": 1 },
+      "tank_push": { "seconds": 1.15, "azimuth": 57, "aspect": 1 },
+      "tank_pull": { "seconds": 1.44, "azimuth": 54, "aspect": 1 }
+    },
+    "strength": {
+      "pallof_press": { "seconds": 2.5, "azimuth": 53, "aspect": 1 },
+      "pallof_press_march": { "seconds": 1.66, "azimuth": 50, "aspect": 1 },
+      "tall_kneeling_pallof_hold": { "seconds": 2.7, "azimuth": 49, "aspect": 1 },
+      "nordic_curl": { "seconds": 3.2, "azimuth": 64, "aspect": 1 },
+      "aggressive_dribble": { "seconds": 1.38, "azimuth": 37, "aspect": 1 }
+    }
+  }
+}

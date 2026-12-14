@@ -16,7 +16,7 @@ export interface FrameInputs {
   prop2M?: number[][] | null
 }
 
-export type PropKind = 'kettlebell' | 'barbell' | 'dumbbell' | 'medball' | 'trapbar' | null
+export type PropKind = 'kettlebell' | 'barbell' | 'dumbbell' | 'medball' | 'trapbar' | 'dowel' | null
 export type EnvKind =
   | 'bench'
   | 'box'

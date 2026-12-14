@@ -281,8 +281,8 @@ describe('decodeMotion rejects bad files', () => {
 describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
   const allClips = Object.keys(MOTION_BASE64)
 
-  it('ships 35 motions, each matching its .wfm file and fitting in 3 KB', () => {
-    expect(allClips.length).toBe(35)
+  it('ships 175 motions, each matching its .wfm file and fitting in 3 KB', () => {
+    expect(allClips.length).toBe(175)
     for (const clip of allClips) {
       const disk = new Uint8Array(
         fs.readFileSync(path.join(ROOT, `assets/exercise-figure/${clip}.wfm`))
@@ -346,5 +346,68 @@ describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
     expect(createFigurePlayer(base64ToBytes(MOTION_BASE64.box_jump)).packed(0)[V4_PROP_META * 4 + 1]).toBe(
       ENV_KIND_ID.box
     )
+    // New v3 env kinds: incline_bench, foam_roller, stability_ball, wall
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.adapt_incline_db_press)).packed(0)[
+        V4_PROP_META * 4 + 1
+      ]
+    ).toBe(ENV_KIND_ID.incline_bench)
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.foam_roll_quads)).packed(0)[
+        V4_PROP_META * 4 + 1
+      ]
+    ).toBe(ENV_KIND_ID.foam_roller)
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.stability_ball_plank)).packed(0)[
+        V4_PROP_META * 4 + 1
+      ]
+    ).toBe(ENV_KIND_ID.stability_ball)
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.wall_push_up)).packed(0)[V4_PROP_META * 4 + 1]
+    ).toBe(ENV_KIND_ID.wall)
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.shoulder_pass_through)).packed(0)[15]
+    ).toBe(PROP_KIND_ID.dowel)
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.pallof_press)).packed(0)[15]
+    ).toBe(PROP_KIND_ID.dowel)
+  })
+})
+
+describe('rotation tracks never spin between frames', () => {
+  // A rotation vector that crosses pi between two frames makes the curve sweep through every
+  // angle in between: the kettlebell flipped out of the hands mid-swing. Real motion in the
+  // shipped clips turns a hand at most ~37 degrees in a quarter frame (sprint).
+  const MAX_QUARTER_FRAME_DEG = 60
+  const angleDeg = (A: ArrayLike<number>, B: ArrayLike<number>) => {
+    let t = 0
+    for (let i = 0; i < 9; i++) t += A[i] * B[i]
+    return (Math.acos(Math.max(-1, Math.min(1, (t - 1) / 2))) * 180) / Math.PI
+  }
+  const flat = (M: number[][]) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => M[r][c]))
+
+  it.each(Object.keys(MOTION_BASE64))('%s', (clip) => {
+    const motion = decodeMotion(base64ToBytes(MOTION_BASE64[clip]))
+    const inputs = createFrameInputs(motion)
+    const read = (): number[][] => [
+      ...motion.groups.map((_, g) => Array.from(motion.scratch.groupR.slice(g * 9, g * 9 + 9))),
+      inputs.headR.flat(),
+      ...(inputs.propM ? [flat(inputs.propM)] : []),
+      ...(motion.prop2 && inputs.prop2M ? [flat(inputs.prop2M)] : []),
+    ]
+    let prev: number[][] | null = null
+    const spins: string[] = []
+    for (let s = 0; s <= motion.loopFrames; s += 0.25) {
+      sampleMotion(motion, s / motion.consts.fps, inputs)
+      const now = read()
+      if (prev) {
+        now.forEach((R, i) => {
+          const a = angleDeg(prev![i], R)
+          if (a > MAX_QUARTER_FRAME_DEG) spins.push(`track ${i} at frame ${s}: ${a.toFixed(0)} deg`)
+        })
+      }
+      prev = now
+    }
+    expect(spins).toEqual([])
   })
 })

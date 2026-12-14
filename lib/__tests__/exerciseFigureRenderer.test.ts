@@ -148,13 +148,13 @@ describe('the barbell', () => {
   it("is drawn from the build script's three cylinders, with no grid", () => {
     expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.0135, 0.0, 0.558, 0.002)')
     expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.025, 0.545, 0.812, 0.004)')
-    expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.155, 0.558, 0.626, 0.008)')
+    expect(MARCH_WGSL).toContain('sd_cyl(rt.x, rt.y, 0.155, 0.558, 0.668, 0.01)')
     expect(Math.hypot(...BARBELL_AXIS)).toBeCloseTo(1, 7)
     // each cylinder is entered exactly before the short trace to its rounded edge: tracing
     // from the barbell's whole box ran out of steps along a plate's face (barbell_check.ts)
     expect(MARCH_WGSL).toContain('fn bar_span(')
     expect(MARCH_WGSL).toContain(
-      'array<vec4f, 3>(vec4f(0.0135, 0.0, 0.558, 0.002), vec4f(0.025, 0.545, 0.812, 0.004), vec4f(0.155, 0.558, 0.626, 0.008))'
+      'array<vec4f, 3>(vec4f(0.0135, 0.0, 0.558, 0.002), vec4f(0.025, 0.545, 0.812, 0.004), vec4f(0.155, 0.558, 0.668, 0.01))'
     )
     expect(loadPropSdf('barbell')).toBeUndefined()
   })
@@ -461,5 +461,33 @@ describe('createFigureRenderer on a recording device', () => {
   it('extends highbar/lowbar upright tracing slabs above the rounded capsule cap', () => {
     expect(MARCH_WGSL).toContain('let post_top = bz + 0.05 + pr;')
     expect(MARCH_WGSL).not.toContain('bz + 0.06')
+  })
+
+  it('supports incline_bench, foam_roller, stability_ball, and wall in MARCH_WGSL and figureBounds', () => {
+    for (const sym of [
+      'PROP_DOWEL',
+      'ENV_INCLINE_BENCH',
+      'ENV_FOAM_ROLLER',
+      'ENV_STABILITY_BALL',
+      'ENV_WALL',
+    ]) {
+      expect(MARCH_WGSL).toContain(sym)
+    }
+    const envClips = [
+      'adapt_incline_db_press',
+      'foam_roll_quads',
+      'stability_ball_plank',
+      'wall_push_up',
+      'shoulder_pass_through',
+      'pallof_press',
+    ] as const
+    for (const clip of envClips) {
+      const player = createFigurePlayer(base64ToBytes(MOTION_BASE64[clip]))
+      const packed = player.packed(0.35 * player.period, 25)
+      const [x0, y0, x1, y1] = figureBounds(packed, 400, 400)
+      expect([x0, y0, x1, y1].every(Number.isFinite)).toBe(true)
+      expect(x1 - x0).toBeGreaterThan(20)
+      expect(y1 - y0).toBeGreaterThan(20)
+    }
   })
 })

@@ -50,7 +50,7 @@ describe('ExerciseDemoCard', () => {
 
   it('draws nothing for an exercise without a motion', () => {
     setFigureInWorkout(true)
-    expect(card('nordic_curl').toJSON()).toBeNull()
+    expect(card('unmapped_placeholder_lift').toJSON()).toBeNull()
     expect(card(null).toJSON()).toBeNull()
   })
 
@@ -91,7 +91,7 @@ describe('ExerciseDetailScreen with the live demo', () => {
     expect(tree.indexOf('"exercise-detail-figure"')).toBeLessThan(
       tree.indexOf('"exercise-detail-prescription"')
     )
-    expect(detail('nordic_curl').queryByTestId('exercise-detail-figure')).toBeNull()
+    expect(detail('unmapped_placeholder_lift').queryByTestId('exercise-detail-figure')).toBeNull()
   })
 })
 
@@ -105,7 +105,7 @@ describe('the live demo on Execute', () => {
   it('draws nothing while the switch is off or the lift has no motion', () => {
     expect(figure('goblet_squat').toJSON()).toBeNull()
     act(() => setFigureInWorkout(true))
-    expect(figure('nordic_curl').toJSON()).toBeNull()
+    expect(figure('unmapped_placeholder_lift').toJSON()).toBeNull()
     expect(figure(null).toJSON()).toBeNull()
   })
 
@@ -184,7 +184,7 @@ describe('the live demo on Execute', () => {
     expect(tree(<Screen slug="goblet_squat" />)).toBe(untouched)
     // the switch is on, and the lift has no motion
     act(() => setFigureInWorkout(true))
-    expect(tree(<Screen slug="nordic_curl" />)).toBe(untouched)
+    expect(tree(<Screen slug="unmapped_placeholder_lift" />)).toBe(untouched)
     expect(tree(<Screen slug={null} />)).toBe(untouched)
     // a lift with a motion gets the figure's room
     expect(tree(<Screen slug="goblet_squat" />)).not.toBe(untouched)

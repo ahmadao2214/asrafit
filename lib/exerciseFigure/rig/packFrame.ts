@@ -34,6 +34,7 @@ import {
   PROP_KIND_ID,
   TAG,
   THUMB_RS,
+  TOE_FLEX,
   TORSO_BACK,
   TORSO_FRONT,
   TORSO_RA,
@@ -77,6 +78,7 @@ const Rc = frame()
 const Rh = frame()
 const Rf = frame()
 const Rs = frame()
+const Rt = frame()
 const hipSide = vec()
 const shSide = vec()
 const coef = new Float64Array(12)
@@ -360,20 +362,23 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
   const TD = WEDGE_RIG.torsoDepth
   madd(t0, pel, Rp.u, 0.03)
   madd(t0, t0, Rp.f, -0.005)
-  ell(TAG.pelvis, GROUP.torso, t0, Rp, 0.163 * PS, 0.116 * PS * TD, 0.13 * Math.max(0.82, PS), 0.0)
+  ell(TAG.pelvis, GROUP.torso, t0, Rp, 0.163 * PS, 0.104 * PS * TD, 0.13 * Math.max(0.82, PS), 0.0)
+  // glute seats: trimmed (WEDGE_RIG.seat) and tucked closer to the hip line so the shorts sit
+  // smoothly from the waist onto the quads, with no shelf behind
+  const SE = WEDGE_RIG.seat
   for (let k = 0; k < 2; k++) {
     const s = k === 0 ? 1 : -1
-    madd(t0, J(k === 0 ? 'thigh_l' : 'thigh_r'), Rp.f, -0.045)
-    madd(t0, t0, Rp.u, 0.01)
+    madd(t0, J(k === 0 ? 'thigh_l' : 'thigh_r'), Rp.f, -0.036)
+    madd(t0, t0, Rp.u, 0.012)
     madd(t0, t0, Rp.l, s * -0.012)
     ell(
       TAG.pelvis,
       GROUP.torso,
       t0,
       Rp,
-      0.085 * PS,
-      0.076 * PS * TD,
-      0.092 * Math.max(0.82, PS),
+      0.085 * PS * SE,
+      0.076 * PS * TD * SE,
+      0.092 * Math.max(0.82, PS) * SE,
       0.05
     )
   }
@@ -462,13 +467,14 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     madd(t1, t1, Rc.l, s * 0.008)
     const SH = WEDGE_RIG.shoulder
     cone(TAG.shoulder, GROUP.torso, t0, t1, 0.064 * SH, 0.07 * SH, 0.05)
-    // Wedge arm: upper arm pinched at the elbow (tagged for the sleeve), then a forearm that
-    // flares out to 2.15x the wrist at 62% of the way and tapers back into the hand.
+    // arm: deltoid -> biceps (tagged for the sleeve) -> a soft elbow -> a slimmer forearm whose
+    // belly sits a third of the way down, then a clean taper into the wrist. The upper arm
+    // always reads fuller than the forearm.
     const AR = WEDGE_RIG.arm
-    cone(left ? TAG.upperarm_l : TAG.upperarm_r, ga, ua, la, AR[0], AR[1], 0.006)
-    lerp(t0, la, ha, 0.62)
-    cone(TAG.skin, ga, la, t0, AR[1] * 0.85, AR[2] * 2.15, 0.005)
-    cone(TAG.skin, ga, t0, ha, AR[2] * 2.15, AR[2] * 1.05, 0.005)
+    cone(left ? TAG.upperarm_l : TAG.upperarm_r, ga, ua, la, AR[0], AR[1], 0.012)
+    lerp(t0, la, ha, 0.34)
+    cone(TAG.skin, ga, la, t0, AR[1] * 0.9, AR[2], 0.012)
+    cone(TAG.skin, ga, t0, ha, AR[2], AR[3], 0.008)
 
     // hand: flat palm plus a knuckle row
     const kIndex = Js('index_01_', k)
@@ -536,14 +542,15 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     const ca = Js('calf_', k)
     const fo = Js('foot_', k)
     const ba = Js('ball_', k)
-    // Wedge leg: thigh pinched at the knee, calf flaring to its belly at 42% and pinched at the ankle
+    // leg: a full thigh tapering to a round knee, a calf that swells gently to its belly a
+    // third of the way down and runs smoothly into the ankle (no triangular flare)
     const LG = WEDGE_RIG.leg
     const tagCalf = left ? TAG.calf_l : TAG.calf_r
     madd(t0, th, sub(t0, th, ca), 0.06)
-    cone(left ? TAG.thigh_l : TAG.thigh_r, gl, t0, ca, LG[0], LG[1], 0.006)
-    lerp(t1, ca, fo, 0.42) // mid
-    cone(tagCalf, gl, ca, t1, LG[2], LG[3], 0.005)
-    cone(tagCalf, gl, t1, fo, LG[3], LG[4], 0.005)
+    cone(left ? TAG.thigh_l : TAG.thigh_r, gl, t0, ca, LG[0], LG[1], WEDGE_RIG.kneeK)
+    lerp(t1, ca, fo, 0.33) // calf belly
+    cone(tagCalf, gl, ca, t1, LG[2], LG[3], WEDGE_RIG.kneeK)
+    cone(tagCalf, gl, t1, fo, LG[3], LG[4], 0.012)
 
     // shoe, in the foot frame (frame_setup: sole point = ball - up * 0.0075)
     copy(up, left ? inputs.footUpL : inputs.footUpR)
@@ -558,67 +565,42 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     const clipId = left ? 1 : 2
     const tagShoe = left ? TAG.shoe_l : TAG.shoe_r
     const tagSole = left ? TAG.sole_l : TAG.sole_r
-    // Wedge shoe: longer and wider (FK), lower profile (FH). The tongue stays unscaled.
+    // Shoe: an athletic trainer built at fixed lengths along the foot from the heel point
+    // under the ankle, so it keeps its shape whatever the ankle does. A heel cup, a low
+    // upper, a rounded toe box, and one flat midsole of constant height (the sole region in
+    // the shader is the first 24 mm above the sole plane).
     const FK = WEDGE_RIG.foot
     const FH = WEDGE_RIG.footH
-    ell(
-      tagShoe,
-      gl,
-      at(t0, madd(t0, fo, fwd, -0.018), 0.052 * FH),
-      Rf,
-      0.043 * FK,
-      0.054 * FK,
-      0.056 * FK * FH,
-      0.02,
-      clipId
-    )
-    ell(
-      tagShoe,
-      gl,
-      at(t0, lerp(t0, fo, ba, 0.5), 0.047 * FH),
-      Rf,
-      0.047 * FK,
-      0.07 * FK,
-      0.05 * FK * FH,
-      0.02,
-      clipId
-    )
-    ell(
-      tagShoe,
-      gl,
-      at(t0, madd(t0, ba, fwd, 0.024 * FK), 0.034 * FH),
-      Rf,
-      0.048 * FK,
-      0.046 * FK,
-      0.036 * FK * FH,
-      0.02,
-      clipId
-    )
-    ell(
-      tagSole,
-      gl,
-      at(t0, madd(t0, fo, fwd, -0.016), 0.014 * FH),
-      Rf,
-      0.048 * FK,
-      0.06 * FK,
-      0.03 * FH,
-      0.006,
-      clipId
-    )
-    ell(
-      tagSole,
-      gl,
-      at(t0, madd(t0, ba, fwd, 0.004 * FK), 0.014 * FH),
-      Rf,
-      0.052 * FK,
-      0.07 * FK,
-      0.03 * FH,
-      0.006,
-      clipId
-    )
-    at(t0, madd(t0, fo, fwd, 0.052), 0.066)
-    at(t1, madd(t1, fo, fwd, 0.03), 0.104)
-    cone(left ? TAG.tongue_l : TAG.tongue_r, gl, t0, t1, 0.021, 0.017, 0.012, clipId)
+    // heel point: the ankle dropped onto the sole plane
+    at(t2, fo, 0)
+    // heel cup
+    ell(tagShoe, gl, at(t0, madd(t0, t2, fwd, -0.026), 0.05 * FH), Rf, 0.04 * FK, 0.05, 0.05 * FH, 0.016, clipId)
+    // upper over the instep
+    ell(tagShoe, gl, at(t0, madd(t0, t2, fwd, 0.05), 0.046 * FH), Rf, 0.044 * FK, 0.07, 0.042 * FH, 0.016, clipId)
+    // toe crease: with the ball on the floor and the heel up, the toes bend back about the ball
+    // by the foot's pitch, so the toe box stays flat on the floor (TOE_FLEX). Rt is the toe
+    // frame: Rf turned about `lat` through the ball's sole point `sp`.
+    const pitch = Math.asin(Math.min(1, Math.max(-1, -fwd[2])))
+    const lift = Math.min(1, Math.max(0, (sp[2] - TOE_FLEX.liftFrom) / (TOE_FLEX.liftTo - TOE_FLEX.liftFrom)))
+    const contact = 1 - lift * lift * (3 - 2 * lift)
+    const toeTh = Math.min(TOE_FLEX.max, Math.max(0, pitch - TOE_FLEX.dead)) * contact
+    const tc = Math.cos(toeTh)
+    const ts = Math.sin(toeTh)
+    copy(Rt.l, lat)
+    set(Rt.f, fwd[0] * tc + up[0] * ts, fwd[1] * tc + up[1] * ts, fwd[2] * tc + up[2] * ts)
+    set(Rt.u, up[0] * tc - fwd[0] * ts, up[1] * tc - fwd[1] * ts, up[2] * tc - fwd[2] * ts)
+    // toe box: fixed length and height about the ball, in the toe frame
+    madd(t0, madd(t0, sp, Rt.f, 0.012), Rt.u, 0.032 * FH)
+    ell(tagShoe, gl, t0, Rt, 0.045 * FK, 0.062, 0.032 * FH, 0.014, clipId)
+    // midsole: heel and forefoot pads, same height, flat on the sole plane; a toe pad under the
+    // toe box carries the sole past the crease (inside the forefoot pad while the foot is flat)
+    ell(tagSole, gl, at(t0, madd(t0, t2, fwd, -0.014), 0.012), Rf, 0.046 * FK, 0.066, 0.02, 0.006, clipId)
+    ell(tagSole, gl, at(t0, madd(t0, ba, fwd, -0.02), 0.012), Rf, 0.049 * FK, 0.095, 0.02, 0.006, clipId)
+    madd(t0, madd(t0, sp, Rt.f, 0.02), Rt.u, 0.012)
+    ell(tagSole, gl, t0, Rt, 0.047 * FK, 0.055, 0.02, 0.006, clipId)
+    at(t0, madd(t0, fo, fwd, 0.046), 0.06)
+    at(t1, madd(t1, fo, fwd, 0.024), 0.094)
+    cone(left ? TAG.tongue_l : TAG.tongue_r, gl, t0, t1, 0.019, 0.016, 0.01, clipId)
 
     // ---- header rows for this side (clothing fields)
     // armhole centre (radii 0.090, 0.084, 0.120 in Rc)
@@ -630,8 +612,9 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     v4(18 + 2 * k, t0)
     v4(19 + 2 * k, unit(t0, sub(t0, ca, th)))
     // sole plane
+    // sole plane; w = the toe bend about the crease through sp (the shader bends the plane there)
     v4(22 + 2 * k, sp)
-    v4(23 + 2 * k, up)
+    v4(23 + 2 * k, up, toeTh)
     // shoe collar
     sub(t0, fo, sp)
     madd(t0, fo, up, 0.09 - dot(t0, up))

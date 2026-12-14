@@ -37,7 +37,7 @@ describe('ExerciseDemoFigure loads the figure on first use', () => {
     off.unmount() // a mounted card follows the switch
 
     setFigureInWorkout(true)
-    const unsupported = render(card('nordic_curl'))
+    const unsupported = render(card('unmapped_placeholder_lift'))
     expect(unsupported.getByText('icon tile')).toBeTruthy()
     unsupported.unmount()
     expect(mockLiveLoaded).not.toHaveBeenCalled()

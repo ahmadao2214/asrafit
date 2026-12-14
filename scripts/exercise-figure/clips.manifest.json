@@ -157,7 +157,8 @@
       "clip": "bulgarian_split_squat",
       "slugs": ["bulgarian_split_squat"],
       "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_121_Box_Split_Squat.FBX",
-      "env": "box"
+      "env": "box",
+      "env_box_size": [0.24, 0.068, 0.381]
     },
     {
       "clip": "cossack_squat",
@@ -210,12 +211,6 @@
       "prop2": "dumbbell",
       "prop2_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_020_right.FBX",
       "prop2_bone": "Handle"
-    },
-    {
-      "clip": "step_up",
-      "slugs": ["step_up"],
-      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_127_Box_Step_Up.FBX",
-      "env": "box"
     },
     {
       "clip": "glute_bridge",
