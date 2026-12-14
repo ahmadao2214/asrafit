@@ -35,7 +35,7 @@ This directory is the maintained source for verifying Wander Fit on the web expo
 - [Native launch](./native-launch.md) covers the iOS 27 Release launch/relaunch regression on a dedicated simulator.
 - [Native workout reorder](./workout-reorder.md) covers drag-to-reorder on Workout detail and the Execute queue drawer, plus persistence across pause/resume.
 - [Profile](./profile.md) covers the redesign Profile: the name, core maxes, Max sheet, Training Science, App settings, and Feedback sheets.
-- [Reassessment](./reassessment.md) covers the end-of-block 3-step check-in, max updates, and Move on / Repeat choice with the next-leg board draw.
+- [Reassessment](./reassessment.md) covers the three-step check-in, max updates, and automatic advancement to the next phase on Today.
 - [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week.
 - [Settings legal](./settings-legal.md) covers legal documents and account deletion controls in App settings.
 - [Settings telemetry](./settings-telemetry.md) covers analytics and crash-reporting preferences in App settings.

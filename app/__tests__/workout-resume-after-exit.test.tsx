@@ -197,7 +197,8 @@ function startSession(exercises: readonly any[], { withWarmupRecords = false } =
 async function reopen(params: typeof mockParams) {
   mockParams = params
   await act(async () => {
-    for (const cb of [...mockFocus]) cb()
+    const callbacks = [...mockFocus]
+    for (const cb of callbacks) cb()
   })
 }
 
@@ -212,10 +213,10 @@ async function pauseAndExit(screen: ReturnType<typeof render>) {
   await press(screen, 'execute-pause-primary')
 }
 
-const loggedCount = (session: any, index: number) =>
-  session.exercises
-    .filter((e: any) => e.exerciseId !== 'foam_roll_quads')
-    [index].sets.filter((s: any) => s.completed && !s.skipped).length
+const loggedCount = (session: any, index: number) => {
+  const exercises = session.exercises.filter((e: any) => e.exerciseId !== 'foam_roll_quads')
+  return exercises[index].sets.filter((s: any) => s.completed && !s.skipped).length
+}
 
 describe('a pause from another device, on an open workout screen', () => {
   beforeEach(() => {

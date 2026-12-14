@@ -225,6 +225,7 @@ describe('Program route', () => {
   it('shows the welcome line on the first visit, then clears the params when it ends', () => {
     mockParams = { welcome: '1', next: 'Today' }
     const { getByTestId } = render(<ProgramRoute />, { wrapper })
+    expect(mockQueryArgs.getTodayWorkout).toEqual(ATHLETE_DAY)
     expect(getByTestId('program-notice')).toHaveTextContent('Up next · Today · Upper Push/Pull')
     expect(mockSetParams).not.toHaveBeenCalled()
     blur()

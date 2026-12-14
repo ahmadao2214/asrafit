@@ -1,8 +1,7 @@
 /**
- * Sign in with Apple shows only in a build with EXPO_PUBLIC_APPLE_SIGN_IN=1,
- * once Apple is enabled in Clerk and the Apple Developer account. The same
- * gate as the First Run's save sheet (`APPLE_SIGN_IN_ENABLED` in
- * hooks/useSavePlanSheet.ts).
+ * Returning sign-in and the First Run save sheet both show Sign in with Apple
+ * when the build enables EXPO_PUBLIC_APPLE_SIGN_IN=1. Enable Apple in Clerk
+ * and the Apple Developer account before turning it on.
  *
  * A function, not a constant, so a test can set the variable before reading
  * it. Expo still inlines `process.env.EXPO_PUBLIC_*` at build time.

@@ -258,7 +258,7 @@ export const FINISH_PR: FinishData = {
 /** The dialog a finished block puts over the summary. */
 export const FINISH_CHECK_IN_PROMPT = {
   title: 'Your Build phase is over',
-  body: 'A short check-in, then you choose: move on or repeat Build.',
+  body: 'A 3-step check-in unlocks Train.',
   primaryLabel: 'Start check-in',
   secondaryLabel: "I'll do it later",
 } as const

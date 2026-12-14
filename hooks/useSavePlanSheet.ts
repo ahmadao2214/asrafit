@@ -3,20 +3,21 @@ import { Keyboard, Platform } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useClerk, useSignUp, useSSO, useUser } from '@clerk/clerk-expo'
 import * as AuthSession from 'expo-auth-session'
-import type { SavePlanFieldErrors, SavePlanSheetProps, SavePlanStep } from '../components/screens/onboarding'
+import type {
+  SavePlanFieldErrors,
+  SavePlanSheetProps,
+  SavePlanStep,
+} from '../components/screens/onboarding'
+import { isAppleSignInEnabled } from '../lib/appleSignIn'
 import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
 import { useSavePlan } from './useSavePlan'
 
-/**
- * Sign in with Apple appears once it's enabled in Clerk and the Apple
- * Developer account. Set EXPO_PUBLIC_APPLE_SIGN_IN=1 in that build.
- */
-export const APPLE_SIGN_IN_ENABLED = process.env.EXPO_PUBLIC_APPLE_SIGN_IN === '1'
-
 const ssoRedirect = () =>
-  Platform.OS === 'web' ? AuthSession.makeRedirectUri() : AuthSession.makeRedirectUri({ scheme: 'myapp', path: 'oauth' })
+  Platform.OS === 'web'
+    ? AuthSession.makeRedirectUri()
+    : AuthSession.makeRedirectUri({ scheme: 'myapp', path: 'oauth' })
 
 /** The props `SavePlanSheet` takes from the adapter (everything but sport and scheme). */
 export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | 'testID'>
@@ -28,7 +29,11 @@ export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | '
  * Google and Apple go through SSO. Closing the sheet keeps the draft, so
  * nothing is lost. The save lands on the Program tab.
  */
-export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePlanSheetState & { show: () => void } {
+export function useSavePlanSheet({
+  nextLabel,
+}: {
+  nextLabel?: string
+}): SavePlanSheetState & { show: () => void } {
   const router = useRouter()
   const { isLoaded, signUp, setActive } = useSignUp()
   const { startSSOFlow } = useSSO()
@@ -59,7 +64,10 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
     try {
       const { keptExistingProgram } = await savePlan(account)
       // Land on the Program tab. Nothing starts by itself; Day 1 waits there.
-      router.replace({ pathname: '/(athlete)/program', params: programWelcomeParams(keptExistingProgram, nextLabel) } as Href)
+      router.replace({
+        pathname: '/(athlete)/program',
+        params: programWelcomeParams(keptExistingProgram, nextLabel),
+      } as Href)
       await clear()
     } catch (err) {
       console.error('Saving the plan failed:', err)
@@ -97,7 +105,8 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
     setBusy(true)
     try {
       const created = await signUp.create({ emailAddress: next })
-      const missingFields = (created as { missingFields?: string[] } | undefined)?.missingFields ?? []
+      const missingFields =
+        (created as { missingFields?: string[] } | undefined)?.missingFields ?? []
       if (missingFields.includes('password')) {
         // Clerk instance still requires a password on sign-up; fall back cleanly.
         setStep('account')
@@ -215,7 +224,7 @@ export function useSavePlanSheet({ nextLabel }: { nextLabel?: string }): SavePla
     accountExists,
     isSubmitting: busy || step === 'saving',
     signedInAs: clerkUser ? (clerkUser.primaryEmailAddress?.emailAddress ?? 'your account') : null,
-    showApple: APPLE_SIGN_IN_ENABLED,
+    showApple: isAppleSignInEnabled(),
     onContinueWithGoogle: () => void sso('oauth_google', 'Google'),
     onContinueWithApple: () => void sso('oauth_apple', 'Apple'),
     onSubmitEmail: (next: string) => void submitEmail(next),

@@ -33,7 +33,8 @@ export function returnToProgram(): void {
 export function leaveProgramWorkout(): void {
   if (state === 'idle') return
   state = 'idle'
-  for (const listener of [...listeners]) listener()
+  const snapshot = [...listeners]
+  for (const listener of snapshot) listener()
 }
 
 /** A workout opened from Program is still open: Program keeps its week while blurred. */

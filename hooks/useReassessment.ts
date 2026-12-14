@@ -203,7 +203,7 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
   }
 }
 
-/** Step 3 of 3: the result in words, then move on or repeat. Confirming saves the check-in. */
+/** Step 3 of 3: the result in words, then advance to the next phase. Confirming saves the check-in. */
 export function useDecisionStep(): StepState<ReassessmentScreenProps> {
   // Once the choice is saving or saved, "not pending" is the save landing, not a reason to leave.
   const held = useRef(false)

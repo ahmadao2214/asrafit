@@ -88,7 +88,10 @@ describe('components/system/tokens', () => {
   it('provides context roles via SystemThemeProvider and defaults to basketball chalkboard', () => {
     let captured = systemRoles('soccer', 'whiteboard')
     function Probe({ sport, scheme }: { sport?: string; scheme?: 'chalkboard' | 'whiteboard' }) {
-      captured = useSystemRoles({ sport, scheme })
+      const roles = useSystemRoles({ sport, scheme })
+      React.useEffect(() => {
+        captured = roles
+      }, [roles])
       return null
     }
 
@@ -100,7 +103,7 @@ describe('components/system/tokens', () => {
       <SystemThemeProvider sport="soccer" scheme="whiteboard">
         <Probe />
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(captured.sport).toBe('soccer')
     expect(captured.scheme).toBe('whiteboard')
@@ -110,7 +113,7 @@ describe('components/system/tokens', () => {
       <SystemThemeProvider sport="soccer" scheme="whiteboard">
         <Probe sport="track" />
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     expect(captured.sport).toBe('track-sprints-jumps')
     expect(captured.scheme).toBe('whiteboard')
@@ -131,7 +134,7 @@ describe('components/system/Typography', () => {
         <Overline testID="role-overline">Week</Overline>
         <LabelCaption testID="role-label-caption">Phase</LabelCaption>
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     const displayStyle = StyleSheet.flatten(getByTestId('role-display').props.style)
@@ -191,7 +194,7 @@ describe('components/system/Typography', () => {
           225 lb
         </Body>
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     expect(numeric).toEqual({ fontVariant: ['tabular-nums'] })
@@ -216,7 +219,7 @@ describe('components/system/Button', () => {
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="chalk-btn" label="Log Set" onPress={jest.fn()} />
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     const chalkBtn = chalk.getByTestId('chalk-btn')
@@ -235,7 +238,7 @@ describe('components/system/Button', () => {
       <SystemThemeProvider sport="basketball" scheme="whiteboard">
         <ActionButton testID="white-btn" label="Log Set" onPress={jest.fn()} />
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     const whiteBtnStyle = StyleSheet.flatten(white.getByTestId('white-btn').props.style)
@@ -252,7 +255,7 @@ describe('components/system/Button', () => {
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="act-btn" label="Log Set" onPress={onPress} />
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     fireEvent.press(getByTestId('act-btn'))
@@ -261,7 +264,7 @@ describe('components/system/Button', () => {
     rerender(
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="act-btn" label="Log Set" onPress={onPress} disabled />
-      </SystemThemeProvider>,
+      </SystemThemeProvider>
     )
     fireEvent.press(getByTestId('act-btn'))
     expect(onPress).toHaveBeenCalledTimes(1)
@@ -270,7 +273,7 @@ describe('components/system/Button', () => {
     rerender(
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="act-btn" label="Log Set" onPress={onPress} loading />
-      </SystemThemeProvider>,
+      </SystemThemeProvider>
     )
     expect(getByTestId('act-btn-spinner')).toBeTruthy()
     expect(queryByText('Log Set')).toBeNull()
@@ -283,7 +286,7 @@ describe('components/system/Button', () => {
       rerender(
         <SystemThemeProvider sport="basketball" scheme="chalkboard">
           <ActionButton testID="act-btn" label="Log Set" onPress={onPress} loading />
-        </SystemThemeProvider>,
+        </SystemThemeProvider>
       )
       expect(getByTestId('act-btn-loading-text').props.children).toBe('Loading...')
       expect(queryByText('Log Set')).toBeNull()
@@ -302,7 +305,7 @@ describe('components/system/Button', () => {
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="motion-btn" label="Log Set" onPress={jest.fn()} />
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent(normal.getByTestId('motion-btn'), 'pressIn')
     expect(StyleSheet.flatten(normal.getByTestId('motion-btn').props.style).transform).toEqual([
@@ -318,7 +321,7 @@ describe('components/system/Button', () => {
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="rm-btn" label="Log Set" onPress={jest.fn()} />
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
     fireEvent(reduced.getByTestId('rm-btn'), 'pressIn')
     expect(StyleSheet.flatten(reduced.getByTestId('rm-btn').props.style).transform).toEqual([
@@ -333,7 +336,7 @@ describe('components/system/Button', () => {
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <TextAction testID="text-action" label="Skip exercise" onPress={onPress} />
       </SystemThemeProvider>,
-      { wrapper: AllTheProviders },
+      { wrapper: AllTheProviders }
     )
 
     const btn = getByTestId('text-action')
@@ -352,7 +355,7 @@ describe('components/system/Button', () => {
     rerender(
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <TextAction testID="text-action" label="Skip exercise" onPress={onPress} disabled />
-      </SystemThemeProvider>,
+      </SystemThemeProvider>
     )
     fireEvent.press(getByTestId('text-action'))
     expect(onPress).toHaveBeenCalledTimes(1)

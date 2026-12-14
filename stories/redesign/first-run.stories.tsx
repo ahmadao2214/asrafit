@@ -5,6 +5,7 @@ import { SCHEMES, SPORTS, type Scheme, type Sport } from '../../lib/sportTokens'
 
 function phone(sport: Sport, scheme: Scheme, reduced = false) {
   return createElement('iframe', {
+    sandbox: 'allow-scripts',
     title: `First Run ${sport} ${scheme}`,
     srcDoc: renderFirstRun(sport, scheme, reduced),
     style: { width: FRAME.width, height: FRAME.height, border: '0' },

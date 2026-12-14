@@ -20,13 +20,20 @@ jest.mock('react-native-draggable-flatlist', () => {
     ReactActual.useEffect(() => {
       mockMounts.push(mountedOrder)
     }, [mountedOrder])
-    mockLastOnDragEnd = props.onDragEnd
+    ReactActual.useEffect(() => {
+      mockLastOnDragEnd = props.onDragEnd
+    }, [props.onDragEnd])
     const byKey = new Map(props.data.map((item: any) => [props.keyExtractor(item), item]))
     return (
       <RNView testID="native-list">
         {mountedOrder.map((key: string, index: number) => (
           <RNView key={key}>
-            {props.renderItem({ item: byKey.get(key), getIndex: () => index, drag: () => {}, isActive: false })}
+            {props.renderItem({
+              item: byKey.get(key),
+              getIndex: () => index,
+              drag: () => {},
+              isActive: false,
+            })}
           </RNView>
         ))}
       </RNView>
@@ -118,13 +125,13 @@ describe('ReorderableList on native', () => {
           </View>
         )}
       />,
-      { wrapper: ({ children }) => <TamaguiProvider config={config}>{children}</TamaguiProvider> },
+      { wrapper: ({ children }) => <TamaguiProvider config={config}>{children}</TamaguiProvider> }
     )
 
     act(() =>
       getByTestId('grip-Split Squat').props.onAccessibilityAction({
         nativeEvent: { actionName: 'increment' },
-      }),
+      })
     )
 
     expect(onReorder).toHaveBeenCalledWith(0, 1)

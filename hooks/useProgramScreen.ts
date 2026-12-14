@@ -158,7 +158,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   // Only the welcome visit names the next workout.
   const upNext = useQuery(
     api.scheduleOverrides.getTodayWorkout,
-    user && welcome && !kept ? {} : 'skip'
+    user && welcome && !kept ? athleteDay : 'skip'
   )
   const upNextSession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
