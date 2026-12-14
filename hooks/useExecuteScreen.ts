@@ -381,6 +381,9 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
 
   const upcomingCount = Math.max(0, exercises.length - queue.position - 1)
 
+  const liftKey = `${queue.position}:${exercise?.exerciseId}`
+  const [failedDemo, setFailedDemo] = useState<string | null>(null)
+  if (failedDemo !== null && failedDemo !== liftKey) setFailedDemo(null)
   const info = useMemo(
     () =>
       template && exercise
@@ -391,11 +394,12 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
               primaryLabel: null,
             }),
             showPrescription: false,
-            demoSlug: exercise.exercise?.slug ?? null,
+            demoSlug: failedDemo === liftKey ? null : exercise.exercise?.slug ?? null,
+            onDemoUnavailable: () => setFailedDemo(liftKey),
             onBack: closeOverlay,
           }
         : null,
-    [template, exercise, closeOverlay]
+    [template, exercise, closeOverlay, failedDemo, liftKey]
   )
   // The live form demo: this lift has a motion and the device can draw it (on by default;
   // a developer can turn the switch off)

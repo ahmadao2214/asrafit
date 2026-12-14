@@ -238,17 +238,19 @@ function FigureCanvas({
     const { adapter, device } = gpu
     let cancelled = false
     let retry = 0
+    let layoutRetries = 0
     let renderer: FigureRenderer | null = null
 
     const setup = () => {
       if (cancelled) return
-      const context = canvasRef.current?.getContext('webgpu')
-      if (!context) {
-        // Not laid out yet: try again next frame.
-        retry = wgpu.requestAnimationFrame(setup)
-        return
-      }
       try {
+        const context = canvasRef.current?.getContext('webgpu')
+        if (!context) {
+          if (layoutRetries >= 30) throw new Error('WebGPU canvas unavailable')
+          layoutRetries++
+          retry = wgpu.requestAnimationFrame(setup)
+          return
+        }
         const pixelRatio = Math.min(PixelRatio.get(), MAX_FIGURE_PIXEL_RATIO)
         const pixelWidth = Math.max(1, Math.round(width * pixelRatio))
         const pixelHeight = Math.max(1, Math.round(height * pixelRatio))

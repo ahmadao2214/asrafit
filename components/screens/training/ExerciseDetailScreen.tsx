@@ -23,6 +23,7 @@ export interface ExerciseDetailScreenProps {
   data: ExerciseDetailData
   /** The exercise's slug, for the live form demo (shown where the device can draw it). */
   demoSlug?: string | null
+  onDemoUnavailable?: () => void
   /**
    * The prescription card. Default true (Workout detail). Off when opened from
    * Execute's arrow: the set rows carry the reps and load, so it leads with
@@ -90,6 +91,7 @@ function ExerciseDetailInner({
   scheme,
   data,
   demoSlug,
+  onDemoUnavailable,
   showPrescription = true,
   starting = false,
   onBack,
@@ -123,7 +125,13 @@ function ExerciseDetailInner({
         {data.summary ? <Supporting>{data.summary}</Supporting> : null}
       </YStack>
 
-      <ExerciseDemoCard slug={demoSlug} sport={sport} scheme={scheme} testID={`${testID}-figure`} />
+      <ExerciseDemoCard
+        slug={demoSlug}
+        sport={sport}
+        scheme={scheme}
+        onUnavailable={onDemoUnavailable}
+        testID={`${testID}-figure`}
+      />
 
       {data.demo ? (
         <ListCard testID={`${testID}-demo`}>

@@ -92,6 +92,7 @@ function DemoFigureTile({
 }
 
 export interface ExerciseDemoCardProps {
+  onUnavailable?: () => void
   /** The exercise's slug. Exercises without a figure motion get no card. */
   slug: string | null | undefined
   sport: Sport | string
@@ -110,6 +111,7 @@ export function ExerciseDemoCard({
   sport,
   scheme,
   testID = 'exercise-demo',
+  onUnavailable,
 }: ExerciseDemoCardProps) {
   const { live, fail } = useDrawableDemo(slug)
   // development: the GPU timing switch also shows the frame-time readout under the figure
@@ -129,7 +131,7 @@ export function ExerciseDemoCard({
             scheme={scheme}
             maxWidth={CARD_FIGURE_WIDTH}
             showMeter={timing}
-            onUnavailable={fail}
+            onUnavailable={onUnavailable ?? fail}
             testID={testID}
           />
         </YStack>
@@ -150,12 +152,8 @@ export function ExecuteDemoFigure({
   sport,
   scheme,
   testID = 'execute-demo',
-}: {
-  slug: string | null | undefined
-  sport: Sport | string
-  scheme: Scheme
-  testID?: string
-}) {
+  onUnavailable,
+}: ExerciseDemoCardProps) {
   const { live, fail } = useDrawableDemo(slug)
   // development: the GPU timing switch also shows the frame-time readout here, under the
   // figure (the stage grows to hold it)
@@ -186,7 +184,7 @@ export function ExecuteDemoFigure({
             showMeter={timing}
             hideCanvasFromAccessibility
             fallback={null}
-            onUnavailable={fail}
+            onUnavailable={onUnavailable ?? fail}
           />
           {__DEV__ ? (
             <Pressable
@@ -214,9 +212,10 @@ export function ExecuteDemoFigure({
 export function useExecuteDemoFigure(
   slug: string | null | undefined,
   sport: Sport | string,
-  scheme: Scheme
+  scheme: Scheme,
+  onUnavailable?: () => void
 ): ReactNode | undefined {
   return useLiveDemo(slug) ? (
-    <ExecuteDemoFigure slug={slug} sport={sport} scheme={scheme} />
+    <ExecuteDemoFigure slug={slug} sport={sport} scheme={scheme} onUnavailable={onUnavailable} />
   ) : undefined
 }

@@ -4,6 +4,8 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-14 · Lead · Bound canvas setup retries and share demo failure for the current lift · Hide unavailable demos without losing coaching cues or disabling later lifts.
+
 - 2026-11-29 · Lead · Track's sport mark is the approved stadium oval, drawn in one colour like the other 26 · Azhar's call.
 - 2026-11-29 · Lead · The staged change to `assets/lottie/sports/track-sprints-jumps.json` was dropped · it did not match its generator, and the sport picker it was made for no longer plays the Lottie.
 - 2026-11-29 · Lead · Record screen titles are sentence case · `RecordShell` forced uppercase, against the type rule in `lib/__tests__/typography.test.ts`.

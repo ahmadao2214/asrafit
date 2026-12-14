@@ -13,7 +13,7 @@ jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 // and animation frames the test runs by hand.
 const mockFrames: ((now: number) => void)[] = []
 /** False while the canvas has no context yet (not laid out). */
-const mockLaidOut = { value: true }
+const mockLaidOut = { value: true, throws: false }
 const mockContext = {
   canvas: { width: 0, height: 0 },
   configure: jest.fn(),
@@ -25,7 +25,10 @@ jest.mock('../loadWebGPU', () => {
   const { View: MockView } = jest.requireActual<typeof import('react-native')>('react-native')
   const Canvas = ReactActual.forwardRef((props: object, ref) => {
     ReactActual.useImperativeHandle(ref, () => ({
-      getContext: () => (mockLaidOut.value ? mockContext : null),
+      getContext: () => {
+        if (mockLaidOut.throws) throw new Error('Canvas failed')
+        return mockLaidOut.value ? mockContext : null
+      },
     }))
     return ReactActual.createElement(MockView, props)
   })
@@ -120,6 +123,7 @@ describe('ExerciseFigure on a GPU', () => {
   beforeEach(() => {
     mockFrames.length = 0
     mockLaidOut.value = true
+    mockLaidOut.throws = false
     jest.spyOn(console, 'error').mockImplementation(() => {})
   })
   afterEach(() => jest.restoreAllMocks())
@@ -303,6 +307,29 @@ describe('ExerciseFigure on a GPU', () => {
     view.unmount()
     expect(made[0].destroy).toHaveBeenCalledTimes(1)
     expect(gpu.device.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['missing', 'throwing'])('stops retrying a %s canvas context', async (mode) => {
+    installGpu()
+    mockLaidOut.value = false
+    mockLaidOut.throws = mode === 'throwing'
+    const { createRenderer } = makeRenderers()
+    const onError = jest.fn()
+    const view = render(
+      <ExerciseFigure
+        palette={PALETTE}
+        createRenderer={createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+        onError={onError}
+      />
+    )
+    await flush()
+    for (let frame = 0; frame < 35 && mockFrames.length; frame++) await runFrame()
+    expect(mockFrames).toHaveLength(0)
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(view.getByTestId('exercise-figure-fallback')).toBeTruthy()
   })
 
   it('falls back when the shader does not compile on this GPU', async () => {

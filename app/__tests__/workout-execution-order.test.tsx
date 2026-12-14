@@ -82,6 +82,13 @@ jest.mock('../../components/exercise-figure/loadWebGPU', () => ({
   loadWebGPU: () => (mockGpu.available ? {} : null),
 }))
 
+jest.mock('../../components/exercise-figure/ExerciseDemoFigure', () => ({
+  ExerciseDemoFigure: ({ onUnavailable }: { onUnavailable: () => void }) => {
+    const { Pressable } = require('react-native')
+    return <Pressable testID="gpu-failure" onPress={onUnavailable} />
+  },
+}))
+
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 import { setFigureInWorkout } from '../../components/exercise-figure/figureSwitch'
 
@@ -261,6 +268,40 @@ describe('Workout execution after reordering', () => {
     const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
     expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
     expect(queryByTestId('execute-title-button')).toBeNull()
+  })
+
+  it.each([
+    ['execute-demo', ''],
+    ['execute-exercise-info-figure', ''],
+    ['execute-demo', 'Hold the bell at your chest.'],
+  ])('keeps only usable navigation after %s fails with cues "%s"', (stage, instructions) => {
+    mockGpu.available = true
+    try {
+      const { getByTestId, queryByTestId } = renderSession({
+        ...session(inTemplateOrder),
+        template: {
+          ...template,
+          exercises: template.exercises.map((entry) => ({
+            ...entry,
+            exercise: { ...entry.exercise, slug: entry.exerciseId, instructions },
+          })),
+        },
+      })
+      if (stage !== 'execute-demo') fireEvent.press(getByTestId('execute-title-button'))
+      fireEvent(getByTestId(`${stage}-room`), 'layout', { nativeEvent: { layout: { width: 320 } } })
+      fireEvent.press(getByTestId('gpu-failure'))
+      expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+      expect(queryByTestId('execute-demo-room')).toBeNull()
+      if (instructions) {
+        fireEvent.press(getByTestId('execute-title-button'))
+        expect(getByTestId('execute-exercise-info-cues')).toBeTruthy()
+        expect(queryByTestId('execute-exercise-info-figure')).toBeNull()
+      } else {
+        expect(queryByTestId('execute-title-button')).toBeNull()
+      }
+    } finally {
+      mockGpu.available = false
+    }
   })
 
   it('opens a live form demo by default on a lift with a motion and no cues', () => {

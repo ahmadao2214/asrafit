@@ -92,7 +92,12 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   const screen = useExecuteScreen(sessionId, navigation)
   const [reportOpen, setReportOpen] = useState(false)
   // the lift's live form demo; undefined for a lift without a clip or on a device without WebGPU
-  const figure = useExecuteDemoFigure(screen.info?.demoSlug, sport, scheme)
+  const figure = useExecuteDemoFigure(
+    screen.info?.demoSlug,
+    sport,
+    scheme,
+    screen.info?.onDemoUnavailable
+  )
 
   // Catch Android hardware Back so overlays dismiss cleanly and Execute never leaves without pausing.
   useEffect(() => {
