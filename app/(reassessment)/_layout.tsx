@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router'
+import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 
 /**
@@ -11,16 +12,22 @@ export default function ReassessmentLayout() {
   // Never in a session replay: the check-in shows the athlete's maxes
   return (
     <ReplayExcludedSurface>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: 'slide_from_right',
-        }}
+      <FlowErrorBoundary
+        flowName="reassessment"
+        fallbackRoute="/(athlete)"
+        errorMessage="Something went wrong during your check-in. Your training history is safe."
       >
-        <Stack.Screen name="celebration" />
-        <Stack.Screen name="maxes" />
-        <Stack.Screen name="results" />
-      </Stack>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: 'slide_from_right',
+          }}
+        >
+          <Stack.Screen name="celebration" />
+          <Stack.Screen name="maxes" />
+          <Stack.Screen name="results" />
+        </Stack>
+      </FlowErrorBoundary>
     </ReplayExcludedSurface>
   )
 }

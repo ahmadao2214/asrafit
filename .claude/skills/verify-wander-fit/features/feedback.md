@@ -14,7 +14,7 @@ An athlete rates the app privately, reports a bug, or requests a feature from in
 ## How to get to it (user POV)
 
 - Sign in, tap the Profile tab, then a row under "Feedback & support", just above Settings and Sign Out.
-- Report a bug also opens from Workout Detail (`workout-detail-report-issue`), the workout player (`execute-report-issue`) and the error screen (`error-boundary-report-bug`).
+- Report a bug also opens from a quiet flag at the end of the top bar on Workout Detail and on a completed workout's review (`workout-detail-report` / `workout-review-report`, label `Report a problem with this workout`, filed as `workout_detail` against the workout and the athlete's session), from the flag in the workout player's header (`execute-report`, label `Report a problem with <lift>`, filed as `workout_execute`), and from the error screen (`error-boundary-report-bug`). Each screen has exactly one report control.
 - The rating also opens by itself on Today after the 2nd completed workout.
 
 ## Driving it with Maestro
@@ -30,6 +30,7 @@ Preconditions:
 - **Rating.** It taps the Rate row, then `id: "rating-star-5|5 stars"`, types a note (`rating-note-input|Anything working well.*`), swipes the sheet until `rating-submit-button|Send rating` shows, taps it, and waits for `Thanks for the rating!` with no `rating-error` (`02-rating-submitted`).
 - **Bug report.** It taps the Report a bug row, fills `bug-title-input|Short summary` and `bug-details-input|What happened\?`, swipes to `bug-submit-button|Send bug report`, taps `bug-severity-minor` and submit, and waits for `Bug report sent` with no `bug-error` (`03-bug-submitted`).
 - **Feature request.** It taps the Request a feature row, then `feature-category-progress_maxes`, fills the title and details (`feature-title-input|Idea title`, `feature-details-input|How would this help your training\?`), taps `feature-submit-button|Send idea`, and waits for `Idea sent!` with no `feature-error` (`04-feature-submitted`).
+- **Contextual report flags.** `node scripts/verify/run.mjs all workout-log-finish` drives them on a fresh persona: on Workout Detail it taps `id: "workout-detail-report|Report a problem with this workout"`, waits for `bug-title-input|Short summary` and `Report a bug` (`01b-detail-report-open`), taps `bug-report-sheet-close|Close`, and waits for the sheet to go with the detail still showing. On Execute, after set 1 is logged, it taps `id: "execute-report|Report a problem with .*"` (`02a-execute-report-open`), closes the sheet the same way, and asserts set 1 is still Done and set 2 still in hand. It doesn't submit from either; submission is covered above. The completed review's flag is covered by `app/__tests__/workout-detail-report.test.tsx`.
 - **Side effect.** Each submission is a Convex row (`athlete_ratings`, `bug_reports`, `feature_requests`), covered by `convex/__tests__/feedback.test.ts`. The flow checks the toast that follows each successful send.
 - **Proof.** `e2e-artifacts/feedback/web/<timestamp>/feedback/` holds the four screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/feedback/web/result.json` with `"status": "passed"`.
 
@@ -38,6 +39,7 @@ Preconditions:
 - Profile scrolls inside a React Native `ScrollView`, which Maestro web's `scroll` doesn't move. The flow opens `/profile#sign-out` to reach the feedback rows (`.maestro/flow-layout.md`).
 - Each sheet's submit button starts below the 625px web viewport, and Maestro web leaves off-screen elements out. The flow repeats a swipe inside the sheet until the button shows.
 - Each toast covers the center of the next row. The flow waits for it to clear before the next tap.
+- The report flags are labelled controls, so web reports their label (`Report a problem with this workout`) as the id and native their testID (`workout-detail-report`, `execute-report`); the sheet's Close is `bug-report-sheet-close|Close` the same way.
 - On web a labelled control's id is its aria label (`5 stars`, `Send rating`, `Short summary`); on native it is the testID (`rating-star-5`, `rating-submit-button`, `bug-title-input`). Keep both in the selector. The category and severity chips carry no aria label (their text names them), so their testIDs work on both.
 - A persona made outside `e2e.provision` may see the rating prompt on Today, which blocks other taps.
 - The native store review dialog can't be driven from the web harness; it needs a dev client built with `expo-store-review`.

@@ -87,18 +87,29 @@ function WorkoutDetailContent() {
     )
   }
 
-  if (screen.status === 'review' && screen.review) {
-    return (
+  // One report flag, on the detail and on a completed workout's review alike
+  const onReport = screen.report ? () => setReportOpen(true) : undefined
+
+  const body =
+    screen.status === 'review' && screen.review ? (
       <WorkoutReviewScreen
         sport={DEFAULT_SPORT}
         scheme={scheme}
         onBack={handleBack}
+        onReport={onReport}
         {...screen.review}
       />
-    )
-  }
+    ) : screen.detail ? (
+      <WorkoutDetailScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        onBack={handleBack}
+        onReport={onReport}
+        {...screen.detail}
+      />
+    ) : null
 
-  if (!screen.detail) {
+  if (!body) {
     return (
       <WorkoutStatusScreen
         sport={DEFAULT_SPORT}
@@ -113,13 +124,7 @@ function WorkoutDetailContent() {
 
   return (
     <>
-      <WorkoutDetailScreen
-        sport={DEFAULT_SPORT}
-        scheme={scheme}
-        onBack={handleBack}
-        onReport={screen.report ? () => setReportOpen(true) : undefined}
-        {...screen.detail}
-      />
+      {body}
       {reportOpen && screen.report ? (
         <BugReportSheet
           open

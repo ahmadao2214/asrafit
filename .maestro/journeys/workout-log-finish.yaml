@@ -26,6 +26,25 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: workout-detail-session
 - takeScreenshot: 01-workout-detail
+# The detail's one report flag opens the bug report for this workout; Close
+# dismisses it and leaves the detail as it was. Web reports a labelled
+# control's accessibility label as its id, so each tap takes either.
+- tapOn:
+    id: "workout-detail-report|Report a problem with this workout"
+- extendedWaitUntil:
+    visible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- assertVisible: "Report a bug"
+- takeScreenshot: 01b-detail-report-open
+- tapOn:
+    id: "bug-report-sheet-close|Close"
+- extendedWaitUntil:
+    notVisible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- assertVisible:
+    id: workout-detail-title
 - tapOn:
     id: "workout-detail-primary|Start Workout"
 # Web gives the control's accessibility label precedence over its testID
@@ -58,6 +77,27 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: execute-load
 - takeScreenshot: 02-set-logged
+
+# Execute's report flag names the lift in hand; Close dismisses the report
+# without touching the log: set 1 stays Done, set 2 stays in hand
+- tapOn:
+    id: "execute-report|Report a problem with .*"
+- extendedWaitUntil:
+    visible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- assertVisible: "Report a bug"
+- takeScreenshot: 02a-execute-report-open
+- tapOn:
+    id: "bug-report-sheet-close|Close"
+- extendedWaitUntil:
+    notVisible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- assertVisible:
+    id: execute-set-1-done
+- assertVisible:
+    id: execute-set-2-hero
 
 # The arrow beside the lift's name opens its coaching cues (no prescription).
 # A lift with no cues has no arrow, so this step is skipped there.
