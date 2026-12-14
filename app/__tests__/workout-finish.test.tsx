@@ -176,9 +176,9 @@ describe('Finishing a workout', () => {
     expect(mockReplace).toHaveBeenCalledWith('/(reassessment)/celebration')
   })
 
-  it('after the last phase, the prompt names no next phase', async () => {
+  it('after the last phase, the prompt says the check-in starts a new Build cycle', async () => {
     mockAdvance.mockResolvedValue({ triggerReassessment: true, completedPhase: 'SSP' })
-    const { getByTestId, findByTestId, getByText } = renderLastLift()
+    const { getByTestId, findByTestId, getByText, queryByText } = renderLastLift()
     await act(async () => {
       fireEvent.press(getByTestId('execute-next'))
     })
@@ -186,7 +186,9 @@ describe('Finishing a workout', () => {
       fireEvent.press(await findByTestId('finish-primary'))
     })
     expect(getByText('Your Sharpen phase is over')).toBeTruthy()
-    expect(getByText("Check in to choose what's next.")).toBeTruthy()
+    // The backend starts Build again by itself after Sharpen: no choice to make
+    expect(getByText('Check in to start a new Build cycle.')).toBeTruthy()
+    expect(queryByText("Check in to choose what's next.")).toBeNull()
   })
 
   it('goes back to Today when completing fails', async () => {

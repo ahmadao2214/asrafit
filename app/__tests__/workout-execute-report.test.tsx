@@ -19,7 +19,7 @@ const sets = (logged: number, total: number) =>
       : { completed: false, skipped: false }
   )
 
-const mockSession = {
+const BASE_SESSION = {
   _id: 'session_1',
   templateId: 'template_1',
   startedAt: Date.now(),
@@ -40,8 +40,32 @@ const mockSession = {
   exerciseOrder: [0, 1],
 }
 
+// Two lifts that share a name, queued second-first: the lift in hand is the
+// second template exercise, so only its own id can name it
+const DUPLICATE_NAMES_SESSION = {
+  ...BASE_SESSION,
+  template: {
+    ...BASE_SESSION.template,
+    exercises: [
+      exercise('goblet_squat_a', 'Goblet Squat', 3),
+      { ...exercise('goblet_squat_b', 'Goblet Squat', 2), orderIndex: 1 },
+    ],
+  },
+  exercises: [
+    { exerciseId: 'goblet_squat_a', completed: false, skipped: false, sets: sets(0, 3) },
+    { exerciseId: 'goblet_squat_b', completed: false, skipped: false, sets: sets(1, 2) },
+  ],
+  exerciseOrder: [1, 0],
+}
+
+let mockSession: typeof BASE_SESSION = BASE_SESSION
+const mockQueryNames: string[] = []
+
 jest.mock('convex/react', () => ({
-  useQuery: (name: string) => (name === 'getById' ? mockSession : null),
+  useQuery: (name: string) => {
+    mockQueryNames.push(name)
+    return name === 'getById' ? mockSession : null
+  },
   useMutation: () => jest.fn().mockResolvedValue(undefined),
 }))
 
@@ -90,7 +114,11 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 describe('Execute: report the lift in hand', () => {
-  beforeEach(() => mockBugSheet.mockClear())
+  beforeEach(() => {
+    mockBugSheet.mockClear()
+    mockQueryNames.length = 0
+    mockSession = BASE_SESSION
+  })
 
   it('has one report control, named for the lift in hand', () => {
     const { getAllByRole } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
@@ -120,5 +148,35 @@ describe('Execute: report the lift in hand', () => {
         },
       })
     )
+  })
+
+  it('names the lift in hand by its own id when two lifts share its name', async () => {
+    mockSession = DUPLICATE_NAMES_SESSION
+    const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-report'))
+    })
+
+    expect(mockBugSheet).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        workoutContext: {
+          gppSessionId: 'session_1',
+          templateId: 'template_1',
+          exerciseId: 'goblet_squat_b',
+          exerciseName: 'Goblet Squat',
+        },
+      })
+    )
+  })
+
+  it('reads the session only through the screen hook, with no second subscription', () => {
+    render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    // The hook reads both once per render; a second session read in the route
+    // would double the first count
+    const sessionReads = mockQueryNames.filter((name) => name === 'getById').length
+    const hookRenders = mockQueryNames.filter((name) => name === 'getLastCompleted').length
+    expect(hookRenders).toBeGreaterThan(0)
+    expect(sessionReads).toBe(hookRenders)
   })
 })

@@ -428,7 +428,8 @@ function CheckInCard({
   onPress?: () => void
   testID: string
 }) {
-  const line = next ? `A 3-step check-in unlocks ${next}` : "Check in to choose what's next"
+  // After the last phase the check-in starts Build again, on its own
+  const line = next ? `A 3-step check-in unlocks ${next}` : 'Check in to start a new Build cycle'
   const roles = useSystemRoles()
   return (
     <YStack testID={`${testID}-check-in`}>
