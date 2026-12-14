@@ -24,11 +24,14 @@ import {
   BARBELL_AXIS,
   BARBELL_CENTRE,
   BARBELL_PARTS,
+  KIND,
   N_CHAIN,
   N_FCONE,
   N_PRIM,
   OFF_FCONE,
+  OFF_PRIM,
   V4_FCONE,
+  V4_PRIM,
   V4_TOTAL,
 } from '../exerciseFigure/rig/constants'
 import { PACKED_FLOATS } from '../exerciseFigure/types'
@@ -138,6 +141,49 @@ describe('the Chalk-Rub Pastel shaders', () => {
     expect(MARCH_WGSL).toContain('if (beats(b.x, 1.0, depth, oid))')
     // no hair, no eyes, no face
     expect(MARCH_WGSL).not.toMatch(/\b(HAIR|EYE|BROWS|FACE|SCULPT|head_rid|hairline)\b/)
+  })
+})
+
+describe('the cross-trainer', () => {
+  it('is its own part kind in the march, never mistaken for the trunk chain', () => {
+    expect(KIND.trainer).toBe(3)
+    expect(MARCH_WGSL).toContain('fn trainer_dist(i: i32, p: vec3f) -> f32')
+    expect(MARCH_WGSL).toContain('} else if (kind == 3) {\n    d = trainer_dist(i, p);')
+    // only kind 2 turns on the trunk ellipsoids and their step bound (kind 3 is above 1.5)
+    expect(MARCH_WGSL).not.toContain('info.x > 1.5')
+    expect(MARCH_WGSL.match(/F\.prims\[i\]\.info\.x == 2\.0/g)?.length).toBe(2)
+    // the approved profile: toe spring, instep, collar scoop, heel counter, waisted midfoot
+    expect(MARCH_WGSL).toContain('let instep = 0.56 + 0.45 * smoothstep(0.12, 0.65, fraction);')
+    expect(MARCH_WGSL).toContain('let scoop = 0.26 * smoothstep(0.61, 0.72, fraction);')
+    expect(MARCH_WGSL).toContain('let heel = 0.18 * smoothstep(0.78, 0.88, fraction);')
+    expect(MARCH_WGSL).toContain('let tip = 0.14 * (1.0 - smoothstep(0.0, 0.11, fraction));')
+    expect(MARCH_WGSL).toContain('let bottom = 0.019 * (1.0 - smoothstep(0.0, 0.13, fraction));')
+  })
+
+  it("holds both shoes inside the figure's rectangle, through the lunge's toe bend", () => {
+    const size = 720
+    const camera = player.motion.consts.camera
+    const ppm = size / camera.ortho
+    const height = size / camera.aspect
+    for (const t of [0, 0.6, 1.2, 1.8]) {
+      const b = Float32Array.from(player.packed(t))
+      const [x0, y0, x1, y1] = figureBounds(b, size, height)
+      let shoes = 0
+      for (let i = 0; i < b[12]; i++) {
+        const o = (OFF_PRIM + i * V4_PRIM) * 4
+        if (b[o + 20] !== KIND.trainer) continue
+        shoes++
+        // heel and toe ends of the sole, and the top of the instep over the ball
+        const ends = [-b[o + 3], b[o + 7]].map((a) => [0, 1, 2].map((k) => b[o + k] + b[o + 4 + k] * a))
+        ends.push([0, 1, 2].map((k) => b[o + k] + b[o + 8 + k] * b[o + 11]))
+        for (const w of ends) {
+          const u = (w[0] * b[0] + w[1] * b[1] + w[2] * b[2] - b[3]) * ppm + size / 2
+          const v = (b[7] - (w[0] * b[8] + w[1] * b[9] + w[2] * b[10])) * ppm + height / 2
+          expect([u > x0, u < x1, v > y0, v < y1]).toEqual([true, true, true, true])
+        }
+      }
+      expect(shoes).toBe(2)
+    }
   })
 })
 

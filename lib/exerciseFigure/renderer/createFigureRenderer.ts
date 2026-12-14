@@ -7,6 +7,7 @@ import {
   DUMBBELL_CENTRE,
   DUMBBELL_PARTS,
   ENV_KIND_ID,
+  KIND,
   MEDBALL_CENTRE,
   MEDBALL_RADIUS,
   N_CHAIN,
@@ -143,6 +144,16 @@ export function figureBounds(
       add(f[o + 4], f[o + 5], f[o + 6], r)
     } else if (kind === 1) {
       add(f[o], f[o + 1], f[o + 2], Math.max(f[o + 4], f[o + 5], f[o + 6]) + k)
+    } else if (kind === KIND.trainer) {
+      // the cross-trainer: the corners of the box it was packed with (the whole shoe, unbent)
+      for (let c = 0; c < 8; c++) {
+        add(
+          f[o + (c & 1 ? 28 : 24)],
+          f[o + (c & 2 ? 29 : 25)],
+          f[o + (c & 4 ? 30 : 26)],
+          k
+        )
+      }
     } else {
       for (let e = 0; e < N_CHAIN; e++) {
         const c = O_CHAIN + e * CHAIN_FLOATS

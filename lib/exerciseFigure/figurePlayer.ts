@@ -13,6 +13,7 @@ import {
   DUMBBELL_PARTS,
   KETTLEBELL_BELL_R,
   KETTLEBELL_BELL_Z,
+  KIND,
   MEDBALL_CENTRE,
   MEDBALL_RADIUS,
   N_FCONE,
@@ -118,6 +119,29 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       )
     }
   }
+  const trainer = (o: number) => {
+    // the cross-trainer: six spheres as wide as the shoe along its sole, heel to toe; those
+    // ahead of the ball turn up with the toe bend (cos, sin at +16, +17), as the shader's do
+    const rear = block[o + 3]
+    const front = block[o + 7]
+    const r = block[o + 15] // half width
+    const c = block[o + 16]
+    const sn = block[o + 17]
+    for (let s = 0; s <= 5; s++) {
+      const along = -rear + r + ((front + rear - 2 * r) * s) / 5
+      const bc = along > 0 ? c : 1
+      const bs = along > 0 ? sn : 0
+      // forward (fwd c + up s) * along, then up (up c - fwd s) * r
+      const f = along * bc - r * bs
+      const u = along * bs + r * bc
+      add(
+        block[o] + block[o + 4] * f + block[o + 8] * u,
+        block[o + 1] + block[o + 5] * f + block[o + 9] * u,
+        block[o + 2] + block[o + 6] * f + block[o + 10] * u,
+        r
+      )
+    }
+  }
   const ellipsoid = (o: number) => {
     // as five spheres along its longest axis, as wide as its second longest
     const r = [block[o + 4], block[o + 5], block[o + 6]]
@@ -146,6 +170,7 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       const kind = block[o + 20]
       if (kind === 0) cone(o, 0)
       else if (kind === 1) ellipsoid(o)
+      else if (kind === KIND.trainer) trainer(o)
       // the trunk (kind 2) is never the widest thing near the floor: limbs and shoes are
     }
     for (let c = 0; c < N_FCONE; c++) cone(O_FCONE + c * FCONE_FLOATS, 0)
