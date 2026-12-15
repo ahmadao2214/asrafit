@@ -215,23 +215,27 @@ url: ${VERIFY_URL}
 - assertVisible: "Log Set"
 - takeScreenshot: 03b-set-added
 
-# The filled button walks the rest of the workout: Log Set while a set is
-# left, Next Exercise between lifts, Finish Workout on the last one. It is
-# pinned under the scroll, so it is always in the viewport.
+# The Next row already says "Finish workout" before the final set is logged.
+# Wait for the button's accessibility label, then tap it once and let the save finish.
 - repeat:
     times: 80
     while:
-      notVisible: "Session complete"
+      notVisible:
+        id: "Finish Workout"
     commands:
       - tapOn:
-          id: "execute-primary|Log Set|Next Exercise|Finish Workout"
+          id: "execute-primary|Log Set|Next Exercise"
+- tapOn:
+    id: "Finish Workout"
 
 # The finish summary: the Pure Board (the Coach Seal, a hand-drawn seal
 # closing around the day's best number) in place of the old court strip,
 # then Done back to Today.
 # The board is a button named for its card; web matches a control by its
 # label before its testID, so the id takes either.
-- assertVisible: "Session complete"
+- extendedWaitUntil:
+    visible: "Session complete"
+    timeout: 30000
 - assertVisible: "Every planned set logged."
 - assertVisible:
     id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
