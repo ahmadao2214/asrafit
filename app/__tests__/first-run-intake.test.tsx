@@ -76,7 +76,7 @@ describe('First Run opening', () => {
     await show(<FirstRunOpening />)
     expect(screen.getByTestId('first-run-promise')).toBeTruthy()
     expect(screen.getByText("Let's build your plan for this season.")).toBeTruthy()
-    expect(screen.getByText('AsraFit')).toBeTruthy()
+    expect(screen.getByText('WanderFit')).toBeTruthy()
     await press('first-run-start')
     expect(router.push).toHaveBeenLastCalledWith('/(first-run)/sport')
     await press('first-run-sign-in')

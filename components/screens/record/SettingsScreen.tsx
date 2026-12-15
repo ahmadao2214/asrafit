@@ -13,6 +13,8 @@ import {
   Trash2,
 } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
+import { APP_NAME } from '../../../lib/appName'
+import { CONNECTOR_NAME } from '../../../lib/connectorPrompt'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   Body,
@@ -31,7 +33,7 @@ export type SettingsRowId = 'support' | 'privacy' | 'terms' | 'disclaimer' | 'an
 /** Works in any assistant that takes a remote MCP connector. */
 export const CONNECTOR_STEPS = [
   'In your assistant’s settings, open Connectors and add a custom connector.',
-  'Name it AsraFit and paste the address above.',
+  `Name it ${CONNECTOR_NAME} and paste the address above.`,
   'Connect, and sign in with the same account you use in this app.',
   'Ask “What’s my workout today?” A change to a day waits for you to accept it.',
 ] as const
@@ -43,7 +45,7 @@ export const ADDRESS_HINT =
     : 'Touch and hold the address to copy it.'
 
 export const ANALYTICS_ON_COPY = 'Helps us make workouts better. Never includes your name or email.'
-export const ANALYTICS_OFF_COPY = "Off. AsraFit doesn't send usage data from this account."
+export const ANALYTICS_OFF_COPY = `Off. ${APP_NAME} doesn't send usage data from this account.`
 const REPLAY_COPY =
   'Records masked layout interactions on web to spot UI bugs. All text and inputs are masked, and Profile, Settings, and Intake are never recorded.'
 
@@ -292,7 +294,7 @@ export function SettingsScreen({
             />
           </RecordGroup>
           <Supporting>
-            Deletes your program, workout history and 1RM maxes from AsraFit for good.
+            Deletes your program, workout history and 1RM maxes from {APP_NAME} for good.
           </Supporting>
         </YStack>
       ) : null}

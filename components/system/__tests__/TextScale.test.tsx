@@ -151,7 +151,7 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
           onOpenChange={() => {}}
           sport="basketball"
           scheme="chalkboard"
-          title="Rate AsraFit"
+          title="Rate WanderFit"
           testID="sheet"
         >
           <Body>Body</Body>

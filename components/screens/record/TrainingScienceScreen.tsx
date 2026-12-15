@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { XStack, YStack } from 'tamagui'
+import { APP_NAME } from '../../../lib/appName'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { Body, Caption, SectionTitle, Supporting, SurfaceCard } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
@@ -185,7 +186,7 @@ export function TrainingScienceScreen({
       </RecordGroup>
 
       <Supporting testID={`${testID}-footnote`}>
-        AsraFit provides general athletic strength and conditioning guidance and is not medical
+        {APP_NAME} provides general athletic strength and conditioning guidance and is not medical
         advice or physical therapy.
       </Supporting>
     </RecordShell>

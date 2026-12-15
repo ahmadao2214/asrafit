@@ -29,7 +29,7 @@ This directory is the maintained source for verifying Wander Fit on the web expo
 
 - [App settings](./app-settings.md) covers opening App settings from Profile, unit/theme/rest preferences, and verifying they persist.
 - [Beta signup](./beta-signup.md) covers the signed-out beta waitlist/signup flow.
-- [Feedback](./feedback.md) covers opening Rate AsraFit, Report a bug, and Request a feature from Profile.
+- [Feedback](./feedback.md) covers opening Rate WanderFit, Report a bug, and Request a feature from Profile.
 - [First Run](./first-run.md) covers a signed-out athlete answering the intake with the persistent Broadcast Scorebug, seeing the reveal, creating the account with the program, and landing on the Program tab, checked with `persona inspect`.
 - [History](./history.md) covers a persona with completed GPP sessions seeing them listed on the History tab with progress stats.
 - [Native launch](./native-launch.md) covers the iOS 27 Release launch/relaunch regression on a dedicated simulator.

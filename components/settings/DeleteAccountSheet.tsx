@@ -9,6 +9,7 @@ import { FeedbackSheetFrame } from '../feedback/FeedbackSheetFrame'
 import { FeedbackError, FeedbackField } from '../feedback/FeedbackParts'
 import { ActionButton, Body, Supporting, SurfaceCard, TextAction, useSystemRoles } from '../system'
 import { firstRunDraft } from '../../lib/firstRunStorage'
+import { APP_NAME } from '../../lib/appName'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 
 /** What the athlete types to confirm. */
@@ -71,7 +72,7 @@ export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: Delete
       console.error('Account deletion failed:', err)
       setError(
         isTrainerDataError(err)
-          ? 'This account holds older shared data that support has to remove. Contact Wander Fit support to delete it.'
+          ? `This account holds older shared data that support has to remove. Contact ${APP_NAME} support to delete it.`
           : 'Your account was not deleted. Check your connection and try again.'
       )
       setIsDeleting(false)

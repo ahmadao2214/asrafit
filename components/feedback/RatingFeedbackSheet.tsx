@@ -4,6 +4,7 @@ import { XStack, YStack } from 'tamagui'
 import { Star } from '@tamagui/lucide-icons'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
+import { APP_NAME } from '../../lib/appName'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import {
   ActionButton,
@@ -117,7 +118,7 @@ export function RatingFeedbackSheet({
 
       toast.show(
         'Thanks for the rating!',
-        'Your private feedback goes straight to the AsraFit team.'
+        `Your private feedback goes straight to the ${APP_NAME} team.`
       )
       onSubmitted?.()
       // The athlete may have closed (and reopened) the sheet while this was sending.
@@ -135,8 +136,8 @@ export function RatingFeedbackSheet({
     <FeedbackSheetFrame
       open={open}
       onOpenChange={handleOpenChange}
-      title={trigger === 'post_workout_prompt' ? 'How’s AsraFit feeling?' : 'Rate AsraFit'}
-      subtitle="Shared privately with the AsraFit team to help improve your training."
+      title={trigger === 'post_workout_prompt' ? `How’s ${APP_NAME} feeling?` : `Rate ${APP_NAME}`}
+      subtitle={`Shared privately with the ${APP_NAME} team to help improve your training.`}
       sport={sport}
       scheme={scheme}
       defaultSnapPoint={62}

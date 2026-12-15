@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useColorScheme } from 'react-native'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
+import { APP_NAME } from '../../lib/appName'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { ActionButton } from '../system'
 import { FeedbackSheetFrame } from './FeedbackSheetFrame'
@@ -96,7 +97,7 @@ export function FeatureRequestSheet({
         source: 'profile',
       })
 
-      toast.show('Idea sent!', 'Thanks for helping shape AsraFit.')
+      toast.show('Idea sent!', `Thanks for helping shape ${APP_NAME}.`)
       onSubmitted?.()
       // The athlete may have closed (and reopened) the sheet while this was sending.
       if (sheetSession.current === session) onOpenChange(false)

@@ -100,7 +100,7 @@ describe('Feedback sheets', () => {
         context: expect.objectContaining({ screenRoute: '/(athlete)/profile' }),
       })
       expect(mockToastShow).toHaveBeenCalledWith('Thanks for the rating!', {
-        message: expect.stringContaining('AsraFit team'),
+        message: expect.stringContaining('WanderFit team'),
       })
       expect(onOpenChange).toHaveBeenCalledWith(false)
     })
