@@ -19,6 +19,7 @@ describe('web distribution and Cloudflare Pages SPA configuration', () => {
     const html = readUtf8('public/index.html')
     expect(html).toContain('lang="%LANG_ISO_CODE%"')
     expect(html).toContain('<title>%WEB_TITLE%</title>')
+    expect(html).toContain('<noscript>You need to enable JavaScript to run WanderFit.</noscript>')
     expect(html).toContain('viewport-fit=cover')
     expect(html).toContain('rel="apple-touch-icon"')
     expect(html).toContain('id="expo-reset"')

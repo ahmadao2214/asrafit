@@ -3,7 +3,7 @@ import path from 'node:path'
 import { APP_NAME } from '../appName'
 
 const ROOT = path.resolve(__dirname, '../..')
-const SOURCE_DIRS = ['app', 'components', 'lib']
+const SOURCE_DIRS = ['app', 'components', 'hooks', 'lib']
 
 /** Old display names athletes must not read again. */
 const OLD_NAME = /asra[\s_-]?fit|wander[\s-]fit/i
@@ -28,7 +28,7 @@ describe('app display name', () => {
     expect(APP_NAME).toBe('WanderFit')
   })
 
-  it('does not bring an old name back into app, component or lib source', () => {
+  it('does not bring an old name back into app, component, hook or lib source', () => {
     const hits = SOURCE_DIRS.flatMap((dir) => sourceFiles(path.join(ROOT, dir))).flatMap((file) =>
       fs
         .readFileSync(file, 'utf8')
