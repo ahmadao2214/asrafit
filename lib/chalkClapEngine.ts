@@ -170,7 +170,7 @@ export interface ChalkClap {
   activeTouches(): number
 }
 
-export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
+export const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v)
 
 const hash = (x: number, y: number) => {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453

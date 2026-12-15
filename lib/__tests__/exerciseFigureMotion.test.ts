@@ -294,7 +294,9 @@ describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
       )
       const mod = base64ToBytes(MOTION_BASE64[clip])
       expect(disk.length).toBeLessThanOrEqual(MAX_BYTES)
-      expect(Array.from(mod)).toEqual(Array.from(disk))
+      const cmp = Buffer.compare(mod, disk)
+      if (cmp !== 0) expect(Array.from(mod)).toEqual(Array.from(disk))
+      expect(cmp).toBe(0)
     }
   })
 
@@ -305,7 +307,14 @@ describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
     for (const phase of [0, 0.25, 0.5, 0.75]) {
       const packed = player.packed(phase * player.period)
       expect(packed.length).toBe(PACKED_FLOATS)
-      for (let i = 0; i < packed.length; i++) expect(Number.isFinite(packed[i])).toBe(true)
+      let nonFiniteIndex = -1
+      for (let i = 0; i < packed.length; i++) {
+        if (!Number.isFinite(packed[i])) {
+          nonFiniteIndex = i
+          break
+        }
+      }
+      expect(nonFiniteIndex).toBe(-1)
       const [x0, y0, x1, y1] = figureBounds(packed, 400, 400)
       expect(x1).toBeGreaterThan(x0)
       expect(y1).toBeGreaterThan(y0)

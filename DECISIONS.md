@@ -200,3 +200,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-14 — Follow accepted remote workout orders without moving the active lift. Only an unacknowledged local reorder can write order on a progress save. A simultaneous unsaved local reorder takes precedence.
 
 - 2026-12-14 — Give Save Plan inputs distinct native IDs, check the locked week note below its sessions, and distinguish Set edit from the underlying Log Set action by its edited reps.
+
+- 2026-12-14 — Fix Jest open-handle leaks in `athlete-settings.test.tsx` (`@clerk/clerk-expo` mock) and `telemetryWebPayload.test.ts` (mocked `window.fetch` + test-only `advanced_disable_flags: true`), skip `@tamagui/babel-plugin` under `NODE_ENV=test`, and eliminate redundant Jest `expect()` / cross-realm `Math` / brute-force loop overhead in `exerciseFigureMotion.test.ts`, `exerciseFigureDistance.test.ts`, and `chalkClapEngine.ts`.

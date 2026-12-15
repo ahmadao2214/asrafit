@@ -37,6 +37,9 @@ describe('Web PostHog transport & payload scrubbing (S1, S2, S4)', () => {
     const prevNavigator = (global as any).navigator
     const prevLocalStorage = (global as any).localStorage
     const prevFetch = global.fetch
+    const mockFetch = jest
+      .fn()
+      .mockResolvedValue({ ok: true, status: 200 }) as unknown as typeof fetch
 
     const syntheticDynamicUrl =
       'https://app.wanderfit.app/workout/execute/jh7123456789abcdef0123456789abcd?email=kid@example.com&token=secret'
@@ -63,13 +66,14 @@ describe('Web PostHog transport & payload scrubbing (S1, S2, S4)', () => {
       },
       localStorage: fakeLocalStorage,
       sessionStorage: fakeLocalStorage,
+      fetch: mockFetch,
       addEventListener: () => {},
       removeEventListener: () => {},
     }
     ;(global as any).document = (global as any).window.document
     ;(global as any).navigator = (global as any).window.navigator
     ;(global as any).localStorage = fakeLocalStorage
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200 }) as unknown as typeof fetch
+    global.fetch = mockFetch
 
     try {
       const observedPayloads: Array<Record<string, unknown>> = []
@@ -86,6 +90,8 @@ describe('Web PostHog transport & payload scrubbing (S1, S2, S4)', () => {
         },
         {
           disable_external_dependency_loading: true,
+          // Keep this offline unit test from opening a live remote-config HTTPS connection to PostHog.
+          advanced_disable_flags: true,
           advanced_disable_feature_flags: true,
           advanced_disable_feature_flags_on_first_load: true,
           request_batching: false,

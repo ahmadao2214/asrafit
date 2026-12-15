@@ -19,6 +19,10 @@ jest.mock('convex/react', () => ({
   useMutation: () => jest.fn(),
 }))
 
+jest.mock('@clerk/clerk-expo', () => ({
+  useClerk: () => ({ signOut: jest.fn() }),
+}))
+
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: null, isLoading: false, hasCompletedIntake: true }),
 }))
