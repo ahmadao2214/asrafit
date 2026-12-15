@@ -38,11 +38,109 @@ const OWNED_OUT_ENTRIES = new Set([
   '.scrubbed',
 ])
 
+const OWNED_OUT_FILES = new Set(['.pw-runner', 'commands.json', 'result.json', '.scrubbed'])
 const OWNERSHIP_MARKERS = ['.pw-runner', 'commands.json', 'result.json', '.scrubbed']
 const OWNED_LOG_FILES = new Set(['runner.log', 'console.log', 'maestro.log'])
 
 export function isOwnedOutEntry(name) {
   return OWNED_OUT_ENTRIES.has(name) || /^attempt-\d+$/.test(name)
+}
+
+function validateLogsDir(dir, rootLabel) {
+  const unexpected = []
+  for (const name of fs.readdirSync(dir)) {
+    const st = fs.lstatSync(path.join(dir, name))
+    if (!st.isFile() || !OWNED_LOG_FILES.has(name)) unexpected.push(name)
+  }
+  if (unexpected.length) {
+    throw new Error(
+      `Refusing to clean unrecognized --out directory "${rootLabel}" (unexpected in logs/: ${unexpected.slice(0, 5).join(', ')})`
+    )
+  }
+}
+
+function validatePngTree(dir, rootLabel, label) {
+  for (const name of fs.readdirSync(dir)) {
+    const full = path.join(dir, name)
+    const st = fs.lstatSync(full)
+    if (st.isDirectory()) {
+      validatePngTree(full, rootLabel, `${label}/${name}`)
+    } else if (!st.isFile() || !/\.png$/i.test(name)) {
+      throw new Error(
+        `Refusing to clean unrecognized --out directory "${rootLabel}" (unexpected in ${label}/: ${name})`
+      )
+    }
+  }
+}
+
+function validateRecordingDir(dir, rootLabel) {
+  for (const name of fs.readdirSync(dir)) {
+    const st = fs.lstatSync(path.join(dir, name))
+    if (!st.isFile() || !/\.(mp4|webm)$/i.test(name)) {
+      throw new Error(
+        `Refusing to clean unrecognized --out directory "${rootLabel}" (unexpected in startRecording/: ${name})`
+      )
+    }
+  }
+}
+
+function validateOwnedTree(dir, rootLabel, { requireMarker = true, allowAttemptDir = true } = {}) {
+  const entries = fs.readdirSync(dir)
+  if (!entries.length) return
+  let hasMarker = false
+  const subChecks = []
+  for (const name of entries) {
+    const full = path.join(dir, name)
+    const st = fs.lstatSync(full)
+    if (OWNED_OUT_FILES.has(name)) {
+      if (!st.isFile()) {
+        throw new Error(
+          `Refusing to clean unrecognized --out directory "${rootLabel}" (${name} is not a file)`
+        )
+      }
+      if (OWNERSHIP_MARKERS.includes(name)) hasMarker = true
+    } else if (name === 'logs') {
+      if (!st.isDirectory()) {
+        throw new Error(
+          `Refusing to clean unrecognized --out directory "${rootLabel}" (logs is not a directory)`
+        )
+      }
+      subChecks.push(() => validateLogsDir(full, rootLabel))
+    } else if (name === 'takeScreenshot' || name === 'screenshots') {
+      if (!st.isDirectory()) {
+        throw new Error(
+          `Refusing to clean unrecognized --out directory "${rootLabel}" (${name} is not a directory)`
+        )
+      }
+      subChecks.push(() => validatePngTree(full, rootLabel, name))
+    } else if (name === 'startRecording') {
+      if (!st.isDirectory()) {
+        throw new Error(
+          `Refusing to clean unrecognized --out directory "${rootLabel}" (startRecording is not a directory)`
+        )
+      }
+      subChecks.push(() => validateRecordingDir(full, rootLabel))
+    } else if (allowAttemptDir && /^attempt-\d+$/.test(name)) {
+      if (!st.isDirectory()) {
+        throw new Error(
+          `Refusing to clean unrecognized --out directory "${rootLabel}" (${name} is not a directory)`
+        )
+      }
+      subChecks.push(() =>
+        validateOwnedTree(full, rootLabel, { requireMarker: false, allowAttemptDir: false })
+      )
+    } else {
+      throw new Error(
+        `Refusing to clean unrecognized --out directory "${rootLabel}" (unexpected: ${name})`
+      )
+    }
+  }
+  if (requireMarker && !hasMarker) {
+    throw new Error(
+      `Refusing to clean unrecognized --out directory "${rootLabel}" (missing runner ownership marker)`
+    )
+  }
+  for (const check of subChecks) check()
 }
 
 export function prepareOutDir(outDir) {
@@ -51,37 +149,9 @@ export function prepareOutDir(outDir) {
     if (!stat.isDirectory()) {
       throw new Error(`Refusing to overwrite non-directory --out path "${outDir}"`)
     }
-    const entries = fs.readdirSync(outDir)
-    if (entries.length) {
-      const unknown = entries.filter((name) => !isOwnedOutEntry(name))
-      if (unknown.length) {
-        throw new Error(
-          `Refusing to clean unrecognized --out directory "${outDir}" (unexpected: ${unknown.slice(0, 5).join(', ')})`
-        )
-      }
-      if (!OWNERSHIP_MARKERS.some((marker) => entries.includes(marker))) {
-        throw new Error(
-          `Refusing to clean unrecognized --out directory "${outDir}" (missing runner ownership marker)`
-        )
-      }
-      const logsDir = path.join(outDir, 'logs')
-      if (fs.existsSync(logsDir)) {
-        const logStat = fs.lstatSync(logsDir)
-        if (!logStat.isDirectory()) {
-          throw new Error(
-            `Refusing to clean unrecognized --out directory "${outDir}" (logs is not a directory)`
-          )
-        }
-        const unknownLogs = fs.readdirSync(logsDir).filter((name) => !OWNED_LOG_FILES.has(name))
-        if (unknownLogs.length) {
-          throw new Error(
-            `Refusing to clean unrecognized --out directory "${outDir}" (unexpected in logs/: ${unknownLogs.slice(0, 5).join(', ')})`
-          )
-        }
-      }
-      for (const name of entries) {
-        fs.rmSync(path.join(outDir, name), { recursive: true, force: true })
-      }
+    validateOwnedTree(outDir, outDir)
+    for (const name of fs.readdirSync(outDir)) {
+      fs.rmSync(path.join(outDir, name), { recursive: true, force: true })
     }
   }
   fs.mkdirSync(path.join(outDir, 'logs'), { recursive: true })
@@ -91,7 +161,12 @@ export function prepareOutDir(outDir) {
 export function redactText(text, secrets = []) {
   let out = String(text ?? '')
   for (const secret of secrets) {
-    if (secret) out = out.split(secret).join('[redacted]')
+    if (!secret) continue
+    out = out.split(secret).join('[redacted]')
+    const jsonEscaped = JSON.stringify(secret).slice(1, -1)
+    if (jsonEscaped && jsonEscaped !== secret) {
+      out = out.split(jsonEscaped).join('[redacted]')
+    }
   }
   return out
 }
@@ -415,17 +490,26 @@ export function collectElements() {
             } else if (hit.contains(element)) {
               const interactiveTags = new Set(['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'A'])
               const interactiveRoles = new Set(['button', 'link', 'checkbox', 'switch', 'tab'])
-              const role = element.getAttribute('role')
-              const isInteractiveControl =
-                interactiveTags.has(element.tagName) || (role ? interactiveRoles.has(role) : false)
-              const targetDisabled =
-                isInteractiveControl && getComputedStyle(element).pointerEvents === 'none'
+              let blockedByDisabledControl = false
+              let cur = element
+              while (cur && cur !== hit) {
+                const role = cur.getAttribute('role')
+                const isInteractiveControl =
+                  interactiveTags.has(cur.tagName) ||
+                  (role ? interactiveRoles.has(role) : false) ||
+                  (cur.hasAttribute('tabindex') && cur.getAttribute('tabindex') !== '-1')
+                if (isInteractiveControl && getComputedStyle(cur).pointerEvents === 'none') {
+                  blockedByDisabledControl = true
+                  break
+                }
+                cur = cur.parentElement
+              }
               const hitIsInteractive = Boolean(
                 hit.closest?.(
-                  'button,a,input,textarea,select,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[tabindex]'
+                  'button,a,input,textarea,select,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[tabindex]:not([tabindex="-1"])'
                 )
               )
-              hittable = !targetDisabled && hitIsInteractive
+              hittable = !blockedByDisabledControl && hitIsInteractive
             }
           }
         }
@@ -452,7 +536,11 @@ export function findFfmpeg({
   candidates = [process.env.FFMPEG_PATH, 'ffmpeg'].filter(Boolean),
 } = {}) {
   for (const candidate of candidates) {
-    const probe = spawnSync(candidate, ['-version'], { stdio: 'ignore', timeout: timeoutMs })
+    const probe = spawnSync(candidate, ['-version'], {
+      stdio: 'ignore',
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL',
+    })
     if (!probe.error && probe.status === 0) return candidate
   }
   return ''
@@ -787,13 +875,15 @@ export class FlowRunner {
   async runCommand(command, frame) {
     const { name, args } = commandParts(command)
     const started = Date.now()
+    const safeCommand = redactValue(command, this.secrets)
+    const { args: safeArgs } = commandParts(safeCommand)
     const record = {
       file: path.relative(process.cwd(), frame.file),
-      command: redactValue(command, this.secrets),
+      command: safeCommand,
       status: 'running',
     }
     this.records.push(record)
-    this.log(`${record.file}: ${name} ${args === null ? '' : JSON.stringify(args)}`.trim())
+    this.log(`${record.file}: ${name} ${safeArgs === null ? '' : JSON.stringify(safeArgs)}`.trim())
     const optional = Boolean(args && typeof args === 'object' && args.optional)
     try {
       await this.execute(name, args, frame)

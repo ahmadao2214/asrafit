@@ -422,6 +422,25 @@ describe('FlowRunner commands', () => {
       /\[redacted\]/
     )
     expect(JSON.stringify(flow.records)).not.toContain('secret-pw')
+
+    // Password containing double quotes must not leak through JSON-escaped log lines or errors.
+    const quotedLogged = []
+    const quotedFlow = new FlowRunner({
+      page: fakePage({ initial: { elements: [] } }),
+      outDir: path.join(dir, 'out-quoted'),
+      env: { VERIFY_URL: 'http://app/', PERSONA_PASSWORD: 'pw"with"quotes' },
+      log: (line) => quotedLogged.push(line),
+    })
+    quotedFlow.adjusted = () => 0
+    await expect(
+      quotedFlow.runFile(flowFile('- assertVisible: \'pw"with"quotes\'\n'))
+    ).rejects.toThrow(/\[redacted\]/)
+    expect(JSON.stringify(quotedFlow.records)).not.toContain('pw"with"quotes')
+    const quotedLogText = quotedLogged.join('\n')
+    expect(quotedLogText).not.toContain('pw"with"quotes')
+    expect(quotedLogText).not.toContain('pw\\"with\\"quotes')
+    const loggedArgJson = quotedLogged[0].slice(quotedLogged[0].indexOf('assertVisible ') + 14)
+    expect(JSON.parse(loggedArgJson)).toBe('[redacted]')
   })
 
   it('scrubs YAML-literal passwords out of runner.records and commands', async () => {
@@ -459,24 +478,56 @@ describe('FlowRunner commands', () => {
       'keep me too'
     )
 
+    const dirMarker = path.join(dir, 'dir-marker')
+    fs.mkdirSync(path.join(dirMarker, 'result.json'), { recursive: true })
+    fs.mkdirSync(path.join(dirMarker, 'screenshots'), { recursive: true })
+    fs.writeFileSync(path.join(dirMarker, 'screenshots/notes.txt'), 'keep notes')
+    expect(() => prepareOutDir(dirMarker)).toThrow(/is not a file|Refusing to clean unrecognized/)
+    expect(fs.readFileSync(path.join(dirMarker, 'screenshots/notes.txt'), 'utf8')).toBe(
+      'keep notes'
+    )
+
+    const nestedNotes = path.join(dir, 'nested-notes')
+    fs.mkdirSync(path.join(nestedNotes, 'screenshots'), { recursive: true })
+    fs.writeFileSync(path.join(nestedNotes, 'result.json'), '{}')
+    fs.writeFileSync(path.join(nestedNotes, 'screenshots/notes.txt'), 'keep notes too')
+    expect(() => prepareOutDir(nestedNotes)).toThrow(/unexpected in screenshots\//)
+    expect(fs.readFileSync(path.join(nestedNotes, 'screenshots/notes.txt'), 'utf8')).toBe(
+      'keep notes too'
+    )
+
     const owned = path.join(dir, 'owned')
     fs.mkdirSync(path.join(owned, 'logs'), { recursive: true })
     fs.mkdirSync(path.join(owned, 'attempt-1'), { recursive: true })
+    fs.mkdirSync(path.join(owned, 'takeScreenshot'), { recursive: true })
+    fs.mkdirSync(path.join(owned, 'startRecording'), { recursive: true })
     fs.writeFileSync(path.join(owned, 'commands.json'), '[]')
     fs.writeFileSync(path.join(owned, 'logs/runner.log'), 'ok\n')
+    fs.writeFileSync(path.join(owned, 'takeScreenshot/01.png'), 'png')
+    fs.writeFileSync(path.join(owned, 'startRecording/recording.mp4'), 'mp4')
     prepareOutDir(owned)
     expect(fs.existsSync(path.join(owned, 'commands.json'))).toBe(false)
     expect(fs.existsSync(path.join(owned, '.pw-runner'))).toBe(true)
     expect(fs.existsSync(path.join(owned, 'logs'))).toBe(true)
   })
 
-  it('bounds findFfmpeg() probe timeout when ffmpeg hangs', () => {
+  it('bounds findFfmpeg() probe timeout when ffmpeg hangs or ignores SIGTERM', () => {
     const hangScript = path.join(dir, 'hang-ffmpeg.sh')
     fs.writeFileSync(hangScript, '#!/bin/sh\nsleep 10\n')
     fs.chmodSync(hangScript, 0o755)
     const started = Date.now()
     expect(findFfmpeg({ timeoutMs: 150, candidates: [hangScript] })).toBe('')
     expect(Date.now() - started).toBeLessThan(2000)
+
+    const trapTermScript = path.join(dir, 'trap-ffmpeg.sh')
+    fs.writeFileSync(
+      trapTermScript,
+      `#!/bin/sh\nexec "${process.execPath}" -e "process.on('SIGTERM', () => {}); setTimeout(() => {}, 10000)"\n`
+    )
+    fs.chmodSync(trapTermScript, 0o755)
+    const trapStarted = Date.now()
+    expect(findFfmpeg({ timeoutMs: 200, candidates: [trapTermScript] })).toBe('')
+    expect(Date.now() - trapStarted).toBeLessThan(1000)
   })
 
   it('terminates hung subprocesses within timeoutMs and does not exit(1) inside try', async () => {
@@ -517,6 +568,11 @@ describe('Chromium layout clipping and redaction', () => {
             <div role="button" data-testid="role-wrap" style="width:160px;height:40px" onclick="document.getElementById('status').textContent='RoleClicked'">
               <span style="pointer-events:none">InnerLabel</span>
             </div>
+            <main tabindex="-1" onclick="document.getElementById('status').textContent='MainClicked'">
+              <button data-testid="disabled-wrap-btn" style="pointer-events:none;width:160px;height:40px">
+                <span>NoSpanTap</span>
+              </button>
+            </main>
           </body>
         </html>`)
     })
@@ -582,6 +638,52 @@ describe('Chromium layout clipping and redaction', () => {
         timeouts: { lookup: 250, optionalLookup: 150 },
       })
       expect(resPeFail.status).toBe('failed')
+
+      const flowNoSpanTap = path.join(dir, 'no-span-tap.yaml')
+      fs.writeFileSync(
+        flowNoSpanTap,
+        `url: ${url}
+---
+- launchApp
+- assertVisible: "NoSpanTap"
+- tapOn: "NoSpanTap"
+`
+      )
+      const resNoSpanTap = await runFlowFile({
+        browser,
+        file: flowNoSpanTap,
+        outDir: path.join(dir, 'out-no-span-tap'),
+        env: { VERIFY_URL: url },
+        echo: () => {},
+        timeouts: { lookup: 250, optionalLookup: 150 },
+      })
+      expect(resNoSpanTap.status).toBe('failed')
+
+      const flowOptionalNoSpanTap = path.join(dir, 'opt-no-span-tap.yaml')
+      fs.writeFileSync(
+        flowOptionalNoSpanTap,
+        `url: ${url}
+---
+- launchApp
+- tapOn:
+    text: "NoSpanTap"
+    optional: true
+- assertNotVisible: "MainClicked"
+`
+      )
+      const resOptionalNoSpanTap = await runFlowFile({
+        browser,
+        file: flowOptionalNoSpanTap,
+        outDir: path.join(dir, 'out-opt-no-span-tap'),
+        env: { VERIFY_URL: url },
+        echo: () => {},
+        timeouts: { lookup: 250, optionalLookup: 150 },
+      })
+      expect(resOptionalNoSpanTap.status).toBe('passed')
+      const optCommands = JSON.parse(
+        fs.readFileSync(path.join(dir, 'out-opt-no-span-tap/commands.json'), 'utf8')
+      )
+      expect(optCommands.find((entry) => entry.command?.tapOn)?.status).toBe('skipped')
 
       const flowBlocked = path.join(dir, 'blocked-secret.yaml')
       fs.writeFileSync(
