@@ -1,8 +1,11 @@
 // One Jest run, two projects:
-// - node: Convex functions, lib/ utilities, hook logic, the scripts/ tools and
-//   the babel/ plugins. No React Native runtime.
+// - node: only the pure-Node tests `bun test` can't run (jsdom, jest.mock
+//   hoisting of React Native/Expo, async fake timers). Every other Node test
+//   (Convex functions, lib/, hooks/, scripts/, babel/) runs on `bun test` via
+//   scripts/ci/run-bun-tests.mjs; scripts/ci/node-test-split.cjs owns the split.
 // - react-native: components and screens, on the jest-expo preset (RN renderer,
 //   native module mocks, Babel via babel-preset-expo).
+const { JEST_NODE_FILES } = require('./scripts/ci/node-test-split.cjs')
 
 // Agent/editor worktrees live under .claude/worktrees and contain a full copy
 // of the repo (including package.json); without this Jest runs every test twice
@@ -23,14 +26,7 @@ module.exports = {
     {
       displayName: 'node',
       testEnvironment: 'node',
-      testMatch: [
-        '<rootDir>/convex/__tests__/**/*.test.ts',
-        '<rootDir>/lib/__tests__/**/*.test.ts',
-        '<rootDir>/hooks/__tests__/**/*.test.ts',
-        '<rootDir>/scripts/**/*.test.mjs',
-        '<rootDir>/landing/**/*.test.mjs',
-        '<rootDir>/babel/__tests__/**/*.test.mjs',
-      ],
+      testMatch: JEST_NODE_FILES.map((file) => `<rootDir>/${file}`),
       moduleFileExtensions: ['ts', 'tsx', 'js', 'mjs', 'cjs', 'json'],
       // Its own Babel setup, not babel.config.js: babel-preset-expo rewrites
       // process.env for the app bundle, which breaks the Node scripts. Node 22

@@ -12,106 +12,141 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  unit:
-    name: Unit tests (Jest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          filter: blob:none
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.5
-      - name: Cache Bun packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
-      - run: bun install --frozen-lockfile
-      - name: Run unit tests (budgeted)
-        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Jest)" --max-seconds 120 -- bun run test:ci
-
-  typecheck:
-    name: Typecheck
+  # Pure-Node unit tests (Convex, lib/, hooks/, scripts/, babel/) on native
+  # `bun test`; the few that need Jest run with the React Native shards.
+  unit-bun:
+    name: Unit tests (Bun)
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           filter: blob:none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.5
       - name: Cache Bun packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: |
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - name: Run typecheck (budgeted)
-        run: node scripts/ci/run-budgeted.mjs --name "Typecheck" --max-seconds 30 -- bun run typecheck
+      - name: Run Bun unit tests (budgeted)
+        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Bun)" --max-seconds 30 -- bun run test:unit --randomize
+
+  # Jest: components and screens (jest-expo), plus the Node tests listed in
+  # scripts/ci/node-test-split.cjs. Four shards in parallel, transform cache kept.
+  unit-rn:
+    name: Unit tests (Jest RN ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - name: Cache Bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: Cache Jest transforms
+        uses: actions/cache@v6
+        with:
+          path: .jest-cache
+          key: jest-${{ runner.os }}-${{ hashFiles('bun.lock', 'jest.config.js', 'babel.config.js') }}
+          restore-keys: |
+            jest-${{ runner.os }}-
+      - name: Run Jest shard (budgeted)
+        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Jest RN ${{ matrix.shard }}/4)" --max-seconds 45 -- ./node_modules/.bin/jest --ci --randomize --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/4
+
+  static:
+    name: Typecheck, lint & format
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: blob:none
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - name: Cache Bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: Run typecheck, lint and format check (budgeted)
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci/run-budgeted.mjs --name "Typecheck, lint & format" --max-seconds 45 -- sh -c "bun run typecheck && bun run lint && bun run format:check"
 
   progression:
     name: Workout progression model
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.5
-      - run: bun install --frozen-lockfile
-      - name: Replay progression on a disposable Convex database
-        run: |
-          cd "$RUNNER_TEMP"
-          curl --fail --silent --show-error --location --retry 2 -o backend.zip https://github.com/get-convex/convex-backend/releases/download/precompiled-2026-10-10-72ce13c/convex-local-backend-x86_64-unknown-linux-gnu.zip
-          echo 'fcc51faa1168011819eec9aba85bf6959a6a7ce3929381cdc21c7da29f4bf3d5  backend.zip' | sha256sum --check
-          unzip -q backend.zip
-          chmod +x convex-local-backend
-          CONVEX_LOCAL_BACKEND="$RUNNER_TEMP/convex-local-backend" bash "$GITHUB_WORKSPACE/scripts/progression/run.sh"
-
-  lint:
-    name: Lint & format
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           filter: blob:none
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.5
       - name: Cache Bun packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: |
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - name: Run lint and format check (budgeted)
-        env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_PUSH_BEFORE: ${{ github.event.before }}
-        run: node scripts/ci/run-budgeted.mjs --name "Lint & format" --max-seconds 30 -- sh -c "bun run lint && bun run format:check"
+      # Keyed on the pinned zip's sha256, so a new pin downloads once.
+      - name: Cache Convex local backend
+        id: convex-backend-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/convex-backend
+          key: convex-local-backend-${{ runner.os }}-fcc51faa1168011819eec9aba85bf6959a6a7ce3929381cdc21c7da29f4bf3d5
+      - name: Download Convex local backend
+        if: steps.convex-backend-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/convex-backend"
+          cd "$RUNNER_TEMP/convex-backend"
+          curl --fail --silent --show-error --location --retry 2 -o backend.zip https://github.com/get-convex/convex-backend/releases/download/precompiled-2026-10-10-72ce13c/convex-local-backend-x86_64-unknown-linux-gnu.zip
+          echo 'fcc51faa1168011819eec9aba85bf6959a6a7ce3929381cdc21c7da29f4bf3d5  backend.zip' | sha256sum --check
+          unzip -q backend.zip
+          rm backend.zip
+          chmod +x convex-local-backend
+      - name: Replay progression on a disposable Convex database
+        run: CONVEX_LOCAL_BACKEND="$RUNNER_TEMP/convex-backend/convex-local-backend" bash "$GITHUB_WORKSPACE/scripts/progression/run.sh"
 
   # Plans Web E2E: selects the backend mode ("preview", "shared", or "dev"),
   # picks affected flows on PRs (all flows on main/manual), and balances them
@@ -127,11 +162,11 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       reason: ${{ steps.plan.outputs.reason }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           filter: blob:none
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Plan Web E2E shards and backend
@@ -178,15 +213,15 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           filter: blob:none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Download shard results
         if: needs.e2e-plan.outputs.run_e2e == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: e2e-results-shard-*
           path: e2e-artifacts/shards/

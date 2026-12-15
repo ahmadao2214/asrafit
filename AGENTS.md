@@ -179,15 +179,18 @@ The flow layout and the Maestro findings for this suite are in `.maestro/flow-la
 - To verify a UI change in the app, use the `verify-wander-fit` skill (`.claude/skills/verify-wander-fit/SKILL.md`; Cursor and Codex reach the same files through `.cursor/skills/` and `.agents/skills/`). It launches the web export against the E2E backend, runs doctor, drives the Maestro journeys with fresh personas, keeps the evidence and cleans up.
 - `/create-verification-skill` and `/maintain-verification-skill` are pstack's skills, vendored in `.claude/skills/`. A Codex agent that can't run a slash command reads the `SKILL.md` and follows it. Provenance, license and the nightly maintenance run: `.claude/docs/pstack/README.md`.
 
-### One Test Runner: Jest
+### Two Test Runners: `bun test` and Jest
 
-Every unit and component test runs under **Jest**, in one run with two projects (`jest.config.js`):
+Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Components, screens and a few Node files that need Jest-only features run on **Jest**, in one run with two projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
 
-| Project | Directories | File type | Environment |
-|---------|-------------|-----------|-------------|
-| `node` | `convex/__tests__/`, `lib/__tests__/`, `hooks/__tests__/` (`*.test.ts`); `scripts/**`, `babel/__tests__/` (`*.test.mjs`) | `*.test.ts`, `*.test.mjs` | Node, no React Native runtime. TypeScript and ESM go through a plain Babel setup (not `babel.config.js`). |
-| `react-native` | `app/**/__tests__/`, `components/**/__tests__/` | `*.test.tsx` (`*.test.ts` also matches) | `jest-expo` preset: RN renderer, native module mocks, `babel-preset-expo`. |
+| Runner | Directories | File type | Environment |
+|--------|-------------|-----------|-------------|
+| `bun test` (`scripts/ci/run-bun-tests.mjs`) | `convex/__tests__/`, `lib/__tests__/`, `hooks/__tests__/` (`*.test.ts`); `scripts/**`, `landing/**`, `babel/__tests__/` (`*.test.mjs`) | `*.test.ts`, `*.test.mjs` | Bun, no React Native runtime. One process for all files, so module state and globals are shared between files. |
+| Jest `node` project | Only the files in `JEST_NODE_FILES` (`scripts/ci/node-test-split.cjs`) | `*.test.ts`, `*.test.mjs` | Node via a plain Babel setup (not `babel.config.js`). For `@jest-environment jsdom`, `jest.mock('react-native' \| 'expo-*')` that Bun 1.3.5 can't hoist, and `jest.advanceTimersByTimeAsync`. |
+| Jest `react-native` project | `app/**/__tests__/`, `components/**/__tests__/` | `*.test.tsx` (`*.test.ts` also matches) | `jest-expo` preset: RN renderer, native module mocks, `babel-preset-expo`. |
 
+- A new Node test goes to `bun test` by default. Move it to Jest only if Bun can't run it: add it to `JEST_NODE_FILES` with the reason.
+- Under `bun test` every file shares one process. Restore what you change in `afterEach` (`jest.useRealTimers()`, `globalThis` properties, spies), and don't rely on two `Date.now()` calls differing: fast runs land in the same millisecond, so step the clock with fake timers.
 - Use the Jest globals (`describe`, `it`, `expect`, `jest.fn()`, `jest.mock()`) with no import. Their types come from `@types/jest` via `"types"` in `tsconfig.json`.
 - `expect` takes one argument. To say which case failed inside a loop, put the case in the value, e.g. `expect(missing).toEqual([])`.
 - Convex tests that use `convex-test` load the functions with `convexModules()` from `jest/convexModules.ts`, not Vite's `import.meta.glob`.
@@ -274,14 +277,16 @@ describe('calculateSomething', () => {
 
 ### Running Tests
 ```bash
-bun run test                 # every test once (both projects)
-bun run test -- <pattern>    # specific files
-bun run test:watch           # watch mode
-bun run test:ci              # CI mode (jest --ci); the blocking CI job
-bun run typecheck            # tsgo --noEmit over the whole project, tests included (typecheck:tsc for tsc fallback)
+bun run test                     # every test once: bun test, then Jest
+bun run test:unit                # bun test only (pure-Node tests)
+bun run test:unit -- <pattern>   # bun test, files whose path contains <pattern>
+bun run test:jest -- <pattern>   # Jest only, specific files
+bun run test:watch               # Jest watch mode
+bun run test:ci                  # CI mode: bun test --randomize, then jest --ci --randomize
+bun run typecheck                # tsgo --noEmit over the whole project, tests included (typecheck:tsc for tsc fallback)
 ```
 
-Before opening a PR, `bun run test:ci` and `bun run typecheck` should both pass; CI blocks on both. Bun is the only package manager (`bun install`; the lockfile is `bun.lock`).
+Before opening a PR, `bun run test:ci` and `bun run typecheck` should both pass; CI blocks on both. In CI (`.github/workflows/checks.yml`) the unit tests run as `Unit tests (Bun)` plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`; the lockfile is `bun.lock`).
 
 **Reference implementations:**
 - Component tests: `components/system/__tests__/TypographyButton.test.tsx`

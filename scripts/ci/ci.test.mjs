@@ -1,4 +1,6 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { parse } from 'yaml'
 import {
@@ -10,11 +12,23 @@ import {
   root,
 } from './check-format.mjs'
 import { evaluateBudget, parseBudgetArgs } from './run-budgeted.mjs'
+import {
+  JEST_NODE_FILES,
+  bunTestFiles,
+  discoverNodeTests,
+  parseArgs,
+  selectFiles,
+} from './run-bun-tests.mjs'
 
 const checks = parse(fs.readFileSync(path.join(root, '.github/workflows/checks.yml'), 'utf8'))
 const runWorkflow = parse(
   fs.readFileSync(path.join(root, '.github/workflows/web-e2e-run.yml'), 'utf8')
 )
+const androidWorkflow = parse(
+  fs.readFileSync(path.join(root, '.github/workflows/android-e2e.yml'), 'utf8')
+)
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+const jestConfig = createRequire(import.meta.url)(path.join(root, 'jest.config.js'))
 
 describe('run-budgeted', () => {
   it('parses name, max-seconds, and command after --', () => {
@@ -140,42 +154,73 @@ describe('CI workflow speed and budgets', () => {
     expect(advisory.if).not.toContain('always()')
   })
 
-  it('sets explicit timeout-minutes, blobless checkouts, Bun cache, and budgeted unit/typecheck/lint runs', () => {
-    for (const name of ['unit', 'typecheck', 'lint', 'e2e-plan', 'web-e2e']) {
+  it('splits unit tests into Bun and four Jest shards, and checks static in one job', () => {
+    expect(checks.jobs.unit).toBeUndefined()
+    expect(checks.jobs.typecheck).toBeUndefined()
+    expect(checks.jobs.lint).toBeUndefined()
+    for (const name of ['unit-bun', 'unit-rn', 'static', 'progression', 'e2e-plan', 'web-e2e']) {
       expect(checks.jobs[name]['timeout-minutes']).toBeGreaterThan(0)
     }
-    const unitCheckout = checks.jobs.unit.steps[0]
-    expect(unitCheckout.with.filter).toBe('blob:none')
-    const lintCheckout = checks.jobs.lint.steps[0]
-    expect(lintCheckout.with.filter).toBe('blob:none')
-    expect(lintCheckout.with['fetch-depth']).toBe(
+
+    const bun = checks.jobs['unit-bun']
+    expect(bun.name).toBe('Unit tests (Bun)')
+    const bunRun = bun.steps.find((s) => (s.run || '').includes('test:unit'))
+    expect(bunRun.run).toContain('run-budgeted.mjs')
+    expect(bunRun.run).toContain('--max-seconds 30 -- bun run test:unit --randomize')
+
+    const rn = checks.jobs['unit-rn']
+    expect(rn.name).toBe('Unit tests (Jest RN ${{ matrix.shard }}/4)')
+    expect(rn.strategy['fail-fast']).toBe(false)
+    expect(rn.strategy.matrix.shard).toEqual([1, 2, 3, 4])
+    const jestCache = rn.steps.find((s) => s.with?.path === '.jest-cache')
+    expect(jestCache.uses).toMatch(/^actions\/cache@/)
+    expect(jestCache.with.key).toContain(
+      "hashFiles('bun.lock', 'jest.config.js', 'babel.config.js')"
+    )
+    expect(jestCache.with['restore-keys']).toBeTruthy()
+    const rnRun = rn.steps.find((s) => (s.run || '').includes('jest'))
+    expect(rnRun.run).toContain('run-budgeted.mjs')
+    expect(rnRun.run).toContain(
+      '--max-seconds 45 -- ./node_modules/.bin/jest --ci --randomize --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/4'
+    )
+
+    const stat = checks.jobs.static
+    expect(stat.name).toBe('Typecheck, lint & format')
+    expect(stat['timeout-minutes']).toBe(3)
+    expect(stat.steps[0].with['fetch-depth']).toBe(
       "${{ github.event_name == 'push' && '0' || '2' }}"
     )
+    const staticRun = stat.steps.find((s) => (s.run || '').includes('bun run lint'))
+    expect(staticRun.run).toContain('run-budgeted.mjs')
+    expect(staticRun.run).toContain('--max-seconds 45')
+    expect(staticRun.run).toContain('bun run typecheck && bun run lint && bun run format:check')
+    expect(staticRun.env.GITHUB_EVENT_NAME).toBe('${{ github.event_name }}')
+    expect(staticRun.env.GITHUB_PUSH_BEFORE).toBe('${{ github.event.before }}')
 
-    const unitRun = checks.jobs.unit.steps.find((s) => (s.run || '').endsWith('-- bun run test:ci'))
-    expect(unitRun.run).toContain('run-budgeted.mjs')
-    expect(unitRun.run).toContain('--max-seconds 120')
-
-    const typecheckRun = checks.jobs.typecheck.steps.find((s) =>
-      (s.run || '').includes('typecheck')
+    const backendCache = checks.jobs.progression.steps.find((s) => s.id === 'convex-backend-cache')
+    expect(backendCache.uses).toMatch(/^actions\/cache@/)
+    expect(backendCache.with.key).toContain(
+      'fcc51faa1168011819eec9aba85bf6959a6a7ce3929381cdc21c7da29f4bf3d5'
     )
-    expect(typecheckRun.run).toContain('run-budgeted.mjs')
-    expect(typecheckRun.run).toContain('--max-seconds 30')
+    const download = checks.jobs.progression.steps.find((s) =>
+      (s.run || '').includes('sha256sum --check')
+    )
+    expect(download.if).toBe("steps.convex-backend-cache.outputs.cache-hit != 'true'")
 
-    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
     expect(pkg.scripts.typecheck).toBe('tsgo --noEmit')
     expect(pkg.scripts['typecheck:tsc']).toBe('tsc --noEmit')
-
-    const lintRun = checks.jobs.lint.steps.find((s) => (s.run || '').includes('bun run lint'))
-    expect(lintRun.run).toContain('run-budgeted.mjs')
-    expect(lintRun.run).toContain('bun run format:check')
-    expect(lintRun.env.GITHUB_EVENT_NAME).toBe('${{ github.event_name }}')
-    expect(lintRun.env.GITHUB_PUSH_BEFORE).toBe('${{ github.event.before }}')
+    expect(pkg.scripts['test:unit']).toBe('node scripts/ci/run-bun-tests.mjs')
+    expect(pkg.scripts['test:jest']).toBe('jest')
+    expect(pkg.scripts.test).toBe('node scripts/ci/run-bun-tests.mjs && jest')
+    expect(pkg.scripts['test:ci']).toBe(
+      'node scripts/ci/run-bun-tests.mjs --randomize && jest --ci --randomize'
+    )
 
     for (const current of [
-      checks.jobs.unit,
-      checks.jobs.typecheck,
-      checks.jobs.lint,
+      bun,
+      rn,
+      stat,
+      checks.jobs.progression,
       runWorkflow.jobs['e2e-build'],
       runWorkflow.jobs['e2e-shard'],
     ]) {
@@ -184,6 +229,33 @@ describe('CI workflow speed and budgets', () => {
       )
       expect(current.steps[0].with?.filter).toBe('blob:none')
     }
+  })
+
+  it('pins the Node 24 majors of the GitHub actions in checks and Android E2E', () => {
+    const want = {
+      'actions/checkout': 'v7',
+      'actions/cache': 'v6',
+      'actions/setup-node': 'v7',
+      'actions/upload-artifact': 'v7',
+      'actions/download-artifact': 'v8',
+      'actions/setup-java': 'v6',
+    }
+    const stale = []
+    for (const [file, workflow] of [
+      ['checks.yml', checks],
+      ['android-e2e.yml', androidWorkflow],
+    ]) {
+      for (const [jobName, job] of Object.entries(workflow.jobs)) {
+        for (const step of job.steps || []) {
+          const [action, version] = String(step.uses || '').split('@')
+          if (want[action] && version !== want[action]) {
+            stale.push(`${file} ${jobName}: ${step.uses}`)
+          }
+          if (action === 'actions/setup-node') expect(step.with['node-version']).toBe(22)
+        }
+      }
+    }
+    expect(stale).toEqual([])
   })
 
   it('ships valid oxlint, oxfmt, and hk configs', () => {
@@ -199,5 +271,52 @@ describe('CI workflow speed and budgets', () => {
     expect(hk).toContain('Builtins.oxfmt')
     expect(hk).toContain('Builtins.oxlint')
     expect(hk).toContain('bun run typecheck')
+  })
+})
+
+describe('Node test split between bun test and Jest', () => {
+  const nodeProject = jestConfig.projects.find((p) => p.displayName === 'node')
+  const jestNodeFiles = nodeProject.testMatch.map((m) => m.replace('<rootDir>/', '')).sort()
+
+  it('gives every Node test file to exactly one runner', () => {
+    const all = discoverNodeTests()
+    const bun = bunTestFiles()
+    expect(all.length).toBeGreaterThan(100)
+    expect(jestNodeFiles).toEqual([...JEST_NODE_FILES].sort())
+
+    const overlap = bun.filter((file) => jestNodeFiles.includes(file))
+    expect(overlap).toEqual([])
+    const missed = all.filter((file) => !bun.includes(file) && !jestNodeFiles.includes(file))
+    expect(missed).toEqual([])
+    const unknownJest = jestNodeFiles.filter((file) => !all.includes(file))
+    expect(unknownJest).toEqual([])
+    expect(bun.length + jestNodeFiles.length).toBe(all.length)
+  })
+
+  it('matches what Jest itself lists for its node project', () => {
+    const listed = spawnSync(
+      path.join(root, 'node_modules/.bin/jest'),
+      ['--listTests', '--selectProjects', 'node'],
+      { cwd: root, encoding: 'utf8' }
+    )
+    expect(listed.status).toBe(0)
+    const files = listed.stdout
+      .split('\n')
+      // Jest also prints "Running one project: node" to stdout.
+      .filter((line) => path.isAbsolute(line))
+      .map((file) => path.relative(root, file).split(path.sep).join('/'))
+      .sort()
+    expect(files).toEqual([...JEST_NODE_FILES].sort())
+  })
+
+  it('forwards bun test flags and narrows files by path pattern', () => {
+    expect(parseArgs(['--randomize', '--seed', '42', 'convex/__tests__/users'])).toEqual({
+      flags: ['--randomize', '--seed', '42'],
+      patterns: ['convex/__tests__/users'],
+    })
+    expect(
+      selectFiles(['convex/__tests__/users.test.ts', 'lib/__tests__/a.test.ts'], ['./lib/'])
+    ).toEqual(['lib/__tests__/a.test.ts'])
+    expect(selectFiles(['a.test.ts'], [])).toEqual(['a.test.ts'])
   })
 })

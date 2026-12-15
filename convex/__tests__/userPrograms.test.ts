@@ -47,7 +47,15 @@ const intake = (sportId: Id<'sports'>) => ({
 })
 
 describe('season date after intake is redone', () => {
+  // The newest initial intake wins by completedAt. On a fast run both intakes
+  // land in the same millisecond and tie, so step the clock between them.
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
   it('drops the old first game when the new intake has no season', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    jest.setSystemTime(new Date(2026, 10, 16, 9, 0))
     const t = newTest()
     const { sportId } = await setup(t)
     const asAthlete = t.withIdentity({ subject: clerkId })
@@ -60,6 +68,7 @@ describe('season date after intake is redone', () => {
     const first = await asAthlete.query(api.userPrograms.getCurrentProgramState, {})
     expect(typeof first?.seasonStartsAt).toBe('number')
 
+    jest.setSystemTime(new Date(2026, 10, 16, 9, 5))
     await asAthlete.mutation(api.userPrograms.deleteProgram, {})
     await asAthlete.mutation(api.userPrograms.completeIntake, {
       ...intake(sportId),
