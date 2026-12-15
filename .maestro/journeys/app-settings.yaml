@@ -46,6 +46,27 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     notVisible: "Back squat 1RM"
     timeout: 15000
+# Keyboard (#181): closing the sheet returns focus to the max tile, so Enter
+# and then Space each open it again.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Back squat 1RM"
+    timeout: 15000
+- tapOn:
+    id: "max-sheet-close|Close"
+- extendedWaitUntil:
+    notVisible: "Back squat 1RM"
+    timeout: 15000
+- pressKey: Space
+- extendedWaitUntil:
+    visible: "Back squat 1RM"
+    timeout: 15000
+- takeScreenshot: 00b-max-sheet-from-keyboard
+- tapOn:
+    id: "max-sheet-close|Close"
+- extendedWaitUntil:
+    notVisible: "Back squat 1RM"
+    timeout: 15000
 # The App settings row sits just above Sign Out, below the 625px viewport.
 # Profile scrolls inside the page, so follow the same #sign-out link the
 # sign-in journey uses to bring that end of the list into view.

@@ -26,6 +26,7 @@ Preconditions:
 - **Turn analytics off.** It taps `id: "Share anonymous usage analytics"` and waits for "send usage data from this account" (`02-settings-opted-out`).
 - **Persistence.** It taps `id: "Back"`, waits for `profile-app-settings`, reopens App Settings and waits for the opted-out line again (`03-settings-persisted-off`).
 - **Restore.** It taps the switch again and waits for the "Never includes your name" description.
+- **Keyboard (#181).** The tap leaves focus on the switch. `pressKey: Space` turns analytics off once (the opted-out line, and `checked: false`), and `pressKey: Enter` turns it back on once (`checked: true`). A double press would land on the state it started from, so the flow fails on it.
 - **Side effect.** `analyticsOptOut` on the persona's `users` row, read back through the reopened screen.
 - **Proof.** `e2e-artifacts/settings-telemetry/web/<timestamp>/settings-telemetry/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `result.json` with `"status": "passed"`.
 

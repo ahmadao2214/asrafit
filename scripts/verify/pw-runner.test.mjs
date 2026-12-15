@@ -33,13 +33,14 @@ import {
   swipePoints,
 } from './pw-runner.mjs'
 
-function el(pathId, { ids = [], texts = [], visible = true, hittable = true, rect } = {}) {
+function el(pathId, { ids = [], texts = [], visible = true, hittable = true, rect, checked } = {}) {
   return {
     path: pathId,
     ids,
     texts,
     visible,
     hittable,
+    ...(checked === undefined ? {} : { checked }),
     rect: rect || { x: 0, y: 0, width: 10, height: 10 },
   }
 }
@@ -132,6 +133,15 @@ describe('Maestro matching', () => {
     expect(elementMatches(title, { id: 'execute-title', text: 'Back Squat' })).toBe(true)
     expect(elementMatches(title, { id: 'execute-title', text: 'Bench Press' })).toBe(false)
     expect(elementMatches(title, {})).toBe(false)
+  })
+
+  it('matches checked against aria-checked, and only on elements that report it', () => {
+    const on = el('/0', { ids: ['settings-analytics'], checked: true })
+    expect(elementMatches(on, { id: 'settings-analytics', checked: true })).toBe(true)
+    expect(elementMatches(on, { id: 'settings-analytics', checked: false })).toBe(false)
+    const plain = el('/1', { ids: ['settings-back'] })
+    expect(elementMatches(plain, { id: 'settings-back', checked: false })).toBe(false)
+    expect(normalizeSelector({ id: 'a', checked: false })).toEqual({ id: 'a', checked: false })
   })
 
   it('matches text with regex characters literally when it is not a valid regex', () => {
@@ -278,7 +288,10 @@ function fakePage(screens) {
         screen.onClick?.(page, x, y)
       },
     },
-    keyboard: { type: async (text) => events.push(`type ${text}`) },
+    keyboard: {
+      type: async (text) => events.push(`type ${text}`),
+      press: async (key) => events.push(`press ${key}`),
+    },
     screenshot: async ({ path: file }) => {
       fs.mkdirSync(path.dirname(file), { recursive: true })
       fs.writeFileSync(file, 'png')
@@ -361,6 +374,18 @@ describe('FlowRunner commands', () => {
     ])
   })
 
+  it('presses a key on the focused control, and refuses a key it does not know', async () => {
+    const page = fakePage({ initial: { elements: [] } })
+    const flow = runner(page)
+    await flow.runFile(
+      flowFile('- pressKey: Enter\n- pressKey: space\n- pressKey:\n    key: Tab\n')
+    )
+    expect(page.events).toEqual(['press Enter', 'press Space', 'press Tab'])
+    await expect(flow.runFile(flowFile('- pressKey: F13\n'))).rejects.toThrow(
+      'Unsupported key "F13" for pressKey'
+    )
+  })
+
   it('never records the evaluated password, only the template', async () => {
     const page = fakePage({ initial: { elements: [] } })
     const flow = runner(page)
@@ -428,8 +453,8 @@ describe('FlowRunner commands', () => {
 
   it('rejects a command it does not support', async () => {
     const page = fakePage({ initial: { elements: [] } })
-    await expect(runner(page).runFile(flowFile('- pressKey: Enter\n'))).rejects.toThrow(
-      /Unsupported command "pressKey"/
+    await expect(runner(page).runFile(flowFile('- hideKeyboard\n'))).rejects.toThrow(
+      /Unsupported command "hideKeyboard"/
     )
   })
 

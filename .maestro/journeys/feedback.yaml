@@ -93,6 +93,17 @@ url: ${VERIFY_URL}
           start: "50%, 85%"
           end: "50%, 45%"
           duration: 400
+# Keyboard (#181): Tab from Blocking reaches Annoying, and Space selects it.
+- tapOn:
+    id: bug-severity-blocking
+- pressKey: Tab
+- pressKey: Space
+- assertVisible:
+    id: bug-severity-annoying
+    checked: true
+- assertVisible:
+    id: bug-severity-blocking
+    checked: false
 - tapOn:
     id: bug-severity-minor
 - tapOn:

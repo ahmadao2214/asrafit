@@ -341,6 +341,10 @@ export function elementMatches(element, selector) {
   }
   if (selector.id !== undefined && !test(selector.id, element.ids)) return false
   if (selector.text !== undefined && !test(selector.text, element.texts)) return false
+  // Maestro's `checked:` reads a checkbox, switch or radio. On web that is aria-checked.
+  if (selector.checked !== undefined && String(element.checked) !== String(selector.checked)) {
+    return false
+  }
   return selector.id !== undefined || selector.text !== undefined
 }
 
@@ -525,10 +529,12 @@ export function collectElements() {
             }
           }
         }
+        const ariaChecked = element.getAttribute('aria-checked')
         out.push({
           path: childPath,
           ids,
           texts: texts.filter(Boolean),
+          ...(ariaChecked === null ? {} : { checked: ariaChecked === 'true' }),
           visible,
           hittable,
           rect: { x: left, y: top, width: right - left, height: bottom - top },
@@ -789,6 +795,7 @@ export const SUPPORTED_COMMANDS = [
   'assertNotVisible',
   'tapOn',
   'inputText',
+  'pressKey',
   'copyTextFrom',
   'swipe',
   'takeScreenshot',
@@ -796,6 +803,16 @@ export const SUPPORTED_COMMANDS = [
   'stopRecording',
   'waitForAnimationToEnd',
 ]
+
+// pressKey names (case-insensitive) -> Playwright keys. Maestro's names, plus
+// Space, which web controls promise and Maestro has no name for.
+export const PRESS_KEYS = {
+  enter: 'Enter',
+  tab: 'Tab',
+  backspace: 'Backspace',
+  escape: 'Escape',
+  space: 'Space',
+}
 
 class FlowError extends Error {}
 
@@ -1055,6 +1072,18 @@ export class FlowRunner {
       case 'inputText': {
         const text = typeof args === 'string' || typeof args === 'number' ? String(args) : args.text
         await page.keyboard.type(String(text))
+        this.lastInteraction = Date.now()
+        await this.settle()
+        return
+      }
+      case 'pressKey': {
+        // Presses a key on whatever has focus, as Maestro's pressKey does. A
+        // tap leaves focus on the control it pressed, so `tapOn` then
+        // `pressKey` drives that control from the keyboard.
+        const name = String(typeof args === 'string' ? args : args?.key)
+        const key = PRESS_KEYS[name.toLowerCase()]
+        if (!key) throw new Error(`Unsupported key "${name}" for pressKey`)
+        await page.keyboard.press(key)
         this.lastInteraction = Date.now()
         await this.settle()
         return
