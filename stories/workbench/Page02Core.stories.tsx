@@ -210,6 +210,7 @@ function WorkoutReviewStory() {
       sport={sport}
       scheme={scheme}
       data={workout.WORKOUT_REVIEW}
+      onReport={() => {}}
       onDoAgain={() => {}}
     />
   )
@@ -968,6 +969,9 @@ export const WorkoutDetailCompletedReview: Story = {
       '2 of 3 sets',
       'Do workout again',
     ])
+    await expect(
+      canvas.getByRole('button', { name: 'Report a problem with this workout' })
+    ).toBeVisible()
     // One list: no Review | Preview tabs, and no "4/4 sets" count beside the plan
     expect(canvas.queryByText('Preview')).toBeNull()
     expect(canvas.queryByText('4/4 sets')).toBeNull()
