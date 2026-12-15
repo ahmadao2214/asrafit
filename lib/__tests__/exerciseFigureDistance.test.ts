@@ -41,15 +41,23 @@ function separable(seed: boolean[][], p: number): number[][] {
 
 /** The exact Euclidean distance to the nearest seed (Infinity with none). */
 function brute(seed: boolean[][]): number[][] {
+  const ones: [number, number][] = []
+  for (let yy = 0; yy < seed.length; yy++) {
+    const r = seed[yy]
+    for (let xx = 0; xx < r.length; xx++) {
+      if (r[xx]) ones.push([xx, yy])
+    }
+  }
   return seed.map((row, y) =>
     row.map((_, x) => {
-      let best = Infinity
-      seed.forEach((r, yy) =>
-        r.forEach((on, xx) => {
-          if (on) best = Math.min(best, Math.hypot(xx - x, yy - y))
-        })
-      )
-      return best
+      let best2 = Infinity
+      for (let i = 0; i < ones.length; i++) {
+        const dx = ones[i][0] - x
+        const dy = ones[i][1] - y
+        const d2 = dx * dx + dy * dy
+        if (d2 < best2) best2 = d2
+      }
+      return Math.sqrt(best2)
     })
   )
 }
