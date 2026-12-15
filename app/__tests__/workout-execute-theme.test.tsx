@@ -140,7 +140,11 @@ describe('Workout execution on the sport theme', () => {
       mockDemoFigure.mockClear()
       renderSession()
       expect(mockDemoFigure).toHaveBeenCalled()
-      expect(mockDemoFigure.mock.calls.at(-1)?.slice(1)).toEqual(['soccer', scheme])
+      expect(mockDemoFigure.mock.calls.at(-1)?.slice(1)).toEqual([
+        'soccer',
+        scheme,
+        expect.any(Function),
+      ])
     }
   )
 
