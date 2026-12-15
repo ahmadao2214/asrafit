@@ -101,9 +101,13 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
 
   // Catch Android hardware Back so overlays dismiss cleanly and Execute never leaves without pausing.
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', screen.handleHardwareBack)
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!reportOpen) return screen.handleHardwareBack()
+      setReportOpen(false)
+      return true
+    })
     return () => sub.remove()
-  }, [screen.handleHardwareBack])
+  }, [reportOpen, screen.handleHardwareBack])
 
   if (screen.status === 'loading') {
     return (
