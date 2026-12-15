@@ -208,4 +208,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-15 — Fix sheet colours once in SystemSheet (#255): it re-provides its own sport and scheme inside the frame, because Tamagui's native portal renders sheet content outside the screen's SystemThemeProvider. No per-child scheme props.
 - 2026-12-15 — Run the Playwright runner suite on a Jest shard. Its Chromium test took 17.2s in CI run 49626441853 and pushed the serial Bun job over 30s. Both jobs keep their existing budgets.
+- 2026-12-15 — Today's readouts drop the faint unlit "8" layer (#254). In use it read as ghost digits, so the report overrides DESIGN.md's stadium-board line. No decoration replaces it.
 - 2026-12-15 · Astra · Remove the GPU timing switch. Keep performance readings in the developer viewer so exercise demos have a fixed stage and no diagnostic overlay.

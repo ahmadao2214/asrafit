@@ -126,12 +126,13 @@ describe('Today scoreboard: PRE-GAME', () => {
     expectNoForbiddenCopy(rendered)
   })
 
-  it('reads every number in tabular figures, over its own unlit segments', () => {
+  it('reads every number in tabular figures, each digit in a fixed cell', () => {
     const rendered = render(<TodayScreen {...TODAY} />, { wrapper })
     const digits = rendered.getByTestId('today-minutes')
     for (const glyph of within(digits).getAllByText(/\d/)) {
       expect(flatStyle(glyph).fontVariant).toEqual(['tabular-nums'])
       expect(glyph.props.maxFontSizeMultiplier).toBe(1)
+      expect(typeof flatStyle(glyph).width).toBe('number')
     }
   })
 
@@ -471,6 +472,31 @@ describe('Today scoreboard: a session under way', () => {
       jest.advanceTimersByTime(5000)
     })
     expect(rendered.getByTestId('today-paused-clock')).toHaveTextContent('18:42')
+  })
+
+  // #254: a second layer of faint "8"s under each number read as ghost digits.
+  it.each(SCHEMES)('draws each readout as one layer of digits on %s', (scheme) => {
+    const startedAt = new Date(2026, 11, 15, 9, 0).getTime()
+    const rendered = render(
+      <TodayPausedScreen
+        scheme={scheme}
+        {...TODAY_PAUSED}
+        workoutName="Power & Conditioning - Foundation"
+        doneCount={0}
+        total={7}
+        clock={{ startedAt, pausedAt: startedAt + 113_000, pausedSeconds: 0 }}
+      />,
+      { wrapper }
+    )
+    // Every glyph inside the accessible readout, hidden ones included, spells
+    // the value once: a layer under it would add its own glyphs here.
+    const drawn = (label: string) =>
+      within(rendered.getByLabelText(label))
+        .getAllByText(/./, { includeHiddenElements: true })
+        .map((glyph) => glyph.props.children)
+        .join('')
+    expect(drawn('Clock, 1 minute 53 seconds')).toBe('1:53')
+    expect(drawn('Exercise 1 of 7')).toBe('1/7')
   })
 
   it('reads LIVE with a ticking clock when the session was never paused', () => {
