@@ -48,3 +48,58 @@ export function programShape(input: {
     sessionCount: programWeeks * input.trainingDaysPerWeek,
   }
 }
+
+/**
+ * Years of training an athlete needs before the Advanced plan. Only that plan
+ * holds `advanced` exercises (depth jumps, Nordic curls, front squats): the
+ * Novice and Moderate pools in generateTemplates.ts have none.
+ */
+export const ADVANCED_MIN_TRAINING_YEARS = 2
+
+const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
+
+/** An intake record, as far as training years need it. */
+export interface TrainingYearsAnswer {
+  yearsOfExperience: number
+  /** When the athlete answered (ms since epoch). */
+  completedAt: number
+  /** Set on a check-in record, which copies the years from the last answer. */
+  completedPhase?: string
+}
+
+/**
+ * Years of training today: the years the athlete last told us, plus the time
+ * since. A check-in copies `yearsOfExperience` under a new `completedAt`, so
+ * those records are skipped; counting from one would restart the clock every
+ * phase.
+ */
+export function trainingYears(records: readonly TrainingYearsAnswer[], now: number): number {
+  const answers = records.filter((record) => record.completedPhase === undefined)
+  if (answers.length === 0) return 0
+  const last = answers.reduce((a, b) => (b.completedAt > a.completedAt ? b : a))
+  return last.yearsOfExperience + Math.max(0, now - last.completedAt) / YEAR_MS
+}
+
+/**
+ * The level a finished phase earns, or null to stay. The check-in screen's
+ * preview and the check-in itself both ask here, so they can't disagree.
+ */
+export function earnedSkillLevel(input: {
+  skillLevel: SkillLevel
+  /** Share of the phase's workouts done, 0 to 1. */
+  completionRate: number
+  /** Check-ins finished before this one. */
+  completedReassessments: number
+  trainingYears: number
+}): SkillLevel | null {
+  if (input.skillLevel === 'Novice' && input.completionRate >= 0.75) return 'Moderate'
+  if (
+    input.skillLevel === 'Moderate' &&
+    input.completionRate >= 0.8 &&
+    input.completedReassessments >= 2 &&
+    input.trainingYears >= ADVANCED_MIN_TRAINING_YEARS
+  ) {
+    return 'Advanced'
+  }
+  return null
+}

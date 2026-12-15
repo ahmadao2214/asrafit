@@ -4,6 +4,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-15 · Azhar · Novice and Moderate plans hold no `advanced` exercise; moving up to Advanced needs two years of training (years at sign-up plus time since) · untrained athletes, 14–17 included, got depth jumps (Greg's audit, #187).
+- 2026-12-15 · Lead · Front squats become back squats or split squats, never goblet squats or hamstring curls · the scaler gives those two 6 sets to a beginner.
+- 2026-12-15 · Lead · Existing programs are not moved back from Advanced automatically; `planRefresh:preflight` lists them · that is a data change, so it waits for Azhar.
 - 2026-12-15 · Astra · Use Warm skin B with Chalk-Cel for live exercise demos and keep the raw box jump in the developer viewer only · The recorded feet intersect the box, so both demos use the warm-up jump with a step down. Skin tone selection remains separate in #250.
 - 2026-12-14 · Lead · Bound canvas setup retries and share demo failure for the current lift · Hide unavailable demos without losing coaching cues or disabling later lifts.
 

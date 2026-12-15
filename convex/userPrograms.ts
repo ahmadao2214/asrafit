@@ -1,8 +1,8 @@
-import { query, mutation, internalQuery } from './_generated/server'
+import { query, mutation, internalQuery, type QueryCtx } from './_generated/server'
 import { v } from 'convex/values'
-import type { Doc } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
-import { programShape } from './programShape'
+import { earnedSkillLevel, programShape, trainingYears } from './programShape'
 import { anchorsAfterCheckIn } from './blockCompletion'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
@@ -775,6 +775,15 @@ function completedInBlock(
   return count
 }
 
+/** Years of training today, from the athlete's own answers (see `trainingYears`). */
+export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Promise<number> {
+  const records = await ctx.db
+    .query('intake_responses')
+    .withIndex('by_user', (q) => q.eq('userId', userId))
+    .collect()
+  return trainingYears(records, Date.now())
+}
+
 /**
  * Get reassessment status for the current user
  * Returns whether a reassessment is pending, stats, and upgrade eligibility
@@ -844,20 +853,12 @@ export const getReassessmentStatus = query({
     ].filter(Boolean).length
 
     // Determine skill upgrade eligibility
-    let canUpgradeSkillLevel = false
-    let nextSkillLevel: 'Novice' | 'Moderate' | 'Advanced' | null = null
-
-    if (program.skillLevel === 'Novice' && completionRate >= 0.75) {
-      canUpgradeSkillLevel = true
-      nextSkillLevel = 'Moderate'
-    } else if (
-      program.skillLevel === 'Moderate' &&
-      completionRate >= 0.8 &&
-      completedReassessments >= 2
-    ) {
-      canUpgradeSkillLevel = true
-      nextSkillLevel = 'Advanced'
-    }
+    const nextSkillLevel = earnedSkillLevel({
+      skillLevel: program.skillLevel,
+      completionRate,
+      completedReassessments,
+      trainingYears: await userTrainingYears(ctx, user._id),
+    })
 
     return {
       reassessmentPending: true,
@@ -872,7 +873,7 @@ export const getReassessmentStatus = query({
       nextPhase,
       isFullCycleComplete,
       currentSkillLevel: program.skillLevel,
-      canUpgradeSkillLevel,
+      canUpgradeSkillLevel: nextSkillLevel !== null,
       nextSkillLevel,
       completedReassessments,
     }
@@ -957,25 +958,19 @@ export const completeReassessment = mutation({
 
     // Determine skill upgrade
     const previousSkillLevel = program.skillLevel
-    let newSkillLevel = previousSkillLevel
-    let skillLevelChanged = false
-
     const isEasyOrRight =
       args.phaseDifficulty === 'too_easy' || args.phaseDifficulty === 'just_right'
-
-    if (isEasyOrRight && !repeat) {
-      if (previousSkillLevel === 'Novice' && completionRate >= 0.75) {
-        newSkillLevel = 'Moderate'
-        skillLevelChanged = true
-      } else if (
-        previousSkillLevel === 'Moderate' &&
-        completionRate >= 0.8 &&
-        completedReassessments >= 2
-      ) {
-        newSkillLevel = 'Advanced'
-        skillLevelChanged = true
-      }
-    }
+    const earned =
+      isEasyOrRight && !repeat
+        ? earnedSkillLevel({
+            skillLevel: previousSkillLevel,
+            completionRate,
+            completedReassessments,
+            trainingYears: await userTrainingYears(ctx, user._id),
+          })
+        : null
+    const newSkillLevel = earned ?? previousSkillLevel
+    const skillLevelChanged = earned !== null
 
     // Create intake_responses record for this reassessment
     const intakeResponseId = await ctx.db.insert('intake_responses', {

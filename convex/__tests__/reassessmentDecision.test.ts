@@ -1,6 +1,6 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
-import { api } from '../_generated/api'
+import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { loadProgramCompletion } from '../programCompletion'
@@ -479,5 +479,116 @@ describe('end-of-block check-in', () => {
     // SPP starts on the next training day
     expect(daysFromToday(dateOf('SPP'))).toBeGreaterThanOrEqual(0)
     expect(daysFromToday(dateOf('SPP'))).toBeLessThan(7)
+  })
+})
+
+describe('moving up to Advanced', () => {
+  /** A Moderate athlete at the end of their third phase, all workouts done. */
+  async function moderateAtEndOfCycle(yearsOfExperience: number, answeredYearsAgo: number) {
+    const { t, ids, asAthlete } = await setup({ completedInBlock: 3 })
+    const answeredAt = Date.now() - answeredYearsAgo * 365.25 * DAY
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.get(ids.programId))!
+      const first = (await ctx.db.get(program.intakeResponseId))!
+      await ctx.db.patch(first._id, { yearsOfExperience, completedAt: answeredAt })
+      // The last check-in copied the years under its own date
+      const { _id, _creationTime, ...copy } = first
+      const checkInId = await ctx.db.insert('intake_responses', {
+        ...copy,
+        yearsOfExperience,
+        intakeType: 'reassessment',
+        completedPhase: 'SPP',
+        completedAt: Date.now() - 7 * DAY,
+      })
+      await ctx.db.patch(ids.programId, {
+        intakeResponseId: checkInId,
+        skillLevel: 'Moderate',
+        gppReassessmentCompletedAt: 1,
+        sppReassessmentCompletedAt: 2,
+      })
+    })
+    const status = await asAthlete.query(api.userPrograms.getReassessmentStatus, {})
+    await asAthlete.mutation(api.userPrograms.completeReassessment, checkIn)
+    const program = await t.run((ctx) => ctx.db.get(ids.programId))
+    return { offered: status?.nextSkillLevel ?? null, skillLevel: program?.skillLevel }
+  }
+
+  it('a new athlete stays on Moderate after one 12-week cycle', async () => {
+    expect(await moderateAtEndOfCycle(0, 0.25)).toEqual({ offered: null, skillLevel: 'Moderate' })
+  })
+
+  it('a "1–2 years" athlete stays on Moderate until a year has passed', async () => {
+    expect(await moderateAtEndOfCycle(1, 0.9)).toEqual({ offered: null, skillLevel: 'Moderate' })
+    expect(await moderateAtEndOfCycle(1, 1.01)).toEqual({
+      offered: 'Advanced',
+      skillLevel: 'Advanced',
+    })
+  })
+
+  it('a new athlete can move up after two years', async () => {
+    expect(await moderateAtEndOfCycle(0, 2.01)).toEqual({
+      offered: 'Advanced',
+      skillLevel: 'Advanced',
+    })
+  })
+})
+
+describe('planRefresh preflight', () => {
+  async function withOpenWorkout(slug: string, logged: boolean) {
+    const { t, ids } = await setup({ completedInBlock: 0 })
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.get(ids.programId))!
+      const exerciseId = await ctx.db.insert('exercises', {
+        name: slug,
+        slug,
+        tags: [],
+        difficulty: 'advanced',
+      })
+      // Power, SSP, Novice, day 3: depth jumps before the safety gate
+      const templateId = await ctx.db.insert('program_templates', {
+        gppCategoryId: 2,
+        phase: 'SSP',
+        skillLevel: 'Novice',
+        week: 1,
+        day: 3,
+        name: 'Power',
+        estimatedDurationMinutes: 30,
+        exercises: [],
+      })
+      await ctx.db.insert('gpp_workout_sessions', {
+        userId: program.userId,
+        templateId,
+        userProgramId: ids.programId,
+        startedAt: Date.now(),
+        status: 'in_progress',
+        templateSnapshot: { name: 'Power', phase: 'SSP', week: 1, day: 3, workoutDate: Date.now() },
+        exercises: [
+          {
+            exerciseId,
+            completed: false,
+            skipped: false,
+            sets: [{ completed: logged, skipped: false }],
+          },
+        ],
+      })
+    })
+    return t.query(internal.planRefresh.preflight, {})
+  }
+
+  it('lists an open workout with sets logged on a dropped exercise', async () => {
+    const result = await withOpenWorkout('depth_jump', true)
+    expect(result.openWorkoutsAtRisk.map((w) => w.dropped)).toEqual([['depth_jump']])
+  })
+
+  it('leaves out kept exercises and workouts with nothing logged', async () => {
+    expect((await withOpenWorkout('box_jump', true)).openWorkoutsAtRisk).toEqual([])
+    expect((await withOpenWorkout('depth_jump', false)).openWorkoutsAtRisk).toEqual([])
+  })
+
+  it('lists Advanced programs under the minimum years', async () => {
+    const { t, ids } = await setup()
+    await t.run((ctx) => ctx.db.patch(ids.programId, { skillLevel: 'Advanced' }))
+    const result = await t.query(internal.planRefresh.preflight, {})
+    expect(result.advancedBelowMinimum.map((p) => p.programId)).toEqual([ids.programId])
   })
 })
