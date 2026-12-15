@@ -1,4 +1,5 @@
 import React from 'react'
+import { BackHandler } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -102,7 +103,8 @@ const mockBugSheet = jest.fn()
 jest.mock('../../components/feedback', () => ({
   BugReportSheet: (props: unknown) => {
     mockBugSheet(props)
-    return null
+    const { View } = jest.requireActual('react-native')
+    return <View testID="report-open" />
   },
 }))
 
@@ -118,6 +120,31 @@ describe('Execute: report the lift in hand', () => {
     mockBugSheet.mockClear()
     mockQueryNames.length = 0
     mockSession = BASE_SESSION
+  })
+
+  it('dismisses the report on Back before pausing the workout', () => {
+    const listener = jest.spyOn(BackHandler, 'addEventListener')
+    try {
+      const { getByTestId, queryByTestId } = render(<WorkoutExecutionScreen />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent.press(getByTestId('execute-report'))
+      expect(getByTestId('report-open')).toBeTruthy()
+      act(() => {
+        expect(
+          listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
+        ).toBe(true)
+      })
+      expect(queryByTestId('report-open')).toBeNull()
+      expect(queryByTestId('execute-pause-primary')).toBeNull()
+      expect(getByTestId('execute-set-2-hero')).toBeTruthy()
+      act(() => {
+        listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
+      })
+      expect(getByTestId('execute-pause-primary')).toBeTruthy()
+    } finally {
+      listener.mockRestore()
+    }
   })
 
   it('has one report control, named for the lift in hand', () => {

@@ -214,6 +214,7 @@ export function SystemSheet({
     >
       <Sheet.Overlay testID={testID ? `${testID}-overlay` : undefined} bg={scrimColor} />
       <Sheet.Frame
+        {...(Platform.OS === 'web' ? { 'data-ph-no-capture': 'true' } : {})}
         testID={testID ? `${testID}-frame` : undefined}
         bg={groundColor}
         rounded={RADIUS_ROLES.sheet}

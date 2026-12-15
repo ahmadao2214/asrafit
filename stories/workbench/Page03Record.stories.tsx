@@ -806,6 +806,7 @@ export const MaxSheetOpen: Story = {
     assertGround(page.getByTestId('max-sheet-frame'), theme.instrumentBackground.hex)
 
     const value = page.getByTestId('max-sheet-value')
+    expect(value.closest('[data-ph-no-capture]')).toBe(page.getByTestId('max-sheet-frame'))
     await expect(value).toHaveTextContent('135')
     expect(window.getComputedStyle(value).fontVariantNumeric).toContain('tabular-nums')
 
