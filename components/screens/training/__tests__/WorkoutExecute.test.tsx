@@ -892,7 +892,7 @@ describe('FinishStripScreen', () => {
         tick(450)
         const calls = mockCanvasCalls()
         expect(calls.filter((name) => name === 'clipPath')).toEqual([])
-        expect(calls).toContain('drawPath')
+        expect(calls).toContain('drawPath(image)')
         rendered.unmount()
       } finally {
         recordMockCanvasCalls(false)

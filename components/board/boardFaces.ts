@@ -32,6 +32,18 @@ export function forgetBoardFaces() {
 /** How long a board waits for its own face before it draws in the system's bold. */
 export const FONT_WAIT_MS = 1200
 
+/**
+ * The one face every board uses for a slot: the first to load. Each mount loads
+ * the asset again and gets a new object for the same font, and a new face
+ * rebuilds the board, which replayed the opening on every finish after the
+ * first. Kept while rendering, not in an effect, so two boards whose fonts
+ * land in the same commit also agree from their first frame.
+ */
+function keepFace(slot: FontSlot, loaded: SkTypeface | null): SkTypeface | null {
+  if (loaded && !loadedFaces[slot]) loadedFaces[slot] = loaded
+  return loadedFaces[slot] ?? null
+}
+
 /** A bold system face, so a board still draws when its own font can't load. */
 function systemBold(): SkTypeface | null {
   try {
@@ -50,14 +62,7 @@ function systemBold(): SkTypeface | null {
  * asset as it arrives, else (after `FONT_WAIT_MS`) the system's bold.
  */
 export function useBoardFace(source: number, slot: FontSlot): SkTypeface | null {
-  const loaded = useTypeface(source)
-  useEffect(() => {
-    if (loaded && !loadedFaces[slot]) loadedFaces[slot] = loaded
-  }, [loaded, slot])
-  // The kept face wins over this mount's own load of the same asset: that
-  // arrives a moment later as a new object, and a new face rebuilds the
-  // board, which replayed the opening on every finish after the first
-  const kept = loadedFaces[slot] ?? loaded ?? null
+  const kept = keepFace(slot, useTypeface(source))
   const [fallback, setFallback] = useState<SkTypeface | null>(null)
   useEffect(() => {
     if (kept) return
