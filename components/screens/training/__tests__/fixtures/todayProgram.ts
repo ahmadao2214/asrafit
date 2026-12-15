@@ -1,5 +1,5 @@
-import type { WarmupSheetData } from '../../../components/screens/training/WorkoutDetailSheets'
-import { PHASES } from '../../../lib/phase'
+import type { WarmupSheetData } from '../../WorkoutDetailSheets'
+import { PHASES } from '../../../../../lib/phase'
 import {
   isoDate,
   programFrom,
@@ -11,7 +11,7 @@ import {
   type TodayData,
   type TodayPausedData,
   type WeekScheduleData,
-} from '../../../lib/trainingScreens'
+} from '../../../../../lib/trainingScreens'
 
 /**
  * Story data for Today, Today paused, Program, Program month and the week

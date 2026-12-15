@@ -42,7 +42,7 @@ import {
   WEEK_SCHEDULE_MOVING,
   WEEK_SCHEDULE_REFUSED,
   weekAfterMove,
-} from '../../../../stories/workbench/fixtures/todayProgram'
+} from './fixtures/todayProgram'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 

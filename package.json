@@ -26,10 +26,7 @@
     "review:build": "node scripts/verify/explore.mjs build",
     "review:screens": "node scripts/verify/explore.mjs review",
     "sim:tunnel": "NODE_OPTIONS=\"--require ./scripts/sim/no-multipart.cjs\" expo start --tunnel",
-    "sim:cloud-check": "bash scripts/sim/cloud-check.sh",
-    "storybook": "storybook dev -p 6006 --no-open",
-    "storybook:build": "storybook build --quiet -o dist/storybook",
-    "proto:check": "node scripts/proto-check.mjs"
+    "sim:cloud-check": "bash scripts/sim/cloud-check.sh"
   },
   "dependencies": {
     "@clerk/clerk-expo": "^2.15.0",
@@ -91,9 +88,6 @@
     "@expo/metro-runtime": "~58.0.17",
     "@expo/ngrok": "^4.1.3",
     "@lottiefiles/dotlottie-web": "^0.58.1",
-    "@storybook/addon-designs": "12.0.0",
-    "@storybook/react": "10.6.7",
-    "@storybook/react-native-web-vite": "10.6.7",
     "@tamagui/babel-plugin": "^1.139.2",
     "@tamagui/cli": "^1.139.2",
     "@tamagui/metro-plugin": "^1.139.2",
@@ -110,9 +104,7 @@
     "playwright-core": "1.65.1",
     "pngjs": "^3.4.0",
     "react-test-renderer": "19.3.0",
-    "storybook": "10.6.7",
-    "typescript": "~6.0.3",
-    "vite": "7.3.1"
+    "typescript": "~6.0.3"
   },
   "overrides": {
     "esbuild": "0.25.4",

@@ -21,7 +21,7 @@ import {
   TODAY_REST_DAY,
   TODAY_WARMUP_SHEET,
   TODAY_WITH_WARMUP,
-} from '../../../../stories/workbench/fixtures/todayProgram'
+} from './fixtures/todayProgram'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 jest.mock('react-native-safe-area-context', () => ({

@@ -1,4 +1,4 @@
-import { STEP_MS } from '../chalkClapEngine'
+import { STEP_MS } from '../coachSealEngine'
 import {
   DRAG_SLOP,
   ENTRANCE_MS,

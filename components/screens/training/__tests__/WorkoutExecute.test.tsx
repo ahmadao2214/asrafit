@@ -24,7 +24,7 @@ import { FinishStripScreen } from '../FinishStripScreen'
 import { SetEditScreen } from '../SetEditScreen'
 import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
-import * as workout from '../../../../stories/workbench/fixtures/workout'
+import * as workout from './fixtures/workout'
 import { mockDisposedPictures, setMockSystemFont, setMockTypeface } from '../../../../jest/skiaMock'
 import { FONT_WAIT_MS, forgetBoardFaces } from '../../../board/boardFaces'
 import { buildFinishClapDeck } from '../../../../lib/workoutScreens'
@@ -924,7 +924,7 @@ describe('FinishStripScreen', () => {
 })
 
 // The contract with data a story never shows by default: the worst cases in
-// stories/workbench/fixtures/workout.ts, and the callbacks only the app wires.
+// components/screens/training/__tests__/fixtures/workout.ts, and the callbacks only the app wires.
 describe('Workout screens with real-shaped data', () => {
   const renderIn = (ui: React.ReactElement) => render(ui, { wrapper: AllTheProviders })
 

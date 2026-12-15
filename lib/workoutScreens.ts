@@ -4,7 +4,7 @@
  *
  * Each screen in `components/screens/training/` takes one of these objects as
  * its `data` prop. The routes build them here from Convex results; the stories
- * build them by hand in `stories/workbench/fixtures/workout.ts`.
+ * build them by hand in `components/screens/training/__tests__/fixtures/workout.ts`.
  */
 import { nextSetIndex, parseReps, visibleEquipment } from './workout'
 import {

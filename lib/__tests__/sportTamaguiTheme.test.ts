@@ -149,25 +149,6 @@ describe('the sport theme source', () => {
   })
 })
 
-describe('SportThemeProof', () => {
-  const proof = read('components/SportThemeProof.tsx')
-
-  it('holds no Electric Blue, phase name or score', () => {
-    const found = ['#2563EB', 'GPP', 'SPP', 'SSP', 'SCORE'].filter((word) =>
-      proof.toUpperCase().includes(word.toUpperCase())
-    )
-    expect(found).toEqual([])
-  })
-
-  it('holds no raw colour and no svg path', () => {
-    expect([proof.match(RAW_HEX), /<Path|<Svg|react-native-svg/.test(proof)]).toEqual([null, false])
-  })
-
-  it('is not mounted from the app root', () => {
-    expect(read('app/_layout.tsx')).not.toContain('SportThemeProof')
-  })
-})
-
 describe('Option A2: nested sport sub-themes', () => {
   const DARK = { background: 'dark-bg', color: 'dark-color', borderColor: 'dark-border' }
   const LIGHT = { background: 'light-bg', color: 'light-color', borderColor: 'light-border' }

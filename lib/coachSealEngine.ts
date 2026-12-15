@@ -18,12 +18,8 @@
  *   loop until the next touch.
  */
 
-import {
-  createFrameLoop,
-  type ChalkClap,
-  type FrameLoop,
-  type FrameScheduler,
-} from './chalkClapEngine'
+/** One simulation step, at 60 Hz. */
+export const STEP_MS = 1000 / 60
 
 export type Point = readonly [number, number]
 export type PointerType = 'down' | 'move' | 'up' | 'cancel'
@@ -837,8 +833,23 @@ export function createCoachSeal(options: CoachSealOptions): CoachSeal {
   }
 }
 
+/** Schedules one frame; RN and the browser both pass a `performance.now()` timestamp. */
+export type FrameScheduler = {
+  request: (callback: (timestamp: number) => void) => number
+  cancel: (handle: number) => void
+}
+
+export interface FrameLoop {
+  /** Run frames until the seal settles. Safe to call while running. */
+  wake(): void
+  stop(): void
+  running(): boolean
+  /** Simulation time, in ms. */
+  time(): number
+}
+
 /**
- * The Chalk Clap's frame loop, driving a seal: fixed 60 Hz steps from frame
+ * The frame loop, driving a seal: fixed 60 Hz steps from frame
  * timestamps (never `Date.now()`), resting once the seal settles.
  */
 export function createSealFrameLoop(input: {
@@ -847,11 +858,47 @@ export function createSealFrameLoop(input: {
   scheduler: FrameScheduler
 }): FrameLoop {
   const { seal, draw, scheduler } = input
-  // The loop reads only a board's clock, step and rest
-  const sim = {
-    now: seal.now,
-    step: seal.step,
-    settled: seal.settled,
-  } as Pick<ChalkClap, 'now' | 'step' | 'settled'> as ChalkClap
-  return createFrameLoop({ sim, draw, scheduler })
+  let simT = seal.now()
+  let acc = 0
+  let lastMs: number | null = null
+  let handle: number | null = null
+  let stopped = false
+
+  // Only frame timestamps are compared with each other, and the first frame
+  // after a wake advances one step, so a pause never turns into a jump.
+  const frame = (nowMs: number) => {
+    handle = null
+    if (stopped) return
+    const dt = lastMs === null ? STEP_MS : Math.max(0, Math.min(50, nowMs - lastMs))
+    lastMs = nowMs
+    acc += dt
+    while (acc >= STEP_MS - 1e-9) {
+      simT += STEP_MS
+      seal.step(simT)
+      acc -= STEP_MS
+    }
+    draw()
+    // Rest once the seal settles: no frames until the next touch
+    if (seal.settled()) {
+      lastMs = null
+      return
+    }
+    handle = scheduler.request(frame)
+  }
+
+  return {
+    wake() {
+      if (stopped || handle !== null) return
+      lastMs = null
+      acc = 0
+      handle = scheduler.request(frame)
+    },
+    stop() {
+      stopped = true
+      if (handle !== null) scheduler.cancel(handle)
+      handle = null
+    },
+    running: () => handle !== null,
+    time: () => simT,
+  }
 }

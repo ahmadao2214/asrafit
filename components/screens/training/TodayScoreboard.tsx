@@ -10,7 +10,7 @@
  *   warm-up row    PRE-GAME only: opens the warm-up sheet over Today
  *
  * Chosen by the owner on 2026-11-30 after trying three directions in a lab
- * (docs/design/today-directions.md).
+ * (DESIGN.md, Today).
  */
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import {

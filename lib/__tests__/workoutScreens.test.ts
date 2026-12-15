@@ -31,7 +31,7 @@ import {
   type PrescribedExercise,
 } from '../workoutScreens'
 import type { SetData } from '../workoutExecution'
-import * as fixtures from '../../stories/workbench/fixtures/workout'
+import * as fixtures from '../../components/screens/training/__tests__/fixtures/workout'
 
 const open: SetData = { completed: false, skipped: false }
 const logged = (reps: number, weight?: number, rpe?: number): SetData => ({

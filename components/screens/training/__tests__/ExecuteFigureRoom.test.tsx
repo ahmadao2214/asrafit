@@ -5,7 +5,7 @@ import type { ReactTestInstance } from 'react-test-renderer'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { ExecuteScreen } from '../ExecuteScreen'
-import * as workout from '../../../../stories/workbench/fixtures/workout'
+import * as workout from './fixtures/workout'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 jest.mock('react-native-safe-area-context', () => ({
