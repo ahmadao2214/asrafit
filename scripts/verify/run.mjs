@@ -1456,7 +1456,8 @@ export function playwrightIo(browser, base = webIo) {
   return {
     ...base,
     createSeededPersona: (mode) => serialize(() => createPersonaAsync(mode)),
-    createSignupPersona: () => serialize(() => createSignupPersona()),
+    createSignupPersona: () => serialize(() => base.createSignupPersona()),
+    releasePersona: (persona) => serialize(() => base.releasePersona(persona)),
     inspectPersona: inspectPersonaAsync,
     deletePersona: deletePersonaAsync,
     runFlow: (flow, url, persona) =>

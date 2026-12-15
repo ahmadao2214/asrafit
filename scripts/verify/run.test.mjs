@@ -16,6 +16,7 @@ import {
   hasCdpTransportCrash,
   isCdpTransportCrash,
   ownServerReady,
+  playwrightIo,
   readPending,
   redactEvidence,
   restoreFiles,
@@ -485,6 +486,31 @@ describe('concurrent web suite (Playwright)', () => {
     ])
     expect(events).toEqual(['start a', 'end a', 'start b', 'end b', 'start c', 'end c'])
     expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled', 'fulfilled'])
+  })
+
+  it('serializes releasePersona behind createSignupPersona in playwrightIo', async () => {
+    const events = []
+    let running = 0
+    let maxRunning = 0
+    const step = (label) => async () => {
+      running++
+      maxRunning = Math.max(maxRunning, running)
+      events.push(`start:${label}`)
+      await tick()
+      events.push(`end:${label}`)
+      running--
+      return { email: `${label}@example.com`, password: 'pw' }
+    }
+    const io = playwrightIo(
+      {},
+      {
+        createSignupPersona: step('create'),
+        releasePersona: (persona) => step(`release:${persona.email}`)(),
+      }
+    )
+    await Promise.all([io.createSignupPersona(), io.releasePersona({ email: 'a' })])
+    expect(maxRunning).toBe(1)
+    expect(events).toEqual(['start:create', 'end:create', 'start:release:a', 'end:release:a'])
   })
 })
 

@@ -13,6 +13,7 @@ import {
   concatScript,
   createScope,
   elementMatches,
+  findFfmpeg,
   interpolate,
   launchBrowser,
   loadFlow,
@@ -23,6 +24,7 @@ import {
   pickMatch,
   prepareOutDir,
   redactText,
+  redactValue,
   runFlowFile,
   runProcess,
   scriptParts,
@@ -411,6 +413,22 @@ describe('FlowRunner commands', () => {
     expect(JSON.stringify(flow.records)).not.toContain('secret-pw')
     expect(logged.join('\n')).not.toContain('secret-pw')
     expect(redactText('bad secret-pw here', ['secret-pw'])).toBe('bad [redacted] here')
+    expect(redactValue({ assertVisible: 'literal secret-pw' }, ['secret-pw'])).toEqual({
+      assertVisible: 'literal [redacted]',
+    })
+
+    // Literal password inside YAML command itself is redacted from records and errors too.
+    await expect(flow.runFile(flowFile('- assertVisible: "secret-pw"\n'))).rejects.toThrow(
+      /\[redacted\]/
+    )
+    expect(JSON.stringify(flow.records)).not.toContain('secret-pw')
+  })
+
+  it('scrubs YAML-literal passwords out of runner.records and commands', async () => {
+    const page = fakePage({ initial: { elements: [] } })
+    const flow = runner(page)
+    await flow.runFile(flowFile('- inputText: "secret-pw"\n'))
+    expect(JSON.stringify(flow.records)).not.toContain('secret-pw')
   })
 
   it('ignores non-hittable elements only when tapOn requires pointer hit-testing', () => {
@@ -419,20 +437,46 @@ describe('FlowRunner commands', () => {
     expect(pickMatch([covered], { text: 'Save' }, { requireHittable: true }).match).toBeNull()
   })
 
-  it('refuses to wipe an --out directory containing unrecognized files', () => {
+  it('refuses to wipe an --out directory containing unrecognized files, missing ownership markers, or unexpected logs/', () => {
     const foreign = path.join(dir, 'foreign')
     fs.mkdirSync(foreign, { recursive: true })
     fs.writeFileSync(path.join(foreign, 'keep.txt'), 'do not delete')
     expect(() => prepareOutDir(foreign)).toThrow(/Refusing to clean unrecognized/)
     expect(fs.readFileSync(path.join(foreign, 'keep.txt'), 'utf8')).toBe('do not delete')
 
+    const logsNoMarker = path.join(dir, 'logs-no-marker')
+    fs.mkdirSync(path.join(logsNoMarker, 'logs'), { recursive: true })
+    fs.writeFileSync(path.join(logsNoMarker, 'logs/keep.txt'), 'keep me')
+    expect(() => prepareOutDir(logsNoMarker)).toThrow(/missing runner ownership marker/)
+    expect(fs.readFileSync(path.join(logsNoMarker, 'logs/keep.txt'), 'utf8')).toBe('keep me')
+
+    const logsForeignWithMarker = path.join(dir, 'logs-foreign-with-marker')
+    fs.mkdirSync(path.join(logsForeignWithMarker, 'logs'), { recursive: true })
+    fs.writeFileSync(path.join(logsForeignWithMarker, '.pw-runner'), '')
+    fs.writeFileSync(path.join(logsForeignWithMarker, 'logs/keep.txt'), 'keep me too')
+    expect(() => prepareOutDir(logsForeignWithMarker)).toThrow(/unexpected in logs\//)
+    expect(fs.readFileSync(path.join(logsForeignWithMarker, 'logs/keep.txt'), 'utf8')).toBe(
+      'keep me too'
+    )
+
     const owned = path.join(dir, 'owned')
     fs.mkdirSync(path.join(owned, 'logs'), { recursive: true })
     fs.mkdirSync(path.join(owned, 'attempt-1'), { recursive: true })
     fs.writeFileSync(path.join(owned, 'commands.json'), '[]')
+    fs.writeFileSync(path.join(owned, 'logs/runner.log'), 'ok\n')
     prepareOutDir(owned)
     expect(fs.existsSync(path.join(owned, 'commands.json'))).toBe(false)
+    expect(fs.existsSync(path.join(owned, '.pw-runner'))).toBe(true)
     expect(fs.existsSync(path.join(owned, 'logs'))).toBe(true)
+  })
+
+  it('bounds findFfmpeg() probe timeout when ffmpeg hangs', () => {
+    const hangScript = path.join(dir, 'hang-ffmpeg.sh')
+    fs.writeFileSync(hangScript, '#!/bin/sh\nsleep 10\n')
+    fs.chmodSync(hangScript, 0o755)
+    const started = Date.now()
+    expect(findFfmpeg({ timeoutMs: 150, candidates: [hangScript] })).toBe('')
+    expect(Date.now() - started).toBeLessThan(2000)
   })
 
   it('terminates hung subprocesses within timeoutMs and does not exit(1) inside try', async () => {
@@ -467,6 +511,12 @@ describe('Chromium layout clipping and redaction', () => {
               <button data-testid="covered-btn" style="width:160px;height:40px">Blocked</button>
               <div style="position:fixed;left:0;top:210px;width:300px;height:80px;z-index:20">Overlay</div>
             </div>
+            <div>
+              <button data-testid="disabled-pe-btn" style="pointer-events:none;width:160px;height:40px" onclick="document.getElementById('status').textContent='BadClick'">DisabledPE</button>
+            </div>
+            <div role="button" data-testid="role-wrap" style="width:160px;height:40px" onclick="document.getElementById('status').textContent='RoleClicked'">
+              <span style="pointer-events:none">InnerLabel</span>
+            </div>
           </body>
         </html>`)
     })
@@ -497,17 +547,41 @@ describe('Chromium layout clipping and redaction', () => {
 - tapOn:
     id: clipped-btn
 - assertVisible: "Clicked"
+- tapOn: "InnerLabel"
+- assertVisible: "RoleClicked"
 `
       )
       const resPass = await runFlowFile({
         browser,
         file: flowPass,
         outDir: path.join(dir, 'out-pass'),
-        env: { VERIFY_URL: url },
+        env: { VERIFY_URL: url, PERSONA_PASSWORD: 'ultra-secret-pw' },
         echo: () => {},
         timeouts: { lookup: 300, optionalLookup: 150 },
       })
       expect(resPass.status).toBe('passed')
+
+      const flowDisabledPe = path.join(dir, 'disabled-pe.yaml')
+      fs.writeFileSync(
+        flowDisabledPe,
+        `url: ${url}
+---
+- launchApp
+- assertVisible:
+    id: disabled-pe-btn
+- tapOn:
+    id: disabled-pe-btn
+`
+      )
+      const resPeFail = await runFlowFile({
+        browser,
+        file: flowDisabledPe,
+        outDir: path.join(dir, 'out-pe-fail'),
+        env: { VERIFY_URL: url },
+        echo: () => {},
+        timeouts: { lookup: 250, optionalLookup: 150 },
+      })
+      expect(resPeFail.status).toBe('failed')
 
       const flowBlocked = path.join(dir, 'blocked-secret.yaml')
       fs.writeFileSync(
@@ -518,7 +592,7 @@ describe('Chromium layout clipping and redaction', () => {
 - assertVisible:
     id: covered-btn
 - tapOn:
-    id: "covered-btn|\${PERSONA_PASSWORD}"
+    id: "covered-btn|ultra-secret-pw|\${PERSONA_PASSWORD}"
 `
       )
       const resFail = await runFlowFile({

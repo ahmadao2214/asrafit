@@ -28,6 +28,7 @@ export const OPTIONAL_LOOKUP_TIMEOUT_MS = 7_000
 const POLL_MS = 200
 
 const OWNED_OUT_ENTRIES = new Set([
+  '.pw-runner',
   'logs',
   'takeScreenshot',
   'startRecording',
@@ -36,6 +37,9 @@ const OWNED_OUT_ENTRIES = new Set([
   'result.json',
   '.scrubbed',
 ])
+
+const OWNERSHIP_MARKERS = ['.pw-runner', 'commands.json', 'result.json', '.scrubbed']
+const OWNED_LOG_FILES = new Set(['runner.log', 'console.log', 'maestro.log'])
 
 export function isOwnedOutEntry(name) {
   return OWNED_OUT_ENTRIES.has(name) || /^attempt-\d+$/.test(name)
@@ -48,17 +52,40 @@ export function prepareOutDir(outDir) {
       throw new Error(`Refusing to overwrite non-directory --out path "${outDir}"`)
     }
     const entries = fs.readdirSync(outDir)
-    const unknown = entries.filter((name) => !isOwnedOutEntry(name))
-    if (unknown.length) {
-      throw new Error(
-        `Refusing to clean unrecognized --out directory "${outDir}" (unexpected: ${unknown.slice(0, 5).join(', ')})`
-      )
-    }
-    for (const name of entries) {
-      fs.rmSync(path.join(outDir, name), { recursive: true, force: true })
+    if (entries.length) {
+      const unknown = entries.filter((name) => !isOwnedOutEntry(name))
+      if (unknown.length) {
+        throw new Error(
+          `Refusing to clean unrecognized --out directory "${outDir}" (unexpected: ${unknown.slice(0, 5).join(', ')})`
+        )
+      }
+      if (!OWNERSHIP_MARKERS.some((marker) => entries.includes(marker))) {
+        throw new Error(
+          `Refusing to clean unrecognized --out directory "${outDir}" (missing runner ownership marker)`
+        )
+      }
+      const logsDir = path.join(outDir, 'logs')
+      if (fs.existsSync(logsDir)) {
+        const logStat = fs.lstatSync(logsDir)
+        if (!logStat.isDirectory()) {
+          throw new Error(
+            `Refusing to clean unrecognized --out directory "${outDir}" (logs is not a directory)`
+          )
+        }
+        const unknownLogs = fs.readdirSync(logsDir).filter((name) => !OWNED_LOG_FILES.has(name))
+        if (unknownLogs.length) {
+          throw new Error(
+            `Refusing to clean unrecognized --out directory "${outDir}" (unexpected in logs/: ${unknownLogs.slice(0, 5).join(', ')})`
+          )
+        }
+      }
+      for (const name of entries) {
+        fs.rmSync(path.join(outDir, name), { recursive: true, force: true })
+      }
     }
   }
   fs.mkdirSync(path.join(outDir, 'logs'), { recursive: true })
+  fs.writeFileSync(path.join(outDir, '.pw-runner'), '')
 }
 
 export function redactText(text, secrets = []) {
@@ -67,6 +94,15 @@ export function redactText(text, secrets = []) {
     if (secret) out = out.split(secret).join('[redacted]')
   }
   return out
+}
+
+export function redactValue(value, secrets = []) {
+  if (typeof value === 'string') return redactText(value, secrets)
+  if (Array.isArray(value)) return value.map((item) => redactValue(item, secrets))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactValue(v, secrets)]))
+  }
+  return value
 }
 
 // --- flow files -----------------------------------------------------------
@@ -373,9 +409,25 @@ export function collectElements() {
         let hittable = false
         if (visible) {
           const hit = document.elementFromPoint(left + (right - left) / 2, top + (bottom - top) / 2)
-          hittable = Boolean(
-            hit && (element === hit || element.contains(hit) || hit.contains(element))
-          )
+          if (hit) {
+            if (element === hit || element.contains(hit)) {
+              hittable = true
+            } else if (hit.contains(element)) {
+              const interactiveTags = new Set(['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'A'])
+              const interactiveRoles = new Set(['button', 'link', 'checkbox', 'switch', 'tab'])
+              const role = element.getAttribute('role')
+              const isInteractiveControl =
+                interactiveTags.has(element.tagName) || (role ? interactiveRoles.has(role) : false)
+              const targetDisabled =
+                isInteractiveControl && getComputedStyle(element).pointerEvents === 'none'
+              const hitIsInteractive = Boolean(
+                hit.closest?.(
+                  'button,a,input,textarea,select,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[tabindex]'
+                )
+              )
+              hittable = !targetDisabled && hitIsInteractive
+            }
+          }
         }
         out.push({
           path: childPath,
@@ -395,11 +447,13 @@ export function collectElements() {
 
 // --- recording --------------------------------------------------------------
 
-export function findFfmpeg() {
-  const candidates = [process.env.FFMPEG_PATH, 'ffmpeg'].filter(Boolean)
+export function findFfmpeg({
+  timeoutMs = 5_000,
+  candidates = [process.env.FFMPEG_PATH, 'ffmpeg'].filter(Boolean),
+} = {}) {
   for (const candidate of candidates) {
-    const probe = spawnSync(candidate, ['-version'], { stdio: 'ignore' })
-    if (probe.status === 0) return candidate
+    const probe = spawnSync(candidate, ['-version'], { stdio: 'ignore', timeout: timeoutMs })
+    if (!probe.error && probe.status === 0) return candidate
   }
   return ''
 }
@@ -733,7 +787,11 @@ export class FlowRunner {
   async runCommand(command, frame) {
     const { name, args } = commandParts(command)
     const started = Date.now()
-    const record = { file: path.relative(process.cwd(), frame.file), command, status: 'running' }
+    const record = {
+      file: path.relative(process.cwd(), frame.file),
+      command: redactValue(command, this.secrets),
+      status: 'running',
+    }
     this.records.push(record)
     this.log(`${record.file}: ${name} ${args === null ? '' : JSON.stringify(args)}`.trim())
     const optional = Boolean(args && typeof args === 'object' && args.optional)
@@ -1056,7 +1114,10 @@ export async function runFlowFile({
   } finally {
     await runner.stopRecording().catch((error) => log(`recording failed: ${error.message}`))
     await context.close().catch(() => {})
-    fs.writeFileSync(path.join(outDir, 'commands.json'), JSON.stringify(runner.records, null, 2))
+    fs.writeFileSync(
+      path.join(outDir, 'commands.json'),
+      scrub(JSON.stringify(runner.records, null, 2))
+    )
     fs.writeFileSync(path.join(outDir, 'logs', 'runner.log'), `${logLines.join('\n')}\n`)
     fs.writeFileSync(path.join(outDir, 'logs', 'console.log'), `${consoleLines.join('\n')}\n`)
   }
