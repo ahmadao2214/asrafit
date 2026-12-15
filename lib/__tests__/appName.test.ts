@@ -6,14 +6,22 @@ const ROOT = path.resolve(__dirname, '../..')
 const SOURCE_DIRS = ['app', 'components', 'hooks', 'lib']
 
 /** Old display names athletes must not read again. */
-const OLD_NAME = /asra[\s_-]?fit|wander[\s-]fit/i
+const OLD_NAME = /wander[\s_-]?fit|asra[\s_-]fit/i
 
 /**
- * Technical identities that keep the old name on purpose (bundle and package
- * id, Expo slug, URL scheme). They are removed before the check, so only copy
- * is left to match.
+ * Technical identities that keep their names on purpose: bundle and package
+ * id, Expo slug, URL schemes, domains, storage keys and the MCP server id.
+ * They are removed before the check, so only copy is left to match.
  */
-const TECHNICAL_IDS = [/com\.offseason\.asrafit/g, /asrafit:\/\//g, /\basra-fit\b/g]
+const TECHNICAL_IDS = [
+  /com\.offseason\.asrafit/g,
+  /asrafit:\/\//g,
+  /wanderfit:\/\//g,
+  /\basra-fit\b/g,
+  /\bwander-fit\b/g,
+  /'wanderfit'/g,
+  /\bwanderfit(-beta)?\.[a-z]/gi,
+]
 
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -24,8 +32,8 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('app display name', () => {
-  it('is WanderFit', () => {
-    expect(APP_NAME).toBe('WanderFit')
+  it('is AsraFit', () => {
+    expect(APP_NAME).toBe('AsraFit')
   })
 
   it('does not bring an old name back into app, component, hook or lib source', () => {

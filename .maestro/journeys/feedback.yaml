@@ -24,7 +24,7 @@ url: ${VERIFY_URL}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
     visible:
-      id: 'profile-feedback-rate|Rate WanderFit'
+      id: 'profile-feedback-rate|Rate AsraFit'
     timeout: 30000
 - assertVisible: "Feedback & support"
 - assertNotVisible: "(?i)my feedback|my submissions"
@@ -32,13 +32,13 @@ url: ${VERIFY_URL}
 
 # 1. Private star rating
 - tapOn:
-    id: 'profile-feedback-rate|Rate WanderFit'
+    id: 'profile-feedback-rate|Rate AsraFit'
 # Web reports aria-label ("5 stars") as id; native reports testID ("rating-star-5").
 - extendedWaitUntil:
     visible:
       id: "rating-star-5|5 stars"
     timeout: 15000
-- assertVisible: "Shared privately with the WanderFit team to help improve your training."
+- assertVisible: "Shared privately with the AsraFit team to help improve your training."
 - takeScreenshot: 01b-rating-sheet
 - tapOn:
     id: "rating-star-5|5 stars"

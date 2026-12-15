@@ -239,7 +239,7 @@ describe('App Settings: Delete account', () => {
       fireEvent.press(screen.getByTestId('delete-account-submit'))
     })
 
-    expect(screen.getByText(/Contact WanderFit support/)).toBeTruthy()
+    expect(screen.getByText(/Contact AsraFit support/)).toBeTruthy()
     expect(mockSignOut).not.toHaveBeenCalled()
   })
 

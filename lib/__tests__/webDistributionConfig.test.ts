@@ -12,14 +12,14 @@ describe('web distribution and Cloudflare Pages SPA configuration', () => {
     const appJson = JSON.parse(readUtf8('app.json'))
     expect(appJson.expo.web.output).toBe('single')
     expect(appJson.expo.web.bundler).toBe('metro')
-    expect(appJson.expo.web.name).toBe('WanderFit')
+    expect(appJson.expo.web.name).toBe('AsraFit')
   })
 
   it('provides a mobile-ready SPA HTML template and removes unused static +html.tsx', () => {
     const html = readUtf8('public/index.html')
     expect(html).toContain('lang="%LANG_ISO_CODE%"')
     expect(html).toContain('<title>%WEB_TITLE%</title>')
-    expect(html).toContain('<noscript>You need to enable JavaScript to run WanderFit.</noscript>')
+    expect(html).toContain('<noscript>You need to enable JavaScript to run AsraFit.</noscript>')
     expect(html).toContain('viewport-fit=cover')
     expect(html).toContain('rel="apple-touch-icon"')
     expect(html).toContain('id="expo-reset"')

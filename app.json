@@ -86,7 +86,7 @@
       ]
     },
     "web": {
-      "name": "WanderFit",
+      "name": "AsraFit",
       "bundler": "metro",
       "output": "single",
       "favicon": "./assets/images/favicon.png"

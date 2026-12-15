@@ -39,7 +39,7 @@ export function protectedResourceMetadata(env: McpEnv) {
     authorization_servers: [issuer],
     scopes_supported: [...SCOPES],
     bearer_methods_supported: ['header'],
-    resource_name: 'WanderFit',
+    resource_name: 'AsraFit',
   }
 }
 

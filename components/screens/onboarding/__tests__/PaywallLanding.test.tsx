@@ -143,7 +143,7 @@ describe('LandingScreen', () => {
       expect(primaryBtnStyle.backgroundColor).not.toBe(theme.marker.hex)
       expect(primaryLabelStyle.color).toBe(expectedLabel)
 
-      expect(rendered.getByText('WanderFit')).toBeTruthy()
+      expect(rendered.getByText('AsraFit')).toBeTruthy()
       expect(rendered.getByText('Sign in')).toBeTruthy()
       expect(rendered.getByText('Train for your season')).toBeTruthy()
       expect(

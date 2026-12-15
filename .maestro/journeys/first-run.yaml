@@ -9,7 +9,7 @@ url: ${VERIFY_URL}
     visible: "Let's build your plan for this season."
     timeout: 90000
 - assertNotVisible: "WELCOME BACK"
-- assertVisible: "WanderFit"
+- assertVisible: "AsraFit"
 - takeScreenshot: 01-promise
 # The screens' buttons and choice rows carry an accessibility label, which
 # Maestro web reports as the id, so they are tapped by their text. Inputs keep

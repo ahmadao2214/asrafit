@@ -58,7 +58,7 @@ describe('SplashScreen', () => {
       expect(flatStyle(rendered.getByTestId('splash')).backgroundColor).toBe(
         theme.instrumentBackground.hex
       )
-      expect(rendered.getByText('WanderFit')).toBeTruthy()
+      expect(rendered.getByText('AsraFit')).toBeTruthy()
       expect(rendered.getByText('Training built around your season')).toBeTruthy()
       expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(0)
     }

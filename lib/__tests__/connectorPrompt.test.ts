@@ -5,7 +5,7 @@ const ADDRESS = 'https://happy-otter-123.convex.site/mcp'
 describe('connectorSetupPrompt', () => {
   it('names the MCP server and carries the exact address on its own line', () => {
     const prompt = connectorSetupPrompt(ADDRESS)
-    expect(prompt).toMatch(/add the WanderFit MCP server/)
+    expect(prompt).toMatch(/add the AsraFit MCP server/)
     expect(prompt.split('\n')).toContain(`Address: ${ADDRESS}`)
   })
 

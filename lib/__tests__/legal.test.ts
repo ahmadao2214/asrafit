@@ -23,7 +23,7 @@ describe('legalUrl', () => {
 describe('acceptanceText', () => {
   it('gives 14-17 the parent or legal guardian sentence', () => {
     expect(acceptanceText('14-17')).toBe(
-      "I have my parent or legal guardian's permission to use WanderFit, and together we agree to the Terms of Service, Privacy Policy, and Health & Fitness Disclaimer."
+      "I have my parent or legal guardian's permission to use AsraFit, and together we agree to the Terms of Service, Privacy Policy, and Health & Fitness Disclaimer."
     )
   })
 

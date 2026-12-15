@@ -4,6 +4,7 @@
  * one env var (or the default here). Pure, so the copy and URLs are testable.
  */
 import type { AgeGroup } from '../types'
+import { APP_NAME } from './appName'
 
 /**
  * The landing site (`landing/`), which serves /privacy, /terms, /refunds,
@@ -65,7 +66,7 @@ export const HEALTH_DISCLAIMER = {
   sections: [
     {
       heading: 'Not Medical Advice or Physical Therapy',
-      body: 'All training programs, exercise prescriptions, warm-ups, intensity targets, and educational explanations in WanderFit are provided strictly for general athletic strength and conditioning education. WanderFit does not provide medical advice, diagnosis, treatment, or physical therapy, and does not create a doctor-patient or coach-athlete relationship.',
+      body: `All training programs, exercise prescriptions, warm-ups, intensity targets, and educational explanations in ${APP_NAME} are provided strictly for general athletic strength and conditioning education. ${APP_NAME} does not provide medical advice, diagnosis, treatment, or physical therapy, and does not create a doctor-patient or coach-athlete relationship.`,
     },
     {
       heading: 'Medical Clearance Required',
@@ -73,7 +74,7 @@ export const HEALTH_DISCLAIMER = {
     },
     {
       heading: 'Youth Athletes (Ages 14–17)',
-      body: "Athletes aged 14–17 must use WanderFit only with a parent or legal guardian's consent. Because WanderFit cannot observe your form in person, youth Athletes and anyone new to lifting weights should learn exercise technique under qualified in-person supervision (such as a parent, athletic trainer, or certified strength coach) and start with light, controlled loads.",
+      body: `Athletes aged 14–17 must use ${APP_NAME} only with a parent or legal guardian's consent. Because ${APP_NAME} cannot observe your form in person, youth Athletes and anyone new to lifting weights should learn exercise technique under qualified in-person supervision (such as a parent, athletic trainer, or certified strength coach) and start with light, controlled loads.`,
     },
     {
       heading: 'Stop Immediately If You Feel Pain or Discomfort',
@@ -81,7 +82,7 @@ export const HEALTH_DISCLAIMER = {
     },
     {
       heading: 'Your Responsibility & Assumption of Risk',
-      body: 'You are responsible for choosing appropriate weights, verifying equipment safety, maintaining proper technique, and adjusting or skipping any exercise that does not feel safe for your body. Physical training involves inherent risks of injury. By using WanderFit, you (and your parent or legal guardian if you are 14–17) voluntarily assume those risks as detailed in our Terms of Service.',
+      body: `You are responsible for choosing appropriate weights, verifying equipment safety, maintaining proper technique, and adjusting or skipping any exercise that does not feel safe for your body. Physical training involves inherent risks of injury. By using ${APP_NAME}, you (and your parent or legal guardian if you are 14–17) voluntarily assume those risks as detailed in our Terms of Service.`,
     },
   ],
 } as const
@@ -100,7 +101,7 @@ const DISCLAIMER = { link: 'disclaimer', text: 'Health & Fitness Disclaimer' } a
 export function acceptanceParts(ageGroup: AgeGroup | undefined): AcceptancePart[] {
   if (ageGroup === '14-17') {
     return [
-      "I have my parent or legal guardian's permission to use WanderFit, and together we agree to the ",
+      `I have my parent or legal guardian's permission to use ${APP_NAME}, and together we agree to the `,
       TERMS,
       ', ',
       PRIVACY,

@@ -8,7 +8,7 @@ export const CONNECTOR_FIRST_QUESTION = 'What’s my workout today?'
 
 /**
  * A prompt the athlete pastes into any MCP-capable assistant (Claude, ChatGPT,
- * Cursor and others) to add the WanderFit connector. It carries only the
+ * Cursor and others) to add the AsraFit connector. It carries only the
  * connector address: never the athlete's name, email or any other detail.
  */
 export function connectorSetupPrompt(address: string): string {

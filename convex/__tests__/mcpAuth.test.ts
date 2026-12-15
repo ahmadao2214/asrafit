@@ -38,7 +38,7 @@ describe('MCP sign-in discovery', () => {
       authorization_servers: [issuer],
       scopes_supported: ['openid', 'profile', 'email'],
       bearer_methods_supported: ['header'],
-      resource_name: 'WanderFit',
+      resource_name: 'AsraFit',
     })
     expect(protectedResourceMetadata({ CONVEX_SITE_URL: site })).toBeNull()
   })
