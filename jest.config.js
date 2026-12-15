@@ -1,6 +1,6 @@
 // One Jest run, two projects:
-// - node: only the pure-Node tests `bun test` can't run (jsdom, jest.mock
-//   hoisting of React Native/Expo, async fake timers). Every other Node test
+// - node: the Chromium integration suite and tests that need Jest (jsdom,
+//   mock hoisting, async fake timers). Every other Node test
 //   (Convex functions, lib/, hooks/, scripts/, babel/) runs on `bun test` via
 //   scripts/ci/run-bun-tests.mjs; scripts/ci/node-test-split.cjs owns the split.
 // - react-native: components and screens, on the jest-expo preset (RN renderer,

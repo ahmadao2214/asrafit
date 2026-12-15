@@ -296,6 +296,13 @@ describe('Node test split between bun test and Jest', () => {
     expect(bun.length + jestNodeFiles.length).toBe(all.length)
   })
 
+  it('runs the Chromium integration suite on a Jest shard outside the Bun unit budget', () => {
+    const file = 'scripts/verify/pw-runner.test.mjs'
+    expect(planTestRun({ argv: [file] }).runs).toEqual([
+      { runner: 'jest', args: ['--runTestsByPath', file] },
+    ])
+  })
+
   it('matches what Jest itself lists for its node project', () => {
     const listed = spawnSync(
       path.join(root, 'node_modules/.bin/jest'),

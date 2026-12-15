@@ -20,9 +20,10 @@ const JEST_RN_ROOTS = [
   { dir: 'components', suffixes: ['.test.ts', '.test.tsx'] },
 ]
 
-// Node tests that stay on Jest. Add a file here only when `bun test` can't run
-// it, and say why.
+// Document why each suite needs the Node runtime or a parallel Jest shard.
 const JEST_NODE_FILES = [
+  // Real Chromium startup and five flows took 17s of the 30s serial Bun budget.
+  'scripts/verify/pw-runner.test.mjs',
   // @jest-environment jsdom
   'landing/app.test.mjs',
   'landing/contact.test.mjs',

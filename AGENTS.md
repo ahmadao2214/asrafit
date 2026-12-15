@@ -181,15 +181,15 @@ The flow layout and the Maestro findings for this suite are in `.maestro/flow-la
 
 ### Two Test Runners: `bun test` and Jest
 
-Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Components, screens and a few Node files that need Jest-only features run on **Jest**, in one run with two projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
+Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Components, screens, the Chromium integration suite and a few Node files that need Jest-only features run on **Jest**, in one run with two projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
 
 | Runner | Directories | File type | Environment |
 |--------|-------------|-----------|-------------|
 | `bun test` (`scripts/ci/run-bun-tests.mjs`) | `convex/__tests__/`, `lib/__tests__/`, `hooks/__tests__/` (`*.test.ts`); `scripts/**`, `landing/**`, `babel/__tests__/` (`*.test.mjs`) | `*.test.ts`, `*.test.mjs` | Bun, no React Native runtime. One process for all files, so module state and globals are shared between files. |
-| Jest `node` project | Only the files in `JEST_NODE_FILES` (`scripts/ci/node-test-split.cjs`) | `*.test.ts`, `*.test.mjs` | Node via a plain Babel setup (not `babel.config.js`). For `@jest-environment jsdom`, `jest.mock('react-native' \| 'expo-*')` that Bun 1.3.5 can't hoist, and `jest.advanceTimersByTimeAsync`. |
+| Jest `node` project | Only the files in `JEST_NODE_FILES` (`scripts/ci/node-test-split.cjs`) | `*.test.ts`, `*.test.mjs` | Node via a plain Babel setup (not `babel.config.js`). For the Playwright runner tests, `@jest-environment jsdom`, `jest.mock('react-native' \| 'expo-*')` that Bun 1.3.5 can't hoist, and `jest.advanceTimersByTimeAsync`. |
 | Jest `react-native` project | `app/**/__tests__/`, `components/**/__tests__/` | `*.test.tsx` (`*.test.ts` also matches) | `jest-expo` preset: RN renderer, native module mocks, `babel-preset-expo`. |
 
-- A new Node test goes to `bun test` by default. Move it to Jest only if Bun can't run it: add it to `JEST_NODE_FILES` with the reason.
+- A new Node test goes to `bun test` by default. Use `JEST_NODE_FILES` for tests that require Jest or launch Chromium. Document the reason beside the entry.
 - Under `bun test` every file shares one process. Restore what you change in `afterEach` (`jest.useRealTimers()`, `globalThis` properties, spies), and don't rely on two `Date.now()` calls differing: fast runs land in the same millisecond, so step the clock with fake timers.
 - Use the Jest globals (`describe`, `it`, `expect`, `jest.fn()`, `jest.mock()`) with no import. Their types come from `@types/jest` via `"types"` in `tsconfig.json`.
 - `expect` takes one argument. To say which case failed inside a loop, put the case in the value, e.g. `expect(missing).toEqual([])`.
