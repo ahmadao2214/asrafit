@@ -28,6 +28,7 @@ export { TextScalePreview, useFontScale, useScaledType, useTextScalePreview } fr
 
 export { ActionButton, TextAction, type TextActionIcon } from './Button'
 export { SWITCH_HEIGHT, SWITCH_WIDTH, SwitchMark, type SwitchMarkProps } from './Switch'
+export { spaceActivates } from './spaceActivates'
 export { Scorebug, type ScorebugProps } from './Scorebug'
 export { SYSTEM_TABS, TabBar, type SystemTabId, type TabBarProps } from './TabBar'
 export {

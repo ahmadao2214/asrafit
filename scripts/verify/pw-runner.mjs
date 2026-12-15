@@ -789,6 +789,7 @@ export const SUPPORTED_COMMANDS = [
   'assertNotVisible',
   'tapOn',
   'inputText',
+  'pressKey',
   'copyTextFrom',
   'swipe',
   'takeScreenshot',
@@ -796,6 +797,15 @@ export const SUPPORTED_COMMANDS = [
   'stopRecording',
   'waitForAnimationToEnd',
 ]
+
+// pressKey names (case-insensitive) -> Playwright keys. Only the keys Maestro's
+// web driver can press, so a flow that passes here also runs under
+// VERIFY_ENGINE=maestro. For Space, use `inputText: " "`: both engines send it
+// as a real key press to whatever has focus.
+export const PRESS_KEYS = {
+  enter: 'Enter',
+  backspace: 'Backspace',
+}
 
 class FlowError extends Error {}
 
@@ -1055,6 +1065,18 @@ export class FlowRunner {
       case 'inputText': {
         const text = typeof args === 'string' || typeof args === 'number' ? String(args) : args.text
         await page.keyboard.type(String(text))
+        this.lastInteraction = Date.now()
+        await this.settle()
+        return
+      }
+      case 'pressKey': {
+        // Presses a key on whatever has focus, as Maestro's pressKey does. A
+        // tap leaves focus on the control it pressed, so `tapOn` then
+        // `pressKey` drives that control from the keyboard.
+        const name = String(typeof args === 'string' ? args : args?.key)
+        const key = PRESS_KEYS[name.toLowerCase()]
+        if (!key) throw new Error(`Unsupported key "${name}" for pressKey`)
+        await page.keyboard.press(key)
         this.lastInteraction = Date.now()
         await this.settle()
         return

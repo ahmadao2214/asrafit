@@ -278,7 +278,10 @@ function fakePage(screens) {
         screen.onClick?.(page, x, y)
       },
     },
-    keyboard: { type: async (text) => events.push(`type ${text}`) },
+    keyboard: {
+      type: async (text) => events.push(`type ${text}`),
+      press: async (key) => events.push(`press ${key}`),
+    },
     screenshot: async ({ path: file }) => {
       fs.mkdirSync(path.dirname(file), { recursive: true })
       fs.writeFileSync(file, 'png')
@@ -361,6 +364,18 @@ describe('FlowRunner commands', () => {
     ])
   })
 
+  it('presses a key on the focused control, and refuses one Maestro cannot press on web', async () => {
+    const page = fakePage({ initial: { elements: [] } })
+    const flow = runner(page)
+    await flow.runFile(flowFile('- pressKey: Enter\n- pressKey:\n    key: backspace\n'))
+    expect(page.events).toEqual(['press Enter', 'press Backspace'])
+    for (const key of ['Space', 'Tab']) {
+      await expect(flow.runFile(flowFile(`- pressKey: ${key}\n`))).rejects.toThrow(
+        `Unsupported key "${key}" for pressKey`
+      )
+    }
+  })
+
   it('never records the evaluated password, only the template', async () => {
     const page = fakePage({ initial: { elements: [] } })
     const flow = runner(page)
@@ -428,8 +443,8 @@ describe('FlowRunner commands', () => {
 
   it('rejects a command it does not support', async () => {
     const page = fakePage({ initial: { elements: [] } })
-    await expect(runner(page).runFile(flowFile('- pressKey: Enter\n'))).rejects.toThrow(
-      /Unsupported command "pressKey"/
+    await expect(runner(page).runFile(flowFile('- hideKeyboard\n'))).rejects.toThrow(
+      /Unsupported command "hideKeyboard"/
     )
   })
 

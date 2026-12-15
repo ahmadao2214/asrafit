@@ -193,6 +193,21 @@ describe('CoachSealBoard (web)', () => {
     r.unmount()
   })
 
+  it('steps once while Enter or Space is held', () => {
+    const r = renderBoard()
+    layout(r)
+    tick(1500)
+    for (const held of ['Enter', ' ']) {
+      fireEvent(r.getByTestId('board'), 'keyDown', {
+        key: held,
+        repeat: true,
+        preventDefault: () => {},
+      })
+    }
+    expect(label(r)).toBe(VOLUME)
+    r.unmount()
+  })
+
   it('flips once on a tap, and never again for the click that follows it', () => {
     const r = renderBoard()
     layout(r)

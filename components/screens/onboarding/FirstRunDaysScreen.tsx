@@ -88,18 +88,6 @@ export function FirstRunDaysScreen({
             const labelColor = selected ? roles.marker : roles.words
             const lastDay = selected && trainingDays.length === 1
 
-            const webProps =
-              Platform.OS === 'web'
-                ? ({
-                    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
-                      if (event.key === ' ') {
-                        event.preventDefault()
-                        toggleDay(item.day)
-                      }
-                    },
-                  } as Record<string, unknown>)
-                : null
-
             return (
               <Pressable
                 key={item.day}
@@ -109,7 +97,6 @@ export function FirstRunDaysScreen({
                 accessibilityState={{ selected }}
                 accessibilityHint={lastDay ? 'Keep at least one day' : undefined}
                 aria-pressed={selected}
-                {...webProps}
                 onPress={() => toggleDay(item.day)}
                 style={({ pressed }) => ({
                   flexGrow: 1,

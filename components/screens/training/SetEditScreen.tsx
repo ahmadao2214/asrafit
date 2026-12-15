@@ -18,6 +18,7 @@ import {
   TextAction,
   Title,
   hexWithAlpha,
+  spaceActivates,
   useSystemRoles,
 } from '../../system'
 import { ExecuteView } from './ExecuteView'
@@ -265,6 +266,7 @@ function SetEditFields({
                     accessibilityState={{ selected }}
                     aria-checked={selected}
                     onPress={() => setRpe(option)}
+                    {...spaceActivates(() => setRpe(option))}
                     style={({ pressed }): ViewStyle => ({
                       flex: 1,
                       minHeight: MIN_TOUCH,
