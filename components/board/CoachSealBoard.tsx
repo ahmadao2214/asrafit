@@ -12,6 +12,8 @@ import {
   BlendMode,
   Canvas,
   ClipOp,
+  FilterMode,
+  MipmapMode,
   PaintStyle,
   Picture,
   PointMode,
@@ -466,22 +468,43 @@ function recordFace(
   )
   const reveal = (image: SkImage | null, angle: number) => {
     if (!image || angle <= 0) return
-    c.save()
-    if (angle < TURN) {
-      const wedge = Skia.PathBuilder.Make()
-        .moveTo(0, 0)
-        .arcToOval(
-          Skia.XYWHRect(-REVEAL_RADIUS, -REVEAL_RADIUS, REVEAL_RADIUS * 2, REVEAL_RADIUS * 2),
-          -90,
-          (angle * 180) / Math.PI,
-          false
-        )
-        .close()
-        .build()
-      c.clipPath(wedge, ClipOp.Intersect, true)
+    if (angle >= TURN) {
+      c.drawImageRect(
+        image,
+        Skia.XYWHRect(0, 0, image.width(), image.height()),
+        cover,
+        Skia.Paint()
+      )
+      return
     }
-    c.drawImageRect(image, Skia.XYWHRect(0, 0, image.width(), image.height()), cover, Skia.Paint())
-    c.restore()
+    // The wedge is filled with the stroke's image rather than clipped to:
+    // an antialiased clip path builds a mask on the UI thread every frame,
+    // which stalled the sweep for about 600 ms and showed the seal only once
+    // it had locked
+    const wedge = Skia.PathBuilder.Make()
+      .moveTo(0, 0)
+      .arcToOval(
+        Skia.XYWHRect(-REVEAL_RADIUS, -REVEAL_RADIUS, REVEAL_RADIUS * 2, REVEAL_RADIUS * 2),
+        -90,
+        (angle * 180) / Math.PI,
+        false
+      )
+      .close()
+      .build()
+    const fill = Skia.Paint()
+    fill.setAntiAlias(true)
+    fill.setShader(
+      image.makeShaderOptions(
+        TileMode.Decal,
+        TileMode.Decal,
+        FilterMode.Nearest,
+        MipmapMode.None,
+        Skia.Matrix()
+          .translate(cover.x, cover.y)
+          .scale(cover.width / image.width(), cover.height / image.height())
+      )
+    )
+    c.drawPath(wedge, fill)
   }
   reveal(textures.seal, st.sealSweep)
   reveal(textures.closure, st.closureSweep)

@@ -21,6 +21,7 @@ import {
   TabBar,
   TextAction,
   hexWithAlpha,
+  spaceActivates,
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
@@ -289,6 +290,7 @@ export function Segmented<T extends string>({
             accessibilityState={{ selected }}
             aria-checked={selected}
             onPress={() => onChange?.(option.value)}
+            {...spaceActivates(onChange ? () => onChange(option.value) : undefined)}
             style={({ pressed }): ViewStyle => ({
               ...(fitContent ? { flexGrow: 1, flexShrink: 0 } : { flex: 1 }),
               minHeight: MIN_TOUCH,

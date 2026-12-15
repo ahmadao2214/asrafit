@@ -25,7 +25,15 @@ import { SetEditScreen } from '../SetEditScreen'
 import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from './fixtures/workout'
-import { mockDisposedPictures, setMockSystemFont, setMockTypeface } from '../../../../jest/skiaMock'
+import {
+  clearMockCanvasCalls,
+  mockCanvasCalls,
+  mockDisposedPictures,
+  recordMockCanvasCalls,
+  setMockSurfaces,
+  setMockSystemFont,
+  setMockTypeface,
+} from '../../../../jest/skiaMock'
 import { FONT_WAIT_MS, forgetBoardFaces } from '../../../board/boardFaces'
 import { buildFinishClapDeck } from '../../../../lib/workoutScreens'
 
@@ -820,6 +828,76 @@ describe('FinishStripScreen', () => {
       tick(2000)
       expect(Haptics.impactAsync).toHaveBeenCalledTimes(1)
       second.unmount()
+    })
+
+    // #256: a second finish in the same launch replayed the opening. The board
+    // mounted on the kept face, then its own load of the font landed as a new
+    // object and rebuilt the seal mid-opening, so the lock came late
+    it('plays the opening once on a later finish, when its own load of the font lands mid-opening', () => {
+      const first = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(first)
+      tick(2000)
+      first.unmount()
+      ;(Haptics.impactAsync as jest.Mock).mockClear()
+      // The next board starts on the kept face; its own load is still on the way
+      setMockTypeface(null)
+      const second = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(second)
+      tick(300)
+      setMockTypeface({})
+      second.rerender(<FinishStripScreen data={workout.FINISH} />)
+      // The seal still locks at 660 ms from its first frame, with one buzz
+      tick(450)
+      expect(Haptics.impactAsync).toHaveBeenCalledTimes(1)
+      tick(2000)
+      expect(haptics()).toBe(1)
+      second.unmount()
+    })
+
+    it('keeps its opening while Done saves (the strip re-renders under it)', () => {
+      const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(rendered)
+      tick(300)
+      rendered.rerender(<FinishStripScreen data={workout.FINISH} finishing />)
+      tick(100)
+      rendered.rerender(<FinishStripScreen data={{ ...workout.FINISH }} finishing />)
+      tick(350)
+      expect(haptics()).toBe(1)
+      tick(2000)
+      expect(haptics()).toBe(1)
+      rendered.unmount()
+    })
+
+    // #256: the seal's sweep was clipped to an antialiased wedge, which made
+    // Skia build a clip mask on the UI thread every frame. The sweep stalled
+    // for about 600 ms on the iPhone 17 and the seal appeared already locked
+    it('sweeps the seal by filling a wedge with its stroke, never by clipping to a path', () => {
+      setMockSurfaces(true)
+      recordMockCanvasCalls(true)
+      try {
+        const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+          wrapper: AllTheProviders,
+        })
+        layout(rendered)
+        // The textures are built; from here the face is recorded frame by frame
+        tick(100)
+        clearMockCanvasCalls()
+        // Halfway round: the seal's stroke is on the board
+        tick(450)
+        const calls = mockCanvasCalls()
+        expect(calls.filter((name) => name === 'clipPath')).toEqual([])
+        expect(calls).toContain('drawPath(image)')
+        rendered.unmount()
+      } finally {
+        recordMockCanvasCalls(false)
+        setMockSurfaces(false)
+      }
     })
 
     it("draws in the system's bold when its own font never loads", () => {

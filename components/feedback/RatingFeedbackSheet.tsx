@@ -12,6 +12,7 @@ import {
   MUTED_OPACITY,
   TextAction,
   hexWithAlpha,
+  spaceActivates,
   useSystemRoles,
 } from '../system'
 import { FeedbackSheetFrame } from './FeedbackSheetFrame'
@@ -206,6 +207,7 @@ function StarPicker({ stars, onSelect }: { stars: number; onSelect: (value: numb
               accessibilityState={{ selected: value === stars, checked: value === stars }}
               aria-checked={value === stars}
               onPress={() => onSelect(value)}
+              {...spaceActivates(() => onSelect(value))}
               style={({ pressed }) => ({
                 minWidth: 52,
                 minHeight: 52,
