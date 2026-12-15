@@ -1,5 +1,5 @@
 /**
- * Pure eligibility logic for WanderFit's dual-track feedback prompts:
+ * Pure eligibility logic for AsraFit's dual-track feedback prompts:
  *
  * 1. Private In-App Rating (stored in Convex `athlete_ratings`)
  *    - Triggers after the 2nd completed workout to reach active Pilot Athletes early.

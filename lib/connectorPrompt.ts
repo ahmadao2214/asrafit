@@ -1,5 +1,7 @@
-/** The name the athlete's assistant shows for the connector. */
-export const CONNECTOR_NAME = 'AsraFit'
+import { APP_NAME } from './appName'
+
+/** The name the athlete gives the connector in their assistant: display copy, matched by nothing at runtime. */
+export const CONNECTOR_NAME = APP_NAME
 
 /** What the setup prompt tells the assistant to ask first. */
 export const CONNECTOR_FIRST_QUESTION = 'What’s my workout today?'

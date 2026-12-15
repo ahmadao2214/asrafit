@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { ScrollView, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
+import { APP_NAME } from '../../../lib/appName'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
 import {
@@ -94,7 +95,7 @@ function LandingScreenInner({
           gap="$4"
         >
           <XStack items="center" justify="space-between" gap="$3">
-            <SectionTitle testID="landing-wordmark">AsraFit</SectionTitle>
+            <SectionTitle testID="landing-wordmark">{APP_NAME}</SectionTitle>
             <TextAction testID="landing-sign-in-action" label="Sign in" onPress={onSignIn} />
           </XStack>
 

@@ -90,7 +90,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 
 const challenge = (config: McpEnv, error?: 'invalid_token') =>
   json(
-    { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Sign in to Wander Fit first' } },
+    { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Sign in to AsraFit first' } },
     401,
     { 'WWW-Authenticate': unauthorizedHeader(config, error) }
   )

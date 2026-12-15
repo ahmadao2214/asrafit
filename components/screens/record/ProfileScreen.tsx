@@ -14,6 +14,7 @@ import {
   TrendingUp,
 } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
+import { APP_NAME } from '../../../lib/appName'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   Body,
@@ -418,7 +419,7 @@ export function ProfileScreen({
         >
           <RecordRow
             icon={Star}
-            label="Rate AsraFit"
+            label={`Rate ${APP_NAME}`}
             supporting="Share a quick private rating"
             onPress={() => onOpenFeedback('rate')}
             testID={`${testID}-feedback-rate`}

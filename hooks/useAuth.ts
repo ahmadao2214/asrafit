@@ -8,7 +8,7 @@ import { computeAuthState } from '../lib/authState'
 /**
  * useAuth Hook
  *
- * Provides authentication state for the WanderFit app.
+ * Provides authentication state for the AsraFit app.
  *
  * Everyone is an athlete. Accounts created before the trainer screens were
  * removed may still carry role "trainer"; for them needsIntake stays false

@@ -172,7 +172,7 @@ export function captureVerificationEvent(): VerificationEventResult {
     return { queued: false, reason: 'Sentry client is not initialized.' }
   }
 
-  const verificationError = new Error('WanderFit Sentry verification event')
+  const verificationError = new Error('AsraFit Sentry verification event')
   verificationError.name = 'SentryVerificationError'
 
   let eventId: string | undefined

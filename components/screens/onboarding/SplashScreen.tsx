@@ -1,6 +1,7 @@
 import React from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { View, XStack, YStack } from 'tamagui'
+import { APP_NAME } from '../../../lib/appName'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
 import {
@@ -11,8 +12,6 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
-
-export const APP_NAME = 'AsraFit'
 
 /** Three splash directions. `mark` is the one the book uses until a choice lands. */
 export type SplashDirection = 'mark' | 'word' | 'play'

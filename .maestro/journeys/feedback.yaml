@@ -38,6 +38,8 @@ url: ${VERIFY_URL}
     visible:
       id: "rating-star-5|5 stars"
     timeout: 15000
+- assertVisible: "Shared privately with the AsraFit team to help improve your training."
+- takeScreenshot: 01b-rating-sheet
 - tapOn:
     id: "rating-star-5|5 stars"
 - tapOn:
