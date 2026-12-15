@@ -714,37 +714,86 @@ describe('sharding and affected-flow selection', () => {
   })
 })
 
-describe('Maestro install in E2E workflows', () => {
+describe('E2E workflow runtimes', () => {
   const nightly = parse(
     fs.readFileSync(path.join(root, '.github/workflows/nightly-e2e.yml'), 'utf8')
   )
-  const jobsWithMaestro = [
-    ['web-e2e-run shard', shardJob],
-    ...Object.entries(nightly.jobs).filter(([, job]) =>
-      (job.steps || []).some((step) => step.name === 'Install Maestro')
-    ),
+  const android = parse(
+    fs.readFileSync(path.join(root, '.github/workflows/android-e2e.yml'), 'utf8')
+  )
+  const webJobs = [
+    ['web-e2e-run e2e-build', buildJob],
+    ['web-e2e-run e2e-shard', shardJob],
+    ['nightly web-e2e', nightly.jobs['web-e2e']],
   ]
+  const metroKey =
+    "metro-${{ runner.os }}-${{ hashFiles('bun.lock', 'babel.config.js', 'babel/**', 'metro.config.js', 'tamagui.config.ts', 'app.json', 'app.config.*') }}-${{ github.sha }}"
 
-  it('installs one pinned, cached Maestro instead of piping the installer into bash', () => {
-    expect(jobsWithMaestro.length).toBeGreaterThan(1)
-    for (const [name, job] of jobsWithMaestro) {
-      const steps = job.steps || []
-      const names = steps.map((step) => step.name)
-      const cache = steps.find((step) => step.name === 'Cache Maestro')
-      const install = steps.find((step) => step.name === 'Install Maestro')
-      expect({ name, cachePath: cache?.with?.path, key: cache?.with?.key }).toEqual({
-        name,
-        cachePath: '~/.maestro',
-        key: "maestro-${{ runner.os }}-${{ hashFiles('scripts/ci/install-maestro.sh') }}",
+  it('runs web flows under Playwright, with no Java or Maestro install', () => {
+    for (const [name, current] of webJobs) {
+      const steps = current.steps || []
+      const leftovers = steps
+        .filter(
+          (step) =>
+            String(step.uses || '').startsWith('actions/setup-java@') ||
+            /maestro/i.test(`${step.name || ''} ${step.run || ''}`)
+        )
+        .map((step) => step.name || step.uses)
+      expect({ name, leftovers }).toEqual({ name, leftovers: [] })
+      expect(JSON.stringify(current.env || {})).not.toContain('VERIFY_ENGINE')
+    }
+  })
+
+  it('keeps Maestro, pinned and cached, for the native Android flows', () => {
+    const steps = android.jobs[Object.keys(android.jobs)[0]].steps
+    const install = steps.find((step) => step.name === 'Install Maestro')
+    expect(install.run).toBe('bash scripts/ci/install-maestro.sh')
+    expect(steps.some((step) => step.name === 'Cache Maestro')).toBe(true)
+  })
+
+  it('uses the Node 24 majors of the GitHub actions', () => {
+    const allowed = {
+      'actions/checkout': 'v7',
+      'actions/cache': 'v6',
+      'actions/setup-node': 'v7',
+      'actions/upload-artifact': 'v7',
+      'actions/download-artifact': 'v8',
+    }
+    const stale = [...Object.values(runWorkflow.jobs), ...Object.values(nightly.jobs)]
+      .flatMap((current) => current.steps || [])
+      .map((step) => String(step.uses || ''))
+      .filter((uses) => {
+        const [action, version] = uses.split('@')
+        return allowed[action] !== undefined && allowed[action] !== version
       })
-      expect({ name, if: install.if, run: install.run }).toEqual({
+    expect(stale).toEqual([])
+    for (const current of [...Object.values(runWorkflow.jobs), ...Object.values(nightly.jobs)]) {
+      for (const step of current.steps || []) {
+        if (String(step.uses || '').startsWith('actions/setup-node@')) {
+          expect(step.with['node-version']).toBe(22)
+        }
+      }
+    }
+  })
+
+  it('restores the Metro cache before exporting and keeps it through the export', () => {
+    for (const [name, current, exportRun] of [
+      ['e2e-build', buildJob, 'node scripts/verify/run.mjs export'],
+      ['nightly web-e2e', nightly.jobs['web-e2e'], 'node scripts/verify/run.mjs all'],
+    ]) {
+      const steps = current.steps
+      const cacheIndex = steps.findIndex((step) => step.name === 'Cache Metro transforms')
+      const exportIndex = steps.findIndex((step) => step.run === exportRun)
+      expect({ name, cacheIndex: cacheIndex > -1, before: cacheIndex < exportIndex }).toEqual({
         name,
-        if: "steps.maestro-cache.outputs.cache-hit != 'true'",
-        run: 'bash scripts/ci/install-maestro.sh',
+        cacheIndex: true,
+        before: true,
       })
-      expect(names.indexOf('Cache Maestro')).toBeLessThan(names.indexOf('Install Maestro'))
-      expect(names).toContain('Add Maestro to PATH')
-      expect(steps.filter((step) => /get\.maestro\.mobile\.dev/.test(step.run || ''))).toEqual([])
+      expect(steps[cacheIndex].uses).toBe('actions/cache@v6')
+      expect(steps[cacheIndex].with.path).toBe('/tmp/metro-cache')
+      expect(steps[cacheIndex].with.key).toBe(metroKey)
+      const keep = { ...current.env, ...steps[exportIndex].env }
+      expect(keep.VERIFY_EXPORT_CACHE).toBe('1')
     }
   })
 

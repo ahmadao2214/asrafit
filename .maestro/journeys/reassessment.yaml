@@ -19,9 +19,17 @@ url: ${VERIFY_URL}
 # The last week of Build: plan week 4 of 12, read with the date as one heading.
 - assertVisible:
     id: "today-heading|.*, week 4"
-# Train's first week waits, locked, under the board.
-- assertVisible: "Next · Train"
 - takeScreenshot: 01-today-check-in
+# Train's first week waits, locked, under the board (below the 625px web viewport).
+- swipe:
+    start: 50%, 80%
+    end: 50%, 30%
+    duration: 500
+- assertVisible: "Next · Train"
+- swipe:
+    start: 50%, 30%
+    end: 50%, 80%
+    duration: 500
 - tapOn:
     id: "today-check-in-action|Start check-in"
 

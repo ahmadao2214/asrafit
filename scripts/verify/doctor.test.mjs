@@ -3,6 +3,7 @@ import {
   clerkFrontendApi,
   convexRuntimeFiles,
   evaluateDoctor,
+  exportArgs,
   exportIsStale,
   exportStamp,
   needsConvexPreview,
@@ -23,8 +24,12 @@ function healthy(overrides = {}) {
     clerkKeyPresent: true,
     clerkFrontendApi: 'example-clerk.accounts.dev',
     clerkStatus: 200,
-    maestro: '/usr/local/bin/maestro',
-    java: true,
+    engine: 'playwright',
+    engineError: '',
+    chromium: 'Chromium 159.0.8154.6',
+    chromiumError: '',
+    maestro: '',
+    java: false,
     convexHost: 'modest-kudu-493.convex.cloud',
     convexError: '',
     screenOnly: false,
@@ -68,12 +73,61 @@ describe('clerkFrontendApi', () => {
   })
 })
 
+describe('exportArgs', () => {
+  it("clears Metro's cache unless CI restored one for this config", () => {
+    expect(exportArgs(false)).toEqual([
+      'expo',
+      'export',
+      '--clear',
+      '--platform',
+      'web',
+      '--output-dir',
+      'dist-verify',
+    ])
+    expect(exportArgs(true)).not.toContain('--clear')
+  })
+})
+
 describe('evaluateDoctor', () => {
   it('passes a healthy pre-launch run and says the server is not running', () => {
     const { lines, problems } = evaluateDoctor(healthy())
     expect(problems).toEqual([])
     expect(lines).toContain('seed: program templates present, 27 sports')
     expect(lines).toContain('server: not running (launch starts it)')
+  })
+
+  it('checks Chromium, not Java or Maestro, under the default Playwright engine', () => {
+    const { lines, problems } = evaluateDoctor(healthy())
+    expect(lines).toContain('engine: playwright')
+    expect(lines).toContain('chromium: Chromium 159.0.8154.6')
+    expect(lines.join('\n')).not.toMatch(/maestro:|java/i)
+    expect(problems).toEqual([])
+
+    const missing = evaluateDoctor(
+      healthy({ chromium: '', chromiumError: "Executable doesn't exist at /x\nmore" })
+    )
+    expect(missing.lines).toContain('chromium: missing')
+    expect(missing.problems).toEqual([
+      "Playwright could not start Chromium (Executable doesn't exist at /x). Install Google Chrome, run: npx playwright-core install chromium-headless-shell, or set VERIFY_CHROMIUM.",
+    ])
+  })
+
+  it('still needs Java and Maestro under VERIFY_ENGINE=maestro', () => {
+    const ok = evaluateDoctor(
+      healthy({ engine: 'maestro', chromium: '', maestro: '/usr/local/bin/maestro', java: true })
+    )
+    expect(ok.problems).toEqual([])
+    expect(ok.lines).toContain('maestro: /usr/local/bin/maestro')
+    const { problems } = evaluateDoctor(healthy({ engine: 'maestro', chromium: '' }))
+    expect(problems.join('\n')).toMatch(/Maestro is not installed/)
+    expect(problems.join('\n')).toMatch(/Java is not installed/)
+  })
+
+  it('reports an unknown engine', () => {
+    const { problems } = evaluateDoctor(
+      healthy({ engineError: 'VERIFY_ENGINE must be playwright or maestro, not "cypress".' })
+    )
+    expect(problems).toEqual(['VERIFY_ENGINE must be playwright or maestro, not "cypress".'])
   })
 
   it('never prints the publishable key itself', () => {

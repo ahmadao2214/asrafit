@@ -59,22 +59,29 @@ const flowPersonaModes = {
   'repeated-week': 'repeated-week',
 }
 
-// Recorded median run times (seconds) on GitHub Ubuntu runners, used to
-// balance parallel E2E shards via greedy LPT bin packing.
+// Estimated run times (seconds) per flow under the Playwright runner on
+// GitHub Ubuntu runners, persona create and delete included, used to balance
+// parallel E2E shards via greedy LPT bin packing. Maestro's JVM start and
+// settle waits are gone, so these are about 60% of the Maestro medians; replace
+// them with the medians from web-results.json once a week of runs is in.
 export const FLOW_DURATION_SECONDS = {
-  'workout-loop': 175,
-  feedback: 126,
-  'first-run': 125,
-  'workout-exit-resume': 70,
-  reassessment: 60,
-  'app-settings': 58,
-  'settings-telemetry': 55,
-  'sign-in': 46,
-  history: 39,
-  'repeated-week': 35,
+  'workout-loop': 105,
+  feedback: 75,
+  'first-run': 75,
+  'workout-log-finish': 60,
+  'workout-exit-resume': 42,
+  'today-program': 40,
+  reassessment: 36,
+  'app-settings': 35,
+  'settings-legal': 35,
+  'settings-telemetry': 33,
+  profile: 30,
+  'sign-in': 28,
+  history: 24,
+  'repeated-week': 21,
 }
 
-export const DEFAULT_FLOW_SECONDS = 60
+export const DEFAULT_FLOW_SECONDS = 36
 
 // Pure: distribute flows across up to `maxShards` shards so the longest shard
 // finishes as quickly as possible (longest-processing-time-first).

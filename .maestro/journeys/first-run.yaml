@@ -35,7 +35,14 @@ url: ${VERIFY_URL}
 - tapOn: "No set season"
 - takeScreenshot: 03-season
 - tapOn: "Continue"
-# Mon, Wed and Fri come preselected.
+# Mon, Wed and Fri come preselected; their summary sits below the 625px web viewport.
+- extendedWaitUntil:
+    visible: "Which days can you train?"
+    timeout: 30000
+- swipe:
+    start: 50%, 66%
+    end: 50%, 26%
+    duration: 500
 - extendedWaitUntil:
     visible: "3 sessions a week"
     timeout: 30000
