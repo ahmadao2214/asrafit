@@ -402,6 +402,54 @@ describe('Node test split between bun test and Jest', () => {
         { runner: 'jest', args: [] },
       ],
     })
+
+    expect(
+      planTestRun({
+        argv: ['--ci', 'contact.test.'],
+        bunFiles: ['convex/__tests__/contact.test.ts'],
+        jestFiles: ['landing/contact.test.mjs'],
+      })
+    ).toEqual({
+      error: null,
+      runs: [
+        { runner: 'bun', args: ['test', './convex/__tests__/contact.test.ts'] },
+        { runner: 'jest', args: ['--ci', '--runTestsByPath', 'landing/contact.test.mjs'] },
+      ],
+    })
+
+    expect(
+      planTestRun({
+        argv: ['--runInBand', 'convex/__tests__/userPrograms.test.ts', 'landing/app.test.mjs'],
+        bunFiles,
+        jestFiles,
+      })
+    ).toEqual({
+      error: null,
+      runs: [
+        { runner: 'bun', args: ['test', './convex/__tests__/userPrograms.test.ts'] },
+        { runner: 'jest', args: ['--runInBand', '--runTestsByPath', 'landing/app.test.mjs'] },
+      ],
+    })
+
+    expect(planTestRun({ argv: ['--ci'], bunFiles, jestFiles })).toEqual({
+      error: null,
+      runs: [
+        {
+          runner: 'bun',
+          args: [
+            'test',
+            './convex/__tests__/userPrograms.test.ts',
+            './lib/__tests__/coachSeal.test.ts',
+          ],
+        },
+        { runner: 'jest', args: ['--ci'] },
+      ],
+    })
+
+    expect(planTestRun({ argv: ['--listTests'], bunFiles, jestFiles })).toEqual({
+      error: null,
+      runs: [{ runner: 'jest', args: ['--listTests'] }],
+    })
   })
 
   it('discovers the exact set of test files Jest itself lists across all projects', () => {

@@ -17,18 +17,26 @@ const JEST_VALUE_FLAGS = [
   '--reporters',
 ]
 
-const JEST_ONLY_FLAGS = new Set([
+// When passed with no file patterns, these route exclusively to Jest.
+const JEST_EXCLUSIVE_FLAGS = new Set([
   '--shard',
-  '--detectOpenHandles',
   '--clearCache',
   '--listTests',
   '--selectProjects',
   '--watch',
   '--watchAll',
-  '--runInBand',
   '-u',
   '--updateSnapshot',
+])
+
+// Jest-specific flags stripped before invoking `bun test`, without dropping Bun-owned matches.
+const JEST_STRIP_FROM_BUN_FLAGS = new Set([
+  ...JEST_EXCLUSIVE_FLAGS,
+  '--detectOpenHandles',
+  '--runInBand',
   '--cacheDirectory',
+  '--maxWorkers',
+  '--reporters',
   '--ci',
 ])
 
@@ -37,11 +45,11 @@ function flagName(arg) {
   return eq === -1 ? arg : arg.slice(0, eq)
 }
 
-function isJestOnlyArg(flags) {
-  return flags.some((flag) => JEST_ONLY_FLAGS.has(flagName(flag)))
+function hasFlag(flags, set) {
+  return flags.some((flag) => set.has(flagName(flag)))
 }
 
-// Convert shared flags into Jest-safe args (strip Bun-only flags if passed).
+// Convert shared flags into Bun-safe args (strip Jest-specific flags).
 function toBunFlags(flags) {
   const out = []
   for (let i = 0; i < flags.length; i++) {
@@ -51,7 +59,7 @@ function toBunFlags(flags) {
       out.push(arg.replace('--testNamePattern', '--test-name-pattern'))
       continue
     }
-    if (JEST_ONLY_FLAGS.has(name)) {
+    if (JEST_STRIP_FROM_BUN_FLAGS.has(name)) {
       if (!arg.includes('=') && JEST_VALUE_FLAGS.includes(name) && i + 1 < flags.length) i++
       continue
     }
@@ -86,10 +94,9 @@ export function planTestRun({
   jestFiles = discoverJestTests(),
 } = {}) {
   const { flags, patterns } = parseArgs(argv, { extraValueFlags: JEST_VALUE_FLAGS })
-  const jestOnly = isJestOnlyArg(flags)
 
   if (patterns.length === 0) {
-    if (jestOnly) {
+    if (hasFlag(flags, JEST_EXCLUSIVE_FLAGS)) {
       return { error: null, runs: [{ runner: 'jest', args: flags }] }
     }
     return {
@@ -101,7 +108,8 @@ export function planTestRun({
     }
   }
 
-  const bunMatches = jestOnly ? [] : selectFiles(bunFiles, patterns)
+  const selectProjects = flags.some((flag) => flagName(flag) === '--selectProjects')
+  const bunMatches = selectProjects ? [] : selectFiles(bunFiles, patterns)
   const jestMatches = selectFiles(jestFiles, patterns)
 
   if (bunMatches.length === 0 && jestMatches.length === 0) {
