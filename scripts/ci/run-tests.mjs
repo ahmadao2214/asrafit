@@ -12,6 +12,7 @@ const JEST_VALUE_FLAGS = [
   '--cacheDirectory',
   '--selectProjects',
   '--testNamePattern',
+  '--testTimeout',
   '--maxWorkers',
   '--testPathPatterns',
   '--reporters',
@@ -58,6 +59,10 @@ function toBunFlags(flags) {
     const name = flagName(arg)
     if (name === '--testNamePattern') {
       out.push(arg.replace('--testNamePattern', '--test-name-pattern'))
+      continue
+    }
+    if (name === '--testTimeout') {
+      out.push(arg.replace('--testTimeout', '--timeout'))
       continue
     }
     if (JEST_STRIP_FROM_BUN_FLAGS.has(name)) {

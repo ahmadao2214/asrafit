@@ -126,7 +126,7 @@ function main() {
   const files = selectFiles(bunTestFiles(), patterns)
   if (!files.length) {
     console.log(`[bun test] no Node test file matches ${patterns.join(', ')}; nothing to run.`)
-    return 0
+    return patterns.length > 0 ? 1 : 0
   }
   // The ./ prefix makes bun treat each entry as a path, not a name filter.
   const result = spawnSync('bun', ['test', ...flags, ...files.map((f) => `./${f}`)], {

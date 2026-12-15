@@ -483,6 +483,68 @@ describe('Node test split between bun test and Jest', () => {
       error: null,
       runs: [{ runner: 'jest', args: ['--listTests', 'landing/app.test.mjs'] }],
     })
+
+    expect(
+      planTestRun({
+        argv: ['--testTimeout', '10000'],
+        bunFiles,
+        jestFiles,
+      })
+    ).toEqual({
+      error: null,
+      runs: [
+        {
+          runner: 'bun',
+          args: [
+            'test',
+            '--timeout',
+            '10000',
+            './convex/__tests__/userPrograms.test.ts',
+            './lib/__tests__/coachSeal.test.ts',
+          ],
+        },
+        { runner: 'jest', args: ['--testTimeout', '10000'] },
+      ],
+    })
+
+    expect(
+      planTestRun({
+        argv: ['--testTimeout', '10000', 'convex/__tests__/userPrograms.test.ts'],
+        bunFiles,
+        jestFiles,
+      })
+    ).toEqual({
+      error: null,
+      runs: [
+        {
+          runner: 'bun',
+          args: ['test', '--timeout', '10000', './convex/__tests__/userPrograms.test.ts'],
+        },
+      ],
+    })
+
+    expect(
+      planTestRun({
+        argv: ['--testTimeout=10000', 'landing/app.test.mjs'],
+        bunFiles,
+        jestFiles,
+      })
+    ).toEqual({
+      error: null,
+      runs: [
+        {
+          runner: 'jest',
+          args: ['--testTimeout=10000', '--runTestsByPath', 'landing/app.test.mjs'],
+        },
+      ],
+    })
+
+    const unmatchedBun = spawnSync(
+      'node',
+      [path.join(root, 'scripts/ci/run-bun-tests.mjs'), 'does-not-exist-xyz'],
+      { cwd: root, encoding: 'utf8' }
+    )
+    expect(unmatchedBun.status).toBe(1)
   })
 
   it('discovers the exact set of test files Jest itself lists across all projects', () => {
