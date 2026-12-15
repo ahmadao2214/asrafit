@@ -28,9 +28,9 @@
  * - Week 4: Deload (60% volume)
  */
 
-import { internalMutation, internalQuery } from './_generated/server'
+import { internalMutation, internalQuery, type QueryCtx } from './_generated/server'
 import { v } from 'convex/values'
-import { Id } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import { generateWarmupPrescriptions } from './warmupSequences'
 import type { WarmupPhase, ExerciseSection } from '../types'
 
@@ -1124,7 +1124,7 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     power: {
       basic: ['sled_push', 'sled_pull', 'trap_bar_carry', 'med_ball_chest_pass'],
-      moderate: ['sled_push', 'sled_pull', 'trap_bar_carry', 'farmers_carry'],
+      moderate: ['sled_push', 'sled_pull', 'trap_bar_carry', 'med_ball_chest_pass'],
       advanced: ['sled_push', 'sled_pull', 'zercher_carry', 'front_rack_carry'],
     },
     full_body: {
@@ -1678,10 +1678,112 @@ export const getGenerationStatus = internalQuery({
   },
 })
 
+type TemplateFields = Omit<Doc<'program_templates'>, '_id' | '_creationTime'>
+
 /**
- * Regenerate all templates for a given category.
- * Deletes existing templates and recreates them with the latest generation
- * logic (including the new warmup system).
+ * What a regenerate would do to one category. `regenerateCategoryTemplates`
+ * applies it and `planRefresh:preflight` reads it, so the check can't disagree
+ * with the refresh.
+ */
+export interface CategoryRefresh {
+  /** Every generated workout, and the saved one it replaces, if there is one. */
+  writes: { current: Doc<'program_templates'> | undefined; next: TemplateFields }[]
+  /** Duplicates, and slots the generator no longer makes. */
+  removed: Doc<'program_templates'>[]
+  /** Workouts that failed to generate. Their saved ones stay as they are. */
+  errors: string[]
+}
+
+export async function planCategoryRefresh(
+  ctx: QueryCtx,
+  categoryId: GppCategoryId
+): Promise<CategoryRefresh> {
+  // Build exercise slug -> ID map
+  const allExercises = await ctx.db.query('exercises').collect()
+  const exerciseMap = new Map(allExercises.map((e) => [e.slug, e._id]))
+
+  // Existing templates are replaced in place, so their IDs (and the saved
+  // sessions that point at them) survive a regenerate.
+  const existing = await ctx.db
+    .query('program_templates')
+    .withIndex('by_category_phase', (q) => q.eq('gppCategoryId', categoryId))
+    .collect()
+  const slotKey = (t: { phase: string; skillLevel: string; week: number; day: number }) =>
+    `${t.phase}|${t.skillLevel}|${t.week}|${t.day}`
+  const bySlot = new Map<string, Doc<'program_templates'>>()
+  const removed: Doc<'program_templates'>[] = []
+  for (const t of existing) {
+    if (bySlot.has(slotKey(t))) removed.push(t)
+    else bySlot.set(slotKey(t), t)
+  }
+
+  const generatedSlots = new Set<string>()
+  const writes: CategoryRefresh['writes'] = []
+  const errors: string[] = []
+
+  for (const phase of PHASES) {
+    for (const skillLevel of SKILL_LEVELS) {
+      for (const week of WEEKS) {
+        for (const day of DAYS) {
+          const key = slotKey({ phase, skillLevel, week, day })
+          generatedSlots.add(key)
+          try {
+            const template = generateTemplate(categoryId, phase, skillLevel, week, day)
+
+            const exercises = template.exercises.map((ex) => {
+              const exerciseId = exerciseMap.get(ex.exerciseSlug)
+              if (!exerciseId) {
+                throw new Error(`Exercise not found: ${ex.exerciseSlug}`)
+              }
+              return {
+                exerciseId,
+                sets: ex.sets,
+                reps: ex.reps,
+                tempo: ex.tempo,
+                restSeconds: ex.restSeconds,
+                notes: ex.notes,
+                orderIndex: ex.orderIndex,
+                superset: ex.superset,
+                section: ex.section,
+                warmupPhase: ex.warmupPhase,
+              }
+            })
+
+            writes.push({
+              current: bySlot.get(key),
+              next: {
+                gppCategoryId: template.gppCategoryId,
+                phase: template.phase,
+                skillLevel: template.skillLevel,
+                week: template.week,
+                day: template.day,
+                name: template.name,
+                description: template.description,
+                estimatedDurationMinutes: template.estimatedDurationMinutes,
+                exercises,
+              },
+            })
+          } catch (error) {
+            errors.push(`${phase}, ${skillLevel}, W${week}D${day}: ${error}`)
+          }
+        }
+      }
+    }
+  }
+
+  // A slot that failed to generate keeps its old template
+  removed.push(...[...bySlot].filter(([key]) => !generatedSlots.has(key)).map(([, t]) => t))
+
+  return { writes, removed, errors }
+}
+
+/**
+ * Regenerate all templates for a given category: replaces each one in place
+ * with the latest generation logic, adds missing ones, and deletes duplicates
+ * and slots the generator no longer makes.
+ *
+ * Before running it on production, run `planRefresh:preflight` to see which
+ * unfinished workouts it would change under an athlete.
  *
  * Run once per category to stay within Convex mutation time limits:
  *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 1}'
@@ -1702,95 +1804,20 @@ export const regenerateCategoryTemplates = internalMutation({
       throw new Error('Invalid category ID. Must be 1, 2, 3, or 4.')
     }
 
-    // Build exercise slug -> ID map
-    const allExercises = await ctx.db.query('exercises').collect()
-    const exerciseMap = new Map(allExercises.map((e) => [e.slug, e._id]))
+    const { writes, removed, errors } = await planCategoryRefresh(ctx, categoryId)
 
-    // Existing templates are replaced in place, so their IDs (and the saved
-    // sessions that point at them) survive a regenerate.
-    const existing = await ctx.db
-      .query('program_templates')
-      .withIndex('by_category_phase', (q) => q.eq('gppCategoryId', categoryId))
-      .collect()
-    const slotKey = (t: { phase: string; skillLevel: string; week: number; day: number }) =>
-      `${t.phase}|${t.skillLevel}|${t.week}|${t.day}`
-    const bySlot = new Map<string, (typeof existing)[number]>()
-    const extras: typeof existing = []
-    for (const t of existing) {
-      if (bySlot.has(slotKey(t))) extras.push(t)
-      else bySlot.set(slotKey(t), t)
-    }
-    const generatedSlots = new Set<string>()
-
-    // Regenerate
     let created = 0
     let updated = 0
-    const errors: string[] = []
-
-    for (const phase of PHASES) {
-      for (const skillLevel of SKILL_LEVELS) {
-        for (const week of WEEKS) {
-          for (const day of DAYS) {
-            generatedSlots.add(slotKey({ phase, skillLevel, week, day }))
-            try {
-              const template = generateTemplate(categoryId, phase, skillLevel, week, day)
-
-              const exercisesWithIds = template.exercises.map((ex) => {
-                const exerciseId = exerciseMap.get(ex.exerciseSlug)
-                if (!exerciseId) {
-                  throw new Error(`Exercise not found: ${ex.exerciseSlug}`)
-                }
-                return {
-                  exerciseId,
-                  sets: ex.sets,
-                  reps: ex.reps,
-                  tempo: ex.tempo,
-                  restSeconds: ex.restSeconds,
-                  notes: ex.notes,
-                  orderIndex: ex.orderIndex,
-                  superset: ex.superset,
-                  section: ex.section,
-                  warmupPhase: ex.warmupPhase,
-                }
-              })
-
-              const doc = {
-                gppCategoryId: template.gppCategoryId,
-                phase: template.phase,
-                skillLevel: template.skillLevel,
-                week: template.week,
-                day: template.day,
-                name: template.name,
-                description: template.description,
-                estimatedDurationMinutes: template.estimatedDurationMinutes,
-                exercises: exercisesWithIds,
-              }
-              const current = bySlot.get(slotKey(doc))
-              if (current) {
-                await ctx.db.replace(current._id, doc)
-                updated++
-              } else {
-                await ctx.db.insert('program_templates', doc)
-                created++
-              }
-            } catch (error) {
-              errors.push(`${phase}, ${skillLevel}, W${week}D${day}: ${error}`)
-            }
-          }
-        }
+    for (const { current, next } of writes) {
+      if (current) {
+        await ctx.db.replace(current._id, next)
+        updated++
+      } else {
+        await ctx.db.insert('program_templates', next)
+        created++
       }
     }
-
-    // Remove duplicates and slots the generator no longer makes. A slot that
-    // failed to generate keeps its old template.
-    let deleted = 0
-    for (const t of [
-      ...extras,
-      ...[...bySlot.values()].filter((t) => !generatedSlots.has(slotKey(t))),
-    ]) {
-      await ctx.db.delete(t._id)
-      deleted++
-    }
+    for (const t of removed) await ctx.db.delete(t._id)
 
     if (args.failOnErrors && errors.length > 0) {
       throw new Error(
@@ -1800,7 +1827,7 @@ export const regenerateCategoryTemplates = internalMutation({
 
     return {
       message: `Category ${categoryId} (${CATEGORY_NAMES[categoryId]}) regenerated`,
-      deleted,
+      deleted: removed.length,
       created,
       updated,
       errors: errors.length > 0 ? errors : undefined,

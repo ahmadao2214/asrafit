@@ -9,6 +9,22 @@ import { calculateWeeksPerPhase, NUMBER_OF_PHASES } from './weekMapping'
 
 export type SkillLevel = 'Novice' | 'Moderate' | 'Advanced'
 
+const LEVEL_ORDER: readonly string[] = ['Novice', 'Moderate', 'Advanced']
+
+/** What startSession and setTodayFocus say for a workout from a harder plan. */
+export const ABOVE_LEVEL_MESSAGE = 'This workout is above your current level.'
+
+/**
+ * Whether a workout comes from a harder plan than the athlete is on. One from
+ * an easier plan is fine: a swap saved before moving up still holds it.
+ */
+export function isAboveLevel(
+  program: { skillLevel: string },
+  template: { skillLevel: string }
+): boolean {
+  return LEVEL_ORDER.indexOf(template.skillLevel) > LEVEL_ORDER.indexOf(program.skillLevel)
+}
+
 /** Program length when the athlete has no set season. */
 export const NO_SEASON_PROGRAM_WEEKS = 12
 
@@ -56,8 +72,6 @@ export function programShape(input: {
  */
 export const ADVANCED_MIN_TRAINING_YEARS = 2
 
-const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000
-
 /** An intake record, as far as training years need it. */
 export interface TrainingYearsAnswer {
   yearsOfExperience: number
@@ -67,17 +81,26 @@ export interface TrainingYearsAnswer {
   completedPhase?: string
 }
 
+/** Whole years from one time to another, by calendar anniversary (UTC). */
+function anniversariesBetween(from: number, to: number): number {
+  const anniversary = new Date(from)
+  const years = new Date(to).getUTCFullYear() - anniversary.getUTCFullYear()
+  anniversary.setUTCFullYear(anniversary.getUTCFullYear() + years)
+  return Math.max(0, anniversary.getTime() > to ? years - 1 : years)
+}
+
 /**
- * Years of training today: the years the athlete last told us, plus the time
- * since. A check-in copies `yearsOfExperience` under a new `completedAt`, so
+ * Years of training today: the years the athlete last told us, plus the
+ * anniversaries of that answer since. Answers come oldest first, so of two at
+ * the same time the later one counts. A check-in copies `yearsOfExperience` under a new `completedAt`, so
  * those records are skipped; counting from one would restart the clock every
  * phase.
  */
 export function trainingYears(records: readonly TrainingYearsAnswer[], now: number): number {
   const answers = records.filter((record) => record.completedPhase === undefined)
   if (answers.length === 0) return 0
-  const last = answers.reduce((a, b) => (b.completedAt > a.completedAt ? b : a))
-  return last.yearsOfExperience + Math.max(0, now - last.completedAt) / YEAR_MS
+  const last = answers.reduce((a, b) => (b.completedAt >= a.completedAt ? b : a))
+  return last.yearsOfExperience + anniversariesBetween(last.completedAt, now)
 }
 
 /**

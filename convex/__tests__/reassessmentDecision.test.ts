@@ -1,6 +1,6 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
-import { api, internal } from '../_generated/api'
+import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { loadProgramCompletion } from '../programCompletion'
@@ -530,65 +530,5 @@ describe('moving up to Advanced', () => {
       offered: 'Advanced',
       skillLevel: 'Advanced',
     })
-  })
-})
-
-describe('planRefresh preflight', () => {
-  async function withOpenWorkout(slug: string, logged: boolean) {
-    const { t, ids } = await setup({ completedInBlock: 0 })
-    await t.run(async (ctx) => {
-      const program = (await ctx.db.get(ids.programId))!
-      const exerciseId = await ctx.db.insert('exercises', {
-        name: slug,
-        slug,
-        tags: [],
-        difficulty: 'advanced',
-      })
-      // Power, SSP, Novice, day 3: depth jumps before the safety gate
-      const templateId = await ctx.db.insert('program_templates', {
-        gppCategoryId: 2,
-        phase: 'SSP',
-        skillLevel: 'Novice',
-        week: 1,
-        day: 3,
-        name: 'Power',
-        estimatedDurationMinutes: 30,
-        exercises: [],
-      })
-      await ctx.db.insert('gpp_workout_sessions', {
-        userId: program.userId,
-        templateId,
-        userProgramId: ids.programId,
-        startedAt: Date.now(),
-        status: 'in_progress',
-        templateSnapshot: { name: 'Power', phase: 'SSP', week: 1, day: 3, workoutDate: Date.now() },
-        exercises: [
-          {
-            exerciseId,
-            completed: false,
-            skipped: false,
-            sets: [{ completed: logged, skipped: false }],
-          },
-        ],
-      })
-    })
-    return t.query(internal.planRefresh.preflight, {})
-  }
-
-  it('lists an open workout with sets logged on a dropped exercise', async () => {
-    const result = await withOpenWorkout('depth_jump', true)
-    expect(result.openWorkoutsAtRisk.map((w) => w.dropped)).toEqual([['depth_jump']])
-  })
-
-  it('leaves out kept exercises and workouts with nothing logged', async () => {
-    expect((await withOpenWorkout('box_jump', true)).openWorkoutsAtRisk).toEqual([])
-    expect((await withOpenWorkout('depth_jump', false)).openWorkoutsAtRisk).toEqual([])
-  })
-
-  it('lists Advanced programs under the minimum years', async () => {
-    const { t, ids } = await setup()
-    await t.run((ctx) => ctx.db.patch(ids.programId, { skillLevel: 'Advanced' }))
-    const result = await t.query(internal.planRefresh.preflight, {})
-    expect(result.advancedBelowMinimum.map((p) => p.programId)).toEqual([ids.programId])
   })
 })

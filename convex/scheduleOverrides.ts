@@ -6,6 +6,7 @@ import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
+import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 
 /**
  * Schedule Overrides - User Schedule Customization
@@ -123,7 +124,7 @@ export const getWeekSchedule = query({
         if (override) {
           // Fetch the overridden template
           const overriddenTemplate = await ctx.db.get(override.templateId)
-          if (overriddenTemplate) {
+          if (overriddenTemplate && !isAboveLevel(program, overriddenTemplate)) {
             // Return the overridden template but keep the slot's day position for correct sorting
             return {
               ...overriddenTemplate,
@@ -255,8 +256,13 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   if (overrideRecord?.todayFocusTemplateId && focusIsToday) {
     const focusTemplate = await ctx.db.get(overrideRecord.todayFocusTemplateId)
     // A focus saved before its phase was checked (or a stale one) is skipped
-    // while the phase is locked: Today falls back to the program
-    if (focusTemplate && isPhaseUnlocked(program, focusTemplate.phase)) {
+    // while the phase is locked: Today falls back to the program. So is one
+    // above the athlete's level, which startSession would refuse
+    if (
+      focusTemplate &&
+      isPhaseUnlocked(program, focusTemplate.phase) &&
+      !isAboveLevel(program, focusTemplate)
+    ) {
       return getTemplateWithExercises(focusTemplate, { isFocusOverride: true })
     }
   }
@@ -288,16 +294,25 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     )
     .collect()
 
+  // The override the program uses for a slot. Completion leaves out one whose
+  // workout was deleted or is above the athlete's level
+  const slotOverrideFor = (day: number) => {
+    const slot = { phase: program.currentPhase, week: program.currentWeek, day }
+    const saved = overrideRecord?.slotOverrides.find(
+      (o) => o.phase === slot.phase && o.week === slot.week && o.day === day
+    )
+    const used = saved && String(completion.templateAt(slot)) === String(saved.templateId)
+    return { saved, used }
+  }
+
   // Apply slot overrides to get effective workout order
   const getEffectiveTemplateForSlot = async (day: number) => {
-    const slotOverride = overrideRecord?.slotOverrides.find(
-      (o) => o.phase === program.currentPhase && o.week === program.currentWeek && o.day === day
-    )
+    const { saved: slotOverride, used } = slotOverrideFor(day)
 
     if (slotOverride) {
-      const overriddenTemplate = await ctx.db.get(slotOverride.templateId)
+      const overriddenTemplate = used ? await ctx.db.get(slotOverride.templateId) : null
       if (!overriddenTemplate) {
-        // Stale override: referenced template was deleted, fall back to original
+        // Stale override: fall back to original
         // TODO: Consider adding a scheduled job to clean up stale overrides periodically
         // or expose a user-facing "schedule health" indicator in settings
         console.warn(
@@ -320,9 +335,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     const template = await getEffectiveTemplateForSlot(day)
     const slot = { phase: program.currentPhase, week: program.currentWeek, day }
     if (template && !completion.isSlotDone(slot)) {
-      const hasSlotOverride = !!overrideRecord?.slotOverrides.find(
-        (o) => o.phase === program.currentPhase && o.week === program.currentWeek && o.day === day
-      )
+      const hasSlotOverride = !!slotOverrideFor(day).used
       // isFirstIncomplete semantics:
       // - TRUE when the first incomplete workout is NOT on the user's originally scheduled day
       //   (e.g., user completed Day 1, so Day 2 becomes "first incomplete" but their schedule says Day 1)
@@ -519,6 +532,11 @@ export const setTodayFocus = mutation({
       throw new Error(PHASE_LOCKED_MESSAGE)
     }
 
+    // Nor can one from a harder plan
+    if (isAboveLevel(program, template)) {
+      throw new Error(ABOVE_LEVEL_MESSAGE)
+    }
+
     // Prevent setting completed workout as today's focus (done in this block)
     const completion = await loadProgramCompletion(ctx, program)
     if (completion.isWorkoutDone(args.templateId)) {
@@ -629,7 +647,9 @@ export async function resolveSlotPair(
         (o) => o.phase === slot.phase && o.week === slot.week && o.day === slot.day
       )
       if (existingSlotOverride) {
-        return await ctx.db.get(existingSlotOverride.templateId)
+        const saved = await ctx.db.get(existingSlotOverride.templateId)
+        // One above the athlete's level isn't used: the slot holds its default
+        if (!saved || !isAboveLevel(program, saved)) return saved
       }
     }
 

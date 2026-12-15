@@ -9,6 +9,7 @@ import {
   type LayoutOverride,
   type SlotRef,
 } from './blockCompletion'
+import { isAboveLevel } from './programShape'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 
 /**
@@ -42,10 +43,12 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     ...new Set((override?.slotOverrides ?? []).map((o) => String(o.templateId))),
   ].filter((id) => !known.has(id))
   const missing = new Set<string>()
+  const aboveLevel = new Set<string>()
   await Promise.all(
     unknownIds.map(async (id) => {
       const doc = await ctx.db.get(id as Doc<'program_templates'>['_id'])
       if (!doc) missing.add(id)
+      else if (isAboveLevel(program, doc)) aboveLevel.add(id)
     })
   )
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
@@ -55,16 +58,21 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     week: t.week,
     day: t.day,
   }))
+  const counted = sessions.filter((s) => countsAsDone(s, program))
+
+  // An override holding a workout above the athlete's level (saved before the
+  // level went down) falls back to the default too, except on a slot that
+  // workout already did: that one stays done
+  const existing = (override?.slotOverrides ?? []).filter((o) => !missing.has(String(o.templateId)))
+  const doneAsSaved = doneSlots(programLayout(layoutTemplates, existing, weeksPerPhase), counted)
+  const usable = (o: LayoutOverride) =>
+    !missing.has(String(o.templateId)) &&
+    (!aboveLevel.has(String(o.templateId)) || doneAsSaved.has(slotKey(o)))
   const layoutWith = (overrides: readonly LayoutOverride[]) =>
-    programLayout(
-      layoutTemplates,
-      overrides.filter((o) => !missing.has(String(o.templateId))),
-      weeksPerPhase
-    )
+    programLayout(layoutTemplates, overrides.filter(usable), weeksPerPhase)
 
   const layout = layoutWith(override?.slotOverrides ?? [])
   const layoutByKey = new Map(layout.map((slot) => [slotKey(slot), slot.templateId]))
-  const counted = sessions.filter((s) => countsAsDone(s, program))
   const done = doneSlots(layout, counted)
 
   return {

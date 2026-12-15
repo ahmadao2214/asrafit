@@ -12,7 +12,6 @@ import { YEARS_CHOICES } from '../../lib/firstRun'
 const CATEGORIES: GppCategoryId[] = [1, 2, 3, 4]
 const GATED_LEVELS = ['Novice', 'Moderate'] as const
 const difficultyOf = new Map<string, string>(EXERCISES.map((e) => [e.slug, e.difficulty]))
-const YEAR = 365.25 * 24 * 60 * 60 * 1000
 
 function gatedWorkouts() {
   return CATEGORIES.flatMap((category) =>
@@ -94,30 +93,43 @@ describe('who gets the Advanced plan', () => {
 })
 
 describe('trainingYears', () => {
-  const now = Date.UTC(2026, 11, 15)
+  const at = (iso: string) => Date.parse(iso)
+  const years = (answered: string, now: string, yearsOfExperience = 1) =>
+    trainingYears([{ yearsOfExperience, completedAt: at(answered) }], at(now))
 
-  it('adds the time since the answer', () => {
-    expect(trainingYears([{ yearsOfExperience: 1, completedAt: now - YEAR }], now)).toBeCloseTo(2)
+  it('adds a year on each anniversary of the answer, not before', () => {
+    expect(years('2025-01-01T00:00:00Z', '2025-12-31T23:59:59Z')).toBe(1)
+    expect(years('2025-01-01T00:00:00Z', '2026-01-01T00:00:00Z')).toBe(2)
+    expect(years('2025-01-01T00:00:00Z', '2028-06-01T00:00:00Z')).toBe(4)
+  })
+
+  it('counts calendar years across a leap day', () => {
+    expect(years('2023-03-01T00:00:00Z', '2024-02-29T06:00:00Z')).toBe(1)
+    expect(years('2023-03-01T00:00:00Z', '2024-03-01T00:00:00Z')).toBe(2)
+    expect(years('2024-02-29T00:00:00Z', '2025-02-28T23:00:00Z')).toBe(1)
+    expect(years('2024-02-29T00:00:00Z', '2025-03-01T00:00:00Z')).toBe(2)
   })
 
   it('ignores check-ins, which copy the years under a new date', () => {
     const records = [
-      { yearsOfExperience: 0, completedAt: now - YEAR },
-      { yearsOfExperience: 0, completedAt: now - 1000, completedPhase: 'GPP' },
+      { yearsOfExperience: 0, completedAt: at('2025-06-01') },
+      { yearsOfExperience: 0, completedAt: at('2026-06-01'), completedPhase: 'GPP' },
     ]
-    expect(trainingYears(records, now)).toBeCloseTo(1)
+    expect(trainingYears(records, at('2026-07-01'))).toBe(1)
   })
 
-  it('uses the newest answer when the athlete answers again', () => {
-    const records = [
-      { yearsOfExperience: 3, completedAt: now },
-      { yearsOfExperience: 0, completedAt: now - YEAR },
-    ]
-    expect(trainingYears(records, now)).toBeCloseTo(3)
+  it('uses the newest answer, and the later record when two share a time', () => {
+    const now = at('2026-12-15')
+    const answer = (yearsOfExperience: number, completedAt: number) => ({
+      yearsOfExperience,
+      completedAt,
+    })
+    expect(trainingYears([answer(3, now), answer(0, at('2026-01-01'))], now)).toBe(3)
+    expect(trainingYears([answer(3, now), answer(1, now)], now)).toBe(1)
   })
 
   it('is 0 with no answer, and a clock ahead of us takes nothing away', () => {
-    expect(trainingYears([], now)).toBe(0)
-    expect(trainingYears([{ yearsOfExperience: 1, completedAt: now + YEAR }], now)).toBe(1)
+    expect(trainingYears([], at('2026-12-15'))).toBe(0)
+    expect(years('2027-12-15', '2026-12-15')).toBe(1)
   })
 })
