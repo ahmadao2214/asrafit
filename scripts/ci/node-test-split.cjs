@@ -14,6 +14,12 @@ const NODE_TEST_ROOTS = [
   { dir: 'babel/__tests__', suffixes: ['.test.mjs'] },
 ]
 
+// React Native component/screen test roots executed by Jest's `react-native` project.
+const JEST_RN_ROOTS = [
+  { dir: 'app', suffixes: ['.test.ts', '.test.tsx'] },
+  { dir: 'components', suffixes: ['.test.ts', '.test.tsx'] },
+]
+
 // Node tests that stay on Jest. Add a file here only when `bun test` can't run
 // it, and say why.
 const JEST_NODE_FILES = [
@@ -29,4 +35,4 @@ const JEST_NODE_FILES = [
   'lib/__tests__/waitFor.test.ts',
 ]
 
-module.exports = { NODE_TEST_ROOTS, JEST_NODE_FILES }
+module.exports = { NODE_TEST_ROOTS, JEST_RN_ROOTS, JEST_NODE_FILES }

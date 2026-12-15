@@ -12,7 +12,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web --clear",
     "build:web": "node scripts/build-web.mjs",
-    "test": "node scripts/ci/run-bun-tests.mjs && jest",
+    "test": "node scripts/ci/run-tests.mjs",
     "test:unit": "node scripts/ci/run-bun-tests.mjs",
     "test:jest": "jest",
     "test:watch": "jest --watch",

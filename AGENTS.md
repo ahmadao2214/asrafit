@@ -278,6 +278,7 @@ describe('calculateSomething', () => {
 ### Running Tests
 ```bash
 bun run test                     # every test once: bun test, then Jest
+bun run test -- <pattern>        # routes matching file(s) to bun test and/or Jest automatically
 bun run test:unit                # bun test only (pure-Node tests)
 bun run test:unit -- <pattern>   # bun test, files whose path contains <pattern>
 bun run test:jest -- <pattern>   # Jest only, specific files

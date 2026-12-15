@@ -15,7 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import split from './node-test-split.cjs'
 
-export const { NODE_TEST_ROOTS, JEST_NODE_FILES } = split
+export const { NODE_TEST_ROOTS, JEST_RN_ROOTS, JEST_NODE_FILES } = split
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 const IGNORED_DIRS = new Set(['node_modules', '.claude', '.git'])
@@ -50,16 +50,32 @@ export function discoverNodeTests(cwd = root) {
   return [...found].sort()
 }
 
+// Every test file owned by Jest across its `react-native` and `node` projects.
+export function discoverJestTests(cwd = root) {
+  const found = new Set()
+  for (const { dir, suffixes } of JEST_RN_ROOTS) {
+    for (const file of walk(path.join(cwd, dir), suffixes, [])) {
+      const rel = path.relative(cwd, file).split(path.sep).join('/')
+      if (/(?:^|\/)__tests__\//.test(rel)) found.add(rel)
+    }
+  }
+  for (const file of JEST_NODE_FILES) {
+    if (fs.existsSync(path.join(cwd, file))) found.add(file)
+  }
+  return [...found].sort()
+}
+
 export function bunTestFiles(cwd = root) {
   const jestOwned = new Set(JEST_NODE_FILES)
   return discoverNodeTests(cwd).filter((file) => !jestOwned.has(file))
 }
 
 // bun test flags that take the next argument as their value.
+// `--bail` takes an optional numeric threshold (`--bail 3`), so bare `--bail <path>`
+// must not consume `<path>` as its value.
 const FLAGS_WITH_VALUE = new Set([
   '--timeout',
   '--seed',
-  '--bail',
   '--rerun-each',
   '-t',
   '--test-name-pattern',
@@ -71,16 +87,27 @@ const FLAGS_WITH_VALUE = new Set([
   '--max-concurrency',
 ])
 
-// Splits CLI args into bun test flags (passed through) and path patterns that
-// narrow the discovered files, like `jest <pattern>`.
-export function parseArgs(argv) {
+const OPTIONAL_NUMERIC_FLAGS = new Set(['--bail', '-b'])
+
+// Splits CLI args into runner flags and path patterns that narrow discovered files.
+export function parseArgs(argv, { extraValueFlags = [] } = {}) {
+  const valueFlags = new Set([...FLAGS_WITH_VALUE, ...extraValueFlags])
   const flags = []
   const patterns = []
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
+    if (arg === '--') continue
     if (arg.startsWith('-')) {
       flags.push(arg)
-      if (FLAGS_WITH_VALUE.has(arg) && i + 1 < argv.length) flags.push(argv[++i])
+      if (valueFlags.has(arg) && i + 1 < argv.length) {
+        flags.push(argv[++i])
+      } else if (
+        OPTIONAL_NUMERIC_FLAGS.has(arg) &&
+        i + 1 < argv.length &&
+        /^\d+$/.test(argv[i + 1])
+      ) {
+        flags.push(argv[++i])
+      }
     } else {
       patterns.push(arg)
     }

@@ -15,10 +15,12 @@ import { evaluateBudget, parseBudgetArgs } from './run-budgeted.mjs'
 import {
   JEST_NODE_FILES,
   bunTestFiles,
+  discoverJestTests,
   discoverNodeTests,
   parseArgs,
   selectFiles,
 } from './run-bun-tests.mjs'
+import { planTestRun } from './run-tests.mjs'
 
 const checks = parse(fs.readFileSync(path.join(root, '.github/workflows/checks.yml'), 'utf8'))
 const runWorkflow = parse(
@@ -212,7 +214,7 @@ describe('CI workflow speed and budgets', () => {
     expect(pkg.scripts['typecheck:tsc']).toBe('tsc --noEmit')
     expect(pkg.scripts['test:unit']).toBe('node scripts/ci/run-bun-tests.mjs')
     expect(pkg.scripts['test:jest']).toBe('jest')
-    expect(pkg.scripts.test).toBe('node scripts/ci/run-bun-tests.mjs && jest')
+    expect(pkg.scripts.test).toBe('node scripts/ci/run-tests.mjs')
     expect(pkg.scripts['test:ci']).toBe(
       'node scripts/ci/run-bun-tests.mjs --randomize && jest --ci --randomize'
     )
@@ -315,9 +317,104 @@ describe('Node test split between bun test and Jest', () => {
       flags: ['--randomize', '--seed', '42'],
       patterns: ['convex/__tests__/users'],
     })
+    expect(parseArgs(['--', '--bail', './landing/app.test.mjs'])).toEqual({
+      flags: ['--bail'],
+      patterns: ['./landing/app.test.mjs'],
+    })
+    expect(parseArgs(['--bail', '3', 'convex/'])).toEqual({
+      flags: ['--bail', '3'],
+      patterns: ['convex/'],
+    })
     expect(
       selectFiles(['convex/__tests__/users.test.ts', 'lib/__tests__/a.test.ts'], ['./lib/'])
     ).toEqual(['lib/__tests__/a.test.ts'])
     expect(selectFiles(['a.test.ts'], [])).toEqual(['a.test.ts'])
+  })
+
+  it('routes filtered `bun run test` patterns to the matching runner(s) and rejects zero matches', () => {
+    const bunFiles = ['convex/__tests__/userPrograms.test.ts', 'lib/__tests__/coachSeal.test.ts']
+    const jestFiles = [
+      'landing/app.test.mjs',
+      'app/(athlete)/__tests__/today.test.tsx',
+      'components/board/__tests__/CoachSeal.test.tsx',
+    ]
+
+    expect(
+      planTestRun({ argv: ['convex/__tests__/userPrograms.test.ts'], bunFiles, jestFiles })
+    ).toEqual({
+      error: null,
+      runs: [{ runner: 'bun', args: ['test', './convex/__tests__/userPrograms.test.ts'] }],
+    })
+
+    expect(
+      planTestRun({ argv: ['app/(athlete)/__tests__/today.test.tsx'], bunFiles, jestFiles })
+    ).toEqual({
+      error: null,
+      runs: [
+        { runner: 'jest', args: ['--runTestsByPath', 'app/(athlete)/__tests__/today.test.tsx'] },
+      ],
+    })
+
+    expect(planTestRun({ argv: ['CoachSeal'], bunFiles, jestFiles })).toEqual({
+      error: null,
+      runs: [
+        {
+          runner: 'jest',
+          args: ['--runTestsByPath', 'components/board/__tests__/CoachSeal.test.tsx'],
+        },
+      ],
+    })
+
+    expect(planTestRun({ argv: ['coachSeal'], bunFiles, jestFiles })).toEqual({
+      error: null,
+      runs: [{ runner: 'bun', args: ['test', './lib/__tests__/coachSeal.test.ts'] }],
+    })
+
+    expect(
+      planTestRun({
+        argv: ['convex/__tests__/userPrograms.test.ts', 'landing/app.test.mjs'],
+        bunFiles,
+        jestFiles,
+      })
+    ).toEqual({
+      error: null,
+      runs: [
+        { runner: 'bun', args: ['test', './convex/__tests__/userPrograms.test.ts'] },
+        { runner: 'jest', args: ['--runTestsByPath', 'landing/app.test.mjs'] },
+      ],
+    })
+
+    const missing = planTestRun({ argv: ['does-not-exist'], bunFiles, jestFiles })
+    expect(missing.error).toContain('No test files matched')
+    expect(missing.runs).toEqual([])
+
+    expect(planTestRun({ argv: [], bunFiles, jestFiles })).toEqual({
+      error: null,
+      runs: [
+        {
+          runner: 'bun',
+          args: [
+            'test',
+            './convex/__tests__/userPrograms.test.ts',
+            './lib/__tests__/coachSeal.test.ts',
+          ],
+        },
+        { runner: 'jest', args: [] },
+      ],
+    })
+  })
+
+  it('discovers the exact set of test files Jest itself lists across all projects', () => {
+    const listed = spawnSync(path.join(root, 'node_modules/.bin/jest'), ['--listTests'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    expect(listed.status).toBe(0)
+    const files = listed.stdout
+      .split('\n')
+      .filter((line) => path.isAbsolute(line))
+      .map((file) => path.relative(root, file).split(path.sep).join('/'))
+      .sort()
+    expect(discoverJestTests()).toEqual(files)
   })
 })

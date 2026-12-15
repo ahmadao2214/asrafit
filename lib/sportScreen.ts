@@ -55,18 +55,32 @@ const WEEK_MS = 7 * DAY_MS
 type SeasonIntake = {
   intakeType: string
   completedAt: number
+  _creationTime?: number
   weeksUntilSeason?: number | null
 }
 
 /**
  * The initial intake for the current program: the newest one. A check-in is
  * not initial, so it cannot move the date. A redone intake is newer, so it
- * replaces the old answer, including an answer of no season.
+ * replaces the old answer, including an answer of no season. Ties in the same
+ * millisecond resolve by Convex creation time, then by array insertion order.
  */
 export function seasonSource<T extends SeasonIntake>(intakes: readonly T[]): T | null {
   const initials = intakes.filter((row) => row.intakeType === 'initial')
   if (initials.length === 0) return null
-  return initials.reduce((latest, row) => (row.completedAt > latest.completedAt ? row : latest))
+  return initials.reduce((latest, row) => {
+    if (row.completedAt !== latest.completedAt) {
+      return row.completedAt > latest.completedAt ? row : latest
+    }
+    if (
+      row._creationTime !== undefined &&
+      latest._creationTime !== undefined &&
+      row._creationTime !== latest._creationTime
+    ) {
+      return row._creationTime > latest._creationTime ? row : latest
+    }
+    return row
+  })
 }
 
 /**

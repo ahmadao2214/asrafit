@@ -47,8 +47,7 @@ const intake = (sportId: Id<'sports'>) => ({
 })
 
 describe('season date after intake is redone', () => {
-  // The newest initial intake wins by completedAt. On a fast run both intakes
-  // land in the same millisecond and tie, so step the clock between them.
+  // Deterministic equal-millisecond regression: both intakes share completedAt.
   afterEach(() => {
     jest.useRealTimers()
   })
@@ -68,7 +67,6 @@ describe('season date after intake is redone', () => {
     const first = await asAthlete.query(api.userPrograms.getCurrentProgramState, {})
     expect(typeof first?.seasonStartsAt).toBe('number')
 
-    jest.setSystemTime(new Date(2026, 10, 16, 9, 5))
     await asAthlete.mutation(api.userPrograms.deleteProgram, {})
     await asAthlete.mutation(api.userPrograms.completeIntake, {
       ...intake(sportId),
