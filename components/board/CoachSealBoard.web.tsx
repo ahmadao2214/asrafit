@@ -622,9 +622,11 @@ export function CoachSealBoard({
 
   // React Native Web forwards these to the element (RN's own types don't list them)
   const keyboard = {
-    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+    onKeyDown: (event: { key: string; repeat?: boolean; preventDefault: () => void }) => {
       if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowRight') {
         event.preventDefault()
+        // Holding Enter or Space is one press; holding an arrow keeps stepping
+        if (event.repeat && event.key !== 'ArrowRight') return
         step(1, !reduceMotion)
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault()

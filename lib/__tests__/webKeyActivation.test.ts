@@ -66,6 +66,44 @@ function tamaguiImports(file: ts.SourceFile): Set<string> {
   return names
 }
 
+/** Every variable and function a file declares, by name. */
+function declarations(file: ts.SourceFile): Map<string, string> {
+  const declared = new Map<string, string>()
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node)) {
+      if (node.name && ts.isIdentifier(node.name)) {
+        declared.set(node.name.text, node.getText(file))
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return declared
+}
+
+/**
+ * Whether an element's onKeyDown or spreads handle `key`. Follows the names
+ * they use to their declarations in the same file, so a handler that only
+ * knows Escape doesn't count as Space handling.
+ */
+function handlesKey(code: string[], key: RegExp, declared: Map<string, string>): boolean {
+  const seen = new Set<string>()
+  const queue = [...code]
+  let all = ''
+  while (queue.length > 0) {
+    const part = queue.pop() as string
+    all += part
+    for (const name of part.match(/[A-Za-z_$][\w$]*/g) ?? []) {
+      const body = declared.get(name)
+      if (body === undefined || seen.has(name)) continue
+      seen.add(name)
+      queue.push(body)
+    }
+  }
+  if (/\bspaceActivates\(/.test(all)) return true
+  return /\bonKeyDown\b/.test(all) && key.test(all)
+}
+
 interface Finding {
   file: string
   line: number
@@ -87,22 +125,7 @@ function scan(path: string, text = readFileSync(path, 'utf8')): ScanResult {
   const tamaguiPressables: Finding[] = []
   let guarded = 0
 
-  // A spread handles keys when it calls spaceActivates, writes an onKeyDown
-  // inline, or names a value whose declaration in this file has one.
-  const spreadHandlesKeys = (spread: ts.JsxSpreadAttribute) => {
-    const body = spread.expression.getText(file)
-    if (/\bspaceActivates\(|\bonKeyDown\b/.test(body)) return true
-    const ids: string[] = []
-    const collect = (node: ts.Node) => {
-      if (ts.isIdentifier(node)) ids.push(node.text)
-      ts.forEachChild(node, collect)
-    }
-    collect(spread.expression)
-    if (ts.isIdentifier(spread.expression)) ids.push(spread.expression.text)
-    return ids.some((id) =>
-      new RegExp(`\\b(const|let|function)\\s+${id}\\b[\\s\\S]{0,1500}?\\bonKeyDown\\b`).test(text)
-    )
-  }
+  const declared = declarations(file)
 
   const visit = (node: ts.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
@@ -115,14 +138,17 @@ function scan(path: string, text = readFileSync(path, 'utf8')): ScanResult {
       const roles = [named('role'), named('accessibilityRole')].flatMap((a) =>
         a ? roleValues(a) : []
       )
-      const handlesKeys =
-        Boolean(named('onKeyDown')) ||
-        attrs.some((a) => ts.isJsxSpreadAttribute(a) && spreadHandlesKeys(a))
+      const keyCode: string[] = []
+      for (const attr of attrs) {
+        if (ts.isJsxSpreadAttribute(attr) || attr.name.getText(file) === 'onKeyDown') {
+          keyCode.push(attr.getText(file))
+        }
+      }
       const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1
       const finding = { file: relative(ROOT, path), line, tag, roles }
 
       if (tag === 'Pressable' && roles.some((r) => SPACE_ROLES.has(r))) {
-        if (handlesKeys) guarded++
+        if (handlesKey(keyCode, /' '/, declared)) guarded++
         else spaceRolePressables.push(finding)
       }
       if (
@@ -130,7 +156,7 @@ function scan(path: string, text = readFileSync(path, 'utf8')): ScanResult {
         tag !== 'Button' && // Tamagui's Button renders a native <button>
         named('onPress') &&
         roles.some((r) => INTERACTIVE_ROLES.has(r)) &&
-        !handlesKeys
+        !handlesKey(keyCode, /' '|'Enter'/, declared)
       ) {
         tamaguiPressables.push(finding)
       }
@@ -156,16 +182,19 @@ describe('web keyboard activation (#181)', () => {
       const c = <Pressable accessibilityRole={on ? 'switch' : 'button'} onPress={f} />
       const d = <XStack role="button" onPress={f} />
       const e = <Text accessibilityRole="link" onPress={f}>Terms</Text>
+      const escapeOnly = { onKeyDown: (k) => k.key === 'Escape' && close() }
+      const g = <Pressable role="checkbox" onPress={f} {...escapeOnly} />
     `)
-    expect(broken.spaceRolePressables.map((x) => x.line)).toEqual([4, 5, 6])
+    expect(broken.spaceRolePressables.map((x) => x.line)).toEqual([4, 5, 6, 10])
     expect(broken.tamaguiPressables.map((x) => x.line)).toEqual([7, 8])
 
     const fixed = fixture(`
-      const webProps = { onKeyDown: handler }
-      function enterActivates(f) { return { onKeyDown: f } }
+      const onSpace = (k) => { if (k.key === ' ') f() }
+      const webProps = { onKeyDown: onSpace }
+      function enterActivates(f) { return { onKeyDown: (k) => k.key === 'Enter' && f() } }
       const a = <Pressable accessibilityRole="checkbox" onPress={f} {...spaceActivates(f)} />
       const b = <Pressable role="radio" onPress={f} {...webProps} />
-      const c = <Pressable role="tab" onPress={f} onKeyDown={g} />
+      const c = <Pressable role="tab" onPress={f} onKeyDown={onSpace} />
       const d = <Pressable accessibilityRole="button" onPress={f} />
       const e = <Text accessibilityRole="link" onPress={f} {...enterActivates(f)}>Terms</Text>
       const g = <Button onPress={f}>Retry</Button>

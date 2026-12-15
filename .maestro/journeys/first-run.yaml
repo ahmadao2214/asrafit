@@ -33,6 +33,18 @@ url: ${VERIFY_URL}
     end: 50%, 20%
     duration: 800
 - tapOn: "No set season"
+# Keyboard (#181): the tap left focus on the row. Space picks a date, and Space
+# again goes back to no set season.
+- inputText: " "
+- extendedWaitUntil:
+    visible:
+      id: "season-date-display"
+    timeout: 15000
+- inputText: " "
+- extendedWaitUntil:
+    notVisible:
+      id: "season-date-display"
+    timeout: 15000
 - takeScreenshot: 03-season
 - tapOn: "Continue"
 # Mon, Wed and Fri come preselected; their summary sits below the 625px web viewport.
@@ -46,6 +58,17 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "3 sessions a week"
     timeout: 30000
+- assertVisible: "Mon / Wed / Fri"
+# Keyboard (#181): a tap adds Tuesday, and one Space takes it away again.
+- tapOn:
+    id: "day-toggle-2|Tuesday"
+- extendedWaitUntil:
+    visible: "4 sessions a week"
+    timeout: 15000
+- inputText: " "
+- extendedWaitUntil:
+    visible: "3 sessions a week"
+    timeout: 15000
 - assertVisible: "Mon / Wed / Fri"
 - takeScreenshot: 04-days
 - tapOn: "Continue"

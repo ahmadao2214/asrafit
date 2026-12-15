@@ -244,13 +244,14 @@ export function ChoiceRow({
           tabIndex: disabled ? -1 : selected ? 0 : -1,
           onKeyDown: (event: {
             key: string
+            repeat?: boolean
             preventDefault: () => void
             currentTarget: unknown
           }) => {
             if (disabled) return
             if (event.key === ' ') {
               event.preventDefault()
-              onPress()
+              if (!event.repeat) onPress()
               return
             }
             const isNext = event.key === 'ArrowDown' || event.key === 'ArrowRight'

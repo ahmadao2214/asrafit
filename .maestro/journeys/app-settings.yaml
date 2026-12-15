@@ -47,7 +47,7 @@ url: ${VERIFY_URL}
     notVisible: "Back squat 1RM"
     timeout: 15000
 # Keyboard (#181): closing the sheet returns focus to the max tile, so Enter
-# and then Space each open it again.
+# and then Space (inputText: both engines send a real key press) each open it again.
 - pressKey: Enter
 - extendedWaitUntil:
     visible: "Back squat 1RM"
@@ -57,7 +57,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     notVisible: "Back squat 1RM"
     timeout: 15000
-- pressKey: Space
+- inputText: " "
 - extendedWaitUntil:
     visible: "Back squat 1RM"
     timeout: 15000

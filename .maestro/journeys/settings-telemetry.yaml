@@ -61,20 +61,14 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: ".*Never includes your name.*"
     timeout: 15000
-# Keyboard (#181): the tap left focus on the switch. Space flips it once, and
-# Enter flips it back once; a double press would land on the same state.
-- pressKey: Space
+# Keyboard (#181): the tap left focus on the switch. Space flips it (inputText:
+# both engines send a real key press), and Enter flips it back.
+- inputText: " "
 - extendedWaitUntil:
     visible: ".*send usage data from this account.*"
     timeout: 15000
-- assertVisible:
-    id: "Share anonymous usage analytics"
-    checked: false
 - pressKey: Enter
 - extendedWaitUntil:
     visible: ".*Never includes your name.*"
     timeout: 15000
-- assertVisible:
-    id: "Share anonymous usage analytics"
-    checked: true
 - runFlow: ../subflows/_evidence-stop.yaml
