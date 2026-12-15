@@ -11,7 +11,26 @@ import React from 'react'
 import { View, type ViewProps } from 'react-native'
 
 const noop = () => {}
-const canvas = new Proxy({}, { get: () => noop })
+let recordingCalls = false
+const canvasCalls: string[] = []
+/** Record the names of the drawing calls every canvas receives (off by default). */
+export function recordMockCanvasCalls(on: boolean) {
+  recordingCalls = on
+  canvasCalls.length = 0
+}
+/** The drawing calls recorded since `recordMockCanvasCalls(true)` or the last clear. */
+export const mockCanvasCalls = () => canvasCalls
+export function clearMockCanvasCalls() {
+  canvasCalls.length = 0
+}
+const canvas = new Proxy(
+  {},
+  {
+    get: (_t, key) => () => {
+      if (recordingCalls) canvasCalls.push(String(key))
+    },
+  }
+)
 const paint = new Proxy({}, { get: () => noop })
 const picture = { __picture: true }
 let disposedPictures = 0
@@ -21,6 +40,28 @@ const builder: Record<string, unknown> = new Proxy(
   {},
   { get: (_t, key) => (key === 'build' ? () => ({}) : () => builder) }
 )
+const matrix: Record<string, unknown> = new Proxy({}, { get: () => () => matrix })
+
+let mockSurfaces = false
+/**
+ * Give the boards offscreen surfaces, so their textures exist and the seal's
+ * stroke is drawn (off by default: `Surface.Make` returns null, as on a
+ * device with no Skia surface).
+ */
+export function setMockSurfaces(on: boolean) {
+  mockSurfaces = on
+}
+const image = {
+  width: () => 100,
+  height: () => 100,
+  makeShaderOptions: () => ({}),
+}
+const surface = () => ({
+  getCanvas: () => canvas,
+  flush: noop,
+  makeImageSnapshot: () => image,
+  dispose: noop,
+})
 
 export const Skia = {
   Color: (value: string) => value,
@@ -45,7 +86,11 @@ export const Skia = {
       },
     }
   },
-  Surface: { Make: () => null, MakeOffscreen: () => null },
+  Surface: {
+    Make: () => (mockSurfaces ? surface() : null),
+    MakeOffscreen: () => null,
+  },
+  Matrix: () => matrix,
   PathBuilder: { Make: () => builder },
   Font: () => ({ measureText: () => ({ x: 0, y: 0, width: 0, height: 0 }) }),
   Shader: { MakeRadialGradient: noop, MakeLinearGradient: noop },
@@ -132,6 +177,15 @@ export enum StrokeJoin {
   Miter = 0,
   Round = 1,
   Bevel = 2,
+}
+export enum FilterMode {
+  Nearest = 0,
+  Linear = 1,
+}
+export enum MipmapMode {
+  None = 0,
+  Nearest = 1,
+  Linear = 2,
 }
 export enum ClipOp {
   Difference = 0,
