@@ -6,7 +6,7 @@ Paint with the role tokens. A raw hex in a screen is a bug. Electric Blue `#2563
 
 **Boards & Source of Truth (Founder Decisions 1B + 2B):**
 - **27 bespoke parametric sport boards (1B):** Every seeded sport gets its own `(marker, boardSurface)` OKLCH pair and its own parametric playing-surface drawing compiled through the shared `SLOT_TABLE` grammar in `lib/drawingSlots.ts` (`surface`, `marker`, `finish`, `athlete`, optional `ball`) on the shared `0 0 340 700` portrait coordinate system, keeping the 3-leg play route grammar from `lib/originalPlay.ts`.
-- **Figma = Design Intent contract; Storybook = Exhaustive Source of Truth (2B):** Figma file `gK252qSTkr3F7wLEyHXFZ6` stays frozen at 6 variable modes (`Basketball`, `Soccer`, `Track` × `Chalkboard`/`Whiteboard`) and 78 canonical reference frames (respecting Figma's 10-mode-per-collection plan cap). Storybook (`@storybook/react-native-web-vite`) is the living, exhaustive 27-sport × 2-scheme workbench for every component, board, and screen, with iOS Simulator spot-checks for native parity.
+- **Figma = Design Intent contract; Live App & Board Checks = Exhaustive Source of Truth (2B):** Figma file `gK252qSTkr3F7wLEyHXFZ6` stays frozen at 6 variable modes (`Basketball`, `Soccer`, `Track` × `Chalkboard`/`Whiteboard`) and 78 canonical reference frames (respecting Figma's 10-mode-per-collection plan cap). The live app screens, `scripts/boards/check.mjs` (all 27 seeded sports × both schemes), and iOS Simulator spot-checks cover every component, board, and screen.
 
 Season length, price, and the plan after the first game are undecided. Do not write them into a screen.
 
@@ -70,7 +70,7 @@ Shrink-to-fit labels (a tab label, a filled button's label) stop at 0.8 and 0.7 
 
 The rule: at the capped size, no word breaks mid-word. A layout that can't hold its words changes shape instead of shrinking or clipping them. A label and its value that no longer fit on one line put the value under the label (`RecordRow`). Profile's three max tiles become one row per lift. A value and its unit, and “+ Add max”, never split. The only things that may shrink to fit are a tab label and a filled button's label, which stay on one line. A single token longer than its line (an address, a very long name) wraps inside its container. Truncation is allowed only where the whole string can still be read (the email row: tap to see all of it).
 
-A caller passes its own `maxFontSizeMultiplier` only with a reason in a comment. Storybook can't simulate the phone's text size: wrap a story in `TextScalePreview` (`components/system/textScale.tsx`) to draw the system type at `min(scale, cap)`.
+A caller passes its own `maxFontSizeMultiplier` only with a reason in a comment. To preview system type at `min(scale, cap)` in tests or previews, wrap in `TextScalePreview` (`components/system/textScale.tsx`).
 
 ## Which screen
 
@@ -94,7 +94,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 | Exercise detail | Instrument | One lift. No play. |
 | Execute | Instrument | The lift, the set, the reps, the load. No court. |
 | Set edit | Instrument | A sheet on Execute. No court. |
-| Finish strip | Instrument summary, with a strip | The summary ground is `instrumentBackground`. On it, a 232 pt Pure Board on `boardSurface` (felt-eraser sweeps and fine chalk tooth on a chalkboard; an enamel sheen in `instrumentBackground` and faint `marker` ghosts on a whiteboard; no court lines, no route line) carrying Coach Seal A, the Drawn Coach Seal: a `marker` win wash blooms from the top, the hero rolls into place like an odometer in Barlow Condensed, and a hand-drawn 15-lobe `marker` seal sweeps closed from 12 o'clock and locks at 660 ms (one haptic: success on a new best, medium otherwise), with 12 radial ticks and an understroke under the unit. A tap flips the seal 180° to the next card; a drag turns it, and letting go flips forward or back or springs it home; each landing ticks and buzzes once. The deck: a new best opens it, then a completed week, then volume (a bodyweight session opens on sets). Uses only `marker`, `boardSurface`, `ink`, `chalk`, `button` and `instrumentBackground`. No instructions, dots, arrows, metal or confetti on the board; a screen reader reads the card and activating it moves on with no motion; under Reduce Motion the seal shows settled and steps jump. The Chalk Clap particle board is kept for Phase End. Done is neutral and tappable from the first frame. Not its own route. |
+| Finish strip | Instrument summary, with a strip | The summary ground is `instrumentBackground`. On it, a 232 pt Pure Board on `boardSurface` (felt-eraser sweeps and fine chalk tooth on a chalkboard; an enamel sheen in `instrumentBackground` and faint `marker` ghosts on a whiteboard; no court lines, no route line) carrying Coach Seal A, the Drawn Coach Seal: a `marker` win wash blooms from the top, the hero rolls into place like an odometer in Barlow Condensed, and a hand-drawn 15-lobe `marker` seal sweeps closed from 12 o'clock and locks at 660 ms (one haptic: success on a new best, medium otherwise), with 12 radial ticks and an understroke under the unit. A tap flips the seal 180° to the next card; a drag turns it, and letting go flips forward or back or springs it home; each landing ticks and buzzes once. The deck: a new best opens it, then a completed week, then volume (a bodyweight session opens on sets). Uses only `marker`, `boardSurface`, `ink`, `chalk`, `button` and `instrumentBackground`. No instructions, dots, arrows, metal or confetti on the board; a screen reader reads the card and activating it moves on with no motion; under Reduce Motion the seal shows settled and steps jump. Done is neutral and tappable from the first frame. Not its own route. |
 | History empty | Board | The play already drawn, before the first session. |
 | History | Instrument | A session in the list. No play. |
 | Check-in | Instrument | No play. |
@@ -127,7 +127,7 @@ Sport and days-a-week are not shown. The First Run’s scorebug is its own compo
 
 ## The Today scoreboard
 
-Today is one board on the instrument ground that follows the day like a broadcast graphic (owner, 2026-11-30, after trying three directions; `docs/design/today-directions.md`). The component is `Scoreboard` in `components/screens/training/TodayScoreboard.tsx`, used by `TodayScreen` and `TodayPausedScreen`.
+Today is one board on the instrument ground that follows the day like a broadcast graphic (owner, 2026-11-30, after trying three directions). The component is `Scoreboard` in `components/screens/training/TodayScoreboard.tsx`, used by `TodayScreen` and `TodayPausedScreen`.
 
 The board's face is `boardSurface` with one 1px hairline in the words at 0.72 and the sheet radius (16). It draws no court and no play. Its rows, top to bottom, each split by the same hairline:
 
