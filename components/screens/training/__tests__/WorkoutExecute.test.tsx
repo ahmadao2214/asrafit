@@ -830,6 +830,34 @@ describe('FinishStripScreen', () => {
       second.unmount()
     })
 
+    // #256: a second finish in the same launch replayed the opening. The board
+    // mounted on the kept face, then its own load of the font landed as a new
+    // object and rebuilt the seal mid-opening, so the lock came late
+    it('plays the opening once on a later finish, when its own load of the font lands mid-opening', () => {
+      const first = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(first)
+      tick(2000)
+      first.unmount()
+      ;(Haptics.impactAsync as jest.Mock).mockClear()
+      // The next board starts on the kept face; its own load is still on the way
+      setMockTypeface(null)
+      const second = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(second)
+      tick(300)
+      setMockTypeface({})
+      second.rerender(<FinishStripScreen data={workout.FINISH} />)
+      // The seal still locks at 660 ms from its first frame, with one buzz
+      tick(450)
+      expect(Haptics.impactAsync).toHaveBeenCalledTimes(1)
+      tick(2000)
+      expect(haptics()).toBe(1)
+      second.unmount()
+    })
+
     it('keeps its opening while Done saves (the strip re-renders under it)', () => {
       const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
         wrapper: AllTheProviders,

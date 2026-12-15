@@ -52,9 +52,12 @@ function systemBold(): SkTypeface | null {
 export function useBoardFace(source: number, slot: FontSlot): SkTypeface | null {
   const loaded = useTypeface(source)
   useEffect(() => {
-    if (loaded) loadedFaces[slot] = loaded
+    if (loaded && !loadedFaces[slot]) loadedFaces[slot] = loaded
   }, [loaded, slot])
-  const kept = loaded ?? loadedFaces[slot] ?? null
+  // The kept face wins over this mount's own load of the same asset: that
+  // arrives a moment later as a new object, and a new face rebuilds the
+  // board, which replayed the opening on every finish after the first
+  const kept = loadedFaces[slot] ?? loaded ?? null
   const [fallback, setFallback] = useState<SkTypeface | null>(null)
   useEffect(() => {
     if (kept) return
