@@ -6,7 +6,7 @@ Paint with the role tokens. A raw hex in a screen is a bug. Electric Blue `#2563
 
 **Boards & Source of Truth (Founder Decisions 1B + 2B):**
 - **27 bespoke parametric sport boards (1B):** Every seeded sport gets its own `(marker, boardSurface)` OKLCH pair and its own parametric playing-surface drawing compiled through the shared `SLOT_TABLE` grammar in `lib/drawingSlots.ts` (`surface`, `marker`, `finish`, `athlete`, optional `ball`) on the shared `0 0 340 700` portrait coordinate system, keeping the 3-leg play route grammar from `lib/originalPlay.ts`.
-- **Figma = Design Intent contract; Live App & Board Checks = Exhaustive Source of Truth (2B):** Figma file `gK252qSTkr3F7wLEyHXFZ6` stays frozen at 6 variable modes (`Basketball`, `Soccer`, `Track` × `Chalkboard`/`Whiteboard`) and 78 canonical reference frames (respecting Figma's 10-mode-per-collection plan cap). The live app screens, `scripts/boards/check.mjs` (all 27 seeded sports × both schemes), and iOS Simulator spot-checks cover every component, board, and screen.
+- **Figma = Design Intent contract; Live App & Board Checks = Exhaustive Source of Truth (2B):** Figma file `gK252qSTkr3F7wLEyHXFZ6` stays frozen at 6 variable modes (`Basketball`, `Soccer`, `Track` × `Chalkboard`/`Whiteboard`) and 78 canonical reference frames (respecting Figma's 10-mode-per-collection plan cap). The live app screens, `scripts/boards/check.mjs` (board geometry/shapes across all 27 seeded sports and 9 variants), `lib/__tests__/sportTokens.test.ts` (OKLCH colour and contrast across all 27 sports × both schemes × 3 phases), and iOS Simulator spot-checks cover every component, board, and screen.
 
 Season length, price, and the plan after the first game are undecided. Do not write them into a screen.
 
