@@ -48,6 +48,9 @@ url: ${VERIFY_URL}
 # One list, no Review | Preview tabs: each lift shows its plan beside what was done
 - assertNotVisible: "Preview"
 - assertVisible: "Plan .*"
+# A completed lift has a check, with Done in the row label on web.
+- assertVisible:
+    id: "workout-review-lift-.*-done|.*, Done, Plan .*"
 - takeScreenshot: 03-session-review
 # Web reports the labelled Back by its accessibility label; native by testID
 - tapOn:

@@ -982,12 +982,15 @@ export const WorkoutDetailCompletedReview: Story = {
       'walking-lunge',
       'plank',
     ]) {
-      const status = canvas.getByTestId(`workout-review-lift-${id}-status`)
-      await expect(status).toHaveTextContent(id === 'single-leg-rdl' ? 'Partial' : 'Done')
-      // Done is a word in the words colour, never a green chip.
-      expect(window.getComputedStyle(status).color).toBe(hexToRgbString(words))
-      expect(window.getComputedStyle(status).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+      if (id === 'single-leg-rdl') {
+        const status = canvas.getByTestId(`workout-review-lift-${id}-status`)
+        await expect(status).toHaveTextContent('Partial')
+        expect(window.getComputedStyle(status).color).toBe(hexToRgbString(words))
+      } else {
+        await expect(canvas.getByTestId(`workout-review-lift-${id}-done`)).toBeVisible()
+      }
     }
+    expect(canvas.queryByText('Done')).toBeNull()
     assertNoForbiddenCopy(canvasElement)
     assertNoBoard(canvasElement)
     // Figma uses a text action only here; no filled button.
