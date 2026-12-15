@@ -69,6 +69,8 @@ module.exports = {
           '<rootDir>/node_modules/react-native/src/react-private-interface.js',
         '^react-native/setup-env$':
           '<rootDir>/node_modules/@react-native/jest-preset/jest/mocks/InitializeCore.js',
+        // Skia's native binaries don't load in Node; boards render a plain View
+        '^@shopify/react-native-skia$': '<rootDir>/jest/skiaMock.tsx',
       },
       transformIgnorePatterns: [
         'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|@sentry/.*|native-base|react-native-svg|tamagui|@tamagui/.*)',

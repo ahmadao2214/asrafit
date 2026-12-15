@@ -1,6 +1,6 @@
 url: ${VERIFY_URL}
 ---
-# App Settings → Support & Legal rows, the in-app Health & Fitness Disclaimer,
+# App settings → Support & legal rows, the in-app Health & Fitness Disclaimer,
 # and both steps of Delete account, stopping short of deleting: the runner
 # owns the persona and deletes it after the flow.
 - runFlow: ../subflows/_evidence-start.yaml
@@ -20,14 +20,15 @@ url: ${VERIFY_URL}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
     visible:
-      id: profile-app-settings
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - tapOn:
-    id: profile-app-settings
+    id: "profile-app-settings|App settings"
 - extendedWaitUntil:
-    visible: 'App Settings'
+    visible:
+      id: settings-title
     timeout: 30000
-# Support & Legal and Account sit below Use with Claude, inside the
+# Support & Legal and Account sit below Connect your AI assistant, inside the
 # ScrollView: touch swipes bring them up.
 - repeat:
     while:
@@ -39,7 +40,8 @@ url: ${VERIFY_URL}
           start: '50%, 80%'
           end: '50%, 20%'
           duration: 800
-- assertVisible: 'Support & Legal'
+- assertVisible:
+    id: settings-legal
 # On web a pressable's accessibility label is its id. The three links open
 # the public pages in a new tab, so the flow checks them and doesn't follow.
 - assertVisible:
@@ -71,17 +73,27 @@ url: ${VERIFY_URL}
 - assertVisible: '.*workout history.*'
 - assertVisible: '.*App Store or Google Play.*'
 - takeScreenshot: 03-delete-explain
+- repeat:
+    while:
+      notVisible:
+        id: 'delete-account-continue|Continue'
+    times: 4
+    commands:
+      - swipe:
+          start: '50%, 85%'
+          end: '50%, 45%'
+          duration: 400
 - tapOn:
-    id: delete-account-continue
+    id: 'delete-account-continue|Continue'
 - extendedWaitUntil:
     visible:
-      id: delete-account-confirm-input
+      id: 'delete-account-confirm-input|Type DELETE to confirm'
     timeout: 15000
 - assertVisible: 'Permanently delete my account'
 - takeScreenshot: 04-delete-confirm
 # Leave without deleting: Back to step one, then Keep my account.
 - tapOn:
-    id: delete-account-back
+    id: 'delete-account-back|Back to what deleting removes'
 - extendedWaitUntil:
     visible: 'Delete your account?'
     timeout: 15000
@@ -90,7 +102,7 @@ url: ${VERIFY_URL}
 - repeat:
     while:
       notVisible:
-        id: delete-account-cancel
+        id: 'delete-account-cancel|Keep my account'
     times: 4
     commands:
       - swipe:
@@ -98,12 +110,12 @@ url: ${VERIFY_URL}
           end: '50%, 45%'
           duration: 400
 - tapOn:
-    id: delete-account-cancel
+    id: 'delete-account-cancel|Keep my account'
 # A closed sheet parks just under the viewport's bottom edge, where its title
 # still counts as visible to the driver. Its buttons sit lower and don't.
 - extendedWaitUntil:
     notVisible:
-      id: delete-account-cancel
+      id: 'delete-account-cancel|Keep my account'
     timeout: 15000
 - assertVisible:
     id: 'Delete account'

@@ -9,6 +9,7 @@
   "trailingComma": "es5",
   "ignorePatterns": [
     "convex/_generated/**",
+    "lib/sportMarks.ts",
     "docs/**",
     ".claude/**",
     "patches/**",

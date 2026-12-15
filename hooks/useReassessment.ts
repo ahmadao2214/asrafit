@@ -1,0 +1,265 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery } from 'convex/react'
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
+import { api } from '../convex/_generated/api'
+import type { CheckInScreenProps } from '../components/screens/record/CheckInScreen'
+import type { ReassessmentMaxesScreenProps } from '../components/screens/record/ReassessmentMaxesScreen'
+import type { ReassessmentScreenProps } from '../components/screens/record/ReassessmentScreen'
+import {
+  changedMaxes,
+  checkInMaxesFrom,
+  checkInParams,
+  decisionOf,
+  difficultyOf,
+  energyOf,
+  feltLine,
+  maxesParams,
+  maxesReady,
+  parseCheckInParams,
+  pendingCheckInFrom,
+  skillLevelUp,
+  type EffortLabel,
+  type EnergyLabel,
+  type NextStep,
+  type PendingCheckIn,
+} from '../lib/reassessmentFlow'
+import { resolveSportSlug, type Scheme, type SportSlug } from '../lib/sportTokens'
+import { useAuth } from './useAuth'
+import { useSportScheme } from './useSportScheme'
+
+/**
+ * Adapters for the end-of-block check-in (SPEC.md slice 6). Each turns the
+ * Convex queries and mutations the old routes made into the props of one
+ * redesign screen:
+ *
+ * 1. `/(reassessment)/celebration` → CheckInScreen (`useCheckInStep`)
+ * 2. `/(reassessment)/maxes` → ReassessmentMaxesScreen (`useMaxesStep`)
+ * 3. `/(reassessment)/results` → ReassessmentScreen (`useDecisionStep`)
+ *
+ * The answers travel between steps as route params; only the maxes save and
+ * the final choice write to Convex.
+ */
+
+export const TODAY_ROUTE = '/(athlete)'
+/** The check-in's first step. Today, the workout screen and Execute link here. */
+export const CHECK_IN_ROUTE = '/(reassessment)/celebration'
+export const MAXES_ROUTE = '/(reassessment)/maxes'
+export const DECISION_ROUTE = '/(reassessment)/results'
+
+export const SAVE_FAILED = "That didn't save. Check your connection and try again."
+
+export type StepState<P> =
+  | { kind: 'loading'; sport: SportSlug; scheme: Scheme }
+  | { kind: 'ready'; props: P }
+
+/**
+ * The pending check-in, the athlete's sport and the scheme. Sends the athlete
+ * to Today when no check-in is pending, unless `hold` says the step has just
+ * saved it (the query then answers "not pending" on its own).
+ */
+function useCheckInContext(hold: () => boolean) {
+  const router = useRouter()
+  const isFocused = useIsFocused()
+  const { user } = useAuth()
+  const scheme = useSportScheme()
+  const status = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
+  const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
+  const pending = pendingCheckInFrom(status)
+
+  // The last pending check-in seen, so a step that has just saved keeps its words.
+  const lastPending = useRef<PendingCheckIn | null>(null)
+  if (pending) lastPending.current = pending
+
+  const notPending = status !== undefined && pending === null
+  useEffect(() => {
+    // Only the focused step may redirect; earlier steps stay mounted behind Step 3
+    // and must not hijack navigation when Step 3 finishes and draws the next leg.
+    if (isFocused && notPending && !hold()) router.replace(TODAY_ROUTE)
+  }, [isFocused, notPending, hold, router])
+
+  return {
+    router,
+    scheme,
+    sport: resolveSportSlug(programState?.sportName),
+    loading: status === undefined || programState === undefined,
+    pending: pending ?? lastPending.current,
+  }
+}
+
+const never = () => false
+
+function useBack() {
+  const router = useRouter()
+  return () => {
+    if (router.canGoBack()) router.back()
+    else router.replace(TODAY_ROUTE)
+  }
+}
+
+/** Step 1 of 3: how the block felt. Nothing saves here. */
+export function useCheckInStep(): StepState<CheckInScreenProps> {
+  const { router, scheme, sport, loading, pending } = useCheckInContext(never)
+  const onBack = useBack()
+  const [effort, setEffort] = useState<EffortLabel | null>(null)
+  const [energy, setEnergy] = useState<EnergyLabel | null>(null)
+  const [notes, setNotes] = useState('')
+
+  if (loading || !pending) return { kind: 'loading', sport, scheme }
+
+  return {
+    kind: 'ready',
+    props: {
+      sport,
+      scheme,
+      phase: pending.phase,
+      weeksInBlock: pending.weeksInBlock,
+      effort,
+      energy,
+      notes,
+      onChangeEffort: setEffort,
+      onChangeEnergy: setEnergy,
+      onChangeNotes: setNotes,
+      onContinue: () => {
+        if (!effort || !energy) return
+        router.push({
+          pathname: MAXES_ROUTE,
+          params: checkInParams({
+            difficulty: difficultyOf(effort),
+            energy: energyOf(energy),
+            notes: notes.trim(),
+          }),
+        })
+      },
+      onBack,
+    },
+  }
+}
+
+/**
+ * Reads the check-in answers from the route. Missing answers (a reload on
+ * web, an old link) send the athlete back to the start of the check-in.
+ */
+function useCheckInAnswers() {
+  const router = useRouter()
+  const params = useLocalSearchParams()
+  const answers = useMemo(() => parseCheckInParams(params), [params])
+  const missing = answers === null
+  useEffect(() => {
+    if (missing) router.replace(CHECK_IN_ROUTE)
+  }, [missing, router])
+  return answers
+}
+
+/** Step 2 of 3: update the core-lift maxes, or skip. Saves only the lifts that changed. */
+export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
+  const { router, scheme, sport, loading, pending } = useCheckInContext(never)
+  const onBack = useBack()
+  const answers = useCheckInAnswers()
+  const { user } = useAuth()
+  const coreLifts = useQuery(api.userMaxes.getCoreLiftExercises, user ? {} : 'skip')
+  const setMultipleMaxes = useMutation(api.userMaxes.setMultipleMaxes)
+  const current = useMemo(() => (coreLifts ? checkInMaxesFrom(coreLifts) : null), [coreLifts])
+  const [edits, setEdits] = useState<Record<string, number | null>>({})
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (loading || !pending || !answers || !current) return { kind: 'loading', sport, scheme }
+
+  const goOn = (maxesUpdated: boolean) =>
+    router.push({ pathname: DECISION_ROUTE, params: maxesParams(answers, maxesUpdated) })
+
+  return {
+    kind: 'ready',
+    props: {
+      sport,
+      scheme,
+      phase: pending.phase,
+      nextPhase: pending.nextPhase,
+      maxes: current,
+      currentMaxes: current,
+      onChangeMax: (slug, value) => setEdits((prev) => ({ ...prev, [slug]: value })),
+      saving,
+      error,
+      onContinue: async () => {
+        if (saving || !maxesReady(current, edits)) return
+        const maxes = changedMaxes(current, edits)
+        setSaving(true)
+        setError(null)
+        try {
+          if (maxes.length > 0) await setMultipleMaxes({ maxes })
+          goOn(maxes.length > 0)
+        } catch (e) {
+          console.error('Failed to save maxes:', e)
+          setError(SAVE_FAILED)
+        } finally {
+          setSaving(false)
+        }
+      },
+      onSkip: () => {
+        if (!saving) goOn(false)
+      },
+      onBack,
+    },
+  }
+}
+
+/** Step 3 of 3: the result in words, then advance to the next phase. Confirming saves the check-in. */
+export function useDecisionStep(): StepState<ReassessmentScreenProps> {
+  // Once the choice is saving or saved, "not pending" is the save landing, not a reason to leave.
+  const held = useRef(false)
+  const hold = useRef(() => held.current).current
+  const { router, scheme, sport, loading, pending } = useCheckInContext(hold)
+  const onBack = useBack()
+  const answers = useCheckInAnswers()
+  const completeReassessment = useMutation(api.userPrograms.completeReassessment)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmed, setConfirmed] = useState<NextStep | null>(null)
+
+  if (loading || !pending || !answers) return { kind: 'loading', sport, scheme }
+
+  return {
+    kind: 'ready',
+    props: {
+      sport,
+      scheme,
+      phase: pending.phase,
+      nextPhase: pending.nextPhase,
+      isFullCycleComplete: pending.isFullCycleComplete,
+      completedSessions: pending.completedSessions,
+      plannedSessions: pending.plannedSessions,
+      felt: feltLine(answers),
+      maxesUpdated: answers.maxesUpdated,
+      skillLevelUp: skillLevelUp(pending, answers.difficulty),
+      saving,
+      error,
+      confirmed,
+      onConfirm: async () => {
+        if (saving || confirmed) return
+        // The check-in always moves on: there is no Repeat choice (owner, 2026-12-02)
+        const choice: NextStep = 'move-on'
+        held.current = true
+        setSaving(true)
+        setError(null)
+        try {
+          await completeReassessment({
+            phaseDifficulty: answers.difficulty,
+            energyLevel: answers.energy,
+            notes: answers.notes || undefined,
+            maxesUpdated: answers.maxesUpdated,
+            decision: decisionOf(choice),
+          })
+          setConfirmed(choice)
+        } catch (e) {
+          console.error('Failed to complete reassessment:', e)
+          held.current = false
+          setError(SAVE_FAILED)
+        } finally {
+          setSaving(false)
+        }
+      },
+      onDone: () => router.replace(TODAY_ROUTE),
+      onBack,
+    },
+  }
+}

@@ -5,10 +5,10 @@ url: ${VERIFY_URL}
 - runFlow: ../subflows/_sign-in.yaml
 - extendedWaitUntil:
     visible:
-      id: today-heading
+      id: "today-heading|.*, week \\d+"
     timeout: 90000
 - assertVisible: "Today"
-# The card is missing while Today still says "Complete your setup".
+# The workout board (today-workout-card) is missing while Today still says "Complete your setup".
 - extendedWaitUntil:
     visible:
       id: today-workout-card
@@ -16,24 +16,26 @@ url: ${VERIFY_URL}
 - assertVisible: "Start Workout"
 - takeScreenshot: 03-today
 - tapOn: "Profile"
+# Section labels are uppercase on the redesign Profile, so match either case.
 - extendedWaitUntil:
-    visible: "Training info"
+    visible: "(?i)training info"
     timeout: 30000
 # The profile list scrolls inside the page. Maestro web only scrolls the window,
 # and it omits text that sits outside the viewport.
 - evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/profile#sign-out'}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
-    visible: "Sign Out"
+    visible: "Sign out"
     timeout: 30000
 - takeScreenshot: 04-profile
-- tapOn:
-    id: sign-out
+# Sign out is a text action with an accessibility label, which web reports
+# in place of its testID (profile-sign-out), so tap it by its words.
+- tapOn: "Sign out"
 # Signed out means the First Run, with "I have an account" one tap away.
 - extendedWaitUntil:
     visible: "Let's build your plan for this season."
     timeout: 90000
 - assertVisible:
-    id: first-run-sign-in
+    id: "first-run-sign-in|I have an account"
 - takeScreenshot: 05-signed-out
 - runFlow: ../subflows/_evidence-stop.yaml

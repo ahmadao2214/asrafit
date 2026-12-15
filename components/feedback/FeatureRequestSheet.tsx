@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useColorScheme } from 'react-native'
-import { Button, Input, Spinner, TextArea, XStack, YStack } from 'tamagui'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
-import { Caption, Supporting } from '../Typography'
+import type { Scheme, Sport } from '../../lib/sportTokens'
+import { ActionButton } from '../system'
 import { FeedbackSheetFrame } from './FeedbackSheetFrame'
+import { FeedbackChoices, FeedbackError, FeedbackField } from './FeedbackParts'
 import { useSheetSession } from './useSheetSession'
 import { useFeedbackToast } from './useFeedbackToast'
 import { buildFeedbackContext, type FeedbackProgramContext } from '../../lib/feedbackContext'
@@ -23,6 +24,8 @@ export interface FeatureRequestSheetProps {
   screenRoute: string
   programContext?: FeedbackProgramContext
   onSubmitted?: () => void
+  sport?: Sport | string
+  scheme?: Scheme
 }
 
 /**
@@ -35,6 +38,8 @@ export function FeatureRequestSheet({
   screenRoute,
   programContext,
   onSubmitted,
+  sport,
+  scheme,
 }: FeatureRequestSheetProps) {
   const colorScheme = useColorScheme()
   const toast = useFeedbackToast()
@@ -91,7 +96,7 @@ export function FeatureRequestSheet({
         source: 'profile',
       })
 
-      toast.show('Idea sent!', 'Thanks for helping shape WanderFit.')
+      toast.show('Idea sent!', 'Thanks for helping shape AsraFit.')
       onSubmitted?.()
       // The athlete may have closed (and reopened) the sheet while this was sending.
       if (sheetSession.current === session) onOpenChange(false)
@@ -109,112 +114,53 @@ export function FeatureRequestSheet({
       onOpenChange={onOpenChange}
       title="Request a feature"
       subtitle="Share an idea that would make your training better."
+      sport={sport}
+      scheme={scheme}
       defaultSnapPoint={76}
       keyboardSnapPoint={92}
       testID="feature-request-sheet"
     >
-      <YStack gap="$4">
-        {/* Category chips */}
-        <YStack gap="$2">
-          <Supporting fontWeight="600" color="$color11">
-            Area
-          </Supporting>
-          <XStack gap="$2" flexWrap="wrap">
-            {FEATURE_CATEGORY_OPTIONS.map((option) => {
-              const selected = category === option.value
-              return (
-                <Button
-                  key={option.value}
-                  testID={`feature-category-${option.value}`}
-                  size="$3"
-                  minH={44}
-                  px="$3"
-                  bg={selected ? '$primary' : '$surface'}
-                  color={selected ? 'white' : '$color11'}
-                  borderWidth={1}
-                  borderColor={selected ? '$primary' : '$borderColor'}
-                  rounded="$10"
-                  fontFamily="$body"
-                  fontWeight="600"
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    selectionFeedback()
-                    setCategory(option.value)
-                  }}
-                >
-                  {option.label}
-                </Button>
-              )
-            })}
-          </XStack>
-        </YStack>
+      <FeedbackChoices
+        label="Area"
+        options={FEATURE_CATEGORY_OPTIONS}
+        value={category}
+        onChange={(next) => {
+          selectionFeedback()
+          setCategory(next)
+        }}
+        testIDPrefix="feature-category"
+      />
 
-        {/* Idea title */}
-        <YStack gap="$2">
-          <Supporting fontWeight="600" color="$color11">
-            Idea title
-          </Supporting>
-          <Input
-            testID="feature-title-input"
-            size="$4"
-            placeholder="e.g. Rest timer audio chime"
-            value={title}
-            onChangeText={(text) => setTitle(text.slice(0, FEEDBACK_TITLE_MAX))}
-            maxLength={FEEDBACK_TITLE_MAX}
-            bg="$surface"
-            borderColor="$borderColor"
-            fontFamily="$body"
-            color="$color12"
-          />
-        </YStack>
+      <FeedbackField
+        label="Idea title"
+        placeholder="e.g. Rest timer audio chime"
+        value={title}
+        onChangeText={setTitle}
+        maxLength={FEEDBACK_TITLE_MAX}
+        testID="feature-title-input"
+      />
 
-        {/* Details */}
-        <YStack gap="$2">
-          <Supporting fontWeight="600" color="$color11">
-            How would this help your training?
-          </Supporting>
-          <TextArea
-            testID="feature-details-input"
-            placeholder="Tell us when you'd use it and why it would help..."
-            value={details}
-            onChangeText={(text) => setDetails(text.slice(0, FEEDBACK_DETAILS_MAX))}
-            maxLength={FEEDBACK_DETAILS_MAX}
-            numberOfLines={4}
-            minH={104}
-            bg="$surface"
-            borderColor="$borderColor"
-            fontFamily="$body"
-            color="$color12"
-          />
-          {FEEDBACK_DETAILS_MAX - details.length <= 200 ? (
-            <Caption color="$color10" text="right">
-              {FEEDBACK_DETAILS_MAX - details.length} characters left
-            </Caption>
-          ) : null}
-        </YStack>
+      <FeedbackField
+        label="How would this help your training?"
+        placeholder="Tell us when you'd use it and why it would help..."
+        value={details}
+        onChangeText={setDetails}
+        maxLength={FEEDBACK_DETAILS_MAX}
+        multiline
+        countdownFrom={200}
+        testID="feature-details-input"
+      />
 
-        {error ? (
-          <Supporting color="$red10" testID="feature-error">
-            {error}
-          </Supporting>
-        ) : null}
+      {error ? <FeedbackError testID="feature-error">{error}</FeedbackError> : null}
 
-        <Button
-          testID="feature-submit-button"
-          size="$5"
-          bg="$primary"
-          color="white"
-          fontFamily="$body"
-          fontWeight="700"
-          rounded="$4"
-          disabled={!canSubmit}
-          opacity={canSubmit ? 1 : 0.55}
-          pressStyle={{ bg: '$primaryPress', scale: 0.98 }}
-          onPress={handleSubmit}
-        >
-          {isSubmitting ? <Spinner color="white" /> : 'Send idea'}
-        </Button>
-      </YStack>
+      <ActionButton
+        label="Send idea"
+        loading={isSubmitting}
+        loadingLabel="Sending..."
+        disabled={!canSubmit}
+        onPress={handleSubmit}
+        testID="feature-submit-button"
+      />
     </FeedbackSheetFrame>
   )
 }

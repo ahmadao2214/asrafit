@@ -1,0 +1,243 @@
+import { useState } from 'react'
+import { Keyboard } from 'react-native'
+import { useRouter, type Href } from 'expo-router'
+import { useClerk, useSignUp, useSSO, useUser } from '@clerk/clerk-expo'
+import { oauthRedirectUrl } from '../lib/oauthRedirect'
+import type {
+  SavePlanFieldErrors,
+  SavePlanSheetProps,
+  SavePlanStep,
+} from '../components/screens/onboarding'
+import { isAppleSignInEnabled } from '../lib/appleSignIn'
+import { programWelcomeParams } from '../lib/firstRunScreens'
+import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
+import { useFirstRunDraft } from './useFirstRunDraft'
+import { useSavePlan } from './useSavePlan'
+
+/** The props `SavePlanSheet` takes from the adapter (everything but sport and scheme). */
+export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | 'testID'>
+
+/**
+ * "Save your plan": the account is created and the program saved in one
+ * step, after the reveal. Email goes email → first name → Clerk's code.
+ * A Clerk instance that still requires a password asks for that too.
+ * Google and Apple go through SSO. Closing the sheet keeps the draft, so
+ * nothing is lost. The save lands on the Program tab.
+ */
+export function useSavePlanSheet({
+  nextLabel,
+}: {
+  nextLabel?: string
+}): SavePlanSheetState & { show: () => void } {
+  const router = useRouter()
+  const { isLoaded, signUp, setActive } = useSignUp()
+  const { startSSOFlow } = useSSO()
+  const { user: clerkUser } = useUser()
+  const { signOut } = useClerk()
+  const { clear, draft } = useFirstRunDraft()
+  const savePlan = useSavePlan()
+
+  const [open, setOpen] = useState(false)
+  const [step, setStep] = useState<SavePlanStep>('choose')
+  const [email, setEmail] = useState('')
+  const [codeSentTo, setCodeSentTo] = useState('')
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<SavePlanFieldErrors>({})
+  const [accountExists, setAccountExists] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const reset = () => {
+    setError('')
+    setFieldErrors({})
+    setAccountExists(false)
+  }
+
+  const finish = async (account: { email?: string; name?: string } = {}) => {
+    setStep('saving')
+    reset()
+    try {
+      const { keptExistingProgram } = await savePlan(account)
+      // Land on the Program tab. Nothing starts by itself; Day 1 waits there.
+      router.replace({
+        pathname: '/(athlete)/program',
+        params: programWelcomeParams(keptExistingProgram, nextLabel),
+      } as Href)
+      await clear()
+    } catch (err) {
+      console.error('Saving the plan failed:', err)
+      setError("We couldn't save your plan. Check your connection and try again.")
+      // The account exists by now, so the first step offers "Save to this account" to retry.
+      setStep('choose')
+    }
+  }
+
+  const sso = async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
+    reset()
+    try {
+      const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
+      let sessionId = result.createdSessionId
+      // A new account arrives as a transferable sign-up.
+      if (!sessionId && result.signUp) sessionId = (await result.signUp.create({})).createdSessionId
+      if (!sessionId) return
+      await result.setActive!({ session: sessionId })
+      const su = result.signUp
+      await finish({
+        email: su?.emailAddress ?? undefined,
+        name: `${su?.firstName ?? ''} ${su?.lastName ?? ''}`.trim() || undefined,
+      })
+    } catch (err) {
+      console.error(`${label} sign-in failed:`, err)
+      setError(`${label} sign-in didn't finish. Try again, or continue with email.`)
+    }
+  }
+
+  const submitEmail = async (next: string) => {
+    if (!isLoaded || busy) return
+    Keyboard.dismiss()
+    reset()
+    setEmail(next)
+    setBusy(true)
+    try {
+      const created = await signUp.create({ emailAddress: next })
+      const missingFields =
+        (created as { missingFields?: string[] } | undefined)?.missingFields ?? []
+      if (missingFields.includes('password')) {
+        // Clerk instance still requires a password on sign-up; fall back cleanly.
+        setStep('account')
+        return
+      }
+      setStep('name')
+    } catch (err) {
+      const mapped = getSignUpFormErrors(err)
+      setFieldErrors({ email: mapped.email, password: mapped.password })
+      setError(mapped.general || '')
+      setAccountExists(mapped.accountExists)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitName = async (nextName: string) => {
+    if (!isLoaded || busy) return
+    Keyboard.dismiss()
+    const trimmed = nextName.trim()
+    reset()
+    if (!trimmed) {
+      setFieldErrors({ name: 'Enter your first name.' })
+      return
+    }
+    setName(trimmed)
+    setBusy(true)
+    try {
+      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
+      setCodeSentTo(email)
+      setStep('code')
+    } catch (err) {
+      const mapped = getSignUpFormErrors(err)
+      setFieldErrors({ email: mapped.email })
+      setError(mapped.general || '')
+      setAccountExists(mapped.accountExists)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const createAccount = async (fields: { name: string; password: string }) => {
+    if (!isLoaded || busy) return
+    Keyboard.dismiss()
+    const trimmedName = fields.name.trim()
+    const missing: SavePlanFieldErrors = {
+      name: trimmedName ? undefined : 'Enter your first name.',
+      password: fields.password ? undefined : 'Choose a password of at least 8 characters.',
+    }
+    reset()
+    if (missing.name || missing.password) {
+      setFieldErrors(missing)
+      return
+    }
+    setName(trimmedName)
+    setBusy(true)
+    try {
+      // The Clerk instance doesn't collect names; the name goes to our users row.
+      await signUp.create({ emailAddress: email, password: fields.password })
+      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
+      setCodeSentTo(email)
+      setStep('code')
+    } catch (err) {
+      const mapped = getSignUpFormErrors(err)
+      setFieldErrors({ email: mapped.email, password: mapped.password })
+      setError(mapped.general || '')
+      setAccountExists(mapped.accountExists)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitCode = async (code: string) => {
+    if (!isLoaded || busy) return
+    setBusy(true)
+    reset()
+    try {
+      const attempt = await signUp.attemptEmailAddressVerification({ code })
+      if (attempt.status !== 'complete') {
+        setError('Verification could not be completed. Try again.')
+        return
+      }
+      await setActive({ session: attempt.createdSessionId })
+      await finish({ email, name })
+    } catch (err) {
+      setError(getVerificationErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resendCode = async () => {
+    if (!isLoaded) return
+    try {
+      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
+      reset()
+    } catch {
+      setError("We couldn't resend the code. Try again in a moment.")
+    }
+  }
+
+  return {
+    open,
+    ageGroup: draft?.answers.ageGroup,
+    show: () => setOpen(true),
+    // Saving can't be cancelled halfway.
+    onOpenChange: (next: boolean) => {
+      if (step === 'saving') return
+      setOpen(next)
+    },
+    step,
+    initialEmail: email,
+    codeSentTo: codeSentTo || email,
+    initialError: error,
+    fieldErrors,
+    accountExists,
+    isSubmitting: busy || step === 'saving',
+    signedInAs: clerkUser ? (clerkUser.primaryEmailAddress?.emailAddress ?? 'your account') : null,
+    showApple: isAppleSignInEnabled(),
+    onContinueWithGoogle: () => void sso('oauth_google', 'Google'),
+    onContinueWithApple: () => void sso('oauth_apple', 'Apple'),
+    onSubmitEmail: (next: string) => void submitEmail(next),
+    onSubmitName: (nextName: string) => void submitName(nextName),
+    onCreateAccount: (fields) => void createAccount(fields),
+    onSubmitCode: (code) => void submitCode(code),
+    onResendCode: () => void resendCode(),
+    onChangeEmail: () => {
+      if (busy) return
+      reset()
+      setStep('choose')
+    },
+    onSaveSignedIn: () => void finish({ name: name || undefined }),
+    onSwitchAccount: () => void signOut(),
+    onSignInInstead: () => {
+      setOpen(false)
+      router.push('/(auth)/sign-in' as Href)
+    },
+  }
+}

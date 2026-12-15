@@ -1,0 +1,245 @@
+url: ${VERIFY_URL}
+---
+# The workout journey on the redesigned screens: start from Workout detail,
+# log a set, edit that set in the Set edit sheet, plan and log the set in
+# hand from its row, log the rest, and finish on the summary. An onboarded
+# persona with no sessions.
+# Web reports an accessibility label as the id when there is one, so buttons
+# are matched by testID or label.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+# The scoreboard's title row opens Workout detail. Web reports the accessibility
+# label as the id, so the row is matched by testID or label.
+- tapOn:
+    id: "today-open-workout|.*Open workout\\."
+
+# Workout detail: the session's lifts and one Start Workout
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+- assertVisible:
+    id: workout-detail-session
+- takeScreenshot: 01-workout-detail
+# The detail's one report flag opens the bug report for this workout; Close
+# dismisses it and leaves the detail as it was. Web reports a labelled
+# control's accessibility label as its id, so each tap takes either.
+- tapOn:
+    id: "workout-detail-report|Report a problem with this workout"
+- extendedWaitUntil:
+    visible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- assertVisible: "Report a bug"
+- takeScreenshot: 01b-detail-report-open
+- tapOn:
+    id: "bug-report-sheet-close|Close"
+- extendedWaitUntil:
+    notVisible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- assertVisible:
+    id: workout-detail-title
+- tapOn:
+    id: "workout-detail-primary|Start Workout"
+    index: 1
+# Web gives the control's accessibility label precedence over its testID
+- extendedWaitUntil:
+    visible:
+      id: "warmup-skip|Skip warm-up"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "warmup-skip|Skip warm-up"
+    commands:
+      - tapOn:
+          id: "warmup-skip|Skip warm-up"
+
+# Execute: Log Set logs set 1, and its row reads Done
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+    timeout: 30000
+- assertVisible: "Log Set"
+- tapOn:
+    id: "execute-primary|Log Set"
+- assertVisible:
+    id: execute-set-1-done
+# No reps or load cards: set 2, the set in hand, is the large row
+- assertVisible:
+    id: execute-set-2-hero
+- assertNotVisible:
+    id: execute-load
+- takeScreenshot: 02-set-logged
+
+# Execute's report flag names the lift in hand; Close dismisses the report
+# without touching the log: set 1 stays Done, set 2 stays in hand
+- tapOn:
+    id: "execute-report|Report a problem with (?!this workout).*"
+- extendedWaitUntil:
+    visible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- assertVisible: "Report a bug"
+- takeScreenshot: 02a-execute-report-open
+- tapOn:
+    id: "bug-report-sheet-close|Close"
+- extendedWaitUntil:
+    notVisible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- assertVisible:
+    id: execute-set-1-done
+- assertVisible:
+    id: execute-set-2-hero
+
+# The arrow beside the lift's name opens its coaching cues (no prescription).
+# A lift with no cues has no arrow, so this step is skipped there.
+- runFlow:
+    when:
+      visible:
+        id: "execute-title-button|.*Coaching cues\\."
+    commands:
+      - tapOn:
+          id: "execute-title-button|.*Coaching cues\\."
+      - extendedWaitUntil:
+          visible:
+            id: execute-exercise-info-cues
+          timeout: 10000
+      - assertNotVisible:
+          id: execute-exercise-info-prescription
+      - takeScreenshot: 02b-coaching-cues
+      - tapOn:
+          id: "execute-exercise-info-back|Back"
+      - extendedWaitUntil:
+          visible:
+            id: execute-title
+          timeout: 10000
+
+# Edit set 1: its row opens the Set edit sheet. One more rep, then Save.
+- tapOn:
+    id: "execute-set-1-edit|Set 1, .*Edit set."
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- takeScreenshot: 03-set-edit
+- tapOn:
+    id: "execute-set-edit-reps-increment|More reps"
+- swipe:
+    start: 50%, 90%
+    end: 50%, 57%
+    duration: 500
+- tapOn:
+    id: "execute-set-edit-primary|Save"
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+# The edit changed set 1; it did not log another set
+- assertVisible:
+    id: execute-set-1-done
+- assertNotVisible:
+    id: execute-set-2-done
+
+# Set 2 is the set in hand. Its sheet's quiet "Save without logging" keeps
+# what was entered as the plan: nothing is logged, set 2 stays in hand
+- tapOn:
+    id: "execute-set-2-edit|Set 2, .*Edit set."
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- swipe:
+    start: 50%, 90%
+    end: 50%, 57%
+    duration: 500
+- tapOn:
+    id: "execute-set-edit-save-without-logging|Save without logging"
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- assertNotVisible:
+    id: execute-set-2-done
+- assertVisible:
+    id: execute-set-2-hero
+
+# The sheet's Log Set logs the set in hand as entered (one rep fewer), so a
+# set typed in is never left "Not logged"
+- tapOn:
+    id: "execute-set-2-edit|Set 2, .*Edit set."
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- tapOn:
+    id: "execute-set-edit-reps-decrement|Fewer reps"
+- swipe:
+    start: 50%, 90%
+    end: 50%, 57%
+    duration: 500
+# The sheet announces the edited reps. The pinned button behind it says only Log Set.
+- tapOn:
+    id: "execute-set-edit-primary|Log Set, 11 reps"
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- assertVisible:
+    id: execute-set-2-done
+
+# "+ Add set": one extra set on this lift, at the last set's reps and load.
+# The loop below logs it like any other, so the summary still reads every
+# planned set logged (an added set counts once it is logged).
+- tapOn:
+    id: "execute-add-set|Add set .*"
+- assertVisible: "Log Set"
+- takeScreenshot: 03b-set-added
+
+# The filled button walks the rest of the workout: Log Set while a set is
+# left, Next Exercise between lifts, Finish Workout on the last one. It is
+# pinned under the scroll, so it is always in the viewport.
+- repeat:
+    times: 80
+    while:
+      notVisible: "Session complete"
+    commands:
+      - tapOn:
+          id: "execute-primary|Log Set|Next Exercise|Finish Workout"
+
+# The finish summary: the Pure Board (the Coach Seal, a hand-drawn seal
+# closing around the day's best number) in place of the old court strip,
+# then Done back to Today.
+# The board is a button named for its card; web matches a control by its
+# label before its testID, so the id takes either.
+- assertVisible: "Session complete"
+- assertVisible: "Every planned set logged."
+- assertVisible:
+    id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
+# A Pure Board: no how-to copy, no court
+- assertNotVisible: "Drag to wipe"
+- assertNotVisible: "Hold to clap"
+- assertNotVisible: "Let go to clap"
+# A tap flips the seal to the next card: the summary and Done stay put
+- tapOn:
+    id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
+- assertVisible: "Session complete"
+- takeScreenshot: 04-finish-summary
+- tapOn:
+    id: "finish-primary|Done"
+- extendedWaitUntil:
+    visible:
+      id: "today-heading|.*, week \\d+"
+    timeout: 30000
+- assertVisible: "(?i)pre-game"
+- assertNotVisible: "Resume Workout"
+- takeScreenshot: 05-back-on-today
+- runFlow: ../subflows/_evidence-stop.yaml

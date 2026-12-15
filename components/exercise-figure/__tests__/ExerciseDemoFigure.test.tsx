@@ -1,0 +1,314 @@
+import React from 'react'
+import { Text } from 'react-native'
+import { act, render } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../../tamagui.config'
+import { ExerciseDemoFigure } from '../ExerciseDemoFigure'
+import type { ExerciseFigureProps } from '../ExerciseFigure'
+import {
+  isFigureInWorkoutOn,
+  isFigureTimingOn,
+  setFigureInWorkout,
+  setFigureTiming,
+} from '../figureSwitch'
+import { MOTION_BASE64 } from '../../../assets/exercise-figure'
+import { base64ToBytes, decodeMotion } from '../../../lib/exerciseFigure/motion'
+import { deriveFigurePalette } from '../../../lib/exerciseFigure/palette'
+import { PACKED_FLOATS } from '../../../lib/exerciseFigure/types'
+
+jest.mock('expo-router', () => ({ useIsFocused: () => true }))
+
+const mockReducedMotion = { value: false as boolean | null }
+jest.mock('../../../hooks/useReducedMotion', () => ({
+  useReducedMotion: () => mockReducedMotion.value,
+}))
+
+// The host is tested on its own. Here it records what the card asks of it, and can stand in
+// for a device that cannot draw.
+const mockHost = { props: null as ExerciseFigureProps | null, canDraw: true, mounts: 0 }
+jest.mock('../ExerciseFigure', () => {
+  const { View: MockView } = jest.requireActual<typeof import('react-native')>('react-native')
+  const ReactActual = jest.requireActual<typeof import('react')>('react')
+  return {
+    ExerciseFigure: (props: ExerciseFigureProps) => {
+      mockHost.props = props
+      // like the real host: once it has failed it stays on its fallback until it is remounted
+      const [failed, setFailed] = ReactActual.useState(false)
+      ReactActual.useEffect(() => {
+        mockHost.mounts++
+      }, [])
+      mockHost.props = {
+        ...props,
+        onError: (error: Error) => {
+          setFailed(true)
+          props.onError?.(error)
+        },
+      }
+      if (!mockHost.canDraw || failed) return props.fallback
+      return ReactActual.createElement(MockView, { testID: 'mock-figure-host' })
+    },
+  }
+})
+const READY = {
+  pixelWidth: 720,
+  pixelHeight: 720,
+  pixelRatio: 3,
+  format: 'bgra8unorm',
+  adapter: 'test',
+}
+
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+const card = (slug: string | undefined, showMeter = false) => (
+  <ExerciseDemoFigure
+    slug={slug}
+    sport="soccer"
+    scheme="whiteboard"
+    width={240}
+    showMeter={showMeter}
+    fallback={<Text>icon tile</Text>}
+  />
+)
+const show = (slug: string | undefined, showMeter = false) =>
+  render(card(slug, showMeter), { wrapper: AllTheProviders })
+
+beforeEach(() => {
+  mockHost.props = null
+  mockHost.canDraw = true
+  mockHost.mounts = 0
+  mockReducedMotion.value = false
+  // each test turns the switch on itself (it is on by default; a developer can turn it off)
+  setFigureInWorkout(false)
+})
+afterAll(() => setFigureInWorkout(true))
+
+describe('ExerciseDemoFigure', () => {
+  it('shows the card as before while a developer has the switch off', () => {
+    const view = show('goblet_squat')
+    expect(view.getByText('icon tile')).toBeTruthy()
+    expect(view.queryByTestId('exercise-demo-figure')).toBeNull()
+    expect(mockHost.props).toBeNull()
+  })
+
+  it('draws the figure for an exercise with a motion once the switch is on', () => {
+    setFigureInWorkout(true)
+    const view = show('goblet_squat')
+    expect(view.getByTestId('mock-figure-host')).toBeTruthy()
+    expect(view.queryByText('icon tile')).toBeNull()
+    const props = mockHost.props
+    if (!props) throw new Error('the host was not rendered')
+    expect([props.width, props.height]).toEqual([240, 240])
+    expect(props.paused).toBe(false)
+    expect(props.propSdf).toBeDefined() // the kettlebell's grid
+    expect(props.getPacked(0.5).length).toBe(PACKED_FLOATS)
+  })
+
+  it("colours the figure from the athlete's sport and scheme and starts on the teaching pose", () => {
+    setFigureInWorkout(true)
+    show('romanian_deadlift')
+    const props = mockHost.props
+    if (!props) throw new Error('the host was not rendered')
+    expect(props.palette).toEqual(deriveFigurePalette('soccer', 'whiteboard'))
+    // the RDL's teaching pose is half way through its loop
+    const motion = decodeMotion(base64ToBytes(MOTION_BASE64.rdl))
+    expect(props.initialTime).toBeCloseTo((0.5 * motion.loopFrames) / motion.consts.fps)
+  })
+
+  it('follows the switch while the card is on screen', () => {
+    const view = show('reverse_lunge')
+    expect(view.getByText('icon tile')).toBeTruthy()
+    act(() => setFigureInWorkout(true))
+    expect(view.getByTestId('mock-figure-host')).toBeTruthy()
+    act(() => setFigureInWorkout(false))
+    expect(view.getByText('icon tile')).toBeTruthy()
+  })
+
+  it("takes the motion's frame shape: the plank is half as tall", () => {
+    setFigureInWorkout(true)
+    show('plank')
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([240, 120])
+    expect(mockHost.props?.propSdf).toBeUndefined()
+  })
+
+  it('fits a height limit: a square motion narrows, the plank keeps its width', () => {
+    setFigureInWorkout(true)
+    const limited = (slug: string, width: number, maxHeight = 200) => (
+      <ExerciseDemoFigure
+        slug={slug}
+        sport="soccer"
+        scheme="whiteboard"
+        width={width}
+        maxHeight={maxHeight}
+        fallback={null}
+      />
+    )
+    const view = render(limited('goblet_squat', 330), { wrapper: AllTheProviders })
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([200, 200])
+    view.rerender(limited('plank', 330))
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([330, 165])
+    // room to spare: the limit decides
+    view.rerender(limited('plank', 500))
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([400, 200])
+    // a limit that is a fraction is never passed, by width or by rounding
+    view.rerender(limited('goblet_squat', 330, 199.75))
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([199, 199])
+    view.rerender(limited('plank', 199, 99.6))
+    expect([mockHost.props?.width, mockHost.props?.height]).toEqual([199, 99])
+  })
+
+  it('shows the card as before for an exercise without a motion', () => {
+    setFigureInWorkout(true)
+    for (const slug of ['unmapped_placeholder_lift', 'toString', '', undefined]) {
+      const view = show(slug)
+      expect(view.getByText('icon tile')).toBeTruthy()
+      expect(view.queryByTestId('exercise-demo-figure')).toBeNull()
+      view.unmount()
+    }
+  })
+
+  it('shows the card as before where the figure cannot be drawn', () => {
+    setFigureInWorkout(true)
+    mockHost.canDraw = false
+    const view = show('romanian_deadlift')
+    expect(view.getByText('icon tile')).toBeTruthy()
+    expect(view.queryByTestId('mock-figure-host')).toBeNull()
+  })
+
+  it.each([true, null])('holds a still frame when Reduce Motion is %s', (value) => {
+    setFigureInWorkout(true)
+    mockReducedMotion.value = value
+    show('worlds_greatest_stretch')
+    expect(mockHost.props?.paused).toBe(true)
+  })
+
+  it('shows the frame-time readout only when asked, and only once the figure draws', () => {
+    setFigureInWorkout(true)
+    const quiet = show('goblet_squat')
+    act(() => mockHost.props?.onReady?.(READY as never))
+    expect(quiet.queryByTestId('frame-time-meter')).toBeNull()
+    expect(mockHost.props?.meter).toBeUndefined()
+    quiet.unmount()
+
+    const view = show('goblet_squat', true)
+    expect(mockHost.props?.meter).toBeDefined()
+    expect(view.queryByTestId('frame-time-meter')).toBeNull()
+    act(() => mockHost.props?.onReady?.(READY as never))
+    expect(view.getByTestId('frame-time-meter')).toBeTruthy()
+    act(() => mockHost.props?.onError?.(new Error('device broke')))
+    expect(view.queryByTestId('frame-time-meter')).toBeNull()
+  })
+
+  it('hides only the decorative canvas when hideCanvasFromAccessibility is set, leaving FrameTimeMeter readable', () => {
+    setFigureInWorkout(true)
+    const view = render(
+      <ExerciseDemoFigure
+        slug="goblet_squat"
+        sport="soccer"
+        scheme="whiteboard"
+        width={240}
+        showMeter
+        hideCanvasFromAccessibility
+        fallback={null}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    act(() => mockHost.props?.onReady?.(READY as never))
+    // decorative canvas is hidden from VoiceOver / TalkBack
+    expect(view.queryByTestId('mock-figure-host')).toBeNull()
+    expect(
+      view.getByTestId('exercise-demo-canvas', { includeHiddenElements: true }).props
+    ).toMatchObject({ 'aria-hidden': true })
+    // timing readout remains reachable by normal accessibility queries
+    expect(view.getByText(/0\.0 fps · avg 0\.0 ms/)).toBeTruthy()
+    expect(view.getByText(/median 0\.0 ms · dropped 0\.0%/)).toBeTruthy()
+  })
+
+  it('tells the card when the figure stops on a GPU error', () => {
+    setFigureInWorkout(true)
+    const onUnavailable = jest.fn()
+    render(
+      <ExerciseDemoFigure
+        slug="plank"
+        sport="soccer"
+        scheme="whiteboard"
+        width={240}
+        fallback={<Text>icon tile</Text>}
+        onUnavailable={onUnavailable}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(onUnavailable).not.toHaveBeenCalled()
+    act(() => mockHost.props?.onError?.(new Error('device broke')))
+    expect(onUnavailable).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no readout next to the icon where the figure cannot be drawn', () => {
+    setFigureInWorkout(true)
+    mockHost.canDraw = false
+    const view = show('plank', true)
+    expect(view.getByText('icon tile')).toBeTruthy()
+    expect(view.queryByTestId('frame-time-meter')).toBeNull()
+  })
+
+  it('keeps one host across exercises, and starts a new one for the next exercise after a GPU error', () => {
+    setFigureInWorkout(true)
+    const view = show('goblet_squat')
+    view.rerender(card('reverse_lunge'))
+    expect(mockHost.mounts).toBe(1)
+
+    act(() => mockHost.props?.onError?.(new Error('device broke')))
+    expect(view.getByText('icon tile')).toBeTruthy()
+    // the same exercise stays on the icon
+    view.rerender(card('reverse_lunge'))
+    expect(mockHost.mounts).toBe(1)
+    expect(view.getByText('icon tile')).toBeTruthy()
+
+    // the next exercise tries again
+    view.rerender(card('plank'))
+    expect(mockHost.mounts).toBe(2)
+    expect(view.getByTestId('mock-figure-host')).toBeTruthy()
+    expect(view.queryByText('icon tile')).toBeNull()
+  })
+})
+
+describe('the figure-in-workout switch', () => {
+  const dev = globalThis as unknown as { __DEV__: boolean }
+  afterEach(() => {
+    dev.__DEV__ = true
+  })
+
+  it('is on by default, in a development build and a release build', () => {
+    jest.isolateModules(() => {
+      const fresh = require('../figureSwitch') as typeof import('../figureSwitch')
+      expect(fresh.isFigureInWorkoutOn()).toBe(true)
+      dev.__DEV__ = false
+      expect(fresh.isFigureInWorkoutOn()).toBe(true)
+    })
+  })
+
+  it('lets a developer turn it off and on again in a development build', () => {
+    expect(isFigureInWorkoutOn()).toBe(false)
+    setFigureInWorkout(true)
+    expect(isFigureInWorkoutOn()).toBe(true)
+  })
+
+  it('stays on in a release build, whatever a developer set', () => {
+    setFigureInWorkout(false)
+    dev.__DEV__ = false
+    expect(isFigureInWorkoutOn()).toBe(true)
+    show('goblet_squat')
+    expect(mockHost.props).not.toBeNull()
+  })
+
+  it('keeps the GPU timing readout a development control: off in a release build', () => {
+    setFigureTiming(true)
+    try {
+      expect(isFigureTimingOn()).toBe(true)
+      dev.__DEV__ = false
+      expect(isFigureTimingOn()).toBe(false)
+    } finally {
+      setFigureTiming(false)
+    }
+  })
+})

@@ -1,0 +1,68 @@
+url: ${VERIFY_URL}
+---
+# Profile on the redesign screen (components/screens/record/ProfileScreen):
+# the name leads, the three core maxes sit in one card, a max opens the Max
+# sheet, and Training Science opens Understanding your numbers in place.
+# Persona state onboarded. Its maxes may or may not be set, so the flow reads
+# the lift names, not the numbers, and saves nothing.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 30000
+- assertVisible: "Back squat"
+- assertVisible: "Bench press"
+- assertVisible: "Trap bar deadlift"
+# Section labels are uppercase on screen, so match either case.
+- assertVisible: "(?i)training info"
+- takeScreenshot: 01-profile
+- tapOn: "Back squat"
+- extendedWaitUntil:
+    visible: "Back squat 1RM"
+    timeout: 15000
+- assertVisible: "Save max"
+- takeScreenshot: 02-max-sheet
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Back squat 1RM"
+    timeout: 15000
+# Training Science sits below the 625px viewport, inside the screen's
+# ScrollView. Maestro web only scrolls the window, so swipe the inner view.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 20%
+    duration: 800
+- tapOn: "Training Science"
+- extendedWaitUntil:
+    visible:
+      id: training-science-title
+    timeout: 30000
+- assertVisible: "The three phases"
+# The section rows sit under the three phase cards; swipe them into view.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 20%
+    duration: 800
+- swipe:
+    start: 50%, 80%
+    end: 50%, 20%
+    duration: 800
+- tapOn: "Understanding your numbers"
+- extendedWaitUntil:
+    visible:
+      id: understanding-numbers-title
+    timeout: 15000
+- assertVisible: "(?i)1RM · One-rep max"
+- takeScreenshot: 03-understanding-numbers
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "The three phases"
+    timeout: 15000
+- runFlow: ../subflows/_evidence-stop.yaml

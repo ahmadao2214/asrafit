@@ -1,0 +1,201 @@
+import React, { useState } from 'react'
+import { Platform, Pressable, TextInput, type TextInputProps } from 'react-native'
+import { Text, XStack, YStack } from 'tamagui'
+import { RADIUS_ROLES, SPACE } from '../../lib/spaceScale'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import {
+  Caption,
+  MUTED_OPACITY,
+  Supporting,
+  hexWithAlpha,
+  useFontScale,
+  useScaledType,
+  useSystemRoles,
+} from '../system'
+
+/** The words-colour label above a field or a set of choices. */
+export function FieldLabel({ children, nativeID }: { children: string; nativeID?: string }) {
+  return (
+    <Supporting fontWeight="600" nativeID={nativeID}>
+      {children}
+    </Supporting>
+  )
+}
+
+export interface FeedbackFieldProps {
+  label: string
+  value: string
+  onChangeText: (text: string) => void
+  maxLength: number
+  placeholder?: string
+  multiline?: boolean
+  /** Shows "N characters left" once fewer than this many remain. */
+  countdownFrom?: number
+  /** Extra TextInput props (autoCapitalize, editable, nativeID...). */
+  inputProps?: Omit<TextInputProps, 'value' | 'onChangeText' | 'style' | 'testID'>
+  testID: string
+}
+
+/**
+ * A labelled text field on a sheet (DESIGN.md: no gray, no fill). A 1pt hairline
+ * in the words at 0.72; focus turns the stroke to `marker` at 2pt without moving
+ * the text. Body size (16) so iOS doesn't zoom on focus.
+ */
+export function FeedbackField({
+  label,
+  value,
+  onChangeText,
+  maxLength,
+  placeholder,
+  multiline = false,
+  countdownFrom,
+  inputProps,
+  testID,
+}: FeedbackFieldProps) {
+  const roles = useSystemRoles()
+  const type = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.running)
+  const [focused, setFocused] = useState(false)
+  const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
+  const stroke = focused ? 2 : 1
+  const remaining = maxLength - value.length
+
+  return (
+    <YStack gap="$2">
+      <FieldLabel>{label}</FieldLabel>
+      <TextInput
+        testID={testID}
+        value={value}
+        onChangeText={(text) => onChangeText(text.slice(0, maxLength))}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        placeholderTextColor={String(muted)}
+        accessibilityLabel={label}
+        aria-label={label}
+        multiline={multiline}
+        numberOfLines={multiline ? 4 : 1}
+        textAlignVertical={multiline ? 'top' : 'center'}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+        {...inputProps}
+        style={{
+          minHeight: multiline ? 104 : 48,
+          // The stroke grows on focus; the padding gives the point back so text doesn't shift
+          paddingHorizontal: SPACE[4] - (stroke - 1),
+          paddingVertical: SPACE[3] - (stroke - 1),
+          borderRadius: RADIUS_ROLES.container,
+          borderWidth: stroke,
+          borderColor: String(focused ? roles.marker : muted),
+          backgroundColor: 'transparent',
+          color: String(roles.words),
+          fontFamily: 'PlusJakartaSans',
+          fontSize: type.fontSize,
+          lineHeight: type.lineHeight,
+          ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
+        }}
+      />
+      {countdownFrom !== undefined && remaining <= countdownFrom ? (
+        <Caption numeric text="right" testID={`${testID}-remaining`}>
+          {`${remaining} characters left`}
+        </Caption>
+      ) : null}
+    </YStack>
+  )
+}
+
+export interface FeedbackChoicesProps<T extends string> {
+  label: string
+  options: ReadonlyArray<{ value: T; label: string }>
+  value: T
+  onChange: (value: T) => void
+  /** `wrap` lays chips out in rows; `fill` splits one row evenly. */
+  layout?: 'wrap' | 'fill'
+  testIDPrefix: string
+}
+
+/**
+ * One-of-several choices as outlined chips (DESIGN.md: the chosen item takes
+ * `marker` as its 2pt stroke and its label colour, never a fill).
+ */
+export function FeedbackChoices<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  layout = 'wrap',
+  testIDPrefix,
+}: FeedbackChoicesProps<T>) {
+  const roles = useSystemRoles()
+  const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
+  const type = useScaledType(TYPE_SCALE.supporting, MAX_FONT_SCALE.running)
+  // An even split needs room for each label: the narrowest chip grows with the
+  // text, so at a large size the row wraps instead of breaking a word
+  const minChip = Math.round(88 * Math.min(useFontScale(), MAX_FONT_SCALE.running))
+
+  return (
+    <YStack gap="$2">
+      <FieldLabel>{label}</FieldLabel>
+      <XStack
+        gap="$2"
+        flexWrap="wrap"
+        role="radiogroup"
+        aria-label={label}
+        accessibilityLabel={label}
+      >
+        {options.map((option) => {
+          const selected = option.value === value
+          const stroke = selected ? 2 : 1
+          return (
+            <Pressable
+              key={option.value}
+              testID={`${testIDPrefix}-${option.value}`}
+              role="radio"
+              accessibilityRole="radio"
+              accessibilityState={{ selected, checked: selected }}
+              aria-checked={selected}
+              onPress={() => onChange(option.value)}
+              style={({ pressed }) => ({
+                flexGrow: layout === 'fill' ? 1 : 0,
+                flexBasis: layout === 'fill' ? 0 : 'auto',
+                minWidth: layout === 'fill' ? Math.max(88, minChip) : undefined,
+                minHeight: 44,
+                paddingHorizontal: SPACE[3] - (stroke - 1),
+                borderRadius: RADIUS_ROLES.container,
+                borderWidth: stroke,
+                borderColor: String(selected ? roles.marker : muted),
+                backgroundColor: 'transparent',
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: pressed ? 0.82 : 1,
+                cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+              })}
+            >
+              <Text
+                fontFamily="$body"
+                fontSize={type.fontSize}
+                lineHeight={type.lineHeight}
+                maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+                text="center"
+                fontWeight={selected ? '700' : '500'}
+                color={selected ? roles.marker : roles.words}
+                selectable={false}
+                pointerEvents="none"
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </XStack>
+    </YStack>
+  )
+}
+
+/** A failed send, in words. Status has no colour role, so it stays the words at full opacity. */
+export function FeedbackError({ children, testID }: { children: string; testID: string }) {
+  return (
+    <Supporting opacity={1} fontWeight="600" role="alert" testID={testID}>
+      {children}
+    </Supporting>
+  )
+}

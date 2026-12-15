@@ -1,28 +1,25 @@
-# Workout no auto-advance
+# Workout: no auto-advance after the last set
 
-When an athlete finishes an exercise's last set, the screen stays on that exercise until they tap Next. Regression for PR #106: finishing the last set used to start a 1.5-second timer and jump to the next exercise on its own. Native flow only.
+Regression for the self-starting move to the next exercise. Before PR #106, finishing an exercise's last set started a 1.5-second timer and the screen jumped to the next exercise on its own. Now the athlete stays on the finished exercise until they tap Next.
 
 ## Sub-features
 
-- `no-auto-advance-held`: after the last set of an exercise is logged and 3 seconds pass, the same exercise name is on screen.
-- `no-auto-advance-next`: tapping Next (`execute-next`) moves to a different exercise.
+- `workout-stays-on-last-set`: after logging every set of an exercise, `execute-title` stays on that exercise for more than 3 seconds without auto-advancing.
+- `workout-manual-advance`: tapping `execute-next` (or the `Next Exercise` primary CTA) moves to the next exercise cleanly.
 
 ## How to get to it (user POV)
 
-- Sign in, Start Workout on Today, log every set of the first exercise, and wait.
+Start an unlocked, uncompleted workout, skip warm-up if present, log every set of the first exercise, wait several seconds to confirm the screen remains on that exercise, then tap **Next** to advance.
 
 ## Driving it with Maestro
 
-Preconditions:
+Preconditions: dedicated iOS simulator with a local build targeting `wander-fit-e2e`, and an onboarded E2E athlete on Today whose workout is unlocked and not completed.
 
-- Same setup as [workout reorder](./workout-reorder.md): the iPhone 17 simulator, a local build, the E2E Convex project, and an onboarded E2E persona on Today whose workout is unlocked and not completed. The flow neither launches nor signs in.
-
-- **Run.** `.maestro/native/workout-no-auto-advance.yaml` taps Start Workout, then Start (`workout-start`), and Skip warmup (`warmup-skip`) if shown. It copies `execute-exercise-name` and taps each set button (`set-0` to `set-5`).
-- **Held.** After 3 seconds the same name is still visible (`native-no-auto-advance-held`).
-- **Next.** It taps `execute-next` and the name changes (`native-no-auto-advance-next`).
+- Run `.maestro/native/workout-no-auto-advance.yaml` with the project test runner (it does not launch or sign in).
+- The flow taps Start Workout on Today (which starts the session), skips warm-up (`warmup-skip`) if shown, copies `execute-title`, logs every set (`execute-primary`) while the button reads `Log Set`, waits 3 seconds, asserts `execute-title` is unchanged, then taps `execute-next` and asserts the title changed.
+- Screenshots: `native-no-auto-advance-held`, `native-no-auto-advance-next`.
 
 ## Gotchas
 
-- There is no web flow, so a web maintenance pass reports it `verified-unreachable` (prerequisite: iOS simulator and local build). The web flow `workout-exit-resume` exercises the same execution screen but not this timing.
-- The flow starts a session and logs sets: use an E2E persona, never the durable review account.
-- Acceptance: the flow is a regression asset; a simulator run is still pending.
+- This flow starts a workout session and logs sets; use an E2E persona only, never the durable review account.
+- The flow targets redesigned testIDs (`today-heading`, `warmup-skip`, `execute-title`, `execute-primary`, `execute-next`).

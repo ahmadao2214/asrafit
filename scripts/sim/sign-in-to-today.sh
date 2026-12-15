@@ -3,7 +3,9 @@
 # sign in, reach Today.
 # Run by cloud-check.sh inside ONE `eas simulator:exec`, so the session env loads once.
 # Usage: sign-in-to-today.sh <agent-device-binary> <exp-host> <shots-dir> [journey-steps.sh]
-# Reads TEST_USER_EMAIL / TEST_USER_PASSWORD from the environment. Never prints them.
+# Reads TEST_USER_EMAIL from the environment and never prints it. Sign-in is Clerk's email code:
+# the address must be a +clerk_test one on the Clerk development instance, whose code is always
+# 424242 (Clerk test mode), so no email is sent and no password is needed.
 set -uo pipefail
 A="$1"; HOST="$2"; SHOTS="$3"; JOURNEY="${4:-}"
 t0=$(date +%s)
@@ -31,22 +33,20 @@ fi
 # accessibility tree. Tap Continue, then the menu's X. If the sheet didn't show, the first tap
 # lands on "I have an account", which is where this is going anyway.
 ad wait 2000; ad press 201 799; ad wait 1500; ad press 376 290; ad wait 1500
-ad wait 'id=sign-in-email' 1500 || ad press 'id=first-run-sign-in' || fail "I have an account"
-ad wait 'id=sign-in-email' 10000 || fail "sign-in screen never appeared"
+ad wait 'id=sign-in-email-input' 1500 || ad press 'id=first-run-sign-in' || fail "I have an account"
+ad wait 'id=sign-in-email-input' 10000 || fail "sign-in screen never appeared"
 shot 01-sign-in
 
-# Paste the password: typing it makes iOS flash each character in the recording.
-ad fill 'id=sign-in-email' "$TEST_USER_EMAIL" || fail "email field"
-ad clipboard write "$TEST_USER_PASSWORD"
-# Focus the field (the keyboard moves it), then open the Paste menu: a second tap on iOS 26, a long press on iOS 27.
-ad press 'id=sign-in-password'; ad wait 1000; ad press 'id=sign-in-password'
-ad wait 'role=cell label="Paste"' 2000 || { ad longpress 'id=sign-in-password'; ad wait 'role=cell label="Paste"' 3000; } \
-  || { ad clipboard write cleared; fail "Paste menu never appeared"; }
-ad press 'role=cell label="Paste"' || { ad clipboard write cleared; fail "paste"; }
-ad clipboard write cleared
+ad fill 'id=sign-in-email-input' "$TEST_USER_EMAIL" || fail "email field"
 shot 02-filled
-ad press 'id=sign-in-submit' || fail "submit"
-ad wait 'role=button label="Not Now"' 10000 && ad press 'role=button label="Not Now"'
+ad press 'id=sign-in-send-code' || fail "send code"
+ad wait 'id=sign-in-code-input-digit-0' 30000 || fail "code step never appeared"
+# The first cell takes all six digits and spreads them across the row.
+ad press 'id=sign-in-code-input-digit-0'; ad wait 800
+ad type 424242 --delay-ms 300 || fail "code"
+shot 02b-code
+ad press 'id=sign-in-verify-code' || fail "verify code"
+ad wait 'role=button label="Not Now"' 3000 && ad press 'role=button label="Not Now"'
 ad wait 'id=today-workout-card' 60000 || fail "Today never appeared"
 ad wait 2000
 shot 03-today

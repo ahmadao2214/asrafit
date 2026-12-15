@@ -21,7 +21,18 @@ export const Easing = {
 }
 
 export function useSharedValue<T>(initial: T) {
-  return useRef({ value: initial }).current
+  const ref = useRef<{ value: T; get: () => T; set: (next: T) => void } | null>(null)
+  if (!ref.current) {
+    const shared = {
+      value: initial,
+      get: () => shared.value,
+      set: (next: T) => {
+        shared.value = next
+      },
+    }
+    ref.current = shared
+  }
+  return ref.current
 }
 export function useAnimatedStyle<T>(fn: () => T): T {
   return fn()
@@ -33,6 +44,7 @@ export function useDerivedValue<T>(fn: () => T) {
   return { value: fn() }
 }
 export const withTiming = <T,>(to: T) => to
+export const withSpring = <T,>(to: T) => to
 export const withDelay = <T,>(_ms: number, to: T) => to
 export const withRepeat = <T,>(to: T) => to
 export const withSequence = <T,>(...steps: T[]) => steps[steps.length - 1]

@@ -1,16 +1,25 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Keyboard, Platform } from 'react-native'
-import { Button, ScrollView, Separator, Sheet, XStack, YStack } from 'tamagui'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { X } from '@tamagui/lucide-icons'
+import { useContext, type ReactNode } from 'react'
+import { YStack } from 'tamagui'
+import { useSportScheme } from '../../hooks/useSportScheme'
+import { DEFAULT_SPORT, type Scheme, type Sport } from '../../lib/sportTokens'
 import { ReplayExcludedSurface } from '../ReplayExcludedSurface'
-import { Supporting, Title } from '../Typography'
+import {
+  Supporting,
+  SystemSheet,
+  SystemThemeContext,
+  SystemThemeProvider,
+  TextAction,
+} from '../system'
 
 export interface FeedbackSheetFrameProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
   subtitle?: string
+  /** The athlete's sport. Falls back to the surrounding system theme, then the default sport. */
+  sport?: Sport | string
+  /** Falls back to the surrounding system theme, then the device scheme. */
+  scheme?: Scheme
   defaultSnapPoint?: number
   keyboardSnapPoint?: number
   testID?: string
@@ -18,92 +27,63 @@ export interface FeedbackSheetFrameProps {
 }
 
 /**
- * Shared keyboard-aware bottom sheet shell for all three feedback flows.
- * Follows AGENTS.md sheet rules: raises snap points when keyboard opens on
- * native, keeps ScrollView `keyboardShouldPersistTaps="handled"`, and respects
- * bottom safe-area insets.
+ * The shared sheet for the feedback flows (and the Settings sheets), on the
+ * system sheet: `instrumentBackground` ground, words-colour grab and title,
+ * and Close as text in the words. Keyboard-aware per AGENTS.md: SystemSheet
+ * raises the snap point while the keyboard shows and scrolls with
+ * `keyboardShouldPersistTaps="handled"` above the bottom inset. What the
+ * athlete types is kept out of web session replays.
  */
 export function FeedbackSheetFrame({
   open,
   onOpenChange,
   title,
   subtitle,
+  sport,
+  scheme,
   defaultSnapPoint = 72,
   keyboardSnapPoint = 92,
   testID,
   children,
 }: FeedbackSheetFrameProps) {
-  const insets = useSafeAreaInsets()
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false)
+  const ctx = useContext(SystemThemeContext)
+  const deviceScheme = useSportScheme()
+  const resolvedSport = sport ?? ctx?.sport ?? DEFAULT_SPORT
+  const resolvedScheme = scheme ?? ctx?.scheme ?? deviceScheme
 
-  useEffect(() => {
-    if (Platform.OS === 'web') return
-    const showSub = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardVisible(true))
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => setIsKeyboardVisible(false))
-    return () => {
-      showSub.remove()
-      hideSub.remove()
-    }
-  }, [])
-
-  const snapPoints = isKeyboardVisible ? [keyboardSnapPoint] : [defaultSnapPoint]
-
+  // The sheet renders through a portal, which drops React context on native,
+  // so the theme provider goes inside it, and the header action gets the
+  // sport and scheme directly.
   return (
-    <Sheet
-      modal
+    <SystemSheet
       open={open}
       onOpenChange={onOpenChange}
-      snapPoints={snapPoints}
-      dismissOnSnapToBottom
+      sport={resolvedSport}
+      scheme={resolvedScheme}
+      title={title}
+      snapPoints={[defaultSnapPoint]}
+      keyboardSnapPoints={[keyboardSnapPoint]}
+      testID={testID ? `${testID}-sheet` : undefined}
+      headerAction={
+        <TextAction
+          label="Close"
+          sport={resolvedSport}
+          scheme={resolvedScheme}
+          onPress={() => onOpenChange(false)}
+          testID={testID ? `${testID}-close` : undefined}
+        />
+      }
     >
-      <Sheet.Overlay
-        animation="quick"
-        opacity={0.5}
-        enterStyle={{ opacity: 0 }}
-        exitStyle={{ opacity: 0 }}
-      />
-      <Sheet.Frame
-        bg="$background"
-        maxW={520}
-        self="center"
-        width="100%"
-        pt="$3"
-        px="$4"
-        pb={insets.bottom + 16}
-        rounded="$5"
-      >
-        <Sheet.Handle />
+      <SystemThemeProvider sport={resolvedSport} scheme={resolvedScheme}>
         <ReplayExcludedSurface>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ grow: 1 }}
-          >
-            <YStack testID={testID} gap="$4" pt="$2" pb="$2">
-              <XStack items="flex-start" justify="space-between" gap="$3">
-                <YStack flex={1} gap="$1">
-                  <Title accessibilityRole="header">{title}</Title>
-                  {subtitle ? <Supporting color="$color10">{subtitle}</Supporting> : null}
-                </YStack>
-                <Button
-                  size="$3"
-                  circular
-                  bg="$color3"
-                  icon={X}
-                  accessibilityLabel="Close"
-                  onPress={() => onOpenChange(false)}
-                  minW={44}
-                  minH={44}
-                />
-              </XStack>
-
-              <Separator />
-
-              {children}
-            </YStack>
-          </ScrollView>
+          <YStack testID={testID} gap="$4">
+            {subtitle ? (
+              <Supporting testID={testID ? `${testID}-subtitle` : undefined}>{subtitle}</Supporting>
+            ) : null}
+            {children}
+          </YStack>
         </ReplayExcludedSurface>
-      </Sheet.Frame>
-    </Sheet>
+      </SystemThemeProvider>
+    </SystemSheet>
   )
 }

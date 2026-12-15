@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useColorScheme } from 'react-native'
-import { Button, Card, Input, Spinner, TextArea, XStack, YStack } from 'tamagui'
+import { YStack } from 'tamagui'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
-import { Caption, Supporting } from '../Typography'
+import type { Scheme, Sport } from '../../lib/sportTokens'
+import { ActionButton, Caption, Supporting, SurfaceCard, useSystemRoles } from '../system'
 import { FeedbackSheetFrame } from './FeedbackSheetFrame'
+import { FeedbackChoices, FeedbackError, FeedbackField } from './FeedbackParts'
 import { useSheetSession } from './useSheetSession'
 import { useFeedbackToast } from './useFeedbackToast'
 import { buildFeedbackContext, type FeedbackProgramContext } from '../../lib/feedbackContext'
@@ -36,6 +38,8 @@ export interface BugReportSheetProps {
   /** Sanitized error class/code from FlowErrorBoundary (never raw exception text). */
   errorCode?: string
   onSubmitted?: () => void
+  sport?: Sport | string
+  scheme?: Scheme
 }
 
 /**
@@ -51,6 +55,8 @@ export function BugReportSheet({
   workoutContext,
   errorCode,
   onSubmitted,
+  sport,
+  scheme,
 }: BugReportSheetProps) {
   const colorScheme = useColorScheme()
   const toast = useFeedbackToast()
@@ -126,134 +132,84 @@ export function BugReportSheet({
     }
   }
 
+  const severityHint = BUG_SEVERITY_OPTIONS.find((o) => o.value === severity)?.hint
+
   return (
     <FeedbackSheetFrame
       open={open}
       onOpenChange={onOpenChange}
       title="Report a bug"
       subtitle="Tell us what went wrong so we can fix it fast."
+      sport={sport}
+      scheme={scheme}
       defaultSnapPoint={76}
       keyboardSnapPoint={92}
       testID="bug-report-sheet"
     >
-      <YStack gap="$4">
-        {workoutContext?.exerciseName ? (
-          <Card px="$3" py="$2" bg="$brand1" rounded="$3" borderWidth={0}>
-            <Supporting color="$primaryText" fontWeight="600">
-              Linked to: {workoutContext.exerciseName}
-            </Supporting>
-          </Card>
-        ) : null}
+      {workoutContext?.exerciseName ? (
+        <BugLinkedExercise name={workoutContext.exerciseName} />
+      ) : null}
 
-        {/* Summary */}
-        <YStack gap="$2">
-          <Supporting fontWeight="600" color="$color11">
-            Short summary
-          </Supporting>
-          <Input
-            testID="bug-title-input"
-            size="$4"
-            placeholder="e.g. Sets look way too high on Goblet Squat"
-            value={title}
-            onChangeText={(text) => setTitle(text.slice(0, FEEDBACK_TITLE_MAX))}
-            maxLength={FEEDBACK_TITLE_MAX}
-            bg="$surface"
-            borderColor="$borderColor"
-            fontFamily="$body"
-            color="$color12"
-          />
-        </YStack>
+      <FeedbackField
+        label="Short summary"
+        placeholder="e.g. Sets look way too high on Goblet Squat"
+        value={title}
+        onChangeText={setTitle}
+        maxLength={FEEDBACK_TITLE_MAX}
+        testID="bug-title-input"
+      />
 
-        {/* Details */}
-        <YStack gap="$2">
-          <Supporting fontWeight="600" color="$color11">
-            What happened?
-          </Supporting>
-          <TextArea
-            testID="bug-details-input"
-            placeholder="What were you doing, and what did you expect to see?"
-            value={details}
-            onChangeText={(text) => setDetails(text.slice(0, FEEDBACK_DETAILS_MAX))}
-            maxLength={FEEDBACK_DETAILS_MAX}
-            numberOfLines={4}
-            minH={104}
-            bg="$surface"
-            borderColor="$borderColor"
-            fontFamily="$body"
-            color="$color12"
-          />
-          {FEEDBACK_DETAILS_MAX - details.length <= 200 ? (
-            <Caption color="$color10" text="right">
-              {FEEDBACK_DETAILS_MAX - details.length} characters left
-            </Caption>
-          ) : null}
-        </YStack>
+      <FeedbackField
+        label="What happened?"
+        placeholder="What were you doing, and what did you expect to see?"
+        value={details}
+        onChangeText={setDetails}
+        maxLength={FEEDBACK_DETAILS_MAX}
+        multiline
+        countdownFrom={200}
+        testID="bug-details-input"
+      />
 
-        {/* Severity */}
-        <YStack gap="$2">
-          <Supporting fontWeight="600" color="$color11">
-            How much did it get in the way?
-          </Supporting>
-          <XStack gap="$2" flexWrap="wrap">
-            {BUG_SEVERITY_OPTIONS.map((option) => {
-              const selected = severity === option.value
-              return (
-                <Button
-                  key={option.value}
-                  testID={`bug-severity-${option.value}`}
-                  flex={1}
-                  minW={96}
-                  minH={44}
-                  size="$3"
-                  bg={selected ? '$primary' : '$surface'}
-                  color={selected ? 'white' : '$color11'}
-                  borderWidth={1}
-                  borderColor={selected ? '$primary' : '$borderColor'}
-                  rounded="$3"
-                  fontFamily="$body"
-                  fontWeight="600"
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    selectionFeedback()
-                    setSeverity(option.value)
-                  }}
-                >
-                  {option.label}
-                </Button>
-              )
-            })}
-          </XStack>
-          <Caption color="$color10">
-            {BUG_SEVERITY_OPTIONS.find((o) => o.value === severity)?.hint}
-          </Caption>
-        </YStack>
-
-        <Caption color="$color10">
-          Includes app version, device type, and current screen (no personal files).
-        </Caption>
-
-        {error ? (
-          <Supporting color="$red10" testID="bug-error">
-            {error}
-          </Supporting>
-        ) : null}
-
-        <Button
-          testID="bug-submit-button"
-          size="$5"
-          bg="$primary"
-          color="white"
-          fontFamily="$body"
-          fontWeight="700"
-          rounded="$4"
-          disabled={!canSubmit}
-          opacity={canSubmit ? 1 : 0.55}
-          pressStyle={{ bg: '$primaryPress', scale: 0.98 }}
-          onPress={handleSubmit}
-        >
-          {isSubmitting ? <Spinner color="white" /> : 'Send bug report'}
-        </Button>
+      <YStack gap="$2">
+        <FeedbackChoices
+          label="How much did it get in the way?"
+          options={BUG_SEVERITY_OPTIONS}
+          value={severity}
+          onChange={(next) => {
+            selectionFeedback()
+            setSeverity(next)
+          }}
+          layout="fill"
+          testIDPrefix="bug-severity"
+        />
+        {severityHint ? <Supporting testID="bug-severity-hint">{severityHint}</Supporting> : null}
       </YStack>
+
+      <Caption>Includes app version, device type, and current screen (no personal files).</Caption>
+
+      {error ? <FeedbackError testID="bug-error">{error}</FeedbackError> : null}
+
+      <ActionButton
+        label="Send bug report"
+        loading={isSubmitting}
+        loadingLabel="Sending..."
+        disabled={!canSubmit}
+        onPress={handleSubmit}
+        testID="bug-submit-button"
+      />
     </FeedbackSheetFrame>
+  )
+}
+
+/** The exercise the report is about, as a quiet fact above the form. */
+function BugLinkedExercise({ name }: { name: string }) {
+  // Inside the frame's SystemThemeProvider, so this is the sheet's sport and scheme
+  const roles = useSystemRoles()
+  return (
+    <SurfaceCard sport={roles.sport} scheme={roles.scheme} testID="bug-linked">
+      <Supporting opacity={1} fontWeight="600" testID="bug-linked-exercise">
+        {`Linked to: ${name}`}
+      </Supporting>
+    </SurfaceCard>
   )
 }

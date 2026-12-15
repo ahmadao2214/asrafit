@@ -2,7 +2,8 @@ url: ${VERIFY_URL}
 ---
 # Regression for History reading the trainer-era table: a persona with
 # completed GPP sessions (persona state with-history: one today, plus every
-# day of the two weeks before this one) must see them listed.
+# day of the two weeks before this one) must see them listed, and open one.
+# History is the redesign instrument screen (components/screens/record/HistoryScreen).
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -12,21 +13,51 @@ url: ${VERIFY_URL}
     timeout: 90000
 - takeScreenshot: 01-today
 - tapOn: "History"
+# History has no title (the tab bar names it); the summary line is its first row.
 - extendedWaitUntil:
-    visible: "Workout history"
+    visible:
+      id: history-supporting
     timeout: 30000
+# A session row's meta line ends with the phase as a word: date · minutes · Build.
 - extendedWaitUntil:
-    visible: "GPP W1D1"
+    visible: ".* · Build"
     timeout: 30000
-# Completed rows show the check (spoken "Completed") and no status chip.
-# Web reports the aria-label as the id; native reports the testID.
-- assertVisible:
-    id: "history-completed|Completed"
+# Done is the word in the words colour, not a chip.
+- assertVisible: "Done"
 - assertNotVisible: "Not finished"
-- assertNotVisible: "(?i)no workouts yet"
+- assertNotVisible:
+    id: history-empty
+- assertNotVisible: "(?i)no workouts logged yet"
 # Progress lives on History as one line (design audit F06), with weeks on
 # plan once there are two. The count of weeks can read 3 when the local week
 # and the UTC week the persona was seeded in differ, near midnight on Sunday.
 - assertVisible: "15 workouts done · [23] weeks on plan"
 - takeScreenshot: 02-history
+# A finished row is a button: it opens that session's own review (by session
+# id, /workout/review/[id]), and Back returns to History.
+- tapOn:
+    text: "Done"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: workout-review-title
+    timeout: 30000
+- assertVisible: ".* · Done"
+- assertVisible: ".*sets? logged"
+- assertNotVisible: "Do workout again"
+# One list, no Review | Preview tabs: each lift shows its plan beside what was done
+- assertNotVisible: "Preview"
+- assertVisible: "Plan .*"
+# A completed lift has a check, with Done in the row label on web.
+- assertVisible:
+    id: "workout-review-lift-.*-done|.*, Done, Plan .*"
+- takeScreenshot: 03-session-review
+# Web reports the labelled Back by its accessibility label; native by testID
+- tapOn:
+    id: "workout-review-back|Back"
+- extendedWaitUntil:
+    visible:
+      id: history-supporting
+    timeout: 30000
+- assertVisible: "15 workouts done · [23] weeks on plan"
 - runFlow: ../subflows/_evidence-stop.yaml

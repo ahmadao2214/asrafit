@@ -1,39 +1,28 @@
-# Reassessment
+# Reassessment: the end-of-block check-in
 
-When a block's time runs out, the athlete gets an end-of-block check-in before the next block. The check-in tells the truth about the block (design audit F04): a block that ended is not the same as a block that was finished, and the athlete chooses what comes next, Move on or Repeat.
+When a block's time runs out, `advanceToNextDay` sets `reassessmentPendingForPhase` and the athlete gets a check-in before the next block. The check-in tells the truth about the block (design audit F04): a block that ended is not the same as a block that was finished, and the athlete chooses what comes next.
 
 ## Sub-features
 
-- `reassessment-today-banner`: Today shows `Your GPP block is over` with a `Check in` button while a check-in is pending (`advanceToNextDay` set `reassessmentPendingForPhase`). The prompt after a block's last workout says the same, with no trophy.
-- `reassessment-recap`: `/(reassessment)/celebration` (root testID `block-recap-<none|partial|full>`) shows sessions done out of planned, the block length and dates. Only a fully done block says `You finished GPP` with confetti, never with Reduce Motion on. Zero sessions reads `No sessions were logged in this block.`
-- `reassessment-check-in`: `How did GPP go?` is required; energy and notes are optional. `Update your maxes` can be filled or skipped.
-- `reassessment-decision`: `/(reassessment)/results` (`What's next`) offers `Move on to SPP` (`decision-move_on`) or `Repeat GPP` (`decision-repeat`). Nothing is preselected and `decision-confirm` reads `Choose an option` until one is. Confirming saves and goes straight to Today, with no success screen or timed redirect.
-- `reassessment-repeat`: Repeat keeps the phase, resets to week 1 day 1, starts a new block date, unlocks nothing and never raises the skill level. Session counts cover only the current block.
+- `reassessment-entry`: Today shows a pressable card, "Your Build phase is over" · "A 3-step check-in unlocks Train" · **Start check-in ›** (the phase as a word: Build, Train or Sharpen), and the next phase's first week locked under the board, while a check-in is pending; Today, Workout detail, and Execute all link to `/(reassessment)/celebration`.
+- `reassessment-check-in`: Step 1 (`/(reassessment)/celebration`, `CheckInScreen`, `check-in`) asks "How did Build feel?" with required effort (`check-in-effort-*`) and energy (`check-in-energy-*`) choices and optional notes.
+- `reassessment-maxes`: Step 2 (`/(reassessment)/maxes`, `ReassessmentMaxesScreen`, `reassessment-maxes`) shows the three core lifts ("No max yet" when empty); **Continue** saves only changed lifts via `setMultipleMaxes`, **Skip, keep current maxes** saves nothing.
+- `reassessment-results`: Step 3 (`/(reassessment)/results`, `ReassessmentScreen`, `reassessment`) states the truthful outcome ("Build complete" only if all planned sessions were completed; otherwise "Your Build phase is over"), states **Move on to Train** (`reassessment-next`, no Repeat choice since 2026-12-02), saves `decision: move_on` via `completeReassessment`, draws the Train leg on `<SportBoard variant="nextLeg" />`, and offers **Go to Today** (`reassessment-done`).
 
 ## How to get to it (user POV)
 
-- Sign in at the end of a block with the check-in pending, and tap `Check in` on Today.
-- Or finish the last workout of a block and follow the prompt.
+When a phase ends, tap **Start check-in** on Today's card (or from the end-of-phase finish prompt), answer effort and energy, update or skip 1RM maxes, then confirm **Move on** and tap **Go to Today**.
 
 ## Driving it with Maestro
 
-Preconditions:
+Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_URL_E2E` is set, and the E2E deployment runs current functions (`node scripts/verify/run.mjs deploy`).
 
-- `node scripts/verify/run.mjs doctor` passed; the e2e URL is set.
-- The persona is `--state phase-end`: a GPP block that ran its full length with no sessions logged and the check-in pending. `run.mjs all` creates it.
-
-- **Whole journey.** Run `node scripts/verify/run.mjs all reassessment`. It exits `0` with `- reassessment: passed`.
-- **Banner.** After sign-in, Today shows `Your GPP block is over` (`01-today-check-in`). The journey taps `Check in`.
-- **Recap.** It asserts `0 of .* sessions` and `No sessions were logged in this block.` and no congratulations (`02-recap`), then taps `Start check-in`.
-- **Check-in.** It waits for `How did GPP go?`, taps `id: "Just right"`, swipes, taps `Continue`, waits for `Update your maxes`, swipes, and taps `Skip`.
-- **Decision.** It waits for `What's next`, asserts `Move on to SPP` and `Repeat GPP` (`03-decision`), swipes, asserts `Choose an option`, taps `id: "Repeat GPP"` and `Start GPP again`.
-- **Result.** Today shows `id: today-workout-card` and `GPP W1 D1.*`, and `Your GPP block is over` is gone (`04-today-repeated`).
-- **Side effect.** Today reloads the program from the backend after the confirm, so `GPP W1 D1` with no banner is the stored decision. For a direct read, drive a persona made with `node scripts/verify/persona.mjs create --state phase-end` and run `node scripts/verify/persona.mjs inspect <email>`: `phase` `GPP`, `week` `1`, `day` `1`. Delete it afterwards with `persona.mjs delete <email>`.
-- **Proof.** `e2e-artifacts/reassessment/web/<timestamp>/reassessment/` holds the four screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/reassessment/web/result.json` with `"status": "passed"`.
+- `node scripts/verify/run.mjs all reassessment` runs `.maestro/web/reassessment.yaml` with a `phase-end` persona (a GPP block that ran its full length with no sessions logged and check-in pending).
+- It waits for Today's check-in card (`id: "today-check-in-action|Start check-in"`: web reports the labelled card by its label), checks the heading reads plan week 4 and `Next · Train` is locked under the board, opens Check-in, answers "Just right" and "Moderate", skips maxes, checks "Your Build phase is over" and "0 of …" with no congratulations and no Repeat, confirms Move on to Train, waits for Go to Today, and checks Today: heading `…, week 5` (Train's week 1 is plan week 5), `Pre-game`, **Start Workout**, and no check-in card or locked preview.
+- After Maestro passes, `run.mjs` inspects the account (`assertReassessment`): phase `SPP`, phase-local week 1 day 1, `sppUnlocked: true`, nothing pending, and one GPP check-in saved as `decision: move_on`, `just_right`, maxes not updated.
+- Screenshots: `01-today-check-in`, `02-check-in`, `03-result`, `04-next-leg`, `05-today-train`.
 
 ## Gotchas
 
-- `Continue` and the decision confirm button sit below the 625px web viewport inside a ScrollView. The journey swipes to bring them up (`.maestro/flow-layout.md`).
-- Web reports the accessibility label as the id, so options match `id: "Just right"` and `id: "Repeat GPP"`, not their testIDs.
-- The flow covers Repeat only. Move on to SPP is covered by `convex/__tests__/reassessmentDecision.test.ts`, not live; a live check of it needs a fresh `phase-end` persona driven by hand.
-- Unit coverage: `lib/__tests__/reassessment.test.ts` (recap wording), `convex/__tests__/reassessmentDecision.test.ts` (both decisions, per-block counts, default for older clients), `app/__tests__/reassessment-screens.test.tsx` (recap per outcome, confetti rules, decision screen).
+- `hooks/useReassessment.ts` gates the `notPending` redirect behind `useIsFocused()` so mounted background stack steps (`celebration`, `maxes`) never hijack navigation away from Step 3 while the next-leg board draws.
+- Unit coverage lives in `lib/__tests__/reassessmentFlow.test.ts`, `convex/__tests__/reassessmentDecision.test.ts`, `components/screens/record/__tests__/HistoryReassessment.test.tsx`, and `app/__tests__/reassessment-screens.test.tsx`.

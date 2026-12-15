@@ -5,6 +5,7 @@ import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } f
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 
 /**
  * Schedule Overrides - User Schedule Customization
@@ -253,7 +254,9 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     focusSetAt !== undefined && isoDate(athleteDate(focusSetAt, day)) === todayISO
   if (overrideRecord?.todayFocusTemplateId && focusIsToday) {
     const focusTemplate = await ctx.db.get(overrideRecord.todayFocusTemplateId)
-    if (focusTemplate) {
+    // A focus saved before its phase was checked (or a stale one) is skipped
+    // while the phase is locked: Today falls back to the program
+    if (focusTemplate && isPhaseUnlocked(program, focusTemplate.phase)) {
       return getTemplateWithExercises(focusTemplate, { isFocusOverride: true })
     }
   }
@@ -509,6 +512,11 @@ export const setTodayFocus = mutation({
 
     if (template.gppCategoryId !== program.gppCategoryId) {
       throw new Error('Template does not belong to your program category')
+    }
+
+    // A locked phase's workout can't become today's focus
+    if (!isPhaseUnlocked(program, template.phase)) {
+      throw new Error(PHASE_LOCKED_MESSAGE)
     }
 
     // Prevent setting completed workout as today's focus (done in this block)

@@ -27,6 +27,8 @@ export function useAuth() {
   // Defensive: useUser() can return undefined during re-mounts on mobile
   const clerkUserResult = useUser()
   const clerkUser = clerkUserResult?.user
+  const clerkUserLoading = clerkUserResult?.isLoaded === false
+  const isClerkLoadingCombined = isClerkLoading || clerkUserLoading
 
   // getCurrentUser reads the caller from the Convex auth token, so wait until
   // Convex has the token. Querying earlier returns null, which would read as
@@ -53,10 +55,10 @@ export function useAuth() {
   }
 
   const authState = useMemo(
-    () => computeAuthState<User>({ isClerkLoading, clerkUser, convexUser }),
+    () => computeAuthState<User>({ isClerkLoading: isClerkLoadingCombined, clerkUser, convexUser }),
     // clerkUser is compared by id: Clerk hands back a new object on re-renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isClerkLoading, clerkUser?.id, convexUser]
+    [isClerkLoadingCombined, clerkUser?.id, convexUser]
   )
 
   return {

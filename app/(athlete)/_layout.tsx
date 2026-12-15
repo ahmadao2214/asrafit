@@ -1,113 +1,82 @@
+import type { ComponentProps } from 'react'
 import { Tabs } from 'expo-router'
-import { useColorScheme } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Dumbbell, Calendar, User, Clock } from '@tamagui/lucide-icons'
+import { YStack } from 'tamagui'
 import { AthleteOnlyRoute } from '../../components/AuthGuard'
-import { tabTints } from '../../tamagui.config'
+import { TabBar, systemRoles } from '../../components/system'
+import { useSportScheme } from '../../hooks/useSportScheme'
+import {
+  ATHLETE_TAB_ROUTE_NAMES,
+  ROUTES_WITH_LAYOUT_TAB_BAR,
+  tabForRoute,
+} from '../../lib/athleteTabs'
+import { DEFAULT_SPORT } from '../../lib/sportTokens'
+
+type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
+
+/**
+ * The system tab bar for tab routes that don't draw their own (`history`,
+ * `profile`). Today and Program draw it inside the screen on their own ground
+ * (DESIGN.md: the tab bar has no fill and sits on the screen's ground), and
+ * non-tab routes (`workout`, `training-science`, `settings`) never show a tab bar.
+ */
+export function AthleteTabBar({
+  state,
+  navigateToTab,
+}: Pick<BottomTabBarProps, 'state' | 'navigateToTab'>) {
+  const scheme = useSportScheme()
+  const routeName = state.routes[state.index]?.name ?? 'index'
+  if (!ROUTES_WITH_LAYOUT_TAB_BAR.includes(routeName)) return null
+  const roles = systemRoles(DEFAULT_SPORT, scheme)
+  return (
+    <YStack bg={roles.instrumentBackground} testID="athlete-tab-bar">
+      <TabBar
+        activeTab={tabForRoute(routeName)}
+        onSelect={(tab) => {
+          const route = state.routes.find((r) => r.name === ATHLETE_TAB_ROUTE_NAMES[tab])
+          if (route) navigateToTab(route.key)
+        }}
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+      />
+    </YStack>
+  )
+}
 
 /**
  * Athlete Tab Layout
  *
  * The main navigation for authenticated athletes who have completed intake.
  *
- * Tabs:
- * - Today: Scheduled workout + quick start
- * - Program: Training program browser with drag-to-reorder (GPP/SPP/SSP)
- * - History: Completed workouts log
- * - Profile: Athlete info + stats (Settings is a separate route)
+ * Tabs: Today, Program, History, Profile (the system TabBar,
+ * components/system/TabBar). Workout, Training Science, and Settings are routes
+ * in the navigator with no tab of their own; Workout detail screens are a Stack
+ * in app/(athlete)/workout/_layout.tsx, following Expo Router's pattern for
+ * stacks inside tabs.
  *
- * Note: Workout detail screens are handled by a separate Stack navigator
- * in app/(athlete)/workout/_layout.tsx following Expo Router's recommended
- * pattern for stacks inside tabs.
+ * Tabs keep no back history (`backBehavior="none"`): switching tabs never
+ * leaves Today under Program. A screen opened from a tab goes back to it by
+ * name (the workout's `from` param), and the workout stack pops to its top
+ * when the athlete leaves it, so no finished session's screen stays under
+ * the next one.
  */
 export default function AthleteLayout() {
-  const colorScheme = useColorScheme()
-  const isDark = colorScheme === 'dark'
-  const insets = useSafeAreaInsets()
-  const tint = tabTints[isDark ? 'dark' : 'light']
-
   return (
     <AthleteOnlyRoute>
       <Tabs
-        screenOptions={{
-          // Theme tokens, so both labels pass AA on the bar in light and dark.
-          // The old hardcoded #94A3B8 on white was 2.6:1, and #2563EB on navy 3.5:1.
-          tabBarActiveTintColor: tint.active,
-          tabBarInactiveTintColor: tint.inactive,
-          // Tab bar styling - account for Android navigation bar
-          tabBarStyle: {
-            backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-            borderTopColor: isDark ? '#1E293B' : '#E2E8F0',
-            borderTopWidth: 1,
-            paddingTop: 4,
-            paddingBottom: insets.bottom,
-            height: 60 + insets.bottom,
-          },
-          tabBarLabelStyle: {
-            fontFamily: 'PlusJakartaSans',
-            // Caption size, the app's text floor
-            fontSize: 12,
-            fontWeight: '600',
-          },
-          headerShown: false,
-        }}
+        tabBar={(props) => <AthleteTabBar {...props} />}
+        screenOptions={{ headerShown: false }}
+        backBehavior="none"
       >
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: 'Today',
-            tabBarIcon: ({ color, size }) => <Dumbbell size={size} color={color as any} />,
-          }}
-        />
-        <Tabs.Screen
-          name="program"
-          options={{
-            title: 'Program',
-            tabBarIcon: ({ color, size }) => <Calendar size={size} color={color as any} />,
-          }}
-        />
-        <Tabs.Screen
-          name="history"
-          options={{
-            title: 'History',
-            tabBarIcon: ({ color, size }) => <Clock size={size} color={color as any} />,
-          }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: 'Profile',
-            tabBarIcon: ({ color, size }) => <User size={size} color={color as any} />,
-          }}
-        />
+        <Tabs.Screen name="index" options={{ title: 'Today' }} />
+        <Tabs.Screen name="program" options={{ title: 'Program' }} />
+        <Tabs.Screen name="history" options={{ title: 'History' }} />
+        <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
         {/* Workout stack is nested - has its own _layout.tsx */}
-        <Tabs.Screen
-          name="workout"
-          options={{
-            tabBarButton: () => null,
-            tabBarItemStyle: { display: 'none' },
-          }}
-        />
+        <Tabs.Screen name="workout" options={{ title: 'Workout', popToTopOnBlur: true }} />
         {/* Training Science Stack - accessed via Profile, not a tab */}
-        <Tabs.Screen
-          name="training-science"
-          options={{
-            tabBarButton: () => null,
-            tabBarItemStyle: { display: 'none' },
-            headerShown: false, // Stack has its own header
-          }}
-        />
-        {/* App Settings - opened from Profile, not a tab. Hidden the same way
-            as the screens above: with href: null, a push to it on web landed
-            on Today instead. */}
-        <Tabs.Screen
-          name="settings"
-          options={{
-            tabBarButton: () => null,
-            tabBarItemStyle: { display: 'none' },
-            headerShown: false,
-          }}
-        />
+        <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
+        {/* App Settings - opened from Profile, not a tab. */}
+        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
       </Tabs>
     </AthleteOnlyRoute>
   )

@@ -1,10 +1,13 @@
 url: ${VERIFY_URL}
 ---
 # The daily loop: an onboarded persona at GPP week 1 day 1, with no sessions,
-# starts today's workout, logs every set, finishes, and lands back on Today.
-# History then lists the session. The runner's persona inspect checks the
-# session was saved completed and the program moved to day 2.
-# Today's workout depends on the server date, so nothing here asserts a name.
+# starts today's workout from Today's card, logs every set, finishes, and
+# lands back on Today. History then lists the session. The runner's persona
+# inspect checks the session was saved completed and the program moved to
+# day 2. Today's workout depends on the server date, so nothing here asserts
+# a name.
+# Web reports an accessibility label as the id when there is one, so labelled
+# pressables are matched by testID or label (flow-layout.md).
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -13,86 +16,88 @@ url: ${VERIFY_URL}
       id: today-workout-card
     timeout: 90000
 - takeScreenshot: 01-today
-- tapOn: "Start Workout"
-- extendedWaitUntil:
-    visible:
-      id: workout-start
-    timeout: 30000
+# Start Workout on Today starts the session and opens it, warm-up first.
+# It stays disabled until Today knows whether the workout is done.
 - tapOn:
-    id: workout-start
+    id: "today-primary|Start Workout"
 - extendedWaitUntil:
     visible:
-      id: warmup-skip
+      id: "warmup-skip|Skip warm-up"
     timeout: 30000
     optional: true
 - runFlow:
     when:
       visible:
-        id: warmup-skip
+        id: "warmup-skip|Skip warm-up"
     commands:
+      # Tapping a phase ticks it off; the count above the phases follows.
+      # The tick is a checkbox labelled "<phase>, <n> exercises. Mark done."
       - tapOn:
-          id: warmup-skip
+          id: "warmup-screen-phase-0-toggle|.*Mark done\\."
+          index: 0
+      - assertVisible:
+          id: warmup-screen-progress
+          text: "1 of \\d+ done"
+      # A one-phase warm-up is now fully ticked and hides Skip: Start Workout
+      # goes on. Otherwise Skip skips the rest.
+      - runFlow:
+          when:
+            notVisible:
+              id: "warmup-skip|Skip warm-up"
+          commands:
+            - tapOn:
+                id: "warmup-complete|Start Workout, warm-up .*"
+      - runFlow:
+          when:
+            visible:
+              id: "warmup-skip|Skip warm-up"
+          commands:
+            - tapOn:
+                id: "warmup-skip|Skip warm-up"
 - extendedWaitUntil:
     visible:
-      id: execute-exercise-name
+      id: execute-title
     timeout: 30000
 - takeScreenshot: 02-first-exercise
 
-# Every exercise: tap the next pending set until none is left, then Next.
-# On the last exercise the button reads Finish and opens the completion
-# dialog, which ends the loop. The caps only stop a runaway loop; GPP
-# workouts have well under 20 exercises and 10 sets each.
-# On web the pending tile's testID is the inner card's (set-tile-next).
-# The second row of tiles sits under the fixed Previous/Next bar at the
-# 625px web viewport, and a tap there lands on the bar (flow-layout.md).
-# A touch swipe scrolls the exercise's ScrollView so every row is clear.
-# It starts above the tiles and lasts under the tiles' 400 ms long press,
-# which would open the set editor instead.
+# The filled button walks the whole workout: Log Set while a set is left,
+# Next Exercise between lifts, Finish Workout on the last one. It is pinned
+# under the scroll, so it is always in the viewport. The cap only stops a
+# runaway loop; GPP workouts log well under 80 sets.
 - repeat:
-    times: 20
+    times: 80
     while:
-      notVisible: "Workout complete!"
+      notVisible: "Session complete"
     commands:
-      - swipe:
-          start: 50%, 30%
-          end: 50%, 2%
-          duration: 300
-      - repeat:
-          times: 10
-          while:
-            visible:
-              id: set-tile-next
-          commands:
-            - tapOn:
-                id: set-tile-next
-      - assertNotVisible:
-          id: set-tile-next
       - tapOn:
-          id: execute-next
+          id: "execute-primary|Log Set|Next Exercise|Finish Workout"
 
+# The finish summary, then Done back to Today
 - extendedWaitUntil:
-    visible: "Workout complete!"
+    visible: "Session complete"
     timeout: 30000
+- assertVisible: "Every planned set logged."
 - takeScreenshot: 03-complete
 - tapOn:
-    id: workout-complete-done
+    id: "finish-primary|Done"
 
 # Back on Today: the finished workout no longer offers Start or Resume
 - extendedWaitUntil:
     visible:
-      id: today-heading
+      id: "today-heading|.*, week \\d+"
     timeout: 30000
+- assertVisible: "(?i)pre-game"
 - assertNotVisible: "Resume Workout"
 - takeScreenshot: 04-today-after
 
-# History lists the finished session as completed
+# History lists the finished session as done
 - tapOn: "History"
 - extendedWaitUntil:
-    visible: "Workout history"
+    visible:
+      id: history-supporting
     timeout: 30000
 - extendedWaitUntil:
-    visible:
-      id: "history-completed|Completed"
+    visible: "Done"
     timeout: 30000
 - assertNotVisible: "Not finished"
 - assertVisible: "1 workout done.*"

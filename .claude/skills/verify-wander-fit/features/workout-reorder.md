@@ -1,36 +1,27 @@
-# Workout reorder
+# Native workout reorder
 
-An athlete can drag exercises into a new order on the workout detail screen and in the execution queue, and the order survives logging, exiting and a relaunch. Regression for RN 0.88 removing InteractionManager while draggable-flatlist 4.0.3 still calls it on changed ordered keys; Bun applies the committed dependency patch, which defers the reset with a zero-delay timer. Native only.
+Regression for drag-to-reorder on Workout detail and the Execute queue drawer (including the RN 0.88 `InteractionManager` patch for `react-native-draggable-flatlist` 4.0.3) and preserving reordered sets across pause/resume.
 
 ## Sub-features
 
-- `reorder-detail`: on workout detail, dragging the first exercise's grip below the second moves it there without a crash.
-- `reorder-queue`: during execution, the upcoming-exercise queue reorders too, and the order survives a relaunch and Resume.
-- `reorder-logged-set`: after a reorder, logging set 1 lands on the first row's exercise; the second has nothing logged, also after Pause and exit, relaunch and Resume.
-- `hidden-tab-navigation`: Start Workout reaches the exercise list, and Profile reaches Training Science (Router 58 hidden-tab fix).
+- `workout-detail-drag-reorder`: unlocked, uncompleted `WorkoutDetailScreen` rows expose grip handles wired through `ReorderableList` (`DraggableFlatList` on native, pointer/HTML5 drag on web) and persist the reordered exercise order when starting the workout.
+- `workout-queue-drag-reorder`: `ExecuteQueueScreen` upcoming lifts expose grip handles wired to `queue.reorder` and persist across pause and resume.
+- `workout-queue-reorder-keeps-rows`: after a drag in the Exercises drawer mid-workout, both moved lifts stay in the drawer in their new order and Execute's Next agrees (playtest regression, 2026-11-30: the swap showed, then both lifts vanished). `ReorderableList` keys the native list by the order, so a drop mounts it fresh instead of leaving draggable-flatlist's held drag offsets on the moved rows.
+- `workout-reorder-resume-integrity`: logging set 1 on the reordered first exercise, pausing via Exit, restarting the app, and resuming keeps set 1 logged on that exercise and leaves the second exercise clean.
 
 ## How to get to it (user POV)
 
-- Sign in, open today's workout from Today, and hold then drag an exercise's grip handle.
-- During a workout, open the exercise list from the progress dots and drag in the queue.
+Open an unlocked, uncompleted workout on Workout detail, drag a lift's grip handle to reorder it, start the workout, log set 1, optionally reorder upcoming lifts in the Exercises drawer (the right-edge tab `execute-queue-tab`, the only way in), pause and restart, then resume from Today and confirm the order and logged set persisted.
 
 ## Driving it with Maestro
 
-Preconditions:
+Preconditions: dedicated iOS simulator with a local build targeting `https://modest-kudu-493.convex.cloud`, authenticated as an onboarded E2E athlete on Workout detail with at least two main exercises already dragged into a new order (`FIRST_EXERCISE` and `SECOND_EXERCISE`).
 
-- The iPhone 17 simulator (iOS 27.2), a local Release build, only `wander-fit-e2e` at `https://modest-kudu-493.convex.cloud`.
-- Signed in through an approved secret-safe path (`scripts/sim/sign-in-to-today.sh`) as an onboarded E2E persona, on an unlocked, uncompleted workout with two main exercises and the generated program templates present. These flows neither launch nor sign in.
-
-- **Navigation.** `.maestro/native/workout-navigation.yaml` checks Start Workout reaches the exercise list.
-- **Drag.** Maestro can't make the drag (the grip needs a 150 ms hold, and Maestro's swipe moves at once). Drag with agent-device, slowly, e.g. `gesture pan 44 372 0 160 6000` on iPhone 17 to move row 1 down. Choose coordinates from a fresh screenshot.
-- **Check order and logging.** Run `.maestro/native/workout-reorder.yaml` with `FIRST_EXERCISE` and `SECOND_EXERCISE` set to the first two rows' names as regexes (`"Goblet Squat.*"`). It checks the order, starts, logs set 1, checks the second exercise is clean, exits (Pause and exit), restarts the app, taps Resume Workout, and checks set 1 is still under the first exercise.
-- **Training Science.** From Profile, scroll until Training Science shows, then run `.maestro/native/training-science-navigation.yaml`.
-- **Proof.** Screenshots `native-workout-reordered`, `native-reorder-second-clean`, `native-reorder-resumed`, and `native-training-science`.
+- Because Maestro's swipe does not hold a grip long enough for the 150 ms long-press drag, perform the drag first with `agent-device` (`gesture pan`), then run `.maestro/native/workout-reorder.yaml` with `FIRST_EXERCISE` and `SECOND_EXERCISE` set to regexes for the first two rows.
+- The flow checks the reordered rows (`native-workout-reordered`), starts the workout, skips warm-up (`warmup-skip`) if present, logs set 1 (`execute-primary` -> `execute-set-1-done`), checks the second exercise is clean (`native-reorder-second-clean`), exits via pause (`execute-exit` -> `execute-pause-primary` -> `today-paused`), restarts the app, taps `Resume Workout`, and verifies set 1 stayed on `FIRST_EXERCISE` (`native-reorder-resumed`).
+- Drawer reorder regression: open the drawer mid-workout (`execute-queue-tab`), drag the first upcoming lift's grip (`execute-queue-grip-<exerciseId>`) below the second with `agent-device`, then run `.maestro/native/workout-queue-reorder.yaml` with `CURRENT_EXERCISE`, `FIRST_UPCOMING` and `SECOND_UPCOMING` (the two upcoming lifts after the drag, top to bottom).
 
 ## Gotchas
 
-- Not reachable on web: a web maintenance pass reports it `verified-unreachable` (prerequisite: iOS simulator, local build, agent-device drag).
-- Grip handles have no individual accessibility refs; pans use screenshot coordinates.
-- A known detail-to-execution index mismatch remains: detail passes main-list-relative indices while execution expects full-template indices, exposed when warm-up rows precede main rows. A detail reorder does not prove the transfer into execution; queue reorder and persistence were checked separately.
-- Earlier direct device proof (detail and queue reorders, queue order surviving relaunch) is under `/Volumes/wander-fit-review/expo58-upgrade/evidence`. The Maestro files are regression assets, not claimed executed.
-- These flows start sessions: use an E2E persona only, never reset or delete the durable review account.
+- `ReorderableList` (`components/screens/training/ReorderableList.tsx`) uses `react-native-draggable-flatlist` + `GestureHandlerRootView` on native and pointer/HTML5 drag on web.
+- This flow creates and mutates a workout session; use an E2E persona only, never the durable review account.

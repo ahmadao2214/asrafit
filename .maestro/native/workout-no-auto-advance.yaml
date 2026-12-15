@@ -1,14 +1,14 @@
 # Regression: finishing an exercise's last set must not move on by itself.
-# PR #106 removed a 1.5 s auto-advance; the athlete taps Next.
+# PR #106 removed a 1.5 s auto-advance; the athlete moves on from the Next row,
+# or from the button once every set is logged.
 # Starts on Today with an unlocked, uncompleted workout (see
 # .claude/skills/verify-wander-fit/features/workout-no-auto-advance.md).
 appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: today-heading
+# Start Workout on Today starts the session and opens it, warm-up first
 - tapOn: "Start Workout"
-- tapOn:
-    id: workout-start
 - runFlow:
     when:
       visible:
@@ -17,59 +17,55 @@ appId: com.offseason.asrafit
       - tapOn:
           id: warmup-skip
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
 - copyTextFrom:
-    id: execute-exercise-name
-# Complete every set shown for this exercise (one to six).
+    id: execute-title
+# Log every set of this exercise (one to six). The button reads Log Set while
+# a set is left, then Next Exercise or Finish Workout.
 - tapOn:
-    id: set-0
+    id: execute-primary
 - runFlow:
     when:
-      visible:
-        id: set-1
+      visible: "Log Set"
     commands:
       - tapOn:
-          id: set-1
+          id: execute-primary
 - runFlow:
     when:
-      visible:
-        id: set-2
+      visible: "Log Set"
     commands:
       - tapOn:
-          id: set-2
+          id: execute-primary
 - runFlow:
     when:
-      visible:
-        id: set-3
+      visible: "Log Set"
     commands:
       - tapOn:
-          id: set-3
+          id: execute-primary
 - runFlow:
     when:
-      visible:
-        id: set-4
+      visible: "Log Set"
     commands:
       - tapOn:
-          id: set-4
+          id: execute-primary
 - runFlow:
     when:
-      visible:
-        id: set-5
+      visible: "Log Set"
     commands:
       - tapOn:
-          id: set-5
+          id: execute-primary
 # Wait 3 s, well past the old 1.5 s delay. The text never appears, so this is a timed wait.
 - extendedWaitUntil:
     visible: "never-shown-wait-marker"
     timeout: 3000
     optional: true
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
     text: ${maestro.copiedText}
 - takeScreenshot: native-no-auto-advance-held
 - tapOn:
     id: execute-next
 - assertNotVisible:
-    id: execute-exercise-name
+    id: execute-title
     text: ${maestro.copiedText}
 - takeScreenshot: native-no-auto-advance-next

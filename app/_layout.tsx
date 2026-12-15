@@ -20,6 +20,11 @@ primeReducedMotion()
 // Import Google Fonts
 import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue'
 import {
+  BarlowCondensed_600SemiBold,
+  BarlowCondensed_700Bold,
+  BarlowCondensed_800ExtraBold,
+} from '@expo-google-fonts/barlow-condensed'
+import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
   PlusJakartaSans_600SemiBold,
@@ -44,6 +49,10 @@ function RootLayout() {
     // Display font - Bebas Neue for headers
     BebasNeue: BebasNeue_400Regular,
 
+    // Redesign display font - Barlow Condensed (tamagui.config.ts `display`)
+    BarlowCondensedSemiBold: BarlowCondensed_600SemiBold,
+    BarlowCondensedBold: BarlowCondensed_700Bold,
+    BarlowCondensedExtraBold: BarlowCondensed_800ExtraBold,
     // Body font - Plus Jakarta Sans for all UI text
     PlusJakartaSans: PlusJakartaSans_400Regular,
     PlusJakartaSansMedium: PlusJakartaSans_500Medium,

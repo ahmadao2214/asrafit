@@ -15,14 +15,12 @@ appId: com.offseason.asrafit
 - tapOn:
     id: first-run-sign-in
 - extendedWaitUntil:
-    visible: "WELCOME BACK"
+    visible:
+      id: sign-in-email-input
     timeout: 30000
+- assertVisible: "Sign in"
 - assertVisible:
-    id: sign-in-email
-- assertVisible:
-    id: sign-in-password
-- assertVisible:
-    id: sign-in-submit
+    id: sign-in-send-code
 - takeScreenshot: native-launch-sign-in
 - stopApp
 - launchApp

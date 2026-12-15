@@ -171,6 +171,30 @@ jobs:
           path: e2e-artifacts/settings-legal/web/
           if-no-files-found: warn
           retention-days: 30
+      - name: Upload profile evidence
+        if: always() && hashFiles('e2e-artifacts/profile/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-web-profile
+          path: e2e-artifacts/profile/web/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload today-program evidence
+        if: always() && hashFiles('e2e-artifacts/today-program/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-web-today-program
+          path: e2e-artifacts/today-program/web/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload workout-log-finish evidence
+        if: always() && hashFiles('e2e-artifacts/workout-log-finish/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-web-workout-log-finish
+          path: e2e-artifacts/workout-log-finish/web/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Summary
         if: always()
         env:

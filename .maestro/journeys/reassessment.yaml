@@ -1,75 +1,94 @@
 url: ${VERIFY_URL}
 ---
-# The end-of-block check-in tells the truth (design audit F04, F11).
-# Persona state phase-end: a GPP block ran its full length with no sessions
-# logged, and the check-in is pending. The recap must not congratulate, and
-# the athlete chooses Repeat or Move on; nothing advances on a timer.
+# The end-of-block check-in on the redesign screens (SPEC.md slice 6), and it
+# tells the truth (design audit F04, F11).
+# Persona state phase-end: a GPP (Build) block ran its full length with no sessions
+# logged, and the check-in is pending. The result must not congratulate, the
+# athlete moves on to Train (no Repeat, owner 2026-12-02), and nothing advances on a timer.
+# After the flow, run.mjs inspects the account: SPP week 1 day 1, SPP unlocked,
+# one GPP check-in saved as move_on (scripts/verify/run.mjs assertReassessment).
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
-- extendedWaitUntil:
-    visible: "Your GPP block is over"
-    timeout: 90000
-- takeScreenshot: 01-today-check-in
-- tapOn: "Check in"
-
-# Recap: zero sessions, stated plainly, no celebration
+# Today's check-in card is one labelled button ("Start check-in"), so web
+# reports it by its label; its words sit in the label's hint.
 - extendedWaitUntil:
     visible:
-      id: block-recap-none
-    timeout: 30000
-- assertVisible: "0 of .* sessions"
-- assertVisible: "No sessions were logged in this block."
-- assertNotVisible: "You finished GPP"
-- assertNotVisible: "(?i).*completed.*"
-- takeScreenshot: 02-recap
-- tapOn: "Start check-in"
-
-# Check-in, then skip the maxes
-- extendedWaitUntil:
-    visible: "How did GPP go[?]"
-    timeout: 30000
-# Web reports the accessibility label as the id
+      id: "today-check-in-action|Start check-in"
+    timeout: 90000
+# The last week of Build: plan week 4 of 12, read with the date as one heading.
+- assertVisible:
+    id: "today-heading|.*, week 4"
+# Train's first week waits, locked, under the board.
+- assertVisible: "Next · Train"
+- takeScreenshot: 01-today-check-in
 - tapOn:
-    id: "Just right"
-# Continue sits below the 625px web viewport, inside the ScrollView
+    id: "today-check-in-action|Start check-in"
+
+# Step 1 of 3: how the block felt. Continue waits for both answers.
+- extendedWaitUntil:
+    visible:
+      id: check-in
+    timeout: 30000
+- assertVisible: "How did Build feel[?]"
+- assertVisible: "Build · Step 1 of 3"
+# ChoiceRow carries no accessibility label, so web reports its testID
+- tapOn:
+    id: check-in-effort-just-right
+# The energy row can sit below the 625px web viewport, inside the ScrollView
 # (.maestro/flow-layout.md): a touch swipe brings it up
 - swipe:
-    start: 50%, 80%
-    end: 50%, 20%
+    start: 50%, 70%
+    end: 50%, 30%
     duration: 800
+- tapOn: "Moderate"
+- takeScreenshot: 02-check-in
 - tapOn: "Continue"
+
+# Step 2 of 3: skip the maxes (the button is pinned under the list)
 - extendedWaitUntil:
     visible: "Update your maxes"
     timeout: 30000
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- tapOn: "Skip"
+- assertVisible: "Build · Step 2 of 3"
+- tapOn: "Skip, keep current maxes"
 
-# Decision: nothing is chosen for the athlete
+# Step 3 of 3: zero sessions, stated plainly, no celebration
 - extendedWaitUntil:
-    visible: "What's next"
+    visible:
+      id: reassessment
     timeout: 30000
-- assertVisible: "Move on to SPP"
-- assertVisible: "Repeat GPP"
-- takeScreenshot: 03-decision
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- assertVisible: "Choose an option"
-- tapOn:
-    id: "Repeat GPP"
-- tapOn: "Start GPP again"
+- assertVisible: "Your Build phase is over"
+- assertVisible: "0 of .*"
+- assertVisible: "You trained 0 of .* planned sessions in this phase."
+- assertVisible: "Just right · Moderate energy"
+- assertNotVisible: "You finished Build"
+- assertNotVisible: "Build complete"
+- assertVisible: "Confirm & start Train"
+# No Repeat choice: the check-in always moves on (owner, 2026-12-02)
+- assertNotVisible: "Repeat Build"
+- takeScreenshot: 03-result
+- tapOn: "Confirm & start Train"
 
-# Today: GPP again from week 1, and the check-in is gone
+# Saved: the Train leg draws on this screen, and it waits for the athlete
+- extendedWaitUntil:
+    visible: "Go to Today"
+    timeout: 30000
+- takeScreenshot: 04-next-leg
+- tapOn: "Go to Today"
+
+# Today: Train's first week, which is plan week 5 (Build ran weeks 1-4), its
+# first workout ready to start, and the check-in gone.
 - extendedWaitUntil:
     visible:
       id: today-workout-card
     timeout: 30000
-- assertNotVisible: "Your GPP block is over"
-- assertVisible: "GPP W1 D1.*"
-- takeScreenshot: 04-today-repeated
+- assertVisible:
+    id: "today-heading|.*, week 5"
+- assertNotVisible:
+    id: "today-check-in-action|Start check-in"
+- assertNotVisible: "Next · Train"
+- assertVisible:
+    id: "today-status|Pre-game"
+- assertVisible: "Start Workout"
+- takeScreenshot: 05-today-train
 - runFlow: ../subflows/_evidence-stop.yaml

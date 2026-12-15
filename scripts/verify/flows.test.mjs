@@ -90,23 +90,26 @@ describe('web flows', () => {
 
   it('records sign-in through Profile sign-out', () => {
     const flow = expandFlow(path.join(root, '.maestro/web/sign-in.yaml'))
-    const screen = fs.readFileSync(path.join(root, 'app/(athlete)/index.tsx'), 'utf8')
+    const screen = [
+      fs.readFileSync(path.join(root, 'app/(athlete)/index.tsx'), 'utf8'),
+      fs.readFileSync(path.join(root, 'components/screens/training/TodayScreen.tsx'), 'utf8'),
+    ].join('\n')
     const signOutButton = fs.readFileSync(path.join(root, 'components/SignOutButton.tsx'), 'utf8')
     const signOutScroll = fs.readFileSync(path.join(root, 'lib/signOutScroll.ts'), 'utf8')
-    expect(screen).toContain('testID="today-workout-card"')
+    expect(screen).toContain('testID={`${testID}-workout-card`}')
     expect(screen).toContain('testID="today-heading"')
     expect(signOutButton).toContain('nativeID="sign-out"')
     expect(signOutButton).toContain('hashchange')
     expect(signOutButton).toContain('noteUserScroll')
     expect(signOutScroll).toContain('scrollTop')
     const start = flow.indexOf('startRecording: recording')
-    const welcome = flow.indexOf('id: today-heading')
+    const welcome = flow.indexOf('id: "today-heading|.*, week \\\\d+"')
     const today = flow.indexOf('assertVisible: "Today"')
     const card = flow.indexOf('id: today-workout-card')
     const workout = flow.indexOf('assertVisible: "Start Workout"')
     const shot = flow.indexOf('takeScreenshot: 03-today')
     const signOut = flow.indexOf('profile#sign-out')
-    const signOutLabel = flow.indexOf('visible: "Sign Out"')
+    const signOutLabel = flow.indexOf('visible: "Sign out"')
     const profileShot = flow.indexOf('takeScreenshot: 04-profile')
     const signedOut = flow.lastIndexOf(`visible: "Let's build your plan for this season."`)
     const stop = flow.lastIndexOf('stopRecording')
@@ -149,50 +152,69 @@ describe('web flows', () => {
       read('app/(first-run)/days.tsx'),
       read('app/(first-run)/about.tsx'),
       read('app/(first-run)/reveal.tsx'),
-      read('components/first-run/IntakeFrame.tsx'),
-      read('components/first-run/PlanView.tsx'),
-      read('components/first-run/SavePlanSheet.tsx'),
-      read('components/program/ProgramSeasonHeader.tsx'),
+      read('components/screens/onboarding/SplashScreen.tsx'),
+      read('components/screens/onboarding/FirstRunShell.tsx'),
+      read('components/screens/onboarding/FirstRunScorebug.tsx'),
+      read('components/screens/onboarding/FirstRunSportScreen.tsx'),
+      read('components/screens/onboarding/FirstRunSeasonScreen.tsx'),
+      read('components/screens/onboarding/FirstRunDaysScreen.tsx'),
+      read('components/screens/onboarding/FirstRunAboutScreen.tsx'),
+      read('components/screens/onboarding/FirstRunRevealScreen.tsx'),
+      read('components/screens/onboarding/SavePlanSheet.tsx'),
     ].join('\n')
-    // Every testID the journey taps exists in the screens. (Quoted ids are
-    // accessibility labels, which Maestro web reports as the id.)
-    const ids = [...flow.matchAll(/id: ([a-z0-9-]+)$/gim)].map((m) => m[1])
-    const missing = [...new Set(ids)].filter((id) => !screens.includes(id))
+    // Every testID the journey taps exists in the screens (either verbatim or
+    // via `${testID}-<suffix>` when `testID="save-plan"` is passed in reveal.tsx).
+    const ids = [...flow.matchAll(/id: (?:([a-z0-9-]+)|"(save-plan-[a-z0-9-]+)\|[^"]+")$/gim)].map(
+      (m) => m[1] ?? m[2]
+    )
+    const missing = [...new Set(ids)].filter((id) => {
+      if (screens.includes(id)) return false
+      if (id.startsWith('save-plan-')) {
+        return !screens.includes('${testID}-' + id.slice('save-plan-'.length))
+      }
+      // The scorebug's cells: `${testID}-val-${cell.key}` under testID="first-run-progress".
+      if (id.startsWith('first-run-progress-val-')) {
+        return !(
+          screens.includes("testID = 'first-run-progress'") &&
+          screens.includes('${testID}-val-${cell.key}')
+        )
+      }
+      return true
+    })
+    // The about screen is answered by id: the age row, checked on the scorebug, then the years row.
+    expect(screens).toContain('testID={`age-choice-${choice.value}`}')
+    expect(screens).toContain('testID={`years-choice-${choice.value}`}')
     expect(missing).toEqual([])
     const order = [
       'startRecording: recording',
-      `visible: "LET'S BUILD YOUR PLAN FOR THIS SEASON."`,
+      `visible: "Let's build your plan for this season."`,
       'assertNotVisible: "WELCOME BACK"',
+      'tapOn: "Choose your sport"',
+      'assertVisible: "1/5"',
       'id: "Basketball"',
       'tapOn: "No set season"',
-      'visible: "3 SESSIONS A WEEK"',
-      'visible: "When were you born\\\\?"',
-      'id: "June|birth-month-6"',
-      'inputText: "2000"',
-      'id: birth-continue',
-      'assertVisible: "18–35"',
-      'tapOn: "New to training"',
-      'visible: "BASKETBALL PLAN"',
-      'id: "Power. See your category again"',
-      'visible: "BASKETBALL TRAINS FOR"',
-      'tapOn: "Tap to go back to your plan"',
-      'Lower Body A',
-      'id: first-run-save',
-      'id: save-plan-email',
-      // The sheet offers Apple, Google and email, in that order (Guideline 4.8).
-      'assertVisible:\n    id: save-plan-apple',
-      'assertVisible:\n    id: save-plan-google',
-      'assertVisible:\n    id: save-plan-email',
+      'visible: "3 sessions a week"',
+      'visible: "Tell us about your training"',
+      'id: "age-choice-18-35"',
+      'id: first-run-progress-val-age',
+      'text: "18-35"',
+      'id: "years-choice-new"',
+      'tapOn: "See your play"',
+      'visible: "Basketball plan"',
+      'assertVisible: "FINAL"',
+      'assertVisible: "Open season"',
+      'tapOn: "Save my plan"',
+      'id: "save-plan-email-input|Email address"',
+      'assertVisible: "Save your plan"',
       'assertNotVisible: "Skip"',
-      'id: "I agree to the Terms of Service.*|save-plan-accept"',
-      'tapOn:\n    id: save-plan-email',
-      'inputText: "Verify Athlete"',
+      'id: "save-plan-accept|I agree to the Terms.*"',
       'inputText: ${PERSONA_EMAIL}',
-      'inputText: ${PERSONA_PASSWORD}',
-      'id: save-plan-create',
+      'id: "save-plan-submit|Send code"',
       'visible: "Check your email"',
+      'id: "save-plan-code|Verification code"',
       'inputText: "424242"',
       'visible: "Up next · .*"',
+      'id: "program-season|Season"',
       'assertNotVisible: "WARMUP"',
       'takeScreenshot: 09-program',
       'stopRecording',
@@ -383,36 +405,89 @@ describe('persona modes per flow', () => {
   })
 })
 
+function readNativeWorkoutSources() {
+  return [
+    'app/(athlete)/index.tsx',
+    'app/(athlete)/workout/[id].tsx',
+    'app/(athlete)/workout/execute/[id].tsx',
+    'components/screens/training/TodayScreen.tsx',
+    'components/screens/training/TodayPausedScreen.tsx',
+    'components/screens/training/WorkoutDetailScreen.tsx',
+    'components/screens/training/WarmupScreen.tsx',
+    'components/screens/training/ExecuteView.tsx',
+    'components/screens/training/ExecutePauseScreen.tsx',
+    'components/screens/training/ExecuteQueueScreen.tsx',
+  ]
+    .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
+    .join('\n')
+}
+
+function hasScreenTestId(sources, id) {
+  if (sources.includes(`testID="${id}"`)) return true
+  if (sources.includes(`testID = '${id}'`)) return true
+  if (/^execute-set-\d+-done$/.test(id)) {
+    return sources.includes('testID={isDone ? `${testID}-set-${set.number}-done` : undefined}')
+  }
+  for (const prefix of ['workout-detail-', 'execute-pause-', 'execute-']) {
+    if (id.startsWith(prefix)) {
+      const suffix = id.slice(prefix.length)
+      if (sources.includes('testID={`${testID}-' + suffix + '`}')) return true
+    }
+  }
+  return false
+}
+
 describe('native reorder flow', () => {
   const flowText = fs.readFileSync(path.join(root, '.maestro/native/workout-reorder.yaml'), 'utf8')
 
   it('only uses testIDs that exist in the screens it drives', () => {
-    const sources = [
-      'app/(athlete)/index.tsx',
-      'app/(athlete)/workout/[id].tsx',
-      'app/(athlete)/workout/execute/[id].tsx',
-      'components/workout/SetTracker.tsx',
-      'components/workout/WarmupSection.tsx',
-    ]
-      .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
-      .join('\n')
+    const sources = readNativeWorkoutSources()
     const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
-    const missing = ids.filter((id) => {
-      if (/^set-\d$/.test(id)) return !sources.includes('testID={`set-${index}`}')
-      return !sources.includes(`testID="${id}"`)
-    })
+    const missing = ids.filter((id) => !hasScreenTestId(sources, id))
     expect(missing).toEqual([])
   })
 
   it('logs a set, restarts, resumes, and checks the set stayed on the first exercise', () => {
     const steps = parse(flowText.split(/^---$/m)[1])
     const at = (predicate) => steps.findIndex(predicate)
-    const logged = at((s) => s.tapOn?.id === 'set-0')
+    const logged = at((s) => s.tapOn?.id === 'execute-primary')
     const exit = at((s) => s === 'stopApp')
     const resume = at((s) => s.tapOn === 'Resume Workout')
     const finalCheck = steps.length - 2
     expect([logged > 0, exit > logged, resume > exit]).toEqual([true, true, true])
-    expect(steps[finalCheck].assertVisible).toBe('Set 1, .*, done')
+    expect(steps[finalCheck].assertVisible).toEqual({ id: 'execute-set-1-done' })
+  })
+})
+
+describe('native queue reorder flow', () => {
+  const flowText = fs.readFileSync(
+    path.join(root, '.maestro/native/workout-queue-reorder.yaml'),
+    'utf8'
+  )
+
+  it('only uses testIDs that exist in the screens it drives', () => {
+    const sources = readNativeWorkoutSources()
+    const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
+    const missing = ids.filter((id) => !hasScreenTestId(sources, id))
+    expect(missing).toEqual([])
+  })
+
+  it('checks both moved lifts in the drawer, then that Execute agrees, then the drawer again', () => {
+    const steps = parse(flowText.split(/^---$/m)[1])
+    const at = (predicate) => steps.findIndex(predicate)
+    const second = at((s) => s.assertVisible?.text === '(?i)${SECOND_UPCOMING}')
+    const close = at((s) => s.tapOn === 'Close exercises')
+    const next = at((s) => s.assertVisible?.id === 'execute-next')
+    const reopen = at((s) => s.tapOn?.id === 'execute-queue-tab')
+    expect([second >= 0, close > second, next > close, reopen > next]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect(
+      steps.slice(reopen).some((s) => s.assertVisible?.text === '(?i)${SECOND_UPCOMING}')
+    ).toBe(true)
   })
 })
 
@@ -427,20 +502,9 @@ describe('native no-auto-advance flow', () => {
   })
 
   it('only uses testIDs that exist in the screens it drives', () => {
-    const sources = [
-      'app/(athlete)/index.tsx',
-      'app/(athlete)/workout/[id].tsx',
-      'app/(athlete)/workout/execute/[id].tsx',
-      'components/workout/SetTracker.tsx',
-      'components/workout/WarmupSection.tsx',
-    ]
-      .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
-      .join('\n')
+    const sources = readNativeWorkoutSources()
     const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
-    const missing = ids.filter((id) => {
-      if (/^set-\d$/.test(id)) return !sources.includes('testID={`set-${index}`}')
-      return !sources.includes(`testID="${id}"`)
-    })
+    const missing = ids.filter((id) => !hasScreenTestId(sources, id))
     expect(missing).toEqual([])
   })
 
@@ -518,31 +582,81 @@ describe('sharding and affected-flow selection', () => {
     expect(selectAffectedFlows(['app/(reassessment)/results.tsx'], { available }).flows).toEqual([
       'reassessment',
     ])
-    expect(selectAffectedFlows(['components/workout/SetTracker.tsx'], { available }).flows).toEqual(
-      ['workout-exit-resume']
-    )
+    // Execute and workout detail run the journeys that start, log, leave and finish a workout.
+    for (const file of [
+      'app/(athlete)/workout/execute/[id].tsx',
+      'app/(athlete)/workout/execute/_layout.tsx',
+      'app/(athlete)/workout/[id].tsx',
+      'components/screens/training/ExecuteScreen.tsx',
+      'components/screens/training/ExecuteView.tsx',
+      'components/screens/training/ExecuteQueueScreen.tsx',
+      'components/screens/training/ExecutePauseScreen.tsx',
+      'components/screens/training/SetEditScreen.tsx',
+      'components/screens/training/FinishStripScreen.tsx',
+    ]) {
+      expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
+        file,
+        flows: ['workout-exit-resume', 'workout-log-finish'],
+      })
+    }
+    // History review: History opens a finished session's review.
+    for (const file of [
+      'app/(athlete)/workout/review/[id].tsx',
+      'app/(athlete)/history.tsx',
+      'components/screens/record/HistoryScreen.tsx',
+      'components/screens/record/HistoryEmptyScreen.tsx',
+    ]) {
+      expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
+        file,
+        flows: ['history'],
+      })
+    }
     for (const file of [
       'app/(athlete)/settings.tsx',
-      'components/settings/TelemetryPreferencesCard.tsx',
-      '.maestro/journeys/settings-telemetry.yaml',
       'components/settings/DeleteAccountSheet.tsx',
-      '.maestro/journeys/settings-legal.yaml',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
         flows: ['app-settings', 'settings-legal', 'settings-telemetry', 'sign-in'],
       })
     }
-    expect(selectAffectedFlows(['.maestro/journeys/feedback.yaml'], { available }).flows).toEqual([
-      'feedback',
-    ])
-    expect(selectAffectedFlows(['app/(athlete)/profile.tsx'], { available }).flows).toEqual([
-      'app-settings',
-      'feedback',
-      'settings-legal',
-      'settings-telemetry',
-      'sign-in',
-    ])
+    // A journey's own files run that journey and nothing else.
+    for (const flow of available) {
+      for (const file of [`.maestro/web/${flow}.yaml`, `.maestro/journeys/${flow}.yaml`]) {
+        expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
+          file,
+          flows: [flow],
+        })
+      }
+    }
+    // Profile hosts the maxes, Training Science, Feedback & support, App settings and Sign out.
+    for (const file of [
+      'app/(athlete)/profile.tsx',
+      'components/screens/record/ProfileScreen.tsx',
+    ]) {
+      expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
+        file,
+        flows: [
+          'app-settings',
+          'feedback',
+          'profile',
+          'settings-legal',
+          'settings-telemetry',
+          'sign-in',
+        ],
+      })
+    }
+    expect(
+      selectAffectedFlows(['components/screens/record/MaxSheet.tsx'], { available }).flows
+    ).toEqual(['profile'])
+    // Shared workout pieces and the workout stack's layout run the full PR suite.
+    expect(
+      selectAffectedFlows(['components/screens/training/WorkoutReviewScreen.tsx'], { available })
+        .flows
+    ).toEqual(prAll)
+    expect(selectAffectedFlows(['app/(athlete)/workout/_layout.tsx'], { available }).flows).toEqual(
+      prAll
+    )
     // The feedback sheets are also opened from workout screens and the crash screen.
     expect(
       selectAffectedFlows(['components/feedback/BugReportSheet.tsx'], { available }).flows
@@ -556,9 +670,6 @@ describe('sharding and affected-flow selection', () => {
     expect(selectAffectedFlows(['components/SignOutButton.tsx'], { available }).flows).toEqual(
       prAll
     )
-    expect(
-      selectAffectedFlows(['components/workout/ConfettiEffect.tsx'], { available }).flows
-    ).toEqual(prAll)
     // Any file in runtimeFiles forces the full PR suite even if it matches a narrow path
     expect(
       selectAffectedFlows(['lib/sportFields.ts'], {

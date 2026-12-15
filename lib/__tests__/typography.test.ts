@@ -77,7 +77,11 @@ describe('athlete screens use the type roles', () => {
   })
 
   it('keeps strings in sentence case instead of forcing caps', () => {
+    // DESIGN.md (§The scorebug): scorebug/caption overline labels are explicitly
+    // uppercase Caption with loosened tracking (0.08em), matching lib/todayScorebug.ts.
+    const ALLOWED_UPPERCASE = /^\/components\/system\/(Scorebug|Typography)\.tsx$/
     const offenders = sources
+      .filter(({ file }) => !ALLOWED_UPPERCASE.test(file))
       .filter(({ source }) => /textTransform[=:]\s*["']uppercase|\.toUpperCase\(\)/.test(source))
       .map(({ file }) => file)
     expect(offenders).toEqual([])

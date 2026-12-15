@@ -1,55 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
-import { Platform, Pressable, Share, StyleSheet, Text } from 'react-native'
-import { Button, Card, ScrollView, Separator, XStack, YStack } from 'tamagui'
+import { Platform, Share } from 'react-native'
 import { useRouter } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import {
-  Check,
-  ChevronLeft,
-  Copy,
-  FileText,
-  HeartPulse,
-  LifeBuoy,
-  Share as ShareIcon,
-  Shield,
-  Trash2,
-} from '@tamagui/lucide-icons'
 import * as WebBrowser from 'expo-web-browser'
-import { useQuery } from 'convex/react'
-import { api } from 'convex/_generated/api'
 import { mcpAddress } from '../../lib/mcpAddress'
+import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import { useAuth } from '../../hooks/useAuth'
+import { useAthleteTheme } from '../../hooks/useAthleteTheme'
+import { useTelemetryPreferences } from '../../hooks/useTelemetryPreferences'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
-import { TelemetryPreferencesCard } from '../../components/settings/TelemetryPreferencesCard'
 import { HealthDisclaimerSheet } from '../../components/settings/HealthDisclaimerSheet'
 import { DeleteAccountSheet } from '../../components/settings/DeleteAccountSheet'
-import { SettingsGroup } from '../../components/settings/SettingsGroup'
-import { SettingsRow } from '../../components/settings/SettingsRow'
+import { SettingsScreen, type SettingsRowId } from '../../components/screens/record/SettingsScreen'
 import { LEGAL_URLS } from '../../lib/legal'
-import {
-  Body,
-  Caption,
-  Display,
-  SectionTitle,
-  Supporting,
-  numeric,
-} from '../../components/Typography'
 import type { AthleteAgeGroup } from '../../lib/sessionReplayGate'
 
-const STEPS = [
-  'On claude.ai or the Claude desktop app, open Settings, then Connectors, and add a custom connector.',
-  'Name it Wander Fit and paste the address above.',
-  'Select Connect and sign in with the same account you use in this app.',
-  'Open Claude on this phone and ask what today is. A change to a day waits for you to accept it.',
-]
+function openLink(url: string) {
+  WebBrowser.openBrowserAsync(url).catch((error) => {
+    console.error('Failed to open link:', error)
+  })
+}
 
 /**
- * Copies the address on web. Native has no clipboard module in this build,
- * so it opens the share sheet, which offers Copy.
+ * Copies text on web. Native has no clipboard module in this build
+ * (expo-clipboard isn't a dependency), so it opens the share sheet, which
+ * offers Copy.
  */
-function AddressAction({ address }: { address: string }) {
+function useCopyAction(
+  text: string | null,
+  words: {
+    copy: string
+    share: string
+    copyLabel: string
+    shareLabel: string
+    copied: string
+    /** Announced when the browser refuses the clipboard. */
+    failed: string
+  }
+) {
   const isWeb = Platform.OS === 'web'
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(
@@ -60,221 +50,118 @@ function AddressAction({ address }: { address: string }) {
   )
 
   const onPress = async () => {
+    if (!text) return
+    const flash = (set: (on: boolean) => void) => {
+      set(true)
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = setTimeout(() => {
+        setCopied(false)
+        setFailed(false)
+      }, 2000)
+    }
     try {
       if (isWeb) {
-        await navigator.clipboard.writeText(address)
-        setCopied(true)
-        if (timer.current) clearTimeout(timer.current)
-        timer.current = setTimeout(() => setCopied(false), 2000)
+        setCopied(false)
+        setFailed(false)
+        await navigator.clipboard.writeText(text)
+        flash(setCopied)
       } else {
-        await Share.share({ message: address })
+        await Share.share({ message: text })
       }
     } catch (error) {
-      console.error('Failed to copy the connector address:', error)
+      console.error(`Failed to ${isWeb ? 'copy' : 'share'}:`, error)
+      // No clipboard (plain http, or permission denied): say so on the button
+      if (isWeb) flash(setFailed)
     }
   }
 
-  const label = isWeb ? (copied ? 'Copied' : 'Copy') : 'Share'
-  const Icon = isWeb ? (copied ? Check : Copy) : ShareIcon
-
-  return (
-    <>
-      <Button
-        size="$3"
-        minH={44}
-        minW={112}
-        self="flex-start"
-        bg="transparent"
-        borderWidth={1}
-        borderColor="$borderColor"
-        pressStyle={{ bg: '$color3' }}
-        icon={<Icon size={16} color="$color12" />}
-        onPress={onPress}
-        testID="mcp-address-action"
-        aria-label={isWeb ? 'Copy connector address' : 'Share connector address'}
-      >
-        <Body fontWeight="600" fontSize={15}>
-          {label}
-        </Body>
-      </Button>
-      {isWeb ? (
-        // Mounted before the copy so screen readers pick up the change
-        <Text role="status" testID="mcp-address-status" style={styles.srOnly}>
-          {copied ? 'Connector address copied' : ''}
-        </Text>
-      ) : null}
-    </>
-  )
+  return {
+    copied,
+    label: isWeb ? (copied ? 'Copied' : failed ? "Couldn't copy" : words.copy) : words.share,
+    accessibilityLabel: isWeb ? words.copyLabel : words.shareLabel,
+    status: isWeb ? (copied ? words.copied : failed ? words.failed : '') : undefined,
+    onPress,
+  }
 }
 
-function openLink(url: string) {
-  WebBrowser.openBrowserAsync(url).catch((error) => {
-    console.error('Failed to open link:', error)
-  })
-}
-
+/**
+ * App settings: the record SettingsScreen with the live behaviours. Privacy
+ * preferences, the AI assistant connector (its address from this build's
+ * Convex URL, selectable for the manual steps, and one action: a setup prompt
+ * with the address in it, to paste into any MCP-capable assistant),
+ * support and legal links, the disclaimer, and delete account. Sign out is on
+ * Profile.
+ */
 export default function AthleteSettingsScreen() {
   const address = mcpAddress(process.env.EXPO_PUBLIC_CONVEX_URL)
-  const insets = useSafeAreaInsets()
   const router = useRouter()
   const { user, hasCompletedIntake } = useAuth()
-  const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
+  const { sport, scheme, program } = useAthleteTheme()
+  const telemetry = useTelemetryPreferences({
+    analyticsOptOut: user?.analyticsOptOut === true,
+    sessionReplayOptIn: user?.sessionReplayOptIn === true,
+    hasCompletedIntake,
+    ageGroup: (program?.ageGroup ?? undefined) as AthleteAgeGroup | undefined,
+  })
+  const promptAction = useCopyAction(address ? connectorSetupPrompt(address) : null, {
+    copy: 'Copy setup prompt',
+    share: 'Share setup prompt',
+    copyLabel: 'Copy setup prompt',
+    shareLabel: 'Share setup prompt',
+    copied: 'Setup prompt copied',
+    failed: "Couldn't copy the setup prompt. Use the address above instead.",
+  })
   const [disclaimerOpen, setDisclaimerOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
+  const onOpenRow = (row: SettingsRowId) => {
+    if (row === 'support') openLink(LEGAL_URLS.support)
+    else if (row === 'privacy') openLink(LEGAL_URLS.privacy)
+    else if (row === 'terms') openLink(LEGAL_URLS.terms)
+    else if (row === 'disclaimer') setDisclaimerOpen(true)
+  }
+
   return (
     <ReplayExcludedSurface>
-      <YStack flex={1} bg="$background">
-        <ScrollView
-          flex={1}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ pb: insets.bottom + 32 }}
-        >
-          <YStack width="100%" maxW={640} self="center" px="$4" pt={insets.top + 4} gap="$6">
-            <YStack gap="$1">
-              <Pressable
-                // Explicit route: on web, back() can leave the app or land on Today
-                onPress={() => router.navigate('/(athlete)/profile')}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                hitSlop={4}
-                style={styles.backButton}
-              >
-                <ChevronLeft size={28} color="$color12" />
-              </Pressable>
-              <Display>App Settings</Display>
-            </YStack>
-
+      <SettingsScreen
+        sport={sport}
+        scheme={scheme}
+        connectorAddress={address}
+        promptLabel={promptAction.label}
+        promptAccessibilityLabel={promptAction.accessibilityLabel}
+        promptCopied={promptAction.copied}
+        promptStatus={promptAction.status}
+        onCopyPrompt={promptAction.onPress}
+        showPrivacy={Boolean(user)}
+        analyticsOn={telemetry.analyticsOn}
+        onToggleAnalytics={telemetry.setAnalytics}
+        replay={telemetry.replay}
+        privacySaving={telemetry.saving}
+        privacyError={telemetry.error}
+        onOpenRow={onOpenRow}
+        showAccount={Boolean(user)}
+        onDeleteAccount={() => setDeleteOpen(true)}
+        // Explicit route: on web, back() can leave the app or land on Today
+        onBack={() => router.navigate('/(athlete)/profile')}
+        overlay={
+          <>
+            <HealthDisclaimerSheet
+              open={disclaimerOpen}
+              onOpenChange={setDisclaimerOpen}
+              sport={sport}
+              scheme={scheme}
+            />
             {user ? (
-              <TelemetryPreferencesCard
-                analyticsOptOut={user.analyticsOptOut === true}
-                sessionReplayOptIn={user.sessionReplayOptIn === true}
-                hasCompletedIntake={hasCompletedIntake}
-                ageGroup={(programState?.ageGroup ?? undefined) as AthleteAgeGroup | undefined}
+              <DeleteAccountSheet
+                open={deleteOpen}
+                onOpenChange={setDeleteOpen}
+                sport={sport}
+                scheme={scheme}
               />
             ) : null}
-
-            <YStack gap="$3">
-              <SectionTitle>Use with Claude</SectionTitle>
-              <Supporting>
-                Claude can read your program and, after you accept, reorder today&apos;s exercises
-                or swap two days. Logging sets stays in this app.
-              </Supporting>
-              <Card
-                bg="$surface"
-                rounded="$4"
-                borderWidth={1}
-                borderColor="$borderColor"
-                overflow="hidden"
-              >
-                <YStack p="$4" gap="$3">
-                  <YStack gap="$1">
-                    <Caption>Connector address</Caption>
-                    {address ? (
-                      <Body fontWeight="600" selectable testID="mcp-address">
-                        {address}
-                      </Body>
-                    ) : (
-                      <Body color="$color11">This build has no connector address.</Body>
-                    )}
-                  </YStack>
-                  {address ? <AddressAction address={address} /> : null}
-                </YStack>
-                <Separator borderColor="$borderColor" />
-                <YStack p="$4" gap="$4">
-                  {STEPS.map((step, index) => (
-                    <XStack key={step} gap="$3" items="flex-start">
-                      <YStack
-                        width={28}
-                        height={28}
-                        rounded={14}
-                        borderWidth={1.5}
-                        borderColor="$color8"
-                        items="center"
-                        justify="center"
-                        shrink={0}
-                      >
-                        <Body fontWeight="700" fontSize={14} lineHeight={20} {...numeric}>
-                          {index + 1}
-                        </Body>
-                      </YStack>
-                      <Body flex={1} pt={2}>
-                        {step}
-                      </Body>
-                    </XStack>
-                  ))}
-                </YStack>
-              </Card>
-            </YStack>
-
-            <SettingsGroup label="Support & Legal">
-              <SettingsRow
-                icon={LifeBuoy}
-                label="Help & Support"
-                external
-                onPress={() => openLink(LEGAL_URLS.support)}
-                testID="settings-support"
-              />
-              <SettingsRow
-                icon={Shield}
-                label="Privacy Policy"
-                external
-                onPress={() => openLink(LEGAL_URLS.privacy)}
-                testID="settings-privacy"
-              />
-              <SettingsRow
-                icon={FileText}
-                label="Terms of Service"
-                external
-                onPress={() => openLink(LEGAL_URLS.terms)}
-                testID="settings-terms"
-              />
-              <SettingsRow
-                icon={HeartPulse}
-                label="Health & Fitness Disclaimer"
-                onPress={() => setDisclaimerOpen(true)}
-                testID="settings-disclaimer"
-              />
-            </SettingsGroup>
-
-            {user ? (
-              <SettingsGroup
-                label="Account"
-                footer="Deletes your program, workout history and 1RM maxes from Wander Fit for good."
-              >
-                <SettingsRow
-                  icon={Trash2}
-                  label="Delete account"
-                  tone="$red10"
-                  onPress={() => setDeleteOpen(true)}
-                  testID="settings-delete-account"
-                />
-              </SettingsGroup>
-            ) : null}
-          </YStack>
-        </ScrollView>
-      </YStack>
-      <HealthDisclaimerSheet open={disclaimerOpen} onOpenChange={setDisclaimerOpen} />
-      {user ? <DeleteAccountSheet open={deleteOpen} onOpenChange={setDeleteOpen} /> : null}
+          </>
+        }
+      />
     </ReplayExcludedSurface>
   )
 }
-
-const styles = StyleSheet.create({
-  // 44pt target, chevron optically aligned with the content edge
-  backButton: {
-    width: 44,
-    height: 44,
-    marginLeft: -10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Visually hidden, still read by screen readers
-  srOnly: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-    overflow: 'hidden',
-    opacity: 0,
-  },
-})

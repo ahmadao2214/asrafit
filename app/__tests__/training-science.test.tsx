@@ -1,27 +1,37 @@
 import React from 'react'
-import { render } from '@testing-library/react-native'
+import { BackHandler } from 'react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
-// Mock useQuery before any imports
-const mockUseQuery = jest.fn()
+let mockProgram: any
+let mockCoreLifts: any[] | undefined = []
+const mockBack = jest.fn()
+const mockNavigate = jest.fn()
+const mockDismiss = jest.fn()
+let mockCanDismiss = false
 
 jest.mock('convex/react', () => ({
-  useQuery: (...args: any[]) => mockUseQuery(...args),
+  useQuery: (name: string) => {
+    if (name === 'getCurrentProgramState') return mockProgram
+    if (name === 'getCoreLiftExercises') return mockCoreLifts
+    return undefined
+  },
 }))
 
-// Mock the Convex API module
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    userPrograms: {
-      getCurrentProgramState: 'mocked-getCurrentProgramState',
-    },
+    userPrograms: { getCurrentProgramState: 'getCurrentProgramState' },
+    userMaxes: { getCoreLiftExercises: 'getCoreLiftExercises' },
   },
 }))
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
-    back: jest.fn(),
+    back: mockBack,
+    navigate: mockNavigate,
+    dismiss: mockDismiss,
+    canDismiss: () => mockCanDismiss,
     push: jest.fn(),
   }),
 }))
@@ -30,142 +40,161 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
+let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
+
+let mockUser: any = { _id: 'user_1', name: 'Test User' }
 jest.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({
-    user: { id: 'test-user', name: 'Test User' },
-    isLoading: false,
-  }),
+  useAuth: () => ({ user: mockUser, isLoading: false }),
 }))
 
 import TrainingSciencePage from '../(athlete)/training-science/index'
+import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
 
-const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
-  return <TamaguiProvider config={config}>{children}</TamaguiProvider>
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+function renderPage() {
+  return render(<TrainingSciencePage />, { wrapper: AllTheProviders })
 }
 
 describe('TrainingSciencePage', () => {
   beforeEach(() => {
-    mockUseQuery.mockReset()
+    mockProgram = { phase: 'SPP', gppCategoryId: 4, sportName: 'Basketball' }
+    mockCoreLifts = [{ slug: 'back_squat', currentMax: 200, lastUpdated: null }]
+    mockUser = { _id: 'user_1', name: 'Test User' }
+    mockBack.mockReset()
+    mockNavigate.mockReset()
+    mockDismiss.mockReset()
+    mockCanDismiss = false
   })
 
-  it('opens with the intro line, without a second title under the header', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: 2 })
+  it('shows the loading state until the program arrives', () => {
+    mockProgram = undefined
+    const { getByTestId, queryByTestId } = renderPage()
+    expect(getByTestId('training-science-loading')).toBeTruthy()
+    expect(queryByTestId('training-science')).toBeNull()
+  })
 
-    const { getByText } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-
+  it('has one title, the intro line, the three phases as words and every section', () => {
+    const { getByTestId, getByText, queryByText } = renderPage()
+    expect(getByTestId('training-science-title')).toHaveTextContent('Training Science')
     expect(getByText(/built on sports science principles/i)).toBeTruthy()
-  })
-
-  it('renders all main section titles', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: 2 })
-
-    const { getByText } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-
     expect(getByText('The three phases')).toBeTruthy()
-    expect(getByText('Understanding your numbers')).toBeTruthy()
-    expect(getByText('Training intensity')).toBeTruthy()
-    expect(getByText('Your profile factors')).toBeTruthy()
-    expect(getByText('Rest periods')).toBeTruthy()
+    for (const phase of ['build', 'train', 'sharpen']) {
+      expect(getByTestId(`training-science-phase-${phase}`)).toBeTruthy()
+    }
+    for (const label of [
+      'Understanding your numbers',
+      'Training intensity',
+      'Your sport category',
+      'Your profile factors',
+      'Rest periods',
+    ]) {
+      expect(getByText(label)).toBeTruthy()
+    }
+    expect(queryByText(/\b(GPP|SPP|SSP)\b/)).toBeNull()
   })
 
-  it('renders the three phases content (defaultExpanded)', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: 2 })
-
-    const { getByText } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-
-    // The Three Phases section is defaultExpanded
-    expect(getByText('GPP: General Physical Preparedness')).toBeTruthy()
-    expect(getByText('SPP: Specific Physical Preparedness')).toBeTruthy()
-    expect(getByText('SSP: Sport-Specific Preparedness')).toBeTruthy()
+  it("marks the athlete's phase Current", () => {
+    const { getByTestId } = renderPage()
+    expect(getByTestId('training-science-phase-train')).toHaveTextContent(/Current/)
+    expect(getByTestId('training-science-phase-build')).not.toHaveTextContent(/Current/)
   })
 
-  it('never uses the retired phase expansions', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: 2 })
-    const { queryByText } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-    expect(queryByText(/Sports Physical Preparedness/)).toBeNull()
-    expect(queryByText(/Sports Specific Preparation/)).toBeNull()
-    expect(queryByText(/General Physical Preparation\b/)).toBeNull()
+  it("names the athlete's sport category, without its number", () => {
+    const { getByTestId } = renderPage()
+    fireEvent.press(getByTestId('training-science-category-row'))
+    expect(getByTestId('training-science-category-name')).toHaveTextContent('Strength')
+    expect(getByTestId('training-science-category-body')).toHaveTextContent(
+      /Maximum Strength & Power/
+    )
+    expect(getByTestId('training-science-category-body')).not.toHaveTextContent(/Category 4/)
   })
 
-  it('shows each phase as load, reps or focus, and tempo instead of one dense line', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: 2 })
-
-    const { getByText, getAllByText, queryByText } = render(<TrainingSciencePage />, {
-      wrapper: AllTheProviders,
-    })
-
-    expect(getByText('60–75%')).toBeTruthy()
-    expect(getByText('75–85%')).toBeTruthy()
-    expect(getByText('85–90%')).toBeTruthy()
-    expect(getAllByText('Load')).toHaveLength(3)
-    expect(getAllByText('Tempo')).toHaveLength(3)
-    expect(queryByText(/Lighter loads/)).toBeNull()
+  it('leaves the category section and Current off with no program', () => {
+    mockProgram = null
+    const { queryByTestId, queryByText } = renderPage()
+    expect(queryByTestId('training-science-category-row')).toBeNull()
+    expect(queryByText('Current')).toBeNull()
   })
 
-  it('describes GPP as athletic durability and makes no injury-prevention claim', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: 2 })
-    const { getByText, queryByText } = render(<TrainingSciencePage />, {
-      wrapper: AllTheProviders,
-    })
-    expect(
-      getByText(
-        'Movement quality, work capacity and athletic durability. This builds the engine everything else runs on.'
-      )
-    ).toBeTruthy()
-    expect(queryByText(/injury prevention|prevents? injur/i)).toBeNull()
+  it("opens Understanding your numbers in place, on the athlete's own back squat", () => {
+    const { getByTestId, queryByTestId } = renderPage()
+    fireEvent.press(getByTestId('training-science-numbers-row'))
+    expect(queryByTestId('training-science')).toBeNull()
+    expect(getByTestId('understanding-numbers-title')).toHaveTextContent(
+      'Understanding your numbers'
+    )
+    expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(
+      'Your back squat 1RM is 200 lb. A Build set at 75% of it is 150 lb, rounded down to the nearest 5 lb.'
+    )
+    fireEvent.press(getByTestId('understanding-numbers-back'))
+    expect(getByTestId('training-science')).toBeTruthy()
+    expect(mockBack).not.toHaveBeenCalled()
   })
 
-  it('ends with the not-medical-advice footnote', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: 2 })
-    const { getByTestId } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-    expect(getByTestId('training-science-footnote').props.children).toBe(
-      'WanderFit provides general athletic strength and conditioning guidance and is not medical advice or physical therapy.'
+  it('works the example from a sample max when no back squat max is set', () => {
+    mockCoreLifts = [{ slug: 'back_squat', currentMax: null, lastUpdated: null }]
+    const { getByTestId } = renderPage()
+    fireEvent.press(getByTestId('training-science-numbers-row'))
+    expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(
+      /^Say your back squat 1RM is 135 lb\./
     )
   })
 
-  it('renders sport category section when program state exists', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: 2 })
-
-    const { getByText } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-
-    expect(getByText('Your sport category')).toBeTruthy()
+  it('handles Android hardware Back to close Understanding your numbers in place', () => {
+    const listeners: Array<() => boolean | null | undefined> = []
+    const spy = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_event, handler) => {
+        const fn = handler as unknown as () => boolean | null | undefined
+        listeners.push(fn)
+        return {
+          remove: () => {
+            const idx = listeners.indexOf(fn)
+            if (idx >= 0) listeners.splice(idx, 1)
+          },
+        }
+      })
+    try {
+      const { getByTestId, queryByTestId } = renderPage()
+      fireEvent.press(getByTestId('training-science-numbers-row'))
+      expect(queryByTestId('training-science')).toBeNull()
+      expect(listeners).toHaveLength(1)
+      let handled: boolean | null | undefined = false
+      act(() => {
+        handled = listeners[0]()
+      })
+      expect(handled).toBe(true)
+      expect(getByTestId('training-science')).toBeTruthy()
+      expect(mockBack).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
   })
 
-  it('does not render sport category section when no program state', () => {
-    mockUseQuery.mockReturnValue(null)
-
-    const { queryByText } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-
-    expect(queryByText('Your sport category')).toBeNull()
-  })
-})
-
-describe('TrainingSciencePage Category Personalization', () => {
-  beforeEach(() => {
-    mockUseQuery.mockReset()
+  it('goes back to Profile', () => {
+    const { getByTestId } = renderPage()
+    fireEvent.press(getByTestId('training-science-back'))
+    expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/profile')
+    expect(mockBack).not.toHaveBeenCalled()
+    mockCanDismiss = true
+    fireEvent.press(getByTestId('training-science-back'))
+    expect(mockDismiss).toHaveBeenCalled()
   })
 
-  it('displays sport category section for all categories', () => {
-    // Test that the section renders for each category
-    const categories = [1, 2, 3, 4]
-
-    categories.forEach((categoryId) => {
-      mockUseQuery.mockReturnValue({ gppCategoryId: categoryId })
-
-      const { getByText, unmount } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-
-      // The section header should always be visible
-      expect(getByText('Your sport category')).toBeTruthy()
-
-      unmount()
-    })
-  })
-
-  it('hides sport category section when category is undefined', () => {
-    mockUseQuery.mockReturnValue({ gppCategoryId: undefined })
-
-    const { queryByText } = render(<TrainingSciencePage />, { wrapper: AllTheProviders })
-
-    expect(queryByText('Your sport category')).toBeNull()
+  it.each(SPORT_SCHEMES)('sits on the %s instrument ground with no phase fill', (scheme) => {
+    mockScheme = scheme
+    try {
+      const { getByTestId } = renderPage()
+      const root = getByTestId('training-science') as unknown as Parameters<typeof paintedColors>[0]
+      expect(paint(root).backgroundColor).toBe(sportPaint(scheme).ground)
+      const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
+      expect(paintedColors(root).filter((c) => [...fills, '#2563EB'].includes(c))).toEqual([])
+    } finally {
+      mockScheme = 'whiteboard'
+    }
   })
 })

@@ -61,3 +61,43 @@ export function msUntilNextMidnight(date: Date): number {
   const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
   return next.getTime() - date.getTime()
 }
+
+/**
+ * The sport's own word for the start of a game, for the PRE-GAME ticker on
+ * Today ("Tip-off · Back Squat first"). Only where it reads naturally; every
+ * other sport gets "First up". The button always says Start Workout.
+ */
+export function pregameWord(sport: string): string | null {
+  switch (sport) {
+    case 'basketball':
+      return 'Tip-off'
+    case 'soccer':
+    case 'football':
+    case 'rugby':
+      return 'Kickoff'
+    case 'ice-hockey':
+    case 'field-hockey':
+    case 'lacrosse':
+      return 'Face-off'
+    case 'track-sprints-jumps':
+    case 'track-distance':
+    case 'cross-country':
+    case 'swimming':
+      return 'On your marks'
+    case 'baseball':
+    case 'softball':
+      return 'First pitch'
+    default:
+      return null
+  }
+}
+
+/** The PRE-GAME ticker: the sport's start word and the first lift, or "First up" and the lift. */
+export function pregameTicker(
+  sport: string,
+  firstLift: string | null | undefined
+): { key: string; text: string } | null {
+  if (!firstLift) return null
+  const word = pregameWord(sport)
+  return word ? { key: word, text: `${firstLift} first` } : { key: 'First up', text: firstLift }
+}

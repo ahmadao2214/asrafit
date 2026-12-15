@@ -1,5 +1,14 @@
 # Wander-Fit Development Guidelines
 
+## UI Craft: AI for UI First (Subtract Before Adding)
+
+Every UI build, tweak, or review starts with Emil Kowalski's **"AI for UI"** skills (`emil-unslop-design`, `emil-ui-review`, `emil-design-foundations`, `emil-ui-polish` in `~/.claude/skills/`). Apply them *before* `impeccable` or any other design skill — including on small iterative fixes, not just new screens.
+
+- **One control per action:** Never place two controls or two visual cues on the same screen or inside the same tappable container that perform the exact same action (e.g., never pair a pencil icon and an inline "+ load" label inside one tappable set row, and never ship two Share buttons for the same payload).
+- **One signal per state:** Don't stack redundant words beside an unambiguous glyph (e.g., a checkmark alone means Done visually; keep `"Done"` in `accessibilityLabel` for VoiceOver, and only add a word when the glyph is ambiguous, like `"Skipped"`).
+- **Subtract first:** Before adding any icon, caption, badge, divider, or helper line, ask *"what breaks if this is gone?"* and *"what on this screen already does this job?"* If nothing breaks or another element already does it, delete it.
+- **Inspect real pixels before shipping:** Check the rendered screen (simulator or Storybook) with a squint test for mismatched baselines, stacked `+` icons, or duplicate cues — passing unit tests alone does not prove visual restraint.
+
 ## Keyboard Input Handling
 
 Wrap any screen with input fields in `KeyboardAvoidingView` so the keyboard doesn't hide them:
@@ -52,7 +61,7 @@ const snapPoints = isKeyboardVisible ? [85] : [55]
 </Sheet>
 ```
 
-Reference implementation: `/components/workout/SetEditSheet.tsx`
+Reference implementation: `/components/system/SystemSheet.tsx`
 
 ## Safe Area Insets
 

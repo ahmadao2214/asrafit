@@ -1,25 +1,18 @@
 import React from 'react'
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
+let mockProgram: any
+
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => {
-    if (name === 'getCurrentProgramState') {
-      return {
-        phase: 'GPP',
-        week: 1,
-        day: 1,
-        skillLevel: 'Novice',
-        gppCategoryId: 2,
-        sportName: 'Basketball',
-      }
-    }
+    if (name === 'getCurrentProgramState') return mockProgram
     if (name === 'getIntakeHistory') return []
     if (name === 'getCoreLiftExercises') return []
     return undefined
   },
-  useMutation: () => jest.fn().mockResolvedValue({}),
+  useMutation: () => jest.fn(),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
@@ -28,73 +21,102 @@ jest.mock('../../convex/_generated/api', () => ({
       getCurrentProgramState: 'getCurrentProgramState',
       getIntakeHistory: 'getIntakeHistory',
     },
-    userMaxes: { getCoreLiftExercises: 'getCoreLiftExercises' },
-    feedback: {
-      submitRating: 'submitRating',
-      submitBugReport: 'submitBugReport',
-      submitFeatureRequest: 'submitFeatureRequest',
-    },
+    userMaxes: { getCoreLiftExercises: 'getCoreLiftExercises', setMaxBySlug: 'setMaxBySlug' },
   },
 }))
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
-  useIsFocused: () => true,
 }))
-
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
-
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({
     user: { _id: 'user_1', name: 'Test Athlete', email: 'athlete@example.com' },
     isLoading: false,
   }),
 }))
+jest.mock('../../components/SignOutButton', () => ({
+  useSignOut: () => jest.fn(),
+  useSignOutFollow: () => {},
+}))
 
-jest.mock('../../components/SignOutButton', () => ({ SignOutButton: () => null }))
-jest.mock('../../components/OneRepMaxSheet', () => ({ OneRepMaxSheet: () => null }))
+const mockSheets = { rating: jest.fn(), bug: jest.fn(), feature: jest.fn() }
+jest.mock('../../components/feedback', () => ({
+  RatingFeedbackSheet: (props: unknown) => {
+    mockSheets.rating(props)
+    return null
+  },
+  BugReportSheet: (props: unknown) => {
+    mockSheets.bug(props)
+    return null
+  },
+  FeatureRequestSheet: (props: unknown) => {
+    mockSheets.feature(props)
+    return null
+  },
+}))
+jest.mock('../../components/ReplayExcludedSurface', () => {
+  const { createElement } = jest.requireActual('react')
+  const { View } = jest.requireActual('react-native')
+  return {
+    ReplayExcludedSurface: ({ children }: { children: React.ReactNode }) =>
+      createElement(View, { testID: 'replay-excluded' }, children),
+  }
+})
 
+// eslint-disable-next-line import/first
 import ProfilePage from '../(athlete)/profile'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-describe('Profile — Feedback & support', () => {
-  it('renders Rate, Report a bug, and Request a feature rows without any My feedback history list', () => {
-    const { getByTestId, getByText, queryByText } = render(<ProfilePage />, {
-      wrapper: AllTheProviders,
-    })
+const PROGRAM = {
+  phase: 'SPP',
+  week: 2,
+  day: 3,
+  skillLevel: 'Moderate',
+  gppCategoryId: 2,
+  sportName: 'Basketball',
+}
 
-    expect(getByText('Feedback & support')).toBeTruthy()
-    expect(getByTestId('feedback-row-rate')).toBeTruthy()
-    expect(getByTestId('feedback-row-bug')).toBeTruthy()
-    expect(getByTestId('feedback-row-feature')).toBeTruthy()
-
-    // Decision 5b-B: submit + confirmation toast only, no athlete history view
-    expect(queryByText(/my feedback|my submissions|past requests/i)).toBeNull()
+describe('Profile: manual feedback and replay privacy', () => {
+  beforeEach(() => {
+    mockProgram = PROGRAM
+    Object.values(mockSheets).forEach((sheet) => sheet.mockClear())
   })
 
-  it('opens each feedback sheet when its row is pressed', async () => {
-    const { getByTestId, findByTestId } = render(<ProfilePage />, {
-      wrapper: AllTheProviders,
-    })
+  it('draws Profile inside the replay-excluded surface', () => {
+    const { getByTestId } = render(<ProfilePage />, { wrapper: AllTheProviders })
+    expect(within(getByTestId('replay-excluded')).getByTestId('profile')).toBeTruthy()
+  })
 
-    await act(async () => {
-      fireEvent.press(getByTestId('feedback-row-rate'))
-    })
-    expect(await findByTestId('rating-feedback-sheet')).toBeTruthy()
+  it('draws the loading state inside the replay-excluded surface too', () => {
+    mockProgram = undefined
+    const { getByTestId } = render(<ProfilePage />, { wrapper: AllTheProviders })
+    expect(within(getByTestId('replay-excluded')).getByTestId('profile-loading')).toBeTruthy()
+  })
 
-    await act(async () => {
-      fireEvent.press(getByTestId('feedback-row-bug'))
-    })
-    expect(await findByTestId('bug-report-sheet')).toBeTruthy()
+  it('files each manual sheet against the phase, week, day and skill level', () => {
+    const { getByTestId } = render(<ProfilePage />, { wrapper: AllTheProviders })
+    const programContext = { phase: 'SPP', week: 2, day: 3, skillLevel: 'Moderate' }
 
-    await act(async () => {
-      fireEvent.press(getByTestId('feedback-row-feature'))
-    })
-    expect(await findByTestId('feature-request-sheet')).toBeTruthy()
+    fireEvent.press(getByTestId('profile-feedback-rate'))
+    expect(mockSheets.rating).toHaveBeenLastCalledWith(
+      expect.objectContaining({ trigger: 'profile_manual', programContext })
+    )
+    fireEvent.press(getByTestId('profile-feedback-bug'))
+    expect(mockSheets.bug).toHaveBeenLastCalledWith(
+      expect.objectContaining({ source: 'profile', programContext })
+    )
+    fireEvent.press(getByTestId('profile-feedback-feature'))
+    expect(mockSheets.feature).toHaveBeenLastCalledWith(
+      expect.objectContaining({ screenRoute: '/(athlete)/profile', programContext })
+    )
   })
 })

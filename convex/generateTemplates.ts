@@ -1344,22 +1344,14 @@ function generateExercisePrescriptions(
   return exercises
 }
 
-function generateTemplateName(
-  categoryId: GppCategoryId,
-  phase: Phase,
-  skillLevel: SkillLevel,
-  week: number,
-  day: number
-): string {
-  const weekDescriptors = {
-    1: 'Foundation',
-    2: 'Build',
-    3: 'Peak',
-    4: 'Deload',
-  }
-
-  const dayName = DAY_NAMES[day] || `Day ${day}`
-  return `${dayName} - ${weekDescriptors[week as 1 | 2 | 3 | 4]}`
+/**
+ * The stored name is the day name alone ("Lower Body A"). The week already
+ * shows in the program, so new templates carry no " - Foundation/Build/Peak/
+ * Deload" suffix. Rows generated before this change keep their old names:
+ * there is no migration, and history snapshots are untouched.
+ */
+export function generateTemplateName(day: number): string {
+  return DAY_NAMES[day] || `Day ${day}`
 }
 
 function generateTemplateDescription(
@@ -1418,7 +1410,7 @@ export function generateTemplate(
     skillLevel,
     week,
     day,
-    name: generateTemplateName(categoryId, phase, skillLevel, week, day),
+    name: generateTemplateName(day),
     description: generateTemplateDescription(categoryId, phase, skillLevel, week, day),
     estimatedDurationMinutes: calculateDuration(exercises),
     exercises,

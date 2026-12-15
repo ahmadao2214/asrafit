@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Pressable, useColorScheme } from 'react-native'
-import { Button, Spinner, TextArea, XStack, YStack } from 'tamagui'
+import { XStack, YStack } from 'tamagui'
 import { Star } from '@tamagui/lucide-icons'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
-import { Body, Caption, Supporting } from '../Typography'
+import type { Scheme, Sport } from '../../lib/sportTokens'
+import {
+  ActionButton,
+  Body,
+  MUTED_OPACITY,
+  TextAction,
+  hexWithAlpha,
+  useSystemRoles,
+} from '../system'
 import { FeedbackSheetFrame } from './FeedbackSheetFrame'
+import { FeedbackError, FeedbackField } from './FeedbackParts'
 import { useSheetSession } from './useSheetSession'
 import { useFeedbackToast } from './useFeedbackToast'
 import { buildFeedbackContext, type FeedbackProgramContext } from '../../lib/feedbackContext'
@@ -22,6 +31,8 @@ export interface RatingFeedbackSheetProps {
   /** Called when the athlete closes an auto-triggered prompt without submitting. */
   onDismiss?: () => void
   onSubmitted?: () => void
+  sport?: Sport | string
+  scheme?: Scheme
 }
 
 const STAR_LABELS = ['Needs work', 'Rough', 'Okay', 'Really good', 'Love it'] as const
@@ -40,6 +51,8 @@ export function RatingFeedbackSheet({
   programContext,
   onDismiss,
   onSubmitted,
+  sport,
+  scheme,
 }: RatingFeedbackSheetProps) {
   const colorScheme = useColorScheme()
   const toast = useFeedbackToast()
@@ -104,7 +117,7 @@ export function RatingFeedbackSheet({
 
       toast.show(
         'Thanks for the rating!',
-        'Your private feedback goes straight to the WanderFit team.'
+        'Your private feedback goes straight to the AsraFit team.'
       )
       onSubmitted?.()
       // The athlete may have closed (and reopened) the sheet while this was sending.
@@ -118,122 +131,105 @@ export function RatingFeedbackSheet({
     }
   }
 
-  const remaining = FEEDBACK_RATING_NOTE_MAX - note.length
-
   return (
     <FeedbackSheetFrame
       open={open}
       onOpenChange={handleOpenChange}
-      title={trigger === 'post_workout_prompt' ? "How's WanderFit feeling?" : 'Rate WanderFit'}
-      subtitle="Shared privately with the WanderFit team to help improve your training."
+      title={trigger === 'post_workout_prompt' ? 'How’s AsraFit feeling?' : 'Rate AsraFit'}
+      subtitle="Shared privately with the AsraFit team to help improve your training."
+      sport={sport}
+      scheme={scheme}
       defaultSnapPoint={62}
       keyboardSnapPoint={88}
       testID="rating-feedback-sheet"
     >
-      <YStack gap="$4">
-        {/* 5-star picker */}
-        <YStack items="center" gap="$2" py="$1">
-          <XStack gap="$2" items="center" justify="center">
-            {[1, 2, 3, 4, 5].map((value) => {
-              const filled = value <= stars
-              return (
-                <Pressable
-                  key={value}
-                  testID={`rating-star-${value}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${value} ${value === 1 ? 'star' : 'stars'}`}
-                  accessibilityState={{ selected: value === stars }}
-                  onPress={() => handleSelectStar(value)}
-                  style={{
-                    minWidth: 48,
-                    minHeight: 48,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Star
-                    size={34}
-                    color={filled ? '$orange10' : '$color8'}
-                    fill={filled ? '#F59E0B' : 'transparent'}
-                  />
-                </Pressable>
-              )
-            })}
-          </XStack>
-          <Supporting
-            color={stars > 0 ? '$color12' : '$color10'}
-            fontWeight={stars > 0 ? '600' : '400'}
-          >
-            {stars > 0 ? STAR_LABELS[stars - 1] : 'Tap a star to rate'}
-          </Supporting>
-        </YStack>
+      <StarPicker stars={stars} onSelect={handleSelectStar} />
 
-        {/* Optional private note */}
-        <YStack gap="$2">
-          <Supporting fontWeight="600" color="$color11">
-            Anything working well or getting in your way? (Optional)
-          </Supporting>
-          <TextArea
-            testID="rating-note-input"
-            placeholder="Quick thoughts for the team..."
-            value={note}
-            onChangeText={(text) => setNote(text.slice(0, FEEDBACK_RATING_NOTE_MAX))}
-            maxLength={FEEDBACK_RATING_NOTE_MAX}
-            numberOfLines={4}
-            minH={96}
-            bg="$surface"
-            borderColor="$borderColor"
-            fontFamily="$body"
-            color="$color12"
+      <FeedbackField
+        label="Anything working well or getting in your way? (Optional)"
+        placeholder="Quick thoughts for the team..."
+        value={note}
+        onChangeText={setNote}
+        maxLength={FEEDBACK_RATING_NOTE_MAX}
+        multiline
+        countdownFrom={150}
+        testID="rating-note-input"
+      />
+
+      {error ? <FeedbackError testID="rating-error">{error}</FeedbackError> : null}
+
+      <YStack gap="$1">
+        <ActionButton
+          label="Send rating"
+          loading={isSubmitting}
+          loadingLabel="Sending..."
+          disabled={isSubmitting || stars === 0}
+          onPress={handleSubmit}
+          testID="rating-submit-button"
+        />
+        {trigger === 'post_workout_prompt' ? (
+          <TextAction
+            label="Not now"
+            disabled={isSubmitting}
+            onPress={() => handleOpenChange(false)}
+            testID="rating-dismiss-button"
           />
-          {remaining <= 150 ? (
-            <Caption color="$color10" text="right">
-              {remaining} characters left
-            </Caption>
-          ) : null}
-        </YStack>
-
-        {error ? (
-          <Supporting color="$red10" testID="rating-error">
-            {error}
-          </Supporting>
         ) : null}
-
-        <YStack gap="$2" pt="$1">
-          <Button
-            testID="rating-submit-button"
-            size="$5"
-            bg="$primary"
-            color="white"
-            fontFamily="$body"
-            fontWeight="700"
-            rounded="$4"
-            disabled={isSubmitting || stars === 0}
-            opacity={isSubmitting || stars === 0 ? 0.55 : 1}
-            pressStyle={{ bg: '$primaryPress', scale: 0.98 }}
-            onPress={handleSubmit}
-          >
-            {isSubmitting ? <Spinner color="white" /> : 'Send rating'}
-          </Button>
-
-          {trigger === 'post_workout_prompt' ? (
-            <Button
-              testID="rating-dismiss-button"
-              size="$4"
-              chromeless
-              color="$color10"
-              fontFamily="$body"
-              fontWeight="600"
-              disabled={isSubmitting}
-              onPress={() => handleOpenChange(false)}
-            >
-              <Body color="$color10" fontWeight="600">
-                Not now
-              </Body>
-            </Button>
-          ) : null}
-        </YStack>
       </YStack>
     </FeedbackSheetFrame>
+  )
+}
+
+/**
+ * Five stars. A chosen star is filled with the words colour (DESIGN.md keeps
+ * `marker` to strokes and labels, never a fill this size); the rest are a
+ * stroke in the words at 0.72. The word under them says the
+ * rating, so it never rests on colour alone.
+ */
+function StarPicker({ stars, onSelect }: { stars: number; onSelect: (value: number) => void }) {
+  const roles = useSystemRoles()
+  const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
+
+  return (
+    <YStack items="center" gap="$2" py="$1">
+      <XStack gap="$1" items="center" justify="center" role="radiogroup" aria-label="Rating">
+        {[1, 2, 3, 4, 5].map((value) => {
+          const filled = value <= stars
+          return (
+            <Pressable
+              key={value}
+              testID={`rating-star-${value}`}
+              role="radio"
+              accessibilityRole="radio"
+              accessibilityLabel={`${value} ${value === 1 ? 'star' : 'stars'}`}
+              accessibilityState={{ selected: value === stars, checked: value === stars }}
+              aria-checked={value === stars}
+              onPress={() => onSelect(value)}
+              style={({ pressed }) => ({
+                minWidth: 52,
+                minHeight: 52,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: pressed ? 0.82 : 1,
+              })}
+            >
+              <Star
+                size={36}
+                strokeWidth={filled ? 2 : 1.5}
+                color={filled ? roles.words : muted}
+                fill={filled ? String(roles.words) : 'transparent'}
+              />
+            </Pressable>
+          )
+        })}
+      </XStack>
+      <Body
+        testID="rating-star-label"
+        fontWeight={stars > 0 ? '600' : '400'}
+        opacity={stars > 0 ? 1 : MUTED_OPACITY}
+      >
+        {stars > 0 ? STAR_LABELS[stars - 1] : 'Tap a star to rate'}
+      </Body>
+    </YStack>
   )
 }

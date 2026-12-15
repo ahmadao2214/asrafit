@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import { useClerk } from '@clerk/clerk-expo'
 import { useRouter } from 'expo-router'
@@ -36,17 +36,21 @@ function toSignOutNode(element: HTMLElement): SignOutNode {
   }
 }
 
-export const SignOutButton = () => {
-  // Use `useClerk()` to access the `signOut()` function
-  const { signOut } = useClerk()
-  const router = useRouter()
+/**
+ * Keeps the sign-out control in view for the `#sign-out` link the Maestro
+ * sign-in flow opens (lib/signOutScroll.ts). Web only. `find` returns the
+ * control's DOM node.
+ */
+export function useSignOutFollow(find: () => HTMLElement | null) {
+  const findRef = useRef(find)
+  findRef.current = find
 
   useEffect(() => {
     if (Platform.OS !== 'web') return
     const follow = createSignOutFollow({
       hash: () => window.location.hash,
       button: () => {
-        const node = document.getElementById('sign-out')
+        const node = findRef.current()
         return node ? toSignOutNode(node) : null
       },
       viewportHeight: () => window.innerHeight,
@@ -81,10 +85,16 @@ export const SignOutButton = () => {
       follow.dispose()
     }
   }, [])
+}
 
-  const handleSignOut = async () => {
+/** Signs out with Clerk, then opens the First Run. */
+export function useSignOut() {
+  // Use `useClerk()` to access the `signOut()` function
+  const { signOut } = useClerk()
+  const router = useRouter()
+
+  return useCallback(async () => {
     try {
-      console.log('Signing out...')
       await signOut()
       // Signed out means the First Run, where "I have an account" leads back
       // to sign-in. Going straight there skips the root's loading state.
@@ -94,20 +104,26 @@ export const SignOutButton = () => {
       // for more info on error handling
       console.error('Sign out error:', JSON.stringify(err, null, 2))
     }
-  }
+  }, [signOut, router])
+}
+
+export const SignOutButton = () => {
+  const handleSignOut = useSignOut()
+  useSignOutFollow(() => document.getElementById('sign-out'))
 
   return (
     <Button
       testID="sign-out"
       nativeID="sign-out"
       size="$4"
-      bg="$color4"
+      // A second action stays text: only the main action is a filled button
+      chromeless
       color="$color12"
       icon={LogOut}
       fontFamily="$body"
       fontWeight="600"
       rounded="$4"
-      pressStyle={{ bg: '$color5' }}
+      pressStyle={{ opacity: 0.7 }}
       onPress={handleSignOut}
     >
       Sign Out

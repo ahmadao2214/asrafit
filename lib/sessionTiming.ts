@@ -29,6 +29,45 @@ export function pausedSecondsAfterResume(clock: SessionClock, now: number): numb
   return total + Math.max(0, Math.round((now - clock.pausedAt) / 1000))
 }
 
+/**
+ * How often an open workout screen tells the server the session is live
+ * (`touchSession`), while it is focused and the app is in the foreground.
+ */
+export const HEARTBEAT_MS = 30_000
+
+/**
+ * How long a running session must go without a save or heartbeat before it
+ * counts as left (Today, Execute's open-time check and Start on the same
+ * workout pause it then). Not a few heartbeats: the workout screen has no
+ * keep-awake, so phones lock during rests and the beats stop. A short limit
+ * would take a resting athlete for gone and cut the locked rest out of the
+ * workout whenever the app is killed while locked, a mobile browser drops the
+ * tab, or a second device's Today looks. The pause point is always the last
+ * save or beat, so this limit doesn't change where a session left for real
+ * is cut; it only decides how much silence counts as leaving.
+ */
+export const ABANDONED_AFTER_MS = 15 * 60_000
+
+/**
+ * A session left without Exit (app closed, reloaded or crashed mid-workout)
+ * keeps its clock running. When Today shows it, it's paused as of its last
+ * save. `pausedAt`: pause it there. `waitMs`: it saved too recently to call
+ * it left; ask again after that. `null`: it's already paused.
+ */
+export function abandonedPause(
+  clock: SessionClock & { lastActiveAt?: number },
+  now: number
+): { pausedAt: number } | { waitMs: number } | null {
+  if (clock.pausedAt !== undefined) return null
+  const last = clock.lastActiveAt
+  if (last !== undefined && now - last < ABANDONED_AFTER_MS) {
+    return { waitMs: ABANDONED_AFTER_MS - Math.max(0, now - last) }
+  }
+  // A session from before lastActiveAt was saved: pausing now at least stops the clock
+  const at = last ?? now
+  return { pausedAt: Math.min(now, Math.max(clock.startedAt, at)) }
+}
+
 /** "Paused yesterday": when a paused workout was left, for the Today card. */
 export function pausedLabel(pausedAt: number, now: Date): string {
   const paused = new Date(pausedAt)

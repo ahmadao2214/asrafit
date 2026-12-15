@@ -1,0 +1,149 @@
+{
+  "reference": "assets/exercise-figure/goblet.wfm",
+  "clips": {
+    "walking_lunge": {
+      "slugs": ["walking_lunge"],
+      "frames": 67,
+      "fps": 22,
+      "pose_phase": 0.18,
+      "azimuth": 62,
+      "aspect": 1
+    },
+    "lateral_lunge": {
+      "slugs": ["lateral_lunge"],
+      "frames": 61,
+      "fps": 25,
+      "pose_phase": 0.5,
+      "azimuth": 23,
+      "aspect": 1
+    },
+    "alternating_lunge_jump": {
+      "slugs": ["alternating_lunge_jump"],
+      "frames": 61,
+      "fps": 30,
+      "pose_phase": 0.183,
+      "azimuth": 59,
+      "aspect": 1
+    },
+    "assisted_squat": {
+      "slugs": ["assisted_squat"],
+      "frames": 61,
+      "fps": 25,
+      "pose_phase": 0.54,
+      "azimuth": 40,
+      "aspect": 1
+    },
+    "single_leg_hip_thrust": {
+      "slugs": ["single_leg_hip_thrust"],
+      "frames": 61,
+      "fps": 25,
+      "pose_phase": 0.526,
+      "azimuth": 72,
+      "aspect": 1.65
+    },
+    "pogo_hops": {
+      "slugs": ["pogo_hops"],
+      "frames": 70,
+      "fps": 50,
+      "pose_phase": 0.543,
+      "azimuth": 31,
+      "aspect": 1
+    },
+    "broad_jump": {
+      "slugs": ["broad_jump", "standing_long_jump", "broad_jump_warmup"],
+      "frames": 66,
+      "fps": 25,
+      "pose_phase": 0.252,
+      "azimuth": 66,
+      "aspect": 1
+    },
+    "consecutive_broad_jumps": {
+      "slugs": ["consecutive_broad_jumps"],
+      "frames": 71,
+      "fps": 25,
+      "pose_phase": 0.204,
+      "azimuth": 67,
+      "aspect": 1.1
+    },
+    "depth_jump": {
+      "slugs": ["depth_jump", "drop_jump"],
+      "frames": 81,
+      "fps": 25,
+      "pose_phase": 0.295,
+      "azimuth": 59,
+      "aspect": 1
+    },
+    "deceleration_skater_jump": {
+      "slugs": ["deceleration_skater_jump"],
+      "frames": 71,
+      "fps": 25,
+      "pose_phase": 0.446,
+      "azimuth": 26,
+      "aspect": 1
+    },
+    "lateral_shuffle": {
+      "slugs": ["lateral_shuffle"],
+      "frames": 73,
+      "fps": 30,
+      "pose_phase": 0.306,
+      "azimuth": 19,
+      "aspect": 1
+    },
+    "lateral_step_up_clean": {
+      "slugs": ["lateral_step_up"],
+      "frames": 73,
+      "fps": 25,
+      "pose_phase": 0.405,
+      "azimuth": 23,
+      "aspect": 1
+    },
+    "single_leg_squat_box_clean": {
+      "slugs": ["single_leg_squat_box"],
+      "frames": 67,
+      "fps": 25,
+      "pose_phase": 0.465,
+      "azimuth": 63,
+      "aspect": 1
+    },
+    "assisted_pistol_squat": {
+      "slugs": ["assisted_pistol_squat"],
+      "frames": 67,
+      "fps": 25,
+      "pose_phase": 0.5,
+      "azimuth": 55,
+      "aspect": 1
+    },
+    "step_up": {
+      "slugs": ["step_up"],
+      "frames": 67,
+      "fps": 25,
+      "pose_phase": 0.356,
+      "azimuth": 65,
+      "aspect": 1
+    },
+    "low_box_step_up": {
+      "slugs": ["low_box_step_up"],
+      "frames": 67,
+      "fps": 30,
+      "pose_phase": 0.408,
+      "azimuth": 55,
+      "aspect": 1
+    },
+    "deficit_reverse_lunge": {
+      "slugs": ["deficit_reverse_lunge"],
+      "frames": 67,
+      "fps": 25,
+      "pose_phase": 0.5,
+      "azimuth": 58,
+      "aspect": 1
+    },
+    "box_jump_warmup": {
+      "slugs": ["box_jump_warmup"],
+      "frames": 79,
+      "fps": 28,
+      "pose_phase": 0.3,
+      "azimuth": 58,
+      "aspect": 1
+    }
+  }
+}

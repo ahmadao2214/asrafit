@@ -9,6 +9,7 @@ import {
   normalizeWebPathSegments,
 } from '../analyticsRoutes'
 import { normalizeWebUrlToRoutePattern } from '../telemetryWebPayload'
+import { shouldRecordSessionReplay } from '../sessionReplayGate'
 
 function webRoutePatternsUnder(dir: string, prefix: string[] = [], indexOnly = false): string[] {
   const found: string[] = []
@@ -81,8 +82,35 @@ describe('analyticsRoutes', () => {
         '/(athlete)/profile',
         '/(athlete)/settings',
         '/(athlete)/workout/[id]',
+        '/(athlete)/workout/review/[id]',
       ]
       expect(excluded.filter((r) => !isReplayExcludedRoute(r))).toEqual([])
+    })
+
+    it("never records a session's review, from Workout detail or from History", () => {
+      const gate = (segments: string[]) =>
+        shouldRecordSessionReplay({
+          platform: 'web',
+          envEnabled: true,
+          isAuthenticated: true,
+          hasCompletedIntake: true,
+          ageGroup: '18-35',
+          analyticsOptOut: false,
+          sessionReplayOptIn: true,
+          normalizedRoute: normalizeRouteSegments(segments),
+        })
+      // The gate is open on an allowed route, so a false below is the route's doing
+      expect(gate(['(athlete)', 'history'])).toBe(true)
+      const entryPoints = {
+        workoutDetail: ['(athlete)', 'workout', '[id]'],
+        historyReview: ['(athlete)', 'workout', 'review', '[id]'],
+        // A raw session id in place of the placeholder
+        historyReviewById: ['(athlete)', 'workout', 'review', 'j57a1b2c3d4e5f6g7h8i9k0l1m2n3p4q'],
+      }
+      const recorded = Object.entries(entryPoints)
+        .filter(([, segments]) => gate(segments))
+        .map(([name]) => name)
+      expect(recorded).toEqual([])
     })
 
     it('allows eligible athlete training routes when all other gates pass', () => {

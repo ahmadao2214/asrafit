@@ -16,19 +16,21 @@ url: ${VERIFY_URL}
 - openLink: ${output.profileBottomUrl}
 - extendedWaitUntil:
     visible:
-      id: profile-app-settings
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - tapOn:
-    id: profile-app-settings
+    id: "profile-app-settings|App settings"
 - extendedWaitUntil:
-    visible: "App Settings"
+    visible:
+      id: settings-title
     timeout: 30000
 - assertVisible: "Privacy"
-- assertVisible: "Use with Claude"
+- assertVisible: "Connect your AI assistant"
 - assertVisible: "Share anonymous usage analytics"
 - assertVisible: ".*Never includes your name.*"
 - takeScreenshot: 01-settings-telemetry
-# Toggle analytics off; the description switches to the opted-out line
+# Toggle analytics off: the whole row is the switch, named by its label. The
+# description switches to the opted-out line
 - tapOn:
     id: "Share anonymous usage analytics"
 - extendedWaitUntil:
@@ -41,12 +43,13 @@ url: ${VERIFY_URL}
 # Back lands on Profile at its previous scroll position, near the Settings row
 - extendedWaitUntil:
     visible:
-      id: profile-app-settings
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - tapOn:
-    id: profile-app-settings
+    id: "profile-app-settings|App settings"
 - extendedWaitUntil:
-    visible: "App Settings"
+    visible:
+      id: settings-title
     timeout: 30000
 - extendedWaitUntil:
     visible: ".*send usage data from this account.*"

@@ -1,0 +1,235 @@
+import { useCallback, useState } from 'react'
+import { useMutation, useQuery } from 'convex/react'
+import { useRouter } from 'expo-router'
+import { api } from '../convex/_generated/api'
+import { useAuth } from './useAuth'
+import { useCurrentDate } from './useCurrentDate'
+import { usePauseAbandonedSession } from './usePauseAbandonedSession'
+import { useStartWorkout } from './useStartWorkout'
+import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
+import { normalizeExerciseOrder } from '../lib/executionOrder'
+import { resolveSportSlug, type SportSlug } from '../lib/sportTokens'
+import { EXECUTE_ENTRY_DIRECT, lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
+import {
+  athleteDayOf,
+  todayFrom,
+  todayPausedFrom,
+  type TodayData,
+  type TodayPausedData,
+} from '../lib/trainingScreens'
+import { warmupSummary } from '../lib/workoutMeta'
+import type { PrescribedExercise } from '../lib/workoutScreens'
+import {
+  warmupSheetDataOf,
+  warmupStepsOf,
+  type WarmupSheetContent,
+  type WarmupSource,
+} from './useWarmupSequence'
+
+type TemplateExercise = WarmupSource & PrescribedExercise
+
+export interface TodayActions {
+  /** Starts today's workout and opens it, warm-up first. */
+  onStartWorkout: () => void
+  /** The card's title row (and View Workout once done): the workout detail. */
+  onOpenWorkout: () => void
+  /** The warm-up row: the warm-up sheet, over Today. */
+  onOpenWarmup: () => void
+  /** A schedule row under the board (Up next is the first): that workout's detail. */
+  onOpenUpNext: (templateId?: string) => void
+  onOpenCheckIn: () => void
+  onGetStarted: () => void
+  onSelectTab: (tab: AthleteTabId) => void
+}
+
+export interface TodayPausedActions {
+  onResumeWorkout: () => void
+  onDiscardWorkout: () => void
+  onConfirmDiscard: () => void
+  onKeepWorkout: () => void
+  onSelectTab: (tab: AthleteTabId) => void
+}
+
+export type TodayScreenModel =
+  | { status: 'loading' }
+  | { status: 'signed-out' }
+  | {
+      status: 'today'
+      sport: SportSlug
+      data: TodayData
+      /** Start Workout is starting the session. */
+      starting: boolean
+      /** Today's session status or unlocked phases are still loading: Start waits. */
+      startPending: boolean
+      /** Today's workout is in a locked phase: why, in place of Start Workout. */
+      locked: { text: string; actionLabel?: string } | null
+      /** The warm-up sheet opened from the card's warm-up row. */
+      warmupSheet: { open: boolean; data: WarmupSheetContent | null; onClose: () => void }
+      actions: TodayActions
+    }
+  | {
+      status: 'paused'
+      sport: SportSlug
+      data: TodayPausedData
+      busy: boolean
+      confirmingDiscard: boolean
+      actions: TodayPausedActions
+    }
+
+/**
+ * Today's props from the queries the Today route has always made: the program
+ * state, today's workout and its session, a paused session, the check-in, and
+ * the program calendar for Up next. A paused session comes first, whichever
+ * day it is from.
+ */
+export function useTodayScreen(): TodayScreenModel {
+  const { user, isLoading: authLoading } = useAuth()
+  const router = useRouter()
+  const now = useCurrentDate()
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
+  const [warmupOpen, setWarmupOpen] = useState(false)
+  // Started straight from the card: no workout detail sits under Execute, so
+  // its Back goes to Today rather than back()
+  const toExecute = useCallback(
+    (sessionId: string) =>
+      router.push({
+        pathname: '/(athlete)/workout/execute/[id]',
+        params: { id: sessionId, entry: EXECUTE_ENTRY_DIRECT },
+      }),
+    [router]
+  )
+  const { starting, start } = useStartWorkout(toExecute)
+
+  const signedIn = user ? {} : 'skip'
+  // The athlete's day, as Program sends it: today's pick and the calendar's
+  // today follow their clock, not the server's UTC day
+  const athleteDay = user ? athleteDayOf(now) : 'skip'
+  const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
+  const todayWorkout = useQuery(api.scheduleOverrides.getTodayWorkout, athleteDay)
+  const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
+  const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)
+  const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, athleteDay)
+  const scaledTodayWorkout = useQuery(
+    api.programTemplates.getWorkoutWithScaling,
+    todayWorkout ? { templateId: todayWorkout._id } : 'skip'
+  )
+  const todaySession = useQuery(
+    api.gppWorkoutSessions.getSessionForTemplate,
+    todayWorkout ? { templateId: todayWorkout._id } : 'skip'
+  )
+  const abandonSession = useMutation(api.gppWorkoutSessions.abandonSession)
+  // A session left without Exit stops counting time once Today shows it
+  usePauseAbandonedSession(activeSession)
+
+  if (authLoading) return { status: 'loading' }
+  if (!user) return { status: 'signed-out' }
+  if (programState === undefined || activeSession === undefined || todayWorkout === undefined) {
+    return { status: 'loading' }
+  }
+
+  const resolvedTodayWorkout = scaledTodayWorkout ?? todayWorkout
+  const sport = resolveSportSlug(programState?.sportName)
+  const onSelectTab = (tab: AthleteTabId) => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
+
+  if (programState && activeSession) {
+    const session = activeSession
+    return {
+      status: 'paused',
+      sport,
+      data: todayPausedFrom({ now, state: programState, session, workout: resolvedTodayWorkout }),
+      busy: discarding,
+      confirmingDiscard,
+      actions: {
+        onResumeWorkout: () =>
+          router.push({ pathname: '/(athlete)/workout/execute/[id]', params: { id: session._id } }),
+        onDiscardWorkout: () => setConfirmingDiscard(true),
+        onKeepWorkout: () => setConfirmingDiscard(false),
+        onConfirmDiscard: async () => {
+          setDiscarding(true)
+          try {
+            await abandonSession({ sessionId: session._id })
+            setConfirmingDiscard(false)
+          } catch (error) {
+            console.error('Failed to discard workout:', error)
+          } finally {
+            setDiscarding(false)
+          }
+        },
+        onSelectTab,
+      },
+    }
+  }
+
+  const base = todayFrom({
+    now,
+    state: programState,
+    workout: resolvedTodayWorkout,
+    todaySession,
+    calendar: calendar?.calendarData,
+    checkInPhase: reassessment?.reassessmentPending ? reassessment.pendingForPhase : null,
+  })
+  const templateExercises = (resolvedTodayWorkout?.exercises ??
+    []) as unknown as readonly TemplateExercise[]
+  // The warm-up row on the card and its sheet, from the same template the workout detail reads
+  const warmup = (() => {
+    if (!resolvedTodayWorkout || base.workout?.done) return null
+    const { steps, minutes } = warmupStepsOf(templateExercises)
+    return steps.length > 0
+      ? warmupSummary({ durationMin: minutes, phaseCount: 0, exerciseCount: steps.length })
+      : null
+  })()
+  const warmupSheetData = warmup ? warmupSheetDataOf(templateExercises) : null
+  const data: TodayData = base.workout ? { ...base, workout: { ...base.workout, warmup } } : base
+  // A saved focus can point into a phase that isn't unlocked: the card then
+  // reads only, as the workout detail does. Until the calendar says which
+  // phases are open, and the session query says whether today's workout is
+  // done, Start waits, so it can't start a locked workout or a redo.
+  const unlockedPhases = calendar?.unlockedPhases as readonly string[] | undefined
+  const isLocked =
+    !!todayWorkout && !!unlockedPhases && !unlockedPhases.includes(todayWorkout.phase)
+  const locked = isLocked
+    ? lockedPhaseNotice(todayWorkout.phase, !!reassessment?.reassessmentPending)
+    : null
+  const startPending = !!todayWorkout && (todaySession === undefined || calendar === undefined)
+  const openWorkout = () => {
+    if (todayWorkout) router.push(`/(athlete)/workout/${todayWorkout._id}`)
+  }
+
+  return {
+    status: 'today',
+    sport,
+    data,
+    starting,
+    startPending,
+    locked,
+    warmupSheet: {
+      open: warmupOpen && warmupSheetData !== null,
+      data: warmupSheetData,
+      onClose: () => setWarmupOpen(false),
+    },
+    actions: {
+      onStartWorkout: () => {
+        if (!todayWorkout || startPending || locked || data.workout?.done) return
+        // In the order an earlier session of this workout saved, as the detail would start it
+        const order = normalizeExerciseOrder(
+          todaySession?.exerciseOrder as number[] | undefined,
+          templateExercises
+        )
+        void start({
+          templateId: todayWorkout._id,
+          exerciseOrder: startOrderArg(order, templateExercises),
+        })
+      },
+      onOpenWorkout: openWorkout,
+      onOpenWarmup: () => setWarmupOpen(true),
+      onOpenUpNext: (templateId?: string) => {
+        const id = templateId ?? data.upNext?.templateId
+        if (id) router.push(`/(athlete)/workout/${id}`)
+      },
+      onOpenCheckIn: () => router.push('/(reassessment)/celebration' as never),
+      onGetStarted: () => router.replace('/'),
+      onSelectTab,
+    },
+  }
+}

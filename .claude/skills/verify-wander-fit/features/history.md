@@ -1,34 +1,28 @@
 # History
 
-An athlete who has finished workouts sees them on the History tab, with a one-line progress summary under the title. Regression for PR #105: History used to read the trainer-era `workoutSessions` table, so it was empty for every GPP athlete; it now reads `gppWorkoutSessions.getHistory`.
+An athlete who has finished a workout sees it on the History tab.
 
 ## Sub-features
 
-- `history-lists-gpp-session`: the session row (`GPP W1D1`) shows the completed check (`history-completed`, spoken "Completed") and no `Not finished` chip. The empty state (`No workouts yet`) does not show.
-- `history-progress-line`: the title has `15 workouts done · 2 weeks on plan` under it (3 weeks near midnight on Sunday, when the local and UTC weeks differ). Progress lives on History, not on Profile or Today (design audit F06).
-- `history-weeks-on-plan`: weeks on plan (`lib/weeksOnPlan.ts`) counts Monday-to-Sunday weeks in a row with at least the scheduled number of workouts, on any days. It shows only from 2 up and never reads "0 weeks" or "streak lost". Today's caption shows only "N workouts done".
+- `history-lists-gpp-session`: a persona provisioned with `--state with-history` (onboarded, plus completed GPP W1D1 sessions: one now and one at noon UTC on every day of the two Monday-to-Sunday weeks before this one) signs in, opens History (`history-supporting`, the redesign instrument screen in `components/screens/record/HistoryScreen.tsx`), and sees a session row whose meta line ends with the phase as a word (`Wed, Nov 25 · 45 min · Build`) and reads Done, in the words colour. No row reads "Not finished". History empty (`history-empty`, the board screen with "No workouts logged yet") must not show.
+- `history-progress-line`: the same persona sees "15 workouts done · 2 weeks on plan" under the title. Progress lives on History, not on Profile or Today (design audit F06).
+- `history-weeks-by-group`: rows are grouped into Sunday-to-Saturday weeks in the athlete's local time, the weeks Program's schedule uses: This week, Last week, then Week of a Sunday (`lib/historyScreen.ts`).
+- `history-open-review`: every session row is a button with a trailing chevron. Tapping a finished row (VoiceOver: "{name}, {date}. Open review.") opens that session's own review at `/(athlete)/workout/review/[id]?from=history` (session id, read by `gppWorkoutSessions.getCompletedSessionReview`), not the workout's latest session. The lifts come from the session's own log, so a workout regenerated since can't hide or add a lift, and a session whose workout was removed still opens. The review is one list (no Review | Preview tabs): each row shows the lift's name with what was logged under it (`135 lb × 6, 6, 6 · RPE 7`, or Not logged) on the left, and its status (a checkmark read aloud as Done, Partial, or Skipped) with the plan under it (`Plan 3 × 6 · 135 lb`, from the workout as prescribed now, `workout-review-lift-<id>-plan`) on the right. A Partial lift also says what fell short (`2 of 3 sets`). A removed workout's rows have no plan line. A lift reads Done when every set the session allocated (scaled for the athlete, plus any extra set logged with "+ Add set") is logged. The review has no Do again ("Do workout again" must not show) and records no session replay. The review is dated by the session's start, the date its row shows (`Sat, Nov 14 · Done`), even for a session left open for days. Back (on screen, `id: "workout-review-back|Back"` since web reports it by its label, or Android hardware Back while the review is focused) returns to History.
+- `history-open-unfinished`: tapping a row that reads Not finished (VoiceOver: "… Not finished. Open workout.") opens that workout's detail at `/(athlete)/workout/[templateId]?from=history`, where Resume Workout (a session still in progress) or Start Workout (an abandoned one, which the server can't resume) picks it back up. Back returns to History. The `with-history` persona has no unfinished session, so the Maestro flow covers only `history-open-review`; this one is covered by `app/__tests__/history-sessions.test.tsx`.
+- `history-weeks-on-plan`: weeks on plan (`lib/weeksOnPlan.ts`) counts Monday-to-Sunday weeks in a row where the athlete did at least their scheduled number of workouts, on any days. It shows only from 2 up and only on History. It never reads "0 weeks" or "streak lost": after a short week it just drops out of the line. Today's caption under the phase shows "N workouts done" only.
 
 ## How to get to it (user POV)
 
-- Sign in and tap the History tab.
+Sign in as an athlete with completed workouts and tap the `History` tab in the bottom bar (or navigate directly to `/history`).
 
 ## Driving it with Maestro
 
-Preconditions:
+Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_URL_E2E` is set, and the E2E deployment has current functions (`node scripts/verify/run.mjs deploy`).
 
-- `node scripts/verify/run.mjs doctor` passed; the e2e URL is set.
-- The persona is `--state with-history`: onboarded, plus completed GPP W1D1 sessions, one now and one at noon UTC on every day of the two Monday-to-Sunday weeks before this one. `run.mjs all` creates it.
-
-- **Whole journey.** Run `node scripts/verify/run.mjs all history`. It exits `0` with `- history: passed`, and the persona and its sessions are deleted.
-- **Sign in.** The journey runs `.maestro/subflows/_open-sign-in.yaml` and `.maestro/subflows/_sign-in.yaml` and waits for `id: today-workout-card` (`01-today`).
-- **Open History.** It taps `History` and waits for `Workout history` and `GPP W1D1`.
-- **Completed row.** It asserts `id: "history-completed|Completed"` and that `Not finished` and `No workouts yet` are not visible.
-- **Progress line.** It asserts `15 workouts done · [23] weeks on plan` (`02-history`).
-- **Side effect.** The rows come from the backend: History reads `gppWorkoutSessions.getHistory` for the seeded sessions, so the listed row is itself the stored state. `persona inspect` also lists each session's status and how many main exercises are not fully logged.
-- **Proof.** `e2e-artifacts/history/web/<timestamp>/history/` holds `01-today.png`, `02-history.png` under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/history/web/result.json` with `"status": "passed"`.
+- `node scripts/verify/run.mjs all history` creates the `with-history` persona, runs `.maestro/web/history.yaml`, and deletes the persona (its sessions go with it).
+- The web entry launches and runs `.maestro/journeys/history.yaml`, which signs in through `.maestro/subflows/_sign-in.yaml`.
 
 ## Gotchas
 
-- Web reports the aria-label as the id, native reports the testID, so the completed check matches `history-completed|Completed`.
-- The weeks count depends on the clock: the seed is in UTC weeks and the app counts local weeks. The flow accepts 2 or 3; don't pin it to one.
-- A History screen showing `No workouts yet` for this persona is a product regression (the #105 bug), not drift.
+- Regression for PR #105: History previously read the trainer-era `workoutSessions` table, so it was empty for every GPP athlete. It now reads `gppWorkoutSessions.getHistory`.
+- Direct cold navigation to `/history` waits for Clerk's `useUser().isLoaded` before evaluating auth redirects so authenticated sessions do not bounce to Today or blank out.

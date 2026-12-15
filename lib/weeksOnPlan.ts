@@ -52,7 +52,7 @@ export function dateToDayNumber(date: string): number {
 }
 
 /** Monday-to-Sunday week number of a day number */
-function weekOf(dayNumber: number): number {
+export function weekOf(dayNumber: number): number {
   return Math.floor((dayNumber - FIRST_MONDAY) / 7)
 }
 

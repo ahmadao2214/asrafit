@@ -1,6 +1,8 @@
 url: ${VERIFY_URL}
 ---
-# In-app feedback journey:
+# In-app feedback journey. On web the driver reports a labelled control's
+# aria-label as its id and native reports the testID, so those taps match both.
+#
 # Signs in as an onboarded athlete, opens Profile -> Feedback & support,
 # submits a private star rating, a bug report, and a feature request,
 # and confirms no in-app "My feedback" history list is shown.
@@ -22,7 +24,7 @@ url: ${VERIFY_URL}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
     visible:
-      id: feedback-row-rate
+      id: 'profile-feedback-rate|Rate AsraFit'
     timeout: 30000
 - assertVisible: "Feedback & support"
 - assertNotVisible: "(?i)my feedback|my submissions"
@@ -30,7 +32,7 @@ url: ${VERIFY_URL}
 
 # 1. Private star rating
 - tapOn:
-    id: feedback-row-rate
+    id: 'profile-feedback-rate|Rate AsraFit'
 # Web reports aria-label ("5 stars") as id; native reports testID ("rating-star-5").
 - extendedWaitUntil:
     visible:
@@ -39,14 +41,14 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "rating-star-5|5 stars"
 - tapOn:
-    id: rating-note-input
+    id: 'rating-note-input|Anything working well.*'
 - inputText: "Great training plan"
 # The sheet scrolls inside itself; its submit button starts below the 625px
 # web viewport, which the driver omits. Drag the sheet's content up to it.
 - repeat:
     while:
       notVisible:
-        id: rating-submit-button
+        id: 'rating-submit-button|Send rating'
     times: 4
     commands:
       - swipe:
@@ -54,7 +56,7 @@ url: ${VERIFY_URL}
           end: "50%, 45%"
           duration: 400
 - tapOn:
-    id: rating-submit-button
+    id: 'rating-submit-button|Send rating'
 - extendedWaitUntil:
     visible: "Thanks for the rating!"
     timeout: 15000
@@ -68,23 +70,23 @@ url: ${VERIFY_URL}
 
 # 2. Bug report
 - tapOn:
-    id: feedback-row-bug
+    id: 'profile-feedback-bug|Report a bug'
 - extendedWaitUntil:
     visible:
-      id: bug-title-input
+      id: 'bug-title-input|Short summary'
     timeout: 15000
 - tapOn:
-    id: bug-title-input
+    id: 'bug-title-input|Short summary'
 - inputText: "Timer label clipped"
 - tapOn:
-    id: bug-details-input
+    id: 'bug-details-input|What happened\?'
 - inputText: "Noticed minor clipping on narrow viewport"
 # The sheet scrolls inside itself; its submit button starts below the 625px
 # web viewport, which the driver omits. Drag the sheet's content up to it.
 - repeat:
     while:
       notVisible:
-        id: bug-submit-button
+        id: 'bug-submit-button|Send bug report'
     times: 4
     commands:
       - swipe:
@@ -94,7 +96,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: bug-severity-minor
 - tapOn:
-    id: bug-submit-button
+    id: 'bug-submit-button|Send bug report'
 - extendedWaitUntil:
     visible: "Bug report sent"
     timeout: 15000
@@ -108,7 +110,7 @@ url: ${VERIFY_URL}
 
 # 3. Feature request
 - tapOn:
-    id: feedback-row-feature
+    id: 'profile-feedback-feature|Request a feature'
 - extendedWaitUntil:
     visible:
       id: feature-category-progress_maxes
@@ -116,14 +118,14 @@ url: ${VERIFY_URL}
 - tapOn:
     id: feature-category-progress_maxes
 - tapOn:
-    id: feature-title-input
+    id: 'feature-title-input|Idea title'
 - inputText: "Rest timer audio cue"
 # The sheet scrolls inside itself; its submit button starts below the 625px
 # web viewport, which the driver omits. Drag the sheet's content up to it.
 - repeat:
     while:
       notVisible:
-        id: feature-submit-button
+        id: 'feature-submit-button|Send idea'
     times: 4
     commands:
       - swipe:
@@ -131,10 +133,10 @@ url: ${VERIFY_URL}
           end: "50%, 45%"
           duration: 400
 - tapOn:
-    id: feature-details-input
+    id: 'feature-details-input|How would this help your training\?'
 - inputText: "Short chime when rest finishes"
 - tapOn:
-    id: feature-submit-button
+    id: 'feature-submit-button|Send idea'
 - extendedWaitUntil:
     visible: "Idea sent!"
     timeout: 15000

@@ -3,6 +3,7 @@ import schema from '../schema'
 import { api, internal } from '../_generated/api'
 import { convexModules } from '../../jest/convexModules'
 import { isPrivateRatingEligible } from '../../lib/feedbackEligibility'
+import { sessionPrescription } from '../gppWorkoutSessions'
 
 const modules = convexModules()
 const newTest = () => convexTest(schema, modules)
@@ -200,11 +201,130 @@ describe('e2e persona provisioning', () => {
     expect(await notLoggedAfter([])).toBe(1)
     expect(await notLoggedAfter([{ ...main, skipped: true }])).toBe(1)
     expect(await notLoggedAfter([{ ...main, sets: main.sets.slice(1) }])).toBe(1)
+    // Completed, with a skipped set: every set is done or skipped, one short of logged
+    const skippedSet = { completed: false, skipped: true }
+    expect(await notLoggedAfter([{ ...main, sets: [...main.sets.slice(1), skippedSet] }])).toBe(1)
     expect(await notLoggedAfter([main])).toBe(0)
 
     await t.mutation(internal.e2e.remove, { email })
     const left = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
     expect(left).toEqual([])
+  })
+})
+
+describe('e2e inspect: a saved log against what the session allocated', () => {
+  /** The with-history persona, on a template of the given base sets, plus its first session. */
+  async function provisioned(baseSets: number) {
+    const t = newTest()
+    await seedBasketball(t)
+    const exerciseId = await t.run(async (ctx) => {
+      const exerciseId = await ctx.db.insert('exercises', {
+        name: 'Goblet Squat',
+        slug: 'goblet_squat',
+        tags: ['squat'],
+      })
+      await ctx.db.insert('program_templates', {
+        gppCategoryId: 2,
+        phase: 'GPP',
+        skillLevel: 'Novice',
+        week: 1,
+        day: 1,
+        name: 'Lower Body Foundation',
+        estimatedDurationMinutes: 40,
+        exercises: [{ exerciseId, sets: baseSets, reps: '10', restSeconds: 60, orderIndex: 0 }],
+      })
+      return exerciseId
+    })
+    await t.mutation(internal.e2e.provision, { ...persona, state: 'with-history' })
+    const [first] = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
+    // As startSession saves it: with the athlete's scaling snapshot
+    const scalingSnapshot = {
+      categoryId: 2,
+      phase: 'GPP' as const,
+      ageGroup: '18-35' as const,
+      yearsOfExperience: 2,
+    }
+    const allocated = sessionPrescription(
+      { ...first, scalingSnapshot },
+      { tags: ['squat'], equipment: undefined }
+    )!.sets
+    const notLoggedAfter = async (sets: { completed: boolean; skipped: boolean }[]) => {
+      await t.run((ctx) =>
+        ctx.db.patch(first._id, {
+          scalingSnapshot,
+          exercises: [{ exerciseId, completed: true, skipped: false, sets }],
+        })
+      )
+      const after = await t.query(internal.e2e.inspect, { email })
+      return after.found ? after.sessions[0].mainExercisesNotLogged : null
+    }
+    return { allocated, notLoggedAfter }
+  }
+  const logged = { completed: true, skipped: false, repsCompleted: 10 }
+  const skipped = { completed: false, skipped: true }
+
+  it('catches a lift with 2 of its allocated sets logged and the rest skipped (regression)', async () => {
+    // The template's base sets are fewer than the session allocated
+    const { allocated, notLoggedAfter } = await provisioned(2)
+    expect(allocated).toBeGreaterThan(2)
+    const partial = [logged, logged, ...Array.from({ length: allocated - 2 }, () => skipped)]
+    expect(await notLoggedAfter(partial)).toBe(1)
+    expect(await notLoggedAfter(Array.from({ length: allocated }, () => logged))).toBe(0)
+  })
+
+  it('catches a save that left allocated sets out', async () => {
+    const { allocated, notLoggedAfter } = await provisioned(2)
+    expect(await notLoggedAfter(Array.from({ length: allocated - 1 }, () => logged))).toBe(1)
+  })
+
+  it('seeds warm-ups the way the workout screen saves them, so reviews leave them out', async () => {
+    const t = newTest()
+    await seedBasketball(t)
+    await t.run(async (ctx) => {
+      const exercise = (name: string, slug: string) =>
+        ctx.db.insert('exercises', { name, slug, tags: [] })
+      const catCow = await exercise('Cat-Cow', 'cat_cow')
+      const goblet = await exercise('Goblet Squat', 'goblet_squat')
+      await ctx.db.insert('program_templates', {
+        gppCategoryId: 2,
+        phase: 'GPP',
+        skillLevel: 'Novice',
+        week: 1,
+        day: 1,
+        name: 'Lower Body Foundation',
+        estimatedDurationMinutes: 40,
+        exercises: [
+          {
+            exerciseId: catCow,
+            sets: 1,
+            reps: '10',
+            restSeconds: 0,
+            orderIndex: 0,
+            section: 'warmup',
+          },
+          {
+            exerciseId: goblet,
+            sets: 3,
+            reps: '10',
+            restSeconds: 60,
+            orderIndex: 1,
+            section: 'main',
+          },
+        ],
+      })
+    })
+    await t.mutation(internal.e2e.provision, { ...persona, state: 'with-history' })
+
+    const inspected = await t.query(internal.e2e.inspect, { email })
+    expect(inspected.found && inspected.sessions[0]).toMatchObject({
+      mainExercises: 1,
+      mainExercisesNotLogged: 0,
+    })
+    const [first] = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
+    const review = await t
+      .withIdentity({ subject: persona.clerkId, email })
+      .query(api.gppWorkoutSessions.getCompletedSessionReview, { sessionId: first._id })
+    expect(review?.exercises.map((lift) => lift.exerciseName)).toEqual(['Goblet Squat'])
   })
 })
 
@@ -317,7 +437,7 @@ describe('e2e template seed', () => {
       week: 1,
       day: 1,
     })
-    expect(day1?.name).toBe('Lower Body A - Foundation')
+    expect(day1?.name).toBe('Lower Body A')
 
     const count = await t.run(
       async (ctx) => (await ctx.db.query('program_templates').collect()).length

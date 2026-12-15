@@ -53,7 +53,7 @@ export interface TrackableSetData {
  * This is used when session data was initialized from the unscaled template,
  * but the UI is rendering a scaled prescription. It preserves existing set data
  * and pads or trims the array so the number of set pills matches the current
- * prescription.
+ * prescription. Sets the athlete logged or skipped are never trimmed.
  */
 export function normalizeTrackedSets<T extends TrackableSetData>(
   sets: T[],
@@ -66,7 +66,14 @@ export function normalizeTrackedSets<T extends TrackableSetData>(
   }
 
   if (sets.length > targetCount) {
-    return sets.slice(0, targetCount)
+    // Trim only trailing sets that hold nothing, as the server does
+    // (`normalizeSetCompletions`): a lift prescribed fewer sets since the
+    // session started keeps every set the athlete logged or skipped
+    let keep = targetCount
+    sets.forEach((set, index) => {
+      if (set.completed || set.skipped) keep = Math.max(keep, index + 1)
+    })
+    return sets.slice(0, keep)
   }
 
   return [

@@ -124,47 +124,72 @@ const IGNORED_E2E_PATTERNS = [
 // Files strictly scoped to specific journeys (never shared across other routes
 // or Convex backend modules). Any non-ignored file that is in `runtimeFiles` or
 // does NOT match one of these narrow rules forces the full PR flow set.
+const EXECUTE_FLOWS = ['workout-exit-resume', 'workout-log-finish']
+const PROFILE_FLOWS = [
+  'app-settings',
+  'feedback',
+  'profile',
+  'settings-legal',
+  'settings-telemetry',
+  'sign-in',
+]
+
 const ROUTE_FLOW_RULES = [
   {
+    // A journey's own files run that journey: .maestro/web/<flow>.yaml and
+    // .maestro/journeys/<flow>.yaml.
+    match: /^\.maestro\/(web|journeys)\/[\w-]+\.yaml$/,
+    flows: (file) => [path.basename(file, '.yaml')],
+  },
+  {
     match:
-      /^(app\/\(first-run\)\/|components\/first-run\/|lib\/sportFields\.ts$|assets\/lottie\/sports\/|\.maestro\/(web|journeys)\/first-run\.yaml$)/,
+      /^(app\/\(first-run\)\/|components\/first-run\/|lib\/sportFields\.ts$|assets\/lottie\/sports\/)/,
     flows: ['first-run'],
   },
   {
-    match:
-      /^(app\/\(reassessment\)\/|components\/reassessment\/|\.maestro\/(web|journeys)\/reassessment\.yaml$)/,
+    match: /^(app\/\(reassessment\)\/|components\/reassessment\/)/,
     flows: ['reassessment'],
   },
   {
-    match: /^(app\/\(athlete\)\/history(\.tsx|\/)|\.maestro\/(web|journeys)\/history\.yaml$)/,
+    match:
+      /^(app\/\(athlete\)\/history\.tsx$|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
     flows: ['history'],
   },
   {
-    match:
-      /^(app\/\(athlete\)\/(settings|profile)(\.tsx|\/)|components\/settings\/|\.maestro\/(web|journeys)\/(app-settings|settings-telemetry|settings-legal)\.yaml$)/,
+    // History opens a finished session's review (/workout/review/[id]).
+    match: /^app\/\(athlete\)\/workout\/review\//,
+    flows: ['history'],
+  },
+  {
+    match: /^(app\/\(athlete\)\/settings\.tsx$|components\/settings\/)/,
     flows: ['app-settings', 'settings-telemetry', 'settings-legal', 'sign-in'],
   },
   {
-    // Profile hosts the Feedback & support rows the feedback journey drives.
-    match: /^(app\/\(athlete\)\/profile(\.tsx|\/)|\.maestro\/(web|journeys)\/feedback\.yaml$)/,
-    flows: ['feedback'],
+    // Profile hosts the maxes, Training Science, the Feedback & support rows,
+    // App settings and Sign out.
+    match: /^(app\/\(athlete\)\/profile\.tsx$|components\/screens\/record\/ProfileScreen\.tsx$)/,
+    flows: PROFILE_FLOWS,
   },
   {
-    // ConfettiEffect is also imported by app/(reassessment)/celebration.tsx, so
-    // exclude it from the workout-only rule (falls back to full PR suite).
+    match: /^components\/screens\/record\/MaxSheet\.tsx$/,
+    flows: ['profile'],
+  },
+  {
+    // Workout detail and Execute: the journeys that start, log, leave and
+    // finish a workout. workout-loop is nightly only.
     match:
-      /^(app\/\(athlete\)\/workout\/|components\/workout\/(?!ConfettiEffect\b)|\.maestro\/(web|journeys)\/workout-exit-resume\.yaml$)/,
-    flows: ['workout-exit-resume'],
+      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishStripScreen)\.tsx$)/,
+    flows: EXECUTE_FLOWS,
   },
   {
-    match: /^\.maestro\/(web|journeys)\/workout-loop\.yaml$/,
-    flows: ['workout-loop'],
-  },
-  {
-    match: /^(app\/\(auth\)\/|\.maestro\/(web|journeys)\/sign-in\.yaml$)/,
+    match: /^app\/\(auth\)\//,
     flows: ['sign-in'],
   },
 ]
+
+function ruleFlows(rule, file) {
+  return typeof rule.flows === 'function' ? rule.flows(file) : rule.flows
+}
 
 // Pure: choose which web flows a run must execute.
 // - main / manual runs always execute every available flow.
@@ -200,7 +225,7 @@ export function selectAffectedFlows(
       return { flows: prFlows, reason: `full PR suite (shared change: ${file})` }
     }
     for (const rule of matched) {
-      for (const flow of rule.flows) {
+      for (const flow of ruleFlows(rule, file)) {
         if (available.includes(flow)) selected.add(flow)
       }
     }

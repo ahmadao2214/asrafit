@@ -5,7 +5,7 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
 // A two-week phase: the athlete is in week 2, which looks up template week 4
-const programState = {
+const programState: Record<string, unknown> = {
   phase: 'GPP',
   week: 2,
   day: 1,
@@ -20,48 +20,127 @@ const todayWorkout = {
   week: 4,
   day: 1,
   estimatedDurationMinutes: 35,
-  exercises: [{ section: 'main' }, { section: 'main' }],
+  exercises: [
+    {
+      exerciseId: 'warm',
+      sets: 1,
+      reps: '60s',
+      orderIndex: 0,
+      section: 'warmup',
+      exercise: { name: 'Foam Roll' },
+    },
+    {
+      exerciseId: 'bench',
+      sets: 4,
+      reps: '6',
+      orderIndex: 1,
+      section: 'main',
+      exercise: { name: 'Bench Press' },
+    },
+    {
+      exerciseId: 'row',
+      sets: 3,
+      reps: '10',
+      orderIndex: 2,
+      section: 'main',
+      exercise: { name: 'Dumbbell Row' },
+    },
+  ],
 }
 
+// Sat Nov 14, 2026: today's workout; Mon Nov 16: the next one.
+const mockCalendar = {
+  calendarData: {
+    '2026-11-14': {
+      workouts: [
+        {
+          templateId: 'template_1',
+          name: 'Upper Push/Pull',
+          phase: 'GPP',
+          week: 2,
+          day: 1,
+          exerciseCount: 2,
+          estimatedDurationMinutes: 35,
+          isCompleted: false,
+        },
+      ],
+    },
+    '2026-11-16': {
+      workouts: [
+        {
+          templateId: 'template_2',
+          name: 'Lower Body Foundation',
+          phase: 'GPP',
+          week: 2,
+          day: 2,
+          exerciseCount: 5,
+          estimatedDurationMinutes: 45,
+          isCompleted: false,
+        },
+      ],
+    },
+  },
+}
+let mockReassessment: any = null
+// The calendar (with the unlocked phases) and today's session; undefined while loading
+let mockCalendarValue: any = mockCalendar
+let mockSessionForTemplate: any = null
+
 let mockCurrentSession: any = null
-let mockProgress: any = { daysCompleted: 0, weeksOnPlan: 0 }
+let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 const mockAbandon = jest.fn().mockResolvedValue({ success: true })
+const mockPauseAbandoned = jest.fn().mockResolvedValue({ paused: true })
+const mockStart = jest.fn()
 const mockPush = jest.fn()
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string) =>
     ({
       getCurrentProgramState: programState,
-      getProgressSummary: mockProgress,
       getTodayWorkout: todayWorkout,
-      getReassessmentStatus: null,
+      getWorkoutWithScaling: todayWorkout,
+      getReassessmentStatus: mockReassessment,
+      getFullProgramCalendar: mockCalendarValue,
       getCurrentSession: mockCurrentSession,
-      getSessionForTemplate: null,
+      getSessionForTemplate: mockSessionForTemplate,
     })[name],
-  useMutation: (name: string) => (name === 'abandonSession' ? mockAbandon : jest.fn()),
+  useMutation: (name: string) =>
+    name === 'abandonSession'
+      ? mockAbandon
+      : name === 'startSession'
+        ? mockStart
+        : name === 'pauseAbandonedSession'
+          ? mockPauseAbandoned
+          : jest.fn(),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     userPrograms: {
       getCurrentProgramState: 'getCurrentProgramState',
-      getProgressSummary: 'getProgressSummary',
       getReassessmentStatus: 'getReassessmentStatus',
     },
-    scheduleOverrides: { getTodayWorkout: 'getTodayWorkout' },
+    programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
+    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
+    scheduleOverrides: { getTodayWorkout: 'getTodayWorkout', setTodayFocus: 'setTodayFocus' },
     gppWorkoutSessions: {
       getCurrentSession: 'getCurrentSession',
       getSessionForTemplate: 'getSessionForTemplate',
       startSession: 'startSession',
       abandonSession: 'abandonSession',
+      pauseAbandonedSession: 'pauseAbandonedSession',
     },
   },
 }))
 
+const mockNavigate = jest.fn()
+const mockReplace = jest.fn()
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, navigate: mockNavigate, replace: mockReplace }),
   useIsFocused: () => true,
 }))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
@@ -69,42 +148,387 @@ jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: { _id: 'user_1', name: 'Test Athlete' }, isLoading: false }),
 }))
 jest.mock('../../components/SignOutButton', () => ({ SignOutButton: () => null }))
-const mockUseFeedbackPrompts = jest.fn((_options: { suppressPrompts?: boolean }) => ({
-  ratingSheetOpen: false,
-  setRatingSheetOpen: jest.fn(),
-  handleDismissRatingPrompt: jest.fn(),
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
+type MockPromptOptions = { enabled: boolean; isFocused?: boolean; suppressPrompts?: boolean }
+let mockRatingSheetOpen = false
+const mockSetRatingSheetOpen = jest.fn()
+const mockDismissRatingPrompt = jest.fn()
+const mockUseFeedbackPrompts = jest.fn((_options: MockPromptOptions) => ({
+  ratingSheetOpen: mockRatingSheetOpen,
+  setRatingSheetOpen: mockSetRatingSheetOpen,
+  handleDismissRatingPrompt: mockDismissRatingPrompt,
 }))
 jest.mock('../../hooks/useFeedbackPrompts', () => ({
-  useFeedbackPrompts: (options: { suppressPrompts?: boolean }) => mockUseFeedbackPrompts(options),
+  useFeedbackPrompts: (options: MockPromptOptions) => mockUseFeedbackPrompts(options),
+}))
+const mockRatingSheet = jest.fn((_props: Record<string, unknown>) => null)
+jest.mock('../../components/feedback', () => ({
+  ...jest.requireActual('../../components/feedback'),
+  RatingFeedbackSheet: (props: Record<string, unknown>) => mockRatingSheet(props),
 }))
 
-import { fireEvent } from '@testing-library/react-native'
+import { fireEvent, within } from '@testing-library/react-native'
 import AthleteDashboard from '../(athlete)/index'
+import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
+import { athleteDayOf } from '../../lib/trainingScreens'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-describe('Today card', () => {
-  // Weeks on plan belongs to History; Today stays about the next session
-  it('counts workouts under the phase but leaves weeks on plan to History', () => {
-    mockProgress = { daysCompleted: 5, weeksOnPlan: 3 }
+describe('Today route', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockCalendarValue = mockCalendar
+    mockSessionForTemplate = null
+    mockReassessment = null
+  })
+
+  it('renders the redesigned Today screen with the workout, its counts, and Up next', () => {
+    jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
     try {
-      const { getByText, queryByText } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      expect(getByText('5 workouts done')).toBeTruthy()
-      expect(queryByText(/on plan/)).toBeNull()
+      const { getByTestId, getByText, queryByText } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('today-heading')).toBeTruthy()
+      expect(getByTestId('today-workout-card')).toBeTruthy()
+      expect(getByTestId('today-workout-name')).toHaveTextContent('Upper Push/Pull')
+      // The plan week is on the date row; the card has no week line and no week bars.
+      expect(getByTestId('today-week')).toHaveTextContent('Week 2')
+      expect(queryByText('Week 2 of 2')).toBeNull()
+      expect(getByTestId('today-minutes')).toHaveTextContent('35')
+      expect(getByTestId('today-exercises')).toHaveTextContent('2')
+      // The board lists no lifts; the ticker names the first, the rest are one tap away on the title row
+      expect(getByTestId('today-ticker')).toHaveTextContent('Bench Press first')
+      expect(getByText('Tip-off')).toBeTruthy()
+      expect(queryByText('Dumbbell Row')).toBeNull()
+      expect(queryByText('4 × 6')).toBeNull()
+      expect(queryByText('Foam Roll')).toBeNull()
+      expect(getByTestId('today-up-next')).toBeTruthy()
+      expect(getByText('Lower Body Foundation')).toBeTruthy()
+      expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
     } finally {
-      mockProgress = { daysCompleted: 0, weeksOnPlan: 0 }
+      jest.useRealTimers()
     }
   })
 
-  it("shows the athlete's scheduled week, not the template's lookup week", () => {
-    const { getByTestId, getByText, queryByText } = render(<AthleteDashboard />, {
-      wrapper: AllTheProviders,
+  it('opens the workout detail from the title row and Up next, not from Start Workout', () => {
+    jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+    try {
+      const { getByRole } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      fireEvent.press(getByRole('button', { name: /^Upper Push\/Pull\. Open workout\.$/ }))
+      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+      fireEvent.press(getByRole('button', { name: /Up next: Monday 16/ }))
+      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_2')
+      expect(mockStart).not.toHaveBeenCalled()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('starts the workout from Start Workout and lands in execution', async () => {
+    mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false })
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('today-primary'))
     })
-    expect(getByTestId('today-workout-meta')).toBeTruthy()
-    expect(getByText('GPP W2 D1')).toBeTruthy()
-    expect(queryByText(/W4/)).toBeNull()
+    // The template's own order: no exerciseOrder, and Today is already its focus
+    expect(mockStart).toHaveBeenCalledWith({
+      ...athleteDayOf(new Date()),
+      templateId: 'template_1',
+      exerciseOrder: undefined,
+    })
+    expect(mockPush).toHaveBeenCalledTimes(1)
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(athlete)/workout/execute/[id]',
+      // A direct start: Execute's Back goes to Today, not back() into an empty stack
+      params: { id: 'session_9', entry: 'direct' },
+    })
+  })
+
+  describe("while today's session or unlocked phases are loading", () => {
+    it.each([
+      ['the session for the template', () => (mockSessionForTemplate = undefined)],
+      ['the calendar', () => (mockCalendarValue = undefined)],
+    ])('holds Start Workout until %s has loaded', async (_label, setLoading) => {
+      setLoading()
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      const primary = getByTestId('today-primary')
+      expect(primary).toHaveTextContent('Start Workout')
+      expect(primary.props.accessibilityState).toMatchObject({ disabled: true })
+      await act(async () => {
+        fireEvent.press(primary)
+      })
+      expect(mockStart).not.toHaveBeenCalled()
+      expect(mockPush).not.toHaveBeenCalled()
+    })
+
+    it('never offers a redo once the session turns out to be completed', async () => {
+      mockSessionForTemplate = undefined
+      const { getByTestId, rerender } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByTestId('today-primary').props.accessibilityState).toMatchObject({
+        disabled: true,
+      })
+      mockSessionForTemplate = { status: 'completed' }
+      rerender(<AthleteDashboard />)
+      const primary = getByTestId('today-primary')
+      expect(primary).toHaveTextContent('View Workout')
+      await act(async () => {
+        fireEvent.press(primary)
+      })
+      expect(mockStart).not.toHaveBeenCalled()
+      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+    })
+  })
+
+  // Review round 2, B: the focused workout was completed, then started again
+  // from its detail and that redo discarded. Its latest session is the
+  // abandoned redo, but its slot is done: Today shows it done, not Start.
+  it('keeps a done workout done after a discarded redo, and starts no redo', async () => {
+    mockSessionForTemplate = { _id: 'session_redo', status: 'abandoned' }
+    const slot = mockCalendar.calendarData['2026-11-14'].workouts[0]
+    mockCalendarValue = {
+      calendarData: {
+        ...mockCalendar.calendarData,
+        '2026-11-14': { workouts: [{ ...slot, isCompleted: true }] },
+      },
+    }
+    const { getByTestId, queryByText } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    const primary = getByTestId('today-primary')
+    expect(primary).toHaveTextContent('View Workout')
+    expect(queryByText('Start Workout')).toBeNull()
+    await act(async () => {
+      fireEvent.press(primary)
+    })
+    expect(mockStart).not.toHaveBeenCalled()
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+  })
+
+  it('still offers Start when an abandoned attempt is all there is and the slot is open', async () => {
+    mockSessionForTemplate = { _id: 'session_gone', status: 'abandoned' }
+    mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false })
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    expect(getByTestId('today-primary')).toHaveTextContent('Start Workout')
+    await act(async () => {
+      fireEvent.press(getByTestId('today-primary'))
+    })
+    expect(mockStart).toHaveBeenCalledWith({
+      ...athleteDayOf(new Date()),
+      templateId: 'template_1',
+      exerciseOrder: undefined,
+    })
+  })
+
+  describe("when today's workout is in a locked phase", () => {
+    const lockToSpp = () => {
+      todayWorkout.phase = 'SPP'
+      mockCalendarValue = { ...mockCalendar, unlockedPhases: ['GPP'] }
+    }
+    afterEach(() => {
+      todayWorkout.phase = 'GPP'
+    })
+
+    it('reads only: the preview notice in place of Start Workout, and the button opens the workout', async () => {
+      lockToSpp()
+      const { getByTestId, queryByText } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('today-locked-text')).toHaveTextContent(
+        /^Preview mode — complete .+ to unlock$/
+      )
+      expect(queryByText('Start Workout')).toBeNull()
+      const primary = getByTestId('today-primary')
+      expect(primary).toHaveTextContent('View Workout')
+      await act(async () => {
+        fireEvent.press(primary)
+      })
+      expect(mockStart).not.toHaveBeenCalled()
+      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+    })
+
+    it('points to the check-in when a reassessment unlocks it', () => {
+      lockToSpp()
+      mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByTestId('today-locked-text')).toHaveTextContent(
+        /^Complete your reassessment to unlock .+ workouts$/
+      )
+      fireEvent.press(getByTestId('today-locked-action'))
+      expect(mockPush).toHaveBeenCalledWith('/(reassessment)/celebration')
+      expect(mockStart).not.toHaveBeenCalled()
+    })
+
+    it('shows Start Workout for the same workout once its phase is unlocked', () => {
+      todayWorkout.phase = 'SPP'
+      mockCalendarValue = { ...mockCalendar, unlockedPhases: ['GPP', 'SPP'] }
+      const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('today-primary')).toHaveTextContent('Start Workout')
+      expect(queryByTestId('today-locked')).toBeNull()
+    })
+  })
+
+  it('says so and stays on Today when the server refuses a locked phase', async () => {
+    const alertSpy = jest.fn()
+    const originalAlert = global.alert
+    global.alert = alertSpy
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mockStart.mockRejectedValueOnce(
+        new Error(
+          '[CONVEX M(gppWorkoutSessions:startSession)] Uncaught Error: This phase is locked.'
+        )
+      )
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      await act(async () => {
+        fireEvent.press(getByTestId('today-primary'))
+      })
+      expect(alertSpy).toHaveBeenCalledWith('This phase is locked.')
+      expect(mockPush).not.toHaveBeenCalled()
+    } finally {
+      global.alert = originalAlert
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('shows Start Workout busy while it starts and ignores a second press', async () => {
+    let finish: (value: { sessionId: string }) => void = () => {}
+    mockStart.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('today-primary'))
+    })
+    expect(getByTestId('today-primary').props.accessibilityState).toMatchObject({ busy: true })
+    fireEvent.press(getByTestId('today-primary'))
+    expect(mockStart).toHaveBeenCalledTimes(1)
+    await act(async () => finish({ sessionId: 'session_9' }))
+    expect(mockPush).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns and stays on Today when the workout fails to start', async () => {
+    const alertSpy = jest.fn()
+    const originalAlert = global.alert
+    global.alert = alertSpy
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mockStart.mockRejectedValueOnce(new Error('network'))
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      await act(async () => {
+        fireEvent.press(getByTestId('today-primary'))
+      })
+      expect(alertSpy).toHaveBeenCalledWith('Failed to start workout. Please try again.')
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(getByTestId('today-primary').props.accessibilityState).toMatchObject({ busy: false })
+    } finally {
+      global.alert = originalAlert
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('opens the warm-up sheet over Today from the warm-up row, without navigating', () => {
+    jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+    try {
+      const { getByTestId, getByText, queryByText } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      const row = getByTestId('today-warmup')
+      expect(row).toHaveTextContent(/Warm-up.*1 exercise/)
+      expect(queryByText('Foam Roll')).toBeNull()
+      fireEvent.press(row)
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(getByText('Foam Roll')).toBeTruthy()
+      // As the warm-up screen reads it: a one-set timed step is its time
+      expect(getByText('60s')).toBeTruthy()
+      fireEvent.press(getByTestId('today-warmup-sheet-close'))
+      expect(mockPush).not.toHaveBeenCalled()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('switches tabs through the router', () => {
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('tab-history'))
+    expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/history')
+  })
+
+  it('offers the check-in when a phase is over, as a pressable card', () => {
+    mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+    try {
+      const { getByText } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByText('Your Build phase is over')).toBeTruthy()
+      fireEvent.press(getByText('Start check-in'))
+      expect(mockPush).toHaveBeenCalledWith('/(reassessment)/celebration')
+    } finally {
+      mockReassessment = null
+    }
+  })
+
+  describe('sport theme', () => {
+    afterEach(() => {
+      mockScheme = 'whiteboard'
+      programState.seasonStartsAt = undefined
+    })
+
+    it.each(SPORT_SCHEMES)(
+      'paints the %s instrument: ground, words and the neutral button',
+      (scheme) => {
+        mockScheme = scheme
+        const colors = sportPaint(scheme)
+        const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+        expect(paint(getByTestId('today')).backgroundColor).toBe(colors.ground)
+        expect(paint(getByTestId('today-primary')).backgroundColor).toBe(colors.button)
+      }
+    )
+
+    it.each(SPORT_SCHEMES)('keeps phase fills and Electric Blue off the %s screen', (scheme) => {
+      mockScheme = scheme
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
+      const painted = paintedColors(getByTestId('today'))
+      expect(painted.length).toBeGreaterThan(10)
+      expect(painted.filter((c) => [...fills, '#2563EB'].includes(c.toUpperCase()))).toEqual([])
+    })
+
+    it('reads the plan week on the date row, with no scorebug, no phase and no season slot', () => {
+      const { getByTestId, queryByTestId, queryByText } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      const heading = getByTestId('today-heading')
+      // Phase week 2 of GPP, two weeks a phase: plan week 2
+      expect(getByTestId('today-week')).toHaveTextContent('Week 2')
+      expect(heading.props.accessibilityRole).toBe('header')
+      expect(heading.props.accessibilityLabel).toMatch(/^\w+day, \w{3} \d+, week 2$/)
+      expect(queryByTestId('today-scorebug')).toBeNull()
+      // The phase lives on Program's slider
+      expect(queryByText(/Build \d|Train \d|Sharpen \d|PHASE/)).toBeNull()
+      expect(queryByText('SEASON')).toBeNull()
+      expect(queryByText(/GPP|SPP|SSP|SCORE/)).toBeNull()
+    })
+
+    it('shows no first-game countdown even when the season is dated', () => {
+      jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+      try {
+        programState.seasonStartsAt = new Date(2026, 11, 26, 9, 0, 0).getTime()
+        const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+        const heading = within(getByTestId('today-heading'))
+        expect(heading.queryByText('6 wks')).toBeNull()
+        expect(heading.queryByText('1ST GAME')).toBeNull()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it('opens Program from the tab bar; the week on the date row is not a button', () => {
+      const { getByTestId, queryByRole } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(queryByRole('button', { name: /Open Program/ })).toBeNull()
+      expect(getByTestId('today-week').props.onPress).toBeUndefined()
+      fireEvent.press(getByTestId('tab-program'))
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/program')
+    })
   })
 
   describe('date heading', () => {
@@ -124,12 +548,14 @@ describe('Today card', () => {
     })
 
     it('re-reads the date when the app comes back to the foreground', () => {
-      let onChange: (state: string) => void = () => {}
+      // Today listens in more than one place (the date, a workout left open)
+      const handlers: ((state: string) => void)[] = []
+      const onChange = (state: string) => handlers.forEach((handler) => handler(state))
       jest.spyOn(AppState, 'addEventListener').mockImplementation(((
         _type: string,
         handler: (state: string) => void
       ) => {
-        onChange = handler
+        handlers.push(handler)
         return { remove: jest.fn() }
       }) as any)
       jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
@@ -142,43 +568,24 @@ describe('Today card', () => {
     })
   })
 
-  // A paused session can arrive after eligibility; the rating sheet must not
-  // open over it in that window.
-  describe('feedback prompts', () => {
-    afterEach(() => {
-      mockCurrentSession = null
-    })
-    const lastSuppress = () =>
-      mockUseFeedbackPrompts.mock.calls[mockUseFeedbackPrompts.mock.calls.length - 1][0]
-        .suppressPrompts
-
-    it('holds prompts while the current session is still loading', () => {
-      mockCurrentSession = undefined
-      render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      expect(lastSuppress()).toBe(true)
-    })
-
-    it('allows prompts once the athlete has no session in progress', () => {
-      mockCurrentSession = null
-      render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      expect(lastSuppress()).toBe(false)
-    })
-  })
-
   describe('paused workout', () => {
     const paused = (templateId: string, name: string) => ({
       _id: 'session_1',
       templateId,
       status: 'in_progress',
-      startedAt: new Date(2026, 10, 13, 9, 0, 0).getTime(),
-      pausedAt: new Date(2026, 10, 13, 9, 20, 0).getTime(),
+      startedAt: new Date(2026, 10, 14, 8, 0, 0).getTime(),
+      pausedAt: new Date(2026, 10, 14, 8, 20, 0).getTime(),
+      exercises: [
+        { completed: true, skipped: false, sets: [] },
+        { completed: true, skipped: false, sets: [] },
+        { completed: false, skipped: false, sets: [] },
+      ],
       templateSnapshot: { name },
       template: { name },
     })
 
     beforeEach(() => {
       jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
-      jest.clearAllMocks()
     })
     afterEach(() => {
       mockCurrentSession = null
@@ -187,7 +594,15 @@ describe('Today card', () => {
 
     it("offers Resume for today's workout after the athlete exits it", () => {
       mockCurrentSession = paused('template_1', 'Upper Push/Pull')
-      const { getByText, queryByText } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      const { getByTestId, getByText, queryByText } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('today-paused')).toBeTruthy()
+      // Paused by the athlete at 8:20: PAUSED, the clock still at 20:00, on the second of two lifts.
+      expect(getByTestId('today-paused-status')).toHaveTextContent('Paused')
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('20:00')
+      expect(getByTestId('today-paused-exercise')).toHaveTextContent('2/2')
+      expect(getByTestId('today-paused-next')).toHaveTextContent(/Dumbbell Row/)
       fireEvent.press(getByText('Resume Workout'))
       expect(mockPush).toHaveBeenCalledWith({
         pathname: '/(athlete)/workout/execute/[id]',
@@ -196,11 +611,50 @@ describe('Today card', () => {
       expect(queryByText('Start Workout')).toBeNull()
     })
 
+    it('reads LIVE with a running clock for a session that was never paused (the app was closed mid-workout)', () => {
+      mockCurrentSession = { ...paused('template_1', 'Upper Push/Pull'), pausedAt: undefined }
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByTestId('today-paused-status')).toHaveTextContent('Live')
+      // Started at 8:00, now 9:00: an hour of active time, still running.
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('1:00:00')
+      act(() => {
+        jest.advanceTimersByTime(2000)
+      })
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('1:00:02')
+    })
+
+    it('pauses a workout left without Exit, and the board stops at its last save', async () => {
+      mockCurrentSession = { ...paused('template_1', 'Upper Push/Pull'), pausedAt: undefined }
+      const { getByTestId, rerender } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      await act(async () => {})
+      expect(mockPauseAbandoned).toHaveBeenCalledTimes(1)
+      expect(mockPauseAbandoned).toHaveBeenCalledWith({ sessionId: 'session_1' })
+      // The server paused it at its last save, 8:35: the subscription brings it back paused
+      mockCurrentSession = {
+        ...paused('template_1', 'Upper Push/Pull'),
+        pausedAt: new Date(2026, 10, 14, 8, 35, 0).getTime(),
+      }
+      rerender(<AthleteDashboard />)
+      expect(getByTestId('today-paused-status')).toHaveTextContent('Paused')
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('35:00')
+      act(() => {
+        jest.advanceTimersByTime(5000)
+      })
+      expect(getByTestId('today-paused-clock')).toHaveTextContent('35:00')
+      expect(mockPauseAbandoned).toHaveBeenCalledTimes(1)
+    })
+
+    it("doesn't ask to pause a workout the athlete already paused", async () => {
+      mockCurrentSession = paused('template_1', 'Upper Push/Pull')
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      await act(async () => {})
+      expect(mockPauseAbandoned).not.toHaveBeenCalled()
+    })
+
     it('brings back a workout paused on an earlier day instead of starting a new one', () => {
       mockCurrentSession = paused('template_0', 'Lower Body Foundation')
       const { getByText, queryByText } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
       expect(getByText('Lower Body Foundation')).toBeTruthy()
-      expect(getByText(/Paused yesterday/)).toBeTruthy()
       expect(getByText('Resume Workout')).toBeTruthy()
       expect(queryByText('Start Workout')).toBeNull()
     })
@@ -210,13 +664,104 @@ describe('Today card', () => {
       const { getByTestId, findByTestId } = render(<AthleteDashboard />, {
         wrapper: AllTheProviders,
       })
-      fireEvent.press(getByTestId('today-discard'))
+      fireEvent.press(getByTestId('today-paused-discard'))
       expect(mockAbandon).not.toHaveBeenCalled()
-      const confirm = await findByTestId('today-discard-confirm')
+      const confirm = await findByTestId('today-paused-discard-confirm')
       await act(async () => {
         fireEvent.press(confirm)
       })
       expect(mockAbandon).toHaveBeenCalledWith({ sessionId: 'session_1' })
+    })
+
+    it('keeps the workout when the athlete says Keep it', async () => {
+      mockCurrentSession = paused('template_0', 'Lower Body Foundation')
+      const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent.press(getByTestId('today-paused-discard'))
+      fireEvent.press(getByTestId('today-paused-keep'))
+      expect(queryByTestId('today-paused-discard-dialog')).toBeNull()
+      expect(mockAbandon).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('feedback prompts', () => {
+    const lastPromptOptions = () =>
+      mockUseFeedbackPrompts.mock.calls[mockUseFeedbackPrompts.mock.calls.length - 1][0]
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+      mockRatingSheetOpen = false
+      mockCurrentSession = null
+      mockReassessment = null
+    })
+    afterEach(() => {
+      jest.useRealTimers()
+      mockCurrentSession = null
+      mockReassessment = null
+      mockRatingSheetOpen = false
+    })
+
+    it('asks for prompts on a focused Today with a program and nothing under way', () => {
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions()).toEqual({
+        enabled: true,
+        isFocused: true,
+        suppressPrompts: false,
+      })
+      expect(mockRatingSheet).not.toHaveBeenCalled()
+    })
+
+    it('holds prompts while the current session is still loading', () => {
+      mockCurrentSession = undefined
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('holds prompts while the check-in status is still loading', () => {
+      mockReassessment = undefined
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('holds prompts while a phase check-in is due', () => {
+      mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('holds prompts while a workout is paused', () => {
+      mockCurrentSession = {
+        _id: 'session_1',
+        templateId: 'template_1',
+        status: 'in_progress',
+        startedAt: new Date(2026, 10, 14, 8, 0, 0).getTime(),
+        pausedAt: new Date(2026, 10, 14, 8, 20, 0).getTime(),
+        templateSnapshot: { name: 'Upper Push/Pull' },
+        template: { name: 'Upper Push/Pull' },
+        exercises: [],
+      }
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it("opens the private rating sheet with the program context and Today's paint when eligible", () => {
+      mockRatingSheetOpen = true
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(mockRatingSheet).toHaveBeenCalled()
+      const props = mockRatingSheet.mock.calls[mockRatingSheet.mock.calls.length - 1][0]
+      expect(props).toEqual(
+        expect.objectContaining({
+          open: true,
+          trigger: 'post_workout_prompt',
+          screenRoute: '/(athlete)',
+          programContext: { phase: 'GPP', week: 2, day: 1, skillLevel: undefined },
+          sport: 'basketball',
+          scheme: mockScheme,
+          onOpenChange: mockSetRatingSheetOpen,
+          onDismiss: mockDismissRatingPrompt,
+        })
+      )
     })
   })
 })

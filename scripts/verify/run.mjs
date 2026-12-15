@@ -771,10 +771,11 @@ export function assertWorkoutLoop(output, email) {
 }
 
 // The reassessment flow starts the phase-end persona at the end of GPP with
-// the check-in pending, answers Just right, skips the maxes, and picks Repeat
-// GPP. completeReassessment must clear the pending check-in, record one GPP
-// check-in with that answer, put the program back at GPP week 1 day 1, and
-// unlock nothing.
+// the check-in pending, answers Just right, skips the maxes, and confirms
+// Move on to Train (the check-in has no Repeat since 2026-12-02).
+// completeReassessment must clear the pending check-in, record one GPP
+// check-in saved as move_on with that answer, start SPP at its own week 1
+// day 1 (plan week 5 on Today), and unlock SPP.
 export function assertReassessment(output, email) {
   const parsed = parseInspect(output)
   const reassessments = Array.isArray(parsed?.reassessments) ? parsed.reassessments : []
@@ -790,24 +791,25 @@ export function assertReassessment(output, email) {
     },
     {
       found: true,
-      phase: 'GPP',
+      phase: 'SPP',
       week: 1,
       day: 1,
       reassessmentPendingForPhase: null,
-      sppUnlocked: false,
+      sppUnlocked: true,
       reassessmentCount: 1,
       completedPhase: 'GPP',
-      decision: 'repeat',
+      decision: 'move_on',
       phaseDifficulty: 'just_right',
       maxesUpdated: false,
     },
-    `the reassessment flow left ${email} without one repeated GPP check-in and GPP week 1 day 1`
+    `the reassessment flow left ${email} without one GPP check-in that moved on to SPP week 1 day 1`
   )
   return {
     phase: parsed.phase,
     week: parsed.week,
     day: parsed.day,
     reassessmentPendingForPhase: parsed.reassessmentPendingForPhase,
+    sppUnlocked: parsed.sppUnlocked,
     reassessments,
   }
 }

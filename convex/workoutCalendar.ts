@@ -5,6 +5,7 @@ import { athleteDate, athleteDayArgs, athleteToday } from './athleteClock'
 import { countMainExercises } from '../lib/today'
 import { v } from 'convex/values'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
+import { resolveSlotPair } from './scheduleOverrides'
 
 /**
  * Workout Calendar - Calendar View Queries and Mutations
@@ -463,6 +464,13 @@ export const moveWorkoutToDate = mutation({
       if (targetSlot) break
     }
 
+    // A workout already on the target date trades places with it. Like every
+    // swap (see applyWorkoutSwap), that stays within a phase: a calendar week
+    // where one phase ends and the next begins doesn't reorder the phases.
+    if (targetSlot && targetSlot.phase !== args.sourcePhase) {
+      throw new Error('Swaps must be within the same phase')
+    }
+
     // Neither workout may be one that's done
     const completion = await loadProgramCompletion(ctx, program)
     if (
@@ -472,6 +480,29 @@ export const moveWorkoutToDate = mutation({
     }
     if (targetSlot && completion.isSlotDone(targetSlot)) {
       throw new Error('Cannot swap with a completed workout')
+    }
+
+    // Nor the workout under way (a paused session is still in progress): Today
+    // keeps offering it, and its day would no longer say so.
+    const underWay = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
+      .first()
+    if (underWay) {
+      const source = { phase: args.sourcePhase, week: args.sourceWeek, day: args.sourceDay }
+      const { templateA, templateB } = await resolveSlotPair(
+        ctx,
+        program,
+        source,
+        targetSlot ?? source
+      )
+      const live = String(underWay.templateId)
+      if (
+        (templateA && String(templateA._id) === live) ||
+        (targetSlot && templateB && String(templateB._id) === live)
+      ) {
+        throw new Error('Finish or end the workout in progress before moving it')
+      }
     }
 
     // Build new dateOverrides

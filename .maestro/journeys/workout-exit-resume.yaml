@@ -10,50 +10,75 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
+# Start Workout on Today starts the session and opens it, warm-up first
 - tapOn: "Start Workout"
+# Web gives the control's accessibility label precedence over its testID
 - extendedWaitUntil:
     visible:
-      id: workout-start
-    timeout: 30000
-- tapOn:
-    id: workout-start
-- extendedWaitUntil:
-    visible:
-      id: warmup-skip
+      id: "warmup-skip|Skip warm-up"
     timeout: 30000
     optional: true
 - runFlow:
     when:
       visible:
-        id: warmup-skip
+        id: "warmup-skip|Skip warm-up"
     commands:
       - tapOn:
-          id: warmup-skip
+          id: "warmup-skip|Skip warm-up"
 - extendedWaitUntil:
     visible:
-      id: execute-exercise-name
+      id: execute-title
     timeout: 30000
 - copyTextFrom:
-    id: execute-exercise-name
-# The progress dots open the exercise list, and its close button shuts it
+    id: execute-title
+
+# Regression: a warm-up skipped (or finished) came back after leaving before
+# the first set. Leave now, with nothing logged, and resume: the first lift,
+# not the warm-up.
+- tapOn:
+    id: "execute-exit|Exit workout"
+- extendedWaitUntil:
+    visible: "Pause this workout?"
+    timeout: 10000
+- tapOn:
+    id: "execute-pause-primary|Pause and exit"
+- extendedWaitUntil:
+    visible:
+      id: today-paused
+    timeout: 30000
+- tapOn: "Resume Workout"
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+    timeout: 30000
+- assertNotVisible:
+    id: "warmup-skip|Skip warm-up"
+- assertVisible:
+    id: execute-title
+    text: ${maestro.copiedText}
+- takeScreenshot: 00-resumed-past-warmup
+
+# The tab on the right edge (the only way in) opens the exercise drawer, and
+# its close button shuts it. The header holds Exit and the workout clock only.
 # Web reports the accessibility label as the id when there is one
 - tapOn:
-    id: "exercise-progress|Exercise .* done"
+    id: "execute-queue-tab|Exercises, .*"
 - extendedWaitUntil:
-    visible: "Hold to reorder upcoming"
+    visible:
+      id: execute-queue-drawer-title
     timeout: 10000
 - takeScreenshot: 01a-exercise-list
 - tapOn:
-    id: "exercise-queue-close|Close exercise list"
+    id: "execute-queue-close|Close exercises"
 - extendedWaitUntil:
-    notVisible: "Hold to reorder upcoming"
+    notVisible:
+      id: execute-queue-drawer-title
     timeout: 10000
-# On web the tile's testID is the inner card's (set-tile-next), not set-0
+# Log Set logs set 1: its row reads Done
 - tapOn:
-    id: set-tile-next
+    id: "execute-primary|Log Set"
 - assertVisible:
-    id: sets-logged
-    text: "1/.*"
+    id: execute-set-1-done
 - takeScreenshot: 01-set-logged
 
 # X → Pause and exit lands on Today with the session paused, not abandoned
@@ -64,36 +89,85 @@ url: ${VERIFY_URL}
     visible: "Pause this workout?"
     timeout: 10000
 - takeScreenshot: 02-exit-dialog
-# AlertDialog.Action drops the button's testID on web; tap its label
-- tapOn: "Pause and exit"
+- tapOn:
+    id: "execute-pause-primary|Pause and exit"
 - extendedWaitUntil:
     visible:
       id: today-paused
     timeout: 30000
 - assertVisible: "Resume Workout"
 - assertNotVisible: "Start Workout"
+# The scoreboard reads PAUSED (the athlete paused it), its clock still. The tag
+# is labelled, so web reports it by its label.
+- assertVisible:
+    id: "today-paused-status|Paused"
 - takeScreenshot: 03-today-paused
 
 # Resume opens the same exercise with set 1 still logged
 - tapOn: "Resume Workout"
 - extendedWaitUntil:
     visible:
-      id: execute-exercise-name
+      id: execute-title
     timeout: 30000
 # Resume opens the first exercise not finished. A one-set exercise is
-# finished by its logged set, so step back to it.
+# finished by its logged set, so jump back to it from the queue.
 - runFlow:
     when:
       notVisible:
-        id: execute-exercise-name
+        id: execute-title
         text: ${maestro.copiedText}
     commands:
-      - tapOn: "Previous"
+      - tapOn:
+          id: "execute-queue-tab|Exercises, .*"
+      - tapOn: ${maestro.copiedText}
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
     text: ${maestro.copiedText}
 - assertVisible:
-    id: sets-logged
-    text: "1/.*"
+    id: execute-set-1-done
 - takeScreenshot: 04-resumed
+
+# Regression (review round 2): Resume handed back the screen the pause had
+# ended, so a set logged after Resume showed but never saved, and a second
+# Pause and exit did nothing. Log set 2, leave again, resume again: set 2 is
+# still there. Skipped only when the lift has a single set.
+- runFlow:
+    when:
+      visible: "Log Set"
+    commands:
+      - tapOn:
+          id: "execute-primary|Log Set"
+      - assertVisible:
+          id: execute-set-2-done
+      - tapOn:
+          id: "execute-exit|Exit workout"
+      - extendedWaitUntil:
+          visible: "Pause this workout?"
+          timeout: 10000
+      - tapOn:
+          id: "execute-pause-primary|Pause and exit"
+      - extendedWaitUntil:
+          visible:
+            id: today-paused
+          timeout: 30000
+      - tapOn: "Resume Workout"
+      - extendedWaitUntil:
+          visible:
+            id: execute-title
+          timeout: 30000
+      - runFlow:
+          when:
+            notVisible:
+              id: execute-title
+              text: ${maestro.copiedText}
+          commands:
+            - tapOn:
+                id: "execute-queue-tab|Exercises, .*"
+            - tapOn: ${maestro.copiedText}
+      - assertVisible:
+          id: execute-title
+          text: ${maestro.copiedText}
+      - assertVisible:
+          id: execute-set-2-done
+      - takeScreenshot: 05-resumed-again
 - runFlow: ../subflows/_evidence-stop.yaml

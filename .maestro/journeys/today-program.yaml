@@ -1,0 +1,164 @@
+url: ${VERIFY_URL}
+---
+# Today to Program on the redesigned screens (redesign slice 3). An onboarded
+# persona starts on Build, week 1 of the plan.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "today-heading|.*, week \\d+"
+    timeout: 90000
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- assertVisible: "Today"
+# No scorebug: the week sits on the date row, read with the date as one
+# heading ("Wednesday, Nov 25, week 1"), which web reports by its label. No
+# phase on Today.
+- assertVisible:
+    id: "today-heading|.*, week \\d+"
+- assertNotVisible: "Build 1/3"
+# The Today scoreboard: a fresh persona's workout is still to do, so the board
+# reads PRE-GAME. The tag is labelled, so web reports it by its label.
+- assertVisible:
+    id: "today-status|Pre-game"
+- assertVisible: "Start Workout"
+- takeScreenshot: 01-today
+# The board's warm-up row opens the warm-up over Today, reading only; Close
+# returns to the board. Web reports a labelled element by its label, hence the alternatives.
+- runFlow:
+    when:
+      visible: "Warm-up"
+    commands:
+      - tapOn:
+          id: "today-warmup|Warm-up, .*Open warm-up\\."
+      - extendedWaitUntil:
+          visible:
+            id: today-warmup-sheet
+          timeout: 10000
+      - takeScreenshot: 01b-today-warmup
+      - tapOn:
+          id: "today-warmup-sheet-close|Close warm-up"
+      - extendedWaitUntil:
+          notVisible:
+            id: today-warmup-sheet
+          timeout: 10000
+# The Program tab opens Program: the week readout, the season slider, and
+# this week's card. The slider is labelled ("Season") and the card's title
+# reads its label ("This week · Nov 29 – Dec 5" for a persona whose plan week
+# holds today; a fresh persona trains every day from today), so web reports
+# them by label.
+- tapOn:
+    id: "tab-program|Program"
+- extendedWaitUntil:
+    visible:
+      id: "program-season|Season"
+    timeout: 30000
+- assertVisible: "Program"
+- assertVisible:
+    id: "program-week-title|This week · .*"
+- assertNotVisible: "Back to this week"
+- takeScreenshot: 02-program
+# Tap a Train tick to the right of the fixed caret on the web ruler.
+- tapOn:
+    point: "68%,19%"
+- extendedWaitUntil:
+    visible:
+      id: "program-week-title|Week \\d+ · .*, locked"
+    timeout: 10000
+# The scorebug follows the ruler: the scrubbed week's number, and a tap on it goes home.
+- assertVisible:
+    id: "program-scorebug|Week \\d+\\. Back to this week\\."
+- assertVisible:
+    id: "program-this-week|Back to this week"
+- takeScreenshot: 02b-locked-week
+# The lock is a button: its tip says when the week unlocks and why, and a tap
+# outside it closes it.
+- tapOn:
+    id: "program-week-lock-button|Why is this week locked\\?"
+- extendedWaitUntil:
+    visible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
+    timeout: 10000
+- takeScreenshot: 02c-lock-tip
+# Near the bottom edge: the tip sits over the middle of the dismiss area on a
+# short viewport, and a tap on the tip itself doesn't close it.
+- tapOn:
+    point: "50%,96%"
+- extendedWaitUntil:
+    notVisible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
+    timeout: 10000
+# The lock note follows the entire session list, below the fold on short screens.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 22%
+    duration: 700
+- extendedWaitUntil:
+    visible: "Unlocks after your (Build|Train) check-in\\."
+    timeout: 10000
+- swipe:
+    start: 50%, 22%
+    end: 50%, 80%
+    duration: 700
+- tapOn:
+    id: "program-this-week|Back to this week"
+- extendedWaitUntil:
+    visible:
+      id: "program-week-title|This week · .*"
+    timeout: 10000
+- assertNotVisible: "Unlocks after your (Build|Train) check-in\\."
+# Modify your schedule opens this week's calendar week; Back returns to the slider.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 800
+- assertVisible:
+    id: "program-view-week|Modify your schedule"
+- tapOn:
+    id: "program-view-week|Modify your schedule"
+- extendedWaitUntil:
+    visible: "Drag a workout to another day, or tap Move."
+    timeout: 10000
+- assertVisible: "Week \\d+ of \\d+"
+- assertNotVisible: ".*Drop here.*"
+- takeScreenshot: 03-week-schedule
+# The tap path (drag has no web Maestro gesture): Move on the first workout
+# that can move picks it up. Its targets read what will happen: "Move to
+# <day>" on a free day, "Swap with <workout>" on another workout. A fresh
+# persona trains every day, so on its last training day of the week nothing
+# can take it, and the helper says so. Cancel puts it back: the journey moves
+# nothing on the backend. Move is labelled "Move <workout>", so web reports it
+# by its label.
+- tapOn:
+    id: "program-week-day-\\d+-move|Move .*"
+- extendedWaitUntil:
+    visible: "(Drag it, or tap a day to move or swap\\.|No free day or workout to swap with this week\\.)"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "Drag it, or tap a day to move or swap."
+    commands:
+      - assertVisible:
+          id: "program-week-day-\\d+-target|(Move|Swap) .*"
+- assertNotVisible: ".*Drop here.*"
+- takeScreenshot: 03b-week-move-targets
+- tapOn:
+    id: "program-week-cancel-move|Cancel"
+- extendedWaitUntil:
+    visible: "Drag a workout to another day, or tap Move."
+    timeout: 10000
+- tapOn:
+    id: "program-week-back|Back to Program board"
+- extendedWaitUntil:
+    visible:
+      id: "program-season|Season"
+    timeout: 10000
+# The tab bar brings Today back.
+- tapOn: "Today"
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+- takeScreenshot: 04-today-again
+- runFlow: ../subflows/_evidence-stop.yaml

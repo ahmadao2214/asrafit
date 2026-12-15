@@ -1,0 +1,53 @@
+import { mainTemplateIndices, type SectionedExercise } from './executionOrder'
+import { phaseWord } from './sportScreen'
+import { PAUSED_SESSION_MESSAGE } from './sessionTiming'
+
+/**
+ * The Execute route's `entry` param for a session started straight from
+ * Today's card, with no workout detail under it. Back then goes to Today.
+ */
+export const EXECUTE_ENTRY_DIRECT = 'direct'
+
+/** What the server says when a start targets a phase that isn't unlocked. */
+export const LOCKED_PHASE_MESSAGE = 'This phase is locked.'
+
+/**
+ * Why a workout in a locked phase can be read but not started: the check-in
+ * that unlocks it, or the phase to finish first. Workout detail and Today
+ * read the same words.
+ */
+export function lockedPhaseNotice(
+  phase: string,
+  reassessmentPending: boolean
+): { text: string; actionLabel?: string } {
+  return reassessmentPending
+    ? {
+        text: `Complete your reassessment to unlock ${phaseWord(phase)} workouts`,
+        actionLabel: 'Start check-in',
+      }
+    : { text: `Preview mode — complete ${phaseWord(phase === 'SPP' ? 'GPP' : 'SPP')} to unlock` }
+}
+
+/**
+ * The `exerciseOrder` to start a session with: the main exercises' template
+ * indices in the athlete's order, or undefined when that is the template's
+ * own order (the session then keeps the template's).
+ */
+export function startOrderArg(
+  order: readonly number[],
+  templateExercises: readonly SectionedExercise[]
+): number[] | undefined {
+  const templateOrder = mainTemplateIndices(templateExercises)
+  const same =
+    order.length === templateOrder.length &&
+    order.every((index, position) => index === templateOrder[position])
+  return same ? undefined : [...order]
+}
+
+/** What the athlete reads when a start fails. */
+export function startErrorMessage(error: unknown): string {
+  const text = String(error)
+  if (text.includes(PAUSED_SESSION_MESSAGE)) return PAUSED_SESSION_MESSAGE
+  if (text.includes(LOCKED_PHASE_MESSAGE)) return LOCKED_PHASE_MESSAGE
+  return 'Failed to start workout. Please try again.'
+}

@@ -1,29 +1,40 @@
 import React from 'react'
-import { render, fireEvent, waitFor } from '@testing-library/react-native'
+import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { sportTheme } from '../../lib/sportTokens'
+
+// The end-of-block check-in routes on the redesign screens (SPEC.md slice 6):
+// celebration → CheckInScreen, maxes → ReassessmentMaxesScreen,
+// results → ReassessmentScreen, each fed by hooks/useReassessment.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MOCKS
 // ─────────────────────────────────────────────────────────────────────────────
 
-const mockUseQuery = jest.fn()
-const mockUseMutation = jest.fn()
+const mockQueries: Record<string, unknown> = {}
+const mockSetMultipleMaxes = jest.fn()
+const mockCompleteReassessment = jest.fn()
 const mockPush = jest.fn()
 const mockReplace = jest.fn()
 const mockBack = jest.fn()
-let mockReduceMotion = false
-let mockConfettiRenders = 0
+let mockCanGoBack = true
+let mockFocused = true
+let mockParams: Record<string, string> = {}
+let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 
 jest.mock('convex/react', () => ({
-  useQuery: (...args: any[]) => mockUseQuery(...args),
-  useMutation: () => mockUseMutation,
+  useQuery: (name: string, args: unknown) => (args === 'skip' ? undefined : mockQueries[name]),
+  useMutation: (name: string) =>
+    name === 'mocked-setMultipleMaxes' ? mockSetMultipleMaxes : mockCompleteReassessment,
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     userPrograms: {
       getReassessmentStatus: 'mocked-getReassessmentStatus',
+      getCurrentProgramState: 'mocked-getCurrentProgramState',
       completeReassessment: 'mocked-completeReassessment',
     },
     userMaxes: {
@@ -38,13 +49,10 @@ jest.mock('expo-router', () => ({
     push: mockPush,
     replace: mockReplace,
     back: mockBack,
+    canGoBack: () => mockCanGoBack,
   }),
-  useLocalSearchParams: () => ({
-    difficulty: 'just_right',
-    energy: 'moderate',
-    notes: '',
-    maxesUpdated: 'false',
-  }),
+  useLocalSearchParams: () => mockParams,
+  useIsFocused: () => mockFocused,
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -52,38 +60,25 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 
 jest.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({
-    user: { id: 'test-user', name: 'Test User' },
-    isLoading: false,
-  }),
+  useAuth: () => ({ user: { id: 'test-user', name: 'Test User' }, isLoading: false }),
 }))
 
-jest.mock('react-native-reanimated', () => {
-  const View = require('react-native').View
-  return {
-    __esModule: true,
-    default: {
-      View,
-      createAnimatedComponent: (c: any) => c,
-    },
-    useReducedMotion: () => mockReduceMotion,
-  }
-})
-
-jest.mock('../../components/workout/ConfettiEffect', () => ({
-  ConfettiEffect: () => {
-    mockConfettiRenders++
-    return null
-  },
-}))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
-  return <TamaguiProvider config={config}>{children}</TamaguiProvider>
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
 }
 
-const MOCK_REASSESSMENT_STATUS = {
+const PENDING = {
   reassessmentPending: true,
   pendingForPhase: 'GPP',
   completionStats: {
@@ -98,226 +93,343 @@ const MOCK_REASSESSMENT_STATUS = {
   currentSkillLevel: 'Novice',
   canUpgradeSkillLevel: true,
   nextSkillLevel: 'Moderate',
-  completedReassessments: 0,
 }
 
-const withSessions = (completed: number) => ({
-  ...MOCK_REASSESSMENT_STATUS,
-  completionStats: {
-    ...MOCK_REASSESSMENT_STATUS.completionStats,
-    completed,
-    completionRate: completed / 16,
-  },
+const NOT_PENDING = {
+  ...PENDING,
+  reassessmentPending: false,
+  pendingForPhase: null,
+  completionStats: null,
+  nextPhase: null,
+}
+
+const CORE_LIFTS = [
+  { slug: 'back_squat', name: 'Back Squat', currentMax: 135 },
+  { slug: 'bench_press', name: 'Bench Press', currentMax: 145 },
+  { slug: 'trap_bar_deadlift', name: 'Trap Bar Deadlift', currentMax: null },
+]
+
+const ANSWERS = { difficulty: 'just_right', energy: 'moderate', notes: '' }
+
+/** The query answers. `loading` leaves every query unanswered. */
+function setData({
+  status = PENDING as unknown,
+  sportName = 'Soccer' as string | null,
+  lifts = CORE_LIFTS as unknown,
+  loading = false,
+} = {}) {
+  mockQueries['mocked-getReassessmentStatus'] = loading ? undefined : status
+  mockQueries['mocked-getCurrentProgramState'] = loading ? undefined : { sportName }
+  mockQueries['mocked-getCoreLiftExercises'] = loading ? undefined : lifts
+}
+
+beforeEach(() => {
+  for (const key of Object.keys(mockQueries)) delete mockQueries[key]
+  mockPush.mockReset()
+  mockReplace.mockReset()
+  mockBack.mockReset()
+  mockSetMultipleMaxes.mockReset().mockResolvedValue([])
+  mockCompleteReassessment.mockReset().mockResolvedValue({})
+  mockCanGoBack = true
+  mockParams = {}
+  mockScheme = 'whiteboard'
 })
 
+import CheckInRoute from '../(reassessment)/celebration'
+import MaxesRoute from '../(reassessment)/maxes'
+import DecisionRoute from '../(reassessment)/results'
+
 // ─────────────────────────────────────────────────────────────────────────────
-// TEST SUITE 1: Block recap (design audit F04: zero, partial and full)
+// Step 1: Check-in (the path Today links to)
 // ─────────────────────────────────────────────────────────────────────────────
 
-import CelebrationScreen from '../(reassessment)/celebration'
-
-describe('CelebrationScreen (block recap)', () => {
-  beforeEach(() => {
-    mockUseQuery.mockReset()
-    mockPush.mockReset()
-    mockReplace.mockReset()
-    mockReduceMotion = false
-    mockConfettiRenders = 0
-  })
-
-  it('shows loading spinner while query loads', () => {
-    mockUseQuery.mockReturnValue(undefined)
-    const { getByText } = render(<CelebrationScreen />, { wrapper: AllTheProviders })
+describe('celebration route → CheckInScreen', () => {
+  it('shows loading while the queries load', () => {
+    setData({ loading: true })
+    const { getByText, getByTestId } = render(<CheckInRoute />, { wrapper: AllTheProviders })
+    expect(getByTestId('reassessment-loading')).toBeTruthy()
     expect(getByText('Loading...')).toBeTruthy()
   })
 
-  it('zero sessions: no congratulations and no confetti (regression)', () => {
-    mockUseQuery.mockReturnValue(withSessions(0))
-    const { getByText, queryByText, getByTestId } = render(<CelebrationScreen />, {
-      wrapper: AllTheProviders,
-    })
-    expect(getByTestId('block-recap-none')).toBeTruthy()
-    expect(getByText('Your GPP block is over')).toBeTruthy()
-    expect(getByText('0 of 16 sessions')).toBeTruthy()
-    expect(getByText('No sessions were logged in this block.')).toBeTruthy()
-    expect(queryByText(/completed|great work|%/i)).toBeNull()
-    expect(mockConfettiRenders).toBe(0)
-  })
-
-  it('some sessions: states the count, with no confetti', () => {
-    mockUseQuery.mockReturnValue(withSessions(14))
-    const { getByText } = render(<CelebrationScreen />, { wrapper: AllTheProviders })
-    expect(getByText('Your GPP block is over')).toBeTruthy()
-    expect(getByText('14 of 16 sessions')).toBeTruthy()
-    expect(mockConfettiRenders).toBe(0)
-  })
-
-  it('every session: celebrates once', () => {
-    mockUseQuery.mockReturnValue(withSessions(16))
-    const { getByText } = render(<CelebrationScreen />, { wrapper: AllTheProviders })
-    expect(getByText('You finished GPP')).toBeTruthy()
-    expect(mockConfettiRenders).toBeGreaterThan(0)
-  })
-
-  it('every session with Reduce Motion on: no confetti', () => {
-    mockReduceMotion = true
-    mockUseQuery.mockReturnValue(withSessions(16))
-    const { getByText } = render(<CelebrationScreen />, { wrapper: AllTheProviders })
-    expect(getByText('You finished GPP')).toBeTruthy()
-    expect(mockConfettiRenders).toBe(0)
-  })
-
-  it('shows the block length and dates', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText } = render(<CelebrationScreen />, { wrapper: AllTheProviders })
-    expect(getByText(/^4 weeks · Oct 19 – /)).toBeTruthy()
-  })
-
-  it('goes to the check-in on Start check-in', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText } = render(<CelebrationScreen />, { wrapper: AllTheProviders })
-    fireEvent.press(getByText('Start check-in'))
-    expect(mockPush).toHaveBeenCalledWith('/(reassessment)/self-assessment')
+  it('does not redirect to Today while unfocused in the stack behind Step 3', () => {
+    mockFocused = false
+    try {
+      setData({ status: NOT_PENDING })
+      render(<CheckInRoute />, { wrapper: AllTheProviders })
+      expect(mockReplace).not.toHaveBeenCalled()
+    } finally {
+      mockFocused = true
+    }
   })
 
   it('redirects to Today when no check-in is pending', () => {
-    mockUseQuery.mockReturnValue({ ...MOCK_REASSESSMENT_STATUS, reassessmentPending: false })
-    render(<CelebrationScreen />, { wrapper: AllTheProviders })
+    setData({ status: NOT_PENDING })
+    render(<CheckInRoute />, { wrapper: AllTheProviders })
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
+
+  it.each(['chalkboard', 'whiteboard'] as const)(
+    'names the phase that ended on the athlete’s sport, %s',
+    (scheme) => {
+      mockScheme = scheme
+      setData()
+      const { getByText, getByTestId, queryByText } = render(<CheckInRoute />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByText('How did Build feel?')).toBeTruthy()
+      expect(getByText('Week 4 of 4 is done. Tell us how the phase went.')).toBeTruthy()
+      expect(getByText('Build · Step 1 of 3')).toBeTruthy()
+      const theme = sportTheme('soccer', scheme)
+      expect(flatStyle(getByTestId('check-in')).backgroundColor).toBe(
+        theme.instrumentBackground.hex
+      )
+      expect(flatStyle(getByTestId('check-in-effort-just-right')).borderColor).not.toBe(
+        theme.marker.hex
+      )
+      fireEvent.press(getByTestId('check-in-effort-just-right'))
+      expect(flatStyle(getByTestId('check-in-effort-just-right')).borderColor).toBe(
+        theme.marker.hex
+      )
+      expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
+    }
+  )
+
+  it('waits for both answers, then carries them to the maxes step', () => {
+    setData()
+    const { getByTestId } = render(<CheckInRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('check-in-continue'))
+    expect(mockPush).not.toHaveBeenCalled()
+
+    fireEvent.press(getByTestId('check-in-effort-too-easy'))
+    fireEvent.press(getByTestId('check-in-energy-high'))
+    fireEvent.changeText(getByTestId('check-in-notes'), '  Left knee sore  ')
+    fireEvent.press(getByTestId('check-in-continue'))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(reassessment)/maxes',
+      params: { difficulty: 'too_easy', energy: 'high', notes: 'Left knee sore' },
+    })
+  })
+
+  it('goes back to where it came from, or to Today', () => {
+    setData()
+    const first = render(<CheckInRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(first.getByTestId('check-in-back'))
+    expect(mockBack).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    mockCanGoBack = false
+    const second = render(<CheckInRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(second.getByTestId('check-in-back'))
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
   })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TEST SUITE 2: Self-Assessment Screen
+// Step 2: Maxes
 // ─────────────────────────────────────────────────────────────────────────────
 
-import SelfAssessmentScreen from '../(reassessment)/self-assessment'
-
-describe('SelfAssessmentScreen', () => {
-  beforeEach(() => {
-    mockUseQuery.mockReset()
-    mockPush.mockReset()
+describe('maxes route → ReassessmentMaxesScreen', () => {
+  it('starts the check-in over when its answers are missing', () => {
+    setData()
+    mockParams = {}
+    const { getByTestId } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+    expect(getByTestId('reassessment-loading')).toBeTruthy()
+    expect(mockReplace).toHaveBeenCalledWith('/(reassessment)/celebration')
   })
 
-  it('renders 4 difficulty options as radio buttons', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText, getAllByRole } = render(<SelfAssessmentScreen />, {
-      wrapper: AllTheProviders,
+  it('lists the core lifts with the athlete’s current maxes, and a lift with none empty', () => {
+    setData()
+    mockParams = ANSWERS
+    const { getByTestId, getByText } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+    expect(getByText('Back squat')).toBeTruthy()
+    expect(getByTestId('reassessment-maxes-back_squat-input').props.value).toBe('135')
+    expect(getByText('Current 145 lb · 1RM')).toBeTruthy()
+    expect(getByTestId('reassessment-maxes-trap_bar_deadlift-input').props.value).toBe('')
+    expect(getByText('No max yet · 1RM')).toBeTruthy()
+    expect(getByText('Build · Step 2 of 3')).toBeTruthy()
+  })
+
+  it('saves only the lifts that changed, then goes on with maxes updated', async () => {
+    setData()
+    mockParams = ANSWERS
+    const { getByTestId } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+    fireEvent.changeText(getByTestId('reassessment-maxes-bench_press-input'), '150')
+    fireEvent.changeText(getByTestId('reassessment-maxes-trap_bar_deadlift-input'), '225')
+    await act(async () => {
+      fireEvent.press(getByTestId('reassessment-maxes-continue'))
     })
-    expect(getByText('Too easy')).toBeTruthy()
-    expect(getByText('Just right')).toBeTruthy()
-    expect(getByText('Challenging')).toBeTruthy()
-    expect(getByText('Too hard')).toBeTruthy()
-    expect(getAllByRole('radio')).toHaveLength(4)
+    expect(mockSetMultipleMaxes).toHaveBeenCalledWith({
+      maxes: [
+        { exerciseSlug: 'bench_press', oneRepMax: 150 },
+        { exerciseSlug: 'trap_bar_deadlift', oneRepMax: 225 },
+      ],
+    })
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(reassessment)/results',
+      params: { ...ANSWERS, maxesUpdated: 'true' },
+    })
   })
 
-  it('renders energy level options', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText } = render(<SelfAssessmentScreen />, { wrapper: AllTheProviders })
-    expect(getByText('Low')).toBeTruthy()
-    expect(getByText('Moderate')).toBeTruthy()
-    expect(getByText('High')).toBeTruthy()
+  it('saves nothing when nothing changed', async () => {
+    setData()
+    mockParams = ANSWERS
+    const { getByTestId } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('reassessment-maxes-continue'))
+    })
+    expect(mockSetMultipleMaxes).not.toHaveBeenCalled()
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(reassessment)/results',
+      params: { ...ANSWERS, maxesUpdated: 'false' },
+    })
   })
 
-  it('has Continue button', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText } = render(<SelfAssessmentScreen />, { wrapper: AllTheProviders })
-    expect(getByText('Continue')).toBeTruthy()
+  it('skips without saving', () => {
+    setData()
+    mockParams = ANSWERS
+    const { getByTestId } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+    fireEvent.changeText(getByTestId('reassessment-maxes-bench_press-input'), '150')
+    fireEvent.press(getByTestId('reassessment-maxes-skip'))
+    expect(mockSetMultipleMaxes).not.toHaveBeenCalled()
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(reassessment)/results',
+      params: { ...ANSWERS, maxesUpdated: 'false' },
+    })
   })
 
-  it('renders the phase name in the header', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText } = render(<SelfAssessmentScreen />, { wrapper: AllTheProviders })
-    expect(getByText('How did GPP go?')).toBeTruthy()
+  it('stays and says so when the save fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockSetMultipleMaxes.mockRejectedValue(new Error('offline'))
+    setData()
+    mockParams = ANSWERS
+    const { getByTestId, findByText } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+    fireEvent.changeText(getByTestId('reassessment-maxes-back_squat-input'), '140')
+    fireEvent.press(getByTestId('reassessment-maxes-continue'))
+    expect(await findByText("That didn't save. Check your connection and try again.")).toBeTruthy()
+    expect(mockPush).not.toHaveBeenCalled()
   })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TEST SUITE 3: Decision screen (Repeat or Move on, no timed redirect)
+// Step 3: the result and the choice
 // ─────────────────────────────────────────────────────────────────────────────
 
-import ResultsScreen from '../(reassessment)/results'
+describe('results route → ReassessmentScreen', () => {
+  const ON_MAXES = { ...ANSWERS, maxesUpdated: 'false' }
 
-describe('ResultsScreen (decision)', () => {
-  beforeEach(() => {
-    mockUseQuery.mockReset()
-    mockPush.mockReset()
-    mockReplace.mockReset()
-    mockUseMutation.mockReset()
-    mockUseMutation.mockResolvedValue({})
+  it('starts the check-in over when its answers are missing', () => {
+    setData()
+    mockParams = { maxesUpdated: 'false' }
+    render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(mockReplace).toHaveBeenCalledWith('/(reassessment)/celebration')
   })
 
-  it('summarizes the check-in in one card', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText } = render(<ResultsScreen />, { wrapper: AllTheProviders })
-    expect(getByText('GPP block')).toBeTruthy()
-    expect(getByText('14 of 16 sessions')).toBeTruthy()
-    expect(getByText('Just right · moderate energy')).toBeTruthy()
-    expect(getByText('No changes')).toBeTruthy()
+  it('does not redirect to Today while unfocused in the stack behind Step 3', () => {
+    mockFocused = false
+    try {
+      setData({ status: NOT_PENDING })
+      render(<CheckInRoute />, { wrapper: AllTheProviders })
+      expect(mockReplace).not.toHaveBeenCalled()
+    } finally {
+      mockFocused = true
+    }
   })
 
-  it('offers Move on and Repeat, with nothing chosen yet', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText, getByTestId, getAllByRole } = render(<ResultsScreen />, {
-      wrapper: AllTheProviders,
+  it('redirects to Today when no check-in is pending', () => {
+    setData({ status: NOT_PENDING })
+    mockParams = ON_MAXES
+    render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
+
+  it('states a phase with sessions missed as over, with the answers and the real count', () => {
+    setData()
+    mockParams = ON_MAXES
+    const { getByText, queryByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(getByText('Your Build phase is over')).toBeTruthy()
+    expect(queryByText('You finished Build')).toBeNull()
+    expect(getByText('14 of 16')).toBeTruthy()
+    expect(getByText('You trained 14 of 16 planned sessions in this phase.')).toBeTruthy()
+    expect(getByText('Just right · Moderate energy')).toBeTruthy()
+    expect(getByText('Move on to Train')).toBeTruthy()
+    expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
+  })
+
+  it('says a full block is complete', () => {
+    setData({
+      status: { ...PENDING, completionStats: { ...PENDING.completionStats, completed: 16 } },
     })
-    expect(getAllByRole('radio').map((r) => r.props.accessibilityState?.checked)).toEqual([
-      false,
-      false,
-    ])
-    expect(getByText('Move on to SPP')).toBeTruthy()
-    expect(getByText('Repeat GPP')).toBeTruthy()
-    expect(getByText('Choose an option')).toBeTruthy()
-    fireEvent.press(getByTestId('decision-confirm'))
-    expect(mockUseMutation).not.toHaveBeenCalled()
+    mockParams = ON_MAXES
+    const { getByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(getByText('Build complete')).toBeTruthy()
+    expect(getByText('You finished Build')).toBeTruthy()
   })
 
-  it('shows the skill-level raise only with Move on, when eligible', () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByText } = render(<ResultsScreen />, { wrapper: AllTheProviders })
-    expect(getByText('Your skill level goes up to Moderate.')).toBeTruthy()
+  it('states the skill raise only for an answer that earns it', () => {
+    setData()
+    mockParams = ON_MAXES
+    const earned = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(earned.getByText(/Your skill level goes up to Moderate\./)).toBeTruthy()
+    earned.unmount()
+
+    mockParams = { ...ON_MAXES, difficulty: 'too_hard' }
+    const notEarned = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(notEarned.queryByText(/skill level goes up/)).toBeNull()
   })
 
-  it('does NOT show a skill-level raise when not eligible', () => {
-    mockUseQuery.mockReturnValue({
-      ...MOCK_REASSESSMENT_STATUS,
-      canUpgradeSkillLevel: false,
-      nextSkillLevel: null,
+  it('Move on saves the check-in, draws Train on this screen, and stays until Go to Today', async () => {
+    setData()
+    mockParams = { ...ANSWERS, notes: 'Left knee sore', maxesUpdated: 'true' }
+    const view = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(view.getByText('Confirm & start Train')).toBeTruthy()
+    await act(async () => {
+      fireEvent.press(view.getByTestId('reassessment-confirm'))
     })
-    const { queryByText } = render(<ResultsScreen />, { wrapper: AllTheProviders })
-    expect(queryByText(/skill level goes up/)).toBeNull()
-  })
-
-  it('Repeat saves the choice and goes straight to Today', async () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByTestId, getByText } = render(<ResultsScreen />, { wrapper: AllTheProviders })
-    fireEvent.press(getByTestId('decision-repeat'))
-    expect(getByText('Start GPP again')).toBeTruthy()
-    fireEvent.press(getByTestId('decision-confirm'))
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(athlete)'))
-    expect(mockUseMutation).toHaveBeenCalledWith(
-      expect.objectContaining({ decision: 'repeat', phaseDifficulty: 'just_right' })
+    expect(mockCompleteReassessment).toHaveBeenCalledWith({
+      phaseDifficulty: 'just_right',
+      energyLevel: 'moderate',
+      notes: 'Left knee sore',
+      maxesUpdated: true,
+      decision: 'move_on',
+    })
+    expect(view.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(
+      /moved to Train/
     )
+
+    // The save lands: the query no longer reports a check-in. The screen keeps its words and stays.
+    setData({ status: NOT_PENDING })
+    view.rerender(<DecisionRoute />)
+    expect(view.getByText('Your Build phase is over')).toBeTruthy()
+    expect(mockReplace).not.toHaveBeenCalled()
+
+    fireEvent.press(view.getByTestId('reassessment-done'))
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
   })
 
-  it('Move on saves the choice and goes straight to Today', async () => {
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByTestId, getByText } = render(<ResultsScreen />, { wrapper: AllTheProviders })
-    fireEvent.press(getByTestId('decision-move_on'))
-    expect(getByText('Start SPP')).toBeTruthy()
-    fireEvent.press(getByTestId('decision-confirm'))
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(athlete)'))
-    expect(mockUseMutation).toHaveBeenCalledWith(expect.objectContaining({ decision: 'move_on' }))
+  it('offers no Repeat: confirming always moves on and draws Train', async () => {
+    setData()
+    mockParams = ON_MAXES
+    const { getByTestId, queryByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(queryByText(/Repeat/)).toBeNull()
+    await act(async () => {
+      fireEvent.press(getByTestId('reassessment-confirm'))
+    })
+    expect(mockCompleteReassessment).toHaveBeenCalledWith(
+      expect.objectContaining({ decision: 'move_on', notes: undefined, maxesUpdated: false })
+    )
+    expect(getByTestId('reassessment-board').props.accessibilityLabel).toMatch(/moved to Train/)
   })
 
-  it('keeps the screen and says so when saving fails', async () => {
-    mockUseMutation.mockRejectedValue(new Error('offline'))
+  it('keeps the screen, the play still, and says so when saving fails', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
-    mockUseQuery.mockReturnValue(MOCK_REASSESSMENT_STATUS)
-    const { getByTestId, findByText } = render(<ResultsScreen />, { wrapper: AllTheProviders })
-    fireEvent.press(getByTestId('decision-repeat'))
-    fireEvent.press(getByTestId('decision-confirm'))
-    expect(await findByText(/didn't save/)).toBeTruthy()
+    mockCompleteReassessment.mockRejectedValue(new Error('offline'))
+    setData()
+    mockParams = ON_MAXES
+    const { getByTestId, findByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('reassessment-confirm'))
+    expect(await findByText("That didn't save. Check your connection and try again.")).toBeTruthy()
+    await waitFor(() => expect(getByTestId('reassessment-confirm')).toBeTruthy())
+    expect(getByTestId('reassessment-board').props.accessibilityLabel).not.toMatch(/moved to/)
     expect(mockReplace).not.toHaveBeenCalled()
   })
 })

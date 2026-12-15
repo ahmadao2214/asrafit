@@ -1,0 +1,97 @@
+import { useCallback } from 'react'
+import { BackHandler } from 'react-native'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { ReplayExcludedSurface } from '../../../../components/ReplayExcludedSurface'
+import { WorkoutReviewScreen } from '../../../../components/screens/training/WorkoutReviewScreen'
+import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
+import { useSessionReviewScreen } from '../../../../hooks/useSessionReviewScreen'
+import { useSportScheme } from '../../../../hooks/useSportScheme'
+import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../../lib/athleteTabs'
+import { DEFAULT_SPORT } from '../../../../lib/sportTokens'
+
+/**
+ * A finished session's review, by session id. History opens it from a row;
+ * the workout detail's review shows only a workout's latest session.
+ *
+ * Reading only: there is no Do again here. To train the workout again the
+ * athlete opens it from Today or Program.
+ */
+export default function SessionReviewRoute() {
+  // Never in a session replay, in any state: the review shows the athlete's logged sets
+  return (
+    <ReplayExcludedSurface>
+      <SessionReviewContent />
+    </ReplayExcludedSurface>
+  )
+}
+
+function SessionReviewContent() {
+  const router = useRouter()
+  const scheme = useSportScheme()
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>()
+  // History opens this, so Back goes to History unless another tab is named
+  const origin = from ? workoutOriginTab(from) : 'history'
+
+  // Back to the tab by name, not router.back(): tabs keep no history
+  const handleBack = useCallback(() => {
+    router.navigate(ATHLETE_TAB_ROUTES[origin] as never)
+  }, [router, origin])
+
+  // Android hardware Back does the same, only while this screen is focused:
+  // a stack screen stays mounted under the next one
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        handleBack()
+        return true
+      })
+      return () => sub.remove()
+    }, [handleBack])
+  )
+
+  const screen = useSessionReviewScreen(id)
+
+  if (screen.status === 'signed-out') {
+    return (
+      <WorkoutStatusScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        message="Please log in to view workouts"
+      />
+    )
+  }
+
+  if (screen.status === 'loading') {
+    return (
+      <WorkoutStatusScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        loading
+        message="Loading workout..."
+        testID="session-review-loading"
+      />
+    )
+  }
+
+  if (screen.status === 'missing' || !screen.data) {
+    return (
+      <WorkoutStatusScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        message="Workout not found"
+        actionLabel="Go Back"
+        onAction={handleBack}
+        testID="session-review-missing"
+      />
+    )
+  }
+
+  return (
+    <WorkoutReviewScreen
+      sport={DEFAULT_SPORT}
+      scheme={scheme}
+      onBack={handleBack}
+      data={screen.data}
+    />
+  )
+}

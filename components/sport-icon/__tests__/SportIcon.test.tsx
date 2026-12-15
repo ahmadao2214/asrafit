@@ -59,6 +59,11 @@ describe('SportIcon', () => {
     expect(lastLottie().style).toEqual({ width: 44, height: 44 })
   })
 
+  it('sizes the web player too, which reads webStyle instead of style', () => {
+    render(<SportIcon name="Soccer" size={120} />, { wrapper: Providers })
+    expect(lastLottie().webStyle).toEqual({ width: 120, height: 120 })
+  })
+
   it('plays once and reports when it finishes', async () => {
     const onFinish = jest.fn()
     render(<SportIcon name="Soccer" mode="once" onFinish={onFinish} />, { wrapper: Providers })

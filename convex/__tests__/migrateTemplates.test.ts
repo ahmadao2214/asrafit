@@ -1,4 +1,11 @@
-import { generateTemplate, PHASES, SKILL_LEVELS, WEEKS, DAYS } from '../generateTemplates'
+import {
+  generateTemplate,
+  generateTemplateName,
+  PHASES,
+  SKILL_LEVELS,
+  WEEKS,
+  DAYS,
+} from '../generateTemplates'
 import type { GppCategoryId, TemplateDefinition } from '../generateTemplates'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -10,6 +17,25 @@ describe('generateTemplate', () => {
   const sampleTemplates: TemplateDefinition[] = DAYS.map((day) =>
     generateTemplate(1 as GppCategoryId, 'GPP', 'Moderate', 1, day)
   )
+
+  it('names a new template by its day alone, with no dash or week word', () => {
+    expect(DAYS.map((day) => generateTemplateName(day))).toEqual([
+      'Lower Body A',
+      'Upper Body A',
+      'Power & Conditioning',
+      'Lower Body B',
+      'Upper Body B',
+      'Full Body Athletic',
+      'Active Recovery',
+    ])
+    for (const week of WEEKS) {
+      for (const day of DAYS) {
+        const { name } = generateTemplate(2 as GppCategoryId, 'SPP', 'Novice', week, day)
+        expect(name).toBe(generateTemplateName(day))
+        expect(name).not.toMatch(/ - |Foundation|Build|Peak|Deload/)
+      }
+    }
+  })
 
   it("should produce templates with no 'Day' in the name", () => {
     for (const categoryId of [1, 2, 3, 4] as GppCategoryId[]) {
@@ -70,27 +96,6 @@ describe('generateTemplate', () => {
       const template = generateTemplate(1 as GppCategoryId, 'GPP', 'Moderate', 1, day)
       expect(template.exercises.length).toBeGreaterThan(0)
       expect(template.day).toBe(day)
-    }
-  })
-
-  it("should produce correct name format: '{DayName} - {WeekDescriptor}'", () => {
-    const dayNames = [
-      'Lower Body A',
-      'Upper Body A',
-      'Power & Conditioning',
-      'Lower Body B',
-      'Upper Body B',
-      'Full Body Athletic',
-      'Active Recovery',
-    ]
-    const weekDescriptors = ['Foundation', 'Build', 'Peak', 'Deload']
-
-    for (const week of WEEKS) {
-      for (const day of DAYS) {
-        const template = generateTemplate(1 as GppCategoryId, 'GPP', 'Moderate', week, day)
-        const expectedName = `${dayNames[day - 1]} - ${weekDescriptors[week - 1]}`
-        expect(template.name).toBe(expectedName)
-      }
     }
   })
 

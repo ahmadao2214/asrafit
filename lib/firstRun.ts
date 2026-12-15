@@ -32,6 +32,16 @@ export const AGE_GROUP_CHOICES: readonly { value: AgeGroup; label: string; range
 /** Mon, Wed, Fri (0 = Sunday … 6 = Saturday, as `completeIntake` expects). */
 export const DEFAULT_TRAINING_DAYS: readonly number[] = [1, 3, 5]
 
+/**
+ * Rings on the First Run athlete. Choosing an age adds one.
+ * A year of training adds another, and three years adds two. New adds none.
+ */
+export function intakeRings(ageGroup?: AgeGroup | null, years?: YearsChoice | null): number {
+  const age = ageGroup ? 1 : 0
+  const exp = years === '3+' ? 2 : years === '1-2' ? 1 : 0
+  return age + exp
+}
+
 /** The season picker reaches 12 months out. */
 export const MAX_SEASON_WEEKS = 52
 

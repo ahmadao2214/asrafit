@@ -2,7 +2,8 @@ import { internalMutation, internalQuery, type MutationCtx } from './_generated/
 import type { Id } from './_generated/dataModel'
 import { v } from 'convex/values'
 import { calculateWeeksPerPhase } from './weekMapping'
-import { mainTemplateIndices } from '../lib/executionOrder'
+import { isWarmupExercise, mainTemplateIndices } from '../lib/executionOrder'
+import { isLoggedSet, sessionPrescription } from './gppWorkoutSessions'
 
 // Internal only. The persona CLI calls these on wander-fit-e2e. Never from the app.
 
@@ -228,15 +229,23 @@ export const provision = internalMutation({
           completedAt,
           totalDurationSeconds: 45 * 60,
           status: 'completed',
-          exercises: template.exercises.map((exercise) => ({
-            exerciseId: exercise.exerciseId,
-            completed: true,
-            skipped: false,
-            sets: Array.from({ length: exercise.sets }, () => ({
+          // As the workout screen saves them: warm-ups completed and
+          // skipped, every main set logged
+          exercises: template.exercises.map((exercise) => {
+            const warmup = isWarmupExercise({
+              ...exercise,
+              exerciseId: String(exercise.exerciseId),
+            })
+            return {
+              exerciseId: exercise.exerciseId,
               completed: true,
-              skipped: false,
-            })),
-          })),
+              skipped: warmup,
+              sets: Array.from({ length: exercise.sets }, () => ({
+                completed: true,
+                skipped: warmup,
+              })),
+            }
+          }),
           templateSnapshot: {
             name: template.name,
             phase: 'GPP',
@@ -281,15 +290,23 @@ export const provision = internalMutation({
           completedAt,
           totalDurationSeconds: 45 * 60,
           status: 'completed',
-          exercises: template.exercises.map((exercise) => ({
-            exerciseId: exercise.exerciseId,
-            completed: true,
-            skipped: false,
-            sets: Array.from({ length: exercise.sets }, () => ({
+          // As the workout screen saves them: warm-ups completed and
+          // skipped, every main set logged
+          exercises: template.exercises.map((exercise) => {
+            const warmup = isWarmupExercise({
+              ...exercise,
+              exerciseId: String(exercise.exerciseId),
+            })
+            return {
+              exerciseId: exercise.exerciseId,
               completed: true,
-              skipped: false,
-            })),
-          })),
+              skipped: warmup,
+              sets: Array.from({ length: exercise.sets }, () => ({
+                completed: true,
+                skipped: warmup,
+              })),
+            }
+          }),
           templateSnapshot: {
             name: template.name,
             phase: 'GPP',
@@ -354,20 +371,27 @@ export const inspect = internalQuery({
       sessions: await Promise.all(
         sessions.map(async (session) => {
           // Saved exercises line up by position with the template's, warmup
-          // included. A main exercise is logged when its saved entry is
-          // completed, not skipped, and logs every prescribed set.
+          // included. A main exercise is logged when its saved entry is the
+          // template's exercise, completed, not skipped, and logs every set
+          // the session allocated: as many as it saved, and no fewer than the
+          // session's scaling (or, without it, the template) prescribes. So a
+          // save with skipped sets, or with sets left out, is caught.
           const template = await ctx.db.get(session.templateId)
           const mainIndices = template ? mainTemplateIndices(template.exercises) : null
-          const notLogged = (mainIndices ?? []).filter((index) => {
+          const notLogged: number[] = []
+          for (const index of mainIndices ?? []) {
+            const slot = template!.exercises[index]
             const saved = session.exercises[index]
-            const logged = saved?.sets.filter((set) => set.completed && !set.skipped).length ?? 0
-            return (
-              !saved ||
-              !saved.completed ||
-              saved.skipped ||
-              logged < template!.exercises[index].sets
-            )
-          })
+            if (!saved || saved.exerciseId !== slot.exerciseId) {
+              notLogged.push(index)
+              continue
+            }
+            const exercise = await ctx.db.get(saved.exerciseId)
+            const prescribed = sessionPrescription(session, exercise)?.sets ?? slot.sets
+            const allocated = Math.max(saved.sets.length, prescribed)
+            const logged = saved.sets.filter(isLoggedSet).length
+            if (!saved.completed || saved.skipped || logged < allocated) notLogged.push(index)
+          }
           return {
             status: session.status,
             exerciseIds: session.exercises.map((exercise) => exercise.exerciseId),

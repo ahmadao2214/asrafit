@@ -1,0 +1,140 @@
+import { seasonStartForWeeks } from '../firstRun'
+import {
+  FIRST_RUN_SCHEME,
+  draftSportSlug,
+  firstUnanswered,
+  programWelcomeParams,
+  seasonScreenState,
+  shownSport,
+  shownTrainingDays,
+  slugForSportName,
+  sportIdForSlug,
+} from '../firstRunScreens'
+import { ALL_SPORTS } from '../sportTokens'
+
+/** What `api.sports.list` returns in a seeded deployment, ids aside. */
+const SEEDED_NAMES = [
+  'Basketball',
+  'Soccer',
+  'Track (Sprints/Jumps)',
+  'Football',
+  'Baseball',
+  'Softball',
+  'Volleyball',
+  'Tennis',
+  'Badminton',
+  'Racquetball',
+  'Lacrosse',
+  'Field Hockey',
+  'Rugby',
+  'Ultimate Frisbee',
+  'Cricket',
+  'Ice Hockey',
+  'Swimming',
+  'Diving',
+  'Track (Distance)',
+  'Cross Country',
+  'Golf',
+  'Wrestling',
+  'Martial Arts',
+  'Gymnastics',
+  'Cheerleading',
+  'Weightlifting',
+  'General Fitness',
+]
+const SPORTS = [
+  { _id: 'id-basketball', name: 'Basketball' },
+  { _id: 'id-track', name: 'Track (Sprints/Jumps)' },
+  { _id: 'id-fitness', name: 'General Fitness' },
+  { _id: 'id-curling', name: 'Curling' },
+]
+
+describe('sport mapping', () => {
+  it('maps every seeded sport name onto its own board slug', () => {
+    const slugs = SEEDED_NAMES.map(slugForSportName)
+    expect(slugs.filter((s) => s === null)).toEqual([])
+    expect([...slugs].sort()).toEqual([...ALL_SPORTS].sort())
+  })
+
+  it('knows the legacy track name and nothing it has no board for', () => {
+    expect(slugForSportName('Track')).toBe('track-sprints-jumps')
+    expect(slugForSportName('Curling')).toBeNull()
+  })
+
+  it('reads the draft sport as a slug, or null when unchosen, unseeded or still loading', () => {
+    expect(draftSportSlug(SPORTS, 'id-track')).toBe('track-sprints-jumps')
+    expect(draftSportSlug(SPORTS, undefined)).toBeNull()
+    expect(draftSportSlug(SPORTS, 'id-gone')).toBeNull()
+    expect(draftSportSlug(SPORTS, 'id-curling')).toBeNull()
+    expect(draftSportSlug(undefined, 'id-track')).toBeNull()
+  })
+
+  it('finds the Convex id for a tapped slug, or null when this deployment lacks it', () => {
+    expect(sportIdForSlug(SPORTS, 'general-fitness')).toBe('id-fitness')
+    expect(sportIdForSlug(SPORTS, 'soccer')).toBeNull()
+    expect(sportIdForSlug(undefined, 'basketball')).toBeNull()
+  })
+
+  it('paints with the chosen sport, or the default before one is picked', () => {
+    expect(shownSport('soccer')).toBe('soccer')
+    expect(shownSport(null)).toBe('basketball')
+    expect(FIRST_RUN_SCHEME).toBe('chalkboard')
+  })
+})
+
+describe('seasonScreenState', () => {
+  const now = new Date(2026, 10, 29, 9)
+  const fallback = seasonStartForWeeks(12, now)
+
+  it('starts an unanswered calendar on the default date, picked', () => {
+    expect(seasonScreenState(undefined, now, null)).toEqual({
+      seasonStart: fallback,
+      defaultDate: fallback,
+    })
+  })
+
+  it('shows a stored date', () => {
+    expect(seasonScreenState('2027-03-06', now, '2027-03-06')).toEqual({
+      seasonStart: '2027-03-06',
+      defaultDate: '2027-03-06',
+    })
+  })
+
+  it('remembers the last date under No set season, so a tap brings it back', () => {
+    expect(seasonScreenState(null, now, '2027-03-06')).toEqual({
+      seasonStart: null,
+      defaultDate: '2027-03-06',
+    })
+    expect(seasonScreenState(null, now, null)).toEqual({ seasonStart: null, defaultDate: fallback })
+  })
+})
+
+describe('shownTrainingDays', () => {
+  it('shows Mon/Wed/Fri until answered, then the sorted answer', () => {
+    expect(shownTrainingDays(undefined)).toEqual([1, 3, 5])
+    expect(shownTrainingDays([5, 0, 5])).toEqual([0, 5])
+    expect(shownTrainingDays([])).toEqual([1, 3, 5])
+  })
+})
+
+describe('firstUnanswered', () => {
+  it('sends the reveal to the first gap in the answers', () => {
+    expect(firstUnanswered({})).toBe('/(first-run)/sport')
+    expect(firstUnanswered({ sportId: 's' })).toBe('/(first-run)/season')
+    expect(firstUnanswered({ sportId: 's', seasonStart: null })).toBe('/(first-run)/days')
+    expect(firstUnanswered({ sportId: 's', seasonStart: null, trainingDays: [1] })).toBe(
+      '/(first-run)/about'
+    )
+    expect(
+      firstUnanswered({ sportId: 's', seasonStart: null, trainingDays: [1], ageGroup: '18-35' })
+    ).toBe('/(first-run)/about')
+  })
+})
+
+describe('programWelcomeParams', () => {
+  it('marks the first visit, with Day 1’s day or the kept-program note', () => {
+    expect(programWelcomeParams(false, 'Tomorrow')).toEqual({ welcome: '1', next: 'Tomorrow' })
+    expect(programWelcomeParams(false)).toEqual({ welcome: '1' })
+    expect(programWelcomeParams(true, 'Tomorrow')).toEqual({ welcome: '1', kept: '1' })
+  })
+})

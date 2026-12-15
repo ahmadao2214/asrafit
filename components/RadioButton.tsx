@@ -94,7 +94,7 @@ export function RadioButton({
         />
 
         <IconContainer checked={checked}>
-          <Icon size={28} color={checked ? 'white' : '$primaryText'} />
+          <Icon size={28} color={checked ? '$background' : '$primaryText'} />
         </IconContainer>
 
         <YStack gap="$1" items="center">

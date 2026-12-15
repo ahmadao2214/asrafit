@@ -1,55 +1,32 @@
 url: ${VERIFY_URL}
 ---
-# The First Run (v2), signed out: four question screens, the two-part reveal
-# (Category, then Plan), Save my plan with a new account, then the Program
-# tab with Day 1 up next. Nothing starts by itself. See
-# .claude/skills/verify-wander-fit/features/first-run.md.
+# The First Run (redesign), signed out: the splash, four question screens, the
+# reveal, Save my plan with a new account, then the Program tab with Day 1 up
+# next. Nothing starts by itself. See
+# .cursor/skills/verify-wander-fit/features/first-run.md.
 - runFlow: ../subflows/_evidence-start.yaml
 - extendedWaitUntil:
-    visible: "LET'S BUILD YOUR PLAN FOR THIS SEASON."
+    visible: "Let's build your plan for this season."
     timeout: 90000
 - assertNotVisible: "WELCOME BACK"
+- assertVisible: "AsraFit"
 - takeScreenshot: 01-promise
-- tapOn:
-    id: first-run-start
-# Maestro web reports a pressable's accessibility label as its id, so labeled
-# tiles and rows are matched by that label. Inputs and buttons keep their
-# testID (see .maestro/flow-layout.md).
+# The screens' buttons and choice rows carry an accessibility label, which
+# Maestro web reports as the id, so they are tapped by their text. Inputs keep
+# their testID (see .maestro/flow-layout.md).
+- tapOn: "Choose your sport"
 - extendedWaitUntil:
-    visible: "PICK YOUR SPORT"
+    visible: "What sport are you training for?"
     timeout: 30000
-- assertVisible: "POPULAR"
-# Regression: "hockey" once showed nothing, because matches rendered below the
-# fold and search skipped the Popular row. Searching now folds Popular away and
-# covers every sport. The field sits under the Popular grid, so swipe first.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-# Web reports TextInput's accessibilityLabel ("Search sports") as id while
-# native uses testID ("sport-search"). Match both.
-- tapOn:
-    id: "Search sports|sport-search"
-- inputText: "hockey"
-- extendedWaitUntil:
-    visible: "Ice Hockey"
-    timeout: 10000
-- assertVisible: "Field Hockey"
-- assertNotVisible: "POPULAR"
-- eraseText: 10
-# Basketball is a Popular sport, which search used to skip ("No sport
-# matches"), so finding it proves search covers every sport.
-- inputText: "basketball"
-- assertNotVisible: "No sport matches.*"
+- assertVisible: "1/5"
 - tapOn:
     id: "Basketball"
 - takeScreenshot: 02-sport
-- tapOn:
-    id: first-run-continue
-# No set season keeps the plan at the 12-week default whatever the date. The
-# calendar pushes the row below the 625px viewport, so swipe the page first.
+- tapOn: "Continue"
+# No set season keeps the plan the same whatever the date. The calendar
+# pushes the row below the 625px viewport, so swipe the page first.
 - extendedWaitUntil:
-    visible: "WHEN'S YOUR FIRST GAME?"
+    visible: "When is your first game?"
     timeout: 30000
 - swipe:
     start: 50%, 80%
@@ -57,132 +34,123 @@ url: ${VERIFY_URL}
     duration: 800
 - tapOn: "No set season"
 - takeScreenshot: 03-season
-- tapOn:
-    id: first-run-continue
+- tapOn: "Continue"
 # Mon, Wed and Fri come preselected.
 - extendedWaitUntil:
-    visible: "3 SESSIONS A WEEK"
+    visible: "3 sessions a week"
     timeout: 30000
 - assertVisible: "Mon / Wed / Fri"
 - takeScreenshot: 04-days
-- tapOn:
-    id: first-run-continue
-# About you is a player card: one labeled question at a time. The first asks
-# for a birth month and year and names no minimum age; only the age group it
-# gives stamps onto the card. June 2000 is Performance (18-35) for years to
-# come. The second answer starts the reveal with no Continue button.
+- tapOn: "Continue"
+# Age group and years training share one screen; the years sit below the fold.
 - extendedWaitUntil:
-    visible: "When were you born\\?"
+    visible: "Tell us about your training"
     timeout: 30000
-- assertNotVisible: ".*COPPA.*"
-# The card and the month grid push the year field below the 625px viewport.
+# Scroll the age row above the fixed footer on the short web viewport.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 55%
+    duration: 800
+- tapOn:
+    id: "age-choice-18-35"
+- extendedWaitUntil:
+    visible:
+      id: first-run-progress-val-age
+      text: "18-35"
+    timeout: 15000
 - swipe:
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
-# A month chip's accessibility label is its full name (see the gotcha above);
-# the year input matches by label on web and testID on native.
 - tapOn:
-    id: "June|birth-month-6"
-- tapOn:
-    id: "Birth year|birth-year"
-- inputText: "2000"
-- tapOn:
-    id: birth-continue
-- extendedWaitUntil:
-    visible: "YEARS TRAINING FOR YOUR SPORT"
-    timeout: 10000
-- assertVisible: "18–35"
-- tapOn: "New to training"
+    id: "years-choice-new"
 - takeScreenshot: 05-about
-# The reveal opens on the category and moves on to the plan after 3 s. On web,
-# Maestro's settle wait after the tap can outlast that hold, so wait for the
-# plan, then go back to the category through the POWER chip, which is
-# deterministic and covers the way back.
+- tapOn: "See your play"
+# The reveal: the play, the phases in words, and the plan's facts.
 - extendedWaitUntil:
-    visible: "BASKETBALL PLAN"
+    visible: "Basketball plan"
     timeout: 60000
-- tapOn:
-    id: "Power. See your category again"
-- extendedWaitUntil:
-    visible: "BASKETBALL TRAINS FOR"
-    timeout: 10000
-- assertVisible: "Tap to go back to your plan"
-- takeScreenshot: 06-category
-- tapOn: "Tap to go back to your plan"
-# The plan, from the real GPP week 1 templates for Basketball Novice.
-- extendedWaitUntil:
-    visible: "BASKETBALL PLAN"
-    timeout: 30000
-- assertVisible: "NO SET SEASON · 12-WEEK PLAN"
-- assertVisible: "Build the base"
-- extendedWaitUntil:
-    visible: "Day 1 · .* · Lower Body A · About \\d+ min"
-    timeout: 10000
-- assertVisible: "36"
-- takeScreenshot: 07-plan
-# The plan runs past the 625px viewport, leaving Save below the fold of its
-# ScrollView; swipe it into view, as on the season screen, before asserting or
-# tapping Save.
+- assertVisible: "FINAL"
+- assertVisible: "Open season"
+- assertVisible: "Build"
+- assertVisible: "Train"
+- assertVisible: "Sharpen"
+- takeScreenshot: 06-reveal
+# Save my plan sits below the 625px viewport inside the reveal's ScrollView.
 - swipe:
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
+- assertVisible: "3 days / week"
+- tapOn: "Save my plan"
 - extendedWaitUntil:
     visible:
-      id: first-run-save
-    timeout: 10000
-- tapOn:
-    id: first-run-save
-- extendedWaitUntil:
-    visible:
-      id: save-plan-email
+      id: "save-plan-email-input|Email address"
     timeout: 30000
-# Apple, Google and email sit together (Apple Guideline 4.8). The journey
-# signs up with email only; it never taps Apple or Google.
-- assertVisible:
-    id: save-plan-apple
-- assertVisible:
-    id: save-plan-google
-- assertVisible:
-    id: save-plan-email
+- assertVisible: "Save your plan"
 - assertNotVisible: "Skip"
-# Every way to an account waits for the acceptance checkbox. Its accessibility
-# label is the sentence, which web reports as its id.
-- assertVisible:
-    id: "I agree to the Terms of Service.*|save-plan-accept"
-- takeScreenshot: 08-save-plan
+- takeScreenshot: 07-save-plan
 - tapOn:
-    id: "I agree to the Terms of Service.*|save-plan-accept"
+    id: "save-plan-accept|I agree to the Terms.*"
+- swipe:
+    start: 50%, 76%
+    end: 50%, 46%
+    duration: 500
 - tapOn:
-    id: save-plan-email
-- extendedWaitUntil:
-    visible:
-      id: save-plan-name
-    timeout: 10000
-- tapOn:
-    id: save-plan-name
-- inputText: "Verify Athlete"
-- tapOn:
-    id: save-plan-email-input
+    id: "save-plan-email-input|Email address"
 - inputText: ${PERSONA_EMAIL}
 - tapOn:
-    id: save-plan-password
-- inputText: ${PERSONA_PASSWORD}
-- tapOn:
-    id: save-plan-create
+    id: "save-plan-submit|Send code"
+- extendedWaitUntil:
+    visible:
+      id: "save-plan-name|First name|save-plan-code|Verification code"
+    timeout: 90000
+# A new email goes on to a first-name step and then the code. A Clerk
+# instance that still requires a password shows the account step instead
+# (name, password, Create account); cover both.
+- runFlow:
+    when:
+      visible:
+        id: "save-plan-password|Password"
+    commands:
+      - tapOn:
+          id: "save-plan-name|First name"
+      - inputText: "Verify Athlete"
+      - tapOn:
+          id: "save-plan-password|Password"
+      - inputText: ${PERSONA_PASSWORD}
+      - takeScreenshot: 08-account
+      - tapOn:
+          id: "save-plan-create|Create account"
+      - extendedWaitUntil:
+          visible: "Check your email"
+          timeout: 90000
+- runFlow:
+    when:
+      visible:
+        id: "save-plan-name|First name"
+    commands:
+      - tapOn:
+          id: "save-plan-name|First name"
+      - inputText: "Verify Athlete"
+      - takeScreenshot: 08-name
+      - tapOn:
+          id: "save-plan-name-continue|Send code"
 - extendedWaitUntil:
     visible: "Check your email"
     timeout: 90000
 # Clerk's fixed code for +clerk_test addresses; the sheet submits at six digits.
 - tapOn:
-    id: save-plan-code
+    id: "save-plan-code|Verification code"
 - inputText: "424242"
 # The save lands on the Program tab with Day 1 up next. Nothing auto-starts.
 - extendedWaitUntil:
     visible: "Up next · .*"
     timeout: 90000
-- assertVisible: "Build the base"
+# Program's season slider is the board (the old "Build the base" phase line
+# is gone from Program in the redesign).
+- assertVisible:
+    id: "program-season|Season"
 - assertNotVisible: "WARMUP"
 - takeScreenshot: 09-program
 - runFlow: ../subflows/_evidence-stop.yaml

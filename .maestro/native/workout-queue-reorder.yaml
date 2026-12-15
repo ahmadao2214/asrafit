@@ -1,0 +1,42 @@
+# Regression for the Exercises drawer reorder (playtest, 2026-11-30): mid-
+# workout, dragging an upcoming lift below the next one showed the swap, then
+# both lifts vanished from the drawer. draggable-flatlist held each moved row
+# at its drag offset after the drop; the list now mounts fresh on a new order.
+#
+# Starts on Execute mid-workout with the drawer open (`execute-queue-tab`) and
+# the drag already made: Maestro can't hold a grip, so drag with agent-device
+# (`gesture pan` from the first upcoming lift's grip to below the second); see
+# .claude/skills/verify-wander-fit/features/workout-reorder.md.
+#
+# CURRENT_EXERCISE is the lift in hand; FIRST_UPCOMING and SECOND_UPCOMING are
+# the two upcoming lifts AFTER the drag, top to bottom, as regexes.
+appId: com.offseason.asrafit
+---
+# Both moved lifts are still in the drawer, in their new order, below the lift in hand
+- assertVisible:
+    text: "(?i)${FIRST_UPCOMING}"
+    below:
+      text: "(?i)${CURRENT_EXERCISE}"
+- assertVisible:
+    text: "(?i)${SECOND_UPCOMING}"
+    below:
+      text: "(?i)${FIRST_UPCOMING}"
+- takeScreenshot: native-queue-reordered
+
+# Execute agrees: the lift in hand is unchanged, and Next is the new first upcoming
+- tapOn: "Close exercises"
+- assertVisible:
+    id: execute-title
+    text: "(?i)${CURRENT_EXERCISE}"
+- assertVisible:
+    id: execute-next
+    text: "(?i).*${FIRST_UPCOMING}.*"
+
+# The drawer still lists both after it opens again
+- tapOn:
+    id: execute-queue-tab
+- assertVisible:
+    text: "(?i)${SECOND_UPCOMING}"
+    below:
+      text: "(?i)${FIRST_UPCOMING}"
+- takeScreenshot: native-queue-reordered-reopened

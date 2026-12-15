@@ -68,7 +68,7 @@ function DiagnosticsCardContent() {
           <Button
             size="$3"
             bg="$primary"
-            color="white"
+            color="$background"
             onPress={handleSendTestEvent}
             testID="sentry-send-test-event"
           >

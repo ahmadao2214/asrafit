@@ -1,4 +1,5 @@
 export { FeedbackSheetFrame } from './FeedbackSheetFrame'
+export { FeedbackChoices, FeedbackError, FeedbackField, FieldLabel } from './FeedbackParts'
 export { RatingFeedbackSheet } from './RatingFeedbackSheet'
 export { BugReportSheet, type BugWorkoutContextProp } from './BugReportSheet'
 export { FeatureRequestSheet } from './FeatureRequestSheet'

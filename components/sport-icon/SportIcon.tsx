@@ -74,6 +74,9 @@ export function SportIcon({
           loop={moving && mode === 'loop'}
           onAnimationFinish={mode === 'once' && moving ? () => onFinish?.() : undefined}
           style={{ width: size, height: size }}
+          // The web build (dotlottie-react) sizes its player from webStyle and
+          // ignores style, so without this the canvas overflows the circle.
+          webStyle={{ width: size, height: size }}
         />
       ) : (
         <Trophy size={size * 0.5} color="$color10" />

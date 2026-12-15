@@ -1,0 +1,557 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery } from 'convex/react'
+import { api } from '../convex/_generated/api'
+import type { Id } from '../convex/_generated/dataModel'
+import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
+import { activeSeconds } from '../lib/sessionTiming'
+import { normalizeExerciseOrder } from '../lib/executionOrder'
+import { athleteDayOf } from '../lib/trainingScreens'
+import { finishWeekProgress } from '../lib/workoutScreens'
+import {
+  completionSlotAt,
+  previousSetsFor,
+  sessionTotals,
+  startExecution,
+  type ExerciseCompletion,
+  type SetData,
+} from '../lib/workoutExecution'
+import { useExerciseQueue } from './useExerciseQueue'
+import { useKeepScreenAwake } from './useKeepScreenAwake'
+import { useSessionHeartbeat } from './useSessionHeartbeat'
+import { usePauseResume } from './usePauseResume'
+import { useSetLog } from './useSetLog'
+import { useWarmupSequence } from './useWarmupSequence'
+
+type ExerciseId = Id<'exercises'>
+type SessionId = Id<'gpp_workout_sessions'>
+
+/** A template exercise as `gppWorkoutSessions.getById` returns it, scaled for this athlete. */
+export interface SessionExercise {
+  exerciseId: ExerciseId
+  sets: number
+  reps: string
+  restSeconds: number
+  orderIndex: number
+  tempo?: string
+  notes?: string
+  section?: string
+  warmupPhase?: string
+  scaledSets?: number
+  scaledReps?: string
+  scaledRestSeconds?: number
+  targetWeight?: number
+  percentOf1RM?: number
+  isBodyweight?: boolean
+  exercise?: {
+    name: string
+    /** Names the exercise's live form demo, where it has one. */
+    slug?: string
+    instructions?: string
+    equipment?: string[]
+    tags?: string[]
+  } | null
+}
+
+/** How finishing a workout came out. */
+export type CompleteOutcome =
+  /** The block's time is up: offer the check-in. `phase` is the block that ended. */
+  | { kind: 'reassessment'; phase: string | null }
+  /** Saved, or failed to save; either way the athlete goes back to Today. */
+  | { kind: 'finished' }
+
+const NO_EXERCISES: SessionExercise[] = []
+
+/** A saved order as a comparable key; '' for none. */
+const orderKey = (order: readonly number[] | undefined) => (order ? order.join(',') : '')
+
+/** Sets the athlete logged and sets they skipped, over the main exercises. */
+export function setCounts(completions: readonly ExerciseCompletion[]): {
+  completed: number
+  skipped: number
+} {
+  let completed = 0
+  let skipped = 0
+  for (const completion of completions) {
+    for (const set of completion.sets) {
+      if (set.skipped) skipped += 1
+      else if (set.completed) completed += 1
+    }
+  }
+  return { completed, skipped }
+}
+
+/**
+ * Everything the Execute route needs for one session: the session and its
+ * clock, the warm-up sequence, the exercise queue, the set log with its
+ * autosave, and pause, resume and finish. The route only draws and navigates.
+ */
+export function useWorkoutExecution(sessionId: string | undefined) {
+  const [isInitialized, setIsInitialized] = useState(false)
+  // Set once the session is completed or paused, to stop saves and resumes
+  const endedRef = useRef(false)
+  // workout_started goes out at most once per session: set when this visit
+  // has sent it (or is sending it), and at load when an earlier visit did
+  const startTrackedRef = useRef(false)
+  // The session opened with a lift already logged or skipped
+  const resumedRef = useRef(false)
+  // This visit's `markWorkoutStarted` call, shared by the warm-up and the
+  // first logged set. Resolves whether this call set the marker, or null
+  // when it failed (and is cleared, so the next try asks again).
+  const claimRef = useRef<Promise<boolean | null> | null>(null)
+
+  const session = useQuery(
+    api.gppWorkoutSessions.getById,
+    sessionId ? { sessionId: sessionId as SessionId } : 'skip'
+  )
+  // The last completed session of this workout, for comparison hints
+  const lastCompletedSession = useQuery(
+    api.gppWorkoutSessions.getLastCompletedSessionForTemplate,
+    session?.templateId ? { templateId: session.templateId } : 'skip'
+  )
+
+  // What the finish strip's deck reads: stored maxes (for a new best) and the week so far
+  const finishExerciseIds = useMemo(
+    () => (session?.template?.exercises ?? []).map((exercise) => exercise.exerciseId),
+    [session?.template?.exercises]
+  )
+  const storedMaxes = useQuery(
+    api.userMaxes.getMaxesForExercises,
+    finishExerciseIds.length ? { exerciseIds: finishExerciseIds } : 'skip'
+  )
+  // The program calendar is the week's source of truth: the athlete's own
+  // weeks, overrides and moved dates, as Program shows them
+  const [athleteDay] = useState(() => athleteDayOf(new Date()))
+  const calendar = useQuery(
+    api.workoutCalendar.getFullProgramCalendar,
+    sessionId ? athleteDay : 'skip'
+  )
+
+  const updateProgress = useMutation(api.gppWorkoutSessions.updateProgress)
+  const completeSession = useMutation(api.gppWorkoutSessions.completeSession)
+  const pauseSession = useMutation(api.gppWorkoutSessions.pauseSession)
+  const resumeSession = useMutation(api.gppWorkoutSessions.resumeSession)
+  const advanceToNextDay = useMutation(api.userPrograms.advanceToNextDay)
+  const markWorkoutStarted = useMutation(api.gppWorkoutSessions.markWorkoutStarted)
+
+  const template = session?.template
+  const sessionExercises = template?.exercises as SessionExercise[] | undefined
+  const templateExercises = sessionExercises ?? NO_EXERCISES
+
+  const elapsedSecondsNow = useCallback(
+    () => (session?.startedAt ? activeSeconds(session, Date.now()) : 0),
+    [session]
+  )
+
+  const warmup = useWarmupSequence(templateExercises)
+  const queue = useExerciseQueue(templateExercises)
+
+  const saveProgress = useCallback(
+    async (progress: { exercises: ExerciseCompletion<ExerciseId>[]; exerciseOrder?: number[] }) => {
+      if (!sessionId) return
+      await updateProgress({ sessionId: sessionId as SessionId, ...progress })
+    },
+    [sessionId, updateProgress]
+  )
+
+  const setLog = useSetLog<ExerciseId>({
+    templateExercises: sessionExercises,
+    order: queue.unsavedOrder,
+    ready: isInitialized,
+    endedRef,
+    save: saveProgress,
+    onOrderSaved: queue.acknowledge,
+  })
+
+  // The session's saved order as last seen, to tell a new one saved elsewhere
+  const serverOrderKeyRef = useRef<string | null>(null)
+
+  // Load the queue, the set log and the warm-up from the session, once
+  const { load: loadQueue } = queue
+  const { load: loadSetLog } = setLog
+  const { load: loadWarmup } = warmup
+  useEffect(() => {
+    if (!session?.exercises || isInitialized) return
+    const start = startExecution(
+      session.template?.exercises as SessionExercise[] | undefined,
+      session.exercises as ExerciseCompletion<ExerciseId>[],
+      session.exerciseOrder as number[] | undefined,
+      session.workoutStartedAt !== undefined
+    )
+    loadSetLog(start.completions, start.warmup)
+    loadQueue(start.order, start.position, start.completions.length)
+    serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
+    resumedRef.current = start.hasProgress
+    // Started in an earlier visit (the marker is set, or a set is logged):
+    // don't send workout_started again on a reload, a resume or a remount
+    if (
+      session.workoutStartedAt !== undefined ||
+      start.completions.some((completion) =>
+        completion.sets.some((set) => set.completed && !set.skipped)
+      )
+    ) {
+      startTrackedRef.current = true
+    }
+    setIsInitialized(true)
+    // Skip the warm-up when it was already done or skipped, or a lift has
+    // something logged (a resume)
+    loadWarmup(start.warmupDone)
+  }, [session, isInitialized, loadQueue, loadSetLog, loadWarmup])
+
+  // The phone doesn't lock mid-set or mid-rest: the screen stays on while the
+  // workout screen is focused and the session runs. Not while it's paused (an
+  // Exit on another device): a second phone left on the bench may lock.
+  useKeepScreenAwake(session?.status === 'in_progress' && session.pausedAt === undefined)
+
+  // While this screen is open and the session runs, the server knows it's
+  // live. Its beats also retry a resume that was put off or failed.
+  const resumeIfPausedRef = useRef<() => void>(() => {})
+  const { isLive } = useSessionHeartbeat({
+    session,
+    endedRef,
+    onPaused: () => resumeIfPausedRef.current(),
+  })
+
+  const {
+    pause,
+    resumeIfPaused,
+    claim: claimPause,
+  } = usePauseResume({
+    session,
+    endedRef,
+    cancelPendingSave: setLog.cancelPendingSave,
+    scheduleSave: setLog.scheduleSave,
+    pauseSession,
+    resumeSession,
+    canResume: isLive,
+  })
+  resumeIfPausedRef.current = resumeIfPaused
+
+  // Saves send an order only when the athlete reordered here and no save has
+  // acknowledged it yet. Otherwise the server's order stands: sending the
+  // order this screen loaded with would undo one saved since (chat, another
+  // device).
+  const exerciseOrder =
+    queue.unsavedOrder && queue.unsavedOrder.length > 0 ? [...queue.unsavedOrder] : undefined
+  const { acknowledge: acknowledgeOrder } = queue
+
+  /**
+   * Mark the session started (`workoutStartedAt`), once per visit. Resolves
+   * true when this call set the marker, false when it was already set (an
+   * earlier visit, another tab or device), and null when the call failed:
+   * the next call tries again.
+   */
+  const claimStart = useCallback((): Promise<boolean | null> => {
+    if (!sessionId) return Promise.resolve(null)
+    if (claimRef.current) return claimRef.current
+    const claim = Promise.resolve()
+      .then(() => markWorkoutStarted({ sessionId: sessionId as SessionId }))
+      .then(
+        (result) => Boolean(result?.marked),
+        (error: unknown) => {
+          if (claimRef.current === claim) claimRef.current = null
+          // Logging a set still puts the warm-up behind the athlete next time
+          console.error('Failed to mark the workout started:', error)
+          return null
+        }
+      )
+    claimRef.current = claim
+    return claim
+  }, [sessionId, markWorkoutStarted])
+
+  /**
+   * workout_started, once per session: on a finished warm-up or the first
+   * logged set, and only when this athlete's call set the start marker, so
+   * two tabs or devices on one session can't both send it. A failed marker
+   * lets the next logged set try again.
+   */
+  const trackStart = useCallback(
+    (trigger: WorkoutStartTrigger) => {
+      if (startTrackedRef.current || !template || !session) return
+      startTrackedRef.current = true
+      const props = {
+        trigger,
+        phase: template.phase,
+        week: template.week,
+        day: template.day,
+        intensity: session.targetIntensity ?? ('Moderate' as const),
+        resumed: resumedRef.current,
+      }
+      void claimStart().then((marked) => {
+        if (marked === null) startTrackedRef.current = false
+        else if (marked) analytics.trackWorkoutStarted(props)
+      })
+    },
+    [template, session, claimStart]
+  )
+
+  /**
+   * Done or skipped: on to the first lift, and the session remembers it. The
+   * session is marked started (`workoutStartedAt`), which is what a later
+   * visit reads, and saved with its warm-up records done. A finished warm-up
+   * starts the workout for analytics; a skipped one waits for the first set.
+   */
+  const { finish: finishWarmupSequence } = warmup
+  const { finishWarmup: saveWarmupDone } = setLog
+  const finishWarmup = useCallback(
+    (result?: { skipped?: boolean }) => {
+      // Acting on the workout here ends a pause from another device first
+      claimPause()
+      finishWarmupSequence()
+      void claimStart()
+      if (result && !result.skipped) trackStart('warmup_completed')
+      void saveWarmupDone()
+    },
+    [finishWarmupSequence, saveWarmupDone, claimStart, trackStart, claimPause]
+  )
+
+  /** The slot in the set log for a position in the athlete's order. */
+  const completionAt = useCallback(
+    (position: number): ExerciseCompletion<ExerciseId> | undefined => {
+      const slot = completionSlotAt(queue.order, templateExercises, position)
+      return slot === undefined ? undefined : setLog.completions[slot]
+    },
+    [queue.order, templateExercises, setLog.completions]
+  )
+
+  /**
+   * Leaving a lift (Next, a swipe, a jump from the drawer) drops the sets the
+   * athlete added to the others and didn't log, so an added set never leaves
+   * a lift Partial. The lift in hand keeps its added set.
+   */
+  const { dropExtras } = setLog
+  const currentSlot = completionSlotAt(queue.order, templateExercises, queue.position)
+  useEffect(() => {
+    if (isInitialized) dropExtras(currentSlot)
+  }, [isInitialized, currentSlot, dropExtras])
+
+  // Moving to another lift (a swipe, the drawer) or reordering them is the
+  // athlete acting here too: it ends a pause from another device. The value
+  // the session loaded with is not a move.
+  const queueKey = `${queue.position}:${queue.order.join(',')}`
+  const queueKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isInitialized) return
+    if (queueKeyRef.current === null || queueKeyRef.current === queueKey) {
+      queueKeyRef.current = queueKey
+      return
+    }
+    queueKeyRef.current = queueKey
+    claimPause()
+  }, [isInitialized, queueKey, claimPause])
+
+  // An order saved elsewhere while this screen is open (chat, another device)
+  // is taken here, keeping the lift in hand and every logged set. Not a move
+  // by the athlete here, so it neither ends a pause nor saves. A reorder made
+  // here and still waiting for its save wins: that save writes it.
+  const serverOrder = session?.exerciseOrder as number[] | undefined
+  const serverOrderKey = orderKey(serverOrder)
+  const { adopt: adoptOrder } = queue
+  useEffect(() => {
+    if (!isInitialized || endedRef.current || !sessionExercises) return
+    if (serverOrderKeyRef.current === serverOrderKey) return
+    serverOrderKeyRef.current = serverOrderKey
+    if (serverOrder === undefined) return
+    if (adoptOrder(normalizeExerciseOrder(serverOrder, sessionExercises))) {
+      // The adopted queue is the new baseline, not an athlete's move
+      queueKeyRef.current = null
+    }
+  }, [isInitialized, serverOrder, serverOrderKey, sessionExercises, adoptOrder])
+
+  /** "+ Add set": one more open set on the exercise in hand. */
+  const { addSet: appendSetTo } = setLog
+  const addSet = useCallback(
+    (set: SetData) => {
+      claimPause()
+      appendSetTo(currentSlot, set)
+    },
+    [appendSetTo, currentSlot, claimPause]
+  )
+
+  /** Write one set of the exercise in hand. */
+  const { logSet } = setLog
+  const updateSet = useCallback(
+    (setIndex: number, data: SetData) => {
+      // A set logged, edited, skipped or un-logged here: the athlete is on
+      // this device, so a pause (an Exit elsewhere) ends before the save
+      claimPause()
+      if (data.completed && !data.skipped) trackStart('first_set_logged')
+      logSet(completionSlotAt(queue.order, templateExercises, queue.position), setIndex, data)
+    },
+    [logSet, queue.order, queue.position, templateExercises, trackStart, claimPause]
+  )
+
+  /**
+   * Save, then move to the next exercise. Resolves false at the last
+   * exercise, where the athlete finishes the workout instead.
+   */
+  const { currentPayload, cancelPendingSave } = setLog
+  const { stepForward } = queue
+  const next = useCallback(async (): Promise<boolean> => {
+    if (endedRef.current) return false
+    claimPause()
+    // Cancel any debounced autosave so it cannot race with this explicit save or completion.
+    cancelPendingSave()
+    if (sessionId) {
+      await updateProgress({
+        sessionId: sessionId as SessionId,
+        exercises: currentPayload(),
+        exerciseOrder,
+      })
+      if (exerciseOrder) acknowledgeOrder(exerciseOrder)
+    }
+    return stepForward()
+  }, [
+    sessionId,
+    updateProgress,
+    currentPayload,
+    cancelPendingSave,
+    exerciseOrder,
+    acknowledgeOrder,
+    stepForward,
+    claimPause,
+  ])
+
+  /**
+   * Complete the session and advance the program. workout_completed goes
+   * out once the session is saved complete, with the active time the server
+   * saved as its duration.
+   */
+  const { completions } = setLog
+  const complete = useCallback(async (): Promise<CompleteOutcome> => {
+    if (endedRef.current) return { kind: 'finished' }
+    endedRef.current = true
+    cancelPendingSave()
+    const durationSeconds = elapsedSecondsNow()
+    const counts = setCounts(completions)
+    let outcome: CompleteOutcome = { kind: 'finished' }
+    try {
+      const saved = await completeSession({
+        sessionId: sessionId as SessionId,
+        exercises: currentPayload(),
+        exerciseOrder,
+      })
+
+      if (session?.userProgramId) {
+        try {
+          // The session just completed: a redo of a done workout doesn't advance
+          const result = await advanceToNextDay({
+            programId: session.userProgramId,
+            sessionId: sessionId as SessionId,
+          })
+          if (result?.triggerReassessment) {
+            outcome = { kind: 'reassessment', phase: result.completedPhase ?? null }
+          }
+        } catch (advanceError) {
+          // The workout is already completed; don't block on this
+          console.error('Failed to advance program:', advanceError)
+        }
+      }
+
+      if (template && session) {
+        analytics.trackWorkoutCompleted({
+          phase: template.phase,
+          week: template.week,
+          day: template.day,
+          intensity: session.targetIntensity ?? 'Moderate',
+          duration_seconds: saved?.totalDurationSeconds ?? durationSeconds,
+          sets_completed: counts.completed,
+          sets_skipped: counts.skipped,
+          triggers_reassessment: outcome.kind === 'reassessment',
+        })
+      }
+    } catch (error) {
+      console.error('Failed to complete workout:', error)
+    }
+    return outcome
+  }, [
+    cancelPendingSave,
+    elapsedSecondsNow,
+    completions,
+    completeSession,
+    sessionId,
+    currentPayload,
+    exerciseOrder,
+    session,
+    template,
+    advanceToNextDay,
+  ])
+
+  /**
+   * Exit: pause the session with what is logged. The caller navigates after.
+   * workout_paused goes out only when the pause saved: a failed one keeps
+   * the athlete on the workout, so nothing was paused. Leaving the warm-up
+   * passes `track: false`: the workout hasn't started for analytics, so a
+   * pause there would have no matching workout_started.
+   */
+  const pauseAndExit = useCallback(
+    async ({ track = true }: { track?: boolean } = {}): Promise<boolean> => {
+      const elapsedSeconds = elapsedSecondsNow()
+      const setsCompleted = setCounts(completions).completed
+      const paused = await pause({
+        sessionId: sessionId as SessionId,
+        exercises: currentPayload(),
+        exerciseOrder,
+      })
+      if (paused && track && template) {
+        analytics.trackWorkoutPaused({
+          phase: template.phase,
+          week: template.week,
+          day: template.day,
+          elapsed_seconds: elapsedSeconds,
+          sets_completed: setsCompleted,
+        })
+      }
+      return paused
+    },
+    [pause, elapsedSecondsNow, completions, sessionId, currentPayload, exerciseOrder, template]
+  )
+
+  const currentExercise = queue.current
+  const previousSets = useMemo(
+    () => previousSetsFor(lastCompletedSession?.exercises, currentExercise?.exerciseId),
+    [lastCompletedSession, currentExercise]
+  )
+
+  // A redo repeats a workout already done: it adds nothing to any week, so it
+  // never gets a week card (its template may also sit in a later week's slot)
+  const isRedo = Boolean(session?.redo)
+  const weekProgress = useMemo(
+    () =>
+      isRedo
+        ? undefined
+        : finishWeekProgress({
+            templateId: session?.templateId ? String(session.templateId) : undefined,
+            calendar,
+          }),
+    [isRedo, session?.templateId, calendar]
+  )
+
+  return {
+    /** `undefined` while loading, `null` when there is no such session. */
+    session,
+    template,
+    lastCompletedSession,
+    isInitialized,
+    /** Compute active workout seconds on demand (for summary; no live Execute clock). */
+    elapsedSecondsNow,
+    cancelPendingSave,
+    warmup: { ...warmup, finish: finishWarmup },
+    queue,
+    /** One completion per main exercise, in template order. */
+    completions: setLog.completions,
+    completionAt,
+    currentExercise,
+    currentCompletion: completionAt(queue.position),
+    previousSets,
+    totals: sessionTotals(setLog.completions),
+    /** Stored maxes by exercise id; `undefined` while loading, `null`/`{}` when none. */
+    storedMaxes,
+    /** The week this session belongs to, counting it: `undefined` while loading, null when unknown. */
+    weekProgress,
+    updateSet,
+    addSet,
+    next,
+    complete,
+    pauseAndExit,
+  }
+}

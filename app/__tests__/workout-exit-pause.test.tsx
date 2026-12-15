@@ -44,6 +44,8 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -60,14 +62,27 @@ jest.mock('../../convex/_generated/api', () => ({
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: mockReplace }),
   useLocalSearchParams: () => ({ id: 'session_1' }),
+  // Focus runs once, on mount
+  useFocusEffect: (cb: () => void) => jest.requireActual('react').useEffect(cb, [cb]),
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
-jest.mock('../../components/workout/ExerciseQueue', () => ({ ExerciseQueue: () => null }))
-jest.mock('../../components/workout/ConfettiEffect', () => ({ ConfettiEffect: () => null }))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
+// and the scheme is whatever useSportScheme gives (mocked or real), as before.
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({
+    sport: 'basketball',
+    scheme: (
+      require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
+    ).useSportScheme(),
+    program: undefined,
+  }),
+}))
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
@@ -100,7 +115,7 @@ describe('Exiting a workout', () => {
     const { getByTestId, findByTestId } = renderSession()
 
     fireEvent.press(getByTestId('execute-exit'))
-    const pause = await findByTestId('exit-pause')
+    const pause = await findByTestId('execute-pause-primary')
     await act(async () => {
       fireEvent.press(pause)
     })
@@ -127,7 +142,7 @@ describe('Exiting a workout', () => {
   it("doesn't undo the pause when Exit's own save comes back to a still-mounted screen", async () => {
     const { getByTestId, findByTestId, rerender } = renderSession()
     fireEvent.press(getByTestId('execute-exit'))
-    const pause = await findByTestId('exit-pause')
+    const pause = await findByTestId('execute-pause-primary')
     await act(async () => {
       fireEvent.press(pause)
     })
@@ -140,5 +155,14 @@ describe('Exiting a workout', () => {
   it("doesn't call resume for a session that isn't paused", () => {
     renderSession()
     expect(mockResume).not.toHaveBeenCalled()
+  })
+
+  it('keeps going when the athlete backs out of the dialog', async () => {
+    const { getByTestId, findByTestId, queryByTestId } = renderSession()
+    fireEvent.press(getByTestId('execute-exit'))
+    fireEvent.press(await findByTestId('execute-pause-keep-going'))
+    expect(queryByTestId('execute-pause-dialog')).toBeNull()
+    expect(mockPause).not.toHaveBeenCalled()
+    expect(mockReplace).not.toHaveBeenCalled()
   })
 })

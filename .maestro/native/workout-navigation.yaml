@@ -2,7 +2,10 @@ appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: today-heading
-- tapOn: "Start Workout"
-- assertVisible: "Start"
+# The scoreboard's title row opens the workout detail (Start Workout starts it)
+- tapOn:
+    id: today-open-workout
+- assertVisible:
+    id: workout-detail-primary
 - assertVisible: "Goblet Squat.*"
 - takeScreenshot: native-workout-navigation

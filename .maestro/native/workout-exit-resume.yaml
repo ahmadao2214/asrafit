@@ -7,9 +7,8 @@ appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: today-heading
+# Start Workout on Today starts the session and opens it, warm-up first
 - tapOn: "Start Workout"
-- tapOn:
-    id: workout-start
 - runFlow:
     when:
       visible:
@@ -18,26 +17,41 @@ appId: com.offseason.asrafit
       - tapOn:
           id: warmup-skip
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
 - copyTextFrom:
-    id: execute-exercise-name
-# The progress dots open the exercise list, and its close button shuts it
+    id: execute-title
+# Regression: iOS's swipe back from the left edge popped the running workout
+# to its detail without pausing it. The right swipe is the lift swipe now; on
+# the first lift it goes nowhere, and Execute stays.
+- swipe:
+    start: 1%, 50%
+    end: 85%, 50%
+    duration: 400
+- assertVisible:
+    id: execute-title
+    text: ${maestro.copiedText}
+# The tab on the right edge (the only way in) opens the exercise drawer, and
+# its close button shuts it. The header holds Exit and the workout clock only.
 - tapOn:
-    id: exercise-progress
-- assertVisible: "Hold to reorder upcoming"
+    id: execute-queue-tab
+- assertVisible:
+    id: execute-queue-drawer-title
 - tapOn:
-    id: exercise-queue-close
-- assertNotVisible: "Hold to reorder upcoming"
+    id: execute-queue-close
+- assertNotVisible:
+    id: execute-queue-drawer-title
+# Log Set logs set 1
 - tapOn:
-    id: set-0
-- assertVisible: "Set 1, .*, done"
+    id: execute-primary
+- assertVisible:
+    id: execute-set-1-done
 
 # X → Pause and exit lands on Today with the session paused, not abandoned
 - tapOn:
     id: execute-exit
 - assertVisible: "Pause this workout?"
 - tapOn:
-    id: exit-pause
+    id: execute-pause-primary
 - assertVisible:
     id: today-heading
 - assertVisible:
@@ -46,19 +60,22 @@ appId: com.offseason.asrafit
 - takeScreenshot: native-exit-paused-today
 
 # Resume opens the first exercise not finished. A one-set exercise is
-# finished by its logged set, so step back to it.
+# finished by its logged set, so jump back to it from the queue.
 - tapOn: "Resume Workout"
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
 - runFlow:
     when:
       notVisible:
-        id: execute-exercise-name
+        id: execute-title
         text: ${maestro.copiedText}
     commands:
-      - tapOn: "Previous"
+      - tapOn:
+          id: execute-queue-tab
+      - tapOn: ${maestro.copiedText}
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
     text: ${maestro.copiedText}
-- assertVisible: "Set 1, .*, done"
+- assertVisible:
+    id: execute-set-1-done
 - takeScreenshot: native-exit-resumed

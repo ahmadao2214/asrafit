@@ -1,9 +1,11 @@
 # Native sign-in journey (#83): an onboarded persona signs in, reaches Today
-# with its workout card, opens Profile, signs out, and lands on the First Run.
+# with its workout board, opens Profile, signs out, and lands on the First Run.
 # Same steps as .maestro/journeys/sign-in.yaml, which signs out through a web
 # URL; native scrolls the Profile list to the button instead, and hides the
 # keyboard before Sign In.
-# The runner passes PERSONA_EMAIL and PERSONA_PASSWORD with -e. The shared
+# The runner passes PERSONA_EMAIL with -e. Sign-in is Clerk's email code:
+# personas are `+clerk_test` addresses on the Clerk development instance,
+# where the code is always 424242 and no email is sent. No password is typed. The shared
 # subflows are headed `url: ${VERIFY_URL}`; the runner passes VERIFY_URL=native
 # so that header resolves, and this entry's appId picks the device driver.
 appId: com.offseason.asrafit
@@ -15,23 +17,32 @@ appId: com.offseason.asrafit
 - runFlow: ../subflows/_open-sign-in.yaml
 - takeScreenshot: 01-sign-in
 # Same steps as ../subflows/_sign-in.yaml, plus hideKeyboard: on Android the
-# keyboard covers Sign In, and Maestro can't find a covered button. The shared
-# subflow stays as is for web, which has no on-screen keyboard.
+# keyboard covers the buttons, and Maestro can't find a covered button. The
+# shared subflow stays as is for web, which has no on-screen keyboard.
 - tapOn:
-    id: sign-in-email
+    id: sign-in-email-input
 - inputText: ${PERSONA_EMAIL}
-- tapOn:
-    id: sign-in-password
-- inputText: ${PERSONA_PASSWORD}
 - takeScreenshot: 02-filled
 - hideKeyboard
 - tapOn:
-    id: sign-in-submit
+    id: sign-in-send-code
+- extendedWaitUntil:
+    visible:
+      id: sign-in-code-input-digit-0
+    timeout: 30000
+# The first cell takes all six digits and spreads them across the row.
+- tapOn:
+    id: sign-in-code-input-digit-0
+- inputText: "424242"
+- takeScreenshot: 02b-code
+- hideKeyboard
+- tapOn:
+    id: sign-in-verify-code
 - extendedWaitUntil:
     visible:
       id: today-heading
     timeout: 90000
-# The card is missing while Today still says "Complete your setup".
+# The workout board (today-workout-card) is missing while Today still says "Complete your setup".
 - extendedWaitUntil:
     visible:
       id: today-workout-card
@@ -42,22 +53,28 @@ appId: com.offseason.asrafit
 - takeScreenshot: 03-today
 - tapOn: "Profile"
 - extendedWaitUntil:
-    visible: "Training info"
+    visible:
+      id: profile-title
     timeout: 30000
+# Sign out is the last thing on Profile, below the fold: scroll to it.
 - scrollUntilVisible:
     element:
-      id: sign-out
+      id: profile-sign-out
     direction: DOWN
     timeout: 30000
 - takeScreenshot: 04-profile
 - tapOn:
-    id: sign-out
+    id: profile-sign-out
 # Signed out means the First Run, with "I have an account" one tap away.
 - extendedWaitUntil:
     visible: "Let's build your plan for this season."
     timeout: 90000
 - assertVisible:
     id: first-run-sign-in
+# Signed out for real: Today and the tab bar are gone.
+- assertNotVisible:
+    id: today-heading
+- assertNotVisible: "Profile"
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: 05-signed-out

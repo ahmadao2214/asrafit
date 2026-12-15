@@ -2,13 +2,13 @@
 
 `.maestro/web/<flow>.yaml` is the web entry. It sets `url: ${VERIFY_URL}`, launches the app, and `runFlow`s `.maestro/journeys/<flow>.yaml`. Sign-in, evidence start, and evidence stop live in `.maestro/subflows/`. `.maestro/native/native-launch.yaml` is a standalone iOS launch/relaunch regression with `appId: com.offseason.asrafit`; it does not sign in or reset an account. Future native journey entries should launch and `runFlow` the shared journey.
 
-Credentials are Maestro env vars. The runner passes `PERSONA_EMAIL` and `PERSONA_PASSWORD` with `-e`. The sign-in subflow reads `${PERSONA_EMAIL}` and `${PERSONA_PASSWORD}`.
+Credentials are Maestro env vars. The runner passes `PERSONA_EMAIL` and `PERSONA_PASSWORD` with `-e`. The sign-in subflow reads `${PERSONA_EMAIL}` and signs in with Clerk's test code `424242`; Save plan uses the password only if Clerk requires it.
 
 ## Maestro web and testID
 
-Maestro web matches a React Native Web `testID` with `id:`. On the sign-in flow that is `sign-in-email`, `sign-in-password`, `sign-in-submit`, `today-workout-card`, and `sign-out`. An element with an accessibility label is reported by that label instead: the First Run's sport tiles and choice rows are `id: "Basketball"` or a text tap. Inputs and Tamagui buttons keep their testID (`save-plan-name`, `save-plan-code`, `first-run-continue`).
+Maestro web matches a React Native Web `testID` with `id:`. An accessibility label can replace the ID on web, so match either one. First Run opens sign-in through “I have an account”. Each of the six sign-in cells has a distinct `nativeID` so Maestro targets the correct field as focus moves. Save plan uses a single `save-plan-code` field labelled “Verification code”. Profile uses `profile-sign-out` and keeps `nativeID="sign-out"` for the `/profile#sign-out` anchor.
 
-Maestro web's `scroll` and `scrollUntilVisible` move `window` only, and the driver omits elements outside the viewport. A screen that scrolls inside a React Native `ScrollView` does not move. A `swipe` sends a touch drag, which does scroll that inner view. The First Run's about-you screen uses one to bring the birth year field into view. The driver reports the testID as `resource-id`. `nativeID` is only for typing into an input whose xpath would otherwise collapse.
+Maestro web's `scroll` and `scrollUntilVisible` move `window` only, and the driver omits elements outside the viewport. A screen that scrolls inside a React Native `ScrollView` does not move. A `swipe` sends a touch drag, which does scroll that inner view. Set edit uses one to reach the actions on short screens. The driver reports the testID as `resource-id`. `nativeID` is only for typing into an input whose xpath would otherwise collapse.
 
 ## Subflow headers
 

@@ -6,9 +6,11 @@ import { getWorkoutForDate } from './workoutCalendar'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 import { v } from 'convex/values'
 import { getCurrentUser } from './authHelpers'
+import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
 import {
+  abandonedPause,
   activeSeconds,
   PAUSED_SESSION_MESSAGE,
   pausedSecondsAfterResume,
@@ -115,6 +117,19 @@ function buildEmptySetCompletions(count: number) {
 }
 
 type SessionCompletion = Doc<'gpp_workout_sessions'>['exercises'][number]
+
+/**
+ * A session as queries hand it out: without `lastActiveAt`. That is server
+ * bookkeeping for sessions left open (no client reads it), and an open
+ * workout's heartbeat rewrites it every 30 seconds; returned, every beat
+ * would change these results and re-render Execute and Today.
+ */
+export function sessionForClient<T extends { lastActiveAt?: number }>(
+  session: T
+): Omit<T, 'lastActiveAt'> {
+  const { lastActiveAt: _lastActiveAt, ...rest } = session
+  return rest
+}
 
 /**
  * The saved completions in template order, one per template exercise, each
@@ -257,7 +272,7 @@ export const getCurrentSession = query({
       const template = await ctx.db.get(session.templateId)
 
       return {
-        ...session,
+        ...sessionForClient(session),
         template,
       }
     } catch (error) {
@@ -336,7 +351,7 @@ export const getSessionForTemplate = query({
       const template = await ctx.db.get(userSession.templateId)
 
       return {
-        ...userSession,
+        ...sessionForClient(userSession),
         template,
       }
     } catch (error) {
@@ -371,7 +386,7 @@ export const getById = query({
 
     const template = await ctx.db.get(session.templateId)
     if (!template) {
-      return { ...session, template: null, exerciseDetails: [] }
+      return { ...sessionForClient(session), template: null, exerciseDetails: [] }
     }
 
     // Fetch all exercise details
@@ -486,7 +501,7 @@ export const getById = query({
       )
 
       return {
-        ...session,
+        ...sessionForClient(session),
         exercises: normalizedSessionExercises,
         template: {
           ...template,
@@ -590,7 +605,7 @@ export const getById = query({
     )
 
     return {
-      ...session,
+      ...sessionForClient(session),
       exercises: normalizedSessionExercises,
       template: {
         ...template,
@@ -635,7 +650,7 @@ export async function loadHistory(ctx: QueryCtx, limit = 20) {
     sessions.map(async (session) => {
       const template = await ctx.db.get(session.templateId)
       return {
-        ...session,
+        ...sessionForClient(session),
         templateName: template?.name || 'Unknown Workout',
         phase: template?.phase,
         week: template?.week,
@@ -651,6 +666,112 @@ export const getHistory = query({
   },
   handler: async (ctx, args) => loadHistory(ctx, args.limit || 20),
 })
+
+/**
+ * What the session's scaling snapshot prescribes for one exercise, from the
+ * exercise's metadata as it is now: how `startSession` sized its sets. Null
+ * for older sessions saved before the snapshot existed. The catalog can change
+ * after the workout, so a review reads the sets the session saved
+ * (`allocatedSets`) and uses this only for reps and for a record that saved
+ * no sets.
+ */
+export function sessionPrescription(
+  session: Doc<'gpp_workout_sessions'>,
+  exercise: Pick<Doc<'exercises'>, 'tags' | 'equipment'> | null
+): { sets: number; reps: string } | null {
+  const snapshot = session.scalingSnapshot
+  if (!snapshot) return null
+  const params = getCategoryExerciseParameters(
+    snapshot.categoryId as CategoryId,
+    snapshot.phase as Phase,
+    normalizeAgeGroup(snapshot.ageGroup) as AgeGroup,
+    snapshot.yearsOfExperience,
+    getExerciseFocus(exercise?.tags, exercise?.equipment),
+    exercise?.tags,
+    exercise?.equipment
+  )
+  return { sets: params.sets, reps: String(params.reps) }
+}
+
+/** A set the athlete logged: done, not skipped. */
+export const isLoggedSet = (set: SessionCompletion['sets'][number]) => set.completed && !set.skipped
+
+/**
+ * The sets the session allocated for one saved record: the sets array it
+ * saved (`startSession` sized it, the workout screen logs into it, and a
+ * skipped set stays in it as skipped). Recomputed only for a record that
+ * saved no sets.
+ */
+export function allocatedSets(record: SessionCompletion, recompute: () => number | undefined) {
+  return record.sets.length > 0 ? record.sets.length : (recompute() ?? 0)
+}
+
+/**
+ * Whether a saved record is one of the session's main lifts, read from the
+ * session alone, never from the template as it is now (a regenerated
+ * template can list the same exercise in the other section):
+ * - a record with a logged set is a lift;
+ * - so is one at a position the session's exercise order lists (the order
+ *   holds only main exercises, as template positions when the session
+ *   started, which are the saved records' positions);
+ * - a record saved completed and skipped is a warm-up: the workout screen
+ *   saves every warm-up that way, and never a lift (a skipped lift's sets
+ *   are skipped, the lift itself is not);
+ * - anything else is a lift the athlete didn't log, as older builds saved
+ *   them (main exercises only).
+ */
+export function isMainRecord(session: Doc<'gpp_workout_sessions'>, index: number): boolean {
+  const record = session.exercises[index]
+  if (!record) return false
+  if (record.sets.some(isLoggedSet)) return true
+  if (session.exerciseOrder?.includes(index)) return true
+  return !(record.completed && record.skipped)
+}
+
+/**
+ * The lifts a completed session's review lists: its main records (see
+ * `isMainRecord`), in the order the session saved them, each with its
+ * exercise's name and what the session prescribed. Both review entry points
+ * (Workout detail's latest session, History's tapped session) read this, so
+ * they list the same rows for the same session, whatever happened to the
+ * template since.
+ */
+async function reviewedLifts(
+  ctx: QueryCtx,
+  session: Doc<'gpp_workout_sessions'>,
+  template: Doc<'program_templates'> | null
+) {
+  const slots = template?.exercises ?? []
+  // Reps for a session without a snapshot: the template's slot for the same
+  // exercise, a main slot first
+  const slotFor = (exerciseId: Id<'exercises'>) =>
+    slots.find((slot) => slot.exerciseId === exerciseId && !isWarmupExercise(slot)) ??
+    slots.find((slot) => slot.exerciseId === exerciseId)
+
+  const lifts = await Promise.all(
+    session.exercises.map(async (record, index) => {
+      if (!isMainRecord(session, index)) return null
+      const exercise = await ctx.db.get(record.exerciseId)
+      const slot = slotFor(record.exerciseId)
+      const prescription = sessionPrescription(session, exercise)
+
+      return {
+        exerciseId: record.exerciseId,
+        exerciseName: exercise?.name || 'Unknown',
+        exerciseSlug: exercise?.slug || 'unknown',
+        prescribedSets: allocatedSets(record, () => prescription?.sets ?? slot?.sets),
+        prescribedReps: prescription?.reps ?? slot?.reps ?? '?',
+        completed: record.completed,
+        skipped: record.skipped,
+        sets: record.sets.map((set, setIdx) => ({
+          ...set,
+          setNumber: setIdx + 1,
+        })),
+      }
+    })
+  )
+  return lifts.filter((lift) => lift !== null)
+}
 
 /**
  * Get the last completed session for a specific template with full performance data
@@ -693,39 +814,57 @@ export const getLastCompletedSessionForTemplate = query({
       return null
     }
 
-    // Get exercise details for each exercise in the session
-    const exerciseDetails = await Promise.all(
-      (lastCompleted.exercises || []).map(async (sessionExercise, index) => {
-        const exercise = await ctx.db.get(sessionExercise.exerciseId)
-
-        // Get prescribed data from template if available
-        const templateExercise = template.exercises?.[index]
-        const prescribedSets = templateExercise?.sets ?? sessionExercise.sets.length
-        const prescribedReps = templateExercise?.reps ?? '?'
-
-        return {
-          exerciseId: sessionExercise.exerciseId,
-          exerciseName: exercise?.name || 'Unknown',
-          exerciseSlug: exercise?.slug || 'unknown',
-          prescribedSets,
-          prescribedReps,
-          completed: sessionExercise.completed,
-          skipped: sessionExercise.skipped,
-          sets: sessionExercise.sets.map((set, setIdx) => ({
-            ...set,
-            setNumber: setIdx + 1,
-          })),
-        }
-      })
-    )
+    // The lifts only: warm-up records are left out on the server (see isMainRecord)
+    const exerciseDetails = await reviewedLifts(ctx, lastCompleted, template)
 
     return {
       _id: lastCompleted._id,
+      // The review's date, as History dates the session: the day it started
+      startedAt: lastCompleted.startedAt,
       completedAt: lastCompleted.completedAt,
       totalDurationSeconds: lastCompleted.totalDurationSeconds,
       targetIntensity: lastCompleted.targetIntensity,
       exercises: exerciseDetails,
       templateName: template.name,
+    }
+  },
+})
+
+/**
+ * One completed session's review, by its id: what History opens. Built from
+ * the session's own log, so it still opens after the workout's template is
+ * regenerated or removed (`hasTemplate` false: no Preview). Warm-up records
+ * are left out. Null for a session that is not the caller's (the same result
+ * as a missing one, so ids can't be probed) or one that is not completed.
+ */
+export const getCompletedSessionReview = query({
+  args: { sessionId: v.id('gpp_workout_sessions') },
+  handler: async (ctx, args) => {
+    const user = await getCurrentUser(ctx)
+    if (!user) {
+      return null
+    }
+
+    const session = await ctx.db.get(args.sessionId)
+    if (!session || session.userId !== user._id || session.status !== 'completed') {
+      return null
+    }
+
+    const template = await ctx.db.get(session.templateId)
+    const exercises = await reviewedLifts(ctx, session, template)
+
+    return {
+      _id: session._id,
+      templateId: session.templateId,
+      hasTemplate: template !== null,
+      // The name the athlete saw on the History row
+      name: session.templateSnapshot?.name || template?.name || 'Workout',
+      // The review's date is the History row's: the day the session started
+      startedAt: session.startedAt,
+      completedAt: session.completedAt,
+      totalDurationSeconds: session.totalDurationSeconds,
+      exerciseOrder: session.exerciseOrder,
+      exercises,
     }
   },
 })
@@ -797,7 +936,18 @@ export const startSession = mutation({
       if (existingSession.templateId !== args.templateId) {
         throw new Error(PAUSED_SESSION_MESSAGE)
       }
-      // Same workout: resume it instead of starting over
+      // Same workout: resume it instead of starting over. A running session
+      // nobody has saved to for a while was left without Exit: pause it as
+      // of its last save first, so the gap stays out of the clock when the
+      // workout screen resumes it. Then mark this as the athlete's activity.
+      const now = Date.now()
+      const left = abandonedPause(existingSession, now)
+      await ctx.db.patch(existingSession._id, {
+        ...(left && 'pausedAt' in left
+          ? { pausedAt: left.pausedAt, pauseReason: 'left_open' as const }
+          : {}),
+        lastActiveAt: now,
+      })
       return {
         sessionId: existingSession._id,
         isExisting: true,
@@ -810,6 +960,12 @@ export const startSession = mutation({
     const template = await ctx.db.get(args.templateId)
     if (!template) {
       throw new Error('Workout template not found')
+    }
+
+    // A workout in a phase the athlete hasn't unlocked can't be started, from
+    // any entry point (the calendar's move enforces the same rule)
+    if (!isPhaseUnlocked(userProgram, template.phase)) {
+      throw new Error(PHASE_LOCKED_MESSAGE)
     }
 
     // Starting a workout that's already done for where the athlete is now is
@@ -1106,6 +1262,7 @@ export const startSession = mutation({
       templateId: args.templateId,
       userProgramId: userProgram._id,
       startedAt: now,
+      lastActiveAt: now,
       status: 'in_progress',
       exercises: initialExercises,
       exerciseOrder: args.exerciseOrder,
@@ -1183,7 +1340,7 @@ export const updateProgress = mutation({
       throw new Error('Cannot update a completed or abandoned session')
     }
 
-    await ctx.db.patch(args.sessionId, { exercises: args.exercises })
+    await ctx.db.patch(args.sessionId, { exercises: args.exercises, lastActiveAt: Date.now() })
 
     if (args.exerciseOrder) {
       await writeExerciseOrder(ctx, session, args.exerciseOrder)
@@ -1221,11 +1378,13 @@ export const markWorkoutStarted = mutation({
       return { marked: false, alreadyStarted: session.workoutStartedAt !== undefined }
     }
 
+    const now = Date.now()
     if (session.workoutStartedAt !== undefined) {
+      await ctx.db.patch(args.sessionId, { lastActiveAt: now })
       return { marked: false, alreadyStarted: true }
     }
 
-    await ctx.db.patch(args.sessionId, { workoutStartedAt: Date.now() })
+    await ctx.db.patch(args.sessionId, { workoutStartedAt: now, lastActiveAt: now })
     return { marked: true, alreadyStarted: false }
   },
 })
@@ -1276,6 +1435,7 @@ export const completeSession = mutation({
       totalDurationSeconds: number
       status: 'completed'
       pausedAt: undefined
+      pauseReason: undefined
       exerciseOrder?: number[]
     } = {
       exercises: args.exercises,
@@ -1283,6 +1443,7 @@ export const completeSession = mutation({
       totalDurationSeconds,
       status: 'completed',
       pausedAt: undefined,
+      pauseReason: undefined,
     }
 
     if (args.exerciseOrder) {
@@ -1348,13 +1509,22 @@ export const pauseSession = mutation({
   },
   handler: async (ctx, args) => {
     const session = await getOwnInProgressSession(ctx, args.sessionId)
+    const now = Date.now()
+    const alreadyPaused = session.pausedAt !== undefined
+    const pausedAt = alreadyPaused ? session.pausedAt! : now
     await ctx.db.patch(args.sessionId, {
-      // A second pause keeps the first pausedAt
-      pausedAt: session.pausedAt ?? Date.now(),
+      // A second pause keeps the first pausedAt (the clock stopped then). The
+      // reason is always 'exit': the athlete's own Exit outranks an earlier
+      // left-open pause, so no other device un-does it.
+      pausedAt,
+      pauseReason: 'exit',
+      lastActiveAt: now,
       ...(args.exercises ? { exercises: args.exercises } : {}),
       ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
     })
-    return { success: true }
+    // The pause it wrote: a workout screen whose Exit timed out and landed
+    // late claims this one to end, before its session query reads it
+    return { success: true, pausedAt }
   },
 })
 
@@ -1366,14 +1536,85 @@ export const resumeSession = mutation({
   args: { sessionId: v.id('gpp_workout_sessions') },
   handler: async (ctx, args) => {
     const session = await getOwnInProgressSession(ctx, args.sessionId)
+    const now = Date.now()
     if (session.pausedAt === undefined) {
+      await ctx.db.patch(args.sessionId, { lastActiveAt: now })
       return { success: true }
     }
     await ctx.db.patch(args.sessionId, {
-      pausedSeconds: pausedSecondsAfterResume(session, Date.now()),
+      pausedSeconds: pausedSecondsAfterResume(session, now),
       pausedAt: undefined,
+      pauseReason: undefined,
+      lastActiveAt: now,
     })
     return { success: true }
+  },
+})
+
+/**
+ * Heartbeat from an open workout screen: the session is live on a device, so
+ * Today (here or elsewhere) won't take it for one left without Exit. Only for
+ * the athlete's own running session; a paused or finished one is left alone.
+ */
+export const touchSession = mutation({
+  args: { sessionId: v.id('gpp_workout_sessions') },
+  handler: async (ctx, args): Promise<{ touched: boolean }> => {
+    const user = await getCurrentUser(ctx)
+    if (!user) {
+      throw new Error('Not authenticated')
+    }
+    const session = await ctx.db.get(args.sessionId)
+    if (!session) {
+      throw new Error('Session not found')
+    }
+    if (session.userId !== user._id) {
+      throw new Error('Not authorized to change this session')
+    }
+    if (session.status !== 'in_progress' || session.pausedAt !== undefined) {
+      return { touched: false }
+    }
+    await ctx.db.patch(args.sessionId, { lastActiveAt: Date.now() })
+    return { touched: true }
+  },
+})
+
+/**
+ * Pause a session the athlete left without Exit (app closed, reloaded or
+ * crashed mid-workout), as of its last save, so its clock stops. Today calls
+ * it when it shows a session that is in progress and not paused, and the
+ * workout screen calls it once when it opens a running session (a web reload
+ * on the workout's URL), before its first heartbeat.
+ *
+ * Does nothing for a session that isn't in progress or is already paused,
+ * so it is safe to call again. Does nothing either when the session saved or
+ * had a heartbeat within `ABANDONED_AFTER_MS` (15 minutes): the athlete may
+ * be resting with the phone locked, or have it open on another device; the
+ * caller asks again on its next focus or foreground. pausedSeconds is left
+ * alone: Resume adds the gap.
+ */
+export const pauseAbandonedSession = mutation({
+  args: { sessionId: v.id('gpp_workout_sessions') },
+  handler: async (ctx, args): Promise<{ paused: boolean }> => {
+    const user = await getCurrentUser(ctx)
+    if (!user) {
+      throw new Error('Not authenticated')
+    }
+    const session = await ctx.db.get(args.sessionId)
+    if (!session) {
+      throw new Error('Session not found')
+    }
+    if (session.userId !== user._id) {
+      throw new Error('Not authorized to change this session')
+    }
+    if (session.status !== 'in_progress') {
+      return { paused: false }
+    }
+    const decision = abandonedPause(session, Date.now())
+    if (decision === null || !('pausedAt' in decision)) {
+      return { paused: false }
+    }
+    await ctx.db.patch(args.sessionId, { pausedAt: decision.pausedAt, pauseReason: 'left_open' })
+    return { paused: true }
   },
 })
 

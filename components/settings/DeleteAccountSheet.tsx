@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Button, Input, Spinner, YStack } from 'tamagui'
+import { YStack } from 'tamagui'
 import { useAction } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { useClerk } from '@clerk/clerk-expo'
 import { useRouter } from 'expo-router'
 import { api } from '../../convex/_generated/api'
 import { FeedbackSheetFrame } from '../feedback/FeedbackSheetFrame'
-import { Body, Caption, Supporting } from '../Typography'
+import { FeedbackError, FeedbackField } from '../feedback/FeedbackParts'
+import { ActionButton, Body, Supporting, SurfaceCard, TextAction, useSystemRoles } from '../system'
 import { firstRunDraft } from '../../lib/firstRunStorage'
+import type { Scheme, Sport } from '../../lib/sportTokens'
 
 /** What the athlete types to confirm. */
 export const DELETE_CONFIRMATION = 'DELETE'
@@ -29,6 +31,8 @@ function isTrainerDataError(err: unknown) {
 export interface DeleteAccountSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  sport?: Sport | string
+  scheme?: Scheme
 }
 
 /**
@@ -37,7 +41,7 @@ export interface DeleteAccountSheetProps {
  * record, clears this device's First Run draft, signs out and opens the First
  * Run.
  */
-export function DeleteAccountSheet({ open, onOpenChange }: DeleteAccountSheetProps) {
+export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: DeleteAccountSheetProps) {
   const deleteMyAccount = useAction(api.users.deleteMyAccount)
   const { signOut } = useClerk()
   const router = useRouter()
@@ -101,6 +105,8 @@ export function DeleteAccountSheet({ open, onOpenChange }: DeleteAccountSheetPro
       onOpenChange={close}
       title={step === 'explain' ? 'Delete your account?' : 'Confirm deletion'}
       subtitle={step === 'explain' ? 'This is permanent and cannot be undone.' : undefined}
+      sport={sport}
+      scheme={scheme}
       defaultSnapPoint={72}
       keyboardSnapPoint={92}
       testID="delete-account-sheet"
@@ -113,94 +119,74 @@ export function DeleteAccountSheet({ open, onOpenChange }: DeleteAccountSheetPro
               <Supporting key={loss}>• {loss}</Supporting>
             ))}
           </YStack>
-          <YStack bg="$color3" rounded="$4" p="$3" gap="$1">
-            <Body fontWeight="600">Subscribed through the App Store or Google Play?</Body>
-            <Supporting>
-              Deleting your account does not cancel it. Cancel it first in your device settings:
-              your Apple ID&apos;s Subscriptions on iPhone, or Payments &amp; subscriptions in
-              Google Play on Android.
-            </Supporting>
-          </YStack>
-          <Button
-            size="$5"
-            bg="$red10"
-            color="white"
-            fontFamily="$body"
-            fontWeight="700"
-            rounded="$4"
-            pressStyle={{ bg: '$red11', scale: 0.98 }}
+          <StoreNote />
+          <ActionButton
+            label="Continue"
             onPress={() => setStep('confirm')}
             testID="delete-account-continue"
-          >
-            Continue
-          </Button>
-          <Button
-            size="$4"
-            bg="transparent"
-            fontFamily="$body"
-            fontWeight="600"
+          />
+          <TextAction
+            label="Keep my account"
             onPress={() => onOpenChange(false)}
             testID="delete-account-cancel"
-          >
-            Keep my account
-          </Button>
+          />
         </YStack>
       ) : (
         <YStack gap="$4" testID="delete-account-step-confirm">
-          <YStack gap="$2">
-            <Caption>Type {DELETE_CONFIRMATION} to delete your account</Caption>
-            <Input
-              testID="delete-account-confirm-input"
-              nativeID="delete-account-confirm-input"
-              accessibilityLabel={`Type ${DELETE_CONFIRMATION} to confirm`}
-              size="$4"
-              value={typed}
-              onChangeText={setTyped}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              autoComplete="off"
-              editable={!isDeleting}
-              placeholder={DELETE_CONFIRMATION}
-              bg="$surface"
-              borderColor="$borderColor"
-              fontFamily="$body"
-              color="$color12"
-            />
-          </YStack>
-          {error ? (
-            <Supporting color="$red11" testID="delete-account-error" role="alert">
-              {error}
-            </Supporting>
-          ) : null}
-          <Button
-            size="$5"
-            bg="$red10"
-            color="white"
-            fontFamily="$body"
-            fontWeight="700"
-            rounded="$4"
+          <FeedbackField
+            label={`Type ${DELETE_CONFIRMATION} to delete your account`}
+            placeholder={DELETE_CONFIRMATION}
+            value={typed}
+            onChangeText={setTyped}
+            maxLength={32}
+            inputProps={{
+              nativeID: 'delete-account-confirm-input',
+              accessibilityLabel: `Type ${DELETE_CONFIRMATION} to confirm`,
+              'aria-label': `Type ${DELETE_CONFIRMATION} to confirm`,
+              autoCapitalize: 'characters',
+              autoCorrect: false,
+              autoComplete: 'off',
+              editable: !isDeleting,
+            }}
+            testID="delete-account-confirm-input"
+          />
+          {error ? <FeedbackError testID="delete-account-error">{error}</FeedbackError> : null}
+          <ActionButton
+            label="Permanently delete my account"
+            loading={isDeleting}
+            loadingLabel="Deleting..."
             disabled={!confirmed || isDeleting}
-            opacity={confirmed ? 1 : 0.55}
-            pressStyle={{ bg: '$red11', scale: 0.98 }}
             onPress={handleDelete}
             testID="delete-account-submit"
-            accessibilityState={{ disabled: !confirmed || isDeleting }}
-          >
-            {isDeleting ? <Spinner color="white" /> : 'Permanently delete my account'}
-          </Button>
-          <Button
-            size="$4"
-            bg="transparent"
-            fontFamily="$body"
-            fontWeight="600"
+          />
+          <TextAction
+            label="Back"
+            // Not just "Back": the Settings screen's own Back sits behind the sheet
+            accessibilityLabel="Back to what deleting removes"
             disabled={isDeleting}
             onPress={() => setStep('explain')}
             testID="delete-account-back"
-          >
-            Back
-          </Button>
+          />
         </YStack>
       )}
     </FeedbackSheetFrame>
+  )
+}
+
+/** A store subscription outlives the account; say so before the athlete goes on. */
+function StoreNote() {
+  // Inside the frame's SystemThemeProvider, so this is the sheet's sport and scheme
+  const roles = useSystemRoles()
+  return (
+    <SurfaceCard sport={roles.sport} scheme={roles.scheme}>
+      <YStack gap="$1">
+        <Body fontWeight="600">Subscribed through the App Store or Google Play?</Body>
+        <Supporting>
+          Deleting your account does not cancel it. Cancel it first in your device settings: your
+          Apple ID&apos;s Subscriptions on iPhone, or Payments &amp; subscriptions in Google Play on
+          Android.
+        </Supporting>
+      </YStack>
+    </SurfaceCard>
   )
 }

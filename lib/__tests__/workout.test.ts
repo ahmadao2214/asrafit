@@ -131,6 +131,20 @@ describe('normalizeTrackedSets', () => {
     expect(normalized).toHaveLength(3)
     expect(normalized[2]).toEqual({ completed: false, skipped: false })
   })
+
+  it('keeps logged sets past a smaller prescription, so a resumed lift loses none', () => {
+    const sets = [
+      { completed: true, skipped: false, repsCompleted: 8 },
+      { completed: true, skipped: false, repsCompleted: 8 },
+      { completed: true, skipped: false, repsCompleted: 7 },
+      { completed: false, skipped: false },
+    ]
+
+    const normalized = normalizeTrackedSets(sets, 2)
+
+    expect(normalized).toHaveLength(3)
+    expect(normalized[2].repsCompleted).toBe(7)
+  })
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════

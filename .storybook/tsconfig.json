@@ -1,0 +1,15 @@
+{
+  // The root tsconfig skips dot-directories, so `bun run typecheck` doesn't see
+  // .storybook/. Check it with: bunx tsc --noEmit -p .storybook
+  "extends": "../tsconfig.json",
+  // sb.mock() needs the file extension in its import path.
+  "compilerOptions": { "rootDir": "..", "allowImportingTsExtensions": true, "noEmit": true },
+  "include": [
+    "./*.ts",
+    "./*.tsx",
+    "../stories/**/*.ts",
+    "../stories/**/*.tsx",
+    "../types/**/*.d.ts",
+    "../expo-env.d.ts"
+  ]
+}

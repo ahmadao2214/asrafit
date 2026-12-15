@@ -1,7 +1,9 @@
 import React from 'react'
+import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
+import { sportTheme } from '../../../lib/sportTokens'
 
 const mockSubmitRating = jest.fn().mockResolvedValue({ ratingId: 'rating_1' })
 const mockSubmitBugReport = jest.fn().mockResolvedValue({ bugReportId: 'bug_1' })
@@ -54,6 +56,11 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
+function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
+  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
+    TextStyle
+}
+
 // Sheet mount + Tamagui animations take ~5s on a cold CI runner.
 jest.setTimeout(20000)
 
@@ -93,7 +100,7 @@ describe('Feedback sheets', () => {
         context: expect.objectContaining({ screenRoute: '/(athlete)/profile' }),
       })
       expect(mockToastShow).toHaveBeenCalledWith('Thanks for the rating!', {
-        message: expect.stringContaining('WanderFit team'),
+        message: expect.stringContaining('AsraFit team'),
       })
       expect(onOpenChange).toHaveBeenCalledWith(false)
     })
@@ -266,6 +273,101 @@ describe('Feedback sheets', () => {
         message: expect.any(String),
       })
       expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+  })
+  describe('on the design system', () => {
+    it.each(['chalkboard', 'whiteboard'] as const)(
+      'sits on the instrument ground with one filled button and Close as text, on %s',
+      async (scheme) => {
+        const theme = sportTheme('soccer', scheme)
+        const { getByTestId, getAllByTestId, getByLabelText } = render(
+          <FeatureRequestSheet
+            open
+            onOpenChange={jest.fn()}
+            screenRoute="/(athlete)/profile"
+            sport="soccer"
+            scheme={scheme}
+          />,
+          { wrapper: AllTheProviders }
+        )
+        await act(async () => {})
+
+        expect(
+          flatStyle(getAllByTestId('feature-request-sheet-sheet-frame')[0]).backgroundColor
+        ).toBe(theme.instrumentBackground.hex)
+        const close = getByLabelText('Close')
+        expect(flatStyle(close).backgroundColor).toBe('transparent')
+        expect(flatStyle(getByTestId('feature-submit-button')).backgroundColor).toBe(
+          theme.button.hex
+        )
+
+        // The chosen area takes the marker as its stroke, never a fill
+        const chosen = getByTestId('feature-category-workouts_exercises')
+        expect(chosen.props.accessibilityState).toMatchObject({ checked: true })
+        expect(flatStyle(chosen).borderColor).toBe(theme.marker.hex)
+        expect(flatStyle(chosen).backgroundColor).toBe('transparent')
+        expect(flatStyle(getByTestId('feature-category-other')).borderColor).not.toBe(
+          theme.marker.hex
+        )
+      }
+    )
+
+    it('keeps send disabled until both fields have words, and reads a failed send as an alert', async () => {
+      mockSubmitFeatureRequest.mockRejectedValueOnce(new Error('Too many submissions'))
+      const { getByTestId } = render(
+        <FeatureRequestSheet open onOpenChange={jest.fn()} screenRoute="/(athlete)/profile" />,
+        { wrapper: AllTheProviders }
+      )
+      await act(async () => {})
+
+      expect(getByTestId('feature-submit-button').props.accessibilityState).toMatchObject({
+        disabled: true,
+      })
+      fireEvent.changeText(getByTestId('feature-title-input'), 'Home mode')
+      fireEvent.changeText(getByTestId('feature-details-input'), 'Dumbbells only')
+      expect(getByTestId('feature-submit-button').props.accessibilityState).toMatchObject({
+        disabled: false,
+      })
+
+      await act(async () => {
+        fireEvent.press(getByTestId('feature-submit-button'))
+      })
+      const error = getByTestId('feature-error')
+      expect(error.props.role).toBe('alert')
+      expect(error.props.children).toBe('Too many submissions')
+    })
+
+    it('fills chosen stars with the words colour, not the marker, and names the rating in words', async () => {
+      const theme = sportTheme('basketball', 'whiteboard')
+      const { getByTestId, UNSAFE_root } = render(
+        <RatingFeedbackSheet
+          open
+          onOpenChange={jest.fn()}
+          trigger="profile_manual"
+          screenRoute="/(athlete)/profile"
+          sport="basketball"
+          scheme="whiteboard"
+        />,
+        { wrapper: AllTheProviders }
+      )
+      await act(async () => {})
+      expect(getByTestId('rating-star-label').props.children).toBe('Tap a star to rate')
+      fireEvent.press(getByTestId('rating-star-4'))
+      expect(getByTestId('rating-star-label').props.children).toBe('Really good')
+      expect(getByTestId('rating-star-4').props.accessibilityState).toMatchObject({ checked: true })
+      // Four stars filled with the words colour; the marker is never a fill
+      const filledWith = (hex: string) =>
+        UNSAFE_root.findAll(
+          (node) =>
+            typeof node.props.fill === 'string' &&
+            node.props.fill.toLowerCase() === hex.toLowerCase()
+        )
+      // Whiteboard: the words are ink
+      expect(filledWith(theme.ink.hex).length).toBeGreaterThanOrEqual(4)
+      expect(filledWith(theme.marker.hex)).toHaveLength(0)
+      expect(
+        UNSAFE_root.findAll((node) => String(node.props.fill ?? '').toUpperCase() === '#F59E0B')
+      ).toHaveLength(0)
     })
   })
 })

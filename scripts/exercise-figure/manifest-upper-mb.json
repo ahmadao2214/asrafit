@@ -1,0 +1,207 @@
+{
+  "equipmentMeshes": {
+    "barbell": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/SKM_Barbell.FBX",
+    "bench": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Bench/SKM_Bench.FBX",
+    "dumbbell": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/SKM_Dummbell.FBX"
+  },
+  "clips": [
+    {
+      "clip": "close_grip_bench_press",
+      "slugs": ["close_grip_bench_press"],
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_045_Close_Grip_Bench_Press.FBX",
+      "key_phase": 0.35,
+      "env": "bench",
+      "env_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Bench/Bench_Animations/AS_BarbellBench_045.FBX",
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_045.FBX",
+      "prop_bone": "Bar"
+    },
+    {
+      "clip": "pike_pushup",
+      "slugs": ["pike_pushup"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_089_Pike_Push_Ups.FBX",
+      "key_phase": 0.35
+    },
+    {
+      "clip": "wall_handstand_push_up",
+      "slugs": ["wall_handstand_push_up"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_095_Handstand_Push_Ups.FBX",
+      "key_phase": 0.35,
+      "env": "wall",
+      "env_dims": [0.63, 0.055, 2, 0]
+    },
+    {
+      "clip": "incline_push_up",
+      "slugs": ["incline_push_up"],
+      "body": "UltSportsAnimBundle/DipBarsAnimPack/Animations/AS_DipBars_014_Incline_Push_Ups_V1.FBX",
+      "key_phase": 0.35,
+      "env": "box"
+    },
+    {
+      "clip": "ez_curl_skullcrusher",
+      "slugs": ["ez_curl_skullcrusher"],
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_011_Skull_Crusher.FBX",
+      "key_phase": 0.35,
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_011.FBX",
+      "prop_bone": "Bar"
+    },
+    {
+      "clip": "db_lateral_raise",
+      "slugs": ["db_lateral_raise"],
+      "body": "UltSportsAnimBundle/DumbbellAnimPack/Animations/AS_Dumbbell_038_Front_And_Lateral_Raise.FBX",
+      "key_phase": 0.35,
+      "prop": "dumbbell",
+      "prop2": "dumbbell",
+      "prop_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_038_left.FBX",
+      "prop2_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_038_right.FBX",
+      "prop_bone": "Handle",
+      "prop2_bone": "Handle"
+    },
+    {
+      "clip": "sa_db_floor_press",
+      "slugs": ["sa_db_floor_press"],
+      "body": "UltSportsAnimBundle/DumbbellAnimPack/Animations/AS_Dumbbell_040_Alt_Neutral_Chest_Press.FBX",
+      "key_phase": 0.35,
+      "prop": "dumbbell",
+      "prop2": "dumbbell",
+      "prop_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_040_left.FBX",
+      "prop2_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_040_right.FBX",
+      "prop_bone": "Handle",
+      "prop2_bone": "Handle"
+    },
+    {
+      "clip": "negative_pull_up",
+      "slugs": ["negative_pull_up"],
+      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_022_Negatives.FBX",
+      "key_phase": 0.35,
+      "env": "highbar"
+    },
+    {
+      "clip": "scapular_pull_up",
+      "slugs": ["scapular_pull_up"],
+      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_002_Mini_Pull_Ups.FBX",
+      "key_phase": 0.35,
+      "env": "highbar"
+    },
+    {
+      "clip": "bar_row",
+      "slugs": ["bar_row"],
+      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_003_Australian_Pull_Ups.FBX",
+      "key_phase": 0.35,
+      "env": "lowbar"
+    }
+  ],
+  "_doc": "Batch-extract clips into a scratch directory. The Blender builder extracts retargetSources and corrects their source bone drift, prepares the remaining FBX clips, and builds proceduralClips. Stage the prepared results.",
+  "proceduralClips": [
+    {
+      "clip": "assisted_pull_up",
+      "slugs": ["assisted_pull_up"]
+    },
+    {
+      "clip": "double_overhead_carry",
+      "slugs": ["double_overhead_carry"]
+    },
+    {
+      "clip": "farmers_carry",
+      "slugs": ["farmers_carry"]
+    },
+    {
+      "clip": "feet_elevated_inverted_row",
+      "slugs": ["feet_elevated_inverted_row"]
+    },
+    {
+      "clip": "front_rack_carry",
+      "slugs": ["front_rack_carry"]
+    },
+    {
+      "clip": "goblet_carry",
+      "slugs": ["goblet_carry"]
+    },
+    {
+      "clip": "half_kneeling_press",
+      "slugs": ["half_kneeling_press"]
+    },
+    {
+      "clip": "kneeling_med_ball_rotation",
+      "slugs": ["kneeling_med_ball_rotation"]
+    },
+    {
+      "clip": "landmine_press",
+      "slugs": ["landmine_press"]
+    },
+    {
+      "clip": "med_ball_chest_pass",
+      "slugs": ["med_ball_chest_pass", "med_ball_chest_pass_warmup"]
+    },
+    {
+      "clip": "med_ball_overhead_pass",
+      "slugs": ["med_ball_overhead_pass"]
+    },
+    {
+      "clip": "med_ball_overhead_throw_warmup",
+      "slugs": ["med_ball_overhead_throw_warmup"]
+    },
+    {
+      "clip": "med_ball_rotational_throw",
+      "slugs": ["med_ball_rotational_throw", "med_ball_rotational_pass"]
+    },
+    {
+      "clip": "med_ball_slam",
+      "slugs": ["med_ball_slam"]
+    },
+    {
+      "clip": "overhead_plate_carry",
+      "slugs": ["overhead_plate_carry"]
+    },
+    {
+      "clip": "rotational_med_ball_slam",
+      "slugs": ["rotational_med_ball_slam"]
+    },
+    {
+      "clip": "single_arm_overhead_carry",
+      "slugs": ["single_arm_overhead_carry", "waiter_carry"]
+    },
+    {
+      "clip": "suitcase_carry",
+      "slugs": ["suitcase_carry"]
+    },
+    {
+      "clip": "trap_bar_carry",
+      "slugs": ["trap_bar_carry"]
+    },
+    {
+      "clip": "trx_row",
+      "slugs": ["trx_row"]
+    },
+    {
+      "clip": "wall_push_up",
+      "slugs": ["wall_push_up"]
+    },
+    {
+      "clip": "zercher_carry",
+      "slugs": ["zercher_carry"]
+    }
+  ],
+  "retargetSources": [
+    {
+      "clip": "explosive_pushup",
+      "slugs": ["explosive_pushup", "explosive_pushup_warmup", "plyo_push_up"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_068_Explosive_Push_Ups.FBX",
+      "key_phase": 0.35
+    },
+    {
+      "clip": "diamond_pushup",
+      "slugs": ["diamond_pushup"],
+      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_059_Diamond_Push_Ups.FBX",
+      "key_phase": 0.35
+    },
+    {
+      "clip": "decline_push_up",
+      "slugs": ["decline_push_up"],
+      "body": "UltSportsAnimBundle/DipBarsAnimPack/Animations/AS_DipBars_041_Decline_Push_Ups.FBX",
+      "key_phase": 0.35,
+      "env": "box"
+    }
+  ]
+}

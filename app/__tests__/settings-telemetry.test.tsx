@@ -1,11 +1,15 @@
 import React from 'react'
-import { render, fireEvent } from '@testing-library/react-native'
+import { Platform } from 'react-native'
+import { act, render, fireEvent, waitFor } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import SettingsScreen from '../(athlete)/settings'
 
 const mockNavigate = jest.fn()
 const mockUpdatePreferences = jest.fn()
+const mockSetOptOut = jest.fn()
+let mockAgeGroup: string = '18-35'
+let mockAnalyticsOptOut = false
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), navigate: mockNavigate }),
@@ -16,9 +20,13 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 
 jest.mock('convex/react', () => ({
-  useQuery: () => ({ ageGroup: '18-35' }),
+  useQuery: () => ({ ageGroup: mockAgeGroup }),
   useMutation: () => mockUpdatePreferences,
   useAction: () => jest.fn(),
+}))
+
+jest.mock('../../lib/analytics', () => ({
+  analytics: { setOptOut: (...args: unknown[]) => mockSetOptOut(...args) },
 }))
 
 // The Delete account sheet signs out through Clerk.
@@ -32,7 +40,7 @@ jest.mock('../../hooks/useAuth', () => ({
       _id: 'user_123',
       name: 'Alex',
       email: 'alex@example.com',
-      analyticsOptOut: false,
+      analyticsOptOut: mockAnalyticsOptOut,
       sessionReplayOptIn: false,
     },
     isLoading: false,
@@ -44,25 +52,133 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
+/** Renders on web with the replay env flag on, the only place the replay row may appear. */
+function renderOnWeb() {
+  const os = Platform.OS
+  const env = process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED
+  Platform.OS = 'web'
+  process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = '1'
+  try {
+    return render(<SettingsScreen />, { wrapper: AllTheProviders })
+  } finally {
+    Platform.OS = os
+    process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = env
+  }
+}
+
 describe('SettingsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockAgeGroup = '18-35'
+    mockAnalyticsOptOut = false
+    mockUpdatePreferences.mockResolvedValue({})
   })
 
-  it('renders App Settings with Privacy and Use with Claude sections, and routes back explicitly to Profile (S9)', () => {
+  it('renders App settings with Privacy and Connect your AI assistant sections, and routes back explicitly to Profile (S9)', () => {
     const { getByText, getByTestId, getByLabelText } = render(<SettingsScreen />, {
       wrapper: AllTheProviders,
     })
 
-    expect(getByText('App Settings')).toBeTruthy()
+    expect(getByTestId('settings-title')).toHaveTextContent('App settings')
     expect(getByText('Privacy')).toBeTruthy()
-    expect(getByText('Use with Claude')).toBeTruthy()
+    expect(getByText('Connect your AI assistant')).toBeTruthy()
     expect(getByText('Share anonymous usage analytics')).toBeTruthy()
-    expect(getByTestId('analytics-opt-in-status').props.children).toMatch(
+    expect(getByTestId('settings-analytics-supporting').props.children).toMatch(
       /Never includes your name/
     )
 
     fireEvent.press(getByLabelText('Back'))
     expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/profile')
+  })
+
+  it('analytics is a real switch named by its row label, with no chevron and no On/Off text', () => {
+    const { getByTestId, queryByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+    const row = getByTestId('settings-analytics')
+    expect(row.props.accessibilityRole).toBe('switch')
+    expect(row.props.accessibilityState).toMatchObject({ checked: true })
+    expect(row.props.accessibilityLabel).toBe('Share anonymous usage analytics')
+    expect(getByTestId('settings-analytics-switch', { hidden: true })).toBeTruthy()
+    expect(queryByTestId('settings-analytics-value')).toBeNull()
+    expect(queryByTestId('settings-analytics-trail')).toBeNull()
+  })
+
+  it('turning analytics off saves the opt-out to Convex and the analytics SDK', async () => {
+    const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('settings-analytics'))
+    })
+    await waitFor(() => {
+      expect(mockUpdatePreferences).toHaveBeenCalledWith({ analyticsOptOut: true })
+      expect(mockSetOptOut).toHaveBeenCalledWith(true)
+    })
+  })
+
+  it('says the preference was not saved when the mutation fails', async () => {
+    mockUpdatePreferences.mockRejectedValue(new Error('network'))
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('settings-analytics'))
+    })
+    expect(getByTestId('settings-privacy-error')).toHaveTextContent(/Couldn't save your preference/)
+    expect(mockSetOptOut).not.toHaveBeenCalled()
+  })
+
+  it('shows the opted-out line when analytics is off', () => {
+    mockAnalyticsOptOut = true
+    const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+    expect(getByTestId('settings-analytics-supporting').props.children).toMatch(
+      /send usage data from this account/
+    )
+    expect(getByTestId('settings-analytics').props.accessibilityState).toMatchObject({
+      checked: false,
+    })
+  })
+
+  it('shows the adult web replay opt-in only for 18+ athletes on web with the env flag on', async () => {
+    const { getByTestId } = renderOnWeb()
+    await act(async () => {
+      fireEvent.press(getByTestId('settings-replay'))
+    })
+    await waitFor(() => {
+      expect(mockUpdatePreferences).toHaveBeenCalledWith({ sessionReplayOptIn: true })
+    })
+  })
+
+  it('never shows the replay opt-in to a 14-17 athlete', () => {
+    mockAgeGroup = '14-17'
+    const { queryByTestId } = renderOnWeb()
+    expect(queryByTestId('settings-replay')).toBeNull()
+  })
+
+  it('hides the replay opt-in on native, even for 18+ athletes', () => {
+    const env = process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED
+    process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = '1'
+    try {
+      const { queryByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      expect(queryByTestId('settings-replay')).toBeNull()
+    } finally {
+      process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = env
+    }
+  })
+
+  it('hides the replay opt-in when EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED is off', () => {
+    const os = Platform.OS
+    Platform.OS = 'web'
+    try {
+      const { queryByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      expect(queryByTestId('settings-replay')).toBeNull()
+    } finally {
+      Platform.OS = os
+    }
+  })
+
+  it('disables the replay opt-in while analytics is off', () => {
+    mockAnalyticsOptOut = true
+    const { getByTestId } = renderOnWeb()
+    const row = getByTestId('settings-replay')
+    expect(row.props.accessibilityState).toMatchObject({ checked: false, disabled: true })
+    fireEvent.press(row)
+    expect(mockUpdatePreferences).not.toHaveBeenCalled()
   })
 })

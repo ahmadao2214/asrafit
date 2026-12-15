@@ -1,0 +1,283 @@
+import React from 'react'
+import { BackHandler } from 'react-native'
+import { fireEvent, render } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../tamagui.config'
+
+const prescribed = (id: string, name: string, section: 'main' | 'warmup' = 'main') => ({
+  exerciseId: id,
+  sets: 3,
+  reps: '10',
+  restSeconds: 60,
+  orderIndex: 0,
+  section,
+  exercise: { _id: id, name, instructions: '', equipment: [] },
+})
+
+const loggedSet = { completed: true, skipped: false, repsCompleted: 10, weight: 95, setNumber: 1 }
+const logged = (id: string, name: string, sets = [loggedSet, loggedSet, loggedSet]) => ({
+  exerciseId: id,
+  exerciseName: name,
+  exerciseSlug: id,
+  prescribedSets: 3,
+  prescribedReps: '10',
+  completed: true,
+  skipped: false,
+  sets,
+})
+
+// The server leaves the warm-up out of the log (see historyReview.test.ts)
+const REVIEW = {
+  _id: 'session_old',
+  templateId: 'template_1',
+  hasTemplate: true,
+  name: 'Lower Body Foundation',
+  // Wed Nov 18 2026
+  completedAt: new Date(2026, 10, 18, 10).getTime(),
+  totalDurationSeconds: 41 * 60,
+  exerciseOrder: undefined as number[] | undefined,
+  exercises: [
+    logged('goblet_squat', 'Goblet Squat'),
+    logged('romanian_deadlift', 'Romanian Deadlift'),
+  ],
+}
+
+const TEMPLATE = {
+  _id: 'template_1',
+  name: 'Lower Body Foundation',
+  phase: 'GPP',
+  exercises: [
+    prescribed('hip_circle', 'Hip Circles', 'warmup'),
+    prescribed('goblet_squat', 'Goblet Squat'),
+    prescribed('romanian_deadlift', 'Romanian Deadlift'),
+  ],
+}
+
+let mockReview: unknown = REVIEW
+let mockTemplate: unknown = TEMPLATE
+const mockQueryArgs: Record<string, unknown> = {}
+
+jest.mock('convex/react', () => ({
+  useQuery: (name: string, args: unknown) => {
+    mockQueryArgs[name] = args
+    if (name === 'getCompletedSessionReview') return mockReview
+    if (name === 'getWorkoutWithScaling') return mockTemplate
+    return undefined
+  },
+}))
+
+jest.mock('../../convex/_generated/api', () => ({
+  api: {
+    gppWorkoutSessions: { getCompletedSessionReview: 'getCompletedSessionReview' },
+    programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
+  },
+}))
+
+const mockNavigate = jest.fn()
+let mockParams: { id: string; from?: string } = { id: 'session_old', from: 'history' }
+// The cleanup useFocusEffect's effect returned: calling it is the screen's blur
+let mockBlur: (() => void) | undefined
+jest.mock('expo-router', () => ({
+  useRouter: () => ({
+    navigate: mockNavigate,
+    push: jest.fn(),
+    back: jest.fn(),
+    replace: jest.fn(),
+  }),
+  useLocalSearchParams: () => mockParams,
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual('react')
+    useEffect(() => {
+      const cleanup = effect()
+      mockBlur = typeof cleanup === 'function' ? cleanup : undefined
+    }, [effect])
+  },
+}))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+let mockUser: unknown = { _id: 'user_1', name: 'Test Athlete' }
+jest.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: mockUser, isLoading: false }) }))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
+
+// eslint-disable-next-line import/first
+import SessionReviewRoute from '../(athlete)/workout/review/[id]'
+import { sessionDateLabel } from '../../lib/historyScreen'
+
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+describe('A History session review', () => {
+  beforeEach(() => {
+    mockReview = REVIEW
+    mockTemplate = TEMPLATE
+    mockParams = { id: 'session_old', from: 'history' }
+    mockUser = { _id: 'user_1', name: 'Test Athlete' }
+    mockNavigate.mockReset()
+    mockBlur = undefined
+    jest.restoreAllMocks()
+  })
+
+  it('asks for the tapped session by its id, not the workout’s latest', () => {
+    render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    expect(mockQueryArgs.getCompletedSessionReview).toEqual({ sessionId: 'session_old' })
+    expect(mockQueryArgs.getWorkoutWithScaling).toEqual({ templateId: 'template_1' })
+  })
+
+  it("shows that session's date, minutes and logged lifts, each beside its plan, without the warm-up", () => {
+    const { getByTestId, getByText, queryByText } = render(<SessionReviewRoute />, {
+      wrapper: AllTheProviders,
+    })
+    expect(getByTestId('workout-review-title')).toHaveTextContent('Lower Body Foundation')
+    expect(getByText(/Nov 18 · Done/)).toBeTruthy()
+    expect(getByText('41 min · 6 sets logged')).toBeTruthy()
+    expect(getByText('Goblet Squat')).toBeTruthy()
+    expect(getByText('Romanian Deadlift')).toBeTruthy()
+    // One list: no Review | Preview tabs, the plan sits on each row
+    expect(queryByText('Preview')).toBeNull()
+    expect(getByTestId('workout-review-lift-goblet_squat-0-plan')).toHaveTextContent('Plan 3 × 10')
+    expect(getByTestId('workout-review-lift-romanian_deadlift-1-plan')).toHaveTextContent(
+      'Plan 3 × 10'
+    )
+    expect(queryByText('Hip Circles')).toBeNull()
+  })
+
+  it('dates a session left open for days by its start, the date its History row shows', () => {
+    const startedAt = new Date(2026, 10, 14, 18).getTime()
+    mockReview = { ...REVIEW, startedAt, completedAt: new Date(2026, 10, 29, 9).getTime() }
+    const { getByText, queryByText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    expect(getByText(`${sessionDateLabel(startedAt)} · Done`)).toBeTruthy()
+    expect(getByText('Sat, Nov 14 · Done')).toBeTruthy()
+    expect(queryByText(/Nov 29/)).toBeNull()
+  })
+
+  it('offers no Do again: it only reads a past session', () => {
+    const { queryByText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    expect(queryByText('Do workout again')).toBeNull()
+  })
+
+  it('reads a lift with every prescribed (scaled) set logged as Done, not Partial', () => {
+    // The session prescribed 2 sets on a 3-set template
+    mockReview = {
+      ...REVIEW,
+      exercises: [
+        { ...logged('goblet_squat', 'Goblet Squat', [loggedSet, loggedSet]), prescribedSets: 2 },
+      ],
+    }
+    const { getByTestId, getByText, queryByText } = render(<SessionReviewRoute />, {
+      wrapper: AllTheProviders,
+    })
+    expect(
+      getByTestId('workout-review-lift-goblet_squat-0-done', { includeHiddenElements: true })
+    ).toBeTruthy()
+    expect(queryByText(/ of \d+ sets/)).toBeNull()
+    expect(queryByText('Partial')).toBeNull()
+  })
+
+  it('lists a skipped lift the workout now uses as a warm-up: the server classified it from the session', () => {
+    // Skipped sets keep what the set held (nothing logged)
+    const skipped = { ...loggedSet, completed: false, skipped: true }
+    mockReview = {
+      ...REVIEW,
+      exercises: [
+        logged('goblet_squat', 'Goblet Squat'),
+        logged('hip_90_90', '90/90 Hip Stretch', [skipped, skipped, skipped]),
+      ],
+    }
+    // Regenerated since: 90/90 Hip Stretch is a warm-up now
+    mockTemplate = {
+      ...TEMPLATE,
+      exercises: [
+        prescribed('hip_90_90', '90/90 Hip Stretch', 'warmup'),
+        prescribed('goblet_squat', 'Goblet Squat'),
+      ],
+    }
+    const { getByText, getByTestId } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    expect(getByText('90/90 Hip Stretch')).toBeTruthy()
+    expect(getByTestId('workout-review-lift-hip_90_90-1-status')).toHaveTextContent('Skipped')
+    expect(
+      getByTestId('workout-review-lift-goblet_squat-0-done', { includeHiddenElements: true })
+    ).toBeTruthy()
+  })
+
+  it('opens the log with no plan lines when the workout was removed', () => {
+    mockReview = { ...REVIEW, hasTemplate: false }
+    mockTemplate = undefined
+    const { getByText, queryByTestId, queryByText } = render(<SessionReviewRoute />, {
+      wrapper: AllTheProviders,
+    })
+    // Nothing to wait for: the template isn't asked for
+    expect(mockQueryArgs.getWorkoutWithScaling).toBe('skip')
+    expect(queryByTestId('session-review-loading')).toBeNull()
+    expect(getByText('Goblet Squat')).toBeTruthy()
+    expect(getByText('Romanian Deadlift')).toBeTruthy()
+    expect(queryByTestId('workout-review-tabs')).toBeNull()
+    expect(queryByText('Preview')).toBeNull()
+    // No workout, no plan line
+    expect(queryByTestId('workout-review-lift-goblet_squat-0-plan')).toBeNull()
+    expect(queryByText(/^Plan /)).toBeNull()
+  })
+
+  it('goes back to History, on screen and with Android Back', () => {
+    const addListener = jest.spyOn(BackHandler, 'addEventListener')
+    const { getByLabelText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(getByLabelText(/back/i))
+    expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
+
+    mockNavigate.mockReset()
+    const handler = addListener.mock.calls.find(([event]) => event === 'hardwareBackPress')?.[1] as
+      | (() => boolean)
+      | undefined
+    expect(handler?.()).toBe(true)
+    expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
+  })
+
+  it('stops handling Android Back once the review loses focus', () => {
+    const remove = jest.fn()
+    const addListener = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation(
+        () => ({ remove }) as unknown as ReturnType<typeof BackHandler.addEventListener>
+      )
+    render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    expect(addListener.mock.calls.filter(([event]) => event === 'hardwareBackPress')).toHaveLength(
+      1
+    )
+    expect(remove).not.toHaveBeenCalled()
+    mockBlur?.()
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back to History when no tab is named', () => {
+    mockParams = { id: 'session_old' }
+    const { getByLabelText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(getByLabelText(/back/i))
+    expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
+  })
+
+  it('shows the loading state until the session and its workout arrive', () => {
+    mockTemplate = undefined
+    const { getByTestId, queryByTestId } = render(<SessionReviewRoute />, {
+      wrapper: AllTheProviders,
+    })
+    expect(getByTestId('session-review-loading')).toBeTruthy()
+    expect(queryByTestId('workout-review')).toBeNull()
+  })
+
+  it("says Workout not found for a session that isn't the athlete's or isn't finished", () => {
+    mockReview = null
+    const { getByTestId, getByText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    expect(getByText('Workout not found')).toBeTruthy()
+    expect(getByTestId('session-review-missing')).toBeTruthy()
+  })
+
+  it('asks for nothing while signed out', () => {
+    mockUser = null
+    const { getByText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    expect(mockQueryArgs.getCompletedSessionReview).toBe('skip')
+    expect(getByText('Please log in to view workouts')).toBeTruthy()
+  })
+})

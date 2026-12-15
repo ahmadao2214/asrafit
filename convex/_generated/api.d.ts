@@ -8,11 +8,7 @@
  * @module
  */
 
-import type {
-  ApiFromModules,
-  FilterApi,
-  FunctionReference,
-} from "convex/server";
+import type * as athleteClock from "../athleteClock.js";
 import type * as authHelpers from "../authHelpers.js";
 import type * as blockCompletion from "../blockCompletion.js";
 import type * as chatHands from "../chatHands.js";
@@ -20,6 +16,7 @@ import type * as chatHandsVersion from "../chatHandsVersion.js";
 import type * as clerkOAuth from "../clerkOAuth.js";
 import type * as clerkWebhook from "../clerkWebhook.js";
 import type * as contact from "../contact.js";
+import type * as crons from "../crons.js";
 import type * as debug from "../debug.js";
 import type * as e2e from "../e2e.js";
 import type * as exercises from "../exercises.js";
@@ -30,11 +27,13 @@ import type * as http from "../http.js";
 import type * as intensityScaling from "../intensityScaling.js";
 import type * as mcpAuth from "../mcpAuth.js";
 import type * as mcpProtocol from "../mcpProtocol.js";
+import type * as migrations from "../migrations.js";
 import type * as migrations_migrateAgeGroups from "../migrations/migrateAgeGroups.js";
 import type * as migrations_migrateTemplates from "../migrations/migrateTemplates.js";
-import type * as migrations from "../migrations.js";
 import type * as onboarding from "../onboarding.js";
+import type * as phaseUnlocks from "../phaseUnlocks.js";
 import type * as pilotMetrics from "../pilotMetrics.js";
+import type * as programCompletion from "../programCompletion.js";
 import type * as programShape from "../programShape.js";
 import type * as programTemplates from "../programTemplates.js";
 import type * as scheduleOverrides from "../scheduleOverrides.js";
@@ -51,15 +50,14 @@ import type * as weekMapping from "../weekMapping.js";
 import type * as workoutCalendar from "../workoutCalendar.js";
 import type * as workoutSessions from "../workoutSessions.js";
 
-/**
- * A utility for referencing Convex functions in your app's API.
- *
- * Usage:
- * ```js
- * const myFunctionReference = api.myModule.myFunction;
- * ```
- */
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
+
 declare const fullApi: ApiFromModules<{
+  athleteClock: typeof athleteClock;
   authHelpers: typeof authHelpers;
   blockCompletion: typeof blockCompletion;
   chatHands: typeof chatHands;
@@ -67,6 +65,7 @@ declare const fullApi: ApiFromModules<{
   clerkOAuth: typeof clerkOAuth;
   clerkWebhook: typeof clerkWebhook;
   contact: typeof contact;
+  crons: typeof crons;
   debug: typeof debug;
   e2e: typeof e2e;
   exercises: typeof exercises;
@@ -77,11 +76,13 @@ declare const fullApi: ApiFromModules<{
   intensityScaling: typeof intensityScaling;
   mcpAuth: typeof mcpAuth;
   mcpProtocol: typeof mcpProtocol;
+  migrations: typeof migrations;
   "migrations/migrateAgeGroups": typeof migrations_migrateAgeGroups;
   "migrations/migrateTemplates": typeof migrations_migrateTemplates;
-  migrations: typeof migrations;
   onboarding: typeof onboarding;
+  phaseUnlocks: typeof phaseUnlocks;
   pilotMetrics: typeof pilotMetrics;
+  programCompletion: typeof programCompletion;
   programShape: typeof programShape;
   programTemplates: typeof programTemplates;
   scheduleOverrides: typeof scheduleOverrides;
@@ -98,11 +99,31 @@ declare const fullApi: ApiFromModules<{
   workoutCalendar: typeof workoutCalendar;
   workoutSessions: typeof workoutSessions;
 }>;
+
+/**
+ * A utility for referencing Convex functions in your app's public API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
 export declare const api: FilterApi<
   typeof fullApi,
   FunctionReference<any, "public">
 >;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
 export declare const internal: FilterApi<
   typeof fullApi,
   FunctionReference<any, "internal">
 >;
+
+export declare const components: {};

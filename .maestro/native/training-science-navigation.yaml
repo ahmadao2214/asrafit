@@ -2,5 +2,5 @@ appId: com.offseason.asrafit
 ---
 - assertVisible: "Training Science"
 - tapOn: "Training Science"
-- assertVisible: "UNDERSTAND YOUR PROGRAM"
+- assertVisible: "The three phases"
 - takeScreenshot: native-training-science-navigation

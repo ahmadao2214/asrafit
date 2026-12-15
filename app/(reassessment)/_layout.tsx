@@ -3,21 +3,19 @@ import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 
 /**
- * Reassessment Flow Layout
- *
- * 4-screen flow after completing a phase:
- * 1. Celebration — congrats + completion stats
- * 2. Self-Assessment — difficulty, energy, notes
- * 3. Maxes — update 1RM values
- * 4. Results — summary + confirm to advance
+ * The end-of-block check-in, three steps (SPEC.md slice 6):
+ * 1. celebration — Check-in: how the block felt (the path Today links to)
+ * 2. maxes — update the core-lift maxes, or skip
+ * 3. results — the result in words, then advance to the next phase
  */
 export default function ReassessmentLayout() {
+  // Never in a session replay: the check-in shows the athlete's maxes
   return (
     <ReplayExcludedSurface>
       <FlowErrorBoundary
         flowName="reassessment"
         fallbackRoute="/(athlete)"
-        errorMessage="Something went wrong during your phase check-in. Your training history is safe."
+        errorMessage="Something went wrong during your check-in. Your training history is safe."
       >
         <Stack
           screenOptions={{
@@ -26,7 +24,6 @@ export default function ReassessmentLayout() {
           }}
         >
           <Stack.Screen name="celebration" />
-          <Stack.Screen name="self-assessment" />
           <Stack.Screen name="maxes" />
           <Stack.Screen name="results" />
         </Stack>

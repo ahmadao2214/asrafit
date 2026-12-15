@@ -3,17 +3,18 @@ url: ${VERIFY_URL}
 - launchApp:
     clearState: true
 - runFlow: subflows/_open-sign-in.yaml
-- assertVisible: "Sign in to continue your training journey"
+- assertVisible: "Sign in"
+- assertVisible: "Enter your email and we will send a sign-in code."
 - assertVisible: "Email address"
-- assertVisible: "Password"
-- assertVisible: "Sign In"
+- assertVisible: "Send code"
 - assertVisible:
-    id: sign-in-email
+    id: "sign-in-email-input|Email address"
 - assertVisible:
-    id: sign-in-password
+    id: "sign-in-send-code|Send code"
 - assertVisible:
-    id: sign-in-submit
+    id: "sign-in-build-plan|Build your play"
 - takeScreenshot: 01-sign-in
-- tapOn: "Email address"
-- assertVisible: "Sign In"
+- tapOn:
+    id: "sign-in-email-input|Email address"
+- assertVisible: "Send code"
 - takeScreenshot: 02-email-focused

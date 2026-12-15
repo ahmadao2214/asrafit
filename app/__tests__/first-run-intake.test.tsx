@@ -1,0 +1,216 @@
+import React from 'react'
+import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
+import { renderedText, resetRouter, router } from '../../jest/firstRunRouteMocks'
+import { formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
+
+jest.mock('../../lib/firstRunStorage', () => ({
+  get firstRunDraft() {
+    return jest.requireActual('../../jest/firstRunTestUtils').testDraft.current
+  },
+}))
+let mockSportsLoaded = true
+jest.mock('convex/react', () => ({
+  useQuery: (fn: unknown) => {
+    const name = jest.requireActual('convex/server').getFunctionName(fn)
+    if (name === 'sports:list')
+      return mockSportsLoaded
+        ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS
+        : undefined
+    return undefined
+  },
+}))
+jest.mock('expo-router', () => jest.requireActual('../../jest/firstRunRouteMocks').expoRouterMock())
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}))
+jest.mock('lottie-react-native', () => {
+  const { View } = jest.requireActual('react-native')
+  return { __esModule: true, default: () => <View testID="lottie" /> }
+})
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+
+// eslint-disable-next-line import/first
+import FirstRunOpening from '../(first-run)/index'
+// eslint-disable-next-line import/first
+import FirstRunSport from '../(first-run)/sport'
+// eslint-disable-next-line import/first
+import FirstRunSeason from '../(first-run)/season'
+// eslint-disable-next-line import/first
+import FirstRunDays from '../(first-run)/days'
+// eslint-disable-next-line import/first
+import FirstRunAbout from '../(first-run)/about'
+
+function isOn(node: { props: Record<string, unknown> }): unknown {
+  const state = node.props.accessibilityState as
+    | { checked?: unknown; selected?: unknown }
+    | undefined
+  return (
+    node.props['aria-checked'] ?? node.props['aria-pressed'] ?? state?.checked ?? state?.selected
+  )
+}
+function isDisabled(node: { props: Record<string, unknown> }): unknown {
+  const state = node.props.accessibilityState as { disabled?: unknown } | undefined
+  return node.props['aria-disabled'] ?? state?.disabled
+}
+
+async function show(ui: React.ReactElement) {
+  render(ui, { wrapper })
+  await act(async () => {})
+}
+const press = (id: string) =>
+  act(async () => {
+    fireEvent.press(screen.getByTestId(id))
+  })
+const answers = () => testDraft.current.current()?.answers
+
+beforeEach(() => {
+  testDraft.reset()
+  resetRouter()
+  mockSportsLoaded = true
+})
+
+describe('First Run opening', () => {
+  it('shows the promise on the splash, into the questions or to sign-in', async () => {
+    await show(<FirstRunOpening />)
+    expect(screen.getByTestId('first-run-promise')).toBeTruthy()
+    expect(screen.getByText("Let's build your plan for this season.")).toBeTruthy()
+    expect(screen.getByText('AsraFit')).toBeTruthy()
+    await press('first-run-start')
+    expect(router.push).toHaveBeenLastCalledWith('/(first-run)/sport')
+    await press('first-run-sign-in')
+    expect(router.push).toHaveBeenLastCalledWith('/(auth)/sign-in')
+    expect(testDraft.current.current()?.lastStep).toBe('promise')
+  })
+})
+
+describe('First Run sport', () => {
+  it('waits for the sports list, then shows the redesigned picker', async () => {
+    mockSportsLoaded = false
+    await show(<FirstRunSport />)
+    expect(screen.getByTestId('first-run-loading')).toBeTruthy()
+    expect(screen.queryByTestId('first-run-sport-screen')).toBeNull()
+  })
+
+  it('saves the tapped sport as its Convex id and records the step', async () => {
+    await show(<FirstRunSport />)
+    expect(screen.getByTestId('first-run-sport-screen')).toBeTruthy()
+    expect(screen.getByTestId('first-run-step').props.children).toBe('1/5')
+    await press('sport-row-soccer')
+    expect(answers()?.sportId).toBe('soccer')
+    expect(isOn(screen.getByTestId('sport-row-soccer'))).toBe(true)
+    expect(isOn(screen.getByTestId('sport-row-basketball'))).toBe(false)
+    expect(testDraft.current.current()?.lastStep).toBe('sport')
+  })
+
+  it('ignores a sport this deployment has not seeded', async () => {
+    await show(<FirstRunSport />)
+    await press('sport-row-tennis')
+    expect(answers()?.sportId).toBeUndefined()
+  })
+
+  it('keeps the sport shown as picked when Continue comes before any tap', async () => {
+    await show(<FirstRunSport />)
+    expect(isOn(screen.getByTestId('sport-row-basketball'))).toBe(true)
+    await press('first-run-primary-cta')
+    expect(answers()?.sportId).toBe('basketball')
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/season')
+  })
+
+  it('goes back to the promise even without history', async () => {
+    router.canGoBack.mockImplementation(() => false)
+    await show(<FirstRunSport />)
+    await press('first-run-back')
+    expect(router.replace).toHaveBeenCalledWith('/(first-run)')
+  })
+})
+
+describe('First Run season', () => {
+  const fallback = seasonStartForWeeks(12, new Date())
+
+  it('paints with the chosen sport and asks for its first event', async () => {
+    await testDraft.seed({ answers: { sportId: 'soccer' } })
+    await show(<FirstRunSeason />)
+    expect(screen.getByTestId('first-run-title').props.children).toMatch(/^When is your /)
+    expect(screen.getByTestId('first-run-step').props.children).toBe('2/5')
+  })
+
+  it('starts on the default date and stores it on Continue', async () => {
+    await show(<FirstRunSeason />)
+    expect(screen.getByTestId('season-date-display').props.children).toBe(
+      formatSeasonDate(fallback)
+    )
+    expect(isOn(screen.getByTestId('season-choice-none'))).toBe(false)
+    await press('first-run-primary-cta')
+    expect(answers()?.seasonStart).toBe(fallback)
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/days')
+  })
+
+  it('stores No set season as null, and a tap brings the last date back', async () => {
+    const picked = seasonStartForWeeks(6, new Date())
+    await testDraft.seed({ answers: { seasonStart: picked } })
+    await show(<FirstRunSeason />)
+    await press('season-choice-none')
+    expect(answers()?.seasonStart).toBeNull()
+    expect(screen.queryByTestId('season-date-display')).toBeNull()
+    await press('season-choice-none')
+    expect(answers()?.seasonStart).toBe(picked)
+  })
+
+  it('never states a season length', async () => {
+    await show(<FirstRunSeason />)
+    const text = renderedText(screen.toJSON())
+    expect(text).not.toMatch(/\b\d+\s*-?\s*weeks?\b/i)
+    expect(text).not.toMatch(/\$35/)
+  })
+})
+
+describe('First Run days', () => {
+  it('starts on Mon/Wed/Fri, saves a toggle, and stores the days on Continue', async () => {
+    await show(<FirstRunDays />)
+    expect(screen.getByTestId('training-days-summary').props.children).toBe('3 sessions a week')
+    expect(isOn(screen.getByTestId('day-toggle-1'))).toBe(true)
+    await press('day-toggle-2')
+    expect(answers()?.trainingDays).toEqual([1, 2, 3, 5])
+    expect(screen.getByTestId('training-days-list').props.children).toBe('Mon / Tue / Wed / Fri')
+    await press('first-run-primary-cta')
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
+  })
+
+  it('keeps the last day on', async () => {
+    await testDraft.seed({ answers: { trainingDays: [4] } })
+    await show(<FirstRunDays />)
+    await press('day-toggle-4')
+    expect(answers()?.trainingDays).toEqual([4])
+  })
+
+  it('stores the preselected days when they are kept', async () => {
+    await show(<FirstRunDays />)
+    await press('first-run-primary-cta')
+    expect(answers()?.trainingDays).toEqual([1, 3, 5])
+  })
+})
+
+describe('First Run about', () => {
+  it('saves both answers and opens the reveal only once both are in', async () => {
+    await show(<FirstRunAbout />)
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(true)
+    await press('age-choice-18-35')
+    expect(answers()?.ageGroup).toBe('18-35')
+    await press('first-run-primary-cta')
+    expect(router.push).not.toHaveBeenCalled()
+    await press('years-choice-new')
+    expect(answers()?.years).toBe('new')
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(false)
+    await press('first-run-primary-cta')
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/reveal')
+  })
+
+  it('shows saved answers as picked', async () => {
+    await testDraft.seed({ answers: { ageGroup: '36+', years: '3+' } })
+    await show(<FirstRunAbout />)
+    expect(isOn(screen.getByTestId('age-choice-36+'))).toBe(true)
+    expect(isOn(screen.getByTestId('years-choice-3+'))).toBe(true)
+  })
+})

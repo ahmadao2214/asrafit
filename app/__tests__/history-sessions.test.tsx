@@ -1,45 +1,66 @@
 import React from 'react'
-import { render } from '@testing-library/react-native'
+import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
-const mockUseQuery = jest.fn()
-
-// The progress summary is answered on its own; mockUseQuery answers the rest
-let mockProgress: { daysCompleted: number; weeksOnPlan: number } | null = null
+let mockSessions: unknown[] | undefined = []
+let mockProgress: { daysCompleted: number; weeksOnPlan: number } | null | undefined = null
+let mockProgram: { sportName?: string | null } | null | undefined = null
+// The session Today offers to resume (`getCurrentSession`)
+let mockCurrent: { _id: string } | null | undefined = null
 const mockProgressArgs: unknown[] = []
+const mockQueryNames: string[] = []
+const mockNavigate = jest.fn()
+const mockPush = jest.fn()
+
 jest.mock('convex/react', () => ({
-  useQuery: (name: string, ...args: any[]) => {
-    if (name !== 'userPrograms.getProgressSummary') return mockUseQuery(name, ...args)
-    mockProgressArgs.push(args[0])
-    return mockProgress
+  useQuery: (name: string, args: unknown) => {
+    mockQueryNames.push(name)
+    if (name === 'gppWorkoutSessions.getHistory') return mockSessions
+    if (name === 'userPrograms.getProgressSummary') {
+      mockProgressArgs.push(args)
+      return mockProgress
+    }
+    if (name === 'userPrograms.getCurrentProgramState') return mockProgram
+    if (name === 'gppWorkoutSessions.getCurrentSession') return mockCurrent
+    return undefined
   },
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    gppWorkoutSessions: { getHistory: 'gppWorkoutSessions.getHistory' },
-    userPrograms: { getProgressSummary: 'userPrograms.getProgressSummary' },
+    gppWorkoutSessions: {
+      getHistory: 'gppWorkoutSessions.getHistory',
+      getCurrentSession: 'gppWorkoutSessions.getCurrentSession',
+    },
+    userPrograms: {
+      getProgressSummary: 'userPrograms.getProgressSummary',
+      getCurrentProgramState: 'userPrograms.getCurrentProgramState',
+    },
     workoutSessions: { getHistory: 'workoutSessions.getHistory' },
   },
 }))
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ navigate: jest.fn(), push: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ navigate: mockNavigate, push: mockPush, back: jest.fn() }),
 }))
+
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
-jest.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({
-    user: { _id: 'user_1', name: 'Test Athlete' },
-    isLoading: false,
-  }),
-}))
+let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
+
+let mockAuth = { user: { _id: 'user_1', name: 'Test Athlete' } as unknown, isLoading: false }
+jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
 
 import HistoryPage from '../(athlete)/history'
+import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
+import { sportTheme } from '../../lib/sportTokens'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -47,7 +68,9 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 
 const session = (overrides: Record<string, unknown>) => ({
   _id: 'session_1',
-  startedAt: new Date(2026, 10, 10, 9).getTime(),
+  templateId: 'template_1',
+  // A second ago, so the row is in This week except in the first second of a Monday
+  startedAt: Date.now() - 1000,
   status: 'completed',
   templateName: 'Lower Body Foundation',
   templateSnapshot: {
@@ -60,39 +83,52 @@ const session = (overrides: Record<string, unknown>) => ({
   ...overrides,
 })
 
+/** Boards on screen: SportBoard is the only element read aloud as an image. */
+function boardsOf(rendered: ReturnType<typeof render>) {
+  return rendered.UNSAFE_root.findAll(
+    (node) => typeof node.type === 'string' && node.props.accessibilityRole === 'image'
+  )
+}
+
 describe('History tab', () => {
   beforeEach(() => {
-    mockUseQuery.mockReset()
+    mockSessions = []
     mockProgress = null
+    mockProgram = null
+    mockCurrent = null
+    mockQueryNames.length = 0
+    mockProgressArgs.length = 0
+    mockNavigate.mockReset()
+    mockPush.mockReset()
+    mockAuth = { user: { _id: 'user_1', name: 'Test Athlete' }, isLoading: false }
   })
 
   it('reads GPP sessions, not the removed trainer-era sessions', () => {
-    mockUseQuery.mockReturnValue([])
     render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(mockUseQuery.mock.calls.map((call) => call[0])).toEqual([
-      'gppWorkoutSessions.getHistory',
-    ])
+    expect(mockQueryNames).toContain('gppWorkoutSessions.getHistory')
+    expect(mockQueryNames).not.toContain('workoutSessions.getHistory')
   })
 
-  // Design audit F06: progress lives on History, as one truthful line
-  it('says how many workouts are done and how many weeks in a row were on plan', () => {
-    mockProgress = { daysCompleted: 5, weeksOnPlan: 3 }
-    mockUseQuery.mockReturnValue([session({ totalDurationSeconds: 42 * 60 })])
+  it('shows the loading state until sessions and progress arrive', () => {
+    mockSessions = undefined
+    const { getByTestId, getByText, queryByTestId } = render(<HistoryPage />, {
+      wrapper: AllTheProviders,
+    })
+    expect(getByTestId('history-loading')).toBeTruthy()
+    expect(getByText('Loading...')).toBeTruthy()
+    expect(queryByTestId('history')).toBeNull()
+    expect(queryByTestId('history-empty')).toBeNull()
+  })
+
+  it('stays loading while signed out (the queries skip)', () => {
+    mockAuth = { user: null, isLoading: false }
+    mockSessions = undefined
+    mockProgress = undefined
     const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByTestId('history-progress').props.children).toBe('5 workouts done · 3 weeks on plan')
-  })
-
-  it('leaves weeks on plan out until there are two, with no zero or lost-streak copy', () => {
-    mockProgress = { daysCompleted: 4, weeksOnPlan: 1 }
-    mockUseQuery.mockReturnValue([session({ totalDurationSeconds: 42 * 60 })])
-    const { getByTestId, queryByText } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByTestId('history-progress').props.children).toBe('4 workouts done')
-    expect(queryByText(/streak|on plan/i)).toBeNull()
+    expect(getByTestId('history-loading')).toBeTruthy()
   })
 
   it("asks for weeks on plan by the athlete's local day", () => {
-    mockProgressArgs.length = 0
-    mockUseQuery.mockReturnValue([])
     render(<HistoryPage />, { wrapper: AllTheProviders })
     expect(mockProgressArgs[0]).toEqual({
       today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
@@ -100,45 +136,175 @@ describe('History tab', () => {
     })
   })
 
-  it('lists finished GPP sessions with their name, phase slot and duration', () => {
-    mockUseQuery.mockReturnValue([session({ totalDurationSeconds: 42 * 60 })])
-    const { getByText } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByText('Lower Body Foundation')).toBeTruthy()
-    expect(getByText('GPP W1D1')).toBeTruthy()
-    expect(getByText('42 min')).toBeTruthy()
+  // Design audit F06: progress and weeks on plan live on History, as one line
+  it('says how many workouts are done and how many weeks in a row were on plan', () => {
+    mockProgress = { daysCompleted: 5, weeksOnPlan: 3 }
+    mockSessions = [session({ totalDurationSeconds: 42 * 60 })]
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(getByTestId('history-supporting')).toHaveTextContent('5 workouts done · 3 weeks on plan')
+  })
+
+  it('leaves weeks on plan out until there are two, with no zero or lost-streak copy', () => {
+    mockProgress = { daysCompleted: 4, weeksOnPlan: 1 }
+    mockSessions = [session({ totalDurationSeconds: 42 * 60 })]
+    const { getByTestId, queryByText } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(getByTestId('history-supporting')).toHaveTextContent('4 workouts done')
+    expect(queryByText(/streak|on plan/i)).toBeNull()
+  })
+
+  it('lists a finished session as an instrument row: name, date, minutes, phase word, Done', () => {
+    mockSessions = [session({ totalDurationSeconds: 42 * 60 })]
+    const rendered = render(<HistoryPage />, { wrapper: AllTheProviders })
+    const { getByTestId, queryByText } = rendered
+    // No screen title: the tab bar already says History
+    expect(rendered.queryByTestId('history-title')).toBeNull()
+    expect(getByTestId('history-session-session_1-name')).toHaveTextContent('Lower Body Foundation')
+    expect(getByTestId('history-session-session_1-meta')).toHaveTextContent(
+      /^\w{3}, \w{3} \d{1,2} · 42 min · Build$/
+    )
+    expect(getByTestId('history-session-session_1-status')).toHaveTextContent('Done')
+    expect(getByTestId('history-week-0')).toHaveTextContent(/This week/i)
+    expect(queryByText(/GPP/)).toBeNull()
+    // History with a session is an instrument screen: no play.
+    expect(boardsOf(rendered)).toHaveLength(0)
   })
 
   it('falls back to the template name when a session has no snapshot', () => {
-    mockUseQuery.mockReturnValue([
-      session({ templateSnapshot: undefined, templateName: 'Upper Push/Pull' }),
-    ])
-    const { getByText } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByText('Upper Push/Pull')).toBeTruthy()
+    mockSessions = [
+      session({ templateSnapshot: undefined, templateName: 'Upper Push/Pull', phase: 'SPP' }),
+    ]
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(getByTestId('history-session-session_1-name')).toHaveTextContent('Upper Push/Pull')
+    expect(getByTestId('history-session-session_1-meta')).toHaveTextContent(/· Train$/)
   })
 
-  it('marks an unfinished session in plain words and leaves completed ones unbadged', () => {
-    mockUseQuery.mockReturnValue([
+  it('says Not finished in words for an abandoned session', () => {
+    mockSessions = [
       session({ _id: 'done', status: 'completed' }),
-      session({
-        _id: 'quit',
-        status: 'abandoned',
-        templateSnapshot: undefined,
-        templateName: 'Upper Push/Pull',
-      }),
-    ])
-    const { getAllByTestId, queryByText } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getAllByTestId('history-not-finished')).toHaveLength(1)
-    // The completed row has no chip, so its check is what a screen reader hears
-    expect(getAllByTestId('history-completed')).toHaveLength(1)
-    expect(getAllByTestId('history-completed')[0].props.accessibilityLabel).toBe('Completed')
+      session({ _id: 'quit', status: 'abandoned', startedAt: Date.now() - 2 * 60 * 60 * 1000 }),
+    ]
+    const { getByTestId, queryByText } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(getByTestId('history-session-done-status')).toHaveTextContent('Done')
+    expect(getByTestId('history-session-quit-status')).toHaveTextContent('Not finished')
     expect(queryByText(/abandoned/i)).toBeNull()
-    expect(queryByText(/^completed$/i)).toBeNull()
   })
 
-  it('leaves a session still in progress out of the log', () => {
-    mockUseQuery.mockReturnValue([session({ status: 'in_progress' })])
-    const { queryByText, getByText } = render(<HistoryPage />, { wrapper: AllTheProviders })
+  it('leaves the session Today resumes out of the log, and shows History empty', () => {
+    mockSessions = [session({ status: 'in_progress' })]
+    mockCurrent = { _id: 'session_1' }
+    const { queryByText, getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
     expect(queryByText('Lower Body Foundation')).toBeNull()
-    expect(getByText(/no workouts yet/i)).toBeTruthy()
+    expect(getByTestId('history-empty')).toBeTruthy()
   })
+
+  it('stays loading until it knows which session Today resumes', () => {
+    mockSessions = [session({ status: 'in_progress' })]
+    mockCurrent = undefined
+    const { getByTestId, queryByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(getByTestId('history-loading')).toBeTruthy()
+    expect(queryByTestId('history-session-session_1')).toBeNull()
+  })
+
+  it('lists every other unfinished session as Not finished, so none is hidden', () => {
+    // Two live sessions: Today resumes one, History shows the other
+    mockSessions = [
+      session({ _id: 'resume', status: 'in_progress' }),
+      session({ _id: 'extra', status: 'in_progress', startedAt: Date.now() - 2 * 60 * 60 * 1000 }),
+      session({ _id: 'quit', status: 'abandoned', startedAt: Date.now() - 3 * 60 * 60 * 1000 }),
+    ]
+    mockCurrent = { _id: 'resume' }
+    const { getByTestId, queryByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(queryByTestId('history-session-resume-status')).toBeNull()
+    expect(getByTestId('history-session-extra-status')).toHaveTextContent('Not finished')
+    expect(getByTestId('history-session-quit-status')).toHaveTextContent('Not finished')
+  })
+
+  it("opens a finished session's own review by session id, with Back to History", () => {
+    mockSessions = [session({ _id: 'done', status: 'completed' })]
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('history-session-done'))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(athlete)/workout/review/[id]',
+      params: { id: 'done', from: 'history' },
+    })
+  })
+
+  it('opens the workout of a session not finished, from History, so Back returns here', () => {
+    mockSessions = [session({ _id: 'quit', templateId: 'template_9', status: 'abandoned' })]
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('history-session-quit'))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(athlete)/workout/[id]',
+      params: { id: 'template_9', from: 'history' },
+    })
+  })
+
+  it('makes each row a button that says where it goes, with a chevron', () => {
+    mockSessions = [
+      session({ _id: 'done', status: 'completed' }),
+      session({ _id: 'quit', status: 'abandoned', startedAt: Date.now() - 2 * 60 * 60 * 1000 }),
+    ]
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    const done = getByTestId('history-session-done')
+    const quit = getByTestId('history-session-quit')
+    expect([done.props.accessibilityRole, quit.props.accessibilityRole]).toEqual([
+      'button',
+      'button',
+    ])
+    expect(done.props.accessibilityLabel).toMatch(
+      /^Lower Body Foundation, \w{3}, \w{3} \d{1,2}\. Open review\.$/
+    )
+    expect(quit.props.accessibilityLabel).toMatch(
+      /^Lower Body Foundation, \w{3}, \w{3} \d{1,2}\. Not finished\. Open workout\.$/
+    )
+    // The chevron is decoration, hidden from VoiceOver
+    expect(getByTestId('history-session-done-trail', { includeHiddenElements: true })).toBeTruthy()
+    expect(getByTestId('history-session-quit-trail', { includeHiddenElements: true })).toBeTruthy()
+  })
+
+  it('shows History empty as the board screen, with the play already drawn', () => {
+    const rendered = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(rendered.getByText('No workouts logged yet')).toBeTruthy()
+    expect(boardsOf(rendered)).toHaveLength(1)
+    expect(paint(rendered.getByTestId('history-empty')).backgroundColor).toBe(
+      sportTheme('basketball', mockScheme).boardSurface.hex
+    )
+  })
+
+  it("sends the athlete to today's workout from History empty", () => {
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('history-empty-start'))
+    expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+  })
+
+  it("paints in the athlete's sport", () => {
+    mockProgram = { sportName: 'Soccer' }
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(paint(getByTestId('history-empty')).backgroundColor).toBe(
+      sportTheme('soccer', mockScheme).boardSurface.hex
+    )
+  })
+
+  it('leaves the tab bar to the tab layout until slice 3', () => {
+    mockSessions = [session({})]
+    const { queryByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(queryByTestId('history-tab-bar')).toBeNull()
+  })
+
+  it.each(SPORT_SCHEMES)(
+    'sits on the %s instrument ground with no phase fill or Electric Blue',
+    (scheme) => {
+      mockScheme = scheme
+      try {
+        mockSessions = [session({ totalDurationSeconds: 42 * 60 })]
+        const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
+        const root = getByTestId('history') as unknown as Parameters<typeof paintedColors>[0]
+        expect(paint(root).backgroundColor).toBe(sportPaint(scheme).ground)
+        const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']
+        expect(paintedColors(root).filter((c) => [...fills, '#2563EB'].includes(c))).toEqual([])
+      } finally {
+        mockScheme = 'whiteboard'
+      }
+    }
+  )
 })

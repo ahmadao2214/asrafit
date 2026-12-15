@@ -399,11 +399,11 @@ describe('persona modes', () => {
     )
   })
 
-  it('requires the pending check-in cleared, one repeated GPP check-in, and GPP week 1 day 1', () => {
+  it('requires the pending check-in cleared, one GPP check-in saved as move_on, SPP unlocked, and SPP week 1 day 1', () => {
     const email = 'e2e.3+clerk_test@example.com'
     const checkIn = {
       completedPhase: 'GPP',
-      decision: 'repeat',
+      decision: 'move_on',
       phaseDifficulty: 'just_right',
       maxesUpdated: false,
     }
@@ -411,43 +411,50 @@ describe('persona modes', () => {
       found: true,
       email,
       hasProgram: true,
-      phase: 'GPP',
+      phase: 'SPP',
       week: 1,
       day: 1,
       reassessmentPendingForPhase: null,
-      sppUnlocked: false,
+      sppUnlocked: true,
       reassessments: [checkIn],
       sessions: [],
     }
     expect(assertReassessment(`noise\n${JSON.stringify(done, null, 2)}\n`, email)).toMatchObject({
-      phase: 'GPP',
+      phase: 'SPP',
       week: 1,
       day: 1,
       reassessmentPendingForPhase: null,
+      sppUnlocked: true,
     })
     // The check-in never saved: still pending at the end of the block
     const pending = {
       ...done,
+      phase: 'GPP',
       week: 4,
       day: 7,
       reassessmentPendingForPhase: 'GPP',
+      sppUnlocked: false,
       reassessments: [],
     }
     expect(() => assertReassessment(JSON.stringify(pending), email)).toThrow(
-      /\(week, day, reassessmentPendingForPhase, reassessmentCount, completedPhase, decision, phaseDifficulty, maxesUpdated\)/
+      /\(phase, week, day, reassessmentPendingForPhase, sppUnlocked, reassessmentCount, completedPhase, decision, phaseDifficulty, maxesUpdated\)/
     )
-    // Moved on instead of repeating
+    // Repeated Build instead of moving on (the old check-in's choice)
     expect(() =>
       assertReassessment(
         JSON.stringify({
           ...done,
-          phase: 'SPP',
-          sppUnlocked: true,
-          reassessments: [{ ...checkIn, decision: 'move_on' }],
+          phase: 'GPP',
+          sppUnlocked: false,
+          reassessments: [{ ...checkIn, decision: 'repeat' }],
         }),
         email
       )
     ).toThrow(/\(phase, sppUnlocked, decision\)/)
+    // Moved on, but the plan week carried over instead of starting SPP at its own week 1 day 1
+    expect(() => assertReassessment(JSON.stringify({ ...done, week: 5, day: 7 }), email)).toThrow(
+      /\(week, day\)/
+    )
     expect(() =>
       assertReassessment(
         JSON.stringify({ ...done, reassessments: [{ ...checkIn, maxesUpdated: true }] }),

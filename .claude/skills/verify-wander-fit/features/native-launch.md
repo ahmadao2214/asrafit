@@ -1,32 +1,26 @@
 # Native launch
 
-The local iOS Release app stays open and renders the First Run, both on a clean launch and a relaunch. Regression for iOS 27's required UIScene lifecycle: a successful build alone does not prove this. Native only; the web harness cannot reach it.
+Regression for iOS 27's required UIScene lifecycle: the local Release app must stay open and render the First Run, both on a clean launch and a relaunch. A successful build alone does not prove this.
 
 ## Sub-features
 
-- `native-launch-first-run`: a clean launch shows `Let's build your plan for this season.` with `first-run-start` and `first-run-sign-in`.
-- `native-launch-sign-in`: `I have an account` opens `WELCOME BACK` with the email, password and submit controls.
-- `native-relaunch-first-run`: a relaunch shows the First Run again, with no crash.
+- `native-launch-first-run`: clean launch renders `Let's build your plan for this season.` with `first-run-start` and `first-run-sign-in`.
+- `native-launch-sign-in`: tapping `I have an account` opens `Sign in` with the email field and `Send code`.
+- `native-relaunch-first-run`: relaunching the app stays open on the First Run without crashing on UIScene lifecycle checks.
 
 ## How to get to it (user POV)
 
-- Install the app and open it from the home screen; close it and open it again.
+Install the local Release build of `com.offseason.asrafit` on an iOS 27.2 simulator and launch, navigate to Sign in, then terminate and relaunch the app.
 
 ## Driving it with Maestro
 
-Preconditions:
+Preconditions: local Release build built with Xcode 27.2 / SDK 58 installed on a dedicated iOS 27.2 simulator targeting only `https://modest-kudu-493.convex.cloud` and Clerk test configuration.
 
-- Installed Xcode 27.2, SDK 58's generated native project, `com.offseason.asrafit` installed on the iPhone 17 simulator (the only simulator; take turns with other threads, never take it over).
-- Only the E2E Convex endpoint `https://modest-kudu-493.convex.cloud` and the Clerk test configuration.
-
-- **Launch and relaunch.** Run `.maestro/native/native-launch.yaml` on that simulator. The screen-only flow clears local app state, never submits credentials and never resets an account. The First Run appears after each launch.
-- **Proof.** Keep the `native-launch-first-run`, `native-launch-sign-in` and `native-relaunch-first-run` screenshots.
-
-- **On Android.** `node scripts/verify/android.mjs run native-launch` installs `dist-android/app-release.apk` (from `node scripts/verify/android.mjs build`) on the booted emulator and runs this flow, with no persona. CI runs it in the Android E2E workflow.
-- **On Android, timing.** An Android cold start took about 36 s on an emulator, so both First Run waits allow 90 s. The relaunch screenshot waits for animations to end: on CI the text reached the view tree before the first frame painted.
+- Run `.maestro/native/native-launch.yaml` on that simulator. This screen-only flow clears its local app state, never submits credentials, and never resets an account.
+- Expect `Let's build your plan for this season.` with `first-run-start` and `first-run-sign-in` after each launch; `I have an account` opens `Sign in` with the email field and `Send code`.
+- Preserve `native-launch-first-run`, `native-launch-sign-in` and `native-relaunch-first-run` screenshots. Authenticated athlete proof is separate and must use the dedicated device tooling.
 
 ## Gotchas
 
-- The web harness (`run.mjs`) cannot drive this. A maintenance pass on web reports it `verified-unreachable` with the prerequisite "iOS simulator and local Release build".
-- SDK 54's generated AppDelegate created UIWindow without a scene delegate and exited with `UIScene life cycle is required for apps built with this SDK` under Xcode 27.2. SDK 58 generates a SceneDelegate. Don't add a tracked generated iOS directory or downgrade Xcode to hide this failure.
-- Authenticated athlete proof is separate and uses the device tooling.
+- SDK 54's generated AppDelegate created `UIWindow` without a scene delegate and exited with `UIScene life cycle is required for apps built with this SDK` under Xcode 27.2. SDK 58 generates a `SceneDelegate` by default.
+- Do not add a tracked generated `ios/` directory or downgrade Xcode to hide this failure.

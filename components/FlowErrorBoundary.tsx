@@ -150,7 +150,7 @@ function ErrorFallback({ error, onRetry, fallbackRoute = '/', errorMessage }: Er
         <Button
           size="$4"
           bg="$primary"
-          color="white"
+          color="$background"
           icon={<RefreshCw size={18} />}
           onPress={onRetry}
         >

@@ -1,8 +1,9 @@
 url: ${VERIFY_URL}
 ---
 # Profile leads with the athlete's name and program position, and offers max
-# entry. Profile → App Settings shows the chat connector address and the steps
-# to add it in Claude, then Back returns to Profile.
+# entry. Profile → App settings shows the AI assistant connector: its address,
+# a setup prompt to copy for any MCP-capable assistant, and the steps to add it
+# by hand. Back returns to Profile.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -12,29 +13,38 @@ url: ${VERIFY_URL}
     timeout: 90000
 - tapOn: "Profile"
 - extendedWaitUntil:
-    visible: "Training info"
+    visible:
+      id: profile-title
     timeout: 30000
 # The header: the name as the page title, then the week and day.
 - assertVisible:
-    id: profile-name
+    id: profile-title
 - assertVisible:
     id: profile-week
-# A new persona has no maxes, so the card is one prompt that opens all three
-# lifts. Web reports the aria-label as id; native reports the testID. The
-# journey closes the sheet without saving: persona cleanup doesn't remove
-# user_maxes rows yet.
+# The maxes card holds one button per core lift. A new persona has none set,
+# so each reads "Add <lift> max"; a set max reads "Edit <lift> max, N pounds".
+# Web reports the aria-label as id; native reports the testID.
+- assertVisible:
+    id: "profile-max-back_squat|(Add|Edit) Back squat max.*"
+- assertVisible:
+    id: "profile-max-bench_press|(Add|Edit) Bench press max.*"
+- assertVisible:
+    id: "profile-max-trap_bar_deadlift|(Add|Edit) Trap bar deadlift max.*"
+# A max opens the Max sheet for that lift. The journey closes the sheet
+# without saving: persona cleanup doesn't remove user_maxes rows yet.
 - tapOn:
-    id: "max-add-all|Add your maxes"
+    id: "profile-max-back_squat|(Add|Edit) Back squat max.*"
 - extendedWaitUntil:
-    visible: "Set Your Maxes"
+    visible: "Back squat 1RM"
     timeout: 15000
 - assertVisible:
-    id: max-input-back_squat
+    id: "max-sheet-value-box|Back squat one-rep max, .* pounds"
+- assertVisible: "Save max"
 - takeScreenshot: 00-max-sheet
 - tapOn:
     id: "max-sheet-close|Close"
 - extendedWaitUntil:
-    notVisible: "Set Your Maxes"
+    notVisible: "Back squat 1RM"
     timeout: 15000
 # The App settings row sits just above Sign Out, below the 625px viewport.
 # Profile scrolls inside the page, so follow the same #sign-out link the
@@ -43,18 +53,27 @@ url: ${VERIFY_URL}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
     visible:
-      id: profile-app-settings
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - takeScreenshot: 01-profile
 - tapOn:
-    id: profile-app-settings
+    id: "profile-app-settings|App settings"
 - extendedWaitUntil:
-    visible: "App Settings"
+    visible:
+      id: settings-title
     timeout: 30000
 - assertVisible: "Connector address"
-# The address comes from this build's Convex deployment.
+# The address comes from this build's Convex deployment. It is selectable
+# text with no action of its own; the one copy action is the setup prompt.
 - assertVisible:
-    id: mcp-address
+    id: settings-address
+- assertVisible:
+    id: settings-address-hint
+- assertNotVisible:
+    id: settings-copy
+- assertVisible: "Connect your AI assistant"
+- assertVisible:
+    id: "settings-copy-prompt|Copy setup prompt"
 - assertVisible: ".*add a custom connector.*"
 - takeScreenshot: 02-app-settings
 # The last step sits below the 625px viewport, inside the ScrollView
@@ -70,12 +89,12 @@ url: ${VERIFY_URL}
     end: 50%, 80%
     duration: 800
 - tapOn:
-    id: "Back"
+    id: "settings-back|Back"
 # Back lands on /profile#sign-out, scrolled to the bottom of the list, so
-# check the row near Sign Out rather than "Training info" at the top.
+# check the row near Sign out rather than the maxes at the top.
 - extendedWaitUntil:
     visible:
-      id: profile-app-settings
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - takeScreenshot: 03-back-to-profile
 - runFlow: ../subflows/_evidence-stop.yaml

@@ -34,10 +34,11 @@ fi
 # Expo Go's dev-menu onboarding sheet, then the dev menu: tap Continue, then the menu's X.
 # If the sheet didn't show, the first tap lands on the promise screen; both cases come back to it.
 ad wait 2000; ad press 201 799; ad wait 1500; ad press 376 290; ad wait 1500
-if ad wait 'id=sign-in-email' 1500; then
-  ad press 'label="Sign up"' || fail "back to the First Run"
+# If those taps landed on "I have an account", the sign-in screen is up; "Build your play" goes back.
+if ad wait 'id=sign-in-email-input' 1500; then
+  ad press 'id=sign-in-build-plan' || fail "back to the First Run"
 fi
-# On the v2 promise that first tap lands on "Choose your sport" instead; go back.
+# On the promise that first tap lands on "Choose your sport" instead; go back.
 if ad wait 'id=first-run-back' 1500; then
   ad press 'id=first-run-back' || fail "back to the promise"
 fi
@@ -46,47 +47,58 @@ ad wait 1000
 shot 01-promise
 tap 'id=first-run-start'
 
-ad wait 'id=sport-Basketball' 15000 || fail "sport picker"
-tap 'id=sport-Basketball' 3000   # the icon plays once and the world tints
+ad wait 'id=sport-row-basketball' 15000 || fail "sport picker"
+tap 'id=sport-row-basketball' 2000
 shot 02-sport
-tap 'id=first-run-continue'
-ad wait 'id=season-calendar' 5000 || fail "season"
+tap 'id=first-run-primary-cta'
+# No set season keeps the plan the same whatever the date.
+ad wait 'id=season-choice-none' 5000 || fail "season"
+tap 'id=season-choice-none'
 shot 03-season
-tap 'id=first-run-continue'
-ad wait 2000                      # Mon/Wed/Fri fill one after another
-tap 'id=day-Tue' 1600             # the basketball dribbles three times
+tap 'id=first-run-primary-cta'
+ad wait 'id=training-days-summary' 5000 || fail "days"   # Mon/Wed/Fri come preselected
 shot 04-days
-tap 'id=first-run-continue'
-tap 'id=age-14-17'
+tap 'id=first-run-primary-cta'
+ad wait 'id=age-choice-18-35' 5000 || fail "about"
+tap 'id=age-choice-18-35'
+tap 'id=years-choice-new'
 shot 05-about
-tap 'id=years-new'                # the second answer starts the reveal
-ad wait 'id=reveal-category' 20000 || fail "reveal never started"
-ad wait 1600
-shot 06-category
-ad wait 'id=reveal-plan' 8000 || fail "the plan never followed the category"
-ad wait 3400                      # the plan builds in beats
-shot 07-plan
-tap 'id=first-run-save' 2000
-tap 'id=save-plan-email' 1500
-ad fill 'id=save-plan-name' "Riley" || fail "name"
+tap 'id=first-run-primary-cta'    # See your play
+ad wait 'id=first-run-reveal-title' 20000 || fail "reveal never appeared"
+ad wait 3000                      # the play draws itself
+shot 06-reveal
+tap 'id=first-run-reveal-save-plan' 2000
+tap 'id=save-plan-accept' 500
 ad fill 'id=save-plan-email-input' "$FIRST_RUN_EMAIL" || fail "email"
-# A throwaway password, pasted so iOS doesn't flash each character.
-ad clipboard write "$FIRST_RUN_PASSWORD"
-ad press 'id=save-plan-password'; ad wait 1000
-# iOS may offer a strong password for a new-password field; decline it.
-ad press 'role=button label="Close"'; ad wait 800
-ad press 'id=save-plan-password'
-ad wait 'role=cell label="Paste"' 2000 || { ad longpress 'id=save-plan-password'; ad wait 'role=cell label="Paste"' 3000; } \
-  || { ad clipboard write cleared; fail "Paste menu never appeared"; }
-ad press 'role=cell label="Paste"' || { ad clipboard write cleared; fail "paste"; }
-ad clipboard write cleared
-shot 08-account
-tap 'id=save-plan-create' 6000
+tap 'id=save-plan-submit' 4000    # Send code
+if ad wait 'id=save-plan-password' 1500; then
+  # A Clerk instance that still requires a password: name, password, Create account.
+  ad fill 'id=save-plan-name' "Riley" || fail "name"
+  # A throwaway password, pasted so iOS doesn't flash each character.
+  ad clipboard write "$FIRST_RUN_PASSWORD"
+  ad press 'id=save-plan-password'; ad wait 1000
+  # iOS may offer a strong password for a new-password field; decline it.
+  ad press 'role=button label="Close"'; ad wait 800
+  ad press 'id=save-plan-password'
+  ad wait 'role=cell label="Paste"' 2000 || { ad longpress 'id=save-plan-password'; ad wait 'role=cell label="Paste"' 3000; } \
+    || { ad clipboard write cleared; fail "Paste menu never appeared"; }
+  ad press 'role=cell label="Paste"' || { ad clipboard write cleared; fail "paste"; }
+  ad clipboard write cleared
+  shot 08-account
+  tap 'id=save-plan-create' 6000
+else
+  # Email code: a first name, then the code.
+  ad wait 'id=save-plan-name' 10000 || fail "name step"
+  ad fill 'id=save-plan-name' "Riley" || fail "name"
+  shot 08-name
+  tap 'id=save-plan-name-continue' 6000
+fi
 ad press 'role=button label="Not Now"'; ad wait 800
+ad wait 'id=save-plan-code' 30000 || fail "code step"
 ad press 'id=save-plan-code'; ad wait 800
 ad type 424242 --delay-ms 300 || fail "code"
 # The save lands on the Program tab with Day 1 up next; nothing starts by itself.
-ad wait 'id=program-up-next' 30000 || fail "Program tab never appeared"
+ad wait 'id=program-notice' 30000 || fail "Program tab never appeared"
 ad wait 1500
 shot 09-program
 ts "reached the Program tab"

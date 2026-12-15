@@ -20,7 +20,7 @@ appId: com.offseason.asrafit
 
 # Start: the reordered first exercise comes first. Log its first set.
 - tapOn:
-    id: workout-start
+    id: workout-detail-primary
 - runFlow:
     when:
       visible:
@@ -29,19 +29,21 @@ appId: com.offseason.asrafit
       - tapOn:
           id: warmup-skip
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
     text: "(?i)${FIRST_EXERCISE}"
 - tapOn:
-    id: set-0
-- assertVisible: "Set 1, .*, done"
+    id: execute-primary
+- assertVisible:
+    id: execute-set-1-done
 
 # The second exercise is next, with nothing logged against it.
 - tapOn:
     id: execute-next
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
     text: "(?i)${SECOND_EXERCISE}"
-- assertNotVisible: "Set 1, .*, done"
+- assertNotVisible:
+    id: execute-set-1-done
 - takeScreenshot: native-reorder-second-clean
 
 # Exit through the X: it pauses the session. Then restart the app so the
@@ -49,7 +51,7 @@ appId: com.offseason.asrafit
 - tapOn:
     id: execute-exit
 - tapOn:
-    id: exit-pause
+    id: execute-pause-primary
 - assertVisible:
     id: today-paused
 - stopApp
@@ -64,19 +66,24 @@ appId: com.offseason.asrafit
     id: today-heading
 - tapOn: "Resume Workout"
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
 # Resume opens the first exercise not finished in the athlete's order. If it
-# opens the second one, that one must still have nothing logged; step back.
+# opens the second one, that one must still have nothing logged; jump back
+# from the queue.
 - runFlow:
     when:
       visible:
-        id: execute-exercise-name
+        id: execute-title
         text: "(?i)${SECOND_EXERCISE}"
     commands:
-      - assertNotVisible: "Set 1, .*, done"
-      - tapOn: "Previous"
+      - assertNotVisible:
+          id: execute-set-1-done
+      - tapOn:
+          id: execute-queue-tab
+      - tapOn: "(?i)${FIRST_EXERCISE}"
 - assertVisible:
-    id: execute-exercise-name
+    id: execute-title
     text: "(?i)${FIRST_EXERCISE}"
-- assertVisible: "Set 1, .*, done"
+- assertVisible:
+    id: execute-set-1-done
 - takeScreenshot: native-reorder-resumed

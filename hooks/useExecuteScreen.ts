@@ -1,0 +1,558 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Platform, Vibration } from 'react-native'
+import { useLiveDemo } from '../components/exercise-figure/figureSwitch'
+import type { WorkoutReportContext } from '../lib/feedbackReportContext'
+import { shouldRestAfter } from '../lib/restTimer'
+import { PHASES } from '../lib/phase'
+import { phaseWord } from '../lib/sportScreen'
+import { withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
+import {
+  WARMUP_QUEUE_ID,
+  addedSet,
+  editedSet,
+  executeData,
+  executeQueueData,
+  exerciseDetailData,
+  finishData,
+  plannedSets,
+  quickLog,
+  setEditData,
+  sheetLoggedSet,
+  sheetLogsSet,
+  skippedSet,
+  unloggedSet,
+  type FinishData,
+  type FinishWeekProgress,
+} from '../lib/workoutScreens'
+import { useRestTimer } from './useRestTimer'
+import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
+import type { Phase } from '../types'
+
+export const PAUSE_FAILED_TITLE = "Couldn't pause"
+export const PAUSE_FAILED_MESSAGE = 'Your sets are still here. Check your connection and try again.'
+
+/** What the summary keeps from the moment the athlete finished. */
+type FrozenFinish = Omit<Parameters<typeof finishData>[0], 'weekProgress' | 'maxes'>
+
+/** What the summary takes from queries that may still be loading (`undefined`). */
+interface FinishContext {
+  weekProgress?: FinishWeekProgress | null
+  maxes?: Readonly<Record<string, number>> | null
+}
+
+/** Where the Execute route can send the athlete. The route owns the router. */
+export interface ExecuteNavigation {
+  toToday: () => void
+  toCheckIn: () => void
+  /** Back to the detail of the workout this session is for. */
+  toWorkout: (templateId: string) => void
+}
+
+/**
+ * Say the pause didn't save. `Alert.alert` does nothing on react-native-web,
+ * so the web says it with the browser's alert, as a failed start does
+ * (`useStartWorkout`).
+ */
+function alertPauseFailed() {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+      window.alert(`${PAUSE_FAILED_TITLE}\n\n${PAUSE_FAILED_MESSAGE}`)
+    }
+    return
+  }
+  Alert.alert(PAUSE_FAILED_TITLE, PAUSE_FAILED_MESSAGE)
+}
+
+function tap() {
+  if (Platform.OS !== 'web') Vibration.vibrate(10)
+}
+
+/**
+ * The adapter between a workout session and the Execute screens: it turns
+ * `useWorkoutExecution` into the props `ExecuteScreen` and `FinishStripScreen`
+ * take, and holds what is open on top of the logger.
+ */
+export function useExecuteScreen(sessionId: string | undefined, navigation: ExecuteNavigation) {
+  const execution = useWorkoutExecution(sessionId)
+  const {
+    session,
+    template,
+    queue,
+    warmup,
+    completionAt,
+    updateSet,
+    elapsedSecondsNow,
+    cancelPendingSave,
+    storedMaxes,
+    weekProgress,
+  } = execution
+  const rest = useRestTimer()
+  const { start: startRest, skip: endRest } = rest
+
+  const [overlay, setOverlay] = useState<'queue' | 'pause' | 'info' | null>(null)
+  const [editingSet, setEditingSet] = useState<number | null>(null)
+  // The sheet keeps its last set while it closes
+  const lastEditedSetRef = useRef(0)
+  const [moving, setMoving] = useState(false)
+  const [pausing, setPausing] = useState(false)
+  // The finish summary: the sets and the time are frozen at the moment the
+  // athlete finished; the week and the stored maxes are taken as soon as they
+  // load (at that moment, or just after), then held, so Done's own writes
+  // don't change the summary under the athlete
+  const [frozen, setFrozen] = useState<FrozenFinish | null>(null)
+  const [finishContext, setFinishContext] = useState<FinishContext>({})
+  const [completing, setCompleting] = useState(false)
+  const completingRef = useRef(false)
+  // Set once the block's time is up: `null` when the phase isn't known
+  const [checkInPhase, setCheckInPhase] = useState<string | null | undefined>(undefined)
+
+  const exercises = queue.exercises as SessionExercise[]
+  const exercise = execution.currentExercise as SessionExercise | undefined
+  const sets = useMemo<readonly SetData[]>(
+    () => execution.currentCompletion?.sets ?? [],
+    [execution.currentCompletion]
+  )
+  const hasWarmup = warmup.steps.length > 0
+
+  const closeOverlay = useCallback(() => setOverlay(null), [])
+
+  /** Rest after a set, unless it was the exercise's last. */
+  const restAfter = useCallback(
+    (setsAfter: readonly SetData[]) => {
+      const seconds = exercise?.scaledRestSeconds ?? exercise?.restSeconds
+      if (seconds && shouldRestAfter(setsAfter, seconds)) startRest(seconds)
+      else endRest()
+    },
+    [exercise, startRest, endRest]
+  )
+
+  const showSummary = useCallback(() => {
+    if (!template) return
+    cancelPendingSave()
+    setFrozen({
+      workoutName: template.name,
+      now: new Date(),
+      elapsedSeconds: elapsedSecondsNow(),
+      exercises,
+      // An added set left unlogged isn't part of the workout (the save drops it too)
+      completions: exercises.map((exercise, position) => {
+        const completion = completionAt(position)
+        return completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
+      }),
+    })
+    setFinishContext({ weekProgress, maxes: storedMaxes })
+  }, [
+    template,
+    cancelPendingSave,
+    elapsedSecondsNow,
+    exercises,
+    completionAt,
+    weekProgress,
+    storedMaxes,
+  ])
+
+  // A query that was still loading when the summary froze fills in once it lands
+  const needsWeek =
+    frozen !== null && finishContext.weekProgress === undefined && weekProgress !== undefined
+  const needsMaxes =
+    frozen !== null && finishContext.maxes === undefined && storedMaxes !== undefined
+  if (needsWeek || needsMaxes) {
+    setFinishContext((context) => ({
+      weekProgress: context.weekProgress === undefined ? weekProgress : context.weekProgress,
+      maxes: context.maxes === undefined ? storedMaxes : context.maxes,
+    }))
+  }
+
+  const summary = useMemo<FinishData | null>(
+    () =>
+      frozen
+        ? finishData({
+            ...frozen,
+            weekProgress: finishContext.weekProgress ?? undefined,
+            maxes: finishContext.maxes,
+          })
+        : null,
+    [frozen, finishContext]
+  )
+
+  /** Save and move on; past the last exercise, show the summary. */
+  const { next } = execution
+  const goNext = useCallback(async () => {
+    if (moving) return
+    setMoving(true)
+    endRest()
+    try {
+      const moved = await next()
+      if (!moved) showSummary()
+    } catch (error) {
+      console.error('Failed to save progress:', error)
+    } finally {
+      setMoving(false)
+    }
+  }, [moving, endRest, next, showSummary])
+
+  /** The filled button: log the set in hand, or move on once every set is logged. */
+  const onPrimary = useCallback(() => {
+    if (!exercise) return
+    const entry = quickLog(sets, exercise)
+    if (!entry) {
+      void goNext()
+      return
+    }
+    tap()
+    updateSet(entry.setIndex, entry.data)
+    restAfter(sets.map((set, index) => (index === entry.setIndex ? entry.data : set)))
+  }, [exercise, sets, goNext, updateSet, restAfter])
+
+  /** "+ Add set": one more set like the last, which becomes the set in hand. */
+  const { addSet } = execution
+  const onAddSet = useCallback(() => {
+    if (!exercise) return
+    tap()
+    addSet(addedSet(sets, exercise))
+  }, [exercise, sets, addSet])
+
+  const editSet = useCallback((setIndex: number) => {
+    lastEditedSetRef.current = setIndex
+    setEditingSet(setIndex)
+  }, [])
+
+  /**
+   * Plan a set not logged yet: its reps, load and RPE (and the sets after it
+   * planned at the same load) without logging it or starting the rest. Log
+   * Set logs it.
+   */
+  const planEdit = useCallback(
+    (edit: { reps: number; load: number; rpe: number | null }) => {
+      const setIndex = lastEditedSetRef.current
+      const planned = plannedSets(sets, setIndex, edit, exercise?.targetWeight)
+      planned.forEach((set, index) => {
+        if (set !== sets[index]) updateSet(index, set)
+      })
+      setEditingSet(null)
+    },
+    [sets, updateSet, exercise]
+  )
+
+  /** The sheet's button: correct a logged set, log the set in hand, or plan a later one. */
+  const saveEdit = useCallback(
+    (edit: { reps: number; load: number; rpe: number | null }) => {
+      const setIndex = lastEditedSetRef.current
+      const previous = sets[setIndex]
+      if (previous?.completed && !previous.skipped) {
+        // A logged set: Save corrects what was logged
+        updateSet(setIndex, editedSet(previous, edit))
+      } else if (sheetLogsSet(sets, setIndex)) {
+        // The set in hand: Log Set logs it as entered, and the rest starts as
+        // it does after the main button
+        const logged = sheetLoggedSet(previous, edit)
+        tap()
+        updateSet(setIndex, logged)
+        restAfter(sets.map((set, index) => (index === setIndex ? logged : set)))
+      } else {
+        planEdit(edit)
+        return
+      }
+      setEditingSet(null)
+    },
+    [sets, updateSet, restAfter, planEdit]
+  )
+
+  const unlogEdit = useCallback(() => {
+    const setIndex = lastEditedSetRef.current
+    updateSet(setIndex, unloggedSet(sets[setIndex]))
+    setEditingSet(null)
+  }, [sets, updateSet])
+
+  const skipEdit = useCallback(() => {
+    const setIndex = lastEditedSetRef.current
+    const data = skippedSet(sets[setIndex])
+    updateSet(setIndex, data)
+    endRest()
+    setEditingSet(null)
+  }, [sets, updateSet, endRest])
+
+  const queueData = useMemo(
+    () =>
+      executeQueueData({
+        exercises,
+        position: queue.position,
+        completions: exercises.map((_, position) => completionAt(position)),
+        hasWarmup,
+      }),
+    [exercises, queue.position, completionAt, hasWarmup]
+  )
+
+  const { goTo, reorder: reorderQueue } = queue
+  const onJump = useCallback(
+    (id: string) => {
+      setOverlay(null)
+      if (id === WARMUP_QUEUE_ID) return
+      const position = queueData.entries.findIndex((entry) => entry.id === id) - (hasWarmup ? 1 : 0)
+      if (position < 0 || position === queue.position) return
+      endRest()
+      goTo(position)
+    },
+    [queueData, hasWarmup, queue.position, endRest, goTo]
+  )
+
+  /** The finger drag on Execute: one lift back or on, without logging what is left. */
+  const { stepBack, stepForward } = queue
+  const onPreviousLift = useCallback(() => {
+    if (moving || !stepBack()) return
+    tap()
+    endRest()
+  }, [moving, stepBack, endRest])
+  const onNextLift = useCallback(() => {
+    if (moving || !stepForward()) return
+    tap()
+    endRest()
+  }, [moving, stepForward, endRest])
+
+  const onReorderUpcoming = useCallback(
+    (fromUpcomingIndex: number, toUpcomingIndex: number) => {
+      const base = queue.position + 1
+      reorderQueue(base + fromUpcomingIndex, base + toUpcomingIndex)
+    },
+    [queue.position, reorderQueue]
+  )
+
+  /** Exit pauses: the logged sets are saved and Today offers Resume. */
+  const { pauseAndExit } = execution
+  /**
+   * The pause didn't save, so leaving would lose the sets not yet saved. Stay
+   * on the workout and say so; saving has started again.
+   */
+  const stayAfterFailedPause = useCallback(() => {
+    setPausing(false)
+    setOverlay(null)
+    alertPauseFailed()
+  }, [])
+  const onPauseAndExit = useCallback(async () => {
+    if (pausing) return
+    setPausing(true)
+    if (!(await pauseAndExit())) return stayAfterFailedPause()
+    navigation.toToday()
+  }, [pausing, pauseAndExit, navigation, stayAfterFailedPause])
+
+  /**
+   * Back before the first lift (the warm-up, or a workout with no lifts):
+   * pause, so the clock stops while the athlete is away, then back to the
+   * workout. Leaving without the pause kept the session running, and its
+   * duration counted every day until it was finished.
+   */
+  const templateId = session?.templateId
+  const onLeaveToWorkout = useCallback(async () => {
+    if (pausing) return
+    setPausing(true)
+    if (!(await pauseAndExit({ track: false }))) return stayAfterFailedPause()
+    if (templateId) navigation.toWorkout(String(templateId))
+    else navigation.toToday()
+  }, [pausing, pauseAndExit, templateId, navigation, stayAfterFailedPause])
+
+  /** Done on the summary completes the session. */
+  const { complete } = execution
+  const onDone = useCallback(async () => {
+    if (completing || completingRef.current) return
+    completingRef.current = true
+    setCompleting(true)
+    const outcome = await complete()
+    if (outcome.kind === 'reassessment') {
+      setCheckInPhase(outcome.phase)
+      setCompleting(false)
+      completingRef.current = false
+      return
+    }
+    navigation.toToday()
+  }, [completing, complete, navigation])
+
+  const status: 'loading' | 'warmup' | 'empty' | 'finished' | 'info' | 'execute' =
+    !session || !template
+      ? 'loading'
+      : summary
+        ? 'finished'
+        : warmup.active
+          ? 'warmup'
+          : !exercise
+            ? 'empty'
+            : overlay === 'info'
+              ? 'info'
+              : 'execute'
+
+  const upcomingCount = Math.max(0, exercises.length - queue.position - 1)
+
+  const liftKey = `${queue.position}:${exercise?.exerciseId}`
+  const [failedDemo, setFailedDemo] = useState<string | null>(null)
+  if (failedDemo !== null && failedDemo !== liftKey) setFailedDemo(null)
+  const info = useMemo(
+    () =>
+      template && exercise
+        ? {
+            data: exerciseDetailData({
+              workoutName: template.name,
+              exercise,
+              primaryLabel: null,
+            }),
+            showPrescription: false,
+            demoSlug: failedDemo === liftKey ? null : (exercise.exercise?.slug ?? null),
+            onDemoUnavailable: () => setFailedDemo(liftKey),
+            onBack: closeOverlay,
+          }
+        : null,
+    [template, exercise, closeOverlay, failedDemo, liftKey]
+  )
+  // The live form demo: this lift has a motion and the device can draw it (on by default;
+  // a developer can turn the switch off)
+  const hasLiveDemo = useLiveDemo(info?.demoSlug)
+  // A lift with no cues and no demo has nothing to open
+  const hasLiftInfo = Boolean(info && (info.data.cues.length > 0 || info.data.demo || hasLiveDemo))
+  // The sheet closes if what it was opened for goes away (the figure's switch turned off)
+  useEffect(() => {
+    if (overlay === 'info' && !hasLiftInfo) setOverlay(null)
+  }, [overlay, hasLiftInfo])
+  const blockWord = phaseWord(checkInPhase)
+  // The check-in moves the athlete on by itself (no repeat), so the prompt
+  // names the phase it unlocks, in Today's words; null when the phase isn't
+  // known or was the last. After the last, the check-in starts Build again.
+  const checkInIndex = checkInPhase ? PHASES.indexOf(checkInPhase as Phase) : -1
+  const unlocksPhase = checkInIndex >= 0 ? (PHASES[checkInIndex + 1] ?? null) : null
+  const lastPhaseOver = checkInIndex === PHASES.length - 1
+
+  /**
+   * Android hardware Back: dismiss overlays/sheets first; on Execute open
+   * Pause, and before the first lift pause and go back to the workout, so the
+   * route is never left with the clock running. The summary stays until Done.
+   */
+  const handleHardwareBack = useCallback((): boolean => {
+    if (editingSet !== null) {
+      setEditingSet(null)
+      return true
+    }
+    if (overlay !== null) {
+      setOverlay(null)
+      return true
+    }
+    if (status === 'execute') {
+      setOverlay('pause')
+      return true
+    }
+    if (status === 'warmup' || status === 'empty') {
+      void onLeaveToWorkout()
+      return true
+    }
+    if (status === 'finished') return true
+    return false
+  }, [editingSet, overlay, status, onLeaveToWorkout])
+
+  // What a report from Execute names: the session, its workout, and the lift
+  // in hand by its own id, so two lifts that share a name never mix up
+  const report: WorkoutReportContext = {
+    ...(session ? { gppSessionId: session._id, templateId: session.templateId } : {}),
+    ...(exercise ? { exerciseId: exercise.exerciseId, exerciseName: exercise.exercise?.name } : {}),
+  }
+
+  return {
+    status,
+    handleHardwareBack,
+    /** The warm-up before the first lift. */
+    warmup,
+    /** Back from the warm-up or the empty state: pauses, then back to the workout. */
+    onLeave: () => void onLeaveToWorkout(),
+    /**
+     * The lift's coaching cues (and demo), opened from the arrow on Execute. No
+     * prescription: the set rows already carry the reps and load.
+     */
+    info,
+    /** What a report filed from Execute names. */
+    report,
+    /** Props for `ExecuteScreen`. Null until there is an exercise to show. */
+    execute: exercise
+      ? {
+          data: executeData({
+            exercises,
+            position: queue.position,
+            sets,
+            rest: rest.reading,
+          }),
+          // Active workout time in the header. Its tick lives in a leaf
+          // component, so only the readout re-renders each second. While the
+          // session reads paused (an Exit on another device, until the
+          // athlete logs a set here) it reads "Paused 12:04".
+          clock: session
+            ? {
+                startedAt: session.startedAt,
+                pausedAt: session.pausedAt,
+                pausedSeconds: session.pausedSeconds,
+                paused: session.pausedAt !== undefined,
+              }
+            : undefined,
+          busy: moving,
+          onExit: () => setOverlay('pause'),
+          onOpenQueue: () => setOverlay('queue'),
+          onPreviousLift: queue.position > 0 ? onPreviousLift : undefined,
+          onNextLift: queue.position < exercises.length - 1 ? onNextLift : undefined,
+          onOpenLiftInfo: hasLiftInfo ? () => setOverlay('info') : undefined,
+          // a lift with a demo and no cues opens a form demo, not cues
+          liftInfoLabel:
+            info && info.data.cues.length === 0 && hasLiveDemo ? 'Form demo' : undefined,
+          onEditSet: (setNumber: number) => editSet(setNumber - 1),
+          onAddSet,
+          onSkipRest: endRest,
+          onPrimary,
+          onNext: () => void goNext(),
+          queue:
+            overlay === 'queue'
+              ? {
+                  data: queueData,
+                  reorderable: upcomingCount > 1,
+                  onReorderUpcoming,
+                  onClose: closeOverlay,
+                  onJump,
+                }
+              : null,
+          pause:
+            overlay === 'pause' ? { onKeepGoing: closeOverlay, onPauseAndExit, pausing } : null,
+          setEdit: {
+            open: editingSet !== null,
+            data: setEditData({
+              exercise,
+              sets,
+              setIndex: editingSet ?? lastEditedSetRef.current,
+            }),
+            onOpenChange: (open: boolean) => {
+              if (!open) setEditingSet(null)
+            },
+            onSave: saveEdit,
+            onSaveWithoutLogging: planEdit,
+            onUnlog: unlogEdit,
+            onSkip: skipEdit,
+          },
+        }
+      : null,
+    /** Props for `FinishStripScreen`. Null until the athlete finishes. */
+    finish: summary
+      ? {
+          data: summary,
+          finishing: completing,
+          onDone,
+          // The block's time is up, which is not the same as every session
+          // done; the check-in tells which it was
+          prompt:
+            checkInPhase !== undefined
+              ? {
+                  title: `Your ${blockWord} phase is over`,
+                  body: unlocksPhase
+                    ? `A 3-step check-in unlocks ${phaseWord(unlocksPhase)}.`
+                    : lastPhaseOver
+                      ? 'Check in to start a new Build cycle.'
+                      : 'Check in to continue your training.',
+                  primaryLabel: 'Start check-in',
+                  onPrimary: navigation.toCheckIn,
+                  secondaryLabel: "I'll do it later",
+                  onSecondary: navigation.toToday,
+                }
+              : null,
+        }
+      : null,
+  }
+}

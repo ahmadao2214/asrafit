@@ -1,0 +1,213 @@
+import React from 'react'
+import { BackHandler } from 'react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../tamagui.config'
+
+const exercise = (id: string, name: string, sets: number) => ({
+  exerciseId: id,
+  sets,
+  reps: '10',
+  restSeconds: 60,
+  orderIndex: 0,
+  exercise: { _id: id, name, instructions: '', equipment: ['dumbbell'] },
+})
+
+const sets = (logged: number, total: number) =>
+  Array.from({ length: total }, (_, i) =>
+    i < logged
+      ? { completed: true, skipped: false, repsCompleted: 10 }
+      : { completed: false, skipped: false }
+  )
+
+const BASE_SESSION = {
+  _id: 'session_1',
+  templateId: 'template_1',
+  startedAt: Date.now(),
+  status: 'in_progress',
+  template: {
+    _id: 'template_1',
+    name: 'Lower Body Foundation',
+    phase: 'GPP',
+    exercises: [
+      exercise('goblet_squat', 'Goblet Squat', 3),
+      exercise('romanian_deadlift', 'Romanian Deadlift', 2),
+    ],
+  },
+  exercises: [
+    { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: sets(1, 3) },
+    { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: sets(0, 2) },
+  ],
+  exerciseOrder: [0, 1],
+}
+
+// Two lifts that share a name, queued second-first: the lift in hand is the
+// second template exercise, so only its own id can name it
+const DUPLICATE_NAMES_SESSION = {
+  ...BASE_SESSION,
+  template: {
+    ...BASE_SESSION.template,
+    exercises: [
+      exercise('goblet_squat_a', 'Goblet Squat', 3),
+      { ...exercise('goblet_squat_b', 'Goblet Squat', 2), orderIndex: 1 },
+    ],
+  },
+  exercises: [
+    { exerciseId: 'goblet_squat_a', completed: false, skipped: false, sets: sets(0, 3) },
+    { exerciseId: 'goblet_squat_b', completed: false, skipped: false, sets: sets(1, 2) },
+  ],
+  exerciseOrder: [1, 0],
+}
+
+let mockSession: typeof BASE_SESSION = BASE_SESSION
+const mockQueryNames: string[] = []
+
+jest.mock('convex/react', () => ({
+  useQuery: (name: string) => {
+    mockQueryNames.push(name)
+    return name === 'getById' ? mockSession : null
+  },
+  useMutation: () => jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock('../../convex/_generated/api', () => ({
+  api: {
+    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
+    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
+    gppWorkoutSessions: {
+      getById: 'getById',
+      getLastCompletedSessionForTemplate: 'getLastCompleted',
+      updateProgress: 'updateProgress',
+      completeSession: 'completeSession',
+      pauseSession: 'pauseSession',
+      resumeSession: 'resumeSession',
+      abandonSession: 'abandonSession',
+    },
+    userPrograms: { advanceToNextDay: 'advanceToNextDay' },
+  },
+}))
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+  useLocalSearchParams: () => ({ id: 'session_1' }),
+  useFocusEffect: (cb: () => void) => jest.requireActual('react').useEffect(cb, [cb]),
+}))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
+// Execute reads the athlete's sport for the form demo (useAthleteTheme); here it is the default
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({ sport: 'basketball', scheme: 'whiteboard', program: undefined }),
+}))
+
+const mockBugSheet = jest.fn()
+jest.mock('../../components/feedback', () => ({
+  BugReportSheet: (props: unknown) => {
+    mockBugSheet(props)
+    const { View } = jest.requireActual('react-native')
+    return <View testID="report-open" />
+  },
+}))
+
+// eslint-disable-next-line import/first
+import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
+
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+describe('Execute: report the lift in hand', () => {
+  beforeEach(() => {
+    mockBugSheet.mockClear()
+    mockQueryNames.length = 0
+    mockSession = BASE_SESSION
+  })
+
+  it('dismisses the report on Back before pausing the workout', () => {
+    const listener = jest.spyOn(BackHandler, 'addEventListener')
+    try {
+      const { getByTestId, queryByTestId } = render(<WorkoutExecutionScreen />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent.press(getByTestId('execute-report'))
+      expect(getByTestId('report-open')).toBeTruthy()
+      act(() => {
+        expect(
+          listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
+        ).toBe(true)
+      })
+      expect(queryByTestId('report-open')).toBeNull()
+      expect(queryByTestId('execute-pause-primary')).toBeNull()
+      expect(getByTestId('execute-set-2-hero')).toBeTruthy()
+      act(() => {
+        listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
+      })
+      expect(getByTestId('execute-pause-primary')).toBeTruthy()
+    } finally {
+      listener.mockRestore()
+    }
+  })
+
+  it('has one report control, named for the lift in hand', () => {
+    const { getAllByRole } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    expect(
+      getAllByRole('button', { name: /report/i }).map((b) => b.props.accessibilityLabel)
+    ).toEqual(['Report a problem with Goblet Squat'])
+  })
+
+  it('opens a workout_execute bug report with the session, workout and exercise', async () => {
+    const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    expect(mockBugSheet).not.toHaveBeenCalled()
+
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-report'))
+    })
+
+    expect(mockBugSheet).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        open: true,
+        source: 'workout_execute',
+        screenRoute: '/(athlete)/workout/execute/[id]',
+        workoutContext: {
+          gppSessionId: 'session_1',
+          templateId: 'template_1',
+          exerciseId: 'goblet_squat',
+          exerciseName: 'Goblet Squat',
+        },
+      })
+    )
+  })
+
+  it('names the lift in hand by its own id when two lifts share its name', async () => {
+    mockSession = DUPLICATE_NAMES_SESSION
+    const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-report'))
+    })
+
+    expect(mockBugSheet).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        workoutContext: {
+          gppSessionId: 'session_1',
+          templateId: 'template_1',
+          exerciseId: 'goblet_squat_b',
+          exerciseName: 'Goblet Squat',
+        },
+      })
+    )
+  })
+
+  it('reads the session only through the screen hook, with no second subscription', () => {
+    render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    // The hook reads both once per render; a second session read in the route
+    // would double the first count
+    const sessionReads = mockQueryNames.filter((name) => name === 'getById').length
+    const hookRenders = mockQueryNames.filter((name) => name === 'getLastCompleted').length
+    expect(hookRenders).toBeGreaterThan(0)
+    expect(sessionReads).toBe(hookRenders)
+  })
+})
