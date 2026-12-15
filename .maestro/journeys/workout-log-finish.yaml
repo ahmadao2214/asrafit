@@ -67,6 +67,8 @@ url: ${VERIFY_URL}
       id: execute-title
     timeout: 30000
 - assertVisible: "Log Set"
+# Capture the teaching pose before logging moves the active row. GPU availability varies.
+- takeScreenshot: 01c-execute-demo
 - tapOn:
     id: "execute-primary|Log Set"
 - assertVisible:
@@ -198,6 +200,16 @@ url: ${VERIFY_URL}
 # "+ Add set": one extra set on this lift, at the last set's reps and load.
 # The loop below logs it like any other, so the summary still reads every
 # planned set logged (an added set counts once it is logged).
+# A live demo puts Add set below the fold on the short web viewport.
+- runFlow:
+    when:
+      notVisible:
+        id: "execute-add-set|Add set .*"
+    commands:
+      - swipe:
+          start: 50%, 77%
+          end: 50%, 37%
+          duration: 500
 - tapOn:
     id: "execute-add-set|Add set .*"
 - assertVisible: "Log Set"

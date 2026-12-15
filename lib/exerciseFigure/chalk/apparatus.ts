@@ -1,0 +1,385 @@
+/**
+ * Chalk mesh: props and the environment, built per clip in the body's vertex layout (sculpt.ts).
+ *
+ * Kettlebell, barbell, dumbbell, bench, box and high bar are ported from the approved Round 3D
+ * prototype (`engine/pipeline/apparatus.mjs`) and match it byte for byte. The other kinds the
+ * clips use (medicine ball, trap bar, dowel, low bar, dip bars, incline bench, foam roller,
+ * stability ball, wall) follow the analytic shapes the ray-marched renderer draws
+ * (`renderer/figureWgsl.ts`: `prop_sdf_local`, `env_sdf_mat`), meshed with the same lofts.
+ *
+ * Bones: 55 = the prop (propM), 56 = the second prop (prop2M), 57 = the environment (envM).
+ * Each piece is in its bind space, metres. Materials: 6 dark iron, 7 bright steel, 8 pad /
+ * surface, 9 frame.
+ */
+import { loadPropSdf } from '../props'
+import {
+  BARBELL_CENTRE,
+  DOWEL_HALF_LEN,
+  DOWEL_RADIUS,
+  DUMBBELL_CENTRE,
+  MEDBALL_CENTRE,
+  MEDBALL_RADIUS,
+  TRAPBAR_HALF_GRIP_X,
+  TRAPBAR_HALF_LEN_Y,
+  TRAPBAR_PLATE_FROM,
+  TRAPBAR_PLATE_R,
+  TRAPBAR_PLATE_TO,
+  TRAPBAR_SLEEVE_TO,
+} from '../rig/constants'
+import type { ClipConsts, EnvKind, PropKind, Vec3 } from '../types'
+import { add, cross, len, mul, sub, unit } from './pose'
+import { geometry, type ChalkMesh, type Geometry, type MeshBuffers } from './sculpt'
+
+export const BONE_PROP = 55
+export const BONE_PROP2 = 56
+export const BONE_ENV = 57
+
+const MAT_IRON = 6
+const MAT_STEEL = 7
+const MAT_PAD = 8
+const MAT_FRAME = 9
+
+/** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
+interface Cached {
+  p: Float64Array
+  n: Float64Array
+  mat: Uint8Array
+  i: Uint32Array
+}
+let kettlebell: Cached | null = null
+
+// Surface nets on the shipped, signed 7 mm grid. Each active voxel contributes
+// a vertex at the mean of its sign crossings and quads share indices.
+function buildKettlebell(): Cached {
+  const grid = loadPropSdf('kettlebell')
+  if (!grid) throw Error('kettlebell grid missing')
+  const {
+    data,
+    shape: [nx, ny, nz],
+    voxelM,
+    ijk0,
+  } = grid
+  const delta = [ny * nz, nz, 1]
+  const ids = new Int32Array(data.length).fill(-1)
+  const P: number[] = []
+  const Nn: number[] = []
+  const M: number[] = []
+  const I: number[] = []
+  for (let i = 0; i < nx - 1; i++)
+    for (let j = 0; j < ny - 1; j++)
+      for (let k = 0; k < nz - 1; k++) {
+        const idx = i * delta[0] + j * nz + k
+        const ps: Vec3[] = []
+        const normal: Vec3 = [0, 0, 0]
+        const edges: number[] = []
+        for (let c = 0; c < 8; c++) {
+          const d: Vec3 = [c & 1, (c >> 1) & 1, (c >> 2) & 1]
+          const p = idx + d[0] * delta[0] + d[1] * nz + d[2]
+          const a = data[p] - 128
+          for (let t = 0; t < 3; t++)
+            if (!d[t]) {
+              const b = data[p + delta[t]] - 128
+              normal[t] += b - a
+              if (a < 0 !== b < 0) {
+                const q = d.slice() as Vec3
+                q[t] += a / (a - b)
+                ps.push(q)
+                if (!c) edges.push(t)
+              }
+            }
+        }
+        if (!ps.length) continue
+        const p = mul(add(add(ijk0 as Vec3, [i, j, k]), mul(ps.reduce(add), 1 / ps.length)), voxelM)
+        const n = unit(normal)
+        const id = (ids[idx] = P.length / 3)
+        P.push(p[0], p[1], p[2])
+        Nn.push(n[0], n[1], n[2])
+        M.push(p[2] > 0.162 ? MAT_STEEL : MAT_IRON)
+        for (const t of edges) {
+          const a = delta[(t + 1) % 3]
+          const b = delta[(t + 2) % 3]
+          const A = ids[idx - a]
+          const B = ids[idx - b]
+          const C = ids[idx - a - b]
+          if (Math.min(A, B, C) >= 0)
+            I.push(...(data[idx] < 128 ? [id, A, C, id, C, B] : [id, B, C, id, C, A]))
+        }
+      }
+  return {
+    p: Float64Array.from(P),
+    n: Float64Array.from(Nn),
+    mat: Uint8Array.from(M),
+    i: Uint32Array.from(I),
+  }
+}
+
+function bell(m: Geometry, bone: number): void {
+  const kb = (kettlebell ??= buildKettlebell())
+  const start = m.V.length
+  for (let v = 0; v < kb.mat.length; v++)
+    m.vertex(
+      [kb.p[v * 3], kb.p[v * 3 + 1], kb.p[v * 3 + 2]],
+      [kb.n[v * 3], kb.n[v * 3 + 1], kb.n[v * 3 + 2]],
+      [bone, bone, 0],
+      kb.mat[v]
+    )
+  for (let k = 0; k < kb.i.length; k++) m.I.push(start + kb.i[k])
+}
+
+/** A bevelled cylinder along `u` from `lo` to `hi` (metres from `o`). */
+function rod(
+  m: Geometry,
+  bone: number,
+  o: Vec3,
+  u: Vec3,
+  lo: number,
+  hi: number,
+  r: number,
+  bevel: number,
+  mat: number,
+  N = 28
+): void {
+  const a = unit(cross(u, Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]))
+  const b = cross(u, a)
+  const rows: [number, number][] = [
+    [lo, 0.08 * r],
+    [lo, r - bevel],
+    [lo + bevel * 0.28, r - bevel * 0.28],
+    [lo + bevel, r],
+    [hi - bevel, r],
+    [hi - bevel * 0.28, r - bevel * 0.28],
+    [hi, r - bevel],
+    [hi, 0.08 * r],
+  ]
+  m.loft('rod', N, rows, ([t, w], x, y) => ({
+    p: mul(add(add(o, mul(u, t)), add(mul(a, w * x), mul(b, w * y))), 1000),
+    b: [bone, bone, 0],
+    mat,
+  }))
+}
+
+/** The shader's capsule (segment `p`..`q`, radius `r`) as a rod with half-round ends. */
+function capsule(
+  m: Geometry,
+  bone: number,
+  p: Vec3,
+  q: Vec3,
+  r: number,
+  mat: number,
+  N = 20
+): void {
+  const d = sub(q, p)
+  rod(m, bone, p, unit(d), -r * 0.6, len(d) + r * 0.6, r, r * 0.6, mat, N)
+}
+
+/** A sphere about `c`. */
+function sphere(m: Geometry, bone: number, c: Vec3, r: number, mat: number, N = 32, R = 18): void {
+  // Rows run from the south pole to the north so the loft's normals face out.
+  const rows = Array.from({ length: R }, (_, i) => Math.PI * (1 - (i + 0.5) / R))
+  m.loft('sphere', N, rows, (phi, x, y) => ({
+    p: mul(add(c, mul([Math.sin(phi) * x, Math.sin(phi) * y, Math.cos(phi)], r)), 1000),
+    b: [bone, bone, 0],
+    mat,
+  }))
+}
+
+/**
+ * A rounded box: half extents `[w, h, l]` about `[x, y, z]`, edge radius `e`. `turn`, when
+ * given, rotates the finished box about the y axis through `pivot` (incline bench backrest).
+ */
+function box(
+  m: Geometry,
+  [x, y, z]: Vec3,
+  [w, h, l]: Vec3,
+  e: number,
+  mat: number,
+  turn?: { pivot: Vec3; angle: number }
+): void {
+  const ring: [number, number][] = [
+    [-l, e],
+    [-l + e * 0.32, e * 0.32],
+    [-l + e, 0],
+    [l - e, 0],
+    [l - e * 0.32, e * 0.32],
+    [l, e],
+  ]
+  const ca = turn ? Math.cos(turn.angle) : 1
+  const sa = turn ? Math.sin(turn.angle) : 0
+  m.loft('box', 16, ring, ([t, r], _a, _b, _i, theta) => {
+    const quadrant = Math.floor(((theta + 0.001) * 2) / Math.PI)
+    const u = (quadrant * Math.PI) / 2 + ((Math.round((theta * 8) / Math.PI) % 4) * Math.PI) / 6
+    const sx = Math.sign(Math.cos(((quadrant + 0.5) * Math.PI) / 2))
+    const sy = Math.sign(Math.sin(((quadrant + 0.5) * Math.PI) / 2))
+    let p: Vec3 = [
+      x + sx * (w - e) + Math.cos(u) * (e - r * 0.99),
+      y + sy * (h - e) + Math.sin(u) * (e - r * 0.99),
+      z + t,
+    ]
+    if (turn) {
+      // backrest frame -> bench frame: x' = x cos - z sin, z' = x sin + z cos about the pivot
+      const q = sub(p, turn.pivot)
+      p = add(turn.pivot, [q[0] * ca - q[2] * sa, q[1], q[0] * sa + q[2] * ca])
+    }
+    return { p: mul(p, 1000), b: [BONE_ENV, BONE_ENV, 0], mat }
+  })
+}
+
+function barOrDumbbell(m: Geometry, bone: number, db: boolean): void {
+  const o: Vec3 = db ? [...DUMBBELL_CENTRE] : [...BARBELL_CENTRE]
+  const u: Vec3 = db ? [1, 0, 0] : unit([1, 0, 0.0012])
+  const end = db ? 0.075 : 0.558
+  rod(m, bone, o, u, -end, end, db ? 0.017 : 0.0135, 0.002, MAT_STEEL, 16)
+  for (const s of [-1, 1]) {
+    const dir = mul(u, s)
+    const a = db ? 0.068 : 0.558
+    const b = db ? 0.169 : 0.684
+    const r = db ? 0.068 : 0.193
+    rod(m, bone, o, dir, a, b, r, db ? 0.008 : 0.01, MAT_IRON, db ? 10 : 40)
+    if (!db) rod(m, bone, o, dir, 0.545, 0.812, 0.025, 0.004, MAT_STEEL, 20)
+    for (const [t, sign] of [
+      [a, -1],
+      [b, 1],
+    ]) {
+      const p = add(o, mul(dir, t))
+      rod(m, bone, p, mul(dir, sign), -0.002, 0.002, r * 0.81, 0.0018, MAT_FRAME, 28)
+      rod(m, bone, p, mul(dir, sign), 0.001, 0.004, r * 0.31, 0.0014, MAT_STEEL, 20)
+    }
+  }
+}
+
+function trapbar(m: Geometry, bone: number): void {
+  const gx = TRAPBAR_HALF_GRIP_X
+  const gy = TRAPBAR_HALF_LEN_Y
+  for (const s of [-1, 1]) {
+    capsule(m, bone, [s * gx, -gy, 0], [s * gx, gy, 0], 0.016, MAT_STEEL)
+    capsule(m, bone, [-gx, s * gy, 0], [gx, s * gy, 0], 0.016, MAT_STEEL)
+    const dir: Vec3 = [s, 0, 0]
+    rod(m, bone, [0, 0, 0], dir, gx, TRAPBAR_SLEEVE_TO, 0.024, 0.004, MAT_STEEL, 20)
+    rod(
+      m,
+      bone,
+      [0, 0, 0],
+      dir,
+      TRAPBAR_PLATE_FROM,
+      TRAPBAR_PLATE_TO,
+      TRAPBAR_PLATE_R,
+      0.008,
+      MAT_IRON,
+      40
+    )
+  }
+}
+
+function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
+  if (kind === 'kettlebell') bell(m, bone)
+  else if (kind === 'barbell' || kind === 'dumbbell') barOrDumbbell(m, bone, kind === 'dumbbell')
+  else if (kind === 'medball') sphere(m, bone, [...MEDBALL_CENTRE], MEDBALL_RADIUS, MAT_IRON)
+  else if (kind === 'trapbar') trapbar(m, bone)
+  else if (kind === 'dowel')
+    rod(
+      m,
+      bone,
+      [0, 0, 0],
+      [1, 0, 0],
+      -DOWEL_HALF_LEN,
+      DOWEL_HALF_LEN,
+      DOWEL_RADIUS,
+      0.003,
+      MAT_STEEL,
+      16
+    )
+}
+
+function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void {
+  const E = BONE_ENV
+  if (kind === 'bench') {
+    const [hx, hy, hz, th] = d
+    const lx = hx * 0.72
+    const lh = hz - th
+    box(m, [0, 0, hz - th * 0.5], [hx, hy, th * 0.5], 0.014, MAT_PAD)
+    box(m, [0, 0, lh - 0.024], [lx, 0.03, 0.024], 0.006, MAT_FRAME)
+    for (const s of [-1, 1]) {
+      box(m, [lx * s, 0, lh * 0.5], [0.028, 0.028, lh * 0.5], 0.006, MAT_FRAME)
+      box(m, [lx * s, 0, 0.018], [0.032, hy * 0.92, 0.018], 0.006, MAT_IRON)
+    }
+  } else if (kind === 'box') {
+    box(m, [0, 0, d[2] * 0.5], [d[0], d[1], d[2] * 0.5], d[3], MAT_PAD)
+  } else if (kind === 'highbar' || kind === 'lowbar') {
+    const [hx, h, r, pr] = d
+    rod(m, E, [0, 0, h], [1, 0, 0], -hx, hx, r, 0.002, MAT_STEEL)
+    for (const s of [-1, 1]) {
+      rod(m, E, [s * hx, 0, 0], [0, 0, 1], 0.018, h + 0.05, pr, 0.005, MAT_FRAME, 16)
+      box(m, [s * hx, 0, 0.018], [0.035, 0.24, 0.018], 0.006, MAT_IRON)
+    }
+  } else if (kind === 'dipbars') {
+    const [hx, hy, bz, rr] = d
+    for (const s of [-1, 1]) {
+      const x = s * hx
+      capsule(m, E, [x, -hy, bz], [x, hy, bz], rr, MAT_STEEL)
+      capsule(m, E, [x, -hy, 0.02], [x, hy, 0.02], rr, MAT_FRAME)
+      for (const t of [-1, 1])
+        capsule(m, E, [x, t * (hy - 0.04), 0.018], [x, t * (hy - 0.04), bz], rr, MAT_FRAME)
+    }
+  } else if (kind === 'incline_bench') {
+    // d = (seatLen, backLen, halfWid, angleRad); the backrest pivots at (0, 0, 0.40)
+    const [sl, bl, hy, ang] = d
+    const ca = Math.cos(ang)
+    const sa = Math.sin(ang)
+    box(m, [-sl * 0.5, 0, 0.395], [sl * 0.5, hy, 0.028], 0.012, MAT_PAD)
+    box(m, [bl * 0.5, 0, 0.4], [bl * 0.5, hy, 0.028], 0.012, MAT_PAD, {
+      pivot: [0, 0, 0.4],
+      angle: ang,
+    })
+    const lx0 = -sl * 0.72
+    const lx1 = bl * ca * 0.72
+    const h1 = (0.4 + bl * sa * 0.72) * 0.5
+    box(m, [lx0, 0, 0.19], [0.026, 0.026, 0.19], 0.006, MAT_FRAME)
+    box(m, [lx1, 0, h1], [0.026, 0.026, h1], 0.006, MAT_FRAME)
+    box(
+      m,
+      [(lx0 + lx1) * 0.5, 0, 0.18],
+      [Math.abs(lx1 - lx0) * 0.5, 0.026, 0.024],
+      0.006,
+      MAT_FRAME
+    )
+    for (const x of [lx0, lx1]) box(m, [x, 0, 0.018], [0.03, hy * 0.92, 0.018], 0.006, MAT_IRON)
+  } else if (kind === 'foam_roller') {
+    const [hl, r] = d
+    rod(m, E, [0, 0, r], [1, 0, 0], -hl, hl, r, 0.01, MAT_PAD, 32)
+  } else if (kind === 'stability_ball') {
+    sphere(m, E, [0, 0, d[0]], d[0], MAT_PAD, 40, 24)
+  } else if (kind === 'wall') {
+    box(m, [0, 0, d[2] * 0.5], [d[0], d[1], d[2] * 0.5], 0.01, MAT_PAD)
+  }
+}
+
+/**
+ * The clip's props and environment as one mesh: the prop on bone 55, the second prop on 56
+ * (its own kind; the prototype reused the first prop's kind, which is the same for every clip
+ * that has one) and the environment on 57. Built when called and reduced to its buffers; only
+ * the kettlebell's surface-nets result is cached across clips.
+ */
+export function equipment(c: ClipConsts): ChalkMesh {
+  const m = geometry([])
+  prop(m, c.prop, BONE_PROP)
+  if (c.prop2) prop(m, c.prop2, BONE_PROP2)
+  if (c.env) env(m, c.env, c.envDims ?? [0, 0, 0, 0])
+  if (c.envDims && (c.clip === 'sled_pull' || c.clip === 'tank_pull')) {
+    const [hx, hy, hz] = c.envDims
+    for (const sign of [-1, 1]) {
+      rod(
+        m,
+        BONE_ENV,
+        [sign * hx * 0.74, hy, hz - 0.006],
+        [0, 1, 0],
+        -0.055,
+        0.23,
+        0.02,
+        0.005,
+        MAT_STEEL
+      )
+    }
+  }
+  const out: MeshBuffers = m.buffers()
+  return { buffers: () => out }
+}

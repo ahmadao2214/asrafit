@@ -5,7 +5,7 @@ import type { FrameMeter, FrameStats } from './frameMeter'
 
 const fmt = (n: number) => n.toFixed(1)
 /** The renderer's passes, in `readTimings()` order. */
-const PASS_NAMES = ['march', 'marks', 'cover', 'distH', 'distV', 'compose']
+const PASS_NAMES = ['skin', 'compose']
 
 /** Frame-time readout for a `FrameMeter`, refreshed twice a second. */
 export function FrameTimeMeter({

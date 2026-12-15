@@ -1,30 +1,34 @@
 # Runtime exercise figure
 
-The exercise figure is drawn live on the GPU from a small motion file per exercise. No video,
-rendered frames or 3D models ship. The renderer and the body ship once, in the app.
-
-It follows the Repio app's approach (x.com/kostyaBash/status/2126234542465863797): a renderer in
-the app, a 1–3 KB motion file per exercise, real 3D so the camera can turn. Repio's renderer is
-hand-written Metal for iOS. Ours is WGSL on WebGPU (`react-native-webgpu`), so the same code runs
-on iPhone (Metal), Android (Vulkan) and the web.
+The app draws **Chalk-Cel with Warm skin (B)** on a WebGPU canvas. The same character,
+navy sleeveless kit and cross-trainers appear in Execute, Exercise detail and the developer viewer.
+All three use the bundled motion files offline.
 
 ## Pipeline
 
-```
-assets/exercise-figure/<clip>.wfm        motion file, 0.6 to 1.8 KB
-  └─ lib/exerciseFigure/motion           decodeMotion, sampleMotion(t) -> FrameInputs (55 joints, ...)
-       └─ lib/exerciseFigure/rig         packFrame -> 2440 floats: the body's shapes for this frame
-            └─ lib/exerciseFigure/renderer   createFigureRenderer: six WGSL passes -> pixels
-                 (colours: lib/exerciseFigure/palette.ts, from the athlete's sport and scheme)
-```
-
-- `lib/exerciseFigure/figurePlayer.ts` ties the first three together: `createFigurePlayer(bytes)`
-  gives `packed(tSeconds, azimuthDeg)`. It also finds the ground line's span and turns the camera.
-- `components/exercise-figure/ExerciseFigure.tsx` hosts any renderer on a WebGPU canvas. It pauses
-  when the screen loses focus or the app goes to the background, and renders a plain view where
-  WebGPU is missing (Expo Go, Jest).
-- `app/dev/exercise-figure.tsx` is a development-only screen: all five clips, drag to turn, frame times.
-- `components/exercise-figure/ExerciseDemoFigure.tsx` is the figure for a workout card. See below.
+- `lib/exerciseFigure/clips.ts` maps 195 exercise slugs to 175 motion files. The original box
+  jump remains in the developer viewer for clip repair. Both box jumps use the warm-up recording with a clear landing
+  and step down because the original recording intersects the box.
+- `chalk/player.ts` decodes one motion and samples its 55 recorded joints. The camera stays fixed
+  throughout each rep. The developer viewer also supports dragging to orbit.
+- `chalk/pose.ts` derives joint rotations and stabilizes limb twist over the loop.
+  The lateral step adjusts the lead foot path and solves the knee to clear the step.
+  The raised row and pulls fit the platform to the heels or recess the front for toe clearance.
+- `chalk/sculpt.ts` and `chalk/apparatus.ts` define the athlete and equipment.
+  Run `bun scripts/exercise-figure/bake-chalk.ts` after changing the body or kettlebell.
+  Their packed buffers ship in `assets/exercise-figure/chalkMeshes.ts` so the first workout
+  skips mesh generation. Other equipment is built per clip.
+- `chalk/muscles.ts` maps exercise slugs to primary and supporting regions. These are editorial
+  movement profiles, not measured activation. Ambiguous drills and unsupported regions stay unlit.
+- `chalk/palette.ts` uses each sport's marker hue for the solid primary fill and striped supporting
+  regions. The skin ramp is identical on both boards. Dark contours separate the athlete from the
+  paper on Whiteboard. A palette change updates a uniform and redraws a held frame.
+- `chalk/renderer.ts` and `chalk/shader.ts` run two passes. The first deforms the triangle mesh
+  and shades four samples per pixel. The second combines depth, material and coverage to draw the
+  contours and floor line. Supporting stripes use the undeformed surface so they follow the body.
+- `components/exercise-figure/ExerciseFigure.tsx` manages canvas sizing, animation, GPU errors,
+  focus and background pauses. `ExerciseDemoFigure.tsx` loads the drawing code on demand.
+- `app/dev/exercise-figure.tsx` provides motion, sport, board, orbit and timing controls.
 
 ## In the workout
 
@@ -35,7 +39,7 @@ hold (`useLiveDemo` in `figureSwitch.ts`):
 - the figure switch is on. It is on by default. A development build lets a developer turn it
   off with **In workouts** on the dev screen until the next reload; a release build has no off
   switch;
-- the exercise has a motion (`lib/exerciseFigure/clips.ts` maps exercise slugs to motions);
+- the exercise has a usable teaching motion (`lib/exerciseFigure/clips.ts` maps exercise slugs to motions);
 - WebGPU is there and the GPU reports no error.
 
 Otherwise Execute shows no stage and Exercise detail no card, so the screen reads as it does
@@ -46,7 +50,7 @@ Execute's stage and the frame-time readout) exist only in development builds.
 With Reduce Motion on, the figure holds one frame. Touches pass through it, so the swipe between
 exercises still works. In development, with GPU timing on, a frame-time readout sits under it.
 
-Checked on an iOS simulator on 2026-11-30, in a real workout (goblet squat, reverse lunge and
+Historical checks on the earlier renderer, on an iOS simulator on 2026-11-30, in a real workout (goblet squat, reverse lunge and
 plank with figures; hip thrust and a stretch without):
 
 | Check | Result |
@@ -58,52 +62,10 @@ plank with figures; hip thrust and a stretch without):
 
 A simulator draws with the Mac's GPU. Frame rate on a real device is still to measure.
 
-## The character
+## Earlier renderer
 
-**Chalk-Rub Pastel · The Wedge** (locked by Azhar 2026-12-02; spec:
-`docs/exercise-figure/chalk-rub-pastel-handoff.md` on `t3/character-discovery`).
-
-The body is the signed-distance character: round cones and ellipsoids on the recorded joints, a
-smooth union per body part, limb blends near each attachment, garments a few millimetres proud
-of the skin, everything clipped at the floor. The rig reshapes the r5 body into the Wedge
-(`WEDGE_RIG` in `rig/constants.ts`): pinches at shoulder, elbow, hip and knee, reverse-flared
-forearms and calves, a narrow pelvis, larger hands and lower, longer shoes, and a tapered shield
-head with no hair and no face. Short sleeves and low socks are drawn on it. **The recorded joints
-never move** (0 m drift; the rig test checks the packed joint rows).
-
-Golden tests pin the rig to the character-discovery prototype's Wedge packer, run independently
-(`lib/__tests__/exerciseFigureRig.test.ts`, `exerciseFigureParity.test.ts`; provenance in
-`lib/exerciseFigure/__fixtures__/rig/README.md`).
-
-The shader's passes:
-
-1. **march**: sphere-trace the body, each hand's fingers, the head and the prop per pixel; write
-   object id, material id, depth, and the surface's exact light (dot of the SDF normal and the
-   light, from a 4-tap tetrahedron gradient at the hit).
-2. **marks**: the contour, one pixel wide: object, material and depth changes.
-3. **cover**: anti-aliased inner-stroke coverage from the distance to the nearest mark.
-4. **dist_h**, 5. **dist_v**: distance to the silhouette, as two bounded 1D scans (exact out to the
-   rim's reach; `r16float`, 4096 meaning nothing near).
-6. **compose**: the fills rubbed into the board as chalk (Chalkboard) or washed on as dry-erase
-   ink (Whiteboard), one flat shadow step, the Whiteboard's peel shadow, the powdery rim
-   (4.8 px at 720), the wobbling hand-drawn inner line (1.85 px), the ground line. Always opaque.
-
-Colour comes from `deriveFigurePalette(sport, scheme, kit?)` as a uniform: a sport, scheme or
-earned-kit change rewrites 192 bytes, never a shader or a pipeline. A jersey that would read too
-close to the skin on the Chalkboard (10 warm and tan sports) is lifted to its sport's own hue.
-White shoes and socks get charcoal seams on the Chalkboard. Hosts sit the canvas on the scheme's
-instrument background, the colour the figure clears to.
-
-Reduce Motion holds each clip's clearest teaching pose (`FIGURE_KEY_PHASE` in `clips.ts`).
-
-Only the figure's rectangle is drawn; the rest of the frame is cleared.
-
-Props: the kettlebell is a small distance grid (below). The barbell needs no asset: the build
-script defines it as three cylinders (shaft, sleeve, plate), and the shader evaluates the same
-formula. Its centre line is fitted to the script's grid and reproduces it to 0.03 mm.
-
-The motion file's camera carries the approved frame's shape (`aspect`: 1, or 2 for the plank),
-so a host can size its canvas to match.
+The prior Wedge player, signed-distance renderer and rig remain for reference tests and tooling.
+Their six-pass timings and silhouette comparisons do not measure the current character.
 
 ## Assets
 
@@ -115,7 +77,7 @@ so a host can size its canvas to match.
 Make a motion file with `node scripts/exercise-figure/encode-motion.mjs`, and a prop grid with
 `node scripts/exercise-figure/encode-prop.mjs`.
 
-## Gates
+## Historical gates for the signed-distance renderer
 
 The gates need the approved frames and Blender, which are not in the repo. They live with the
 character work in `.demo-work/character/runtime_fig/harness/` and draw with this repo's renderer
@@ -148,13 +110,12 @@ The ground line's ends are found by the player from the shapes near the floor. T
 
 ## Not done yet
 
-- Frame time on a physical iPhone. The gate: all six passes within 4.0 ms of GPU time on the
+- Frame time on a physical iPhone. The gate: both Chalk-Cel passes within 4.0 ms of GPU time on the
   200 pt Execute stage, a 16.7 ms median frame interval with under 1% dropped (8.5 ms and 2% at
   120 Hz). Development builds measure it: **GPU timing** on the dev screen turns on per-pass
   timestamps (where the GPU has them) and adds a median and dropped-frame readout, here and on
   Execute.
-- The Gates table above was measured on the r5 look (2026-11-30). The Wedge's reference frames
-  are still to re-capture and approve; until then the offline references are
-  `.demo-work/character-directions/r18-viewer` and `r19-viewer` on `t3/character-discovery`.
+- Have a coach review the muscle assignments and check rear views before release.
+- Repair the original box jump motion and verify foot contact before restoring it in place of the warm-up recording.
 - A still frame for lists. One live canvas per list row is too many. (Reduce Motion holds one frame of the live figure.)
 - Android: the config plugin raises `minSdkVersion` to 26. Not yet run on a device.

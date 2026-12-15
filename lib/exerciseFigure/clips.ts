@@ -214,13 +214,19 @@ export function figureClipForSlug(slug: string | null | undefined): string | nul
   return FIGURE_CLIP_BY_SLUG[slug]
 }
 
+/** Keep the raw jump available for diagnosis. The recorded feet intersect the box. */
+export function teachingClipForSlug(slug: string | null | undefined) {
+  const clip = figureClipForSlug(slug)
+  return clip === 'box_jump' ? 'box_jump_warmup' : clip
+}
+
 /**
  * Normalized loop phase (0..1) of the clearest teaching pose per clip: the frame held with
  * Reduce Motion on or while paused. (The figure is drawn on the athlete's board colour,
  * `sportTheme(sport, scheme).instrumentBackground`, through its palette.)
  */
 export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
-  goblet: 0,
+  goblet: 72 / 73,
   lunge: 0.5,
   rdl: 0.5,
   plank: 0.25,

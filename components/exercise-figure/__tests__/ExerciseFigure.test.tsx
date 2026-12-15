@@ -85,10 +85,10 @@ describe('FrameTimeMeter', () => {
         'frame-time-meter-passes'
       )
     ).toBeNull()
-    meter.passes([1, 0.25, 0.25, 0.25, 0.25, 1])
+    meter.passes([1, 0.25])
     const { getByTestId } = render(<FrameTimeMeter meter={meter} />, { wrapper: AllTheProviders })
     expect(getByTestId('frame-time-meter-passes')).toHaveTextContent(
-      'GPU passes 3.0 ms · march 1.0 · marks 0.3 · cover 0.3 · distH 0.3 · distV 0.3 · compose 1.0'
+      'GPU passes 1.3 ms · skin 1.0 · compose 0.3'
     )
   })
 })

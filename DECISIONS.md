@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-15 · Astra · Use Warm skin B with Chalk-Cel for live exercise demos and keep the raw box jump in the developer viewer only · The recorded feet intersect the box, so both demos use the warm-up jump with a step down. Skin tone selection remains separate in #250.
 - 2026-12-14 · Lead · Bound canvas setup retries and share demo failure for the current lift · Hide unavailable demos without losing coaching cues or disabling later lifts.
 
 - 2026-11-29 · Lead · Track's sport mark is the approved stadium oval, drawn in one colour like the other 26 · Azhar's call.

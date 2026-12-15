@@ -3,11 +3,9 @@ import { View } from 'react-native'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
-import { createFigurePlayer } from '../../lib/exerciseFigure/figurePlayer'
-import { base64ToBytes } from '../../lib/exerciseFigure/motion'
-import { deriveFigurePalette } from '../../lib/exerciseFigure/palette'
+import { createChalkPlayer } from '../../lib/exerciseFigure/chalk/player'
+import { chalkPalette } from '../../lib/exerciseFigure/chalk/palette'
 import { loadPropSdf } from '../../lib/exerciseFigure/props'
-import { createFigureRenderer } from '../../lib/exerciseFigure/renderer/createFigureRenderer'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { ExerciseFigure } from './ExerciseFigure'
 import { FrameTimeMeter } from './FrameTimeMeter'
@@ -15,9 +13,10 @@ import { useFigureTiming } from './figureSwitch'
 import { createFrameMeter } from './frameMeter'
 
 export interface LiveExerciseFigureProps {
+  slug: string
   /** A motion name from `assets/exercise-figure`. */
   clip: string
-  /** The athlete's sport (slug, display name or legacy alias): the kit's colours. */
+  /** The athlete's sport (slug, display name or legacy alias): the hue for muscle highlights. */
   sport: Sport | string
   /** The board: the figure is drawn on its background, in its chalk or ink. */
   scheme: Scheme
@@ -40,6 +39,7 @@ export interface LiveExerciseFigureProps {
  * this module holds everything the figure needs, and is loaded on first use.
  */
 export function LiveExerciseFigure({
+  slug,
   clip,
   sport,
   scheme,
@@ -50,13 +50,13 @@ export function LiveExerciseFigure({
   hideCanvasFromAccessibility,
   onUnavailable,
 }: LiveExerciseFigureProps) {
-  const player = useMemo(() => createFigurePlayer(base64ToBytes(MOTION_BASE64[clip])), [clip])
+  const player = useMemo(() => createChalkPlayer(clip, MOTION_BASE64[clip]), [clip])
   const propSdf = useMemo(
     () => loadPropSdf(player.motion.consts.prop) ?? loadPropSdf(player.motion.consts.prop2 ?? null),
     [player]
   )
   const getPacked = useMemo(() => (t: number) => player.packed(t), [player])
-  const palette = useMemo(() => deriveFigurePalette(sport, scheme), [sport, scheme])
+  const palette = useMemo(() => chalkPalette(slug, sport, scheme), [slug, sport, scheme])
   // the clip's clearest teaching pose: where the clock starts, and the frame Reduce Motion holds
   const initialTime = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
   const [meter] = useState(() => createFrameMeter(120))
@@ -90,7 +90,7 @@ export function LiveExerciseFigure({
       <View aria-hidden={hideCanvasFromAccessibility || undefined} testID="exercise-demo-canvas">
         <ExerciseFigure
           key={attempt}
-          createRenderer={createFigureRenderer}
+          createRenderer={player.createRenderer}
           getPacked={getPacked}
           propSdf={propSdf}
           palette={palette}

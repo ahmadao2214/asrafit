@@ -21,20 +21,20 @@ export interface ExerciseFigureInfo {
   adapter: string
 }
 
-export interface ExerciseFigureProps {
+export interface ExerciseFigureProps<P = FigurePalette> {
   /** Builds the renderer for a device and target. Any `CreateFigureRenderer` works. */
-  createRenderer: CreateFigureRenderer
-  /** The packed block (PACKED_FLOATS floats) for animation time `tSeconds`. */
+  createRenderer: CreateFigureRenderer<P>
+  /** The packed block for animation time `tSeconds`. */
   getPacked: (tSeconds: number) => Float32Array
   /** Size in points. */
   width: number
   height: number
   propSdf?: FigureRendererOptions['propSdf']
   /**
-   * The colours (`deriveFigurePalette`). A change is one uniform write: no pipeline or canvas
+   * The colours. A change is one uniform write: no pipeline or canvas
    * is rebuilt, and a held still frame is redrawn.
    */
-  palette: FigurePalette
+  palette: P
   /**
    * Animation time (seconds) of the clip's teaching pose. The clock starts here, and returns
    * here whenever the figure starts holding a still frame (Reduce Motion), so the held frame is
@@ -64,7 +64,7 @@ export interface ExerciseFigureProps {
  * run (Expo Go, Jest, browsers without it) it renders `fallback`, or a plain
  * view, instead.
  */
-export function ExerciseFigure(props: ExerciseFigureProps) {
+export function ExerciseFigure<P>(props: ExerciseFigureProps<P>) {
   const [failed, setFailed] = useState(false)
   const reported = useRef(false)
   const wgpu = loadWebGPU()
@@ -140,13 +140,13 @@ const TIMING_EVERY = 30
 
 const isDev = () => typeof __DEV__ !== 'undefined' && __DEV__
 
-interface GpuState {
+interface GpuState<P> {
   device: GPUDevice
   context: RNCanvasContext | GPUCanvasContext
-  renderer: FigureRenderer
+  renderer: FigureRenderer<P>
 }
 
-function FigureCanvas({
+function FigureCanvas<P>({
   wgpu,
   createRenderer,
   getPacked,
@@ -161,7 +161,7 @@ function FigureCanvas({
   onReady,
   onError,
   testID,
-}: Omit<ExerciseFigureProps, 'fallback'> & {
+}: Omit<ExerciseFigureProps<P>, 'fallback'> & {
   wgpu: WebGPUModule
   onError: (error: Error) => void
 }) {
@@ -231,7 +231,7 @@ function FigureCanvas({
   }, [])
 
   // 2. Canvas context and renderer, rebuilt when the size or renderer changes.
-  const gpuState = useRef<GpuState | null>(null)
+  const gpuState = useRef<GpuState<P> | null>(null)
   const [configured, setConfigured] = useState(0)
   useEffect(() => {
     if (!gpu) return
@@ -239,7 +239,7 @@ function FigureCanvas({
     let cancelled = false
     let retry = 0
     let layoutRetries = 0
-    let renderer: FigureRenderer | null = null
+    let renderer: FigureRenderer<P> | null = null
 
     const setup = () => {
       if (cancelled) return
@@ -321,9 +321,9 @@ function FigureCanvas({
   const prevSource = useRef(getPacked)
   /** What the still frame on screen was drawn with: a change of exercise and of canvas size arrive as two updates, and the frame is drawn once. */
   const stillDrawn = useRef<{
-    renderer: FigureRenderer
+    renderer: FigureRenderer<P>
     getPacked: unknown
-    palette: FigurePalette
+    palette: P
   } | null>(null)
   useEffect(() => {
     // Holding a still frame shows the teaching pose: entering it (Reduce Motion turned on

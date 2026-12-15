@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
-import { figureClipForSlug } from '../../lib/exerciseFigure/clips'
+import { teachingClipForSlug } from '../../lib/exerciseFigure/clips'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { useFigureInWorkout } from './figureSwitch'
 
 export interface ExerciseDemoFigureProps {
   /** The exercise's slug. Exercises without a figure motion show `fallback`. */
   slug: string | null | undefined
-  /** The athlete's sport: the figure's kit colours. */
+  /** The athlete's sport: the hue for muscle highlights. */
   sport: Sport | string
   /** The board the figure is drawn on (its background, chalk or ink). */
   scheme: Scheme
@@ -44,12 +44,13 @@ export function ExerciseDemoFigure({
   onUnavailable,
 }: ExerciseDemoFigureProps) {
   const enabled = useFigureInWorkout()
-  const clip = enabled ? figureClipForSlug(slug) : null
-  if (!clip) return <>{fallback}</>
+  const clip = enabled ? teachingClipForSlug(slug) : null
+  if (!clip || !slug) return <>{fallback}</>
   const { LiveExerciseFigure } =
     require('./LiveExerciseFigure') as typeof import('./LiveExerciseFigure')
   return (
     <LiveExerciseFigure
+      slug={slug}
       clip={clip}
       sport={sport}
       scheme={scheme}

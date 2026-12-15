@@ -13,8 +13,8 @@ import {
 } from '../figureSwitch'
 import { MOTION_BASE64 } from '../../../assets/exercise-figure'
 import { base64ToBytes, decodeMotion } from '../../../lib/exerciseFigure/motion'
-import { deriveFigurePalette } from '../../../lib/exerciseFigure/palette'
-import { PACKED_FLOATS } from '../../../lib/exerciseFigure/types'
+import { chalkPalette } from '../../../lib/exerciseFigure/chalk/palette'
+import { BONE_FLOATS, SCENE_FLOATS } from '../../../lib/exerciseFigure/chalk/renderer'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 
@@ -25,12 +25,16 @@ jest.mock('../../../hooks/useReducedMotion', () => ({
 
 // The host is tested on its own. Here it records what the card asks of it, and can stand in
 // for a device that cannot draw.
-const mockHost = { props: null as ExerciseFigureProps | null, canDraw: true, mounts: 0 }
+const mockHost = {
+  props: null as ExerciseFigureProps<Float32Array> | null,
+  canDraw: true,
+  mounts: 0,
+}
 jest.mock('../ExerciseFigure', () => {
   const { View: MockView } = jest.requireActual<typeof import('react-native')>('react-native')
   const ReactActual = jest.requireActual<typeof import('react')>('react')
   return {
-    ExerciseFigure: (props: ExerciseFigureProps) => {
+    ExerciseFigure: (props: ExerciseFigureProps<Float32Array>) => {
       mockHost.props = props
       // like the real host: once it has failed it stays on its fallback until it is remounted
       const [failed, setFailed] = ReactActual.useState(false)
@@ -101,7 +105,7 @@ describe('ExerciseDemoFigure', () => {
     expect([props.width, props.height]).toEqual([240, 240])
     expect(props.paused).toBe(false)
     expect(props.propSdf).toBeDefined() // the kettlebell's grid
-    expect(props.getPacked(0.5).length).toBe(PACKED_FLOATS)
+    expect(props.getPacked(0.5).length).toBe(BONE_FLOATS + SCENE_FLOATS)
   })
 
   it("colours the figure from the athlete's sport and scheme and starts on the teaching pose", () => {
@@ -109,7 +113,7 @@ describe('ExerciseDemoFigure', () => {
     show('romanian_deadlift')
     const props = mockHost.props
     if (!props) throw new Error('the host was not rendered')
-    expect(props.palette).toEqual(deriveFigurePalette('soccer', 'whiteboard'))
+    expect(props.palette).toEqual(chalkPalette('romanian_deadlift', 'soccer', 'whiteboard'))
     // the RDL's teaching pose is half way through its loop
     const motion = decodeMotion(base64ToBytes(MOTION_BASE64.rdl))
     expect(props.initialTime).toBeCloseTo((0.5 * motion.loopFrames) / motion.consts.fps)
@@ -157,7 +161,7 @@ describe('ExerciseDemoFigure', () => {
     expect([mockHost.props?.width, mockHost.props?.height]).toEqual([199, 99])
   })
 
-  it('shows the card as before for an exercise without a motion', () => {
+  it('shows the card as before for an exercise without a usable teaching motion', () => {
     setFigureInWorkout(true)
     for (const slug of ['unmapped_placeholder_lift', 'toString', '', undefined]) {
       const view = show(slug)

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { figureClipForSlug } from '../../lib/exerciseFigure/clips'
+import { teachingClipForSlug } from '../../lib/exerciseFigure/clips'
 import { loadWebGPU } from './loadWebGPU'
 
 /**
@@ -40,7 +40,7 @@ export function useFigureInWorkout(): boolean {
  * draw. WebGPU is only loaded once a lift with a motion asks.
  */
 export function hasLiveDemo(slug: string | null | undefined, enabled: boolean): boolean {
-  return enabled && figureClipForSlug(slug) !== null && loadWebGPU() !== null
+  return enabled && teachingClipForSlug(slug) !== null && loadWebGPU() !== null
 }
 
 export function useLiveDemo(slug: string | null | undefined): boolean {
