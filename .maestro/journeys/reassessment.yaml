@@ -63,8 +63,7 @@ url: ${VERIFY_URL}
 - assertVisible: "Just right · Moderate energy"
 - assertNotVisible: "You finished Build"
 - assertNotVisible: "Build complete"
-# What's next is one labelled card: "What’s next: Move on to Train. …"
-- assertVisible: ".*Move on to Train.*"
+- assertVisible: "Confirm & start Train"
 # No Repeat choice: the check-in always moves on (owner, 2026-12-02)
 - assertNotVisible: "Repeat Build"
 - takeScreenshot: 03-result

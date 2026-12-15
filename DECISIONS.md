@@ -186,3 +186,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-14 — Keep generated sport marks byte-for-byte reproducible by excluding them from formatting. Give the Today story its workout action so Storybook exercises the same accessible control as the app.
 - 2026-12-14 Builder: merged the runtime figure history (through 883d3204) into the redesign. The live form demo is on by default in every build, on Execute and on Exercise detail, wherever the device has WebGPU and the lift has a clip; otherwise the screen keeps its plain layout. The on/off switch and GPU timing are developer controls only (dev builds). Execute keeps the redesign's check-only logged set (no "Done" word) and its report sheet. Exercise detail drops the "This device cannot draw the demo." card: an unknown lift, no WebGPU or a GPU error show no card. No Maestro flow asserts the demo (web WebGPU varies by machine); the Workout detail exercise sheet still has no demo.
+
+- 2026-12-14 — Give each sign-in digit a unique native ID. Match web accessibility labels in Maestro and scroll short Set edit sheets before tapping actions. Use the active exercise ID for reports and retire the name lookup.

@@ -47,6 +47,7 @@ url: ${VERIFY_URL}
     id: workout-detail-title
 - tapOn:
     id: "workout-detail-primary|Start Workout"
+    index: 1
 # Web gives the control's accessibility label precedence over its testID
 - extendedWaitUntil:
     visible:
@@ -81,7 +82,7 @@ url: ${VERIFY_URL}
 # Execute's report flag names the lift in hand; Close dismisses the report
 # without touching the log: set 1 stays Done, set 2 stays in hand
 - tapOn:
-    id: "execute-report|Report a problem with .*"
+    id: "execute-report|Report a problem with (?!this workout).*"
 - extendedWaitUntil:
     visible:
       id: "bug-title-input|Short summary"
@@ -132,6 +133,10 @@ url: ${VERIFY_URL}
 - takeScreenshot: 03-set-edit
 - tapOn:
     id: "execute-set-edit-reps-increment|More reps"
+- swipe:
+    start: 50%, 90%
+    end: 50%, 57%
+    duration: 500
 - tapOn:
     id: "execute-set-edit-primary|Save"
 - extendedWaitUntil:
@@ -152,6 +157,10 @@ url: ${VERIFY_URL}
     visible:
       id: execute-set-edit-reps-value
     timeout: 10000
+- swipe:
+    start: 50%, 90%
+    end: 50%, 57%
+    duration: 500
 - tapOn:
     id: "execute-set-edit-save-without-logging|Save without logging"
 - extendedWaitUntil:
@@ -173,6 +182,10 @@ url: ${VERIFY_URL}
     timeout: 10000
 - tapOn:
     id: "execute-set-edit-reps-decrement|Fewer reps"
+- swipe:
+    start: 50%, 90%
+    end: 50%, 57%
+    duration: 500
 - tapOn:
     id: "execute-set-edit-primary|Log Set"
 - extendedWaitUntil:
@@ -221,8 +234,10 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "finish-primary|Done"
 - extendedWaitUntil:
-    notVisible: "Session complete"
+    visible:
+      id: "today-heading|.*, week \\d+"
     timeout: 30000
+- assertVisible: "(?i)pre-game"
 - assertNotVisible: "Resume Workout"
 - takeScreenshot: 05-back-on-today
 - runFlow: ../subflows/_evidence-stop.yaml

@@ -276,6 +276,10 @@ describe('SignInScreen', () => {
     expect(rendered.getByText('Check your email')).toBeTruthy()
 
     // Code input enforces tabular figures and validates 6 digits.
+    for (let index = 0; index < 6; index++) {
+      const id = `sign-in-code-input-digit-${index}`
+      expect(rendered.getByTestId(id).props.nativeID).toBe(id)
+    }
     const codeInput = rendered.getByTestId('sign-in-code-input-digit-0')
     expect(flatStyle(codeInput).fontVariant).toEqual(['tabular-nums'])
 

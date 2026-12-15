@@ -103,7 +103,7 @@ describe('web flows', () => {
     expect(signOutButton).toContain('noteUserScroll')
     expect(signOutScroll).toContain('scrollTop')
     const start = flow.indexOf('startRecording: recording')
-    const welcome = flow.indexOf('id: today-heading')
+    const welcome = flow.indexOf('id: "today-heading|.*, week \\\\d+"')
     const today = flow.indexOf('assertVisible: "Today"')
     const card = flow.indexOf('id: today-workout-card')
     const workout = flow.indexOf('assertVisible: "Start Workout"')
@@ -164,7 +164,9 @@ describe('web flows', () => {
     ].join('\n')
     // Every testID the journey taps exists in the screens (either verbatim or
     // via `${testID}-<suffix>` when `testID="save-plan"` is passed in reveal.tsx).
-    const ids = [...flow.matchAll(/id: ([a-z0-9-]+)$/gim)].map((m) => m[1])
+    const ids = [...flow.matchAll(/id: (?:([a-z0-9-]+)|"(save-plan-[a-z0-9-]+)\|[^"]+")$/gim)].map(
+      (m) => m[1] ?? m[2]
+    )
     const missing = [...new Set(ids)].filter((id) => {
       if (screens.includes(id)) return false
       if (id.startsWith('save-plan-')) {
@@ -172,7 +174,10 @@ describe('web flows', () => {
       }
       // The scorebug's cells: `${testID}-val-${cell.key}` under testID="first-run-progress".
       if (id.startsWith('first-run-progress-val-')) {
-        return !(screens.includes("testID = 'first-run-progress'") && screens.includes('${testID}-val-${cell.key}'))
+        return !(
+          screens.includes("testID = 'first-run-progress'") &&
+          screens.includes('${testID}-val-${cell.key}')
+        )
       }
       return true
     })
@@ -199,13 +204,13 @@ describe('web flows', () => {
       'assertVisible: "FINAL"',
       'assertVisible: "Open season"',
       'tapOn: "Save my plan"',
-      'id: save-plan-email-input',
+      'id: "save-plan-email-input|Email address"',
       'assertVisible: "Save your plan"',
       'assertNotVisible: "Skip"',
       'inputText: ${PERSONA_EMAIL}',
-      'tapOn: "Send code"',
+      'id: "save-plan-submit|Send code"',
       'visible: "Check your email"',
-      'id: save-plan-code',
+      'id: "save-plan-code|Verification code"',
       'inputText: "424242"',
       'visible: "Up next · .*"',
       'id: "program-season|Season"',

@@ -84,9 +84,9 @@ url: ${VERIFY_URL}
 # Back on Today: the finished workout no longer offers Start or Resume
 - extendedWaitUntil:
     visible:
-      id: today-heading
+      id: "today-heading|.*, week \\d+"
     timeout: 30000
-- assertNotVisible: "Session complete"
+- assertVisible: "(?i)pre-game"
 - assertNotVisible: "Resume Workout"
 - takeScreenshot: 04-today-after
 

@@ -16,10 +16,10 @@ url: ${VERIFY_URL}
 - openLink: ${output.profileBottomUrl}
 - extendedWaitUntil:
     visible:
-      id: profile-app-settings
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - tapOn:
-    id: profile-app-settings
+    id: "profile-app-settings|App settings"
 - extendedWaitUntil:
     visible:
       id: settings-title
@@ -43,10 +43,10 @@ url: ${VERIFY_URL}
 # Back lands on Profile at its previous scroll position, near the Settings row
 - extendedWaitUntil:
     visible:
-      id: profile-app-settings
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - tapOn:
-    id: profile-app-settings
+    id: "profile-app-settings|App settings"
 - extendedWaitUntil:
     visible:
       id: settings-title

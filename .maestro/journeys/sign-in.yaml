@@ -5,7 +5,7 @@ url: ${VERIFY_URL}
 - runFlow: ../subflows/_sign-in.yaml
 - extendedWaitUntil:
     visible:
-      id: today-heading
+      id: "today-heading|.*, week \\d+"
     timeout: 90000
 - assertVisible: "Today"
 # The workout board (today-workout-card) is missing while Today still says "Complete your setup".
@@ -36,6 +36,6 @@ url: ${VERIFY_URL}
     visible: "Let's build your plan for this season."
     timeout: 90000
 - assertVisible:
-    id: first-run-sign-in
+    id: "first-run-sign-in|I have an account"
 - takeScreenshot: 05-signed-out
 - runFlow: ../subflows/_evidence-stop.yaml
