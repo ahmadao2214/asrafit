@@ -80,6 +80,11 @@ function drawerPaint(rendered: ReturnType<typeof render>) {
       .getAllByTestId('set-edit-sheet-frame')
       .map((node) => flat(node).backgroundColor)
       .find(Boolean),
+    // The reps, load and RPE cards share ListCard, so one stands for all three
+    card: rendered
+      .getAllByTestId('set-edit-rpe')
+      .map((node) => flat(node).backgroundColor)
+      .find(Boolean),
     title: flat(rendered.getByTestId('set-edit-sheet-title')).color,
     close: flat(rendered.getByText('Close')).color,
     reps: flat(rendered.getByTestId('set-edit-reps-value')).color,
@@ -100,6 +105,7 @@ function expectedPaint(scheme: Scheme) {
   const roles = systemRoles('basketball', scheme)
   return {
     frame: roles.instrumentBackground,
+    card: roles.instrumentBackground,
     title: roles.words,
     close: roles.words,
     reps: roles.words,
