@@ -475,10 +475,11 @@ describe('Today scoreboard: a session under way', () => {
   })
 
   // #254: a second layer of faint "8"s under each number read as ghost digits.
-  it('draws each readout as one layer of digits, the clock and the exercise count alike', () => {
+  it.each(SCHEMES)('draws each readout as one layer of digits on %s', (scheme) => {
     const startedAt = new Date(2026, 11, 15, 9, 0).getTime()
     const rendered = render(
       <TodayPausedScreen
+        scheme={scheme}
         {...TODAY_PAUSED}
         workoutName="Power & Conditioning - Foundation"
         doneCount={0}
