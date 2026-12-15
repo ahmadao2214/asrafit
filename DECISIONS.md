@@ -198,3 +198,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-14 — Use the registered OAuth callback for both account paths. Require unchecked, age-specific acceptance before Save Plan starts email, social or signed-in submission. Reading a legal document never grants consent.
 
 - 2026-12-14 — Follow accepted remote workout orders without moving the active lift. Only an unacknowledged local reorder can write order on a progress save. A simultaneous unsaved local reorder takes precedence.
+
+- 2026-12-14 — Give Save Plan inputs distinct native IDs, check the locked week note below its sessions, and distinguish Set edit from the underlying Log Set action by its edited reps.

@@ -243,6 +243,9 @@ describe('Save your plan', () => {
     expect(screen.getByText('Create your account for a@b.co.')).toBeTruthy()
     expect(screen.getByTestId('save-plan-name').props.accessibilityLabel).toBe('First name')
     expect(screen.getByTestId('save-plan-password').props.accessibilityLabel).toBe('Password')
+    for (const id of ['save-plan-name', 'save-plan-password']) {
+      expect(screen.getByTestId(id).props.nativeID).toBe(id)
+    }
     expect(screen.getByTestId('save-plan-password').props.secureTextEntry).toBe(true)
     await press('save-plan-show-password')
     expect(screen.getByTestId('save-plan-password').props.secureTextEntry).toBe(false)

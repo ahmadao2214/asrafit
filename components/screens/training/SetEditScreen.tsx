@@ -298,6 +298,11 @@ function SetEditFields({
 
       <ActionButton
         label={data.primaryLabel ?? 'Save'}
+        accessibilityLabel={
+          data.primaryLabel === 'Log Set'
+            ? `Log Set, ${reps} ${reps === 1 ? 'rep' : 'reps'}`
+            : undefined
+        }
         onPress={() => onSave?.({ reps, load, rpe })}
         sport={sport}
         scheme={scheme}

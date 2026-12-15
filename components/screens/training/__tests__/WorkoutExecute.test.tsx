@@ -390,6 +390,7 @@ describe('SetEditScreen', () => {
       { wrapper: AllTheProviders }
     )
     expect(rendered.getByTestId('set-edit-primary')).toHaveTextContent('Log Set')
+    expect(rendered.getByRole('button', { name: 'Log Set, 6 reps' })).toBeTruthy()
     fireEvent.press(rendered.getByTestId('set-edit-load-increment'))
     fireEvent.press(rendered.getByRole('button', { name: 'Save without logging' }))
     expect(onSaveWithoutLogging).toHaveBeenCalledWith({ reps: 6, load: 140, rpe: 7 })

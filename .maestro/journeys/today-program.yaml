@@ -65,10 +65,9 @@ url: ${VERIFY_URL}
 - tapOn:
     point: "68%,19%"
 - extendedWaitUntil:
-    visible: "Unlocks after your (Build|Train) check-in\\."
+    visible:
+      id: "program-week-title|Week \\d+ · .*, locked"
     timeout: 10000
-- assertVisible:
-    id: "program-week-title|Week \\d+ · .*, locked"
 # The scorebug follows the ruler: the scrubbed week's number, and a tap on it goes home.
 - assertVisible:
     id: "program-scorebug|Week \\d+\\. Back to this week\\."
@@ -90,6 +89,18 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     notVisible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
     timeout: 10000
+# The lock note follows the entire session list, below the fold on short screens.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 22%
+    duration: 700
+- extendedWaitUntil:
+    visible: "Unlocks after your (Build|Train) check-in\\."
+    timeout: 10000
+- swipe:
+    start: 50%, 22%
+    end: 50%, 80%
+    duration: 700
 - tapOn:
     id: "program-this-week|Back to this week"
 - extendedWaitUntil:

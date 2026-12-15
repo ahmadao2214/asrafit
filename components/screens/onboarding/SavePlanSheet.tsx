@@ -112,6 +112,7 @@ function SheetField({
       <Supporting fontWeight="500">{label}</Supporting>
       <Input
         testID={testID}
+        nativeID={testID}
         minH={48}
         px="$3"
         rounded={RADIUS_ROLES.control}
