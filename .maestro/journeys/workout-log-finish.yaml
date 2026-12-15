@@ -47,7 +47,6 @@ url: ${VERIFY_URL}
     id: workout-detail-title
 - tapOn:
     id: "workout-detail-primary|Start Workout"
-    index: 1
 # Web gives the control's accessibility label precedence over its testID
 - extendedWaitUntil:
     visible:

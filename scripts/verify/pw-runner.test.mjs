@@ -573,13 +573,19 @@ describe('Chromium layout clipping and redaction', () => {
                 <span>NoSpanTap</span>
               </button>
             </main>
+            <div role="radio" tabindex="-1" data-testid="season-choice-none" style="width:160px;height:40px" onclick="document.getElementById('status').textContent='RadioClicked'">
+              <span style="pointer-events:none">No set season</span>
+            </div>
+            <button aria-label="Start Workout" style="position:fixed;left:10px;top:520px;width:160px;height:40px;z-index:1" onclick="document.getElementById('status').textContent='BgStart'">Start Workout</button>
+            <button data-testid="workout-detail-primary" aria-label="Start Workout" style="position:fixed;left:10px;top:520px;width:160px;height:40px;z-index:2" onclick="document.getElementById('status').textContent='FgStart'">Start Workout</button>
           </body>
         </html>`)
     })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     const url = `http://127.0.0.1:${server.address().port}/`
-    const browser = await launchBrowser()
+    let browser = null
     try {
+      browser = await launchBrowser()
       const flowPass = path.join(dir, 'clip-scroll.yaml')
       fs.writeFileSync(
         flowPass,
@@ -605,6 +611,11 @@ describe('Chromium layout clipping and redaction', () => {
 - assertVisible: "Clicked"
 - tapOn: "InnerLabel"
 - assertVisible: "RoleClicked"
+- tapOn: "No set season"
+- assertVisible: "RadioClicked"
+- tapOn:
+    id: "workout-detail-primary|Start Workout"
+- assertVisible: "FgStart"
 `
       )
       const resPass = await runFlowFile({
@@ -714,7 +725,7 @@ describe('Chromium layout clipping and redaction', () => {
         'ultra-secret-pw'
       )
     } finally {
-      await browser.close()
+      await browser?.close()
       server.close()
       fs.rmSync(dir, { recursive: true, force: true })
     }

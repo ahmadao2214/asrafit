@@ -489,7 +489,18 @@ export function collectElements() {
               hittable = true
             } else if (hit.contains(element)) {
               const interactiveTags = new Set(['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'A'])
-              const interactiveRoles = new Set(['button', 'link', 'checkbox', 'switch', 'tab'])
+              const interactiveRoles = new Set([
+                'button',
+                'link',
+                'checkbox',
+                'switch',
+                'tab',
+                'radio',
+                'option',
+                'menuitem',
+                'menuitemcheckbox',
+                'menuitemradio',
+              ])
               let blockedByDisabledControl = false
               let cur = element
               while (cur && cur !== hit) {
@@ -506,7 +517,7 @@ export function collectElements() {
               }
               const hitIsInteractive = Boolean(
                 hit.closest?.(
-                  'button,a,input,textarea,select,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[tabindex]:not([tabindex="-1"])'
+                  'button,a,input,textarea,select,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[role="radio"],[role="option"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[tabindex]:not([tabindex="-1"])'
                 )
               )
               hittable = !blockedByDisabledControl && hitIsInteractive

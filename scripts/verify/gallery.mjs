@@ -98,7 +98,10 @@ export function readEvidence(dir) {
     // Ignore archived cold-start retry folders (`attempt-1/...`) when picking
     // gallery media so only the final attempt's video and screenshots appear.
     .filter((file) => !/^attempt-\d+\//.test(file))
-  const video = files.find((file) => /(^|\/)startRecording\/recording\.mp4$/.test(file)) || null
+  const video =
+    files.find((file) => /(^|\/)startRecording\/recording\.mp4$/i.test(file)) ||
+    files.find((file) => /(^|\/)startRecording\/recording\.webm$/i.test(file)) ||
+    null
   const screenshots = files
     .filter((file) => /(^|\/)takeScreenshot\/[^/]+\.png$/i.test(file))
     .sort((a, b) => path.posix.basename(a).localeCompare(path.posix.basename(b)))

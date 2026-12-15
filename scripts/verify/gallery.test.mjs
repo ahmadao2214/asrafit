@@ -288,4 +288,37 @@ describe('evidence on disk', () => {
     expect(html).toContain('<h2>Sign in</h2>')
     expect(html).toContain('name="viewport" content="width=device-width, initial-scale=1"')
   })
+
+  it('picks up startRecording/recording.webm when no mp4 is present and copies it to the gallery site', () => {
+    const webmEvidence = path.join(dir, 'evidence-webm')
+    const flowBase = path.join(webmEvidence, 'web', 'sign-in', '7')
+    const flowDir = path.join(flowBase, '2026-11-16_210520', 'sign-in')
+    fs.mkdirSync(path.join(flowDir, 'takeScreenshot'), { recursive: true })
+    fs.mkdirSync(path.join(flowDir, 'startRecording'), { recursive: true })
+    fs.writeFileSync(path.join(flowDir, 'takeScreenshot', '01.png'), 'png')
+    fs.writeFileSync(path.join(flowDir, 'startRecording', 'recording.webm'), 'webm')
+    fs.writeFileSync(
+      path.join(flowBase, 'result.json'),
+      JSON.stringify({ flow: 'sign-in', status: 'passed', seconds: 12 })
+    )
+    fs.writeFileSync(
+      path.join(flowBase, 'meta.json'),
+      JSON.stringify({
+        flow: 'sign-in',
+        platform: 'web',
+        runId: 7,
+        sha: 'def',
+        createdAt: '2026-11-16T21:08:00Z',
+      })
+    )
+
+    const read = readEvidence(flowBase)
+    expect(read.video).toBe('2026-11-16_210520/sign-in/startRecording/recording.webm')
+
+    const site = path.join(dir, 'site-webm')
+    build(webmEvidence, site, ['sign-in'])
+    const media = path.join(site, 'media/web/sign-in/2026-11-16_210520/sign-in')
+    expect(fs.existsSync(path.join(media, 'startRecording/recording.webm'))).toBe(true)
+    expect(fs.readFileSync(path.join(site, 'index.html'), 'utf8')).toContain('recording.webm')
+  })
 })
