@@ -15,7 +15,15 @@ const SKELETON_ID = 1
 const HEADER_BYTES = 11 + 13 * 4
 const LEN_Q = 2 ** -14
 const LEN_EG_K = 8
-const PROP_KINDS: PropKind[] = [null, 'kettlebell', 'barbell', 'dumbbell', 'medball', 'trapbar', 'dowel']
+const PROP_KINDS: PropKind[] = [
+  null,
+  'kettlebell',
+  'barbell',
+  'dumbbell',
+  'medball',
+  'trapbar',
+  'dowel',
+]
 const ENV_KINDS: EnvKind[] = [
   null,
   'bench',
@@ -245,11 +253,14 @@ export function decodeMotion(bytes: Uint8Array): Motion {
       if (!flatM.every(Number.isFinite)) throw new Error('wfm: bad env matrix')
       const [[a, b, c], [d, e, g], [h, k, l]] = envM
       const det3 = a * (e * l - g * k) - b * (d * l - g * h) + c * (d * k - e * h)
-      if (!Number.isFinite(det3) || Math.abs(det3) < 1e-6) throw new Error('wfm: singular env matrix')
+      if (!Number.isFinite(det3) || Math.abs(det3) < 1e-6)
+        throw new Error('wfm: singular env matrix')
       for (let r = 0; r < 3; r++) {
         for (let col = 0; col < 3; col++) {
-          const dp = envM[r][0] * envM[col][0] + envM[r][1] * envM[col][1] + envM[r][2] * envM[col][2]
-          if (Math.abs(dp - (r === col ? 1 : 0)) > 1e-3) throw new Error('wfm: non-rigid env matrix')
+          const dp =
+            envM[r][0] * envM[col][0] + envM[r][1] * envM[col][1] + envM[r][2] * envM[col][2]
+          if (Math.abs(dp - (r === col ? 1 : 0)) > 1e-3)
+            throw new Error('wfm: non-rigid env matrix')
         }
       }
       if (!envDims.every((x) => Number.isFinite(x) && x >= 0)) throw new Error('wfm: bad env dims')
@@ -387,8 +398,7 @@ export function decodeMotion(bytes: Uint8Array): Motion {
   }
 
   const prop: PropOp | null = consts.prop !== null ? readProp() : null
-  const prop2Op: PropOp | null =
-    version === WFM_VERSION_V3 && prop2 !== null ? readProp() : null
+  const prop2Op: PropOp | null = version === WFM_VERSION_V3 && prop2 !== null ? readProp() : null
 
   return {
     consts,

@@ -6,25 +6,19 @@
   "clips": [
     {
       "clip": "bodyweight_squat",
-      "slugs": [
-        "bodyweight_squat"
-      ],
+      "slugs": ["bodyweight_squat"],
       "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_001_Squats.FBX",
       "key_phase": 0.45
     },
     {
       "clip": "vertical_jump_warmup",
-      "slugs": [
-        "vertical_jump_warmup"
-      ],
+      "slugs": ["vertical_jump_warmup"],
       "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_007_Jump_Squats.FBX",
       "key_phase": 0.4
     },
     {
       "clip": "split_squat_jump",
-      "slugs": [
-        "split_squat_jump"
-      ],
+      "slugs": ["split_squat_jump"],
       "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_122_Plyo_Split_Squat.FBX",
       "key_phase": 0.4
     },
@@ -41,9 +35,7 @@
     },
     {
       "clip": "lateral_lean",
-      "slugs": [
-        "lateral_lean"
-      ],
+      "slugs": ["lateral_lean"],
       "body": "UltSportsAnimBundle/DumbbellAnimPack/Animations/AS_Dumbbell_048_Alt_Lateral_Squats.FBX",
       "key_phase": 0.25
     }

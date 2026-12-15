@@ -11,7 +11,12 @@ import {
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
 import { figureBounds } from '../exerciseFigure/renderer/createFigureRenderer'
-import { ENV_KIND_ID, PROP_KIND_ID, V4_ENV_DIMS, V4_PROP_META } from '../exerciseFigure/rig/constants'
+import {
+  ENV_KIND_ID,
+  PROP_KIND_ID,
+  V4_ENV_DIMS,
+  V4_PROP_META,
+} from '../exerciseFigure/rig/constants'
 import { PACKED_FLOATS } from '../exerciseFigure/types'
 
 const ROOT = path.join(__dirname, '..', '..')
@@ -337,15 +342,15 @@ describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
     expect(trap.packed(0)[15]).toBe(PROP_KIND_ID.trapbar)
 
     // Highbar (pull_up), lowbar (inverted_row), box (box_jump)
-    expect(createFigurePlayer(base64ToBytes(MOTION_BASE64.pull_up)).packed(0)[V4_PROP_META * 4 + 1]).toBe(
-      ENV_KIND_ID.highbar
-    )
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.pull_up)).packed(0)[V4_PROP_META * 4 + 1]
+    ).toBe(ENV_KIND_ID.highbar)
     expect(
       createFigurePlayer(base64ToBytes(MOTION_BASE64.inverted_row)).packed(0)[V4_PROP_META * 4 + 1]
     ).toBe(ENV_KIND_ID.lowbar)
-    expect(createFigurePlayer(base64ToBytes(MOTION_BASE64.box_jump)).packed(0)[V4_PROP_META * 4 + 1]).toBe(
-      ENV_KIND_ID.box
-    )
+    expect(
+      createFigurePlayer(base64ToBytes(MOTION_BASE64.box_jump)).packed(0)[V4_PROP_META * 4 + 1]
+    ).toBe(ENV_KIND_ID.box)
     // New v3 env kinds: incline_bench, foam_roller, stability_ball, wall
     expect(
       createFigurePlayer(base64ToBytes(MOTION_BASE64.adapt_incline_db_press)).packed(0)[
@@ -368,9 +373,9 @@ describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
     expect(
       createFigurePlayer(base64ToBytes(MOTION_BASE64.shoulder_pass_through)).packed(0)[15]
     ).toBe(PROP_KIND_ID.dowel)
-    expect(
-      createFigurePlayer(base64ToBytes(MOTION_BASE64.pallof_press)).packed(0)[15]
-    ).toBe(PROP_KIND_ID.dowel)
+    expect(createFigurePlayer(base64ToBytes(MOTION_BASE64.pallof_press)).packed(0)[15]).toBe(
+      PROP_KIND_ID.dowel
+    )
   })
 })
 

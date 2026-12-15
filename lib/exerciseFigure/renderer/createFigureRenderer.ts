@@ -147,12 +147,7 @@ export function figureBounds(
     } else if (kind === KIND.trainer) {
       // the cross-trainer: the corners of the box it was packed with (the whole shoe, unbent)
       for (let c = 0; c < 8; c++) {
-        add(
-          f[o + (c & 1 ? 28 : 24)],
-          f[o + (c & 2 ? 29 : 25)],
-          f[o + (c & 4 ? 30 : 26)],
-          k
-        )
+        add(f[o + (c & 1 ? 28 : 24)], f[o + (c & 2 ? 29 : 25)], f[o + (c & 4 ? 30 : 26)], k)
       }
     } else {
       for (let e = 0; e < N_CHAIN; e++) {

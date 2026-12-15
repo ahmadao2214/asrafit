@@ -130,7 +130,11 @@ describe('motion encoder plan', () => {
       envM,
       envDims: [0.564, 0.185, 0.42, 0.055],
     }
-    const { bytes, recon } = encodeMotion({ name: 'db_bench_test', consts: v3Consts, frames: [first, second] })
+    const { bytes, recon } = encodeMotion({
+      name: 'db_bench_test',
+      consts: v3Consts,
+      frames: [first, second],
+    })
     expect(bytes[3]).toBe(3)
     expect(recon[0].propM[0][3]).toBeCloseTo(0.2, 3)
     expect(recon[0].prop2M[0][3]).toBeCloseTo(-0.2, 3)
@@ -209,7 +213,7 @@ describe('motion encoder plan', () => {
         frames: [first, second],
       })
     ).toThrow(/envDims/i)
-    const sparseDims = new Array(4)
+    const sparseDims = []
     sparseDims[0] = 0.5
     sparseDims[2] = 0.4
     sparseDims[3] = 0.05

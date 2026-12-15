@@ -84,7 +84,15 @@ export const SKELETON_ID = 1
 export const LEN_EXP = 14 // bone lengths and rigid offsets in units of 2^-14 m (0.061 mm)
 export const LEN_EG_K = 8 // Exp-Golomb order for lengths and offsets
 export const HEADER_BYTES = 11 + 13 * 4
-export const PROP_KINDS = { none: 0, kettlebell: 1, barbell: 2, dumbbell: 3, medball: 4, trapbar: 5, dowel: 6 }
+export const PROP_KINDS = {
+  none: 0,
+  kettlebell: 1,
+  barbell: 2,
+  dumbbell: 3,
+  medball: 4,
+  trapbar: 5,
+  dowel: 6,
+}
 export const ENV_KINDS = {
   none: 0,
   bench: 1,
@@ -105,7 +113,8 @@ export const MODE = { POS: 0, DIR: 1, RIGID: 2 }
 export function loadClip(clipDir) {
   const consts = JSON.parse(fs.readFileSync(path.join(clipDir, 'clip.json'), 'utf8'))
   if (consts.env_M !== undefined && consts.envM === undefined) consts.envM = consts.env_M
-  if (consts.env_dims !== undefined && consts.envDims === undefined) consts.envDims = consts.env_dims
+  if (consts.env_dims !== undefined && consts.envDims === undefined)
+    consts.envDims = consts.env_dims
   const raw = JSON.parse(fs.readFileSync(path.join(clipDir, 'inputs.json'), 'utf8'))
   const keys = Object.keys(raw.frames)
     .map(Number)

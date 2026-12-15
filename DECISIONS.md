@@ -192,3 +192,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-14 — Exclude portaled web sheet frames from replay at mount. Android Back dismisses an open Execute report before opening Pause.
 
 - 2026-12-14 — Use a single check for completed review lifts and retain Done in the accessible row label. Keep Partial and Skipped visible.
+
+- 2026-12-14 — Keep the exercise demo integration on the shared redesign branch. Format its sources and preserve the intentional missing dimension in the encoder regression test.

@@ -10,7 +10,14 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { base64Module, defaultPlan, encodeMotion, fingerJoints, loadClip, MODE } from './motion-codec.mjs'
+import {
+  base64Module,
+  defaultPlan,
+  encodeMotion,
+  fingerJoints,
+  loadClip,
+  MODE,
+} from './motion-codec.mjs'
 import { measure } from './motion-metrics.mjs'
 
 /** Per-joint error budget the curves are fitted to. Measured max error: ~0.5 mm. */

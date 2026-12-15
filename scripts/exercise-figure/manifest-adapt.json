@@ -4,9 +4,7 @@
   "clips": [
     {
       "clip": "adapt_db_bench_press",
-      "slugs": [
-        "db_bench_press"
-      ],
+      "slugs": ["db_bench_press"],
       "lift": "db_bench_press",
       "frames": 90,
       "prop": "dumbbell",
@@ -16,9 +14,7 @@
     },
     {
       "clip": "adapt_sa_db_bench_press",
-      "slugs": [
-        "sa_db_bench_press"
-      ],
+      "slugs": ["sa_db_bench_press"],
       "lift": "sa_db_bench_press",
       "frames": 90,
       "prop": "dumbbell",
@@ -27,9 +23,7 @@
     },
     {
       "clip": "adapt_sa_rotational_bench_press",
-      "slugs": [
-        "sa_rotational_bench_press"
-      ],
+      "slugs": ["sa_rotational_bench_press"],
       "lift": "sa_rotational_bench_press",
       "frames": 90,
       "prop": "dumbbell",
@@ -38,9 +32,7 @@
     },
     {
       "clip": "adapt_incline_db_press",
-      "slugs": [
-        "incline_db_press"
-      ],
+      "slugs": ["incline_db_press"],
       "lift": "incline_db_press",
       "frames": 90,
       "prop": "dumbbell",
@@ -50,9 +42,7 @@
     },
     {
       "clip": "adapt_incline_bench_press",
-      "slugs": [
-        "incline_bench_press"
-      ],
+      "slugs": ["incline_bench_press"],
       "lift": "incline_bench_press",
       "frames": 90,
       "prop": "barbell",
@@ -61,9 +51,7 @@
     },
     {
       "clip": "adapt_db_row",
-      "slugs": [
-        "db_row"
-      ],
+      "slugs": ["db_row"],
       "lift": "db_row",
       "frames": 90,
       "prop": "dumbbell",
@@ -72,9 +60,7 @@
     },
     {
       "clip": "adapt_chest_supported_row",
-      "slugs": [
-        "chest_supported_row"
-      ],
+      "slugs": ["chest_supported_row"],
       "lift": "chest_supported_row",
       "frames": 90,
       "prop": "dumbbell",
@@ -84,9 +70,7 @@
     },
     {
       "clip": "adapt_lat_pulldown",
-      "slugs": [
-        "lat_pulldown"
-      ],
+      "slugs": ["lat_pulldown"],
       "lift": "lat_pulldown",
       "frames": 90,
       "prop": "barbell",
@@ -95,9 +79,7 @@
     },
     {
       "clip": "adapt_close_grip_lat_pulldown",
-      "slugs": [
-        "close_grip_lat_pulldown"
-      ],
+      "slugs": ["close_grip_lat_pulldown"],
       "lift": "close_grip_lat_pulldown",
       "frames": 90,
       "prop": "barbell",
@@ -106,26 +88,20 @@
     },
     {
       "clip": "adapt_straight_arm_pulldown",
-      "slugs": [
-        "straight_arm_pulldown"
-      ],
+      "slugs": ["straight_arm_pulldown"],
       "lift": "straight_arm_pulldown",
       "frames": 90,
       "prop": "barbell"
     },
     {
       "clip": "adapt_face_pull",
-      "slugs": [
-        "face_pull"
-      ],
+      "slugs": ["face_pull"],
       "lift": "face_pull",
       "frames": 90
     },
     {
       "clip": "adapt_cable_row",
-      "slugs": [
-        "cable_row"
-      ],
+      "slugs": ["cable_row"],
       "lift": "cable_row",
       "frames": 90,
       "env": "bench",
@@ -133,49 +109,37 @@
     },
     {
       "clip": "adapt_single_arm_cable_row",
-      "slugs": [
-        "single_arm_cable_row"
-      ],
+      "slugs": ["single_arm_cable_row"],
       "lift": "single_arm_cable_row",
       "frames": 90
     },
     {
       "clip": "adapt_band_row",
-      "slugs": [
-        "band_row"
-      ],
+      "slugs": ["band_row"],
       "lift": "band_row",
       "frames": 90
     },
     {
       "clip": "adapt_hip_flexor_stretch",
-      "slugs": [
-        "hip_flexor_stretch"
-      ],
+      "slugs": ["hip_flexor_stretch"],
       "lift": "hip_flexor_stretch",
       "frames": 90
     },
     {
       "clip": "adapt_thoracic_rotation",
-      "slugs": [
-        "thoracic_rotation"
-      ],
+      "slugs": ["thoracic_rotation"],
       "lift": "thoracic_rotation",
       "frames": 90
     },
     {
       "clip": "adapt_arm_circles",
-      "slugs": [
-        "arm_circles"
-      ],
+      "slugs": ["arm_circles"],
       "lift": "arm_circles",
       "frames": 90
     },
     {
       "clip": "adapt_hamstring_curl",
-      "slugs": [
-        "hamstring_curl"
-      ],
+      "slugs": ["hamstring_curl"],
       "lift": "hamstring_curl",
       "frames": 90,
       "env": "bench",

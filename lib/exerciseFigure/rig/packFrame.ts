@@ -256,7 +256,20 @@ function trainer(
     }
   }
   const m = TRAINER.k + 0.01
-  primTail(o, KIND.trainer, group, tag, TRAINER.k, 0, lx - m, ly - m, lz - m, hx + m, hy + m, hz + m)
+  primTail(
+    o,
+    KIND.trainer,
+    group,
+    tag,
+    TRAINER.k,
+    0,
+    lx - m,
+    ly - m,
+    lz - m,
+    hx + m,
+    hy + m,
+    hz + m
+  )
 }
 
 function fcone(n: number, a: RV, b: RV, r1: number, r2: number, k: number, obj: number): void {
@@ -616,7 +629,10 @@ function packInto(inputs: FrameInputs, clip: ClipConsts): void {
     // by the foot's pitch, so the toe box stays flat on the floor (TOE_FLEX). The shader bends
     // the profile, and the sole plane, by this angle about the crease line through `sp`.
     const pitch = Math.asin(Math.min(1, Math.max(-1, -fwd[2])))
-    const lift = Math.min(1, Math.max(0, (sp[2] - TOE_FLEX.liftFrom) / (TOE_FLEX.liftTo - TOE_FLEX.liftFrom)))
+    const lift = Math.min(
+      1,
+      Math.max(0, (sp[2] - TOE_FLEX.liftFrom) / (TOE_FLEX.liftTo - TOE_FLEX.liftFrom))
+    )
     const contact = 1 - lift * lift * (3 - 2 * lift)
     const toeTh = Math.min(TOE_FLEX.max, Math.max(0, pitch - TOE_FLEX.dead)) * contact
     // t0 still holds ball - ankle along the foot line: the heel sits that far behind the ball

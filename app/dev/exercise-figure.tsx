@@ -30,7 +30,10 @@ import { ALL_SPORTS, type Scheme, type SportSlug } from '../../lib/sportTokens'
 const FIGURE_SIZE = 330
 const CLIPS = Object.keys(MOTION_BASE64).map((id) => ({
   id,
-  label: id.replace(/^adapt_/, '').replace(/_clean$/, '').replace(/_/g, ' '),
+  label: id
+    .replace(/^adapt_/, '')
+    .replace(/_clean$/, '')
+    .replace(/_/g, ' '),
 }))
 type ClipId = string
 /** Degrees the camera turns per point of horizontal drag. */
@@ -198,9 +201,7 @@ function ExerciseFigureDevScreen() {
             </Button>
             <Button
               size="$3"
-              onPress={() =>
-                setTargetHz(targetHz === 'auto' ? 60 : targetHz === 60 ? 120 : 'auto')
-              }
+              onPress={() => setTargetHz(targetHz === 'auto' ? 60 : targetHz === 60 ? 120 : 'auto')}
               testID="exercise-figure-target"
             >
               {targetHz === 'auto' ? 'Target: auto' : `Target: ${targetHz} Hz`}

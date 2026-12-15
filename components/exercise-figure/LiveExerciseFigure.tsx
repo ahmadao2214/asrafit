@@ -87,10 +87,7 @@ export function LiveExerciseFigure({
   return (
     // touches pass through: the card under it owns the swipe between exercises
     <View pointerEvents="none" style={{ alignItems: 'center' }} testID="exercise-demo-figure">
-      <View
-        aria-hidden={hideCanvasFromAccessibility || undefined}
-        testID="exercise-demo-canvas"
-      >
+      <View aria-hidden={hideCanvasFromAccessibility || undefined} testID="exercise-demo-canvas">
         <ExerciseFigure
           key={attempt}
           createRenderer={createFigureRenderer}

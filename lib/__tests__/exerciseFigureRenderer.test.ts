@@ -174,7 +174,9 @@ describe('the cross-trainer', () => {
         if (b[o + 20] !== KIND.trainer) continue
         shoes++
         // heel and toe ends of the sole, and the top of the instep over the ball
-        const ends = [-b[o + 3], b[o + 7]].map((a) => [0, 1, 2].map((k) => b[o + k] + b[o + 4 + k] * a))
+        const ends = [-b[o + 3], b[o + 7]].map((a) =>
+          [0, 1, 2].map((k) => b[o + k] + b[o + 4 + k] * a)
+        )
         ends.push([0, 1, 2].map((k) => b[o + k] + b[o + 8 + k] * b[o + 11]))
         for (const w of ends) {
           const u = (w[0] * b[0] + w[1] * b[1] + w[2] * b[2] - b[3]) * ppm + size / 2

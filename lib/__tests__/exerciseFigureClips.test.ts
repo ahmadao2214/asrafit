@@ -12,7 +12,9 @@ describe('exercise figure clips', () => {
       ([slug, clip]) => !slugs.has(slug) || typeof MOTION_BASE64[clip] !== 'string'
     )
     expect(badMappings).toEqual([])
-    const uncovered = EXERCISES.map((e) => e.slug).filter((slug) => figureClipForSlug(slug) === null)
+    const uncovered = EXERCISES.map((e) => e.slug).filter(
+      (slug) => figureClipForSlug(slug) === null
+    )
     expect(uncovered).toEqual([])
   })
 

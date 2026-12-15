@@ -394,7 +394,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
               primaryLabel: null,
             }),
             showPrescription: false,
-            demoSlug: failedDemo === liftKey ? null : exercise.exercise?.slug ?? null,
+            demoSlug: failedDemo === liftKey ? null : (exercise.exercise?.slug ?? null),
             onDemoUnavailable: () => setFailedDemo(liftKey),
             onBack: closeOverlay,
           }
@@ -405,9 +405,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   // a developer can turn the switch off)
   const hasLiveDemo = useLiveDemo(info?.demoSlug)
   // A lift with no cues and no demo has nothing to open
-  const hasLiftInfo = Boolean(
-    info && (info.data.cues.length > 0 || info.data.demo || hasLiveDemo)
-  )
+  const hasLiftInfo = Boolean(info && (info.data.cues.length > 0 || info.data.demo || hasLiveDemo))
   // The sheet closes if what it was opened for goes away (the figure's switch turned off)
   useEffect(() => {
     if (overlay === 'info' && !hasLiftInfo) setOverlay(null)
@@ -495,7 +493,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           onNextLift: queue.position < exercises.length - 1 ? onNextLift : undefined,
           onOpenLiftInfo: hasLiftInfo ? () => setOverlay('info') : undefined,
           // a lift with a demo and no cues opens a form demo, not cues
-          liftInfoLabel: info && info.data.cues.length === 0 && hasLiveDemo ? 'Form demo' : undefined,
+          liftInfoLabel:
+            info && info.data.cues.length === 0 && hasLiveDemo ? 'Form demo' : undefined,
           onEditSet: (setNumber: number) => editSet(setNumber - 1),
           onAddSet,
           onSkipRest: endRest,

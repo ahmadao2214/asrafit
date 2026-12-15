@@ -69,7 +69,16 @@ function runBlenderExtract(blenderPath, jobPath) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       blenderPath,
-      ['-b', '--factory-startup', '--python-exit-code', '1', '-P', path.join(HERE, 'extract-fbx.py'), '--', jobPath],
+      [
+        '-b',
+        '--factory-startup',
+        '--python-exit-code',
+        '1',
+        '-P',
+        path.join(HERE, 'extract-fbx.py'),
+        '--',
+        jobPath,
+      ],
       { stdio: ['ignore', 'pipe', 'pipe'] }
     )
     let out = ''
@@ -77,14 +86,15 @@ function runBlenderExtract(blenderPath, jobPath) {
     child.stdout.on('data', (d) => (out += d.toString()))
     child.stderr.on('data', (d) => (err += d.toString()))
     child.on('close', (code) => {
-      if (code !== 0) reject(new Error(`Blender exit ${code}:\n${err.slice(-800)}\n${out.slice(-400)}`))
+      if (code !== 0)
+        reject(new Error(`Blender exit ${code}:\n${err.slice(-800)}\n${out.slice(-400)}`))
       else resolve(out)
     })
   })
 }
 
 async function runPool(items, concurrency, fn) {
-  const results = new Array(items.length)
+  const results = Array.from({ length: items.length })
   let idx = 0
   async function worker() {
     while (idx < items.length) {
@@ -274,7 +284,8 @@ async function main() {
       ...(runtimeDecodeErr ? { runtimeDecodeErr } : {}),
       gatePass,
     }
-    const fmt = (v, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : String(v ?? '-'))
+    const fmt = (v, d = 2) =>
+      typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : String(v ?? '-')
     console.log(
       `${gatePass ? 'PASS' : 'FAIL'} ${c.clip.padEnd(22)} v${rep.version} ${String(rep.bytes).padStart(4)}B | ` +
         `err=${fmt(err.maxJointMm, 3)}mm seam=${fmt(gates.loopSeamMm)}mm soleZ=${fmt(gates.minSoleZMm)}mm drift=${fmt(gates.maxBoneDriftMm)}mm grip=${fmt(gates.handToGripMm, 1)}mm | ` +
@@ -289,7 +300,9 @@ async function main() {
   fs.writeFileSync(reportPath, JSON.stringify(reports, null, 2))
   const totalBytes = reports.reduce((s, r) => s + r.bytes, 0)
   const passed = reports.filter((r) => r.gatePass).length
-  console.log(`\nDone: ${reports.length} clips (${passed}/${reports.length} strict gate pass), total ${(totalBytes / 1024).toFixed(1)} KB -> ${reportPath}`)
+  console.log(
+    `\nDone: ${reports.length} clips (${passed}/${reports.length} strict gate pass), total ${(totalBytes / 1024).toFixed(1)} KB -> ${reportPath}`
+  )
   if (passed < reports.length) {
     process.exitCode = 1
   }
