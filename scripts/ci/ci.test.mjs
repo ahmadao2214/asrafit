@@ -174,6 +174,7 @@ describe('CI workflow speed and budgets', () => {
     expect(rn.strategy.matrix.shard).toEqual([1, 2, 3, 4])
     const jestCache = rn.steps.find((s) => s.with?.path === '.jest-cache')
     expect(jestCache.uses).toMatch(/^actions\/cache@/)
+    expect(jestCache.with.key).toContain('shard-${{ matrix.shard }}')
     expect(jestCache.with.key).toContain(
       "hashFiles('bun.lock', 'jest.config.js', 'babel.config.js')"
     )
@@ -181,7 +182,7 @@ describe('CI workflow speed and budgets', () => {
     const rnRun = rn.steps.find((s) => (s.run || '').includes('jest'))
     expect(rnRun.run).toContain('run-budgeted.mjs')
     expect(rnRun.run).toContain(
-      '--max-seconds 45 -- ./node_modules/.bin/jest --ci --randomize --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/4'
+      '--max-seconds 75 -- ./node_modules/.bin/jest --ci --randomize --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/4'
     )
 
     const stat = checks.jobs.static

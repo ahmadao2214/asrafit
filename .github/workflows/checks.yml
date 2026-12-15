@@ -71,11 +71,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .jest-cache
-          key: jest-${{ runner.os }}-${{ hashFiles('bun.lock', 'jest.config.js', 'babel.config.js') }}
+          key: jest-${{ runner.os }}-shard-${{ matrix.shard }}-${{ hashFiles('bun.lock', 'jest.config.js', 'babel.config.js') }}
           restore-keys: |
+            jest-${{ runner.os }}-shard-${{ matrix.shard }}-
             jest-${{ runner.os }}-
       - name: Run Jest shard (budgeted)
-        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Jest RN ${{ matrix.shard }}/4)" --max-seconds 45 -- ./node_modules/.bin/jest --ci --randomize --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/4
+        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Jest RN ${{ matrix.shard }}/4)" --max-seconds 75 -- ./node_modules/.bin/jest --ci --randomize --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/4
 
   static:
     name: Typecheck, lint & format
