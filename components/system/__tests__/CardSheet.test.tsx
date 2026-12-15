@@ -209,6 +209,38 @@ describe('Card primitives', () => {
     ).toBe(theme.marker.hex)
   })
 
+  it('ChoiceRow on web presses once while Space is held', () => {
+    const os = Platform.OS
+    const scope = globalThis as { HTMLElement?: unknown }
+    const element = scope.HTMLElement
+    Platform.OS = 'web'
+    scope.HTMLElement = class {}
+    try {
+      const onPress = jest.fn()
+      const { getByTestId } = render(
+        <ChoiceRow
+          sport="basketball"
+          scheme="whiteboard"
+          label="No set season"
+          selected={false}
+          onPress={onPress}
+          testID="held-choice"
+        />,
+        { wrapper: AllTheProviders }
+      )
+      const preventDefault = jest.fn()
+      const { onKeyDown } = getByTestId('held-choice').props
+      onKeyDown({ key: ' ', repeat: false, preventDefault })
+      onKeyDown({ key: ' ', repeat: true, preventDefault })
+      expect(onPress).toHaveBeenCalledTimes(1)
+      // The repeat still may not scroll the page
+      expect(preventDefault).toHaveBeenCalledTimes(2)
+    } finally {
+      Platform.OS = os
+      scope.HTMLElement = element
+    }
+  })
+
   it('ChoiceRow ignores press when disabled', () => {
     const onPress = jest.fn()
     const { getByTestId } = render(

@@ -8,6 +8,7 @@ import {
   MUTED_OPACITY,
   Supporting,
   hexWithAlpha,
+  spaceActivates,
   useFontScale,
   useScaledType,
   useSystemRoles,
@@ -154,6 +155,7 @@ export function FeedbackChoices<T extends string>({
               accessibilityState={{ selected, checked: selected }}
               aria-checked={selected}
               onPress={() => onChange(option.value)}
+              {...spaceActivates(() => onChange(option.value))}
               style={({ pressed }) => ({
                 flexGrow: layout === 'fill' ? 1 : 0,
                 flexBasis: layout === 'fill' ? 0 : 'auto',

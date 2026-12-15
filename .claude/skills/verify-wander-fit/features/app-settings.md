@@ -21,12 +21,12 @@ Preconditions:
 
 - **Whole journey.** Run `node scripts/verify/run.mjs all app-settings`. It exits `0` with `- app-settings: passed`, and the persona is deleted.
 - **Sign in.** The journey runs `.maestro/subflows/_open-sign-in.yaml` and `.maestro/subflows/_sign-in.yaml` and waits for `id: today-workout-card`.
-- **Profile header and maxes.** It waits for `id: profile-title` (the name), asserts `id: profile-week`, then the three max buttons (`id: "profile-max-<slug>|(Add|Edit) <Lift> max.*"` for back squat, bench press and trap bar deadlift), taps Back squat, waits for `Back squat 1RM`, asserts `id: "max-sheet-value-box|Back squat one-rep max, .* pounds"` and `Save max` (`00-max-sheet`), then closes the sheet with `id: "max-sheet-close|Close"` without saving.
+- **Profile header and maxes.** It waits for `id: profile-title` (the name), asserts `id: profile-week`, then the three max buttons (`id: "profile-max-<slug>|(Add|Edit) <Lift> max.*"` for back squat, bench press and trap bar deadlift), taps Back squat, waits for `Back squat 1RM`, asserts `id: "max-sheet-value-box|Back squat one-rep max, .* pounds"` and `Save max` (`00-max-sheet`), then closes the sheet with `id: "max-sheet-close|Close"` without saving. Closing returns focus to the tile, so `pressKey: Enter` and then Space (`inputText: " "`) each reopen the sheet (`00b-max-sheet-from-keyboard`), and it closes it after each (keyboard, #181).
 - **Open Profile.** It taps `Profile`, then (after the maxes) opens `/profile#sign-out` so the rows near Sign out are in view, and waits for `id: "profile-app-settings|App settings"` (web reports the row by its label) (`01-profile`).
 - **App Settings.** It taps `id: "profile-app-settings|App settings"` and asserts `id: settings-title`, `Connector address`, `id: settings-address`, `id: settings-address-hint`, that `id: settings-copy` (the old address-only Copy) is gone, `Connect your AI assistant`, `id: "settings-copy-prompt|Copy setup prompt"` and the custom-connector step (`02-app-settings`), then swipes up to assert the accept-it step and swipes back down to Back.
 - **Back.** It taps `id: "settings-back|Back"` and waits for `id: "profile-app-settings|App settings"` again (`03-back-to-profile`).
 - **Side effect.** None: the screen only reads the build's Convex URL.
-- **Proof.** `e2e-artifacts/app-settings/web/<timestamp>/app-settings/` holds the three screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/app-settings/web/result.json` with `"status": "passed"`.
+- **Proof.** `e2e-artifacts/app-settings/web/<timestamp>/app-settings/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/app-settings/web/result.json` with `"status": "passed"`.
 
 ## Gotchas
 

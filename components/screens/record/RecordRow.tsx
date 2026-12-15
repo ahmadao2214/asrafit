@@ -1,5 +1,5 @@
 import React, { type ReactNode } from 'react'
-import { Platform, Pressable, type PressableProps } from 'react-native'
+import { Platform, Pressable } from 'react-native'
 import { ChevronRight, ExternalLink } from '@tamagui/lucide-icons'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { SPACE } from '../../../lib/spaceScale'
@@ -11,6 +11,7 @@ import {
   Overline,
   Supporting,
   SurfaceCard,
+  spaceActivates,
   SwitchMark,
   useSystemRoles,
 } from '../../system'
@@ -55,20 +56,6 @@ export interface RecordRowProps {
   disabled?: boolean
   accessibilityLabel?: string
   testID: string
-}
-
-/**
- * Web only: Space flips a switch (the ARIA switch pattern). React Native Web
- * presses on Space only for buttons, so a switch row needs its own handler.
- */
-function spaceToggles(onPress: (() => void) | undefined): Pick<PressableProps, 'onKeyDown'> {
-  // On web the handler gets the DOM keyboard event, which React Native's types don't describe
-  const onKeyDown = (event: { key?: string; preventDefault: () => void }) => {
-    if (event.key !== ' ' && event.key !== 'Spacebar') return
-    event.preventDefault()
-    onPress?.()
-  }
-  return { onKeyDown: onKeyDown as unknown as PressableProps['onKeyDown'] }
 }
 
 /**
@@ -244,7 +231,7 @@ export function RecordRow({
       aria-checked={isSwitch ? checked : undefined}
       aria-disabled={disabled || undefined}
       accessibilityLabel={spoken}
-      {...(isSwitch && Platform.OS === 'web' ? spaceToggles(disabled ? undefined : onPress) : null)}
+      {...(isSwitch ? spaceActivates(disabled ? undefined : onPress) : null)}
       style={({ pressed }) => ({
         minHeight: RECORD_ROW_MIN_HEIGHT,
         opacity: disabled || pressed ? MUTED_OPACITY : 1,
