@@ -5,7 +5,7 @@
  *   status strip   PRE-GAME · LIVE · PAUSED · OFF DAY · PREVIEW · NO PLAN YET (none once done)
  *   title row      the workout's name (Display); a button into the workout detail;
  *                  Done beside it once logged
- *   readouts       two tabular numbers over their own unlit "8"s
+ *   readouts       two tabular numbers, each digit in a fixed cell
  *   ticker         one key and one line ("TIP-OFF  Back Squat first")
  *   warm-up row    PRE-GAME only: opens the warm-up sheet over Today
  *
@@ -136,13 +136,11 @@ function Digits({
   value,
   size,
   color,
-  opacity,
   testID,
 }: {
   value: string
   size: number
   color: ColorTokens
-  opacity?: number
   testID?: string
 }) {
   const line = Math.round(size * 0.95)
@@ -158,21 +156,17 @@ function Digits({
           fontSize={size}
           lineHeight={line}
           color={color}
-          opacity={opacity}
           maxFontSizeMultiplier={1}
           style={TABULAR}
         >
-          {/\d/.test(ch) && opacity !== undefined ? '8' : ch}
+          {ch}
         </Text>
       ))}
     </XStack>
   )
 }
 
-/**
- * A number on the board, over its own unlit segments ("8"s at low strength),
- * the way a stadium board shows them. The screen reader hears `label`.
- */
+/** A number on the board, one layer of digits. The screen reader hears `label`. */
 export function Readout({
   value,
   label,
@@ -187,16 +181,6 @@ export function Readout({
   const roles = useSystemRoles()
   return (
     <YStack self="flex-start" accessible accessibilityRole="text" accessibilityLabel={label}>
-      <YStack
-        position="absolute"
-        t={0}
-        l={0}
-        aria-hidden
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Digits value={value} size={size} color={roles.words} opacity={0.07} />
-      </YStack>
       <Digits value={value} size={size} color={roles.words} testID={testID} />
     </YStack>
   )
