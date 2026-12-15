@@ -133,7 +133,7 @@ The board's face is `boardSurface` with one 1px hairline in the words at 0.72 an
 
 1. **Status strip**: one tag, uppercase Overline. The tag is an outline (the hairline) in the words, except LIVE (below).
 2. **Title row**: the workout's name, the screen's one Display (28/34). It wraps by word and is never cut or shrunk. While a workout is there it is a button into the workout detail, with a chevron; a logged workout has the word Done beside it (`DoneWord`).
-3. **Readouts**: one or two numbers side by side, an Overline label over each, the two split by a vertical hairline. Barlow Condensed, tabular, each digit in a fixed cell, over its own unlit “8” at 0.07. Both readouts share one size, set by the wider. One exception: a clock past an hour steps down on its own to stay inside its cell. They don't grow with Dynamic Type (they are already the largest type on the screen). Labels and every other line do.
+3. **Readouts**: one or two numbers side by side, an Overline label over each, the two split by a vertical hairline. Barlow Condensed, tabular, each digit in a fixed cell, one layer of digits with nothing drawn behind them. Both readouts share one size, set by the wider. One exception: a clock past an hour steps down on its own to stay inside its cell. They don't grow with Dynamic Type (they are already the largest type on the screen). Labels and every other line do.
 4. **Ticker**: one Overline key and one line of Body, SemiBold.
 5. **Warm-up row** (PRE-GAME only): “Warm-up” and its summary, opening the warm-up sheet over Today.
 
