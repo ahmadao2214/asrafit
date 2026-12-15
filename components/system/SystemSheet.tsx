@@ -13,6 +13,7 @@ import {
 } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
 import { useScaledType } from './textScale'
+import { SystemThemeProvider } from './tokens'
 
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
@@ -230,71 +231,80 @@ export function SystemSheet({
         px="$4"
         pt="$2"
       >
-        {open ? (
-          <YStack
-            ref={dialogRef as never}
-            testID={testID ? `${testID}-dialog` : undefined}
-            role="dialog"
-            aria-modal
-            aria-label={title ?? 'Sheet'}
-            accessibilityViewIsModal
-            tabIndex={Platform.OS === 'web' ? -1 : undefined}
-            flex={1}
-            width="100%"
-          >
-            <View
-              testID={testID ? `${testID}-handle` : undefined}
-              self="center"
-              width={36}
-              height={4}
-              rounded={2}
-              bg={grabColor}
-              mt="$1"
-              mb="$3"
-              accessible={false}
-              importantForAccessibility="no"
-              aria-hidden
-            />
-
-            {title || headerAction ? (
-              <XStack items="center" justify="space-between" gap="$3" pb="$3">
-                {title ? (
-                  <Text
-                    testID={testID ? `${testID}-title` : undefined}
-                    accessibilityRole="header"
-                    fontFamily="$body"
-                    fontWeight="600"
-                    fontSize={titleType.fontSize}
-                    lineHeight={titleType.lineHeight}
-                    maxFontSizeMultiplier={MAX_FONT_SCALE.heading}
-                    color={wordsColor}
-                    flex={1}
-                    shrink={1}
-                  >
-                    {title}
-                  </Text>
-                ) : (
-                  <View flex={1} />
-                )}
-                {headerAction ?? null}
-              </XStack>
-            ) : null}
-
-            <ScrollView
-              testID={testID ? `${testID}-scroll` : undefined}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
+        {/*
+          A modal sheet renders through Tamagui's portal. On native (Fabric) that
+          is a portal host at the app root, outside the screen's
+          SystemThemeProvider, so the children would read the default
+          chalkboard roles. Re-provide the sheet's own theme here so its
+          content follows the same scheme as its frame.
+        */}
+        <SystemThemeProvider sport={sport} scheme={scheme}>
+          {open ? (
+            <YStack
+              ref={dialogRef as never}
+              testID={testID ? `${testID}-dialog` : undefined}
+              role="dialog"
+              aria-modal
+              aria-label={title ?? 'Sheet'}
+              accessibilityViewIsModal
+              tabIndex={Platform.OS === 'web' ? -1 : undefined}
+              flex={1}
+              width="100%"
             >
-              <YStack
-                testID={testID ? `${testID}-content` : undefined}
-                pb={insets.bottom + 16}
-                gap="$4"
+              <View
+                testID={testID ? `${testID}-handle` : undefined}
+                self="center"
+                width={36}
+                height={4}
+                rounded={2}
+                bg={grabColor}
+                mt="$1"
+                mb="$3"
+                accessible={false}
+                importantForAccessibility="no"
+                aria-hidden
+              />
+
+              {title || headerAction ? (
+                <XStack items="center" justify="space-between" gap="$3" pb="$3">
+                  {title ? (
+                    <Text
+                      testID={testID ? `${testID}-title` : undefined}
+                      accessibilityRole="header"
+                      fontFamily="$body"
+                      fontWeight="600"
+                      fontSize={titleType.fontSize}
+                      lineHeight={titleType.lineHeight}
+                      maxFontSizeMultiplier={MAX_FONT_SCALE.heading}
+                      color={wordsColor}
+                      flex={1}
+                      shrink={1}
+                    >
+                      {title}
+                    </Text>
+                  ) : (
+                    <View flex={1} />
+                  )}
+                  {headerAction ?? null}
+                </XStack>
+              ) : null}
+
+              <ScrollView
+                testID={testID ? `${testID}-scroll` : undefined}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
               >
-                {children}
-              </YStack>
-            </ScrollView>
-          </YStack>
-        ) : null}
+                <YStack
+                  testID={testID ? `${testID}-content` : undefined}
+                  pb={insets.bottom + 16}
+                  gap="$4"
+                >
+                  {children}
+                </YStack>
+              </ScrollView>
+            </YStack>
+          ) : null}
+        </SystemThemeProvider>
       </Sheet.Frame>
     </Sheet>
   )
