@@ -46,24 +46,3 @@ export function hasLiveDemo(slug: string | null | undefined, enabled: boolean): 
 export function useLiveDemo(slug: string | null | undefined): boolean {
   return hasLiveDemo(slug, useFigureInWorkout())
 }
-
-/**
- * Development switch: measure the figure's GPU time per pass (where the GPU has timestamp
- * queries) and show it under the frame-time readout, on the dev screen and in the workout.
- * Off after every reload, and always off in a release build.
- */
-let timingOn = false
-
-export function isFigureTimingOn(): boolean {
-  return isDev() && timingOn
-}
-
-export function setFigureTiming(value: boolean): void {
-  if (timingOn === value) return
-  timingOn = value
-  for (const listener of listeners) listener()
-}
-
-export function useFigureTiming(): boolean {
-  return useSyncExternalStore(subscribe, isFigureTimingOn, isFigureTimingOn)
-}

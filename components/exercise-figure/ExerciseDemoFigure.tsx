@@ -16,9 +16,7 @@ export interface ExerciseDemoFigureProps {
   maxHeight?: number
   /** What the card shows without the figure: switch off (development), no motion, no WebGPU, or a GPU error. */
   fallback: ReactNode
-  /** Development: a frame-time readout under the figure. */
-  showMeter?: boolean
-  /** Hide the decorative canvas from assistive tech while keeping any dev readout accessible. */
+  /** Hide the decorative canvas from assistive tech. */
   hideCanvasFromAccessibility?: boolean
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void
@@ -39,7 +37,6 @@ export function ExerciseDemoFigure({
   width,
   maxHeight,
   fallback,
-  showMeter,
   hideCanvasFromAccessibility,
   onUnavailable,
 }: ExerciseDemoFigureProps) {
@@ -57,7 +54,6 @@ export function ExerciseDemoFigure({
       width={width}
       maxHeight={maxHeight}
       fallback={fallback}
-      showMeter={showMeter}
       hideCanvasFromAccessibility={hideCanvasFromAccessibility}
       onUnavailable={onUnavailable}
     />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -8,9 +8,6 @@ import { chalkPalette } from '../../lib/exerciseFigure/chalk/palette'
 import { loadPropSdf } from '../../lib/exerciseFigure/props'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { ExerciseFigure } from './ExerciseFigure'
-import { FrameTimeMeter } from './FrameTimeMeter'
-import { useFigureTiming } from './figureSwitch'
-import { createFrameMeter } from './frameMeter'
 
 export interface LiveExerciseFigureProps {
   slug: string
@@ -26,9 +23,7 @@ export interface LiveExerciseFigureProps {
   maxHeight?: number
   /** Shown where the figure cannot be drawn (no WebGPU, or a GPU error). */
   fallback: ReactNode
-  /** Development: a frame-time readout under the figure, once it draws. */
-  showMeter?: boolean
-  /** Hide the decorative canvas from assistive tech while leaving `FrameTimeMeter` accessible. */
+  /** Hide the decorative canvas from assistive tech. */
   hideCanvasFromAccessibility?: boolean
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void
@@ -46,7 +41,6 @@ export function LiveExerciseFigure({
   width: room,
   maxHeight,
   fallback,
-  showMeter,
   hideCanvasFromAccessibility,
   onUnavailable,
 }: LiveExerciseFigureProps) {
@@ -59,12 +53,6 @@ export function LiveExerciseFigure({
   const palette = useMemo(() => chalkPalette(slug, sport, scheme), [slug, sport, scheme])
   // the clip's clearest teaching pose: where the clock starts, and the frame Reduce Motion holds
   const initialTime = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
-  const [meter] = useState(() => createFrameMeter(120))
-  // development: per-pass GPU timing, switched on from the figure's dev screen or Execute
-  const timing = useFigureTiming()
-  useEffect(() => {
-    if (!timing) meter.clearPasses()
-  }, [timing, meter])
   // Reduce Motion (or not yet known): hold one frame instead of looping
   const reducedMotion = useReducedMotion()
   const aspect = player.motion.consts.camera.aspect
@@ -81,8 +69,6 @@ export function LiveExerciseFigure({
     setFailedClip(null)
     setAttempt(attempt + 1)
   }
-  /** The attempt whose host reported it is drawing. Until then there is nothing to measure. */
-  const [drawing, setDrawing] = useState<number | null>(null)
 
   return (
     // touches pass through: the card under it owns the swipe between exercises
@@ -98,18 +84,13 @@ export function LiveExerciseFigure({
           width={width}
           height={height}
           paused={reducedMotion !== false}
-          meter={showMeter ? meter : undefined}
-          timing={showMeter && timing}
           fallback={fallback}
-          onReady={() => setDrawing(attempt)}
           onError={() => {
             setFailedClip(clip)
-            setDrawing(null)
             onUnavailable?.()
           }}
         />
       </View>
-      {showMeter && drawing === attempt ? <FrameTimeMeter meter={meter} /> : null}
     </View>
   )
 }

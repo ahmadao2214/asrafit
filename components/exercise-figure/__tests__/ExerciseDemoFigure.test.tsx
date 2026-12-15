@@ -5,12 +5,7 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { ExerciseDemoFigure } from '../ExerciseDemoFigure'
 import type { ExerciseFigureProps } from '../ExerciseFigure'
-import {
-  isFigureInWorkoutOn,
-  isFigureTimingOn,
-  setFigureInWorkout,
-  setFigureTiming,
-} from '../figureSwitch'
+import { isFigureInWorkoutOn, setFigureInWorkout } from '../figureSwitch'
 import { MOTION_BASE64 } from '../../../assets/exercise-figure'
 import { base64ToBytes, decodeMotion } from '../../../lib/exerciseFigure/motion'
 import { chalkPalette } from '../../../lib/exerciseFigure/chalk/palette'
@@ -53,29 +48,20 @@ jest.mock('../ExerciseFigure', () => {
     },
   }
 })
-const READY = {
-  pixelWidth: 720,
-  pixelHeight: 720,
-  pixelRatio: 3,
-  format: 'bgra8unorm',
-  adapter: 'test',
-}
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
-const card = (slug: string | undefined, showMeter = false) => (
+const card = (slug: string | undefined) => (
   <ExerciseDemoFigure
     slug={slug}
     sport="soccer"
     scheme="whiteboard"
     width={240}
-    showMeter={showMeter}
     fallback={<Text>icon tile</Text>}
   />
 )
-const show = (slug: string | undefined, showMeter = false) =>
-  render(card(slug, showMeter), { wrapper: AllTheProviders })
+const show = (slug: string | undefined) => render(card(slug), { wrapper: AllTheProviders })
 
 beforeEach(() => {
   mockHost.props = null
@@ -186,24 +172,16 @@ describe('ExerciseDemoFigure', () => {
     expect(mockHost.props?.paused).toBe(true)
   })
 
-  it('shows the frame-time readout only when asked, and only once the figure draws', () => {
+  it('keeps performance diagnostics out of the workout demo', () => {
     setFigureInWorkout(true)
-    const quiet = show('goblet_squat')
-    act(() => mockHost.props?.onReady?.(READY as never))
-    expect(quiet.queryByTestId('frame-time-meter')).toBeNull()
+    const view = show('goblet_squat')
+    expect(view.getByTestId('mock-figure-host')).toBeTruthy()
     expect(mockHost.props?.meter).toBeUndefined()
-    quiet.unmount()
-
-    const view = show('goblet_squat', true)
-    expect(mockHost.props?.meter).toBeDefined()
-    expect(view.queryByTestId('frame-time-meter')).toBeNull()
-    act(() => mockHost.props?.onReady?.(READY as never))
-    expect(view.getByTestId('frame-time-meter')).toBeTruthy()
-    act(() => mockHost.props?.onError?.(new Error('device broke')))
+    expect(mockHost.props?.timing).toBeUndefined()
     expect(view.queryByTestId('frame-time-meter')).toBeNull()
   })
 
-  it('hides only the decorative canvas when hideCanvasFromAccessibility is set, leaving FrameTimeMeter readable', () => {
+  it('hides the decorative canvas when hideCanvasFromAccessibility is set', () => {
     setFigureInWorkout(true)
     const view = render(
       <ExerciseDemoFigure
@@ -211,21 +189,16 @@ describe('ExerciseDemoFigure', () => {
         sport="soccer"
         scheme="whiteboard"
         width={240}
-        showMeter
         hideCanvasFromAccessibility
         fallback={null}
       />,
       { wrapper: AllTheProviders }
     )
-    act(() => mockHost.props?.onReady?.(READY as never))
     // decorative canvas is hidden from VoiceOver / TalkBack
     expect(view.queryByTestId('mock-figure-host')).toBeNull()
     expect(
       view.getByTestId('exercise-demo-canvas', { includeHiddenElements: true }).props
     ).toMatchObject({ 'aria-hidden': true })
-    // timing readout remains reachable by normal accessibility queries
-    expect(view.getByText(/0\.0 fps · avg 0\.0 ms/)).toBeTruthy()
-    expect(view.getByText(/median 0\.0 ms · dropped 0\.0%/)).toBeTruthy()
   })
 
   it('tells the card when the figure stops on a GPU error', () => {
@@ -250,7 +223,7 @@ describe('ExerciseDemoFigure', () => {
   it('shows no readout next to the icon where the figure cannot be drawn', () => {
     setFigureInWorkout(true)
     mockHost.canDraw = false
-    const view = show('plank', true)
+    const view = show('plank')
     expect(view.getByText('icon tile')).toBeTruthy()
     expect(view.queryByTestId('frame-time-meter')).toBeNull()
   })
@@ -303,16 +276,5 @@ describe('the figure-in-workout switch', () => {
     expect(isFigureInWorkoutOn()).toBe(true)
     show('goblet_squat')
     expect(mockHost.props).not.toBeNull()
-  })
-
-  it('keeps the GPU timing readout a development control: off in a release build', () => {
-    setFigureTiming(true)
-    try {
-      expect(isFigureTimingOn()).toBe(true)
-      dev.__DEV__ = false
-      expect(isFigureTimingOn()).toBe(false)
-    } finally {
-      setFigureTiming(false)
-    }
   })
 })

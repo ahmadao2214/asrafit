@@ -28,7 +28,7 @@ All three use the bundled motion files offline.
   contours and floor line. Supporting stripes use the undeformed surface so they follow the body.
 - `components/exercise-figure/ExerciseFigure.tsx` manages canvas sizing, animation, GPU errors,
   focus and background pauses. `ExerciseDemoFigure.tsx` loads the drawing code on demand.
-- `app/dev/exercise-figure.tsx` provides motion, sport, board, orbit and timing controls.
+- `app/dev/exercise-figure.tsx` provides motion, sport, board and orbit controls plus a frame-time readout.
 
 ## In the workout
 
@@ -44,11 +44,10 @@ hold (`useLiveDemo` in `figureSwitch.ts`):
 
 Otherwise Execute shows no stage and Exercise detail no card, so the screen reads as it does
 without the demo: an unknown exercise, Expo Go, a browser without WebGPU, or a GPU error never
-leave an empty frame or a "cannot draw" message. Developer controls (the GPU timing switch on
-Execute's stage and the frame-time readout) exist only in development builds.
+leave an empty frame or a "cannot draw" message.
 
 With Reduce Motion on, the figure holds one frame. Touches pass through it, so the swipe between
-exercises still works. In development, with GPU timing on, a frame-time readout sits under it.
+exercises still works.
 
 Historical checks on the earlier renderer, on an iOS simulator on 2026-11-30, in a real workout (goblet squat, reverse lunge and
 plank with figures; hip thrust and a stretch without):
@@ -112,9 +111,8 @@ The ground line's ends are found by the player from the shapes near the floor. T
 
 - Frame time on a physical iPhone. The gate: both Chalk-Cel passes within 4.0 ms of GPU time on the
   200 pt Execute stage, a 16.7 ms median frame interval with under 1% dropped (8.5 ms and 2% at
-  120 Hz). Development builds measure it: **GPU timing** on the dev screen turns on per-pass
-  timestamps (where the GPU has them) and adds a median and dropped-frame readout, here and on
-  Execute.
+  120 Hz). The developer viewer reports per-pass timestamps on supported hardware, along
+  with median frame time and dropped frames. Workout screens have no timing controls or readouts.
 - Have a coach review the muscle assignments and check rear views before release.
 - Repair the original box jump motion and verify foot contact before restoring it in place of the warm-up recording.
 - A still frame for lists. One live canvas per list row is too many. (Reduce Motion holds one frame of the live figure.)

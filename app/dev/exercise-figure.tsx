@@ -12,9 +12,7 @@ import { FrameTimeMeter } from '../../components/exercise-figure/FrameTimeMeter'
 import { createFrameMeter } from '../../components/exercise-figure/frameMeter'
 import {
   setFigureInWorkout,
-  setFigureTiming,
   useFigureInWorkout,
-  useFigureTiming,
 } from '../../components/exercise-figure/figureSwitch'
 import { figureBoardHex } from '../../components/screens/training/ExerciseDemoCard'
 import { Body, Caption, numeric } from '../../components/Typography'
@@ -58,10 +56,6 @@ function ExerciseFigureDevScreen() {
   const [scheme, setScheme] = useState<Scheme>('chalkboard')
   const [targetHz, setTargetHz] = useState<'auto' | 60 | 120>('auto')
   const inWorkout = useFigureInWorkout()
-  const timing = useFigureTiming()
-  useEffect(() => {
-    if (!timing) meter.clearPasses()
-  }, [timing, meter])
   useEffect(() => {
     meter.setTargetMs(targetHz === 'auto' ? null : 1000 / targetHz)
   }, [targetHz, meter])
@@ -137,7 +131,7 @@ function ExerciseFigureDevScreen() {
               width={FIGURE_SIZE}
               height={figureHeight}
               meter={meter}
-              timing={timing}
+              timing
               onReady={setInfo}
               onError={(e) => setError(e.message)}
             />
@@ -190,15 +184,6 @@ function ExerciseFigureDevScreen() {
               testID="exercise-figure-scheme"
             >
               {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'}
-            </Button>
-            <Button
-              size="$3"
-              onPress={() => setFigureTiming(!timing)}
-              testID="exercise-figure-timing"
-              accessibilityRole="switch"
-              accessibilityState={{ checked: timing }}
-            >
-              {timing ? 'GPU timing: on' : 'GPU timing: off'}
             </Button>
             <Button
               size="$3"

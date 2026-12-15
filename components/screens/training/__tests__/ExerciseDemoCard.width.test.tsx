@@ -2,7 +2,7 @@ import React from 'react'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { setFigureInWorkout, setFigureTiming } from '../../../exercise-figure/figureSwitch'
+import { setFigureInWorkout } from '../../../exercise-figure/figureSwitch'
 import { ExecuteDemoFigure, ExerciseDemoCard } from '../ExerciseDemoCard'
 
 // The figure itself is tested on its own; here it reports the width the card gives it, and
@@ -10,7 +10,6 @@ import { ExecuteDemoFigure, ExerciseDemoCard } from '../ExerciseDemoCard'
 const mockFigure = {
   onUnavailable: undefined as (() => void) | undefined,
   board: undefined as { sport: string; scheme: string } | undefined,
-  showMeter: undefined as boolean | undefined,
   hideCanvasFromAccessibility: undefined as boolean | undefined,
 }
 jest.mock('../../../exercise-figure/ExerciseDemoFigure', () => {
@@ -24,29 +23,20 @@ jest.mock('../../../exercise-figure/ExerciseDemoFigure', () => {
       scheme: string
       width: number
       maxHeight?: number
-      showMeter?: boolean
       hideCanvasFromAccessibility?: boolean
       onUnavailable?: () => void
     }) => {
       mockFigure.onUnavailable = props.onUnavailable
       mockFigure.board = { sport: props.sport, scheme: props.scheme }
-      mockFigure.showMeter = props.showMeter
       mockFigure.hideCanvasFromAccessibility = props.hideCanvasFromAccessibility
       const limit = props.maxHeight === undefined ? '' : ` up to ${props.maxHeight} tall`
       return ReactActual.createElement(
         MockView,
-        null,
-        ReactActual.createElement(
-          MockView,
-          {
-            'aria-hidden': props.hideCanvasFromAccessibility || undefined,
-            testID: 'exercise-demo-canvas',
-          },
-          ReactActual.createElement(MockText, null, `figure ${props.slug} ${props.width}${limit}`)
-        ),
-        props.showMeter
-          ? ReactActual.createElement(MockText, null, '0.0 fps · avg 0.0 ms · worst 0.0 ms')
-          : null
+        {
+          'aria-hidden': props.hideCanvasFromAccessibility || undefined,
+          testID: 'exercise-demo-canvas',
+        },
+        ReactActual.createElement(MockText, null, `figure ${props.slug} ${props.width}${limit}`)
       )
     },
   }
@@ -67,7 +57,6 @@ const layOut = (view: ReturnType<typeof render>, testID: string, width: number) 
 afterEach(() =>
   act(() => {
     setFigureInWorkout(true)
-    setFigureTiming(false)
   })
 )
 
@@ -95,7 +84,7 @@ describe('the demo on Execute', () => {
     expect(view.queryByText(/figure/, HIDDEN)).toBeNull()
     expect(view.getByTestId('execute-demo-room').props.style).toMatchObject({ height: 200 })
     layOut(view, 'execute-demo', 330)
-    // only the decorative canvas is hidden from assistive tech, not the stage or dev timing readout
+    // only the decorative canvas is hidden from assistive tech, not the stage
     expect(mockFigure.hideCanvasFromAccessibility).toBe(true)
     expect(view.getByTestId('exercise-demo-canvas', HIDDEN).props).toMatchObject({
       'aria-hidden': true,
@@ -109,27 +98,13 @@ describe('the demo on Execute', () => {
     expect(view.getByTestId('execute-demo-room').props.style).toMatchObject({ height: 200 })
   })
 
-  it('exposes the dev GPU timing switch and revealed timing text to assistive tech', () => {
+  it('keeps the exercise stage free of GPU timing controls in development', () => {
     const view = render(<ExecuteDemoFigure slug="plank" sport="basketball" scheme="chalkboard" />, {
       wrapper: AllTheProviders,
     })
     layOut(view, 'execute-demo', 330)
-    // normal role query (not includeHiddenElements): reachable by VoiceOver and TalkBack
-    const toggle = view.getByRole('switch')
-    expect(toggle.props.accessibilityState).toEqual({ checked: false })
-    expect(mockFigure.showMeter).toBe(false)
-    expect(view.queryByText(/0\.0 fps/)).toBeNull()
-
-    fireEvent.press(toggle)
-    expect(view.getByRole('switch').props.accessibilityState).toEqual({ checked: true })
-    expect(mockFigure.showMeter).toBe(true)
-    // revealed timing text is reachable by normal accessibility queries
-    expect(view.getByText(/0\.0 fps · avg 0\.0 ms/)).toBeTruthy()
-
-    fireEvent.press(view.getByRole('switch'))
-    expect(view.getByRole('switch').props.accessibilityState).toEqual({ checked: false })
-    expect(mockFigure.showMeter).toBe(false)
-    expect(view.queryByText(/0\.0 fps/)).toBeNull()
+    expect(view.queryByRole('switch', HIDDEN)).toBeNull()
+    expect(view.queryByText(/GPU timing/i, HIDDEN)).toBeNull()
   })
 
   it('takes its stage away after a GPU error, and tries again on the next lift and on a return visit', () => {
