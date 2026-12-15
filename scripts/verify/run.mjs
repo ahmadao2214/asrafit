@@ -37,7 +37,11 @@ import {
   signupEmail,
   writeCredentials,
 } from './persona.mjs'
-import { launchBrowser, runFlowFile } from './pw-runner.mjs'
+let pwRunnerPromise
+function loadPwRunner() {
+  pwRunnerPromise ||= import('./pw-runner.mjs')
+  return pwRunnerPromise
+}
 
 const distDir = path.join(root, 'dist-verify')
 // The signed-out screen check. It is not a journey, so it is not under .maestro/web.
@@ -142,6 +146,7 @@ export function verifyConcurrency(value = process.env.VERIFY_CONCURRENCY) {
 // Starts and quits the browser the runner would use, so doctor proves it works.
 async function chromiumVersion() {
   try {
+    const { launchBrowser } = await loadPwRunner()
     const browser = await launchBrowser()
     try {
       return { version: `Chromium ${browser.version()}` }
@@ -744,24 +749,34 @@ const personaCreateArgs = (state) => [
   '--json',
 ]
 
+function readPersonaRaw(file = personaFile) {
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null
+}
+
 export function createPersona(state) {
+  const previousRaw = readPersonaRaw()
   return finishPersonaCreate(
-    spawnSync(process.execPath, personaCreateArgs(state), { cwd: root, encoding: 'utf8' })
+    spawnSync(process.execPath, personaCreateArgs(state), { cwd: root, encoding: 'utf8' }),
+    { previousRaw }
   )
 }
 
 // persona create writes persona-latest.json, so concurrent callers must take
 // turns (playwrightIo serializes them).
 export async function createPersonaAsync(state) {
-  return finishPersonaCreate(await runNode(personaCreateArgs(state)))
+  const previousRaw = readPersonaRaw()
+  return finishPersonaCreate(await runNode(personaCreateArgs(state)), { previousRaw })
 }
 
-function finishPersonaCreate(result) {
+export function finishPersonaCreate(result, { previousRaw = null, file = personaFile } = {}) {
   if (result.stderr) process.stderr.write(result.stderr)
   if (result.status !== 0) {
     let leftover = null
     try {
-      leftover = readPersonaFile()
+      const currentRaw = readPersonaRaw(file)
+      if (currentRaw && currentRaw !== previousRaw) {
+        leftover = JSON.parse(currentRaw)
+      }
     } catch {
       leftover = null
     }
@@ -771,7 +786,8 @@ function finishPersonaCreate(result) {
   }
   const line = (result.stdout || '').trim().split('\n').filter(Boolean).at(-1) || ''
   if (line) console.log(line)
-  const persona = readPersonaFile()
+  const currentRaw = readPersonaRaw(file)
+  const persona = currentRaw ? JSON.parse(currentRaw) : null
   if (!persona) throw new Error('persona create did not write e2e-artifacts/persona-latest.json')
   maskPassword(persona.password)
   return persona
@@ -1007,9 +1023,12 @@ export function writePending(records, file = pendingFile) {
     fs.rmSync(file, { force: true })
     return
   }
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, JSON.stringify(open, null, 2))
-  fs.chmodSync(file, 0o600)
+  const dir = path.dirname(file)
+  fs.mkdirSync(dir, { recursive: true })
+  const tmp = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`
+  fs.writeFileSync(tmp, JSON.stringify(open, null, 2), { mode: 0o600 })
+  fs.chmodSync(tmp, 0o600)
+  fs.renameSync(tmp, file)
 }
 
 // One row per email. A finished row is dropped. A row that still needs a scrub
@@ -1241,6 +1260,7 @@ async function runPlaywright(browser, flowFile, outDir, url, persona) {
     env.PERSONA_EMAIL = persona.email
     env.PERSONA_PASSWORD = persona.password
   }
+  const { runFlowFile } = await loadPwRunner()
   const result = await runFlowFile({ browser, file: path.join(root, flowFile), outDir, env })
   if (result.status !== 'passed') {
     const error = new Error(`Playwright flow failed: ${result.error}`)
@@ -1259,6 +1279,7 @@ async function drive(url, submitting = submitMode(), flow = 'sign-in') {
     runMaestro(flowFile, outDir, url, persona || undefined)
     return
   }
+  const { launchBrowser } = await loadPwRunner()
   const browser = await launchBrowser()
   try {
     await runPlaywright(browser, flowFile, outDir, url, persona)
@@ -1311,7 +1332,8 @@ export function runSuite(flows, steps, now = Date.now) {
     }
     if (errors.length) {
       result.status = 'failed'
-      result.error = errors.join('; ')
+      const raw = errors.join('; ')
+      result.error = persona?.password ? raw.split(persona.password).join('[redacted]') : raw
     }
     result.seconds = Math.round((now() - started) / 1000)
     results.push(result)
@@ -1367,7 +1389,8 @@ export async function runSuiteAsync(flows, steps, { concurrency = 1, now = Date.
     }
     if (errors.length) {
       result.status = 'failed'
-      result.error = errors.join('; ')
+      const raw = errors.join('; ')
+      result.error = persona?.password ? raw.split(persona.password).join('[redacted]') : raw
     }
     result.seconds = Math.round((now() - started) / 1000)
     return result
@@ -1467,6 +1490,7 @@ export function webSuiteSteps(url, io = webIo) {
 async function runWebFlows(url, flows) {
   if (verifyEngine() === 'maestro') return runSuite(flows, webSuiteSteps(url))
   const concurrency = verifyConcurrency()
+  const { launchBrowser } = await loadPwRunner()
   const browser = await launchBrowser()
   console.log(`playwright: ${flows.length} flow(s), up to ${concurrency} at once`)
   try {
@@ -2233,7 +2257,8 @@ async function main() {
 }
 
 const invokedDirectly =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  process.argv[1] &&
+  fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))
 
 if (invokedDirectly) {
   main().catch((error) => {

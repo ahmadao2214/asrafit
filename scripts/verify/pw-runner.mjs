@@ -27,6 +27,48 @@ export const LOOKUP_TIMEOUT_MS = 17_000
 export const OPTIONAL_LOOKUP_TIMEOUT_MS = 7_000
 const POLL_MS = 200
 
+const OWNED_OUT_ENTRIES = new Set([
+  'logs',
+  'takeScreenshot',
+  'startRecording',
+  'screenshots',
+  'commands.json',
+  'result.json',
+  '.scrubbed',
+])
+
+export function isOwnedOutEntry(name) {
+  return OWNED_OUT_ENTRIES.has(name) || /^attempt-\d+$/.test(name)
+}
+
+export function prepareOutDir(outDir) {
+  if (fs.existsSync(outDir)) {
+    const stat = fs.lstatSync(outDir)
+    if (!stat.isDirectory()) {
+      throw new Error(`Refusing to overwrite non-directory --out path "${outDir}"`)
+    }
+    const entries = fs.readdirSync(outDir)
+    const unknown = entries.filter((name) => !isOwnedOutEntry(name))
+    if (unknown.length) {
+      throw new Error(
+        `Refusing to clean unrecognized --out directory "${outDir}" (unexpected: ${unknown.slice(0, 5).join(', ')})`
+      )
+    }
+    for (const name of entries) {
+      fs.rmSync(path.join(outDir, name), { recursive: true, force: true })
+    }
+  }
+  fs.mkdirSync(path.join(outDir, 'logs'), { recursive: true })
+}
+
+export function redactText(text, secrets = []) {
+  let out = String(text ?? '')
+  for (const secret of secrets) {
+    if (secret) out = out.split(secret).join('[redacted]')
+  }
+  return out
+}
+
 // --- flow files -----------------------------------------------------------
 
 // Pure: a Maestro flow file is an optional config document, `---`, and a list
@@ -193,8 +235,13 @@ export function elementMatches(element, selector) {
 // Pure: of the matching elements, keep the deepest (drop any match that is an
 // ancestor of another), order them top to bottom then left to right, and pick
 // `index` (default 0). Mirrors Maestro's deepestMatchingElement + index.
-export function pickMatch(elements, selector) {
-  const matches = elements.filter((element) => element.visible && elementMatches(element, selector))
+export function pickMatch(elements, selector, { requireHittable = false } = {}) {
+  const matches = elements.filter(
+    (element) =>
+      element.visible &&
+      (!requireHittable || element.hittable !== false) &&
+      elementMatches(element, selector)
+  )
   const deepest = matches.filter(
     (candidate) =>
       !matches.some((other) => other !== candidate && other.path.startsWith(`${candidate.path}/`))
@@ -283,21 +330,59 @@ export function collectElements() {
       }
       if (ids.length || texts.length) {
         // Layout is read only for candidates: Maestro's web driver omits
-        // elements that are hidden or outside the viewport.
+        // elements that are hidden, clipped by an overflow ancestor, or
+        // outside the viewport.
+        const isOverflowClipped = (value) =>
+          value === 'hidden' || value === 'clip' || value === 'scroll' || value === 'auto'
         const r = element.getBoundingClientRect()
-        const left = Math.max(0, r.left)
-        const top = Math.max(0, r.top)
-        const right = Math.min(width, r.right)
-        const bottom = Math.min(height, r.bottom)
+        let left = Math.max(0, r.left)
+        let top = Math.max(0, r.top)
+        let right = Math.min(width, r.right)
+        let bottom = Math.min(height, r.bottom)
+        if (getComputedStyle(element).position !== 'fixed') {
+          let parent = element.parentElement
+          while (parent && parent !== document.documentElement) {
+            const style = getComputedStyle(parent)
+            const clipX = isOverflowClipped(style.overflowX)
+            const clipY = isOverflowClipped(style.overflowY)
+            if (clipX || clipY) {
+              const pr = parent.getBoundingClientRect()
+              if (clipX) {
+                const cl = pr.left + parent.clientLeft
+                left = Math.max(left, cl)
+                right = Math.min(right, cl + parent.clientWidth)
+              }
+              if (clipY) {
+                const ct = pr.top + parent.clientTop
+                top = Math.max(top, ct)
+                bottom = Math.min(bottom, ct + parent.clientHeight)
+              }
+              if (right <= left || bottom <= top) break
+            }
+            parent = parent.parentElement
+          }
+        }
         const visible =
           right > left &&
           bottom > top &&
-          element.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })
+          element.checkVisibility({
+            visibilityProperty: true,
+            opacityProperty: true,
+            contentVisibilityAuto: true,
+          })
+        let hittable = false
+        if (visible) {
+          const hit = document.elementFromPoint(left + (right - left) / 2, top + (bottom - top) / 2)
+          hittable = Boolean(
+            hit && (element === hit || element.contains(hit) || hit.contains(element))
+          )
+        }
         out.push({
           path: childPath,
           ids,
           texts: texts.filter(Boolean),
           visible,
+          hittable,
           rect: { x: left, y: top, width: right - left, height: bottom - top },
         })
       }
@@ -372,28 +457,36 @@ class Recorder {
       if (!this.frames.length) return ''
       const list = path.join(this.dir, 'frames.txt')
       fs.writeFileSync(list, concatScript(this.frames, Date.now()))
-      const result = await runProcess(findFfmpeg(), [
-        '-y',
-        '-loglevel',
-        'error',
-        '-f',
-        'concat',
-        '-safe',
-        '0',
-        '-i',
-        list,
-        '-vf',
-        'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
-        '-c:v',
-        'libx264',
-        '-preset',
-        'veryfast',
-        '-movflags',
-        '+faststart',
-        this.file,
-      ])
+      const result = await runProcess(
+        findFfmpeg(),
+        [
+          '-y',
+          '-loglevel',
+          'error',
+          '-f',
+          'concat',
+          '-safe',
+          '0',
+          '-i',
+          list,
+          '-vf',
+          'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-movflags',
+          '+faststart',
+          this.file,
+        ],
+        { timeoutMs: 30_000 }
+      )
       if (result.status !== 0) {
-        this.log(`recording: ffmpeg exited ${result.status}: ${result.stderr.trim()}`)
+        this.log(
+          result.timedOut
+            ? `recording: ${result.stderr.trim()}`
+            : `recording: ffmpeg exited ${result.status}: ${result.stderr.trim()}`
+        )
         return ''
       }
       return this.file
@@ -403,15 +496,47 @@ class Recorder {
   }
 }
 
-function runProcess(command, args) {
+export function runProcess(command, args, { timeoutMs = 30_000, killGraceMs = 2_000 } = {}) {
   return new Promise((resolve) => {
     const child = spawn(command, args, { stdio: ['ignore', 'ignore', 'pipe'] })
     let stderr = ''
+    let settled = false
+    let timedOut = false
+    let graceTimer = null
+
+    const finish = (status, extraStderr = '') => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeoutTimer)
+      clearTimeout(graceTimer)
+      resolve({ status, timedOut, stderr: extraStderr ? `${stderr}${extraStderr}` : stderr })
+    }
+
+    const timeoutTimer = setTimeout(() => {
+      timedOut = true
+      try {
+        child.kill('SIGTERM')
+      } catch {}
+      graceTimer = setTimeout(() => {
+        try {
+          child.kill('SIGKILL')
+        } catch {}
+        child.unref?.()
+        finish(124, `\nffmpeg timed out after ${timeoutMs}ms`)
+      }, killGraceMs)
+    }, timeoutMs)
+
     child.stderr.on('data', (chunk) => {
       stderr += chunk
     })
-    child.on('error', (error) => resolve({ status: 1, stderr: error.message }))
-    child.on('close', (status) => resolve({ status: status ?? 1, stderr }))
+    child.on('error', (error) => finish(1, error.message))
+    child.on('close', (status, signal) => {
+      if (timedOut) {
+        finish(124, `\nffmpeg timed out after ${timeoutMs}ms${signal ? ` (${signal})` : ''}`)
+        return
+      }
+      finish(status ?? 1)
+    })
   })
 }
 
@@ -502,17 +627,26 @@ export const SUPPORTED_COMMANDS = [
 class FlowError extends Error {}
 
 export class FlowRunner {
-  constructor({ page, context, outDir, env = {}, log = () => {} }) {
+  constructor({ page, context, outDir, env = {}, log = () => {}, timeouts = {} }) {
     this.page = page
     this.context = context
     this.outDir = outDir
     this.scope = createScope(env)
     this.env = env
-    this.log = log
+    this.lookupTimeoutMs = timeouts.lookup ?? LOOKUP_TIMEOUT_MS
+    this.optionalLookupTimeoutMs = timeouts.optionalLookup ?? OPTIONAL_LOOKUP_TIMEOUT_MS
+    this.secrets = [
+      ...new Set([env.PERSONA_PASSWORD, process.env.PERSONA_PASSWORD].filter(Boolean)),
+    ]
+    this.log = (line) => log(this.redact(line))
     this.lastInteraction = 0
     this.recorder = null
     this.records = []
     this.cdp = null
+  }
+
+  redact(value) {
+    return redactText(value, this.secrets)
   }
 
   // Maestro shortens a lookup by the time since the last tap or input.
@@ -524,14 +658,14 @@ export class FlowRunner {
     return this.page.evaluate(collectElements).catch(() => [])
   }
 
-  async find(selector) {
-    return pickMatch(await this.elements(), selector)
+  async find(selector, options) {
+    return pickMatch(await this.elements(), selector, options)
   }
 
-  async waitFor(selector, timeout) {
+  async waitFor(selector, timeout, options) {
     const deadline = Date.now() + timeout
     for (;;) {
-      const { match } = await this.find(selector)
+      const { match } = await this.find(selector, options)
       if (match) return match
       if (Date.now() >= deadline) return null
       await sleep(POLL_MS)
@@ -569,11 +703,12 @@ export class FlowRunner {
     if (!condition) return true
     if (condition.visible !== undefined) {
       const selector = normalizeSelector(condition.visible)
-      if (!(await this.waitFor(selector, this.adjusted(OPTIONAL_LOOKUP_TIMEOUT_MS)))) return false
+      if (!(await this.waitFor(selector, this.adjusted(this.optionalLookupTimeoutMs)))) return false
     }
     if (condition.notVisible !== undefined) {
       const selector = normalizeSelector(condition.notVisible)
-      if (!(await this.waitGone(selector, this.adjusted(OPTIONAL_LOOKUP_TIMEOUT_MS)))) return false
+      if (!(await this.waitGone(selector, this.adjusted(this.optionalLookupTimeoutMs))))
+        return false
     }
     if (condition.true !== undefined) {
       const value = condition.true
@@ -606,16 +741,17 @@ export class FlowRunner {
       await this.execute(name, args, frame)
       record.status = 'passed'
     } catch (error) {
+      const safeMessage = this.redact(error.message)
       if (optional && !(error instanceof NestedFailure)) {
         record.status = 'skipped'
-        record.error = error.message
-        this.log(`  optional, continuing: ${error.message}`)
+        record.error = safeMessage
+        this.log(`  optional, continuing: ${safeMessage}`)
       } else {
         record.status = 'failed'
-        record.error = error.message
+        record.error = safeMessage
         throw error instanceof NestedFailure
           ? error
-          : new NestedFailure(`${name}: ${error.message}`)
+          : new NestedFailure(this.redact(`${name}: ${safeMessage}`))
       }
     } finally {
       record.ms = Date.now() - started
@@ -686,7 +822,7 @@ export class FlowRunner {
         return
       }
       case 'extendedWaitUntil': {
-        const timeout = Number(args?.timeout ?? LOOKUP_TIMEOUT_MS)
+        const timeout = Number(args?.timeout ?? this.lookupTimeoutMs)
         if (args?.visible !== undefined) {
           const selector = normalizeSelector(args.visible)
           if (!(await this.waitFor(selector, timeout))) {
@@ -704,7 +840,7 @@ export class FlowRunner {
       case 'assertVisible': {
         const selector = normalizeSelector(args)
         const timeout = this.adjusted(
-          selector.optional ? OPTIONAL_LOOKUP_TIMEOUT_MS : LOOKUP_TIMEOUT_MS
+          selector.optional ? this.optionalLookupTimeoutMs : this.lookupTimeoutMs
         )
         if (!(await this.waitFor(selector, timeout))) {
           throw new Error(`Assertion is false: ${describe(selector)} is visible`)
@@ -713,7 +849,7 @@ export class FlowRunner {
       }
       case 'assertNotVisible': {
         const selector = normalizeSelector(args)
-        if (!(await this.waitGone(selector, this.adjusted(LOOKUP_TIMEOUT_MS)))) {
+        if (!(await this.waitGone(selector, this.adjusted(this.lookupTimeoutMs)))) {
           throw new Error(`Assertion is false: ${describe(selector)} is not visible`)
         }
         return
@@ -724,8 +860,8 @@ export class FlowRunner {
         if (selector.point !== undefined) {
           point = parsePoint(selector.point, page.viewportSize() || VIEWPORT)
         } else {
-          const timeout = selector.optional ? OPTIONAL_LOOKUP_TIMEOUT_MS : LOOKUP_TIMEOUT_MS
-          const match = await this.waitFor(selector, timeout)
+          const timeout = selector.optional ? this.optionalLookupTimeoutMs : this.lookupTimeoutMs
+          const match = await this.waitFor(selector, timeout, { requireHittable: true })
           if (!match) throw new Error(`Element not found: ${describe(selector)}`)
           point = {
             x: match.rect.x + match.rect.width / 2,
@@ -878,14 +1014,23 @@ function sleep(ms) {
 // { status: 'passed' | 'failed', error?, seconds }; never rejects for a flow
 // failure. `env` holds VERIFY_URL and, for a persona, PERSONA_EMAIL and
 // PERSONA_PASSWORD.
-export async function runFlowFile({ browser, file, outDir, env = {}, echo = console.log }) {
-  fs.rmSync(outDir, { recursive: true, force: true })
-  fs.mkdirSync(path.join(outDir, 'logs'), { recursive: true })
+export async function runFlowFile({
+  browser,
+  file,
+  outDir,
+  env = {},
+  echo = console.log,
+  timeouts,
+}) {
+  prepareOutDir(outDir)
+  const secrets = [...new Set([env.PERSONA_PASSWORD, process.env.PERSONA_PASSWORD].filter(Boolean))]
+  const scrub = (value) => redactText(value, secrets)
   const logLines = []
   const log = (line) => {
-    const stamped = `${new Date().toISOString().slice(11, 23)} ${line}`
+    const clean = scrub(line)
+    const stamped = `${new Date().toISOString().slice(11, 23)} ${clean}`
     logLines.push(stamped)
-    echo?.(`[${path.basename(file, '.yaml')}] ${line}`)
+    echo?.(`[${path.basename(file, '.yaml')}] ${clean}`)
   }
   const consoleLines = []
   const started = Date.now()
@@ -896,17 +1041,18 @@ export async function runFlowFile({ browser, file, outDir, env = {}, echo = cons
     locale: 'en-US',
   })
   const page = await context.newPage()
-  page.on('console', (message) => consoleLines.push(`[${message.type()}] ${message.text()}`))
-  page.on('pageerror', (error) => consoleLines.push(`[pageerror] ${error.message}`))
-  const runner = new FlowRunner({ page, context, outDir, env, log })
+  page.on('console', (message) => consoleLines.push(scrub(`[${message.type()}] ${message.text()}`)))
+  page.on('pageerror', (error) => consoleLines.push(scrub(`[pageerror] ${error.message}`)))
+  const runner = new FlowRunner({ page, context, outDir, env, log, timeouts })
   let result
   try {
     await runner.runFile(path.resolve(file), env)
     result = { status: 'passed' }
   } catch (error) {
-    log(`FAILED: ${error.message}`)
+    const safeError = scrub(error.message)
+    log(`FAILED: ${safeError}`)
     await runner.failureScreenshot()
-    result = { status: 'failed', error: error.message }
+    result = { status: 'failed', error: safeError }
   } finally {
     await runner.stopRecording().catch((error) => log(`recording failed: ${error.message}`))
     await context.close().catch(() => {})
@@ -938,17 +1084,20 @@ async function main(argv) {
     if (process.env[name]) env[name] = process.env[name]
   }
   const browser = await launchBrowser()
+  let exitCode = 0
   try {
     const result = await runFlowFile({ browser, file, outDir, env })
     console.log(`evidence: ${outDir}`)
-    if (result.status !== 'passed') process.exit(1)
+    if (result.status !== 'passed') exitCode = 1
   } finally {
-    await browser.close()
+    await browser.close().catch(() => {})
   }
+  if (exitCode !== 0) process.exitCode = exitCode
 }
 
 const invokedDirectly =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  process.argv[1] &&
+  fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))
 
 if (invokedDirectly) {
   main(process.argv.slice(2)).catch((error) => {

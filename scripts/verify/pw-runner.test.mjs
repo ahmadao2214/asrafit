@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { root } from './flows.mjs'
@@ -13,18 +14,30 @@ import {
   createScope,
   elementMatches,
   interpolate,
+  launchBrowser,
   loadFlow,
   maestroRegex,
   normalizeSelector,
   parseFlowText,
   parsePoint,
   pickMatch,
+  prepareOutDir,
+  redactText,
+  runFlowFile,
+  runProcess,
   scriptParts,
   swipePoints,
 } from './pw-runner.mjs'
 
-function el(pathId, { ids = [], texts = [], visible = true, rect } = {}) {
-  return { path: pathId, ids, texts, visible, rect: rect || { x: 0, y: 0, width: 10, height: 10 } }
+function el(pathId, { ids = [], texts = [], visible = true, hittable = true, rect } = {}) {
+  return {
+    path: pathId,
+    ids,
+    texts,
+    visible,
+    hittable,
+    rect: rect || { x: 0, y: 0, width: 10, height: 10 },
+  }
 }
 
 describe('flow files', () => {
@@ -375,4 +388,159 @@ describe('FlowRunner commands', () => {
       /Unsupported command "pressKey"/
     )
   })
+
+  it('redacts persona passwords from failed selector/command errors and logs', async () => {
+    const logged = []
+    const page = fakePage({ initial: { elements: [] } })
+    const flow = new FlowRunner({
+      page,
+      context: { clearCookies: async () => {} },
+      outDir: path.join(dir, 'out'),
+      env: { VERIFY_URL: 'http://app/', PERSONA_PASSWORD: 'secret-pw' },
+      log: (line) => logged.push(line),
+    })
+    flow.adjusted = () => 0
+
+    let thrown = null
+    try {
+      await flow.runFile(flowFile('- assertVisible: ${PERSONA_PASSWORD}\n'))
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown?.message).toBe('assertVisible: Assertion is false: text "[redacted]" is visible')
+    expect(JSON.stringify(flow.records)).not.toContain('secret-pw')
+    expect(logged.join('\n')).not.toContain('secret-pw')
+    expect(redactText('bad secret-pw here', ['secret-pw'])).toBe('bad [redacted] here')
+  })
+
+  it('ignores non-hittable elements only when tapOn requires pointer hit-testing', () => {
+    const covered = el('/0', { texts: ['Save'], hittable: false })
+    expect(pickMatch([covered], { text: 'Save' }).match).not.toBeNull()
+    expect(pickMatch([covered], { text: 'Save' }, { requireHittable: true }).match).toBeNull()
+  })
+
+  it('refuses to wipe an --out directory containing unrecognized files', () => {
+    const foreign = path.join(dir, 'foreign')
+    fs.mkdirSync(foreign, { recursive: true })
+    fs.writeFileSync(path.join(foreign, 'keep.txt'), 'do not delete')
+    expect(() => prepareOutDir(foreign)).toThrow(/Refusing to clean unrecognized/)
+    expect(fs.readFileSync(path.join(foreign, 'keep.txt'), 'utf8')).toBe('do not delete')
+
+    const owned = path.join(dir, 'owned')
+    fs.mkdirSync(path.join(owned, 'logs'), { recursive: true })
+    fs.mkdirSync(path.join(owned, 'attempt-1'), { recursive: true })
+    fs.writeFileSync(path.join(owned, 'commands.json'), '[]')
+    prepareOutDir(owned)
+    expect(fs.existsSync(path.join(owned, 'commands.json'))).toBe(false)
+    expect(fs.existsSync(path.join(owned, 'logs'))).toBe(true)
+  })
+
+  it('terminates hung subprocesses within timeoutMs and does not exit(1) inside try', async () => {
+    const started = Date.now()
+    const res = await runProcess(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+      timeoutMs: 150,
+      killGraceMs: 100,
+    })
+    expect(res.timedOut).toBe(true)
+    expect(res.status).toBe(124)
+    expect(Date.now() - started).toBeLessThan(3000)
+
+    const src = fs.readFileSync(path.join(root, 'scripts/verify/pw-runner.mjs'), 'utf8')
+    expect(src).toContain('process.exitCode = exitCode')
+  })
+})
+
+describe('Chromium layout clipping and redaction', () => {
+  it('excludes scroll-clipped elements from visibility, allows swiping them into view, blocks occluded taps, and scrubs failed runFlowFile output', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-chrome-'))
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' })
+      res.end(`<!doctype html>
+        <html>
+          <body style="margin:0">
+            <div id="status" style="height:24px">Idle</div>
+            <div id="scroll" style="height:180px;width:400px;overflow-y:auto;position:relative">
+              <div style="height:360px">Spacer</div>
+              <button data-testid="clipped-btn" onclick="document.getElementById('status').textContent='Clicked'">Save</button>
+            </div>
+            <div style="position:relative;width:200px;height:60px">
+              <button data-testid="covered-btn" style="width:160px;height:40px">Blocked</button>
+              <div style="position:fixed;left:0;top:210px;width:300px;height:80px;z-index:20">Overlay</div>
+            </div>
+          </body>
+        </html>`)
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${server.address().port}/`
+    const browser = await launchBrowser()
+    try {
+      const flowPass = path.join(dir, 'clip-scroll.yaml')
+      fs.writeFileSync(
+        flowPass,
+        `url: ${url}
+---
+- launchApp
+- assertNotVisible:
+    id: clipped-btn
+- repeat:
+    while:
+      notVisible:
+        id: clipped-btn
+    times: 4
+    commands:
+      - swipe:
+          start: "20%, 25%"
+          end: "20%, 5%"
+          duration: 150
+- assertVisible:
+    id: clipped-btn
+- tapOn:
+    id: clipped-btn
+- assertVisible: "Clicked"
+`
+      )
+      const resPass = await runFlowFile({
+        browser,
+        file: flowPass,
+        outDir: path.join(dir, 'out-pass'),
+        env: { VERIFY_URL: url },
+        echo: () => {},
+        timeouts: { lookup: 300, optionalLookup: 150 },
+      })
+      expect(resPass.status).toBe('passed')
+
+      const flowBlocked = path.join(dir, 'blocked-secret.yaml')
+      fs.writeFileSync(
+        flowBlocked,
+        `url: ${url}
+---
+- launchApp
+- assertVisible:
+    id: covered-btn
+- tapOn:
+    id: "covered-btn|\${PERSONA_PASSWORD}"
+`
+      )
+      const resFail = await runFlowFile({
+        browser,
+        file: flowBlocked,
+        outDir: path.join(dir, 'out-fail'),
+        env: { VERIFY_URL: url, PERSONA_PASSWORD: 'ultra-secret-pw' },
+        echo: () => {},
+        timeouts: { lookup: 250, optionalLookup: 150 },
+      })
+      expect(resFail.status).toBe('failed')
+      expect(resFail.error).not.toContain('ultra-secret-pw')
+      expect(fs.readFileSync(path.join(dir, 'out-fail/logs/runner.log'), 'utf8')).not.toContain(
+        'ultra-secret-pw'
+      )
+      expect(fs.readFileSync(path.join(dir, 'out-fail/commands.json'), 'utf8')).not.toContain(
+        'ultra-secret-pw'
+      )
+    } finally {
+      await browser.close()
+      server.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
 })

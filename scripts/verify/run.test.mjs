@@ -12,6 +12,7 @@ import {
   assertWorkoutLoop,
   cleanupPending,
   createSignupPersona,
+  finishPersonaCreate,
   hasCdpTransportCrash,
   isCdpTransportCrash,
   ownServerReady,
@@ -115,6 +116,35 @@ describe('verify run', () => {
       } catch {
         // already stopped
       }
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('runs `run.mjs plan` with no node_modules installed (e2e-plan CI job)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-plan-no-deps-'))
+    try {
+      const verifyDir = path.join(dir, 'scripts/verify')
+      const webDir = path.join(dir, '.maestro/web')
+      fs.mkdirSync(verifyDir, { recursive: true })
+      fs.mkdirSync(webDir, { recursive: true })
+      for (const name of ['run.mjs', 'flows.mjs', 'targets.mjs', 'persona.mjs']) {
+        fs.copyFileSync(path.join(root, 'scripts/verify', name), path.join(verifyDir, name))
+      }
+      fs.writeFileSync(path.join(webDir, 'sign-in.yaml'), 'url: ${VERIFY_URL}\n---\n- launchApp\n')
+      const output = path.join(dir, 'gh-output')
+      fs.writeFileSync(output, '')
+
+      const planned = spawnSync(process.execPath, [path.join(verifyDir, 'run.mjs'), 'plan'], {
+        cwd: dir,
+        encoding: 'utf8',
+        timeout: 8000,
+        env: { ...process.env, GITHUB_EVENT_NAME: 'push', GITHUB_OUTPUT: output },
+      })
+      expect(planned.status).toBe(0)
+      const gh = fs.readFileSync(output, 'utf8')
+      expect(gh).toContain('run_e2e=true')
+      expect(gh).toContain('shards=')
+    } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
@@ -854,9 +884,71 @@ describe('pending personas', () => {
       expect(readPending(file)).toEqual(open)
       writePending([], file)
       expect(fs.existsSync(file)).toBe(false)
+      expect(fs.readdirSync(dir).filter((name) => name.includes('.tmp.'))).toEqual([])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('does not attach another flow’s persona when persona create fails before writing', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-create-race-'))
+    const file = path.join(dir, 'persona-latest.json')
+    try {
+      const flowA = JSON.stringify({ email: 'flow-a@example.com', password: 'pw-a' })
+      fs.writeFileSync(file, flowA)
+
+      let errSame = null
+      try {
+        finishPersonaCreate({ status: 1, stdout: '', stderr: '' }, { previousRaw: flowA, file })
+      } catch (error) {
+        errSame = error
+      }
+      expect(errSame?.persona).toBeUndefined()
+
+      const flowB = JSON.stringify({ email: 'flow-b@example.com', password: 'pw-b' })
+      fs.writeFileSync(file, flowB)
+      let errNew = null
+      try {
+        finishPersonaCreate({ status: 1, stdout: '', stderr: '' }, { previousRaw: flowA, file })
+      } catch (error) {
+        errNew = error
+      }
+      expect(errNew?.persona?.email).toBe('flow-b@example.com')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('redacts persona passwords from error strings before result.json/web-results.json are written', async () => {
+    const syncResults = runSuite(
+      ['sign-in'],
+      {
+        createPersona: () => ({ email: 'a@example.com', password: 's3cret-sync-pw' }),
+        drive: () => {
+          throw new Error('assertVisible "s3cret-sync-pw" failed')
+        },
+        redact: () => {},
+        deletePersona: () => {},
+      },
+      () => 0
+    )
+    expect(syncResults[0].status).toBe('failed')
+    expect(syncResults[0].error).toBe('assertVisible "[redacted]" failed')
+
+    const asyncResults = await runSuiteAsync(
+      ['sign-in'],
+      {
+        createPersona: async () => ({ email: 'b@example.com', password: 's3cret-async-pw' }),
+        drive: async () => {
+          throw new Error('tapOn "s3cret-async-pw" missing')
+        },
+        redact: async () => {},
+        deletePersona: async () => {},
+      },
+      { concurrency: 1, now: () => 0 }
+    )
+    expect(asyncResults[0].status).toBe('failed')
+    expect(asyncResults[0].error).toBe('tapOn "[redacted]" missing')
   })
 })
 
