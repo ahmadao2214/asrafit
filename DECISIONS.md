@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-15 · Astra · Use Warm skin B with Chalk-Cel for live exercise demos and keep the raw box jump in the developer viewer only · The recorded feet intersect the box, so both demos use the warm-up jump with a step down. Skin tone selection remains separate in #250.
 - 2026-12-14 · Lead · Bound canvas setup retries and share demo failure for the current lift · Hide unavailable demos without losing coaching cues or disabling later lifts.
 
 - 2026-11-29 · Lead · Track's sport mark is the approved stadium oval, drawn in one colour like the other 26 · Azhar's call.
@@ -205,3 +206,4 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-15 — Remove dead code and the Storybook workbench: unreachable `components/`/`lib/`/`hooks/` modules and their tests, ChalkClap (frame loop inlined into `lib/coachSealEngine.ts`), `stories/`, `.storybook/`, Storybook/vite devDeps, `design/`, `pr-assets/`, old docs, `biome.json`, `scripts/proto-check`. Kept `lib/calculations.ts`, `lib/intensityScaling.ts`, `lib/index.ts`, `lib/sportAnimations.ts`, `lib/sportAnimationChecks.ts`, `scripts/boards/`, and `scripts/codemods/` (live tests, board geometry check, and documented codemod). Live test fixtures moved to `components/screens/training/__tests__/fixtures/`.
 
 - 2026-12-15 — Run the Playwright runner suite on a Jest shard. Its Chromium test took 17.2s in CI run 49626441853 and pushed the serial Bun job over 30s. Both jobs keep their existing budgets.
+- 2026-12-15 · Astra · Remove the GPU timing switch. Keep performance readings in the developer viewer so exercise demos have a fixed stage and no diagnostic overlay.

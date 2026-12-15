@@ -74,30 +74,30 @@ export const PACKED_BASE_FLOATS = 2440
 /** Floats in one packed block (620 vec4: 610 base + 10 v3 multi-prop/env). */
 export const PACKED_FLOATS = 2480
 
-export interface FigureRenderer {
-  /** Draw one frame into `target`. `packed` has PACKED_FLOATS floats. */
+export interface FigureRenderer<P = FigurePalette> {
+  /** Draw one frame into `target`. The player supplies the renderer-specific frame block. */
   render(target: GPUTextureView, packed: Float32Array): void
   /** Recolour the figure (sport, scheme, earned kit): one uniform write, no shader rebuild. */
-  setPalette(palette: FigurePalette): void
+  setPalette(palette: P): void
   /** GPU milliseconds per pass of the last frame, when created with `timing` (development). */
   readTimings?: () => Promise<number[]>
   destroy(): void
 }
 
-export interface FigureRendererOptions {
+export interface FigureRendererOptions<P = FigurePalette> {
   format: GPUTextureFormat
   /** Target size in physical pixels. */
   width: number
   height: number
   /** Prop signed-distance grid, 8-bit: value = clamp(d / 0.014, -1, 1) * 127 + 128. Index (i * ny + j) * nz + k. */
   propSdf?: { data: Uint8Array; shape: [number, number, number]; voxelM: number; ijk0: Vec3 }
-  /** The colours. Default: `deriveFigurePalette('basketball', 'whiteboard')`. */
-  palette?: FigurePalette
+  /** The colours, in the renderer’s own palette format. */
+  palette?: P
   /** Measure GPU time per pass (needs the `timestamp-query` device feature). Development only. */
   timing?: boolean
 }
 
-export type CreateFigureRenderer = (
+export type CreateFigureRenderer<P = FigurePalette> = (
   device: GPUDevice,
-  opts: FigureRendererOptions
-) => FigureRenderer
+  opts: FigureRendererOptions<P>
+) => FigureRenderer<P>

@@ -5,16 +5,11 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { ExerciseDemoFigure } from '../ExerciseDemoFigure'
 import type { ExerciseFigureProps } from '../ExerciseFigure'
-import {
-  isFigureInWorkoutOn,
-  isFigureTimingOn,
-  setFigureInWorkout,
-  setFigureTiming,
-} from '../figureSwitch'
+import { isFigureInWorkoutOn, setFigureInWorkout } from '../figureSwitch'
 import { MOTION_BASE64 } from '../../../assets/exercise-figure'
 import { base64ToBytes, decodeMotion } from '../../../lib/exerciseFigure/motion'
-import { deriveFigurePalette } from '../../../lib/exerciseFigure/palette'
-import { PACKED_FLOATS } from '../../../lib/exerciseFigure/types'
+import { chalkPalette } from '../../../lib/exerciseFigure/chalk/palette'
+import { BONE_FLOATS, SCENE_FLOATS } from '../../../lib/exerciseFigure/chalk/renderer'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 
@@ -25,12 +20,16 @@ jest.mock('../../../hooks/useReducedMotion', () => ({
 
 // The host is tested on its own. Here it records what the card asks of it, and can stand in
 // for a device that cannot draw.
-const mockHost = { props: null as ExerciseFigureProps | null, canDraw: true, mounts: 0 }
+const mockHost = {
+  props: null as ExerciseFigureProps<Float32Array> | null,
+  canDraw: true,
+  mounts: 0,
+}
 jest.mock('../ExerciseFigure', () => {
   const { View: MockView } = jest.requireActual<typeof import('react-native')>('react-native')
   const ReactActual = jest.requireActual<typeof import('react')>('react')
   return {
-    ExerciseFigure: (props: ExerciseFigureProps) => {
+    ExerciseFigure: (props: ExerciseFigureProps<Float32Array>) => {
       mockHost.props = props
       // like the real host: once it has failed it stays on its fallback until it is remounted
       const [failed, setFailed] = ReactActual.useState(false)
@@ -49,29 +48,20 @@ jest.mock('../ExerciseFigure', () => {
     },
   }
 })
-const READY = {
-  pixelWidth: 720,
-  pixelHeight: 720,
-  pixelRatio: 3,
-  format: 'bgra8unorm',
-  adapter: 'test',
-}
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
-const card = (slug: string | undefined, showMeter = false) => (
+const card = (slug: string | undefined) => (
   <ExerciseDemoFigure
     slug={slug}
     sport="soccer"
     scheme="whiteboard"
     width={240}
-    showMeter={showMeter}
     fallback={<Text>icon tile</Text>}
   />
 )
-const show = (slug: string | undefined, showMeter = false) =>
-  render(card(slug, showMeter), { wrapper: AllTheProviders })
+const show = (slug: string | undefined) => render(card(slug), { wrapper: AllTheProviders })
 
 beforeEach(() => {
   mockHost.props = null
@@ -101,7 +91,7 @@ describe('ExerciseDemoFigure', () => {
     expect([props.width, props.height]).toEqual([240, 240])
     expect(props.paused).toBe(false)
     expect(props.propSdf).toBeDefined() // the kettlebell's grid
-    expect(props.getPacked(0.5).length).toBe(PACKED_FLOATS)
+    expect(props.getPacked(0.5).length).toBe(BONE_FLOATS + SCENE_FLOATS)
   })
 
   it("colours the figure from the athlete's sport and scheme and starts on the teaching pose", () => {
@@ -109,7 +99,7 @@ describe('ExerciseDemoFigure', () => {
     show('romanian_deadlift')
     const props = mockHost.props
     if (!props) throw new Error('the host was not rendered')
-    expect(props.palette).toEqual(deriveFigurePalette('soccer', 'whiteboard'))
+    expect(props.palette).toEqual(chalkPalette('romanian_deadlift', 'soccer', 'whiteboard'))
     // the RDL's teaching pose is half way through its loop
     const motion = decodeMotion(base64ToBytes(MOTION_BASE64.rdl))
     expect(props.initialTime).toBeCloseTo((0.5 * motion.loopFrames) / motion.consts.fps)
@@ -157,7 +147,7 @@ describe('ExerciseDemoFigure', () => {
     expect([mockHost.props?.width, mockHost.props?.height]).toEqual([199, 99])
   })
 
-  it('shows the card as before for an exercise without a motion', () => {
+  it('shows the card as before for an exercise without a usable teaching motion', () => {
     setFigureInWorkout(true)
     for (const slug of ['unmapped_placeholder_lift', 'toString', '', undefined]) {
       const view = show(slug)
@@ -182,24 +172,16 @@ describe('ExerciseDemoFigure', () => {
     expect(mockHost.props?.paused).toBe(true)
   })
 
-  it('shows the frame-time readout only when asked, and only once the figure draws', () => {
+  it('keeps performance diagnostics out of the workout demo', () => {
     setFigureInWorkout(true)
-    const quiet = show('goblet_squat')
-    act(() => mockHost.props?.onReady?.(READY as never))
-    expect(quiet.queryByTestId('frame-time-meter')).toBeNull()
+    const view = show('goblet_squat')
+    expect(view.getByTestId('mock-figure-host')).toBeTruthy()
     expect(mockHost.props?.meter).toBeUndefined()
-    quiet.unmount()
-
-    const view = show('goblet_squat', true)
-    expect(mockHost.props?.meter).toBeDefined()
-    expect(view.queryByTestId('frame-time-meter')).toBeNull()
-    act(() => mockHost.props?.onReady?.(READY as never))
-    expect(view.getByTestId('frame-time-meter')).toBeTruthy()
-    act(() => mockHost.props?.onError?.(new Error('device broke')))
+    expect(mockHost.props?.timing).toBeUndefined()
     expect(view.queryByTestId('frame-time-meter')).toBeNull()
   })
 
-  it('hides only the decorative canvas when hideCanvasFromAccessibility is set, leaving FrameTimeMeter readable', () => {
+  it('hides the decorative canvas when hideCanvasFromAccessibility is set', () => {
     setFigureInWorkout(true)
     const view = render(
       <ExerciseDemoFigure
@@ -207,21 +189,16 @@ describe('ExerciseDemoFigure', () => {
         sport="soccer"
         scheme="whiteboard"
         width={240}
-        showMeter
         hideCanvasFromAccessibility
         fallback={null}
       />,
       { wrapper: AllTheProviders }
     )
-    act(() => mockHost.props?.onReady?.(READY as never))
     // decorative canvas is hidden from VoiceOver / TalkBack
     expect(view.queryByTestId('mock-figure-host')).toBeNull()
     expect(
       view.getByTestId('exercise-demo-canvas', { includeHiddenElements: true }).props
     ).toMatchObject({ 'aria-hidden': true })
-    // timing readout remains reachable by normal accessibility queries
-    expect(view.getByText(/0\.0 fps · avg 0\.0 ms/)).toBeTruthy()
-    expect(view.getByText(/median 0\.0 ms · dropped 0\.0%/)).toBeTruthy()
   })
 
   it('tells the card when the figure stops on a GPU error', () => {
@@ -246,7 +223,7 @@ describe('ExerciseDemoFigure', () => {
   it('shows no readout next to the icon where the figure cannot be drawn', () => {
     setFigureInWorkout(true)
     mockHost.canDraw = false
-    const view = show('plank', true)
+    const view = show('plank')
     expect(view.getByText('icon tile')).toBeTruthy()
     expect(view.queryByTestId('frame-time-meter')).toBeNull()
   })
@@ -299,16 +276,5 @@ describe('the figure-in-workout switch', () => {
     expect(isFigureInWorkoutOn()).toBe(true)
     show('goblet_squat')
     expect(mockHost.props).not.toBeNull()
-  })
-
-  it('keeps the GPU timing readout a development control: off in a release build', () => {
-    setFigureTiming(true)
-    try {
-      expect(isFigureTimingOn()).toBe(true)
-      dev.__DEV__ = false
-      expect(isFigureTimingOn()).toBe(false)
-    } finally {
-      setFigureTiming(false)
-    }
   })
 })

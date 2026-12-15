@@ -1,10 +1,10 @@
 import React, { useState, type ReactNode } from 'react'
-import { Pressable, View, type LayoutChangeEvent } from 'react-native'
+import { View, type LayoutChangeEvent } from 'react-native'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { ExerciseDemoFigure } from '../../exercise-figure/ExerciseDemoFigure'
-import { setFigureTiming, useFigureTiming, useLiveDemo } from '../../exercise-figure/figureSwitch'
+import { useLiveDemo } from '../../exercise-figure/figureSwitch'
 import { Caption, Divider } from '../../system'
 import { ListCard } from './TrainingParts'
 
@@ -50,7 +50,6 @@ function DemoFigureTile({
   sport,
   scheme,
   maxWidth,
-  showMeter,
   onUnavailable,
   testID,
 }: {
@@ -58,7 +57,6 @@ function DemoFigureTile({
   sport: Sport | string
   scheme: Scheme
   maxWidth: number
-  showMeter?: boolean
   onUnavailable: () => void
   testID: string
 }) {
@@ -81,7 +79,6 @@ function DemoFigureTile({
             sport={sport}
             scheme={scheme}
             width={Math.min(maxWidth, room)}
-            showMeter={showMeter}
             fallback={null}
             onUnavailable={onUnavailable}
           />
@@ -114,8 +111,6 @@ export function ExerciseDemoCard({
   onUnavailable,
 }: ExerciseDemoCardProps) {
   const { live, fail } = useDrawableDemo(slug)
-  // development: the GPU timing switch also shows the frame-time readout under the figure
-  const timing = useFigureTiming()
   if (!live) return null
   return (
     <ListCard testID={testID}>
@@ -130,7 +125,6 @@ export function ExerciseDemoCard({
             sport={sport}
             scheme={scheme}
             maxWidth={CARD_FIGURE_WIDTH}
-            showMeter={timing}
             onUnavailable={onUnavailable ?? fail}
             testID={testID}
           />
@@ -155,16 +149,12 @@ export function ExecuteDemoFigure({
   onUnavailable,
 }: ExerciseDemoCardProps) {
   const { live, fail } = useDrawableDemo(slug)
-  // development: the GPU timing switch also shows the frame-time readout here, under the
-  // figure (the stage grows to hold it)
-  const timing = useFigureTiming()
   // the stage's width, known after the first layout
   const [room, setRoom] = useState<number | null>(null)
   if (!live) return null
   return (
     <YStack
-      height={timing ? undefined : EXECUTE_STAGE_HEIGHT}
-      minH={EXECUTE_STAGE_HEIGHT}
+      height={EXECUTE_STAGE_HEIGHT}
       rounded={RADIUS_ROLES.container}
       overflow="hidden"
       items="center"
@@ -174,31 +164,16 @@ export function ExecuteDemoFigure({
       testID={`${testID}-room`}
     >
       {room !== null && room > 0 ? (
-        <>
-          <ExerciseDemoFigure
-            slug={slug}
-            sport={sport}
-            scheme={scheme}
-            width={room}
-            maxHeight={EXECUTE_STAGE_HEIGHT}
-            showMeter={timing}
-            hideCanvasFromAccessibility
-            fallback={null}
-            onUnavailable={onUnavailable ?? fail}
-          />
-          {__DEV__ ? (
-            <Pressable
-              onPress={() => setFigureTiming(!timing)}
-              hitSlop={8}
-              style={{ position: 'absolute', top: 6, right: 8, opacity: 0.7 }}
-              testID={`${testID}-timing`}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: timing }}
-            >
-              <Caption>{timing ? 'GPU timing: on' : 'GPU timing: off'}</Caption>
-            </Pressable>
-          ) : null}
-        </>
+        <ExerciseDemoFigure
+          slug={slug}
+          sport={sport}
+          scheme={scheme}
+          width={room}
+          maxHeight={EXECUTE_STAGE_HEIGHT}
+          hideCanvasFromAccessibility
+          fallback={null}
+          onUnavailable={onUnavailable ?? fail}
+        />
       ) : null}
     </YStack>
   )

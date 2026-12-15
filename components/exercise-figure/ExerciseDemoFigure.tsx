@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
-import { figureClipForSlug } from '../../lib/exerciseFigure/clips'
+import { teachingClipForSlug } from '../../lib/exerciseFigure/clips'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { useFigureInWorkout } from './figureSwitch'
 
 export interface ExerciseDemoFigureProps {
   /** The exercise's slug. Exercises without a figure motion show `fallback`. */
   slug: string | null | undefined
-  /** The athlete's sport: the figure's kit colours. */
+  /** The athlete's sport: the hue for muscle highlights. */
   sport: Sport | string
   /** The board the figure is drawn on (its background, chalk or ink). */
   scheme: Scheme
@@ -16,9 +16,7 @@ export interface ExerciseDemoFigureProps {
   maxHeight?: number
   /** What the card shows without the figure: switch off (development), no motion, no WebGPU, or a GPU error. */
   fallback: ReactNode
-  /** Development: a frame-time readout under the figure. */
-  showMeter?: boolean
-  /** Hide the decorative canvas from assistive tech while keeping any dev readout accessible. */
+  /** Hide the decorative canvas from assistive tech. */
   hideCanvasFromAccessibility?: boolean
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void
@@ -39,24 +37,23 @@ export function ExerciseDemoFigure({
   width,
   maxHeight,
   fallback,
-  showMeter,
   hideCanvasFromAccessibility,
   onUnavailable,
 }: ExerciseDemoFigureProps) {
   const enabled = useFigureInWorkout()
-  const clip = enabled ? figureClipForSlug(slug) : null
-  if (!clip) return <>{fallback}</>
+  const clip = enabled ? teachingClipForSlug(slug) : null
+  if (!clip || !slug) return <>{fallback}</>
   const { LiveExerciseFigure } =
     require('./LiveExerciseFigure') as typeof import('./LiveExerciseFigure')
   return (
     <LiveExerciseFigure
+      slug={slug}
       clip={clip}
       sport={sport}
       scheme={scheme}
       width={width}
       maxHeight={maxHeight}
       fallback={fallback}
-      showMeter={showMeter}
       hideCanvasFromAccessibility={hideCanvasFromAccessibility}
       onUnavailable={onUnavailable}
     />

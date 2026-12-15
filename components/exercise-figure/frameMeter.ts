@@ -20,7 +20,7 @@ export interface FrameStats {
   /** Share of intervals longer than 1.5 x the target interval (dropped frames), 0..1. */
   dropped: number
   /**
-   * GPU ms per pass of the latest timed frame (march, marks, cover, distH, distV, compose),
+   * GPU ms per pass of the latest timed frame (skin and compose),
    * with timing on (development). Null until measured.
    */
   passMs: number[] | null

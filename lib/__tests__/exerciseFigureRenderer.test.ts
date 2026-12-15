@@ -1,4 +1,6 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
+import { chalkPalette } from '../exerciseFigure/chalk/palette'
+import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
 import { base64ToBytes, sampleMotion } from '../exerciseFigure/motion'
 import { loadPropSdf } from '../exerciseFigure/props'
@@ -311,9 +313,18 @@ describe('passRects', () => {
 // A GPUDevice that records what the renderer does with it.
 function fakeDevice() {
   const g = globalThis as Record<string, unknown>
-  g.GPUBufferUsage = { UNIFORM: 1, COPY_DST: 2, QUERY_RESOLVE: 4, COPY_SRC: 8, MAP_READ: 16 }
+  g.GPUBufferUsage = {
+    UNIFORM: 1,
+    COPY_DST: 2,
+    QUERY_RESOLVE: 4,
+    COPY_SRC: 8,
+    MAP_READ: 16,
+    VERTEX: 32,
+    INDEX: 64,
+  }
   g.GPUTextureUsage = { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4, COPY_DST: 8 }
   const alive = new Set<object>()
+  const indexed: number[] = []
   const scissors: { target: [number, number]; rect: number[] }[] = []
   const writes: { size: number; buffer: unknown; data: unknown }[] = []
   const clears: { r: number; g: number; b: number; a: number }[] = []
@@ -353,6 +364,9 @@ function fakeDevice() {
             scissors.push({ target: [size[0], size[1]], rect }),
           setPipeline: () => {},
           setBindGroup: () => {},
+          setVertexBuffer: () => {},
+          setIndexBuffer: () => {},
+          drawIndexed: (count: number) => indexed.push(count),
           draw: () => {},
           end: () => {},
         }
@@ -374,6 +388,7 @@ function fakeDevice() {
   }
   return {
     device: device as unknown as GPUDevice,
+    indexed,
     alive,
     scissors,
     writes,
@@ -382,6 +397,47 @@ function fakeDevice() {
     textures,
   }
 }
+
+describe('Chalk-Cel on a recording device', () => {
+  it.each([
+    ['goblet', 'goblet_squat', 2],
+    ['plank', 'plank', 1],
+  ] as const)(
+    'draws %s in two passes, recolors in place and releases its resources',
+    (clip, slug, meshes) => {
+      const { device, alive, clears, indexed, writes, bindGroups } = fakeDevice()
+      const player = createChalkPlayer(clip, MOTION_BASE64[clip])
+      const renderer = player.createRenderer(device, {
+        format: 'bgra8unorm',
+        width: 400,
+        height: 400 / player.motion.consts.camera.aspect,
+        palette: chalkPalette(slug, 'basketball', 'chalkboard'),
+        propSdf: loadPropSdf(player.motion.consts.prop),
+        timing: true,
+      })
+      const frame = player.packed(0)
+      const before = frame.slice()
+      const target = {} as GPUTextureView
+      renderer.render(target, frame)
+      expect(frame).toEqual(before)
+      expect(clears).toHaveLength(2)
+      expect(indexed).toHaveLength(meshes)
+      expect(indexed.every((count) => count > 0 && count % 3 === 0)).toBe(true)
+      const palette = chalkPalette(slug, 'soccer', 'whiteboard')
+      const start = writes.length
+      renderer.setPalette(palette)
+      expect(writes.slice(start)).toEqual([
+        expect.objectContaining({ data: palette.buffer, size: palette.byteLength }),
+      ])
+      renderer.render(target, frame)
+      expect(bindGroups).toHaveLength(2)
+      expect(clears).toHaveLength(4)
+      expect(indexed).toHaveLength(2 * meshes)
+      renderer.destroy()
+      expect(alive.size).toBe(0)
+    }
+  )
+})
 
 describe('createFigureRenderer on a recording device', () => {
   it.each([

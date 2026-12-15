@@ -1,0 +1,379 @@
+/** Warm skin, sleeveless kit and Chalk-Cel lighting. The second pass resolves four
+ * material/depth samples and draws the silhouette at a constant screen width. */
+export const CHALK_SHADER = /* wgsl */ `
+struct Scene {
+ right:vec4f, dir:vec4f, up:vec4f,
+ equipment:array<mat4x4f,3>,
+ dims:vec4f, flags:vec4f,
+ viewport:vec4f
+}
+struct Palette {
+ bg:vec4f, marker:vec4f,
+ primary:array<vec4f,4>, support:array<vec4f,4>,
+ skinLow:vec4f, skinHigh:vec4f, shirtLow:vec4f, shirtHigh:vec4f,
+ shortsLow:vec4f, shortsHigh:vec4f, hatch:vec4f,
+ trim:vec4f, sole:vec4f
+}
+@group(0) @binding(0) var<uniform> bone:array<mat4x4f,55>;
+@group(0) @binding(1) var<uniform> scene:Scene;
+@group(0) @binding(2) var<uniform> paint:Palette;
+@group(0) @binding(5) var kb:texture_3d<f32>;
+@group(0) @binding(6) var probe:sampler;
+fn grid(p:vec3f)->f32{
+ let uv=(p.zyx/.007+vec3f(2.5,15.,15.5))/vec3f(44.,30.,31.);
+ if(any(uv<vec3f(0.)) || any(uv>vec3f(1.))){return .014;}
+ return (textureSampleLevel(kb,probe,uv,0.).x*255.-128.)*(.014/127.);
+}
+// Dual carries have two independent grips. An absent second prop has a zero matrix.
+fn nearestBell(p:vec3f)->mat4x4f {
+ let a=scene.equipment[0];
+ let b=scene.equipment[1];
+ if(b[3].w!=0. && distance(p,b[3].xyz)<distance(p,a[3].xyz)){return b;}
+ return a;
+}
+fn grasp(pt:vec3f,anchor:vec3f)->vec3f{
+ var p=pt;
+ let kind=scene.flags.y;
+ if(kind==1.){
+  let M=nearestBell(p);
+  let R=mat3x3f(M[0].xyz,M[1].xyz,M[2].xyz);
+  var x=transpose(R)*(p-M[3].xyz);
+  if(grid(x)<.005){
+   let q=mix(x,transpose(R)*(anchor-M[3].xyz),.91);
+   let e=vec3f(.002,0.,0.);
+   let g=vec3f(grid(q+e.xyz)-grid(q-e.xyz),grid(q+e.yxz)-grid(q-e.yxz),grid(q+e.yzx)-grid(q-e.yzx));
+   let u=select(vec3f(1.,0.,0.),g/max(length(g),1e-6),length(g)>1e-8);
+   x+=u*max(0.,.0026-grid(q)+dot(u,q-x));
+  }
+  for(var k=0;k<5;k++){
+   let sdf=grid(x);
+   if(sdf>.00228){break;}
+   let e=vec3f(.002,0.,0.);
+   let g=vec3f(grid(x+e.xyz)-grid(x-e.xyz),grid(x+e.yxz)-grid(x-e.yxz),grid(x+e.yzx)-grid(x-e.yzx));
+   x+=g/max(.000001,length(g))*(.00228-sdf);
+  }
+  p=M[3].xyz+R*x;
+ }else if(kind>=2.){
+  for(var j=0;j<2;j++){
+   if(j==1 && (kind!=3. || scene.equipment[1][3].w==0.)){break;}
+   let M=scene.equipment[select(j,2,kind==4.)];
+   var a=M[0].xyz;
+   var h=.0621;var r=.017;var w=.075;
+   if(kind==2.){h=.20195;r=.0135;w=.558;a=normalize(a+.0012*M[2].xyz);}
+   if(kind==4.){h=scene.dims.y;r=scene.dims.z;w=scene.dims.x;}
+   let c=M[3].xyz+M[2].xyz*h;
+   let d=p-c-a*clamp(dot(p-c,a),-w,w);
+   let radial=anchor-c-a*clamp(dot(anchor-c,a),-w,w);
+   let u=radial/max(1e-6,length(radial));
+   let space=.00186+.0056*(1.-smoothstep(.011,.022,length(radial)));
+   p+=u*max(0.,r+space-dot(d,u))*(1.-smoothstep(r+.009,r+.018,length(d)));
+  }
+ }
+ return vec3f(p.xy,max(.0003,p.z));
+}
+struct In {
+ @location(0) point:vec4f, @location(1) normal:vec4f, @location(2) joints:vec4u,
+ @location(3) m0:vec4f,@location(4) m1:vec4f,@location(5) m2:vec4f,@location(6) m3:vec4f
+}
+struct Out {
+ @builtin(position) position:vec4f, @location(0) normal:vec3f,
+ @location(1) mat:vec4f, @location(2) local:vec3f,
+ @location(3) world:vec3f, @location(4) @interpolate(flat) hand:u32, @location(5) facing:f32
+}
+fn matrix(j:u32)->mat4x4f {
+ if(j<55u){return bone[j];}
+ return scene.equipment[j-55u];
+}
+fn deform(v:In)->Out{
+ var out:Out;
+ let a=matrix(v.joints.x);let b=matrix(v.joints.y);
+ let w=f32(v.joints.z)/255.;
+ let xf=a*(1.-w)+b*w;
+ var p=(xf*vec4f(v.point.xyz,1.)).xyz;
+ var n=(xf*vec4f(v.normal.xyz,0.)).xyz;
+ if(v.joints.x<55u){
+  if(v.joints.w==1u || v.joints.w==2u){
+   let center=vec4f(select(v.point.x,v.m0.x*.255-.128+sign(v.point.x)*.191,v.joints.w==2u),0.,v.point.z,1.);
+   p=grasp(p,(xf*center).xyz);
+  }
+  // Restore skin volume lost at the blend between two rotated segments.
+  if(v.joints.w==4u || v.joints.w==7u){
+   let loss=1.-min(1.,length(n));
+   let radius=select(.044,.058,v.joints.w==4u);
+   p+=n*radius*loss;
+  }
+  // Compress soft tissue against the pad without moving the joint hierarchy.
+  if(scene.flags.x==1. && p.z>.29 && p.z<scene.dims.z){
+   let e=scene.equipment[2];let off=p-e[3].xyz;
+   let q=abs(vec2f(dot(off,e[0].xyz),dot(off,e[1].xyz)));
+   let gap=max(q.x-scene.dims.x,q.y-scene.dims.y);
+   p.z=mix(scene.dims.z+.0004,p.z,smoothstep(.0,.026,gap));
+  }
+  if(v.point.w>2.5){
+   let t=-v.point.y-.15;
+   let up=a[2].xyz;let fwd=-a[1].xyz;
+   let sole=(a*vec4f(v.point.x,-.15,-.9605,1.)).xyz;
+   var level=0.;
+   if(scene.flags.x==2.){
+    let q=abs(p.xy-scene.equipment[2][3].xy);
+    if(all(q<=scene.dims.xy) && p.z>scene.dims.z-.025){level=scene.dims.z;}
+   }
+   let bend=clamp(atan2(-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
+   if(t>0.){
+    let h=v.point.z+.9605;
+    p=sole+fwd*(cos(bend)*t-sin(bend)*h)+up*(sin(bend)*t+cos(bend)*h);
+    let u=dot(n,up);let f=dot(n,fwd);
+    n+=fwd*(cos(bend)*f-sin(bend)*u-f)+up*(sin(bend)*f+cos(bend)*u-u);
+   }
+   p.z=max(p.z,level+.00035);
+  }
+ }
+ out.position=vec4f((dot(p,scene.right.xyz)-scene.right.w)*scene.up.w,(dot(p,scene.up.xyz)-scene.dir.w)*scene.up.w*scene.viewport.z,.5+.125*dot(p,scene.dir.xyz),1.);
+ out.normal=vec3f(dot(n,scene.right.xyz),dot(n,scene.up.xyz),dot(n,scene.dir.xyz));
+ let prim=dot(v.m0,paint.primary[0])+dot(v.m1,paint.primary[1])+dot(v.m2,paint.primary[2])+dot(v.m3,paint.primary[3]);
+ let supp=dot(v.m0,paint.support[0])+dot(v.m1,paint.support[1])+dot(v.m2,paint.support[2])+dot(v.m3,paint.support[3]);
+ out.mat=vec4f(v.point.w,v.normal.w,select(prim,0.,v.joints.w==2u),select(supp,0.,v.joints.w==2u));
+ out.facing=dot(xf[1].xyz,scene.dir.xyz);out.local=v.point.xyz;out.world=p;out.hand=v.joints.w;
+ return out;
+}
+@vertex fn skin(v:In)->Out{return deform(v);}
+fn sq(x:f32)->f32{return x*x;}
+fn hash(p:vec2f)->f32{return fract(52.982*fract(dot(p,vec2f(.06711056,.00583715))));}
+// A planar triangle can cut across a round grip despite clear endpoints.
+// Trim the fragment against the same implicit contact surface.
+fn insideGrip(p:vec3f)->bool {
+ let kind=scene.flags.y;
+ if(kind==1.){
+  let M=nearestBell(p);
+  let R=mat3x3f(M[0].xyz,M[1].xyz,M[2].xyz);
+  return grid(transpose(R)*(p-M[3].xyz))<.0001;
+ }
+ if(kind>=2.){
+  for(var i=0;i<2;i++){
+   if(i==1 && (kind!=3. || scene.equipment[1][3].w==0.)){break;}
+   let M=scene.equipment[select(i,2,kind==4.)];
+   var a=M[0].xyz;var h=.0621;var r=.017;var w=.075;
+   if(kind==2.){h=.20195;r=.0135;w=.558;a=normalize(a+.0012*M[2].xyz);}
+   if(kind==4.){h=scene.dims.y;r=scene.dims.z;w=scene.dims.x;}
+   let d=p-M[3].xyz-M[2].xyz*h;
+   if(length(d-a*clamp(dot(d,a),-w,w))<r+.0001){return true;}
+  }
+ }
+ return false;
+}
+@fragment fn chalkCel(v:Out)->@location(0) vec4f {
+ let N=normalize(v.normal);
+
+ let m=v.mat.x;let p=v.local;
+ let grain=hash(floor(v.position.xy));
+ let key=dot(N,normalize(vec3f(-.58,.77,.52)));
+ let hl=key*.5+.5;
+ let stepWidth=clamp(.48*fwidth(hl),.009,.048);
+ let shade=smoothstep(.545-stepWidth,.545+stepWidth,hl);
+ let catchlight=1.-smoothstep(.06,.26,N.z);
+ var col=mix(paint.skinLow.rgb,paint.skinHigh.rgb,shade);
+ let kit=mix(paint.shortsLow.rgb,paint.shortsHigh.rgb,shade);
+ let shirt=mix(paint.shirtLow.rgb,paint.shirtHigh.rgb,shade);
+ let ax=abs(p.x);
+ let z=p.z;
+ let trunk=v.hand==3u;
+ let leg=v.hand==4u;
+
+ let bridge=v.hand==6u;
+ let fabric=trunk || bridge;
+ let belt=trunk && z>.081 && z<.114;
+ let hem=leg && abs(z+.216)<.003;
+ var jerseyMask=false;
+ if(m<1.5){
+  col=mix(col,kit,smoothstep(.42,.58,m));
+  if(belt || hem){col=paint.trim.rgb;}
+  if(fabric){
+   let collar=.558-.096*max(0.,1.-ax*ax/.0085)*smoothstep(.0,.092,-p.y);
+   let armhole=.175-.047*smoothstep(.355,.49,z)+.021*smoothstep(.44,.52,z);
+   let inside=min(collar-z,armhole-ax+.12*(1.-smoothstep(.30,.42,z)));
+   jerseyMask=inside>.012 && z>.117;
+   col=mix(col,mix(paint.trim.rgb,shirt,smoothstep(.006,.012,inside)),smoothstep(-.003,.002,inside)*smoothstep(.109,.117,z));
+  }
+ }else if(m<2.5){
+  col=kit+.045;
+ }else if(m<5.5){
+  let rubber=paint.sole.rgb;
+  let mesh=shirt;
+  let h=p.z+.9605;
+  let t=p.y+.15;
+  let outsole=.024+.013*smoothstep(.01,.13,t)+.012*smoothstep(.036,.08,-t);
+  let panel=smoothstep(.042,.050,t-h*.49);
+  col=mix(mesh,kit,panel);
+  if(t>.174 && h<.092){col=mesh*.85;}
+  if(t>.006 && t<.081 && h>.074 && abs(fract(t*50.)-.5)<.17){col*=.55;}
+  col=mix(rubber,col,smoothstep(outsole-.002,outsole+.002,h));
+  if(h<.005 && t>-.045){col=paint.trim.rgb;}
+ }else if(m<6.5){
+  col=paint.trim.rgb*(.5+.55*shade)+.115*catchlight;
+ }else if(m<7.5){
+  col=mix(paint.shirtLow.rgb,paint.sole.rgb,.27+.46*shade);
+ }else{
+  col=mix(paint.trim.rgb,shirt,.19+.31*shade)+.075*catchlight;
+ }
+ // Keep the texture centered on the pigment, independent of board color.
+ col+=vec3f(.09*(.5-grain)*select(.25,.48,m<.5 && !jerseyMask));
+ col*=mix(1.,v.mat.y,.35);
+ let ma=paint.marker.xyz;
+
+ var core=v.mat.z;
+ var help=v.mat.w;
+ // Compression panels. The pelvis covers both proximal lofts at deep flexion.
+ if((trunk || leg) && z<.115 && z>-.46){
+
+  let yoke=1.-smoothstep(.073,.088,z);
+  let lateral=smoothstep(.016,.076,ax);
+  let outer=smoothstep(.132,.20,ax);
+  let inner=select(1.,smoothstep(.013,.033,ax),leg);
+
+  let glute=select(1.,smoothstep(-.22,.07,v.facing),leg)*smoothstep(-.014,.027,p.y+.014*outer)*yoke*inner*smoothstep(-.178,-.099,z-.018*outer);
+
+  let distal=z+.444-.034*outer-.018*sq((ax-.093)*9.);
+  let quad=select(0.,(1.-smoothstep(.004,.065,p.y-.015*outer))*smoothstep(.011,.028,ax)*smoothstep(-.019,.033,distal)*(1.-smoothstep(-.09,.003,z-.044*outer)),leg);
+  let ham=smoothstep(-.23,.08,v.facing)*inner*smoothstep(-.019,.023,p.y-.004*outer)*smoothstep(-.434,-.369,z)*(1.-smoothstep(-.132,-.079,z))*lateral;
+  let flex=select(0.,1.,leg)*smoothstep(-.178,-.095,z)*(1.-smoothstep(.056,.106,z))*smoothstep(.039,.091,ax)*smoothstep(.015,.061,-p.y);
+  let masks=vec4f(quad,glute,ham,flex);
+  core=min(1.,dot(masks,vec4f(paint.primary[0].xyz,paint.primary[3].w)));
+  help=min(1.,dot(masks,vec4f(paint.support[0].xyz,paint.support[3].w)));
+ }
+ if(trunk && z>.116 && z<.57){
+  let side=smoothstep(-.046,.023,p.y);
+  let taper=smoothstep(.149,.444,z);
+  let wing=smoothstep(.13,.205,z)*smoothstep(.005+.022*taper,.026+.047*taper,ax);
+  let split=smoothstep(.335+.77*ax,.397+.68*ax,z);
+  let lat=smoothstep(-.085,-.012,p.y)*wing*(1.-split);
+  let back=smoothstep(-.14,.24,v.facing)*smoothstep(.017,.082,p.y)*split*(1.-smoothstep(.491,.545,z));
+  let lower=side*smoothstep(.095,.14,z)*(1.-smoothstep(.266,.333,z))*(1.-smoothstep(.082,.145,ax));
+  let front=1.-side;
+  core=max(core*front,dot(vec3f(lat,back,lower),vec3f(paint.primary[2].xy,paint.primary[3].z)));
+  help=max(help*front,dot(vec3f(lat,back,lower),vec3f(paint.support[2].xy,paint.support[3].z)));
+ }
+ if(trunk && paint.primary[3].y>.5){
+  let oblique=smoothstep(.104,.17,z)*(1.-smoothstep(.266,.353,z))*(1.-smoothstep(.001,.067,p.y));
+  core=max(core,oblique);
+ }
+ // Project a fixed diagonal in the bind pose. The projection factor is
+ // constant for the rep and independent of limb velocity or camera pitch.
+ let anchored=(p.x-p.z+.19*p.y)*70.71*scene.up.w;
+ let dist=anchored;
+ let stripeDistance=abs(fract(dist/4.12)-.5)*4.12;
+ let fw=.43*fwidth(dist);
+ let stripe=mix(1.-smoothstep(.84-fw,.84+fw,stripeDistance),.408,smoothstep(.88,1.9,fw));
+ if(v.hand==7u && paint.primary[1].y>0. && z>.35){
+   core=max(core,smoothstep(.379,.45,z)*smoothstep(.128,.18,ax));
+ }
+ // Upper back should not leak over the anterior armhole.
+ if(bridge && paint.support[2].y>.5){help*=smoothstep(.025,.063,p.y)*smoothstep(-.14,.24,v.facing);}
+ let support=mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe);
+ let band=vec3f(.034,.029,.025);
+ let ds=clamp(fwidth(help)*.47,.025,.32);
+ col=mix(col,support,smoothstep(.61-ds,.61+ds,help));
+ let grad=length(vec2f(dpdx(core),dpdy(core)));
+ let dw=clamp(grad*scene.viewport.w*1.04,.062,.363);
+ let line=smoothstep(.46-dw*1.33,.46-dw*.88,core);
+ let inside=smoothstep(.46-dw*.14,.46+dw*.27,core);
+ let tint=ma*select(1.,.94,hem);
+ col=mix(col,mix(band,tint,inside),line);
+ if((v.hand==1u || v.hand==2u) && insideGrip(v.world)){discard;}
+ let seat=trunk && z<.082 && z>-.1 && p.y>.038;
+ if(seat){col=mix(col,vec3f(.074,.064,.059), .20*(1.-smoothstep(.001,.006,ax)));}
+ // Alpha is a compact classification for the multisample resolve.
+ // 1..7 = skin, jersey, shorts, shoe, load, handle, set. 8 = primary.
+ var material=select(1.,2.,jerseyMask);
+ if(m>.5){material=select(3.,4.,m>1.5);}
+ if(m>5.5){material=select(5.,select(6.,7.,m>7.5),m>6.5);}
+ if(inside>.86){material=8.;}
+ if(seat && ax<.007){material=9.;}
+ return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
+}
+@group(0) @binding(3) var lit:texture_multisampled_2d<f32>;
+@group(0) @binding(4) var depth:texture_depth_multisampled_2d;
+@vertex fn full(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
+ return vec4f(array(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.))[i],0.,1.);
+}
+@fragment fn compose(@builtin(position) pos:vec4f)->@location(0) vec4f {
+ let xy=vec2i(pos.xy);
+ let halfSize=scene.viewport.xy*.5;
+ let dark=paint.bg.w<.5;
+ var sum=vec3f(0.);var coverage=0.;var solid=0.;var seatSeam=false;
+ for(var k=0;k<4;k++){
+  let val=textureLoad(lit,xy,k);
+  sum+=val.rgb*.25;coverage+=select(0.,.25,val.a>0.);
+  solid+=select(0.,.25,val.a>.5 && val.a<.63);seatSeam=seatSeam || (val.a>.56 && val.a<.63);
+ }
+ let px=scene.viewport.w;
+ let ink=select(vec3f(.137,.103,.08),vec3f(1.,.943,.829),dark);
+ let dust=hash(floor(pos.xy));
+ let x=pos.x/px;
+ let wobble=.22*sin(x*.125)+.096*sin(x*.4);
+ var shadow=vec4f(0.);
+ if(coverage<1.){
+  let floorY=halfSize.y+(scene.dir.w-scene.flags.z)*scene.up.w*halfSize.x;
+  let dz=abs((pos.y-floorY)/px-wobble);
+  let span=scene.flags.w*scene.up.w*halfSize.x/px;
+  let alpha=(1.-smoothstep(.0,.7,dz))*(1.-smoothstep(span-6.,span,abs(pos.x-halfSize.x)/px))*.47;
+  shadow=vec4f(ink*alpha,alpha);
+ }
+ let z=textureLoad(depth,xy,0);
+ // Keep the same contour width through foreshortening and across loft seams.
+ var shaded=sum;
+ if(solid<1. && !seatSeam){
+  let center=round(textureLoad(lit,xy,0).a*255.);
+  let mat=floor(center/16.);
+  let nz=fract(center/16.);
+  let radius=.86;
+  var edge=0.;var activeCount=0.;var rim=0.;
+  {
+   // Outside the silhouette only coverage is needed. Four cardinal taps
+   // skip the depth/normal/material work on empty tiles.
+   if(coverage==0.){
+    let a=vec2i(i32(round(px*radius)),0);
+    rim=f32(textureLoad(lit,xy+a,0).a>0.)+f32(textureLoad(lit,xy-a,0).a>0.)+
+        f32(textureLoad(lit,xy+a.yx,0).a>0.)+f32(textureLoad(lit,xy-a.yx,0).a>0.);
+    rim*=1.63;
+   }else{
+   for(var i=0;i<8;i++){
+    let a=f32(i)*.785398;
+    let dir=vec2f(cos(a),sin(a));
+    let q=xy+vec2i(round(dir*px*radius));
+    let k=round(textureLoad(lit,q,0).a*255.);
+    let other=floor(k/16.);
+    if(other==8.){activeCount+=1.;}
+    if(other>0. && other!=15.){
+     rim+=1.;
+     if(mat>0. && mat!=15. && other!=8. && other!=9.){
+      let dz=(textureLoad(depth,q,0)-z)*8.;
+      let overlap=smoothstep(.046,.108,dz);
+      let boundary=f32(mat!=other && mat<other);
+      let crease=smoothstep(.54,.87,abs(nz-fract(k/16.)))*smoothstep(.015,.048,dz);
+      edge=max(edge,max(max(overlap,crease),boundary));
+     }
+    }
+   }
+  }
+  }
+  if(coverage<1.){
+   let strength=select(.96,.74+.22*dust,dark);
+   let a=min(1.,rim*select(.66,.53,dark))*strength;
+   shadow=vec4f(ink*a,a)+shadow*(1.-a);
+  }
+  if(coverage>0.){
+   let line=select(vec3f(.112,.08,.061),vec3f(.963,.91,.82),dark && (mat==3. || mat==4. || mat==5. || mat==7.));
+   shaded=mix(shaded,line*coverage,edge*.56);
+   if(activeCount>0. && solid<.5 && !(mat==3. && activeCount>=3.)){
+    let stroke=vec3f(.034,.029,.025);
+    shaded=mix(shaded,stroke*coverage,min(1.,activeCount*.77));
+   }
+   // A partially covered triangle on the pelvis may expose one sample of a
+   // hidden shorts edge. Seal only surrounded samples, preserving the seam.
+   if(activeCount>=6. && (mat==3. || mat==8.) && coverage==1.){shaded=paint.marker.rgb;}
+  }
+ }
+ let fg=vec4f(shaded,coverage)+shadow*(1.-coverage);
+ return vec4f(fg.rgb+paint.bg.rgb*(1.-fg.a),1.);
+}
+`

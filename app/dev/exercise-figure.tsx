@@ -12,18 +12,15 @@ import { FrameTimeMeter } from '../../components/exercise-figure/FrameTimeMeter'
 import { createFrameMeter } from '../../components/exercise-figure/frameMeter'
 import {
   setFigureInWorkout,
-  setFigureTiming,
   useFigureInWorkout,
-  useFigureTiming,
 } from '../../components/exercise-figure/figureSwitch'
 import { figureBoardHex } from '../../components/screens/training/ExerciseDemoCard'
 import { Body, Caption, numeric } from '../../components/Typography'
-import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
-import { createFigurePlayer } from '../../lib/exerciseFigure/figurePlayer'
+import { FIGURE_CLIP_BY_SLUG, FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
+import { createChalkPlayer } from '../../lib/exerciseFigure/chalk/player'
 import { base64ToBytes } from '../../lib/exerciseFigure/motion'
-import { deriveFigurePalette } from '../../lib/exerciseFigure/palette'
+import { chalkPalette } from '../../lib/exerciseFigure/chalk/palette'
 import { loadPropSdf } from '../../lib/exerciseFigure/props'
-import { createFigureRenderer } from '../../lib/exerciseFigure/renderer/createFigureRenderer'
 import { ALL_SPORTS, type Scheme, type SportSlug } from '../../lib/sportTokens'
 
 /** Exercise-card width, points. */
@@ -59,16 +56,14 @@ function ExerciseFigureDevScreen() {
   const [scheme, setScheme] = useState<Scheme>('chalkboard')
   const [targetHz, setTargetHz] = useState<'auto' | 60 | 120>('auto')
   const inWorkout = useFigureInWorkout()
-  const timing = useFigureTiming()
-  useEffect(() => {
-    if (!timing) meter.clearPasses()
-  }, [timing, meter])
   useEffect(() => {
     meter.setTargetMs(targetHz === 'auto' ? null : 1000 / targetHz)
   }, [targetHz, meter])
-  const palette = useMemo(() => deriveFigurePalette(sport, scheme), [sport, scheme])
+  const slug =
+    Object.keys(FIGURE_CLIP_BY_SLUG).find((key) => FIGURE_CLIP_BY_SLUG[key] === clip) ?? clip
+  const palette = useMemo(() => chalkPalette(slug, sport, scheme), [slug, sport, scheme])
 
-  const player = useMemo(() => createFigurePlayer(base64ToBytes(MOTION_BASE64[clip])), [clip])
+  const player = useMemo(() => createChalkPlayer(clip, MOTION_BASE64[clip]), [clip])
   const propSdf = useMemo(
     () => loadPropSdf(player.motion.consts.prop) ?? loadPropSdf(player.motion.consts.prop2 ?? null),
     [player]
@@ -128,7 +123,7 @@ function ExerciseFigureDevScreen() {
             testID="exercise-figure-drag"
           >
             <ExerciseFigure
-              createRenderer={createFigureRenderer}
+              createRenderer={player.createRenderer}
               getPacked={getPacked}
               propSdf={propSdf}
               palette={palette}
@@ -136,7 +131,7 @@ function ExerciseFigureDevScreen() {
               width={FIGURE_SIZE}
               height={figureHeight}
               meter={meter}
-              timing={timing}
+              timing
               onReady={setInfo}
               onError={(e) => setError(e.message)}
             />
@@ -189,15 +184,6 @@ function ExerciseFigureDevScreen() {
               testID="exercise-figure-scheme"
             >
               {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'}
-            </Button>
-            <Button
-              size="$3"
-              onPress={() => setFigureTiming(!timing)}
-              testID="exercise-figure-timing"
-              accessibilityRole="switch"
-              accessibilityState={{ checked: timing }}
-            >
-              {timing ? 'GPU timing: on' : 'GPU timing: off'}
             </Button>
             <Button
               size="$3"
