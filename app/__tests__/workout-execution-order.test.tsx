@@ -180,7 +180,8 @@ describe('Workout execution after reordering', () => {
     })
 
     const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
-    expect(saved.exerciseOrder).toEqual([2, 1])
+    // The order came from the server: a save leaves it there
+    expect(saved.exerciseOrder).toBeUndefined()
     expect(saved.exercises.map((e: any) => e.exerciseId)).toEqual([
       'cat_cow',
       'goblet_squat',

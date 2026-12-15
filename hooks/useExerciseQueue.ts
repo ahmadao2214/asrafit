@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SectionedExercise } from '../lib/executionOrder'
-import { moveUpcoming, orderedMainExercises } from '../lib/workoutExecution'
+import { adoptOrderKeepingLift, moveUpcoming, orderedMainExercises } from '../lib/workoutExecution'
+
+const sameOrder = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((index, i) => index === b[i])
 
 /**
  * The exercise queue: the order the athlete does the main exercises in, and
@@ -10,9 +13,16 @@ import { moveUpcoming, orderedMainExercises } from '../lib/workoutExecution'
 export function useExerciseQueue<E extends SectionedExercise>(templateExercises: readonly E[]) {
   const [order, setOrder] = useState<number[]>([])
   const [position, setPosition] = useState(0)
+  /**
+   * The order the athlete chose here and the server hasn't acknowledged yet:
+   * the only order a save sends. null when the server's order stands.
+   */
+  const [unsavedOrder, setUnsavedOrder] = useState<number[] | null>(null)
 
   // Gesture handlers are built once, so they read the live values from refs
   const positionRef = useRef(position)
+  const orderRef = useRef(order)
+  const unsavedRef = useRef(unsavedOrder)
   const countRef = useRef(0)
   useEffect(() => {
     positionRef.current = position
@@ -33,8 +43,12 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
   /** Seed the queue from a saved session. */
   const load = useCallback(
     (savedOrder: readonly number[], startPosition: number, count: number) => {
-      setOrder([...savedOrder])
+      orderRef.current = [...savedOrder]
+      unsavedRef.current = null
+      setOrder(orderRef.current)
+      setUnsavedOrder(null)
       setPosition(startPosition)
+      positionRef.current = startPosition
       countRef.current = count
     },
     []
@@ -57,18 +71,45 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
   }, [])
 
   /** Move an upcoming exercise. False when the move isn't allowed. */
-  const reorder = useCallback(
-    (fromPosition: number, toPosition: number): boolean => {
-      if (moveUpcoming(order, fromPosition, toPosition, positionRef.current) === order) return false
-      setOrder((prev) => [...moveUpcoming(prev, fromPosition, toPosition, positionRef.current)])
-      return true
-    },
-    [order]
-  )
+  const reorder = useCallback((fromPosition: number, toPosition: number): boolean => {
+    const moved = moveUpcoming(orderRef.current, fromPosition, toPosition, positionRef.current)
+    if (moved === orderRef.current) return false
+    orderRef.current = [...moved]
+    unsavedRef.current = orderRef.current
+    setOrder(orderRef.current)
+    setUnsavedOrder(orderRef.current)
+    return true
+  }, [])
+
+  /**
+   * Take an order saved elsewhere (another device, chat) while this screen is
+   * open, keeping the lift in hand. Ignored while a reorder made here waits
+   * for its save: that save writes it over the server's. True when the queue
+   * changed.
+   */
+  const adopt = useCallback((remoteOrder: readonly number[]): boolean => {
+    if (unsavedRef.current) return false
+    const adopted = adoptOrderKeepingLift(orderRef.current, positionRef.current, remoteOrder)
+    if (!adopted || sameOrder(adopted.order, orderRef.current)) return false
+    orderRef.current = adopted.order
+    positionRef.current = adopted.position
+    setOrder(adopted.order)
+    setPosition(adopted.position)
+    return true
+  }, [])
+
+  /** A save that sent `savedOrder` succeeded: the server has it, unless the athlete moved on. */
+  const acknowledge = useCallback((savedOrder: readonly number[]) => {
+    if (!unsavedRef.current || !sameOrder(unsavedRef.current, savedOrder)) return
+    unsavedRef.current = null
+    setUnsavedOrder(null)
+  }, [])
 
   return {
     /** Template indices of the main exercises, in the athlete's order. */
     order,
+    /** A reorder made here that no save has acknowledged; null when the server's order stands. */
+    unsavedOrder,
     /** Index into `exercises` of the one in hand. */
     position,
     /** The main exercises in the athlete's order. */
@@ -80,5 +121,7 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
     stepBack,
     stepForward,
     reorder,
+    adopt,
+    acknowledge,
   }
 }

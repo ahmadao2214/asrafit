@@ -103,6 +103,65 @@ describe('useExerciseQueue', () => {
   })
 })
 
+describe('useExerciseQueue with an order saved elsewhere', () => {
+  function loaded(order: number[] = [1, 2, 3], position = 0) {
+    const hook = renderHook(() => useExerciseQueue(template))
+    act(() => hook.result.current.load(order, position, order.length))
+    return hook
+  }
+
+  it('takes the new order and keeps the lift in hand', () => {
+    const { result } = loaded([1, 2, 3], 1)
+    expect(result.current.current?.exerciseId).toBe('romanian_deadlift')
+    let changed = false
+    act(() => {
+      changed = result.current.adopt([2, 3, 1])
+    })
+    expect(changed).toBe(true)
+    expect(result.current.order).toEqual([2, 3, 1])
+    expect(result.current.current?.exerciseId).toBe('romanian_deadlift')
+    expect(result.current.position).toBe(0)
+    // Nothing of the athlete's here to save
+    expect(result.current.unsavedOrder).toBeNull()
+  })
+
+  it('reports no change for the order it already shows', () => {
+    const { result } = loaded([1, 2, 3])
+    let changed = true
+    act(() => {
+      changed = result.current.adopt([1, 2, 3])
+    })
+    expect(changed).toBe(false)
+  })
+
+  it("keeps the athlete's reorder until a save acknowledges it, then takes new orders again", () => {
+    const { result } = loaded([1, 2, 3])
+    act(() => void result.current.reorder(2, 1))
+    expect(result.current.unsavedOrder).toEqual([1, 3, 2])
+
+    // The server still has the old order (the save hasn't landed): not taken
+    let changed = true
+    act(() => {
+      changed = result.current.adopt([1, 2, 3])
+    })
+    expect(changed).toBe(false)
+    expect(result.current.order).toEqual([1, 3, 2])
+
+    // A save of an older order doesn't clear a newer reorder
+    act(() => result.current.acknowledge([1, 2, 3]))
+    expect(result.current.unsavedOrder).toEqual([1, 3, 2])
+
+    act(() => result.current.acknowledge([1, 3, 2]))
+    expect(result.current.unsavedOrder).toBeNull()
+    act(() => {
+      changed = result.current.adopt([3, 2, 1])
+    })
+    expect(changed).toBe(true)
+    expect(result.current.order).toEqual([3, 2, 1])
+    expect(result.current.current?.exerciseId).toBe('goblet_squat')
+  })
+})
+
 describe('useSetLog', () => {
   function setup(overrides: { order?: number[]; ended?: boolean } = {}) {
     const save = jest.fn().mockResolvedValue(undefined)
@@ -215,6 +274,86 @@ describe('useSetLog', () => {
       })
       expect(save).toHaveBeenCalledTimes(1)
       expect(error).not.toHaveBeenCalled()
+    } finally {
+      error.mockRestore()
+    }
+  })
+})
+
+describe('useSetLog and the order', () => {
+  function setup(order: number[] | null) {
+    const save = jest.fn().mockResolvedValue(undefined)
+    const onOrderSaved = jest.fn()
+    const endedRef = { current: false }
+    const start = startExecution(template, [], undefined)
+    const hook = renderHook(
+      ({ ready, pending }: { ready: boolean; pending: number[] | null }) =>
+        useSetLog({
+          templateExercises: template,
+          order: pending,
+          ready,
+          endedRef,
+          save,
+          onOrderSaved,
+        }),
+      { initialProps: { ready: false, pending: order } }
+    )
+    act(() => hook.result.current.load(start.completions, start.warmup))
+    hook.rerender({ ready: true, pending: order })
+    return { ...hook, save, onOrderSaved }
+  }
+
+  it("leaves the server's order alone when the athlete hasn't reordered here", async () => {
+    const { result, save, onOrderSaved } = setup(null)
+    act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
+    await act(async () => {
+      jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+    })
+    const saved = save.mock.calls.at(-1)?.[0]
+    expect(saved.exerciseOrder).toBeUndefined()
+    expect(onOrderSaved).not.toHaveBeenCalled()
+  })
+
+  it('saves a reorder made here and reports it saved', async () => {
+    const { save, onOrderSaved, rerender } = setup(null)
+    save.mockClear()
+    rerender({ ready: true, pending: [3, 1, 2] })
+    await act(async () => {
+      jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0].exerciseOrder).toEqual([3, 1, 2])
+    expect(onOrderSaved).toHaveBeenCalledWith([3, 1, 2])
+
+    // The acknowledged order going back to null is not a change to save
+    rerender({ ready: true, pending: null })
+    await act(async () => {
+      jest.advanceTimersByTime(AUTOSAVE_DELAY_MS * 2)
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits an order acknowledged while the next set waits to autosave', async () => {
+    const { save, result, rerender } = setup([3, 1, 2])
+    act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
+    rerender({ ready: true, pending: null })
+    await act(async () => {
+      jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0].exerciseOrder).toBeUndefined()
+  })
+
+  it('keeps a reorder unacknowledged when its save fails', async () => {
+    const { save, onOrderSaved, rerender } = setup(null)
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      save.mockRejectedValueOnce(new Error('offline'))
+      rerender({ ready: true, pending: [3, 1, 2] })
+      await act(async () => {
+        jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+      })
+      expect(onOrderSaved).not.toHaveBeenCalled()
     } finally {
       error.mockRestore()
     }

@@ -405,3 +405,22 @@ export function previousSetsFor(
     skipped: set.skipped,
   }))
 }
+
+/**
+ * An order saved elsewhere, taken while the workout is open: the lift in hand
+ * stays in hand, wherever the new order puts it. Logged sets live in template
+ * order, so they need no moving. Null when there is no order to take (a
+ * legacy session runs without one).
+ */
+export function adoptOrderKeepingLift(
+  currentOrder: readonly number[],
+  currentPosition: number,
+  remoteOrder: readonly number[]
+): { order: number[]; position: number } | null {
+  if (remoteOrder.length === 0) return null
+  const inHand = currentOrder[currentPosition]
+  const found = inHand === undefined ? -1 : remoteOrder.indexOf(inHand)
+  const position =
+    found !== -1 ? found : Math.min(Math.max(0, currentPosition), remoteOrder.length - 1)
+  return { order: [...remoteOrder], position }
+}

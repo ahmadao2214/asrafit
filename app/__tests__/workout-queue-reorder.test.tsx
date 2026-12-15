@@ -196,6 +196,65 @@ describe('Reordering upcoming lifts in the Exercises drawer mid-workout', () => 
     expect(paused.exerciseOrder).toEqual([1, 2, 4, 3, 5])
   })
 
+  it('takes an order saved elsewhere mid-workout and never writes the old one back', async () => {
+    mockSession = midWorkout
+    const { getByTestId, rerender } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
+    })
+    // Log a set on the lift in hand
+    fireEvent.press(getByTestId('execute-primary'))
+
+    // Chat saves a new order: Dead Bug next, Split Squat last
+    mockSession = { ...midWorkout, exerciseOrder: [1, 2, 5, 4, 3] }
+    rerender(<WorkoutExecutionScreen />)
+    expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
+    expect(getByTestId('execute-queue-tab-value')).toHaveTextContent('2/5')
+    expect(getByTestId('execute-next')).toHaveTextContent(/Dead Bug/)
+    expect(getByTestId('execute-set-1-done')).toBeTruthy()
+
+    // The autosave of that set leaves the new order alone
+    await act(async () => {
+      jest.advanceTimersByTime(2500)
+    })
+    const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
+    expect(saved.exercises[2].sets[0].completed).toBe(true)
+    expect(saved.exerciseOrder).toBeUndefined()
+
+    // So does Exit
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-exit'))
+    })
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-pause-primary'))
+    })
+    const paused = mockPauseSession.mock.calls.at(-1)?.[0]
+    expect(paused.exerciseOrder).toBeUndefined()
+  })
+
+  it("keeps the athlete's reorder over the server's until it is saved", async () => {
+    mockSession = midWorkout
+    const { getByTestId, rerender } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.press(getByTestId('execute-queue-tab'))
+    moveDown(getByTestId, 'split_squat')
+    fireEvent.press(getByTestId('execute-queue-close'))
+
+    // An unrelated update arrives with the server's old order still in it
+    mockSession = {
+      ...midWorkout,
+      pausedAt: undefined,
+      exercises: [...midWorkout.exercises],
+    }
+    rerender(<WorkoutExecutionScreen />)
+    expect(getByTestId('execute-next')).toHaveTextContent(/Glute Bridge/)
+
+    await act(async () => {
+      jest.advanceTimersByTime(2500)
+    })
+    expect(mockUpdateProgress.mock.calls.at(-1)?.[0].exerciseOrder).toEqual([1, 2, 4, 3, 5])
+  })
+
   it('resumes in the reordered order after leaving', () => {
     mockSession = { ...midWorkout, exerciseOrder: [1, 2, 4, 3, 5] }
     const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })

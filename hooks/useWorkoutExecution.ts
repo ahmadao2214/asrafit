@@ -4,6 +4,7 @@ import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { activeSeconds } from '../lib/sessionTiming'
+import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { athleteDayOf } from '../lib/trainingScreens'
 import { finishWeekProgress } from '../lib/workoutScreens'
 import {
@@ -59,6 +60,9 @@ export type CompleteOutcome =
   | { kind: 'finished' }
 
 const NO_EXERCISES: SessionExercise[] = []
+
+/** A saved order as a comparable key; '' for none. */
+const orderKey = (order: readonly number[] | undefined) => (order ? order.join(',') : '')
 
 /** Sets the athlete logged and sets they skipped, over the main exercises. */
 export function setCounts(completions: readonly ExerciseCompletion[]): {
@@ -151,11 +155,15 @@ export function useWorkoutExecution(sessionId: string | undefined) {
 
   const setLog = useSetLog<ExerciseId>({
     templateExercises: sessionExercises,
-    order: queue.order,
+    order: queue.unsavedOrder,
     ready: isInitialized,
     endedRef,
     save: saveProgress,
+    onOrderSaved: queue.acknowledge,
   })
+
+  // The session's saved order as last seen, to tell a new one saved elsewhere
+  const serverOrderKeyRef = useRef<string | null>(null)
 
   // Load the queue, the set log and the warm-up from the session, once
   const { load: loadQueue } = queue
@@ -171,6 +179,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     )
     loadSetLog(start.completions, start.warmup)
     loadQueue(start.order, start.position, start.completions.length)
+    serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
     resumedRef.current = start.hasProgress
     // Started in an earlier visit (the marker is set, or a set is logged):
     // don't send workout_started again on a reload, a resume or a remount
@@ -217,7 +226,13 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   })
   resumeIfPausedRef.current = resumeIfPaused
 
-  const exerciseOrder = queue.order.length > 0 ? queue.order : undefined
+  // Saves send an order only when the athlete reordered here and no save has
+  // acknowledged it yet. Otherwise the server's order stands: sending the
+  // order this screen loaded with would undo one saved since (chat, another
+  // device).
+  const exerciseOrder =
+    queue.unsavedOrder && queue.unsavedOrder.length > 0 ? [...queue.unsavedOrder] : undefined
+  const { acknowledge: acknowledgeOrder } = queue
 
   /**
    * Mark the session started (`workoutStartedAt`), once per visit. Resolves
@@ -324,6 +339,24 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     claimPause()
   }, [isInitialized, queueKey, claimPause])
 
+  // An order saved elsewhere while this screen is open (chat, another device)
+  // is taken here, keeping the lift in hand and every logged set. Not a move
+  // by the athlete here, so it neither ends a pause nor saves. A reorder made
+  // here and still waiting for its save wins: that save writes it.
+  const serverOrder = session?.exerciseOrder as number[] | undefined
+  const serverOrderKey = orderKey(serverOrder)
+  const { adopt: adoptOrder } = queue
+  useEffect(() => {
+    if (!isInitialized || endedRef.current || !sessionExercises) return
+    if (serverOrderKeyRef.current === serverOrderKey) return
+    serverOrderKeyRef.current = serverOrderKey
+    if (serverOrder === undefined) return
+    if (adoptOrder(normalizeExerciseOrder(serverOrder, sessionExercises))) {
+      // The adopted queue is the new baseline, not an athlete's move
+      queueKeyRef.current = null
+    }
+  }, [isInitialized, serverOrder, serverOrderKey, sessionExercises, adoptOrder])
+
   /** "+ Add set": one more open set on the exercise in hand. */
   const { addSet: appendSetTo } = setLog
   const addSet = useCallback(
@@ -364,6 +397,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
         exercises: currentPayload(),
         exerciseOrder,
       })
+      if (exerciseOrder) acknowledgeOrder(exerciseOrder)
     }
     return stepForward()
   }, [
@@ -372,6 +406,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     currentPayload,
     cancelPendingSave,
     exerciseOrder,
+    acknowledgeOrder,
     stepForward,
     claimPause,
   ])

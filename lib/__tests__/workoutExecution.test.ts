@@ -7,6 +7,7 @@ import {
   withoutUnloggedExtras,
   formatClock,
   logSet,
+  adoptOrderKeepingLift,
   moveUpcoming,
   orderedMainExercises,
   previousSetsFor,
@@ -420,5 +421,25 @@ describe('extra sets ("+ Add set")', () => {
     expect(dropped[1]).toBe(log[1])
     const clean = dropUnloggedExtras(dropped, [3, 2], 1)
     expect(clean).toBe(dropped)
+  })
+})
+
+describe('adoptOrderKeepingLift', () => {
+  it('keeps the lift in hand wherever the new order puts it', () => {
+    expect(adoptOrderKeepingLift([1, 2, 3], 1, [3, 1, 2])).toEqual({
+      order: [3, 1, 2],
+      position: 2,
+    })
+  })
+
+  it('keeps the position when the lift in hand is unknown', () => {
+    expect(adoptOrderKeepingLift([], 1, [3, 1, 2])).toEqual({
+      order: [3, 1, 2],
+      position: 1,
+    })
+  })
+
+  it('takes nothing from an empty order', () => {
+    expect(adoptOrderKeepingLift([1, 2], 0, [])).toBeNull()
   })
 })

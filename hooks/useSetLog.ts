@@ -33,16 +33,23 @@ export function useSetLog<TId extends string>({
   ready,
   endedRef,
   save,
+  onOrderSaved,
 }: {
   templateExercises: readonly ExecutionExercise<TId>[] | undefined
-  /** The athlete's order, saved with the sets. */
-  order: readonly number[]
+  /**
+   * A reorder made here that the server hasn't acknowledged: saved with the
+   * sets. Null (or empty) when the server's order stands, so a save leaves
+   * it alone and never writes back an order another device replaced.
+   */
+  order: readonly number[] | null
   /** The log has been loaded from the session; nothing saves before that. */
   ready: boolean
   /** True once the session was completed or paused; nothing saves after that. */
   endedRef: MutableRefObject<boolean>
   /** Saves progress. Rejections are swallowed here, see `autosave`. */
   save: (progress: SetLogSave<TId>) => Promise<unknown>
+  /** A save that carried `order` succeeded. */
+  onOrderSaved?: (order: readonly number[]) => void
 }) {
   const [completions, setCompletions] = useState<ExerciseCompletion<TId>[]>([])
   const warmupRef = useRef<WarmupRecords<TId> | null>(null)
@@ -79,6 +86,16 @@ export function useSetLog<TId extends string>({
     [templateExercises, prescribed]
   )
 
+  /** Save the log with the unsaved order, if any, and report the order saved. */
+  const saveWith = useCallback(
+    async (main: readonly ExerciseCompletion<TId>[], pendingOrder: readonly number[] | null) => {
+      const exerciseOrder = pendingOrder && pendingOrder.length > 0 ? [...pendingOrder] : undefined
+      await save({ exercises: payload(main), exerciseOrder })
+      if (exerciseOrder) onOrderSaved?.(exerciseOrder)
+    },
+    [save, payload, onOrderSaved]
+  )
+
   const cancelPendingSave = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
@@ -86,6 +103,8 @@ export function useSetLog<TId extends string>({
     }
   }, [])
 
+  // A previous save can acknowledge the order during the debounce window.
+  const armedRef = useRef<{ completions: typeof completions; order: typeof order } | null>(null)
   const autosave = useCallback(() => {
     if (endedRef.current) return
     cancelPendingSave()
@@ -94,10 +113,7 @@ export function useSetLog<TId extends string>({
       if (endedRef.current) return
       if (completions.length === 0) return
       try {
-        await save({
-          exercises: payload(completions),
-          exerciseOrder: order.length > 0 ? [...order] : undefined,
-        })
+        await saveWith(completions, armedRef.current?.order ?? null)
       } catch (error) {
         // "Already completed or abandoned" is expected when the workout ends
         // while a save is in flight
@@ -106,11 +122,18 @@ export function useSetLog<TId extends string>({
         }
       }
     }, AUTOSAVE_DELAY_MS)
-  }, [endedRef, cancelPendingSave, completions, order, save, payload])
+  }, [endedRef, cancelPendingSave, completions, saveWith])
 
+  // A change to the log, or a reorder made here, arms the save. The order
+  // going back to null (its save acknowledged) or a waiting save's other
+  // inputs changing re-arm it only when something is left to send.
   useEffect(() => {
     if (endedRef.current) return
-    if (ready && completions.length > 0) autosave()
+    if (!ready || completions.length === 0) return
+    const last = armedRef.current
+    armedRef.current = { completions, order }
+    if (last && last.completions === completions && (last.order === order || !order)) return
+    autosave()
   }, [completions, order, ready, autosave, endedRef])
 
   useEffect(() => cancelPendingSave, [cancelPendingSave])
@@ -127,17 +150,14 @@ export function useSetLog<TId extends string>({
     if (endedRef.current || completions.length === 0) return
     cancelPendingSave()
     try {
-      await save({
-        exercises: payload(completions),
-        exerciseOrder: order.length > 0 ? [...order] : undefined,
-      })
+      await saveWith(completions, order)
     } catch (error) {
       if (!String(error).includes('completed or abandoned')) {
         console.error('Failed to save the warm-up:', error)
       }
       // The next set or pause saves it with everything else
     }
-  }, [endedRef, completions, cancelPendingSave, save, payload, order])
+  }, [endedRef, completions, cancelPendingSave, saveWith, order])
 
   /** Write one set of the exercise in `slot` (see `completionSlotAt`). */
   const logSet = useCallback((slot: number | undefined, setIndex: number, data: SetData) => {
