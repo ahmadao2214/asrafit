@@ -593,6 +593,7 @@ export function CoachSealBoard({
       unit: fit.scale,
       onSlideChange: (index) => select(index, true),
       onLock: (index) => {
+        engagedRef.current = true
         if (reduceMotion) return
         if (deckRef.current[index]?.kind === 'pr')
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
@@ -656,10 +657,12 @@ export function CoachSealBoard({
       if (sim) setGeneration((n) => n + 1)
       return
     }
+    const outgoing = sim?.outgoingIndex()
     const index = remapIndex(previous, deck, activeRef.current)
+    const nextFrom = outgoing != null ? remapIndex(previous, deck, outgoing) : undefined
     select(index)
     relayoutRef.current?.(deck)
-    sim?.updateSlides(deck.length, index)
+    sim?.updateSlides(deck.length, index, nextFrom)
     wakeRef.current()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
@@ -668,8 +671,10 @@ export function CoachSealBoard({
   // before cancelling the whole gesture, so an end is held for a tick and
   // becomes a cancel if the terminate follows: no flip, no buzz.
   const ownedRef = useRef(new Set<number>())
-  const pendingUpsRef = useRef<{ id: number; x: number; y: number }[]>([])
+  const pendingUpsRef = useRef<{ id: number; x: number; y: number; time?: number }[]>([])
   const flushRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const touchTime = (t: NativeTouchEvent) =>
+    typeof t.timestamp === 'number' && Number.isFinite(t.timestamp) ? t.timestamp : undefined
   const report = useCallback(
     (wasTouching: boolean) => {
       const touching = ownedRef.current.size > 0
@@ -682,7 +687,7 @@ export function CoachSealBoard({
     flushRef.current = null
     const ups = pendingUpsRef.current
     pendingUpsRef.current = []
-    for (const up of ups) simRef.current?.pointer('up', up.id, up.x, up.y)
+    for (const up of ups) simRef.current?.pointer('up', up.id, up.x, up.y, up.time)
     if (ups.length) wakeRef.current()
   }, [])
   useEffect(
@@ -702,7 +707,7 @@ export function CoachSealBoard({
         owned.add(t.identifier)
         engagedRef.current = true
         // The seal follows the first finger; later ones only hold the scroll
-        simRef.current?.pointer('down', t.identifier, t.locationX, t.locationY)
+        simRef.current?.pointer('down', t.identifier, t.locationX, t.locationY, touchTime(t))
       }
       report(was)
       wakeRef.current()
@@ -713,7 +718,7 @@ export function CoachSealBoard({
     const owned = ownedRef.current
     for (const t of event.nativeEvent.touches as readonly NativeTouchEvent[]) {
       if (owned.has(t.identifier))
-        simRef.current?.pointer('move', t.identifier, t.locationX, t.locationY)
+        simRef.current?.pointer('move', t.identifier, t.locationX, t.locationY, touchTime(t))
     }
   }, [])
   /** Fingers lifting: only the board's own, each once. */
@@ -723,7 +728,12 @@ export function CoachSealBoard({
       const was = owned.size > 0
       for (const t of event.nativeEvent.changedTouches) {
         if (!owned.delete(t.identifier)) continue
-        pendingUpsRef.current.push({ id: t.identifier, x: t.locationX, y: t.locationY })
+        pendingUpsRef.current.push({
+          id: t.identifier,
+          x: t.locationX,
+          y: t.locationY,
+          time: touchTime(t),
+        })
       }
       if (final) {
         // The gesture is over for the board, whatever a sibling view still holds
@@ -742,7 +752,7 @@ export function CoachSealBoard({
     if (flushRef.current) clearTimeout(flushRef.current)
     flushRef.current = null
     const sim = simRef.current
-    for (const up of pendingUpsRef.current) sim?.pointer('cancel', up.id, up.x, up.y)
+    for (const up of pendingUpsRef.current) sim?.pointer('cancel', up.id, up.x, up.y, up.time)
     pendingUpsRef.current = []
     for (const id of ownedRef.current) sim?.pointer('cancel', id, 0, 0)
     ownedRef.current.clear()

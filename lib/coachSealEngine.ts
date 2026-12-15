@@ -426,8 +426,9 @@ export function heroLayout(
     cells,
     total,
     baseline: (ascent - descent) / 2 - 2 * k,
-    clipTop: -36 * k,
-    clipHeight: 73 * k,
+    // Fixed prototype bounds so rolling 80–84 pt digits never overlap the unit line below
+    clipTop: -36,
+    clipHeight: 73,
   }
 }
 
@@ -582,7 +583,7 @@ export interface CoachSealOptions {
 }
 
 export interface CoachSeal {
-  pointer(type: PointerType, id: string | number, x: number, y: number): void
+  pointer(type: PointerType, id: string | number, x: number, y: number, timeMs?: number): void
   /** Advance to time `t` (ms). */
   step(t: number): void
   now(): number
@@ -591,8 +592,14 @@ export interface CoachSeal {
   /** The next card: a flip, or (`animate` false, or Reduce Motion) a jump. False if it can't move. */
   next(animate?: boolean): boolean
   prev(animate?: boolean): boolean
-  /** A new deck, mid-flight: the card shown is `activeIndex` in it. Nothing locks, nothing buzzes. */
-  updateSlides(slideCount: number, activeIndex: number): void
+  /**
+   * A new deck, mid-flight: the card shown is `activeIndex` in it (and while
+   * mid-flip, `fromIndex` keeps the outgoing face mapped to its new slot).
+   * Nothing locks, nothing buzzes.
+   */
+  updateSlides(slideCount: number, activeIndex: number, fromIndex?: number): void
+  /** The outgoing slide index while a committed flip is turning, else null. */
+  outgoingIndex(): number | null
   /** The opening locked, or a finger, key or screen reader has used the board. */
   engaged(): boolean
   activeIndex(): number
@@ -614,6 +621,7 @@ interface Drag {
 
 interface Flip {
   start: number
+  from: number
   initial: number
   distance: number
   direction: -1 | 0 | 1
@@ -658,6 +666,7 @@ export function createCoachSeal(options: CoachSealOptions): CoachSeal {
 
   const startFlip = (initial: number, direction: -1 | 0 | 1, velocity: number) => {
     const dir = count <= 1 ? 0 : direction
+    const from = active
     if (dir !== 0) select(active + dir)
     if (reduce || (dir === 0 && Math.abs(initial) < 1e-6)) {
       flip = null
@@ -669,16 +678,25 @@ export function createCoachSeal(options: CoachSealOptions): CoachSeal {
     const speed = Math.max(0, velocity * Math.sign(distance))
     const duration = clamp((Math.abs(distance) * 152) / (1 + speed * 52), 115, dir ? 440 : 230)
     const momentum = clamp((speed * duration) / Math.max(0.01, Math.abs(distance)), 0.72, 2.75)
-    flip = { start: now, initial, distance, direction: dir, duration, momentum, locked: dir === 0 }
+    flip = {
+      start: now,
+      from,
+      initial,
+      distance,
+      direction: dir,
+      duration,
+      momentum,
+      locked: dir === 0,
+    }
     flipAngle = initial
   }
 
-  const track = (d: Drag, x: number, y: number) => {
+  const track = (d: Drag, x: number, y: number, t: number) => {
     const delta = (x - d.x0) / unit
-    const elapsed = now - d.time
+    const elapsed = t - d.time
     if (elapsed > 0 && delta !== d.delta) {
       d.speed = d.speed * 0.3 + (0.7 * (delta - d.delta)) / elapsed
-      d.time = now
+      d.time = t
     }
     if (!Number.isFinite(d.speed)) d.speed = 0
     d.delta = delta
@@ -699,17 +717,18 @@ export function createCoachSeal(options: CoachSealOptions): CoachSeal {
   }
 
   return {
-    pointer(type, id, x, y) {
+    pointer(type, id, x, y, timeMs) {
+      const t = timeMs !== undefined && Number.isFinite(timeMs) ? timeMs : now
       if (type === 'down') {
         if (drag) return
         touched = true
         finishMotion()
-        drag = { id, x0: x, y0: y, time: now, speed: 0, delta: 0, angle: 0, moved: false }
+        drag = { id, x0: x, y0: y, time: t, speed: 0, delta: 0, angle: 0, moved: false }
         return
       }
       const d = drag
       if (!d || d.id !== id) return
-      track(d, x, y)
+      track(d, x, y, t)
       if (type === 'move') return
       drag = null
       if (type === 'cancel') {
@@ -720,7 +739,7 @@ export function createCoachSeal(options: CoachSealOptions): CoachSeal {
         startFlip(0, 1, 0)
         return
       }
-      const velocity = d.speed * Math.exp(-(now - d.time) / 80)
+      const velocity = d.speed * Math.exp(-Math.max(0, t - d.time) / 80)
       const sign = d.delta > 0 ? 1 : d.delta < 0 ? -1 : 0
       const commit = Math.abs(d.delta) > 62 || (Math.abs(d.delta) > 9 && velocity * sign > 0.38)
       startFlip(d.angle, commit ? sign : 0, (velocity * Math.PI) / 170)
@@ -759,10 +778,18 @@ export function createCoachSeal(options: CoachSealOptions): CoachSeal {
     next: (animate = true) => step(1, animate),
     prev: (animate = true) => step(-1, animate),
 
-    updateSlides(slideCount, activeIndex) {
+    updateSlides(slideCount, activeIndex, fromIndex) {
       count = Math.max(1, Math.floor(slideCount))
       active = Math.min(Math.max(0, Math.floor(activeIndex)), count - 1)
+      if (flip && flip.direction !== 0) {
+        flip.from =
+          fromIndex !== undefined
+            ? Math.min(Math.max(0, Math.floor(fromIndex)), count - 1)
+            : Math.min(Math.max(0, flip.from), count - 1)
+      }
     },
+
+    outgoingIndex: () => (flip && flip.direction !== 0 ? flip.from : null),
 
     engaged: () => touched || lockFired,
     activeIndex: () => active,
@@ -779,7 +806,7 @@ export function createCoachSeal(options: CoachSealOptions): CoachSeal {
       const reverse = Math.abs(angle) > Math.PI / 2
       const side = angle > 0 ? 1 : -1
       let displayIndex = active
-      if (flip && flip.direction !== 0) displayIndex = reverse ? active : active - flip.direction
+      if (flip && flip.direction !== 0) displayIndex = reverse ? active : flip.from
       else if (reverse) displayIndex = active + side
       const rotation = reverse ? angle - side * Math.PI : angle
       const landing =

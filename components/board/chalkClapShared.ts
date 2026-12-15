@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo } from 'react-native'
 import type { FinishClapCard } from '../../lib/workoutScreens'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
@@ -85,10 +85,15 @@ export function useActiveCard(deck: readonly FinishClapCard[]) {
   const [active, setActive] = useState(0)
   const activeRef = useRef(0)
   const engagedRef = useRef(false)
+  // Always read the latest deck from persistent simulation callbacks (late PR/week updates)
+  const deckRef = useRef(deck)
+  useEffect(() => {
+    deckRef.current = deck
+  }, [deck])
   const card = deck[Math.min(active, deck.length - 1)] ?? deck[0]
   return useMemo(() => {
     const announce = (index: number) => {
-      const next = deck[index]
+      const next = deckRef.current[index]
       if (next) AccessibilityInfo.announceForAccessibility(next.accessibilityLabel)
     }
     /** Show this card; say it aloud only when the athlete moved to it. */
@@ -105,10 +110,10 @@ export function useActiveCard(deck: readonly FinishClapCard[]) {
       /** The next card with no board behind it yet (still loading, or no Skia). */
       advance: () => {
         engagedRef.current = true
-        select((activeRef.current + 1) % Math.max(1, deck.length), true)
+        select((activeRef.current + 1) % Math.max(1, deckRef.current.length), true)
       },
     }
-  }, [card, deck])
+  }, [card])
 }
 
 export const DISPLAY_FONT_WEB =

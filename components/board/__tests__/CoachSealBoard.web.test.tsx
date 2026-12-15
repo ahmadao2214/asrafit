@@ -216,6 +216,24 @@ describe('CoachSealBoard (web)', () => {
     r.unmount()
   })
 
+  it('clears stale live-region text on pointer flips so returning by keyboard announces again', () => {
+    const r = renderBoard()
+    layout(r)
+    tick(1500)
+    key(r, 'Enter')
+    expect(label(r)).toBe(SETS)
+    expect(live(r)).toBe(SETS)
+    act(() => surface.fire('pointerdown', pointer(100)))
+    act(() => surface.fire('pointerup', pointer(100)))
+    tick(1000)
+    expect(label(r)).toBe(TOP)
+    expect(live(r)).toBe('')
+    key(r, 'ArrowLeft')
+    expect(label(r)).toBe(SETS)
+    expect(live(r)).toBe(SETS)
+    r.unmount()
+  })
+
   it('ignores a second finger and a right click', () => {
     const r = renderBoard()
     layout(r)
@@ -315,6 +333,18 @@ describe('CoachSealBoard (web)', () => {
     expect(face.style.transform).toBe('none')
     act(() => surface.fire('pointerup', pointer(300)))
     expect(label(r)).toBe(TOP)
+    // A short high-velocity flick still advances under Reduce Motion via event.timeStamp
+    const raf = jest.spyOn(globalThis, 'requestAnimationFrame')
+    try {
+      raf.mockClear()
+      act(() => surface.fire('pointerdown', pointer(100, { timeStamp: 1000 })))
+      act(() => surface.fire('pointermove', pointer(139, { timeStamp: 1050 })))
+      act(() => surface.fire('pointerup', pointer(139, { timeStamp: 1050 })))
+      expect(label(r)).toBe(VOLUME)
+      expect(raf).not.toHaveBeenCalled()
+    } finally {
+      raf.mockRestore()
+    }
     r.unmount()
   })
 

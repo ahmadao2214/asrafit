@@ -323,6 +323,11 @@ describe('lettering inside the seal', () => {
     expect(heroLayout('240', measure).size).toBe(84)
     expect(heroLayout('3 / 3', measure).size).toBe(80)
     expect(heroLayout('7,485', measure).size).toBeLessThanOrEqual(75)
+    // Fixed prototype odometer window keeps rolling 80–84 pt digits clear of the unit line
+    for (const hero of ['240', '16', '3 / 3', '7,485']) {
+      const box = heroLayout(hero, measure)
+      expect([hero, box.clipTop, box.clipHeight]).toEqual([hero, -36, 73])
+    }
   })
 
   it('still lays out with a face that measures nothing (fonts still loading)', () => {
@@ -406,6 +411,18 @@ describe('createCoachSeal', () => {
     expect(sim.activeIndex()).toBe(0)
     expect(locks).toEqual([])
     expect(sim.engaged()).toBe(true)
+  })
+
+  it('commits a velocity flick under Reduce Motion using pointer timestamps while keeping RAF off', () => {
+    const { sim, changes, locks } = seal({ reduceMotion: true })
+    sim.pointer('down', 1, 100, 100, 1000)
+    sim.pointer('move', 1, 139, 100, 1050)
+    sim.pointer('up', 1, 139, 100, 1050)
+    expect(sim.now()).toBe(0)
+    expect(sim.settled()).toBe(true)
+    expect(sim.activeIndex()).toBe(1)
+    expect(changes).toEqual([1])
+    expect(locks).toEqual([])
   })
 
   it('starts settled on a card with no opening, no lock and no change', () => {
@@ -644,6 +661,22 @@ describe('createCoachSeal', () => {
     run(1000)
     expect(changes).toEqual([1, 4])
     expect(locks).toEqual([[4, 'flip']])
+  })
+
+  it('keeps the outgoing face on its card when late cards are inserted mid-flip', () => {
+    // 3-card deck [volume(0), sets(1), topSet(2)]: flip topSet -> volume
+    const { sim, run } = seal({ startAt: 2 })
+    expect(sim.next()).toBe(true)
+    run(50)
+    expect(sim.outgoingIndex()).toBe(2)
+    expect(sim.activeIndex()).toBe(0)
+    expect(sim.state().displayIndex).toBe(2)
+    // Late data inserts [pr, week] at the front -> volume is 2, topSet is 4
+    sim.updateSlides(5, 2, 4)
+    expect(sim.state().displayIndex).toBe(4)
+    run(220)
+    expect(Math.abs(sim.state().angle)).toBeGreaterThan(Math.PI / 2)
+    expect(sim.state().displayIndex).toBe(2)
   })
 
   it('clamps a new deck’s index and survives a deck of one', () => {

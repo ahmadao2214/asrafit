@@ -458,6 +458,9 @@ export function CoachSealBoard({
         startAt: resume,
         unit: fit.scale,
         onSlideChange: (index) => select(index, true),
+        onLock: () => {
+          engagedRef.current = true
+        },
       })
       simRef.current = sim
       let surfaceKey = ''
@@ -525,10 +528,12 @@ export function CoachSealBoard({
       if (sim) setGeneration((n) => n + 1)
       return
     }
+    const outgoing = sim?.outgoingIndex()
     const index = remapIndex(previous, deck, activeRef.current)
+    const nextFrom = outgoing != null ? remapIndex(previous, deck, outgoing) : undefined
     select(index)
     relayoutRef.current?.(deck)
-    sim?.updateSlides(deck.length, index)
+    sim?.updateSlides(deck.length, index, nextFrom)
     wakeRef.current()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
@@ -556,7 +561,7 @@ export function CoachSealBoard({
       touching.add(e.pointerId)
       engagedRef.current = true
       const [x, y] = pos(e)
-      sim.pointer('down', e.pointerId, x, y)
+      sim.pointer('down', e.pointerId, x, y, e.timeStamp)
       report(was)
       wakeRef.current()
     }
@@ -564,7 +569,7 @@ export function CoachSealBoard({
       const sim = simRef.current
       if (!sim || !touching.has(e.pointerId)) return
       const [x, y] = pos(e)
-      sim.pointer('move', e.pointerId, x, y)
+      sim.pointer('move', e.pointerId, x, y, e.timeStamp)
     }
     const up = (type: 'up' | 'cancel') => (e: PointerEvent) => {
       const was = touching.size > 0
@@ -573,7 +578,9 @@ export function CoachSealBoard({
       const sim = simRef.current
       if (!sim) return
       const [x, y] = pos(e)
-      sim.pointer(type, e.pointerId, x, y)
+      const before = sim.activeIndex()
+      sim.pointer(type, e.pointerId, x, y, e.timeStamp)
+      if (sim.activeIndex() !== before) setLiveText('')
       wakeRef.current()
     }
     const onUp = up('up')

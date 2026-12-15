@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  AccessibilityInfo,
   PanResponder,
   StyleSheet,
   type GestureResponderEvent,
@@ -859,6 +860,64 @@ describe('FinishStripScreen', () => {
       expect(rendered.getByTestId('finish-strip-strip').props.accessibilityLabel).toBe(
         'Lower Body Foundation, 16 sets logged.'
       )
+      rendered.unmount()
+    })
+
+    it('announces cards from the updated deck after late data arrives', () => {
+      const announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => {})
+      try {
+        const early = {
+          ...workout.FINISH,
+          clapDeck: buildFinishClapDeck({
+            workoutName: 'Lower Body Foundation',
+            setsLogged: 16,
+            totalWeightMoved: 7485,
+            topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
+          }),
+        }
+        const rendered = render(<FinishStripScreen data={early} />, { wrapper: AllTheProviders })
+        layout(rendered)
+        tick(1000)
+        announce.mockClear()
+        // Late PR + Week 4 data arrive while on the opening card
+        rendered.rerender(<FinishStripScreen data={workout.FINISH_PR} />)
+        tick(50)
+        const strip = () => rendered.getByTestId('finish-strip-strip')
+        const expected = [
+          'Lower Body Foundation, 16 sets logged.',
+          'Top set, Back Squat, 200 lb.',
+          'New estimated 1RM, Back Squat, 240 lb.',
+          'Week 4 complete, 3 of 3 sessions.',
+          'Total volume, 9,045 lb moved.',
+        ]
+        for (const nextLabel of expected) {
+          fireEvent(strip(), 'accessibilityTap')
+          expect(label(rendered)).toBe(nextLabel)
+          expect(announce).toHaveBeenLastCalledWith(nextLabel)
+        }
+        expect(announce).toHaveBeenCalledTimes(expected.length)
+        rendered.unmount()
+      } finally {
+        announce.mockRestore()
+      }
+    })
+
+    it('does not replay the opening haptic when resized after locking at index zero', () => {
+      const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(rendered)
+      tick(1200)
+      expect(haptics()).toBe(1)
+      act(() => {
+        fireEvent(rendered.getByTestId('finish-strip-strip'), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 232 } },
+        })
+      })
+      tick(1200)
+      expect(haptics()).toBe(1)
       rendered.unmount()
     })
   })
