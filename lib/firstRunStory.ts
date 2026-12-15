@@ -37,7 +37,7 @@ export type CategoryId = 1 | 2 | 3 | 4
 
 // ─── Days ───────────────────────────────────────────────────────────────────
 
-/** A sport's day-tile choreography (`lib/dayFill.ts`). */
+/** A sport's day-tile choreography. */
 export type MovementFamily = 'roll' | 'bounce' | 'water'
 
 /** Monday first, as athletes plan their week. Index 0 = Sunday. */

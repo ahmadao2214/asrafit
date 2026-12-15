@@ -17,7 +17,7 @@ export interface SampleScorebug {
   readonly season: TodaySeason
 }
 
-/** Week 4, Build 1/3, first game in 8 weeks (`gameReadout(56)` = "8 wks"). */
+/** Week 4, Build 1/3, first game in 8 weeks (56 days reads "8 wks"). */
 export const SAMPLE_SCOREBUG: SampleScorebug = {
   week: 4,
   phase: 'Build',

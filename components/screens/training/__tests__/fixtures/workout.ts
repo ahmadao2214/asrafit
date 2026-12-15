@@ -25,8 +25,8 @@ import {
   type SetEditData,
   type WorkoutDetailData,
   type WorkoutReviewData,
-} from '../../../lib/workoutScreens'
-import type { ExerciseCompletion, SetData } from '../../../lib/workoutExecution'
+} from '../../../../../lib/workoutScreens'
+import type { ExerciseCompletion, SetData } from '../../../../../lib/workoutExecution'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The approved picture

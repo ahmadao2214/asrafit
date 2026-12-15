@@ -37,15 +37,6 @@ jest.mock('lottie-react-native', () => {
   }
 })
 
-jest.mock('../../../sport-icon/SportIcon', () => {
-  const ReactActual = require('react')
-  const { View } = require('react-native')
-  return {
-    SportIcon: ({ name, testID }: { name: string; testID?: string }) =>
-      ReactActual.createElement(View, { testID: testID ?? `sport-icon-${name}` }),
-  }
-})
-
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )

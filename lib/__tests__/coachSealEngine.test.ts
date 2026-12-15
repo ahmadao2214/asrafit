@@ -1,4 +1,4 @@
-import { STEP_MS } from '../chalkClapEngine'
+import { STEP_MS } from '../coachSealEngine'
 import {
   DRAG_SLOP,
   ENTRANCE_MS,
@@ -717,6 +717,10 @@ describe('createSealFrameLoop', () => {
         return ran
       },
       requests: () => requests,
+      pending: () => queued !== null,
+      jump(delta: number) {
+        t += delta
+      },
     }
   }
 
@@ -741,6 +745,37 @@ describe('createSealFrameLoop', () => {
     expect(frames.run()).toBe(0)
     expect(draws).toBe(ran)
     loop.stop()
+  })
+
+  it('advances one step on the first frame after a wake or long pause, and stop cancels a pending frame', () => {
+    const frames = fakeFrames(5_000_000)
+    const sim = createCoachSeal({ slideCount: 3 })
+    const loop = createSealFrameLoop({ seal: sim, draw: () => {}, scheduler: frames.scheduler })
+
+    loop.wake()
+    frames.run(1)
+    expect(loop.time()).toBeCloseTo(STEP_MS)
+    expect(frames.pending()).toBe(true)
+
+    frames.run()
+    expect(sim.settled()).toBe(true)
+    expect(loop.running()).toBe(false)
+    expect(frames.pending()).toBe(false)
+
+    // Waking after a long pause still advances one step, never a jump
+    const settledAt = loop.time()
+    frames.jump(60_000)
+    sim.next()
+    loop.wake()
+    frames.run(1)
+    expect(loop.time()).toBeCloseTo(settledAt + STEP_MS)
+    expect(frames.pending()).toBe(true)
+
+    loop.stop()
+    expect(loop.running()).toBe(false)
+    expect(frames.pending()).toBe(false)
+    loop.wake()
+    expect(frames.pending()).toBe(false)
   })
 
   it('schedules nothing for a seal that starts settled', () => {
