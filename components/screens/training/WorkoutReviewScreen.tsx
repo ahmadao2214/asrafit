@@ -49,10 +49,6 @@ function ReviewRow({ lift, testID }: { lift: ReviewLift; testID: string }) {
         accessible
         accessibilityLabel={liftLabel(lift)}
       >
-        {/* The tick marks a finished lift; the word carries the status either way */}
-        <YStack aria-hidden width={18} pt="$0.5" opacity={done ? 1 : 0}>
-          <Check size={18} color={roles.words} />
-        </YStack>
         <YStack flex={1} minW={0} gap="$0.5">
           <Body fontWeight="600">{lift.name}</Body>
           <Supporting numeric testID={`${testID}-lift-${lift.id}-logged`}>
@@ -65,9 +61,15 @@ function ReviewRow({ lift, testID }: { lift: ReviewLift; testID: string }) {
           ) : null}
         </YStack>
         <YStack items="flex-end" gap="$0.5" shrink={0} maxW="45%">
-          <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
-            {lift.status}
-          </Body>
+          {done ? (
+            <YStack aria-hidden testID={`${testID}-lift-${lift.id}-done`}>
+              <Check size={18} color={roles.words} />
+            </YStack>
+          ) : (
+            <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
+              {lift.status}
+            </Body>
+          )}
           {lift.plan ? (
             <Supporting numeric text="right" testID={`${testID}-lift-${lift.id}-plan`}>
               {lift.plan}

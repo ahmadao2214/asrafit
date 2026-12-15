@@ -142,7 +142,7 @@ describe('WorkoutDetailScreen', () => {
 })
 
 describe('WorkoutReviewScreen', () => {
-  it('reads Done in the words colour with no filled button', () => {
+  it('shows a check for completed lifts and keeps Done in the accessible label', () => {
     const theme = sportTheme('basketball', 'whiteboard')
     const onDoAgain = jest.fn()
     const rendered = render(
@@ -156,11 +156,17 @@ describe('WorkoutReviewScreen', () => {
     )
 
     for (const id of LIFT_IDS) {
-      const status = rendered.getByTestId(`workout-review-lift-${id}-status`)
-      expect(status).toHaveTextContent(id === 'single-leg-rdl' ? 'Partial' : 'Done')
-      expect(flatStyle(status).color).toBe(theme.ink.hex)
-      expect(flatStyle(status).backgroundColor).toBeUndefined()
+      if (id === 'single-leg-rdl') {
+        const status = rendered.getByTestId(`workout-review-lift-${id}-status`)
+        expect(status).toHaveTextContent('Partial')
+        expect(flatStyle(status).color).toBe(theme.ink.hex)
+      } else {
+        expect(
+          rendered.getByTestId(`workout-review-lift-${id}-done`, { includeHiddenElements: true })
+        ).toBeTruthy()
+      }
     }
+    expect(rendered.queryByText('Done')).toBeNull()
     expect(rendered.getByText('135 lb × 6, 6, 6, 6 · RPE 7')).toBeTruthy()
     expect(rendered.queryByTestId('workout-review-primary')).toBeNull()
 

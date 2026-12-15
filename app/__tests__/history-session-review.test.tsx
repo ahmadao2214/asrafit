@@ -170,7 +170,9 @@ describe('A History session review', () => {
     const { getByTestId, getByText, queryByText } = render(<SessionReviewRoute />, {
       wrapper: AllTheProviders,
     })
-    expect(getByTestId('workout-review-lift-goblet_squat-0-status')).toHaveTextContent('Done')
+    expect(
+      getByTestId('workout-review-lift-goblet_squat-0-done', { includeHiddenElements: true })
+    ).toBeTruthy()
     expect(queryByText(/ of \d+ sets/)).toBeNull()
     expect(queryByText('Partial')).toBeNull()
   })
@@ -196,7 +198,9 @@ describe('A History session review', () => {
     const { getByText, getByTestId } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
     expect(getByText('90/90 Hip Stretch')).toBeTruthy()
     expect(getByTestId('workout-review-lift-hip_90_90-1-status')).toHaveTextContent('Skipped')
-    expect(getByTestId('workout-review-lift-goblet_squat-0-status')).toHaveTextContent('Done')
+    expect(
+      getByTestId('workout-review-lift-goblet_squat-0-done', { includeHiddenElements: true })
+    ).toBeTruthy()
   })
 
   it('opens the log with no plan lines when the workout was removed', () => {

@@ -356,12 +356,12 @@ describe('Workout detail', () => {
         },
       ],
     }
-    const { getByText, getAllByText, queryByText } = renderRoute()
+    const { getByText, getAllByLabelText, queryByText } = renderRoute()
     expect(getByText('Goblet Squat')).toBeTruthy()
     expect(getByText('Romanian Deadlift')).toBeTruthy()
     expect(getByText('90/90 Hip Stretch')).toBeTruthy()
     // Each lift's own allocated sets are all logged: Done, nothing fell short
-    expect(getAllByText('Done')).toHaveLength(2)
+    expect(getAllByLabelText(/, Done, Plan /)).toHaveLength(2)
     expect(queryByText(/ of \d+ sets/)).toBeNull()
     expect(getByText('Skipped')).toBeTruthy()
     expect(queryByText('Cat-Cow')).toBeNull()
