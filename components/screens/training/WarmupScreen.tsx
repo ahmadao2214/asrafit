@@ -29,6 +29,7 @@ import {
   SystemThemeProvider,
   TextAction,
   hexWithAlpha,
+  spaceActivates,
   useSystemRoles,
 } from '../../system'
 import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
@@ -143,6 +144,7 @@ function PhaseCard({
       <Pressable
         testID={`${testID}-phase-${phaseIndex}-toggle`}
         onPress={onToggle}
+        {...spaceActivates(onToggle)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: done }}
         aria-checked={done}

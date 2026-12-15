@@ -18,6 +18,7 @@ import {
   SystemThemeProvider,
   TextAction,
   hexWithAlpha,
+  spaceActivates,
   useSystemRoles,
 } from '../../system'
 import { ACTION_BUTTON_HEIGHT, ACTION_BUTTON_RADIUS } from '../../system/Button'
@@ -185,6 +186,21 @@ function HairlineAuthButton({
   )
 }
 
+/**
+ * Web only: Enter follows a link. The legal links are text inside a sentence,
+ * which the browser focuses (role="link") but never clicks on Enter.
+ */
+function enterActivates(follow: () => void): Record<string, unknown> {
+  if (Platform.OS !== 'web') return {}
+  return {
+    onKeyDown: (event: { key?: string; repeat?: boolean; preventDefault: () => void }) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      if (!event.repeat) follow()
+    },
+  }
+}
+
 function PlanAcceptance({
   ageGroup,
   checked,
@@ -208,6 +224,7 @@ function PlanAcceptance({
         accessibilityState={{ checked }}
         aria-checked={checked}
         onPress={onToggle}
+        {...spaceActivates(onToggle)}
         hitSlop={10}
       >
         <XStack
@@ -230,10 +247,13 @@ function PlanAcceptance({
         color={roles.words}
         onPress={onToggle}
       >
-        {acceptanceParts(ageGroup).map((part) =>
-          typeof part === 'string' ? (
-            part
-          ) : (
+        {acceptanceParts(ageGroup).map((part) => {
+          if (typeof part === 'string') return part
+          const openLink = () => {
+            if (part.link === 'disclaimer') onDisclaimer()
+            else void WebBrowser.openBrowserAsync(LEGAL_URLS[part.link])
+          }
+          return (
             <Text
               key={part.link}
               testID={`${testID}-link-${part.link}`}
@@ -242,14 +262,14 @@ function PlanAcceptance({
               color={roles.words}
               onPress={(event: GestureResponderEvent) => {
                 event?.stopPropagation?.()
-                if (part.link === 'disclaimer') onDisclaimer()
-                else void WebBrowser.openBrowserAsync(LEGAL_URLS[part.link])
+                openLink()
               }}
+              {...enterActivates(openLink)}
             >
               {part.text}
             </Text>
           )
-        )}
+        })}
       </Text>
     </XStack>
   )
