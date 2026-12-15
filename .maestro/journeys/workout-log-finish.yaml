@@ -186,8 +186,10 @@ url: ${VERIFY_URL}
     start: 50%, 90%
     end: 50%, 57%
     duration: 500
+# Web exposes Execute's pinned button first, then the portaled sheet action.
 - tapOn:
     id: "execute-set-edit-primary|Log Set"
+    index: 1
 - extendedWaitUntil:
     notVisible:
       id: execute-set-edit-reps-value
