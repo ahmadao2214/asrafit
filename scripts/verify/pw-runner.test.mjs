@@ -1,0 +1,378 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { root } from './flows.mjs'
+import {
+  FlowRunner,
+  SUPPORTED_COMMANDS,
+  VIEWPORT,
+  chromiumCandidates,
+  collectElements,
+  commandParts,
+  concatScript,
+  createScope,
+  elementMatches,
+  interpolate,
+  loadFlow,
+  maestroRegex,
+  normalizeSelector,
+  parseFlowText,
+  parsePoint,
+  pickMatch,
+  scriptParts,
+  swipePoints,
+} from './pw-runner.mjs'
+
+function el(pathId, { ids = [], texts = [], visible = true, rect } = {}) {
+  return { path: pathId, ids, texts, visible, rect: rect || { x: 0, y: 0, width: 10, height: 10 } }
+}
+
+describe('flow files', () => {
+  it('splits the config from the commands', () => {
+    const flow = parseFlowText(
+      'url: ${VERIFY_URL}\n---\n- launchApp:\n    clearState: true\n- stopRecording\n'
+    )
+    expect(flow.config).toEqual({ url: '${VERIFY_URL}' })
+    expect(flow.commands).toEqual([{ launchApp: { clearState: true } }, 'stopRecording'])
+    expect(commandParts('stopRecording')).toEqual({ name: 'stopRecording', args: null })
+    expect(commandParts({ tapOn: 'Go' })).toEqual({ name: 'tapOn', args: 'Go' })
+    expect(() => commandParts({ tapOn: 'a', inputText: 'b' })).toThrow(/one key/)
+  })
+
+  it('reads a list-only file as commands', () => {
+    expect(parseFlowText('- tapOn: "Go"\n').commands).toEqual([{ tapOn: 'Go' }])
+  })
+
+  // Every command a web flow can reach must run here: the entries, the
+  // journeys they call, the subflows, and the signed-out screen check.
+  it('supports every command the web flows use', () => {
+    const names = new Set()
+    const walk = (commands) => {
+      for (const command of commands || []) {
+        const { name, args } = commandParts(command)
+        names.add(name)
+        if ((name === 'runFlow' || name === 'repeat') && args && typeof args === 'object') {
+          walk(args.commands)
+        }
+      }
+    }
+    const dirs = ['.maestro/web', '.maestro/journeys', '.maestro/subflows']
+    const files = dirs.flatMap((dir) =>
+      fs
+        .readdirSync(path.join(root, dir))
+        .filter((name) => name.endsWith('.yaml'))
+        .map((name) => path.join(root, dir, name))
+    )
+    files.push(path.join(root, '.maestro/sign-in-screen.yaml'))
+    for (const file of files) walk(loadFlow(file).commands)
+    expect([...names].filter((name) => !SUPPORTED_COMMANDS.includes(name))).toEqual([])
+    expect(names.size).toBeGreaterThanOrEqual(15)
+  })
+})
+
+describe('${...} scripts', () => {
+  it('splits scripts with nested braces and quotes', () => {
+    expect(scriptParts('a ${x} b')).toEqual([{ literal: 'a ' }, { script: 'x' }, { literal: ' b' }])
+    expect(scriptParts("${if (a) { b = '}' }}")).toEqual([{ script: "if (a) { b = '}' }" }])
+    expect(scriptParts('plain')).toEqual([{ literal: 'plain' }])
+  })
+
+  it('runs evalScript into output, and reads env vars and maestro.copiedText', () => {
+    const scope = createScope({ VERIFY_URL: 'http://127.0.0.1:4173/' })
+    interpolate(
+      "${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/profile#sign-out'}",
+      scope
+    )
+    expect(interpolate('${output.signOutUrl}', scope)).toBe(
+      'http://127.0.0.1:4173/profile#sign-out'
+    )
+    scope.maestro.copiedText = 'Back Squat'
+    expect(interpolate({ id: 'execute-title', text: '${maestro.copiedText}' }, scope)).toEqual({
+      id: 'execute-title',
+      text: 'Back Squat',
+    })
+    expect(interpolate('no script', scope)).toBe('no script')
+  })
+})
+
+describe('Maestro matching', () => {
+  it('full-matches ids and text, case-insensitively, with alternation', () => {
+    expect(maestroRegex('(?i)a|b')).toEqual({ source: '^(?:a|b)$', flags: 'is' })
+    const input = el('/0', { ids: ['sign-in-email-input'], texts: ['you@example.com'] })
+    expect(elementMatches(input, { id: 'sign-in-email-input|Email address' })).toBe(true)
+    expect(elementMatches(input, { id: 'sign-in-email' })).toBe(false)
+    const label = el('/1', { ids: ['Email address'] })
+    expect(elementMatches(label, { id: 'sign-in-email-input|Email address' })).toBe(true)
+    expect(elementMatches(el('/2', { texts: ['Pre-game'] }), { text: '(?i)pre-game' })).toBe(true)
+    expect(elementMatches(el('/3', { texts: ['SEND CODE'] }), { text: 'Send code' })).toBe(true)
+    expect(elementMatches(el('/4', { texts: ['Send code now'] }), { text: 'Send code' })).toBe(
+      false
+    )
+  })
+
+  it('needs both id and text to match one element', () => {
+    const title = el('/0', { ids: ['execute-title'], texts: ['Back Squat'] })
+    expect(elementMatches(title, { id: 'execute-title', text: 'Back Squat' })).toBe(true)
+    expect(elementMatches(title, { id: 'execute-title', text: 'Bench Press' })).toBe(false)
+    expect(elementMatches(title, {})).toBe(false)
+  })
+
+  it('matches text with regex characters literally when it is not a valid regex', () => {
+    expect(elementMatches(el('/0', { texts: ['Week 3 (Build'] }), { text: 'Week 3 (Build' })).toBe(
+      true
+    )
+    expect(
+      elementMatches(el('/1', { texts: ['3 of 5 exercises done'] }), {
+        text: '\\d+ of \\d+ exercises? done',
+      })
+    ).toBe(true)
+  })
+
+  it('picks the deepest visible match, ordered top to bottom then left to right', () => {
+    const elements = [
+      el('/0', { texts: ['Done'], rect: { x: 0, y: 300, width: 50, height: 20 } }),
+      el('/0/1', { texts: ['Done'], rect: { x: 0, y: 310, width: 10, height: 10 } }),
+      el('/1', { texts: ['Done'], rect: { x: 20, y: 100, width: 50, height: 20 } }),
+      el('/2', { texts: ['Done'], visible: false, rect: { x: 0, y: 0, width: 50, height: 20 } }),
+    ]
+    expect(pickMatch(elements, { text: 'Done' })).toMatchObject({ count: 2, match: { path: '/1' } })
+    expect(pickMatch(elements, { text: 'Done', index: 1 }).match.path).toBe('/0/1')
+    expect(pickMatch(elements, { text: 'Done', index: 2 }).match).toBeNull()
+  })
+
+  it('reads a bare string as text and keeps id, text, index and point', () => {
+    expect(normalizeSelector('Sign out')).toEqual({ text: 'Sign out' })
+    expect(
+      normalizeSelector({ id: 'a', index: 1, optional: true, retryTapIfNoChange: false })
+    ).toEqual({ id: 'a', index: 1, optional: true })
+    expect(normalizeSelector({ point: '68%,19%' })).toEqual({ point: '68%,19%' })
+  })
+})
+
+describe('points and swipes', () => {
+  it('reads percentages and pixels in the Maestro web viewport', () => {
+    expect(VIEWPORT).toEqual({ width: 1024, height: 625 })
+    expect(parsePoint('50%, 80%')).toEqual({ x: 512, y: 500 })
+    expect(parsePoint('68%,19%')).toEqual({ x: 1024 * 0.68, y: 625 * 0.19 })
+    expect(parsePoint('10, 20')).toEqual({ x: 10, y: 20 })
+    expect(() => parsePoint('50%')).toThrow(/Not a point/)
+  })
+
+  it('takes start and end, or a direction', () => {
+    expect(swipePoints({ start: '50%, 85%', end: '50%, 45%', duration: 400 })).toEqual({
+      start: { x: 512, y: 531.25 },
+      end: { x: 512, y: 281.25 },
+    })
+    expect(swipePoints({ direction: 'UP' }).start.y).toBeGreaterThan(swipePoints('UP').end.y)
+    expect(() => swipePoints({ direction: 'SIDEWAYS' })).toThrow(/Unsupported swipe/)
+  })
+})
+
+describe('browser and recording', () => {
+  it('looks for VERIFY_CHROMIUM first, then Playwright, then an installed Chrome', () => {
+    const list = chromiumCandidates({
+      env: { VERIFY_CHROMIUM: '/opt/chrome' },
+      platform: 'linux',
+      managed: '/cache/ms-playwright/chrome',
+    })
+    expect(list.slice(0, 3)).toEqual([
+      '/opt/chrome',
+      '/cache/ms-playwright/chrome',
+      '/usr/bin/google-chrome',
+    ])
+    expect(chromiumCandidates({ env: {}, platform: 'darwin' })[0]).toMatch(/Google Chrome\.app/)
+  })
+
+  it('holds each frame until the next one in the ffconcat script', () => {
+    const script = concatScript(
+      [
+        { file: '/f/000000.jpg', timestamp: 1000 },
+        { file: '/f/000001.jpg', timestamp: 1500 },
+      ],
+      2250
+    )
+    expect(script).toBe(
+      "ffconcat version 1.0\nfile '/f/000000.jpg'\nduration 0.500\nfile '/f/000001.jpg'\nduration 0.750\nfile '/f/000001.jpg'\n"
+    )
+  })
+})
+
+// A page stand-in: `screen` is what collectElements would report, and taps
+// and typing are recorded. Enough to check the command semantics without a
+// browser; the live check is the sign-in-screen smoke run.
+function fakePage(screens) {
+  let screen = screens.initial
+  const events = []
+  const page = {
+    events,
+    show: (name) => {
+      screen = screens[name]
+    },
+    evaluate: async (fn) => (fn === collectElements ? screen.elements : 'settled'),
+    goto: async (url) => {
+      events.push(`goto ${url}`)
+      screen = screens.initial
+    },
+    url: () => 'about:blank',
+    viewportSize: () => VIEWPORT,
+    mouse: {
+      click: async (x, y) => {
+        events.push(`click ${Math.round(x)},${Math.round(y)}`)
+        screen.onClick?.(page, x, y)
+      },
+    },
+    keyboard: { type: async (text) => events.push(`type ${text}`) },
+    screenshot: async ({ path: file }) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, 'png')
+    },
+  }
+  return page
+}
+
+describe('FlowRunner commands', () => {
+  let dir
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-runner-'))
+  })
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  function runner(page) {
+    const instance = new FlowRunner({
+      page,
+      context: { clearCookies: async () => {} },
+      outDir: path.join(dir, 'out'),
+      env: {
+        VERIFY_URL: 'http://app/',
+        PERSONA_EMAIL: 'e2e.1+clerk_test@example.com',
+        PERSONA_PASSWORD: 'secret-pw',
+      },
+    })
+    // Conditions and lookups give up at once in these tests.
+    instance.adjusted = () => 0
+    return instance
+  }
+
+  function flowFile(text) {
+    const file = path.join(dir, 'flow.yaml')
+    fs.writeFileSync(file, `url: \${VERIFY_URL}\n---\n${text}`)
+    return file
+  }
+
+  it('taps the matched element, types into it, and skips a when whose element is absent', async () => {
+    const page = fakePage({
+      initial: {
+        elements: [
+          el('/0', {
+            ids: ['sign-in-email-input'],
+            rect: { x: 100, y: 200, width: 200, height: 40 },
+          }),
+        ],
+      },
+    })
+    const flow = runner(page)
+    await flow.runFile(
+      flowFile(`- launchApp:
+    clearState: true
+- tapOn:
+    id: "sign-in-email-input|Email address"
+- inputText: \${PERSONA_EMAIL}
+- runFlow:
+    when:
+      visible: "Warm-up"
+    commands:
+      - tapOn: "Warm-up"
+- takeScreenshot: 01-filled
+`)
+    )
+    expect(page.events).toEqual([
+      'goto http://app/',
+      'click 200,220',
+      'type e2e.1+clerk_test@example.com',
+    ])
+    expect(fs.existsSync(path.join(dir, 'out/takeScreenshot/01-filled.png'))).toBe(true)
+    expect(
+      flow.records.map((record) => [commandParts(record.command).name, record.status])
+    ).toEqual([
+      ['launchApp', 'passed'],
+      ['tapOn', 'passed'],
+      ['inputText', 'passed'],
+      ['runFlow', 'passed'],
+      ['takeScreenshot', 'passed'],
+    ])
+  })
+
+  it('never records the evaluated password, only the template', async () => {
+    const page = fakePage({ initial: { elements: [] } })
+    const flow = runner(page)
+    await flow.runFile(flowFile('- inputText: ${PERSONA_PASSWORD}\n'))
+    expect(page.events).toEqual(['type secret-pw'])
+    expect(JSON.stringify(flow.records)).not.toContain('secret-pw')
+  })
+
+  it('repeats while the target is not visible, up to times', async () => {
+    let swipes = 0
+    const page = fakePage({ initial: { elements: [] } })
+    const submit = el('/0', { ids: ['rating-submit-button'] })
+    // The submit button scrolls into view after the second swipe.
+    page.evaluate = async (fn) =>
+      fn === collectElements ? (swipes >= 2 ? [submit] : []) : 'settled'
+    const flow = runner(page)
+    flow.swipe = async () => {
+      swipes++
+    }
+    await flow.runFile(
+      flowFile(`- repeat:
+    while:
+      notVisible:
+        id: 'rating-submit-button|Send rating'
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 85%"
+          end: "50%, 45%"
+          duration: 400
+`)
+    )
+    expect(swipes).toBe(2)
+  })
+
+  it('copies text and matches it later, and continues past an optional miss', async () => {
+    const page = fakePage({
+      initial: { elements: [el('/0', { ids: ['execute-title'], texts: ['Back Squat'] })] },
+    })
+    const flow = runner(page)
+    await flow.runFile(
+      flowFile(`- extendedWaitUntil:
+    visible:
+      id: "warmup-skip|Skip warm-up"
+    timeout: 1
+    optional: true
+- copyTextFrom:
+    id: execute-title
+- assertVisible:
+    id: execute-title
+    text: \${maestro.copiedText}
+`)
+    )
+    expect(flow.scope.maestro.copiedText).toBe('Back Squat')
+    expect(flow.records.map((record) => record.status)).toEqual(['skipped', 'passed', 'passed'])
+  })
+
+  it('fails with the command and selector when an assertion is false', async () => {
+    const page = fakePage({ initial: { elements: [el('/0', { texts: ['Skip'] })] } })
+    const flow = runner(page)
+    await expect(flow.runFile(flowFile('- assertNotVisible: "Skip"\n'))).rejects.toThrow(
+      'assertNotVisible: Assertion is false: text "Skip" is not visible'
+    )
+  })
+
+  it('rejects a command it does not support', async () => {
+    const page = fakePage({ initial: { elements: [] } })
+    await expect(runner(page).runFile(flowFile('- pressKey: Enter\n'))).rejects.toThrow(
+      /Unsupported command "pressKey"/
+    )
+  })
+})

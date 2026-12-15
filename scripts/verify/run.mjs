@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Local web tracer. Same command runs in CI: export, serve, Maestro, keep evidence.
+// Local web tracer. Same command runs in CI: export, serve, drive the flows
+// (Playwright by default, VERIFY_ENGINE=maestro for the Maestro CLI), keep evidence.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -36,6 +37,7 @@ import {
   signupEmail,
   writeCredentials,
 } from './persona.mjs'
+import { launchBrowser, runFlowFile } from './pw-runner.mjs'
 
 const distDir = path.join(root, 'dist-verify')
 // The signed-out screen check. It is not a journey, so it is not under .maestro/web.
@@ -109,6 +111,46 @@ function maestroBin() {
   const which = spawnSync('bash', ['-lc', 'command -v maestro'], { encoding: 'utf8' })
   if (which.status === 0 && which.stdout.trim()) return which.stdout.trim()
   return ''
+}
+
+// The web flows run under Playwright (scripts/verify/pw-runner.mjs) by
+// default. VERIFY_ENGINE=maestro runs them under the Maestro CLI, which needs
+// Java 17; .maestro/native always runs under Maestro.
+export function verifyEngine(value = process.env.VERIFY_ENGINE) {
+  const engine = String(value || 'playwright')
+    .trim()
+    .toLowerCase()
+  if (engine !== 'playwright' && engine !== 'maestro') {
+    throw new Error(`VERIFY_ENGINE must be playwright or maestro, not "${value}".`)
+  }
+  return engine
+}
+
+// How many web flows `all` drives at once under Playwright, each in its own
+// browser context with its own persona (VERIFY_CONCURRENCY, default 3).
+export const DEFAULT_CONCURRENCY = 3
+
+export function verifyConcurrency(value = process.env.VERIFY_CONCURRENCY) {
+  if (value === undefined || String(value).trim() === '') return DEFAULT_CONCURRENCY
+  const count = Number(value)
+  if (!Number.isInteger(count) || count < 1) {
+    throw new Error(`VERIFY_CONCURRENCY must be a whole number of at least 1, not "${value}".`)
+  }
+  return count
+}
+
+// Starts and quits the browser the runner would use, so doctor proves it works.
+async function chromiumVersion() {
+  try {
+    const browser = await launchBrowser()
+    try {
+      return { version: `Chromium ${browser.version()}` }
+    } finally {
+      await browser.close().catch(() => {})
+    }
+  } catch (error) {
+    return { version: '', error: error?.message || String(error) }
+  }
 }
 
 function fail(message) {
@@ -240,12 +282,25 @@ function pidAlive(pid) {
 
 async function gatherDoctorFacts({ server }) {
   const key = clerkKey()
+  let engine = 'playwright'
+  let engineError = ''
+  try {
+    engine = verifyEngine()
+  } catch (error) {
+    engineError = error.message
+  }
+  const chromium = engine === 'playwright' ? await chromiumVersion() : { version: '' }
   const facts = {
     clerkKeyPresent: Boolean(key),
     clerkFrontendApi: clerkFrontendApi(key),
     clerkStatus: null,
-    maestro: maestroBin(),
-    java: spawnSync('java', ['-version'], { encoding: 'utf8' }).status === 0,
+    engine,
+    engineError,
+    chromium: chromium.version,
+    chromiumError: chromium.error || '',
+    maestro: engine === 'maestro' ? maestroBin() : '',
+    java:
+      engine === 'maestro' && spawnSync('java', ['-version'], { encoding: 'utf8' }).status === 0,
     convexHost: '',
     convexError: '',
     screenOnly: false,
@@ -330,11 +385,23 @@ export function evaluateDoctor(facts) {
       )
     }
   }
-  lines.push(`maestro: ${facts.maestro || 'missing'}`)
-  if (!facts.maestro) {
-    problems.push('Maestro is not installed. Install it with: bash scripts/ci/install-maestro.sh')
+  const engine = facts.engine || 'playwright'
+  lines.push(`engine: ${engine}`)
+  if (facts.engineError) problems.push(facts.engineError)
+  if (engine === 'maestro') {
+    lines.push(`maestro: ${facts.maestro || 'missing'}`)
+    if (!facts.maestro) {
+      problems.push('Maestro is not installed. Install it with: bash scripts/ci/install-maestro.sh')
+    }
+    if (!facts.java) problems.push('Java is not installed. Maestro needs Java 17.')
+  } else {
+    lines.push(`chromium: ${facts.chromium || 'missing'}`)
+    if (!facts.chromium) {
+      problems.push(
+        `Playwright could not start Chromium${facts.chromiumError ? ` (${facts.chromiumError.split('\n')[0]})` : ''}. Install Google Chrome, run: npx playwright-core install chromium-headless-shell, or set VERIFY_CHROMIUM.`
+      )
+    }
   }
-  if (!facts.java) problems.push('Java is not installed. Maestro needs Java 17.')
   if (facts.convexError) {
     problems.push(facts.convexError)
   } else {
@@ -457,6 +524,21 @@ export function exportStamp(before, after) {
   return before
 }
 
+// --clear empties Metro's transform cache. CI restores that cache keyed on the
+// lockfile and the Babel, Metro and Tamagui config, and sets
+// VERIFY_EXPORT_CACHE=1 to keep it. The bundle is rebuilt either way.
+export function exportArgs(keepCache = process.env.VERIFY_EXPORT_CACHE === '1') {
+  return [
+    'expo',
+    'export',
+    ...(keepCache ? [] : ['--clear']),
+    '--platform',
+    'web',
+    '--output-dir',
+    'dist-verify',
+  ]
+}
+
 function exportWeb() {
   const url = convexUrl()
   const key = clerkKey()
@@ -472,11 +554,7 @@ function exportWeb() {
   env.EXPO_PUBLIC_CONVEX_URL = url
   env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY = key
   console.log(`exporting web with convex host ${convexHost(url)}`)
-  const result = spawnSync(
-    'npx',
-    ['expo', 'export', '--clear', '--platform', 'web', '--output-dir', 'dist-verify'],
-    { cwd: root, env, stdio: 'inherit' }
-  )
+  const result = spawnSync('npx', exportArgs(), { cwd: root, env, stdio: 'inherit' })
   if (result.status !== 0) process.exit(result.status ?? 1)
   const hits = scanExport()
   if (hits.length) {
@@ -639,12 +717,46 @@ function maskPassword(password) {
   if (process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${password}`)
 }
 
+// spawnSync's result shape, without blocking the flows running beside it.
+function runNode(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { cwd: root })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk
+    })
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk
+    })
+    child.on('error', (error) =>
+      resolve({ status: 1, stdout, stderr: `${stderr}${error.message}` })
+    )
+    child.on('close', (status) => resolve({ status, stdout, stderr }))
+  })
+}
+
+const personaCreateArgs = (state) => [
+  'scripts/verify/persona.mjs',
+  'create',
+  '--state',
+  state,
+  '--json',
+]
+
 export function createPersona(state) {
-  const result = spawnSync(
-    process.execPath,
-    ['scripts/verify/persona.mjs', 'create', '--state', state, '--json'],
-    { cwd: root, encoding: 'utf8' }
+  return finishPersonaCreate(
+    spawnSync(process.execPath, personaCreateArgs(state), { cwd: root, encoding: 'utf8' })
   )
+}
+
+// persona create writes persona-latest.json, so concurrent callers must take
+// turns (playwrightIo serializes them).
+export async function createPersonaAsync(state) {
+  return finishPersonaCreate(await runNode(personaCreateArgs(state)))
+}
+
+function finishPersonaCreate(result) {
   if (result.stderr) process.stderr.write(result.stderr)
   if (result.status !== 0) {
     let leftover = null
@@ -814,26 +926,40 @@ export function assertReassessment(output, email) {
   }
 }
 
-// Checks run on the account after Maestro passes, by flow.
+// Checks run on the account after the flow passes, by flow.
 const inspectChecks = {
   'first-run': assertFirstRun,
   'workout-loop': assertWorkoutLoop,
   reassessment: assertReassessment,
 }
 
-// Flows with no entry are not inspected after Maestro passes.
+// Flows with no entry are not inspected after the flow passes.
 export function needsInspect(flow) {
   return Object.hasOwn(inspectChecks, flow)
 }
 
+const personaInspectArgs = (persona) => [
+  'scripts/verify/persona.mjs',
+  'inspect',
+  persona.email,
+  '--json',
+]
+
 function inspectPersona(persona, flow) {
+  return finishInspect(
+    spawnSync(process.execPath, personaInspectArgs(persona), { cwd: root, encoding: 'utf8' }),
+    persona,
+    flow
+  )
+}
+
+async function inspectPersonaAsync(persona, flow) {
+  return finishInspect(await runNode(personaInspectArgs(persona)), persona, flow)
+}
+
+function finishInspect(result, persona, flow) {
   const check = inspectChecks[flow]
   if (!check) throw new Error(`No inspect check for flow "${flow}".`)
-  const result = spawnSync(
-    process.execPath,
-    ['scripts/verify/persona.mjs', 'inspect', persona.email, '--json'],
-    { cwd: root, encoding: 'utf8' }
-  )
   if (result.stderr) process.stderr.write(result.stderr)
   if (result.status !== 0) throw new Error(`persona inspect exited ${result.status ?? 1}`)
   const inspected = check(result.stdout, persona.email)
@@ -842,14 +968,19 @@ function inspectPersona(persona, flow) {
 }
 
 export function deletePersona(persona) {
-  const result = spawnSync(
-    process.execPath,
-    ['scripts/verify/persona.mjs', 'delete', persona.email],
-    {
+  finishDelete(
+    spawnSync(process.execPath, ['scripts/verify/persona.mjs', 'delete', persona.email], {
       cwd: root,
       encoding: 'utf8',
-    }
+    })
   )
+}
+
+async function deletePersonaAsync(persona) {
+  finishDelete(await runNode(['scripts/verify/persona.mjs', 'delete', persona.email]))
+}
+
+function finishDelete(result) {
   if (result.stderr) process.stderr.write(result.stderr)
   if (result.status !== 0) throw new Error(`persona delete exited ${result.status ?? 1}`)
 }
@@ -1102,14 +1233,37 @@ function runMaestro(flowFile, outDir, url, persona) {
   console.log(`evidence: ${outDir}`)
 }
 
-function drive(url, submitting = submitMode(), flow = 'sign-in') {
-  if (submitting) {
-    const persona = personaCredentials()
-    console.log(`driving ${flow} for ${persona.email}`)
-    runMaestro(webFlowFile(flow), evidenceDirFor(flow), url, persona)
-  } else {
-    console.log('driving signed-out screen')
-    runMaestro(screenFlow, screenEvidenceDir, url)
+// One flow file under Playwright, in its own browser context. The persona's
+// email and password reach the flow as PERSONA_EMAIL and PERSONA_PASSWORD.
+async function runPlaywright(browser, flowFile, outDir, url, persona) {
+  const env = { VERIFY_URL: url }
+  if (persona) {
+    env.PERSONA_EMAIL = persona.email
+    env.PERSONA_PASSWORD = persona.password
+  }
+  const result = await runFlowFile({ browser, file: path.join(root, flowFile), outDir, env })
+  if (result.status !== 'passed') {
+    const error = new Error(`Playwright flow failed: ${result.error}`)
+    error.exitStatus = 1
+    throw error
+  }
+  console.log(`evidence: ${outDir}`)
+}
+
+async function drive(url, submitting = submitMode(), flow = 'sign-in') {
+  const persona = submitting ? personaCredentials() : null
+  const flowFile = submitting ? webFlowFile(flow) : screenFlow
+  const outDir = submitting ? evidenceDirFor(flow) : screenEvidenceDir
+  console.log(submitting ? `driving ${flow} for ${persona.email}` : 'driving signed-out screen')
+  if (verifyEngine() === 'maestro') {
+    runMaestro(flowFile, outDir, url, persona || undefined)
+    return
+  }
+  const browser = await launchBrowser()
+  try {
+    await runPlaywright(browser, flowFile, outDir, url, persona)
+  } finally {
+    await browser.close().catch(() => {})
   }
 }
 
@@ -1165,6 +1319,72 @@ export function runSuite(flows, steps, now = Date.now) {
   return results
 }
 
+// runSuite for steps that may be async, with up to `concurrency` flows at
+// once. Each flow still gets its own persona, and cleanup is the same. The
+// persona goes on the pending list as soon as it exists: persona-latest.json
+// holds only the newest one, and a cancelled run's teardown reads this list.
+// JavaScript runs one callback at a time, so the list's read-settle-write
+// never interleaves between flows.
+export async function runSuiteAsync(flows, steps, { concurrency = 1, now = Date.now } = {}) {
+  let pending = steps.readPending?.() ?? []
+  const settle = (persona, outcome) => {
+    pending = settlePersona(pending, persona, outcome)
+    steps.writePending?.(pending)
+  }
+  const runOne = async (flow) => {
+    const started = now()
+    const result = { flow, status: 'passed', artifact: artifactName(flow) }
+    const errors = []
+    let persona = null
+    try {
+      persona = await steps.createPersona(flow)
+      settle(persona, { flow, scrubbed: false, deleted: false })
+      await steps.drive(flow, persona)
+      await steps.verify?.(flow, persona)
+    } catch (error) {
+      errors.push(error?.message || String(error))
+      if (!persona && error?.persona) persona = error.persona
+    } finally {
+      if (persona) {
+        let scrubbed = false
+        try {
+          await steps.redact(flow, persona)
+          scrubbed = true
+        } catch (error) {
+          errors.push(`redact failed: ${error?.message || error}`)
+        }
+        settle(persona, { flow, scrubbed, deleted: false })
+        let deleted = false
+        try {
+          await steps.deletePersona(persona)
+          deleted = true
+        } catch (error) {
+          errors.push(`persona delete failed: ${error?.message || error}`)
+        }
+        settle(persona, { flow, scrubbed, deleted })
+        if (scrubbed && deleted) await steps.releasePersona?.(persona)
+      }
+    }
+    if (errors.length) {
+      result.status = 'failed'
+      result.error = errors.join('; ')
+    }
+    result.seconds = Math.round((now() - started) / 1000)
+    return result
+  }
+  const results = Array.from({ length: flows.length })
+  let next = 0
+  const worker = async () => {
+    while (next < flows.length) {
+      const index = next++
+      results[index] = await runOne(flows[index])
+    }
+  }
+  const workers = Math.max(1, Math.min(Number(concurrency) || 1, flows.length))
+  await Promise.all(Array.from({ length: workers }, worker))
+  return results
+}
+
 function selectFlows(requested) {
   const available = listWebFlows()
   if (!available.length) fail('No flows under .maestro/web.')
@@ -1186,7 +1406,7 @@ const webIo = {
   createSeededPersona: createPersona,
   createSignupPersona: () => createSignupPersona(),
   inspectPersona,
-  runMaestro: (flow, url, persona) =>
+  runFlow: (flow, url, persona) =>
     runMaestro(webFlowFile(flow), evidenceDirFor(flow), url, persona),
   redact: redactFlow,
   deletePersona,
@@ -1195,8 +1415,34 @@ const webIo = {
   releasePersona: (persona) => releasePersonaFile(persona.email),
 }
 
+// The Playwright io: one shared browser, async persona calls, and persona
+// creates taken one at a time because each writes persona-latest.json.
+// Pure: a function that runs async tasks one after another, in call order,
+// whether the one before resolved or threw.
+export function serialQueue() {
+  let queue = Promise.resolve()
+  return (task) => {
+    const run = queue.then(task, task)
+    queue = run.catch(() => {})
+    return run
+  }
+}
+
+export function playwrightIo(browser, base = webIo) {
+  const serialize = serialQueue()
+  return {
+    ...base,
+    createSeededPersona: (mode) => serialize(() => createPersonaAsync(mode)),
+    createSignupPersona: () => serialize(() => createSignupPersona()),
+    inspectPersona: inspectPersonaAsync,
+    deletePersona: deletePersonaAsync,
+    runFlow: (flow, url, persona) =>
+      runPlaywright(browser, webFlowFile(flow), evidenceDirFor(flow), url, persona),
+  }
+}
+
 // Each flow's persona mode picks how it is created, and the flow picks
-// whether the account is inspected after Maestro passes. Cleanup is the same
+// whether the account is inspected after the flow passes. Cleanup is the same
 // for every mode. Seeded modes (onboarded, with-history) go through persona create.
 export function webSuiteSteps(url, io = webIo) {
   return {
@@ -1207,11 +1453,9 @@ export function webSuiteSteps(url, io = webIo) {
     },
     drive: (flow, persona) => {
       console.log(`driving ${flow} for ${persona.email}`)
-      io.runMaestro(flow, url, persona)
+      return io.runFlow(flow, url, persona)
     },
-    verify: (flow, persona) => {
-      if (needsInspect(flow)) io.inspectPersona(persona, flow)
-    },
+    verify: (flow, persona) => (needsInspect(flow) ? io.inspectPersona(persona, flow) : undefined),
     redact: io.redact,
     deletePersona: io.deletePersona,
     readPending: io.readPending,
@@ -1220,8 +1464,16 @@ export function webSuiteSteps(url, io = webIo) {
   }
 }
 
-function runWebFlows(url, flows) {
-  return runSuite(flows, webSuiteSteps(url))
+async function runWebFlows(url, flows) {
+  if (verifyEngine() === 'maestro') return runSuite(flows, webSuiteSteps(url))
+  const concurrency = verifyConcurrency()
+  const browser = await launchBrowser()
+  console.log(`playwright: ${flows.length} flow(s), up to ${concurrency} at once`)
+  try {
+    return await runSuiteAsync(flows, webSuiteSteps(url, playwrightIo(browser)), { concurrency })
+  } finally {
+    await browser.close().catch(() => {})
+  }
 }
 
 function writeResults(results) {
@@ -1899,9 +2151,9 @@ function cleanupServer() {
 }
 
 // Throw from drive so this finally still runs. process.exit would skip it.
-export function runDrive(url, submitting = submitMode()) {
+export async function runDrive(url, submitting = submitMode()) {
   try {
-    drive(url, submitting)
+    await drive(url, submitting)
   } finally {
     cleanupServer()
   }
@@ -1925,14 +2177,14 @@ async function main() {
     launch()
   } else if (command === 'drive') {
     const url = process.argv[3] || verifyUrl()
-    drive(url, submitMode(), process.argv[4] || 'sign-in')
+    await drive(url, submitMode(), process.argv[4] || 'sign-in')
   } else if (command === 'cleanup') {
     cleanupServer()
     console.log(`left evidence in ${artifactsDir}`)
   } else if (command === 'screen') {
     await doctor({ server: false })
     exportWeb()
-    runDrive(launch(), false)
+    await runDrive(launch(), false)
     console.log(`left evidence in ${screenEvidenceDir}`)
   } else if (command === 'backend-mode') {
     backendMode()
@@ -1955,6 +2207,12 @@ async function main() {
       )
     }
     const flows = selectFlows(process.argv.slice(3))
+    try {
+      verifyEngine()
+      verifyConcurrency()
+    } catch (error) {
+      fail(error.message)
+    }
     await doctor({ server: false })
     // launch() reuses a fresh dist-verify/ built for this exact checkout and
     // Convex host (such as the shared artifact built by e2e-build in CI), and
@@ -1962,7 +2220,7 @@ async function main() {
     const url = launch()
     let results
     try {
-      results = runWebFlows(url, flows)
+      results = await runWebFlows(url, flows)
     } finally {
       cleanupServer()
     }

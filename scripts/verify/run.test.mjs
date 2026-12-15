@@ -19,8 +19,12 @@ import {
   redactEvidence,
   restoreFiles,
   retryReason,
+  serialQueue,
   runSuite,
+  runSuiteAsync,
   runWithColdStartRetry,
+  verifyConcurrency,
+  verifyEngine,
   backendFingerprintPaths,
   DIRTY_TREE,
   fingerprintFromLsTree,
@@ -54,7 +58,7 @@ describe('verify run', () => {
     expect(output).not.toContain('exporting web')
   })
 
-  it('stops the server after Maestro fails', () => {
+  it('stops the server after Maestro fails (VERIFY_ENGINE=maestro)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-run-'))
     const stub = path.join(dir, 'maestro-stub.mjs')
     const stateFile = path.join(dir, 'server.json')
@@ -63,7 +67,7 @@ describe('verify run', () => {
     fs.chmodSync(stub, 0o755)
     fs.writeFileSync(
       probe,
-      `import { runDrive } from ${JSON.stringify(runScript)}\ntry {\n  runDrive("http://127.0.0.1:1", false)\n} catch (error) {\n  process.exit(error.exitStatus ?? 1)\n}\n`
+      `import { runDrive } from ${JSON.stringify(runScript)}\ntry {\n  await runDrive("http://127.0.0.1:1", false)\n} catch (error) {\n  process.exit(error.exitStatus ?? 1)\n}\n`
     )
     const sleeper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
       detached: true,
@@ -73,7 +77,10 @@ describe('verify run', () => {
     fs.writeFileSync(stateFile, JSON.stringify({ pid: sleeper.pid, port: 1 }))
 
     try {
-      const cli = runCli(['drive', 'http://127.0.0.1:1'], { MAESTRO_BIN: stub })
+      const cli = runCli(['drive', 'http://127.0.0.1:1'], {
+        MAESTRO_BIN: stub,
+        VERIFY_ENGINE: 'maestro',
+      })
       expect(cli.status).toBe(2)
 
       const cleaned = spawnSync(process.execPath, [probe], {
@@ -84,6 +91,7 @@ describe('verify run', () => {
           ...process.env,
           EXPO_PUBLIC_CONVEX_URL_E2E: '',
           MAESTRO_BIN: stub,
+          VERIFY_ENGINE: 'maestro',
           VERIFY_STATE_FILE: stateFile,
         },
       })
@@ -279,6 +287,177 @@ describe('web suite', () => {
   })
 })
 
+describe('concurrent web suite (Playwright)', () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  function asyncRecorder({ failDrive = [], failDelete = [], failRedact = [] } = {}) {
+    const calls = []
+    const writes = []
+    let pending = []
+    let running = 0
+    let maxRunning = 0
+    return {
+      calls,
+      writes,
+      maxRunning: () => maxRunning,
+      pending: () => pending,
+      steps: {
+        createPersona: async (flow) => {
+          calls.push(`create ${flow}`)
+          await tick()
+          return { email: `e2e.${flow}+clerk_test@example.com`, password: `pw-${flow}` }
+        },
+        drive: async (flow) => {
+          running++
+          maxRunning = Math.max(maxRunning, running)
+          calls.push(`drive ${flow}`)
+          await tick()
+          await tick()
+          running--
+          if (failDrive.includes(flow)) throw new Error('Playwright flow failed: boom')
+        },
+        redact: (flow) => {
+          calls.push(`redact ${flow}`)
+          if (failRedact.includes(flow)) throw new Error('log busy')
+        },
+        deletePersona: async (persona) => {
+          calls.push(`delete ${persona.email}`)
+          await tick()
+          if (failDelete.some((flow) => persona.email.startsWith(`e2e.${flow}+`))) {
+            throw new Error('clerk 500')
+          }
+        },
+        readPending: () => pending,
+        writePending: (records) => {
+          pending = records
+          writes.push(records.map((record) => record.email))
+        },
+      },
+    }
+  }
+
+  it('runs up to `concurrency` flows at once and keeps results in flow order', async () => {
+    const { steps, maxRunning } = asyncRecorder()
+    const results = await runSuiteAsync(['a', 'b', 'c', 'd'], steps, {
+      concurrency: 2,
+      now: () => 0,
+    })
+    expect(maxRunning()).toBe(2)
+    expect(results.map((result) => [result.flow, result.status])).toEqual([
+      ['a', 'passed'],
+      ['b', 'passed'],
+      ['c', 'passed'],
+      ['d', 'passed'],
+    ])
+  })
+
+  it('records every live persona as pending, and drops each once deleted', async () => {
+    const { steps, writes, pending } = asyncRecorder()
+    await runSuiteAsync(['a', 'b'], steps, { concurrency: 2, now: () => 0 })
+    // Both personas are on record together while their flows run.
+    expect(writes).toContainEqual(['e2e.a+clerk_test@example.com', 'e2e.b+clerk_test@example.com'])
+    expect(pending()).toEqual([])
+  })
+
+  it('fails one flow, still cleans it up, and keeps a persona whose delete failed', async () => {
+    const { steps, calls, pending } = asyncRecorder({ failDrive: ['a'], failDelete: ['b'] })
+    const results = await runSuiteAsync(['a', 'b', 'c'], steps, { concurrency: 3, now: () => 0 })
+    expect(results[0]).toMatchObject({ status: 'failed', error: 'Playwright flow failed: boom' })
+    expect(results[1].status).toBe('failed')
+    expect(results[1].error).toContain('persona delete failed')
+    expect(results[2].status).toBe('passed')
+    expect(calls).toContain('delete e2e.a+clerk_test@example.com')
+    expect(pending()).toEqual([
+      { email: 'e2e.b+clerk_test@example.com', flows: ['b'], scrubbed: true, deleted: false },
+    ])
+  })
+
+  it('keeps the password while a scrub is open', async () => {
+    const { steps, pending } = asyncRecorder({ failRedact: ['a'] })
+    const [result] = await runSuiteAsync(['a'], steps, { now: () => 0 })
+    expect(result.status).toBe('failed')
+    expect(pending()).toEqual([
+      {
+        email: 'e2e.a+clerk_test@example.com',
+        password: 'pw-a',
+        flows: ['a'],
+        scrubbed: false,
+        deleted: true,
+      },
+    ])
+  })
+
+  it('inspects through async io before cleanup', async () => {
+    const calls = []
+    const io = {
+      createSeededPersona: async (state) => {
+        calls.push(`create ${state}`)
+        return { email: 'e2e.1+clerk_test@example.com', password: 'pw' }
+      },
+      createSignupPersona: async () => ({
+        email: 'e2e-2-signup+clerk_test@example.com',
+        password: 'pw',
+      }),
+      inspectPersona: async (persona, flow) => {
+        await tick()
+        calls.push(`inspect ${flow}`)
+        throw new Error('inspect failed')
+      },
+      runFlow: async (flow) => calls.push(`flow ${flow}`),
+      redact: (flow) => calls.push(`redact ${flow}`),
+      deletePersona: async (persona) => calls.push(`delete ${persona.email}`),
+      readPending: () => [],
+      writePending: () => {},
+      releasePersona: () => {},
+    }
+    const [result] = await runSuiteAsync(
+      ['workout-loop'],
+      webSuiteSteps('http://127.0.0.1:1', io),
+      { now: () => 0 }
+    )
+    expect(result).toMatchObject({ status: 'failed', error: 'inspect failed' })
+    expect(calls).toEqual([
+      'create onboarded',
+      'flow workout-loop',
+      'inspect workout-loop',
+      'redact workout-loop',
+      'delete e2e.1+clerk_test@example.com',
+    ])
+  })
+
+  it('reads the engine and concurrency from the environment, and rejects bad values', () => {
+    expect(verifyEngine(undefined)).toBe('playwright')
+    expect(verifyEngine('Maestro')).toBe('maestro')
+    expect(() => verifyEngine('cypress')).toThrow(/playwright or maestro/)
+    expect(verifyConcurrency(undefined)).toBe(3)
+    expect(verifyConcurrency('')).toBe(3)
+    expect(verifyConcurrency('4')).toBe(4)
+    expect(() => verifyConcurrency('0')).toThrow(/at least 1/)
+    expect(() => verifyConcurrency('two')).toThrow(/at least 1/)
+  })
+
+  it('creates personas one at a time, because each create writes persona-latest.json', async () => {
+    const serialize = serialQueue()
+    const events = []
+    const task =
+      (name, fail = false) =>
+      async () => {
+        events.push(`start ${name}`)
+        await tick()
+        events.push(`end ${name}`)
+        if (fail) throw new Error(`${name} failed`)
+        return name
+      }
+    const results = await Promise.allSettled([
+      serialize(task('a', true)),
+      serialize(task('b')),
+      serialize(task('c')),
+    ])
+    expect(events).toEqual(['start a', 'end a', 'start b', 'end b', 'start c', 'end c'])
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled', 'fulfilled'])
+  })
+})
+
 describe('persona modes', () => {
   function webIo({ failMaestro = [], inspectFound = true } = {}) {
     const calls = []
@@ -300,7 +479,7 @@ describe('persona modes', () => {
         if (!inspectFound) throw new Error(`inspect failed for ${persona.email}`)
         return { found: true }
       },
-      runMaestro: (flow) => {
+      runFlow: (flow) => {
         calls.push(`maestro ${flow}`)
         if (failMaestro.includes(flow)) throw new Error('Maestro exited 1')
       },
