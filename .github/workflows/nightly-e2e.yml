@@ -44,17 +44,17 @@ jobs:
         with:
           bun-version: 1.3.5
       - run: bun install --frozen-lockfile
-      - name: Cache Playwright ffmpeg
-        id: pw-ffmpeg
+      - name: Cache Playwright headless shell and ffmpeg
+        id: pw-browsers
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: pw-ffmpeg-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-      - name: Install Playwright ffmpeg
-        if: steps.pw-ffmpeg.outputs.cache-hit != 'true'
-        run: ./node_modules/.bin/playwright-core install ffmpeg
+          key: pw-browsers-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Install Playwright headless shell and ffmpeg
+        if: steps.pw-browsers.outputs.cache-hit != 'true'
+        run: ./node_modules/.bin/playwright-core install chromium-headless-shell ffmpeg
       # Same Metro cache as web-e2e-run.yml's e2e-build. The flows run under
-      # the Playwright runner in the runner image's Chrome: no Java or Maestro.
+      # the Playwright runner in its cached headless shell: no Java or Maestro.
       - name: Cache Metro transforms
         uses: actions/cache@v6
         with:

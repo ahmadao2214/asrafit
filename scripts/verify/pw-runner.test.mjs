@@ -5,6 +5,7 @@ import path from 'node:path'
 import { root } from './flows.mjs'
 import {
   FlowRunner,
+  LAUNCH_TIMEOUT_MS,
   SUPPORTED_COMMANDS,
   VIEWPORT,
   chromiumCandidates,
@@ -16,6 +17,7 @@ import {
   findFfmpeg,
   interpolate,
   launchBrowser,
+  launchWithRetry,
   loadFlow,
   maestroRegex,
   normalizeSelector,
@@ -209,6 +211,46 @@ describe('browser and recording', () => {
     expect(script).toBe(
       "ffconcat version 1.0\nfile '/f/000000.jpg'\nduration 0.500\nfile '/f/000001.jpg'\nduration 0.750\nfile '/f/000001.jpg'\n"
     )
+  })
+
+  it('retries browser launch once on timeout and passes bounded launch options', async () => {
+    const calls = []
+    const browser = { version: () => '1.0' }
+    const result = await launchWithRetry(async (opts) => {
+      calls.push(opts)
+      if (calls.length === 1) throw new Error('browserType.launch: Timeout 30000ms exceeded.')
+      return browser
+    })
+    expect(result).toBe(browser)
+    expect(calls).toEqual([
+      { headless: true, timeout: LAUNCH_TIMEOUT_MS },
+      { headless: true, timeout: LAUNCH_TIMEOUT_MS },
+    ])
+  })
+
+  it('does not retry non-timeout launch errors', async () => {
+    let attempts = 0
+    await expect(
+      launchWithRetry(async () => {
+        attempts += 1
+        throw new Error("Executable doesn't exist at /missing")
+      })
+    ).rejects.toThrow("Executable doesn't exist")
+    expect(attempts).toBe(1)
+  })
+
+  it('propagates timeout error after exhausting retries', async () => {
+    let attempts = 0
+    await expect(
+      launchWithRetry(
+        async () => {
+          attempts += 1
+          throw new Error('browserType.launch: Timeout 30000ms exceeded.')
+        },
+        { executablePath: '/usr/bin/google-chrome' }
+      )
+    ).rejects.toThrow('Timeout 30000ms exceeded.')
+    expect(attempts).toBe(2)
   })
 })
 

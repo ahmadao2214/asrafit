@@ -25,6 +25,7 @@ export const VIEWPORT = { width: 1024, height: 625 }
 // Maestro's Orchestra defaults: a lookup waits 17 s, an optional one 7 s.
 export const LOOKUP_TIMEOUT_MS = 17_000
 export const OPTIONAL_LOOKUP_TIMEOUT_MS = 7_000
+export const LAUNCH_TIMEOUT_MS = 30_000
 const POLL_MS = 200
 
 const OWNED_OUT_ENTRIES = new Set([
@@ -733,13 +734,32 @@ export async function findChromium({ exists = fs.existsSync } = {}) {
   return chromiumCandidates({ managed }).find((candidate) => exists(candidate)) || ''
 }
 
+export async function launchWithRetry(
+  launch,
+  options = {},
+  { attempts = 2, timeoutMs = LAUNCH_TIMEOUT_MS } = {}
+) {
+  const launchOptions = { headless: true, timeout: timeoutMs, ...options }
+  let lastError
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await launch(launchOptions)
+    } catch (error) {
+      lastError = error
+      const isTimeout = /Timeout \d+ms exceeded/i.test(String(error?.message))
+      if (!isTimeout || attempt >= attempts) throw error
+    }
+  }
+  throw lastError
+}
+
 // Playwright's own headless shell first (it starts and quits in well under a
 // second), then any Chromium findChromium() names.
 export async function launchBrowser() {
   const { chromium } = await import('playwright-core')
   if (!process.env.VERIFY_CHROMIUM) {
     try {
-      return await chromium.launch({ headless: true })
+      return await launchWithRetry((opts) => chromium.launch(opts))
     } catch (error) {
       if (!/Executable doesn't exist|playwright.* install/i.test(String(error?.message)))
         throw error
@@ -751,7 +771,7 @@ export async function launchBrowser() {
       'No Chromium found. Install Google Chrome, run `npx playwright-core install chromium-headless-shell`, or set VERIFY_CHROMIUM.'
     )
   }
-  return chromium.launch({ executablePath, headless: true })
+  return launchWithRetry((opts) => chromium.launch(opts), { executablePath })
 }
 
 // --- the runner -------------------------------------------------------------

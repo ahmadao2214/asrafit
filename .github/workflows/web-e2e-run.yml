@@ -130,15 +130,15 @@ jobs:
           restore-keys: |
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - name: Cache Playwright ffmpeg
-        id: pw-ffmpeg
+      - name: Cache Playwright headless shell and ffmpeg
+        id: pw-browsers
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: pw-ffmpeg-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-      - name: Install Playwright ffmpeg
-        if: steps.pw-ffmpeg.outputs.cache-hit != 'true'
-        run: ./node_modules/.bin/playwright-core install ffmpeg
+          key: pw-browsers-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Install Playwright headless shell and ffmpeg
+        if: steps.pw-browsers.outputs.cache-hit != 'true'
+        run: ./node_modules/.bin/playwright-core install chromium-headless-shell ffmpeg
       - name: Download shared web export
         uses: actions/download-artifact@v8
         with:
