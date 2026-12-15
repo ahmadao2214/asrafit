@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+// Runs the pure-Node unit tests natively on `bun test`, which is many times
+// faster than Jest's Babel-transformed `node` project. The few files that still
+// need Jest (jsdom, jest.mock hoisting of React Native/Expo, async fake timers)
+// are listed in node-test-split.cjs and stay in Jest's `node` project, so the
+// two runners split the Node tests exactly (checked in ci.test.mjs).
+//
+// Usage:
+//   node scripts/ci/run-bun-tests.mjs [bun test flags] [path patterns]
+//   node scripts/ci/run-bun-tests.mjs --randomize
+//   node scripts/ci/run-bun-tests.mjs convex/__tests__/userPrograms
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import split from './node-test-split.cjs'
+
+export const { NODE_TEST_ROOTS, JEST_RN_ROOTS, JEST_NODE_FILES } = split
+export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+
+const IGNORED_DIRS = new Set(['node_modules', '.claude', '.git'])
+
+function walk(absDir, suffixes, out) {
+  let entries
+  try {
+    entries = fs.readdirSync(absDir, { withFileTypes: true })
+  } catch (error) {
+    if (error.code === 'ENOENT') return out
+    throw error
+  }
+  for (const entry of entries) {
+    const full = path.join(absDir, entry.name)
+    if (entry.isDirectory()) {
+      if (!IGNORED_DIRS.has(entry.name)) walk(full, suffixes, out)
+    } else if (suffixes.some((suffix) => entry.name.endsWith(suffix))) {
+      out.push(full)
+    }
+  }
+  return out
+}
+
+// Every Node test file (both runners), sorted, as repo-relative POSIX paths.
+export function discoverNodeTests(cwd = root) {
+  const found = new Set()
+  for (const { dir, suffixes } of NODE_TEST_ROOTS) {
+    for (const file of walk(path.join(cwd, dir), suffixes, [])) {
+      found.add(path.relative(cwd, file).split(path.sep).join('/'))
+    }
+  }
+  return [...found].sort()
+}
+
+// Every test file owned by Jest across its `react-native` and `node` projects.
+export function discoverJestTests(cwd = root) {
+  const found = new Set()
+  for (const { dir, suffixes } of JEST_RN_ROOTS) {
+    for (const file of walk(path.join(cwd, dir), suffixes, [])) {
+      const rel = path.relative(cwd, file).split(path.sep).join('/')
+      if (/(?:^|\/)__tests__\//.test(rel)) found.add(rel)
+    }
+  }
+  for (const file of JEST_NODE_FILES) {
+    if (fs.existsSync(path.join(cwd, file))) found.add(file)
+  }
+  return [...found].sort()
+}
+
+export function bunTestFiles(cwd = root) {
+  const jestOwned = new Set(JEST_NODE_FILES)
+  return discoverNodeTests(cwd).filter((file) => !jestOwned.has(file))
+}
+
+// bun test flags that take the next argument as their value.
+// `--bail` takes an optional numeric threshold (`--bail 3`), so bare `--bail <path>`
+// must not consume `<path>` as its value.
+const FLAGS_WITH_VALUE = new Set([
+  '--timeout',
+  '--seed',
+  '--rerun-each',
+  '-t',
+  '--test-name-pattern',
+  '--coverage-reporter',
+  '--coverage-dir',
+  '--reporter',
+  '--reporter-outfile',
+  '--preload',
+  '--max-concurrency',
+])
+
+const OPTIONAL_NUMERIC_FLAGS = new Set(['--bail', '-b'])
+
+// Splits CLI args into runner flags and path patterns that narrow discovered files.
+export function parseArgs(argv, { extraValueFlags = [] } = {}) {
+  const valueFlags = new Set([...FLAGS_WITH_VALUE, ...extraValueFlags])
+  const flags = []
+  const patterns = []
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--') continue
+    if (arg.startsWith('-')) {
+      flags.push(arg)
+      if (valueFlags.has(arg) && i + 1 < argv.length) {
+        flags.push(argv[++i])
+      } else if (
+        OPTIONAL_NUMERIC_FLAGS.has(arg) &&
+        i + 1 < argv.length &&
+        /^\d+$/.test(argv[i + 1])
+      ) {
+        flags.push(argv[++i])
+      }
+    } else {
+      patterns.push(arg)
+    }
+  }
+  return { flags, patterns }
+}
+
+export function selectFiles(files, patterns) {
+  if (!patterns.length) return files
+  const needles = patterns.map((p) => p.split(path.sep).join('/').replace(/^\.\//, ''))
+  return files.filter((file) => needles.some((needle) => file.includes(needle)))
+}
+
+function main() {
+  const { flags, patterns } = parseArgs(process.argv.slice(2))
+  const files = selectFiles(bunTestFiles(), patterns)
+  if (!files.length) {
+    console.log(`[bun test] no Node test file matches ${patterns.join(', ')}; nothing to run.`)
+    return patterns.length > 0 ? 1 : 0
+  }
+  // The ./ prefix makes bun treat each entry as a path, not a name filter.
+  const result = spawnSync('bun', ['test', ...flags, ...files.map((f) => `./${f}`)], {
+    cwd: root,
+    stdio: 'inherit',
+  })
+  if (result.error) {
+    console.error(`[bun test] failed to start: ${result.error.message}`)
+    return 1
+  }
+  return result.status ?? 1
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exit(main())
+}
