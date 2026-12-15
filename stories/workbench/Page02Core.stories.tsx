@@ -1192,7 +1192,8 @@ export const FinishStrip: Story = {
       'Done',
     ])
     assertNoForbiddenCopy(canvasElement)
-    // Summary ground is instrumentBackground; the strip is a Pure Board on boardSurface.
+    // Summary ground is instrumentBackground; the strip is a Pure Board on boardSurface,
+    // where the Coach Seal closes around the day's best number.
     assertGround(canvas.getByTestId('finish-strip'), theme.instrumentBackground.hex)
     const strip = canvas.getByTestId('finish-strip-strip')
     assertGround(strip, theme.boardSurface.hex)
@@ -1201,11 +1202,15 @@ export const FinishStrip: Story = {
     await expect(strip).toHaveAttribute('role', 'button')
     expect(strip.textContent ?? '').toBe('')
     expect(Math.round(strip.getBoundingClientRect().height)).toBe(232)
-    // Keyboard: Enter moves to the next card with no motion
+    // Keyboard: Enter flips the seal to the next card, ArrowLeft flips it back
     strip.focus()
     await userEvent.keyboard('{Enter}')
     await waitFor(() =>
       expect(strip).toHaveAttribute('aria-label', 'Lower Body Foundation, 16 sets logged.')
+    )
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() =>
+      expect(strip).toHaveAttribute('aria-label', 'Total volume, 7,485 lb moved.')
     )
     assertNeutralPrimaryCta(canvas.getByTestId('finish-strip-primary'), sport, scheme)
   },

@@ -28,6 +28,8 @@ export interface ChalkClapPalette {
   marker: string
   /** Only for the whiteboard's enamel sheen. */
   chalk: string
+  /** Only for the Coach Seal's whiteboard enamel sheen (no raw white). */
+  instrumentBackground: string
   dark: boolean
 }
 
@@ -39,6 +41,7 @@ export function chalkClapPalette(sport: Sport | string, scheme: Scheme): ChalkCl
     words: dark ? theme.chalk.hex : theme.ink.hex,
     marker: theme.marker.hex,
     chalk: theme.chalk.hex,
+    instrumentBackground: theme.instrumentBackground.hex,
     dark,
   }
 }

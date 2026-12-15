@@ -128,3 +128,23 @@ export enum FontSlant {
   Italic = 1,
   Oblique = 2,
 }
+export enum StrokeJoin {
+  Miter = 0,
+  Round = 1,
+  Bevel = 2,
+}
+export enum ClipOp {
+  Difference = 0,
+  Intersect = 1,
+}
+export enum BlendMode {
+  Clear = 0,
+  Src = 1,
+  Dst = 2,
+  SrcOver = 3,
+  DstOver = 4,
+  SrcIn = 5,
+  DstIn = 6,
+  SrcOut = 7,
+  DstOut = 8,
+}

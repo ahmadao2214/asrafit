@@ -25,7 +25,7 @@ import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from '../../../../stories/workbench/fixtures/workout'
 import { mockDisposedPictures, setMockSystemFont, setMockTypeface } from '../../../../jest/skiaMock'
-import { FONT_WAIT_MS, forgetBoardFaces } from '../../../board/ChalkClapBoard'
+import { FONT_WAIT_MS, forgetBoardFaces } from '../../../board/boardFaces'
 import { buildFinishClapDeck } from '../../../../lib/workoutScreens'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
@@ -463,7 +463,7 @@ describe('SetEditScreen', () => {
 
 describe('FinishStripScreen', () => {
   it.each(SCHEMES)(
-    'puts a Pure Board chalk clap on the instrument summary with Done on %s',
+    'puts a Pure Board coach seal on the instrument summary with Done on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
       const onDone = jest.fn()
@@ -489,7 +489,7 @@ describe('FinishStripScreen', () => {
       // A Pure Board: no court or play drawing, and no instructions, dots or arrows
       expect(rendered.queryAllByRole('image')).toHaveLength(0)
       const copy = JSON.stringify(rendered.toJSON())
-      expect(copy).not.toMatch(/drag|wipe|hold to|clap|let go/i)
+      expect(copy).not.toMatch(/drag|wipe|hold to|clap|let go|swipe|flip|tap to/i)
 
       expect(rendered.getByText('Session complete')).toBeTruthy()
       expect(
@@ -622,7 +622,7 @@ describe('FinishStripScreen', () => {
       expect(mockDisposedPictures() - before).toBe(0)
     })
 
-    it('keeps the card, the wipe and the haptics when the week and a best land mid-wipe', () => {
+    it('keeps the card and the drag when the week and a best land mid-drag, then flips through the new deck', () => {
       const early = {
         ...workout.FINISH,
         clapDeck: buildFinishClapDeck({
@@ -649,7 +649,7 @@ describe('FinishStripScreen', () => {
       expect(haptics()).toBe(1)
       fireEvent(rendered.getByTestId('finish-strip-strip'), 'accessibilityTap')
       expect(label(rendered)).toBe('Lower Body Foundation, 16 sets logged.')
-      // A wipe in progress on Sets
+      // A drag in progress on Sets
       const strip = () => rendered.getByTestId('finish-strip-strip')
       fireEvent(strip(), 'responderGrant', {
         nativeEvent: { touches: [touch(5)], changedTouches: [touch(5)] },
@@ -669,12 +669,15 @@ describe('FinishStripScreen', () => {
       fireEvent(strip(), 'responderRelease', {
         nativeEvent: { touches: [], changedTouches: [touch(5, 200)] },
       })
+      // The long drag commits: the seal flips to the card after Sets in the new
+      // deck, and its landing buzzes once
       tick(3000)
-      expect(haptics()).toBe(1)
-      expect(label(rendered)).toBe('Lower Body Foundation, 16 sets logged.')
-      // The next card is the one after Sets in the new deck
-      fireEvent(strip(), 'accessibilityTap')
       expect(label(rendered)).toBe('Top set, Trap Bar Deadlift, 185 lb.')
+      expect(haptics()).toBe(2)
+      // The new deck wraps around to the new best
+      fireEvent(strip(), 'accessibilityTap')
+      expect(label(rendered)).toBe('New estimated 1RM, Back Squat, 240 lb.')
+      expect(haptics()).toBe(2)
       rendered.unmount()
     })
 
@@ -694,13 +697,13 @@ describe('FinishStripScreen', () => {
       rendered.rerender(<FinishStripScreen data={workout.FINISH_PR} />)
       tick(2000)
       expect(label(rendered)).toBe('New estimated 1RM, Back Squat, 240 lb.')
-      // One opening clap, on the best: one success buzz and nothing else
+      // One opening lock, on the best: one success buzz and nothing else
       expect((Haptics.notificationAsync as jest.Mock).mock.calls.length).toBe(1)
       expect(haptics()).toBe(1)
       rendered.unmount()
     })
 
-    it('cancels without a clap when an end comes just before a terminate, and unlocks the scroll', () => {
+    it('cancels without a flip when an end comes just before a terminate, and unlocks the scroll', () => {
       const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
         wrapper: AllTheProviders,
       })
@@ -712,7 +715,7 @@ describe('FinishStripScreen', () => {
         nativeEvent: { touches: [touch(1)], changedTouches: [touch(1)] },
       })
       expect(scrollEnabled(rendered)).toBe(false)
-      // Held long enough to chalk up
+      // Held, as a slow drag would be
       tick(400)
       // Fabric's partial cancel: the finger's end, then the terminate, in one tick
       fireEvent(strip(), 'responderEnd', {
@@ -743,9 +746,43 @@ describe('FinishStripScreen', () => {
         nativeEvent: { touches: [touch(9, 300, 600)], changedTouches: [touch(2)] },
       })
       expect(scrollEnabled(rendered)).toBe(true)
+      // The lift was a tap: the seal flips once to the next card, and buzzes as it lands
       tick(2000)
-      expect(haptics()).toBe(1)
+      expect(haptics()).toBe(2)
+      expect(label(rendered)).toBe('Lower Body Foundation, 16 sets logged.')
+      rendered.unmount()
+    })
+
+    it('flips back on a long drag to the left, and springs home from a short one', () => {
+      const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
+        wrapper: AllTheProviders,
+      })
+      layout(rendered)
+      tick(2000)
+      const strip = () => rendered.getByTestId('finish-strip-strip')
+      const drag = (from: number, to: number) => {
+        fireEvent(strip(), 'responderGrant', {
+          nativeEvent: { touches: [touch(3, from)], changedTouches: [touch(3, from)] },
+        })
+        tick(300)
+        fireEvent(strip(), 'responderMove', {
+          nativeEvent: { touches: [touch(3, to)], changedTouches: [touch(3, to)] },
+        })
+        tick(300)
+        fireEvent(strip(), 'responderRelease', {
+          nativeEvent: { touches: [], changedTouches: [touch(3, to)] },
+        })
+        tick(1000)
+      }
+      // A short, slow drag springs home: no new card, no buzz
+      drag(160, 190)
       expect(label(rendered)).toBe('Total volume, 7,485 lb moved.')
+      expect(haptics()).toBe(1)
+      // A long drag to the left flips back, wrapping to the last card
+      drag(300, 120)
+      expect(label(rendered)).toBe('Week 4, 2 of 3 sessions done.')
+      expect(haptics()).toBe(2)
+      expect(scrollEnabled(rendered)).toBe(true)
       rendered.unmount()
     })
 
@@ -800,7 +837,7 @@ describe('FinishStripScreen', () => {
       rendered.unmount()
     })
 
-    it('mounts, runs the opening clap from frame timestamps, and claps once', () => {
+    it('mounts, runs the opening from frame timestamps, and locks the seal once', () => {
       const rendered = render(<FinishStripScreen data={workout.FINISH} />, {
         wrapper: AllTheProviders,
       })

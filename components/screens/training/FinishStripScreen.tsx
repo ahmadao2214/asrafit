@@ -3,7 +3,7 @@ import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import { ChalkClapBoard } from '../../board/ChalkClapBoard'
+import { CoachSealBoard } from '../../board/CoachSealBoard'
 import {
   ActionButton,
   Body,
@@ -45,7 +45,7 @@ function FinishStripInner({
   Omit<FinishStripScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
   const deck = finishClapDeckOf(data)
-  // A finger on the board wipes or claps: the summary doesn't scroll under it
+  // A finger on the board turns the seal: the summary doesn't scroll under it
   const [boardHeld, setBoardHeld] = useState(false)
   return (
     <TrainingScreen
@@ -99,9 +99,9 @@ function FinishStripInner({
         </XStack>
       </ListCard>
 
-      {/* The strip: a Pure Board on boardSurface. Chalk dust claps into the day's best number. */}
+      {/* The strip: a Pure Board on boardSurface. A hand-drawn Coach Seal closes around the day's best number. */}
       <YStack rounded={RADIUS_ROLES.container} overflow="hidden" testID={`${testID}-strip-frame`}>
-        <ChalkClapBoard
+        <CoachSealBoard
           sport={sport}
           scheme={scheme}
           deck={deck}
@@ -147,9 +147,9 @@ function FinishStripInner({
 
 /**
  * Finish strip (Instrument summary, with a strip). The summary ground is
- * `instrumentBackground`; the strip is a Pure Board on `boardSurface` where
- * chalk dust claps into the day's best number, and each later clap moves to
- * the next card of the deck. No confetti, not its own route.
+ * `instrumentBackground`; the strip is a Pure Board on `boardSurface` where a
+ * hand-drawn Coach Seal closes around the day's best number, and a tap or a
+ * flick flips it to the next card of the deck. No confetti, not its own route.
  */
 export function FinishStripScreen({
   sport = DEFAULT_SPORT,

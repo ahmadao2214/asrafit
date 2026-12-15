@@ -215,8 +215,9 @@ url: ${VERIFY_URL}
       - tapOn:
           id: "execute-primary|Log Set|Next Exercise|Finish Workout"
 
-# The finish summary: the Pure Board (chalk dust clapping into the day's
-# best number) in place of the old court strip, then Done back to Today.
+# The finish summary: the Pure Board (the Coach Seal, a hand-drawn seal
+# closing around the day's best number) in place of the old court strip,
+# then Done back to Today.
 # The board is a button named for its card; web matches a control by its
 # label before its testID, so the id takes either.
 - assertVisible: "Session complete"
@@ -227,7 +228,7 @@ url: ${VERIFY_URL}
 - assertNotVisible: "Drag to wipe"
 - assertNotVisible: "Hold to clap"
 - assertNotVisible: "Let go to clap"
-# A tap puffs the dust and moves on to nothing: the summary and Done stay put
+# A tap flips the seal to the next card: the summary and Done stay put
 - tapOn:
     id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
 - assertVisible: "Session complete"
