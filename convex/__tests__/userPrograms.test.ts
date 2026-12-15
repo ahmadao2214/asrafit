@@ -47,7 +47,14 @@ const intake = (sportId: Id<'sports'>) => ({
 })
 
 describe('season date after intake is redone', () => {
+  // Deterministic equal-millisecond regression: both intakes share completedAt.
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
   it('drops the old first game when the new intake has no season', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    jest.setSystemTime(new Date(2026, 10, 16, 9, 0))
     const t = newTest()
     const { sportId } = await setup(t)
     const asAthlete = t.withIdentity({ subject: clerkId })

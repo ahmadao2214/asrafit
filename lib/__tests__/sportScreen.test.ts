@@ -65,6 +65,38 @@ describe('seasonSource', () => {
     expect(seasonStartsAt(next.completedAt, next.weeksUntilSeason)).toBeNull()
   })
 
+  it('breaks equal-millisecond ties by _creationTime regardless of input order', () => {
+    const earlier = {
+      intakeType: 'initial',
+      completedAt: 5_000,
+      _creationTime: 10,
+      weeksUntilSeason: 12,
+    }
+    const later = {
+      intakeType: 'initial',
+      completedAt: 5_000,
+      _creationTime: 20,
+      weeksUntilSeason: null,
+    }
+    expect(seasonSource([earlier, later])).toEqual(later)
+    expect(seasonSource([later, earlier])).toEqual(later)
+  })
+
+  it('prefers the later array entry when both completedAt and _creationTime tie or omit creation time', () => {
+    const first = { intakeType: 'initial', completedAt: 5_000, weeksUntilSeason: 12 }
+    const second = { intakeType: 'initial', completedAt: 5_000, weeksUntilSeason: null }
+    expect(seasonSource([first, second])).toEqual(second)
+    expect(
+      seasonSource([
+        { ...first, _creationTime: 10 },
+        { ...second, _creationTime: 10 },
+      ])
+    ).toEqual({
+      ...second,
+      _creationTime: 10,
+    })
+  })
+
   it('is null when there is no initial intake', () => {
     expect(seasonSource([checkIn])).toBeNull()
   })

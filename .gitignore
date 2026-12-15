@@ -56,4 +56,5 @@ e2e-artifacts/
 # Local Sentry build tokens and generated native options. Never commit.
 .env.sentry-build-plugin
 sentry.options.json
+.jest-cache/
 
