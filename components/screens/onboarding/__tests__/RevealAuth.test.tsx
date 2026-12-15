@@ -193,6 +193,14 @@ describe('SavePlanSheet', () => {
     expect(googleStyle.minHeight).toBe(48)
 
     fireEvent.press(googleBtn)
+    fireEvent.press(getByTestId('save-sheet-apple'))
+    expect(onContinueWithGoogle).not.toHaveBeenCalled()
+    expect(onContinueWithApple).not.toHaveBeenCalled()
+    expect(getByTestId('save-sheet-accept').props.accessibilityLabel).toMatch(
+      /^I agree to the Terms/
+    )
+    fireEvent.press(getByTestId('save-sheet-accept'))
+    fireEvent.press(googleBtn)
     expect(onContinueWithGoogle).toHaveBeenCalledTimes(1)
 
     fireEvent.press(getByTestId('save-sheet-apple'))
@@ -398,6 +406,9 @@ describe('SavePlanSheet sign-up steps', () => {
     expect(getByText('Signed in as a@b.co')).toBeTruthy()
     expect(queryByTestId('sheet-google')).toBeNull()
     expect(queryByTestId('sheet-email-input')).toBeNull()
+    fireEvent.press(getByTestId('sheet-signed-in'))
+    expect(onSaveSignedIn).not.toHaveBeenCalled()
+    fireEvent.press(getByTestId('sheet-accept'))
     fireEvent.press(getByTestId('sheet-signed-in'))
     expect(onSaveSignedIn).toHaveBeenCalled()
   })

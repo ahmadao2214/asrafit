@@ -207,6 +207,7 @@ describe('web flows', () => {
       'id: "save-plan-email-input|Email address"',
       'assertVisible: "Save your plan"',
       'assertNotVisible: "Skip"',
+      'id: "save-plan-accept|I agree to the Terms.*"',
       'inputText: ${PERSONA_EMAIL}',
       'id: "save-plan-submit|Send code"',
       'visible: "Check your email"',

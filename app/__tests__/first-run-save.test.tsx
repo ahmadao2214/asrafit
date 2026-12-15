@@ -48,7 +48,7 @@ jest.mock('@clerk/clerk-expo', () => ({
   useUser: () => ({ user: mockSignedIn }),
   useClerk: () => mockClerk,
 }))
-jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'myapp://oauth' }))
+jest.mock('expo-auth-session', () => ({ makeRedirectUri: jest.fn(() => 'wanderfit://oauth') }))
 
 const mockCreateUser = jest.fn(async (_args: unknown) => 'u1')
 const mockRecordTerms = jest.fn(async (_args: unknown) => ({ ok: true }))
@@ -110,6 +110,8 @@ async function show() {
 }
 
 async function submitEmail(email = 'a@b.co') {
+  if (!screen.getByTestId('save-plan-accept').props.accessibilityState.checked)
+    await press('save-plan-accept')
   await type('save-plan-email-input', email)
   await press('save-plan-submit')
 }
@@ -144,6 +146,28 @@ describe('Save your plan', () => {
     expect(screen.queryByText(/coach|trainer|role/i)).toBeNull()
     // Apple appears only once it's enabled in Clerk.
     expect(screen.queryByTestId('save-plan-apple')).toBeNull()
+  })
+
+  it('requires explicit guardian acknowledgement before email or social signup', async () => {
+    await show()
+    expect(
+      screen.getByRole('checkbox', { checked: false, name: /parent or legal guardian/ })
+    ).toBeTruthy()
+    await type('save-plan-email-input', 'a@b.co')
+    await press('save-plan-submit')
+    fireEvent(screen.getByTestId('save-plan-email-input'), 'submitEditing')
+    await press('save-plan-google')
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(mockStartSSOFlow).not.toHaveBeenCalled()
+    expect(mockCompleteIntake).not.toHaveBeenCalled()
+    await press('save-plan-link-disclaimer')
+    expect(screen.getByText('Youth Athletes (Ages 14–17)')).toBeTruthy()
+    await press('save-plan-disclaimer-back')
+    expect(screen.getByRole('checkbox', { checked: false })).toBeTruthy()
+    await press('save-plan-accept')
+    await press('save-plan-close')
+    await press('first-run-reveal-save-plan')
+    expect(screen.getByRole('checkbox', { checked: false })).toBeTruthy()
   })
 
   it('checks the email before asking for anything else', async () => {
@@ -237,6 +261,9 @@ describe('Save your plan', () => {
     expect(mockClerk.signOut).toHaveBeenCalled()
     expect(mockCompleteIntake).not.toHaveBeenCalled()
     await press('save-plan-signed-in')
+    expect(mockCompleteIntake).not.toHaveBeenCalled()
+    await press('save-plan-accept')
+    await press('save-plan-signed-in')
     expect(mockCompleteIntake).toHaveBeenCalled()
   })
 
@@ -293,8 +320,13 @@ describe('Save your plan', () => {
       signUp: { emailAddress: 'g@b.co', firstName: 'Gia', lastName: '' },
     }))
     await show()
+    await press('save-plan-accept')
     await press('save-plan-google')
     await act(async () => {})
+    expect(jest.requireMock('expo-auth-session').makeRedirectUri).toHaveBeenCalledWith({
+      scheme: 'wanderfit',
+      path: 'oauth',
+    })
     expect(mockStartSSOFlow).toHaveBeenCalledWith(
       expect.objectContaining({ strategy: 'oauth_google' })
     )

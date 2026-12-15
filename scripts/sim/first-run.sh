@@ -68,6 +68,7 @@ ad wait 'id=first-run-reveal-title' 20000 || fail "reveal never appeared"
 ad wait 3000                      # the play draws itself
 shot 06-reveal
 tap 'id=first-run-reveal-save-plan' 2000
+tap 'id=save-plan-accept' 500
 ad fill 'id=save-plan-email-input' "$FIRST_RUN_EMAIL" || fail "email"
 tap 'id=save-plan-submit' 4000    # Send code
 if ad wait 'id=save-plan-password' 1500; then

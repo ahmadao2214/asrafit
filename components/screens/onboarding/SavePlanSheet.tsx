@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Platform, Pressable } from 'react-native'
+import { Platform, Pressable, type GestureResponderEvent } from 'react-native'
 import { Input, Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
+import { Check } from '@tamagui/lucide-icons'
+import * as WebBrowser from 'expo-web-browser'
+import { acceptanceParts, acceptanceText, LEGAL_URLS, HEALTH_DISCLAIMER } from '../../../lib/legal'
+import type { AgeGroup } from '../../../types'
 import { GoogleIcon } from '../../GoogleIcon'
 import {
   ActionButton,
@@ -53,6 +57,7 @@ export interface SavePlanFieldErrors {
 }
 
 export interface SavePlanSheetProps {
+  ageGroup?: AgeGroup
   open: boolean
   onOpenChange: (open: boolean) => void
   sport?: Sport | string
@@ -179,7 +184,78 @@ function HairlineAuthButton({
   )
 }
 
+function PlanAcceptance({
+  ageGroup,
+  checked,
+  onToggle,
+  onDisclaimer,
+  testID,
+}: {
+  ageGroup?: AgeGroup
+  checked: boolean
+  onToggle: () => void
+  onDisclaimer: () => void
+  testID: string
+}) {
+  const roles = useSystemRoles()
+  return (
+    <XStack gap="$3" items="flex-start">
+      <Pressable
+        testID={`${testID}-accept`}
+        accessibilityRole="checkbox"
+        accessibilityLabel={acceptanceText(ageGroup)}
+        accessibilityState={{ checked }}
+        aria-checked={checked}
+        onPress={onToggle}
+        hitSlop={10}
+      >
+        <XStack
+          width={24}
+          height={24}
+          rounded={6}
+          borderWidth={1.5}
+          borderColor={roles.words}
+          items="center"
+          justify="center"
+        >
+          {checked ? <Check size={18} color={roles.words} /> : null}
+        </XStack>
+      </Pressable>
+      <Text
+        flex={1}
+        fontFamily="$body"
+        fontSize={14}
+        lineHeight={20}
+        color={roles.words}
+        onPress={onToggle}
+      >
+        {acceptanceParts(ageGroup).map((part) =>
+          typeof part === 'string' ? (
+            part
+          ) : (
+            <Text
+              key={part.link}
+              testID={`${testID}-link-${part.link}`}
+              accessibilityRole="link"
+              textDecorationLine="underline"
+              color={roles.words}
+              onPress={(event: GestureResponderEvent) => {
+                event?.stopPropagation?.()
+                if (part.link === 'disclaimer') onDisclaimer()
+                else void WebBrowser.openBrowserAsync(LEGAL_URLS[part.link])
+              }}
+            >
+              {part.text}
+            </Text>
+          )
+        )}
+      </Text>
+    </XStack>
+  )
+}
+
 function SavePlanSheetInner({
+  ageGroup,
   open,
   onOpenChange,
   sport,
@@ -209,6 +285,12 @@ function SavePlanSheetInner({
   Omit<SavePlanSheetProps, 'open' | 'onOpenChange' | 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
   const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
+  const [accepted, setAccepted] = useState(false)
+  const [disclaimer, setDisclaimer] = useState(false)
+  useEffect(() => {
+    setAccepted(false)
+    setDisclaimer(false)
+  }, [open, ageGroup, signedInAs])
   const [email, setEmail] = useState(initialEmail)
   const [error, setError] = useState(initialError)
   const [code, setCode] = useState('')
@@ -231,7 +313,7 @@ function SavePlanSheetInner({
   }, [step, initialError])
 
   const handleSubmit = () => {
-    if (isSubmitting) return
+    if (!accepted || isSubmitting) return
     const validationError = validateEmail(email)
     if (validationError) {
       setError(validationError)
@@ -241,6 +323,36 @@ function SavePlanSheetInner({
     onSubmitEmail?.(email.trim())
   }
 
+  if (disclaimer) {
+    const back = () => setDisclaimer(false)
+    return (
+      <SystemSheet
+        open={open}
+        onOpenChange={back}
+        sport={sport}
+        scheme={scheme}
+        title={HEALTH_DISCLAIMER.title}
+        snapPoints={[88]}
+        testID={`${testID}-disclaimer`}
+        headerAction={
+          <TextAction testID={`${testID}-disclaimer-back`} label="Back" onPress={back} />
+        }
+      >
+        <YStack gap="$4">
+          <Supporting opacity={1}>{HEALTH_DISCLAIMER.notice}</Supporting>
+          {HEALTH_DISCLAIMER.sections.map(({ heading, body }) => (
+            <YStack key={heading} gap="$1">
+              <Supporting fontWeight="600" opacity={1}>
+                {heading}
+              </Supporting>
+              <Supporting>{body}</Supporting>
+            </YStack>
+          ))}
+        </YStack>
+      </SystemSheet>
+    )
+  }
+
   return (
     <SystemSheet
       open={open}
@@ -248,7 +360,7 @@ function SavePlanSheetInner({
       sport={sport}
       scheme={scheme}
       title={step === 'code' ? 'Check your email' : 'Save your plan'}
-      snapPoints={step === 'choose' ? [65] : [88]}
+      snapPoints={step === 'choose' && signedInAs ? [65] : [88]}
       keyboardSnapPoints={[88]}
       dismissOnSnapToBottom={step !== 'saving'}
       testID={testID}
@@ -292,6 +404,17 @@ function SavePlanSheetInner({
           </XStack>
         ) : null}
 
+        {step === 'choose' ? (
+          <PlanAcceptance
+            testID={testID}
+            ageGroup={ageGroup}
+            checked={accepted}
+            onToggle={() => {
+              if (!isSubmitting) setAccepted((value) => !value)
+            }}
+            onDisclaimer={() => setDisclaimer(true)}
+          />
+        ) : null}
         {step === 'choose' && signedInAs ? (
           <YStack gap="$3">
             {error ? (
@@ -311,6 +434,7 @@ function SavePlanSheetInner({
             <ActionButton
               testID={`${testID}-signed-in`}
               label="Save to this account"
+              disabled={!accepted}
               onPress={onSaveSignedIn}
               loading={isSubmitting}
             />
@@ -330,14 +454,14 @@ function SavePlanSheetInner({
                 testID={`${testID}-google`}
                 brand="google"
                 onPress={onContinueWithGoogle}
-                disabled={isSubmitting}
+                disabled={!accepted || isSubmitting}
               />
               {showApple ? (
                 <HairlineAuthButton
                   testID={`${testID}-apple`}
                   brand="apple"
                   onPress={onContinueWithApple}
-                  disabled={isSubmitting}
+                  disabled={!accepted || isSubmitting}
                 />
               ) : null}
             </YStack>
@@ -392,6 +516,7 @@ function SavePlanSheetInner({
               <ActionButton
                 testID={`${testID}-submit`}
                 label="Send code"
+                disabled={!accepted}
                 onPress={handleSubmit}
                 loading={isSubmitting}
               />

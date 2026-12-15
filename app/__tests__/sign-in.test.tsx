@@ -20,7 +20,7 @@ jest.mock('@clerk/clerk-expo', () => ({
       : { isLoaded: false, signIn: undefined, setActive: undefined },
   useSSO: () => ({ startSSOFlow: mockStartSSOFlow }),
 }))
-jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'myapp://oauth' }))
+jest.mock('expo-auth-session', () => ({ makeRedirectUri: jest.fn(() => 'wanderfit://oauth') }))
 
 const mockRouter = { replace: jest.fn(), push: jest.fn(), back: jest.fn() }
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }))
@@ -221,9 +221,13 @@ describe('Sign in route with Sign in with Apple enabled', () => {
       await act(async () => {
         fireEvent.press(screen.getByTestId('sign-in-apple'))
       })
+      expect(jest.requireMock('expo-auth-session').makeRedirectUri).toHaveBeenCalledWith({
+        scheme: 'wanderfit',
+        path: 'oauth',
+      })
       expect(mockStartSSOFlow).toHaveBeenCalledWith({
         strategy: 'oauth_apple',
-        redirectUrl: 'myapp://oauth',
+        redirectUrl: 'wanderfit://oauth',
       })
       expect(ssoSetActive).toHaveBeenCalledWith({ session: 'sess_apple' })
       act(() => {

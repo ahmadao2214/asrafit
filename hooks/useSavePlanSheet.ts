@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Keyboard, Platform } from 'react-native'
+import { Keyboard } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useClerk, useSignUp, useSSO, useUser } from '@clerk/clerk-expo'
-import * as AuthSession from 'expo-auth-session'
+import { oauthRedirectUrl } from '../lib/oauthRedirect'
 import type {
   SavePlanFieldErrors,
   SavePlanSheetProps,
@@ -13,11 +13,6 @@ import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
 import { useSavePlan } from './useSavePlan'
-
-const ssoRedirect = () =>
-  Platform.OS === 'web'
-    ? AuthSession.makeRedirectUri()
-    : AuthSession.makeRedirectUri({ scheme: 'myapp', path: 'oauth' })
 
 /** The props `SavePlanSheet` takes from the adapter (everything but sport and scheme). */
 export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | 'testID'>
@@ -39,7 +34,7 @@ export function useSavePlanSheet({
   const { startSSOFlow } = useSSO()
   const { user: clerkUser } = useUser()
   const { signOut } = useClerk()
-  const { clear } = useFirstRunDraft()
+  const { clear, draft } = useFirstRunDraft()
   const savePlan = useSavePlan()
 
   const [open, setOpen] = useState(false)
@@ -80,7 +75,7 @@ export function useSavePlanSheet({
   const sso = async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
     reset()
     try {
-      const result = await startSSOFlow({ strategy, redirectUrl: ssoRedirect() })
+      const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
       let sessionId = result.createdSessionId
       // A new account arrives as a transferable sign-up.
       if (!sessionId && result.signUp) sessionId = (await result.signUp.create({})).createdSessionId
@@ -210,6 +205,7 @@ export function useSavePlanSheet({
 
   return {
     open,
+    ageGroup: draft?.answers.ageGroup,
     show: () => setOpen(true),
     // Saving can't be cancelled halfway.
     onOpenChange: (next: boolean) => {

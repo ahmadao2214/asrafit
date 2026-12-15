@@ -13,7 +13,7 @@ A signed-out athlete opens the app on the First Run (the redesign: `components/s
 
 ## How to get to it (user POV)
 
-Open the app while signed out. Tap `Choose your sport`, pick a sport, choose a first-game date or `No set season`, pick training days, select age group and training experience, tap `See your play`, then tap `Save my plan` and complete Email code or Google sign-up.
+Open the app while signed out. Tap `Choose your sport`, pick a sport, choose a first-game date or `No set season`, pick training days, select age group and training experience, tap `See your play`, then tap `Save my plan`, read the agreement and check the box before continuing. The box starts unchecked. Ages 14–17 must confirm guardian permission. Opening a legal link leaves the box unchanged. Email, Google, Apple and saving to a signed-in account require acceptance.
 
 ## Driving it with Maestro
 

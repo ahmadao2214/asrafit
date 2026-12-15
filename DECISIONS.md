@@ -194,3 +194,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-14 — Use a single check for completed review lifts and retain Done in the accessible row label. Keep Partial and Skipped visible.
 
 - 2026-12-14 — Keep the exercise demo integration on the shared redesign branch. Format its sources and preserve the intentional missing dimension in the encoder regression test.
+
+- 2026-12-14 — Use the registered OAuth callback for both account paths. Require unchecked, age-specific acceptance before Save Plan starts email, social or signed-in submission. Reading a legal document never grants consent.

@@ -353,6 +353,10 @@ export const SavePlanSheetInteractive: StoryObj<typeof meta> = {
     const dialog = page.getByRole('dialog', { name: 'Save your plan' })
     assertNoForbiddenCopy(dialog)
 
+    const consent = page.getByRole('checkbox', { name: /I agree to the Terms/ })
+    await expect(consent).not.toBeChecked()
+    await userEvent.click(consent)
+    await expect(consent).toBeChecked()
     // Empty email shows inline validation message.
     await userEvent.click(page.getByTestId('interactive-save-sheet-submit'))
     await waitFor(() =>

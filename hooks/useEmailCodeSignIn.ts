@@ -2,12 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSignIn, useSSO } from '@clerk/clerk-expo'
-import * as AuthSession from 'expo-auth-session'
-
-const ssoRedirect = () =>
-  Platform.OS === 'web'
-    ? AuthSession.makeRedirectUri()
-    : AuthSession.makeRedirectUri({ scheme: 'myapp', path: 'oauth' })
+import { oauthRedirectUrl } from '../lib/oauthRedirect'
 
 /**
  * Email-code sign-in for returning athletes, the flow `SignInScreen` draws:
@@ -207,7 +202,7 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
       setError('')
       setIsSubmitting(true)
       try {
-        const result = await startSSOFlow({ strategy, redirectUrl: ssoRedirect() })
+        const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
         let sessionId = result.createdSessionId
         if (!sessionId && result.signUp)
           sessionId = (await result.signUp.create({})).createdSessionId
