@@ -450,6 +450,39 @@ describe('Node test split between bun test and Jest', () => {
       error: null,
       runs: [{ runner: 'jest', args: ['--listTests'] }],
     })
+
+    expect(
+      planTestRun({
+        argv: ['--listTests', 'convex/__tests__/userPrograms.test.ts'],
+        bunFiles,
+        jestFiles,
+      })
+    ).toEqual({
+      error: null,
+      runs: [{ runner: 'jest', args: ['--listTests', 'convex/__tests__/userPrograms.test.ts'] }],
+    })
+
+    expect(
+      planTestRun({
+        argv: ['--clearCache', 'convex/__tests__/userPrograms.test.ts'],
+        bunFiles,
+        jestFiles,
+      })
+    ).toEqual({
+      error: null,
+      runs: [{ runner: 'jest', args: ['--clearCache', 'convex/__tests__/userPrograms.test.ts'] }],
+    })
+
+    expect(
+      planTestRun({
+        argv: ['--listTests', 'landing/app.test.mjs'],
+        bunFiles,
+        jestFiles,
+      })
+    ).toEqual({
+      error: null,
+      runs: [{ runner: 'jest', args: ['--listTests', 'landing/app.test.mjs'] }],
+    })
   })
 
   it('discovers the exact set of test files Jest itself lists across all projects', () => {

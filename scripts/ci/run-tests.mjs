@@ -17,7 +17,8 @@ const JEST_VALUE_FLAGS = [
   '--reporters',
 ]
 
-// When passed with no file patterns, these route exclusively to Jest.
+// Jest-only modes (non-executing or Jest-specific workflows) that always route
+// directly to Jest and never to `bun test`.
 const JEST_EXCLUSIVE_FLAGS = new Set([
   '--shard',
   '--clearCache',
@@ -95,10 +96,14 @@ export function planTestRun({
 } = {}) {
   const { flags, patterns } = parseArgs(argv, { extraValueFlags: JEST_VALUE_FLAGS })
 
-  if (patterns.length === 0) {
-    if (hasFlag(flags, JEST_EXCLUSIVE_FLAGS)) {
-      return { error: null, runs: [{ runner: 'jest', args: flags }] }
+  if (hasFlag(flags, JEST_EXCLUSIVE_FLAGS)) {
+    return {
+      error: null,
+      runs: [{ runner: 'jest', args: [...toJestFlags(flags), ...patterns] }],
     }
+  }
+
+  if (patterns.length === 0) {
     return {
       error: null,
       runs: [
@@ -108,8 +113,7 @@ export function planTestRun({
     }
   }
 
-  const selectProjects = flags.some((flag) => flagName(flag) === '--selectProjects')
-  const bunMatches = selectProjects ? [] : selectFiles(bunFiles, patterns)
+  const bunMatches = selectFiles(bunFiles, patterns)
   const jestMatches = selectFiles(jestFiles, patterns)
 
   if (bunMatches.length === 0 && jestMatches.length === 0) {
