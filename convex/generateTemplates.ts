@@ -28,9 +28,9 @@
  * - Week 4: Deload (60% volume)
  */
 
-import { internalMutation, internalQuery } from './_generated/server'
+import { internalMutation, internalQuery, type QueryCtx } from './_generated/server'
 import { v } from 'convex/values'
-import { Id } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import { generateWarmupPrescriptions } from './warmupSequences'
 import type { WarmupPhase, ExerciseSection } from '../types'
 
@@ -566,7 +566,7 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
       basic: ['broad_jump', 'deceleration_skater_jump', 'kettlebell_swing', 'farmers_carry'],
       moderate: [
         'box_jump',
-        'lateral_single_leg_bounds',
+        'deceleration_skater_jump',
         'med_ball_rotational_throw',
         'suitcase_carry',
       ],
@@ -612,17 +612,12 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
   2: {
     lower_a: {
       basic: ['back_squat', 'hip_thrust', 'step_up', 'single_leg_glute_bridge'],
-      moderate: [
-        'front_squat',
-        'single_leg_hip_thrust',
-        'bulgarian_split_squat',
-        'lateral_step_up',
-      ],
+      moderate: ['back_squat', 'single_leg_hip_thrust', 'bulgarian_split_squat', 'lateral_step_up'],
       advanced: ['front_squat', 'trap_bar_deadlift', 'assisted_pistol_squat', 'nordic_curl'],
     },
     lower_b: {
       basic: ['hip_thrust', 'back_squat', 'reverse_lunge', 'glute_bridge'],
-      moderate: ['single_leg_hip_thrust', 'front_squat', 'step_up', 'bulgarian_split_squat'],
+      moderate: ['single_leg_hip_thrust', 'back_squat', 'step_up', 'bulgarian_split_squat'],
       advanced: [
         'trap_bar_deadlift',
         'front_squat',
@@ -632,33 +627,22 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     upper_a: {
       basic: ['push_up', 'pull_up', 'db_shoulder_press', 'inverted_row'],
-      moderate: ['db_bench_press', 'weighted_pull_up', 'push_press', 'lat_pulldown'],
+      moderate: ['db_bench_press', 'pull_up', 'push_press', 'lat_pulldown'],
       advanced: ['bench_press', 'weighted_pull_up', 'push_press', 'pull_up'],
     },
     upper_b: {
       basic: ['pull_up', 'push_up', 'inverted_row', 'db_row'],
-      moderate: ['weighted_pull_up', 'db_bench_press', 'lat_pulldown', 'push_press', 'face_pull'],
+      moderate: ['pull_up', 'db_bench_press', 'lat_pulldown', 'push_press', 'face_pull'],
       advanced: ['weighted_pull_up', 'bench_press', 'pull_up', 'push_press', 'db_row'],
     },
     power: {
       basic: ['box_jump', 'broad_jump', 'med_ball_slam', 'jump_squat'],
-      moderate: [
-        'depth_jump',
-        'consecutive_broad_jumps',
-        'med_ball_chest_pass',
-        'split_squat_jump',
-      ],
+      moderate: ['box_jump', 'consecutive_broad_jumps', 'med_ball_chest_pass', 'split_squat_jump'],
       advanced: ['drop_jump', 'depth_jump', 'alternating_lunge_jump', 'lateral_single_leg_bounds'],
     },
     full_body: {
       basic: ['back_squat', 'push_up', 'hip_thrust', 'pull_up', 'box_jump'],
-      moderate: [
-        'front_squat',
-        'db_bench_press',
-        'single_leg_hip_thrust',
-        'weighted_pull_up',
-        'depth_jump',
-      ],
+      moderate: ['back_squat', 'db_bench_press', 'single_leg_hip_thrust', 'pull_up', 'box_jump'],
       advanced: [
         'front_squat',
         'bench_press',
@@ -686,7 +670,7 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     core: {
       basic: ['pallof_press', 'hanging_leg_raise', 'plank_shoulder_taps', 'side_plank'],
-      moderate: ['toes_to_bar', 'pallof_press_march', 'cable_woodchop', 'side_plank_hip_dip'],
+      moderate: ['hanging_leg_raise', 'pallof_press_march', 'cable_woodchop', 'side_plank_hip_dip'],
       advanced: ['toes_to_bar', 'pallof_press_march', 'cable_woodchop', 'hanging_leg_raise'],
     },
   },
@@ -696,12 +680,12 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
   3: {
     lower_a: {
       basic: ['back_squat', 'single_leg_rdl', 'cossack_squat', 'lateral_lunge'],
-      moderate: ['back_squat', 'single_leg_deadlift', 'lateral_step_up', 'deficit_reverse_lunge'],
+      moderate: ['back_squat', 'single_leg_rdl', 'lateral_step_up', 'deficit_reverse_lunge'],
       advanced: ['front_squat', 'single_leg_deadlift', 'assisted_pistol_squat', 'cossack_squat'],
     },
     lower_b: {
       basic: ['single_leg_rdl', 'back_squat', 'hip_thrust', 'lateral_lunge'],
-      moderate: ['single_leg_deadlift', 'back_squat', 'cossack_squat', 'hip_thrust'],
+      moderate: ['single_leg_rdl', 'back_squat', 'cossack_squat', 'hip_thrust'],
       advanced: [
         'single_leg_deadlift',
         'front_squat',
@@ -712,12 +696,12 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     upper_a: {
       basic: ['sa_db_bench_press', 'db_row', 'landmine_press', 'face_pull'],
-      moderate: ['sa_rotational_bench_press', 'kroc_row', 'push_press', 'pull_up'],
+      moderate: ['sa_db_bench_press', 'kroc_row', 'push_press', 'pull_up'],
       advanced: ['sa_rotational_bench_press', 'kroc_row', 'push_press', 'weighted_pull_up'],
     },
     upper_b: {
       basic: ['db_row', 'sa_db_bench_press', 'face_pull', 'inverted_row'],
-      moderate: ['kroc_row', 'sa_rotational_bench_press', 'pull_up', 'push_press', 'face_pull'],
+      moderate: ['kroc_row', 'sa_db_bench_press', 'pull_up', 'push_press', 'face_pull'],
       advanced: [
         'kroc_row',
         'sa_rotational_bench_press',
@@ -737,7 +721,7 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
         'rotational_med_ball_slam',
         'med_ball_rotational_throw',
         'box_jump',
-        'lateral_single_leg_bounds',
+        'deceleration_skater_jump',
       ],
       advanced: [
         'rotational_med_ball_slam',
@@ -756,8 +740,8 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
       moderate: [
         'back_squat',
-        'sa_rotational_bench_press',
-        'single_leg_deadlift',
+        'sa_db_bench_press',
+        'single_leg_rdl',
         'kroc_row',
         'rotational_med_ball_slam',
       ],
@@ -798,22 +782,22 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
   4: {
     lower_a: {
       basic: ['back_squat', 'romanian_deadlift', 'walking_lunge', 'hip_thrust'],
-      moderate: ['back_squat', 'trap_bar_deadlift', 'front_squat', 'bulgarian_split_squat'],
+      moderate: ['back_squat', 'trap_bar_deadlift', 'lateral_step_up', 'bulgarian_split_squat'],
       advanced: ['back_squat', 'conventional_deadlift', 'front_squat', 'nordic_curl'],
     },
     lower_b: {
       basic: ['romanian_deadlift', 'back_squat', 'hip_thrust', 'walking_lunge'],
-      moderate: ['trap_bar_deadlift', 'back_squat', 'hip_thrust', 'front_squat'],
+      moderate: ['trap_bar_deadlift', 'back_squat', 'hip_thrust', 'lateral_step_up'],
       advanced: ['conventional_deadlift', 'back_squat', 'hip_thrust', 'nordic_curl', 'front_squat'],
     },
     upper_a: {
       basic: ['db_bench_press', 'pull_up', 'overhead_press', 'inverted_row'],
-      moderate: ['bench_press', 'weighted_pull_up', 'push_press', 'kroc_row'],
+      moderate: ['bench_press', 'pull_up', 'push_press', 'kroc_row'],
       advanced: ['bench_press', 'weighted_pull_up', 'push_press', 'chest_supported_row'],
     },
     upper_b: {
       basic: ['pull_up', 'db_bench_press', 'inverted_row', 'overhead_press', 'face_pull'],
-      moderate: ['weighted_pull_up', 'bench_press', 'kroc_row', 'push_press', 'face_pull'],
+      moderate: ['pull_up', 'bench_press', 'kroc_row', 'push_press', 'face_pull'],
       advanced: [
         'weighted_pull_up',
         'bench_press',
@@ -829,7 +813,7 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     full_body: {
       basic: ['back_squat', 'db_bench_press', 'romanian_deadlift', 'pull_up', 'kettlebell_swing'],
-      moderate: ['back_squat', 'bench_press', 'trap_bar_deadlift', 'weighted_pull_up', 'sled_push'],
+      moderate: ['back_squat', 'bench_press', 'trap_bar_deadlift', 'pull_up', 'sled_push'],
       advanced: [
         'back_squat',
         'bench_press',
@@ -857,7 +841,7 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     core: {
       basic: ['pallof_press', 'plank_shoulder_taps', 'side_plank', 'hanging_leg_raise'],
-      moderate: ['toes_to_bar', 'pallof_press_march', 'side_plank_hip_dip', 'cable_woodchop'],
+      moderate: ['hanging_leg_raise', 'pallof_press_march', 'side_plank_hip_dip', 'cable_woodchop'],
       advanced: ['toes_to_bar', 'front_rack_carry', 'pallof_press_march', 'cable_woodchop'],
     },
   },
@@ -874,38 +858,32 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
   1: {
     lower_a: {
       basic: ['back_squat', 'single_leg_rdl', 'bulgarian_split_squat', 'hip_thrust'],
-      moderate: ['back_squat', 'single_leg_deadlift', 'lateral_step_up', 'single_leg_hip_thrust'],
+      moderate: ['back_squat', 'single_leg_rdl', 'lateral_step_up', 'single_leg_hip_thrust'],
       advanced: ['back_squat', 'trap_bar_deadlift', 'deficit_reverse_lunge', 'single_leg_deadlift'],
     },
     lower_b: {
       basic: ['single_leg_rdl', 'back_squat', 'hip_thrust', 'bulgarian_split_squat'],
-      moderate: ['single_leg_deadlift', 'back_squat', 'single_leg_hip_thrust', 'lateral_step_up'],
+      moderate: ['single_leg_rdl', 'back_squat', 'single_leg_hip_thrust', 'lateral_step_up'],
       advanced: ['trap_bar_deadlift', 'back_squat', 'single_leg_deadlift', 'deficit_reverse_lunge'],
     },
     upper_a: {
       basic: ['db_bench_press', 'pull_up', 'push_press', 'db_row'],
-      moderate: ['db_bench_press', 'weighted_pull_up', 'push_press', 'kroc_row'],
+      moderate: ['db_bench_press', 'pull_up', 'push_press', 'kroc_row'],
       advanced: ['bench_press', 'weighted_pull_up', 'push_press', 'kroc_row'],
     },
     upper_b: {
       basic: ['pull_up', 'db_bench_press', 'db_row', 'push_press', 'face_pull'],
-      moderate: ['weighted_pull_up', 'db_bench_press', 'kroc_row', 'push_press', 'face_pull'],
+      moderate: ['pull_up', 'db_bench_press', 'kroc_row', 'push_press', 'face_pull'],
       advanced: ['weighted_pull_up', 'bench_press', 'kroc_row', 'push_press', 'face_pull'],
     },
     power: {
-      basic: ['box_jump', 'lateral_single_leg_bounds', 'shuttle_sprint', 'suitcase_carry'],
-      moderate: ['depth_jump', 'consecutive_broad_jumps', 'sprint', 'trap_bar_carry'],
+      basic: ['box_jump', 'skater_jump', 'shuttle_sprint', 'suitcase_carry'],
+      moderate: ['box_jump', 'consecutive_broad_jumps', 'sprint', 'trap_bar_carry'],
       advanced: ['drop_jump', 'lateral_single_leg_bounds', 'sprint', 'trap_bar_carry'],
     },
     full_body: {
       basic: ['back_squat', 'db_bench_press', 'single_leg_rdl', 'pull_up', 'box_jump'],
-      moderate: [
-        'back_squat',
-        'db_bench_press',
-        'single_leg_deadlift',
-        'weighted_pull_up',
-        'depth_jump',
-      ],
+      moderate: ['back_squat', 'db_bench_press', 'single_leg_rdl', 'pull_up', 'box_jump'],
       advanced: ['back_squat', 'bench_press', 'trap_bar_deadlift', 'weighted_pull_up', 'drop_jump'],
     },
     recovery: {
@@ -927,7 +905,7 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     core: {
       basic: ['pallof_press_march', 'side_plank_hip_dip', 'hanging_leg_raise', 'cable_woodchop'],
-      moderate: ['pallof_press_march', 'toes_to_bar', 'cable_woodchop', 'side_plank_hip_dip'],
+      moderate: ['pallof_press_march', 'hanging_leg_raise', 'cable_woodchop', 'side_plank_hip_dip'],
       advanced: ['toes_to_bar', 'pallof_press_march', 'cable_woodchop', 'side_plank_hip_dip'],
     },
   },
@@ -936,8 +914,13 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
   // SSP Focus: Maximal vertical power, reactive strength, game-ready explosiveness
   2: {
     lower_a: {
-      basic: ['front_squat', 'hip_thrust', 'bulgarian_split_squat', 'single_leg_hip_thrust'],
-      moderate: ['front_squat', 'trap_bar_deadlift', 'assisted_pistol_squat', 'nordic_curl'],
+      basic: ['back_squat', 'hip_thrust', 'bulgarian_split_squat', 'single_leg_hip_thrust'],
+      moderate: [
+        'back_squat',
+        'trap_bar_deadlift',
+        'bulgarian_split_squat',
+        'single_leg_hip_thrust',
+      ],
       advanced: [
         'front_squat',
         'trap_bar_deadlift',
@@ -946,8 +929,13 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
     },
     lower_b: {
-      basic: ['hip_thrust', 'front_squat', 'single_leg_hip_thrust', 'bulgarian_split_squat'],
-      moderate: ['trap_bar_deadlift', 'front_squat', 'nordic_curl', 'assisted_pistol_squat'],
+      basic: ['hip_thrust', 'back_squat', 'single_leg_hip_thrust', 'bulgarian_split_squat'],
+      moderate: [
+        'trap_bar_deadlift',
+        'back_squat',
+        'single_leg_hip_thrust',
+        'bulgarian_split_squat',
+      ],
       advanced: [
         'trap_bar_deadlift',
         'front_squat',
@@ -956,29 +944,23 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
     },
     upper_a: {
-      basic: ['db_bench_press', 'weighted_pull_up', 'push_press', 'pull_up'],
-      moderate: ['bench_press', 'weighted_pull_up', 'push_press', 'explosive_pushup'],
+      basic: ['db_bench_press', 'assisted_pull_up', 'push_press', 'pull_up'],
+      moderate: ['bench_press', 'pull_up', 'push_press', 'explosive_pushup'],
       advanced: ['bench_press', 'weighted_pull_up', 'push_press', 'plyo_push_up'],
     },
     upper_b: {
-      basic: ['weighted_pull_up', 'db_bench_press', 'pull_up', 'push_press', 'face_pull'],
-      moderate: ['weighted_pull_up', 'bench_press', 'explosive_pushup', 'push_press', 'db_row'],
+      basic: ['assisted_pull_up', 'db_bench_press', 'db_row', 'push_press', 'face_pull'],
+      moderate: ['pull_up', 'bench_press', 'explosive_pushup', 'push_press', 'db_row'],
       advanced: ['weighted_pull_up', 'bench_press', 'plyo_push_up', 'push_press', 'db_row'],
     },
     power: {
-      basic: ['depth_jump', 'box_jump', 'med_ball_chest_pass', 'split_squat_jump'],
-      moderate: ['drop_jump', 'depth_jump', 'alternating_lunge_jump', 'consecutive_broad_jumps'],
+      basic: ['box_jump', 'broad_jump', 'med_ball_chest_pass', 'split_squat_jump'],
+      moderate: ['box_jump', 'standing_long_jump', 'split_squat_jump', 'consecutive_broad_jumps'],
       advanced: ['drop_jump', 'depth_jump', 'lateral_single_leg_bounds', 'standing_long_jump'],
     },
     full_body: {
-      basic: ['front_squat', 'db_bench_press', 'hip_thrust', 'weighted_pull_up', 'depth_jump'],
-      moderate: [
-        'front_squat',
-        'bench_press',
-        'trap_bar_deadlift',
-        'weighted_pull_up',
-        'drop_jump',
-      ],
+      basic: ['back_squat', 'db_bench_press', 'hip_thrust', 'assisted_pull_up', 'box_jump'],
+      moderate: ['back_squat', 'bench_press', 'trap_bar_deadlift', 'pull_up', 'box_jump'],
       advanced: [
         'front_squat',
         'bench_press',
@@ -1005,8 +987,8 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
     },
     core: {
-      basic: ['toes_to_bar', 'pallof_press_march', 'hanging_leg_raise', 'side_plank_hip_dip'],
-      moderate: ['toes_to_bar', 'pallof_press_march', 'cable_woodchop', 'side_plank_hip_dip'],
+      basic: ['lying_leg_raise', 'pallof_press_march', 'hanging_leg_raise', 'side_plank_hip_dip'],
+      moderate: ['hanging_leg_raise', 'pallof_press_march', 'cable_woodchop', 'side_plank_hip_dip'],
       advanced: ['toes_to_bar', 'pallof_press_march', 'cable_woodchop', 'hanging_leg_raise'],
     },
   },
@@ -1015,39 +997,23 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
   // SSP Focus: Peak rotational power, explosive hip rotation, competition-ready
   3: {
     lower_a: {
-      basic: ['back_squat', 'single_leg_deadlift', 'cossack_squat', 'lateral_step_up'],
-      moderate: [
-        'front_squat',
-        'single_leg_deadlift',
-        'assisted_pistol_squat',
-        'deficit_reverse_lunge',
-      ],
+      basic: ['back_squat', 'single_leg_rdl', 'cossack_squat', 'lateral_step_up'],
+      moderate: ['back_squat', 'single_leg_rdl', 'bulgarian_split_squat', 'deficit_reverse_lunge'],
       advanced: ['front_squat', 'single_leg_deadlift', 'assisted_pistol_squat', 'cossack_squat'],
     },
     lower_b: {
-      basic: ['single_leg_deadlift', 'back_squat', 'lateral_step_up', 'cossack_squat'],
-      moderate: [
-        'single_leg_deadlift',
-        'front_squat',
-        'deficit_reverse_lunge',
-        'assisted_pistol_squat',
-      ],
+      basic: ['single_leg_rdl', 'back_squat', 'lateral_step_up', 'cossack_squat'],
+      moderate: ['single_leg_rdl', 'back_squat', 'deficit_reverse_lunge', 'bulgarian_split_squat'],
       advanced: ['single_leg_deadlift', 'front_squat', 'cossack_squat', 'assisted_pistol_squat'],
     },
     upper_a: {
-      basic: ['sa_rotational_bench_press', 'kroc_row', 'push_press', 'pull_up'],
-      moderate: ['sa_rotational_bench_press', 'kroc_row', 'push_press', 'weighted_pull_up'],
+      basic: ['sa_db_bench_press', 'kroc_row', 'push_press', 'pull_up'],
+      moderate: ['sa_db_bench_press', 'kroc_row', 'push_press', 'pull_up'],
       advanced: ['sa_rotational_bench_press', 'kroc_row', 'push_press', 'weighted_pull_up'],
     },
     upper_b: {
-      basic: ['kroc_row', 'sa_rotational_bench_press', 'pull_up', 'push_press', 'face_pull'],
-      moderate: [
-        'kroc_row',
-        'sa_rotational_bench_press',
-        'weighted_pull_up',
-        'push_press',
-        'face_pull',
-      ],
+      basic: ['kroc_row', 'sa_db_bench_press', 'pull_up', 'push_press', 'face_pull'],
+      moderate: ['kroc_row', 'sa_db_bench_press', 'pull_up', 'push_press', 'face_pull'],
       advanced: [
         'kroc_row',
         'sa_rotational_bench_press',
@@ -1065,9 +1031,9 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
       moderate: [
         'rotational_med_ball_slam',
-        'low_high_woodchop',
-        'depth_jump',
-        'lateral_single_leg_bounds',
+        'med_ball_rotational_throw',
+        'box_jump',
+        'deceleration_skater_jump',
       ],
       advanced: [
         'rotational_med_ball_slam',
@@ -1079,16 +1045,16 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
     full_body: {
       basic: [
         'back_squat',
-        'sa_rotational_bench_press',
-        'single_leg_deadlift',
+        'sa_db_bench_press',
+        'single_leg_rdl',
         'kroc_row',
         'rotational_med_ball_slam',
       ],
       moderate: [
-        'front_squat',
-        'sa_rotational_bench_press',
-        'single_leg_deadlift',
-        'weighted_pull_up',
+        'back_squat',
+        'sa_db_bench_press',
+        'single_leg_rdl',
+        'pull_up',
         'low_high_woodchop',
       ],
       advanced: [
@@ -1117,8 +1083,8 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
     },
     core: {
-      basic: ['pallof_press_march', 'low_high_woodchop', 'side_plank_hip_dip', 'toes_to_bar'],
-      moderate: ['pallof_press_march', 'low_high_woodchop', 'toes_to_bar', 'cable_woodchop'],
+      basic: ['pallof_press_march', 'low_high_woodchop', 'side_plank_hip_dip', 'lying_leg_raise'],
+      moderate: ['pallof_press_march', 'low_high_woodchop', 'hanging_leg_raise', 'cable_woodchop'],
       advanced: ['pallof_press_march', 'low_high_woodchop', 'toes_to_bar', 'cable_woodchop'],
     },
   },
@@ -1127,45 +1093,43 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
   // SSP Focus: Peak strength expression, power maintenance, competition prep
   4: {
     lower_a: {
-      basic: ['back_squat', 'trap_bar_deadlift', 'front_squat', 'hip_thrust'],
-      moderate: ['back_squat', 'conventional_deadlift', 'front_squat', 'nordic_curl'],
+      basic: ['back_squat', 'trap_bar_deadlift', 'bulgarian_split_squat', 'hip_thrust'],
+      moderate: [
+        'back_squat',
+        'conventional_deadlift',
+        'bulgarian_split_squat',
+        'single_leg_hip_thrust',
+      ],
       advanced: ['back_squat', 'conventional_deadlift', 'front_squat', 'nordic_curl'],
     },
     lower_b: {
-      basic: ['trap_bar_deadlift', 'back_squat', 'hip_thrust', 'front_squat'],
-      moderate: ['conventional_deadlift', 'back_squat', 'nordic_curl', 'front_squat'],
+      basic: ['trap_bar_deadlift', 'back_squat', 'hip_thrust', 'bulgarian_split_squat'],
+      moderate: [
+        'conventional_deadlift',
+        'back_squat',
+        'single_leg_hip_thrust',
+        'bulgarian_split_squat',
+      ],
       advanced: ['conventional_deadlift', 'back_squat', 'nordic_curl', 'front_squat'],
     },
     upper_a: {
-      basic: ['bench_press', 'weighted_pull_up', 'push_press', 'kroc_row'],
-      moderate: ['bench_press', 'weighted_pull_up', 'push_press', 'chest_supported_row'],
+      basic: ['bench_press', 'assisted_pull_up', 'push_press', 'kroc_row'],
+      moderate: ['bench_press', 'pull_up', 'push_press', 'chest_supported_row'],
       advanced: ['bench_press', 'weighted_pull_up', 'push_press', 'kroc_row'],
     },
     upper_b: {
-      basic: ['weighted_pull_up', 'bench_press', 'kroc_row', 'push_press', 'face_pull'],
-      moderate: [
-        'weighted_pull_up',
-        'bench_press',
-        'chest_supported_row',
-        'push_press',
-        'face_pull',
-      ],
+      basic: ['assisted_pull_up', 'bench_press', 'kroc_row', 'push_press', 'face_pull'],
+      moderate: ['pull_up', 'bench_press', 'chest_supported_row', 'push_press', 'face_pull'],
       advanced: ['weighted_pull_up', 'bench_press', 'kroc_row', 'push_press', 'face_pull'],
     },
     power: {
       basic: ['sled_push', 'sled_pull', 'trap_bar_carry', 'med_ball_chest_pass'],
-      moderate: ['sled_push', 'sled_pull', 'zercher_carry', 'front_rack_carry'],
+      moderate: ['sled_push', 'sled_pull', 'trap_bar_carry', 'med_ball_chest_pass'],
       advanced: ['sled_push', 'sled_pull', 'zercher_carry', 'front_rack_carry'],
     },
     full_body: {
-      basic: ['back_squat', 'bench_press', 'trap_bar_deadlift', 'weighted_pull_up', 'sled_push'],
-      moderate: [
-        'back_squat',
-        'bench_press',
-        'conventional_deadlift',
-        'weighted_pull_up',
-        'sled_push',
-      ],
+      basic: ['back_squat', 'bench_press', 'trap_bar_deadlift', 'assisted_pull_up', 'sled_push'],
+      moderate: ['back_squat', 'bench_press', 'conventional_deadlift', 'pull_up', 'sled_push'],
       advanced: [
         'back_squat',
         'bench_press',
@@ -1192,8 +1156,8 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
     },
     core: {
-      basic: ['toes_to_bar', 'pallof_press_march', 'front_rack_carry', 'side_plank_hip_dip'],
-      moderate: ['toes_to_bar', 'front_rack_carry', 'pallof_press_march', 'cable_woodchop'],
+      basic: ['lying_leg_raise', 'pallof_press_march', 'front_rack_carry', 'side_plank_hip_dip'],
+      moderate: ['hanging_leg_raise', 'front_rack_carry', 'pallof_press_march', 'cable_woodchop'],
       advanced: ['toes_to_bar', 'front_rack_carry', 'pallof_press_march', 'cable_woodchop'],
     },
   },
@@ -1203,7 +1167,7 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
 // PHASE-TO-POOL MAPPING
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const PHASE_EXERCISE_POOLS: Record<Phase, CategoryExercisePools> = {
+export const PHASE_EXERCISE_POOLS: Record<Phase, CategoryExercisePools> = {
   GPP: GPP_EXERCISE_POOLS,
   SPP: SPP_EXERCISE_POOLS,
   SSP: SSP_EXERCISE_POOLS,
@@ -1714,10 +1678,112 @@ export const getGenerationStatus = internalQuery({
   },
 })
 
+type TemplateFields = Omit<Doc<'program_templates'>, '_id' | '_creationTime'>
+
 /**
- * Regenerate all templates for a given category.
- * Deletes existing templates and recreates them with the latest generation
- * logic (including the new warmup system).
+ * What a regenerate would do to one category. `regenerateCategoryTemplates`
+ * applies it and `planRefresh:preflight` reads it, so the check can't disagree
+ * with the refresh.
+ */
+export interface CategoryRefresh {
+  /** Every generated workout, and the saved one it replaces, if there is one. */
+  writes: { current: Doc<'program_templates'> | undefined; next: TemplateFields }[]
+  /** Duplicates, and slots the generator no longer makes. */
+  removed: Doc<'program_templates'>[]
+  /** Workouts that failed to generate. Their saved ones stay as they are. */
+  errors: string[]
+}
+
+export async function planCategoryRefresh(
+  ctx: QueryCtx,
+  categoryId: GppCategoryId
+): Promise<CategoryRefresh> {
+  // Build exercise slug -> ID map
+  const allExercises = await ctx.db.query('exercises').collect()
+  const exerciseMap = new Map(allExercises.map((e) => [e.slug, e._id]))
+
+  // Existing templates are replaced in place, so their IDs (and the saved
+  // sessions that point at them) survive a regenerate.
+  const existing = await ctx.db
+    .query('program_templates')
+    .withIndex('by_category_phase', (q) => q.eq('gppCategoryId', categoryId))
+    .collect()
+  const slotKey = (t: { phase: string; skillLevel: string; week: number; day: number }) =>
+    `${t.phase}|${t.skillLevel}|${t.week}|${t.day}`
+  const bySlot = new Map<string, Doc<'program_templates'>>()
+  const removed: Doc<'program_templates'>[] = []
+  for (const t of existing) {
+    if (bySlot.has(slotKey(t))) removed.push(t)
+    else bySlot.set(slotKey(t), t)
+  }
+
+  const generatedSlots = new Set<string>()
+  const writes: CategoryRefresh['writes'] = []
+  const errors: string[] = []
+
+  for (const phase of PHASES) {
+    for (const skillLevel of SKILL_LEVELS) {
+      for (const week of WEEKS) {
+        for (const day of DAYS) {
+          const key = slotKey({ phase, skillLevel, week, day })
+          generatedSlots.add(key)
+          try {
+            const template = generateTemplate(categoryId, phase, skillLevel, week, day)
+
+            const exercises = template.exercises.map((ex) => {
+              const exerciseId = exerciseMap.get(ex.exerciseSlug)
+              if (!exerciseId) {
+                throw new Error(`Exercise not found: ${ex.exerciseSlug}`)
+              }
+              return {
+                exerciseId,
+                sets: ex.sets,
+                reps: ex.reps,
+                tempo: ex.tempo,
+                restSeconds: ex.restSeconds,
+                notes: ex.notes,
+                orderIndex: ex.orderIndex,
+                superset: ex.superset,
+                section: ex.section,
+                warmupPhase: ex.warmupPhase,
+              }
+            })
+
+            writes.push({
+              current: bySlot.get(key),
+              next: {
+                gppCategoryId: template.gppCategoryId,
+                phase: template.phase,
+                skillLevel: template.skillLevel,
+                week: template.week,
+                day: template.day,
+                name: template.name,
+                description: template.description,
+                estimatedDurationMinutes: template.estimatedDurationMinutes,
+                exercises,
+              },
+            })
+          } catch (error) {
+            errors.push(`${phase}, ${skillLevel}, W${week}D${day}: ${error}`)
+          }
+        }
+      }
+    }
+  }
+
+  // A slot that failed to generate keeps its old template
+  removed.push(...[...bySlot].filter(([key]) => !generatedSlots.has(key)).map(([, t]) => t))
+
+  return { writes, removed, errors }
+}
+
+/**
+ * Regenerate all templates for a given category: replaces each one in place
+ * with the latest generation logic, adds missing ones, and deletes duplicates
+ * and slots the generator no longer makes.
+ *
+ * Before running it on production, run `planRefresh:preflight` to see which
+ * unfinished workouts it would change under an athlete.
  *
  * Run once per category to stay within Convex mutation time limits:
  *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 1}'
@@ -1738,95 +1804,24 @@ export const regenerateCategoryTemplates = internalMutation({
       throw new Error('Invalid category ID. Must be 1, 2, 3, or 4.')
     }
 
-    // Build exercise slug -> ID map
-    const allExercises = await ctx.db.query('exercises').collect()
-    const exerciseMap = new Map(allExercises.map((e) => [e.slug, e._id]))
+    const { writes, removed, errors } = await planCategoryRefresh(ctx, categoryId)
 
-    // Existing templates are replaced in place, so their IDs (and the saved
-    // sessions that point at them) survive a regenerate.
-    const existing = await ctx.db
-      .query('program_templates')
-      .withIndex('by_category_phase', (q) => q.eq('gppCategoryId', categoryId))
-      .collect()
-    const slotKey = (t: { phase: string; skillLevel: string; week: number; day: number }) =>
-      `${t.phase}|${t.skillLevel}|${t.week}|${t.day}`
-    const bySlot = new Map<string, (typeof existing)[number]>()
-    const extras: typeof existing = []
-    for (const t of existing) {
-      if (bySlot.has(slotKey(t))) extras.push(t)
-      else bySlot.set(slotKey(t), t)
-    }
-    const generatedSlots = new Set<string>()
-
-    // Regenerate
     let created = 0
     let updated = 0
-    const errors: string[] = []
-
-    for (const phase of PHASES) {
-      for (const skillLevel of SKILL_LEVELS) {
-        for (const week of WEEKS) {
-          for (const day of DAYS) {
-            generatedSlots.add(slotKey({ phase, skillLevel, week, day }))
-            try {
-              const template = generateTemplate(categoryId, phase, skillLevel, week, day)
-
-              const exercisesWithIds = template.exercises.map((ex) => {
-                const exerciseId = exerciseMap.get(ex.exerciseSlug)
-                if (!exerciseId) {
-                  throw new Error(`Exercise not found: ${ex.exerciseSlug}`)
-                }
-                return {
-                  exerciseId,
-                  sets: ex.sets,
-                  reps: ex.reps,
-                  tempo: ex.tempo,
-                  restSeconds: ex.restSeconds,
-                  notes: ex.notes,
-                  orderIndex: ex.orderIndex,
-                  superset: ex.superset,
-                  section: ex.section,
-                  warmupPhase: ex.warmupPhase,
-                }
-              })
-
-              const doc = {
-                gppCategoryId: template.gppCategoryId,
-                phase: template.phase,
-                skillLevel: template.skillLevel,
-                week: template.week,
-                day: template.day,
-                name: template.name,
-                description: template.description,
-                estimatedDurationMinutes: template.estimatedDurationMinutes,
-                exercises: exercisesWithIds,
-              }
-              const current = bySlot.get(slotKey(doc))
-              if (current) {
-                await ctx.db.replace(current._id, doc)
-                updated++
-              } else {
-                await ctx.db.insert('program_templates', doc)
-                created++
-              }
-            } catch (error) {
-              errors.push(`${phase}, ${skillLevel}, W${week}D${day}: ${error}`)
-            }
-          }
+    for (const { current, next } of writes) {
+      try {
+        if (current) {
+          await ctx.db.replace(current._id, next)
+          updated++
+        } else {
+          await ctx.db.insert('program_templates', next)
+          created++
         }
+      } catch (error) {
+        errors.push(`${next.phase}, ${next.skillLevel}, W${next.week}D${next.day}: ${error}`)
       }
     }
-
-    // Remove duplicates and slots the generator no longer makes. A slot that
-    // failed to generate keeps its old template.
-    let deleted = 0
-    for (const t of [
-      ...extras,
-      ...[...bySlot.values()].filter((t) => !generatedSlots.has(slotKey(t))),
-    ]) {
-      await ctx.db.delete(t._id)
-      deleted++
-    }
+    for (const t of removed) await ctx.db.delete(t._id)
 
     if (args.failOnErrors && errors.length > 0) {
       throw new Error(
@@ -1836,7 +1831,7 @@ export const regenerateCategoryTemplates = internalMutation({
 
     return {
       message: `Category ${categoryId} (${CATEGORY_NAMES[categoryId]}) regenerated`,
-      deleted,
+      deleted: removed.length,
       created,
       updated,
       errors: errors.length > 0 ? errors : undefined,

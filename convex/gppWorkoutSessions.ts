@@ -4,9 +4,10 @@ import { loadProgramCompletion } from './programCompletion'
 import { athleteDayArgs, athleteToday } from './athleteClock'
 import { getWorkoutForDate } from './workoutCalendar'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { getCurrentUser } from './authHelpers'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
+import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
 import {
@@ -966,6 +967,12 @@ export const startSession = mutation({
     // any entry point (the calendar's move enforces the same rule)
     if (!isPhaseUnlocked(userProgram, template.phase)) {
       throw new Error(PHASE_LOCKED_MESSAGE)
+    }
+
+    // Nor can one from a harder plan: only the Advanced plan holds advanced
+    // exercises, and the level decides who gets it
+    if (isAboveLevel(userProgram, template)) {
+      throw new ConvexError(ABOVE_LEVEL_MESSAGE)
     }
 
     // Starting a workout that's already done for where the athlete is now is

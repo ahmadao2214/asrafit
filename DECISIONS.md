@@ -4,6 +4,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-15 · Azhar · Novice and Moderate plans hold no `advanced` exercise; moving up to Advanced needs two years of training (years at sign-up plus time since) · untrained athletes, 14–17 included, got depth jumps (Greg's audit, #187).
+- 2026-12-15 · Lead · Front squats become back squats or split squats, never goblet squats or hamstring curls · the scaler gives those two 6 sets to a beginner.
+- 2026-12-15 · Lead · Existing programs are not moved back from Advanced automatically; `planRefresh:preflight` lists them · that is a data change, so it waits for Azhar.
 - 2026-12-15 · Astra · Use Warm skin B with Chalk-Cel for live exercise demos and keep the raw box jump in the developer viewer only · The recorded feet intersect the box, so both demos use the warm-up jump with a step down. Skin tone selection remains separate in #250.
 - 2026-12-14 · Lead · Bound canvas setup retries and share demo failure for the current lift · Hide unavailable demos without losing coaching cues or disabling later lifts.
 
@@ -212,3 +215,7 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-15 — Today's readouts drop the faint unlit "8" layer (#254). In use it read as ghost digits, so the report overrides DESIGN.md's stadium-board line. No decoration replaces it.
 - 2026-12-15 · Astra · Remove the GPU timing switch. Keep performance readings in the developer viewer so exercise demos have a fixed stage and no diagnostic overlay.
 - 2026-12-15 · Azhar · Athlete-facing copy says AsraFit ("it should say asrafit"), through one constant, `APP_NAME` in `lib/appName.ts`; the AI connector's name, the web tab title and the in-app Health & Fitness Disclaimer follow it (`disclaimerVersion` moves to 2026-12-15; nothing gates on it). The home-screen label (`app.json` `name`) stays WanderFit until Azhar decides, because changing it renames the native project and shows only in a new build. Technical ids (`com.offseason.asrafit`, slug `asra-fit`, schemes, domains, storage keys) keep their names.
+- 2026-12-15 · Lead · The server refuses to start a workout, or make it Today's focus, when it comes from a harder plan than the athlete is on (`isAboveLevel`). An easier workout, and one already open, can still be done.
+- 2026-12-15 · Lead · Whatever lowers an athlete's level also drops their swaps and Today pick from the harder plan (`dropPicksAboveLevel`) · screens otherwise read swaps as before; reworking that for every level change broke finished workouts in Astra's third review.
+- 2026-12-15 · Lead · `planRefresh:preflight` and `regenerateCategoryTemplates` share one plan (`planCategoryRefresh`), and preflight matches saved sets the way Execute does, so the check can't disagree with the refresh. Training years count calendar anniversaries (UTC).
+- 2026-12-15 · Lead · Left as is: the check-in preview and the saved check-in can differ if the two-year anniversary passes while the screen is open. The saved one is right, and it happens at most once per athlete.

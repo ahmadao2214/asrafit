@@ -9,6 +9,22 @@ import { calculateWeeksPerPhase, NUMBER_OF_PHASES } from './weekMapping'
 
 export type SkillLevel = 'Novice' | 'Moderate' | 'Advanced'
 
+const LEVEL_ORDER: readonly string[] = ['Novice', 'Moderate', 'Advanced']
+
+/**
+ * What startSession and setTodayFocus say for a workout from a harder plan.
+ * Sent as ConvexError data: production hides the text of an ordinary Error.
+ */
+export const ABOVE_LEVEL_MESSAGE = 'This workout is above your current level.'
+
+/** Whether a workout comes from a harder plan than the athlete is on. */
+export function isAboveLevel(
+  program: { skillLevel: string },
+  template: { skillLevel: string }
+): boolean {
+  return LEVEL_ORDER.indexOf(template.skillLevel) > LEVEL_ORDER.indexOf(program.skillLevel)
+}
+
 /** Program length when the athlete has no set season. */
 export const NO_SEASON_PROGRAM_WEEKS = 12
 
@@ -47,4 +63,66 @@ export function programShape(input: {
     programWeeks,
     sessionCount: programWeeks * input.trainingDaysPerWeek,
   }
+}
+
+/**
+ * Years of training an athlete needs before the Advanced plan. Only that plan
+ * holds `advanced` exercises (depth jumps, Nordic curls, front squats): the
+ * Novice and Moderate pools in generateTemplates.ts have none.
+ */
+export const ADVANCED_MIN_TRAINING_YEARS = 2
+
+/** An intake record, as far as training years need it. */
+export interface TrainingYearsAnswer {
+  yearsOfExperience: number
+  /** When the athlete answered (ms since epoch). */
+  completedAt: number
+  /** Set on a check-in record, which copies the years from the last answer. */
+  completedPhase?: string
+}
+
+/** Whole years from one time to another, by calendar anniversary (UTC). */
+function anniversariesBetween(from: number, to: number): number {
+  const anniversary = new Date(from)
+  const years = new Date(to).getUTCFullYear() - anniversary.getUTCFullYear()
+  anniversary.setUTCFullYear(anniversary.getUTCFullYear() + years)
+  return Math.max(0, anniversary.getTime() > to ? years - 1 : years)
+}
+
+/**
+ * Years of training today: the years the athlete last told us, plus the
+ * anniversaries of that answer since. Answers come oldest first, so of two at
+ * the same time the later one counts. A check-in copies `yearsOfExperience` under a new `completedAt`, so
+ * those records are skipped; counting from one would restart the clock every
+ * phase.
+ */
+export function trainingYears(records: readonly TrainingYearsAnswer[], now: number): number {
+  const answers = records.filter((record) => record.completedPhase === undefined)
+  if (answers.length === 0) return 0
+  const last = answers.reduce((a, b) => (b.completedAt >= a.completedAt ? b : a))
+  return last.yearsOfExperience + anniversariesBetween(last.completedAt, now)
+}
+
+/**
+ * The level a finished phase earns, or null to stay. The check-in screen's
+ * preview and the check-in itself both ask here, so they can't disagree.
+ */
+export function earnedSkillLevel(input: {
+  skillLevel: SkillLevel
+  /** Share of the phase's workouts done, 0 to 1. */
+  completionRate: number
+  /** Check-ins finished before this one. */
+  completedReassessments: number
+  trainingYears: number
+}): SkillLevel | null {
+  if (input.skillLevel === 'Novice' && input.completionRate >= 0.75) return 'Moderate'
+  if (
+    input.skillLevel === 'Moderate' &&
+    input.completionRate >= 0.8 &&
+    input.completedReassessments >= 2 &&
+    input.trainingYears >= ADVANCED_MIN_TRAINING_YEARS
+  ) {
+    return 'Advanced'
+  }
+  return null
 }

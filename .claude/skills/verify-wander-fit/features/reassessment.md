@@ -24,5 +24,6 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_
 
 ## Gotchas
 
+- A finished phase can raise the skill level (`earnedSkillLevel` in `convex/programShape.ts`). Novice moves to Moderate on 75% attendance. Moderate moves to Advanced only with 80%, two earlier check-ins and two years of training (years at sign-up plus time since), because only the Advanced plan holds `advanced` exercises.
 - `hooks/useReassessment.ts` gates the `notPending` redirect behind `useIsFocused()` so mounted background stack steps (`celebration`, `maxes`) never hijack navigation away from Step 3 while the next-leg board draws.
 - Unit coverage lives in `lib/__tests__/reassessmentFlow.test.ts`, `convex/__tests__/reassessmentDecision.test.ts`, `components/screens/record/__tests__/HistoryReassessment.test.tsx`, and `app/__tests__/reassessment-screens.test.tsx`.

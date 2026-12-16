@@ -33,6 +33,7 @@ import type * as migrations_migrateTemplates from "../migrations/migrateTemplate
 import type * as onboarding from "../onboarding.js";
 import type * as phaseUnlocks from "../phaseUnlocks.js";
 import type * as pilotMetrics from "../pilotMetrics.js";
+import type * as planRefresh from "../planRefresh.js";
 import type * as programCompletion from "../programCompletion.js";
 import type * as programShape from "../programShape.js";
 import type * as programTemplates from "../programTemplates.js";
@@ -82,6 +83,7 @@ declare const fullApi: ApiFromModules<{
   onboarding: typeof onboarding;
   phaseUnlocks: typeof phaseUnlocks;
   pilotMetrics: typeof pilotMetrics;
+  planRefresh: typeof planRefresh;
   programCompletion: typeof programCompletion;
   programShape: typeof programShape;
   programTemplates: typeof programTemplates;

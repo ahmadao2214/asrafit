@@ -2,10 +2,11 @@ import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion } from './programCompletion'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
+import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 
 /**
  * Schedule Overrides - User Schedule Customization
@@ -517,6 +518,11 @@ export const setTodayFocus = mutation({
     // A locked phase's workout can't become today's focus
     if (!isPhaseUnlocked(program, template.phase)) {
       throw new Error(PHASE_LOCKED_MESSAGE)
+    }
+
+    // Nor can one from a harder plan
+    if (isAboveLevel(program, template)) {
+      throw new ConvexError(ABOVE_LEVEL_MESSAGE)
     }
 
     // Prevent setting completed workout as today's focus (done in this block)

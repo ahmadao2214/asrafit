@@ -1,3 +1,5 @@
+import { ConvexError } from 'convex/values'
+import { ABOVE_LEVEL_MESSAGE } from '../convex/programShape'
 import { mainTemplateIndices, type SectionedExercise } from './executionOrder'
 import { phaseWord } from './sportScreen'
 import { PAUSED_SESSION_MESSAGE } from './sessionTiming'
@@ -46,8 +48,10 @@ export function startOrderArg(
 
 /** What the athlete reads when a start fails. */
 export function startErrorMessage(error: unknown): string {
-  const text = String(error)
+  // Production hides an ordinary Error's text but keeps a ConvexError's data
+  const text = error instanceof ConvexError ? String(error.data) : String(error)
   if (text.includes(PAUSED_SESSION_MESSAGE)) return PAUSED_SESSION_MESSAGE
   if (text.includes(LOCKED_PHASE_MESSAGE)) return LOCKED_PHASE_MESSAGE
+  if (text.includes(ABOVE_LEVEL_MESSAGE)) return ABOVE_LEVEL_MESSAGE
   return 'Failed to start workout. Please try again.'
 }

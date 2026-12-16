@@ -481,3 +481,54 @@ describe('end-of-block check-in', () => {
     expect(daysFromToday(dateOf('SPP'))).toBeLessThan(7)
   })
 })
+
+describe('moving up to Advanced', () => {
+  /** A Moderate athlete at the end of their third phase, all workouts done. */
+  async function moderateAtEndOfCycle(yearsOfExperience: number, answeredYearsAgo: number) {
+    const { t, ids, asAthlete } = await setup({ completedInBlock: 3 })
+    const answeredAt = Date.now() - answeredYearsAgo * 365.25 * DAY
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.get(ids.programId))!
+      const first = (await ctx.db.get(program.intakeResponseId))!
+      await ctx.db.patch(first._id, { yearsOfExperience, completedAt: answeredAt })
+      // The last check-in copied the years under its own date
+      const { _id, _creationTime, ...copy } = first
+      const checkInId = await ctx.db.insert('intake_responses', {
+        ...copy,
+        yearsOfExperience,
+        intakeType: 'reassessment',
+        completedPhase: 'SPP',
+        completedAt: Date.now() - 7 * DAY,
+      })
+      await ctx.db.patch(ids.programId, {
+        intakeResponseId: checkInId,
+        skillLevel: 'Moderate',
+        gppReassessmentCompletedAt: 1,
+        sppReassessmentCompletedAt: 2,
+      })
+    })
+    const status = await asAthlete.query(api.userPrograms.getReassessmentStatus, {})
+    await asAthlete.mutation(api.userPrograms.completeReassessment, checkIn)
+    const program = await t.run((ctx) => ctx.db.get(ids.programId))
+    return { offered: status?.nextSkillLevel ?? null, skillLevel: program?.skillLevel }
+  }
+
+  it('a new athlete stays on Moderate after one 12-week cycle', async () => {
+    expect(await moderateAtEndOfCycle(0, 0.25)).toEqual({ offered: null, skillLevel: 'Moderate' })
+  })
+
+  it('a "1–2 years" athlete stays on Moderate until a year has passed', async () => {
+    expect(await moderateAtEndOfCycle(1, 0.9)).toEqual({ offered: null, skillLevel: 'Moderate' })
+    expect(await moderateAtEndOfCycle(1, 1.01)).toEqual({
+      offered: 'Advanced',
+      skillLevel: 'Advanced',
+    })
+  })
+
+  it('a new athlete can move up after two years', async () => {
+    expect(await moderateAtEndOfCycle(0, 2.01)).toEqual({
+      offered: 'Advanced',
+      skillLevel: 'Advanced',
+    })
+  })
+})
