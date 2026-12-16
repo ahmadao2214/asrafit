@@ -97,6 +97,15 @@ describe('TrainingSciencePage', () => {
     expect(queryByText(/\b(GPP|SPP|SSP)\b/)).toBeNull()
   })
 
+  it('says the recovery week cuts sets and keeps weight, reps and effort (#275)', () => {
+    const { getByTestId, queryByText } = renderPage()
+    fireEvent.press(getByTestId('training-science-intensity-row'))
+    expect(getByTestId('training-science-intensity-recovery')).toHaveTextContent(
+      /recovery week\. You do fewer sets\. Weight, reps and effort stay the same\./
+    )
+    expect(queryByText(/Low, Moderate, and High/)).toBeNull()
+  })
+
   it("marks the athlete's phase Current", () => {
     const { getByTestId } = renderPage()
     expect(getByTestId('training-science-phase-train')).toHaveTextContent(/Current/)

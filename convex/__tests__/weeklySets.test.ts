@@ -228,9 +228,9 @@ describe('the week of a scheduled occurrence', () => {
 
   it('is the first slot not done: a repeated workout moves on as it is done', () => {
     const layout = programLayout(templates, [], 8)
-    expect(occurrenceSlot(layout, new Map(), 'W2D1', position)).toMatchObject({ week: 2 })
+    expect(occurrenceSlot(layout, new Map(), 'W2D1', position, false)).toMatchObject({ week: 2 })
     const done = new Map([[slotKey({ phase: 'GPP', week: 2, day: 1 }), 's1']])
-    expect(occurrenceSlot(layout, done, 'W2D1', position)).toMatchObject({ week: 3 })
+    expect(occurrenceSlot(layout, done, 'W2D1', position, false)).toMatchObject({ week: 3 })
   })
 
   it('follows a workout moved into another week', () => {
@@ -240,8 +240,8 @@ describe('the week of a scheduled occurrence', () => {
       { phase: 'GPP', week: 8, day: 1, templateId: 'W3D1' },
     ]
     const layout = gpp(programLayout(templates, overrides, 8))
-    expect(occurrenceSlot(layout, new Map(), 'W4D1', position)).toMatchObject({ week: 5 })
-    expect(occurrenceSlot(layout, new Map(), 'W3D1', position)).toMatchObject({ week: 6 })
+    expect(occurrenceSlot(layout, new Map(), 'W4D1', position, false)).toMatchObject({ week: 5 })
+    expect(occurrenceSlot(layout, new Map(), 'W3D1', position, false)).toMatchObject({ week: 6 })
   })
 
   it('takes the latest slot due for a Redo, and nothing for a workout no slot holds', () => {
@@ -250,8 +250,8 @@ describe('the week of a scheduled occurrence', () => {
       layout.filter((s) => s.templateId === 'W2D1').map((s) => [slotKey(s), 'done'])
     )
     expect(
-      occurrenceSlot(layout, done, 'W2D1', { currentPhase: 'GPP', currentWeek: 3 })
+      occurrenceSlot(layout, done, 'W2D1', { currentPhase: 'GPP', currentWeek: 3 }, true)
     ).toMatchObject({ week: 3 })
-    expect(occurrenceSlot(layout, done, 'other', position)).toBeUndefined()
+    expect(occurrenceSlot(layout, done, 'other', position, false)).toBeUndefined()
   })
 })

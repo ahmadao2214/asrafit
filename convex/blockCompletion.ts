@@ -205,21 +205,23 @@ export function isWorkoutDone(
 /**
  * The slot a session of this workout fills: its first slot not done yet, in
  * program order, the slot `doneSlots` hands the session once it is completed.
- * A workout done in every slot is a Redo, which fills none: it takes the
- * latest slot due by now (as `isWorkoutDone` reads due), else its first.
+ * A Redo (`isWorkoutDone`) fills none: it takes the latest slot due by now,
+ * even when a later slot holding it is still open, else its first slot.
  * Undefined for a workout no slot holds.
  */
 export function occurrenceSlot(
   layout: readonly LayoutSlot[],
   done: ReadonlyMap<string, unknown>,
   templateId: string,
-  position: { currentPhase: string; currentWeek: number }
+  position: { currentPhase: string; currentWeek: number },
+  redo: boolean
 ): LayoutSlot | undefined {
   const slots = layout.filter((slot) => slot.templateId === String(templateId))
-  const open = slots.find((slot) => !done.has(slotKey(slot)))
-  if (open) return open
-  const due = slots.filter(
-    (slot) => slot.phase === position.currentPhase && slot.week <= position.currentWeek
-  )
-  return due[due.length - 1] ?? slots[0]
+  if (redo) {
+    const due = slots.filter(
+      (slot) => slot.phase === position.currentPhase && slot.week <= position.currentWeek
+    )
+    return due[due.length - 1] ?? slots[0]
+  }
+  return slots.find((slot) => !done.has(slotKey(slot))) ?? slots[slots.length - 1]
 }

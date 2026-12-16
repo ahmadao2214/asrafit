@@ -31,10 +31,34 @@ const STRETCH = EXERCISES.find((e) => e.slug === 'dead_bug')!
 const TRAINED_SETS = [4, 5, 6, 4]
 const NOVICE_SETS = [2, 3, 3, 2]
 
-async function setup(athlete: { yearsOfExperience: number; ageGroup: '18-35' | '36+' }) {
+/** The athlete's local date, YYYY-MM-DD, as the app sends it. */
+const isoDay = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+/**
+ * A program whose calendar puts today in `currentWeek`: it starts that many
+ * weeks ago on today's weekday, and trains on today's weekday and three days
+ * later. Without it the program starts 60 days ago on default training days.
+ */
+type Calendar = { weeksPerPhase: number; currentWeek: number }
+
+async function setup(
+  athlete: { yearsOfExperience: number; ageGroup: '18-35' | '36+' },
+  calendar?: Calendar
+) {
   const t = convexTest(schema, modules)
   const ids = await t.run(async (ctx) => {
     const now = Date.now()
+    const midnight = new Date()
+    midnight.setHours(0, 0, 0, 0)
+    const start = calendar
+      ? new Date(
+          midnight.getFullYear(),
+          midnight.getMonth(),
+          midnight.getDate() - (calendar.currentWeek - 1) * 7
+        ).getTime()
+      : now - 60 * DAY
+    const weekday = midnight.getDay()
     const userId = await ctx.db.insert('users', {
       email: 'w@example.com',
       name: 'W',
@@ -49,6 +73,7 @@ async function setup(athlete: { yearsOfExperience: number; ageGroup: '18-35' | '
       sportId,
       yearsOfExperience: athlete.yearsOfExperience,
       preferredTrainingDaysPerWeek: 2,
+      ...(calendar ? { selectedTrainingDays: [weekday, (weekday + 3) % 7] } : {}),
       assignedGppCategoryId: 1,
       assignedSkillLevel: 'Moderate',
       intakeType: 'initial',
@@ -61,11 +86,11 @@ async function setup(athlete: { yearsOfExperience: number; ageGroup: '18-35' | '
       skillLevel: 'Moderate',
       ageGroup: athlete.ageGroup,
       currentPhase: 'GPP',
-      currentWeek: 1,
+      currentWeek: calendar?.currentWeek ?? 1,
       currentDay: 1,
-      weeksPerPhase: WEEKS_PER_PHASE,
-      phaseStartDate: now - 60 * DAY,
-      createdAt: now - 60 * DAY,
+      weeksPerPhase: calendar?.weeksPerPhase ?? WEEKS_PER_PHASE,
+      phaseStartDate: start,
+      createdAt: start,
       updatedAt: now,
     })
     const gobletId = await ctx.db.insert('exercises', {
@@ -111,7 +136,7 @@ async function setup(athlete: { yearsOfExperience: number; ageGroup: '18-35' | '
         })
       }
     }
-    return { userId, programId, templates, gobletId, warmupId }
+    return { userId, programId, templates, gobletId, warmupId, start }
   })
   const asAthlete = t.withIdentity({ subject: 'clerk_weeks', email: 'w@example.com' })
   return { t, ids, asAthlete }
@@ -257,6 +282,8 @@ describe('the week follows the scheduled occurrence', () => {
     })
     expect(gobletSets(preview!.exercises)).toBe(TRAINED_SETS[2])
     expect(preview!.scalingContext.templateWeek).toBe(3)
+    // Its heading names the week it is scheduled in, not the template's week 4
+    expect(preview!.scheduledWeek).toBe(5)
 
     const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
     const cards = Object.values(calendar!.calendarData).flatMap((d) => d.workouts)
@@ -362,5 +389,178 @@ describe('one year of training and 36+', () => {
     expect(novice).toEqual(NOVICE_SETS)
     expect(await weekSetsFor({ yearsOfExperience: 1, ageGroup: '36+' })).toEqual(novice)
     expect(await weekSetsFor({ yearsOfExperience: 3, ageGroup: '36+' })).toEqual(TRAINED_SETS)
+  })
+})
+
+/** A finished session, as the workout screen saves one, with every set logged. */
+async function finished(
+  { t, ids }: Setup,
+  name: string,
+  at: number,
+  snapshot: { templateWeek?: number; sets: number } = { sets: 6 }
+) {
+  return t.run((ctx) =>
+    ctx.db.insert('gpp_workout_sessions', {
+      userId: ids.userId,
+      templateId: ids.templates[name],
+      userProgramId: ids.programId,
+      startedAt: at - 60_000,
+      completedAt: at,
+      status: 'completed',
+      exercises: [
+        { exerciseId: ids.warmupId, sets: 2 },
+        { exerciseId: ids.gobletId, sets: snapshot.sets },
+      ].map(({ exerciseId, sets }) => ({
+        exerciseId,
+        completed: true,
+        skipped: false,
+        sets: Array.from({ length: sets }, () => ({ completed: true, skipped: false })),
+      })),
+      scalingSnapshot: {
+        categoryId: 1,
+        phase: 'GPP',
+        ageGroup: '18-35',
+        yearsOfExperience: 3,
+        doseVersion: CURRENT_DOSE_VERSION,
+        ...(snapshot.templateWeek ? { templateWeek: snapshot.templateWeek } : {}),
+      },
+      templateSnapshot: { name, phase: 'GPP', week: 1, day: 1, workoutDate: at },
+    })
+  )
+}
+
+describe('Start, preview and Today share one plan (Astra review)', () => {
+  it('a later workout picked as today lands in this week: all three show the sets Start gives', async () => {
+    const athlete = await setup(
+      { yearsOfExperience: 3, ageGroup: '18-35' },
+      { weeksPerPhase: 4, currentWeek: 3 }
+    )
+    const { t, ids, asAthlete } = athlete
+    let at = ids.start
+    for (const name of ['W1D1', 'W1D2', 'W2D1', 'W2D2']) await finished(athlete, name, (at += DAY))
+    const day = { today: isoDay(new Date()) }
+
+    // In week 3 the athlete picks the deload workout (week 4) for today
+    await asAthlete.mutation(api.scheduleOverrides.setTodayFocus, {
+      templateId: ids.templates.W4D1,
+    })
+    const today = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, day)
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: ids.templates.W4D1,
+      ...day,
+    })
+    // The normal Start path: it cascades the workout into today's week-3 slot
+    const started = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W4D1,
+      ...day,
+    })
+    const session = (await t.run((ctx) => ctx.db.get(started.sessionId)))!
+    expect({
+      cascade: started.cascadeApplied,
+      today: today?._id === ids.templates.W4D1 ? gobletSets(today.exercises) : 'not focus',
+      preview: gobletSets(preview!.exercises),
+      allocated: session.exercises[1].sets.length,
+      savedWeek: session.scalingSnapshot?.templateWeek,
+    }).toEqual({ cascade: true, today: 6, preview: 6, allocated: 6, savedWeek: 3 })
+  })
+
+  it('a Redo takes the latest week due, not a later open repeat', async () => {
+    const athlete = await setup(
+      { yearsOfExperience: 3, ageGroup: '18-35' },
+      { weeksPerPhase: 8, currentWeek: 7 }
+    )
+    const { t, ids, asAthlete } = athlete
+    // W3D1 runs in weeks 5-7 and is held again in week 8 (the deload week)
+    await t.run((ctx) =>
+      ctx.db.insert('user_schedule_overrides', {
+        userId: ids.userId,
+        userProgramId: ids.programId,
+        slotOverrides: [{ phase: 'GPP', week: 8, day: 1, templateId: ids.templates.W3D1 }],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+    )
+    let at = ids.start
+    for (const name of ['W1D1', 'W2D1', 'W2D1', 'W2D1', 'W3D1', 'W3D1', 'W3D1'])
+      await finished(athlete, name, (at += DAY))
+    const day = { today: isoDay(new Date()) }
+
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: ids.templates.W3D1,
+      ...day,
+    })
+    const started = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W3D1,
+      ...day,
+    })
+    const session = (await t.run((ctx) => ctx.db.get(started.sessionId)))!
+    expect({
+      redo: session.redo,
+      preview: gobletSets(preview!.exercises),
+      allocated: session.exercises[1].sets.length,
+      savedWeek: session.scalingSnapshot?.templateWeek,
+    }).toEqual({ redo: true, preview: 6, allocated: 6, savedWeek: 3 })
+  })
+})
+
+describe('a started or finished workout keeps its own dose (Astra review)', () => {
+  it("the calendar prices an open or finished workout's own card at its session's dose", async () => {
+    const athlete = await setup({ yearsOfExperience: 3, ageGroup: '18-35' })
+    const { t, ids, asAthlete } = athlete
+    // W1D1 finished before weeks were saved: the full 6 sets, not week 1's 4
+    await finished(athlete, 'W1D1', ids.start + DAY)
+    // The deload workout open from before weeks were saved: 6 sets, not 4
+    await t.run((ctx) =>
+      ctx.db.insert('gpp_workout_sessions', {
+        userId: ids.userId,
+        templateId: ids.templates.W4D1,
+        userProgramId: ids.programId,
+        startedAt: Date.now(),
+        status: 'in_progress',
+        exercises: [],
+        scalingSnapshot: {
+          categoryId: 1,
+          phase: 'GPP',
+          ageGroup: '18-35',
+          yearsOfExperience: 3,
+          doseVersion: CURRENT_DOSE_VERSION,
+        },
+      })
+    )
+    const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const cards = Object.values(calendar!.calendarData).flatMap((d) => d.workouts)
+    const minutes = (week: number, day: number) =>
+      cards.find((c) => c.phase === 'GPP' && c.week === week && c.day === day)!
+        .estimatedDurationMinutes
+    // Week 5 runs W3D1 at the peak: the full 6 sets, the same as both sessions
+    expect({ finished: minutes(1, 1), open: minutes(8, 1) }).toEqual({
+      finished: minutes(5, 1),
+      open: minutes(5, 1),
+    })
+    // A workout not started keeps its slot's week: week 1's second day is lighter
+    expect(minutes(1, 2)).toBeLessThan(minutes(5, 2))
+  })
+
+  it('an open session from before snapshots previews at its old dose, as Execute shows it', async () => {
+    const { t, ids, asAthlete } = await setup({ yearsOfExperience: 3, ageGroup: '18-35' })
+    const sessionId = await t.run((ctx) =>
+      ctx.db.insert('gpp_workout_sessions', {
+        userId: ids.userId,
+        templateId: ids.templates.W3D1,
+        userProgramId: ids.programId,
+        startedAt: Date.now(),
+        status: 'in_progress',
+        targetIntensity: 'Moderate',
+        exercises: [],
+      })
+    )
+    const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: ids.templates.W3D1,
+    })
+    const today = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(gobletSets(preview!.exercises)).toBe(gobletSets(execute!.template!.exercises))
+    expect(gobletSets(preview!.exercises)).toBe(gobletSets(today!.exercises))
+    expect(gobletSets(preview!.exercises)).not.toBe(TRAINED_SETS[2])
   })
 })

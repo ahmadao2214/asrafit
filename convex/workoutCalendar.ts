@@ -1,4 +1,5 @@
 import { query, mutation } from './_generated/server'
+import type { Doc } from './_generated/dataModel'
 import { calendarStart, phaseAnchor } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
 import { athleteDate, athleteDayArgs, athleteToday } from './athleteClock'
@@ -6,8 +7,8 @@ import { countMainExercises } from '../lib/today'
 import { v } from 'convex/values'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
 import { resolveSlotPair } from './scheduleOverrides'
-import { athleteDoseProfile, dosedMinutes, loadTemplateExercises } from './doses'
-import type { DoseProfile } from './intensityScaling'
+import { athleteDoseProfile, dosedMinutes, loadTemplateExercises, sessionDosedRows } from './doses'
+import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
 
 /**
  * Workout Calendar - Calendar View Queries and Mutations
@@ -763,6 +764,23 @@ export const getFullProgramCalendar = query({
       }
       return minutes
     }
+    // A workout already started or done keeps its own session's dose, the
+    // dose Execute and the review show, for the slot that session fills
+    const sessionMinutesCache = new Map<string, number>()
+    const sessionMinutesOf = (
+      session: Doc<'gpp_workout_sessions'>,
+      template: (typeof templates)[0]
+    ) => {
+      const key = session._id.toString()
+      let minutes = sessionMinutesCache.get(key)
+      if (minutes === undefined) {
+        minutes = estimateSessionMinutes(
+          sessionDosedRows(session, template.exercises, exerciseDocs)
+        )
+        sessionMinutesCache.set(key, minutes)
+      }
+      return minutes
+    }
 
     // Build template lookup
     const templateLookup = new Map<string, (typeof templates)[0]>()
@@ -808,6 +826,12 @@ export const getFullProgramCalendar = query({
       .query('gpp_workout_sessions')
       .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
       .first()
+    const inProgressSlot = inProgressSession
+      ? completion.slotFor(inProgressSession.templateId, { redo: !!inProgressSession.redo })
+      : undefined
+    const inProgressSlotKey = inProgressSlot
+      ? `${inProgressSlot.phase}-${inProgressSlot.week}-${inProgressSlot.day}`
+      : undefined
 
     // Build calendar data for ALL dates
     const calendarData: Record<
@@ -893,6 +917,10 @@ export const getFullProgramCalendar = query({
             const isTodayDate = effectiveDateISO === todayISO
             const isInProgress =
               inProgressSession?.templateId.toString() === template._id.toString()
+            // The open session's own slot: the one it fills when finished
+            const openHere =
+              isInProgress && inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
+            const ownSession = doneBy ?? (openHere ? inProgressSession : null)
 
             calendarData[effectiveDateISO].workouts.push({
               templateId: template._id.toString(),
@@ -901,10 +929,9 @@ export const getFullProgramCalendar = query({
               week: slot.week,
               day: slot.day,
               exerciseCount: countMainExercises(template.exercises),
-              estimatedDurationMinutes: minutesOf(
-                template,
-                mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)
-              ),
+              estimatedDurationMinutes: ownSession
+                ? sessionMinutesOf(ownSession, template)
+                : minutesOf(template, mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)),
               isCompleted,
               // isToday follows the date, not the slot - gradient shows on today's workout
               isToday: isTodayDate && !isCompleted,
@@ -947,11 +974,8 @@ export const getFullProgramCalendar = query({
                 week: template.week,
                 day: template.day,
                 exerciseCount: countMainExercises(template.exercises),
-                // The week the session saved (none: the full sets it kept)
-                estimatedDurationMinutes: minutesOf(
-                  template,
-                  session.scalingSnapshot?.templateWeek
-                ),
+                // The dose that session had
+                estimatedDurationMinutes: sessionMinutesOf(session, template),
                 isCompleted: true,
                 isToday: false,
                 isInProgress: false,

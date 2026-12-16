@@ -1,19 +1,14 @@
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion } from './programCompletion'
+import { startDoseProfile } from './startPlan'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
-import {
-  dosedRows,
-  loadMaxes,
-  loadTemplateExercises,
-  sessionDosedRows,
-  scheduledDoseProfile,
-} from './doses'
+import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
 import { estimateSessionMinutes } from './intensityScaling'
 
 /**
@@ -239,7 +234,9 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   ) => {
     const exerciseMap = await loadTemplateExercises(ctx, [template])
     // The week of the slot the workout fills, as startSession will save it
-    const profile = await scheduledDoseProfile(ctx, user._id, program, template, completion)
+    const { profile } = await startDoseProfile(ctx, user._id, program, template, day, {
+      completion,
+    })
     const exercises = dosedRows(
       template.exercises,
       exerciseMap,

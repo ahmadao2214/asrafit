@@ -1,9 +1,7 @@
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
-import { slotOnDate } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
-import { athleteDayArgs, athleteToday } from './athleteClock'
-import { getWorkoutForDate } from './workoutCalendar'
-import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
+import { startDoseProfile } from './startPlan'
+import { athleteDayArgs } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
 import { getCurrentUser } from './authHelpers'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
@@ -34,7 +32,6 @@ import {
   legacyIntensityRows,
   loadTemplateExercises,
   sessionIntensity,
-  scheduledDoseProfile,
 } from './doses'
 
 /**
@@ -49,39 +46,6 @@ import {
  * 2. Today's original workout shifts to the next slot
  * 3. All workouts between cascade down
  */
-
-// Calendar date mapping types
-type CalendarPhase = 'GPP' | 'SPP' | 'SSP'
-
-interface WorkoutSlot {
-  phase: CalendarPhase
-  week: number
-  day: number
-}
-
-// Constants for calendar calculations
-const PHASE_ORDER: CalendarPhase[] = ['GPP', 'SPP', 'SSP']
-
-const DEFAULT_TRAINING_DAYS: Record<number, number[]> = {
-  1: [1],
-  2: [1, 4],
-  3: [1, 3, 5],
-  4: [1, 2, 4, 5],
-  5: [1, 2, 3, 4, 5],
-  6: [1, 2, 3, 4, 5, 6],
-  7: [0, 1, 2, 3, 4, 5, 6],
-}
-
-function getAbsoluteIndex(
-  slot: WorkoutSlot,
-  workoutsPerWeek: number,
-  weeksPerPhase: number
-): number {
-  const phaseIdx = PHASE_ORDER.indexOf(slot.phase)
-  return (
-    phaseIdx * weeksPerPhase * workoutsPerWeek + (slot.week - 1) * workoutsPerWeek + (slot.day - 1)
-  )
-}
 
 // Validators
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
@@ -875,240 +839,30 @@ export const startSession = mutation({
       throw new ConvexError(ABOVE_LEVEL_MESSAGE)
     }
 
-    // Starting a workout that's already done for where the athlete is now is
-    // a Redo: logged, but it doesn't fill a slot or move the program forward
-    const completion = await loadProgramCompletion(ctx, userProgram)
-    const redo = completion.isWorkoutDone(args.templateId)
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // CASCADE LOGIC: Auto-swap when starting a future workout
-    // ─────────────────────────────────────────────────────────────────────────
-    let cascadeApplied = false
-    let cascadeAffectedSlots = 0
-
-    if (!args.skipCascade) {
-      // Get intake for training days
-      const intake = await ctx.db.get(userProgram.intakeResponseId)
-
-      if (intake) {
-        const trainingDays =
-          intake.selectedTrainingDays ??
-          DEFAULT_TRAINING_DAYS[intake.preferredTrainingDaysPerWeek] ??
-          DEFAULT_TRAINING_DAYS[3]
-
-        // The athlete's today, on their clock (see athleteClock)
-        const today = athleteToday(args)
-        const weeksPerPhase = userProgram.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-
-        // Get existing schedule overrides
-        const existingOverride = await ctx.db
-          .query('user_schedule_overrides')
-          .withIndex('by_user_program', (q) => q.eq('userProgramId', userProgram._id))
-          .first()
-
-        // Today's slot, with the calendar's own mapping
-        const todaySlot = slotOnDate(userProgram, (anchor) =>
-          getWorkoutForDate(anchor, trainingDays, today, weeksPerPhase)
-        )
-
-        if (todaySlot) {
-          const selectedSlot: WorkoutSlot = {
-            phase: template.phase as CalendarPhase,
-            week: template.week,
-            day: template.day,
-          }
-
-          const workoutsPerWeek = trainingDays.length
-          const todayIndex = getAbsoluteIndex(todaySlot, workoutsPerWeek, weeksPerPhase)
-
-          // Get all templates for user's category and skill level
-          const allTemplates = await ctx.db
-            .query('program_templates')
-            .withIndex('by_category_skill', (q) =>
-              q
-                .eq('gppCategoryId', userProgram.gppCategoryId)
-                .eq('skillLevel', userProgram.skillLevel)
-            )
-            .collect()
-
-          // Build template lookup
-          const templateLookup = new Map<string, (typeof allTemplates)[0]>()
-          for (const t of allTemplates) {
-            const key = `${t.phase}-${t.week}-${t.day}`
-            templateLookup.set(key, t)
-          }
-
-          // Build current slot assignments (considering existing overrides)
-          const slotOverrides = existingOverride?.slotOverrides ?? []
-          const overrideLookup = new Map<string, string>()
-          for (const override of slotOverrides) {
-            const key = `${override.phase}-${override.week}-${override.day}`
-            overrideLookup.set(key, override.templateId.toString())
-          }
-
-          // Get current template for a slot
-          // A slot's default workout, as the calendar maps it: with fewer or
-          // more than four weeks a phase, user weeks map to template weeks
-          const defaultTemplateForSlot = (slot: WorkoutSlot) =>
-            templateLookup.get(
-              `${slot.phase}-${mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)}-${slot.day}`
-            )
-          const getTemplateForSlot = (slot: WorkoutSlot) => {
-            const key = `${slot.phase}-${slot.week}-${slot.day}`
-            const overrideId = overrideLookup.get(key)
-            if (overrideId) {
-              return allTemplates.find((t) => t._id.toString() === overrideId)
-            }
-            return defaultTemplateForSlot(slot)
-          }
-
-          // Find which slot currently contains the selected template
-          let selectedTemplateCurrentSlot: WorkoutSlot | null = null
-          for (const phase of PHASE_ORDER) {
-            for (let week = 1; week <= weeksPerPhase; week++) {
-              for (let day = 1; day <= workoutsPerWeek; day++) {
-                const slot: WorkoutSlot = { phase, week, day }
-                const slotTemplate = getTemplateForSlot(slot)
-                if (slotTemplate && slotTemplate._id.toString() === args.templateId.toString()) {
-                  selectedTemplateCurrentSlot = slot
-                  break
-                }
-              }
-              if (selectedTemplateCurrentSlot) break
-            }
-            if (selectedTemplateCurrentSlot) break
-          }
-
-          if (selectedTemplateCurrentSlot) {
-            const selectedIndex = getAbsoluteIndex(
-              selectedTemplateCurrentSlot,
-              workoutsPerWeek,
-              weeksPerPhase
-            )
-
-            // Only cascade if selected workout is in the future (not today or past)
-            if (selectedIndex > todayIndex) {
-              // Generate all slots in order
-              const allSlots: WorkoutSlot[] = []
-              for (const phase of PHASE_ORDER) {
-                for (let week = 1; week <= weeksPerPhase; week++) {
-                  for (let day = 1; day <= workoutsPerWeek; day++) {
-                    allSlots.push({ phase, week, day })
-                  }
-                }
-              }
-
-              // Get slots in the cascade range
-              const slotsInRange = allSlots.slice(todayIndex, selectedIndex + 1)
-
-              // Don't cascade over a workout that's done, or over one the
-              // athlete moved to another date on the calendar: the cascade
-              // follows slot order, not dates, so it would undo the move
-              // (a workout moved onto today could land back off it, or one
-              // swapped away could land in the past)
-              const movedSlots = new Set(
-                (existingOverride?.dateOverrides ?? []).map((o) => `${o.phase}-${o.week}-${o.day}`)
-              )
-              const canCascade = !slotsInRange.some(
-                (slot) =>
-                  completion.isSlotDone(slot) ||
-                  movedSlots.has(`${slot.phase}-${slot.week}-${slot.day}`)
-              )
-
-              if (canCascade) {
-                // Build new slot overrides with cascade
-                const rangeTemplates: Array<{
-                  slot: WorkoutSlot
-                  template: (typeof allTemplates)[0]
-                }> = []
-                for (const slot of slotsInRange) {
-                  const t = getTemplateForSlot(slot)
-                  if (t) {
-                    rangeTemplates.push({ slot, template: t })
-                  }
-                }
-
-                // Create new assignments
-                const newAssignments: Array<{ slot: WorkoutSlot; templateId: string }> = []
-
-                // Today's slot gets the selected template
-                newAssignments.push({
-                  slot: slotsInRange[0],
-                  templateId: args.templateId.toString(),
-                })
-
-                // Each subsequent slot gets what was in the previous slot
-                for (let i = 1; i < slotsInRange.length; i++) {
-                  const prevSlotTemplate = rangeTemplates[i - 1]?.template
-                  if (prevSlotTemplate) {
-                    newAssignments.push({
-                      slot: slotsInRange[i],
-                      templateId: prevSlotTemplate._id.toString(),
-                    })
-                  }
-                }
-
-                // Build final slot overrides
-                const newSlotOverrides = slotOverrides.filter((o) => {
-                  const oIndex = getAbsoluteIndex(
-                    { phase: o.phase as CalendarPhase, week: o.week, day: o.day },
-                    workoutsPerWeek,
-                    weeksPerPhase
-                  )
-                  return oIndex < todayIndex || oIndex > selectedIndex
-                })
-
-                // Add new cascade overrides
-                for (const assignment of newAssignments) {
-                  const defaultTemplate = defaultTemplateForSlot(assignment.slot)
-                  if (
-                    !defaultTemplate ||
-                    defaultTemplate._id.toString() !== assignment.templateId
-                  ) {
-                    const assignedTemplate = allTemplates.find(
-                      (t) => t._id.toString() === assignment.templateId
-                    )
-                    if (assignedTemplate) {
-                      newSlotOverrides.push({
-                        phase: assignment.slot.phase,
-                        week: assignment.slot.week,
-                        day: assignment.slot.day,
-                        templateId: assignedTemplate._id,
-                      })
-                    }
-                  }
-                }
-
-                const now = Date.now()
-
-                // Save override record, unless it would hand a finished
-                // session to a different slot (see keepsDone)
-                const keepsDone = completion.keepsDone(newSlotOverrides)
-                if (!keepsDone) {
-                  // Leave the schedule as it is
-                } else if (existingOverride) {
-                  await ctx.db.patch(existingOverride._id, {
-                    slotOverrides: newSlotOverrides,
-                    updatedAt: now,
-                  })
-                } else {
-                  await ctx.db.insert('user_schedule_overrides', {
-                    userId: user._id,
-                    userProgramId: userProgram._id,
-                    slotOverrides: newSlotOverrides,
-                    createdAt: now,
-                    updatedAt: now,
-                  })
-                }
-
-                if (keepsDone) {
-                  cascadeApplied = true
-                  cascadeAffectedSlots = slotsInRange.length
-                }
-              }
-            }
-          }
-        }
+    // What starting now does (see planStart): whether it is a Redo, the
+    // cascade a future workout triggers, and the slot it lands in. The
+    // preview and Today read the same plan, so they show these sets.
+    const { plan, profile } = await startDoseProfile(ctx, user._id, userProgram, template, args, {
+      skipCascade: args.skipCascade,
+    })
+    const { redo, cascade } = plan
+    const cascadeApplied = cascade !== null
+    const cascadeAffectedSlots = cascade?.affectedSlots ?? 0
+    if (cascade) {
+      const now = Date.now()
+      if (cascade.existingOverride) {
+        await ctx.db.patch(cascade.existingOverride._id, {
+          slotOverrides: cascade.slotOverrides,
+          updatedAt: now,
+        })
+      } else {
+        await ctx.db.insert('user_schedule_overrides', {
+          userId: user._id,
+          userProgramId: userProgram._id,
+          slotOverrides: cascade.slotOverrides,
+          createdAt: now,
+          updatedAt: now,
+        })
       }
     }
 
@@ -1118,10 +872,10 @@ export const startSession = mutation({
 
     // Capture the athlete profile at workout time. The dose version pins the
     // session to today's dose rules (see athleteDoseProfile), and the week of
-    // the slot it fills, read after any cascade above, pins its sets (see
-    // scheduledDoseProfile): a later schedule change leaves them alone.
+    // the slot it lands in, after the cascade, pins its sets: a later
+    // schedule change leaves them alone.
     const scalingSnapshot = {
-      ...(await scheduledDoseProfile(ctx, user._id, userProgram, template)),
+      ...profile,
       phase: template.phase as 'GPP' | 'SPP' | 'SSP',
       ageGroup: normalizeAgeGroup(userProgram.ageGroup),
     }

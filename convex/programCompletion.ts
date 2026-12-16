@@ -10,7 +10,7 @@ import {
   type LayoutOverride,
   type SlotRef,
 } from './blockCompletion'
-import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
+import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 
 /**
  * What the athlete has done in their program, slot by slot. Today, the
@@ -82,14 +82,18 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     /** Done for where the athlete is now (see isWorkoutDone). */
     isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),
     /**
-     * The template week (1-4) whose sets a session of this workout gets: the
-     * week of the slot it fills (see occurrenceSlot), so a workout repeated
-     * or moved to another week follows that week. A workout no slot holds
-     * keeps its own week.
+     * The slot a session of this workout fills (see occurrenceSlot): with
+     * `overrides`, after saving them, as a start's cascade would; a Redo
+     * takes the latest slot due. Start, preview and Today read it through
+     * planStart, so they agree on the week.
      */
-    doseWeekOf: (template: { _id: string; week: number }) => {
-      const slot = occurrenceSlot(layout, done, String(template._id), program)
-      return slot ? mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) : template.week
+    slotFor: (
+      templateId: string,
+      options: { redo: boolean; overrides?: readonly LayoutOverride[] }
+    ) => {
+      const after = options.overrides ? layoutWith(options.overrides) : layout
+      const doneAfter = options.overrides ? doneSlots(after, counted) : done
+      return occurrenceSlot(after, doneAfter, String(templateId), program, options.redo)
     },
     /**
      * Whether saving these slot overrides leaves every done slot done by the

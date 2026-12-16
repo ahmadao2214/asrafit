@@ -56,9 +56,11 @@ export function useWorkoutDetailScreen(
 
   const id = templateId as Id<'program_templates'> | undefined
   // The workout, scaled for this athlete
+  // On the athlete's clock, as Start reads it, so the sets shown are the sets
+  // Start gives after any cascade
   const template = useQuery(
     api.programTemplates.getWorkoutWithScaling,
-    id ? { templateId: id } : 'skip'
+    id ? { templateId: id, ...athleteDayOf(now) } : 'skip'
   )
   // The athlete's session for this workout: its status and its exercise order
   const session = useQuery(
@@ -162,7 +164,8 @@ export function useWorkoutDetailScreen(
     ? workoutDetailData({
         name: template.name,
         phaseWord: phaseWord(template.phase),
-        week: template.week,
+        // The week it is scheduled in, not the template's own week
+        week: template.scheduledWeek,
         minutes: dosed?.estimatedDurationMinutes ?? template.estimatedDurationMinutes,
         exercises,
         warmupSummary: warmup,

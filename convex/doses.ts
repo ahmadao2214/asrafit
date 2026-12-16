@@ -4,12 +4,11 @@
  * same `prescribeTemplateExercise`, so their numbers cannot disagree.
  *
  * A dose follows the week of the slot the workout fills (`templateWeek`):
- * preview, start and Today read it through `scheduledDoseProfile`; the
- * calendar, which lists every slot, sets it slot by slot.
+ * preview, start and Today read it through `startDoseProfile` (startPlan.ts);
+ * the calendar, which lists every slot, sets it slot by slot.
  */
 import type { QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
-import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import {
   BODYWEIGHT_INTENSITY_CONFIG,
   CURRENT_DOSE_VERSION,
@@ -48,25 +47,6 @@ export async function athleteDoseProfile(
     yearsOfExperience: intake?.yearsOfExperience ?? 0,
     doseVersion: CURRENT_DOSE_VERSION,
   }
-}
-
-/**
- * The profile for the next session of this workout, as `startSession` saves
- * it: the athlete's dose profile plus the template week of the slot the
- * session fills (see `doseWeekOf`). Pass the completion if it is loaded.
- */
-export async function scheduledDoseProfile(
-  ctx: QueryCtx,
-  userId: Id<'users'>,
-  program: Doc<'user_programs'>,
-  template: Pick<Doc<'program_templates'>, '_id' | 'phase' | 'week'>,
-  completion?: ProgramCompletion
-): Promise<DoseProfile & { doseVersion: number; templateWeek: number }> {
-  const [profile, loaded] = await Promise.all([
-    athleteDoseProfile(ctx, userId, program, template.phase),
-    completion ?? loadProgramCompletion(ctx, program),
-  ])
-  return { ...profile, templateWeek: loaded.doseWeekOf(template) }
 }
 
 /** Every exercise the templates name, read once each. */
