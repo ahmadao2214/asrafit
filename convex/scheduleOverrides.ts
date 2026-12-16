@@ -1,6 +1,7 @@
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion } from './programCompletion'
+import { slotKey } from './blockCompletion'
 import { startDoseProfile } from './startPlan'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
@@ -9,6 +10,7 @@ import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMappin
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
+import { ExerciseUnavailable } from './exerciseSelection'
 import { estimateSessionMinutes } from './intensityScaling'
 
 /**
@@ -127,7 +129,7 @@ export const getWeekSchedule = query({
         if (override) {
           // Fetch the overridden template
           const overriddenTemplate = await ctx.db.get(override.templateId)
-          if (overriddenTemplate) {
+          if (overriddenTemplate && !isAboveLevel(program, overriddenTemplate)) {
             // Return the overridden template but keep the slot's day position for correct sorting
             return {
               ...overriddenTemplate,
@@ -198,13 +200,17 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   if (inProgressSession) {
     const inProgressTemplate = await ctx.db.get(inProgressSession.templateId)
     if (inProgressTemplate) {
-      const exerciseMap = await loadTemplateExercises(ctx, [inProgressTemplate])
+      const exerciseMap = await loadTemplateExercises(
+        ctx,
+        [inProgressTemplate],
+        [inProgressSession]
+      )
       // The doses the session started with, as Execute shows them
       const exercises = sessionDosedRows(
         inProgressSession,
         inProgressTemplate.exercises,
         exerciseMap,
-        await loadMaxes(ctx, user._id)
+        inProgressSession.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
       )
       return {
         ...inProgressTemplate,
@@ -218,14 +224,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     }
   }
 
-  // Check for today's focus override
-  const overrideRecord = await ctx.db
-    .query('user_schedule_overrides')
-    .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-    .first()
-
-  // Which of this week's slots are done
   const completion = await loadProgramCompletion(ctx, program)
+  const overrideRecord = completion.override
 
   // Helper to get template with exercise details
   const getTemplateWithExercises = async (
@@ -237,12 +237,13 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     const { profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
     })
-    const exercises = dosedRows(
-      template.exercises,
-      exerciseMap,
-      profile,
-      await loadMaxes(ctx, user._id)
-    )
+    let exercises
+    try {
+      exercises = dosedRows(template, exerciseMap, profile, await loadMaxes(ctx, user._id))
+    } catch (error) {
+      if (error instanceof ExerciseUnavailable) return null
+      throw error
+    }
     return {
       ...template,
       exercises,
@@ -270,8 +271,13 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     const focusTemplate = await ctx.db.get(overrideRecord.todayFocusTemplateId)
     // A focus saved before its phase was checked (or a stale one) is skipped
     // while the phase is locked: Today falls back to the program
-    if (focusTemplate && isPhaseUnlocked(program, focusTemplate.phase)) {
-      return getTemplateWithExercises(focusTemplate, { isFocusOverride: true })
+    if (
+      focusTemplate &&
+      !isAboveLevel(program, focusTemplate) &&
+      isPhaseUnlocked(program, focusTemplate.phase)
+    ) {
+      const focus = await getTemplateWithExercises(focusTemplate, { isFocusOverride: true })
+      if (focus) return focus
     }
   }
 
@@ -280,61 +286,19 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   const movedToToday = overrideRecord?.dateOverrides?.find(
     (o) => o.dateISO === todayISO && o.phase === program.currentPhase && !completion.isSlotDone(o)
   )
-  const movedTemplateId = movedToToday ? completion.templateAt(movedToToday) : undefined
-  const movedTemplate = movedTemplateId ? await ctx.db.get(movedTemplateId) : null
-  if (movedTemplate) {
-    return getTemplateWithExercises(movedTemplate, { isSlotOverride: true })
+  const movedTemplate = movedToToday && completion.workoutAt(movedToToday)
+  if (movedTemplate && !isAboveLevel(program, movedTemplate)) {
+    const moved = await getTemplateWithExercises(movedTemplate, { isSlotOverride: true })
+    if (moved) return moved
   }
 
-  // Map user week to template week (templates only exist for weeks 1-4)
-  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-  const templateWeek = mapUserWeekToTemplateWeek(program.currentWeek, weeksPerPhase)
-
-  // Get all workouts for current week (considering slot overrides)
-  const weekWorkouts = await ctx.db
-    .query('program_templates')
-    .withIndex('by_assignment', (q) =>
-      q
-        .eq('gppCategoryId', program.gppCategoryId)
-        .eq('phase', program.currentPhase)
-        .eq('skillLevel', program.skillLevel)
-        .eq('week', templateWeek)
-    )
-    .collect()
-
-  // Apply slot overrides to get effective workout order
-  const getEffectiveTemplateForSlot = async (day: number) => {
-    const slotOverride = overrideRecord?.slotOverrides.find(
-      (o) => o.phase === program.currentPhase && o.week === program.currentWeek && o.day === day
-    )
-
-    if (slotOverride) {
-      const overriddenTemplate = await ctx.db.get(slotOverride.templateId)
-      if (!overriddenTemplate) {
-        // Stale override: referenced template was deleted, fall back to original
-        // TODO: Consider adding a scheduled job to clean up stale overrides periodically
-        // or expose a user-facing "schedule health" indicator in settings
-        console.warn(
-          `[STALE_OVERRIDE] user=${user._id} template=${slotOverride.templateId} day=${day}. Falling back to original.`
-        )
-        return weekWorkouts.find((w) => w.day === day) ?? null
-      }
-      return overriddenTemplate
-    }
-
-    return weekWorkouts.find((w) => w.day === day) ?? null
-  }
-
-  // PRIORITY 3: Find first incomplete workout in current week
-  // We iterate through days in order and return the first workout that hasn't been completed.
-  // This ensures users always see their next actionable workout as "today's workout".
-  const sortedDays = [...new Set(weekWorkouts.map((w) => w.day))].sort((a, b) => a - b)
-
-  for (const day of sortedDays) {
-    const template = await getEffectiveTemplateForSlot(day)
-    const slot = { phase: program.currentPhase, week: program.currentWeek, day }
-    if (template && !completion.isSlotDone(slot)) {
-      const hasSlotOverride = !!overrideRecord?.slotOverrides.find(
+  // The layout lists this week's slots in day order, with eligible picks applied.
+  const remaining = completion.currentWeekSlots.filter((slot) => !completion.isSlotDone(slot))
+  for (const slot of remaining) {
+    const { day } = slot
+    const template = completion.workoutAt(slot)
+    if (template) {
+      const hasSlotOverride = completion.slotOverrides.some(
         (o) => o.phase === program.currentPhase && o.week === program.currentWeek && o.day === day
       )
       // isFirstIncomplete semantics:
@@ -344,15 +308,22 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
       //   (e.g., Day 1 is incomplete and schedule says Day 1 - normal case)
       // This helps UI distinguish: show "first available" badge vs "scheduled today" badge
       const isFirstIncomplete = day !== program.currentDay
-      return getTemplateWithExercises(template, {
+      const workout = await getTemplateWithExercises(template, {
         isSlotOverride: hasSlotOverride,
         isFirstIncomplete,
       })
+      if (workout) return workout
     }
   }
 
+  if (remaining.length) return null
+
   // All workouts in current week are completed, return the scheduled slot
-  const scheduledTemplate = await getEffectiveTemplateForSlot(program.currentDay)
+  const scheduledTemplate = completion.workoutAt({
+    phase: program.currentPhase,
+    week: program.currentWeek,
+    day: program.currentDay,
+  })
   if (scheduledTemplate) {
     return getTemplateWithExercises(scheduledTemplate, { isSlotOverride: false })
   }
@@ -635,42 +606,12 @@ export async function resolveSlotPair(
   slotA: WorkoutSlotRef,
   slotB: WorkoutSlotRef
 ) {
-  const existingOverride = await ctx.db
-    .query('user_schedule_overrides')
-    .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-    .first()
-
-  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-
-  const getTemplateForSlot = async (slot: WorkoutSlotRef) => {
-    if (existingOverride) {
-      const existingSlotOverride = existingOverride.slotOverrides.find(
-        (o) => o.phase === slot.phase && o.week === slot.week && o.day === slot.day
-      )
-      if (existingSlotOverride) {
-        return await ctx.db.get(existingSlotOverride.templateId)
-      }
-    }
-
-    const templateWeek = mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)
-
-    return await ctx.db
-      .query('program_templates')
-      .withIndex('by_assignment', (q) =>
-        q
-          .eq('gppCategoryId', program.gppCategoryId)
-          .eq('phase', slot.phase)
-          .eq('skillLevel', program.skillLevel)
-          .eq('week', templateWeek)
-          .eq('day', slot.day)
-      )
-      .first()
-  }
-
+  const completion = await loadProgramCompletion(ctx, program)
   return {
-    existingOverride,
-    templateA: await getTemplateForSlot(slotA),
-    templateB: await getTemplateForSlot(slotB),
+    completion,
+    existingOverride: completion.override,
+    templateA: completion.workoutAt(slotA),
+    templateB: completion.workoutAt(slotB),
   }
 }
 
@@ -708,7 +649,7 @@ export async function applyWorkoutSwap(
     throw new Error('Swaps must be within the same phase')
   }
 
-  const { existingOverride, templateA, templateB } = await resolveSlotPair(
+  const { completion, existingOverride, templateA, templateB } = await resolveSlotPair(
     ctx,
     program,
     slotA,
@@ -719,7 +660,6 @@ export async function applyWorkoutSwap(
     throw new Error('One or both workout slots are empty (rest days)')
   }
 
-  const completion = await loadProgramCompletion(ctx, program)
   if (completion.isSlotDone(slotA) || completion.isSlotDone(slotB)) {
     throw new Error('Cannot swap: one or both workouts are already completed')
   }
@@ -738,6 +678,27 @@ export async function applyWorkoutSwap(
   )
   if (!completion.keepsDone(newSlotOverrides)) {
     throw new Error("Cannot swap: it would move a workout that's already done")
+  }
+
+  // Move the open occurrence with its calendar slot, keeping the starting
+  // dose. A different repeat of the same template must not move this session.
+  const open = await ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
+    .first()
+  const snapshot = open?.scalingSnapshot
+  if (open?.userProgramId === program._id && snapshot?.slotKey) {
+    const destination =
+      snapshot.slotKey === slotKey(slotA) && open.templateId === templateA._id
+        ? slotB
+        : snapshot.slotKey === slotKey(slotB) && open.templateId === templateB._id
+          ? slotA
+          : null
+    if (destination) {
+      await ctx.db.patch(open._id, {
+        scalingSnapshot: { ...snapshot, slotKey: slotKey(destination), fallbackFor: undefined },
+      })
+    }
   }
 
   if (existingOverride) {

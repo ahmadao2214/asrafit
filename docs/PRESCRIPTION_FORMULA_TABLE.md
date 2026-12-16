@@ -7,6 +7,7 @@ The dose rules the app runs today (dose version 2), for review without reading `
 `getExerciseDose` decides every dose an athlete sees for a main exercise. Every screen reads it through `prescribeTemplateExercise`: workout preview, session start (the sets it allocates), the workout screen, Today (including a paused workout), the review and "last time", and the duration estimate on Today, the calendar and the workout card. Templates choose exercises and their order only.
 
 - **Warm-ups** keep the values the template stores. They do not go through the scaler.
+- **Exercise choice and load.** Resolve the movement before calculating its dose. New sessions save the selected exercise and its starting max for each main lift. Adding or updating a max affects the next workout. Older sessions without saved prescriptions use the original exercise and current max.
 - **Sessions already started** keep their dose. A session records `doseVersion` in its scaling snapshot. One with no version was started under version 1 and is still shown with the old function (`getCategoryExerciseParameters`), which must not change. A session from before the scaling snapshot keeps the old Low/Moderate/High scaling, and its rep parser (`parseRepsString`) reads strings exactly as it always has.
 - **Paused and finished workouts** show their own session's dose (`sessionDosedRows` in `convex/doses.ts`) on Today, Workout detail and the History review. Only a fresh start or a redo shows today's preview.
 - **Week**: sets follow the week of the slot a workout fills (see Sets by week). Nothing else changes by week.
@@ -77,7 +78,7 @@ The sets above are the peak week's (week 3). Every other week scales them by the
 - **Saved.** `startSession` saves the week as `scalingSnapshot.templateWeek`, after any cascade. An open or finished session keeps it whatever the schedule does later. A version 2 session without it keeps the peak sets it started with.
 - **Calendar.** A card for a workout not started uses its own slot's week, so one workout in two weeks can show two lengths. An open or finished workout's own card uses its session's dose.
 - **Versioned.** The week rounding is part of the dose version. Changing `WEEK_VOLUME_MULTIPLIERS` or `weekSets` needs a new `doseVersion`, so saved sessions keep their sets.
-- Example, goblet squat, C1 GPP: novice 2 / 3 / 3 / 2 × 12 (1 / 2 / 2 / 1 at 14–17); two years and up 4 / 5 / 6 / 4 × 13; 30 s rest and RPE 6–7 in every week.
+- Example, goblet squat, C1 GPP: novice 2 / 3 / 3 / 2 × 12 (1 / 2 / 2 / 1 at 14–17); 2–5 years 4 / 5 / 6 / 4 × 13, 6+ years 4 / 5 / 6 / 4 × 14; 30 s rest and RPE 6–7 in every week.
 
 ## %1RM on primary lifts
 

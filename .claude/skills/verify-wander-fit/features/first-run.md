@@ -22,7 +22,9 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 - `node scripts/verify/run.mjs all first-run` runs it. Like the old sign-up flow, the runner makes no account first: it writes a new `e2e-<run>-signup+clerk_test@example.com` address and a random password to `e2e-artifacts/persona-latest.json` and passes them as `PERSONA_EMAIL` and `PERSONA_PASSWORD`. The `-signup` shape is what `delete` and `sweep` accept.
 - The web entry `.maestro/web/first-run.yaml` launches with a cleared state and runs `.maestro/journeys/first-run.yaml`.
 - After Maestro passes, the runner inspects the account, then redacts the password and deletes the Clerk user and its Convex rows whether or not anything failed.
-- Proof is `01-promise` through `09-program` (`06-reveal`, `07-save-plan`, `08-account`) and `startRecording/recording.mp4` under `e2e-artifacts/first-run/web/`.
+- Proof is `01-promise` through `10-first-workout` (`06-reveal`, `07-save-plan`, `08-account`) and `startRecording/recording.mp4` under `e2e-artifacts/first-run/web/`.
+
+- After the save, open Today and confirm the first workout offers Start Workout (`10-first-workout`).
 
 ## Gotchas
 
@@ -33,5 +35,8 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 - No set season keeps the program the same whatever the date. A season date would make it depend on the day the flow runs.
 - The shared wander-fit-e2e dev deployment is redeployed by other runs. If the save fails with `extra field firstLaunchAt`, the deployment is running older functions: run `deploy` again.
 - Today needs the generated program templates; the reveal no longer reads them. `deploy` runs the generator per category.
+- The save sends the athlete's local date and UTC offset (`localDayArgs`), and a new program's calendar anchors on that date, so an evening save west of UTC still puts Day 1 on today when today is a training day (an M/W/F save on Wednesday 4pm Pacific is Day 1 Wednesday, not Friday). When the previous backend rejects the extra date fields, the client retries the older signature.
+- Without the generated templates the save reports that the first workout is unavailable. The draft stays on the device for retry.
+- Saving to an account whose program lost its intake, or never got `intakeCompletedAt`, keeps that program and its sessions, fills in what is missing, and shows the kept-program notice.
 - Native: there is no Maestro flow for the First Run on iOS. On the iOS 27.2 simulator, Maestro 2.12.1's `inputText` dropped characters from the email (`signup+clerk_test@example.com` arrived as `sinupcer_test@eaple.com`), which sends Clerk a real address. Prove native runs with the device tooling (`agent-device fill`) and a recording instead.
 - A local simulator build must be signed (ad-hoc is enough: `CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO`). An unsigned build has no keychain access, so SecureStore fails: the draft never persists and Clerk can't keep a session.

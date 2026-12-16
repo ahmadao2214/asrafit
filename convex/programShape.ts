@@ -17,6 +17,9 @@ const LEVEL_ORDER: readonly string[] = ['Novice', 'Moderate', 'Advanced']
  */
 export const ABOVE_LEVEL_MESSAGE = 'This workout is above your current level.'
 
+export const NO_STARTING_WORKOUT_MESSAGE =
+  "Your first workout isn't available yet. Your answers are saved on this device. Please try again later."
+
 /** Whether a workout comes from a harder plan than the athlete is on. */
 export function isAboveLevel(
   program: { skillLevel: string },

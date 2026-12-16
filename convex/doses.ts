@@ -16,12 +16,16 @@ import {
   estimateSessionMinutes,
   isBodyweightExercise,
   normalizeAgeGroup,
+  isWarmupRow,
   prescribeTemplateExercise,
   scaleRepsOrDuration,
   type DoseProfile,
   type Intensity,
 } from './intensityScaling'
+import { selectExercises, ExerciseUnavailable } from './exerciseSelection'
+import { isAboveLevel } from './programShape'
 import { userTrainingYears } from './userPrograms'
+export { loadTemplateExercises } from './exerciseSelection'
 
 type TemplateRow = Doc<'program_templates'>['exercises'][number]
 
@@ -33,52 +37,71 @@ type TemplateRow = Doc<'program_templates'>['exercises'][number]
 export async function athleteDoseProfile(
   ctx: QueryCtx,
   userId: Id<'users'>,
-  program: Pick<Doc<'user_programs'>, 'gppCategoryId' | 'ageGroup'>,
+  program: Pick<
+    Doc<'user_programs'>,
+    'gppCategoryId' | 'ageGroup' | 'intakeResponseId' | 'skillLevel'
+  >,
   phase: string
 ): Promise<DoseProfile & { doseVersion: number }> {
+  // Older reassessments updated the linked answer but left the program age stale.
+  const intake = await ctx.db.get(program.intakeResponseId)
+  const ageGroup = (intake?.userId === userId ? intake.ageGroup : undefined) ?? program.ageGroup
   return {
     categoryId: program.gppCategoryId,
+    skillLevel: program.skillLevel,
     phase,
-    ageGroup: normalizeAgeGroup(program.ageGroup),
+    ageGroup: normalizeAgeGroup(ageGroup),
     yearsOfExperience: await userTrainingYears(ctx, userId),
     doseVersion: CURRENT_DOSE_VERSION,
   }
 }
 
-/** Every exercise the templates name, read once each. */
-export async function loadTemplateExercises(
-  ctx: QueryCtx,
-  templates: readonly Pick<Doc<'program_templates'>, 'exercises'>[]
-): Promise<Map<string, Doc<'exercises'>>> {
-  const ids = new Map<string, Id<'exercises'>>()
-  for (const template of templates) {
-    for (const row of template.exercises) ids.set(row.exerciseId.toString(), row.exerciseId)
+type Snapshot = NonNullable<Doc<'gpp_workout_sessions'>['scalingSnapshot']>
+type Template = Pick<Doc<'program_templates'>, 'exercises' | 'skillLevel'>
+
+function prescribedRow(
+  row: TemplateRow,
+  exercise: Doc<'exercises'> | undefined,
+  profile: DoseProfile,
+  oneRepMax?: number,
+  exerciseId = exercise?._id ?? row.exerciseId
+) {
+  const isSubstituted = exerciseId !== row.exerciseId
+  return {
+    ...row,
+    exerciseId,
+    exercise,
+    ...prescribeTemplateExercise({ row, exercise, profile, oneRepMax }),
+    // The selected exercise may have progressions of its own. Stop at one hop.
+    isSubstituted,
+    substitutedExerciseSlug: isSubstituted ? exercise?.slug : undefined,
   }
-  const docs = await Promise.all([...ids.values()].map((id) => ctx.db.get(id)))
-  const map = new Map<string, Doc<'exercises'>>()
-  for (const doc of docs) if (doc) map.set(doc._id.toString(), doc)
-  return map
 }
 
-/** A template's rows with their exercise and the dose the athlete sees. */
-export function dosedRows<Row extends TemplateRow>(
-  rows: readonly Row[],
+/** Choose once before dosing so IDs, coaching cues, units and set counts agree. */
+export function dosedRows(
+  template: Template,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   profile: DoseProfile,
   maxes: Readonly<Record<string, number>> = {}
 ) {
+  const level =
+    profile.skillLevel && isAboveLevel({ skillLevel: profile.skillLevel }, template)
+      ? profile.skillLevel
+      : template.skillLevel
+  const selected = selectExercises(template.exercises, exercises, profile, level)
+  return template.exercises.map((row, i) =>
+    prescribedRow(row, selected[i], profile, maxes[selected[i]._id])
+  )
+}
+
+/** Match repeated main lifts in occurrence order. A warm-up never consumes a main lift. */
+export function savedPrescriptions(snapshot: Snapshot | undefined, rows: readonly TemplateRow[]) {
+  const remaining = [...(snapshot?.prescriptions ?? [])]
   return rows.map((row) => {
-    const exercise = exercises.get(row.exerciseId.toString())
-    return {
-      ...row,
-      exercise,
-      ...prescribeTemplateExercise({
-        row,
-        exercise,
-        profile,
-        oneRepMax: maxes[row.exerciseId.toString()],
-      }),
-    }
+    if (isWarmupRow(row)) return
+    const index = remaining.findIndex((p) => p.sourceId === row.exerciseId)
+    if (index !== -1) return remaining.splice(index, 1)[0]
   })
 }
 
@@ -184,9 +207,15 @@ export function sessionDosedRows<Row extends TemplateRow>(
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   maxes: Readonly<Record<string, number>> = {}
 ) {
-  return session.scalingSnapshot
-    ? dosedRows(rows, exercises, session.scalingSnapshot, maxes)
-    : legacyIntensityRows(rows, exercises, sessionIntensity(session), maxes)
+  const snapshot = session.scalingSnapshot
+  if (!snapshot) return legacyIntensityRows(rows, exercises, sessionIntensity(session), maxes)
+  const prescriptions = savedPrescriptions(snapshot, rows)
+  return rows.map((row, index) => {
+    const saved = prescriptions[index]
+    const exercise = exercises.get(saved?.exerciseId ?? row.exerciseId)
+    const max = snapshot.prescriptions ? saved?.oneRepMax : maxes[row.exerciseId]
+    return prescribedRow(row, exercise, snapshot, max, saved?.exerciseId)
+  })
 }
 
 /** The old intensity a session without a snapshot was scaled by. */
@@ -198,11 +227,18 @@ export function sessionIntensity(
 
 /** Minutes the template takes at the dose the athlete sees (the profile carries the week). */
 export function dosedMinutes(
-  template: Pick<Doc<'program_templates'>, 'exercises'>,
+  template: Template & Pick<Doc<'program_templates'>, 'estimatedDurationMinutes'>,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   profile: DoseProfile
 ): number {
-  return estimateSessionMinutes(dosedRows(template.exercises, exercises, profile))
+  try {
+    return estimateSessionMinutes(dosedRows(template, exercises, profile))
+  } catch (error) {
+    // One unavailable workout must not hide the rest of the calendar. Only
+    // the card's estimate falls back. Starting the workout still refuses it.
+    if (error instanceof ExerciseUnavailable) return template.estimatedDurationMinutes
+    throw error
+  }
 }
 
 /** The athlete's one-rep maxes by exercise id, for target loads. */

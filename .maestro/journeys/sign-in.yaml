@@ -15,6 +15,15 @@ url: ${VERIFY_URL}
     timeout: 90000
 - assertVisible: "Start Workout"
 - takeScreenshot: 03-today
+# Regression: browser Back after signing in from the First Run used to bring
+# the First Run back for good. A real history back now returns to Today.
+- back
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+- assertNotVisible: "Let's build your plan for this season."
+- takeScreenshot: 03b-today-after-back
 - tapOn: "Profile"
 # Section labels are uppercase on the redesign Profile, so match either case.
 - extendedWaitUntil:

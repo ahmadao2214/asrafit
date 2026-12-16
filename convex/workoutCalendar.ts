@@ -339,7 +339,7 @@ export const moveWorkoutToDate = mutation({
 
     // Get intake for training days
     const intakeResponse = await ctx.db.get(program.intakeResponseId)
-    if (!intakeResponse) {
+    if (!intakeResponse || intakeResponse.userId !== user._id) {
       throw new Error('Intake response not found')
     }
 
@@ -596,7 +596,7 @@ export const getProgramCalendarMeta = query({
     }
 
     const intakeResponse = await ctx.db.get(program.intakeResponseId)
-    if (!intakeResponse) {
+    if (!intakeResponse || intakeResponse.userId !== user._id) {
       return null
     }
 
@@ -697,7 +697,7 @@ export const getFullProgramCalendar = query({
 
     // Get intake response for training days
     const intakeResponse = await ctx.db.get(program.intakeResponseId)
-    if (!intakeResponse) {
+    if (!intakeResponse || intakeResponse.userId !== user._id) {
       return null
     }
 
@@ -734,26 +734,20 @@ export const getFullProgramCalendar = query({
     // Which slots are done, and by which session
     const completion = await loadProgramCompletion(ctx, program)
 
-    // Get all templates for user's category and skill level
-    const templates = await ctx.db
-      .query('program_templates')
-      .withIndex('by_category_skill', (q) =>
-        q.eq('gppCategoryId', program.gppCategoryId).eq('skillLevel', program.skillLevel)
-      )
-      .collect()
+    const { templates } = completion
 
-    // A swapped slot can hold a workout of the level the athlete had then.
-    // Today offers it, so the calendar shows it; a deleted one has no document
-    const otherLevel = new Map<string, (typeof templates)[0]>()
-    const known = new Set(templates.map((t) => t._id))
-    const otherIds = [
-      ...new Set((scheduleOverride?.slotOverrides ?? []).map((o) => o.templateId)),
-    ].filter((id) => !known.has(id))
-    for (const doc of await Promise.all(otherIds.map((id) => ctx.db.get(id))))
-      if (doc) otherLevel.set(doc._id.toString(), doc)
+    // Check for in-progress session
+    const inProgressSession = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
+      .first()
 
     // Each workout's length at the dose the athlete sees, per phase profile
-    const exerciseDocs = await loadTemplateExercises(ctx, [...templates, ...otherLevel.values()])
+    const exerciseDocs = await loadTemplateExercises(
+      ctx,
+      templates,
+      inProgressSession ? [...completion.logged, inProgressSession] : completion.logged
+    )
     const profiles = new Map<string, DoseProfile>()
     for (const phase of PHASE_ORDER) {
       profiles.set(phase, await athleteDoseProfile(ctx, user._id, program, phase))
@@ -792,21 +786,6 @@ export const getFullProgramCalendar = query({
       return minutes
     }
 
-    // Build template lookup
-    const templateLookup = new Map<string, (typeof templates)[0]>()
-    for (const template of templates) {
-      const key = `${template.phase}-${template.week}-${template.day}`
-      templateLookup.set(key, template)
-    }
-
-    // Apply slot overrides (which template is at each slot)
-    const slotOverrides = scheduleOverride?.slotOverrides ?? []
-    const overrideLookup = new Map<string, string>()
-    for (const override of slotOverrides) {
-      const key = `${override.phase}-${override.week}-${override.day}`
-      overrideLookup.set(key, override.templateId.toString())
-    }
-
     // Apply date overrides (which date each slot appears on)
     const dateOverrides = scheduleOverride?.dateOverrides ?? []
     const dateOverrideLookup = new Map<string, string>() // slot key -> dateISO
@@ -831,14 +810,7 @@ export const getFullProgramCalendar = query({
       day: program.currentDay,
     }
 
-    // Check for in-progress session
-    const inProgressSession = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
-      .first()
-    const inProgressSlot = inProgressSession
-      ? completion.slotFor(inProgressSession.templateId, { redo: !!inProgressSession.redo })
-      : undefined
+    const inProgressSlot = inProgressSession ? completion.openSlot(inProgressSession) : undefined
     const inProgressSlotKey = inProgressSlot
       ? `${inProgressSlot.phase}-${inProgressSlot.week}-${inProgressSlot.day}`
       : undefined
@@ -908,22 +880,7 @@ export const getFullProgramCalendar = query({
           // Skip if date is outside our range
           if (!calendarData[effectiveDateISO]) continue
 
-          // Get template for this slot (considering slot overrides)
-          const overrideTemplateId = !isLocked ? overrideLookup.get(slotKey) : undefined
-          let template: (typeof templates)[0] | undefined
-
-          if (overrideTemplateId) {
-            template =
-              templates.find((t) => t._id.toString() === overrideTemplateId) ??
-              otherLevel.get(overrideTemplateId)
-          }
-          // No override, or one whose workout was deleted: the slot's default, as Today reads it
-          if (!template) {
-            // Map user week to template week (1-4) preserving periodization curve
-            const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
-            const templateSlotKey = `${phase}-${templateWeek}-${day}`
-            template = templateLookup.get(templateSlotKey)
-          }
+          const template = isLocked ? completion.defaultAt(slot) : completion.workoutAt(slot)
 
           if (template) {
             const doneBy = completion.sessionFor(slot)

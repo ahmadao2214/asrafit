@@ -2,6 +2,7 @@ import { internalQuery } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, mainTemplateIndices } from '../lib/executionOrder'
 import { openWorkoutsChangedBy, planCategoryRefresh } from './generateTemplates'
+import { savedPrescriptions } from './doses'
 import { isLoggedSet } from './gppWorkoutSessions'
 import { ADVANCED_MIN_TRAINING_YEARS } from './programShape'
 import { userTrainingYears } from './userPrograms'
@@ -11,9 +12,14 @@ type SavedRecord = Doc<'gpp_workout_sessions'>['exercises'][number]
 /** The saved records the workout screen shows for a template, with sets logged. */
 function loggedRecordsShown(
   exercises: Doc<'program_templates'>['exercises'],
-  saved: readonly SavedRecord[]
+  session: Doc<'gpp_workout_sessions'>
 ): SavedRecord[] {
-  const aligned = alignCompletionsToTemplate(exercises, saved)
+  const prescriptions = savedPrescriptions(session.scalingSnapshot, exercises)
+  const prescribed = exercises.map((row, index) => {
+    const saved = prescriptions[index]
+    return saved ? { ...row, exerciseId: saved.exerciseId } : row
+  })
+  const aligned = alignCompletionsToTemplate(prescribed, session.exercises)
   return mainTemplateIndices(exercises)
     .map((index) => aligned[index])
     .filter((record) => record !== undefined)
@@ -48,8 +54,8 @@ export const preflight = internalQuery({
       open.push(...(await openWorkoutsChangedBy(ctx, await planCategoryRefresh(ctx, categoryId))))
     }
     for (const { session, template, next } of open) {
-      const shownAfter = new Set(next ? loggedRecordsShown(next.exercises, session.exercises) : [])
-      const hidden = loggedRecordsShown(template.exercises, session.exercises).filter(
+      const shownAfter = new Set(next ? loggedRecordsShown(next.exercises, session) : [])
+      const hidden = loggedRecordsShown(template.exercises, session).filter(
         (record) => !shownAfter.has(record)
       )
       const hiddenExercises = await Promise.all(

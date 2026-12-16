@@ -562,6 +562,22 @@ export default defineSchema({
         // that week (weekSets). Missing on sessions started before the week
         // was recorded: they keep the full (peak-week) sets.
         templateWeek: v.optional(v.number()),
+        // The scheduled occurrence selected at Start, including a fallback
+        // when a saved swap was unavailable. Older sessions infer their slot.
+        slotKey: v.optional(v.string()),
+        // Only this unavailable pick was superseded by the default at Start.
+        fallbackFor: v.optional(v.id('program_templates')),
+        // Main lifts as prescribed at Start. No max on a row means no target
+        // was available, even if the athlete adds a max during the workout.
+        prescriptions: v.optional(
+          v.array(
+            v.object({
+              sourceId: v.id('exercises'),
+              exerciseId: v.id('exercises'),
+              oneRepMax: v.optional(v.number()),
+            })
+          )
+        ),
       })
     ),
   })

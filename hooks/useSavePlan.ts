@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useConvexAuth, useMutation } from 'convex/react'
+import { useConvex, useConvexAuth, useMutation } from 'convex/react'
 import { useClerk } from '@clerk/clerk-expo'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
@@ -8,6 +8,7 @@ import { useFirstRunDraft } from './useFirstRunDraft'
 import { intakeArgs, isComplete } from '../lib/firstRun'
 import { TERMS_VERSION } from '../lib/legal'
 import { waitFor } from '../lib/waitFor'
+import { localDayArgs } from '../lib/weeksOnPlan'
 
 export interface SavePlanResult {
   /** The account already had a program; it was kept and the answers dropped. */
@@ -27,6 +28,7 @@ export function useSavePlan() {
   const { user } = useAuth()
   // The live Clerk object, so the id is right straight after setActive.
   const clerk = useClerk()
+  const convex = useConvex()
   const createUser = useMutation(api.users.createUser)
   const recordTermsAcceptance = useMutation(api.users.recordTermsAcceptance)
   const completeIntake = useMutation(api.userPrograms.completeIntake)
@@ -68,14 +70,42 @@ export function useSavePlan() {
       // An account made before this save (or on a retry) records it here.
       if (!created) await recordTermsAcceptance({ termsAcceptance })
 
-      const args = intakeArgs(draft.answers, new Date())
-      const result = await completeIntake({
+      const now = new Date()
+      const args = intakeArgs(draft.answers, now)
+      const base = {
         ...args,
         sportId: args.sportId as Id<'sports'>,
         firstLaunchAt: draft.firstLaunchAt,
-      })
+      }
+      let result
+      try {
+        // The plan starts on the athlete's day, as the reveal shows it.
+        result = await completeIntake({ ...base, ...localDayArgs(now) })
+      } catch (error) {
+        // The app ships before the server (docs/BUILDS.md): an older
+        // completeIntake rejects the day fields, so save without them.
+        if (!rejectsLocalDayArgs(error)) throw error
+        result = await completeIntake(base)
+        // An old server can keep a half-saved program without repairing it.
+        // State requires the completion marker, the calendar requires the intake.
+        if (result.keptExistingProgram) {
+          const state = await convex.query(api.userPrograms.getCurrentProgramState, {})
+          if (!state || !(await convex.query(api.workoutCalendar.getFullProgramCalendar, {}))) {
+            throw new Error('The existing program is incomplete.', { cause: error })
+          }
+        }
+      }
       return { keptExistingProgram: result.keptExistingProgram }
     },
-    [draft, user, clerk, createUser, recordTermsAcceptance, completeIntake]
+    [draft, user, clerk, convex, createUser, recordTermsAcceptance, completeIntake]
+  )
+}
+
+/** True only for an older server's validator refusing `today` or `timezoneOffsetMinutes`. */
+export function rejectsLocalDayArgs(error: unknown): boolean {
+  const message = String((error as Error)?.message ?? '')
+  return (
+    message.includes('ArgumentValidationError') &&
+    /extra field `(today|timezoneOffsetMinutes)`/.test(message)
   )
 }

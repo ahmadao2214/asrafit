@@ -104,6 +104,25 @@ describe('e2e persona provisioning', () => {
       firstLaunchRecorded: false,
     })
 
+    // completeIntake refuses a level with no first workout.
+    await t.run(async (ctx) => {
+      const exerciseId = await ctx.db.insert('exercises', {
+        name: 'Goblet Squat',
+        slug: 'goblet_squat',
+        tags: [],
+      })
+      await ctx.db.insert('program_templates', {
+        gppCategoryId: 2,
+        phase: 'GPP',
+        skillLevel: 'Novice',
+        week: 1,
+        day: 1,
+        name: 'Lower Body Foundation',
+        estimatedDurationMinutes: 40,
+        exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
+      })
+    })
+
     const athlete = t.withIdentity({ subject: persona.clerkId })
     await athlete.mutation(api.userPrograms.completeIntake, {
       sportId,

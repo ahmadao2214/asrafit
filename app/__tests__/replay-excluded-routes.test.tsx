@@ -12,11 +12,13 @@ jest.mock('expo-router', () => {
   Stack.Screen = () => null
   return {
     Stack,
+    useSegments: () => ['(first-run)'],
     useRouter: () => ({ navigate: jest.fn(), replace: jest.fn(), push: jest.fn() }),
     useLocalSearchParams: () => ({ id: 'session_1' }),
     useFocusEffect: () => {},
   }
 })
+jest.mock('convex/react', () => ({ useQuery: () => undefined }))
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }))
 // The boundary stands in as a marker named for its flow, so a test can see
 // that the flow's errors are caught and tagged
@@ -28,6 +30,9 @@ jest.mock('../../components/FlowErrorBoundary', () => {
       createElement(View, { testID: `flow-boundary-${flowName ?? 'unnamed'}` }, children),
   }
 })
+jest.mock('../../hooks/useAuth', () => ({
+  useAuth: () => ({ isAuthenticated: false, isLoading: false, user: null }),
+}))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
 jest.mock('react-native-safe-area-context', () => ({

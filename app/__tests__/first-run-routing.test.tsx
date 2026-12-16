@@ -11,6 +11,9 @@ const mockAuth = {
 }
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
 
+let mockProgramState: { hasLinkedIntake?: boolean } | null | undefined
+jest.mock('convex/react', () => ({ useQuery: () => mockProgramState }))
+
 const memory = new Map<string, string>()
 const storage: DraftStorage = {
   getItem: async (k) => memory.get(k) ?? null,
@@ -47,6 +50,7 @@ async function renderRoot() {
 
 beforeEach(() => {
   memory.clear()
+  mockProgramState = {}
   mockStore = createDraftStore(storage, () => 1000)
   Object.assign(mockAuth, { isLoading: false, isAuthenticated: false, user: null })
 })
@@ -71,6 +75,16 @@ describe('root routing', () => {
     Object.assign(mockAuth, { isAuthenticated: true, user: { intakeCompletedAt: 1 } })
     await renderRoot()
     expect(screen.getByTestId('redirect').props.children).toBe('/(athlete)')
+  })
+
+  it('waits for a completed account’s program and allows intake repair', async () => {
+    Object.assign(mockAuth, { isAuthenticated: true, user: { intakeCompletedAt: 1 } })
+    mockProgramState = undefined
+    await renderRoot()
+    expect(screen.getByTestId('root-loading')).toBeTruthy()
+    mockProgramState = { hasLinkedIntake: false }
+    screen.rerender(<IndexPage />)
+    expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)')
   })
 
   it('shows a spinner while auth is loading', async () => {

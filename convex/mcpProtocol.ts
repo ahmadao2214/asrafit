@@ -72,7 +72,18 @@ export const TOOLS: Array<{
     title: "Read today's workout",
     description:
       "Today's workout as the app shows it: its name, the warm-up (always done first, in this order), and the main exercises in the athlete's current order. Present the warm-up and the main exercises as separate groups. source is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), scheduled when nothing is started, and none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId and version are set only when source is in_progress; a reorder needs them.",
-    inputSchema: noArgs,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        today: { type: 'string', description: "Athlete's local date (YYYY-MM-DD), if known." },
+        timezoneOffsetMinutes: {
+          type: 'integer',
+          description:
+            'UTC minus local time in minutes (480 for UTC−8). Supply when known so focus picks use the same day as the app.',
+        },
+      },
+      additionalProperties: false,
+    },
     annotations: read,
   },
   {
