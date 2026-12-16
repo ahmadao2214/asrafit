@@ -96,27 +96,35 @@ function Specs({
   specs: readonly { label: string; value: string; note?: string | null }[]
   testID: string
 }) {
+  // A note takes its own line: inside its column it would squeeze the others
+  const noted = specs.filter((spec) => spec.note)
   return (
-    <XStack gap="$2" pt="$1">
-      {specs.map((spec) => (
-        <YStack
+    <YStack gap="$1" pt="$1">
+      <XStack gap="$2">
+        {specs.map((spec) => (
+          <YStack
+            key={spec.label}
+            flex={1}
+            gap="$1"
+            testID={`${testID}-spec-${spec.label.toLowerCase()}`}
+          >
+            <Caption fontWeight="600">{spec.label}</Caption>
+            <Body fontWeight="700" numeric={spec.label === 'Load'}>
+              {spec.value}
+            </Body>
+          </YStack>
+        ))}
+      </XStack>
+      {noted.map((spec) => (
+        <Caption
           key={spec.label}
-          flex={1}
-          gap="$1"
-          testID={`${testID}-spec-${spec.label.toLowerCase()}`}
+          numeric
+          testID={`${testID}-spec-${spec.label.toLowerCase()}-note`}
         >
-          <Caption fontWeight="600">{spec.label}</Caption>
-          <Body fontWeight="700" numeric={spec.label === 'Load'}>
-            {spec.value}
-          </Body>
-          {spec.note ? (
-            <Caption numeric testID={`${testID}-spec-${spec.label.toLowerCase()}-note`}>
-              {spec.note}
-            </Caption>
-          ) : null}
-        </YStack>
+          {spec.note}
+        </Caption>
       ))}
-    </XStack>
+    </YStack>
   )
 }
 
