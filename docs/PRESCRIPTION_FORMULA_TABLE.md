@@ -1,200 +1,83 @@
 # Prescription Formula Table
 
-This document summarizes the current implemented prescription logic for review.
+The dose rules the app runs today (dose version 2), for review without reading `convex/intensityScaling.ts`.
 
-It is intended to make the system easy to reason about without reading the code in `convex/intensityScaling.ts`.
+## One source
 
-## Scope
+`getExerciseDose` decides every dose an athlete sees for a main exercise. Every screen reads it through `prescribeTemplateExercise`: workout preview, session start (the sets it allocates), the workout screen, Today (including a paused workout), the review and "last time", and the duration estimate on Today, the calendar and the workout card. Templates choose exercises and their order only.
 
-The formula now distinguishes between several weighted-exercise paths:
+- **Warm-ups** keep the values the template stores. They do not go through the scaler.
+- **Sessions already started** keep their dose. A session records `doseVersion` in its scaling snapshot. One with no version was started under version 1 and is still shown with the old function (`getCategoryExerciseParameters`), which must not change.
+- **Week**: the dose does not change by week yet.
 
-| Path | Applies To | Logic Source |
-|------|------------|--------------|
-| Primary loaded lifts | High-load barbell or trap-bar lifts that match the semantic profile for squat, hinge, push, compound, or bilateral patterns | Dedicated guardrail formula |
-| Unilateral accessory lifts | Single-leg or unilateral lower-body work like Bulgarian split squats and single-leg deadlifts | Dedicated accessory formula |
-| Anti-rotation drills | Dynamic anti-rotation core movements like Pallof Press March | Dedicated anti-rotation formula |
-| Upper-body accessories | Dumbbell and non-primary upper-body push/pull work like dumbbell bench press, incline dumbbell press, inverted rows, weighted pull-ups | Dedicated upper-body accessory formula |
-| Core accessories | Non-marching core strength work like hanging leg raises and similar anti-extension patterns | Dedicated core accessory formula |
-| Mobility and recovery | Cooldown and mobility drills like hip flexor stretch | Dedicated recovery formula |
-| General strength lifts | Remaining weighted strength exercises not matched by the semantic profiles above | Existing category matrix |
+## Exercise kinds
 
-Bodyweight and power exercises continue to follow their existing scaling logic.
+Each exercise gets one kind. An explicit table (`DOSE_KIND_BY_SLUG`) comes first, because some tags are misleading (a `mobility` tag on a lunge, a `power` tag on a woodchop). Tags decide the rest.
 
-## Primary Loaded Lift Detection
+| Kind | Who | Reps shown | Rest | Tempo | Load shown |
+|------|-----|------------|------|-------|------------|
+| `primary_lift` | The 12 lifts in `PERCENT_1RM_LIFTS` (below) | GPP 10, SPP 8, SSP 6 | at least 120 s | phase tempo; `x.x.x` for push press | %1RM, and a target load when a max is set |
+| `loaded_lift` | Any other barbell or trap-bar squat, hinge or press | as `primary_lift` | at least 120 s | phase tempo | RPE |
+| `explosive` | Jumps, throws, slams, swings (tags `plyometric`, `explosive`, `reactive`, `power`) | 6 | at least 120 s | `x.x.x` | RPE |
+| `sprint` | `sprint`, `shuttle_sprint` | 20 m | at least 120 s | none | RPE |
+| `carry` | Tag `carry` | 20 m | the category's short power rest (60 s, 120 s in some SSP) | none | RPE |
+| `conditioning` | Sleds, crawls, mountain climbers, burpees | 20 m, 10 m, 30 s or reps, per exercise | short power rest | none | RPE |
+| `hold` | Tag `isometric`, planks, `side_plank_hip_dip` | 30s (30s each side for side and single-arm holds) | category strength rest | none | RPE |
+| `per_side` | Pallof press, plank shoulder taps, dead bug, bird dog, woodchops | GPP/SPP 8 each side, SSP 6 each side | category strength rest | phase tempo | RPE |
+| `walking` | Walking lunge | 16 steps (12 in SSP) | category strength rest | phase tempo | RPE |
+| `unilateral` | Single-leg and single-arm strength work, lateral lunge, Cossack squat | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
+| `upper_accessory` | Dumbbell and bodyweight push/pull | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
+| `core` | Leg raises, toes to bar | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
+| `bodyweight`, `general_strength` | Everything else (goblet squat, Nordic curl) | the category matrix | category strength rest | phase tempo | RPE ("Bodyweight" for bodyweight work) |
+| `mobility` | Stretches, foam rolling, warm-up drills used as main work | 1 × 30s each side | 30 s | none | RPE 2–3 |
 
-An exercise is treated as a `primary_loaded_lift` when:
+Only walking drills count steps.
 
-| Requirement | Rule |
-|-------------|------|
-| Exercise focus | Must resolve to `strength` |
-| Equipment | Must include `barbell` or `trap_bar` |
-| Tags | Must include at least one of: `compound`, `squat`, `hinge`, `push`, `bilateral` |
+## %1RM lifts
 
-Examples that should typically land in this path:
+`back_squat`, `bench_press`, `trap_bar_deadlift`, `front_squat`, `romanian_deadlift`, `conventional_deadlift`, `hip_thrust`, `overhead_press`, `push_press`, `close_grip_bench_press`, `incline_bench_press`, `landmine_press`.
 
-| Exercise Family | Typical Examples |
-|-----------------|------------------|
-| Squat pattern | Back Squat, Front Squat |
-| Hinge pattern | Trap Bar Deadlift |
-| Press pattern | Bench Press, Overhead Press |
+Everything else shows effort (RPE) where these show a %.
 
-## Formula Summary
+## Sets
 
-For `primary_loaded_lift` exercises:
+| Kind | 0–1 years | 2–5 years | 6+ years |
+|------|-----------|-----------|----------|
+| `primary_lift`, `loaded_lift`, `explosive`, `sprint`, `carry`, `conditioning`, `per_side`, `upper_accessory` | 3 | 4 | 4 |
+| `unilateral`, `walking`, `hold`, `core` | 3 | 3 | 3 |
+| `bodyweight`, `general_strength` | category matrix, at most 3 | category matrix | category matrix |
+| `mobility` | 1 | 1 | 1 |
 
-1. Determine the athlete's experience bucket:
-   - `0-1`
-   - `2-5`
-   - `6+`
-2. Determine whether the sport category is:
-   - general sport context: Categories `1-3`
-   - max-strength sport context: Category `4`
-3. Use phase to determine reps and baseline intensity.
-4. Use experience to increase sets before increasing intensity.
-5. Clamp intensity to the age group's safety ceiling if needed.
+Novices (0 to 1 year, one year included) never do more than 3 sets of anything (ACSM 2009: 1–3 sets per exercise for novices).
 
-For `unilateral_accessory` exercises:
+## %1RM on primary lifts
 
-1. Use a fixed displayed set count of `3`.
-2. Keep unilateral work in a practical rep range:
-   - `GPP = 8`
-   - `SPP = 8`
-   - `SSP = 6`
-3. Treat the displayed sets as the working sets for each side rather than doubling the count.
+| Phase | Categories 1–3 | Category 4 (max strength) | Novices (0–1 years), any category |
+|-------|----------------|---------------------------|-----------------------------------|
+| GPP | 65% | 65% | 65% |
+| SPP | 70% | 75% | 65% |
+| SSP | 75% | 80% | 65% |
 
-For `anti_rotation` exercises:
+14–17 athletes are capped at 85% and 18+ at 90%; neither cap binds at these loads. Every reps × %1RM pair sits inside the NSCA rep-max table (Nuzzo et al. 2024, Table 1); `prescriptionInvariants.test.ts` checks it for every category, phase, age and training age.
 
-1. Use `3` sets for `0-1` years and `4` sets for `2-5` / `6+`.
-2. Use a step-based prescription of `6 steps`.
-3. Keep the tracker box count aligned to the prescribed scaled set count.
+Training Science's Load row reads these numbers from the code (`primaryLiftLoadRange`): Build 65%, Train 70–75%, Sharpen 75–80%.
 
-For `upper_body_accessory` exercises:
+## Rest floors
 
-1. Use `3` sets for `0-1` years and `4` sets for `2-5` / `6+`.
-2. Use practical hypertrophy-strength rep ranges:
-   - `GPP = 8`
-   - `SPP = 8`
-   - `SSP = 6`
-3. Apply this to non-primary upper-body push and pull work so these exercises do not inherit `6 x 13`.
+Primary lifts, other barbell lifts, explosive work and sprints rest at least 120 s in every phase (ACSM 2009: at least 2–3 min for core and power exercises). Carries and conditioning keep the category's short rest on purpose. Everything else uses the category's strength rest (30–120 s by category and phase).
 
-For `core_accessory` exercises:
+## Session length
 
-1. Use a fixed displayed set count of `3`.
-2. Use practical core strength reps:
-   - `GPP = 8`
-   - `SPP = 8`
-   - `SSP = 6`
+`estimateSessionMinutes` adds, for each exercise, its sets × (work + rest), then 5 minutes of transitions. Work is 3 s per rep (twice for each side), the seconds of a hold (twice for each side), 1 s per metre and 1.5 s per step. It is fed the dose the athlete sees, so the minutes on Today, the calendar and the workout card match the workout.
 
-For `mobility_recovery` exercises:
+## Not decided here
 
-1. Keep recovery work out of the heavy scaling matrix.
-2. Use a recovery-style default of `1 x 30s each side`.
-3. This prevents cooldown work from ever showing prescriptions like `6 x 13`.
+- The 14–17 beginner dose (2 sets at 60%) is not decided and not implemented.
+- The week-to-week wave and the deload are a separate change.
+- Distances (20 m carries and sprints) and hold times (30 s) are starting values for the coach to confirm.
 
-## Reps By Phase
+## References
 
-| Phase | Reps |
-|-------|------|
-| `GPP` | `10` |
-| `SPP` | `8` |
-| `SSP` | `6` |
-
-## Sets By Experience
-
-| Experience Bucket | Sets |
-|-------------------|------|
-| `0-1` | `3` |
-| `2-5` | `4` |
-| `6+` | `4` |
-
-## Intensity By Phase And Sport Context
-
-### General Sport Context
-
-Used for categories `1-3`.
-
-| Phase | % of 1RM |
-|-------|----------|
-| `GPP` | `65%` |
-| `SPP` | `70%` |
-| `SSP` | `75%` |
-
-### Max-Strength Sport Context
-
-Used for category `4`.
-
-| Phase | % of 1RM |
-|-------|----------|
-| `GPP` | `65%` |
-| `SPP` | `75%` |
-| `SSP` | `80%` |
-
-## Experience Progression Table
-
-### General Sport Context
-
-| Experience | GPP | SPP | SSP |
-|------------|-----|-----|-----|
-| `0-1` | `3 x 10 @ 65%` | `3 x 8 @ 65%` | `3 x 6 @ 65%` |
-| `2-5` | `4 x 10 @ 65%` | `4 x 8 @ 70%` | `4 x 6 @ 75%` |
-| `6+` | `4 x 10 @ 65%` | `4 x 8 @ 70%` | `4 x 6 @ 75%` |
-
-### Max-Strength Sport Context
-
-| Experience | GPP | SPP | SSP |
-|------------|-----|-----|-----|
-| `0-1` | `3 x 10 @ 65%` | `3 x 8 @ 65%` | `3 x 6 @ 65%` |
-| `2-5` | `4 x 10 @ 65%` | `4 x 8 @ 75%` | `4 x 6 @ 80%` |
-| `6+` | `4 x 10 @ 65%` | `4 x 8 @ 75%` | `4 x 6 @ 80%` |
-
-## Key Guardrails
-
-| Rule | Outcome |
-|------|---------|
-| Barbell/trap-bar primary lifts should not exceed `4` working sets | Prevents volume inflation like `6` working sets |
-| Primary loaded lifts should not exceed `10` reps | Prevents prescriptions like `13` reps on heavy lifts |
-| Unilateral lower-body accessories display working sets, not doubled per-side set counts | Keeps `3` boxes aligned with `3` prescribed sets |
-| Dynamic anti-rotation work can use step-based reps | Supports prescriptions like `4 x 6 steps` |
-| Upper-body accessories now use explicit set/rep rules | Prevents dumbbell press, row, and pull accessory work from rendering `6 x 13` |
-| Core accessories now use explicit set/rep rules | Prevents hanging leg raises and similar drills from rendering `6 x 13` |
-| Mobility and cooldown work bypass the strength matrix | Prevents stretches from rendering `6 x 13` |
-| Experience increases sets before intensity | Early progression favors capacity before heavier loading |
-| Max-strength sports get the highest loading | Peak endpoint is `4 x 6 @ 80%` |
-
-## What Still Uses The Existing Matrix
-
-The older category matrix still applies to:
-
-| Exercise Type | Example |
-|---------------|---------|
-| Dumbbell accessory strength work | Rows, presses, many non-special-cased accessories |
-| Weighted non-dynamic accessory work outside the named families | Remaining special cases not yet given their own profile |
-| Bodyweight work | Push-ups, planks, pull-up progressions |
-| Power/explosive work | Jumps, throws, plyometric variations |
-
-That means the system is now:
-
-| Layer | Purpose |
-|-------|---------|
-| Guardrail formula | Keep primary loaded lifts practical and explainable |
-| Existing matrix | Preserve category nuance for accessory, bodyweight, and power work |
-
-## Review Questions
-
-Use this document to review the formula with the team:
-
-| Question | Why It Matters |
-|----------|----------------|
-| Should `2-5` and `6+` stay identical for primary loaded lifts? | Right now experience beyond `2-5` does not add more volume |
-| Should novice athletes stay at `65%` in all phases, or only until `SPP`? | This is currently the most conservative choice |
-| Should any non-barbell implement also qualify as a primary loaded lift? | For example, machines or specialty bars |
-| Should `SPP` for max-strength sports stay at `75%`, or be lower for some categories? | This affects fatigue and readiness heading into `SSP` |
-| Should all unilateral lower-body accessories stay at `3` sets, or should some advanced variants move to `4`? | This controls per-side workload and screen clarity |
-| Should more anti-rotation drills use step-based prescriptions, or only marching variations? | This affects whether the anti-rotation profile remains narrow or becomes a larger family |
-
-## Current Implementation References
-
-- `convex/intensityScaling.ts`
-- `convex/programTemplates.ts`
-- `convex/gppWorkoutSessions.ts`
-- `convex/__tests__/categoryIntensity.test.ts`
+- `convex/intensityScaling.ts` (`getExerciseDose`, `prescribeTemplateExercise`, `estimateSessionMinutes`)
+- `convex/doses.ts` (how the queries load a profile, exercises and maxes)
+- `convex/__tests__/prescriptionInvariants.test.ts`
