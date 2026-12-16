@@ -868,6 +868,31 @@ describe('what the athlete actually trains', () => {
     expect(execute!.exercises[2].sets[0]).toMatchObject({ completed: true, durationSeconds: 21 })
   })
 
+  it('keeps separate logs when a repeated restricted lift has only one safe replacement', async () => {
+    const { t, ids, asAthlete, templateId, lifts } = await withLifts(
+      ['weighted_pull_up', 'weighted_pull_up'],
+      ['assisted_pull_up']
+    )
+    await t.run(async (ctx) => {
+      await ctx.db.patch(ids.programId, { skillLevel: 'Novice' })
+      await ctx.db.patch(templateId, { skillLevel: 'Novice' })
+    })
+    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+    })
+    const { exercises } = (await t.run((ctx) => ctx.db.get(sessionId)))!
+    expect(exercises.slice(1).map((e) => e.exerciseId)).toEqual([
+      lifts.assisted_pull_up,
+      lifts.assisted_pull_up,
+    ])
+    exercises[2].sets[0] = { completed: true, skipped: false, repsCompleted: 6 }
+    await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, { sessionId, exercises })
+    const resume = () => asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+    expect((await resume())!.exercises).toEqual(exercises)
+    await t.run((ctx) => ctx.db.delete(lifts.assisted_pull_up))
+    expect((await resume())!.exercises).toEqual(exercises)
+  })
+
   it('keeps the calendar available when a future locked workout lacks an alternative', async () => {
     const { t, ids, asAthlete, templateId } = await withLifts(['depth_jump'])
     await t.run((ctx) =>
@@ -915,25 +940,31 @@ describe('what the athlete actually trains', () => {
     expect(next!.exercises[2]).toMatchObject({ targetWeight: 130 })
   })
 
-  it('uses the linked youth intake when a legacy program has no age, including at Start', async () => {
-    const { t, ids, asAthlete, templateId } = await withLifts(['back_squat'])
-    await t.run(async (ctx) => {
-      const program = (await ctx.db.get(ids.programId))!
-      await ctx.db.patch(program.intakeResponseId, { ageGroup: '14-17' })
-      await ctx.db.patch(ids.programId, { ageGroup: undefined })
-    })
-    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
-      templateId,
-    })
-    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
-      templateId,
-    })
-    const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
-    expect(preview!.scalingInfo.ageGroup).toBe('14-17')
-    expect(execute!.scalingSnapshot!.ageGroup).toBe('14-17')
-    for (const workout of [preview, execute!.template])
-      expect(workout!.exercises[1]).toMatchObject({ scaledSets: 2, percentOf1RM: 60 })
-  })
+  it.each([undefined, '18-35'] as const)(
+    'uses the linked youth intake over legacy age %s at Start',
+    async (ageGroup) => {
+      const { t, ids, asAthlete, templateId } = await withLifts(['back_squat'])
+      await t.run(async (ctx) => {
+        const program = (await ctx.db.get(ids.programId))!
+        await ctx.db.patch(program.intakeResponseId, {
+          ageGroup: '14-17',
+          intakeType: 'reassessment',
+        })
+        await ctx.db.patch(ids.programId, { ageGroup })
+      })
+      const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+        templateId,
+      })
+      const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+        templateId,
+      })
+      const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+      expect(preview!.scalingInfo.ageGroup).toBe('14-17')
+      expect(execute!.scalingSnapshot!.ageGroup).toBe('14-17')
+      for (const workout of [preview, execute!.template])
+        expect(workout!.exercises[1]).toMatchObject({ scaledSets: 2, percentOf1RM: 60 })
+    }
+  )
 
   it('replaces restricted exercises in an old Novice template without refreshing the database', async () => {
     const { t, ids, asAthlete, templateId, lifts } = await withLifts(

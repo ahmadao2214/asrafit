@@ -43,8 +43,9 @@ export async function athleteDoseProfile(
   >,
   phase: string
 ): Promise<DoseProfile & { doseVersion: number }> {
-  const intake = program.ageGroup ? null : await ctx.db.get(program.intakeResponseId)
-  const ageGroup = program.ageGroup ?? (intake?.userId === userId ? intake.ageGroup : undefined)
+  // Older reassessments updated the linked answer but left the program age stale.
+  const intake = await ctx.db.get(program.intakeResponseId)
+  const ageGroup = (intake?.userId === userId ? intake.ageGroup : undefined) ?? program.ageGroup
   return {
     categoryId: program.gppCategoryId,
     skillLevel: program.skillLevel,
@@ -62,9 +63,9 @@ function prescribedRow(
   row: TemplateRow,
   exercise: Doc<'exercises'> | undefined,
   profile: DoseProfile,
-  oneRepMax?: number
+  oneRepMax?: number,
+  exerciseId = exercise?._id ?? row.exerciseId
 ) {
-  const exerciseId = exercise?._id ?? row.exerciseId
   const isSubstituted = exerciseId !== row.exerciseId
   return {
     ...row,
@@ -213,7 +214,7 @@ export function sessionDosedRows<Row extends TemplateRow>(
     const saved = prescriptions[index]
     const exercise = exercises.get(saved?.exerciseId ?? row.exerciseId)
     const max = snapshot.prescriptions ? saved?.oneRepMax : maxes[row.exerciseId]
-    return prescribedRow(row, exercise, snapshot, max)
+    return prescribedRow(row, exercise, snapshot, max, saved?.exerciseId)
   })
 }
 

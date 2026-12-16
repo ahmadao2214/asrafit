@@ -198,6 +198,31 @@ describe('a workout above the athlete’s level', () => {
     expect(next?._id).toBe(ids.workouts.Moderate[1])
   })
 
+  it('falls back from a same-level pick missing a safe lift, then credits the fallback', async () => {
+    const { ids, asMe, t, saveOverrides, addSession } = await setup()
+    const [first, second, picked] = ids.workouts.Moderate
+    await t.run(async (ctx) => {
+      const exerciseId = await ctx.db.insert('exercises', {
+        name: 'Depth Jump',
+        slug: 'depth_jump',
+        tags: [],
+      })
+      const [row] = (await ctx.db.get(picked))!.exercises
+      await ctx.db.patch(picked, { exercises: [{ ...row, exerciseId }] })
+    })
+    await saveOverrides({ focus: picked, day1: picked })
+    const slot = { phase: 'GPP' as const, week: 1, day: 1 }
+    expect((await asMe.query(api.scheduleOverrides.getTodayWorkout, {}))?._id).toBe(first)
+    expect(
+      (await t.query(internal.chatHands.readDay, { clerkId: 'clerk_0', slot })).templateId
+    ).toBe(first)
+    await addSession(first, 'completed')
+    const calendar = await asMe.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
+    expect(cards.find((card) => card.templateId === first)?.isCompleted).toBe(true)
+    expect((await asMe.query(api.scheduleOverrides.getTodayWorkout, {}))?._id).toBe(second)
+  })
+
   it('cannot become today’s focus', async () => {
     const { ids, asMe } = await setup()
     const focus = asMe.mutation(api.scheduleOverrides.setTodayFocus, {

@@ -47,7 +47,11 @@ function toolsFor(ctx: ActionCtx, clerkId: string): CallTool {
           : { program: null, message: 'No program yet: intake is not finished in the app.' }
       }
       case 'read_today':
-        return await ctx.runQuery(internal.chatHands.readToday, { clerkId })
+        return await ctx.runQuery(internal.chatHands.readToday, {
+          clerkId,
+          today: args.today as string | undefined,
+          timezoneOffsetMinutes: args.timezoneOffsetMinutes as number | undefined,
+        })
       case 'read_day':
         return await ctx.runQuery(internal.chatHands.readDay, { clerkId, slot: args.slot as Slot })
       case 'preview_reorder':

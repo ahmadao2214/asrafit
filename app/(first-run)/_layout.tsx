@@ -37,9 +37,10 @@ export default function FirstRunLayout() {
   const scheme = useSportScheme()
   const isDark = scheme === 'chalkboard'
   const ground = sportTheme(DEFAULT_SPORT, scheme).boardSurface.hex
-  const leave = useFirstRunEntryGuard()
+  const entry = useFirstRunEntryGuard()
 
-  if (leave) return <Redirect href={ATHLETE_HOME as Href} />
+  if (entry === 'wait') return null
+  if (entry === 'leave') return <Redirect href={ATHLETE_HOME as Href} />
 
   // Never in a session replay: the answers are about the athlete
   return (

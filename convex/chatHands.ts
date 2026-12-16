@@ -30,7 +30,7 @@ import {
   mainTemplateIndices,
   normalizeExerciseOrder,
 } from '../lib/executionOrder'
-import { loadProgramCompletion } from './programCompletion'
+import { athleteDayArgs } from './athleteClock'
 import { athleteDoseProfile, dosedRows, loadTemplateExercises, sessionDosedRows } from './doses'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 
@@ -247,7 +247,7 @@ export const readDay = internalQuery({
 
 /** Today's workout through the app's own Today logic, in the athlete's saved order. */
 export const readToday = internalQuery({
-  args: athlete,
+  args: { ...athlete, ...athleteDayArgs },
   returns: v.object({
     templateId: v.union(v.id('program_templates'), v.null()),
     name: v.union(v.string(), v.null()),
@@ -267,7 +267,7 @@ export const readToday = internalQuery({
       sessionId: null,
       version: null,
     }
-    const today = await todayWorkoutFor(ctx, args.clerkId)
+    const today = await todayWorkoutFor(ctx, args.clerkId, args)
     const user = await userFor(ctx, args.clerkId)
     if (!today || !user) return none
 
@@ -458,7 +458,7 @@ export const previewSwap = internalQuery({
     if (!inProgramRange(program, args.slotA) || !inProgramRange(program, args.slotB))
       return refuse('out_of_range')
 
-    const { existingOverride, templateA, templateB } = await resolveSlotPair(
+    const { completion, existingOverride, templateA, templateB } = await resolveSlotPair(
       ctx,
       program,
       args.slotA,
@@ -467,7 +467,6 @@ export const previewSwap = internalQuery({
     if (!templateA || !templateB) return refuse('empty_slot')
 
     // Same rule the swap itself enforces: a workout done in this block stays put.
-    const completion = await loadProgramCompletion(ctx, program)
     if (completion.isSlotDone(args.slotA) || completion.isSlotDone(args.slotB)) {
       return refuse('completed')
     }

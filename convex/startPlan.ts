@@ -90,10 +90,7 @@ async function cascadeFor(
   const today = athleteToday(day)
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
 
-  const existingOverride = await ctx.db
-    .query('user_schedule_overrides')
-    .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-    .first()
+  const existingOverride = completion.override
 
   // Today's slot, with the calendar's own mapping
   const todaySlot = slotOnDate(program, (anchor) =>
@@ -104,47 +101,11 @@ async function cascadeFor(
   const workoutsPerWeek = trainingDays.length
   const todayIndex = getAbsoluteIndex(todaySlot, workoutsPerWeek, weeksPerPhase)
 
-  const allTemplates = await ctx.db
-    .query('program_templates')
-    .withIndex('by_category_skill', (q) =>
-      q.eq('gppCategoryId', program.gppCategoryId).eq('skillLevel', program.skillLevel)
-    )
-    .collect()
-
-  const templateLookup = new Map<string, (typeof allTemplates)[0]>()
-  for (const t of allTemplates) templateLookup.set(`${t.phase}-${t.week}-${t.day}`, t)
-
-  // Current slot assignments, overrides applied
-  const slotOverrides = completion.slotOverrides
-  // A slot the athlete swapped can hold a workout of the level they had then:
-  // an eligible swap moves with the rest.
-  const byId = new Map(allTemplates.map((t) => [t._id.toString(), t]))
-  const otherIds = [...new Set(slotOverrides.map((o) => o.templateId))].filter(
-    (id) => !byId.has(id.toString())
-  )
-  for (const doc of await Promise.all(otherIds.map((id) => ctx.db.get(id))))
-    if (doc) byId.set(doc._id.toString(), doc)
-  const overrideLookup = new Map<string, string>()
-  for (const override of slotOverrides) {
-    overrideLookup.set(
-      `${override.phase}-${override.week}-${override.day}`,
-      override.templateId.toString()
-    )
-  }
-
-  // A slot's default workout, as the calendar maps it: with fewer or more
-  // than four weeks a phase, user weeks map to template weeks
-  const defaultTemplateForSlot = (slot: WorkoutSlot) =>
-    templateLookup.get(
-      `${slot.phase}-${mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)}-${slot.day}`
-    )
-  const getTemplateForSlot = (slot: WorkoutSlot) => {
-    const overrideId = overrideLookup.get(`${slot.phase}-${slot.week}-${slot.day}`)
-    // An override whose workout was deleted falls back to the default, as
-    // Today and completion read it: otherwise the shift would save one
-    // workout into two slots
-    return (overrideId ? byId.get(overrideId) : undefined) ?? defaultTemplateForSlot(slot)
-  }
+  const {
+    slotOverrides,
+    workoutAt: getTemplateForSlot,
+    defaultAt: defaultTemplateForSlot,
+  } = completion
 
   // Which slot currently holds the selected workout
   let selectedSlot: WorkoutSlot | null = null
@@ -191,13 +152,12 @@ async function cascadeFor(
   const rangeTemplates = slotsInRange.map((slot) => getTemplateForSlot(slot))
 
   // Today's slot gets the selected workout; each later slot the one before it
-  const newAssignments: { slot: WorkoutSlot; templateId: string }[] = [
-    { slot: slotsInRange[0], templateId: templateId.toString() },
+  const newAssignments: { slot: WorkoutSlot; templateId: Id<'program_templates'> }[] = [
+    { slot: slotsInRange[0], templateId },
   ]
   for (let i = 1; i < slotsInRange.length; i++) {
     const previous = rangeTemplates[i - 1]
-    if (previous)
-      newAssignments.push({ slot: slotsInRange[i], templateId: previous._id.toString() })
+    if (previous) newAssignments.push({ slot: slotsInRange[i], templateId: previous._id })
   }
 
   const newSlotOverrides = slotOverrides.filter((o) => {
@@ -210,15 +170,7 @@ async function cascadeFor(
   })
   for (const assignment of newAssignments) {
     if (defaultTemplateForSlot(assignment.slot)?._id.toString() === assignment.templateId) continue
-    const assigned = byId.get(assignment.templateId)
-    if (assigned) {
-      newSlotOverrides.push({
-        phase: assignment.slot.phase,
-        week: assignment.slot.week,
-        day: assignment.slot.day,
-        templateId: assigned._id,
-      })
-    }
+    newSlotOverrides.push({ ...assignment.slot, templateId: assignment.templateId })
   }
 
   // Never hand a finished session to a different slot (see keepsDone)

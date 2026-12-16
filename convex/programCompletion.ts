@@ -11,7 +11,9 @@ import {
   type SlotRef,
 } from './blockCompletion'
 import { isAboveLevel } from './programShape'
-import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
+import { userTrainingYears } from './userPrograms'
+import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 
 /**
  * What the athlete has done in their program, slot by slot. Today, the
@@ -37,44 +39,73 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
       .collect(),
   ])
 
-  // A deleted or now-ineligible pick falls back to the default everywhere.
-  // Otherwise Today could offer the default but never give credit for it.
-  const known = new Set(templates.map((t) => String(t._id)))
-  const unknownIds = [
-    ...new Set((override?.slotOverrides ?? []).map((o) => String(o.templateId))),
-  ].filter((id) => !known.has(id))
-  const unavailable = new Set<string>()
-  await Promise.all(
-    unknownIds.map(async (id) => {
-      const doc = await ctx.db.get(id as Doc<'program_templates'>['_id'])
-      if (!doc || isAboveLevel(program, doc)) unavailable.add(id)
-    })
-  )
+  // Match intake's by_assignment.first() if a catalog contains duplicate slots.
+  // Both indexes order documents within a slot by creation time.
+  const defaults = new Map<string, Doc<'program_templates'>>()
+  const byId = new Map(templates.map((t) => [t._id, t]))
+  for (const template of templates) {
+    const key = slotKey(template)
+    if (!defaults.has(key)) defaults.set(key, template)
+  }
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-  const layoutTemplates = templates.map((t) => ({
-    _id: t._id,
-    phase: t.phase,
-    week: t.week,
-    day: t.day,
-  }))
+  const layoutTemplates = [...defaults.values()]
+  const defaultAt = (slot: SlotRef) =>
+    defaults.get(slotKey({ ...slot, week: mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) }))
+
+  // Check only the saved picks. A missing or unsafe swap must fall back in
+  // the layout itself so the workout Today offers also earns completion.
+  const picks = new Set((override?.slotOverrides ?? []).map((o) => o.templateId))
+  const unavailable = new Set<string>(picks)
+  if (picks.size) {
+    const picked = await Promise.all([...picks].map(async (id) => byId.get(id) ?? ctx.db.get(id)))
+    const valid = picked.filter(
+      (doc): doc is Doc<'program_templates'> => doc !== null && !isAboveLevel(program, doc)
+    )
+    const exercises = await loadTemplateExercises(ctx, valid)
+    const yearsOfExperience = await userTrainingYears(ctx, program.userId)
+    for (const doc of valid) {
+      try {
+        selectExercises(
+          doc.exercises,
+          exercises,
+          { phase: doc.phase, yearsOfExperience },
+          doc.skillLevel
+        )
+        byId.set(doc._id, doc)
+        unavailable.delete(doc._id)
+      } catch (error) {
+        if (!(error instanceof ExerciseUnavailable)) throw error
+      }
+    }
+  }
   const eligible = (o: LayoutOverride) => !unavailable.has(o.templateId)
   const slotOverrides = (override?.slotOverrides ?? []).filter(eligible)
   const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase)
   const layoutWith = (overrides: readonly LayoutOverride[]) =>
     programLayout(layoutTemplates, overrides.filter(eligible), weeksPerPhase)
-  const layoutByKey = new Map(layout.map((slot) => [slotKey(slot), slot.templateId]))
+  const layoutByKey = new Map(
+    layout.map((slot) => [slotKey(slot), slot.templateId as Id<'program_templates'>])
+  )
+  const templateAt = (slot: SlotRef) => layoutByKey.get(slotKey(slot))
   const counted = sessions.filter((s) => countsAsDone(s, program))
   const done = doneSlots(layout, counted)
 
   return {
     slotOverrides,
+    override,
+    templates: [...byId.values()],
+    currentWeekSlots: layout.filter(
+      (s) => s.phase === program.currentPhase && s.week === program.currentWeek
+    ),
+    defaultAt,
+    workoutAt: (slot: SlotRef) => {
+      const id = templateAt(slot)
+      return id ? byId.get(id) : undefined
+    },
     /** Completed sessions that count as progress (no Redos, this block only). */
     sessions: counted,
     /** Every workout logged in this block, Redos included (for history). */
     logged: sessions.filter((s) => countsAsDone({ ...s, redo: undefined }, program)),
-    /** The workout a slot holds, overrides applied. */
-    templateAt: (slot: SlotRef) =>
-      layoutByKey.get(slotKey(slot)) as Id<'program_templates'> | undefined,
     /** The session that did this slot, if it is done. */
     sessionFor: (slot: SlotRef) => done.get(slotKey(slot)),
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),

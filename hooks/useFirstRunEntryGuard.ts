@@ -24,7 +24,8 @@ export function useFirstRunAccount() {
 }
 
 /**
- * True when the First Run screen just entered should hand over to the
+ * While waiting, keep the stack unmounted so focus cannot change the draft.
+ * Leave when the First Run screen just entered should hand over to the
  * athlete tabs: the athlete arrived already signed in with a program, as
  * browser Back/Forward does after sign-in or from a workout. The verdict is
  * taken once per entry (see `firstRunEntry`), so an account that gets its
@@ -37,7 +38,7 @@ export function useFirstRunAccount() {
  * Keyed by route segments, not the pathname: the First Run's opening and
  * Today are both `/` on web.
  */
-export function useFirstRunEntryGuard(): boolean {
+export function useFirstRunEntryGuard(): Verdict {
   const segments = useSegments() as string[]
   const account = useFirstRunAccount()
   const entry = useRef<{ key: string; verdict: Verdict } | null>(null)
@@ -46,12 +47,12 @@ export function useFirstRunEntryGuard(): boolean {
     // Elsewhere (this layout can stay mounted under the tabs): forget the
     // verdict so coming back through history decides again.
     entry.current = null
-    return false
+    return 'stay'
   }
   const key = segments.join('/')
   if (entry.current?.key !== key) entry.current = { key, verdict: 'wait' }
   if (entry.current.verdict === 'wait') {
     entry.current.verdict = firstRunEntry(account)
   }
-  return entry.current.verdict === 'leave'
+  return entry.current.verdict
 }

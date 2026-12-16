@@ -208,7 +208,7 @@ export const getCurrentProgramState = query({
       gppCategoryId: program.gppCategoryId,
       phase: program.currentPhase,
       skillLevel: program.skillLevel,
-      ageGroup: program.ageGroup ?? intake?.ageGroup ?? null,
+      ageGroup: intake?.ageGroup ?? program.ageGroup ?? null,
       week: program.currentWeek,
       day: program.currentDay,
       programId: program._id,

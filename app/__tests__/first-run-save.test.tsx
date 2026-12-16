@@ -54,6 +54,7 @@ const mockCreateUser = jest.fn(async (_args: unknown) => 'u1')
 const mockRecordTerms = jest.fn(async (_args: unknown) => ({ ok: true }))
 const mockCompleteIntake = jest.fn(async (_args: unknown) => ({ keptExistingProgram: false }))
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: async () => null }),
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
   useQuery: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
@@ -263,6 +264,19 @@ describe('Save your plan', () => {
       expect.any(Number),
     ])
     expect(router.replace).toHaveBeenCalled()
+  })
+
+  it('keeps the draft when an older server kept a plan without completing intake', async () => {
+    mockCompleteIntake
+      .mockRejectedValueOnce(
+        new Error('ArgumentValidationError: Object contains extra field `today`')
+      )
+      .mockResolvedValueOnce({ keptExistingProgram: true })
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    await show()
+    await signUpWithEmailCode()
+    expect(router.replace).not.toHaveBeenCalled()
+    expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
   })
 
   it('names the missing starting workout instead of blaming the connection', async () => {

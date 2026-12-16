@@ -360,6 +360,23 @@ describe('completeIntake never saves an empty plan', () => {
     expect(after.user?.intakeCompletedAt).toBeUndefined()
   })
 
+  it('schedules the same first Day 1 that passed intake when the catalog has a duplicate', async () => {
+    const t = newTest()
+    const { sportId } = await setup(t)
+    const first = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...template } = (await ctx.db.query('program_templates').first())!
+      await ctx.db.insert('program_templates', { ...template, exercises: [] })
+      return _id
+    })
+    const athlete = t.withIdentity({ subject: clerkId })
+    await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    const today = await athlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(today?._id).toBe(first)
+    const calendar = await athlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
+    expect(cards[0]?.templateId).toBe(first)
+  })
+
   it('refuses a reassessment that moves to a level with no first workout', async () => {
     const t = newTest()
     const { sportId, userId } = await setup(t)

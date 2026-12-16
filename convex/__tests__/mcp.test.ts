@@ -158,6 +158,24 @@ describe('MCP sign-in and tool calls', () => {
     expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent)
   })
 
+  it('honors a local focus across UTC midnight when the chat client supplies the offset', async () => {
+    const { t, asAthlete, dayTwo, sessionId } = await fixture()
+    const token = await sign(key)
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: 'abandoned' }))
+    await asAthlete.mutation(api.scheduleOverrides.setTodayFocus, { templateId: dayTwo })
+    // A 4:30pm Pacific pick remains in focus at 5pm, after UTC midnight.
+    const focusTime = new Date('2025-12-17T00:30:00Z')
+    await t.run(async (ctx) => {
+      const focus = (await ctx.db.query('user_schedule_overrides').first())!
+      await ctx.db.patch(focus._id, { todayFocusSetAt: focusTime.getTime() })
+    })
+    const day = { today: '2025-12-16', timezoneOffsetMinutes: 480 }
+    const screen = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, day)
+    expect(screen?._id).toBe(dayTwo)
+    const result = await callTool(t, token, 'read_today', day)
+    expect(result.structuredContent.templateId).toBe(dayTwo)
+  })
+
   it('acts only on the athlete named in the token', async () => {
     const { t } = await fixture()
     const stranger = await sign(key, { claims: { sub: 'clerk_nobody' } })

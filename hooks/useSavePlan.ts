@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useConvexAuth, useMutation } from 'convex/react'
+import { useConvex, useConvexAuth, useMutation } from 'convex/react'
 import { useClerk } from '@clerk/clerk-expo'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
@@ -28,6 +28,7 @@ export function useSavePlan() {
   const { user } = useAuth()
   // The live Clerk object, so the id is right straight after setActive.
   const clerk = useClerk()
+  const convex = useConvex()
   const createUser = useMutation(api.users.createUser)
   const recordTermsAcceptance = useMutation(api.users.recordTermsAcceptance)
   const completeIntake = useMutation(api.userPrograms.completeIntake)
@@ -85,10 +86,18 @@ export function useSavePlan() {
         // completeIntake rejects the day fields, so save without them.
         if (!rejectsLocalDayArgs(error)) throw error
         result = await completeIntake(base)
+        // An old server can keep a half-saved program without repairing it.
+        // State requires the completion marker, the calendar requires the intake.
+        if (result.keptExistingProgram) {
+          const state = await convex.query(api.userPrograms.getCurrentProgramState, {})
+          if (!state || !(await convex.query(api.workoutCalendar.getFullProgramCalendar, {}))) {
+            throw new Error('The existing program is incomplete.', { cause: error })
+          }
+        }
       }
       return { keptExistingProgram: result.keptExistingProgram }
     },
-    [draft, user, clerk, createUser, recordTermsAcceptance, completeIntake]
+    [draft, user, clerk, convex, createUser, recordTermsAcceptance, completeIntake]
   )
 }
 

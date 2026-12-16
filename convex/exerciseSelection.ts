@@ -92,6 +92,7 @@ export function selectExercises(
   const allowAdvanced =
     level === 'Advanced' && profile.yearsOfExperience >= ADVANCED_MIN_TRAINING_YEARS
   const used = new Set(rows.filter((row) => !isWarmupRow(row)).map((row) => row.exerciseId))
+  const replacementsBySource = new Map<string, Exercise>()
   return rows.map((row) => {
     const original = exercises.get(row.exerciseId)
     if (!original)
@@ -123,9 +124,13 @@ export function selectExercises(
       const candidate = slug && exercises.get(slug)
       if (!candidate || used.has(candidate._id) || (!allowAdvanced && restricted(candidate)))
         continue
+      if (unsafe) replacementsBySource.set(row.exerciseId, candidate)
       used.add(candidate._id)
       return candidate
     }
+    // Only a repeated restricted source can reuse its own safe alternative.
+    const repeat = replacementsBySource.get(row.exerciseId)
+    if (repeat) return repeat
     if (unsafe)
       throw new ExerciseUnavailable(
         'A suitable alternative is missing from this workout. Please contact support.'
