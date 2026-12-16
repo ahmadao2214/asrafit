@@ -21,13 +21,14 @@ import {
   type DoseProfile,
   type Intensity,
 } from './intensityScaling'
+import { userTrainingYears } from './userPrograms'
 
 type TemplateRow = Doc<'program_templates'>['exercises'][number]
 
 /**
  * The athlete's dose profile for a phase, as a session started now records
- * it: their program's category and age group, the latest intake's years of
- * training, and the current dose version.
+ * it: their program's category and age group, their years of training today
+ * (their answer plus the years since), and the current dose version.
  */
 export async function athleteDoseProfile(
   ctx: QueryCtx,
@@ -35,16 +36,11 @@ export async function athleteDoseProfile(
   program: Pick<Doc<'user_programs'>, 'gppCategoryId' | 'ageGroup'>,
   phase: string
 ): Promise<DoseProfile & { doseVersion: number }> {
-  const intake = await ctx.db
-    .query('intake_responses')
-    .withIndex('by_user', (q) => q.eq('userId', userId))
-    .order('desc')
-    .first()
   return {
     categoryId: program.gppCategoryId,
     phase,
     ageGroup: normalizeAgeGroup(program.ageGroup),
-    yearsOfExperience: intake?.yearsOfExperience ?? 0,
+    yearsOfExperience: await userTrainingYears(ctx, userId),
     doseVersion: CURRENT_DOSE_VERSION,
   }
 }

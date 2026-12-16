@@ -54,6 +54,8 @@ Everything else shows effort (RPE) where these show a %.
 
 Novices (0 to 1 year, one year included) never do more than 3 sets of anything (ACSM 2009: 1–3 sets per exercise for novices).
 
+**Years of training** are the athlete's last intake answer plus the years since (`trainingYears`), so a first-year dose ends without a new intake. Intake's "1–2 years" is stored as 1, so it counts as a novice until a year has passed.
+
 **Lighter start at 14–17.** An athlete aged 14–17 with 0 to 1 year of training does at most 2 sets of anything in GPP (`YOUTH_START_MAX_SETS`), with main lifts at 60% (`YOUTH_START_PRIMARY_PERCENT`). By week that is 1 / 2 / 2 / 1. SPP and SSP give them the same dose as any other novice.
 
 **Nordic curls.** 3 × 6 with at least 120 s of rest in every category and phase. They lower the whole body on the hamstrings, so the category matrix's higher reps on short rest could not be done as written.
@@ -75,7 +77,7 @@ The sets above are the peak week's (week 3). Every other week scales them by the
 - **Saved.** `startSession` saves the week as `scalingSnapshot.templateWeek`, after any cascade. An open or finished session keeps it whatever the schedule does later. A version 2 session without it keeps the peak sets it started with.
 - **Calendar.** A card for a workout not started uses its own slot's week, so one workout in two weeks can show two lengths. An open or finished workout's own card uses its session's dose.
 - **Versioned.** The week rounding is part of the dose version. Changing `WEEK_VOLUME_MULTIPLIERS` or `weekSets` needs a new `doseVersion`, so saved sessions keep their sets.
-- Example, goblet squat, C1 GPP: novice 2 / 3 / 3 / 2 × 12; two years and up 4 / 5 / 6 / 4 × 13; 30 s rest and RPE 6–7 in every week.
+- Example, goblet squat, C1 GPP: novice 2 / 3 / 3 / 2 × 12 (1 / 2 / 2 / 1 at 14–17); two years and up 4 / 5 / 6 / 4 × 13; 30 s rest and RPE 6–7 in every week.
 
 ## %1RM on primary lifts
 

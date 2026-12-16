@@ -336,8 +336,8 @@ function SectionBody({
     <YStack gap="$2">
       <Body>Rest periods target a specific energy system and a specific adaptation.</Body>
       <Body>
-        Main barbell lifts, jumps, throws and sprints rest at least 2 minutes in every phase, so
-        each set is done at full quality.
+        Main barbell lifts, jumps, throws, sprints and Nordic curls rest at least 2 minutes in every
+        phase, so each set is done at full quality.
       </Body>
       <Body>
         Everything else rests 30 seconds to 2 minutes, depending on your sport and phase. Shorter

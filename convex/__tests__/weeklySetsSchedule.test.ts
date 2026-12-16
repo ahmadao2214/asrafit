@@ -11,7 +11,7 @@ import { api } from '../_generated/api'
 import { convexModules } from '../../jest/convexModules'
 import type { Id } from '../_generated/dataModel'
 import { EXERCISES } from '../seedData'
-import { CURRENT_DOSE_VERSION } from '../intensityScaling'
+import { CURRENT_DOSE_VERSION, type AgeGroup } from '../intensityScaling'
 import { mapUserWeekToTemplateWeek } from '../weekMapping'
 
 const modules = convexModules()
@@ -43,7 +43,7 @@ const isoDay = (date: Date) =>
 type Calendar = { weeksPerPhase: number; currentWeek: number }
 
 async function setup(
-  athlete: { yearsOfExperience: number; ageGroup: '18-35' | '36+' },
+  athlete: { yearsOfExperience: number; ageGroup: AgeGroup; answeredAt?: number },
   calendar?: Calendar
 ) {
   const t = convexTest(schema, modules)
@@ -77,7 +77,7 @@ async function setup(
       assignedGppCategoryId: 1,
       assignedSkillLevel: 'Moderate',
       intakeType: 'initial',
-      completedAt: now,
+      completedAt: athlete.answeredAt ?? now,
     })
     const programId = await ctx.db.insert('user_programs', {
       userId,
@@ -257,6 +257,45 @@ describe('an 8-week phase, week by week', () => {
     expect([...unchanged]).toHaveLength(1)
     // The deload card is shorter than the peak card before it
     expect(card(8, 1).estimatedDurationMinutes).toBeLessThan(card(7, 1).estimatedDurationMinutes)
+  })
+})
+
+describe('training years count from the intake answer', () => {
+  const firstDose = async (answeredAt: number) => {
+    const { t, ids, asAthlete } = await setup({
+      yearsOfExperience: 1,
+      ageGroup: '14-17',
+      answeredAt,
+    })
+    // A check-in copies the old answer under a new date; it must not restart the clock
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...answer } = (await ctx.db.query('intake_responses').first())!
+      await ctx.db.insert('intake_responses', {
+        ...answer,
+        intakeType: 'reassessment',
+        completedPhase: 'SSP',
+        completedAt: Date.now(),
+      })
+    })
+    const templateId = ids.templates.W1D1
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId,
+    })
+    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+      skipCascade: true,
+    })
+    const session = (await t.run((ctx) => ctx.db.get(sessionId)))!
+    return [
+      gobletSets(preview!.exercises),
+      session.exercises[1].sets.length,
+      session.scalingSnapshot?.yearsOfExperience,
+    ]
+  }
+
+  it('a 14–17 athlete leaves the lighter start a year after answering', async () => {
+    expect(await firstDose(Date.now() - 300 * DAY)).toEqual([1, 1, 1])
+    expect(await firstDose(Date.now() - 370 * DAY)).toEqual([TRAINED_SETS[0], TRAINED_SETS[0], 2])
   })
 })
 
