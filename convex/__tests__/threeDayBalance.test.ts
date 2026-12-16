@@ -3,20 +3,14 @@
  * Upper A, Power). Over that week they train every basic movement, and the
  * sets they see keep push:pull and knee:hip work in balance.
  *
- * Sets are read from the runtime scaler, the way the workout preview shows
- * them (`programTemplates.getWorkoutWithScaling`): the bodyweight swap picks
- * the exercise shown, the original exercise's tags pick the dose. Nothing here
- * hard-codes a dose, so a change to the scaler is checked as it lands.
+ * Sets are read from `prescribeTemplateExercise` with the template's week, the
+ * way the preview and session start dose a workout, so every week of a phase is
+ * checked at the sets the athlete does. Nothing here hard-codes a dose: a
+ * change to the scaler is checked as it lands.
  */
 import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../generateTemplates'
 import type { GppCategoryId } from '../generateTemplates'
-import {
-  getBodyweightVariant,
-  getCategoryExerciseParameters,
-  getExerciseFocus,
-  getExperienceBucket,
-  type AgeGroup,
-} from '../intensityScaling'
+import { CURRENT_DOSE_VERSION, prescribeTemplateExercise, type AgeGroup } from '../intensityScaling'
 import { EXERCISES } from '../seedData'
 import { movementPatternOf, PULL_PATTERNS, PUSH_PATTERNS } from '../movementPatterns'
 import type { MovementPattern } from '../movementPatterns'
@@ -46,30 +40,31 @@ interface Shown {
   pattern: MovementPattern | undefined
 }
 
-/** What the athlete sees for one template exercise. */
+type TemplateExercise = ReturnType<typeof generateTemplate>['exercises'][number]
+
+/** What the athlete sees for one template exercise in one week of the phase. */
 function shown(
   category: GppCategoryId,
   phase: (typeof PHASES)[number],
   ageGroup: AgeGroup,
   years: number,
-  slug: string
+  week: number,
+  row: TemplateExercise
 ): Shown {
-  const exercise = bySlug.get(slug)
-  const focus = getExerciseFocus(exercise?.tags, exercise?.equipment)
-  const { sets } = getCategoryExerciseParameters(
-    category,
-    phase,
-    ageGroup,
-    years,
-    focus,
-    exercise?.tags,
-    exercise?.equipment
-  )
-  const shownSlug =
-    focus === 'bodyweight'
-      ? getBodyweightVariant(slug, phase, getExperienceBucket(years), exercise?.progressions).slug
-      : slug
-  return { slug: shownSlug, sets, pattern: movementPatternOf(shownSlug) }
+  const dose = prescribeTemplateExercise({
+    row,
+    exercise: bySlug.get(row.exerciseSlug),
+    profile: {
+      categoryId: category,
+      phase,
+      ageGroup,
+      yearsOfExperience: years,
+      doseVersion: CURRENT_DOSE_VERSION,
+      templateWeek: week,
+    },
+  })
+  const slug = dose.substitutedExerciseSlug ?? row.exerciseSlug
+  return { slug, sets: dose.scaledSets, pattern: movementPatternOf(slug) }
 }
 
 const isCooldown = (e: { notes?: string }) => e.notes === 'Cooldown'
@@ -91,7 +86,7 @@ function weeks(days: number[]): Week[] {
               exercises: days.flatMap((day) =>
                 generateTemplate(category, phase, level, week, day)
                   .exercises.filter((e) => e.section === 'main' && !isCooldown(e))
-                  .map((e) => shown(category, phase, age, years, e.exerciseSlug))
+                  .map((e) => shown(category, phase, age, years, week, e))
               ),
             }))
           )
@@ -187,12 +182,22 @@ describe('a three-day week', () => {
   })
 
   it('keeps the power day a power day, with its category’s signature', () => {
-    const POWER_PATTERNS: MovementPattern[] = ['jump', 'throw', 'carry', 'sprint', 'conditioning']
+    const POWER_PATTERNS: MovementPattern[] = [
+      'jump',
+      'throw',
+      'rotation',
+      'carry',
+      'sprint',
+      'conditioning',
+    ]
     const signature: Record<GppCategoryId, (slug: string) => boolean> = {
       1: (slug) => movementPatternOf(slug) === 'jump' || movementPatternOf(slug) === 'sprint',
-      2: (slug) => movementPatternOf(slug) === 'jump',
+      // A jump that leaves the floor: a landing drill alone is not the signature.
+      2: (slug) =>
+        movementPatternOf(slug) === 'jump' && !['snap_down', 'drop_landing'].includes(slug),
       3: (slug) =>
-        movementPatternOf(slug) === 'throw' && !!bySlug.get(slug)?.tags.includes('rotation'),
+        ['throw', 'rotation'].includes(movementPatternOf(slug) ?? '') &&
+        !!bySlug.get(slug)?.tags.includes('rotation'),
       4: (slug) => ['carry', 'conditioning'].includes(movementPatternOf(slug) ?? ''),
     }
     const wrong: string[] = []

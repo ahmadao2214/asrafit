@@ -192,10 +192,11 @@ describe('landing drills in the plans', () => {
       'plank',
       'hip_flexor_stretch',
     ])
+    // Category 2 lands first, then still jumps.
     expect(powerDay(2, 'Novice')).toEqual([
       'snap_down',
+      'pogo_hops',
       'med_ball_chest_pass',
-      'kettlebell_swing',
       'plank',
       'hip_flexor_stretch',
     ])

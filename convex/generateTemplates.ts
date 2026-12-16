@@ -9,7 +9,7 @@
  *
  * Template Structure:
  * - Day 1: Lower Body A (Squat dominant)
- * - Day 2: Upper Body A (Push emphasis)
+ * - Day 2: Upper Body A (Presses first, pulls to balance them)
  * - Day 3: Power/Conditioning
  * - Day 4: Lower Body B (Hinge dominant)
  * - Day 5: Upper Body B (Pull emphasis)
@@ -87,7 +87,7 @@ export const DAYS = [1, 2, 3, 4, 5, 6, 7] // Support up to 7 workout days per we
 type DayType = 'lower_a' | 'upper_a' | 'power' | 'lower_b' | 'upper_b' | 'full_body' | 'recovery'
 const DAY_TYPES: Record<number, DayType> = {
   1: 'lower_a', // Lower Body A - Squat dominant
-  2: 'upper_a', // Upper Body A - Push emphasis
+  2: 'upper_a', // Upper Body A - Presses first, pulls to balance them
   3: 'power', // Power/Conditioning
   4: 'lower_b', // Lower Body B - Hinge dominant
   5: 'upper_b', // Upper Body B - Pull emphasis
@@ -314,7 +314,7 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
   // Emphasis: Vertical power, landing mechanics, reactive strength
   2: {
     lower_a: {
-      basic: ['goblet_squat', 'hip_thrust', 'reverse_lunge', 'glute_bridge'],
+      basic: ['goblet_squat', 'hip_thrust', 'kickstand_rdl', 'reverse_lunge', 'glute_bridge'],
       moderate: ['back_squat', 'hip_thrust', 'bulgarian_split_squat', 'single_leg_rdl'],
       advanced: [
         'front_squat',
@@ -359,6 +359,7 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
     power: {
       basic: [
         'snap_down',
+        'pogo_hops',
         'med_ball_chest_pass',
         'kettlebell_swing',
         'jump_squat',

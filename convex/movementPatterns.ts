@@ -15,7 +15,7 @@
  *   vertical pulls (face pulls included).
  * A med ball chest pass counts as a horizontal push: it is the same pattern as
  * a press, thrown. Slams and rotational throws are not pushes or pulls.
- * Jumps, throws, carries, sprints, conditioning, core and mobility count in
+ * Jumps, throws, loaded rotation, carries, sprints, conditioning, core and mobility count in
  * neither ratio.
  */
 
@@ -28,6 +28,7 @@ export type MovementPattern =
   | 'vertical_pull'
   | 'jump'
   | 'throw'
+  | 'rotation'
   | 'carry'
   | 'sprint'
   | 'conditioning'
@@ -135,12 +136,14 @@ export const MOVEMENT_PATTERNS: Readonly<Record<string, MovementPattern>> = {
   deceleration_skater_jump: 'jump',
   lateral_single_leg_bounds: 'jump',
 
-  // Throws, slams and loaded rotation
+  // Throws and slams
   med_ball_slam: 'throw',
   rotational_med_ball_slam: 'throw',
   med_ball_rotational_throw: 'throw',
-  kneeling_med_ball_rotation: 'throw',
   med_ball_overhead_pass: 'throw',
+
+  // Loaded rotation under control: the ball is never let go
+  kneeling_med_ball_rotation: 'rotation',
 
   // Carries
   farmers_carry: 'carry',
