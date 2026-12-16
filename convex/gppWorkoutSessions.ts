@@ -1,4 +1,5 @@
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
+import { slotKey } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
 import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
@@ -857,6 +858,7 @@ export const startSession = mutation({
       yearsOfExperience: profile.yearsOfExperience,
       doseVersion: profile.doseVersion,
       templateWeek: profile.templateWeek,
+      slotKey: !redo && plan.slot ? slotKey(plan.slot) : undefined,
       phase: template.phase,
       ageGroup: normalizeAgeGroup(profile.ageGroup),
       prescriptions: rows.flatMap((row, i) =>

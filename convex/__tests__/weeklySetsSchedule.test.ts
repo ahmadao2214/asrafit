@@ -12,6 +12,7 @@ import { convexModules } from '../../jest/convexModules'
 import type { Id } from '../_generated/dataModel'
 import { EXERCISES } from '../seedData'
 import { CURRENT_DOSE_VERSION, type AgeGroup } from '../intensityScaling'
+import { loadProgramCompletion } from '../programCompletion'
 import { mapUserWeekToTemplateWeek } from '../weekMapping'
 
 const modules = convexModules()
@@ -501,6 +502,72 @@ describe('Start, preview and Today share one plan (Astra review)', () => {
       allocated: session.exercises[1].sets.length,
       savedWeek: session.scalingSnapshot?.templateWeek,
     }).toEqual({ cascade: true, today: 6, preview: 6, allocated: 6, savedWeek: 3 })
+  })
+
+  async function staleSwap(currentWeek: number) {
+    const athlete = await setup(
+      { yearsOfExperience: 1, ageGroup: '18-35' },
+      { weeksPerPhase: 4, currentWeek }
+    )
+    const { t, ids } = athlete
+    const { W1D1: first, W1D2: second } = ids.templates
+    await t.run(async (ctx) => {
+      const exerciseId = await ctx.db.insert('exercises', {
+        slug: 'depth_jump',
+        name: 'Depth Jump',
+        tags: [],
+      })
+      for (const id of currentWeek === 1 ? [second] : [first, second]) {
+        const [warmup, main] = (await ctx.db.get(id))!.exercises
+        await ctx.db.patch(id, { exercises: [warmup, { ...main, exerciseId }] })
+      }
+      await ctx.db.insert('user_schedule_overrides', {
+        userId: ids.userId,
+        userProgramId: ids.programId,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        slotOverrides: [
+          { phase: 'GPP', week: 1, day: 1, templateId: second },
+          { phase: 'GPP', week: 1, day: 2, templateId: first },
+        ],
+      })
+    })
+    return athlete
+  }
+
+  it('credits the occurrence Start selected when a stale swap falls back to a repeated workout', async () => {
+    const athlete = await staleSwap(1)
+    const { ids, asAthlete, t } = athlete
+    await doWorkout(athlete, ids.templates.W1D1, Date.now())
+    const credit = () =>
+      t.run(async (ctx) => {
+        const completion = await loadProgramCompletion(ctx, (await ctx.db.get(ids.programId))!)
+        return completion.currentWeekSlots.map(completion.isSlotDone)
+      })
+    expect(await credit()).toEqual([true, false])
+    await t.run((ctx) =>
+      ctx.db.insert('exercises', { slug: 'box_jump', name: 'Box Jump', tags: [] })
+    )
+    expect(await credit()).toEqual([true, false])
+    expect((await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {}))?._id).toBe(
+      ids.templates.W1D1
+    )
+  })
+
+  it('keeps a past swap and its legacy credit when a later week shifts', async () => {
+    const athlete = await staleSwap(2)
+    const { t, ids, asAthlete } = athlete
+    await finished(athlete, 'W1D1', ids.start + DAY)
+    const started = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W2D2,
+      today: isoDay(new Date()),
+    })
+    expect(started.cascadeApplied).toBe(true)
+    const saved = await t.run((ctx) => ctx.db.query('user_schedule_overrides').first())
+    expect(saved!.slotOverrides.filter((o) => o.week === 1).map((o) => o.templateId)).toEqual([
+      ids.templates.W1D2,
+      ids.templates.W1D1,
+    ])
   })
 
   it('a workout deleted from the schedule leaves its default in the shift (regression)', async () => {

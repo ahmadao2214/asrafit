@@ -8,6 +8,7 @@ import {
   programLayout,
   slotKey,
   type LayoutOverride,
+  type LayoutSlot,
   type SlotRef,
 } from './blockCompletion'
 import { isAboveLevel } from './programShape'
@@ -80,24 +81,20 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     }
   }
   const counted = sessions.filter((s) => countsAsDone(s, program))
-  // Match before falling back. Otherwise an earlier slot reverting to its
-  // default could take a later swap's completed session for the same template.
-  function resolve<T extends LayoutOverride>(overrides: readonly T[]) {
-    const original = programLayout(layoutTemplates, overrides, weeksPerPhase)
-    const earned = doneSlots(original, counted)
-    const slotOverrides = overrides.filter(
-      (o) =>
-        !unavailable.has(o.templateId) ||
-        (byId.has(o.templateId as Id<'program_templates'>) &&
-          earned.get(slotKey(o))?.templateId === o.templateId)
-    )
-    if (slotOverrides.length === overrides.length)
-      return { layout: original, done: earned, slotOverrides }
+  type Session = (typeof counted)[number]
+  const recorded = new Map<string, Session>()
+  for (const session of counted) {
+    const key = session.scalingSnapshot?.slotKey
+    if (key) recorded.set(key, session)
+  }
 
-    const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase)
-    const reserved = new Set<(typeof counted)[number]>()
+  // Reserve known occurrences before assigning remaining sessions in order.
+  // An earlier fallback must never take a later swap's completed session.
+  function match(layout: LayoutSlot[], known: Map<string, Session>) {
+    if (!known.size) return doneSlots(layout, counted)
+    const reserved = new Set<Session>()
     const unfilled = layout.filter((slot) => {
-      const session = earned.get(slotKey(slot))
+      const session = known.get(slotKey(slot))
       if (session?.templateId !== slot.templateId) return true
       reserved.add(session)
       return false
@@ -106,8 +103,31 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
       unfilled,
       counted.filter((session) => !reserved.has(session))
     )
-    for (const [key, session] of earned) if (reserved.has(session)) done.set(key, session)
-    return { layout, done, slotOverrides }
+    for (const [key, session] of known) if (reserved.has(session)) done.set(key, session)
+    return done
+  }
+
+  function resolve<T extends LayoutOverride>(overrides: readonly T[]) {
+    // A completed fallback owns its default slot even if the missing
+    // substitute is added back to the catalog after Start.
+    const assigned = overrides.filter((o) => {
+      const session = recorded.get(slotKey(o))
+      return (
+        !session || session.templateId === o.templateId || session.templateId !== defaultAt(o)?._id
+      )
+    })
+    const original = programLayout(layoutTemplates, assigned, weeksPerPhase)
+    const earned = match(original, recorded)
+    const slotOverrides = assigned.filter(
+      (o) =>
+        !unavailable.has(o.templateId) ||
+        (byId.has(o.templateId as Id<'program_templates'>) &&
+          earned.get(slotKey(o))?.templateId === o.templateId)
+    )
+    if (slotOverrides.length === assigned.length)
+      return { layout: original, done: earned, slotOverrides }
+    const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase)
+    return { layout, done: match(layout, earned), slotOverrides }
   }
   const { layout, done, slotOverrides } = resolve(saved)
   const layoutByKey = new Map(

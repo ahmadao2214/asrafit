@@ -101,11 +101,7 @@ async function cascadeFor(
   const workoutsPerWeek = trainingDays.length
   const todayIndex = getAbsoluteIndex(todaySlot, workoutsPerWeek, weeksPerPhase)
 
-  const {
-    slotOverrides,
-    workoutAt: getTemplateForSlot,
-    defaultAt: defaultTemplateForSlot,
-  } = completion
+  const { workoutAt: getTemplateForSlot, defaultAt: defaultTemplateForSlot } = completion
 
   // Which slot currently holds the selected workout
   let selectedSlot: WorkoutSlot | null = null
@@ -160,7 +156,9 @@ async function cascadeFor(
     if (previous) newAssignments.push({ slot: slotsInRange[i], templateId: previous._id })
   }
 
-  const newSlotOverrides = slotOverrides.filter((o) => {
+  // A shift only rewrites its own range. Older swaps outside it can still
+  // determine which occurrence a completed session belongs to.
+  const newSlotOverrides = (existingOverride?.slotOverrides ?? []).filter((o) => {
     const index = getAbsoluteIndex(
       { phase: o.phase as CalendarPhase, week: o.week, day: o.day },
       workoutsPerWeek,
