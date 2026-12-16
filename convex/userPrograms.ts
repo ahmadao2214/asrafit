@@ -5,7 +5,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 import {
@@ -16,6 +16,7 @@ import {
   type SkillLevel,
 } from './programShape'
 import { anchorsAfterCheckIn } from './blockCompletion'
+import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 
@@ -413,6 +414,58 @@ export const getIntakeHistory = query({
 // MUTATIONS
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Shown when a sport and level has no first workout to start the plan on. */
+export const NO_STARTING_WORKOUT_MESSAGE =
+  "We couldn't build your plan yet. Nothing was saved, so try again in a moment."
+
+/** Whether GPP week 1 has a workout for this category and level. */
+async function hasStartingTemplate(
+  ctx: MutationCtx,
+  gppCategoryId: number,
+  skillLevel: SkillLevel
+): Promise<boolean> {
+  const first = await ctx.db
+    .query('program_templates')
+    .withIndex('by_category_skill', (q) =>
+      q.eq('gppCategoryId', gppCategoryId).eq('skillLevel', skillLevel)
+    )
+    .filter((q) => q.and(q.eq(q.field('phase'), 'GPP'), q.eq(q.field('week'), 1)))
+    .first()
+  return first !== null
+}
+
+const MAX_DAY_SKEW_MS = 48 * 60 * 60 * 1000
+
+/**
+ * Where a new plan's calendar counts from. The calendar reads dates with the
+ * runtime's getters (UTC on Convex), so createdAt alone starts a US evening
+ * signup on tomorrow's UTC date. With the athlete's day this anchors every
+ * phase to the athlete's local date instead. A build that sends no day, or a
+ * day far from now, keeps the old createdAt start (no anchors stored).
+ */
+export function newPlanAnchors(
+  day: AthleteDay,
+  now: number
+): { calendarAnchors?: { GPP: number; SPP: number; SSP: number } } {
+  if (day.today === undefined && day.timezoneOffsetMinutes === undefined) return {}
+  if (day.timezoneOffsetMinutes !== undefined && !Number.isFinite(day.timezoneOffsetMinutes))
+    return {}
+  const anchor = athleteToday(day, now).getTime()
+  if (!Number.isFinite(anchor) || Math.abs(anchor - now) > MAX_DAY_SKEW_MS) return {}
+  return { calendarAnchors: { GPP: anchor, SPP: anchor, SSP: anchor } }
+}
+
+/** The first launch time, kept the first time it arrives and never in the future. */
+function firstLaunchPatch(
+  user: Doc<'users'>,
+  firstLaunchAt: number | undefined,
+  now: number
+): { firstLaunchAt?: number } {
+  return firstLaunchAt !== undefined && user.firstLaunchAt === undefined
+    ? { firstLaunchAt: Math.min(firstLaunchAt, now) }
+    : {}
+}
+
 /**
  * Complete intake and create user program
  *
@@ -436,6 +489,9 @@ export const completeIntake = mutation({
     intakeType: v.optional(intakeTypeValidator), // Defaults to "initial"
     // First Run: when the app first opened on this device (ms since epoch).
     firstLaunchAt: v.optional(v.number()),
+    // The athlete's local date and UTC offset (lib/weeksOnPlan localDayArgs),
+    // so a new plan's calendar starts on the athlete's day, not the UTC day.
+    ...athleteDayArgs,
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity()
@@ -476,14 +532,54 @@ export const completeIntake = mutation({
     // program keeps it. Replacing it would overwrite real training history,
     // so the new answers are dropped and the client shows a short notice.
     if (existingProgram && intakeType === 'initial') {
+      // A program left half-saved (no linked intake, or the user never marked
+      // done) is repaired in place: its sessions and progress stay, the
+      // answers fill only what is missing, and nothing is deleted.
+      const linked = await ctx.db.get(existingProgram.intakeResponseId)
+      let intakeResponseId = existingProgram.intakeResponseId
+      if (!linked || linked.userId !== user._id) {
+        intakeResponseId = await ctx.db.insert('intake_responses', {
+          userId: user._id,
+          sportId: args.sportId,
+          yearsOfExperience: args.yearsOfExperience,
+          preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
+          selectedTrainingDays:
+            args.selectedTrainingDays ?? getDefaultTrainingDays(args.preferredTrainingDaysPerWeek),
+          weeksUntilSeason: args.weeksUntilSeason,
+          // What the kept program actually runs, not what the answers would pick.
+          assignedGppCategoryId: existingProgram.gppCategoryId,
+          assignedSkillLevel: existingProgram.skillLevel,
+          ageGroup: existingProgram.ageGroup ?? args.ageGroup,
+          intakeType: 'initial',
+          completedAt: now,
+        })
+        await ctx.db.patch(existingProgram._id, {
+          intakeResponseId,
+          ...(existingProgram.ageGroup === undefined ? { ageGroup: args.ageGroup } : {}),
+          updatedAt: now,
+        })
+      }
+      if (user.intakeCompletedAt === undefined) {
+        await ctx.db.patch(user._id, {
+          intakeCompletedAt: linked?.completedAt ?? now,
+          ...firstLaunchPatch(user, args.firstLaunchAt, now),
+        })
+      }
       return {
         programId: existingProgram._id,
-        intakeResponseId: existingProgram.intakeResponseId,
+        intakeResponseId,
         gppCategoryId: existingProgram.gppCategoryId,
         skillLevel: existingProgram.skillLevel,
         keptExistingProgram: true,
         message: 'Kept the existing program',
       }
+    }
+
+    // Never save a plan with nothing in it: the level this intake assigns
+    // must have a first workout for the program's category.
+    const gppCategoryId = existingProgram?.gppCategoryId ?? sport.gppCategoryId
+    if (!(await hasStartingTemplate(ctx, gppCategoryId, skillLevel))) {
+      throw new ConvexError(NO_STARTING_WORKOUT_MESSAGE)
     }
 
     // Generate default training days if not provided (based on count)
@@ -513,6 +609,8 @@ export const completeIntake = mutation({
       await ctx.db.patch(existingProgram._id, {
         intakeResponseId,
         skillLevel,
+        // The dose reads the program's age group; the new answer wins.
+        ageGroup: args.ageGroup,
         updatedAt: now,
       })
       await dropPicksAboveLevel(ctx, existingProgram._id, skillLevel)
@@ -532,6 +630,7 @@ export const completeIntake = mutation({
         currentWeek: 1,
         currentDay: 1,
         phaseStartDate: now,
+        ...newPlanAnchors(args, now),
         createdAt: now,
         updatedAt: now,
       })
@@ -540,9 +639,7 @@ export const completeIntake = mutation({
       // time it arrives. A time in the future is clamped to now.
       await ctx.db.patch(user._id, {
         intakeCompletedAt: now,
-        ...(args.firstLaunchAt !== undefined && user.firstLaunchAt === undefined
-          ? { firstLaunchAt: Math.min(args.firstLaunchAt, now) }
-          : {}),
+        ...firstLaunchPatch(user, args.firstLaunchAt, now),
       })
     }
 
@@ -1025,7 +1122,7 @@ export const completeReassessment = mutation({
       weeksUntilSeason: intake?.weeksUntilSeason,
       assignedGppCategoryId: program.gppCategoryId,
       assignedSkillLevel: newSkillLevel,
-      ageGroup: intake?.ageGroup,
+      ageGroup: intake?.ageGroup ?? program.ageGroup,
       intakeType: 'reassessment',
       selfAssessment: {
         phaseDifficulty: args.phaseDifficulty,
@@ -1077,6 +1174,12 @@ export const completeReassessment = mutation({
       // Full cycle complete: reset to GPP, clear phase unlocks
       programUpdate.sppUnlockedAt = undefined
       programUpdate.sspUnlockedAt = undefined
+    }
+
+    // A legacy program saved without an age group takes the intake's, so
+    // the dose stops reading it as an adult's.
+    if (program.ageGroup === undefined && intake?.ageGroup !== undefined) {
+      programUpdate.ageGroup = intake.ageGroup
     }
 
     // Upgrade skill level if applicable

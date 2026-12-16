@@ -8,6 +8,7 @@ import { useFirstRunDraft } from './useFirstRunDraft'
 import { intakeArgs, isComplete } from '../lib/firstRun'
 import { TERMS_VERSION } from '../lib/legal'
 import { waitFor } from '../lib/waitFor'
+import { localDayArgs } from '../lib/weeksOnPlan'
 
 export interface SavePlanResult {
   /** The account already had a program; it was kept and the answers dropped. */
@@ -68,11 +69,14 @@ export function useSavePlan() {
       // An account made before this save (or on a retry) records it here.
       if (!created) await recordTermsAcceptance({ termsAcceptance })
 
-      const args = intakeArgs(draft.answers, new Date())
+      const now = new Date()
+      const args = intakeArgs(draft.answers, now)
       const result = await completeIntake({
         ...args,
         sportId: args.sportId as Id<'sports'>,
         firstLaunchAt: draft.firstLaunchAt,
+        // The plan starts on the athlete's day, as the reveal shows it.
+        ...localDayArgs(now),
       })
       return { keptExistingProgram: result.keptExistingProgram }
     },

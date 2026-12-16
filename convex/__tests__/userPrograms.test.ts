@@ -4,6 +4,10 @@ import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { intakeArgs, revealProgram, type CompleteFirstRunAnswers } from '../../lib/firstRun'
+import { NO_STARTING_WORKOUT_MESSAGE, newPlanAnchors } from '../userPrograms'
+import { calendarStart } from '../blockCompletion'
+import { getWorkoutForDate } from '../workoutCalendar'
+import { isoDate } from '../athleteClock'
 
 const modules = convexModules()
 const newTest = () => convexTest(schema, modules)
@@ -11,9 +15,32 @@ type TestConvex = ReturnType<typeof newTest>
 
 const clerkId = 'user_first_run'
 
-async function setup(t: TestConvex) {
+async function setup(t: TestConvex, { templates = true }: { templates?: boolean } = {}) {
   return t.run(async (ctx) => {
-    const sportId = await ctx.db.insert('sports', { name: 'Basketball', gppCategoryId: 2 })
+    const sportId = await ctx.db.insert('sports', {
+      name: 'Basketball',
+      gppCategoryId: 2,
+    })
+    // A first workout (GPP week 1) for every level, so completeIntake can save.
+    if (templates) {
+      const exerciseId = await ctx.db.insert('exercises', {
+        name: 'Goblet Squat',
+        slug: 'goblet_squat',
+        tags: [],
+      })
+      for (const skillLevel of ['Novice', 'Moderate', 'Advanced'] as const) {
+        await ctx.db.insert('program_templates', {
+          gppCategoryId: 2,
+          phase: 'GPP',
+          skillLevel,
+          week: 1,
+          day: 1,
+          name: 'Lower Body Foundation',
+          estimatedDurationMinutes: 40,
+          exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
+        })
+      }
+    }
     const userId = await ctx.db.insert('users', {
       email: 'athlete@example.com',
       name: 'Athlete',
@@ -165,9 +192,10 @@ describe('completeIntake from the First Run', () => {
 
   it('saves the program the reveal shows, for every season length and years choice', async () => {
     const now = new Date()
-    const cases: { seasonStart: string | null; years: CompleteFirstRunAnswers['years'] }[] = [
-      { seasonStart: null, years: 'new' },
-    ]
+    const cases: {
+      seasonStart: string | null
+      years: CompleteFirstRunAnswers['years']
+    }[] = [{ seasonStart: null, years: 'new' }]
     for (let weeks = 1; weeks <= 52; weeks++) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + weeks * 7)
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -200,5 +228,295 @@ describe('completeIntake from the First Run', () => {
       }
     }
     expect(mismatches).toEqual([])
+  })
+})
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+describe('a new plan starts on the athlete’s local day', () => {
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  /** Saves an M/W/F plan at `now` with the athlete's day, and reads where the calendar starts. */
+  async function saveAt(now: number, day: { today?: string; timezoneOffsetMinutes?: number }) {
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+    })
+    jest.setSystemTime(now)
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    await t.withIdentity({ subject: clerkId }).mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      ...day,
+    })
+    const [program] = (await rows(t, userId)).programs
+    const start = calendarStart(program)
+    // The first date the calendar puts GPP week 1 day 1 on, in the next week.
+    let first: string | null = null
+    for (let i = -1; i <= 7 && first === null; i++) {
+      const date = new Date(start.getTime() + i * DAY_MS)
+      const slot = getWorkoutForDate(start, [1, 3, 5], date, program.weeksPerPhase)
+      if (slot?.phase === 'GPP' && slot.week === 1 && slot.day === 1) first = isoDate(date)
+    }
+    return { program, start: isoDate(start), first }
+  }
+
+  it('Wed Dec 16 4pm Pacific (already Thu in UTC) starts the plan Wed, not Fri', async () => {
+    const now = Date.UTC(2026, 11, 17, 0, 0)
+    const { program, start, first } = await saveAt(now, {
+      today: '2026-12-16',
+      timezoneOffsetMinutes: 480,
+    })
+    expect(start).toBe('2026-12-16')
+    expect(first).toBe('2026-12-16')
+    expect(program.calendarAnchors?.GPP).toBe(program.calendarAnchors?.SPP)
+    expect(program.calendarAnchors?.SSP).toBe(program.calendarAnchors?.GPP)
+    // Progress clocks stay on the real save time.
+    expect(program.createdAt).toBe(now)
+    expect(program.phaseStartDate).toBe(now)
+  })
+
+  it('a late-evening save far west of UTC (Thu in UTC and in Pacific) still starts Wed', async () => {
+    // Wed Dec 16 23:00 at UTC-11 is Thu Dec 17 10:00 UTC and Thu 02:00 Pacific.
+    const now = Date.UTC(2026, 11, 17, 10, 0)
+    const fixed = await saveAt(now, {
+      today: '2026-12-16',
+      timezoneOffsetMinutes: 660,
+    })
+    expect(fixed.first).toBe('2026-12-16')
+    // Only the offset (no date string) gives the same day.
+    const offsetOnly = await saveAt(now, { timezoneOffsetMinutes: 660 })
+    expect(offsetOnly.first).toBe('2026-12-16')
+  })
+
+  it('an older build that sends no day keeps the old start (no anchors stored)', async () => {
+    const now = Date.UTC(2026, 11, 17, 10, 0)
+    const { program } = await saveAt(now, {})
+    expect(program.calendarAnchors).toBeUndefined()
+  })
+
+  it('ignores a day string far from now', () => {
+    const now = Date.UTC(2026, 11, 17, 0, 0)
+    expect(newPlanAnchors({ today: '2027-03-01', timezoneOffsetMinutes: 480 }, now)).toEqual({})
+    expect(newPlanAnchors({ timezoneOffsetMinutes: Number.NaN }, now)).toEqual({})
+    expect(newPlanAnchors({}, now)).toEqual({})
+  })
+})
+
+describe('completeIntake never saves an empty plan', () => {
+  it('refuses, and writes nothing, when the level has no first workout', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t, { templates: false })
+
+    await expect(
+      t
+        .withIdentity({ subject: clerkId })
+        .mutation(api.userPrograms.completeIntake, intake(sportId))
+    ).rejects.toThrow(NO_STARTING_WORKOUT_MESSAGE)
+
+    const { user, programs, intakes } = await rows(t, userId)
+    expect(programs).toHaveLength(0)
+    expect(intakes).toHaveLength(0)
+    expect(user?.intakeCompletedAt).toBeUndefined()
+  })
+
+  it('refuses a reassessment that moves to a level with no first workout', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db
+        .query('program_templates')
+        .filter((q) => q.eq(q.field('skillLevel'), 'Advanced'))
+        .collect())
+        await ctx.db.delete(row._id)
+    })
+    const before = await rows(t, userId)
+
+    await expect(
+      athlete.mutation(api.userPrograms.completeIntake, {
+        ...intake(sportId),
+        yearsOfExperience: 3,
+        intakeType: 'reassessment',
+      })
+    ).rejects.toThrow(NO_STARTING_WORKOUT_MESSAGE)
+    expect(await rows(t, userId)).toEqual(before)
+  })
+})
+
+describe('First Run on an account with a half-saved program', () => {
+  async function withProgram(
+    t: TestConvex,
+    userId: Id<'users'>,
+    sportId: Id<'sports'>,
+    { linkIntake, ageGroup }: { linkIntake: boolean; ageGroup?: '14-17' | '18-35' | '36+' }
+  ) {
+    return t.run(async (ctx) => {
+      const intakeResponseId = await ctx.db.insert('intake_responses', {
+        userId,
+        sportId,
+        yearsOfExperience: 2,
+        preferredTrainingDaysPerWeek: 2,
+        selectedTrainingDays: [2, 4],
+        assignedGppCategoryId: 2,
+        assignedSkillLevel: 'Moderate',
+        ageGroup,
+        intakeType: 'initial',
+        completedAt: 5_000,
+      })
+      if (!linkIntake) await ctx.db.delete(intakeResponseId)
+      const programId = await ctx.db.insert('user_programs', {
+        userId,
+        intakeResponseId,
+        gppCategoryId: 2,
+        skillLevel: 'Moderate',
+        ageGroup,
+        currentPhase: 'GPP',
+        currentWeek: 2,
+        currentDay: 1,
+        phaseStartDate: 5_000,
+        createdAt: 5_000,
+        updatedAt: 5_000,
+      })
+      await ctx.db.insert('gpp_workout_sessions', {
+        userId,
+        userProgramId: programId,
+        templateId: (await ctx.db.query('program_templates').first())!._id,
+        startedAt: 6_000,
+        completedAt: 7_000,
+        status: 'completed',
+        exercises: [],
+      })
+      return programId
+    })
+  }
+
+  it('marks intake done for a healthy program missing intakeCompletedAt, changing nothing else', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const programId = await withProgram(t, userId, sportId, {
+      linkIntake: true,
+      ageGroup: '18-35',
+    })
+    const before = await rows(t, userId)
+
+    const result = await t
+      .withIdentity({ subject: clerkId })
+      .mutation(api.userPrograms.completeIntake, {
+        ...intake(sportId),
+        firstLaunchAt: 4_000,
+      })
+
+    expect(result).toMatchObject({ keptExistingProgram: true, programId })
+    const after = await rows(t, userId)
+    expect(after.programs).toEqual(before.programs)
+    expect(after.intakes).toEqual(before.intakes)
+    expect(after.user?.intakeCompletedAt).toBe(5_000)
+    expect(after.user?.firstLaunchAt).toBe(4_000)
+    const state = await t
+      .withIdentity({ subject: clerkId })
+      .query(api.userPrograms.getCurrentProgramState, {})
+    expect(state).toMatchObject({ phase: 'GPP', week: 2 })
+  })
+
+  it('links a new intake to a program whose intake is gone, keeping its progress and sessions', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const programId = await withProgram(t, userId, sportId, {
+      linkIntake: false,
+    })
+    const sessionsBefore = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
+
+    const result = await t
+      .withIdentity({ subject: clerkId })
+      .mutation(api.userPrograms.completeIntake, intake(sportId))
+
+    expect(result.keptExistingProgram).toBe(true)
+    const { user, programs, intakes } = await rows(t, userId)
+    expect(programs).toHaveLength(1)
+    expect(programs[0]).toMatchObject({
+      _id: programId,
+      intakeResponseId: result.intakeResponseId,
+      skillLevel: 'Moderate',
+      currentWeek: 2,
+      ageGroup: '14-17',
+      createdAt: 5_000,
+    })
+    expect(intakes).toHaveLength(1)
+    expect(intakes[0]).toMatchObject({
+      _id: result.intakeResponseId,
+      selectedTrainingDays: [1, 3, 5],
+      assignedSkillLevel: 'Moderate',
+      ageGroup: '14-17',
+    })
+    expect(user?.intakeCompletedAt).toBeDefined()
+    expect(await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())).toEqual(
+      sessionsBefore
+    )
+  })
+})
+
+describe('age group follows the intake', () => {
+  it('a reassessment intake updates the program’s age group', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      ageGroup: '18-35',
+    })
+    await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      ageGroup: '14-17',
+      intakeType: 'reassessment',
+    })
+    const [program] = (await rows(t, userId)).programs
+    expect(program.ageGroup).toBe('14-17')
+  })
+
+  it('a phase check-in fills a legacy program’s missing age group from its intake', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      await ctx.db.patch(program._id, {
+        ageGroup: undefined,
+        reassessmentPendingForPhase: 'GPP',
+      })
+    })
+
+    await athlete.mutation(api.userPrograms.completeReassessment, {
+      phaseDifficulty: 'just_right',
+      maxesUpdated: false,
+      decision: 'repeat',
+    })
+
+    const { programs, intakes } = await rows(t, userId)
+    expect(programs[0].ageGroup).toBe('14-17')
+    expect(intakes.find((i) => i.intakeType === 'reassessment')?.ageGroup).toBe('14-17')
+  })
+
+  it('a check-in keeps a program age group that is already set', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      await ctx.db.patch(program._id, {
+        ageGroup: '36+',
+        reassessmentPendingForPhase: 'GPP',
+      })
+    })
+    await athlete.mutation(api.userPrograms.completeReassessment, {
+      phaseDifficulty: 'just_right',
+      maxesUpdated: false,
+      decision: 'repeat',
+    })
+    expect((await rows(t, userId)).programs[0].ageGroup).toBe('36+')
   })
 })
