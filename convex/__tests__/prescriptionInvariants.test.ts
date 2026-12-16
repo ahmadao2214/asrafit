@@ -142,7 +142,70 @@ describe('prescription invariants', () => {
     }
     expect([...over]).toEqual([])
     expect(doseFor('goblet_squat', 'GPP', 0).sets).toBe(3)
-    expect(doseFor('nordic_curl', 'SPP', 0, 2).sets).toBe(3)
+  })
+
+  it('1b. a 14–17 novice does at most 2 sets in GPP, main lifts at 60%, and the novice dose after', () => {
+    const wrong = new Set<string>()
+    for (const { row, ageGroup, yearsOfExperience, dose } of everyDose()) {
+      if (ageGroup !== '14-17' || !NOVICE_YEARS.includes(yearsOfExperience)) continue
+      const label = `C${row.category} ${row.phase} ${row.slug} ${dose.sets} @ ${dose.oneRepMaxPercent}`
+      if (row.phase === 'GPP') {
+        if (dose.sets > 2) wrong.add(label)
+        if (dose.oneRepMaxPercent !== null && dose.oneRepMaxPercent !== 0.6) wrong.add(label)
+      } else {
+        const adult = getExerciseDose({
+          categoryId: row.category,
+          phase: row.phase,
+          ageGroup: '18-35',
+          yearsOfExperience,
+          exercise: BY_SLUG.get(row.slug)!,
+        })
+        if (dose.sets !== adult.sets || dose.oneRepMaxPercent !== adult.oneRepMaxPercent)
+          wrong.add(label)
+      }
+    }
+    expect([...wrong]).toEqual([])
+  })
+
+  it('1c. the lighter start is only for 14–17 athletes with a year or less', () => {
+    const squat = (ageGroup: AgeGroup, yearsOfExperience: number) => {
+      const { sets, oneRepMaxPercent } = getExerciseDose({
+        categoryId: 1,
+        phase: 'GPP',
+        ageGroup,
+        yearsOfExperience,
+        exercise: BY_SLUG.get('back_squat')!,
+      })
+      return [sets, oneRepMaxPercent]
+    }
+    expect(squat('14-17', 1)).toEqual([2, 0.6])
+    expect(squat('14-17', 2)).toEqual([4, 0.65])
+    expect(squat('18-35', 0)).toEqual([3, 0.65])
+    expect(squat('36+', 0)).toEqual([3, 0.65])
+  })
+
+  it('1d. Nordic curls are 3 × 6 with a full rest at every level, 2 sets in a 14–17 novice start', () => {
+    const wrong = new Set<string>()
+    for (const slug of ['nordic_curl', 'band_assisted_nordic_curl'])
+      for (const categoryId of CATEGORIES)
+        for (const phase of PHASES)
+          for (const ageGroup of AGES)
+            for (const yearsOfExperience of YEARS) {
+              const dose = getExerciseDose({
+                categoryId,
+                phase,
+                ageGroup,
+                yearsOfExperience,
+                exercise: BY_SLUG.get(slug)!,
+              })
+              const lighter = ageGroup === '14-17' && yearsOfExperience <= 1 && phase === 'GPP'
+              const got = `${dose.sets} × ${dose.reps}, ${dose.restSeconds >= 120 ? 'full' : 'short'} rest`
+              if (got !== `${lighter ? 2 : 3} × 6, full rest`)
+                wrong.add(
+                  `${slug} C${categoryId} ${phase} ${ageGroup} ${yearsOfExperience}: ${got}`
+                )
+            }
+    expect([...wrong]).toEqual([])
   })
 
   it('2. primary lifts and explosive work rest at least 120 s; carries and conditioning keep their short rest', () => {

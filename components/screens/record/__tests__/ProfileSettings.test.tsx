@@ -405,8 +405,10 @@ describe('TrainingScienceScreen', () => {
     expect(rendered.getByText('65%')).toBeTruthy()
     expect(rendered.getByText('70–75%')).toBeTruthy()
     expect(rendered.getByText('75–80%')).toBeTruthy()
-    // First-year athletes stay at 65%: the cards that say more say so
-    expect(rendered.queryByTestId('training-science-phase-build-spec-load-note')).toBeNull()
+    // First-year athletes stay at 65%, and start at 60% at ages 14–17
+    expect(rendered.getByTestId('training-science-phase-build-spec-load-note')).toHaveTextContent(
+      'First year, ages 14–17: 60%'
+    )
     expect(rendered.getByTestId('training-science-phase-train-spec-load-note')).toHaveTextContent(
       'First year: 65%'
     )

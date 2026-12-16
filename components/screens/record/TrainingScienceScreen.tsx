@@ -1,7 +1,11 @@
 import React, { useState } from 'react'
 import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
-import { FIRST_YEAR_PRIMARY_PERCENT, primaryLiftLoadRange } from '../../../lib/intensityScaling'
+import {
+  FIRST_YEAR_PRIMARY_PERCENT,
+  primaryLiftLoadRange,
+  YOUTH_START_PRIMARY_PERCENT,
+} from '../../../lib/intensityScaling'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { Body, Caption, SectionTitle, Supporting, SurfaceCard } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
@@ -15,18 +19,20 @@ export function phaseLoadLabel(phase: 'GPP' | 'SPP' | 'SSP'): string {
 }
 
 /**
- * "First year: 65%" where a phase's load is not what first-year athletes get
- * (their main lifts stay at 65% in every phase); null where it is.
+ * What first-year athletes lift where it is not the phase's load: 65% in Train
+ * and Sharpen at any age, and 60% in Build at 14–17.
  */
-export function firstYearLoadNote(phase: 'GPP' | 'SPP' | 'SSP'): string | null {
-  const firstYear = `${Math.round(FIRST_YEAR_PRIMARY_PERCENT * 100)}%`
-  return phaseLoadLabel(phase) === firstYear ? null : `First year: ${firstYear}`
+export function firstYearLoadNote(phase: 'GPP' | 'SPP' | 'SSP'): string {
+  const pct = (share: number) => `${Math.round(share * 100)}%`
+  return phase === 'GPP'
+    ? `First year, ages 14–17: ${pct(YOUTH_START_PRIMARY_PERCENT)}`
+    : `First year: ${pct(FIRST_YEAR_PRIMARY_PERCENT)}`
 }
 
 /**
  * The three phases, as words. Load is what main lifts get after the first
  * year (the scaler's own numbers, so it can't drift); first-year athletes
- * stay at 65%. No fill.
+ * stay at 65%, or start at 60% at ages 14–17. No fill.
  */
 export const PHASES = [
   {

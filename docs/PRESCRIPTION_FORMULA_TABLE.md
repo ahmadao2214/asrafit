@@ -29,7 +29,7 @@ Each exercise gets one kind. An explicit table (`DOSE_KIND_BY_SLUG`) comes first
 | `unilateral` | Single-leg and single-arm strength work, lateral lunge, Cossack squat | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
 | `upper_accessory` | Dumbbell and bodyweight push/pull | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
 | `core` | Leg raises, toes to bar | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
-| `bodyweight`, `general_strength` | Everything else (goblet squat, Nordic curl, assisted squat) | the category matrix | category strength rest | phase tempo | RPE ("Bodyweight" for bodyweight work) |
+| `bodyweight`, `general_strength` | Everything else (goblet squat, assisted squat) | the category matrix; Nordic curls 6 | category strength rest; Nordic curls at least 120 s | phase tempo | RPE ("Bodyweight" for bodyweight work) |
 | `mobility` | Stretches, foam rolling, warm-up drills (other than throws and jumps) used as main work | 1 × 30s each side for a drill done one side at a time (`mobilityIsOneSided`); 1 × 30s for one that works both sides at once, such as Cat-Cow | 30 s | none | RPE 2–3 |
 
 Only walking drills count steps.
@@ -49,9 +49,14 @@ Everything else shows effort (RPE) where these show a %.
 | `primary_lift`, `loaded_lift`, `explosive`, `sprint`, `carry`, `conditioning`, `per_side`, `upper_accessory` | 3 | 4 | 4 |
 | `unilateral`, `walking`, `hold`, `core` | 3 | 3 | 3 |
 | `bodyweight`, `general_strength` | category matrix, at most 3 | category matrix | category matrix |
+| Nordic curl, band-assisted Nordic curl | 3 | 3 | 3 |
 | `mobility` | 1 | 1 | 1 |
 
 Novices (0 to 1 year, one year included) never do more than 3 sets of anything (ACSM 2009: 1–3 sets per exercise for novices).
+
+**Lighter start at 14–17.** An athlete aged 14–17 with 0 to 1 year of training does at most 2 sets of anything in GPP (`YOUTH_START_MAX_SETS`), with main lifts at 60% (`YOUTH_START_PRIMARY_PERCENT`). By week that is 1 / 2 / 2 / 1. SPP and SSP give them the same dose as any other novice.
+
+**Nordic curls.** 3 × 6 with at least 120 s of rest in every category and phase. They lower the whole body on the hamstrings, so the category matrix's higher reps on short rest could not be done as written.
 
 ## Sets by week
 
@@ -76,17 +81,17 @@ The sets above are the peak week's (week 3). Every other week scales them by the
 
 | Phase | Categories 1–3 | Category 4 (max strength) | Novices (0–1 years), any category |
 |-------|----------------|---------------------------|-----------------------------------|
-| GPP | 65% | 65% | 65% |
+| GPP | 65% | 65% | 65%; 60% at 14–17 |
 | SPP | 70% | 75% | 65% |
 | SSP | 75% | 80% | 65% |
 
 14–17 athletes are capped at 85% and 18+ at 90%; neither cap binds at these loads. Every reps × %1RM pair sits inside the NSCA rep-max table (Nuzzo et al. 2024, Table 1); `prescriptionInvariants.test.ts` checks it for every category, phase, age and training age.
 
-Training Science's Load row reads these numbers from the code (`primaryLiftLoadRange`): Build 65%, Train 70–75%, Sharpen 75–80%. Train and Sharpen add "First year: 65%" (`FIRST_YEAR_PRIMARY_PERCENT`), because athletes in their first year stay at 65% in every phase.
+Training Science's Load row reads these numbers from the code (`primaryLiftLoadRange`): Build 65%, Train 70–75%, Sharpen 75–80%. Train and Sharpen add "First year: 65%" (`FIRST_YEAR_PRIMARY_PERCENT`), because first-year athletes do not go above 65%. Build adds "First year, ages 14–17: 60%".
 
 ## Rest floors
 
-Primary lifts, other barbell lifts, explosive work and sprints rest at least 120 s in every phase (ACSM 2009: at least 2–3 min for core and power exercises). Carries and conditioning keep the category's short rest on purpose. Everything else uses the category's strength rest (30–120 s by category and phase).
+Primary lifts, other barbell lifts, explosive work, sprints and Nordic curls rest at least 120 s in every phase (ACSM 2009: at least 2–3 min for core and power exercises). Carries and conditioning keep the category's short rest on purpose. Everything else uses the category's strength rest (30–120 s by category and phase).
 
 ## Session length
 
@@ -104,7 +109,8 @@ A target load is the %1RM of the max rounded down to the nearest 5 lb (`workingL
 
 ## Not decided here
 
-- The 14–17 beginner dose (2 sets at 60%) is not decided and not implemented.
+- The 14–17 lighter start (2 sets, 60%) and the Nordic curl dose (3 × 6, 120 s rest) are in the code and wait for the coach to confirm the numbers.
+- Goblet squat and hamstring curl still take the category matrix's 5–6 sets of 11–13 for athletes past their first year.
 - Distances (20 m carries and sprints) and hold times (30 s) are starting values for the coach to confirm.
 
 ## References
