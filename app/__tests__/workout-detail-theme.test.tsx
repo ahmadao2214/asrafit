@@ -18,6 +18,7 @@ let mockTemplate: any = {
   name: 'Lower Body Foundation',
   phase: 'SPP',
   week: 1,
+  scheduledWeek: 1,
   day: 1,
   estimatedDurationMinutes: 40,
   exercises: [
