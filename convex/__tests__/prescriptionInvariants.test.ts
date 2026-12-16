@@ -1,0 +1,535 @@
+/**
+ * Invariants on every dose an athlete can see (Greg's audit, #187 / #275).
+ * They run over every main exercise of every generated template, for every
+ * category, phase, age group and training age, so a new exercise or a pool
+ * change can't slip past them.
+ */
+import { convexTest } from 'convex-test'
+import schema from '../schema'
+import { api } from '../_generated/api'
+import { convexModules } from '../../jest/convexModules'
+import type { Id } from '../_generated/dataModel'
+import { generateTemplate, PHASES, SKILL_LEVELS, WEEKS, DAYS } from '../generateTemplates'
+import { EXERCISES } from '../seedData'
+import {
+  CATEGORY_PHASE_CONFIG,
+  CURRENT_DOSE_VERSION,
+  HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS,
+  NOVICE_MAX_SETS,
+  PERCENT_1RM_LIFTS,
+  estimateSessionMinutes,
+  formatTempo,
+  getCategoryExerciseParameters,
+  getDoseKind,
+  getExerciseDose,
+  getExerciseFocus,
+  parseRepsString,
+  prescribeTemplateExercise,
+  type AgeGroup,
+  type CategoryId,
+  type Phase,
+} from '../intensityScaling'
+
+type Library = (typeof EXERCISES)[number]
+const BY_SLUG = new Map<string, Library>(EXERCISES.map((e) => [e.slug, e]))
+const CATEGORIES: CategoryId[] = [1, 2, 3, 4]
+const AGES: AgeGroup[] = ['14-17', '18-35', '36+']
+/** 0, half a year and one year are all novices (one year included). */
+const YEARS = [0, 0.5, 1, 3, 8]
+const NOVICE_YEARS = [0, 0.5, 1]
+
+/** NSCA Essentials %1RM → max reps (Nuzzo et al. 2024, Table 1). */
+const RM_TABLE: [number, number][] = [
+  [100, 1],
+  [95, 2],
+  [93, 3],
+  [90, 4],
+  [87, 5],
+  [85, 6],
+  [83, 7],
+  [80, 8],
+  [77, 9],
+  [75, 10],
+  [70, 11],
+  [67, 12],
+  [65, 15],
+]
+function maxRepsAt(percent: number): number {
+  if (percent <= 65) return 15
+  for (let i = 0; i < RM_TABLE.length - 1; i++) {
+    const [p1, r1] = RM_TABLE[i]
+    const [p2, r2] = RM_TABLE[i + 1]
+    if (percent <= p1 && percent >= p2) return r1 + ((p1 - percent) / (p1 - p2)) * (r2 - r1)
+  }
+  return 1
+}
+
+interface MainRow {
+  category: CategoryId
+  phase: Phase
+  slug: string
+  reps: string
+}
+
+/** Every distinct (category, phase, main exercise) the generator can produce. */
+const MAIN_ROWS: MainRow[] = (() => {
+  const seen = new Map<string, MainRow>()
+  for (const category of CATEGORIES)
+    for (const phase of PHASES)
+      for (const skill of SKILL_LEVELS)
+        for (const week of WEEKS)
+          for (const day of DAYS)
+            for (const row of generateTemplate(category, phase, skill, week, day).exercises) {
+              if (row.section === 'warmup') continue
+              const key = `${category}|${phase}|${row.exerciseSlug}|${row.reps}`
+              if (!seen.has(key))
+                seen.set(key, { category, phase, slug: row.exerciseSlug, reps: row.reps })
+            }
+  return [...seen.values()]
+})()
+
+function* everyDose() {
+  for (const row of MAIN_ROWS)
+    for (const ageGroup of AGES)
+      for (const yearsOfExperience of YEARS) {
+        const exercise = BY_SLUG.get(row.slug)!
+        yield {
+          row,
+          ageGroup,
+          yearsOfExperience,
+          dose: getExerciseDose({
+            categoryId: row.category,
+            phase: row.phase,
+            ageGroup,
+            yearsOfExperience,
+            exercise,
+          }),
+        }
+      }
+}
+
+const doseFor = (
+  slug: string,
+  phase: Phase = 'GPP',
+  yearsOfExperience = 3,
+  category: CategoryId = 1
+) =>
+  getExerciseDose({
+    categoryId: category,
+    phase,
+    ageGroup: '18-35',
+    yearsOfExperience,
+    exercise: BY_SLUG.get(slug)!,
+  })
+
+describe('prescription invariants', () => {
+  it('covers the whole generated library', () => {
+    expect(MAIN_ROWS.length).toBeGreaterThan(100)
+    const missing = MAIN_ROWS.filter((row) => !BY_SLUG.has(row.slug)).map((row) => row.slug)
+    expect(missing).toEqual([])
+  })
+
+  it('1. novices (0–1 year, one year included) get at most 3 sets of anything', () => {
+    const over = new Set<string>()
+    for (const { row, ageGroup, yearsOfExperience, dose } of everyDose()) {
+      if (NOVICE_YEARS.includes(yearsOfExperience) && dose.sets > NOVICE_MAX_SETS)
+        over.add(`C${row.category} ${row.phase} ${ageGroup} ${row.slug} ${dose.sets}`)
+    }
+    expect([...over]).toEqual([])
+    expect(doseFor('goblet_squat', 'GPP', 0).sets).toBe(3)
+    expect(doseFor('nordic_curl', 'SPP', 0, 2).sets).toBe(3)
+  })
+
+  it('2. primary lifts and explosive work rest at least 120 s; carries and conditioning keep their short rest', () => {
+    const short = new Set<string>()
+    const changed = new Set<string>()
+    for (const { row, dose } of everyDose()) {
+      const config = CATEGORY_PHASE_CONFIG[row.category][row.phase]
+      if (
+        ['primary_lift', 'loaded_lift', 'explosive', 'sprint'].includes(dose.kind) &&
+        dose.restSeconds < HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS
+      )
+        short.add(`${row.phase} ${row.slug} ${dose.restSeconds}`)
+      if (
+        ['carry', 'conditioning'].includes(dose.kind) &&
+        dose.restSeconds !== config.restSeconds.power
+      )
+        changed.add(`${row.phase} ${row.slug} ${dose.restSeconds}`)
+    }
+    expect([...short]).toEqual([])
+    expect([...changed]).toEqual([])
+    expect(doseFor('back_squat', 'GPP').restSeconds).toBe(120)
+    expect(doseFor('pogo_hops', 'GPP').restSeconds).toBe(120)
+    expect(doseFor('farmers_carry', 'GPP').restSeconds).toBe(60)
+  })
+
+  it('3. %1RM and a target load appear only on the 12 barbell lifts', () => {
+    const labelled = new Set<string>()
+    for (const { row, dose } of everyDose()) {
+      if (dose.oneRepMaxPercent !== null && !PERCENT_1RM_LIFTS.has(row.slug)) labelled.add(row.slug)
+      if (PERCENT_1RM_LIFTS.has(row.slug) && !(dose.oneRepMaxPercent! > 0))
+        labelled.add(`${row.slug} has no %`)
+    }
+    expect([...labelled]).toEqual([])
+
+    const profile = {
+      categoryId: 4,
+      phase: 'SSP',
+      ageGroup: '18-35',
+      yearsOfExperience: 8,
+      doseVersion: CURRENT_DOSE_VERSION,
+    }
+    const row = { sets: 3, reps: '8', restSeconds: 60, section: 'main' }
+    const pullUp = prescribeTemplateExercise({
+      row,
+      exercise: BY_SLUG.get('weighted_pull_up'),
+      profile,
+      oneRepMax: 200,
+    })
+    expect(pullUp.percentOf1RM).toBeUndefined()
+    expect(pullUp.targetWeight).toBeUndefined()
+    expect(pullUp.rpeTarget).toEqual({ min: 8, max: 9 })
+    const squat = prescribeTemplateExercise({
+      row,
+      exercise: BY_SLUG.get('back_squat'),
+      profile,
+      oneRepMax: 200,
+    })
+    expect(squat).toMatchObject({ percentOf1RM: 80, targetWeight: 160, hasOneRepMax: true })
+  })
+
+  it('no displayed reps × %1RM exceeds the rep-max table', () => {
+    const infeasible = new Set<string>()
+    for (const { row, ageGroup, dose } of everyDose()) {
+      if (dose.oneRepMaxPercent === null) continue
+      const percent = Math.round(dose.oneRepMaxPercent * 100)
+      const reps = Number(dose.reps)
+      if (!(reps <= maxRepsAt(percent)))
+        infeasible.add(`C${row.category} ${row.phase} ${ageGroup} ${row.slug} ${reps}@${percent}`)
+    }
+    expect([...infeasible]).toEqual([])
+  })
+
+  it('4. holds stay in seconds, carries and sprints in metres, steps only for walking drills', () => {
+    const wrong = new Set<string>()
+    for (const { row, dose } of everyDose()) {
+      const unit = parseRepsString(dose.reps)?.unit
+      const exercise = BY_SLUG.get(row.slug)!
+      const timedTemplate = /\d+\s*s\b|min/.test(row.reps)
+      if (timedTemplate && dose.kind !== 'per_side' && unit !== 'seconds')
+        wrong.add(`${row.slug}: ${row.reps} -> ${dose.reps}`)
+      if (exercise.tags.includes('isometric') && unit !== 'seconds')
+        wrong.add(`${row.slug} hold -> ${dose.reps}`)
+      if ((exercise.tags.includes('carry') || row.slug.includes('sprint')) && unit !== 'meters')
+        wrong.add(`${row.slug} -> ${dose.reps}`)
+      if (/steps?/.test(dose.reps) && !row.slug.startsWith('walking_'))
+        wrong.add(`${row.slug} steps`)
+    }
+    expect([...wrong]).toEqual([])
+    expect(doseFor('plank').reps).toBe('30s')
+    expect(doseFor('side_plank_hip_dip').reps).toBe('30s each side')
+    expect(doseFor('farmers_carry').reps).toBe('20 m')
+    expect(doseFor('sprint').reps).toBe('20 m')
+    expect(doseFor('pallof_press').reps).toBe('8 each side')
+    expect(doseFor('plank_shoulder_taps').reps).toBe('8 each side')
+    expect(doseFor('walking_lunge').reps).toBe('16 steps')
+  })
+
+  it('5. explosive exercises carry an explosive tempo, never 2.1.2', () => {
+    const slow = new Set<string>()
+    for (const { row, dose } of everyDose()) {
+      const tags = BY_SLUG.get(row.slug)!.tags
+      const explosive =
+        dose.kind === 'explosive' ||
+        dose.kind === 'sprint' ||
+        tags.includes('plyometric') ||
+        tags.includes('explosive')
+      if (explosive && dose.tempo !== null && dose.tempo.concentric !== 'x')
+        slow.add(`${row.phase} ${row.slug} ${formatTempo(dose.tempo)}`)
+      if (dose.kind === 'explosive' && dose.tempo?.concentric !== 'x') slow.add(row.slug)
+    }
+    expect([...slow]).toEqual([])
+    expect(formatTempo(doseFor('pogo_hops', 'GPP').tempo!)).toBe('x.x.x')
+    expect(formatTempo(doseFor('push_press', 'GPP').tempo!)).toBe('x.x.x')
+  })
+
+  it('6. strength and core moves tagged mobility get a working dose as main work', () => {
+    for (const slug of ['lateral_lunge', 'cossack_squat', 'dead_bug']) {
+      const dose = doseFor(slug, 'SPP')
+      expect({ slug, kind: dose.kind === 'mobility', sets: dose.sets >= 3 }).toEqual({
+        slug,
+        kind: false,
+        sets: true,
+      })
+      expect(dose.reps).not.toMatch(/30s/)
+    }
+    expect(doseFor('dead_bug').reps).toBe('8 each side')
+
+    // Library audit: no exercise that main work can use and that trains
+    // strength or core gets the one-easy-set mobility dose
+    const mobilityByMistake = MAIN_ROWS.filter((row) => {
+      const exercise = BY_SLUG.get(row.slug)!
+      return (
+        getDoseKind(exercise) === 'mobility' &&
+        (exercise.tags.includes('strength') || exercise.tags.includes('core'))
+      )
+    }).map((row) => row.slug)
+    expect([...new Set(mobilityByMistake)]).toEqual([])
+  })
+
+  it('6b. warm-ups keep their template values', () => {
+    const profile = {
+      categoryId: 2,
+      phase: 'SPP',
+      ageGroup: '18-35',
+      yearsOfExperience: 3,
+      doseVersion: CURRENT_DOSE_VERSION,
+    }
+    const warmup = prescribeTemplateExercise({
+      row: { sets: 1, reps: '30s each side', restSeconds: 0, section: 'warmup' },
+      exercise: BY_SLUG.get('dead_bug'),
+      profile,
+    })
+    expect(warmup).toMatchObject({
+      scaledSets: 1,
+      scaledReps: '30s each side',
+      scaledRestSeconds: 0,
+    })
+    expect(warmup.percentOf1RM).toBeUndefined()
+  })
+
+  it('a session started before dose version 2 keeps exactly the dose it started with', () => {
+    const changed = new Set<string>()
+    for (const row of MAIN_ROWS)
+      for (const ageGroup of AGES)
+        for (const yearsOfExperience of YEARS) {
+          const exercise = BY_SLUG.get(row.slug)!
+          const focus = getExerciseFocus(exercise.tags, exercise.equipment)
+          const legacy = getCategoryExerciseParameters(
+            row.category,
+            row.phase,
+            ageGroup,
+            yearsOfExperience,
+            focus,
+            exercise.tags,
+            exercise.equipment
+          )
+          const shown = prescribeTemplateExercise({
+            row: { sets: 9, reps: row.reps, restSeconds: 9, section: 'main' },
+            exercise,
+            profile: { categoryId: row.category, phase: row.phase, ageGroup, yearsOfExperience },
+          })
+          const percent = Math.round(
+            ((legacy.oneRepMaxPercent.min + legacy.oneRepMaxPercent.max) / 2) * 100
+          )
+          const same =
+            shown.scaledSets === legacy.sets &&
+            shown.scaledReps === String(legacy.reps) &&
+            shown.scaledRestSeconds === legacy.restSeconds &&
+            shown.tempo === formatTempo(legacy.tempo) &&
+            shown.percentOf1RM === (focus === 'bodyweight' ? undefined : percent)
+          if (!same) changed.add(row.slug)
+        }
+    expect([...changed]).toEqual([])
+  })
+
+  it('7. the estimated duration comes from the dose shown', () => {
+    const rows = [
+      {
+        sets: 2,
+        reps: '10',
+        restSeconds: 30,
+        scaledSets: 4,
+        scaledReps: '10',
+        scaledRestSeconds: 120,
+      },
+      {
+        sets: 3,
+        reps: '6',
+        restSeconds: 60,
+        scaledSets: 3,
+        scaledReps: '30s',
+        scaledRestSeconds: 30,
+      },
+      {
+        sets: 3,
+        reps: '6',
+        restSeconds: 60,
+        scaledSets: 3,
+        scaledReps: '20 m',
+        scaledRestSeconds: 60,
+      },
+    ]
+    // (30 + 120) × 4 + (30 + 30) × 3 + (20 + 60) × 3 = 1020 s = 17 min, + 5
+    expect(estimateSessionMinutes(rows)).toBe(22)
+    // Each side counts twice
+    expect(estimateSessionMinutes([{ sets: 1, reps: '30s each side', restSeconds: 0 }])).toBe(6)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Preview, execution and Today agree (convex-test)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SLUGS = ['back_squat', 'plank', 'farmers_carry', 'pogo_hops', 'pallof_press', 'dead_bug']
+
+async function athleteWithWorkout() {
+  const t = convexTest(schema, convexModules())
+  const ids = await t.run(async (ctx) => {
+    const now = Date.now()
+    const sportId = await ctx.db.insert('sports', { name: 'Basketball', gppCategoryId: 2 })
+    const exerciseIds: Record<string, Id<'exercises'>> = {}
+    for (const slug of SLUGS) {
+      const e = BY_SLUG.get(slug)!
+      exerciseIds[slug] = await ctx.db.insert('exercises', {
+        name: e.name,
+        slug,
+        tags: e.tags,
+        equipment: e.equipment,
+        ...(e.progressions ? { progressions: e.progressions } : {}),
+      })
+    }
+    const row = (slug: string, orderIndex: number, section: 'warmup' | 'main') => ({
+      exerciseId: exerciseIds[slug],
+      sets: 2,
+      reps: section === 'warmup' ? '30s each side' : '10',
+      restSeconds: section === 'warmup' ? 0 : 45,
+      orderIndex,
+      section,
+    })
+    const templateId = await ctx.db.insert('program_templates', {
+      gppCategoryId: 2,
+      phase: 'GPP',
+      skillLevel: 'Novice',
+      week: 1,
+      day: 1,
+      name: 'Lower Body Foundation',
+      estimatedDurationMinutes: 30,
+      exercises: [
+        row('dead_bug', 0, 'warmup'),
+        ...SLUGS.map((slug, index) => row(slug, index + 1, 'main')),
+      ],
+    })
+    const userId = await ctx.db.insert('users', {
+      email: 'athlete@example.com',
+      name: 'Athlete',
+      clerkId: 'clerk_dose',
+      role: 'client',
+      createdAt: now,
+      intakeCompletedAt: now,
+    })
+    const intakeResponseId = await ctx.db.insert('intake_responses', {
+      userId,
+      sportId,
+      yearsOfExperience: 0,
+      preferredTrainingDaysPerWeek: 3,
+      assignedGppCategoryId: 2,
+      assignedSkillLevel: 'Novice',
+      intakeType: 'initial',
+      completedAt: now,
+    })
+    const userProgramId = await ctx.db.insert('user_programs', {
+      userId,
+      intakeResponseId,
+      gppCategoryId: 2,
+      skillLevel: 'Novice',
+      ageGroup: '18-35',
+      currentPhase: 'GPP',
+      currentWeek: 1,
+      currentDay: 1,
+      phaseStartDate: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await ctx.db.insert('user_maxes', {
+      userId,
+      exerciseId: exerciseIds.back_squat,
+      oneRepMax: 200,
+      source: 'user_input',
+      recordedAt: now,
+    })
+    return { templateId, userId, userProgramId, exerciseIds }
+  })
+  return { t, ids, asMe: t.withIdentity({ subject: 'clerk_dose', email: 'athlete@example.com' }) }
+}
+
+const DOSE_FIELDS = [
+  'scaledSets',
+  'scaledReps',
+  'scaledRestSeconds',
+  'tempo',
+  'rpeTarget',
+  'percentOf1RM',
+  'targetWeight',
+  'isSubstituted',
+  'substitutedExerciseSlug',
+] as const
+const doseOf = (row: Record<string, unknown>) =>
+  Object.fromEntries(DOSE_FIELDS.map((field) => [field, row[field]]))
+
+describe('preview, execution and Today show one dose', () => {
+  it('agree field by field, warm-ups at their template values', async () => {
+    const { t, ids, asMe } = await athleteWithWorkout()
+    const preview = await asMe.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: ids.templateId,
+    })
+    const { sessionId } = await asMe.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templateId,
+      skipCascade: true,
+    })
+    const execute = await asMe.query(api.gppWorkoutSessions.getById, { sessionId })
+    const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+
+    const previewDoses = preview!.exercises.map(doseOf)
+    expect(execute!.template!.exercises.map(doseOf)).toEqual(previewDoses)
+    expect(today!.exercises.map(doseOf)).toEqual(previewDoses)
+    expect(today!.estimatedDurationMinutes).toBe(preview!.estimatedDurationMinutes)
+
+    // The session allocated the sets the athlete sees
+    const session = await t.run((ctx) => ctx.db.get(sessionId))
+    expect(session!.scalingSnapshot!.doseVersion).toBe(CURRENT_DOSE_VERSION)
+    expect(session!.exercises.map((e) => e.sets.length)).toEqual(
+      preview!.exercises.map((e) => e.scaledSets)
+    )
+
+    const bySlug = Object.fromEntries(preview!.exercises.slice(1).map((e) => [e.exercise!.slug, e]))
+    // A novice: at most 3 sets; the warm-up keeps its template values
+    expect(preview!.exercises[0]).toMatchObject({ scaledSets: 2, scaledReps: '30s each side' })
+    expect(bySlug.back_squat).toMatchObject({
+      scaledSets: 3,
+      scaledReps: '10',
+      scaledRestSeconds: 120,
+      percentOf1RM: 65,
+      targetWeight: 130,
+    })
+    expect(bySlug.plank).toMatchObject({ scaledReps: '30s' })
+    expect(bySlug.farmers_carry).toMatchObject({ scaledReps: '20 m' })
+    expect(bySlug.farmers_carry.percentOf1RM).toBeUndefined()
+    expect(bySlug.pogo_hops).toMatchObject({ tempo: 'x.x.x', scaledRestSeconds: 120 })
+    expect(bySlug.pallof_press).toMatchObject({ scaledReps: '8 each side' })
+    // The card's minutes are the shown dose's minutes
+    expect(preview!.estimatedDurationMinutes).toBe(estimateSessionMinutes(preview!.exercises))
+    expect(preview!.estimatedDurationMinutes).not.toBe(30)
+  })
+
+  it('a session started before dose version 2 keeps its old dose', async () => {
+    const { t, ids, asMe } = await athleteWithWorkout()
+    const sessionId = await t.run((ctx) =>
+      ctx.db.insert('gpp_workout_sessions', {
+        userId: ids.userId,
+        templateId: ids.templateId,
+        userProgramId: ids.userProgramId,
+        startedAt: Date.now(),
+        status: 'in_progress',
+        exercises: [],
+        scalingSnapshot: { categoryId: 2, phase: 'GPP', ageGroup: '18-35', yearsOfExperience: 0 },
+      })
+    )
+    const execute = await asMe.query(api.gppWorkoutSessions.getById, { sessionId })
+    const plank = execute!.template!.exercises.find((e) => e.exercise?.slug === 'plank')
+    const carry = execute!.template!.exercises.find((e) => e.exercise?.slug === 'farmers_carry')
+    // Version 1 numbers: plank as reps, the carry as reps at a %
+    expect(plank).toMatchObject({ scaledReps: '8' })
+    expect(carry).toMatchObject({ scaledReps: '6', percentOf1RM: 35 })
+  })
+})

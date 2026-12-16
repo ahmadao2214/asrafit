@@ -6,6 +6,8 @@ import { countMainExercises } from '../lib/today'
 import { v } from 'convex/values'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
 import { resolveSlotPair } from './scheduleOverrides'
+import { athleteDoseProfile, dosedMinutes, loadTemplateExercises } from './doses'
+import type { DoseProfile } from './intensityScaling'
 
 /**
  * Workout Calendar - Calendar View Queries and Mutations
@@ -739,6 +741,23 @@ export const getFullProgramCalendar = query({
       )
       .collect()
 
+    // Each workout's length at the dose the athlete sees, per phase profile
+    const exerciseDocs = await loadTemplateExercises(ctx, templates)
+    const profiles = new Map<string, DoseProfile>()
+    for (const phase of PHASE_ORDER) {
+      profiles.set(phase, await athleteDoseProfile(ctx, user._id, program, phase))
+    }
+    const minutesCache = new Map<string, number>()
+    const minutesOf = (template: (typeof templates)[0]) => {
+      const key = template._id.toString()
+      let minutes = minutesCache.get(key)
+      if (minutes === undefined) {
+        minutes = dosedMinutes(template, exerciseDocs, profiles.get(template.phase)!)
+        minutesCache.set(key, minutes)
+      }
+      return minutes
+    }
+
     // Build template lookup
     const templateLookup = new Map<string, (typeof templates)[0]>()
     for (const template of templates) {
@@ -876,7 +895,7 @@ export const getFullProgramCalendar = query({
               week: slot.week,
               day: slot.day,
               exerciseCount: countMainExercises(template.exercises),
-              estimatedDurationMinutes: template.estimatedDurationMinutes,
+              estimatedDurationMinutes: minutesOf(template),
               isCompleted,
               // isToday follows the date, not the slot - gradient shows on today's workout
               isToday: isTodayDate && !isCompleted,
@@ -919,7 +938,7 @@ export const getFullProgramCalendar = query({
                 week: template.week,
                 day: template.day,
                 exerciseCount: countMainExercises(template.exercises),
-                estimatedDurationMinutes: template.estimatedDurationMinutes,
+                estimatedDurationMinutes: minutesOf(template),
                 isCompleted: true,
                 isToday: false,
                 isInProgress: false,
