@@ -179,7 +179,7 @@ export const WARMUP_POOLS: Record<DayType, Partial<Record<WarmupPhase, string[]>
     power_primer: ['broad_jump_warmup', 'box_jump_warmup', 'vertical_jump_warmup'],
   },
 
-  // ── Upper A (Push emphasis) ───────────────────────────────────────────────
+  // ── Upper A (Presses first) ───────────────────────────────────────────────
   upper_a: {
     foam_rolling: ['foam_roll_thoracic', 'foam_roll_lats', 'foam_roll_quads', 'foam_roll_glutes'],
     mobility: [
