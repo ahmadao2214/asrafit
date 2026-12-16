@@ -21,6 +21,8 @@ import {
   plannedSets,
   prescriptionWithLoad,
   quickLog,
+  repsUnit,
+  rpeLabel,
   setEditData,
   setPlannedLoad,
   sheetLoggedSet,
@@ -114,6 +116,91 @@ describe('prescriptions and loads', () => {
 
   it('writes a short date by hand', () => {
     expect(shortDate(new Date(2026, 10, 25))).toBe('Wed, Nov 25')
+  })
+})
+
+describe('doses with their own unit (holds, carries, sprints, each side, steps)', () => {
+  const carry: PrescribedExercise = {
+    exerciseId: 'farmers_carry',
+    sets: 3,
+    reps: '10-12',
+    scaledSets: 4,
+    scaledReps: '20 m',
+    scaledRestSeconds: 60,
+    rpeTarget: { min: 6, max: 7 },
+    exercise: { name: "Farmer's Carry" },
+  }
+  const pallof: PrescribedExercise = {
+    exerciseId: 'pallof_press',
+    sets: 3,
+    reps: '12',
+    scaledSets: 3,
+    scaledReps: '8 each side',
+    rpeTarget: { min: 7, max: 7 },
+    exercise: { name: 'Pallof Press' },
+  }
+  const sidePlank: PrescribedExercise = {
+    exerciseId: 'side_plank',
+    sets: 3,
+    reps: '30s',
+    scaledReps: '30s each side',
+    isBodyweight: true,
+    exercise: { name: 'Side Plank' },
+  }
+  const walkingLunge: PrescribedExercise = {
+    exerciseId: 'walking_lunge',
+    sets: 3,
+    reps: '12',
+    scaledReps: '16 steps',
+    exercise: { name: 'Walking Lunge' },
+  }
+
+  it('reads each unit from the prescription', () => {
+    expect(['8', '8 each side', '30s', '30s each side', '20 m', '16 steps'].map(repsUnit)).toEqual([
+      'reps',
+      'reps',
+      'seconds',
+      'seconds',
+      'meters',
+      'steps',
+    ])
+    expect(isTimedReps('30s each side')).toBe(true)
+  })
+
+  it('shows effort where a lift has no load and no %1RM', () => {
+    expect([carry, pallof].map(liftNote)).toEqual(['RPE 6–7', 'RPE 7'])
+    expect(rpeLabel({ min: 8, max: 9 })).toBe('RPE 8–9')
+  })
+
+  it("labels the set rows in the prescription's unit", () => {
+    const rows = (exercise: PrescribedExercise, sets: SetData[]) =>
+      executeData({ exercises: [exercise], position: 0, sets, rest: null }).sets.map(
+        (row) => row.reps
+      )
+    expect(rows(carry, [logged(20), open])).toEqual(['20 m', '20 m'])
+    expect(rows(pallof, [logged(8), open])).toEqual(['8 each side', '8 each side'])
+    expect(rows(sidePlank, [logged(30), open])).toEqual(['30s', '30s'])
+    expect(rows(walkingLunge, [logged(16), open])).toEqual(['16 steps', '16 steps'])
+  })
+
+  it('logs the number the unit counts, and reads it back in that unit', () => {
+    expect(quickLog([open], carry)?.data.repsCompleted).toBe(20)
+    expect(quickLog([open], sidePlank)?.data.repsCompleted).toBe(30)
+    expect(loggedSummary([logged(20), logged(20)], '20 m')).toBe('20 m, 20 m')
+    expect(loggedSummary([logged(30)], '30s each side')).toBe('30s')
+    expect(loggedSummary([logged(16)], '16 steps')).toBe('16 steps')
+  })
+
+  it('writes the prescription in words without "reps" after a unit', () => {
+    const label = (exercise: PrescribedExercise) =>
+      exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).prescriptionLabel
+    expect([carry, pallof, sidePlank, walkingLunge, squat].map(label)).toEqual([
+      '4 sets of 20 m',
+      '3 sets of 8 each side',
+      '3 sets of 30s each side',
+      '3 sets of 16 steps',
+      '4 sets of 6 reps at 135 lb',
+    ])
   })
 })
 

@@ -234,6 +234,8 @@ export interface PrescribedExercise {
   scaledRestSeconds?: number
   targetWeight?: number
   percentOf1RM?: number
+  /** Effort to work at, out of 10: shown where a lift has no load or %1RM. */
+  rpeTarget?: { min: number; max: number }
   isBodyweight?: boolean
   exercise?: {
     name?: string
@@ -252,9 +254,50 @@ const repsOf = (exercise: PrescribedExercise) => exercise.scaledReps ?? exercise
 const restOf = (exercise: PrescribedExercise) => exercise.scaledRestSeconds ?? exercise.restSeconds
 const nameOf = (exercise: PrescribedExercise) => exercise.exercise?.name || 'Exercise'
 
-/** "30s", "45 sec": a hold or a timed effort, counted in seconds. */
+/** "30s", "45 sec", "30s each side": a hold or a timed effort, counted in seconds. */
 export function isTimedReps(reps: string): boolean {
-  return /^\s*\d+\s*(s|sec|secs|seconds)\s*$/i.test(reps)
+  return /^\s*\d+\s*(s|sec|secs|seconds)(\s+(each|per)\s+\w+)?\s*$/i.test(reps)
+}
+
+/** What a prescription counts: reps, seconds, metres or steps. */
+export type RepsUnit = 'reps' | 'seconds' | 'meters' | 'steps'
+
+/** The unit of a prescription: "8" and "8 each side" are reps, "30s" seconds, "20 m" metres, "12 steps" steps. */
+export function repsUnit(reps: string): RepsUnit {
+  if (isTimedReps(reps)) return 'seconds'
+  if (/^\s*\d+(\.\d+)?\s*m(eters?|etres?)?\s*$/i.test(reps)) return 'meters'
+  if (/^\s*\d+\s*steps?\s*$/i.test(reps)) return 'steps'
+  return 'reps'
+}
+
+/** "8 each side": reps counted per side. */
+function isPerSide(reps: string): boolean {
+  return /\b(each|per)\s+\w+\s*$/i.test(reps)
+}
+
+/** One set's count with its unit: "6 reps", "1 rep", "8 each side", "30s", "20 m", "12 steps". */
+function countLabel(count: number | string, prescribed: string): string {
+  switch (repsUnit(prescribed)) {
+    case 'seconds':
+      return `${count}s`
+    case 'meters':
+      return `${count} m`
+    case 'steps':
+      return `${count} steps`
+    default:
+      if (isPerSide(prescribed)) return `${count} each side`
+      return `${count} ${String(count).trim() === '1' ? 'rep' : 'reps'}`
+  }
+}
+
+/** "8 reps", or the prescription as written when it carries its own unit ("30s", "20 m", "8 each side"). */
+function repsPhrase(reps: string): string {
+  return repsUnit(reps) === 'reps' && !isPerSide(reps) ? `${reps} reps` : reps
+}
+
+/** "RPE 7–8", or "RPE 9" when the range is one number. */
+export function rpeLabel(rpe: { min: number; max: number }): string {
+  return rpe.min === rpe.max ? `RPE ${rpe.min}` : `RPE ${rpe.min}–${rpe.max}`
 }
 
 /** "135 lb", or null for no load. */
@@ -273,12 +316,16 @@ export function prescriptionWithLoad(exercise: PrescribedExercise): string {
   return load ? `${prescriptionOf(exercise)} · ${load}` : prescriptionOf(exercise)
 }
 
-/** The line under a lift's name: its load, "Bodyweight", or the share of the max to work at. */
+/**
+ * The line under a lift's name: its load, "Bodyweight", the share of the max
+ * to work at (main barbell lifts only), or the effort to work at.
+ */
 export function liftNote(exercise: PrescribedExercise): string {
   const load = formatLoad(exercise.targetWeight)
   if (load) return load
   if (exercise.isBodyweight) return 'Bodyweight'
   if (exercise.percentOf1RM) return `${exercise.percentOf1RM}% of 1RM`
+  if (exercise.rpeTarget) return rpeLabel(exercise.rpeTarget)
   return 'Pick a load'
 }
 
@@ -379,10 +426,14 @@ export function loggedSummary(sets: readonly SetData[], prescribedReps: string):
   const done = sets.filter((set) => set.completed && !set.skipped)
   if (done.length === 0) return 'Not logged'
 
-  const timed = isTimedReps(prescribedReps)
+  const unit = repsUnit(prescribedReps)
   const count = (set: SetData) => {
-    if (timed) return `${set.repsCompleted ?? set.durationSeconds ?? parseReps(prescribedReps)}s`
-    return String(set.repsCompleted ?? parseReps(prescribedReps))
+    if (unit === 'seconds')
+      return `${set.repsCompleted ?? set.durationSeconds ?? parseReps(prescribedReps)}s`
+    const value = set.repsCompleted ?? parseReps(prescribedReps)
+    if (unit === 'meters') return `${value} m`
+    if (unit === 'steps') return `${value} steps`
+    return String(value)
   }
 
   const loads = done.map((set) => formatLoad(set.weight))
@@ -500,7 +551,6 @@ export function exerciseDetailData(input: {
     rest && rest > 0 ? `Rest ${formatClock(rest)}` : null,
     exercise.tempo ? `Tempo ${exercise.tempo}` : null,
   ].filter(Boolean)
-  const timed = isTimedReps(reps)
 
   return {
     context: input.workoutName,
@@ -508,7 +558,7 @@ export function exerciseDetailData(input: {
     summary: summary || null,
     demo: null,
     prescription: load ? `${prescriptionOf(exercise)} @ ${load}` : prescriptionOf(exercise),
-    prescriptionLabel: `${plural(sets, 'set', 'sets')} of ${timed ? reps : `${reps} reps`}${load ? ` at ${load}` : ''}`,
+    prescriptionLabel: `${plural(sets, 'set', 'sets')} of ${repsPhrase(reps)}${load ? ` at ${load}` : ''}`,
     detail: detail.length > 0 ? detail.join(' · ') : null,
     cues: coachingCues(exercise.exercise?.instructions),
     primaryLabel: input.primaryLabel,
@@ -594,12 +644,6 @@ function setLabelOf(sets: readonly SetData[]): string {
   return sets.length === 1 ? 'Set logged' : `All ${sets.length} sets logged`
 }
 
-/** "6 reps", "1 rep", or "30s" for a timed set. */
-function countLabel(count: number | string, timed: boolean): string {
-  if (timed) return `${count}s`
-  return `${count} ${String(count).trim() === '1' ? 'rep' : 'reps'}`
-}
-
 export function executeData(input: {
   /** Main exercises, in the athlete's order. */
   exercises: readonly PrescribedExercise[]
@@ -611,20 +655,21 @@ export function executeData(input: {
   const { exercises, position, sets } = input
   const exercise = exercises[position]
   const reps = repsOf(exercise)
-  const timed = isTimedReps(reps)
+  // A count the prescription states with its own unit is read as a number
+  const plainReps = repsUnit(reps) === 'reps' && !isPerSide(reps)
   const current = nextSetIndex(sets)
   const isLast = position === exercises.length - 1
   const nextExercise = exercises[position + 1]
 
   const rows = sets.map((set, index): ExecuteSetRow => {
     const done = isLoggedSet(set)
-    const count = timed
-      ? ((done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ?? parseReps(reps))
-      : (set.repsCompleted ?? reps)
+    const count =
+      (done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ??
+      (plainReps ? reps : parseReps(reps))
     const weight = done ? set.weight : setPlannedLoad(sets, index, exercise.targetWeight)
     return {
       number: index + 1,
-      reps: countLabel(count, timed),
+      reps: countLabel(count, reps),
       load: formatLoad(weight) ?? (exercise.isBodyweight ? 'Bodyweight' : null),
       state: done ? 'done' : set.skipped ? 'skipped' : index === current ? 'current' : 'upcoming',
     }
