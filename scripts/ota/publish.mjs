@@ -12,11 +12,11 @@
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const OUTPUT_DIR = 'dist/ota'
 const PLATFORMS = ['ios', 'android']
 // An example address in the Convex library's own error text.
 const CONVEX_EXAMPLE_HOST = 'happy-otter-123.convex.cloud'
@@ -54,6 +54,29 @@ export function profileForChannel(easJson, channel) {
   return { name, env: profile.env }
 }
 
+const ENV_MARK = 'OTA_ENV:'
+
+/** The public variables `env:exec` printed, with eas.json's on top, as in an EAS build. */
+export function exportEnv(printed, env) {
+  const line = printed.split('\n').find((text) => text.startsWith(ENV_MARK))
+  if (!line) throw new Error('Could not read the variables stored on EAS')
+  const stored = Object.entries(JSON.parse(line.slice(ENV_MARK.length)))
+  // EXPO_NO_DOTENV keeps a local .env file, which points at the dev backend, out of the bundle
+  return {
+    ...Object.fromEntries(stored.filter(([name]) => name.startsWith('EXPO_PUBLIC_'))),
+    ...env,
+    EXPO_NO_DOTENV: '1',
+  }
+}
+
+/** The bundle `eas update` uploads for a platform, as metadata.json names it. */
+export function launchBundle(outputDir, platform) {
+  const metadata = JSON.parse(fs.readFileSync(path.join(outputDir, 'metadata.json'), 'utf8'))
+  const bundle = metadata.fileMetadata?.[platform]?.bundle
+  if (!bundle) throw new Error(`The export has no ${platform} bundle`)
+  return fs.readFileSync(path.join(outputDir, bundle))
+}
+
 /** What's wrong with an exported bundle, or an empty list. */
 export function bundleProblems(bundle, env) {
   const text = bundle.toString('latin1')
@@ -70,11 +93,12 @@ export function bundleProblems(bundle, env) {
   return problems
 }
 
-/** Files git would leave out of the published commit, and whether main has that commit. */
-export function checkoutProblems({ status, headOnMain }) {
+/** Why this checkout can't ship to production, or an empty list. */
+export function checkoutProblems({ status, head, main }) {
   const problems = []
   if (status.trim()) problems.push('there are uncommitted changes')
-  if (!headOnMain) problems.push('this commit is not on origin/main')
+  // An older commit of main would put testers back on old code
+  if (head !== main) problems.push("this is not origin/main's latest commit")
   return problems
 }
 
@@ -108,12 +132,10 @@ function main() {
 
   if (channel === 'production') {
     output('git', ['fetch', '--quiet', 'origin', 'main'])
-    const ancestor = run('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], {
-      quiet: true,
-    })
     const problems = checkoutProblems({
       status: output('git', ['status', '--porcelain']),
-      headOnMain: ancestor.status === 0,
+      head: output('git', ['rev-parse', 'HEAD']).trim(),
+      main: output('git', ['rev-parse', 'origin/main']).trim(),
     })
     if (problems.length > 0) {
       const text = `Production updates ship from a clean main: ${problems.join(' and ')}.`
@@ -144,42 +166,47 @@ function main() {
     console.log(`Reaches build ${builds.map((build) => build.appBuildVersion).join(', ')}`)
   }
 
-  // env:exec adds the PostHog and Sentry values stored on EAS. EXPO_NO_DOTENV keeps a local .env
-  // file, which points at the dev backend, out of the bundle.
-  fs.rmSync(path.join(ROOT, OUTPUT_DIR), { recursive: true, force: true })
-  const exported = run(
-    'npx',
-    eas(
-      `env:exec ${profile} --non-interactive`,
-      `npx expo export --clear --platform ${platform} --output-dir ${OUTPUT_DIR}`
+  const publicEnv = exportEnv(
+    output(
+      'npx',
+      eas(
+        `env:exec ${profile} --non-interactive`,
+        `node -e "console.log('\\n${ENV_MARK}' + JSON.stringify(process.env))"`
+      )
     ),
-    { env: { ...env, EXPO_NO_DOTENV: '1' } }
+    env
   )
-  if (exported.status !== 0) throw new Error('The export failed')
 
-  const bundleDir = path.join(ROOT, OUTPUT_DIR, '_expo/static/js', platform)
-  const bundles = fs.readdirSync(bundleDir).filter((file) => /\.(hbc|js)$/.test(file))
-  if (bundles.length === 0) throw new Error(`No bundle in ${bundleDir}`)
-  const combined = Buffer.concat(bundles.map((file) => fs.readFileSync(path.join(bundleDir, file))))
-  const problems = bundleProblems(combined, env)
-  if (problems.length > 0) throw new Error(`Not publishing: ${problems.join('; ')}`)
-  console.log(`Bundle checked: it talks to ${env.EXPO_PUBLIC_CONVEX_URL}`)
+  // Its own folder, so a second run can't swap the bundle between the check and the upload
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asrafit-ota-'))
+  try {
+    const exportArgs = `expo export --clear --platform ${platform} --output-dir`.split(' ')
+    const exported = run('npx', [...exportArgs, outputDir], { env: publicEnv })
+    if (exported.status !== 0) throw new Error('The export failed')
 
-  if (dryRun) {
-    console.log('Dry run: nothing was published.')
-    return
+    const problems = bundleProblems(launchBundle(outputDir, platform), env)
+    if (problems.length > 0) throw new Error(`Not publishing: ${problems.join('; ')}`)
+    console.log(`Bundle checked: it talks to ${env.EXPO_PUBLIC_CONVEX_URL}`)
+
+    if (dryRun) {
+      console.log('Dry run: nothing was published.')
+      return
+    }
+    const flags = `--channel ${channel} --environment ${profile} --platform ${platform}`
+    const published = run(
+      'npx',
+      eas(
+        `update ${flags} --skip-bundler --non-interactive --input-dir`,
+        outputDir,
+        '--message',
+        message
+      ),
+      { env: publicEnv }
+    )
+    if (published.status !== 0) throw new Error('eas update failed')
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true })
   }
-  const published = run(
-    'npx',
-    eas(
-      `update --channel ${channel} --environment ${profile} --platform ${platform} ` +
-        `--skip-bundler --input-dir ${OUTPUT_DIR} --non-interactive`,
-      '--message',
-      message
-    ),
-    { env: { ...env, EXPO_NO_DOTENV: '1' } }
-  )
-  if (published.status !== 0) throw new Error('eas update failed')
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

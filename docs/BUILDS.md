@@ -84,8 +84,8 @@ or the usage page at https://expo.dev/accounts/amazinaz/settings/usage.
 
 Most changes here are JavaScript, styles or images. Those can go straight to
 the app testers already have, with no build and no TestFlight wait. A change
-to the native side (a new native module, an SDK upgrade, the app icon, most of
-`app.json`) still needs a build.
+to the native side (a new native module, an SDK upgrade, the app icon or splash
+image, most of `app.json`) still needs a build.
 
 A phone can only take updates once it has a build that includes
 `expo-updates`. Builds up to 77 don't.
@@ -99,13 +99,13 @@ bun run ota:publish --message "What changed"
 
 It publishes to production iOS. The script stops when:
 
-- the commit isn't on main, or there are uncommitted changes
+- you aren't on main's latest commit, or there are uncommitted changes
 - no finished build has the same native code, so nobody could receive it
 - the bundle doesn't point at the production backend
 
 **When testers see it.** The app downloads an update in the background when it
-opens and uses it the next time it starts cold. Close the app fully and open
-it twice to see it straight away.
+opens and uses it the next time it starts cold. To see it straight away, open
+the app, leave it open for about 30 seconds, close it fully and open it again.
 
 **Undo.** `npx eas-cli update:rollback` puts the last update, or the version
 inside the build, back.

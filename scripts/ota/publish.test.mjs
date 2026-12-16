@@ -1,8 +1,16 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { bundleProblems, checkoutProblems, parseArgs, profileForChannel } from './publish.mjs'
+import {
+  bundleProblems,
+  checkoutProblems,
+  exportEnv,
+  launchBundle,
+  parseArgs,
+  profileForChannel,
+} from './publish.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
@@ -38,6 +46,24 @@ describe('ota:publish env', () => {
   })
 })
 
+describe('ota:publish export env', () => {
+  const env = { EXPO_PUBLIC_CONVEX_URL: 'https://prod.example' }
+
+  it('adds the public values stored on EAS and lets eas.json win', () => {
+    const stored = {
+      EXPO_PUBLIC_CONVEX_URL: 'dev',
+      EXPO_PUBLIC_POSTHOG_HOST: 'ph',
+      TOKEN: 'secret',
+    }
+    expect(exportEnv(`Loaded variables\nOTA_ENV:${JSON.stringify(stored)}\n`, env)).toEqual({
+      EXPO_PUBLIC_CONVEX_URL: 'https://prod.example',
+      EXPO_PUBLIC_POSTHOG_HOST: 'ph',
+      EXPO_NO_DOTENV: '1',
+    })
+    expect(() => exportEnv('not signed in', env)).toThrow('Could not read')
+  })
+})
+
 describe('ota:publish bundle check', () => {
   const env = {
     EXPO_PUBLIC_CONVEX_URL: 'https://fleet-mallard-22.convex.cloud',
@@ -62,10 +88,26 @@ describe('ota:publish bundle check', () => {
   })
 })
 
+describe('ota:publish launch bundle', () => {
+  it('reads the bundle metadata.json names for the platform', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ota-test-'))
+    try {
+      fs.writeFileSync(path.join(dir, 'a.hbc'), 'ios code')
+      const fileMetadata = { ios: { bundle: 'a.hbc' } }
+      fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ fileMetadata }))
+      expect(launchBundle(dir, 'ios').toString()).toBe('ios code')
+      expect(() => launchBundle(dir, 'android')).toThrow('no android bundle')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('ota:publish checkout', () => {
-  it('ships production only from a clean commit on main', () => {
-    expect(checkoutProblems({ status: '', headOnMain: true })).toEqual([])
-    expect(checkoutProblems({ status: ' M app.json\n', headOnMain: false })).toHaveLength(2)
+  it("ships production only from a clean copy of main's latest commit", () => {
+    expect(checkoutProblems({ status: '', head: 'b', main: 'b' })).toEqual([])
+    expect(checkoutProblems({ status: '', head: 'a', main: 'b' })).toHaveLength(1)
+    expect(checkoutProblems({ status: ' M app.json\n', head: 'b', main: 'b' })).toHaveLength(1)
   })
 })
 
@@ -88,6 +130,9 @@ describe('update compatibility', () => {
     const withSentry = (options) => ({ plugins: ['a', ['@sentry/react-native/expo', options]] })
     expect(transform(withSentry({ disableAutoUpload: true }))).toBe(
       transform(withSentry({ disableAutoUpload: false, organization: 'o', project: 'p' }))
+    )
+    expect(transform(withSentry({ useNativeInit: true }))).not.toBe(
+      transform(withSentry({ useNativeInit: false }))
     )
     expect(transform({ plugins: ['a'] })).not.toBe(transform({ plugins: ['a', 'b'] }))
   })

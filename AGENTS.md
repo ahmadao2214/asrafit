@@ -300,7 +300,7 @@ Before opening a PR, `bun run test:ci` and `bun run typecheck` should both pass;
 - iOS builds are capped at 15 a month (Free plan, resets on the 13th). The rules are in `docs/BUILDS.md`.
 - Merging to main does not build. Releases go out once a week, on Friday, through `.eas/workflows/release-testflight.yml`.
 - Never start a build yourself (`eas build`, `eas workflow:run`, a `testflight-*` tag) unless the user asks for that build in the same message.
-- JavaScript, style and image changes don't need a build: `bun run ota:publish` sends them to the build testers have. Publish to production only when the user asks for it in the same message.
+- JavaScript, style and in-app image changes don't need a build (the app icon and splash image do): `bun run ota:publish` sends them to the build testers have. Publish to production only when the user asks for it in the same message.
 - If only the TestFlight upload failed, resubmit the existing build with `eas submit --id`. Don't rebuild.
 
 ### Simulator self-check
