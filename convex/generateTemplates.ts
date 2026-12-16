@@ -32,7 +32,7 @@ import { internalMutation, internalQuery, type QueryCtx } from './_generated/ser
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { generateWarmupPrescriptions } from './warmupSequences'
-import { mainTemplateIndices } from '../lib/executionOrder'
+import { isWarmupExercise } from '../lib/executionOrder'
 import type { WarmupPhase, ExerciseSection } from '../types'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1778,53 +1778,52 @@ export async function planCategoryRefresh(
   return { writes, removed, errors }
 }
 
-/** The main lifts of a workout, in order. Saved sets line up with these. */
-const mainLifts = (exercises: Doc<'program_templates'>['exercises']) =>
-  mainTemplateIndices(exercises).map((index) => exercises[index].exerciseId)
+/** Same exercises in the same places, warm-up included: saved sets and orders go by place. */
+function sameLineup(
+  a: Doc<'program_templates'>['exercises'],
+  b: Doc<'program_templates'>['exercises']
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (ex, i) =>
+        ex.exerciseId === b[i].exerciseId && isWarmupExercise(ex) === isWarmupExercise(b[i])
+    )
+  )
+}
 
 /**
  * Unfinished workouts a refresh would change under the athlete: the workout is
- * deleted, or its main lifts or their order change. The workout screen lines
+ * deleted, or its exercises or their order change. The workout screen lines
  * its sets up with the plan once, when it opens, so a change after that logs
- * sets against the wrong lift.
+ * sets against the wrong exercise or drops them.
  *
- * Read by athlete, not by program: starting intake over deletes the program
- * and leaves its unfinished workout.
+ * Read by workout, so workouts of athletes who started intake over count too.
  */
-export async function openWorkoutsChangedBy(
-  ctx: QueryCtx,
-  refreshOf: (categoryId: number) => Promise<CategoryRefresh | null>
-) {
-  const changed: {
-    session: Doc<'gpp_workout_sessions'>
+export async function openWorkoutsChangedBy(ctx: QueryCtx, refresh: CategoryRefresh) {
+  type Change = {
     template: Doc<'program_templates'>
     /** The refreshed workout, or null when the refresh deletes it. */
     next: CategoryRefresh['writes'][number]['next'] | null
-  }[] = []
-  for (const user of await ctx.db.query('users').collect()) {
-    const openSessions = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
-      .collect()
-    for (const session of openSessions) {
-      const template = await ctx.db.get(session.templateId)
-      const refresh = template && (await refreshOf(template.gppCategoryId))
-      if (!template || !refresh) continue
-      if (refresh.removed.some((t) => t._id === template._id)) {
-        changed.push({ session, template, next: null })
-        continue
-      }
-      // No write means it failed to generate: the saved workout stays as it is
-      const next = refresh.writes.find((w) => w.current?._id === template._id)?.next
-      if (!next) continue
-      const before = mainLifts(template.exercises)
-      const after = mainLifts(next.exercises)
-      if (before.length !== after.length || before.some((id, i) => id !== after[i])) {
-        changed.push({ session, template, next })
-      }
+  }
+  const changes: Change[] = refresh.removed.map((template) => ({ template, next: null }))
+  for (const { current, next } of refresh.writes) {
+    if (current && !sameLineup(current.exercises, next.exercises)) {
+      changes.push({ template: current, next })
     }
   }
-  return changed
+  const open = await Promise.all(
+    changes.map(async (change) => {
+      const sessions = await ctx.db
+        .query('gpp_workout_sessions')
+        .withIndex('by_template_status', (q) =>
+          q.eq('templateId', change.template._id).eq('status', 'in_progress')
+        )
+        .collect()
+      return sessions.map((session) => ({ session, ...change }))
+    })
+  )
+  return open.flat()
 }
 
 /**
@@ -1833,9 +1832,9 @@ export async function openWorkoutsChangedBy(
  * and slots the generator no longer makes.
  *
  * Refuses to run while an athlete has a workout open that it would change.
- * `planRefresh:preflight` lists those first. Pass `allowOpenWorkouts` only
- * where nobody is training (a test database), or for workouts left open for
- * good.
+ * `planRefresh:preflight` lists those first. To go ahead past workouts left
+ * open for good, pass their session IDs as `allowOpenWorkouts`; any other open
+ * workout still stops it. 'all' is for test databases.
  *
  * Run once per category to stay within Convex mutation time limits:
  *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 1}'
@@ -1849,7 +1848,7 @@ export const regenerateCategoryTemplates = internalMutation({
     // Throw (and roll back) if any template fails, so a seed script exits
     // non-zero instead of leaving the category half generated.
     failOnErrors: v.optional(v.boolean()),
-    allowOpenWorkouts: v.optional(v.boolean()),
+    allowOpenWorkouts: v.optional(v.union(v.literal('all'), v.array(v.id('gpp_workout_sessions')))),
   },
   handler: async (ctx, args) => {
     const categoryId = args.categoryId as GppCategoryId
@@ -1861,9 +1860,10 @@ export const regenerateCategoryTemplates = internalMutation({
     const { writes, removed, errors } = refresh
 
     // Checked here as well as in preflight, so a workout started in between counts
-    if (!args.allowOpenWorkouts) {
-      const open = await openWorkoutsChangedBy(ctx, async (id) =>
-        id === categoryId ? refresh : null
+    const allowed = args.allowOpenWorkouts ?? []
+    if (allowed !== 'all') {
+      const open = (await openWorkoutsChangedBy(ctx, refresh)).filter(
+        ({ session }) => !allowed.includes(session._id)
       )
       if (open.length > 0) {
         throw new Error(

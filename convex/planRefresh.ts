@@ -1,12 +1,7 @@
 import { internalQuery } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, mainTemplateIndices } from '../lib/executionOrder'
-import {
-  openWorkoutsChangedBy,
-  planCategoryRefresh,
-  type CategoryRefresh,
-  type GppCategoryId,
-} from './generateTemplates'
+import { openWorkoutsChangedBy, planCategoryRefresh } from './generateTemplates'
 import { isLoggedSet } from './gppWorkoutSessions'
 import { ADVANCED_MIN_TRAINING_YEARS } from './programShape'
 import { userTrainingYears } from './userPrograms'
@@ -30,8 +25,8 @@ function loggedRecordsShown(
  * on production. Read only.
  *
  * - `openWorkoutsAtRisk`: unfinished workouts the refresh would change under
- *   the athlete. The workout itself is deleted (`workoutDeleted`), or its main
- *   lifts change; sets logged on the exercises in `hiddenExercises` would stop
+ *   the athlete. The workout itself is deleted (`workoutDeleted`), or its
+ *   exercises change; sets logged on the exercises in `hiddenExercises` would stop
  *   showing. The refresh refuses to run until this is empty for its category.
  * - `advancedBelowMinimum`: programs already on the Advanced plan without
  *   ADVANCED_MIN_TRAINING_YEARS. They moved up under the old rule, and a
@@ -42,23 +37,17 @@ function loggedRecordsShown(
 export const preflight = internalQuery({
   args: {},
   handler: async (ctx) => {
-    // One category's refresh, worked out once and only if a workout needs it
-    const refreshes = new Map<number, CategoryRefresh>()
-    const refreshOf = async (categoryId: number) => {
-      const known = refreshes.get(categoryId)
-      if (known) return known
-      const refresh = await planCategoryRefresh(ctx, categoryId as GppCategoryId)
-      refreshes.set(categoryId, refresh)
-      return refresh
-    }
-
     const openWorkoutsAtRisk: {
       sessionId: Id<'gpp_workout_sessions'>
       workoutDeleted: boolean
       hiddenExercises: string[]
     }[] = []
 
-    for (const { session, template, next } of await openWorkoutsChangedBy(ctx, refreshOf)) {
+    const open: Awaited<ReturnType<typeof openWorkoutsChangedBy>> = []
+    for (const categoryId of [1, 2, 3, 4] as const) {
+      open.push(...(await openWorkoutsChangedBy(ctx, await planCategoryRefresh(ctx, categoryId))))
+    }
+    for (const { session, template, next } of open) {
       const shownAfter = new Set(next ? loggedRecordsShown(next.exercises, session.exercises) : [])
       const hidden = loggedRecordsShown(template.exercises, session.exercises).filter(
         (record) => !shownAfter.has(record)

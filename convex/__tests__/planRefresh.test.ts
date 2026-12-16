@@ -141,11 +141,25 @@ describe('planRefresh preflight: unfinished workouts', () => {
     expect((await preflight()).openWorkoutsAtRisk).toHaveLength(1)
   })
 
-  it('leaves out a workout whose lifts stay the same', async () => {
+  /** The slot's workout exactly as a refresh makes it, warm-up included. */
+  const sameAsGenerated = (exercise: (slug: string) => Id<'exercises'>) =>
+    generated.map((e) => ({
+      exerciseId: exercise(e.exerciseSlug),
+      section: e.section === 'warmup' ? ('warmup' as const) : ('main' as const),
+    }))
+
+  it('leaves out a workout whose exercises stay the same', async () => {
     const { exercise, addTemplate, openSession, preflight } = await setup()
-    const lifts = generatedMain.map((slug) => ({ exerciseId: exercise(slug) }))
-    await openSession(await addTemplate(lifts), lifts)
+    const lineup = sameAsGenerated(exercise)
+    await openSession(await addTemplate(lineup), lineup)
     expect((await preflight()).openWorkoutsAtRisk).toEqual([])
+  })
+
+  it('lists a workout when only its warm-up changes: saved orders go by place', async () => {
+    const { exercise, addTemplate, openSession, preflight } = await setup()
+    const lineup = sameAsGenerated(exercise).slice(1)
+    await openSession(await addTemplate(lineup), lineup)
+    expect((await preflight()).openWorkoutsAtRisk).toHaveLength(1)
   })
 
   it('lists a lift the new plan only has in the warm-up', async () => {
@@ -171,7 +185,10 @@ describe('planRefresh preflight: unfinished workouts', () => {
   it('lists a workout the refresh deletes: a duplicate, or a slot no longer made', async () => {
     const { exercise, addTemplate, openSession, preflight } = await setup()
     const lifts = [{ exerciseId: exercise(keptMain) }]
-    const unchanged = generatedMain.map((slug) => ({ exerciseId: exercise(slug) }))
+    const unchanged = generated.map((e) => ({
+      exerciseId: exercise(e.exerciseSlug),
+      section: e.section === 'warmup' ? ('warmup' as const) : ('main' as const),
+    }))
     const first = await addTemplate(unchanged)
     const duplicate = await addTemplate(lifts)
     const obsolete = await addTemplate(lifts, { day: 9 })
@@ -197,20 +214,23 @@ describe('planRefresh preflight: unfinished workouts', () => {
     const lifts = [{ exerciseId: exercise(keptMain) }, { exerciseId: exercise('depth_jump') }]
     const kept = await addTemplate(lifts)
     const duplicate = await addTemplate(lifts)
-    await openSession(kept, lifts)
-    await openSession(duplicate, lifts)
+    const onKept = await openSession(kept, lifts)
+    const onDuplicate = await openSession(duplicate, lifts)
     const before = (await preflight()).openWorkoutsAtRisk
     const result = await t.mutation(internal.generateTemplates.regenerateCategoryTemplates, {
       categoryId: 2,
       failOnErrors: true,
-      allowOpenWorkouts: true,
+      allowOpenWorkouts: 'all',
     })
     expect([result.deleted, result.updated]).toEqual([1, 1])
     const after = await t.run(async (ctx) => ({
       kept: (await ctx.db.get(kept))?.exercises.map((e) => e.exerciseId),
       duplicate: await ctx.db.get(duplicate),
     }))
-    expect(before.map((w) => w.workoutDeleted)).toEqual([false, true])
+    expect(before.map((w) => [w.sessionId, w.workoutDeleted])).toEqual([
+      [onDuplicate, true],
+      [onKept, false],
+    ])
     expect(after.duplicate).toBeNull()
     expect(after.kept).toContain(exercise(keptMain))
     expect(after.kept).not.toContain(exercise('depth_jump'))
@@ -234,6 +254,18 @@ describe('regenerateCategoryTemplates', () => {
     await t.mutation(regenerate, { categoryId: 1 })
     await t.run((ctx) => ctx.db.patch(sessionId, { status: 'completed' }))
     expect((await t.mutation(regenerate, { categoryId: 2 })).updated).toBe(1)
+  })
+
+  it('goes past the open workouts it was given, and no others', async () => {
+    const { t, exercise, addTemplate, openSession } = await setup()
+    const lifts = [{ exerciseId: exercise('depth_jump'), logged: false }]
+    const templateId = await addTemplate(lifts)
+    const abandoned = await openSession(templateId, lifts)
+    const justStarted = await openSession(templateId, lifts)
+    const allowing = (allowOpenWorkouts: Id<'gpp_workout_sessions'>[]) =>
+      t.mutation(regenerate, { categoryId: 2, allowOpenWorkouts })
+    await expect(allowing([abandoned])).rejects.toThrow(`change: ${justStarted}.`)
+    expect((await allowing([abandoned, justStarted])).updated).toBe(1)
   })
 
   /** Run it with the first insert refused. */

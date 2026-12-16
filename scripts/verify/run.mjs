@@ -1597,7 +1597,7 @@ export function templateSeedArgs(categoryId, previewName) {
     ...target,
     'generateTemplates:regenerateCategoryTemplates',
     // Test athletes leave workouts open; a reseed goes ahead anyway
-    JSON.stringify({ categoryId, failOnErrors: true, allowOpenWorkouts: true }),
+    JSON.stringify({ categoryId, failOnErrors: true, allowOpenWorkouts: 'all' }),
   ]
 }
 
