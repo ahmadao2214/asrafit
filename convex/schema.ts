@@ -547,7 +547,7 @@ export default defineSchema({
      * Preserves the exact scaling context so historical workouts show
      * the same parameters even if athlete's profile changes.
      *
-     * @see convex/intensityScaling.ts for getCategoryExerciseParameters()
+     * @see convex/intensityScaling.ts for prescribeTemplateExercise()
      */
     scalingSnapshot: v.optional(
       v.object({
@@ -555,6 +555,9 @@ export default defineSchema({
         phase: phaseValidator, // GPP, SPP, SSP
         ageGroup: ageGroupValidator, // 14-17, 18-35, 36+
         yearsOfExperience: v.number(), // Used to determine experience bucket
+        // Which dose rules the session started under (CURRENT_DOSE_VERSION).
+        // Missing on sessions started before version 2: they keep version 1.
+        doseVersion: v.optional(v.number()),
       })
     ),
   })

@@ -90,7 +90,16 @@ export function useWorkoutDetailScreen(
     false
   const canStart = isPhaseUnlocked && !isCompleted
 
-  const templateExercises = (template?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES
+  // A paused or finished workout shows the dose its own session started
+  // with, as Execute did; the fresh preview is for a start or a redo
+  const ownSessionId = isPaused ? session._id : isCompleted ? lastCompletedSession?._id : undefined
+  const ownSession = useQuery(
+    api.gppWorkoutSessions.getById,
+    ownSessionId ? { sessionId: ownSessionId } : 'skip'
+  )
+  // A session that can't be read (or whose template is gone) falls back to the preview
+  const dosed = ownSessionId && ownSession?.template ? ownSession.template : template
+  const templateExercises = (dosed?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES
 
   // The main exercises' template indices, in the athlete's saved or dragged order
   const savedOrder = session?.exerciseOrder as number[] | undefined
@@ -154,7 +163,7 @@ export function useWorkoutDetailScreen(
         name: template.name,
         phaseWord: phaseWord(template.phase),
         week: template.week,
-        minutes: template.estimatedDurationMinutes,
+        minutes: dosed?.estimatedDurationMinutes ?? template.estimatedDurationMinutes,
         exercises,
         warmupSummary: warmup,
         notice,
@@ -176,7 +185,8 @@ export function useWorkoutDetailScreen(
     ? 'signed-out'
     : template === undefined ||
         unlockedPhases === undefined ||
-        (isCompleted && lastCompletedSession === undefined)
+        (isCompleted && lastCompletedSession === undefined) ||
+        (!!ownSessionId && ownSession === undefined)
       ? 'loading'
       : !template
         ? 'missing'

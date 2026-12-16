@@ -21,8 +21,8 @@ const NO_EXERCISES: SessionExercise[] = []
  *
  * The logged lifts come from the session's own log (the server leaves the
  * warm-up out), so a template regenerated or removed since can't hide or
- * add a lift. Each lift's plan line is the workout as prescribed now, and is
- * empty when the template is gone.
+ * add a lift. Each lift's plan line is the dose the session started with, and
+ * is empty when the template is gone.
  */
 export function useSessionReviewScreen(sessionId: string | undefined): {
   status: 'signed-out' | 'loading' | 'missing' | 'review'
@@ -36,13 +36,15 @@ export function useSessionReviewScreen(sessionId: string | undefined): {
     user && id ? { sessionId: id } : 'skip'
   )
   const hasTemplate = !!review?.hasTemplate
-  // The workout as prescribed, for each lift's plan line
-  const template = useQuery(
-    api.programTemplates.getWorkoutWithScaling,
-    review && hasTemplate ? { templateId: review.templateId } : 'skip'
+  // The workout as this session prescribed it, for each lift's plan line:
+  // the dose it started with, not the dose a start today would get
+  const dosed = useQuery(
+    api.gppWorkoutSessions.getById,
+    review && hasTemplate && id ? { sessionId: id } : 'skip'
   )
 
-  const templateExercises = (template?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES
+  const templateExercises =
+    (dosed?.template?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES
 
   const data = useMemo(() => {
     if (!review) return null
@@ -64,7 +66,7 @@ export function useSessionReviewScreen(sessionId: string | undefined): {
 
   const status = !user
     ? 'signed-out'
-    : review === undefined || (review !== null && hasTemplate && template === undefined)
+    : review === undefined || (review !== null && hasTemplate && dosed === undefined)
       ? 'loading'
       : review === null
         ? 'missing'

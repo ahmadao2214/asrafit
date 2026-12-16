@@ -2,16 +2,18 @@ import React from 'react'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { Body, Divider, Overline, Supporting, SurfaceCard, Title } from '../../system'
+import { primaryLiftExample, workingLoad } from '../../../lib/intensityScaling'
 import { formatPounds } from './maxes'
 import { RecordShell } from './RecordShell'
 
-/** Rounds a working weight down to the nearest 5 lb plate jump. */
-export function workingLoad(oneRepMax: number, percent: number): number {
-  return Math.floor((oneRepMax * percent) / 100 / 5) * 5
-}
+// The workout's own rounding, so the example's load is the load the workout shows
+export { workingLoad }
 
 /** The worked example's max when the athlete has not set one. */
 export const EXAMPLE_ONE_REP_MAX = 135
+
+/** A Build-phase main lift as the scaler prescribes it, so the example can't drift. */
+const BUILD_EXAMPLE = primaryLiftExample('GPP')
 
 export const RPE_ROWS = [
   { rpe: 7, reserve: '3 reps in reserve' },
@@ -60,9 +62,9 @@ export function UnderstandingNumbersBody({
   scheme,
   liftName = 'back squat',
   oneRepMax = EXAMPLE_ONE_REP_MAX,
-  percent = 75,
-  sets = 4,
-  reps = 8,
+  percent = Math.round(BUILD_EXAMPLE.percent * 100),
+  sets = BUILD_EXAMPLE.sets,
+  reps = BUILD_EXAMPLE.reps,
   testID = 'understanding-numbers',
 }: Omit<UnderstandingNumbersScreenProps, 'onBack'>) {
   const ownMax = oneRepMax !== null

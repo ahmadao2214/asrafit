@@ -203,7 +203,7 @@ describe('Training Science, with real-data states', () => {
       <UnderstandingNumbersScreen sport="basketball" scheme="chalkboard" oneRepMax={null} />
     )
     expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(
-      'Say your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.'
+      'Say your back squat 1RM is 135 lb. A Build set at 65% of it is 85 lb, rounded down to the nearest 5 lb.'
     )
   })
 })

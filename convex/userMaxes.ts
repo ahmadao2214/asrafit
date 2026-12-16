@@ -1,5 +1,6 @@
 import { mutation, query } from './_generated/server'
 import { v } from 'convex/values'
+import { countsLiftedReps } from './intensityScaling'
 
 /**
  * User Maxes - 1RM (One Rep Max) Tracking
@@ -434,6 +435,14 @@ export const calculateAndSaveMax = mutation({
     }
     if (args.reps <= 0) {
       throw new Error('Reps must be positive')
+    }
+    // A carry's meters or a hold's seconds are not reps: no max comes from them
+    const exercise = await ctx.db.get(args.exerciseId)
+    if (!exercise) {
+      throw new Error('Exercise not found')
+    }
+    if (!countsLiftedReps(exercise)) {
+      throw new Error('Only sets counted in reps can estimate a max')
     }
 
     // Calculate 1RM using Epley formula

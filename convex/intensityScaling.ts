@@ -1,7 +1,11 @@
 /**
  * Intensity Scaling Utilities
  *
- * SINGLE SOURCE OF TRUTH for intensity scaling logic.
+ * The one place a displayed dose is decided: `prescribeTemplateExercise`
+ * (and `getExerciseDose` under it) feeds preview, session start, execution,
+ * resume, review and the duration estimate. Templates only choose exercises
+ * and their order. The Low/Moderate/High tables below serve sessions saved
+ * before the scaling snapshot existed.
  * This module is imported by both:
  * - convex/programTemplates.ts (for backend queries)
  * - lib/intensityScaling.ts (re-exports for frontend code)
@@ -14,6 +18,8 @@
  * - Moderate: Baseline prescription from template
  * - High: Heavier load, more sets, fewer reps, shorter rest, higher RPE
  */
+
+import { workSecondsPerSet, workingLoad } from './doseUnits'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -894,6 +900,9 @@ const PRIMARY_LOADED_SETS_BY_EXPERIENCE: Record<ExperienceBucket, number> = {
   '2-5': 4,
   '6+': 4,
 }
+/** A first-year athlete's (0–1 years) %1RM on main lifts, in every phase and category. */
+export const FIRST_YEAR_PRIMARY_PERCENT = 0.65
+
 const PRIMARY_LOADED_PERCENT_BY_PHASE: Record<'general' | 'max_strength', Record<Phase, number>> = {
   general: {
     GPP: 0.65,
@@ -1089,7 +1098,7 @@ function getPrimaryLoadedLiftParameters(
   const intensityTrack = categoryId === 4 ? 'max_strength' : 'general'
   const phaseTargetPercent = PRIMARY_LOADED_PERCENT_BY_PHASE[intensityTrack][phase]
   const targetPercent = Math.min(
-    experienceBucket === '0-1' ? 0.65 : phaseTargetPercent,
+    experienceBucket === '0-1' ? FIRST_YEAR_PRIMARY_PERCENT : phaseTargetPercent,
     safetyConstraints.oneRepMaxCeiling
   )
 
@@ -1319,6 +1328,618 @@ export function getCategoryExerciseParameters(
     tempo: config.tempo,
     rpe: config.rpe,
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// EXERCISE DOSE (dose version 2)
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// `getExerciseDose` decides every dose an athlete sees for a main exercise:
+// preview, session start, execution, resume, review and the duration estimate
+// all read it through `prescribeTemplateExercise`. Templates choose exercises
+// and their order; they carry no dose the athlete sees.
+//
+// `getCategoryExerciseParameters` above is dose version 1. It stays only so a
+// session started before version 2 keeps the dose it started with: never
+// change it, and never call it for anything new.
+
+/** The dose version new sessions record in their scaling snapshot. */
+export const CURRENT_DOSE_VERSION = 2
+
+/**
+ * The only lifts that show a %1RM and a target load: barbell lifts with a
+ * meaningful one-rep max. Everything else shows effort (RPE).
+ */
+export const PERCENT_1RM_LIFTS: ReadonlySet<string> = new Set([
+  'back_squat',
+  'bench_press',
+  'trap_bar_deadlift',
+  'front_squat',
+  'romanian_deadlift',
+  'conventional_deadlift',
+  'hip_thrust',
+  'overhead_press',
+  'push_press',
+  'close_grip_bench_press',
+  'incline_bench_press',
+  'landmine_press',
+])
+
+/**
+ * What kind of work an exercise is, which decides its dose's shape: unit,
+ * rest floor, tempo and whether it carries a %1RM.
+ * - primary_lift: a PERCENT_1RM_LIFTS lift. %1RM, rest ≥ 2 min.
+ * - loaded_lift: any other barbell or trap-bar squat, hinge or press. The
+ *   main-lift sets and reps with effort (RPE) instead of %, rest ≥ 2 min.
+ * - explosive: jumps, throws, ballistic lifts. Reps, explosive tempo, rest ≥ 2 min.
+ * - sprint: meters, rest ≥ 2 min.
+ * - carry: meters, short rest.
+ * - conditioning: meters or seconds (see CONDITIONING_UNITS), short rest.
+ * - hold: seconds.
+ * - per_side: reps each side (anti-rotation and coordination core work).
+ * - walking: steps.
+ * - unilateral, upper_accessory, core, bodyweight, general_strength: reps.
+ * - mobility: one easy set of 30 s each side.
+ */
+export type DoseKind =
+  | 'primary_lift'
+  | 'loaded_lift'
+  | 'explosive'
+  | 'sprint'
+  | 'carry'
+  | 'conditioning'
+  | 'hold'
+  | 'per_side'
+  | 'walking'
+  | 'unilateral'
+  | 'upper_accessory'
+  | 'core'
+  | 'bodyweight'
+  | 'general_strength'
+  | 'mobility'
+
+/**
+ * Exercises whose tags would put them in the wrong kind. Explicit data wins
+ * over tags: a `mobility` or `warmup` tag on a strength move, a `power` tag on
+ * a controlled one, a `conditioning` tag on a walking drill.
+ */
+export const DOSE_KIND_BY_SLUG: Readonly<Record<string, DoseKind>> = {
+  // Strength moves tagged mobility: main work gets a strength dose
+  lateral_lunge: 'unilateral',
+  cossack_squat: 'unilateral',
+  // A two-leg squat holding a support, tagged mobility: reps, not a hold
+  assisted_squat: 'bodyweight',
+  // Core drills tagged warmup: main work gets a core dose, reps each side
+  dead_bug: 'per_side',
+  dead_bug_with_reach: 'per_side',
+  bird_dog: 'per_side',
+  bird_dog_crunch: 'per_side',
+  bird_dog_band: 'per_side',
+  glute_bridge_march: 'per_side',
+  core_bicycle: 'core',
+  // Anti-rotation done as reps each side, not steps
+  pallof_press: 'per_side',
+  pallof_press_march: 'per_side',
+  plank_shoulder_taps: 'per_side',
+  // Rotational core work tagged power: controlled reps each side, not throws
+  band_woodchop: 'per_side',
+  cable_woodchop: 'per_side',
+  low_high_woodchop: 'per_side',
+  // Pressing and rowing tagged power: loaded strength reps
+  kroc_row: 'unilateral',
+  sa_rotational_bench_press: 'unilateral',
+  // Dips down and back up from a side plank: reps each side, not a hold
+  side_plank_hip_dip: 'per_side',
+  // Walking drills count steps
+  walking_lunge: 'walking',
+  // Conditioning tagged explosive
+  burpee: 'conditioning',
+  // Plyometrics without a power tag
+  deceleration_skater_jump: 'explosive',
+  // Ballistic hinge tagged conditioning
+  kettlebell_swing: 'explosive',
+  med_ball_slam: 'explosive',
+  rotational_med_ball_slam: 'explosive',
+  // "Rotate torso side to side with control": controlled reps each side
+  kneeling_med_ball_rotation: 'per_side',
+}
+
+/** Distance or time for conditioning work, by slug. Anything else is reps. */
+const CONDITIONING_UNITS: Readonly<Record<string, string>> = {
+  sled_push: '20 m',
+  sled_pull: '20 m',
+  tank_push: '20 m',
+  tank_pull: '20 m',
+  bear_crawl: '10 m',
+  reverse_bear_crawl: '10 m',
+  mountain_climbers: '30s',
+  squat_thrust: '30s',
+  bicycle_crunch: '30s',
+  aggressive_dribble: '30s',
+}
+
+/** Distance per set for carries and sprints. */
+const CARRY_DISTANCE = '20 m'
+const SPRINT_DISTANCE = '20 m'
+/** Seconds per set for holds. */
+const HOLD_SECONDS = 30
+
+/** Rest floor for main barbell lifts and explosive work (ACSM 2009: at least 2–3 min). */
+export const HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS = 120
+/** Novices (0–1 years, one year included) do at most this many sets of anything (ACSM 2009: 1–3). */
+export const NOVICE_MAX_SETS = 3
+
+/** Move as fast as possible: shown for jumps, throws, sprints and ballistic lifts. */
+export const EXPLOSIVE_TEMPO: Tempo = { eccentric: 'x', isometric: 'x', concentric: 'x' }
+
+function hasAnyTag(tags: readonly string[], wanted: readonly string[]): boolean {
+  return tags.some((tag) => wanted.includes(tag))
+}
+
+/** An exercise's dose kind, from explicit data first and its tags second. */
+export function getDoseKind(exercise: {
+  slug?: string
+  tags?: string[]
+  equipment?: string[]
+}): DoseKind {
+  const slug = exercise.slug ?? ''
+  const explicit = DOSE_KIND_BY_SLUG[slug]
+  if (explicit) return explicit
+  if (PERCENT_1RM_LIFTS.has(slug)) return 'primary_lift'
+
+  const tags = (exercise.tags ?? []).map((tag) => tag.toLowerCase())
+  if (tags.includes('carry')) return 'carry'
+  if (slug.includes('sprint')) return 'sprint'
+  if (tags.includes('isometric') || slug.includes('plank')) return 'hold'
+  // A throw or jump drilled in the warm-up is still a throw or jump as main work
+  const explosive = hasAnyTag(tags, ['plyometric', 'explosive'])
+  if (hasAnyTag(tags, ['mobility', 'cooldown', 'foam_rolling'])) return 'mobility'
+  if (tags.includes('warmup') && !explosive) return 'mobility'
+  if (hasAnyTag(tags, ['plyometric', 'explosive', 'reactive', 'power'])) return 'explosive'
+  if (tags.includes('conditioning')) return 'conditioning'
+  if (slug.startsWith('walking_')) return 'walking'
+
+  const focus = getExerciseFocus(exercise.tags, exercise.equipment)
+  switch (getExercisePrescriptionProfile(focus, exercise.tags, exercise.equipment)) {
+    case 'unilateral_accessory':
+      return 'unilateral'
+    case 'anti_rotation':
+      return 'per_side'
+    case 'upper_body_accessory':
+      return 'upper_accessory'
+    case 'core_accessory':
+      return 'core'
+    case 'bodyweight':
+      return 'bodyweight'
+    case 'primary_loaded_lift':
+      return 'loaded_lift'
+    default:
+      return 'general_strength'
+  }
+}
+
+/**
+ * True when a set of this exercise is counted in repetitions, so its count
+ * times its load is lifted work: an estimated max may come from it. Carries,
+ * sprints, holds, walking drills, mobility and conditioning done for distance
+ * or time count something else.
+ */
+export function countsLiftedReps(exercise: {
+  slug: string
+  tags: string[]
+  equipment?: string[]
+}): boolean {
+  const kind = getDoseKind(exercise)
+  if (kind === 'conditioning') return !(exercise.slug in CONDITIONING_UNITS)
+  return !(
+    kind === 'carry' ||
+    kind === 'sprint' ||
+    kind === 'hold' ||
+    kind === 'walking' ||
+    kind === 'mobility'
+  )
+}
+
+/** True for doses that rest at least HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS. */
+export function needsLongRest(kind: DoseKind): boolean {
+  return (
+    kind === 'primary_lift' || kind === 'loaded_lift' || kind === 'explosive' || kind === 'sprint'
+  )
+}
+
+/** A dose as the athlete sees it. `reps` carries its unit: "8", "8 each side", "30s", "20 m", "12 steps". */
+export interface ExerciseDose {
+  kind: DoseKind
+  sets: number
+  reps: string
+  restSeconds: number
+  /** Null where a tempo means nothing: holds, carries, sprints, conditioning, mobility. */
+  tempo: Tempo | null
+  rpe: ParameterRange
+  /** Share of 1RM, 0–1. Only PERCENT_1RM_LIFTS have one. */
+  oneRepMaxPercent: number | null
+}
+
+const isSideExercise = (slug: string, tags: readonly string[]) =>
+  slug.includes('side') ||
+  slug.includes('single_arm') ||
+  hasAnyTag(tags, ['single_arm', 'anti_lateral_flexion'])
+
+/**
+ * The dose for one main exercise, for one athlete (dose version 2).
+ *
+ * Starts from the category/phase matrix and the per-profile tables above,
+ * then applies the rules that make the dose possible to follow:
+ * - novices (0–1 years) do at most NOVICE_MAX_SETS sets;
+ * - primary lifts, explosive work and sprints rest at least 2 minutes;
+ * - only PERCENT_1RM_LIFTS carry a %1RM;
+ * - holds stay in seconds, carries and sprints in meters, walking drills in steps;
+ * - explosive work carries an explosive tempo.
+ */
+/** Mobility drills done one side at a time that carry no instructions to say so. */
+const ONE_SIDED_MOBILITY: ReadonlySet<string> = new Set([
+  'worlds_greatest_stretch',
+  '90_90_hip_stretch',
+  'hip_flexor_stretch',
+  'thoracic_rotation',
+])
+/**
+ * Drills whose instructions mention a side but whose time is for both: the
+ * scorpion stretch alternates every rep, and these two rolls start with both
+ * legs (crossing one over only adds pressure).
+ */
+const BOTH_SIDES_MOBILITY: ReadonlySet<string> = new Set([
+  'scorpion_stretch',
+  'foam_roll_hamstrings',
+  'foam_roll_calves',
+])
+/** Instructions that work one side, then the other. Alternating every rep or step is not. */
+const ONE_SIDE_AT_A_TIME =
+  /\b(switch|each side|other side|per (ankle|leg|arm|side)|one (leg|arm|ankle)|on your side|cross one leg)\b/i
+
+/** True when a mobility drill works one side at a time, so its time is per side. */
+export function mobilityIsOneSided(exercise: { slug?: string; instructions?: string }): boolean {
+  const slug = exercise.slug ?? ''
+  if (ONE_SIDED_MOBILITY.has(slug)) return true
+  // Walking drills alternate legs with every step
+  if (slug.startsWith('walking_') || BOTH_SIDES_MOBILITY.has(slug)) return false
+  return ONE_SIDE_AT_A_TIME.test(exercise.instructions ?? '')
+}
+
+/** A count of seconds the instructions give ("lower for 3-5 seconds"), or a landing to stick. */
+const WRITTEN_TIMING =
+  /\b\d+(?:\s*[-–]\s*\d+)?\s*(?:secs?|seconds?)\b|\bstick (?:it|each landing|the landing)\b/i
+/** A lowering the instructions ask to be slow or controlled (not Kroc Row's "controlled body English"). */
+const CONTROLLED_LOWERING = /\bslow(?:ly)?\b|\bcontrol(?!led body English)/i
+
+/**
+ * True when a generic tempo would contradict the exercise's own instructions,
+ * which then stand alone: they time the movement themselves (a landing stuck
+ * for 2 seconds, a 3-5 second lowering, a 2 second hold at the top), it is an
+ * eccentric exercise, or they ask for a slow or controlled lowering that an
+ * "x" (as fast as possible) eccentric would overrule.
+ */
+export function instructionsTimeTheMovement(
+  tempo: Tempo,
+  exercise: { tags?: string[]; instructions?: string }
+): boolean {
+  const text = exercise.instructions ?? ''
+  if (WRITTEN_TIMING.test(text)) return true
+  if ((exercise.tags ?? []).includes('eccentric')) return true
+  return tempo.eccentric === 'x' && CONTROLLED_LOWERING.test(text)
+}
+
+export function getExerciseDose(input: {
+  categoryId: CategoryId
+  phase: Phase
+  ageGroup: AgeGroup
+  yearsOfExperience: number
+  exercise: { slug?: string; tags?: string[]; equipment?: string[]; instructions?: string }
+}): ExerciseDose {
+  const { categoryId, phase, ageGroup, yearsOfExperience, exercise } = input
+  const config = CATEGORY_PHASE_CONFIG[categoryId][phase]
+  const bucket = getExperienceBucket(yearsOfExperience)
+  const slug = exercise.slug ?? ''
+  const tags = (exercise.tags ?? []).map((tag) => tag.toLowerCase())
+  const kind = getDoseKind(exercise)
+  const focus = getExerciseFocus(exercise.tags, exercise.equipment)
+  const coreReps = CORE_ACCESSORY_REPS_BY_PHASE[phase]
+
+  let base: ScaledCategoryParameters
+  let reps: string
+  let tempo: Tempo | null = config.tempo
+  switch (kind) {
+    case 'primary_lift':
+    case 'loaded_lift':
+      base = getPrimaryLoadedLiftParameters(categoryId, phase, ageGroup, bucket, config)
+      reps = String(base.reps)
+      if (tags.includes('explosive')) tempo = EXPLOSIVE_TEMPO
+      break
+    case 'explosive':
+      base = getPowerConditioningParameters(ageGroup, phase, bucket, config)
+      reps = String(base.reps)
+      tempo = EXPLOSIVE_TEMPO
+      break
+    case 'sprint':
+      base = getPowerConditioningParameters(ageGroup, phase, bucket, config)
+      reps = SPRINT_DISTANCE
+      tempo = null
+      break
+    case 'carry':
+      base = getPowerConditioningParameters(ageGroup, phase, bucket, config)
+      reps = CARRY_DISTANCE
+      tempo = null
+      break
+    case 'conditioning': {
+      base = getPowerConditioningParameters(ageGroup, phase, bucket, config)
+      reps = CONDITIONING_UNITS[slug] ?? String(base.reps)
+      tempo = null
+      break
+    }
+    case 'hold':
+      base = getCoreAccessoryParameters(ageGroup, phase, config)
+      reps = isSideExercise(slug, tags) ? `${HOLD_SECONDS}s each side` : `${HOLD_SECONDS}s`
+      tempo = null
+      break
+    case 'per_side':
+      base = getAntiRotationParameters(ageGroup, phase, bucket, config)
+      reps = `${coreReps} each side`
+      break
+    case 'walking':
+      base = getUnilateralAccessoryParameters(ageGroup, phase, config)
+      reps = `${UNILATERAL_REPS_BY_PHASE[phase] * 2} steps`
+      break
+    case 'unilateral':
+      base = getUnilateralAccessoryParameters(ageGroup, phase, config)
+      reps = String(base.reps)
+      break
+    case 'upper_accessory':
+      base = getUpperBodyAccessoryParameters(ageGroup, phase, bucket, config)
+      reps = String(base.reps)
+      break
+    case 'core':
+      base = getCoreAccessoryParameters(ageGroup, phase, config)
+      reps = String(base.reps)
+      break
+    case 'mobility':
+      base = getMobilityRecoveryParameters()
+      // Each side only for a drill that works one side at a time: Cat-Cow
+      // works both at once, so "each side" would ask for, and time, twice
+      reps = mobilityIsOneSided(exercise)
+        ? String(base.reps)
+        : String(base.reps).replace(/\s*each side$/, '')
+      tempo = null
+      break
+    case 'bodyweight':
+    case 'general_strength':
+      base = getCategoryExerciseParameters(
+        categoryId,
+        phase,
+        ageGroup,
+        yearsOfExperience,
+        focus === 'power' ? 'strength' : focus
+      )
+      reps = String(base.reps)
+      break
+  }
+
+  // The exercise's own written timing stands over a generic tempo
+  if (tempo && instructionsTimeTheMovement(tempo, exercise)) tempo = null
+
+  const sets = bucket === '0-1' ? Math.min(base.sets, NOVICE_MAX_SETS) : base.sets
+  const restSeconds = needsLongRest(kind)
+    ? Math.max(base.restSeconds, HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS)
+    : base.restSeconds
+
+  return {
+    kind,
+    sets,
+    reps,
+    restSeconds,
+    tempo,
+    rpe: base.rpe,
+    oneRepMaxPercent: kind === 'primary_lift' ? base.oneRepMaxPercent.max : null,
+  }
+}
+
+/** The lowest and highest %1RM a main lift gets in a phase, for athletes past their first year. */
+export function primaryLiftLoadRange(phase: Phase): ParameterRange {
+  const loads = Object.values(PRIMARY_LOADED_PERCENT_BY_PHASE).map((track) => track[phase])
+  return { min: Math.min(...loads), max: Math.max(...loads) }
+}
+
+/** A main lift's dose in a phase, for an experienced athlete: the Training Science worked example. */
+export function primaryLiftExample(phase: Phase): { sets: number; reps: number; percent: number } {
+  return {
+    sets: PRIMARY_LOADED_SETS_BY_EXPERIENCE['2-5'],
+    reps: PRIMARY_LOADED_REPS_BY_PHASE[phase],
+    percent: PRIMARY_LOADED_PERCENT_BY_PHASE.general[phase],
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PRESCRIBING A TEMPLATE EXERCISE (every screen reads this)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** The athlete's profile a dose is computed for, as a session's scaling snapshot stores it. */
+export interface DoseProfile {
+  categoryId: number
+  phase: string
+  ageGroup: string
+  yearsOfExperience: number
+  /** Missing on sessions started before dose version 2: they keep version 1. */
+  doseVersion?: number
+}
+
+/** A template's exercise row, as the template stores it. */
+export interface TemplateExerciseRow {
+  sets: number
+  reps: string
+  restSeconds: number
+  tempo?: string
+  section?: string
+  notes?: string
+}
+
+/** The exercise's catalogue entry, as far as dosing needs it. */
+export interface DosedExercise {
+  slug?: string
+  tags?: string[]
+  equipment?: string[]
+  progressions?: ExerciseProgressions
+}
+
+export interface PrescribedFields {
+  scaledSets: number
+  scaledReps: string
+  scaledRestSeconds: number
+  tempo?: string
+  rpeTarget?: ParameterRange
+  percentOf1RM?: number
+  targetWeight?: number
+  hasOneRepMax: boolean
+  isBodyweight: boolean
+  isSubstituted: boolean
+  substitutedExerciseSlug?: string
+  exerciseFocus?: ExerciseFocus
+}
+
+/** A warm-up row: older templates mark it with a note instead of a section. */
+export function isWarmupRow(row: { section?: string; notes?: string }): boolean {
+  return row.section === 'warmup' || (!row.section && row.notes === 'Warmup')
+}
+
+/**
+ * What every screen shows for one template exercise: the dose for the
+ * athlete's profile, its load where it has one, and any bodyweight variant.
+ *
+ * Version 2 (new sessions, preview, Today): warm-ups keep their template
+ * values; main work comes from `getExerciseDose`. Version 1 (sessions started
+ * before it) reproduces the old fields exactly, so a started session never
+ * changes under the athlete.
+ */
+export function prescribeTemplateExercise(input: {
+  row: TemplateExerciseRow
+  exercise: DosedExercise | null | undefined
+  profile: DoseProfile
+  oneRepMax?: number
+}): PrescribedFields {
+  const { row, exercise, profile, oneRepMax } = input
+  const phase = profile.phase as Phase
+  const ageGroup = normalizeAgeGroup(profile.ageGroup)
+  const categoryId = profile.categoryId as CategoryId
+  const focus = getExerciseFocus(exercise?.tags, exercise?.equipment)
+  const isBodyweight = focus === 'bodyweight'
+  const variant = isBodyweight
+    ? getBodyweightVariant(
+        exercise?.slug || '',
+        phase,
+        getExperienceBucket(profile.yearsOfExperience),
+        exercise?.progressions
+      )
+    : { slug: exercise?.slug || '', isSubstituted: false }
+  const substitution = {
+    isSubstituted: variant.isSubstituted,
+    substitutedExerciseSlug: variant.isSubstituted ? variant.slug : undefined,
+  }
+
+  if ((profile.doseVersion ?? 1) < 2) {
+    const params = getCategoryExerciseParameters(
+      categoryId,
+      phase,
+      ageGroup,
+      profile.yearsOfExperience,
+      focus,
+      exercise?.tags,
+      exercise?.equipment
+    )
+    const avgPercent = (params.oneRepMaxPercent.min + params.oneRepMaxPercent.max) / 2
+    return {
+      scaledSets: params.sets,
+      scaledReps: String(params.reps),
+      scaledRestSeconds: params.restSeconds,
+      rpeTarget: params.rpe,
+      tempo: formatTempo(params.tempo),
+      ...(isBodyweight
+        ? { ...substitution, isBodyweight: true, hasOneRepMax: false }
+        : {
+            isSubstituted: false,
+            isBodyweight: false,
+            percentOf1RM: Math.round(avgPercent * 100),
+            targetWeight: oneRepMax ? Math.round(oneRepMax * avgPercent) : undefined,
+            hasOneRepMax: !!oneRepMax,
+            exerciseFocus: focus,
+          }),
+    }
+  }
+
+  if (isWarmupRow(row)) {
+    return {
+      scaledSets: row.sets,
+      scaledReps: row.reps,
+      scaledRestSeconds: row.restSeconds,
+      tempo: row.tempo,
+      isBodyweight,
+      isSubstituted: false,
+      hasOneRepMax: false,
+    }
+  }
+
+  const dose = getExerciseDose({
+    categoryId,
+    phase,
+    ageGroup,
+    yearsOfExperience: profile.yearsOfExperience,
+    exercise: exercise ?? {},
+  })
+  const percent = dose.oneRepMaxPercent
+  return {
+    scaledSets: dose.sets,
+    scaledReps: dose.reps,
+    scaledRestSeconds: dose.restSeconds,
+    tempo: dose.tempo ? formatTempo(dose.tempo) : undefined,
+    rpeTarget: dose.rpe,
+    percentOf1RM: percent !== null ? Math.round(percent * 100) : undefined,
+    targetWeight:
+      percent !== null && oneRepMax ? workingLoad(oneRepMax, Math.round(percent * 100)) : undefined,
+    hasOneRepMax: percent !== null && !!oneRepMax,
+    isBodyweight,
+    ...substitution,
+    exerciseFocus: focus,
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SESSION LENGTH
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** Moving between exercises, setting up, loading the bar. */
+const TRANSITION_MINUTES = 5
+
+/**
+ * Minutes a workout takes: every set's work, the rest between sets (none
+ * after an exercise's last set, as Execute runs it), plus transitions.
+ * Fed the rows the athlete sees (`scaledSets` etc. where present), so the
+ * number on the card is the dose on the screen.
+ */
+export function estimateSessionMinutes(
+  rows: readonly {
+    sets: number
+    reps: string
+    restSeconds: number
+    scaledSets?: number
+    scaledReps?: string
+    scaledRestSeconds?: number
+  }[]
+): number {
+  let seconds = 0
+  for (const row of rows) {
+    const sets = row.scaledSets ?? row.sets
+    const reps = row.scaledReps ?? row.reps
+    const rest = row.scaledRestSeconds ?? row.restSeconds
+    seconds += workSecondsPerSet(reps) * sets + rest * Math.max(0, sets - 1)
+  }
+  return Math.round(seconds / 60) + TRANSITION_MINUTES
 }
 
 /**

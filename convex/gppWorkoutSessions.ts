@@ -17,22 +17,25 @@ import {
   pausedSecondsAfterResume,
 } from '../lib/sessionTiming'
 import {
-  INTENSITY_CONFIG,
-  BODYWEIGHT_INTENSITY_CONFIG,
-  scaleRepsOrDuration,
-  isBodyweightExercise,
-  type Intensity,
   // Category-specific intensity imports
   type CategoryId,
   type AgeGroup,
   type Phase,
-  getCategoryExerciseParameters,
-  getExerciseFocus,
   getExperienceBucket,
-  getBodyweightVariant,
-  formatTempo,
   normalizeAgeGroup,
+  prescribeTemplateExercise,
+  estimateSessionMinutes,
+  type TemplateExerciseRow,
+  type DosedExercise,
 } from './intensityScaling'
+import {
+  athleteDoseProfile,
+  dosedRows,
+  legacyIntensityConfig,
+  legacyIntensityRows,
+  loadTemplateExercises,
+  sessionIntensity,
+} from './doses'
 
 /**
  * GPP Workout Sessions - Execution Tracking
@@ -421,74 +424,18 @@ export const getById = query({
       const ageGroup = normalizeAgeGroup(rawAgeGroup)
       const experienceBucket = getExperienceBucket(yearsOfExperience)
 
+      // The dose version the session started with: older sessions keep theirs
       const scaledExercises = template.exercises.map((prescription) => {
         const exercise = exerciseMap.get(prescription.exerciseId.toString())
-        const oneRepMax = userMaxMap[prescription.exerciseId.toString()]
-
-        // Detect exercise focus
-        const exerciseFocus = getExerciseFocus(exercise?.tags, exercise?.equipment)
-
-        // Get category-specific parameters
-        const params = getCategoryExerciseParameters(
-          categoryId as CategoryId,
-          phase as Phase,
-          ageGroup as AgeGroup,
-          yearsOfExperience,
-          exerciseFocus,
-          exercise?.tags,
-          exercise?.equipment
-        )
-
-        // Calculate average 1RM% for weight recommendation
-        const avgPercent = (params.oneRepMaxPercent.min + params.oneRepMaxPercent.max) / 2
-
-        if (exerciseFocus === 'bodyweight') {
-          // Bodyweight exercise - get variant based on phase + experience
-          const variantResult = getBodyweightVariant(
-            exercise?.slug || '',
-            phase as Phase,
-            experienceBucket,
-            exercise?.progressions
-          )
-
-          return {
-            ...prescription,
+        return {
+          ...prescription,
+          exercise,
+          ...prescribeTemplateExercise({
+            row: prescription,
             exercise,
-            // Scaled values from category-specific system
-            scaledSets: params.sets,
-            scaledReps: String(params.reps),
-            scaledRestSeconds: params.restSeconds,
-            // Intensity metadata
-            isBodyweight: true,
-            isSubstituted: variantResult.isSubstituted,
-            substitutedExerciseSlug: variantResult.isSubstituted ? variantResult.slug : undefined,
-            rpeTarget: params.rpe,
-            tempo: formatTempo(params.tempo),
-            // No weight for bodyweight exercises
-            targetWeight: undefined,
-            percentOf1RM: undefined,
-            hasOneRepMax: false,
-          }
-        } else {
-          // Weighted exercise (strength or power)
-          return {
-            ...prescription,
-            exercise,
-            // Scaled values from category-specific system
-            scaledSets: params.sets,
-            scaledReps: String(params.reps),
-            scaledRestSeconds: params.restSeconds,
-            // Weight calculation (if 1RM known)
-            targetWeight: oneRepMax ? Math.round(oneRepMax * avgPercent) : undefined,
-            percentOf1RM: Math.round(avgPercent * 100),
-            // Intensity metadata
-            isBodyweight: false,
-            isSubstituted: false,
-            rpeTarget: params.rpe,
-            tempo: formatTempo(params.tempo),
-            hasOneRepMax: !!oneRepMax,
-            exerciseFocus,
-          }
+            profile: session.scalingSnapshot!,
+            oneRepMax: userMaxMap[prescription.exerciseId.toString()],
+          }),
         }
       })
 
@@ -507,6 +454,8 @@ export const getById = query({
         template: {
           ...template,
           exercises: scaledExercises,
+          // The length of the dose this session shows, as Today and the preview give it
+          estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
           // Category-specific context
           scalingContext: {
             categoryId,
@@ -520,81 +469,13 @@ export const getById = query({
     }
 
     // FALLBACK: Use old intensity system (Low/Moderate/High) for backward compatibility
-    const intensity = (session.targetIntensity || 'Moderate') as Intensity
-    const config = INTENSITY_CONFIG[intensity]
-    const bwConfig = BODYWEIGHT_INTENSITY_CONFIG[intensity]
-    const avgPercent = (config.oneRepMaxPercent.min + config.oneRepMaxPercent.max) / 2
-
-    const scaledExercises = template.exercises.map((prescription) => {
-      const exercise = exerciseMap.get(prescription.exerciseId.toString())
-      const oneRepMax = userMaxMap[prescription.exerciseId.toString()]
-      const isBW = isBodyweightExercise(exercise?.equipment)
-
-      // Parse original reps to number for weighted exercises
-      const repsMatch = prescription.reps.match(/^(\d+)/)
-      const baseReps = repsMatch ? parseInt(repsMatch[1]) : 8
-
-      if (isBW) {
-        // Bodyweight exercise scaling
-        const scaledReps = scaleRepsOrDuration(prescription.reps, bwConfig.repsMultiplier)
-
-        // Determine variant based on intensity
-        let exerciseSlug = exercise?.slug || ''
-        let isSubstituted = false
-
-        if (exercise?.progressions) {
-          if (intensity === 'Low' && exercise.progressions.easier) {
-            exerciseSlug = exercise.progressions.easier
-            isSubstituted = true
-          } else if (intensity === 'High' && exercise.progressions.harder) {
-            exerciseSlug = exercise.progressions.harder
-            isSubstituted = true
-          }
-        }
-
-        return {
-          ...prescription,
-          exercise,
-          // Scaled values
-          scaledSets: prescription.sets,
-          scaledReps: scaledReps,
-          scaledRestSeconds: Math.max(
-            15,
-            Math.round(prescription.restSeconds * config.restMultiplier)
-          ),
-          // Intensity metadata
-          isBodyweight: true,
-          isSubstituted,
-          substitutedExerciseSlug: isSubstituted ? exerciseSlug : undefined,
-          rpeTarget: config.rpeTarget,
-        }
-      } else {
-        // Weighted exercise scaling
-        const scaledSets = Math.max(1, Math.round(prescription.sets * config.setsMultiplier))
-        const scaledReps = Math.max(1, Math.round(baseReps * config.repsMultiplier))
-        const scaledRest = Math.max(
-          15,
-          Math.round(prescription.restSeconds * config.restMultiplier)
-        )
-
-        return {
-          ...prescription,
-          exercise,
-          // Scaled values
-          scaledSets,
-          scaledReps: String(scaledReps),
-          scaledRestSeconds: scaledRest,
-          // Weight calculation (if 1RM known)
-          targetWeight: oneRepMax ? Math.round(oneRepMax * avgPercent) : undefined,
-          percentOf1RM: Math.round(avgPercent * 100),
-          // Intensity metadata
-          isBodyweight: false,
-          isSubstituted: false,
-          rpeTarget: config.rpeTarget,
-          hasOneRepMax: !!oneRepMax,
-        }
-      }
-    })
+    const intensity = sessionIntensity(session)
+    const scaledExercises = legacyIntensityRows(
+      template.exercises,
+      exerciseMap,
+      intensity,
+      userMaxMap
+    )
 
     const normalizedSessionExercises = alignSessionExercises(
       template.exercises,
@@ -611,11 +492,9 @@ export const getById = query({
       template: {
         ...template,
         exercises: scaledExercises,
+        estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
         appliedIntensity: intensity,
-        intensityConfig: {
-          percentOf1RM: Math.round(avgPercent * 100),
-          rpeTarget: config.rpeTarget,
-        },
+        intensityConfig: legacyIntensityConfig(intensity),
       },
     }
   },
@@ -678,20 +557,29 @@ export const getHistory = query({
  */
 export function sessionPrescription(
   session: Doc<'gpp_workout_sessions'>,
-  exercise: Pick<Doc<'exercises'>, 'tags' | 'equipment'> | null
+  exercise: DosedExercise | null,
+  row: TemplateExerciseRow = { sets: 1, reps: '', restSeconds: 0, section: 'main' }
 ): { sets: number; reps: string } | null {
   const snapshot = session.scalingSnapshot
   if (!snapshot) return null
-  const params = getCategoryExerciseParameters(
-    snapshot.categoryId as CategoryId,
-    snapshot.phase as Phase,
-    normalizeAgeGroup(snapshot.ageGroup) as AgeGroup,
-    snapshot.yearsOfExperience,
-    getExerciseFocus(exercise?.tags, exercise?.equipment),
-    exercise?.tags,
-    exercise?.equipment
-  )
-  return { sets: params.sets, reps: String(params.reps) }
+  const fields = prescribeTemplateExercise({ row, exercise, profile: snapshot })
+  return { sets: fields.scaledSets, reps: fields.scaledReps }
+}
+
+/**
+ * What a session without a scaling snapshot prescribed for a template slot:
+ * the slot at the session's old Low/Moderate/High intensity, as Execute
+ * showed it. A carry written "20 m" was shown, and logged, as reps there.
+ */
+function legacySessionPrescription(
+  session: Doc<'gpp_workout_sessions'>,
+  slot: Doc<'program_templates'>['exercises'][number] | undefined,
+  exercise: Doc<'exercises'> | null
+): { sets: number; reps: string } | null {
+  if (session.scalingSnapshot || !slot) return null
+  const exercises = new Map(exercise ? [[exercise._id.toString(), exercise]] : [])
+  const [row] = legacyIntensityRows([slot], exercises, sessionIntensity(session))
+  return { sets: row.scaledSets, reps: row.scaledReps }
 }
 
 /** A set the athlete logged: done, not skipped. */
@@ -744,17 +632,27 @@ async function reviewedLifts(
 ) {
   const slots = template?.exercises ?? []
   // Reps for a session without a snapshot: the template's slot for the same
-  // exercise, a main slot first
-  const slotFor = (exerciseId: Id<'exercises'>) =>
-    slots.find((slot) => slot.exerciseId === exerciseId && !isWarmupExercise(slot)) ??
-    slots.find((slot) => slot.exerciseId === exerciseId)
+  // exercise, a main slot first. An exercise listed twice takes its slots in
+  // order, so each record reads its own ("30s", then "8 each side")
+  const slotOf = new Map<number, (typeof slots)[number]>()
+  const used = new Set<(typeof slots)[number]>()
+  session.exercises.forEach((record, index) => {
+    if (!isMainRecord(session, index)) return
+    const same = slots.filter((slot) => slot.exerciseId === record.exerciseId)
+    const main = same.filter((slot) => !isWarmupExercise(slot))
+    const slot = main.find((s) => !used.has(s)) ?? main[0] ?? same[0]
+    if (!slot) return
+    used.add(slot)
+    slotOf.set(index, slot)
+  })
 
   const lifts = await Promise.all(
     session.exercises.map(async (record, index) => {
       if (!isMainRecord(session, index)) return null
       const exercise = await ctx.db.get(record.exerciseId)
-      const slot = slotFor(record.exerciseId)
-      const prescription = sessionPrescription(session, exercise)
+      const slot = slotOf.get(index)
+      const prescription =
+        sessionPrescription(session, exercise) ?? legacySessionPrescription(session, slot, exercise)
 
       return {
         exerciseId: record.exerciseId,
@@ -1216,51 +1114,25 @@ export const startSession = mutation({
     // CREATE SESSION
     // ─────────────────────────────────────────────────────────────────────────
 
-    // Get the latest intake for years of experience (for scaling snapshot)
-    const intake = await ctx.db
-      .query('intake_responses')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .order('desc')
-      .first()
-
-    // Create scaling snapshot to capture athlete profile at workout time
+    // Capture the athlete profile at workout time. The dose version pins the
+    // session to today's dose rules (see athleteDoseProfile).
     const scalingSnapshot = {
-      categoryId: userProgram.gppCategoryId,
+      ...(await athleteDoseProfile(ctx, user._id, userProgram, template.phase)),
       phase: template.phase as 'GPP' | 'SPP' | 'SSP',
       ageGroup: normalizeAgeGroup(userProgram.ageGroup),
-      yearsOfExperience: intake?.yearsOfExperience ?? 0,
     }
 
-    const exerciseIds = template.exercises.map((ex) => ex.exerciseId)
-    const exercises = await Promise.all(exerciseIds.map((id) => ctx.db.get(id)))
-    const exerciseMap = new Map(exercises.filter(Boolean).map((ex) => [ex!._id.toString(), ex!]))
+    const exerciseMap = await loadTemplateExercises(ctx, [template])
 
-    // Initialize exercise tracking structure using scaled set counts when available.
-    const initialExercises = template.exercises.map((ex) => {
-      let prescribedSets = ex.sets
-
-      if (scalingSnapshot) {
-        const exercise = exerciseMap.get(ex.exerciseId.toString())
-        const exerciseFocus = getExerciseFocus(exercise?.tags, exercise?.equipment)
-        const params = getCategoryExerciseParameters(
-          scalingSnapshot.categoryId as CategoryId,
-          scalingSnapshot.phase as Phase,
-          scalingSnapshot.ageGroup as AgeGroup,
-          scalingSnapshot.yearsOfExperience,
-          exerciseFocus,
-          exercise?.tags,
-          exercise?.equipment
-        )
-        prescribedSets = params.sets
-      }
-
-      return {
-        exerciseId: ex.exerciseId,
+    // Initialize exercise tracking with the sets the athlete is shown
+    const initialExercises = dosedRows(template.exercises, exerciseMap, scalingSnapshot).map(
+      (row) => ({
+        exerciseId: row.exerciseId,
         completed: false,
         skipped: false,
-        sets: buildEmptySetCompletions(prescribedSets),
-      }
-    })
+        sets: buildEmptySetCompletions(row.scaledSets),
+      })
+    )
 
     const now = Date.now()
 

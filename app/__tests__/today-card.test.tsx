@@ -87,6 +87,9 @@ let mockCalendarValue: any = mockCalendar
 let mockSessionForTemplate: any = null
 
 let mockCurrentSession: any = null
+let mockPausedDose: any = null
+// The session as getById returns it, when its records differ from getCurrentSession's
+let mockPausedRecords: any = null
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 const mockAbandon = jest.fn().mockResolvedValue({ success: true })
 const mockPauseAbandoned = jest.fn().mockResolvedValue({ paused: true })
@@ -103,6 +106,18 @@ jest.mock('convex/react', () => ({
       getFullProgramCalendar: mockCalendarValue,
       getCurrentSession: mockCurrentSession,
       getSessionForTemplate: mockSessionForTemplate,
+      // The paused session's own dose, as Execute reads it
+      getById: mockCurrentSession
+        ? {
+            ...mockCurrentSession,
+            ...(mockPausedRecords ? { exercises: mockPausedRecords } : null),
+            template: mockPausedDose ?? {
+              ...todayWorkout,
+              _id: mockCurrentSession.templateId,
+              name: mockCurrentSession.templateSnapshot?.name,
+            },
+          }
+        : undefined,
     })[name],
   useMutation: (name: string) =>
     name === 'abandonSession'
@@ -125,6 +140,7 @@ jest.mock('../../convex/_generated/api', () => ({
     scheduleOverrides: { getTodayWorkout: 'getTodayWorkout', setTodayFocus: 'setTodayFocus' },
     gppWorkoutSessions: {
       getCurrentSession: 'getCurrentSession',
+      getById: 'getById',
       getSessionForTemplate: 'getSessionForTemplate',
       startSession: 'startSession',
       abandonSession: 'abandonSession',
@@ -589,7 +605,40 @@ describe('Today route', () => {
     })
     afterEach(() => {
       mockCurrentSession = null
+      mockPausedDose = null
+      mockPausedRecords = null
       jest.useRealTimers()
+    })
+
+    it("shows the paused session's own dose, not getTodayWorkout's template rows (regression)", () => {
+      mockCurrentSession = paused('template_1', 'Upper Push/Pull')
+      // An older backend's getTodayWorkout sends raw template rows (3 × 10 here);
+      // the session, as Execute shows it, says 3 × 6
+      mockPausedDose = {
+        ...todayWorkout,
+        exercises: todayWorkout.exercises.map((row) =>
+          row.exerciseId === 'row' ? { ...row, scaledSets: 3, scaledReps: '6' } : row
+        ),
+      }
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByTestId('today-paused-next-load')).toHaveTextContent('3 × 6')
+    })
+
+    it('takes the next lift from the records getById lined up with the rows (regression)', () => {
+      // An older main-only save: its first record is the second row's. Read
+      // by position it would call a finished lift next
+      mockCurrentSession = paused('template_1', 'Upper Push/Pull')
+      const rows = todayWorkout.exercises
+      const mains = rows.filter((row: any) => row.section !== 'warmup')
+      mockCurrentSession = {
+        ...mockCurrentSession,
+        exercises: rows.map(() => ({ completed: true })),
+      }
+      mockPausedRecords = rows.map((row: any) => ({ completed: row !== mains[mains.length - 1] }))
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByTestId('today-paused-next')).toHaveTextContent(
+        new RegExp(mains[mains.length - 1].exercise.name)
+      )
     })
 
     it("offers Resume for today's workout after the athlete exits it", () => {

@@ -53,6 +53,12 @@ const TEMPLATE = {
   ],
 }
 
+// What a start today would get: a different dose than the session's
+const mockPreviewToday = {
+  ...TEMPLATE,
+  exercises: TEMPLATE.exercises.map((row) => ({ ...row, scaledSets: 5, scaledReps: '30s' })),
+}
+
 let mockReview: unknown = REVIEW
 let mockTemplate: unknown = TEMPLATE
 const mockQueryArgs: Record<string, unknown> = {}
@@ -61,14 +67,20 @@ jest.mock('convex/react', () => ({
   useQuery: (name: string, args: unknown) => {
     mockQueryArgs[name] = args
     if (name === 'getCompletedSessionReview') return mockReview
-    if (name === 'getWorkoutWithScaling') return mockTemplate
+    // The session's own dose (getById), never today's preview
+    if (name === 'getById')
+      return mockTemplate === undefined ? undefined : { template: mockTemplate }
+    if (name === 'getWorkoutWithScaling') return mockPreviewToday
     return undefined
   },
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    gppWorkoutSessions: { getCompletedSessionReview: 'getCompletedSessionReview' },
+    gppWorkoutSessions: {
+      getCompletedSessionReview: 'getCompletedSessionReview',
+      getById: 'getById',
+    },
     programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
   },
 }))
@@ -124,7 +136,9 @@ describe('A History session review', () => {
   it('asks for the tapped session by its id, not the workout’s latest', () => {
     render(<SessionReviewRoute />, { wrapper: AllTheProviders })
     expect(mockQueryArgs.getCompletedSessionReview).toEqual({ sessionId: 'session_old' })
-    expect(mockQueryArgs.getWorkoutWithScaling).toEqual({ templateId: 'template_1' })
+    // Each plan line is the dose that session started with
+    expect(mockQueryArgs.getById).toEqual({ sessionId: 'session_old' })
+    expect(mockQueryArgs.getWorkoutWithScaling).toBeUndefined()
   })
 
   it("shows that session's date, minutes and logged lifts, each beside its plan, without the warm-up", () => {
@@ -210,7 +224,7 @@ describe('A History session review', () => {
       wrapper: AllTheProviders,
     })
     // Nothing to wait for: the template isn't asked for
-    expect(mockQueryArgs.getWorkoutWithScaling).toBe('skip')
+    expect(mockQueryArgs.getById).toBe('skip')
     expect(queryByTestId('session-review-loading')).toBeNull()
     expect(getByText('Goblet Squat')).toBeTruthy()
     expect(getByText('Romanian Deadlift')).toBeTruthy()

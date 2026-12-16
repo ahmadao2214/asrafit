@@ -16,16 +16,17 @@
  * - Day 6: Full Body / Athletic
  * - Day 7: Active Recovery / Mobility
  *
- * Phase Characteristics:
- * - GPP: Foundation (60-75% 1RM), tempo 3010, higher reps
- * - SPP: Sport-specific (75-85% 1RM), tempo 2010, moderate reps
- * - SSP: Peaking (85-90% 1RM), tempo X010, lower reps
+ * Templates choose the exercises and their order. They do not decide the
+ * dose the athlete sees: preview, workout, Today, review and the duration
+ * estimate all read the runtime scaler (`prescribeTemplateExercise` in
+ * convex/intensityScaling.ts), which replaces the sets, reps, rest and tempo
+ * stored here for every main exercise. Warm-ups keep the values stored here.
  *
- * Week Progression:
- * - Week 1: Introduction (70% volume)
- * - Week 2: Build (85% volume)
- * - Week 3: Peak (100% volume)
- * - Week 4: Deload (60% volume)
+ * What main lifts really get (PRIMARY_LOADED_PERCENT_BY_PHASE): GPP 65%,
+ * SPP 70-75%, SSP 75-80% of 1RM; 65% in every phase for athletes in their
+ * first year. The phase tempo, rep and rest modifiers and the week volume
+ * multipliers below shape only the stored template values. The runtime
+ * ignores the week today, so weeks 1-4 show the same dose.
  */
 
 import { internalMutation, internalQuery, type QueryCtx } from './_generated/server'
@@ -33,6 +34,7 @@ import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { generateWarmupPrescriptions } from './warmupSequences'
 import { isWarmupExercise } from '../lib/executionOrder'
+import { estimateSessionMinutes } from './intensityScaling'
 import type { WarmupPhase, ExerciseSection } from '../types'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1337,27 +1339,13 @@ function generateTemplateDescription(
   return `${weekDescriptions[week as 1 | 2 | 3 | 4]} ${phaseConfig.focus}`
 }
 
+/**
+ * The stored estimate, from the template's own values. Screens show the
+ * estimate for the athlete's dose instead (convex/doses.ts); this is only the
+ * fallback for a reader with no athlete. One estimator for both.
+ */
 function calculateDuration(exercises: ExercisePrescription[]): number {
-  let totalSeconds = 0
-
-  for (const ex of exercises) {
-    // Time per set (including execution + rest)
-    const repsMatch = ex.reps.match(/(\d+)/)
-    const reps = repsMatch ? parseInt(repsMatch[1]) : 10
-    // Detect time-based reps: "30s", "20s each side", "2min" — but NOT "8 each side" or "20 yards"
-    const isTimeBased = /\d+s\b/.test(ex.reps) || ex.reps.includes('min')
-
-    if (isTimeBased) {
-      const seconds = ex.reps.includes('min') ? parseInt(ex.reps) * 60 : parseInt(ex.reps) // e.g. parseInt("30s") = 30
-      totalSeconds += (seconds + ex.restSeconds) * ex.sets
-    } else {
-      // Assume ~3 seconds per rep
-      totalSeconds += (reps * 3 + ex.restSeconds) * ex.sets
-    }
-  }
-
-  // Add 5 minutes for transitions
-  return Math.round(totalSeconds / 60) + 5
+  return estimateSessionMinutes(exercises)
 }
 
 export function generateTemplate(

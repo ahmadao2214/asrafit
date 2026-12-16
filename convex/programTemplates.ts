@@ -10,13 +10,11 @@ import {
   type CategoryId,
   type AgeGroup,
   type Phase,
-  getCategoryExerciseParameters,
-  getExerciseFocus,
   getExperienceBucket,
-  getBodyweightVariant,
-  formatTempo,
   normalizeAgeGroup,
+  estimateSessionMinutes,
 } from './intensityScaling'
+import { athleteDoseProfile, dosedRows, loadMaxes, loadTemplateExercises } from './doses'
 
 /**
  * Program Templates - The Logic Engine
@@ -558,108 +556,23 @@ export const getWorkoutWithScaling = query({
       return null
     }
 
-    // Get the latest intake for years of experience
-    const intake = await ctx.db
-      .query('intake_responses')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .order('desc')
-      .first()
-
-    // Extract scaling parameters
+    // The profile a session started now would record (see athleteDoseProfile)
+    const profile = await athleteDoseProfile(ctx, user._id, userProgram, template.phase)
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
     const ageGroup = normalizeAgeGroup(userProgram.ageGroup)
-    const yearsOfExperience = intake?.yearsOfExperience ?? 0
+    const yearsOfExperience = profile.yearsOfExperience
     const experienceBucket = getExperienceBucket(yearsOfExperience)
 
-    // Fetch exercise details
-    const exerciseIds = template.exercises.map((e) => e.exerciseId)
-    const exercises = await Promise.all(exerciseIds.map((id) => ctx.db.get(id)))
+    const exerciseMap = await loadTemplateExercises(ctx, [template])
 
-    const exerciseMap = new Map(exercises.filter(Boolean).map((ex) => [ex!._id.toString(), ex!]))
-
-    // Get user's 1RM records for weight calculations
-    const userMaxes = await ctx.db
-      .query('user_maxes')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .collect()
-
-    const userMaxMap: Record<string, number> = {}
-    for (const max of userMaxes) {
-      userMaxMap[max.exerciseId.toString()] = max.oneRepMax
-    }
-
-    // Apply category-specific scaling to each exercise
-    const scaledExercises = template.exercises.map((prescription) => {
-      const exercise = exerciseMap.get(prescription.exerciseId.toString())
-      const oneRepMax = userMaxMap[prescription.exerciseId.toString()]
-
-      // Detect exercise focus
-      const exerciseFocus = getExerciseFocus(exercise?.tags, exercise?.equipment)
-
-      // Get category-specific parameters
-      const params = getCategoryExerciseParameters(
-        categoryId,
-        phase,
-        ageGroup,
-        yearsOfExperience,
-        exerciseFocus,
-        exercise?.tags,
-        exercise?.equipment
-      )
-
-      // Calculate average 1RM% for weight recommendation
-      const avgPercent = (params.oneRepMaxPercent.min + params.oneRepMaxPercent.max) / 2
-
-      if (exerciseFocus === 'bodyweight') {
-        // Bodyweight exercise - get variant based on phase + experience
-        const variantResult = getBodyweightVariant(
-          exercise?.slug || '',
-          phase,
-          experienceBucket,
-          exercise?.progressions
-        )
-
-        return {
-          ...prescription,
-          exercise,
-          // Scaled values from category-specific system
-          scaledSets: params.sets,
-          scaledReps: String(params.reps),
-          scaledRestSeconds: params.restSeconds,
-          // Intensity metadata
-          isBodyweight: true,
-          isSubstituted: variantResult.isSubstituted,
-          substitutedExerciseSlug: variantResult.isSubstituted ? variantResult.slug : undefined,
-          rpeTarget: params.rpe,
-          tempo: formatTempo(params.tempo),
-          // No weight for bodyweight exercises
-          targetWeight: undefined,
-          percentOf1RM: undefined,
-          hasOneRepMax: false,
-        }
-      } else {
-        // Weighted exercise (strength or power)
-        return {
-          ...prescription,
-          exercise,
-          // Scaled values from category-specific system
-          scaledSets: params.sets,
-          scaledReps: String(params.reps),
-          scaledRestSeconds: params.restSeconds,
-          // Weight calculation (if 1RM known)
-          targetWeight: oneRepMax ? Math.round(oneRepMax * avgPercent) : undefined,
-          percentOf1RM: Math.round(avgPercent * 100),
-          // Intensity metadata
-          isBodyweight: false,
-          isSubstituted: false,
-          rpeTarget: params.rpe,
-          tempo: formatTempo(params.tempo),
-          hasOneRepMax: !!oneRepMax,
-          exerciseFocus, // Expose whether this is strength or power
-        }
-      }
-    })
+    // Every screen's dose comes from prescribeTemplateExercise
+    const scaledExercises = dosedRows(
+      template.exercises,
+      exerciseMap,
+      profile,
+      await loadMaxes(ctx, user._id)
+    )
 
     // Category name mapping for display
     const categoryNames: Record<number, string> = {
@@ -672,6 +585,8 @@ export const getWorkoutWithScaling = query({
     return {
       ...template,
       exercises: scaledExercises,
+      // The length of the dose shown, not of the template's own numbers
+      estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
       // Scaling context for reference (used internally)
       scalingContext: {
         categoryId,

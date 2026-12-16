@@ -14,6 +14,9 @@ import {
   finishData,
   formatLoad,
   isTimedReps,
+  countPhrase,
+  liftsWeight,
+  prescribedCount,
   liftNote,
   liftRows,
   loggedSummary,
@@ -21,6 +24,8 @@ import {
   plannedSets,
   prescriptionWithLoad,
   quickLog,
+  repsUnit,
+  rpeLabel,
   setEditData,
   setPlannedLoad,
   sheetLoggedSet,
@@ -114,6 +119,234 @@ describe('prescriptions and loads', () => {
 
   it('writes a short date by hand', () => {
     expect(shortDate(new Date(2026, 10, 25))).toBe('Wed, Nov 25')
+  })
+})
+
+describe('doses with their own unit (holds, carries, sprints, each side, steps)', () => {
+  const carry: PrescribedExercise = {
+    exerciseId: 'farmers_carry',
+    sets: 3,
+    reps: '10-12',
+    scaledSets: 4,
+    scaledReps: '20 m',
+    scaledRestSeconds: 60,
+    rpeTarget: { min: 6, max: 7 },
+    exercise: { name: "Farmer's Carry" },
+  }
+  const pallof: PrescribedExercise = {
+    exerciseId: 'pallof_press',
+    sets: 3,
+    reps: '12',
+    scaledSets: 3,
+    scaledReps: '8 each side',
+    rpeTarget: { min: 7, max: 7 },
+    exercise: { name: 'Pallof Press' },
+  }
+  const sidePlank: PrescribedExercise = {
+    exerciseId: 'side_plank',
+    sets: 3,
+    reps: '30s',
+    scaledReps: '30s each side',
+    isBodyweight: true,
+    exercise: { name: 'Side Plank' },
+  }
+  const walkingLunge: PrescribedExercise = {
+    exerciseId: 'walking_lunge',
+    sets: 3,
+    reps: '12',
+    scaledReps: '16 steps',
+    exercise: { name: 'Walking Lunge' },
+  }
+
+  it('reads each unit from the prescription', () => {
+    expect(
+      ['8', '8 each side', '30s', '30s each side', '20 m', '20 yards', '16 steps'].map(repsUnit)
+    ).toEqual(['reps', 'reps', 'seconds', 'seconds', 'meters', 'yards', 'steps'])
+    expect(isTimedReps('30s each side')).toBe(true)
+  })
+
+  it('shows effort where a lift has no load and no %1RM', () => {
+    expect([carry, pallof].map(liftNote)).toEqual(['RPE 6–7', 'RPE 7'])
+    expect(rpeLabel({ min: 8, max: 9 })).toBe('RPE 8–9')
+  })
+
+  it("labels the set rows in the prescription's unit", () => {
+    const rows = (exercise: PrescribedExercise, sets: SetData[]) =>
+      executeData({ exercises: [exercise], position: 0, sets, rest: null }).sets.map(
+        (row) => row.reps
+      )
+    expect(rows(carry, [logged(20), open])).toEqual(['20 m', '20 m'])
+    expect(rows(pallof, [logged(8), open])).toEqual(['8 each side', '8 each side'])
+    expect(rows(sidePlank, [logged(30), open])).toEqual(['30s each side', '30s each side'])
+    expect(rows(walkingLunge, [logged(16), open])).toEqual(['16 steps', '16 steps'])
+  })
+
+  it('logs the number the unit counts, and reads it back in that unit', () => {
+    expect(quickLog([open], carry)?.data.repsCompleted).toBe(20)
+    expect(quickLog([open], sidePlank)?.data.repsCompleted).toBe(30)
+    expect(loggedSummary([logged(20), logged(20)], '20 m')).toBe('20 m, 20 m')
+    // "each side" survives the log, said once
+    expect(loggedSummary([logged(30), logged(25)], '30s each side')).toBe('30s, 25s each side')
+    expect(loggedSummary([logged(8, 20), logged(8, 20)], '8 each side')).toBe(
+      '20 lb × 8, 8 each side'
+    )
+    expect(loggedSummary([logged(16)], '16 steps')).toBe('16 steps')
+    const countLabel = (exercise: PrescribedExercise) =>
+      setEditData({ exercise, sets: [open], setIndex: 0 }).countLabel
+    expect([carry, sidePlank, walkingLunge, pallof].map(countLabel)).toEqual([
+      'meters',
+      'seconds each side',
+      'steps',
+      'reps each side',
+    ])
+    // Log Set's accessibility label reads the count in the same unit
+    expect(countPhrase(30, 'seconds each side')).toBe('30 seconds each side')
+    expect(countPhrase(1, 'seconds each side')).toBe('1 second each side')
+    expect(countPhrase(20, 'meters')).toBe('20 meters')
+    expect(countPhrase(1)).toBe('1 rep')
+    expect(countPhrase(6)).toBe('6 reps')
+  })
+
+  it('never counts meters, seconds or steps as lifted reps (regression)', () => {
+    // A 20 m carry at 50 lb: no 1,000 lb moved, no 83 lb estimated max
+    const carried = [
+      { exerciseId: 'farmers_carry', completed: true, skipped: false, sets: [logged(20, 50)] },
+    ]
+    expect(
+      detectNewPR({ exercises: [carry], completions: carried, maxes: { farmers_carry: 60 } })
+    ).toBeNull()
+    const data = finishData({
+      workoutName: 'W',
+      now: new Date(2026, 11, 2),
+      elapsedSeconds: 600,
+      exercises: [carry],
+      completions: carried,
+      maxes: { farmers_carry: 60 },
+    })
+    const kinds = (data.clapDeck ?? []).map((card) => card.kind)
+    expect(kinds).not.toContain('volume')
+    expect(kinds).not.toContain('pr')
+    // "8 each side" counts one side's reps, as it always has: 8 × 20 lb per set
+    const pressed = [
+      { exerciseId: 'pallof_press', completed: true, skipped: false, sets: [logged(8, 20)] },
+    ]
+    const volume = finishData({
+      workoutName: 'W',
+      now: new Date(2026, 11, 2),
+      elapsedSeconds: 600,
+      exercises: [pallof],
+      completions: pressed,
+    }).clapDeck?.find((card) => card.kind === 'volume')
+    expect(volume?.hero).toBe('160')
+  })
+
+  it('shows the target effort in Exercise detail when there is no load or %1RM', () => {
+    const detail = (exercise: PrescribedExercise) =>
+      exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).detail
+    expect(detail(carry)).toBe('RPE 6–7 · Rest 1:00')
+    // A load says it already: no RPE beside it
+    expect(detail({ ...carry, targetWeight: 50 })).toBe('Rest 1:00')
+    expect(detail({ ...carry, targetWeight: undefined, percentOf1RM: 65 })).toBe('Rest 1:00')
+    // The short "Bodyweight" note on the lift row stays as it is
+    expect(liftNote({ ...sidePlank, rpeTarget: { min: 6, max: 7 } })).toBe('Bodyweight')
+  })
+
+  it('reads a prescription in minutes as seconds everywhere a set gets its number (regression)', () => {
+    // An old session's plank of "1 min": 60 s, never 1
+    const legacyPlank: PrescribedExercise = {
+      exerciseId: 'plank',
+      sets: 3,
+      reps: '1 min',
+      isBodyweight: true,
+      exercise: { name: 'Plank' },
+    }
+    const rows = executeData({ exercises: [legacyPlank], position: 0, sets: [open], rest: null })
+    expect(rows.sets.map((row) => row.reps)).toEqual(['60s'])
+    expect(quickLog([open], legacyPlank)?.data.repsCompleted).toBe(60)
+    expect(setEditData({ exercise: legacyPlank, sets: [open], setIndex: 0 }).reps).toBe(60)
+    expect(loggedSummary([{ completed: true, skipped: false }], '1 min')).toBe('60s')
+    expect(['8-10', '1 min', '20 m', 'AMRAP'].map(prescribedCount)).toEqual([8, 60, 20, 10])
+  })
+
+  it('counts no lifted work for a carry an old session wrote as reps (regression)', () => {
+    // Version 1 prescribed the farmer's carry as 6 reps; the server takes no max from it
+    const v1Carry: PrescribedExercise = {
+      exerciseId: 'farmers_carry',
+      sets: 3,
+      reps: '10-12',
+      scaledSets: 3,
+      scaledReps: '6',
+      exercise: {
+        name: "Farmer's Carry",
+        slug: 'farmers_carry',
+        tags: ['full_body', 'carry', 'bilateral', 'strength', 'grip_endurance'],
+      },
+    }
+    const carried = [
+      { exerciseId: 'farmers_carry', completed: true, skipped: false, sets: [logged(6, 100)] },
+    ]
+    expect(liftsWeight(v1Carry)).toBe(false)
+    expect(
+      detectNewPR({ exercises: [v1Carry], completions: carried, maxes: { farmers_carry: 100 } })
+    ).toBeNull()
+    const deck =
+      finishData({
+        workoutName: 'W',
+        now: new Date(2026, 11, 2),
+        elapsedSeconds: 600,
+        exercises: [v1Carry],
+        completions: carried,
+        maxes: { farmers_carry: 100 },
+      }).clapDeck ?? []
+    expect(deck.map((card) => card.kind)).not.toContain('volume')
+    expect(deck.map((card) => card.kind)).not.toContain('pr')
+    // The old prescription stays as it was shown
+    const rows = executeData({ exercises: [v1Carry], position: 0, sets: [open], rest: null })
+    expect(rows.sets.map((row) => row.reps)).toEqual(['6 reps'])
+    // A squat still counts
+    expect(
+      liftsWeight({
+        ...squat,
+        exercise: { name: 'Back Squat', slug: 'back_squat', tags: ['strength'] },
+      })
+    ).toBe(true)
+  })
+
+  it('reads what the functions released before dose version 2 send', () => {
+    // Old servers: bare rep strings, no rpeTarget, a % with no load, old step counts
+    const oldCarry: PrescribedExercise = {
+      exerciseId: 'farmers_carry',
+      sets: 3,
+      reps: '10-12',
+      scaledSets: 3,
+      scaledReps: '6',
+      percentOf1RM: 35,
+      exercise: { name: "Farmer's Carry" },
+    }
+    const oldLunge: PrescribedExercise = { ...walkingLunge, scaledReps: '6 steps' }
+    const rows = (exercise: PrescribedExercise) =>
+      executeData({ exercises: [exercise], position: 0, sets: [open], rest: null }).sets.map(
+        (row) => row.reps
+      )
+    expect(rows(oldCarry)).toEqual(['6 reps'])
+    expect(rows(oldLunge)).toEqual(['6 steps'])
+    expect(liftNote(oldCarry)).toBe('35% of 1RM')
+    expect(
+      exerciseDetailData({ workoutName: 'W', exercise: oldCarry, primaryLabel: null })
+    ).toMatchObject({ prescriptionLabel: '3 sets of 6 reps', detail: null })
+    expect(loggedSummary([logged(30)], '30s each side')).toBe('30s each side')
+  })
+
+  it('writes the prescription in words without "reps" after a unit', () => {
+    const label = (exercise: PrescribedExercise) =>
+      exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).prescriptionLabel
+    expect([carry, pallof, sidePlank, walkingLunge, squat].map(label)).toEqual([
+      '4 sets of 20 m',
+      '3 sets of 8 each side',
+      '3 sets of 30s each side',
+      '3 sets of 16 steps',
+      '4 sets of 6 reps at 135 lb',
+    ])
   })
 })
 
@@ -258,6 +491,25 @@ describe('workoutReviewData', () => {
       plan: [],
     })
     expect(noTemplate.lifts[0].plan).toBeNull()
+  })
+
+  it('labels logged sets in the unit of the session’s own plan (regression)', () => {
+    // An older backend reports the template's "20 m"; the session showed 20 reps
+    const carry = { ...squat, exerciseId: 'carry', scaledSets: 2, scaledReps: '20' }
+    const review = workoutReviewData({
+      name: 'Power & Conditioning',
+      exercises: [
+        {
+          exerciseId: 'carry',
+          exerciseName: 'Farmer’s Carry',
+          prescribedSets: 2,
+          prescribedReps: '20 m',
+          sets: [logged(20, 50), logged(20, 50)],
+        },
+      ],
+      plan: [carry],
+    })
+    expect(review.lifts[0].logged).not.toContain('20 m')
   })
 
   it('gives a repeated exercise each slot its own plan, first record to first slot', () => {
@@ -577,6 +829,7 @@ describe('setEditData and editedSet', () => {
       setEditData({ exercise: squat, sets: [logged(6, 140), open, open, open], setIndex: 1 })
     ).toEqual({
       title: 'Set 2 · Back Squat',
+      countLabel: 'reps',
       reps: 6,
       load: 140,
       loadUnit: 'lb',

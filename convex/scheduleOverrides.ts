@@ -7,6 +7,14 @@ import type { Doc, Id } from './_generated/dataModel'
 import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
+import {
+  athleteDoseProfile,
+  dosedRows,
+  loadMaxes,
+  loadTemplateExercises,
+  sessionDosedRows,
+} from './doses'
+import { estimateSessionMinutes } from './intensityScaling'
 
 /**
  * Schedule Overrides - User Schedule Customization
@@ -195,15 +203,18 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   if (inProgressSession) {
     const inProgressTemplate = await ctx.db.get(inProgressSession.templateId)
     if (inProgressTemplate) {
-      const exerciseIds = inProgressTemplate.exercises.map((e: any) => e.exerciseId)
-      const exercises = await Promise.all(exerciseIds.map((id: any) => ctx.db.get(id)))
-      const exerciseMap = new Map(exercises.filter(Boolean).map((ex) => [ex!._id, ex!]))
+      const exerciseMap = await loadTemplateExercises(ctx, [inProgressTemplate])
+      // The doses the session started with, as Execute shows them
+      const exercises = sessionDosedRows(
+        inProgressSession,
+        inProgressTemplate.exercises,
+        exerciseMap,
+        await loadMaxes(ctx, user._id)
+      )
       return {
         ...inProgressTemplate,
-        exercises: inProgressTemplate.exercises.map((prescription: any) => ({
-          ...prescription,
-          exercise: exerciseMap.get(prescription.exerciseId),
-        })),
+        exercises,
+        estimatedDurationMinutes: estimateSessionMinutes(exercises),
         _isInProgress: true,
         _isFocusOverride: false,
         _isSlotOverride: false,
@@ -223,18 +234,22 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
 
   // Helper to get template with exercise details
   const getTemplateWithExercises = async (
-    template: any,
+    template: Doc<'program_templates'>,
     flags: { isFocusOverride?: boolean; isSlotOverride?: boolean; isFirstIncomplete?: boolean }
   ) => {
-    const exerciseIds = template.exercises.map((e: any) => e.exerciseId)
-    const exercises = await Promise.all(exerciseIds.map((id: any) => ctx.db.get(id)))
-    const exerciseMap = new Map(exercises.filter(Boolean).map((ex) => [ex!._id, ex!]))
+    const exerciseMap = await loadTemplateExercises(ctx, [template])
+    const profile = await athleteDoseProfile(ctx, user._id, program, template.phase)
+    const exercises = dosedRows(
+      template.exercises,
+      exerciseMap,
+      profile,
+      await loadMaxes(ctx, user._id)
+    )
     return {
       ...template,
-      exercises: template.exercises.map((prescription: any) => ({
-        ...prescription,
-        exercise: exerciseMap.get(prescription.exerciseId),
-      })),
+      exercises,
+      // The length of the dose the athlete will see
+      estimatedDurationMinutes: estimateSessionMinutes(exercises),
       _isFocusOverride: flags.isFocusOverride ?? false,
       _isSlotOverride: flags.isSlotOverride ?? false,
       _isFirstIncomplete: flags.isFirstIncomplete ?? false,
