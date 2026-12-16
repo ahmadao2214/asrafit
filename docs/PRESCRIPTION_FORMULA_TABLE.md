@@ -66,9 +66,10 @@ The sets above are the peak week's (week 3). Every other week scales them by the
 | 5 | 4 | 4 | 5 | 3 |
 | 6 | 4 | 5 | 6 | 4 |
 
-- **Which week.** The template week of the slot the session fills: its first slot not done yet, in program order, which is the slot completion counts it in. A phase longer than 4 weeks repeats template weeks (8 weeks run 1, 2, 2, 2, 3, 3, 3, 4); a shorter one skips to the deload (2 weeks: 1, 4; 3 weeks: 1, 2, 4). A workout moved or swapped into another week takes that week. A Redo takes the latest slot due by now.
+- **Which week.** The template week of the slot the session fills: its first slot not done yet, in program order, which is the slot completion counts it in. A phase longer than 4 weeks repeats template weeks (8 weeks run 1, 2, 2, 2, 3, 3, 3, 4); a shorter one skips to the deload (2 weeks: 1, 4; 3 weeks: 1, 2, 4). A workout moved or swapped into another week takes that week, and one started ahead of its week takes the week the start cascades it into. A Redo takes the latest slot due by now, even when a later slot holding it is open. Start, the preview and Today read one start plan (`planStart` in `convex/startPlan.ts`), so they show the same sets.
 - **Saved.** `startSession` saves the week as `scalingSnapshot.templateWeek`, after any cascade. An open or finished session keeps it whatever the schedule does later. A version 2 session without it keeps the peak sets it started with.
-- **Calendar.** Each card's minutes use its own slot's week, so one workout in two weeks can show two lengths.
+- **Calendar.** A card for a workout not started uses its own slot's week, so one workout in two weeks can show two lengths. An open or finished workout's own card uses its session's dose.
+- **Versioned.** The week rounding is part of the dose version. Changing `WEEK_VOLUME_MULTIPLIERS` or `weekSets` needs a new `doseVersion`, so saved sessions keep their sets.
 - Example, goblet squat, C1 GPP: novice 2 / 3 / 3 / 2 × 12; two years and up 4 / 5 / 6 / 4 × 13; 30 s rest and RPE 6–7 in every week.
 
 ## %1RM on primary lifts
