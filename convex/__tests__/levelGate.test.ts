@@ -5,13 +5,12 @@ import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from '../programShape'
-import { loadProgramCompletion } from '../programCompletion'
-import { applyWorkoutSwap, resolveSlotPair } from '../scheduleOverrides'
 import { startErrorMessage } from '../../lib/startWorkout'
 
 const modules = convexModules()
 const LEVELS = ['Novice', 'Moderate', 'Advanced'] as const
 type Level = (typeof LEVELS)[number]
+type Picks = { focus?: Id<'program_templates'>; day1?: Id<'program_templates'> }
 
 /** A Moderate athlete in a 1-week GPP, with a 3-workout GPP week at every level. */
 async function setup() {
@@ -82,14 +81,11 @@ async function setup() {
       createdAt: now,
       updatedAt: now,
     })
-    return { userId, programId, workouts }
+    return { userId, programId, sportId, workouts }
   })
 
   /** Save overrides as an earlier level left them. */
-  const saveOverrides = (input: {
-    focus?: Id<'program_templates'>
-    day1?: Id<'program_templates'>
-  }) =>
+  const saveOverrides = (input: Picks) =>
     t.run(async (ctx) => {
       const now = Date.now()
       await ctx.db.insert('user_schedule_overrides', {
@@ -125,6 +121,17 @@ async function setup() {
   return { t, ids, asMe, start, saveOverrides, addSession }
 }
 
+/** How a call was refused: production only shows the app a ConvexError's data. */
+const refusal = (call: Promise<unknown>) =>
+  call.then(
+    () => 'allowed',
+    (error: unknown) => ({
+      isConvexError: error instanceof ConvexError,
+      text: String(error),
+    })
+  )
+const refused = { isConvexError: true, text: expect.stringContaining(ABOVE_LEVEL_MESSAGE) }
+
 describe('a workout above the athlete’s level', () => {
   it('is one from a harder plan, not an easier one', () => {
     const above = LEVELS.flatMap((program) =>
@@ -137,7 +144,7 @@ describe('a workout above the athlete’s level', () => {
 
   it('cannot be started, and nothing is saved', async () => {
     const { t, ids, start } = await setup()
-    await expect(start(ids.workouts.Advanced[0])).rejects.toThrow(ABOVE_LEVEL_MESSAGE)
+    expect(await refusal(start(ids.workouts.Advanced[0]))).toEqual(refused)
     const sessions = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
     expect(sessions).toEqual([])
   })
@@ -150,9 +157,10 @@ describe('a workout above the athlete’s level', () => {
 
   it('cannot become today’s focus', async () => {
     const { ids, asMe } = await setup()
-    await expect(
-      asMe.mutation(api.scheduleOverrides.setTodayFocus, { templateId: ids.workouts.Advanced[0] })
-    ).rejects.toThrow(ABOVE_LEVEL_MESSAGE)
+    const focus = asMe.mutation(api.scheduleOverrides.setTodayFocus, {
+      templateId: ids.workouts.Advanced[0],
+    })
+    expect(await refusal(focus)).toEqual(refused)
   })
 
   it('tells the athlete why', () => {
@@ -170,172 +178,40 @@ describe('a workout above the athlete’s level', () => {
   })
 })
 
-describe('overrides saved at another level', () => {
-  it('Today skips a focus above the level', async () => {
-    const { ids, asMe, saveOverrides } = await setup()
-    await saveOverrides({ focus: ids.workouts.Advanced[1] })
-    const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
-    expect(today?._id).toBe(ids.workouts.Moderate[0])
-  })
-
-  /** The GPP week's workouts, as each screen that reads the schedule has them. */
-  async function weekInEveryView({ t, ids, asMe }: Awaited<ReturnType<typeof setup>>) {
-    const week = await asMe.query(api.scheduleOverrides.getWeekSchedule, { phase: 'GPP', week: 1 })
-    const overview = await asMe.query(api.scheduleOverrides.getPhaseOverviewWithOverrides, {
-      phase: 'GPP',
+describe('when intake lowers the level', () => {
+  /** An Advanced athlete answers again with fewer years. */
+  async function lowered(picks: (ids: Awaited<ReturnType<typeof setup>>['ids']) => Picks) {
+    const s = await setup()
+    await s.t.run((ctx) => ctx.db.patch(s.ids.programId, { skillLevel: 'Advanced' }))
+    await s.saveOverrides(picks(s.ids))
+    await s.asMe.mutation(api.userPrograms.completeIntake, {
+      sportId: s.ids.sportId,
+      yearsOfExperience: 1,
+      preferredTrainingDaysPerWeek: 3,
+      ageGroup: '18-35',
+      intakeType: 'reassessment',
     })
-    const calendar = await asMe.query(api.workoutCalendar.getFullProgramCalendar, {})
-    const onCalendar = Object.values(calendar?.calendarData ?? {})
-      .flatMap((day) => day.workouts)
-      .filter((w) => w.phase === 'GPP')
-      .sort((x, y) => x.day - y.day)
-    const slots = [1, 2, 3].map((day) => ({ phase: 'GPP' as const, week: 1, day }))
-    const resolved = await t.run(async (ctx) => {
-      const program = (await ctx.db.get(ids.programId))!
-      const completion = await loadProgramCompletion(ctx, program)
-      const swap = await Promise.all(slots.map((s) => resolveSlotPair(ctx, program, s, s)))
-      return {
-        completion: slots.map((s) => completion.templateAt(s) ?? null),
-        swap: swap.map((pair) => pair.templateA?._id ?? null),
-        done: slots.map((s) => completion.isSlotDone(s)),
-      }
-    })
-    return {
-      views: [
-        week?.map((w) => w._id),
-        overview?.[0].workouts.map((w) => w._id),
-        onCalendar.map((w) => w.templateId),
-        resolved.completion,
-        resolved.swap,
-      ].map((view) => view?.map(String)),
-      done: resolved.done,
-      doneOnCalendar: onCalendar.map((w) => w.isCompleted),
-    }
+    const saved = await s.t.run((ctx) => ctx.db.query('user_schedule_overrides').first())
+    const today = await s.asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+    return { ...s, saved, today }
   }
 
-  it.each(['Advanced', 'Novice'] as const)(
-    'every view shows the slot’s own workout, not the %s one saved there',
-    async (level) => {
-      const s = await setup()
-      await s.saveOverrides({ day1: s.ids.workouts[level][0] })
-      const own = s.ids.workouts.Moderate.map(String)
-      expect((await weekInEveryView(s)).views).toEqual([own, own, own, own, own])
-      const today = await s.asMe.query(api.scheduleOverrides.getTodayWorkout, {})
-      expect([today?._id, today?._isSlotOverride]).toEqual([s.ids.workouts.Moderate[0], false])
-    }
-  )
-
-  it('a deleted workout’s slot shows its own workout in every view too', async () => {
-    const s = await setup()
-    await s.saveOverrides({ day1: s.ids.workouts.Advanced[0] })
-    await s.t.run((ctx) => ctx.db.delete(s.ids.workouts.Advanced[0]))
-    const own = s.ids.workouts.Moderate.map(String)
-    expect((await weekInEveryView(s)).views).toEqual([own, own, own, own, own])
-  })
-
-  it.each(['Advanced', 'Novice'] as const)(
-    'a slot already done with the %s workout stays done, and doing it again is a Redo',
-    async (level) => {
-      const s = await setup()
-      await s.saveOverrides({ day1: s.ids.workouts[level][0] })
-      await s.addSession(s.ids.workouts[level][0], 'completed')
-      const own = s.ids.workouts.Moderate.map(String)
-      const week = await weekInEveryView(s)
-      expect(week.views).toEqual([own, own, own, own, own])
-      expect([week.done, week.doneOnCalendar]).toEqual([
-        [true, false, false],
-        [true, false, false],
-      ])
-      const { sessionId } = await s.start(s.ids.workouts.Moderate[0])
-      expect((await s.t.run((ctx) => ctx.db.get(sessionId)))?.redo).toBe(true)
-    }
-  )
-
-  it('with the whole week done, Today shows the slot’s own workout', async () => {
-    const { ids, asMe, saveOverrides, addSession } = await setup()
-    await saveOverrides({ day1: ids.workouts.Advanced[0] })
-    await addSession(ids.workouts.Advanced[0], 'completed')
-    await addSession(ids.workouts.Moderate[1], 'completed')
-    await addSession(ids.workouts.Moderate[2], 'completed')
-    const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+  it('drops the harder swap and pick, so Today offers a workout that starts', async () => {
+    const { ids, saved, today, start } = await lowered(({ workouts }) => ({
+      focus: workouts.Advanced[1],
+      day1: workouts.Advanced[2],
+    }))
+    expect([saved?.slotOverrides, saved?.todayFocusTemplateId]).toEqual([[], undefined])
     expect(today?._id).toBe(ids.workouts.Moderate[0])
+    expect((await start(today!._id)).isExisting).toBe(false)
   })
 
-  it('a slot done that way leaves later sessions to the slots they belong to', async () => {
-    const { t, ids, addSession } = await setup()
-    // An 8-week phase repeats the week 2 workouts in weeks 2, 3 and 4
-    await t.run(async (ctx) => {
-      const now = Date.now()
-      await ctx.db.patch(ids.programId, { weeksPerPhase: 8 })
-      await ctx.db.patch(ids.workouts.Moderate[0], { week: 2 })
-      await ctx.db.insert('user_schedule_overrides', {
-        userId: ids.userId,
-        userProgramId: ids.programId,
-        slotOverrides: [{ phase: 'GPP', week: 2, day: 1, templateId: ids.workouts.Advanced[0] }],
-        createdAt: now,
-        updatedAt: now,
-      })
-    })
-    await addSession(ids.workouts.Advanced[0], 'completed')
-    await addSession(ids.workouts.Moderate[0], 'completed')
-    const done = await t.run(async (ctx) => {
-      const completion = await loadProgramCompletion(ctx, (await ctx.db.get(ids.programId))!)
-      return [2, 3, 4].map((week) => completion.isSlotDone({ phase: 'GPP', week, day: 1 }))
-    })
-    expect(done).toEqual([true, true, false])
+  it('keeps the swaps and pick the new level allows', async () => {
+    const { ids, saved } = await lowered(({ workouts }) => ({
+      focus: workouts.Moderate[1],
+      day1: workouts.Novice[2],
+    }))
+    expect(saved?.slotOverrides.map((o) => o.templateId)).toEqual([ids.workouts.Novice[2]])
+    expect(saved?.todayFocusTemplateId).toBe(ids.workouts.Moderate[1])
   })
-
-  it('doing that workout marks the slot done, so Today moves on', async () => {
-    const { ids, asMe, saveOverrides, addSession } = await setup()
-    await saveOverrides({ day1: ids.workouts.Advanced[0] })
-    await addSession(ids.workouts.Moderate[0], 'completed')
-    const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
-    expect(today?._id).toBe(ids.workouts.Moderate[1])
-  })
-
-  it('a swap trades the slot’s own workout, not the harder one', async () => {
-    const { t, ids, saveOverrides } = await setup()
-    await saveOverrides({ day1: ids.workouts.Advanced[0] })
-    await t.run(async (ctx) => {
-      const user = (await ctx.db.get(ids.userId))!
-      const program = (await ctx.db.get(ids.programId))!
-      await applyWorkoutSwap(
-        ctx,
-        user,
-        program,
-        { phase: 'GPP', week: 1, day: 1 },
-        { phase: 'GPP', week: 1, day: 2 }
-      )
-    })
-    const saved = await t.run((ctx) => ctx.db.query('user_schedule_overrides').first())
-    expect(saved?.slotOverrides.map((o) => [o.day, o.templateId])).toEqual([
-      [1, ids.workouts.Moderate[1]],
-      [2, ids.workouts.Moderate[0]],
-    ])
-  })
-
-  it.each(['Advanced', 'Novice'] as const)(
-    'starting a later workout shifts the slot’s own workout, not the %s one',
-    async (level) => {
-      const { t, ids, asMe, saveOverrides } = await setup()
-      // Training every day puts day 1 on today, so day 3 is a later workout
-      await t.run(async (ctx) => {
-        const program = (await ctx.db.get(ids.programId))!
-        await ctx.db.patch(program.intakeResponseId, {
-          selectedTrainingDays: [0, 1, 2, 3, 4, 5, 6],
-        })
-      })
-      await saveOverrides({ day1: ids.workouts[level][0] })
-      const started = await asMe.mutation(api.gppWorkoutSessions.startSession, {
-        templateId: ids.workouts.Moderate[2],
-      })
-      expect(started.cascadeApplied).toBe(true)
-      const saved = await t.run((ctx) => ctx.db.query('user_schedule_overrides').first())
-      expect(saved?.slotOverrides.map((o) => [o.day, o.templateId])).toEqual([
-        [1, ids.workouts.Moderate[2]],
-        [2, ids.workouts.Moderate[0]],
-        [3, ids.workouts.Moderate[1]],
-      ])
-    }
-  )
 })

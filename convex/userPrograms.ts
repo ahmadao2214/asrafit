@@ -1,8 +1,20 @@
-import { query, mutation, internalQuery, type QueryCtx } from './_generated/server'
+import {
+  query,
+  mutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from './_generated/server'
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
-import { earnedSkillLevel, programShape, trainingYears } from './programShape'
+import {
+  earnedSkillLevel,
+  isAboveLevel,
+  programShape,
+  trainingYears,
+  type SkillLevel,
+} from './programShape'
 import { anchorsAfterCheckIn } from './blockCompletion'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
@@ -503,6 +515,7 @@ export const completeIntake = mutation({
         skillLevel,
         updatedAt: now,
       })
+      await dropPicksAboveLevel(ctx, existingProgram._id, skillLevel)
       programId = existingProgram._id
     } else {
       // Initial intake: Create new program. Uses weeksUntilSeason if
@@ -773,6 +786,36 @@ function completedInBlock(
     done.delete(s.templateId)
   }
   return count
+}
+
+/**
+ * Forget the swaps and today's pick that hold a workout above `skillLevel`.
+ * Anything that lowers an athlete's level calls this: startSession refuses
+ * those workouts, so Today must not keep offering one.
+ */
+async function dropPicksAboveLevel(
+  ctx: MutationCtx,
+  programId: Id<'user_programs'>,
+  skillLevel: SkillLevel
+) {
+  const override = await ctx.db
+    .query('user_schedule_overrides')
+    .withIndex('by_user_program', (q) => q.eq('userProgramId', programId))
+    .first()
+  if (!override) return
+
+  const allowed = async (id: Id<'program_templates'>) => {
+    const template = await ctx.db.get(id)
+    return !template || !isAboveLevel({ skillLevel }, template)
+  }
+  const keep = await Promise.all(override.slotOverrides.map((o) => allowed(o.templateId)))
+  const focus = override.todayFocusTemplateId
+  const keepFocus = !focus || (await allowed(focus))
+  await ctx.db.patch(override._id, {
+    slotOverrides: override.slotOverrides.filter((_, index) => keep[index]),
+    ...(keepFocus ? {} : { todayFocusTemplateId: undefined, todayFocusSetAt: undefined }),
+    updatedAt: Date.now(),
+  })
 }
 
 /** Years of training today, from the athlete's own answers (see `trainingYears`). */

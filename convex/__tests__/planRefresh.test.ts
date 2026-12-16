@@ -3,7 +3,7 @@ import schema from '../schema'
 import { internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
-import { generateTemplate } from '../generateTemplates'
+import { generateTemplate, regenerateCategoryTemplates } from '../generateTemplates'
 import { EXERCISES } from '../seedData'
 
 const modules = convexModules()
@@ -197,6 +197,44 @@ describe('planRefresh preflight: unfinished workouts', () => {
     expect(after.kept).not.toContain(exercise('depth_jump'))
     // Refreshed: the lift is already out of the plan, so nothing is left to hide
     expect((await preflight()).openWorkoutsAtRisk).toEqual([])
+  })
+})
+
+describe('regenerateCategoryTemplates', () => {
+  /** Run it with the first insert refused. */
+  async function withOneFailedWrite(failOnErrors: boolean) {
+    const { t } = await setup()
+    return t.run(async (ctx) => {
+      let failed = false
+      const insert: typeof ctx.db.insert = async (table, value) => {
+        if (!failed) {
+          failed = true
+          throw new Error('write refused')
+        }
+        return ctx.db.insert(table, value)
+      }
+      const db = new Proxy(ctx.db, {
+        get: (target, key) => (key === 'insert' ? insert : Reflect.get(target, key)),
+      })
+      const { _handler } = regenerateCategoryTemplates as unknown as {
+        _handler: (
+          ctx: unknown,
+          args: { categoryId: number; failOnErrors: boolean }
+        ) => Promise<{ created: number; errors?: string[] }>
+      }
+      const { created, errors } = await _handler({ ...ctx, db }, { categoryId: 2, failOnErrors })
+      return { created, errors }
+    })
+  }
+
+  it('reports a workout that failed to save and still saves the rest', async () => {
+    const result = await withOneFailedWrite(false)
+    expect(result.created).toBe(251)
+    expect(result.errors).toEqual([expect.stringContaining('write refused')])
+  })
+
+  it('stops on a failed save when asked to', async () => {
+    await expect(withOneFailedWrite(true)).rejects.toThrow('1 templates failed')
   })
 })
 

@@ -1,4 +1,4 @@
-import { generateTemplate, PHASES, WEEKS, DAYS } from '../generateTemplates'
+import { generateTemplate, PHASE_EXERCISE_POOLS, PHASES, WEEKS, DAYS } from '../generateTemplates'
 import type { GppCategoryId } from '../generateTemplates'
 import { EXERCISES } from '../seedData'
 import {
@@ -28,7 +28,26 @@ function gatedWorkouts() {
   )
 }
 
+/** Every exercise a pool lists for a level, whether or not a workout picks it today. */
+function pooled(node: unknown, level: 'basic' | 'moderate', path = ''): string[] {
+  if (!node || typeof node !== 'object') return []
+  return Object.entries(node).flatMap(([key, value]) =>
+    key === level && Array.isArray(value)
+      ? value.map((slug) => `${path}/${level}: ${slug}`)
+      : pooled(value, level, `${path}/${key}`)
+  )
+}
+
 describe('Novice and Moderate plans', () => {
+  it('list no advanced exercise in any pool, picked or not', () => {
+    const entries = [
+      ...pooled(PHASE_EXERCISE_POOLS, 'basic'),
+      ...pooled(PHASE_EXERCISE_POOLS, 'moderate'),
+    ]
+    expect(entries.length).toBeGreaterThan(500)
+    expect(entries.filter((e) => difficultyOf.get(e.split(': ')[1]) === 'advanced')).toEqual([])
+  })
+
   it('hold no advanced exercise, warm-up included', () => {
     const found = gatedWorkouts().flatMap(({ name, exercises }) =>
       exercises

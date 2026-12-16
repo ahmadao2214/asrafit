@@ -1055,10 +1055,8 @@ export const startSession = mutation({
             )
           const getTemplateForSlot = (slot: WorkoutSlot) => {
             const key = `${slot.phase}-${slot.week}-${slot.day}`
-            if (overrideLookup.has(key)) {
-              // What the slot really holds: its own workout, if the override's
-              // was deleted or is from another skill level
-              const overrideId = completion.templateAt(slot)?.toString()
+            const overrideId = overrideLookup.get(key)
+            if (overrideId) {
               return allTemplates.find((t) => t._id.toString() === overrideId)
             }
             return defaultTemplateForSlot(slot)

@@ -850,11 +850,7 @@ export const getFullProgramCalendar = query({
           if (!calendarData[effectiveDateISO]) continue
 
           // Get template for this slot (considering slot overrides)
-          // (completion leaves out one that was deleted or is from another skill level)
-          const overrideTemplateId =
-            !isLocked && overrideLookup.has(slotKey)
-              ? completion.templateAt(slot)?.toString()
-              : undefined
+          const overrideTemplateId = !isLocked ? overrideLookup.get(slotKey) : undefined
           let template: (typeof templates)[0] | undefined
 
           if (overrideTemplateId) {

@@ -1167,7 +1167,7 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
 // PHASE-TO-POOL MAPPING
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const PHASE_EXERCISE_POOLS: Record<Phase, CategoryExercisePools> = {
+export const PHASE_EXERCISE_POOLS: Record<Phase, CategoryExercisePools> = {
   GPP: GPP_EXERCISE_POOLS,
   SPP: SPP_EXERCISE_POOLS,
   SSP: SSP_EXERCISE_POOLS,

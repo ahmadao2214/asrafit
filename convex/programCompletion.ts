@@ -7,7 +7,6 @@ import {
   programLayout,
   slotKey,
   type LayoutOverride,
-  type LayoutSlot,
   type SlotRef,
 } from './blockCompletion'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
@@ -36,18 +35,17 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
       .collect(),
   ])
 
-  // An override only holds its slot while its workout is in the athlete's
-  // plan. One that was deleted, or was saved at another skill level, falls
-  // back to the slot's own workout, in every screen that reads a slot
-  const inPlan = new Set(templates.map((t) => String(t._id)))
-  const saved = override?.slotOverrides ?? []
-  const otherIds = [...new Set(saved.map((o) => String(o.templateId)))].filter(
-    (id) => !inPlan.has(id)
-  )
-  const otherLevel = new Set<string>()
+  // An override whose workout was deleted falls back to the slot's default
+  // workout, as Today does, so it must not hold the deleted one here either
+  const known = new Set(templates.map((t) => String(t._id)))
+  const unknownIds = [
+    ...new Set((override?.slotOverrides ?? []).map((o) => String(o.templateId))),
+  ].filter((id) => !known.has(id))
+  const missing = new Set<string>()
   await Promise.all(
-    otherIds.map(async (id) => {
-      if (await ctx.db.get(id as Doc<'program_templates'>['_id'])) otherLevel.add(id)
+    unknownIds.map(async (id) => {
+      const doc = await ctx.db.get(id as Doc<'program_templates'>['_id'])
+      if (!doc) missing.add(id)
     })
   )
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
@@ -60,40 +58,14 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
   const layoutWith = (overrides: readonly LayoutOverride[]) =>
     programLayout(
       layoutTemplates,
-      overrides.filter((o) => inPlan.has(String(o.templateId))),
+      overrides.filter((o) => !missing.has(String(o.templateId))),
       weeksPerPhase
     )
-  const counted = sessions.filter((s) => countsAsDone(s, program))
 
-  // A slot done with another level's workout stays done, by that session. It
-  // is left out below, so its own workout can't take a session from a later
-  // slot that repeats it
-  const doneAtOtherLevel = new Map(
-    [
-      ...doneSlots(
-        programLayout(
-          layoutTemplates,
-          saved.filter(
-            (o) => inPlan.has(String(o.templateId)) || otherLevel.has(String(o.templateId))
-          ),
-          weeksPerPhase
-        ),
-        counted
-      ),
-    ].filter(([, session]) => otherLevel.has(String(session.templateId)))
-  )
-  const doneWith = (slots: readonly LayoutSlot[]) =>
-    new Map([
-      ...doneSlots(
-        slots.filter((slot) => !doneAtOtherLevel.has(slotKey(slot))),
-        counted
-      ),
-      ...doneAtOtherLevel,
-    ])
-
-  const layout = layoutWith(saved)
+  const layout = layoutWith(override?.slotOverrides ?? [])
   const layoutByKey = new Map(layout.map((slot) => [slotKey(slot), slot.templateId]))
-  const done = doneWith(layout)
+  const counted = sessions.filter((s) => countsAsDone(s, program))
+  const done = doneSlots(layout, counted)
 
   return {
     /** Completed sessions that count as progress (no Redos, this block only). */
@@ -107,9 +79,7 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     sessionFor: (slot: SlotRef) => done.get(slotKey(slot)),
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),
     /** Done for where the athlete is now (see isWorkoutDone). */
-    isWorkoutDone: (templateId: string) =>
-      isWorkoutDone(layout, done, templateId, program) ||
-      [...doneAtOtherLevel.values()].some((s) => String(s.templateId) === String(templateId)),
+    isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),
     /**
      * Whether saving these slot overrides leaves every done slot done by the
      * same session. Completion follows the order of the program, so moving a
@@ -117,7 +87,7 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
      * different slot and reopen the one it did.
      */
     keepsDone: (overrides: readonly LayoutOverride[]) => {
-      const after = doneWith(layoutWith(overrides))
+      const after = doneSlots(layoutWith(overrides), counted)
       if (after.size !== done.size) return false
       for (const [key, session] of done) {
         if (after.get(key) !== session) return false
