@@ -18,6 +18,7 @@ jest.mock('expo-router', () => {
     useFocusEffect: () => {},
   }
 })
+jest.mock('convex/react', () => ({ useQuery: () => undefined }))
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }))
 // The boundary stands in as a marker named for its flow, so a test can see
 // that the flow's errors are caught and tagged

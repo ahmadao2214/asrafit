@@ -183,9 +183,11 @@ export function useTodayScreen(): TodayScreenModel {
     }
   }
 
+  // Keep an active session resumable above. Otherwise Get Started lets the
+  // athlete re-link a missing intake, even after a direct sign-in to Today.
   const base = todayFrom({
     now,
-    state: programState,
+    state: programState?.hasLinkedIntake === false ? null : programState,
     workout: resolvedTodayWorkout,
     todaySession,
     calendar: calendar?.calendarData,

@@ -200,6 +200,20 @@ describe('Today route', () => {
     mockReassessment = null
   })
 
+  it('offers setup from Today when the program has lost its intake', () => {
+    programState.hasLinkedIntake = false
+    try {
+      const { getByText, queryByTestId } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(queryByTestId('today-workout-card')).toBeNull()
+      fireEvent.press(getByText('Get Started'))
+      expect(mockReplace).toHaveBeenCalledWith('/')
+    } finally {
+      delete programState.hasLinkedIntake
+    }
+  })
+
   it('renders the redesigned Today screen with the workout, its counts, and Up next', () => {
     jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
     try {

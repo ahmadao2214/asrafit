@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router'
 import { YStack, Spinner } from 'tamagui'
-import { useAuth } from '../hooks/useAuth'
+import { useFirstRunAccount } from '../hooks/useFirstRunEntryGuard'
 import { useFirstRunDraft } from '../hooks/useFirstRunDraft'
 import { rootRoute } from '../lib/firstRunRoutes'
 
@@ -10,13 +10,11 @@ import { rootRoute } from '../lib/firstRunRoutes'
  * `lib/firstRunRoutes.ts`.
  */
 export default function IndexPage() {
-  const { isLoading, isAuthenticated, user } = useAuth()
+  const account = useFirstRunAccount()
   const { draft } = useFirstRunDraft()
 
   const route = rootRoute({
-    isLoading,
-    isAuthenticated,
-    hasProgram: !!user?.intakeCompletedAt,
+    ...account,
     lastStep: draft?.lastStep ?? null,
   })
 

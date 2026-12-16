@@ -7,6 +7,22 @@ import { firstRunEntry, hasUsableProgram } from '../lib/firstRunRoutes'
 
 type Verdict = ReturnType<typeof firstRunEntry>
 
+/** The root route and browser history must agree on whether a plan needs repair. */
+export function useFirstRunAccount() {
+  const { isLoading, isAuthenticated, user } = useAuth()
+  const intakeCompleted = !!user?.intakeCompletedAt
+  const programState = useQuery(
+    api.userPrograms.getCurrentProgramState,
+    intakeCompleted ? {} : 'skip'
+  )
+  const usable = hasUsableProgram(intakeCompleted, programState)
+  return {
+    isLoading: isLoading || usable === 'loading',
+    isAuthenticated,
+    hasProgram: usable === true,
+  }
+}
+
 /**
  * True when the First Run screen just entered should hand over to the
  * athlete tabs: the athlete arrived already signed in with a program, as
@@ -23,13 +39,7 @@ type Verdict = ReturnType<typeof firstRunEntry>
  */
 export function useFirstRunEntryGuard(): boolean {
   const segments = useSegments() as string[]
-  const { isLoading, isAuthenticated, user } = useAuth()
-  const intakeCompleted = !!user?.intakeCompletedAt
-  const programState = useQuery(
-    api.userPrograms.getCurrentProgramState,
-    intakeCompleted ? {} : 'skip'
-  )
-  const usable = hasUsableProgram(intakeCompleted, programState)
+  const account = useFirstRunAccount()
   const entry = useRef<{ key: string; verdict: Verdict } | null>(null)
 
   if (segments[0] !== '(first-run)') {
@@ -41,11 +51,7 @@ export function useFirstRunEntryGuard(): boolean {
   const key = segments.join('/')
   if (entry.current?.key !== key) entry.current = { key, verdict: 'wait' }
   if (entry.current.verdict === 'wait') {
-    entry.current.verdict = firstRunEntry({
-      isLoading: isLoading || usable === 'loading',
-      isAuthenticated,
-      hasProgram: usable === true,
-    })
+    entry.current.verdict = firstRunEntry(account)
   }
   return entry.current.verdict === 'leave'
 }
