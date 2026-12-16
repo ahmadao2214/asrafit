@@ -481,6 +481,12 @@ describe('Start, preview and Today share one plan (Astra review)', () => {
       })
       await ctx.db.delete(gone)
     })
+    // The calendar shows that default too, not an empty day
+    const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
+    expect(cards.find((c) => c.phase === 'GPP' && c.week === 1 && c.day === 2)?.templateId).toBe(
+      ids.templates.W1D2
+    )
     await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
       templateId: ids.templates.W2D2,
       today: isoDay(new Date()),
@@ -495,6 +501,50 @@ describe('Start, preview and Today share one plan (Astra review)', () => {
       W2D1: ids.templates.W1D2,
       W2D2: ids.templates.W2D1,
     })
+  })
+
+  it('a swap made at an earlier level survives the shift and shows on the calendar (regression)', async () => {
+    const { t, ids, asAthlete } = await setup(
+      { yearsOfExperience: 3, ageGroup: '18-35' },
+      { weeksPerPhase: 4, currentWeek: 1 }
+    )
+    // Two workouts swapped before the athlete changed level: these two keep
+    // the level they had then, and the program's own templates are the new one's
+    const [oldD1, oldD2] = await t.run(async (ctx) => {
+      const copyOf = async (name: string) => {
+        const { _id, _creationTime, ...copy } = (await ctx.db.get(ids.templates[name]))!
+        return ctx.db.insert('program_templates', { ...copy, skillLevel: 'Novice' })
+      }
+      const olds = [await copyOf('W1D1'), await copyOf('W1D2')]
+      await ctx.db.insert('user_schedule_overrides', {
+        userId: ids.userId,
+        userProgramId: ids.programId,
+        slotOverrides: [
+          { phase: 'GPP', week: 1, day: 1, templateId: olds[1] },
+          { phase: 'GPP', week: 1, day: 2, templateId: olds[0] },
+        ],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+      return olds
+    })
+    const weekOne = async () => {
+      const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+      return Object.values(calendar!.calendarData)
+        .flatMap((day) => day.workouts)
+        .filter((card) => card.phase === 'GPP' && card.week === 1)
+        .map((card) => card.templateId)
+    }
+    expect(await weekOne()).toEqual([oldD2, oldD1])
+
+    await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W2D1,
+      today: isoDay(new Date()),
+    })
+    const saved = await t.run((ctx) => ctx.db.query('user_schedule_overrides').first())
+    expect(
+      Object.fromEntries(saved!.slotOverrides.map((o) => [`W${o.week}D${o.day}`, o.templateId]))
+    ).toEqual({ W1D1: ids.templates.W2D1, W1D2: oldD2, W2D1: oldD1 })
   })
 
   it('a Redo takes the latest week due, not a later open repeat', async () => {
@@ -593,7 +643,7 @@ describe('a started or finished workout keeps its own dose (Astra review)', () =
     })
   })
 
-  it('only the open workout’s own card is in progress, not its later repeats (regression)', async () => {
+  it('every repeat of an open workout is in progress, as the move lock treats it', async () => {
     const { ids, asAthlete } = await setup(
       { yearsOfExperience: 3, ageGroup: '18-35' },
       { weeksPerPhase: 8, currentWeek: 5 }
@@ -606,7 +656,8 @@ describe('a started or finished workout keeps its own dose (Astra review)', () =
     const open = Object.values(calendar!.calendarData)
       .flatMap((day) => day.workouts)
       .filter((card) => card.isInProgress)
-    expect(open.map((card) => `W${card.week}D${card.day}`)).toEqual(['W5D1'])
+    // Program can't offer a move that the mutation refuses
+    expect(open.map((card) => `W${card.week}D${card.day}`)).toEqual(['W5D1', 'W6D1', 'W7D1'])
   })
 
   it('an open session from before snapshots previews at its old dose, as Execute shows it', async () => {

@@ -742,8 +742,18 @@ export const getFullProgramCalendar = query({
       )
       .collect()
 
+    // A swapped slot can hold a workout of the level the athlete had then.
+    // Today offers it, so the calendar shows it; a deleted one has no document
+    const otherLevel = new Map<string, (typeof templates)[0]>()
+    const known = new Set(templates.map((t) => t._id))
+    const otherIds = [
+      ...new Set((scheduleOverride?.slotOverrides ?? []).map((o) => o.templateId)),
+    ].filter((id) => !known.has(id))
+    for (const doc of await Promise.all(otherIds.map((id) => ctx.db.get(id))))
+      if (doc) otherLevel.set(doc._id.toString(), doc)
+
     // Each workout's length at the dose the athlete sees, per phase profile
-    const exerciseDocs = await loadTemplateExercises(ctx, templates)
+    const exerciseDocs = await loadTemplateExercises(ctx, [...templates, ...otherLevel.values()])
     const profiles = new Map<string, DoseProfile>()
     for (const phase of PHASE_ORDER) {
       profiles.set(phase, await athleteDoseProfile(ctx, user._id, program, phase))
@@ -903,8 +913,12 @@ export const getFullProgramCalendar = query({
           let template: (typeof templates)[0] | undefined
 
           if (overrideTemplateId) {
-            template = templates.find((t) => t._id.toString() === overrideTemplateId)
-          } else {
+            template =
+              templates.find((t) => t._id.toString() === overrideTemplateId) ??
+              otherLevel.get(overrideTemplateId)
+          }
+          // No override, or one whose workout was deleted: the slot's default, as Today reads it
+          if (!template) {
             // Map user week to template week (1-4) preserving periodization curve
             const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
             const templateSlotKey = `${phase}-${templateWeek}-${day}`
@@ -915,10 +929,14 @@ export const getFullProgramCalendar = query({
             const doneBy = completion.sessionFor(slot)
             const isCompleted = !!doneBy
             const isTodayDate = effectiveDateISO === todayISO
-            // The open session's own slot: the one it fills when finished. A
-            // later repeat of the same workout isn't in progress
-            const isInProgress = inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
-            const ownSession = doneBy ?? (isInProgress ? inProgressSession : null)
+            // Every repeat of an open workout reads as in progress: none can
+            // move until it ends (see the move mutation's lock)
+            const isInProgress =
+              inProgressSession?.templateId.toString() === template._id.toString()
+            // The open session's own slot: the one it fills when finished
+            const openHere =
+              isInProgress && inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
+            const ownSession = doneBy ?? (openHere ? inProgressSession : null)
 
             calendarData[effectiveDateISO].workouts.push({
               templateId: template._id.toString(),

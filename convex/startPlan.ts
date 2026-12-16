@@ -116,6 +116,14 @@ async function cascadeFor(
 
   // Current slot assignments, overrides applied
   const slotOverrides = existingOverride?.slotOverrides ?? []
+  // A slot the athlete swapped can hold a workout of the level they had then:
+  // it moves with the rest. Only a deleted workout has no document
+  const byId = new Map(allTemplates.map((t) => [t._id.toString(), t]))
+  const otherIds = [...new Set(slotOverrides.map((o) => o.templateId))].filter(
+    (id) => !byId.has(id.toString())
+  )
+  for (const doc of await Promise.all(otherIds.map((id) => ctx.db.get(id))))
+    if (doc) byId.set(doc._id.toString(), doc)
   const overrideLookup = new Map<string, string>()
   for (const override of slotOverrides) {
     overrideLookup.set(
@@ -135,8 +143,7 @@ async function cascadeFor(
     // An override whose workout was deleted falls back to the default, as
     // Today and completion read it: otherwise the shift would save one
     // workout into two slots
-    const held = overrideId && allTemplates.find((t) => t._id.toString() === overrideId)
-    return held || defaultTemplateForSlot(slot)
+    return (overrideId ? byId.get(overrideId) : undefined) ?? defaultTemplateForSlot(slot)
   }
 
   // Which slot currently holds the selected workout
@@ -203,7 +210,7 @@ async function cascadeFor(
   })
   for (const assignment of newAssignments) {
     if (defaultTemplateForSlot(assignment.slot)?._id.toString() === assignment.templateId) continue
-    const assigned = allTemplates.find((t) => t._id.toString() === assignment.templateId)
+    const assigned = byId.get(assignment.templateId)
     if (assigned) {
       newSlotOverrides.push({
         phase: assignment.slot.phase,
