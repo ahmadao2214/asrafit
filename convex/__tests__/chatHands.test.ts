@@ -359,6 +359,107 @@ describe('chat hands', () => {
     })
   })
 
+  describe('a restricted lift the app substitutes', () => {
+    /** Day one's hinge slot still says Depth Jump, a catalog row too old to carry its difficulty. */
+    async function withDepthJump() {
+      const base = await fixture()
+      const { t, dayOne, stretch, squat } = base
+      const ids = await t.run(async (ctx) => {
+        const depthJump = await ctx.db.insert('exercises', {
+          name: 'Depth Jump',
+          slug: 'depth_jump',
+          tags: ['lower_body', 'plyometric'],
+        })
+        const boxJump = await ctx.db.insert('exercises', {
+          name: 'Box Jump',
+          slug: 'box_jump',
+          tags: ['lower_body', 'plyometric'],
+          difficulty: 'intermediate',
+        })
+        const template = (await ctx.db.get(dayOne))!
+        await ctx.db.patch(dayOne, {
+          exercises: template.exercises.map((row, index) =>
+            index === 2 ? { ...row, exerciseId: depthJump } : row
+          ),
+        })
+        return { depthJump, boxJump }
+      })
+      return { ...base, ...ids, stretch, squat }
+    }
+
+    it('reads the substitute a Novice will be given, not the stale template lift', async () => {
+      const { t, sessionId, squat, boxJump, depthJump } = await withDepthJump()
+      await t.run((ctx) => ctx.db.patch(sessionId, { status: 'abandoned' }))
+
+      const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
+      const day = await t.query(internal.chatHands.readDay, {
+        clerkId: 'clerk_athlete',
+        slot: { phase: 'GPP', week: 1, day: 1 },
+      })
+      for (const read of [today, day]) {
+        expect(read.main).toEqual([
+          { index: 1, exerciseId: squat, name: 'Goblet Squat' },
+          { index: 2, exerciseId: boxJump, name: 'Box Jump' },
+        ])
+        expect(JSON.stringify(read)).not.toContain(depthJump)
+      }
+    })
+
+    it("reads and reorders a started workout by the lifts it saved, in the app's template indices", async () => {
+      const { t, sessionId, stretch, squat, boxJump, depthJump } = await withDepthJump()
+      await t.run((ctx) =>
+        ctx.db.patch(sessionId, {
+          scalingSnapshot: {
+            categoryId: 2,
+            phase: 'GPP',
+            ageGroup: '14-17',
+            yearsOfExperience: 2,
+            prescriptions: [
+              { sourceId: squat, exerciseId: squat },
+              { sourceId: depthJump, exerciseId: boxJump },
+            ],
+          },
+        })
+      )
+
+      const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
+      const day = await t.query(internal.chatHands.readDay, {
+        clerkId: 'clerk_athlete',
+        slot: { phase: 'GPP', week: 1, day: 1 },
+      })
+      const preview = await t.query(internal.chatHands.previewReorder, {
+        clerkId: 'clerk_athlete',
+        sessionId,
+        exerciseOrder: [2, 1],
+      })
+      expect(today.source).toBe('in_progress')
+      expect(today.warmup).toEqual([{ exerciseId: stretch, name: "World's Greatest Stretch" }])
+      for (const read of [today, day]) {
+        expect(read.main.map((row) => row.name)).toEqual(['Goblet Squat', 'Box Jump'])
+      }
+      expect(preview.valid).toBe(true)
+      expect(preview.version).toBe(today.version)
+      expect(preview.main).toEqual([
+        { index: 2, exerciseId: boxJump, name: 'Box Jump' },
+        { index: 1, exerciseId: squat, name: 'Goblet Squat' },
+      ])
+      for (const read of [today, day, preview]) {
+        expect(JSON.stringify(read)).not.toContain(depthJump)
+      }
+
+      const write = await t.mutation(internal.chatHands.commitReorder, {
+        clerkId: 'clerk_athlete',
+        sessionId,
+        exerciseOrder: [2, 1],
+        version: preview.version!,
+        accepted: true,
+      })
+      expect(write).toEqual({ written: true, reason: 'ok' })
+      const after = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
+      expect(after.main.map((row) => row.exerciseId)).toEqual([boxJump, squat])
+    })
+  })
+
   it('does not read a locked phase', async () => {
     const { t, asAthlete } = await fixture()
     const day = await t.query(internal.chatHands.readDay, {

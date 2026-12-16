@@ -31,6 +31,7 @@ import {
   normalizeExerciseOrder,
 } from '../lib/executionOrder'
 import { loadProgramCompletion } from './programCompletion'
+import { athleteDoseProfile, dosedRows, loadTemplateExercises, sessionDosedRows } from './doses'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
@@ -107,19 +108,44 @@ type DayExercises = {
   main: Array<{ index: number; exerciseId: Id<'exercises'>; name: string }>
 }
 
+type TemplateRow = Doc<'program_templates'>['exercises'][number]
+/** A template row after the app chose the exercise the athlete actually does. */
+type ResolvedRow = TemplateRow & { exercise?: Doc<'exercises'> }
+
+/**
+ * The rows the athlete does, never the template's raw picks: an open
+ * session's saved choices, or the exercises a start now would choose (a
+ * Novice gets Box Jump where the template still says Depth Jump). Rows keep
+ * template order, so template indices still address them.
+ */
+async function resolvedRows(
+  ctx: QueryCtx,
+  user: Doc<'users'>,
+  program: Doc<'user_programs'>,
+  template: Doc<'program_templates'>,
+  session: Doc<'gpp_workout_sessions'> | null
+): Promise<ResolvedRow[]> {
+  if (session) {
+    const exercises = await loadTemplateExercises(ctx, [template], [session])
+    return sessionDosedRows(session, template.exercises, exercises)
+  }
+  const [exercises, profile] = await Promise.all([
+    loadTemplateExercises(ctx, [template]),
+    athleteDoseProfile(ctx, user._id, program, template.phase),
+  ])
+  return dosedRows(template, exercises, profile)
+}
+
 /**
  * A day as the workout screen runs it: warm-up first, in template order and
  * never moved, then the main exercises in the athlete's saved order. `index`
  * is the template index the app stores in exerciseOrder.
  */
-async function dayExercises(
-  ctx: QueryCtx,
-  template: Doc<'program_templates'>,
+function dayExercises(
+  rows: readonly ResolvedRow[],
   savedOrder: number[] | undefined
-): Promise<DayExercises> {
-  const rows = template.exercises
-  const names = await Promise.all(rows.map((row) => ctx.db.get(row.exerciseId)))
-  const nameAt = (index: number) => names[index]?.name ?? 'Unknown exercise'
+): DayExercises {
+  const nameAt = (index: number) => rows[index].exercise?.name ?? 'Unknown exercise'
   const warmup = rows.flatMap((row, index) =>
     isWarmupExercise(row) ? [{ exerciseId: row.exerciseId, name: nameAt(index) }] : []
   )
@@ -198,7 +224,7 @@ export const readDay = internalQuery({
     const empty = { locked: false, templateId: null, name: null, ...emptyDay() }
     const found = await athleteProgram(ctx, args.clerkId)
     if (!found) return empty
-    const { program } = found
+    const { user, program } = found
 
     if (!unlockedPhases(program).includes(args.slot.phase)) {
       return { ...empty, locked: true }
@@ -209,11 +235,12 @@ export const readDay = internalQuery({
     const template = pair.templateA
     if (!template) return empty
 
+    const session = await inProgressSession(ctx, user, template._id)
     return {
       locked: false,
       templateId: template._id,
       name: template.name,
-      ...(await dayExercises(ctx, template, undefined)),
+      ...dayExercises(await resolvedRows(ctx, user, program, template, session), undefined),
     }
   },
 })
@@ -251,10 +278,14 @@ export const readToday = internalQuery({
     if (!program || !unlockedPhases(program).includes(template.phase)) return none
 
     const session = await inProgressSession(ctx, user, template._id)
+    // Today's rows as the app resolved them; a started workout reads its own saved choices.
+    const rows = session
+      ? await resolvedRows(ctx, user, program, template, session)
+      : today.exercises
     return {
       templateId: template._id,
       name: template.name,
-      ...(await dayExercises(ctx, template, session?.exerciseOrder)),
+      ...dayExercises(rows, session?.exerciseOrder),
       source: session ? ('in_progress' as const) : ('scheduled' as const),
       sessionId: session?._id ?? null,
       version: session
@@ -298,7 +329,8 @@ export const previewReorder = internalQuery({
 
     const expectedIndexes = mainTemplateIndices(template.exercises)
     const valid = isOrderOf(args.exerciseOrder, expectedIndexes)
-    const day = await dayExercises(ctx, template, valid ? args.exerciseOrder : undefined)
+    const rows = await resolvedRows(ctx, user, program, template, session)
+    const day = dayExercises(rows, valid ? args.exerciseOrder : undefined)
     return {
       expectedIndexes,
       version: reorderVersion(
