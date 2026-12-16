@@ -901,7 +901,7 @@ const PRIMARY_LOADED_SETS_BY_EXPERIENCE: Record<ExperienceBucket, number> = {
   '2-5': 4,
   '6+': 4,
 }
-/** A first-year athlete's (0–1 years) %1RM on main lifts, in every phase and category. */
+/** A first-year athlete's (0–1 years) %1RM on main lifts; 14–17s start Build at YOUTH_START_PRIMARY_PERCENT. */
 export const FIRST_YEAR_PRIMARY_PERCENT = 0.65
 
 const PRIMARY_LOADED_PERCENT_BY_PHASE: Record<'general' | 'max_strength', Record<Phase, number>> = {
@@ -1469,6 +1469,22 @@ const HOLD_SECONDS = 30
 export const HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS = 120
 /** Novices (0–1 years, one year included) do at most this many sets of anything (ACSM 2009: 1–3). */
 export const NOVICE_MAX_SETS = 3
+/**
+ * A 14–17 athlete in their first year starts lighter: through Build (GPP) they
+ * do at most this many sets of anything, with main lifts at this share of 1RM.
+ * From Train on they get the same dose as every other first-year athlete.
+ */
+export const YOUTH_START_MAX_SETS = 2
+export const YOUTH_START_PRIMARY_PERCENT = 0.6
+
+/**
+ * Nordic curls lower the whole body on the hamstrings, so they are dosed as
+ * hard eccentric work in every category and phase: few reps and a full rest,
+ * not the category matrix's 11-13 reps on 30 seconds.
+ */
+const NORDIC_CURLS: ReadonlySet<string> = new Set(['nordic_curl', 'band_assisted_nordic_curl'])
+export const NORDIC_SETS = 3
+export const NORDIC_REPS = 6
 
 /** Move as fast as possible: shown for jumps, throws, sprints and ballistic lifts. */
 export const EXPLOSIVE_TEMPO: Tempo = { eccentric: 'x', isometric: 'x', concentric: 'x' }
@@ -1572,7 +1588,10 @@ const isSideExercise = (slug: string, tags: readonly string[]) =>
  * Starts from the category/phase matrix and the per-profile tables above,
  * then applies the rules that make the dose possible to follow:
  * - novices (0–1 years) do at most NOVICE_MAX_SETS sets;
- * - primary lifts, explosive work and sprints rest at least 2 minutes;
+ * - 14–17 novices do at most YOUTH_START_MAX_SETS sets in GPP, main lifts at
+ *   YOUTH_START_PRIMARY_PERCENT;
+ * - Nordic curls are NORDIC_SETS × NORDIC_REPS at every level;
+ * - primary lifts, explosive work, sprints and Nordic curls rest at least 2 minutes;
  * - only PERCENT_1RM_LIFTS carry a %1RM;
  * - holds stay in seconds, carries and sprints in meters, walking drills in steps;
  * - explosive work carries an explosive tempo.
@@ -1727,10 +1746,23 @@ export function getExerciseDose(input: {
   // The exercise's own written timing stands over a generic tempo
   if (tempo && instructionsTimeTheMovement(tempo, exercise)) tempo = null
 
-  const sets = bucket === '0-1' ? Math.min(base.sets, NOVICE_MAX_SETS) : base.sets
-  const restSeconds = needsLongRest(kind)
-    ? Math.max(base.restSeconds, HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS)
-    : base.restSeconds
+  const isNordic = NORDIC_CURLS.has(slug)
+  if (isNordic) reps = String(NORDIC_REPS)
+
+  const youthStart = ageGroup === '14-17' && bucket === '0-1' && phase === 'GPP'
+  const maxSets = youthStart
+    ? YOUTH_START_MAX_SETS
+    : bucket === '0-1'
+      ? NOVICE_MAX_SETS
+      : Number.POSITIVE_INFINITY
+  const sets = Math.min(isNordic ? NORDIC_SETS : base.sets, maxSets)
+  const oneRepMaxPercent = youthStart
+    ? Math.min(base.oneRepMaxPercent.max, YOUTH_START_PRIMARY_PERCENT)
+    : base.oneRepMaxPercent.max
+  const restSeconds =
+    needsLongRest(kind) || isNordic
+      ? Math.max(base.restSeconds, HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS)
+      : base.restSeconds
 
   return {
     kind,
@@ -1739,7 +1771,7 @@ export function getExerciseDose(input: {
     restSeconds,
     tempo,
     rpe: base.rpe,
-    oneRepMaxPercent: kind === 'primary_lift' ? base.oneRepMaxPercent.max : null,
+    oneRepMaxPercent: kind === 'primary_lift' ? oneRepMaxPercent : null,
   }
 }
 
