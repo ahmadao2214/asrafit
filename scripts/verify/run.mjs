@@ -1596,7 +1596,8 @@ export function templateSeedArgs(categoryId, previewName) {
     'run',
     ...target,
     'generateTemplates:regenerateCategoryTemplates',
-    JSON.stringify({ categoryId, failOnErrors: true }),
+    // Test athletes leave workouts open; a reseed goes ahead anyway
+    JSON.stringify({ categoryId, failOnErrors: true, allowOpenWorkouts: 'all' }),
   ]
 }
 
@@ -1873,6 +1874,9 @@ function ensureSeeded({ env, host, previewName = '' }) {
     seedAll() {
       const seeded = convexCli(['run', ...target, 'seed:seedAll', '{}'], env)
       if (seeded.status !== 0) fail(`seed:seedAll exited ${seeded.status ?? 1}`)
+      // seedAll skips exercises that exist, so a reused database keeps old links without this
+      const synced = convexCli(['run', ...target, 'seed:syncExerciseProgressions', '{}'], env)
+      if (synced.status !== 0) fail(`seed:syncExerciseProgressions exited ${synced.status ?? 1}`)
     },
     seedTemplates() {
       seedTemplates(env, previewName)

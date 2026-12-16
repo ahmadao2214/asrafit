@@ -389,6 +389,7 @@ export const MUSCLE_PROFILE_BY_SLUG: Readonly<Record<string, MuscleProfileName>>
   heel_toe_walk: 'heelToeWalk',
   jog: 'jog',
   lateral_skip: 'lateralSkip',
+  band_assisted_nordic_curl: 'nordicCurl',
   nordic_curl: 'nordicCurl',
   pallof_press: 'pallofPress',
   pallof_press_march: 'pallofMarch',

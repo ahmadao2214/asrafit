@@ -442,7 +442,6 @@ export const EXERCISES = [
     instructions: 'Perform a squat, then explode upward into a jump. Land softly and repeat.',
     progressions: {
       easier: 'bodyweight_squat',
-      harder: 'box_jump',
     },
   },
   {
@@ -555,6 +554,7 @@ export const EXERCISES = [
     difficulty: 'intermediate' as const,
     progressions: {
       easier: 'db_shoulder_press',
+      harder: 'push_press',
     },
   },
   {
@@ -564,7 +564,7 @@ export const EXERCISES = [
     equipment: ['dumbbell'],
     difficulty: 'beginner' as const,
     progressions: {
-      easier: 'pike_pushup',
+      easier: 'half_kneeling_press',
       harder: 'overhead_press',
     },
   },
@@ -753,7 +753,7 @@ export const EXERCISES = [
     equipment: ['plyo_box'],
     difficulty: 'intermediate' as const,
     progressions: {
-      easier: 'jump_squat',
+      easier: 'drop_landing',
       harder: 'depth_jump',
     },
   },
@@ -775,7 +775,7 @@ export const EXERCISES = [
     equipment: ['plyo_box'],
     difficulty: 'advanced' as const,
     progressions: {
-      easier: 'box_jump',
+      easier: 'drop_landing',
       harder: 'drop_jump',
     },
   },
@@ -1368,9 +1368,6 @@ export const EXERCISES = [
     tags: ['upper_body', 'power', 'push', 'explosive', 'chest'],
     equipment: ['medicine_ball'],
     difficulty: 'beginner' as const,
-    progressions: {
-      easier: 'explosive_pushup',
-    },
   },
   {
     name: 'Medicine Ball Overhead Pass',
@@ -1378,9 +1375,6 @@ export const EXERCISES = [
     tags: ['full_body', 'power', 'explosive', 'shoulder'],
     equipment: ['medicine_ball'],
     difficulty: 'beginner' as const,
-    progressions: {
-      easier: 'burpee',
-    },
   },
 
   // Upper Body - Isolation
@@ -1400,9 +1394,6 @@ export const EXERCISES = [
     tags: ['upper_body', 'shoulder', 'isolation', 'frontal'],
     equipment: ['dumbbell'],
     difficulty: 'beginner' as const,
-    progressions: {
-      easier: 'arm_circles',
-    },
   },
   {
     name: 'Pike Push-Up',
@@ -1412,7 +1403,7 @@ export const EXERCISES = [
     difficulty: 'intermediate' as const,
     progressions: {
       easier: 'push_up',
-      harder: 'db_shoulder_press',
+      harder: 'wall_handstand_push_up',
     },
   },
 
@@ -1475,9 +1466,6 @@ export const EXERCISES = [
     tags: ['conditioning', 'basketball', 'sport_specific', 'agility'],
     equipment: ['basketball'],
     difficulty: 'beginner' as const,
-    progressions: {
-      easier: 'high_knees',
-    },
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -1490,6 +1478,9 @@ export const EXERCISES = [
     tags: ['full_body', 'conditioning', 'strength', 'dynamic', 'core'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    progressions: {
+      harder: 'sled_push',
+    },
   },
   {
     name: 'Reverse Bear Crawl',
@@ -1497,6 +1488,9 @@ export const EXERCISES = [
     tags: ['full_body', 'conditioning', 'pull', 'dynamic', 'core'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    progressions: {
+      harder: 'sled_pull',
+    },
   },
   {
     name: 'Explosive Push-Up',
@@ -1527,6 +1521,7 @@ export const EXERCISES = [
     difficulty: 'intermediate' as const,
     progressions: {
       easier: 'push_up',
+      harder: 'ez_curl_skullcrusher',
     },
   },
   {
@@ -1576,6 +1571,9 @@ export const EXERCISES = [
     difficulty: 'beginner' as const,
     instructions:
       'Using a leg curl machine, curl heels toward glutes while keeping hips pressed down. Control the weight on the way back.',
+    progressions: {
+      harder: 'band_assisted_nordic_curl',
+    },
   },
   {
     name: 'Single Arm Plank',
@@ -2115,6 +2113,19 @@ export const EXERCISES = [
     },
   },
   {
+    name: 'Band-Assisted Nordic Curl',
+    slug: 'band_assisted_nordic_curl',
+    tags: ['lower_body', 'hamstring', 'eccentric', 'strength'],
+    equipment: ['band'],
+    difficulty: 'intermediate' as const,
+    instructions:
+      'Kneel on a pad with your ankles locked under something fixed or held by a partner. Anchor a heavy band overhead and slightly behind you, then loop it across your chest and under your arms so it holds you back as you lean. Test the anchor with a small lean before the first rep. Keep a straight line from knees to head, hips locked, and lower for 3-5 seconds. Catch yourself with your hands and push back to the start. Use a lighter band once you can control the whole way down.',
+    progressions: {
+      easier: 'hamstring_curl',
+      harder: 'nordic_curl',
+    },
+  },
+  {
     name: 'Nordic Curl',
     slug: 'nordic_curl',
     tags: ['lower_body', 'hamstring', 'eccentric', 'strength'],
@@ -2122,6 +2133,9 @@ export const EXERCISES = [
     difficulty: 'advanced' as const,
     instructions:
       'Kneel with ankles anchored. Slowly lower torso toward floor using hamstring control. Use hands to catch yourself if needed. Advanced hamstring eccentric.',
+    progressions: {
+      easier: 'band_assisted_nordic_curl',
+    },
   },
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -2402,6 +2416,31 @@ export const EXERCISES = [
     },
   },
   {
+    name: 'Snap Down',
+    slug: 'snap_down',
+    tags: ['lower_body', 'plyometric', 'bilateral', 'deceleration_mechanics'],
+    equipment: ['bodyweight'],
+    difficulty: 'beginner' as const,
+    instructions:
+      "Stand tall on your toes with arms reaching overhead. Snap your arms down and drop fast into a quarter squat, finishing with both feet flat on the floor. Don't jump. Stick it for 2 seconds: knees pushed out over the toes and never caving in, hips back, chest over the knees, quiet feet. Stand up and reset before the next rep.",
+    progressions: {
+      harder: 'drop_landing',
+    },
+  },
+  {
+    name: 'Drop Landing',
+    slug: 'drop_landing',
+    tags: ['lower_body', 'plyometric', 'bilateral', 'vertical', 'deceleration_mechanics'],
+    equipment: ['plyo_box'],
+    difficulty: 'beginner' as const,
+    instructions:
+      'Stand on a low box, 6-12 in (15-30 cm). Step off, without jumping, and land on both feet at once in a quarter squat. Stick it for 2 seconds: knees pushed out over the toes and never caving in, hips back, chest up, quiet feet. No rebound: step back up and reset. Raise the box only when every landing is quiet and still.',
+    progressions: {
+      easier: 'snap_down',
+      harder: 'box_jump',
+    },
+  },
+  {
     name: 'Drop Jump',
     slug: 'drop_jump',
     tags: ['lower_body', 'plyometric', 'reactive', 'power', 'vertical'],
@@ -2410,7 +2449,7 @@ export const EXERCISES = [
     instructions:
       "Step off box (don't jump), land and immediately rebound as high as possible. Minimize ground contact time. True reactive plyometric.",
     progressions: {
-      easier: 'depth_jump',
+      easier: 'drop_landing',
     },
   },
   {

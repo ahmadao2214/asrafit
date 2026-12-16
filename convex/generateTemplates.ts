@@ -32,6 +32,7 @@ import { internalMutation, internalQuery, type QueryCtx } from './_generated/ser
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { generateWarmupPrescriptions } from './warmupSequences'
+import { isWarmupExercise } from '../lib/executionOrder'
 import type { WarmupPhase, ExerciseSection } from '../types'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -251,7 +252,7 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     power: {
       basic: [
-        'pogo_hops',
+        'snap_down',
         'med_ball_slam',
         'kettlebell_swing',
         'ascending_skater_jumps',
@@ -334,8 +335,8 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
       advanced: ['pull_up', 'incline_db_press', 'db_row', 'overhead_press', 'weighted_pull_up'],
     },
     power: {
-      basic: ['jump_squat', 'pogo_hops', 'med_ball_slam', 'ascending_skater_jumps'],
-      moderate: ['box_jump', 'broad_jump', 'med_ball_slam', 'deceleration_skater_jump'],
+      basic: ['snap_down', 'jump_squat', 'med_ball_slam', 'ascending_skater_jumps'],
+      moderate: ['drop_landing', 'box_jump', 'med_ball_slam', 'deceleration_skater_jump'],
       advanced: ['depth_jump', 'drop_jump', 'consecutive_broad_jumps', 'lateral_single_leg_bounds'],
     },
     full_body: {
@@ -1778,12 +1779,69 @@ export async function planCategoryRefresh(
 }
 
 /**
+ * Same exercises in the same places with the same sets and reps, warm-up
+ * included. Saved orders go by place, and warm-ups and older sessions (no
+ * scaling snapshot) show the template's own sets and reps.
+ */
+function sameLineup(
+  a: Doc<'program_templates'>['exercises'],
+  b: Doc<'program_templates'>['exercises']
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (ex, i) =>
+        ex.exerciseId === b[i].exerciseId &&
+        ex.sets === b[i].sets &&
+        ex.reps === b[i].reps &&
+        isWarmupExercise(ex) === isWarmupExercise(b[i])
+    )
+  )
+}
+
+/**
+ * Unfinished workouts a refresh would change under the athlete: the workout is
+ * deleted, or its exercises, their order, sets or reps change. The workout screen lines
+ * its sets up with the plan once, when it opens, so a change after that logs
+ * sets against the wrong exercise or drops them.
+ *
+ * Read by workout, so workouts of athletes who started intake over count too.
+ */
+export async function openWorkoutsChangedBy(ctx: QueryCtx, refresh: CategoryRefresh) {
+  type Change = {
+    template: Doc<'program_templates'>
+    /** The refreshed workout, or null when the refresh deletes it. */
+    next: CategoryRefresh['writes'][number]['next'] | null
+  }
+  const changes: Change[] = refresh.removed.map((template) => ({ template, next: null }))
+  for (const { current, next } of refresh.writes) {
+    if (current && !sameLineup(current.exercises, next.exercises)) {
+      changes.push({ template: current, next })
+    }
+  }
+  const open = await Promise.all(
+    changes.map(async (change) => {
+      const sessions = await ctx.db
+        .query('gpp_workout_sessions')
+        .withIndex('by_template_status', (q) =>
+          q.eq('templateId', change.template._id).eq('status', 'in_progress')
+        )
+        .collect()
+      return sessions.map((session) => ({ session, ...change }))
+    })
+  )
+  return open.flat()
+}
+
+/**
  * Regenerate all templates for a given category: replaces each one in place
  * with the latest generation logic, adds missing ones, and deletes duplicates
  * and slots the generator no longer makes.
  *
- * Before running it on production, run `planRefresh:preflight` to see which
- * unfinished workouts it would change under an athlete.
+ * Refuses to run while an athlete has a workout open that it would change.
+ * `planRefresh:preflight` lists those first. To go ahead past workouts left
+ * open for good, pass their session IDs as `allowOpenWorkouts`; any other open
+ * workout still stops it. 'all' is for test databases.
  *
  * Run once per category to stay within Convex mutation time limits:
  *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 1}'
@@ -1797,6 +1855,7 @@ export const regenerateCategoryTemplates = internalMutation({
     // Throw (and roll back) if any template fails, so a seed script exits
     // non-zero instead of leaving the category half generated.
     failOnErrors: v.optional(v.boolean()),
+    allowOpenWorkouts: v.optional(v.union(v.literal('all'), v.array(v.id('gpp_workout_sessions')))),
   },
   handler: async (ctx, args) => {
     const categoryId = args.categoryId as GppCategoryId
@@ -1804,7 +1863,22 @@ export const regenerateCategoryTemplates = internalMutation({
       throw new Error('Invalid category ID. Must be 1, 2, 3, or 4.')
     }
 
-    const { writes, removed, errors } = await planCategoryRefresh(ctx, categoryId)
+    const refresh = await planCategoryRefresh(ctx, categoryId)
+    const { writes, removed, errors } = refresh
+
+    // Checked here as well as in preflight, so a workout started in between counts
+    const allowed = args.allowOpenWorkouts ?? []
+    if (allowed !== 'all') {
+      const open = (await openWorkoutsChangedBy(ctx, refresh)).filter(
+        ({ session }) => !allowed.includes(session._id)
+      )
+      if (open.length > 0) {
+        throw new Error(
+          `Category ${categoryId}: ${open.length} unfinished workouts would change: ` +
+            `${open.map(({ session }) => session._id).join(', ')}. Nothing was written.`
+        )
+      }
+    }
 
     let created = 0
     let updated = 0

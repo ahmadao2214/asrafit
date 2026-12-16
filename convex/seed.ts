@@ -165,6 +165,90 @@ export const seedExercises = internalMutation({
   },
 })
 
+type ProgressionLinks = { easier?: string; harder?: string }
+
+/** The links with empty ones dropped, or undefined when there are none. */
+function normalizeLinks(links?: ProgressionLinks | null): ProgressionLinks | undefined {
+  const out: ProgressionLinks = {}
+  if (links?.easier) out.easier = links.easier
+  if (links?.harder) out.harder = links.harder
+  return out.easier || out.harder ? out : undefined
+}
+
+const sameLinks = (a?: ProgressionLinks, b?: ProgressionLinks) =>
+  a?.easier === b?.easier && a?.harder === b?.harder
+
+/**
+ * Make each exercise's easier/harder links match seedData. `seedExercises` skips exercises that
+ * already exist, so a changed link never reaches a live database without this. Changes only
+ * `progressions`, only on exercises seedData lists, and creates nothing. Safe to run again: the
+ * second run changes nothing.
+ *
+ * Run `seed:seedExercises` first, so every exercise a link names exists; this refuses to write
+ * otherwise. Preview with `{"dryRun": true}`.
+ *
+ *   npx convex run seed:syncExerciseProgressions '{"dryRun": true}'
+ *   npx convex run seed:syncExerciseProgressions
+ */
+export const syncExerciseProgressions = internalMutation({
+  args: { dryRun: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query('exercises').collect()
+    // An import can leave two rows with one slug; keep both in step
+    const rowsBySlug = new Map<string, typeof rows>()
+    for (const row of rows) rowsBySlug.set(row.slug, [...(rowsBySlug.get(row.slug) ?? []), row])
+
+    const changed: {
+      exerciseId: Id<'exercises'>
+      slug: string
+      before?: ProgressionLinks
+      after?: ProgressionLinks
+    }[] = []
+    const notInDatabase: string[] = []
+    const missingTargets = new Set<string>()
+    let unchanged = 0
+
+    for (const exercise of EXERCISES as readonly {
+      slug: string
+      progressions?: ProgressionLinks
+    }[]) {
+      const matches = rowsBySlug.get(exercise.slug)
+      if (!matches) {
+        notInDatabase.push(exercise.slug)
+        continue
+      }
+      const after = normalizeLinks(exercise.progressions)
+      for (const target of [after?.easier, after?.harder]) {
+        if (target && !rowsBySlug.has(target)) missingTargets.add(target)
+      }
+      for (const row of matches) {
+        const before = normalizeLinks(row.progressions)
+        if (sameLinks(before, after)) {
+          unchanged++
+        } else {
+          changed.push({ exerciseId: row._id, slug: exercise.slug, before, after })
+        }
+      }
+    }
+
+    if (missingTargets.size > 0) {
+      throw new Error(
+        `Links name exercises the database does not have: ${[...missingTargets].sort().join(', ')}. ` +
+          'Run seed:seedExercises first.'
+      )
+    }
+
+    const dryRun = args.dryRun ?? false
+    if (!dryRun) {
+      for (const { exerciseId, after } of changed) {
+        await ctx.db.patch(exerciseId, { progressions: after })
+      }
+    }
+
+    return { dryRun, changed, unchanged, notInDatabase }
+  },
+})
+
 // ─────────────────────────────────────────────────────────────────────────────
 // SAMPLE TEMPLATE SEEDING
 // ─────────────────────────────────────────────────────────────────────────────

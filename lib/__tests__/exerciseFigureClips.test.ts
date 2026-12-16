@@ -1,21 +1,35 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { EXERCISES } from '../../convex/seedData'
-import { FIGURE_CLIP_BY_SLUG, FIGURE_KEY_PHASE, figureClipForSlug } from '../exerciseFigure/clips'
+import {
+  FIGURE_CLIP_BY_SLUG,
+  FIGURE_KEY_PHASE,
+  FIGURE_MOTION_PENDING,
+  figureClipForSlug,
+} from '../exerciseFigure/clips'
 import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
 import { base64ToBytes } from '../exerciseFigure/motion'
 import { COMPOSE_WGSL } from '../exerciseFigure/renderer/figureWgsl'
 
 describe('exercise figure clips', () => {
-  it('maps every seeded exercise to a motion that ships (100% coverage)', () => {
+  it('maps every seeded exercise to a motion that ships, or lists it as pending', () => {
     const slugs = new Set(EXERCISES.map((e) => e.slug))
     const badMappings = Object.entries(FIGURE_CLIP_BY_SLUG).filter(
       ([slug, clip]) => !slugs.has(slug) || typeof MOTION_BASE64[clip] !== 'string'
     )
     expect(badMappings).toEqual([])
     const uncovered = EXERCISES.map((e) => e.slug).filter(
-      (slug) => figureClipForSlug(slug) === null
+      (slug) => figureClipForSlug(slug) === null && !FIGURE_MOTION_PENDING.includes(slug)
     )
     expect(uncovered).toEqual([])
+  })
+
+  it('lists as pending only seeded exercises that have no motion yet', () => {
+    const slugs = new Set(EXERCISES.map((e) => e.slug))
+    const stale = FIGURE_MOTION_PENDING.filter(
+      (slug) => !slugs.has(slug) || figureClipForSlug(slug) !== null
+    )
+    expect(stale).toEqual([])
+    expect(FIGURE_MOTION_PENDING.length).toBeLessThanOrEqual(2)
   })
 
   it('uses every shipped motion at least once', () => {
@@ -30,6 +44,8 @@ describe('exercise figure clips', () => {
     expect(figureClipForSlug('bench_press')).toBe('bench_press')
     expect(figureClipForSlug('pull_up')).toBe('pull_up')
     expect(figureClipForSlug('nordic_curl')).toBe('nordic_curl')
+    expect(figureClipForSlug('band_assisted_nordic_curl')).toBe('nordic_curl')
+    expect(figureClipForSlug('snap_down')).toBeNull()
     expect(figureClipForSlug('db_bench_press')).toBe('adapt_db_bench_press')
     expect(figureClipForSlug('foam_roll_quads')).toBe('foam_roll_quads')
     expect(figureClipForSlug('wall_push_up')).toBe('wall_push_up')

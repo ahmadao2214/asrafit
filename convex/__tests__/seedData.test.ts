@@ -451,9 +451,15 @@ describe('EXERCISES', () => {
       expect(exercise?.progressions?.easier).toBe('reverse_bear_crawl')
     })
 
-    it('aggressive_dribble should have high_knees as easier progression', () => {
+    it('aggressive_dribble has no easier link: high knees are a warm-up, not an easier dribble', () => {
       const exercise = EXERCISES.find((e) => e.slug === 'aggressive_dribble')
-      expect(exercise?.progressions?.easier).toBe('high_knees')
+      expect(exercise?.progressions?.easier).toBeUndefined()
+    })
+
+    it('bear crawls lead back up to the sled', () => {
+      const bySlug = (slug: string) => EXERCISES.find((e) => e.slug === slug)
+      expect(bySlug('bear_crawl')?.progressions?.harder).toBe('sled_push')
+      expect(bySlug('reverse_bear_crawl')?.progressions?.harder).toBe('sled_pull')
     })
 
     it('single_arm_plank should have plank as easier progression', () => {
