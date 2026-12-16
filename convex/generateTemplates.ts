@@ -1778,7 +1778,11 @@ export async function planCategoryRefresh(
   return { writes, removed, errors }
 }
 
-/** Same exercises in the same places, warm-up included: saved sets and orders go by place. */
+/**
+ * Same exercises in the same places with the same sets and reps, warm-up
+ * included. Saved orders go by place, and warm-ups and older sessions (no
+ * scaling snapshot) show the template's own sets and reps.
+ */
 function sameLineup(
   a: Doc<'program_templates'>['exercises'],
   b: Doc<'program_templates'>['exercises']
@@ -1787,14 +1791,17 @@ function sameLineup(
     a.length === b.length &&
     a.every(
       (ex, i) =>
-        ex.exerciseId === b[i].exerciseId && isWarmupExercise(ex) === isWarmupExercise(b[i])
+        ex.exerciseId === b[i].exerciseId &&
+        ex.sets === b[i].sets &&
+        ex.reps === b[i].reps &&
+        isWarmupExercise(ex) === isWarmupExercise(b[i])
     )
   )
 }
 
 /**
  * Unfinished workouts a refresh would change under the athlete: the workout is
- * deleted, or its exercises or their order change. The workout screen lines
+ * deleted, or its exercises, their order, sets or reps change. The workout screen lines
  * its sets up with the plan once, when it opens, so a change after that logs
  * sets against the wrong exercise or drops them.
  *

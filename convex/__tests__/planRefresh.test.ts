@@ -55,7 +55,12 @@ async function setup() {
   })
   const exercise = (slug: string) => ids.exerciseIds[`s_${slug}`]
 
-  type Lift = { exerciseId: Id<'exercises'>; section?: 'warmup' | 'main' }
+  type Lift = {
+    exerciseId: Id<'exercises'>
+    section?: 'warmup' | 'main'
+    sets?: number
+    reps?: string
+  }
   /** Save a workout as production has it today. */
   const addTemplate = (lifts: Lift[], slot: { day: number } = SLOT) =>
     t.run((ctx) =>
@@ -64,14 +69,16 @@ async function setup() {
         day: slot.day,
         name: 'Power',
         estimatedDurationMinutes: 30,
-        exercises: lifts.map(({ exerciseId, section = 'main' }, orderIndex) => ({
-          exerciseId,
-          sets: 3,
-          reps: '5',
-          restSeconds: 60,
-          orderIndex,
-          section,
-        })),
+        exercises: lifts.map(
+          ({ exerciseId, section = 'main', sets = 3, reps = '5' }, orderIndex) => ({
+            exerciseId,
+            sets,
+            reps,
+            restSeconds: 60,
+            orderIndex,
+            section,
+          })
+        ),
       })
     )
   /** Leave a workout unfinished, with the first set of each lift done or not. */
@@ -146,6 +153,8 @@ describe('planRefresh preflight: unfinished workouts', () => {
     generated.map((e) => ({
       exerciseId: exercise(e.exerciseSlug),
       section: e.section === 'warmup' ? ('warmup' as const) : ('main' as const),
+      sets: e.sets,
+      reps: e.reps,
     }))
 
   it('leaves out a workout whose exercises stay the same', async () => {
@@ -153,6 +162,14 @@ describe('planRefresh preflight: unfinished workouts', () => {
     const lineup = sameAsGenerated(exercise)
     await openSession(await addTemplate(lineup), lineup)
     expect((await preflight()).openWorkoutsAtRisk).toEqual([])
+  })
+
+  it('lists a workout when only its sets change: older sessions show the template sets', async () => {
+    const { exercise, addTemplate, openSession, preflight } = await setup()
+    const lineup = sameAsGenerated(exercise)
+    lineup[lineup.length - 1].sets += 2
+    await openSession(await addTemplate(lineup), lineup)
+    expect((await preflight()).openWorkoutsAtRisk).toHaveLength(1)
   })
 
   it('lists a workout when only its warm-up changes: saved orders go by place', async () => {
@@ -185,10 +202,7 @@ describe('planRefresh preflight: unfinished workouts', () => {
   it('lists a workout the refresh deletes: a duplicate, or a slot no longer made', async () => {
     const { exercise, addTemplate, openSession, preflight } = await setup()
     const lifts = [{ exerciseId: exercise(keptMain) }]
-    const unchanged = generated.map((e) => ({
-      exerciseId: exercise(e.exerciseSlug),
-      section: e.section === 'warmup' ? ('warmup' as const) : ('main' as const),
-    }))
+    const unchanged = sameAsGenerated(exercise)
     const first = await addTemplate(unchanged)
     const duplicate = await addTemplate(lifts)
     const obsolete = await addTemplate(lifts, { day: 9 })
