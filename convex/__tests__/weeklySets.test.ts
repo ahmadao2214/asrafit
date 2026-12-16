@@ -222,7 +222,7 @@ describe('the week of a scheduled occurrence', () => {
       const mapping = generateWeekMapping(weeks)
       expect(mapping[mapping.length - 1]).toBe(4)
       // Weeks never get lighter before the deload
-      expect(mapping.slice(0, -1)).toEqual([...mapping.slice(0, -1)].sort())
+      expect(mapping.slice(0, -1)).toEqual(mapping.slice(0, -1).sort())
     }
   })
 
