@@ -182,6 +182,12 @@ const CATEGORY_NAMES: Record<GppCategoryId, string> = {
  * - Category (1-4)
  * - Day (1=Lower, 2=Upper, 3=Power)
  * - Complexity (basic, moderate, advanced)
+ *
+ * Days 1-3 are the whole week for an athlete who trains three days. Across
+ * them each plan trains a knee, a hip, a horizontal push and pull and a
+ * vertical pull, with push:pull and knee:hip sets in balance: see
+ * `movementPatterns.ts` and `__tests__/threeDayBalance.test.ts` before
+ * swapping an exercise on those days.
  */
 
 // Warmup exercises by day type

@@ -237,8 +237,9 @@ describe('the longer weeks that share days 1-3', () => {
         .flatMap(ratioMisses)
         .map((m) => `${last}-day ${m.replace(/ \d+y week \d.*$/, '')}`)
     )
-    // Upper B in C1 GPP Moderate (pull-heavy) and in C2 SSP Moderate
-    // (push-heavy) are known; both were further out before this change.
+    // Upper B in C1 GPP Moderate (pull-heavy, 0.60-0.63, unchanged) and in
+    // C2 SSP Moderate (push-heavy: 5-day 1.67-1.82, was 3.00; 6-day 1.50-1.60,
+    // was 2.33). Pinned so a fix to days 4-6 shows up here.
     expect([...new Set(misses)].sort()).toEqual([
       '5-day C1 GPP Moderate 14-17',
       '5-day C1 GPP Moderate 18-35',
