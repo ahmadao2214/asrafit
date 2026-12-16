@@ -899,7 +899,13 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
         'sled_push',
         'med_ball_slam',
       ],
-      moderate: ['sled_push', 'sled_pull', 'trap_bar_carry', 'med_ball_chest_pass'],
+      moderate: [
+        'sled_push',
+        'sled_pull',
+        'trap_bar_carry',
+        'med_ball_slam',
+        'med_ball_chest_pass',
+      ],
       advanced: ['sled_push', 'sled_pull', 'zercher_carry', 'front_rack_carry'],
     },
     full_body: {
