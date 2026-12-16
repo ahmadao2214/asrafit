@@ -1,7 +1,9 @@
 import { useRef } from 'react'
 import { useSegments } from 'expo-router'
+import { useQuery } from 'convex/react'
+import { api } from '../convex/_generated/api'
 import { useAuth } from './useAuth'
-import { firstRunEntry } from '../lib/firstRunRoutes'
+import { firstRunEntry, hasUsableProgram } from '../lib/firstRunRoutes'
 
 type Verdict = ReturnType<typeof firstRunEntry>
 
@@ -13,12 +15,21 @@ type Verdict = ReturnType<typeof firstRunEntry>
  * program while a First Run screen is up keeps the screen until the save
  * navigates away. The draft is never touched.
  *
+ * An account marked done whose program lost its intake (Program says "No
+ * program yet") stays, so the First Run can rebuild the plan.
+ *
  * Keyed by route segments, not the pathname: the First Run's opening and
  * Today are both `/` on web.
  */
 export function useFirstRunEntryGuard(): boolean {
   const segments = useSegments() as string[]
   const { isLoading, isAuthenticated, user } = useAuth()
+  const intakeCompleted = !!user?.intakeCompletedAt
+  const programState = useQuery(
+    api.userPrograms.getCurrentProgramState,
+    intakeCompleted ? {} : 'skip'
+  )
+  const usable = hasUsableProgram(intakeCompleted, programState)
   const entry = useRef<{ key: string; verdict: Verdict } | null>(null)
 
   if (segments[0] !== '(first-run)') {
@@ -31,9 +42,9 @@ export function useFirstRunEntryGuard(): boolean {
   if (entry.current?.key !== key) entry.current = { key, verdict: 'wait' }
   if (entry.current.verdict === 'wait') {
     entry.current.verdict = firstRunEntry({
-      isLoading,
+      isLoading: isLoading || usable === 'loading',
       isAuthenticated,
-      hasProgram: !!user?.intakeCompletedAt,
+      hasProgram: usable === true,
     })
   }
   return entry.current.verdict === 'leave'

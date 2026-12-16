@@ -1,4 +1,10 @@
-import { ATHLETE_HOME, firstRunEntry, rootRoute, STEP_ROUTES } from '../firstRunRoutes'
+import {
+  ATHLETE_HOME,
+  firstRunEntry,
+  hasUsableProgram,
+  rootRoute,
+  STEP_ROUTES,
+} from '../firstRunRoutes'
 import { FIRST_RUN_STEPS } from '../firstRunDraft'
 
 const signedOut = {
@@ -88,5 +94,25 @@ describe('firstRunEntry', () => {
         hasProgram: false,
       })
     ).toBe('stay')
+  })
+})
+
+describe('hasUsableProgram', () => {
+  it('is false without a finished intake', () => {
+    expect(hasUsableProgram(false, { hasLinkedIntake: true })).toBe(false)
+  })
+  it('is loading until the program state arrives', () => {
+    expect(hasUsableProgram(true, undefined)).toBe('loading')
+  })
+  it('is false with no program', () => {
+    expect(hasUsableProgram(true, null)).toBe(false)
+  })
+  it('is false when the program lost its intake', () => {
+    expect(hasUsableProgram(true, { hasLinkedIntake: false })).toBe(false)
+  })
+  it('is true when linked, or on an older server that leaves the field out', () => {
+    expect([hasUsableProgram(true, { hasLinkedIntake: true }), hasUsableProgram(true, {})]).toEqual(
+      [true, true]
+    )
   })
 })

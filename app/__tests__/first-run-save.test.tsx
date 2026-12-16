@@ -236,6 +236,48 @@ describe('Save your plan', () => {
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
   })
 
+  it('does not retry when the save fails offline', async () => {
+    mockCompleteIntake.mockRejectedValueOnce(new Error('offline'))
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    await show()
+    await signUpWithEmailCode()
+    expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves again without the day fields when an older server rejects them', async () => {
+    mockCompleteIntake.mockRejectedValueOnce(
+      new Error(
+        'Server Error\nArgumentValidationError: Object contains extra field `today` that is not in the validator.'
+      )
+    )
+    await show()
+    await signUpWithEmailCode()
+    expect(mockCompleteIntake).toHaveBeenCalledTimes(2)
+    expect(mockCompleteIntake.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ today: expect.any(String) })
+    )
+    const retry = mockCompleteIntake.mock.calls[1][0] as Record<string, unknown>
+    expect([retry.today, retry.timezoneOffsetMinutes, retry.firstLaunchAt]).toEqual([
+      undefined,
+      undefined,
+      expect.any(Number),
+    ])
+    expect(router.replace).toHaveBeenCalled()
+  })
+
+  it('names the missing starting workout instead of blaming the connection', async () => {
+    const { ConvexError } = jest.requireActual('convex/values')
+    const { NO_STARTING_WORKOUT_MESSAGE } = jest.requireActual('../../convex/programShape')
+    mockCompleteIntake.mockRejectedValueOnce(new ConvexError(NO_STARTING_WORKOUT_MESSAGE))
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    await show()
+    await signUpWithEmailCode()
+    expect(screen.getByTestId('save-plan-email-error').props.children).toBe(
+      NO_STARTING_WORKOUT_MESSAGE
+    )
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
   it('falls back to name and password when Clerk reports password as a missing field', async () => {
     mockSignUp.create.mockResolvedValueOnce({ missingFields: ['password'] })
     await show()

@@ -71,15 +71,32 @@ export function useSavePlan() {
 
       const now = new Date()
       const args = intakeArgs(draft.answers, now)
-      const result = await completeIntake({
+      const base = {
         ...args,
         sportId: args.sportId as Id<'sports'>,
         firstLaunchAt: draft.firstLaunchAt,
+      }
+      let result
+      try {
         // The plan starts on the athlete's day, as the reveal shows it.
-        ...localDayArgs(now),
-      })
+        result = await completeIntake({ ...base, ...localDayArgs(now) })
+      } catch (error) {
+        // The app ships before the server (docs/BUILDS.md): an older
+        // completeIntake rejects the day fields, so save without them.
+        if (!rejectsLocalDayArgs(error)) throw error
+        result = await completeIntake(base)
+      }
       return { keptExistingProgram: result.keptExistingProgram }
     },
     [draft, user, clerk, createUser, recordTermsAcceptance, completeIntake]
+  )
+}
+
+/** True only for an older server's validator refusing `today` or `timezoneOffsetMinutes`. */
+export function rejectsLocalDayArgs(error: unknown): boolean {
+  const message = String((error as Error)?.message ?? '')
+  return (
+    message.includes('ArgumentValidationError') &&
+    /extra field `(today|timezoneOffsetMinutes)`/.test(message)
   )
 }

@@ -7,6 +7,13 @@ const mockAuth = {
 }
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
 
+// The program state; undefined while loading. Older servers omit hasLinkedIntake.
+let mockProgramState: undefined | null | { hasLinkedIntake?: boolean } = {}
+const mockUseQuery = jest.fn((_q: unknown, args: unknown) =>
+  args === 'skip' ? undefined : mockProgramState
+)
+jest.mock('convex/react', () => ({ useQuery: (q: unknown, a: unknown) => mockUseQuery(q, a) }))
+
 let mockSegments: string[] = ['(first-run)']
 jest.mock('expo-router', () => ({ useSegments: () => mockSegments }))
 
@@ -27,6 +34,7 @@ const withProgram = () => {
 beforeEach(() => {
   signedOut()
   mockSegments = ['(first-run)']
+  mockProgramState = {}
 })
 
 describe('useFirstRunEntryGuard', () => {
@@ -89,5 +97,41 @@ describe('useFirstRunEntryGuard', () => {
     mockSegments = ['(first-run)', 'sport']
     rerender({})
     expect(result.current).toBe(true)
+  })
+
+  it('keeps an account whose program lost its intake, so the First Run can rebuild it', () => {
+    withProgram()
+    mockProgramState = { hasLinkedIntake: false }
+    const { result } = renderHook(() => useFirstRunEntryGuard())
+    expect(result.current).toBe(false)
+  })
+
+  it('keeps an account marked done with no program at all', () => {
+    withProgram()
+    mockProgramState = null
+    const { result } = renderHook(() => useFirstRunEntryGuard())
+    expect(result.current).toBe(false)
+  })
+
+  it('sends an athlete with a linked program to the tabs', () => {
+    withProgram()
+    mockProgramState = { hasLinkedIntake: true }
+    const { result } = renderHook(() => useFirstRunEntryGuard())
+    expect(result.current).toBe(true)
+  })
+
+  it('waits for the program state before deciding', () => {
+    withProgram()
+    mockProgramState = undefined
+    const { result, rerender } = renderHook(() => useFirstRunEntryGuard())
+    expect(result.current).toBe(false)
+    mockProgramState = { hasLinkedIntake: true }
+    rerender({})
+    expect(result.current).toBe(true)
+  })
+
+  it('does not ask for the program state without a finished intake', () => {
+    renderHook(() => useFirstRunEntryGuard())
+    expect(mockUseQuery).toHaveBeenLastCalledWith(expect.anything(), 'skip')
   })
 })

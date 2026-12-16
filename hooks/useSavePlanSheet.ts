@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Keyboard } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useClerk, useSignUp, useSSO, useUser } from '@clerk/clerk-expo'
+import { ConvexError } from 'convex/values'
+import { NO_STARTING_WORKOUT_MESSAGE } from '../convex/programShape'
 import { oauthRedirectUrl } from '../lib/oauthRedirect'
 import type {
   SavePlanFieldErrors,
@@ -66,7 +68,7 @@ export function useSavePlanSheet({
       await clear()
     } catch (err) {
       console.error('Saving the plan failed:', err)
-      setError("We couldn't save your plan. Check your connection and try again.")
+      setError(savePlanErrorMessage(err))
       // The account exists by now, so the first step offers "Save to this account" to retry.
       setStep('choose')
     }
@@ -240,4 +242,17 @@ export function useSavePlanSheet({
       router.push('/(auth)/sign-in' as Href)
     },
   }
+}
+
+export const SAVE_PLAN_FAILED = "We couldn't save your plan. Check your connection and try again."
+
+/** The server's own words when the plan has no workout to start on; connection advice otherwise. */
+export function savePlanErrorMessage(error: unknown): string {
+  if (error instanceof ConvexError) {
+    const data = error.data as unknown
+    const message =
+      typeof data === 'string' ? data : (data as { message?: unknown } | null)?.message
+    if (message === NO_STARTING_WORKOUT_MESSAGE) return NO_STARTING_WORKOUT_MESSAGE
+  }
+  return SAVE_PLAN_FAILED
 }
