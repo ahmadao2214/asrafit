@@ -1,9 +1,9 @@
-import { useRef } from "react";
-import { useSegments } from "expo-router";
-import { useAuth } from "./useAuth";
-import { firstRunEntry } from "../lib/firstRunRoutes";
+import { useRef } from 'react'
+import { useSegments } from 'expo-router'
+import { useAuth } from './useAuth'
+import { firstRunEntry } from '../lib/firstRunRoutes'
 
-type Verdict = ReturnType<typeof firstRunEntry>;
+type Verdict = ReturnType<typeof firstRunEntry>
 
 /**
  * True when the First Run screen just entered should hand over to the
@@ -17,24 +17,24 @@ type Verdict = ReturnType<typeof firstRunEntry>;
  * Today are both `/` on web.
  */
 export function useFirstRunEntryGuard(): boolean {
-  const segments = useSegments() as string[];
-  const { isLoading, isAuthenticated, user } = useAuth();
-  const entry = useRef<{ key: string; verdict: Verdict } | null>(null);
+  const segments = useSegments() as string[]
+  const { isLoading, isAuthenticated, user } = useAuth()
+  const entry = useRef<{ key: string; verdict: Verdict } | null>(null)
 
-  if (segments[0] !== "(first-run)") {
+  if (segments[0] !== '(first-run)') {
     // Elsewhere (this layout can stay mounted under the tabs): forget the
     // verdict so coming back through history decides again.
-    entry.current = null;
-    return false;
+    entry.current = null
+    return false
   }
-  const key = segments.join("/");
-  if (entry.current?.key !== key) entry.current = { key, verdict: "wait" };
-  if (entry.current.verdict === "wait") {
+  const key = segments.join('/')
+  if (entry.current?.key !== key) entry.current = { key, verdict: 'wait' }
+  if (entry.current.verdict === 'wait') {
     entry.current.verdict = firstRunEntry({
       isLoading,
       isAuthenticated,
       hasProgram: !!user?.intakeCompletedAt,
-    });
+    })
   }
-  return entry.current.verdict === "leave";
+  return entry.current.verdict === 'leave'
 }

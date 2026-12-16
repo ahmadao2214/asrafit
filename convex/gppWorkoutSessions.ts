@@ -31,6 +31,8 @@ import {
   legacyIntensityConfig,
   legacyIntensityRows,
   loadTemplateExercises,
+  loadMaxes,
+  sessionDosedRows,
   sessionIntensity,
 } from './doses'
 
@@ -357,24 +359,8 @@ export const getById = query({
       return { ...sessionForClient(session), template: null, exerciseDetails: [] }
     }
 
-    // Fetch all exercise details
-    const exerciseIds = template.exercises.map((e) => e.exerciseId)
-    const exercises = await Promise.all(exerciseIds.map((id) => ctx.db.get(id)))
-
-    const exerciseMap = new Map(exercises.filter(Boolean).map((ex) => [ex!._id.toString(), ex!]))
-
-    // Get user's 1RM records for intensity scaling
-    let userMaxMap: Record<string, number> = {}
-    if (session.userId) {
-      const userMaxes = await ctx.db
-        .query('user_maxes')
-        .withIndex('by_user', (q) => q.eq('userId', session.userId))
-        .collect()
-
-      for (const max of userMaxes) {
-        userMaxMap[max.exerciseId.toString()] = max.oneRepMax
-      }
-    }
+    const exerciseMap = await loadTemplateExercises(ctx, [template], [session])
+    const userMaxMap = session.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
 
     // Check if we have the new scaling snapshot (category-specific system)
     if (session.scalingSnapshot) {
@@ -390,22 +376,9 @@ export const getById = query({
       const experienceBucket = getExperienceBucket(yearsOfExperience)
 
       // The dose version the session started with: older sessions keep theirs
-      const scaledExercises = template.exercises.map((prescription) => {
-        const exercise = exerciseMap.get(prescription.exerciseId.toString())
-        return {
-          ...prescription,
-          exercise,
-          ...prescribeTemplateExercise({
-            row: prescription,
-            exercise,
-            profile: session.scalingSnapshot!,
-            oneRepMax: userMaxMap[prescription.exerciseId.toString()],
-          }),
-        }
-      })
-
+      const scaledExercises = sessionDosedRows(session, template.exercises, exerciseMap, userMaxMap)
       const normalizedSessionExercises = alignSessionExercises(
-        template.exercises,
+        scaledExercises,
         session.exercises,
         (index) => {
           const scaledExercise = scaledExercises[index]
@@ -874,23 +847,33 @@ export const startSession = mutation({
     // session to today's dose rules (see athleteDoseProfile), and the week of
     // the slot it lands in, after the cascade, pins its sets: a later
     // schedule change leaves them alone.
+    const [exerciseMap, maxes] = await Promise.all([
+      loadTemplateExercises(ctx, [template]),
+      loadMaxes(ctx, user._id),
+    ])
+    const rows = dosedRows(template, exerciseMap, profile, maxes)
     const scalingSnapshot = {
       ...profile,
-      phase: template.phase as 'GPP' | 'SPP' | 'SSP',
-      ageGroup: normalizeAgeGroup(userProgram.ageGroup),
+      phase: template.phase,
+      ageGroup: normalizeAgeGroup(profile.ageGroup),
+      prescriptions: rows.flatMap((row, i) =>
+        isWarmupExercise(row)
+          ? []
+          : [
+              {
+                sourceId: template.exercises[i].exerciseId,
+                exerciseId: row.exerciseId,
+                oneRepMax: row.hasOneRepMax ? maxes[row.exerciseId] : undefined,
+              },
+            ]
+      ),
     }
-
-    const exerciseMap = await loadTemplateExercises(ctx, [template])
-
-    // Initialize exercise tracking with the sets the athlete is shown
-    const initialExercises = dosedRows(template.exercises, exerciseMap, scalingSnapshot).map(
-      (row) => ({
-        exerciseId: row.exerciseId,
-        completed: false,
-        skipped: false,
-        sets: buildEmptySetCompletions(row.scaledSets),
-      })
-    )
+    const initialExercises = rows.map((row) => ({
+      exerciseId: row.exerciseId,
+      completed: false,
+      skipped: false,
+      sets: buildEmptySetCompletions(row.scaledSets),
+    }))
 
     const now = Date.now()
 

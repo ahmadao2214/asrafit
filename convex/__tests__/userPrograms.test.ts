@@ -321,6 +321,27 @@ describe('completeIntake never saves an empty plan', () => {
     expect(user?.intakeCompletedAt).toBeUndefined()
   })
 
+  it('rejects a missing Day 1, empty rows and broken exercise links', async () => {
+    for (const missing of ['day', 'rows', 'exercise']) {
+      const t = newTest()
+      const { sportId, userId } = await setup(t)
+      await t.run(async (ctx) => {
+        const templates = await ctx.db.query('program_templates').collect()
+        if (missing === 'exercise') await ctx.db.delete(templates[0].exercises[0].exerciseId)
+        else
+          for (const template of templates) {
+            await ctx.db.patch(template._id, missing === 'day' ? { day: 2 } : { exercises: [] })
+          }
+      })
+      await expect(
+        t
+          .withIdentity({ subject: clerkId })
+          .mutation(api.userPrograms.completeIntake, intake(sportId))
+      ).rejects.toThrow(NO_STARTING_WORKOUT_MESSAGE)
+      expect((await rows(t, userId)).programs).toHaveLength(0)
+    }
+  })
+
   it('refuses a reassessment that moves to a level with no first workout', async () => {
     const t = newTest()
     const { sportId, userId } = await setup(t)

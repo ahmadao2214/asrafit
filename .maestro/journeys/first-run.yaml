@@ -183,4 +183,11 @@ url: ${VERIFY_URL}
     id: "program-season|Season"
 - assertNotVisible: "WARMUP"
 - takeScreenshot: 09-program
+- tapOn: "Today"
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+- assertVisible: "Start Workout"
+- takeScreenshot: 10-first-workout
 - runFlow: ../subflows/_evidence-stop.yaml

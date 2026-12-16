@@ -752,8 +752,18 @@ export const getFullProgramCalendar = query({
     for (const doc of await Promise.all(otherIds.map((id) => ctx.db.get(id))))
       if (doc) otherLevel.set(doc._id.toString(), doc)
 
+    // Check for in-progress session
+    const inProgressSession = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
+      .first()
+
     // Each workout's length at the dose the athlete sees, per phase profile
-    const exerciseDocs = await loadTemplateExercises(ctx, [...templates, ...otherLevel.values()])
+    const exerciseDocs = await loadTemplateExercises(
+      ctx,
+      [...templates, ...otherLevel.values()],
+      inProgressSession ? [...completion.logged, inProgressSession] : completion.logged
+    )
     const profiles = new Map<string, DoseProfile>()
     for (const phase of PHASE_ORDER) {
       profiles.set(phase, await athleteDoseProfile(ctx, user._id, program, phase))
@@ -831,11 +841,6 @@ export const getFullProgramCalendar = query({
       day: program.currentDay,
     }
 
-    // Check for in-progress session
-    const inProgressSession = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
-      .first()
     const inProgressSlot = inProgressSession
       ? completion.slotFor(inProgressSession.templateId, { redo: !!inProgressSession.redo })
       : undefined

@@ -170,7 +170,7 @@ describe('every main exercise of every plan, week by week', () => {
       }
   })
 
-  it('goblet squat (#275): novice 2/3/3/2 x 12, two years and up 4/5/6/4 x 13, rest and effort fixed', () => {
+  it('goblet squat (#275): novice 2/3/3/2 x 12, 2–5 years x 13, 6+ x 14, rest and effort fixed', () => {
     const row = { sets: 3, reps: '10', restSeconds: 60, section: 'main' }
     const goblet = BY_SLUG.get('goblet_squat')
     const weeks = (years: number, age: AgeGroup = '18-35') =>
@@ -189,7 +189,9 @@ describe('every main exercise of every plan, week by week', () => {
       '2x12 30s RPE 6-7',
     ])
     expect(weeks(1, '36+')).toEqual(weeks(0))
-    expect(weeks(3)).toEqual([
+    expect(weeks(2)).toEqual(weeks(5))
+    expect(weeks(6)).toEqual(weeks(5).map((dose) => dose.replace('x13', 'x14')))
+    expect(weeks(2)).toEqual([
       '4x13 30s RPE 6-7',
       '5x13 30s RPE 6-7',
       '6x13 30s RPE 6-7',

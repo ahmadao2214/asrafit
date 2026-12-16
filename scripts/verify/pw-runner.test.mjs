@@ -441,6 +441,16 @@ describe('FlowRunner commands', () => {
     )
   })
 
+  it('uses browser history for Maestro back and settles before assertions', async () => {
+    const calls = []
+    const page = fakePage({ initial: { elements: [] } })
+    page.goBack = async () => calls.push('back')
+    const flow = runner(page)
+    flow.settle = async () => calls.push('settled')
+    await flow.runFile(flowFile('- back\n'))
+    expect(calls).toEqual(['back', 'settled'])
+  })
+
   it('rejects a command it does not support', async () => {
     const page = fakePage({ initial: { elements: [] } })
     await expect(runner(page).runFile(flowFile('- hideKeyboard\n'))).rejects.toThrow(

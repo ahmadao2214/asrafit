@@ -123,6 +123,28 @@ const warmupOnly = generated.find(
 )!.exerciseSlug
 
 describe('planRefresh preflight: unfinished workouts', () => {
+  it('counts logged substitutions by their saved movement when a slot disappears', async () => {
+    const { t, exercise, addTemplate, openSession, preflight } = await setup()
+    const sourceId = exercise('plank')
+    const exerciseId = exercise('knee_plank')
+    const sessionId = await openSession(await addTemplate([{ exerciseId: sourceId }]), [
+      { exerciseId },
+    ])
+    await t.run((ctx) =>
+      ctx.db.patch(sessionId, {
+        scalingSnapshot: {
+          categoryId: 2,
+          ageGroup: '14-17',
+          phase: 'SSP',
+          yearsOfExperience: 1,
+          doseVersion: 2,
+          prescriptions: [{ sourceId, exerciseId }],
+        },
+      })
+    )
+    expect((await preflight()).openWorkoutsAtRisk[0].hiddenExercises).toEqual(['knee_plank'])
+  })
+
   it('lists sets logged on a lift the new plan drops, and only those', async () => {
     const { exercise, addTemplate, openSession, preflight } = await setup()
     const lifts = [{ exerciseId: exercise('depth_jump') }, { exerciseId: exercise(keptMain) }]

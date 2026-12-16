@@ -722,3 +722,220 @@ describe('a started or finished workout keeps its own dose (Astra review)', () =
     expect(gobletSets(preview!.exercises)).not.toBe(TRAINED_SETS[2])
   })
 })
+
+describe('what the athlete actually trains', () => {
+  async function withLifts(slugs: string[], alternatives: string[] = []) {
+    const fixture = await setup(
+      { yearsOfExperience: 1, ageGroup: '18-35' },
+      { weeksPerPhase: 4, currentWeek: 3 }
+    )
+    const { t, ids } = fixture
+    const templateId = ids.templates.W3D1
+    const lifts = await t.run(async (ctx) => {
+      const catalog: Record<string, Id<'exercises'>> = {}
+      for (const slug of [...slugs, ...alternatives]) {
+        const exercise = EXERCISES.find((e) => e.slug === slug)!
+        catalog[slug] = await ctx.db.insert('exercises', {
+          slug,
+          name: exercise.name,
+          instructions: 'Cues for ' + slug,
+          tags: exercise.tags,
+          equipment: exercise.equipment,
+          progressions: exercise.progressions,
+        })
+      }
+      const [warmup, row] = (await ctx.db.get(templateId))!.exercises
+      await ctx.db.patch(templateId, {
+        exercises: [
+          warmup,
+          ...slugs.map((slug, i) => ({ ...row, exerciseId: catalog[slug], orderIndex: i + 1 })),
+        ],
+      })
+      return catalog
+    })
+    return { ...fixture, templateId, lifts }
+  }
+
+  it('uses one step of the progression for cues, dose, allocation, resume and both reviews', async () => {
+    const { t, asAthlete, templateId, lifts } = await withLifts(
+      ['plank_shoulder_taps', 'push_up'],
+      ['plank', 'knee_plank', 'incline_push_up']
+    )
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId,
+    })
+    const today = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+      skipCascade: true,
+    })
+    // A catalog edit after start cannot silently change the athlete's movement.
+    await t.run((ctx) =>
+      ctx.db.patch(lifts.plank_shoulder_taps, { progressions: { easier: 'knee_plank' } })
+    )
+    const resume = await asAthlete.mutation(api.gppWorkoutSessions.startSession, { templateId })
+    expect(resume.sessionId).toBe(sessionId)
+    const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+    const open = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    const detail = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, { templateId })
+    for (const workout of [preview, today, execute!.template, open, detail]) {
+      expect(workout!.exercises[1]).toMatchObject({
+        exerciseId: lifts.plank,
+        exercise: { slug: 'plank', name: 'Plank', instructions: 'Cues for plank' },
+        scaledSets: 3,
+        scaledReps: '30s',
+        substitutedExerciseSlug: 'plank',
+      })
+      expect(workout!.exercises[2]).toMatchObject({
+        exerciseId: lifts.incline_push_up,
+        exercise: { name: 'Incline Push-Up' },
+      })
+    }
+    expect(execute!.exercises[1].exerciseId).toBe(lifts.plank)
+    const saved = (await t.run((ctx) => ctx.db.get(sessionId)))!
+    expect(saved.exercises[1].exerciseId).toBe(lifts.plank)
+    expect(saved.exercises[1].sets).toHaveLength(3)
+    await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId,
+      exercises: saved.exercises.map((record, i) => ({
+        ...record,
+        completed: true,
+        skipped: i === 0,
+        sets: record.sets.map(() => ({
+          completed: i > 0,
+          skipped: i === 0,
+          ...(i === 1 ? { durationSeconds: 30 } : { repsCompleted: 8 }),
+        })),
+      })),
+    })
+    const review = await asAthlete.query(api.gppWorkoutSessions.getCompletedSessionReview, {
+      sessionId,
+    })
+    const last = await asAthlete.query(api.gppWorkoutSessions.getLastCompletedSessionForTemplate, {
+      templateId,
+    })
+    for (const result of [review, last]) {
+      expect(result!.exercises[0]).toMatchObject({
+        exerciseId: lifts.plank,
+        exerciseName: 'Plank',
+        prescribedReps: '30s',
+        prescribedSets: 3,
+      })
+      expect(result!.exercises[0].sets[0].durationSeconds).toBe(30)
+    }
+  })
+
+  it('keeps warm-up rows unchanged even when the same main exercise is replaced', async () => {
+    const { t, asAthlete, templateId, lifts } = await withLifts(['plank'], ['knee_plank'])
+    await t.run(async (ctx) => {
+      const [warmup, main] = (await ctx.db.get(templateId))!.exercises
+      await ctx.db.patch(templateId, { exercises: [{ ...warmup, exerciseId: lifts.plank }, main] })
+    })
+    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+    })
+    const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+    expect(execute!.template!.exercises.map((row) => row.exercise?.slug)).toEqual([
+      'plank',
+      'knee_plank',
+    ])
+  })
+
+  it('keeps the starting max and missing max when both change mid-session', async () => {
+    const { t, ids, asAthlete, templateId, lifts } = await withLifts(['bench_press', 'back_squat'])
+    const max = { userId: ids.userId, source: 'user_input' as const, recordedAt: Date.now() }
+    const id = await t.run((ctx) =>
+      ctx.db.insert('user_maxes', { ...max, exerciseId: lifts.bench_press, oneRepMax: 135 })
+    )
+    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+    })
+    await t.run(async (ctx) => {
+      await ctx.db.patch(id, { oneRepMax: 155 })
+      await ctx.db.insert('user_maxes', { ...max, exerciseId: lifts.back_squat, oneRepMax: 200 })
+    })
+    const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId,
+    })
+    const today = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    for (const workout of [execute!.template, preview, today]) {
+      expect(workout!.exercises[1]).toMatchObject({ percentOf1RM: 65, targetWeight: 85 })
+      expect(workout!.exercises[2]).toMatchObject({ hasOneRepMax: false })
+    }
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: 'abandoned' }))
+    const next = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, { templateId })
+    expect(next!.exercises[1]).toMatchObject({ targetWeight: 100 })
+    expect(next!.exercises[2]).toMatchObject({ targetWeight: 130 })
+  })
+
+  it('uses the linked youth intake when a legacy program has no age, including at Start', async () => {
+    const { t, ids, asAthlete, templateId } = await withLifts(['back_squat'])
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.get(ids.programId))!
+      await ctx.db.patch(program.intakeResponseId, { ageGroup: '14-17' })
+      await ctx.db.patch(ids.programId, { ageGroup: undefined })
+    })
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId,
+    })
+    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+    })
+    const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+    expect(preview!.scalingInfo.ageGroup).toBe('14-17')
+    expect(execute!.scalingSnapshot!.ageGroup).toBe('14-17')
+    for (const workout of [preview, execute!.template])
+      expect(workout!.exercises[1]).toMatchObject({ scaledSets: 2, percentOf1RM: 60 })
+  })
+
+  it('replaces restricted exercises in an old Novice template without refreshing the database', async () => {
+    const { t, ids, asAthlete, templateId, lifts } = await withLifts(
+      ['depth_jump', 'toes_to_bar'],
+      ['box_jump', 'lying_leg_raise']
+    )
+    await t.run(async (ctx) => {
+      await ctx.db.patch(templateId, {
+        skillLevel: 'Novice',
+        phase: 'SSP',
+        gppCategoryId: 2,
+        week: 1,
+        day: 3,
+      })
+      await ctx.db.patch(ids.programId, {
+        skillLevel: 'Novice',
+        gppCategoryId: 2,
+        currentPhase: 'SSP',
+        sspUnlockedAt: Date.now(),
+        ageGroup: '14-17',
+      })
+    })
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId,
+    })
+    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+      skipCascade: true,
+    })
+    const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+    expect(preview!.exercises.slice(1).map((e) => e.exercise?.slug)).toEqual([
+      'box_jump',
+      'lying_leg_raise',
+    ])
+    expect(execute!.exercises.slice(1).map((e) => e.exerciseId)).toEqual([
+      lifts.box_jump,
+      lifts.lying_leg_raise,
+    ])
+    expect((await t.run((ctx) => ctx.db.get(templateId)))!.exercises[1].exerciseId).toBe(
+      lifts.depth_jump
+    )
+  })
+
+  it('refuses to start an unsafe stale template with no safe replacement', async () => {
+    const { t, asAthlete, templateId } = await withLifts(['depth_jump'])
+    await expect(
+      asAthlete.mutation(api.gppWorkoutSessions.startSession, { templateId })
+    ).rejects.toThrow('suitable alternative')
+    expect(await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())).toHaveLength(0)
+  })
+})

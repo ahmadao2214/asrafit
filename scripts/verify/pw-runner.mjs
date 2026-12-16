@@ -781,6 +781,7 @@ export async function launchBrowser() {
 export const SUPPORTED_COMMANDS = [
   'launchApp',
   'openLink',
+  'back',
   'runFlow',
   'repeat',
   'evalScript',
@@ -969,6 +970,12 @@ export class FlowRunner {
         const url = interpolate(this.urlFor(frame), this.scope)
         await page.goto(url, { waitUntil: 'domcontentloaded' })
         this.lastInteraction = Date.now()
+        return
+      }
+      case 'back': {
+        await page.goBack({ waitUntil: 'domcontentloaded' })
+        this.lastInteraction = Date.now()
+        await this.settle()
         return
       }
       case 'openLink': {

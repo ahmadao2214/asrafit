@@ -562,6 +562,17 @@ export default defineSchema({
         // that week (weekSets). Missing on sessions started before the week
         // was recorded: they keep the full (peak-week) sets.
         templateWeek: v.optional(v.number()),
+        // Main lifts as prescribed at Start. No max on a row means no target
+        // was available, even if the athlete adds a max during the workout.
+        prescriptions: v.optional(
+          v.array(
+            v.object({
+              sourceId: v.id('exercises'),
+              exerciseId: v.id('exercises'),
+              oneRepMax: v.optional(v.number()),
+            })
+          )
+        ),
       })
     ),
   })

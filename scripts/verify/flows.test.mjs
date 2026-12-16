@@ -142,7 +142,7 @@ describe('web flows', () => {
     expect(journey).not.toMatch(/^env:/m)
   })
 
-  it('records the First Run from the promise through sign-up to the Program tab', () => {
+  it('records the First Run from the promise through sign-up to Program and Today', () => {
     const flow = expandFlow(path.join(root, '.maestro/web/first-run.yaml'))
     const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
     const screens = [
@@ -161,6 +161,7 @@ describe('web flows', () => {
       read('components/screens/onboarding/FirstRunAboutScreen.tsx'),
       read('components/screens/onboarding/FirstRunRevealScreen.tsx'),
       read('components/screens/onboarding/SavePlanSheet.tsx'),
+      read('components/screens/training/TodayScreen.tsx'),
     ].join('\n')
     // Every testID the journey taps exists in the screens (either verbatim or
     // via `${testID}-<suffix>` when `testID="save-plan"` is passed in reveal.tsx).
@@ -169,6 +170,9 @@ describe('web flows', () => {
     )
     const missing = [...new Set(ids)].filter((id) => {
       if (screens.includes(id)) return false
+      if (id === 'today-workout-card') {
+        return !(screens.includes("testID = 'today'") && screens.includes('${testID}-workout-card'))
+      }
       if (id.startsWith('save-plan-')) {
         return !screens.includes('${testID}-' + id.slice('save-plan-'.length))
       }
@@ -217,6 +221,10 @@ describe('web flows', () => {
       'id: "program-season|Season"',
       'assertNotVisible: "WARMUP"',
       'takeScreenshot: 09-program',
+      'tapOn: "Today"',
+      'id: today-workout-card',
+      'assertVisible: "Start Workout"',
+      'takeScreenshot: 10-first-workout',
       'stopRecording',
     ]
     // Jest's expect takes no message, so failures name the steps in the diff.

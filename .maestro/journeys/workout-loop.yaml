@@ -4,8 +4,7 @@ url: ${VERIFY_URL}
 # starts today's workout from Today's card, logs every set, finishes, and
 # lands back on Today. History then lists the session. The runner's persona
 # inspect checks the session was saved completed and the program moved to
-# day 2. Today's workout depends on the server date, so nothing here asserts
-# a name.
+# day 2. This Novice persona's first GPP workout has a Knee Plank.
 # Web reports an accessibility label as the id when there is one, so labelled
 # pressables are matched by testID or label (flow-layout.md).
 - runFlow: ../subflows/_evidence-start.yaml
@@ -67,10 +66,26 @@ url: ${VERIFY_URL}
 - repeat:
     times: 80
     while:
-      notVisible: "Session complete"
+      notVisible:
+        id: execute-title
+        text: "(?i)knee plank"
     commands:
       - tapOn:
-          id: "execute-primary|Log Set|Next Exercise|Finish Workout"
+          id: "execute-primary|Log Set|Next Exercise"
+- assertVisible:
+    id: execute-title
+    text: "(?i)knee plank"
+- takeScreenshot: 02b-knee-plank
+- repeat:
+    times: 80
+    while:
+      notVisible:
+        id: "Finish Workout"
+    commands:
+      - tapOn:
+          id: "execute-primary|Log Set|Next Exercise"
+- tapOn:
+    id: "Finish Workout"
 
 # The finish summary, then Done back to Today
 - extendedWaitUntil:

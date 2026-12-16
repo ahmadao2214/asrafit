@@ -1,6 +1,7 @@
 import { internalMutation, internalQuery, type MutationCtx } from './_generated/server'
 import type { Id } from './_generated/dataModel'
 import { v } from 'convex/values'
+import { savedPrescription } from './doses'
 import { calculateWeeksPerPhase } from './weekMapping'
 import { isWarmupExercise, mainTemplateIndices } from '../lib/executionOrder'
 import { isLoggedSet, sessionPrescription } from './gppWorkoutSessions'
@@ -372,7 +373,7 @@ export const inspect = internalQuery({
         sessions.map(async (session) => {
           // Saved exercises line up by position with the template's, warmup
           // included. A main exercise is logged when its saved entry is the
-          // template's exercise, completed, not skipped, and logs every set
+          // prescribed exercise, completed, not skipped, and logs every set
           // the session allocated: as many as it saved, and no fewer than the
           // session's scaling (or, without it, the template) prescribes. So a
           // save with skipped sets, or with sets left out, is caught.
@@ -382,7 +383,9 @@ export const inspect = internalQuery({
           for (const index of mainIndices ?? []) {
             const slot = template!.exercises[index]
             const saved = session.exercises[index]
-            if (!saved || saved.exerciseId !== slot.exerciseId) {
+            const intended =
+              session.scalingSnapshot && savedPrescription(session.scalingSnapshot, slot)
+            if (!saved || saved.exerciseId !== (intended?.exerciseId ?? slot.exerciseId)) {
               notLogged.push(index)
               continue
             }

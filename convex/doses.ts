@@ -16,11 +16,13 @@ import {
   estimateSessionMinutes,
   isBodyweightExercise,
   normalizeAgeGroup,
+  isWarmupRow,
   prescribeTemplateExercise,
   scaleRepsOrDuration,
   type DoseProfile,
   type Intensity,
 } from './intensityScaling'
+import { candidateSlugs, selectExercises } from './exerciseSelection'
 import { userTrainingYears } from './userPrograms'
 
 type TemplateRow = Doc<'program_templates'>['exercises'][number]
@@ -33,53 +35,95 @@ type TemplateRow = Doc<'program_templates'>['exercises'][number]
 export async function athleteDoseProfile(
   ctx: QueryCtx,
   userId: Id<'users'>,
-  program: Pick<Doc<'user_programs'>, 'gppCategoryId' | 'ageGroup'>,
+  program: Pick<Doc<'user_programs'>, 'gppCategoryId' | 'ageGroup' | 'intakeResponseId'>,
   phase: string
 ): Promise<DoseProfile & { doseVersion: number }> {
+  const intake = program.ageGroup ? null : await ctx.db.get(program.intakeResponseId)
+  const ageGroup = program.ageGroup ?? (intake?.userId === userId ? intake.ageGroup : undefined)
   return {
     categoryId: program.gppCategoryId,
     phase,
-    ageGroup: normalizeAgeGroup(program.ageGroup),
+    ageGroup: normalizeAgeGroup(ageGroup),
     yearsOfExperience: await userTrainingYears(ctx, userId),
     doseVersion: CURRENT_DOSE_VERSION,
   }
 }
 
-/** Every exercise the templates name, read once each. */
+type Snapshot = NonNullable<Doc<'gpp_workout_sessions'>['scalingSnapshot']>
+type Template = Pick<Doc<'program_templates'>, 'exercises' | 'skillLevel'>
+
+/** Batch the template, one-hop alternatives and any previously saved choices. */
 export async function loadTemplateExercises(
   ctx: QueryCtx,
-  templates: readonly Pick<Doc<'program_templates'>, 'exercises'>[]
+  templates: readonly Template[],
+  sessions: readonly Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot'>[] = []
 ): Promise<Map<string, Doc<'exercises'>>> {
-  const ids = new Map<string, Id<'exercises'>>()
-  for (const template of templates) {
-    for (const row of template.exercises) ids.set(row.exerciseId.toString(), row.exerciseId)
+  const ids = new Set(
+    templates.flatMap((template) => template.exercises.map((row) => row.exerciseId))
+  )
+  for (const session of sessions) {
+    for (const row of session.scalingSnapshot?.prescriptions ?? []) ids.add(row.exerciseId)
   }
-  const docs = await Promise.all([...ids.values()].map((id) => ctx.db.get(id)))
   const map = new Map<string, Doc<'exercises'>>()
-  for (const doc of docs) if (doc) map.set(doc._id.toString(), doc)
+  function add(doc: Doc<'exercises'> | null) {
+    if (!doc) return
+    map.set(doc._id, doc)
+    map.set(doc.slug, doc)
+  }
+  const docs = await Promise.all([...ids].map((id) => ctx.db.get(id)))
+  docs.forEach(add)
+  const missing = new Set<string>()
+  for (const doc of docs) {
+    if (!doc) continue
+    for (const slug of candidateSlugs(doc)) if (slug && !map.has(slug)) missing.add(slug)
+  }
+  const variants = await Promise.all(
+    [...missing].map((slug) =>
+      ctx.db
+        .query('exercises')
+        .withIndex('by_slug', (q) => q.eq('slug', slug))
+        .first()
+    )
+  )
+  variants.forEach(add)
   return map
 }
 
-/** A template's rows with their exercise and the dose the athlete sees. */
-export function dosedRows<Row extends TemplateRow>(
-  rows: readonly Row[],
+function prescribedRow(
+  row: TemplateRow,
+  exercise: Doc<'exercises'> | undefined,
+  profile: DoseProfile,
+  oneRepMax?: number
+) {
+  const exerciseId = exercise?._id ?? row.exerciseId
+  const isSubstituted = exerciseId !== row.exerciseId
+  return {
+    ...row,
+    exerciseId,
+    exercise,
+    ...prescribeTemplateExercise({ row, exercise, profile, oneRepMax }),
+    // The selected exercise may have progressions of its own. Stop at one hop.
+    isSubstituted,
+    substitutedExerciseSlug: isSubstituted ? exercise?.slug : undefined,
+  }
+}
+
+/** Choose once before dosing so IDs, coaching cues, units and set counts agree. */
+export function dosedRows(
+  template: Template,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   profile: DoseProfile,
   maxes: Readonly<Record<string, number>> = {}
 ) {
-  return rows.map((row) => {
-    const exercise = exercises.get(row.exerciseId.toString())
-    return {
-      ...row,
-      exercise,
-      ...prescribeTemplateExercise({
-        row,
-        exercise,
-        profile,
-        oneRepMax: maxes[row.exerciseId.toString()],
-      }),
-    }
-  })
+  const selected = selectExercises(template.exercises, exercises, profile, template.skillLevel)
+  return template.exercises.map((row, i) =>
+    prescribedRow(row, selected[i], profile, maxes[selected[i]._id])
+  )
+}
+
+export function savedPrescription(snapshot: Snapshot, row: TemplateRow) {
+  if (isWarmupRow(row)) return
+  return snapshot.prescriptions?.find((p) => p.sourceId === row.exerciseId)
 }
 
 /**
@@ -184,9 +228,14 @@ export function sessionDosedRows<Row extends TemplateRow>(
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   maxes: Readonly<Record<string, number>> = {}
 ) {
-  return session.scalingSnapshot
-    ? dosedRows(rows, exercises, session.scalingSnapshot, maxes)
-    : legacyIntensityRows(rows, exercises, sessionIntensity(session), maxes)
+  const snapshot = session.scalingSnapshot
+  if (!snapshot) return legacyIntensityRows(rows, exercises, sessionIntensity(session), maxes)
+  return rows.map((row) => {
+    const saved = savedPrescription(snapshot, row)
+    const exercise = exercises.get(saved?.exerciseId ?? row.exerciseId)
+    const max = snapshot.prescriptions ? saved?.oneRepMax : maxes[row.exerciseId]
+    return prescribedRow(row, exercise, snapshot, max)
+  })
 }
 
 /** The old intensity a session without a snapshot was scaled by. */
@@ -198,11 +247,11 @@ export function sessionIntensity(
 
 /** Minutes the template takes at the dose the athlete sees (the profile carries the week). */
 export function dosedMinutes(
-  template: Pick<Doc<'program_templates'>, 'exercises'>,
+  template: Template,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   profile: DoseProfile
 ): number {
-  return estimateSessionMinutes(dosedRows(template.exercises, exercises, profile))
+  return estimateSessionMinutes(dosedRows(template, exercises, profile))
 }
 
 /** The athlete's one-rep maxes by exercise id, for target loads. */

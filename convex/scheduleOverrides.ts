@@ -198,13 +198,17 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   if (inProgressSession) {
     const inProgressTemplate = await ctx.db.get(inProgressSession.templateId)
     if (inProgressTemplate) {
-      const exerciseMap = await loadTemplateExercises(ctx, [inProgressTemplate])
+      const exerciseMap = await loadTemplateExercises(
+        ctx,
+        [inProgressTemplate],
+        [inProgressSession]
+      )
       // The doses the session started with, as Execute shows them
       const exercises = sessionDosedRows(
         inProgressSession,
         inProgressTemplate.exercises,
         exerciseMap,
-        await loadMaxes(ctx, user._id)
+        inProgressSession.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
       )
       return {
         ...inProgressTemplate,
@@ -237,12 +241,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     const { profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
     })
-    const exercises = dosedRows(
-      template.exercises,
-      exerciseMap,
-      profile,
-      await loadMaxes(ctx, user._id)
-    )
+    const exercises = dosedRows(template, exerciseMap, profile, await loadMaxes(ctx, user._id))
     return {
       ...template,
       exercises,

@@ -22,11 +22,11 @@ Preconditions:
 
 - **Whole journey.** Run `node scripts/verify/run.mjs all workout-loop`. It exits `0` with `- workout-loop: passed`, after the post-run inspect check below, and the persona is deleted.
 - **Start.** The journey signs in, taps `id: "today-primary|Start Workout"`, and, if the warm-up shows, ticks its first phase (`id: "warmup-screen-phase-0-toggle|.*Mark done\\."`, index 0), asserts `id: warmup-screen-progress` reads `1 of <n> done`, then taps `id: "warmup-skip|Skip warm-up"`. A one-phase warm-up is fully ticked by then and hides Skip, so the flow taps `id: "warmup-complete|Start Workout, warm-up .*"` instead. It waits for `id: execute-title` (`01-today`, `02-first-exercise`).
-- **Log every set.** It taps `id: "execute-primary|Log Set|Next Exercise|Finish Workout"` until `Session complete` shows (capped at 80 taps). It never asserts a workout or exercise name, because today's workout depends on the server date.
+- **Log every set.** It logs each set and advances through the exercises. The Novice persona must see Knee Plank (`02b-knee-plank`). It stops at the Finish Workout button and taps it once.
 - **Finish.** It asserts `Every planned set logged.` (`03-complete`), taps `id: "finish-primary|Done"`, waits for `id: today-heading`, and asserts `Session complete` and `Resume Workout` are not visible (`04-today-after`).
 - **History.** It taps `History`, waits for `id: history-supporting` and `Done`, and asserts `1 workout done.*` and no `Not finished` (`05-history`).
-- **Side effect.** After Maestro passes, the runner runs `persona inspect` (`assertWorkoutLoop` in `scripts/verify/run.mjs`). It requires exactly one `completed` session with `mainExercisesNotLogged: 0`, where every main exercise of the template is saved at its position, completed, not skipped, and logs every set the session allocated (at least what its scaling prescribes). The program must be at GPP week 1 day 2.
-- **Proof.** `e2e-artifacts/workout-loop/web/<timestamp>/workout-loop/` holds the five screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/workout-loop/web/result.json` with `"status": "passed"`.
+- **Side effect.** After Maestro passes, the runner runs `persona inspect` (`assertWorkoutLoop` in `scripts/verify/run.mjs`). It requires exactly one `completed` session with `mainExercisesNotLogged: 0`, where every prescribed main exercise including substitutions is saved at its position, completed, not skipped, and logs every set the session allocated (at least what its scaling prescribes). The program must be at GPP week 1 day 2.
+- **Proof.** `e2e-artifacts/workout-loop/web/<timestamp>/workout-loop/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/workout-loop/web/result.json` with `"status": "passed"`.
 
 ## Gotchas
 

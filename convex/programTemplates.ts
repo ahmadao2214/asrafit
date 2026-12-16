@@ -582,17 +582,17 @@ export const getWorkoutWithScaling = query({
     const slot = open ? plan.completion.slotFor(template._id, { redo: !!open.redo }) : plan.slot
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
-    const ageGroup = normalizeAgeGroup(userProgram.ageGroup)
+    const ageGroup = normalizeAgeGroup(open?.scalingSnapshot?.ageGroup ?? fresh.ageGroup)
     const yearsOfExperience = open?.scalingSnapshot?.yearsOfExperience ?? fresh.yearsOfExperience
     const experienceBucket = getExperienceBucket(yearsOfExperience)
 
-    const exerciseMap = await loadTemplateExercises(ctx, [template])
-    const maxes = await loadMaxes(ctx, user._id)
+    const exerciseMap = await loadTemplateExercises(ctx, [template], open ? [open] : [])
+    const maxes = open?.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
 
     // Every screen's dose comes from prescribeTemplateExercise
     const scaledExercises = open
       ? sessionDosedRows(open, template.exercises, exerciseMap, maxes)
-      : dosedRows(template.exercises, exerciseMap, fresh, maxes)
+      : dosedRows(template, exerciseMap, fresh, maxes)
 
     // Category name mapping for display
     const categoryNames: Record<number, string> = {

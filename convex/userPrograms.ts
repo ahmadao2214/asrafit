@@ -15,6 +15,7 @@ import {
   trainingYears,
   type SkillLevel,
 } from './programShape'
+import { isWarmupExercise } from '../lib/executionOrder'
 import { anchorsAfterCheckIn } from './blockCompletion'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
@@ -426,12 +427,19 @@ async function hasStartingTemplate(
 ): Promise<boolean> {
   const first = await ctx.db
     .query('program_templates')
-    .withIndex('by_category_skill', (q) =>
-      q.eq('gppCategoryId', gppCategoryId).eq('skillLevel', skillLevel)
+    .withIndex('by_assignment', (q) =>
+      q
+        .eq('gppCategoryId', gppCategoryId)
+        .eq('phase', 'GPP')
+        .eq('skillLevel', skillLevel)
+        .eq('week', 1)
+        .eq('day', 1)
     )
-    .filter((q) => q.and(q.eq(q.field('phase'), 'GPP'), q.eq(q.field('week'), 1)))
     .first()
-  return first !== null
+  if (!first || !first.exercises.some((row) => !isWarmupExercise(row))) return false
+  return (await Promise.all(first.exercises.map((row) => ctx.db.get(row.exerciseId)))).every(
+    Boolean
+  )
 }
 
 const MAX_DAY_SKEW_MS = 48 * 60 * 60 * 1000
@@ -561,7 +569,7 @@ export const completeIntake = mutation({
       }
       if (user.intakeCompletedAt === undefined) {
         await ctx.db.patch(user._id, {
-          intakeCompletedAt: linked?.completedAt ?? now,
+          intakeCompletedAt: linked?.userId === user._id ? linked.completedAt : now,
           ...firstLaunchPatch(user, args.firstLaunchAt, now),
         })
       }

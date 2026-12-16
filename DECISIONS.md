@@ -4,6 +4,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-16 · Astra · Save the chosen movement and starting max with each new main lift so changes to maxes or progressions apply to the next session. Preserve earlier session records.
+- 2026-12-16 · Astra · Resolve stale advanced movements at read and start time, including on Advanced plans below two years. Leave program levels and production data alone.
+- 2026-12-16 · Astra · Use the athlete’s local date for new plans and validate Day 1 before saving. Preserve existing anchors and repair missing intake links on retry.
 - 2026-12-15 · Azhar · Novice and Moderate plans hold no `advanced` exercise; moving up to Advanced needs two years of training (years at sign-up plus time since) · untrained athletes, 14–17 included, got depth jumps (Greg's audit, #187).
 - 2026-12-15 · Lead · Front squats become back squats or split squats, never goblet squats or hamstring curls · the scaler gives those two 6 sets to a beginner.
 - 2026-12-15 · Lead · Existing programs are not moved back from Advanced automatically; `planRefresh:preflight` lists them · that is a data change, so it waits for Azhar.
