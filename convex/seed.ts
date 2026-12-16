@@ -194,9 +194,16 @@ export const syncExerciseProgressions = internalMutation({
   args: { dryRun: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const rows = await ctx.db.query('exercises').collect()
-    const rowBySlug = new Map(rows.map((row) => [row.slug, row]))
+    // An import can leave two rows with one slug; keep both in step
+    const rowsBySlug = new Map<string, typeof rows>()
+    for (const row of rows) rowsBySlug.set(row.slug, [...(rowsBySlug.get(row.slug) ?? []), row])
 
-    const changed: { slug: string; before?: ProgressionLinks; after?: ProgressionLinks }[] = []
+    const changed: {
+      exerciseId: Id<'exercises'>
+      slug: string
+      before?: ProgressionLinks
+      after?: ProgressionLinks
+    }[] = []
     const notInDatabase: string[] = []
     const missingTargets = new Set<string>()
     let unchanged = 0
@@ -205,20 +212,22 @@ export const syncExerciseProgressions = internalMutation({
       slug: string
       progressions?: ProgressionLinks
     }[]) {
-      const row = rowBySlug.get(exercise.slug)
-      if (!row) {
+      const matches = rowsBySlug.get(exercise.slug)
+      if (!matches) {
         notInDatabase.push(exercise.slug)
         continue
       }
       const after = normalizeLinks(exercise.progressions)
       for (const target of [after?.easier, after?.harder]) {
-        if (target && !rowBySlug.has(target)) missingTargets.add(target)
+        if (target && !rowsBySlug.has(target)) missingTargets.add(target)
       }
-      const before = normalizeLinks(row.progressions)
-      if (sameLinks(before, after)) {
-        unchanged++
-      } else {
-        changed.push({ slug: exercise.slug, before, after })
+      for (const row of matches) {
+        const before = normalizeLinks(row.progressions)
+        if (sameLinks(before, after)) {
+          unchanged++
+        } else {
+          changed.push({ exerciseId: row._id, slug: exercise.slug, before, after })
+        }
       }
     }
 
@@ -231,8 +240,8 @@ export const syncExerciseProgressions = internalMutation({
 
     const dryRun = args.dryRun ?? false
     if (!dryRun) {
-      for (const { slug, after } of changed) {
-        await ctx.db.patch(rowBySlug.get(slug)!._id, { progressions: after })
+      for (const { exerciseId, after } of changed) {
+        await ctx.db.patch(exerciseId, { progressions: after })
       }
     }
 

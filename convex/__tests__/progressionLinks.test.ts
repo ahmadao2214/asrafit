@@ -46,7 +46,7 @@ const links = exercises.flatMap((e) =>
 describe('new landing and Nordic exercises', () => {
   const added = [
     { slug: 'snap_down', difficulty: 'beginner', equipment: ['bodyweight'] },
-    { slug: 'drop_landing', difficulty: 'beginner', equipment: ['box'] },
+    { slug: 'drop_landing', difficulty: 'beginner', equipment: ['plyo_box'] },
     { slug: 'band_assisted_nordic_curl', difficulty: 'intermediate', equipment: ['band'] },
   ] as const
 
@@ -80,7 +80,10 @@ describe('new landing and Nordic exercises', () => {
       })
     }
     expect(bySlug.get('drop_landing')?.instructions).toMatch(/step off/i)
-    expect(bySlug.get('band_assisted_nordic_curl')?.instructions).toMatch(/hips/i)
+    // In front, the band would pull the athlete down instead of holding them back
+    expect(bySlug.get('band_assisted_nordic_curl')?.instructions).toMatch(
+      /band overhead and slightly behind/i
+    )
   })
 
   it('are tagged as landing drills, so the scaler doses them as jumps', () => {

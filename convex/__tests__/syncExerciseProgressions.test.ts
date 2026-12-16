@@ -57,7 +57,7 @@ describe('seed.syncExerciseProgressions', () => {
       'med_ball_chest_pass',
       'nordic_curl',
     ])
-    expect(preview.changed.find((c) => c.slug === 'depth_jump')).toEqual({
+    expect(preview.changed.find((c) => c.slug === 'depth_jump')).toMatchObject({
       slug: 'depth_jump',
       before: { easier: 'box_jump', harder: 'drop_jump' },
       after: { easier: 'drop_landing', harder: 'drop_jump' },
@@ -105,6 +105,28 @@ describe('seed.syncExerciseProgressions', () => {
         .first()
       expect(depth?.instructions).toBe('Edited in the dashboard.')
     })
+  })
+
+  it('updates every row of a slug that was imported twice', async () => {
+    const t = await seedWithOldLinks()
+    await t.run((ctx) =>
+      ctx.db.insert('exercises', {
+        name: 'Imported again',
+        slug: 'db_shoulder_press',
+        tags: [],
+        progressions: { easier: 'pike_pushup' },
+      })
+    )
+    await t.mutation(internal.seed.syncExerciseProgressions, {})
+    const links = await t.run(async (ctx) =>
+      (
+        await ctx.db
+          .query('exercises')
+          .withIndex('by_slug', (q) => q.eq('slug', 'db_shoulder_press'))
+          .collect()
+      ).map((row) => row.progressions)
+    )
+    expect(links).toEqual([seedLinks('db_shoulder_press'), seedLinks('db_shoulder_press')])
   })
 
   it('refuses to link to an exercise the database does not have yet', async () => {

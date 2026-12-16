@@ -102,12 +102,12 @@ describe('preview deployments (pull requests)', () => {
       '--preview-name',
       't3-feature',
       'generateTemplates:regenerateCategoryTemplates',
-      '{"categoryId":2,"failOnErrors":true}',
+      '{"categoryId":2,"failOnErrors":true,"allowOpenWorkouts":true}',
     ])
     expect(templateSeedArgs(1)).toEqual([
       'run',
       'generateTemplates:regenerateCategoryTemplates',
-      '{"categoryId":1,"failOnErrors":true}',
+      '{"categoryId":1,"failOnErrors":true,"allowOpenWorkouts":true}',
     ])
   })
 })

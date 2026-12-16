@@ -5,6 +5,7 @@ import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { generateTemplate, regenerateCategoryTemplates } from '../generateTemplates'
 import { EXERCISES } from '../seedData'
+import { mainTemplateIndices } from '../../lib/executionOrder'
 
 const modules = convexModules()
 const DAY = 24 * 60 * 60 * 1000
@@ -105,6 +106,9 @@ const generated = generateTemplate(
   SLOT.day
 ).exercises
 const keptMain = generated.find((e) => e.section === 'main')!.exerciseSlug
+const generatedMain = mainTemplateIndices(
+  generated.map((e) => ({ exerciseId: e.exerciseSlug, section: e.section }))
+).map((i) => generated[i].exerciseSlug)
 const warmupOnly = generated.find(
   (e) =>
     e.section === 'warmup' &&
@@ -121,12 +125,25 @@ describe('planRefresh preflight: unfinished workouts', () => {
     ])
   })
 
-  it('leaves out kept lifts and lifts with nothing logged', async () => {
+  it('lists a workout whose lifts change before anything is logged', async () => {
     const { exercise, addTemplate, openSession, preflight } = await setup()
-    const lifts = [
-      { exerciseId: exercise(keptMain) },
-      { exerciseId: exercise('depth_jump'), logged: false },
-    ]
+    const lifts = [{ exerciseId: exercise('depth_jump'), logged: false }]
+    const sessionId = await openSession(await addTemplate(lifts), lifts)
+    expect((await preflight()).openWorkoutsAtRisk).toEqual([
+      { sessionId, workoutDeleted: false, hiddenExercises: [] },
+    ])
+  })
+
+  it('lists a workout whose lifts only change order', async () => {
+    const { exercise, addTemplate, openSession, preflight } = await setup()
+    const lifts = generatedMain.map((slug) => ({ exerciseId: exercise(slug) })).reverse()
+    await openSession(await addTemplate(lifts), lifts)
+    expect((await preflight()).openWorkoutsAtRisk).toHaveLength(1)
+  })
+
+  it('leaves out a workout whose lifts stay the same', async () => {
+    const { exercise, addTemplate, openSession, preflight } = await setup()
+    const lifts = generatedMain.map((slug) => ({ exerciseId: exercise(slug) }))
     await openSession(await addTemplate(lifts), lifts)
     expect((await preflight()).openWorkoutsAtRisk).toEqual([])
   })
@@ -154,10 +171,11 @@ describe('planRefresh preflight: unfinished workouts', () => {
   it('lists a workout the refresh deletes: a duplicate, or a slot no longer made', async () => {
     const { exercise, addTemplate, openSession, preflight } = await setup()
     const lifts = [{ exerciseId: exercise(keptMain) }]
-    const first = await addTemplate(lifts)
+    const unchanged = generatedMain.map((slug) => ({ exerciseId: exercise(slug) }))
+    const first = await addTemplate(unchanged)
     const duplicate = await addTemplate(lifts)
     const obsolete = await addTemplate(lifts, { day: 9 })
-    await openSession(first, lifts)
+    await openSession(first, unchanged)
     const onDuplicate = await openSession(duplicate, lifts)
     const onObsolete = await openSession(obsolete, [{ ...lifts[0], logged: false }])
     expect((await preflight()).openWorkoutsAtRisk).toEqual([
@@ -185,6 +203,7 @@ describe('planRefresh preflight: unfinished workouts', () => {
     const result = await t.mutation(internal.generateTemplates.regenerateCategoryTemplates, {
       categoryId: 2,
       failOnErrors: true,
+      allowOpenWorkouts: true,
     })
     expect([result.deleted, result.updated]).toEqual([1, 1])
     const after = await t.run(async (ctx) => ({
@@ -201,6 +220,22 @@ describe('planRefresh preflight: unfinished workouts', () => {
 })
 
 describe('regenerateCategoryTemplates', () => {
+  const regenerate = internal.generateTemplates.regenerateCategoryTemplates
+
+  it('refuses while a workout it would change is open, and writes nothing', async () => {
+    const { t, exercise, addTemplate, openSession } = await setup()
+    const lifts = [{ exerciseId: exercise('depth_jump'), logged: false }]
+    const templateId = await addTemplate(lifts)
+    const sessionId = await openSession(templateId, lifts)
+    await expect(t.mutation(regenerate, { categoryId: 2 })).rejects.toThrow(sessionId)
+    const templates = await t.run((ctx) => ctx.db.query('program_templates').collect())
+    expect(templates.map((row) => row._id)).toEqual([templateId])
+    // Another category has nothing open, and this one goes ahead once the workout ends
+    await t.mutation(regenerate, { categoryId: 1 })
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: 'completed' }))
+    expect((await t.mutation(regenerate, { categoryId: 2 })).updated).toBe(1)
+  })
+
   /** Run it with the first insert refused. */
   async function withOneFailedWrite(failOnErrors: boolean) {
     const { t } = await setup()

@@ -6,7 +6,8 @@ All three use the bundled motion files offline.
 
 ## Pipeline
 
-- `lib/exerciseFigure/clips.ts` maps 195 exercise slugs to 175 motion files. The original box
+- `lib/exerciseFigure/clips.ts` maps 196 of the 198 exercise slugs to 175 motion
+  files; `FIGURE_MOTION_PENDING` lists the two without one. The original box
   jump remains in the developer viewer for clip repair. Both box jumps use the warm-up recording with a clear landing
   and step down because the original recording intersects the box.
 - `chalk/player.ts` decodes one motion and samples its 55 recorded joints. The camera stays fixed

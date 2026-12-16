@@ -2119,7 +2119,7 @@ export const EXERCISES = [
     equipment: ['band'],
     difficulty: 'intermediate' as const,
     instructions:
-      'Kneel on a pad with ankles anchored under a bench or held by a partner. Loop a heavy band, anchored high in front of you, under your arms and across your chest. Keep a straight line from knees to head, hips locked, and lower for 3-5 seconds while the band takes more of your weight. Catch yourself with your hands, push back to the start and keep the hips from bending. Use a lighter band as the lowering gets controlled all the way down.',
+      'Kneel on a pad with your ankles locked under something fixed or held by a partner. Anchor a heavy band overhead and slightly behind you, then loop it across your chest and under your arms so it holds you back as you lean. Test the anchor with a small lean before the first rep. Keep a straight line from knees to head, hips locked, and lower for 3-5 seconds. Catch yourself with your hands and push back to the start. Use a lighter band once you can control the whole way down.',
     progressions: {
       easier: 'hamstring_curl',
       harder: 'nordic_curl',
@@ -2422,7 +2422,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Stand tall on your toes with arms reaching overhead. Snap your arms down and drop fast into a quarter squat, landing flat on both feet without leaving the ground. Stick it for 2 seconds: knees pushed out over the toes and never caving in, hips back, chest over the knees, quiet feet. Stand up and reset before the next rep.',
+      "Stand tall on your toes with arms reaching overhead. Snap your arms down and drop fast into a quarter squat, finishing with both feet flat on the floor. Don't jump. Stick it for 2 seconds: knees pushed out over the toes and never caving in, hips back, chest over the knees, quiet feet. Stand up and reset before the next rep.",
     progressions: {
       harder: 'drop_landing',
     },
@@ -2431,7 +2431,7 @@ export const EXERCISES = [
     name: 'Drop Landing',
     slug: 'drop_landing',
     tags: ['lower_body', 'plyometric', 'bilateral', 'vertical', 'deceleration_mechanics'],
-    equipment: ['box'],
+    equipment: ['plyo_box'],
     difficulty: 'beginner' as const,
     instructions:
       'Stand on a low box, 6-12 in (15-30 cm). Step off, without jumping, and land on both feet at once in a quarter squat. Stick it for 2 seconds: knees pushed out over the toes and never caving in, hips back, chest up, quiet feet. No rebound: step back up and reset. Raise the box only when every landing is quiet and still.',
