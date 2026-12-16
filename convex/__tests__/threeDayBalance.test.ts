@@ -119,6 +119,7 @@ function ratioMisses(week: Week): string[] {
 }
 
 const THREE_DAYS = [1, 2, 3]
+const FIVE_LIFT_DAYS = ['C1 GPP Advanced day 2', 'C2 GPP Advanced day 2']
 const BASICS: MovementPattern[] = [
   'knee',
   'hip',
@@ -155,30 +156,21 @@ describe('a three-day week', () => {
   })
 
   it('keeps each session the size it was', () => {
-    const sizes: Record<string, number[]> = {}
+    // Main work, core and the cooldown stretch. Advanced Upper A runs 5 lifts
+    // where its pool lists 5 (GPP, categories 1 and 2), 4 elsewhere.
+    const wrong: string[] = []
     for (const category of CATEGORIES)
       for (const phase of PHASES)
         for (const level of SKILL_LEVELS)
           for (const day of THREE_DAYS) {
+            const name = `C${category} ${phase} ${level} day ${day}`
+            const expected = level === 'Novice' ? 5 : FIVE_LIFT_DAYS.includes(name) ? 8 : 7
             const count = generateTemplate(category, phase, level, 1, day).exercises.filter(
               (e) => e.section === 'main'
             ).length
-            const key = `${level} day ${day}`
-            sizes[key] = [...new Set([...(sizes[key] ?? []), count])].sort()
+            if (count !== expected) wrong.push(`${name}: ${count}, was ${expected}`)
           }
-    // Main work, core and the cooldown stretch. Advanced Upper A runs 5 lifts
-    // where its pool lists 5 (category 1 GPP), 4 elsewhere.
-    expect(sizes).toEqual({
-      'Novice day 1': [5],
-      'Novice day 2': [5],
-      'Novice day 3': [5],
-      'Moderate day 1': [7],
-      'Moderate day 2': [7],
-      'Moderate day 3': [7],
-      'Advanced day 1': [7],
-      'Advanced day 2': [7, 8],
-      'Advanced day 3': [7],
-    })
+    expect(wrong).toEqual([])
   })
 
   it('keeps the power day a power day, with its category’s signature', () => {
@@ -236,25 +228,38 @@ describe('the longer weeks that share days 1-3', () => {
     }
   })
 
-  it('keep knee:hip in range, and push:pull fails only where days 4-6 tip it', () => {
-    const misses = [4, 5, 6].flatMap((last) =>
-      weeks(DAYS.filter((d) => d <= last))
-        .flatMap(ratioMisses)
-        .map((m) => `${last}-day ${m.replace(/ \d+y week \d.*$/, '')}`)
+  it('never show a Novice or Moderate athlete an advanced exercise, swapped-in versions included', () => {
+    const tooHard = weeks(DAYS).flatMap((w) =>
+      w.exercises
+        .filter(
+          (e) => !w.name.includes('Advanced') && bySlug.get(e.slug)?.difficulty === 'advanced'
+        )
+        .map((e) => `${w.name}: ${e.slug}`)
     )
-    // Upper B in C1 GPP Moderate (pull-heavy, 0.60-0.63, unchanged) and in
-    // C2 SSP Moderate (push-heavy: 5-day 1.67-1.82, was 3.00; 6-day 1.50-1.60,
-    // was 2.33). Pinned so a fix to days 4-6 shows up here.
-    expect([...new Set(misses)].sort()).toEqual([
-      '5-day C1 GPP Moderate 14-17',
-      '5-day C1 GPP Moderate 18-35',
-      '5-day C1 GPP Moderate 36+',
-      '5-day C2 SSP Moderate 14-17',
-      '5-day C2 SSP Moderate 18-35',
-      '5-day C2 SSP Moderate 36+',
-      '6-day C2 SSP Moderate 14-17',
-      '6-day C2 SSP Moderate 18-35',
-      '6-day C2 SSP Moderate 36+',
-    ])
+    expect(tooHard).toEqual([])
+  })
+
+  it('keep knee:hip in range, and push:pull fails only where days 4-6 tip it', () => {
+    // Upper B in C1 GPP Moderate (pull-heavy, unchanged) and in C2 SSP Moderate
+    // (push-heavy; was 3.00 over 5 days and 2.33 over 6). The worst push:pull of
+    // each is pinned, so a fix to days 4-6 shows up here and so does a slip.
+    const worst: Record<string, number> = {}
+    for (const last of [4, 5, 6])
+      for (const w of weeks(DAYS.filter((d) => d <= last))) {
+        if (!withinRatio(setsOf(w, ['knee']), setsOf(w, ['hip']), 2, 1))
+          worst[`${last}-day ${w.name} knee:hip`] = setsOf(w, ['knee']) / setsOf(w, ['hip'])
+        const push = setsOf(w, PUSH_PATTERNS)
+        const pull = setsOf(w, PULL_PATTERNS)
+        if (withinRatio(push, pull, 3, 2)) continue
+        const key = `${last}-day ${w.name.split(' ').slice(0, 3).join(' ')} push:pull`
+        const ratio = Math.round((push / pull) * 100) / 100
+        const before = worst[key] ?? 1
+        worst[key] = Math.abs(Math.log(ratio)) > Math.abs(Math.log(before)) ? ratio : before
+      }
+    expect(worst).toEqual({
+      '5-day C1 GPP Moderate push:pull': 0.6,
+      '5-day C2 SSP Moderate push:pull': 1.88,
+      '6-day C2 SSP Moderate push:pull': 1.64,
+    })
   })
 })

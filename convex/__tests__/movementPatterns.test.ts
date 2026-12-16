@@ -74,6 +74,7 @@ describe('movement patterns', () => {
           'assisted_pull_up',
           'lat_pulldown',
           'med_ball_slam',
+          'kneeling_med_ball_rotation',
           'box_jump',
         ].map((slug) => [slug, movementPatternOf(slug)])
       )
@@ -92,6 +93,7 @@ describe('movement patterns', () => {
       assisted_pull_up: 'vertical_pull',
       lat_pulldown: 'vertical_pull',
       med_ball_slam: 'throw',
+      kneeling_med_ball_rotation: 'rotation',
       box_jump: 'jump',
     })
   })
