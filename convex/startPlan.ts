@@ -115,9 +115,9 @@ async function cascadeFor(
   for (const t of allTemplates) templateLookup.set(`${t.phase}-${t.week}-${t.day}`, t)
 
   // Current slot assignments, overrides applied
-  const slotOverrides = existingOverride?.slotOverrides ?? []
+  const slotOverrides = completion.slotOverrides
   // A slot the athlete swapped can hold a workout of the level they had then:
-  // it moves with the rest. Only a deleted workout has no document
+  // an eligible swap moves with the rest.
   const byId = new Map(allTemplates.map((t) => [t._id.toString(), t]))
   const otherIds = [...new Set(slotOverrides.map((o) => o.templateId))].filter(
     (id) => !byId.has(id.toString())

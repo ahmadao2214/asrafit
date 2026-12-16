@@ -746,9 +746,9 @@ export const getFullProgramCalendar = query({
     // Today offers it, so the calendar shows it; a deleted one has no document
     const otherLevel = new Map<string, (typeof templates)[0]>()
     const known = new Set(templates.map((t) => t._id))
-    const otherIds = [
-      ...new Set((scheduleOverride?.slotOverrides ?? []).map((o) => o.templateId)),
-    ].filter((id) => !known.has(id))
+    const otherIds = [...new Set(completion.slotOverrides.map((o) => o.templateId))].filter(
+      (id) => !known.has(id)
+    )
     for (const doc of await Promise.all(otherIds.map((id) => ctx.db.get(id))))
       if (doc) otherLevel.set(doc._id.toString(), doc)
 
@@ -810,7 +810,7 @@ export const getFullProgramCalendar = query({
     }
 
     // Apply slot overrides (which template is at each slot)
-    const slotOverrides = scheduleOverride?.slotOverrides ?? []
+    const slotOverrides = completion.slotOverrides
     const overrideLookup = new Map<string, string>()
     for (const override of slotOverrides) {
       const key = `${override.phase}-${override.week}-${override.day}`

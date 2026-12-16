@@ -127,7 +127,7 @@ export const getWeekSchedule = query({
         if (override) {
           // Fetch the overridden template
           const overriddenTemplate = await ctx.db.get(override.templateId)
-          if (overriddenTemplate) {
+          if (overriddenTemplate && !isAboveLevel(program, overriddenTemplate)) {
             // Return the overridden template but keep the slot's day position for correct sorting
             return {
               ...overriddenTemplate,
@@ -305,41 +305,18 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     )
     .collect()
 
-  // Apply slot overrides to get effective workout order
-  const getEffectiveTemplateForSlot = async (day: number) => {
-    const slotOverride = overrideRecord?.slotOverrides.find(
-      (o) => o.phase === program.currentPhase && o.week === program.currentWeek && o.day === day
-    )
-
-    if (slotOverride) {
-      const overriddenTemplate = await ctx.db.get(slotOverride.templateId)
-      if (!overriddenTemplate) {
-        // Stale override: referenced template was deleted, fall back to original
-        // TODO: Consider adding a scheduled job to clean up stale overrides periodically
-        // or expose a user-facing "schedule health" indicator in settings
-        console.warn(
-          `[STALE_OVERRIDE] user=${user._id} template=${slotOverride.templateId} day=${day}. Falling back to original.`
-        )
-        return weekWorkouts.find((w) => w.day === day) ?? null
-      }
-      if (isAboveLevel(program, overriddenTemplate))
-        return weekWorkouts.find((w) => w.day === day) ?? null
-      return overriddenTemplate
-    }
-
-    return weekWorkouts.find((w) => w.day === day) ?? null
-  }
-
   // PRIORITY 3: Find first incomplete workout in current week
   // We iterate through days in order and return the first workout that hasn't been completed.
   // This ensures users always see their next actionable workout as "today's workout".
   const sortedDays = [...new Set(weekWorkouts.map((w) => w.day))].sort((a, b) => a - b)
 
   for (const day of sortedDays) {
-    const template = await getEffectiveTemplateForSlot(day)
     const slot = { phase: program.currentPhase, week: program.currentWeek, day }
-    if (template && !completion.isSlotDone(slot)) {
-      const hasSlotOverride = !!overrideRecord?.slotOverrides.find(
+    const id = completion.templateAt(slot)
+    if (!id || completion.isSlotDone(slot)) continue
+    const template = weekWorkouts.find((w) => w._id === id) ?? (await ctx.db.get(id))
+    if (template) {
+      const hasSlotOverride = completion.slotOverrides.some(
         (o) => o.phase === program.currentPhase && o.week === program.currentWeek && o.day === day
       )
       // isFirstIncomplete semantics:
@@ -357,7 +334,12 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   }
 
   // All workouts in current week are completed, return the scheduled slot
-  const scheduledTemplate = await getEffectiveTemplateForSlot(program.currentDay)
+  const scheduledId = completion.templateAt({
+    phase: program.currentPhase,
+    week: program.currentWeek,
+    day: program.currentDay,
+  })
+  const scheduledTemplate = scheduledId && (await ctx.db.get(scheduledId))
   if (scheduledTemplate) {
     return getTemplateWithExercises(scheduledTemplate, { isSlotOverride: false })
   }
@@ -653,7 +635,8 @@ export async function resolveSlotPair(
         (o) => o.phase === slot.phase && o.week === slot.week && o.day === slot.day
       )
       if (existingSlotOverride) {
-        return await ctx.db.get(existingSlotOverride.templateId)
+        const picked = await ctx.db.get(existingSlotOverride.templateId)
+        if (picked && !isAboveLevel(program, picked)) return picked
       }
     }
 

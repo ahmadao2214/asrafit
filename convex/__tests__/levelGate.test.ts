@@ -1,7 +1,7 @@
 import { convexTest } from 'convex-test'
 import { ConvexError } from 'convex/values'
 import schema from '../schema'
-import { api } from '../_generated/api'
+import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from '../programShape'
@@ -175,6 +175,27 @@ describe('a workout above the athlete’s level', () => {
     expect(preview!.exercises[0].exercise?.slug).toBe('box_jump')
     const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
     expect(today!._id).toBe(ids.workouts.Moderate[0])
+    const slot = { phase: 'GPP' as const, week: 1, day: 1 }
+    const chat = await t.query(internal.chatHands.readDay, { clerkId: 'clerk_0', slot })
+    expect(chat.templateId).toBe(today!._id)
+    const { sessionId } = await asMe.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: today!._id,
+    })
+    const session = (await t.run((ctx) => ctx.db.get(sessionId)))!
+    await asMe.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId,
+      exercises: session.exercises.map((record) => ({
+        ...record,
+        completed: true,
+        sets: record.sets.map(() => ({ completed: true, skipped: false, repsCompleted: 8 })),
+      })),
+    })
+    const calendar = await asMe.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
+    const first = cards.find((card) => card.phase === 'GPP' && card.day === 1 && card.week === 1)
+    expect(first).toMatchObject({ templateId: today!._id, isCompleted: true })
+    const next = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(next?._id).toBe(ids.workouts.Moderate[1])
   })
 
   it('cannot become today’s focus', async () => {

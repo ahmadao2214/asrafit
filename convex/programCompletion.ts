@@ -10,6 +10,7 @@ import {
   type LayoutOverride,
   type SlotRef,
 } from './blockCompletion'
+import { isAboveLevel } from './programShape'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 
 /**
@@ -36,17 +37,17 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
       .collect(),
   ])
 
-  // An override whose workout was deleted falls back to the slot's default
-  // workout, as Today does, so it must not hold the deleted one here either
+  // A deleted or now-ineligible pick falls back to the default everywhere.
+  // Otherwise Today could offer the default but never give credit for it.
   const known = new Set(templates.map((t) => String(t._id)))
   const unknownIds = [
     ...new Set((override?.slotOverrides ?? []).map((o) => String(o.templateId))),
   ].filter((id) => !known.has(id))
-  const missing = new Set<string>()
+  const unavailable = new Set<string>()
   await Promise.all(
     unknownIds.map(async (id) => {
       const doc = await ctx.db.get(id as Doc<'program_templates'>['_id'])
-      if (!doc) missing.add(id)
+      if (!doc || isAboveLevel(program, doc)) unavailable.add(id)
     })
   )
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
@@ -56,19 +57,17 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     week: t.week,
     day: t.day,
   }))
+  const eligible = (o: LayoutOverride) => !unavailable.has(o.templateId)
+  const slotOverrides = (override?.slotOverrides ?? []).filter(eligible)
+  const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase)
   const layoutWith = (overrides: readonly LayoutOverride[]) =>
-    programLayout(
-      layoutTemplates,
-      overrides.filter((o) => !missing.has(String(o.templateId))),
-      weeksPerPhase
-    )
-
-  const layout = layoutWith(override?.slotOverrides ?? [])
+    programLayout(layoutTemplates, overrides.filter(eligible), weeksPerPhase)
   const layoutByKey = new Map(layout.map((slot) => [slotKey(slot), slot.templateId]))
   const counted = sessions.filter((s) => countsAsDone(s, program))
   const done = doneSlots(layout, counted)
 
   return {
+    slotOverrides,
     /** Completed sessions that count as progress (no Redos, this block only). */
     sessions: counted,
     /** Every workout logged in this block, Redos included (for history). */
