@@ -284,6 +284,36 @@ describe('a workout above the athlete’s level', () => {
     }
   )
 
+  it('honors a chat swap confirmed after Start when the athlete finishes', async () => {
+    const { ids, t, start, finish } = await setup()
+    const [first, second] = ids.workouts.Moderate
+    const { sessionId } = await start(first)
+    const swap = {
+      clerkId: 'clerk_0',
+      slotA: { phase: 'GPP' as const, week: 1, day: 1 },
+      slotB: { phase: 'GPP' as const, week: 1, day: 2 },
+    }
+    const preview = await t.query(internal.chatHands.previewSwap, swap)
+    const result = await t.mutation(internal.chatHands.commitSwap, {
+      ...swap,
+      version: preview.version!,
+      accepted: true,
+    })
+    expect(result.written).toBe(true)
+    await finish(sessionId)
+    const schedule = await t.run(async (ctx) => {
+      const completion = await loadProgramCompletion(ctx, (await ctx.db.get(ids.programId))!)
+      return [swap.slotA, swap.slotB].map((slot) => [
+        completion.workoutAt(slot)?._id,
+        completion.sessionFor(slot)?._id ?? null,
+      ])
+    })
+    expect(schedule).toEqual([
+      [second, null],
+      [first, sessionId],
+    ])
+  })
+
   it('skips unavailable moved and default workouts and returns null if none remain', async () => {
     const { ids, asMe, t, saveOverrides } = await setup()
     const [first, second, third] = ids.workouts.Moderate

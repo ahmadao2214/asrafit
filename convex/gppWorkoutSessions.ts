@@ -853,12 +853,17 @@ export const startSession = mutation({
       loadMaxes(ctx, user._id),
     ])
     const rows = dosedRows(template, exerciseMap, profile, maxes)
+    const scheduledKey = !redo && plan.slot ? slotKey(plan.slot) : undefined
+    const savedPick = (cascade?.slotOverrides ?? plan.completion.override?.slotOverrides)?.find(
+      (pick) => slotKey(pick) === scheduledKey
+    )
     const scalingSnapshot = {
       categoryId: profile.categoryId,
       yearsOfExperience: profile.yearsOfExperience,
       doseVersion: profile.doseVersion,
       templateWeek: profile.templateWeek,
-      slotKey: !redo && plan.slot ? slotKey(plan.slot) : undefined,
+      slotKey: scheduledKey,
+      fallbackFor: savedPick?.templateId !== template._id ? savedPick?.templateId : undefined,
       phase: template.phase,
       ageGroup: normalizeAgeGroup(profile.ageGroup),
       prescriptions: rows.flatMap((row, i) =>

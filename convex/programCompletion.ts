@@ -108,14 +108,11 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
   }
 
   function resolve<T extends LayoutOverride>(overrides: readonly T[]) {
-    // A completed fallback owns its default slot even if the missing
-    // substitute is added back to the catalog after Start.
-    const assigned = overrides.filter((o) => {
-      const session = recorded.get(slotKey(o))
-      return (
-        !session || session.templateId === o.templateId || session.templateId !== defaultAt(o)?._id
-      )
-    })
+    // Ignore only the stale pick that caused a fallback at Start. A new
+    // swap accepted while the session was open moves the workout with it.
+    const assigned = overrides.filter(
+      (o) => recorded.get(slotKey(o))?.scalingSnapshot?.fallbackFor !== o.templateId
+    )
     const original = programLayout(layoutTemplates, assigned, weeksPerPhase)
     const earned = match(original, recorded)
     const slotOverrides = assigned.filter(
