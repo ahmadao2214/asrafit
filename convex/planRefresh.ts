@@ -2,7 +2,7 @@ import { internalQuery } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, mainTemplateIndices } from '../lib/executionOrder'
 import { openWorkoutsChangedBy, planCategoryRefresh } from './generateTemplates'
-import { savedPrescription } from './doses'
+import { savedPrescriptions } from './doses'
 import { isLoggedSet } from './gppWorkoutSessions'
 import { ADVANCED_MIN_TRAINING_YEARS } from './programShape'
 import { userTrainingYears } from './userPrograms'
@@ -14,9 +14,9 @@ function loggedRecordsShown(
   exercises: Doc<'program_templates'>['exercises'],
   session: Doc<'gpp_workout_sessions'>
 ): SavedRecord[] {
-  const snapshot = session.scalingSnapshot
-  const prescribed = exercises.map((row) => {
-    const saved = snapshot && savedPrescription(snapshot, row)
+  const prescriptions = savedPrescriptions(session.scalingSnapshot, exercises)
+  const prescribed = exercises.map((row, index) => {
+    const saved = prescriptions[index]
     return saved ? { ...row, exerciseId: saved.exerciseId } : row
   })
   const aligned = alignCompletionsToTemplate(prescribed, session.exercises)

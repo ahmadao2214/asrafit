@@ -1,4 +1,5 @@
 import { ConvexError } from 'convex/values'
+import type { QueryCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 import {
   getBodyweightVariant,
@@ -38,15 +39,54 @@ function restricted(exercise: Exercise) {
   return exercise.difficulty === 'advanced' || advanced.has(exercise.slug)
 }
 
-export function candidateSlugs(exercise: Exercise) {
+function candidateSlugs(exercise: Exercise) {
   const { easier, harder } = exercise.progressions ?? {}
   return [...(alternatives[exercise.slug] ?? []), easier, harder]
 }
 
+/** Batch the template, one-hop alternatives and any previously saved choices. */
+export async function loadTemplateExercises(
+  ctx: QueryCtx,
+  templates: readonly Pick<Doc<'program_templates'>, 'exercises'>[],
+  sessions: readonly Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot'>[] = []
+): Promise<Map<string, Doc<'exercises'>>> {
+  const ids = new Set(
+    templates.flatMap((template) => template.exercises.map((row) => row.exerciseId))
+  )
+  for (const session of sessions) {
+    for (const row of session.scalingSnapshot?.prescriptions ?? []) ids.add(row.exerciseId)
+  }
+  const map = new Map<string, Doc<'exercises'>>()
+  function add(doc: Doc<'exercises'> | null) {
+    if (!doc) return
+    map.set(doc._id, doc)
+    map.set(doc.slug, doc)
+  }
+  const docs = await Promise.all([...ids].map((id) => ctx.db.get(id)))
+  docs.forEach(add)
+  const missing = new Set<string>()
+  for (const doc of docs) {
+    if (!doc) continue
+    for (const slug of candidateSlugs(doc)) if (slug && !map.has(slug)) missing.add(slug)
+  }
+  const variants = await Promise.all(
+    [...missing].map((slug) =>
+      ctx.db
+        .query('exercises')
+        .withIndex('by_slug', (q) => q.eq('slug', slug))
+        .first()
+    )
+  )
+  variants.forEach(add)
+  return map
+}
+
+export class ExerciseUnavailable extends ConvexError<string> {}
+
 export function selectExercises(
   rows: readonly Row[],
   exercises: ReadonlyMap<string, Exercise>,
-  profile: DoseProfile,
+  profile: Pick<DoseProfile, 'phase' | 'yearsOfExperience'>,
   level: SkillLevel
 ) {
   const allowAdvanced =
@@ -55,10 +95,11 @@ export function selectExercises(
   return rows.map((row) => {
     const original = exercises.get(row.exerciseId)
     if (!original)
-      throw new ConvexError('This workout is missing an exercise. Please contact support.')
+      throw new ExerciseUnavailable('This workout is missing an exercise. Please contact support.')
     const unsafe = !allowAdvanced && restricted(original)
     if (isWarmupRow(row)) {
-      if (unsafe) throw new ConvexError('This warm-up needs updating. Please contact support.')
+      if (unsafe)
+        throw new ExerciseUnavailable('This warm-up needs updating. Please contact support.')
       return original
     }
 
@@ -86,7 +127,7 @@ export function selectExercises(
       return candidate
     }
     if (unsafe)
-      throw new ConvexError(
+      throw new ExerciseUnavailable(
         'A suitable alternative is missing from this workout. Please contact support.'
       )
     return original

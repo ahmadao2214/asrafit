@@ -1796,6 +1796,8 @@ export function primaryLiftExample(phase: Phase): { sets: number; reps: number; 
 
 /** The athlete's profile a dose is computed for, as a session's scaling snapshot stores it. */
 export interface DoseProfile {
+  /** Fresh selections also respect the athlete's level on the day of preview. */
+  skillLevel?: import('./programShape').SkillLevel
   categoryId: number
   phase: string
   ageGroup: string

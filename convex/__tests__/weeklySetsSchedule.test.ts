@@ -841,6 +841,52 @@ describe('what the athlete actually trains', () => {
     ])
   })
 
+  it('matches two occurrences of one source lift without losing the second log on resume', async () => {
+    const { t, asAthlete, templateId, lifts } = await withLifts(['plank'], ['knee_plank'])
+    await t.run(async (ctx) => {
+      const [warmup, main] = (await ctx.db.get(templateId))!.exercises
+      await ctx.db.patch(templateId, { exercises: [warmup, main, { ...main, orderIndex: 2 }] })
+    })
+    const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+    })
+    const saved = (await t.run((ctx) => ctx.db.get(sessionId)))!
+    expect(saved.exercises.slice(1).map((e) => e.exerciseId)).toEqual([
+      lifts.knee_plank,
+      lifts.plank,
+    ])
+    saved.exercises[2].sets[0] = { completed: true, skipped: false, durationSeconds: 21 }
+    await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, {
+      sessionId,
+      exercises: saved.exercises,
+    })
+    const execute = await asAthlete.query(api.gppWorkoutSessions.getById, { sessionId })
+    expect(execute!.exercises.slice(1).map((e) => e.exerciseId)).toEqual([
+      lifts.knee_plank,
+      lifts.plank,
+    ])
+    expect(execute!.exercises[2].sets[0]).toMatchObject({ completed: true, durationSeconds: 21 })
+  })
+
+  it('keeps the calendar available when a future locked workout lacks an alternative', async () => {
+    const { t, ids, asAthlete, templateId } = await withLifts(['depth_jump'])
+    await t.run((ctx) =>
+      ctx.db.patch(templateId, { phase: 'SSP', week: 1, estimatedDurationMinutes: 37 })
+    )
+    const open = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W3D2,
+      skipCascade: true,
+    })
+    const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
+    expect(cards.find((card) => card.templateId === templateId)?.estimatedDurationMinutes).toBe(37)
+    expect(cards.some((card) => card.isInProgress)).toBe(true)
+    const resumed = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W3D2,
+    })
+    expect(resumed.sessionId).toBe(open.sessionId)
+  })
+
   it('keeps the starting max and missing max when both change mid-session', async () => {
     const { t, ids, asAthlete, templateId, lifts } = await withLifts(['bench_press', 'back_squat'])
     const max = { userId: ids.userId, source: 'user_input' as const, recordedAt: Date.now() }

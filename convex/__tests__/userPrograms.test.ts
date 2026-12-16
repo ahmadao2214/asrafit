@@ -4,7 +4,8 @@ import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { intakeArgs, revealProgram, type CompleteFirstRunAnswers } from '../../lib/firstRun'
-import { NO_STARTING_WORKOUT_MESSAGE, newPlanAnchors } from '../userPrograms'
+import { newPlanAnchors } from '../userPrograms'
+import { NO_STARTING_WORKOUT_MESSAGE } from '../programShape'
 import { calendarStart } from '../blockCompletion'
 import { getWorkoutForDate } from '../workoutCalendar'
 import { isoDate } from '../athleteClock'
@@ -342,6 +343,23 @@ describe('completeIntake never saves an empty plan', () => {
     }
   })
 
+  it('refuses Day 1 if the only exercise is restricted and there is no replacement', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    await t.run(async (ctx) => {
+      const original = (await ctx.db.query('exercises').first())!
+      await ctx.db.patch(original._id, { slug: 'depth_jump', name: 'Depth Jump' })
+    })
+    await expect(
+      t
+        .withIdentity({ subject: clerkId })
+        .mutation(api.userPrograms.completeIntake, intake(sportId))
+    ).rejects.toThrow(NO_STARTING_WORKOUT_MESSAGE)
+    const after = await rows(t, userId)
+    expect(after.programs).toHaveLength(0)
+    expect(after.user?.intakeCompletedAt).toBeUndefined()
+  })
+
   it('refuses a reassessment that moves to a level with no first workout', async () => {
     const t = newTest()
     const { sportId, userId } = await setup(t)
@@ -448,6 +466,10 @@ describe('First Run on an account with a half-saved program', () => {
     const programId = await withProgram(t, userId, sportId, {
       linkIntake: false,
     })
+    await t.run((ctx) => ctx.db.patch(userId, { intakeCompletedAt: 5000 }))
+    const state = () =>
+      t.withIdentity({ subject: clerkId }).query(api.userPrograms.getCurrentProgramState, {})
+    expect((await state())?.hasLinkedIntake).toBe(false)
     const sessionsBefore = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
 
     const result = await t
@@ -455,6 +477,7 @@ describe('First Run on an account with a half-saved program', () => {
       .mutation(api.userPrograms.completeIntake, intake(sportId))
 
     expect(result.keptExistingProgram).toBe(true)
+    expect((await state())?.hasLinkedIntake).toBe(true)
     const { user, programs, intakes } = await rows(t, userId)
     expect(programs).toHaveLength(1)
     expect(programs[0]).toMatchObject({

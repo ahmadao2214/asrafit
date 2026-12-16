@@ -339,7 +339,7 @@ export const moveWorkoutToDate = mutation({
 
     // Get intake for training days
     const intakeResponse = await ctx.db.get(program.intakeResponseId)
-    if (!intakeResponse) {
+    if (!intakeResponse || intakeResponse.userId !== user._id) {
       throw new Error('Intake response not found')
     }
 
@@ -596,7 +596,7 @@ export const getProgramCalendarMeta = query({
     }
 
     const intakeResponse = await ctx.db.get(program.intakeResponseId)
-    if (!intakeResponse) {
+    if (!intakeResponse || intakeResponse.userId !== user._id) {
       return null
     }
 
@@ -697,7 +697,7 @@ export const getFullProgramCalendar = query({
 
     // Get intake response for training days
     const intakeResponse = await ctx.db.get(program.intakeResponseId)
-    if (!intakeResponse) {
+    if (!intakeResponse || intakeResponse.userId !== user._id) {
       return null
     }
 

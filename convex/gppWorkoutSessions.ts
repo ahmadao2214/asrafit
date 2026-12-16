@@ -853,7 +853,10 @@ export const startSession = mutation({
     ])
     const rows = dosedRows(template, exerciseMap, profile, maxes)
     const scalingSnapshot = {
-      ...profile,
+      categoryId: profile.categoryId,
+      yearsOfExperience: profile.yearsOfExperience,
+      doseVersion: profile.doseVersion,
+      templateWeek: profile.templateWeek,
       phase: template.phase,
       ageGroup: normalizeAgeGroup(profile.ageGroup),
       prescriptions: rows.flatMap((row, i) =>

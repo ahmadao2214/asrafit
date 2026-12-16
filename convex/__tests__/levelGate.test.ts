@@ -155,6 +155,28 @@ describe('a workout above the athlete’s level', () => {
     expect((await start(ids.workouts.Advanced[0])).isExisting).toBe(true)
   })
 
+  it('checks athlete level even when years qualify, and ignores stale harder picks', async () => {
+    const { ids, asMe, t, saveOverrides } = await setup()
+    const templateId = ids.workouts.Advanced[0]
+    await t.run(async (ctx) => {
+      const intake = (await ctx.db.query('intake_responses').first())!
+      await ctx.db.patch(intake._id, { yearsOfExperience: 3 })
+      const exerciseId = await ctx.db.insert('exercises', {
+        slug: 'depth_jump',
+        name: 'Depth Jump',
+        tags: [],
+      })
+      await ctx.db.insert('exercises', { slug: 'box_jump', name: 'Box Jump', tags: [] })
+      const [row] = (await ctx.db.get(templateId))!.exercises
+      await ctx.db.patch(templateId, { exercises: [{ ...row, exerciseId }] })
+    })
+    await saveOverrides({ focus: templateId, day1: templateId })
+    const preview = await asMe.query(api.programTemplates.getWorkoutWithScaling, { templateId })
+    expect(preview!.exercises[0].exercise?.slug).toBe('box_jump')
+    const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(today!._id).toBe(ids.workouts.Moderate[0])
+  })
+
   it('cannot become today’s focus', async () => {
     const { ids, asMe } = await setup()
     const focus = asMe.mutation(api.scheduleOverrides.setTodayFocus, {

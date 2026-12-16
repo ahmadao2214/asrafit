@@ -1,7 +1,7 @@
 import { internalMutation, internalQuery, type MutationCtx } from './_generated/server'
 import type { Id } from './_generated/dataModel'
 import { v } from 'convex/values'
-import { savedPrescription } from './doses'
+import { savedPrescriptions } from './doses'
 import { calculateWeeksPerPhase } from './weekMapping'
 import { isWarmupExercise, mainTemplateIndices } from '../lib/executionOrder'
 import { isLoggedSet, sessionPrescription } from './gppWorkoutSessions'
@@ -379,12 +379,15 @@ export const inspect = internalQuery({
           // save with skipped sets, or with sets left out, is caught.
           const template = await ctx.db.get(session.templateId)
           const mainIndices = template ? mainTemplateIndices(template.exercises) : null
+          const prescriptions = savedPrescriptions(
+            session.scalingSnapshot,
+            template?.exercises ?? []
+          )
           const notLogged: number[] = []
           for (const index of mainIndices ?? []) {
             const slot = template!.exercises[index]
             const saved = session.exercises[index]
-            const intended =
-              session.scalingSnapshot && savedPrescription(session.scalingSnapshot, slot)
+            const intended = prescriptions[index]
             if (!saved || saved.exerciseId !== (intended?.exerciseId ?? slot.exerciseId)) {
               notLogged.push(index)
               continue

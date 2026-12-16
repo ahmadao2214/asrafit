@@ -22,8 +22,10 @@ import {
   type DoseProfile,
   type Intensity,
 } from './intensityScaling'
-import { candidateSlugs, selectExercises } from './exerciseSelection'
+import { selectExercises, ExerciseUnavailable } from './exerciseSelection'
+import { isAboveLevel } from './programShape'
 import { userTrainingYears } from './userPrograms'
+export { loadTemplateExercises } from './exerciseSelection'
 
 type TemplateRow = Doc<'program_templates'>['exercises'][number]
 
@@ -35,13 +37,17 @@ type TemplateRow = Doc<'program_templates'>['exercises'][number]
 export async function athleteDoseProfile(
   ctx: QueryCtx,
   userId: Id<'users'>,
-  program: Pick<Doc<'user_programs'>, 'gppCategoryId' | 'ageGroup' | 'intakeResponseId'>,
+  program: Pick<
+    Doc<'user_programs'>,
+    'gppCategoryId' | 'ageGroup' | 'intakeResponseId' | 'skillLevel'
+  >,
   phase: string
 ): Promise<DoseProfile & { doseVersion: number }> {
   const intake = program.ageGroup ? null : await ctx.db.get(program.intakeResponseId)
   const ageGroup = program.ageGroup ?? (intake?.userId === userId ? intake.ageGroup : undefined)
   return {
     categoryId: program.gppCategoryId,
+    skillLevel: program.skillLevel,
     phase,
     ageGroup: normalizeAgeGroup(ageGroup),
     yearsOfExperience: await userTrainingYears(ctx, userId),
@@ -51,43 +57,6 @@ export async function athleteDoseProfile(
 
 type Snapshot = NonNullable<Doc<'gpp_workout_sessions'>['scalingSnapshot']>
 type Template = Pick<Doc<'program_templates'>, 'exercises' | 'skillLevel'>
-
-/** Batch the template, one-hop alternatives and any previously saved choices. */
-export async function loadTemplateExercises(
-  ctx: QueryCtx,
-  templates: readonly Template[],
-  sessions: readonly Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot'>[] = []
-): Promise<Map<string, Doc<'exercises'>>> {
-  const ids = new Set(
-    templates.flatMap((template) => template.exercises.map((row) => row.exerciseId))
-  )
-  for (const session of sessions) {
-    for (const row of session.scalingSnapshot?.prescriptions ?? []) ids.add(row.exerciseId)
-  }
-  const map = new Map<string, Doc<'exercises'>>()
-  function add(doc: Doc<'exercises'> | null) {
-    if (!doc) return
-    map.set(doc._id, doc)
-    map.set(doc.slug, doc)
-  }
-  const docs = await Promise.all([...ids].map((id) => ctx.db.get(id)))
-  docs.forEach(add)
-  const missing = new Set<string>()
-  for (const doc of docs) {
-    if (!doc) continue
-    for (const slug of candidateSlugs(doc)) if (slug && !map.has(slug)) missing.add(slug)
-  }
-  const variants = await Promise.all(
-    [...missing].map((slug) =>
-      ctx.db
-        .query('exercises')
-        .withIndex('by_slug', (q) => q.eq('slug', slug))
-        .first()
-    )
-  )
-  variants.forEach(add)
-  return map
-}
 
 function prescribedRow(
   row: TemplateRow,
@@ -115,15 +84,24 @@ export function dosedRows(
   profile: DoseProfile,
   maxes: Readonly<Record<string, number>> = {}
 ) {
-  const selected = selectExercises(template.exercises, exercises, profile, template.skillLevel)
+  const level =
+    profile.skillLevel && isAboveLevel({ skillLevel: profile.skillLevel }, template)
+      ? profile.skillLevel
+      : template.skillLevel
+  const selected = selectExercises(template.exercises, exercises, profile, level)
   return template.exercises.map((row, i) =>
     prescribedRow(row, selected[i], profile, maxes[selected[i]._id])
   )
 }
 
-export function savedPrescription(snapshot: Snapshot, row: TemplateRow) {
-  if (isWarmupRow(row)) return
-  return snapshot.prescriptions?.find((p) => p.sourceId === row.exerciseId)
+/** Match repeated main lifts in occurrence order. A warm-up never consumes a main lift. */
+export function savedPrescriptions(snapshot: Snapshot | undefined, rows: readonly TemplateRow[]) {
+  const remaining = [...(snapshot?.prescriptions ?? [])]
+  return rows.map((row) => {
+    if (isWarmupRow(row)) return
+    const index = remaining.findIndex((p) => p.sourceId === row.exerciseId)
+    if (index !== -1) return remaining.splice(index, 1)[0]
+  })
 }
 
 /**
@@ -230,8 +208,9 @@ export function sessionDosedRows<Row extends TemplateRow>(
 ) {
   const snapshot = session.scalingSnapshot
   if (!snapshot) return legacyIntensityRows(rows, exercises, sessionIntensity(session), maxes)
-  return rows.map((row) => {
-    const saved = savedPrescription(snapshot, row)
+  const prescriptions = savedPrescriptions(snapshot, rows)
+  return rows.map((row, index) => {
+    const saved = prescriptions[index]
     const exercise = exercises.get(saved?.exerciseId ?? row.exerciseId)
     const max = snapshot.prescriptions ? saved?.oneRepMax : maxes[row.exerciseId]
     return prescribedRow(row, exercise, snapshot, max)
@@ -247,11 +226,18 @@ export function sessionIntensity(
 
 /** Minutes the template takes at the dose the athlete sees (the profile carries the week). */
 export function dosedMinutes(
-  template: Template,
+  template: Template & Pick<Doc<'program_templates'>, 'estimatedDurationMinutes'>,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   profile: DoseProfile
 ): number {
-  return estimateSessionMinutes(dosedRows(template, exercises, profile))
+  try {
+    return estimateSessionMinutes(dosedRows(template, exercises, profile))
+  } catch (error) {
+    // One unavailable workout must not hide the rest of the calendar. Only
+    // the card's estimate falls back. Starting the workout still refuses it.
+    if (error instanceof ExerciseUnavailable) return template.estimatedDurationMinutes
+    throw error
+  }
 }
 
 /** The athlete's one-rep maxes by exercise id, for target loads. */

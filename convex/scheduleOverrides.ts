@@ -269,7 +269,11 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     const focusTemplate = await ctx.db.get(overrideRecord.todayFocusTemplateId)
     // A focus saved before its phase was checked (or a stale one) is skipped
     // while the phase is locked: Today falls back to the program
-    if (focusTemplate && isPhaseUnlocked(program, focusTemplate.phase)) {
+    if (
+      focusTemplate &&
+      !isAboveLevel(program, focusTemplate) &&
+      isPhaseUnlocked(program, focusTemplate.phase)
+    ) {
       return getTemplateWithExercises(focusTemplate, { isFocusOverride: true })
     }
   }
@@ -281,7 +285,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   )
   const movedTemplateId = movedToToday ? completion.templateAt(movedToToday) : undefined
   const movedTemplate = movedTemplateId ? await ctx.db.get(movedTemplateId) : null
-  if (movedTemplate) {
+  if (movedTemplate && !isAboveLevel(program, movedTemplate)) {
     return getTemplateWithExercises(movedTemplate, { isSlotOverride: true })
   }
 
@@ -318,6 +322,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
         )
         return weekWorkouts.find((w) => w.day === day) ?? null
       }
+      if (isAboveLevel(program, overriddenTemplate))
+        return weekWorkouts.find((w) => w.day === day) ?? null
       return overriddenTemplate
     }
 

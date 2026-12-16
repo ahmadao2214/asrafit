@@ -10,11 +10,13 @@ import type { Doc, Id } from './_generated/dataModel'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 import {
   earnedSkillLevel,
+  NO_STARTING_WORKOUT_MESSAGE,
   isAboveLevel,
   programShape,
   trainingYears,
   type SkillLevel,
 } from './programShape'
+import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { isWarmupExercise } from '../lib/executionOrder'
 import { anchorsAfterCheckIn } from './blockCompletion'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
@@ -174,7 +176,8 @@ export const getCurrentProgramState = query({
 
     // Get intake response for sport info. The first game stays on the
     // initial intake, not a later check-in that copies the same weeks.
-    const intake = await ctx.db.get(program.intakeResponseId)
+    const linked = await ctx.db.get(program.intakeResponseId)
+    const intake = linked?.userId === user._id ? linked : null
     const intakes = await ctx.db
       .query('intake_responses')
       .withIndex('by_user', (q) => q.eq('userId', user._id))
@@ -201,6 +204,7 @@ export const getCurrentProgramState = query({
     }
 
     return {
+      hasLinkedIntake: !!intake,
       gppCategoryId: program.gppCategoryId,
       phase: program.currentPhase,
       skillLevel: program.skillLevel,
@@ -415,15 +419,12 @@ export const getIntakeHistory = query({
 // MUTATIONS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Shown when a sport and level has no first workout to start the plan on. */
-export const NO_STARTING_WORKOUT_MESSAGE =
-  "We couldn't build your plan yet. Nothing was saved, so try again in a moment."
-
-/** Whether GPP week 1 has a workout for this category and level. */
+/** Day 1 must be startable using the same selection rules as a real session. */
 async function hasStartingTemplate(
   ctx: MutationCtx,
   gppCategoryId: number,
-  skillLevel: SkillLevel
+  skillLevel: SkillLevel,
+  yearsOfExperience: number
 ): Promise<boolean> {
   const first = await ctx.db
     .query('program_templates')
@@ -437,9 +438,19 @@ async function hasStartingTemplate(
     )
     .first()
   if (!first || !first.exercises.some((row) => !isWarmupExercise(row))) return false
-  return (await Promise.all(first.exercises.map((row) => ctx.db.get(row.exerciseId)))).every(
-    Boolean
-  )
+  const exercises = await loadTemplateExercises(ctx, [first])
+  try {
+    selectExercises(
+      first.exercises,
+      exercises,
+      { phase: first.phase, yearsOfExperience },
+      skillLevel
+    )
+    return true
+  } catch (error) {
+    if (error instanceof ExerciseUnavailable) return false
+    throw error
+  }
 }
 
 const MAX_DAY_SKEW_MS = 48 * 60 * 60 * 1000
@@ -586,7 +597,7 @@ export const completeIntake = mutation({
     // Never save a plan with nothing in it: the level this intake assigns
     // must have a first workout for the program's category.
     const gppCategoryId = existingProgram?.gppCategoryId ?? sport.gppCategoryId
-    if (!(await hasStartingTemplate(ctx, gppCategoryId, skillLevel))) {
+    if (!(await hasStartingTemplate(ctx, gppCategoryId, skillLevel, args.yearsOfExperience))) {
       throw new ConvexError(NO_STARTING_WORKOUT_MESSAGE)
     }
 
