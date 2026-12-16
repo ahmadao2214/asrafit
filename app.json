@@ -118,6 +118,12 @@
         "projectId": "3f1a7f59-77a5-4ed1-a412-1b3b6099b9d5"
       }
     },
-    "owner": "amazinaz"
+    "owner": "amazinaz",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3f1a7f59-77a5-4ed1-a412-1b3b6099b9d5"
+    }
   }
 }

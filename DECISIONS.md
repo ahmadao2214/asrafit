@@ -272,3 +272,6 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-15 · Azhar · Nordic curls become 3 × 6, and 14–17 athletes in their first year start Build at no more than 2 sets and 60% on main lifts, if Greg agrees with the numbers.
 - 2026-12-15 · Lead · The Nordic dose also covers the band-assisted version and every category, phase and level, and rests at least 120 s: six hard lowerings on 30 s of rest would undo the point. The week table applies to the lighter start too, so it runs 1 / 2 / 2 / 1 sets. Still dose version 2, which no deployment has.
 - 2026-12-15 · Lead · Doses read years of training today (`userTrainingYears`: the last intake answer plus the years since), as the safety gate does. Before, the intake's number was used forever, so a returning athlete would stay on first-year sets and loads.
+- 2026-12-15 · Azhar · App changes go out as over-the-air updates where possible, not builds.
+- 2026-12-15 · Lead · Updates match builds by native fingerprint, not app version: the version has stayed at 1.0.0 for every build, so the default rule would send an update to builds that can't run it. Sentry's build-time options, npm scripts and .gitignore are left out of the fingerprint, since they don't change the native app.
+- 2026-12-15 · Lead · `bun run ota:publish` wraps `eas update`, which ignores eas.json's env and would ship an app with no backend address.
