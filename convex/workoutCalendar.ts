@@ -915,12 +915,10 @@ export const getFullProgramCalendar = query({
             const doneBy = completion.sessionFor(slot)
             const isCompleted = !!doneBy
             const isTodayDate = effectiveDateISO === todayISO
-            const isInProgress =
-              inProgressSession?.templateId.toString() === template._id.toString()
-            // The open session's own slot: the one it fills when finished
-            const openHere =
-              isInProgress && inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
-            const ownSession = doneBy ?? (openHere ? inProgressSession : null)
+            // The open session's own slot: the one it fills when finished. A
+            // later repeat of the same workout isn't in progress
+            const isInProgress = inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
+            const ownSession = doneBy ?? (isInProgress ? inProgressSession : null)
 
             calendarData[effectiveDateISO].workouts.push({
               templateId: template._id.toString(),

@@ -574,8 +574,12 @@ export const getWorkoutWithScaling = query({
       user._id,
       userProgram,
       template,
-      args
+      args,
+      // An open workout is resumed, which never cascades
+      { skipCascade: !!open }
     )
+    // The slot it fills: an open workout's own, as the calendar marks it
+    const slot = open ? plan.completion.slotFor(template._id, { redo: !!open.redo }) : plan.slot
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
     const ageGroup = normalizeAgeGroup(userProgram.ageGroup)
@@ -602,7 +606,7 @@ export const getWorkoutWithScaling = query({
       ...template,
       exercises: scaledExercises,
       // The plan week the workout is scheduled in (user week), for headings
-      scheduledWeek: plan.slot?.week ?? template.week,
+      scheduledWeek: slot?.week ?? template.week,
       // The length of the dose shown, not of the template's own numbers
       estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
       // Scaling context for reference (used internally)

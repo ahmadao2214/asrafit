@@ -266,7 +266,7 @@ function SectionBody({
     return (
       <YStack gap="$3">
         <Body testID="training-science-intensity-weeks">
-          Each block starts lighter and adds sets for a few weeks.
+          Most blocks start with fewer sets and add more each week or two.
         </Body>
         <YStack gap="$1">
           <SectionTitle>Recovery week</SectionTitle>

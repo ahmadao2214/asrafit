@@ -464,6 +464,39 @@ describe('Start, preview and Today share one plan (Astra review)', () => {
     }).toEqual({ cascade: true, today: 6, preview: 6, allocated: 6, savedWeek: 3 })
   })
 
+  it('a workout deleted from the schedule leaves its default in the shift (regression)', async () => {
+    const { t, ids, asAthlete } = await setup(
+      { yearsOfExperience: 3, ageGroup: '18-35' },
+      { weeksPerPhase: 4, currentWeek: 1 }
+    )
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...copy } = (await ctx.db.get(ids.templates.W1D2))!
+      const gone = await ctx.db.insert('program_templates', { ...copy, week: 9 })
+      await ctx.db.insert('user_schedule_overrides', {
+        userId: ids.userId,
+        userProgramId: ids.programId,
+        slotOverrides: [{ phase: 'GPP', week: 1, day: 2, templateId: gone }],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+      await ctx.db.delete(gone)
+    })
+    await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W2D2,
+      today: isoDay(new Date()),
+    })
+    const saved = await t.run((ctx) => ctx.db.query('user_schedule_overrides').first())
+    // Today takes it, the rest move down one slot, and none is lost or doubled
+    expect(
+      Object.fromEntries(saved!.slotOverrides.map((o) => [`W${o.week}D${o.day}`, o.templateId]))
+    ).toEqual({
+      W1D1: ids.templates.W2D2,
+      W1D2: ids.templates.W1D1,
+      W2D1: ids.templates.W1D2,
+      W2D2: ids.templates.W2D1,
+    })
+  })
+
   it('a Redo takes the latest week due, not a later open repeat', async () => {
     const athlete = await setup(
       { yearsOfExperience: 3, ageGroup: '18-35' },
@@ -539,6 +572,41 @@ describe('a started or finished workout keeps its own dose (Astra review)', () =
     })
     // A workout not started keeps its slot's week: week 1's second day is lighter
     expect(minutes(1, 2)).toBeLessThan(minutes(5, 2))
+  })
+
+  it('an open workout reads its own week, whatever today is (regression)', async () => {
+    const { ids, asAthlete } = await setup(
+      { yearsOfExperience: 3, ageGroup: '18-35' },
+      { weeksPerPhase: 4, currentWeek: 3 }
+    )
+    await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W4D1,
+      skipCascade: true,
+    })
+    const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: ids.templates.W4D1,
+      today: isoDay(new Date()),
+    })
+    expect({ week: preview!.scheduledWeek, sets: gobletSets(preview!.exercises) }).toEqual({
+      week: 4,
+      sets: 4,
+    })
+  })
+
+  it('only the open workout’s own card is in progress, not its later repeats (regression)', async () => {
+    const { ids, asAthlete } = await setup(
+      { yearsOfExperience: 3, ageGroup: '18-35' },
+      { weeksPerPhase: 8, currentWeek: 5 }
+    )
+    await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: ids.templates.W3D1,
+      skipCascade: true,
+    })
+    const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const open = Object.values(calendar!.calendarData)
+      .flatMap((day) => day.workouts)
+      .filter((card) => card.isInProgress)
+    expect(open.map((card) => `W${card.week}D${card.day}`)).toEqual(['W5D1'])
   })
 
   it('an open session from before snapshots previews at its old dose, as Execute shows it', async () => {

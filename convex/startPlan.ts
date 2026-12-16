@@ -132,8 +132,11 @@ async function cascadeFor(
     )
   const getTemplateForSlot = (slot: WorkoutSlot) => {
     const overrideId = overrideLookup.get(`${slot.phase}-${slot.week}-${slot.day}`)
-    if (overrideId) return allTemplates.find((t) => t._id.toString() === overrideId)
-    return defaultTemplateForSlot(slot)
+    // An override whose workout was deleted falls back to the default, as
+    // Today and completion read it: otherwise the shift would save one
+    // workout into two slots
+    const held = overrideId && allTemplates.find((t) => t._id.toString() === overrideId)
+    return held || defaultTemplateForSlot(slot)
   }
 
   // Which slot currently holds the selected workout
