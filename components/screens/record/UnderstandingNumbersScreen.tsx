@@ -2,14 +2,12 @@ import React from 'react'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { Body, Divider, Overline, Supporting, SurfaceCard, Title } from '../../system'
-import { primaryLiftExample } from '../../../lib/intensityScaling'
+import { primaryLiftExample, workingLoad } from '../../../lib/intensityScaling'
 import { formatPounds } from './maxes'
 import { RecordShell } from './RecordShell'
 
-/** Rounds a working weight down to the nearest 5 lb plate jump. */
-export function workingLoad(oneRepMax: number, percent: number): number {
-  return Math.floor((oneRepMax * percent) / 100 / 5) * 5
-}
+// The workout's own rounding, so the example's load is the load the workout shows
+export { workingLoad }
 
 /** The worked example's max when the athlete has not set one. */
 export const EXAMPLE_ONE_REP_MAX = 135

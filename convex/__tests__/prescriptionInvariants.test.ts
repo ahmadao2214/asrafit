@@ -11,6 +11,9 @@ import { convexModules } from '../../jest/convexModules'
 import type { Id } from '../_generated/dataModel'
 import { generateTemplate, PHASES, SKILL_LEVELS, WEEKS, DAYS } from '../generateTemplates'
 import { EXERCISES } from '../seedData'
+import { parseDose } from '../doseUnits'
+// What Training Science's worked example computes its load with
+import { workingLoad as exampleLoad } from '../../lib/intensityScaling'
 import {
   CATEGORY_PHASE_CONFIG,
   CURRENT_DOSE_VERSION,
@@ -25,6 +28,8 @@ import {
   getExerciseFocus,
   parseRepsString,
   prescribeTemplateExercise,
+  primaryLiftExample,
+  scaleRepsOrDuration,
   type AgeGroup,
   type CategoryId,
   type Phase,
@@ -210,10 +215,10 @@ describe('prescription invariants', () => {
     expect([...infeasible]).toEqual([])
   })
 
-  it('4. holds stay in seconds, carries and sprints in metres, steps only for walking drills', () => {
+  it('4. holds stay in seconds, carries and sprints in meters, steps only for walking drills', () => {
     const wrong = new Set<string>()
     for (const { row, dose } of everyDose()) {
-      const unit = parseRepsString(dose.reps)?.unit
+      const unit = parseDose(dose.reps)?.unit
       const exercise = BY_SLUG.get(row.slug)!
       const timedTemplate = /\d+\s*s\b|min/.test(row.reps)
       if (timedTemplate && dose.kind !== 'per_side' && unit !== 'seconds')
@@ -222,12 +227,13 @@ describe('prescription invariants', () => {
         wrong.add(`${row.slug} hold -> ${dose.reps}`)
       if ((exercise.tags.includes('carry') || row.slug.includes('sprint')) && unit !== 'meters')
         wrong.add(`${row.slug} -> ${dose.reps}`)
-      if (/steps?/.test(dose.reps) && !row.slug.startsWith('walking_'))
-        wrong.add(`${row.slug} steps`)
+      if (unit === 'steps' && !row.slug.startsWith('walking_')) wrong.add(`${row.slug} steps`)
     }
     expect([...wrong]).toEqual([])
     expect(doseFor('plank').reps).toBe('30s')
-    expect(doseFor('side_plank_hip_dip').reps).toBe('30s each side')
+    expect(doseFor('side_plank').reps).toBe('30s each side')
+    // Dips down and back up: reps each side, not a hold
+    expect(doseFor('side_plank_hip_dip').reps).toBe('8 each side')
     expect(doseFor('farmers_carry').reps).toBe('20 m')
     expect(doseFor('sprint').reps).toBe('20 m')
     expect(doseFor('pallof_press').reps).toBe('8 each side')
@@ -275,6 +281,42 @@ describe('prescription invariants', () => {
       )
     }).map((row) => row.slug)
     expect([...new Set(mobilityByMistake)]).toEqual([])
+  })
+
+  it('5b. each kind matches what the instructions ask for (regression)', () => {
+    // A two-leg squat holding a support: reps, not a 30 s hold each side
+    const assisted = doseFor('assisted_squat', 'SPP')
+    expect({ kind: assisted.kind, plainReps: /^\d+$/.test(assisted.reps) }).toEqual({
+      kind: 'bodyweight',
+      plainReps: true,
+    })
+    // "Rotate torso side to side with control": a controlled tempo, each side
+    const rotation = doseFor('kneeling_med_ball_rotation')
+    expect({ reps: rotation.reps, tempo: formatTempo(rotation.tempo!) }).toEqual({
+      reps: '8 each side',
+      tempo: '2.1.2',
+    })
+    // Throws and jumps drilled in the warm-up are throws and jumps as main work
+    for (const slug of [
+      'med_ball_chest_pass_warmup',
+      'box_jump_warmup',
+      'med_ball_rotational_pass',
+    ]) {
+      const dose = doseFor(slug)
+      expect({ slug, kind: dose.kind, tempo: formatTempo(dose.tempo!) }).toEqual({
+        slug,
+        kind: 'explosive',
+        tempo: 'x.x.x',
+      })
+    }
+    // Every exercise in the library: nothing with a strength, explosive or
+    // plyometric tag gets the one-easy-set mobility dose
+    const mobilityByMistake = EXERCISES.filter(
+      (exercise) =>
+        getDoseKind(exercise) === 'mobility' &&
+        exercise.tags.some((tag) => ['strength', 'explosive', 'plyometric'].includes(tag))
+    ).map((exercise) => exercise.slug)
+    expect(mobilityByMistake).toEqual([])
   })
 
   it('6b. warm-ups keep their template values', () => {
@@ -360,10 +402,52 @@ describe('prescription invariants', () => {
         scaledRestSeconds: 60,
       },
     ]
-    // (30 + 120) × 4 + (30 + 30) × 3 + (20 + 60) × 3 = 1020 s = 17 min, + 5
-    expect(estimateSessionMinutes(rows)).toBe(22)
+    // Rest only between sets, as Execute runs it:
+    // 30 × 4 + 120 × 3 + 30 × 3 + 30 × 2 + 20 × 3 + 60 × 2 = 810 s = 13.5 min, + 5
+    expect(estimateSessionMinutes(rows)).toBe(19)
     // Each side counts twice
     expect(estimateSessionMinutes([{ sets: 1, reps: '30s each side', restSeconds: 0 }])).toBe(6)
+  })
+
+  it('7b. no rest after the last set of an exercise, and yards are distance, not reps', () => {
+    const minutes = (reps: string, sets: number, restSeconds: number) =>
+      estimateSessionMinutes([{ sets, reps, restSeconds }])
+    // One set: no rest at all. 10 min of rest after it would have made it 15.
+    expect(minutes('60s', 1, 600)).toBe(6)
+    // 20 yards is 20 s of work, not 20 reps of 3 s (60 s)
+    expect(minutes('20 yards', 6, 0)).toBe(minutes('20 m', 6, 0))
+    expect(minutes('20 yards', 30, 0)).toBe(15)
+  })
+
+  it("7c. Training Science's worked example and the workout round a load the same way", () => {
+    // The example: 4 × 10 at 65% of a 135 lb max is 85 lb; the workout said 88 lb
+    const example = primaryLiftExample('GPP')
+    const dose = prescribeTemplateExercise({
+      row: { sets: 4, reps: '10', restSeconds: 90, section: 'main' },
+      exercise: BY_SLUG.get('back_squat'),
+      profile: {
+        categoryId: 2,
+        phase: 'GPP',
+        ageGroup: '18-35',
+        yearsOfExperience: 3,
+        doseVersion: CURRENT_DOSE_VERSION,
+      },
+      oneRepMax: 135,
+    })
+    const percent = Math.round(example.percent * 100)
+    expect(dose.percentOf1RM).toBe(percent)
+    expect(dose.targetWeight).toBe(exampleLoad(135, percent))
+    expect(dose.targetWeight).toBe(85)
+  })
+
+  it('1. a session without a scaling snapshot reads its rep strings as it always has', () => {
+    // The Low/Moderate/High fallback scales bodyweight work with this parser
+    expect(scaleRepsOrDuration('30s each side', 0.67)).toBe('30s each side')
+    expect(scaleRepsOrDuration('20 m', 0.67)).toBe('20 m')
+    expect(scaleRepsOrDuration('16 steps', 0.67)).toBe('16 steps')
+    expect(scaleRepsOrDuration('30s', 0.67)).toBe('20s')
+    expect(scaleRepsOrDuration('10', 1.3)).toBe('13')
+    expect(parseRepsString('30s each side')).toBeNull()
   })
 })
 
@@ -404,7 +488,8 @@ async function athleteWithWorkout() {
       week: 1,
       day: 1,
       name: 'Lower Body Foundation',
-      estimatedDurationMinutes: 30,
+      // A stored estimate no dose would give: the screens must not show it
+      estimatedDurationMinutes: 99,
       exercises: [
         row('dead_bug', 0, 'warmup'),
         ...SLUGS.map((slug, index) => row(slug, index + 1, 'main')),
@@ -509,7 +594,9 @@ describe('preview, execution and Today show one dose', () => {
     expect(bySlug.pallof_press).toMatchObject({ scaledReps: '8 each side' })
     // The card's minutes are the shown dose's minutes
     expect(preview!.estimatedDurationMinutes).toBe(estimateSessionMinutes(preview!.exercises))
-    expect(preview!.estimatedDurationMinutes).not.toBe(30)
+    expect(preview!.estimatedDurationMinutes).not.toBe(99)
+    // Execute's length is the same dose's length, not the stored template estimate
+    expect(execute!.template!.estimatedDurationMinutes).toBe(preview!.estimatedDurationMinutes)
   })
 
   it('a session started before dose version 2 keeps its old dose', async () => {
@@ -531,5 +618,64 @@ describe('preview, execution and Today show one dose', () => {
     // Version 1 numbers: plank as reps, the carry as reps at a %
     expect(plank).toMatchObject({ scaledReps: '8' })
     expect(carry).toMatchObject({ scaledReps: '6', percentOf1RM: 35 })
+  })
+
+  it('a session with no scaling snapshot keeps its old dose, in Execute and on Today', async () => {
+    const { t, ids, asMe } = await athleteWithWorkout()
+    // The plank prescribed as a timed hold each side, as an old template could
+    await t.run(async (ctx) => {
+      const template = (await ctx.db.get(ids.templateId))!
+      await ctx.db.patch(ids.templateId, {
+        exercises: template.exercises.map((row) =>
+          row.exerciseId === ids.exerciseIds.plank ? { ...row, reps: '30s each side' } : row
+        ),
+      })
+    })
+    const sessionId = await t.run((ctx) =>
+      ctx.db.insert('gpp_workout_sessions', {
+        userId: ids.userId,
+        templateId: ids.templateId,
+        userProgramId: ids.userProgramId,
+        startedAt: Date.now(),
+        status: 'in_progress',
+        exercises: [],
+        targetIntensity: 'Low',
+      })
+    )
+    const execute = await asMe.query(api.gppWorkoutSessions.getById, { sessionId })
+    const plank = execute!.template!.exercises.find((e) => e.exercise?.slug === 'plank')
+    // Low intensity scaled "30s" to "20s", and never read "30s each side": it stays
+    expect(plank).toMatchObject({ scaledReps: '30s each side' })
+    // Today's paused card reads the session's dose, field by field
+    const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(today!.exercises.map(doseOf)).toEqual(execute!.template!.exercises.map(doseOf))
+    expect(today!.estimatedDurationMinutes).toBe(execute!.template!.estimatedDurationMinutes)
+  })
+})
+
+describe('estimated maxes come only from sets counted in reps', () => {
+  it('refuses a carry and accepts a squat (regression)', async () => {
+    const { ids, asMe } = await athleteWithWorkout()
+    // A 20 m carry at 50 lb is not 20 reps: no 83 lb max
+    await expect(
+      asMe.mutation(api.userMaxes.calculateAndSaveMax, {
+        exerciseId: ids.exerciseIds.farmers_carry,
+        weight: 50,
+        reps: 20,
+      })
+    ).rejects.toThrow('Only sets counted in reps can estimate a max')
+    await expect(
+      asMe.mutation(api.userMaxes.calculateAndSaveMax, {
+        exerciseId: ids.exerciseIds.plank,
+        weight: 25,
+        reps: 30,
+      })
+    ).rejects.toThrow('Only sets counted in reps')
+    const squat = await asMe.mutation(api.userMaxes.calculateAndSaveMax, {
+      exerciseId: ids.exerciseIds.back_squat,
+      weight: 200,
+      reps: 5,
+    })
+    expect(squat).toMatchObject({ oneRepMax: 233 })
   })
 })

@@ -5,7 +5,7 @@ import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
-import type { ExecuteData, SetEditData } from '../../../lib/workoutScreens'
+import { countPhrase, type ExecuteData, type SetEditData } from '../../../lib/workoutScreens'
 import {
   ActionButton,
   Body,
@@ -302,7 +302,7 @@ function SetEditFields({
         label={data.primaryLabel ?? 'Save'}
         accessibilityLabel={
           data.primaryLabel === 'Log Set'
-            ? `Log Set, ${reps} ${reps === 1 ? 'rep' : 'reps'}`
+            ? `Log Set, ${countPhrase(reps, data.countLabel)}`
             : undefined
         }
         onPress={() => onSave?.({ reps, load, rpe })}

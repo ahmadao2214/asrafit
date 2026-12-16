@@ -6,11 +6,16 @@
 import type { QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import {
+  BODYWEIGHT_INTENSITY_CONFIG,
   CURRENT_DOSE_VERSION,
+  INTENSITY_CONFIG,
   estimateSessionMinutes,
+  isBodyweightExercise,
   normalizeAgeGroup,
   prescribeTemplateExercise,
+  scaleRepsOrDuration,
   type DoseProfile,
+  type Intensity,
 } from './intensityScaling'
 
 type TemplateRow = Doc<'program_templates'>['exercises'][number]
@@ -75,6 +80,120 @@ export function dosedRows<Row extends TemplateRow>(
       }),
     }
   })
+}
+
+/**
+ * A session saved before the scaling snapshot: its rows scaled by the old
+ * Low/Moderate/High intensity, exactly as it was always shown.
+ */
+export function legacyIntensityRows<Row extends TemplateRow>(
+  rows: readonly Row[],
+  exercises: ReadonlyMap<string, Doc<'exercises'>>,
+  intensity: Intensity,
+  maxes: Readonly<Record<string, number>> = {}
+) {
+  const config = INTENSITY_CONFIG[intensity]
+  const bwConfig = BODYWEIGHT_INTENSITY_CONFIG[intensity]
+  const avgPercent = (config.oneRepMaxPercent.min + config.oneRepMaxPercent.max) / 2
+
+  return rows.map((prescription) => {
+    const exercise = exercises.get(prescription.exerciseId.toString())
+    const oneRepMax = maxes[prescription.exerciseId.toString()]
+    const isBW = isBodyweightExercise(exercise?.equipment)
+
+    // Parse original reps to number for weighted exercises
+    const repsMatch = prescription.reps.match(/^(\d+)/)
+    const baseReps = repsMatch ? parseInt(repsMatch[1]) : 8
+
+    if (isBW) {
+      // Bodyweight exercise scaling
+      const scaledReps = scaleRepsOrDuration(prescription.reps, bwConfig.repsMultiplier)
+
+      // Determine variant based on intensity
+      let exerciseSlug = exercise?.slug || ''
+      let isSubstituted = false
+
+      if (exercise?.progressions) {
+        if (intensity === 'Low' && exercise.progressions.easier) {
+          exerciseSlug = exercise.progressions.easier
+          isSubstituted = true
+        } else if (intensity === 'High' && exercise.progressions.harder) {
+          exerciseSlug = exercise.progressions.harder
+          isSubstituted = true
+        }
+      }
+
+      return {
+        ...prescription,
+        exercise,
+        // Scaled values
+        scaledSets: prescription.sets,
+        scaledReps: scaledReps,
+        scaledRestSeconds: Math.max(
+          15,
+          Math.round(prescription.restSeconds * config.restMultiplier)
+        ),
+        // Intensity metadata
+        isBodyweight: true,
+        isSubstituted,
+        substitutedExerciseSlug: isSubstituted ? exerciseSlug : undefined,
+        rpeTarget: config.rpeTarget,
+      }
+    } else {
+      // Weighted exercise scaling
+      const scaledSets = Math.max(1, Math.round(prescription.sets * config.setsMultiplier))
+      const scaledReps = Math.max(1, Math.round(baseReps * config.repsMultiplier))
+      const scaledRest = Math.max(15, Math.round(prescription.restSeconds * config.restMultiplier))
+
+      return {
+        ...prescription,
+        exercise,
+        // Scaled values
+        scaledSets,
+        scaledReps: String(scaledReps),
+        scaledRestSeconds: scaledRest,
+        // Weight calculation (if 1RM known)
+        targetWeight: oneRepMax ? Math.round(oneRepMax * avgPercent) : undefined,
+        percentOf1RM: Math.round(avgPercent * 100),
+        // Intensity metadata
+        isBodyweight: false,
+        isSubstituted: false,
+        rpeTarget: config.rpeTarget,
+        hasOneRepMax: !!oneRepMax,
+      }
+    }
+  })
+}
+
+/** The legacy intensity's numbers a session without a snapshot reports beside its rows. */
+export function legacyIntensityConfig(intensity: Intensity) {
+  const config = INTENSITY_CONFIG[intensity]
+  const avgPercent = (config.oneRepMaxPercent.min + config.oneRepMaxPercent.max) / 2
+  return { percentOf1RM: Math.round(avgPercent * 100), rpeTarget: config.rpeTarget }
+}
+
+/**
+ * A session's rows at the dose it started with: its scaling snapshot's dose
+ * version, or the old intensity scaling for a session from before snapshots.
+ * Execute, Today's paused card and the review of a finished session all read
+ * this, never the dose a fresh start would get today.
+ */
+export function sessionDosedRows<Row extends TemplateRow>(
+  session: Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot' | 'targetIntensity'>,
+  rows: readonly Row[],
+  exercises: ReadonlyMap<string, Doc<'exercises'>>,
+  maxes: Readonly<Record<string, number>> = {}
+) {
+  return session.scalingSnapshot
+    ? dosedRows(rows, exercises, session.scalingSnapshot, maxes)
+    : legacyIntensityRows(rows, exercises, sessionIntensity(session), maxes)
+}
+
+/** The old intensity a session without a snapshot was scaled by. */
+export function sessionIntensity(
+  session: Pick<Doc<'gpp_workout_sessions'>, 'targetIntensity'>
+): Intensity {
+  return (session.targetIntensity || 'Moderate') as Intensity
 }
 
 /** Minutes the template takes at the dose the athlete sees. */

@@ -17,11 +17,6 @@ import {
   pausedSecondsAfterResume,
 } from '../lib/sessionTiming'
 import {
-  INTENSITY_CONFIG,
-  BODYWEIGHT_INTENSITY_CONFIG,
-  scaleRepsOrDuration,
-  isBodyweightExercise,
-  type Intensity,
   // Category-specific intensity imports
   type CategoryId,
   type AgeGroup,
@@ -29,10 +24,18 @@ import {
   getExperienceBucket,
   normalizeAgeGroup,
   prescribeTemplateExercise,
+  estimateSessionMinutes,
   type TemplateExerciseRow,
   type DosedExercise,
 } from './intensityScaling'
-import { athleteDoseProfile, dosedRows, loadTemplateExercises } from './doses'
+import {
+  athleteDoseProfile,
+  dosedRows,
+  legacyIntensityConfig,
+  legacyIntensityRows,
+  loadTemplateExercises,
+  sessionIntensity,
+} from './doses'
 
 /**
  * GPP Workout Sessions - Execution Tracking
@@ -451,6 +454,8 @@ export const getById = query({
         template: {
           ...template,
           exercises: scaledExercises,
+          // The length of the dose this session shows, as Today and the preview give it
+          estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
           // Category-specific context
           scalingContext: {
             categoryId,
@@ -464,81 +469,13 @@ export const getById = query({
     }
 
     // FALLBACK: Use old intensity system (Low/Moderate/High) for backward compatibility
-    const intensity = (session.targetIntensity || 'Moderate') as Intensity
-    const config = INTENSITY_CONFIG[intensity]
-    const bwConfig = BODYWEIGHT_INTENSITY_CONFIG[intensity]
-    const avgPercent = (config.oneRepMaxPercent.min + config.oneRepMaxPercent.max) / 2
-
-    const scaledExercises = template.exercises.map((prescription) => {
-      const exercise = exerciseMap.get(prescription.exerciseId.toString())
-      const oneRepMax = userMaxMap[prescription.exerciseId.toString()]
-      const isBW = isBodyweightExercise(exercise?.equipment)
-
-      // Parse original reps to number for weighted exercises
-      const repsMatch = prescription.reps.match(/^(\d+)/)
-      const baseReps = repsMatch ? parseInt(repsMatch[1]) : 8
-
-      if (isBW) {
-        // Bodyweight exercise scaling
-        const scaledReps = scaleRepsOrDuration(prescription.reps, bwConfig.repsMultiplier)
-
-        // Determine variant based on intensity
-        let exerciseSlug = exercise?.slug || ''
-        let isSubstituted = false
-
-        if (exercise?.progressions) {
-          if (intensity === 'Low' && exercise.progressions.easier) {
-            exerciseSlug = exercise.progressions.easier
-            isSubstituted = true
-          } else if (intensity === 'High' && exercise.progressions.harder) {
-            exerciseSlug = exercise.progressions.harder
-            isSubstituted = true
-          }
-        }
-
-        return {
-          ...prescription,
-          exercise,
-          // Scaled values
-          scaledSets: prescription.sets,
-          scaledReps: scaledReps,
-          scaledRestSeconds: Math.max(
-            15,
-            Math.round(prescription.restSeconds * config.restMultiplier)
-          ),
-          // Intensity metadata
-          isBodyweight: true,
-          isSubstituted,
-          substitutedExerciseSlug: isSubstituted ? exerciseSlug : undefined,
-          rpeTarget: config.rpeTarget,
-        }
-      } else {
-        // Weighted exercise scaling
-        const scaledSets = Math.max(1, Math.round(prescription.sets * config.setsMultiplier))
-        const scaledReps = Math.max(1, Math.round(baseReps * config.repsMultiplier))
-        const scaledRest = Math.max(
-          15,
-          Math.round(prescription.restSeconds * config.restMultiplier)
-        )
-
-        return {
-          ...prescription,
-          exercise,
-          // Scaled values
-          scaledSets,
-          scaledReps: String(scaledReps),
-          scaledRestSeconds: scaledRest,
-          // Weight calculation (if 1RM known)
-          targetWeight: oneRepMax ? Math.round(oneRepMax * avgPercent) : undefined,
-          percentOf1RM: Math.round(avgPercent * 100),
-          // Intensity metadata
-          isBodyweight: false,
-          isSubstituted: false,
-          rpeTarget: config.rpeTarget,
-          hasOneRepMax: !!oneRepMax,
-        }
-      }
-    })
+    const intensity = sessionIntensity(session)
+    const scaledExercises = legacyIntensityRows(
+      template.exercises,
+      exerciseMap,
+      intensity,
+      userMaxMap
+    )
 
     const normalizedSessionExercises = alignSessionExercises(
       template.exercises,
@@ -555,11 +492,9 @@ export const getById = query({
       template: {
         ...template,
         exercises: scaledExercises,
+        estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
         appliedIntensity: intensity,
-        intensityConfig: {
-          percentOf1RM: Math.round(avgPercent * 100),
-          rpeTarget: config.rpeTarget,
-        },
+        intensityConfig: legacyIntensityConfig(intensity),
       },
     }
   },

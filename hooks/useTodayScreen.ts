@@ -110,9 +110,13 @@ export function useTodayScreen(): TodayScreenModel {
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)
   const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, athleteDay)
+  // A paused workout is today's focus at the dose its session started with,
+  // as Execute shows it; only a workout not yet started is previewed fresh
+  const pausedFocus =
+    !!todayWorkout && '_isInProgress' in todayWorkout && todayWorkout._isInProgress
   const scaledTodayWorkout = useQuery(
     api.programTemplates.getWorkoutWithScaling,
-    todayWorkout ? { templateId: todayWorkout._id } : 'skip'
+    todayWorkout && !pausedFocus ? { templateId: todayWorkout._id } : 'skip'
   )
   const todaySession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
@@ -128,7 +132,7 @@ export function useTodayScreen(): TodayScreenModel {
     return { status: 'loading' }
   }
 
-  const resolvedTodayWorkout = scaledTodayWorkout ?? todayWorkout
+  const resolvedTodayWorkout = pausedFocus ? todayWorkout : (scaledTodayWorkout ?? todayWorkout)
   const sport = resolveSportSlug(programState?.sportName)
   const onSelectTab = (tab: AthleteTabId) => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
 

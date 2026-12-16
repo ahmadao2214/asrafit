@@ -7,7 +7,13 @@ import type { Doc, Id } from './_generated/dataModel'
 import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
-import { athleteDoseProfile, dosedRows, loadMaxes, loadTemplateExercises } from './doses'
+import {
+  athleteDoseProfile,
+  dosedRows,
+  loadMaxes,
+  loadTemplateExercises,
+  sessionDosedRows,
+} from './doses'
 import { estimateSessionMinutes } from './intensityScaling'
 
 /**
@@ -198,20 +204,13 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     const inProgressTemplate = await ctx.db.get(inProgressSession.templateId)
     if (inProgressTemplate) {
       const exerciseMap = await loadTemplateExercises(ctx, [inProgressTemplate])
-      // The doses the session started with; a session from before the
-      // scaling snapshot shows its template's numbers
-      const snapshot = inProgressSession.scalingSnapshot
-      const exercises = snapshot
-        ? dosedRows(
-            inProgressTemplate.exercises,
-            exerciseMap,
-            snapshot,
-            await loadMaxes(ctx, user._id)
-          )
-        : inProgressTemplate.exercises.map((prescription) => ({
-            ...prescription,
-            exercise: exerciseMap.get(prescription.exerciseId.toString()),
-          }))
+      // The doses the session started with, as Execute shows them
+      const exercises = sessionDosedRows(
+        inProgressSession,
+        inProgressTemplate.exercises,
+        exerciseMap,
+        await loadMaxes(ctx, user._id)
+      )
       return {
         ...inProgressTemplate,
         exercises,

@@ -7,7 +7,8 @@ The dose rules the app runs today (dose version 2), for review without reading `
 `getExerciseDose` decides every dose an athlete sees for a main exercise. Every screen reads it through `prescribeTemplateExercise`: workout preview, session start (the sets it allocates), the workout screen, Today (including a paused workout), the review and "last time", and the duration estimate on Today, the calendar and the workout card. Templates choose exercises and their order only.
 
 - **Warm-ups** keep the values the template stores. They do not go through the scaler.
-- **Sessions already started** keep their dose. A session records `doseVersion` in its scaling snapshot. One with no version was started under version 1 and is still shown with the old function (`getCategoryExerciseParameters`), which must not change.
+- **Sessions already started** keep their dose. A session records `doseVersion` in its scaling snapshot. One with no version was started under version 1 and is still shown with the old function (`getCategoryExerciseParameters`), which must not change. A session from before the scaling snapshot keeps the old Low/Moderate/High scaling, and its rep parser (`parseRepsString`) reads strings exactly as it always has.
+- **Paused and finished workouts** show their own session's dose (`sessionDosedRows` in `convex/doses.ts`) on Today, Workout detail and the History review. Only a fresh start or a redo shows today's preview.
 - **Week**: the dose does not change by week yet.
 
 ## Exercise kinds
@@ -18,18 +19,18 @@ Each exercise gets one kind. An explicit table (`DOSE_KIND_BY_SLUG`) comes first
 |------|-----|------------|------|-------|------------|
 | `primary_lift` | The 12 lifts in `PERCENT_1RM_LIFTS` (below) | GPP 10, SPP 8, SSP 6 | at least 120 s | phase tempo; `x.x.x` for push press | %1RM, and a target load when a max is set |
 | `loaded_lift` | Any other barbell or trap-bar squat, hinge or press | as `primary_lift` | at least 120 s | phase tempo | RPE |
-| `explosive` | Jumps, throws, slams, swings (tags `plyometric`, `explosive`, `reactive`, `power`) | 6 | at least 120 s | `x.x.x` | RPE |
+| `explosive` | Jumps, throws, slams, swings (tags `plyometric`, `explosive`, `reactive`, `power`), and the med-ball throws and jumps drilled in the warm-up | 6 | at least 120 s | `x.x.x` | RPE |
 | `sprint` | `sprint`, `shuttle_sprint` | 20 m | at least 120 s | none | RPE |
 | `carry` | Tag `carry` | 20 m | the category's short power rest (60 s, 120 s in some SSP) | none | RPE |
 | `conditioning` | Sleds, crawls, mountain climbers, burpees | 20 m, 10 m, 30 s or reps, per exercise | short power rest | none | RPE |
-| `hold` | Tag `isometric`, planks, `side_plank_hip_dip` | 30s (30s each side for side and single-arm holds) | category strength rest | none | RPE |
-| `per_side` | Pallof press, plank shoulder taps, dead bug, bird dog, woodchops | GPP/SPP 8 each side, SSP 6 each side | category strength rest | phase tempo | RPE |
+| `hold` | Tag `isometric`, planks | 30s (30s each side for side and single-arm holds) | category strength rest | none | RPE |
+| `per_side` | Pallof press, plank shoulder taps, dead bug, bird dog, woodchops, kneeling med-ball rotation, side plank hip dip | GPP/SPP 8 each side, SSP 6 each side | category strength rest | phase tempo | RPE |
 | `walking` | Walking lunge | 16 steps (12 in SSP) | category strength rest | phase tempo | RPE |
 | `unilateral` | Single-leg and single-arm strength work, lateral lunge, Cossack squat | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
 | `upper_accessory` | Dumbbell and bodyweight push/pull | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
 | `core` | Leg raises, toes to bar | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
-| `bodyweight`, `general_strength` | Everything else (goblet squat, Nordic curl) | the category matrix | category strength rest | phase tempo | RPE ("Bodyweight" for bodyweight work) |
-| `mobility` | Stretches, foam rolling, warm-up drills used as main work | 1 × 30s each side | 30 s | none | RPE 2–3 |
+| `bodyweight`, `general_strength` | Everything else (goblet squat, Nordic curl, assisted squat) | the category matrix | category strength rest | phase tempo | RPE ("Bodyweight" for bodyweight work) |
+| `mobility` | Stretches, foam rolling, warm-up drills (other than throws and jumps) used as main work | 1 × 30s each side | 30 s | none | RPE 2–3 |
 
 Only walking drills count steps.
 
@@ -68,7 +69,15 @@ Primary lifts, other barbell lifts, explosive work and sprints rest at least 120
 
 ## Session length
 
-`estimateSessionMinutes` adds, for each exercise, its sets × (work + rest), then 5 minutes of transitions. Work is 3 s per rep (twice for each side), the seconds of a hold (twice for each side), 1 s per metre and 1.5 s per step. It is fed the dose the athlete sees, so the minutes on Today, the calendar and the workout card match the workout.
+`estimateSessionMinutes` adds, for each exercise, its sets × work plus the rest between its sets (one fewer rest than sets: Execute rests nothing after an exercise's last set), then 5 minutes of transitions. Work is 3 s per rep, the seconds of a hold, 1 s per meter or yard and 1.5 s per step, twice for anything each side. It is fed the dose the athlete sees, so the minutes on Today, the calendar, the workout card and the workout screen match.
+
+## Units
+
+`convex/doseUnits.ts` reads every prescription string ("8", "8 each side", "30s each side", "20 m", "20 yards", "16 steps") for the app and the server. Only sets counted in reps feed volume, records and estimated maxes; meters, yards, seconds and steps never do, and the server refuses an estimated max from a carry, sprint, hold, walking drill, mobility drill or timed or distance conditioning (`countsLiftedReps`). A set of "8 each side" counts one side's 8 reps, as it always has.
+
+## Loads
+
+A target load is the %1RM of the max rounded down to the nearest 5 lb (`workingLoad`). Training Science's worked example uses the same function, so 65% of 135 lb is 85 lb on both.
 
 ## Not decided here
 

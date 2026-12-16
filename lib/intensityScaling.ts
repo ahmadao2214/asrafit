@@ -54,3 +54,6 @@ export {
   getAvgOneRepMaxPercent,
   getRpeTarget,
 } from '../convex/intensityScaling'
+
+// A working load from a max, rounded as the workout's target load is
+export { workingLoad } from '../convex/doseUnits'

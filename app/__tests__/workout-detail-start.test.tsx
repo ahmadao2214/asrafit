@@ -63,6 +63,7 @@ jest.mock('../../convex/_generated/api', () => ({
       getSessionForTemplate: 'getSessionForTemplate',
       getLastCompletedSessionForTemplate: 'getLastCompletedSessionForTemplate',
       getCurrentSession: 'getCurrentSession',
+      getById: 'getById',
       startSession: 'startSession',
     },
     userPrograms: {
@@ -207,6 +208,27 @@ describe('Workout detail', () => {
       templateId: 'template_1',
       exerciseOrder: [2, 1],
     })
+  })
+
+  it("shows a paused workout at its own session's dose, not today's preview (regression)", () => {
+    mockQueries.getSessionForTemplate = { _id: 'session_7', status: 'in_progress' }
+    // The session started at 2 × 30s each side; a start today would get 4 × 8
+    mockQueries.getById = {
+      template: {
+        ...template,
+        estimatedDurationMinutes: 25,
+        exercises: template.exercises.map((row) =>
+          row.section === 'main'
+            ? { ...row, scaledSets: 2, scaledReps: '30s each side', targetWeight: undefined }
+            : row
+        ),
+      },
+    }
+    const { getByTestId } = renderRoute()
+    expect(getByTestId('workout-detail-lift-goblet_squat-value')).toHaveTextContent(
+      '2 × 30s each side'
+    )
+    expect(getByTestId('workout-detail-meta')).toHaveTextContent(/^25 min/)
   })
 
   it('opens a lift in a sheet over the detail and closes it', () => {

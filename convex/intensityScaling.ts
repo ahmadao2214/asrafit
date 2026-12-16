@@ -19,6 +19,8 @@
  * - High: Heavier load, more sets, fewer reps, shorter rest, higher RPE
  */
 
+import { workSecondsPerSet, workingLoad } from './doseUnits'
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -531,7 +533,7 @@ export const BODYWEIGHT_VARIANT_MATRIX: Record<
  */
 export function parseRepsString(reps: string): {
   value: number
-  unit: 'reps' | 'seconds' | 'meters'
+  unit: 'reps' | 'seconds'
   suffix?: string
 } | null {
   const trimmed = reps.trim().toLowerCase()
@@ -539,26 +541,6 @@ export function parseRepsString(reps: string): {
   // Handle AMRAP - cannot scale
   if (trimmed === 'amrap') {
     return null
-  }
-
-  // Handle distance: "20 m", "20m", "20 meters"
-  const metreMatch = reps.match(/^(\d+(?:\.\d+)?)\s*m(?:eters?|etres?)?$/i)
-  if (metreMatch) {
-    return { value: parseFloat(metreMatch[1]), unit: 'meters' }
-  }
-
-  // Handle timed sides: "30s each side"
-  const timedSideMatch = reps.match(
-    /^(\d+(?:\.\d+)?)\s*s(?:ec(?:onds?)?)?(\s+(?:each|per)\s+\w+)$/i
-  )
-  if (timedSideMatch) {
-    return { value: parseFloat(timedSideMatch[1]), unit: 'seconds', suffix: timedSideMatch[2] }
-  }
-
-  // Handle steps: "12 steps"
-  const stepMatch = reps.match(/^(\d+)(\s+steps?)$/i)
-  if (stepMatch) {
-    return { value: parseInt(stepMatch[1], 10), unit: 'reps', suffix: stepMatch[2] }
   }
 
   // Handle "each side", "per side", "each leg", etc.
@@ -610,19 +592,14 @@ export function parseRepsString(reps: string): {
  */
 export function formatScaledValue(
   value: number,
-  unit: 'reps' | 'seconds' | 'meters',
+  unit: 'reps' | 'seconds',
   suffix?: string
 ): string {
-  if (unit === 'meters') {
-    return `${Math.max(5, Math.round(value / 5) * 5)} m`
-  }
-
   if (unit === 'seconds') {
     // Round to nearest 5 seconds for cleaner display
     const rounded = Math.round(value / 5) * 5
     const clampedSeconds = Math.max(5, rounded)
 
-    if (suffix) return `${clampedSeconds}s${suffix}`
     if (clampedSeconds >= 60 && clampedSeconds % 60 === 0) {
       return `${clampedSeconds / 60} min`
     }
@@ -1392,9 +1369,9 @@ export const PERCENT_1RM_LIFTS: ReadonlySet<string> = new Set([
  * - loaded_lift: any other barbell or trap-bar squat, hinge or press. The
  *   main-lift sets and reps with effort (RPE) instead of %, rest ≥ 2 min.
  * - explosive: jumps, throws, ballistic lifts. Reps, explosive tempo, rest ≥ 2 min.
- * - sprint: metres, rest ≥ 2 min.
- * - carry: metres, short rest.
- * - conditioning: metres or seconds (see CONDITIONING_UNITS), short rest.
+ * - sprint: meters, rest ≥ 2 min.
+ * - carry: meters, short rest.
+ * - conditioning: meters or seconds (see CONDITIONING_UNITS), short rest.
  * - hold: seconds.
  * - per_side: reps each side (anti-rotation and coordination core work).
  * - walking: steps.
@@ -1427,6 +1404,8 @@ export const DOSE_KIND_BY_SLUG: Readonly<Record<string, DoseKind>> = {
   // Strength moves tagged mobility: main work gets a strength dose
   lateral_lunge: 'unilateral',
   cossack_squat: 'unilateral',
+  // A two-leg squat holding a support, tagged mobility: reps, not a hold
+  assisted_squat: 'bodyweight',
   // Core drills tagged warmup: main work gets a core dose, reps each side
   dead_bug: 'per_side',
   dead_bug_with_reach: 'per_side',
@@ -1446,8 +1425,8 @@ export const DOSE_KIND_BY_SLUG: Readonly<Record<string, DoseKind>> = {
   // Pressing and rowing tagged power: loaded strength reps
   kroc_row: 'unilateral',
   sa_rotational_bench_press: 'unilateral',
-  // Holds that the tags call dynamic
-  side_plank_hip_dip: 'hold',
+  // Dips down and back up from a side plank: reps each side, not a hold
+  side_plank_hip_dip: 'per_side',
   // Walking drills count steps
   walking_lunge: 'walking',
   // Conditioning tagged explosive
@@ -1458,7 +1437,8 @@ export const DOSE_KIND_BY_SLUG: Readonly<Record<string, DoseKind>> = {
   kettlebell_swing: 'explosive',
   med_ball_slam: 'explosive',
   rotational_med_ball_slam: 'explosive',
-  kneeling_med_ball_rotation: 'explosive',
+  // "Rotate torso side to side with control": controlled reps each side
+  kneeling_med_ball_rotation: 'per_side',
 }
 
 /** Distance or time for conditioning work, by slug. Anything else is reps. */
@@ -1508,7 +1488,10 @@ export function getDoseKind(exercise: {
   if (tags.includes('carry')) return 'carry'
   if (slug.includes('sprint')) return 'sprint'
   if (tags.includes('isometric') || slug.includes('plank')) return 'hold'
-  if (hasAnyTag(tags, ['mobility', 'cooldown', 'foam_rolling', 'warmup'])) return 'mobility'
+  // A throw or jump drilled in the warm-up is still a throw or jump as main work
+  const explosive = hasAnyTag(tags, ['plyometric', 'explosive'])
+  if (hasAnyTag(tags, ['mobility', 'cooldown', 'foam_rolling'])) return 'mobility'
+  if (tags.includes('warmup') && !explosive) return 'mobility'
   if (hasAnyTag(tags, ['plyometric', 'explosive', 'reactive', 'power'])) return 'explosive'
   if (tags.includes('conditioning')) return 'conditioning'
   if (slug.startsWith('walking_')) return 'walking'
@@ -1530,6 +1513,28 @@ export function getDoseKind(exercise: {
     default:
       return 'general_strength'
   }
+}
+
+/**
+ * True when a set of this exercise is counted in repetitions, so its count
+ * times its load is lifted work: an estimated max may come from it. Carries,
+ * sprints, holds, walking drills, mobility and conditioning done for distance
+ * or time count something else.
+ */
+export function countsLiftedReps(exercise: {
+  slug: string
+  tags: string[]
+  equipment?: string[]
+}): boolean {
+  const kind = getDoseKind(exercise)
+  if (kind === 'conditioning') return !(exercise.slug in CONDITIONING_UNITS)
+  return !(
+    kind === 'carry' ||
+    kind === 'sprint' ||
+    kind === 'hold' ||
+    kind === 'walking' ||
+    kind === 'mobility'
+  )
 }
 
 /** True for doses that rest at least HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS. */
@@ -1565,7 +1570,7 @@ const isSideExercise = (slug: string, tags: readonly string[]) =>
  * - novices (0–1 years) do at most NOVICE_MAX_SETS sets;
  * - primary lifts, explosive work and sprints rest at least 2 minutes;
  * - only PERCENT_1RM_LIFTS carry a %1RM;
- * - holds stay in seconds, carries and sprints in metres, walking drills in steps;
+ * - holds stay in seconds, carries and sprints in meters, walking drills in steps;
  * - explosive work carries an explosive tempo.
  */
 export function getExerciseDose(input: {
@@ -1832,7 +1837,8 @@ export function prescribeTemplateExercise(input: {
     tempo: dose.tempo ? formatTempo(dose.tempo) : undefined,
     rpeTarget: dose.rpe,
     percentOf1RM: percent !== null ? Math.round(percent * 100) : undefined,
-    targetWeight: percent !== null && oneRepMax ? Math.round(oneRepMax * percent) : undefined,
+    targetWeight:
+      percent !== null && oneRepMax ? workingLoad(oneRepMax, Math.round(percent * 100)) : undefined,
     hasOneRepMax: percent !== null && !!oneRepMax,
     isBodyweight,
     ...substitution,
@@ -1844,31 +1850,12 @@ export function prescribeTemplateExercise(input: {
 // SESSION LENGTH
 // ═══════════════════════════════════════════════════════════════════════════════
 
-/** Seconds of work per rep, per metre and per step for the estimate. */
-const SECONDS_PER_REP = 3
-const SECONDS_PER_METRE = 1
-const SECONDS_PER_STEP = 1.5
 /** Moving between exercises, setting up, loading the bar. */
 const TRANSITION_MINUTES = 5
 
-/** Seconds one set of `reps` takes, from its unit: "8", "8 each side", "30s each side", "20 m", "12 steps". */
-export function workSecondsPerSet(reps: string): number {
-  const parsed = parseRepsString(reps)
-  const value = parsed?.value ?? (parseInt(reps, 10) || 10)
-  const sides = /\b(each|per)\b/i.test(reps) ? 2 : 1
-  switch (parsed?.unit) {
-    case 'seconds':
-      return value * sides
-    case 'meters':
-      return value * SECONDS_PER_METRE
-    default:
-      if (/step/i.test(reps)) return value * SECONDS_PER_STEP
-      return value * SECONDS_PER_REP * sides
-  }
-}
-
 /**
- * Minutes a workout takes: work plus rest after every set, plus transitions.
+ * Minutes a workout takes: every set's work, the rest between sets (none
+ * after an exercise's last set, as Execute runs it), plus transitions.
  * Fed the rows the athlete sees (`scaledSets` etc. where present), so the
  * number on the card is the dose on the screen.
  */
@@ -1887,7 +1874,7 @@ export function estimateSessionMinutes(
     const sets = row.scaledSets ?? row.sets
     const reps = row.scaledReps ?? row.reps
     const rest = row.scaledRestSeconds ?? row.restSeconds
-    seconds += (workSecondsPerSet(reps) + rest) * sets
+    seconds += workSecondsPerSet(reps) * sets + rest * Math.max(0, sets - 1)
   }
   return Math.round(seconds / 60) + TRANSITION_MINUTES
 }
