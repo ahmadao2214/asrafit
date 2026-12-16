@@ -8,11 +8,11 @@ import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMappin
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import {
-  athleteDoseProfile,
   dosedRows,
   loadMaxes,
   loadTemplateExercises,
   sessionDosedRows,
+  scheduledDoseProfile,
 } from './doses'
 import { estimateSessionMinutes } from './intensityScaling'
 
@@ -238,7 +238,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     flags: { isFocusOverride?: boolean; isSlotOverride?: boolean; isFirstIncomplete?: boolean }
   ) => {
     const exerciseMap = await loadTemplateExercises(ctx, [template])
-    const profile = await athleteDoseProfile(ctx, user._id, program, template.phase)
+    // The week of the slot the workout fills, as startSession will save it
+    const profile = await scheduledDoseProfile(ctx, user._id, program, template, completion)
     const exercises = dosedRows(
       template.exercises,
       exerciseMap,

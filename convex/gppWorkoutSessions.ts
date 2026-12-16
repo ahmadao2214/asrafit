@@ -29,12 +29,12 @@ import {
   type DosedExercise,
 } from './intensityScaling'
 import {
-  athleteDoseProfile,
   dosedRows,
   legacyIntensityConfig,
   legacyIntensityRows,
   loadTemplateExercises,
   sessionIntensity,
+  scheduledDoseProfile,
 } from './doses'
 
 /**
@@ -420,6 +420,7 @@ export const getById = query({
         phase,
         ageGroup: rawAgeGroup,
         yearsOfExperience,
+        templateWeek,
       } = session.scalingSnapshot
       const ageGroup = normalizeAgeGroup(rawAgeGroup)
       const experienceBucket = getExperienceBucket(yearsOfExperience)
@@ -460,6 +461,7 @@ export const getById = query({
           scalingContext: {
             categoryId,
             phase,
+            templateWeek,
             ageGroup,
             yearsOfExperience,
             experienceBucket,
@@ -1115,9 +1117,11 @@ export const startSession = mutation({
     // ─────────────────────────────────────────────────────────────────────────
 
     // Capture the athlete profile at workout time. The dose version pins the
-    // session to today's dose rules (see athleteDoseProfile).
+    // session to today's dose rules (see athleteDoseProfile), and the week of
+    // the slot it fills, read after any cascade above, pins its sets (see
+    // scheduledDoseProfile): a later schedule change leaves them alone.
     const scalingSnapshot = {
-      ...(await athleteDoseProfile(ctx, user._id, userProgram, template.phase)),
+      ...(await scheduledDoseProfile(ctx, user._id, userProgram, template)),
       phase: template.phase as 'GPP' | 'SPP' | 'SSP',
       ageGroup: normalizeAgeGroup(userProgram.ageGroup),
     }

@@ -4,12 +4,13 @@ import {
   countsAsDone,
   doneSlots,
   isWorkoutDone,
+  occurrenceSlot,
   programLayout,
   slotKey,
   type LayoutOverride,
   type SlotRef,
 } from './blockCompletion'
-import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 
 /**
  * What the athlete has done in their program, slot by slot. Today, the
@@ -80,6 +81,16 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),
     /** Done for where the athlete is now (see isWorkoutDone). */
     isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),
+    /**
+     * The template week (1-4) whose sets a session of this workout gets: the
+     * week of the slot it fills (see occurrenceSlot), so a workout repeated
+     * or moved to another week follows that week. A workout no slot holds
+     * keeps its own week.
+     */
+    doseWeekOf: (template: { _id: string; week: number }) => {
+      const slot = occurrenceSlot(layout, done, String(template._id), program)
+      return slot ? mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) : template.week
+    },
     /**
      * Whether saving these slot overrides leaves every done slot done by the
      * same session. Completion follows the order of the program, so moving a

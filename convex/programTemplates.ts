@@ -14,7 +14,7 @@ import {
   normalizeAgeGroup,
   estimateSessionMinutes,
 } from './intensityScaling'
-import { athleteDoseProfile, dosedRows, loadMaxes, loadTemplateExercises } from './doses'
+import { dosedRows, loadMaxes, loadTemplateExercises, scheduledDoseProfile } from './doses'
 
 /**
  * Program Templates - The Logic Engine
@@ -556,8 +556,17 @@ export const getWorkoutWithScaling = query({
       return null
     }
 
-    // The profile a session started now would record (see athleteDoseProfile)
-    const profile = await athleteDoseProfile(ctx, user._id, userProgram, template.phase)
+    // A workout already open shows the dose its session started with; any
+    // other the dose a session started now would record, for the week of
+    // the slot it fills (see scheduledDoseProfile)
+    const openSession = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
+      .first()
+    const profile =
+      openSession?.templateId === template._id && openSession.scalingSnapshot
+        ? openSession.scalingSnapshot
+        : await scheduledDoseProfile(ctx, user._id, userProgram, template)
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
     const ageGroup = normalizeAgeGroup(userProgram.ageGroup)
@@ -591,6 +600,7 @@ export const getWorkoutWithScaling = query({
       scalingContext: {
         categoryId,
         phase,
+        templateWeek: profile.templateWeek,
         ageGroup,
         yearsOfExperience,
         experienceBucket,

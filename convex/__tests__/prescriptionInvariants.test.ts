@@ -536,7 +536,8 @@ async function athleteWithWorkout() {
       gppCategoryId: 2,
       phase: 'GPP',
       skillLevel: 'Novice',
-      week: 1,
+      // The peak week, where the athlete gets the full dose (weekSets)
+      week: 3,
       day: 1,
       name: 'Lower Body Foundation',
       // A stored estimate no dose would give: the screens must not show it

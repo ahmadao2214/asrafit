@@ -24,9 +24,11 @@
  *
  * What main lifts really get (PRIMARY_LOADED_PERCENT_BY_PHASE): GPP 65%,
  * SPP 70-75%, SSP 75-80% of 1RM; 65% in every phase for athletes in their
- * first year. The phase tempo, rep and rest modifiers and the week volume
- * multipliers below shape only the stored template values. The runtime
- * ignores the week today, so weeks 1-4 show the same dose.
+ * first year. The phase tempo, rep and rest modifiers below shape only the
+ * stored template values. The week volume multipliers
+ * (WEEK_VOLUME_MULTIPLIERS in convex/weekMapping.ts) are shared with the
+ * runtime: it scales the athlete's sets by the week of the slot a workout
+ * fills (0.7 / 0.85 / 1.0 / 0.6), and the deload cuts sets only.
  */
 
 import { internalMutation, internalQuery, type QueryCtx } from './_generated/server'
@@ -35,6 +37,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { generateWarmupPrescriptions } from './warmupSequences'
 import { isWarmupExercise } from '../lib/executionOrder'
 import { estimateSessionMinutes } from './intensityScaling'
+import { WEEK_VOLUME_MULTIPLIERS } from './weekMapping'
 import type { WarmupPhase, ExerciseSection } from '../types'
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -100,14 +103,6 @@ const DAY_NAMES: Record<number, string> = {
   5: 'Upper Body B',
   6: 'Full Body Athletic',
   7: 'Active Recovery',
-}
-
-// Week volume multipliers (relative to Week 3 = 100%)
-const WEEK_VOLUME_MULTIPLIERS: Record<number, number> = {
-  1: 0.7, // Introduction
-  2: 0.85, // Build
-  3: 1.0, // Peak
-  4: 0.6, // Deload
 }
 
 // Phase characteristics

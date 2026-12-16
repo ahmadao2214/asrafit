@@ -747,12 +747,18 @@ export const getFullProgramCalendar = query({
     for (const phase of PHASE_ORDER) {
       profiles.set(phase, await athleteDoseProfile(ctx, user._id, program, phase))
     }
+    // A workout's sets follow the week of the slot it sits in, so one that
+    // repeats or moves to another week can differ by occurrence: the cache
+    // holds one value per workout and template week
     const minutesCache = new Map<string, number>()
-    const minutesOf = (template: (typeof templates)[0]) => {
-      const key = template._id.toString()
+    const minutesOf = (template: (typeof templates)[0], templateWeek: number | undefined) => {
+      const key = `${template._id.toString()}|${templateWeek ?? 'peak'}`
       let minutes = minutesCache.get(key)
       if (minutes === undefined) {
-        minutes = dosedMinutes(template, exerciseDocs, profiles.get(template.phase)!)
+        minutes = dosedMinutes(template, exerciseDocs, {
+          ...profiles.get(template.phase)!,
+          templateWeek,
+        })
         minutesCache.set(key, minutes)
       }
       return minutes
@@ -895,7 +901,10 @@ export const getFullProgramCalendar = query({
               week: slot.week,
               day: slot.day,
               exerciseCount: countMainExercises(template.exercises),
-              estimatedDurationMinutes: minutesOf(template),
+              estimatedDurationMinutes: minutesOf(
+                template,
+                mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)
+              ),
               isCompleted,
               // isToday follows the date, not the slot - gradient shows on today's workout
               isToday: isTodayDate && !isCompleted,
@@ -938,7 +947,11 @@ export const getFullProgramCalendar = query({
                 week: template.week,
                 day: template.day,
                 exerciseCount: countMainExercises(template.exercises),
-                estimatedDurationMinutes: minutesOf(template),
+                // The week the session saved (none: the full sets it kept)
+                estimatedDurationMinutes: minutesOf(
+                  template,
+                  session.scalingSnapshot?.templateWeek
+                ),
                 isCompleted: true,
                 isToday: false,
                 isInProgress: false,

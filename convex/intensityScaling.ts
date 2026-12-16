@@ -20,6 +20,7 @@
  */
 
 import { workSecondsPerSet, workingLoad } from './doseUnits'
+import { weekSets } from './weekMapping'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -1769,6 +1770,12 @@ export interface DoseProfile {
   yearsOfExperience: number
   /** Missing on sessions started before dose version 2: they keep version 1. */
   doseVersion?: number
+  /**
+   * Template week (1-4) of the slot the workout fills: its sets follow the
+   * week (see `weekSets`). Missing on sessions started before the week was
+   * recorded: they keep the full (peak-week) sets.
+   */
+  templateWeek?: number
 }
 
 /** A template's exercise row, as the template stores it. */
@@ -1814,9 +1821,10 @@ export function isWarmupRow(row: { section?: string; notes?: string }): boolean 
  * athlete's profile, its load where it has one, and any bodyweight variant.
  *
  * Version 2 (new sessions, preview, Today): warm-ups keep their template
- * values; main work comes from `getExerciseDose`. Version 1 (sessions started
- * before it) reproduces the old fields exactly, so a started session never
- * changes under the athlete.
+ * values; main work comes from `getExerciseDose`, with its sets scaled to the
+ * profile's template week (`weekSets`: intro, build, peak, deload). Nothing
+ * else changes by week. Version 1 (sessions started before it) reproduces the
+ * old fields exactly, so a started session never changes under the athlete.
  */
 export function prescribeTemplateExercise(input: {
   row: TemplateExerciseRow
@@ -1894,7 +1902,7 @@ export function prescribeTemplateExercise(input: {
   })
   const percent = dose.oneRepMaxPercent
   return {
-    scaledSets: dose.sets,
+    scaledSets: weekSets(dose.sets, profile.templateWeek),
     scaledReps: dose.reps,
     scaledRestSeconds: dose.restSeconds,
     tempo: dose.tempo ? formatTempo(dose.tempo) : undefined,

@@ -229,25 +229,50 @@ export function getWeekFocusLabel(templateWeek: number): string {
 }
 
 /**
+ * Sets each template week gets, as a share of the peak week (week 3). The
+ * template generator and the runtime dose (`weekSets`) both read this, so the
+ * plan's week names and the sets the athlete sees follow one table. Only sets
+ * change by week: load, reps, effort, tempo and rest stay the same.
+ */
+export const WEEK_VOLUME_MULTIPLIERS: Readonly<Record<number, number>> = {
+  1: 0.7, // Introduction
+  2: 0.85, // Build
+  3: 1.0, // Peak
+  4: 0.6, // Deload
+}
+
+/**
  * Get volume multiplier for a template week
- * Matches the values in generateTemplates.ts
  *
  * @param templateWeek - The template week (1-4)
  * @returns Volume multiplier (0.6 - 1.0)
  */
 export function getWeekVolumeMultiplier(templateWeek: number): number {
-  switch (templateWeek) {
-    case 1:
-      return 0.7 // Introduction
-    case 2:
-      return 0.85 // Build
-    case 3:
-      return 1.0 // Peak
-    case 4:
-      return 0.6 // Deload
-    default:
-      return 1.0
-  }
+  return WEEK_VOLUME_MULTIPLIERS[templateWeek] ?? 1.0
+}
+
+/**
+ * The sets for one template week, from the peak-week sets (week 3).
+ *
+ * Rounds to the nearest set, never below 1 and never above the peak. The
+ * deload (week 4) always drops at least one set when the peak has two or
+ * more. With no week (sessions saved before the week was recorded) the peak
+ * sets stand, so a started session keeps the dose it began with.
+ *
+ *   peak  intro  build  peak  deload
+ *     1     1      1      1      1
+ *     2     1      2      2      1
+ *     3     2      3      3      2
+ *     4     3      3      4      2
+ *     5     4      4      5      3
+ *     6     4      5      6      4
+ */
+export function weekSets(peakSets: number, templateWeek?: number): number {
+  if (peakSets < 1 || templateWeek === undefined || !(templateWeek in WEEK_VOLUME_MULTIPLIERS))
+    return peakSets
+  const sets = Math.round(peakSets * WEEK_VOLUME_MULTIPLIERS[templateWeek])
+  const ceiling = templateWeek === 4 && peakSets >= 2 ? peakSets - 1 : peakSets
+  return Math.max(1, Math.min(ceiling, sets))
 }
 
 /**
