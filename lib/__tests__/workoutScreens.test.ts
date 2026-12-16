@@ -189,6 +189,14 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(loggedSummary([logged(20), logged(20)], '20 m')).toBe('20 m, 20 m')
     expect(loggedSummary([logged(30)], '30s each side')).toBe('30s')
     expect(loggedSummary([logged(16)], '16 steps')).toBe('16 steps')
+    const countLabel = (exercise: PrescribedExercise) =>
+      setEditData({ exercise, sets: [open], setIndex: 0 }).countLabel
+    expect([carry, sidePlank, walkingLunge, pallof].map(countLabel)).toEqual([
+      'metres',
+      'seconds',
+      'steps',
+      'reps',
+    ])
   })
 
   it('writes the prescription in words without "reps" after a unit', () => {
@@ -664,6 +672,7 @@ describe('setEditData and editedSet', () => {
       setEditData({ exercise: squat, sets: [logged(6, 140), open, open, open], setIndex: 1 })
     ).toEqual({
       title: 'Set 2 · Back Squat',
+      countLabel: 'reps',
       reps: 6,
       load: 140,
       loadUnit: 'lb',

@@ -149,6 +149,8 @@ export interface SetEditData {
   /** "Set 2 · Back Squat". */
   title: string
   reps: number
+  /** What `reps` counts: "reps", "seconds", "metres" or "steps". Read as "reps" when left out. */
+  countLabel?: string
   /** 0 when the set has no load. */
   load: number
   loadUnit: string
@@ -268,6 +270,14 @@ export function repsUnit(reps: string): RepsUnit {
   if (/^\s*\d+(\.\d+)?\s*m(eters?|etres?)?\s*$/i.test(reps)) return 'meters'
   if (/^\s*\d+\s*steps?\s*$/i.test(reps)) return 'steps'
   return 'reps'
+}
+
+/** The Set edit stepper's label for each unit. */
+const COUNT_LABELS: Record<RepsUnit, string> = {
+  reps: 'reps',
+  seconds: 'seconds',
+  meters: 'metres',
+  steps: 'steps',
 }
 
 /** "8 each side": reps counted per side. */
@@ -767,6 +777,7 @@ export function setEditData(input: {
   const logs = sheetLogsSet(sets, setIndex)
   return {
     title: `Set ${setIndex + 1} · ${nameOf(exercise)}`,
+    countLabel: COUNT_LABELS[repsUnit(reps)],
     reps: logged
       ? (set?.repsCompleted ?? set?.durationSeconds ?? parseReps(reps))
       : setPlannedReps(set, reps),

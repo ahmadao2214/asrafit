@@ -223,7 +223,7 @@ function SetEditFields({
       <XStack gap="$3">
         <Stepper
           value={reps}
-          label="reps"
+          label={data.countLabel ?? 'reps'}
           min={1}
           step={1}
           onChange={setReps}
