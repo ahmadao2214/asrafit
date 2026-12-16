@@ -7,7 +7,7 @@
  */
 import { convexTest } from 'convex-test'
 import schema from '../schema'
-import { api } from '../_generated/api'
+import { api, internal } from '../_generated/api'
 import { convexModules } from '../../jest/convexModules'
 import type { Id } from '../_generated/dataModel'
 import { EXERCISES } from '../seedData'
@@ -748,6 +748,72 @@ describe('a started or finished workout keeps its own dose (Astra review)', () =
       sets: 4,
     })
   })
+
+  it.each([false, true])(
+    'credits the confirmed chat destination before any earlier repeats (reverse: %s)',
+    async (reverse) => {
+      const { t, ids, asAthlete } = await setup(
+        { yearsOfExperience: 3, ageGroup: '18-35' },
+        { weeksPerPhase: 8, currentWeek: 2 }
+      )
+      const templateId = ids.templates.W2D1
+      const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
+        templateId,
+        skipCascade: true,
+      })
+      const before = (await t.run((ctx) => ctx.db.get(sessionId)))!
+      const source = { phase: 'GPP' as const, week: 2, day: 1 }
+      const destination = { phase: 'GPP' as const, week: 5, day: 2 }
+      // Moving a separate repeat afterwards must leave this session on Week 5.
+      for (const [from, to] of [
+        [source, destination],
+        [
+          { ...source, week: 4 },
+          { ...destination, week: 6 },
+        ],
+      ]) {
+        const swap = {
+          clerkId: 'clerk_weeks',
+          slotA: reverse ? to : from,
+          slotB: reverse ? from : to,
+        }
+        const preview = await t.query(internal.chatHands.previewSwap, swap)
+        const result = await t.mutation(internal.chatHands.commitSwap, {
+          ...swap,
+          version: preview.version!,
+          accepted: true,
+        })
+        expect(result.written).toBe(true)
+      }
+      const detail = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+        templateId,
+      })
+      await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+        sessionId,
+        exercises: before.exercises.map((record) => ({
+          ...record,
+          completed: true,
+          sets: record.sets.map(() => ({ completed: true, skipped: false, repsCompleted: 10 })),
+        })),
+      })
+      const slots = await t.run(async (ctx) => {
+        const completion = await loadProgramCompletion(ctx, (await ctx.db.get(ids.programId))!)
+        return [source, { ...source, week: 3 }, destination].map((slot) => [
+          completion.workoutAt(slot)?._id,
+          completion.sessionFor(slot)?._id ?? null,
+        ])
+      })
+      expect(slots).toEqual([
+        [ids.templates.W3D2, null],
+        [templateId, null],
+        [templateId, sessionId],
+      ])
+      expect(detail?.scheduledWeek).toBe(5)
+      expect(gobletSets(detail!.exercises)).toBe(before.exercises[1].sets.length)
+      const after = (await t.run((ctx) => ctx.db.get(sessionId)))!
+      expect(after.scalingSnapshot).toEqual({ ...before.scalingSnapshot, slotKey: 'GPP-5-2' })
+    }
+  )
 
   it('every repeat of an open workout is in progress, as the move lock treats it', async () => {
     const { ids, asAthlete } = await setup(

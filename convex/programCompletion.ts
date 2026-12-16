@@ -153,6 +153,16 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),
     /** Done for where the athlete is now (see isWorkoutDone). */
     isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),
+    /** A confirmed swap may put the open workout after another repeat. */
+    openSlot: (session: Session) => {
+      const key = session.scalingSnapshot?.slotKey
+      const recordedSlot =
+        key &&
+        layout.find((slot) => slotKey(slot) === key && slot.templateId === session.templateId)
+      return (
+        recordedSlot || occurrenceSlot(layout, done, session.templateId, program, !!session.redo)
+      )
+    },
     /**
      * The slot a session of this workout fills (see occurrenceSlot): with
      * `overrides`, after saving them, as a start's cascade would; a Redo

@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-16 · Astra · Move the open session with a confirmed swap and keep its starting dose so an earlier repeat cannot take its completion credit.
 - 2026-12-16 · Astra · Record the scheduled slot at Start for new sessions so a fallback keeps its credit through catalog changes. Infer earlier sessions from the saved schedule.
 - 2026-12-16 · Astra · Prefer the athlete’s linked age answer for new doses, match the first Day 1 intake validated, and ignore unusable saved picks across schedule readers.
 - 2026-12-16 · Astra · Save the chosen movement and starting max with each new main lift so changes to maxes or progressions apply to the next session. Preserve earlier session records.

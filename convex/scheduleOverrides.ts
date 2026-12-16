@@ -1,6 +1,7 @@
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion } from './programCompletion'
+import { slotKey } from './blockCompletion'
 import { startDoseProfile } from './startPlan'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
@@ -677,6 +678,27 @@ export async function applyWorkoutSwap(
   )
   if (!completion.keepsDone(newSlotOverrides)) {
     throw new Error("Cannot swap: it would move a workout that's already done")
+  }
+
+  // Move the open occurrence with its calendar slot, keeping the starting
+  // dose. A different repeat of the same template must not move this session.
+  const open = await ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
+    .first()
+  const snapshot = open?.scalingSnapshot
+  if (open?.userProgramId === program._id && snapshot?.slotKey) {
+    const destination =
+      snapshot.slotKey === slotKey(slotA) && open.templateId === templateA._id
+        ? slotB
+        : snapshot.slotKey === slotKey(slotB) && open.templateId === templateB._id
+          ? slotA
+          : null
+    if (destination) {
+      await ctx.db.patch(open._id, {
+        scalingSnapshot: { ...snapshot, slotKey: slotKey(destination), fallbackFor: undefined },
+      })
+    }
   }
 
   if (existingOverride) {

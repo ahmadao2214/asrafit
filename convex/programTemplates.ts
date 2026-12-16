@@ -579,7 +579,7 @@ export const getWorkoutWithScaling = query({
       { skipCascade: !!open }
     )
     // The slot it fills: an open workout's own, as the calendar marks it
-    const slot = open ? plan.completion.slotFor(template._id, { redo: !!open.redo }) : plan.slot
+    const slot = open ? plan.completion.openSlot(open) : plan.slot
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
     const ageGroup = normalizeAgeGroup(open?.scalingSnapshot?.ageGroup ?? fresh.ageGroup)

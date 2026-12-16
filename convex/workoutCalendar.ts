@@ -810,9 +810,7 @@ export const getFullProgramCalendar = query({
       day: program.currentDay,
     }
 
-    const inProgressSlot = inProgressSession
-      ? completion.slotFor(inProgressSession.templateId, { redo: !!inProgressSession.redo })
-      : undefined
+    const inProgressSlot = inProgressSession ? completion.openSlot(inProgressSession) : undefined
     const inProgressSlotKey = inProgressSlot
       ? `${inProgressSlot.phase}-${inProgressSlot.week}-${inProgressSlot.day}`
       : undefined
