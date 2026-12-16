@@ -184,17 +184,18 @@ describe('landing drills in the plans', () => {
     expect(PHASE_EXERCISE_POOLS.GPP[1].power.basic[0]).toBe('snap_down')
     expect(PHASE_EXERCISE_POOLS.GPP[2].power.basic[0]).toBe('snap_down')
     // Main work, then core, then the cooldown stretch.
+    // The chest pass is the week's second push (three-day balance, slice 4).
     expect(powerDay(1, 'Novice')).toEqual([
       'snap_down',
-      'med_ball_slam',
+      'med_ball_chest_pass',
       'kettlebell_swing',
       'plank',
       'hip_flexor_stretch',
     ])
     expect(powerDay(2, 'Novice')).toEqual([
       'snap_down',
-      'jump_squat',
-      'med_ball_slam',
+      'med_ball_chest_pass',
+      'kettlebell_swing',
       'plank',
       'hip_flexor_stretch',
     ])
