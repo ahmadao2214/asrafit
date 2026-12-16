@@ -493,6 +493,25 @@ describe('workoutReviewData', () => {
     expect(noTemplate.lifts[0].plan).toBeNull()
   })
 
+  it('labels logged sets in the unit of the session’s own plan (regression)', () => {
+    // An older backend reports the template's "20 m"; the session showed 20 reps
+    const carry = { ...squat, exerciseId: 'carry', scaledSets: 2, scaledReps: '20' }
+    const review = workoutReviewData({
+      name: 'Power & Conditioning',
+      exercises: [
+        {
+          exerciseId: 'carry',
+          exerciseName: 'Farmer’s Carry',
+          prescribedSets: 2,
+          prescribedReps: '20 m',
+          sets: [logged(20, 50), logged(20, 50)],
+        },
+      ],
+      plan: [carry],
+    })
+    expect(review.lifts[0].logged).not.toContain('20 m')
+  })
+
   it('gives a repeated exercise each slot its own plan, first record to first slot', () => {
     // The hooks pass the plan in the template's order, as the records are saved
     const heavy = { ...squat, scaledSets: 5, scaledReps: '5' }

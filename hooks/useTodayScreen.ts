@@ -145,7 +145,9 @@ export function useTodayScreen(): TodayScreenModel {
   const onSelectTab = (tab: AthleteTabId) => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
 
   if (programState && activeSession) {
-    const session = activeSession
+    // Records and rows from one read: getById lines the saved records up with
+    // the template's rows, so the next lift here is Execute's next lift
+    const session = pausedSession ?? activeSession
     return {
       status: 'paused',
       sport,

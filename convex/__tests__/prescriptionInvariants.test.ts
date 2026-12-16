@@ -340,6 +340,8 @@ describe('prescription invariants', () => {
     // "Lower with control" against an as-fast-as-possible lowering: the cue stands
     expect(doseFor('bench_press', 'SSP').tempo).toBeNull()
     expect(formatTempo(doseFor('bench_press', 'GPP').tempo!)).toBe('2.1.2')
+    // "Controlled body English" is about momentum, not the lowering
+    expect(doseFor('kroc_row', 'SSP').tempo).not.toBeNull()
     // Jumps whose instructions don't time them keep x.x.x
     expect(formatTempo(doseFor('jump_squat', 'SSP').tempo!)).toBe('x.x.x')
     // Across the library: a tempo is never shown beside a written timing
@@ -357,6 +359,9 @@ describe('prescription invariants', () => {
     expect(doseFor('cat_cow').reps).toBe('30s')
     expect(doseFor('foam_roll_quads').reps).toBe('30s')
     expect(doseFor('walking_knee_hug').reps).toBe('30s')
+    // Alternates every rep; both legs on the roller, one crossed over as an option
+    for (const slug of ['scorpion_stretch', 'foam_roll_hamstrings', 'foam_roll_calves'])
+      expect({ slug, reps: doseFor(slug).reps }).toEqual({ slug, reps: '30s' })
     expect(doseFor('worlds_greatest_stretch').reps).toBe('30s each side')
     expect(doseFor('arm_cross_body_stretch').reps).toBe('30s each side')
     // So Cat-Cow's minutes count 30 s a set, not 60: 4 sets are 2 min, not 4
@@ -738,6 +743,43 @@ describe('History reviews a session at its own prescription', () => {
     const carry = review!.exercises.find((e) => e.exerciseSlug === 'farmers_carry')
     // Not "20 m": the logged 20 was reps, as Execute showed that session
     expect(carry).toMatchObject({ prescribedReps: '20' })
+  })
+
+  it('reads each record of an exercise listed twice at its own slot (regression)', async () => {
+    const { t, ids, asMe } = await athleteWithWorkout()
+    const exerciseId = ids.exerciseIds.plank
+    await t.run(async (ctx) => {
+      const template = (await ctx.db.get(ids.templateId))!
+      const row = template.exercises.find((e) => e.exerciseId === exerciseId)!
+      await ctx.db.patch(ids.templateId, {
+        exercises: [
+          { ...row, reps: '30s' },
+          { ...row, reps: '8 each side' },
+        ],
+      })
+    })
+    const record = (repsCompleted: number) => ({
+      exerciseId,
+      completed: true,
+      skipped: false,
+      sets: [{ repsCompleted, completed: true, skipped: false }],
+    })
+    const sessionId = await t.run((ctx) =>
+      ctx.db.insert('gpp_workout_sessions', {
+        userId: ids.userId,
+        templateId: ids.templateId,
+        userProgramId: ids.userProgramId,
+        startedAt: Date.now() - 3600_000,
+        completedAt: Date.now(),
+        status: 'completed',
+        targetIntensity: 'Moderate',
+        exercises: [record(30), record(8)],
+      })
+    )
+    const review = await asMe.query(api.gppWorkoutSessions.getCompletedSessionReview, {
+      sessionId,
+    })
+    expect(review!.exercises.map((e) => e.prescribedReps)).toEqual(['30s', '8 each side'])
   })
 })
 

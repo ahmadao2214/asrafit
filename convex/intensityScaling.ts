@@ -1583,6 +1583,16 @@ const ONE_SIDED_MOBILITY: ReadonlySet<string> = new Set([
   'hip_flexor_stretch',
   'thoracic_rotation',
 ])
+/**
+ * Drills whose instructions mention a side but whose time is for both: the
+ * scorpion stretch alternates every rep, and these two rolls start with both
+ * legs (crossing one over only adds pressure).
+ */
+const BOTH_SIDES_MOBILITY: ReadonlySet<string> = new Set([
+  'scorpion_stretch',
+  'foam_roll_hamstrings',
+  'foam_roll_calves',
+])
 /** Instructions that work one side, then the other. Alternating every rep or step is not. */
 const ONE_SIDE_AT_A_TIME =
   /\b(switch|each side|other side|per (ankle|leg|arm|side)|one (leg|arm|ankle)|on your side|cross one leg)\b/i
@@ -1592,15 +1602,15 @@ export function mobilityIsOneSided(exercise: { slug?: string; instructions?: str
   const slug = exercise.slug ?? ''
   if (ONE_SIDED_MOBILITY.has(slug)) return true
   // Walking drills alternate legs with every step
-  if (slug.startsWith('walking_')) return false
+  if (slug.startsWith('walking_') || BOTH_SIDES_MOBILITY.has(slug)) return false
   return ONE_SIDE_AT_A_TIME.test(exercise.instructions ?? '')
 }
 
 /** A count of seconds the instructions give ("lower for 3-5 seconds"), or a landing to stick. */
 const WRITTEN_TIMING =
   /\b\d+(?:\s*[-–]\s*\d+)?\s*(?:secs?|seconds?)\b|\bstick (?:it|each landing|the landing)\b/i
-/** A lowering the instructions ask to be slow or controlled. */
-const CONTROLLED_LOWERING = /\bslow(?:ly)?\b|\bcontrol/i
+/** A lowering the instructions ask to be slow or controlled (not Kroc Row's "controlled body English"). */
+const CONTROLLED_LOWERING = /\bslow(?:ly)?\b|\bcontrol(?!led body English)/i
 
 /**
  * True when a generic tempo would contradict the exercise's own instructions,

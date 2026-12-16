@@ -488,8 +488,8 @@ export function workoutReviewData(input: {
   /** The completed session's main exercises, as logged. */
   exercises: readonly CompletedExercise[]
   /**
-   * The workout as prescribed now, for each lift's plan line, matched by
-   * exercise. Empty when the workout is gone: the rows have no plan line.
+   * The workout as this session prescribed it, for each lift's plan line and
+   * the unit of its logged sets, matched by exercise. Empty when the workout is gone: the rows have no plan line.
    */
   plan: readonly PrescribedExercise[]
 }): WorkoutReviewData {
@@ -511,7 +511,9 @@ export function workoutReviewData(input: {
     return {
       id: `${exercise.exerciseId}-${index}`,
       name: exercise.exerciseName,
-      logged: loggedSummary(sets, exercise.prescribedReps),
+      // In the unit the session showed while it was logged, the plan line's own:
+      // an older backend reports the template's reps here, as it is today
+      logged: loggedSummary(sets, prescribed?.scaledReps ?? exercise.prescribedReps),
       status,
       shortfall: status === 'Partial' ? `${done} of ${planned} sets` : null,
       plan: prescribed ? `Plan ${prescriptionWithLoad(prescribed)}` : null,

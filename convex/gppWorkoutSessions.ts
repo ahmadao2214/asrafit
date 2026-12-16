@@ -632,16 +632,25 @@ async function reviewedLifts(
 ) {
   const slots = template?.exercises ?? []
   // Reps for a session without a snapshot: the template's slot for the same
-  // exercise, a main slot first
-  const slotFor = (exerciseId: Id<'exercises'>) =>
-    slots.find((slot) => slot.exerciseId === exerciseId && !isWarmupExercise(slot)) ??
-    slots.find((slot) => slot.exerciseId === exerciseId)
+  // exercise, a main slot first. An exercise listed twice takes its slots in
+  // order, so each record reads its own ("30s", then "8 each side")
+  const slotOf = new Map<number, (typeof slots)[number]>()
+  const used = new Set<(typeof slots)[number]>()
+  session.exercises.forEach((record, index) => {
+    if (!isMainRecord(session, index)) return
+    const same = slots.filter((slot) => slot.exerciseId === record.exerciseId)
+    const main = same.filter((slot) => !isWarmupExercise(slot))
+    const slot = main.find((s) => !used.has(s)) ?? main[0] ?? same[0]
+    if (!slot) return
+    used.add(slot)
+    slotOf.set(index, slot)
+  })
 
   const lifts = await Promise.all(
     session.exercises.map(async (record, index) => {
       if (!isMainRecord(session, index)) return null
       const exercise = await ctx.db.get(record.exerciseId)
-      const slot = slotFor(record.exerciseId)
+      const slot = slotOf.get(index)
       const prescription =
         sessionPrescription(session, exercise) ?? legacySessionPrescription(session, slot, exercise)
 

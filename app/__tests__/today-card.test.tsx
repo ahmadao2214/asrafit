@@ -88,6 +88,8 @@ let mockSessionForTemplate: any = null
 
 let mockCurrentSession: any = null
 let mockPausedDose: any = null
+// The session as getById returns it, when its records differ from getCurrentSession's
+let mockPausedRecords: any = null
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 const mockAbandon = jest.fn().mockResolvedValue({ success: true })
 const mockPauseAbandoned = jest.fn().mockResolvedValue({ paused: true })
@@ -107,6 +109,8 @@ jest.mock('convex/react', () => ({
       // The paused session's own dose, as Execute reads it
       getById: mockCurrentSession
         ? {
+            ...mockCurrentSession,
+            ...(mockPausedRecords ? { exercises: mockPausedRecords } : null),
             template: mockPausedDose ?? {
               ...todayWorkout,
               _id: mockCurrentSession.templateId,
@@ -602,6 +606,7 @@ describe('Today route', () => {
     afterEach(() => {
       mockCurrentSession = null
       mockPausedDose = null
+      mockPausedRecords = null
       jest.useRealTimers()
     })
 
@@ -617,6 +622,23 @@ describe('Today route', () => {
       }
       const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
       expect(getByTestId('today-paused-next-load')).toHaveTextContent('3 × 6')
+    })
+
+    it('takes the next lift from the records getById lined up with the rows (regression)', () => {
+      // An older main-only save: its first record is the second row's. Read
+      // by position it would call a finished lift next
+      mockCurrentSession = paused('template_1', 'Upper Push/Pull')
+      const rows = todayWorkout.exercises
+      const mains = rows.filter((row: any) => row.section !== 'warmup')
+      mockCurrentSession = {
+        ...mockCurrentSession,
+        exercises: rows.map(() => ({ completed: true })),
+      }
+      mockPausedRecords = rows.map((row: any) => ({ completed: row !== mains[mains.length - 1] }))
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByTestId('today-paused-next')).toHaveTextContent(
+        new RegExp(mains[mains.length - 1].exercise.name)
+      )
     })
 
     it("offers Resume for today's workout after the athlete exits it", () => {
