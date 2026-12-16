@@ -118,7 +118,18 @@ async function setup() {
   const asMe = t.withIdentity({ subject: 'clerk_0', email: 'athlete0@example.com' })
   const start = (templateId: Id<'program_templates'>) =>
     asMe.mutation(api.gppWorkoutSessions.startSession, { templateId, skipCascade: true })
-  return { t, ids, asMe, start, saveOverrides, addSession }
+  const finish = async (sessionId: Id<'gpp_workout_sessions'>) => {
+    const session = (await t.run((ctx) => ctx.db.get(sessionId)))!
+    await asMe.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId,
+      exercises: session.exercises.map((record) => ({
+        ...record,
+        completed: true,
+        sets: record.sets.map(() => ({ completed: true, skipped: false, repsCompleted: 8 })),
+      })),
+    })
+  }
+  return { t, ids, asMe, start, finish, saveOverrides, addSession }
 }
 
 /** How a call was refused: production only shows the app a ConvexError's data. */
@@ -156,7 +167,7 @@ describe('a workout above the athlete’s level', () => {
   })
 
   it('checks athlete level even when years qualify, and ignores stale harder picks', async () => {
-    const { ids, asMe, t, saveOverrides } = await setup()
+    const { ids, asMe, t, saveOverrides, finish } = await setup()
     const templateId = ids.workouts.Advanced[0]
     await t.run(async (ctx) => {
       const intake = (await ctx.db.query('intake_responses').first())!
@@ -181,15 +192,7 @@ describe('a workout above the athlete’s level', () => {
     const { sessionId } = await asMe.mutation(api.gppWorkoutSessions.startSession, {
       templateId: today!._id,
     })
-    const session = (await t.run((ctx) => ctx.db.get(sessionId)))!
-    await asMe.mutation(api.gppWorkoutSessions.completeSession, {
-      sessionId,
-      exercises: session.exercises.map((record) => ({
-        ...record,
-        completed: true,
-        sets: record.sets.map(() => ({ completed: true, skipped: false, repsCompleted: 8 })),
-      })),
-    })
+    await finish(sessionId)
     const calendar = await asMe.query(api.workoutCalendar.getFullProgramCalendar, {})
     const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
     const first = cards.find((card) => card.phase === 'GPP' && card.day === 1 && card.week === 1)
@@ -221,6 +224,79 @@ describe('a workout above the athlete’s level', () => {
     const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
     expect(cards.find((card) => card.templateId === first)?.isCompleted).toBe(true)
     expect((await asMe.query(api.scheduleOverrides.getTodayWorkout, {}))?._id).toBe(second)
+  })
+
+  it('keeps only the completed occurrence of a swap after its substitute disappears', async () => {
+    const { ids, asMe, t, saveOverrides, start, finish } = await setup()
+    const [first, picked, third] = ids.workouts.Moderate
+    const substitute = await t.run(async (ctx) => {
+      const exerciseId = await ctx.db.insert('exercises', {
+        name: 'Depth Jump',
+        slug: 'depth_jump',
+        tags: [],
+      })
+      const [row] = (await ctx.db.get(picked))!.exercises
+      await ctx.db.patch(picked, { exercises: [{ ...row, exerciseId }] })
+      return ctx.db.insert('exercises', { name: 'Box Jump', slug: 'box_jump', tags: [] })
+    })
+    await saveOverrides({ day1: picked })
+    await t.run(async (ctx) => {
+      const saved = (await ctx.db.query('user_schedule_overrides').first())!
+      await ctx.db.patch(saved._id, {
+        slotOverrides: [
+          ...saved.slotOverrides,
+          { phase: 'GPP', week: 1, day: 2, templateId: first },
+          { phase: 'GPP', week: 1, day: 3, templateId: picked },
+        ],
+      })
+    })
+    const { sessionId } = await start(picked)
+    await finish(sessionId)
+    await t.run((ctx) => ctx.db.delete(substitute))
+    const calendar = await asMe.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
+    const card = (day: number) =>
+      cards.find((c) => c.day === day && c.phase === 'GPP' && c.week === 1)
+    expect(card(1)).toMatchObject({ templateId: picked, isCompleted: true })
+    expect(card(3)).toMatchObject({ templateId: third, isCompleted: false })
+    const chat = await t.query(internal.chatHands.readDay, {
+      clerkId: 'clerk_0',
+      slot: { phase: 'GPP', week: 1, day: 1 },
+    })
+    expect(chat.main[0].exerciseId).toBe(substitute)
+    const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(today?._id).toBe(first)
+    expect(today?._isFirstIncomplete).toBe(true)
+  })
+
+  it('skips unavailable moved and default workouts and returns null if none remain', async () => {
+    const { ids, asMe, t, saveOverrides } = await setup()
+    const [first, second, third] = ids.workouts.Moderate
+    const today = '2026-12-16'
+    await saveOverrides({})
+    const unavailable = await t.run(async (ctx) => {
+      const saved = (await ctx.db.query('user_schedule_overrides').first())!
+      await ctx.db.patch(saved._id, {
+        dateOverrides: [{ phase: 'GPP', week: 1, day: 1, dateISO: today }],
+      })
+      const exerciseId = await ctx.db.insert('exercises', {
+        name: 'Depth Jump',
+        slug: 'depth_jump',
+        tags: [],
+      })
+      const [row] = (await ctx.db.get(first))!.exercises
+      const exercises = [{ ...row, exerciseId }]
+      await ctx.db.patch(first, { exercises })
+      await ctx.db.patch(second, { exercises })
+      return exercises
+    })
+    const read = () => asMe.query(api.scheduleOverrides.getTodayWorkout, { today })
+    expect((await read())?._id).toBe(third)
+    await t.run((ctx) => ctx.db.patch(third, { exercises: unavailable }))
+    expect(await read()).toBeNull()
+    expect(
+      (await t.query(internal.chatHands.readToday, { clerkId: 'clerk_0', today })).source
+    ).toBe('none')
   })
 
   it('cannot become today’s focus', async () => {

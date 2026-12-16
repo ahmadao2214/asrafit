@@ -236,7 +236,13 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     const { profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
     })
-    const exercises = dosedRows(template, exerciseMap, profile, await loadMaxes(ctx, user._id))
+    let exercises
+    try {
+      exercises = dosedRows(template, exerciseMap, profile, await loadMaxes(ctx, user._id))
+    } catch (error) {
+      if (error instanceof ExerciseUnavailable) return null
+      throw error
+    }
     return {
       ...template,
       exercises,
@@ -269,11 +275,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
       !isAboveLevel(program, focusTemplate) &&
       isPhaseUnlocked(program, focusTemplate.phase)
     ) {
-      try {
-        return await getTemplateWithExercises(focusTemplate, { isFocusOverride: true })
-      } catch (error) {
-        if (!(error instanceof ExerciseUnavailable)) throw error
-      }
+      const focus = await getTemplateWithExercises(focusTemplate, { isFocusOverride: true })
+      if (focus) return focus
     }
   }
 
@@ -284,12 +287,13 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   )
   const movedTemplate = movedToToday && completion.workoutAt(movedToToday)
   if (movedTemplate && !isAboveLevel(program, movedTemplate)) {
-    return getTemplateWithExercises(movedTemplate, { isSlotOverride: true })
+    const moved = await getTemplateWithExercises(movedTemplate, { isSlotOverride: true })
+    if (moved) return moved
   }
 
   // The layout lists this week's slots in day order, with eligible picks applied.
-  for (const slot of completion.currentWeekSlots) {
-    if (completion.isSlotDone(slot)) continue
+  const remaining = completion.currentWeekSlots.filter((slot) => !completion.isSlotDone(slot))
+  for (const slot of remaining) {
     const { day } = slot
     const template = completion.workoutAt(slot)
     if (template) {
@@ -303,12 +307,15 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
       //   (e.g., Day 1 is incomplete and schedule says Day 1 - normal case)
       // This helps UI distinguish: show "first available" badge vs "scheduled today" badge
       const isFirstIncomplete = day !== program.currentDay
-      return getTemplateWithExercises(template, {
+      const workout = await getTemplateWithExercises(template, {
         isSlotOverride: hasSlotOverride,
         isFirstIncomplete,
       })
+      if (workout) return workout
     }
   }
+
+  if (remaining.length) return null
 
   // All workouts in current week are completed, return the scheduled slot
   const scheduledTemplate = completion.workoutAt({

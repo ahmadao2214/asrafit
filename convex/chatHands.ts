@@ -235,7 +235,10 @@ export const readDay = internalQuery({
     const template = pair.templateA
     if (!template) return empty
 
-    const session = await inProgressSession(ctx, user, template._id)
+    const completed = pair.completion.sessionFor(args.slot)
+    const session = completed?.scalingSnapshot?.prescriptions
+      ? completed
+      : await inProgressSession(ctx, user, template._id)
     return {
       locked: false,
       templateId: template._id,
