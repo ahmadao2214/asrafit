@@ -128,7 +128,7 @@ describe('TrainingSciencePage', () => {
       'Understanding your numbers'
     )
     expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(
-      'Your back squat 1RM is 200 lb. A Build set at 75% of it is 150 lb, rounded down to the nearest 5 lb.'
+      'Your back squat 1RM is 200 lb. A Build set at 65% of it is 130 lb, rounded down to the nearest 5 lb.'
     )
     fireEvent.press(getByTestId('understanding-numbers-back'))
     expect(getByTestId('training-science')).toBeTruthy()

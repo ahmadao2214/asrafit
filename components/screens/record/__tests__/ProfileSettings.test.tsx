@@ -401,7 +401,10 @@ describe('TrainingScienceScreen', () => {
     expect(rendered.getByText('Build')).toBeTruthy()
     expect(rendered.getByText('Train')).toBeTruthy()
     expect(rendered.getByText('Sharpen')).toBeTruthy()
-    expect(rendered.getByText('60–75%')).toBeTruthy()
+    // The loads main lifts really get, from the scaler
+    expect(rendered.getByText('65%')).toBeTruthy()
+    expect(rendered.getByText('70–75%')).toBeTruthy()
+    expect(rendered.getByText('75–80%')).toBeTruthy()
     for (const phase of ['build', 'train', 'sharpen']) {
       expect(
         flatStyle(rendered.getByTestId(`training-science-phase-${phase}`)).backgroundColor
@@ -442,10 +445,10 @@ describe('UnderstandingNumbersScreen', () => {
     expect(boardsOf(rendered)).toHaveLength(0)
     expect(rendered.getByText('The most weight you can lift once, with good form.')).toBeTruthy()
     expect(rendered.getByTestId('understanding-numbers-worked').props.children).toBe(
-      'Your back squat 1RM is 135 lb. A Build set at 75% of it is 100 lb, rounded down to the nearest 5 lb.'
+      'Your back squat 1RM is 135 lb. A Build set at 65% of it is 85 lb, rounded down to the nearest 5 lb.'
     )
     const prescription = rendered.getByTestId('understanding-numbers-prescription')
-    expect(prescription.props.children).toBe('4 × 8 @ 100 lb')
+    expect(prescription.props.children).toBe('4 × 10 @ 85 lb')
     expect(flatStyle(prescription).fontVariant).toEqual(['tabular-nums'])
     expect(JSON.stringify(rendered.toJSON())).not.toMatch(/injur|roster|guarantee/i)
     expectNoForbiddenCopy(rendered)

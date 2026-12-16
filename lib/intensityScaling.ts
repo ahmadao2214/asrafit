@@ -26,6 +26,10 @@ export {
 
   // Configuration constants
   INTENSITY_CONFIG,
+  // What main lifts really get, for Training Science
+  primaryLiftLoadRange,
+  primaryLiftExample,
+  HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS,
   BODYWEIGHT_INTENSITY_CONFIG,
 
   // Reps/duration parsing

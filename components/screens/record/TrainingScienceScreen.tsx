@@ -1,18 +1,30 @@
 import React, { useState } from 'react'
 import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
+import { primaryLiftLoadRange } from '../../../lib/intensityScaling'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { Body, Caption, SectionTitle, Supporting, SurfaceCard } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
-/** The three phases, as words. Specs match the shipped Training Science page. No fill. */
+/** "65%", or "70–75%" for a range: the load main lifts get in a phase. */
+export function phaseLoadLabel(phase: 'GPP' | 'SPP' | 'SSP'): string {
+  const { min, max } = primaryLiftLoadRange(phase)
+  const pct = (value: number) => Math.round(value * 100)
+  return min === max ? `${pct(min)}%` : `${pct(min)}–${pct(max)}%`
+}
+
+/**
+ * The three phases, as words. Load is what main lifts get after the first
+ * year (the scaler's own numbers, so it can't drift); first-year athletes
+ * stay at 65%. No fill.
+ */
 export const PHASES = [
   {
     word: 'Build',
     body: 'Movement quality, work capacity and athletic durability. This builds the engine everything else runs on.',
     specs: [
-      { label: 'Load', value: '60–75%' },
+      { label: 'Load', value: phaseLoadLabel('GPP') },
       { label: 'Reps', value: 'Higher' },
       { label: 'Tempo', value: 'Controlled' },
     ],
@@ -21,7 +33,7 @@ export const PHASES = [
     word: 'Train',
     body: 'Turns that base into the strength, speed and power your sport asks for.',
     specs: [
-      { label: 'Load', value: '75–85%' },
+      { label: 'Load', value: phaseLoadLabel('SPP') },
       { label: 'Focus', value: 'Sport moves' },
       { label: 'Tempo', value: 'Faster' },
     ],
@@ -30,7 +42,7 @@ export const PHASES = [
     word: 'Sharpen',
     body: 'Competition readiness: lower volume and higher intensity, keeping what you built.',
     specs: [
-      { label: 'Load', value: '85–90%' },
+      { label: 'Load', value: phaseLoadLabel('SSP') },
       { label: 'Volume', value: 'Lower' },
       { label: 'Tempo', value: 'Explosive' },
     ],
@@ -309,10 +321,14 @@ function SectionBody({
   return (
     <YStack gap="$2">
       <Body>Rest periods target a specific energy system and a specific adaptation.</Body>
-      <Body>30 seconds builds work capacity. Common in the Build phase.</Body>
-      <Body>60 seconds is the balanced recovery used for most moderate work.</Body>
-      <Body>90–120 seconds is full recovery for heavy or explosive work, used while peaking.</Body>
-      <Body>Rest gets longer as the loads get heavier.</Body>
+      <Body>
+        Main barbell lifts, jumps, throws and sprints rest at least 2 minutes in every phase, so
+        each set is done at full quality.
+      </Body>
+      <Body>
+        Everything else rests 30 seconds to 2 minutes, depending on your sport and phase. Shorter
+        rest builds work capacity.
+      </Body>
     </YStack>
   )
 }
