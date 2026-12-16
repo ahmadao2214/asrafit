@@ -28,6 +28,8 @@ const template = {
   name: 'Lower Body Foundation',
   phase: 'GPP',
   week: 2,
+  // The week the server says it is scheduled in (getWorkoutWithScaling)
+  scheduledWeek: 2,
   day: 1,
   estimatedDurationMinutes: 40,
   exercises: [
@@ -117,6 +119,13 @@ describe('Workout detail', () => {
       getWorkoutWithScaling: template,
       getUnlockedPhases: { phases: ['GPP'] },
     }
+  })
+
+  it('names the week the workout is scheduled in, not its template week (#275)', () => {
+    // A week-4 workout moved into week 5
+    mockQueries.getWorkoutWithScaling = { ...template, week: 4, scheduledWeek: 5 }
+    const { getByTestId } = renderRoute()
+    expect(getByTestId('workout-detail-context')).toHaveTextContent('Build · Week 5')
   })
 
   it('lists the lifts with their scaled prescription and load, and the warm-up as one row', () => {

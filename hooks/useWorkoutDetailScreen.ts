@@ -7,6 +7,7 @@ import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
+import { useScaledWorkout } from './useScaledWorkout'
 import { orderedMainExercises } from '../lib/workoutExecution'
 import {
   exerciseDetailData,
@@ -55,11 +56,8 @@ export function useWorkoutDetailScreen(
   const [localOrder, setLocalOrder] = useState<{ templateId: string; order: number[] } | null>(null)
 
   const id = templateId as Id<'program_templates'> | undefined
-  // The workout, scaled for this athlete
-  const template = useQuery(
-    api.programTemplates.getWorkoutWithScaling,
-    id ? { templateId: id } : 'skip'
-  )
+  // The workout, at the dose Start would give
+  const template = useScaledWorkout(id, now)
   // The athlete's session for this workout: its status and its exercise order
   const session = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
@@ -162,7 +160,8 @@ export function useWorkoutDetailScreen(
     ? workoutDetailData({
         name: template.name,
         phaseWord: phaseWord(template.phase),
-        week: template.week,
+        // The week it is scheduled in; an older backend knows only the template's own
+        week: template.scheduledWeek ?? template.week,
         minutes: dosed?.estimatedDurationMinutes ?? template.estimatedDurationMinutes,
         exercises,
         warmupSummary: warmup,

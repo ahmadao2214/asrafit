@@ -1,4 +1,5 @@
 import { query, mutation } from './_generated/server'
+import type { Doc } from './_generated/dataModel'
 import { calendarStart, phaseAnchor } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
 import { athleteDate, athleteDayArgs, athleteToday } from './athleteClock'
@@ -6,8 +7,8 @@ import { countMainExercises } from '../lib/today'
 import { v } from 'convex/values'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
 import { resolveSlotPair } from './scheduleOverrides'
-import { athleteDoseProfile, dosedMinutes, loadTemplateExercises } from './doses'
-import type { DoseProfile } from './intensityScaling'
+import { athleteDoseProfile, dosedMinutes, loadTemplateExercises, sessionDosedRows } from './doses'
+import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
 
 /**
  * Workout Calendar - Calendar View Queries and Mutations
@@ -741,19 +742,52 @@ export const getFullProgramCalendar = query({
       )
       .collect()
 
+    // A swapped slot can hold a workout of the level the athlete had then.
+    // Today offers it, so the calendar shows it; a deleted one has no document
+    const otherLevel = new Map<string, (typeof templates)[0]>()
+    const known = new Set(templates.map((t) => t._id))
+    const otherIds = [
+      ...new Set((scheduleOverride?.slotOverrides ?? []).map((o) => o.templateId)),
+    ].filter((id) => !known.has(id))
+    for (const doc of await Promise.all(otherIds.map((id) => ctx.db.get(id))))
+      if (doc) otherLevel.set(doc._id.toString(), doc)
+
     // Each workout's length at the dose the athlete sees, per phase profile
-    const exerciseDocs = await loadTemplateExercises(ctx, templates)
+    const exerciseDocs = await loadTemplateExercises(ctx, [...templates, ...otherLevel.values()])
     const profiles = new Map<string, DoseProfile>()
     for (const phase of PHASE_ORDER) {
       profiles.set(phase, await athleteDoseProfile(ctx, user._id, program, phase))
     }
+    // A workout's sets follow the week of the slot it sits in, so one that
+    // repeats or moves to another week can differ by occurrence: the cache
+    // holds one value per workout and template week
     const minutesCache = new Map<string, number>()
-    const minutesOf = (template: (typeof templates)[0]) => {
-      const key = template._id.toString()
+    const minutesOf = (template: (typeof templates)[0], templateWeek: number | undefined) => {
+      const key = `${template._id.toString()}|${templateWeek ?? 'peak'}`
       let minutes = minutesCache.get(key)
       if (minutes === undefined) {
-        minutes = dosedMinutes(template, exerciseDocs, profiles.get(template.phase)!)
+        minutes = dosedMinutes(template, exerciseDocs, {
+          ...profiles.get(template.phase)!,
+          templateWeek,
+        })
         minutesCache.set(key, minutes)
+      }
+      return minutes
+    }
+    // A workout already started or done keeps its own session's dose, the
+    // dose Execute and the review show, for the slot that session fills
+    const sessionMinutesCache = new Map<string, number>()
+    const sessionMinutesOf = (
+      session: Doc<'gpp_workout_sessions'>,
+      template: (typeof templates)[0]
+    ) => {
+      const key = session._id.toString()
+      let minutes = sessionMinutesCache.get(key)
+      if (minutes === undefined) {
+        minutes = estimateSessionMinutes(
+          sessionDosedRows(session, template.exercises, exerciseDocs)
+        )
+        sessionMinutesCache.set(key, minutes)
       }
       return minutes
     }
@@ -802,6 +836,12 @@ export const getFullProgramCalendar = query({
       .query('gpp_workout_sessions')
       .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
       .first()
+    const inProgressSlot = inProgressSession
+      ? completion.slotFor(inProgressSession.templateId, { redo: !!inProgressSession.redo })
+      : undefined
+    const inProgressSlotKey = inProgressSlot
+      ? `${inProgressSlot.phase}-${inProgressSlot.week}-${inProgressSlot.day}`
+      : undefined
 
     // Build calendar data for ALL dates
     const calendarData: Record<
@@ -873,8 +913,12 @@ export const getFullProgramCalendar = query({
           let template: (typeof templates)[0] | undefined
 
           if (overrideTemplateId) {
-            template = templates.find((t) => t._id.toString() === overrideTemplateId)
-          } else {
+            template =
+              templates.find((t) => t._id.toString() === overrideTemplateId) ??
+              otherLevel.get(overrideTemplateId)
+          }
+          // No override, or one whose workout was deleted: the slot's default, as Today reads it
+          if (!template) {
             // Map user week to template week (1-4) preserving periodization curve
             const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
             const templateSlotKey = `${phase}-${templateWeek}-${day}`
@@ -885,8 +929,14 @@ export const getFullProgramCalendar = query({
             const doneBy = completion.sessionFor(slot)
             const isCompleted = !!doneBy
             const isTodayDate = effectiveDateISO === todayISO
+            // Every repeat of an open workout reads as in progress: none can
+            // move until it ends (see the move mutation's lock)
             const isInProgress =
               inProgressSession?.templateId.toString() === template._id.toString()
+            // The open session's own slot: the one it fills when finished
+            const openHere =
+              isInProgress && inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
+            const ownSession = doneBy ?? (openHere ? inProgressSession : null)
 
             calendarData[effectiveDateISO].workouts.push({
               templateId: template._id.toString(),
@@ -895,7 +945,9 @@ export const getFullProgramCalendar = query({
               week: slot.week,
               day: slot.day,
               exerciseCount: countMainExercises(template.exercises),
-              estimatedDurationMinutes: minutesOf(template),
+              estimatedDurationMinutes: ownSession
+                ? sessionMinutesOf(ownSession, template)
+                : minutesOf(template, mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)),
               isCompleted,
               // isToday follows the date, not the slot - gradient shows on today's workout
               isToday: isTodayDate && !isCompleted,
@@ -938,7 +990,8 @@ export const getFullProgramCalendar = query({
                 week: template.week,
                 day: template.day,
                 exerciseCount: countMainExercises(template.exercises),
-                estimatedDurationMinutes: minutesOf(template),
+                // The dose that session had
+                estimatedDurationMinutes: sessionMinutesOf(session, template),
                 isCompleted: true,
                 isToday: false,
                 isInProgress: false,

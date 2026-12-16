@@ -558,6 +558,10 @@ export default defineSchema({
         // Which dose rules the session started under (CURRENT_DOSE_VERSION).
         // Missing on sessions started before version 2: they keep version 1.
         doseVersion: v.optional(v.number()),
+        // Template week (1-4) of the slot the session fills: its sets follow
+        // that week (weekSets). Missing on sessions started before the week
+        // was recorded: they keep the full (peak-week) sets.
+        templateWeek: v.optional(v.number()),
       })
     ),
   })

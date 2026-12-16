@@ -14,7 +14,9 @@ import {
   normalizeAgeGroup,
   estimateSessionMinutes,
 } from './intensityScaling'
-import { athleteDoseProfile, dosedRows, loadMaxes, loadTemplateExercises } from './doses'
+import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
+import { startDoseProfile } from './startPlan'
+import { athleteDayArgs } from './athleteClock'
 
 /**
  * Program Templates - The Logic Engine
@@ -523,6 +525,8 @@ export const getWorkoutWithIntensity = query({
 export const getWorkoutWithScaling = query({
   args: {
     templateId: v.id('program_templates'),
+    // The athlete's day, as Start gets it, so a cascade lands the same way
+    ...athleteDayArgs,
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity()
@@ -556,23 +560,39 @@ export const getWorkoutWithScaling = query({
       return null
     }
 
-    // The profile a session started now would record (see athleteDoseProfile)
-    const profile = await athleteDoseProfile(ctx, user._id, userProgram, template.phase)
+    // A workout already open shows the dose its session started with, as
+    // Execute and Today do (sessionDosedRows). Any other shows the dose Start
+    // would give it now: the week of the slot it lands in, after the cascade
+    // a future workout triggers (see planStart).
+    const openSession = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
+      .first()
+    const open = openSession?.templateId === template._id ? openSession : null
+    const { plan, profile: fresh } = await startDoseProfile(
+      ctx,
+      user._id,
+      userProgram,
+      template,
+      args,
+      // An open workout is resumed, which never cascades
+      { skipCascade: !!open }
+    )
+    // The slot it fills: an open workout's own, as the calendar marks it
+    const slot = open ? plan.completion.slotFor(template._id, { redo: !!open.redo }) : plan.slot
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
     const ageGroup = normalizeAgeGroup(userProgram.ageGroup)
-    const yearsOfExperience = profile.yearsOfExperience
+    const yearsOfExperience = open?.scalingSnapshot?.yearsOfExperience ?? fresh.yearsOfExperience
     const experienceBucket = getExperienceBucket(yearsOfExperience)
 
     const exerciseMap = await loadTemplateExercises(ctx, [template])
+    const maxes = await loadMaxes(ctx, user._id)
 
     // Every screen's dose comes from prescribeTemplateExercise
-    const scaledExercises = dosedRows(
-      template.exercises,
-      exerciseMap,
-      profile,
-      await loadMaxes(ctx, user._id)
-    )
+    const scaledExercises = open
+      ? sessionDosedRows(open, template.exercises, exerciseMap, maxes)
+      : dosedRows(template.exercises, exerciseMap, fresh, maxes)
 
     // Category name mapping for display
     const categoryNames: Record<number, string> = {
@@ -585,12 +605,15 @@ export const getWorkoutWithScaling = query({
     return {
       ...template,
       exercises: scaledExercises,
+      // The plan week the workout is scheduled in (user week), for headings
+      scheduledWeek: slot?.week ?? template.week,
       // The length of the dose shown, not of the template's own numbers
       estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
       // Scaling context for reference (used internally)
       scalingContext: {
         categoryId,
         phase,
+        templateWeek: open ? open.scalingSnapshot?.templateWeek : fresh.templateWeek,
         ageGroup,
         yearsOfExperience,
         experienceBucket,

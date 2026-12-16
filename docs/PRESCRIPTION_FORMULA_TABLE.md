@@ -9,7 +9,7 @@ The dose rules the app runs today (dose version 2), for review without reading `
 - **Warm-ups** keep the values the template stores. They do not go through the scaler.
 - **Sessions already started** keep their dose. A session records `doseVersion` in its scaling snapshot. One with no version was started under version 1 and is still shown with the old function (`getCategoryExerciseParameters`), which must not change. A session from before the scaling snapshot keeps the old Low/Moderate/High scaling, and its rep parser (`parseRepsString`) reads strings exactly as it always has.
 - **Paused and finished workouts** show their own session's dose (`sessionDosedRows` in `convex/doses.ts`) on Today, Workout detail and the History review. Only a fresh start or a redo shows today's preview.
-- **Week**: the dose does not change by week yet.
+- **Week**: sets follow the week of the slot a workout fills (see Sets by week). Nothing else changes by week.
 
 ## Exercise kinds
 
@@ -53,6 +53,25 @@ Everything else shows effort (RPE) where these show a %.
 
 Novices (0 to 1 year, one year included) never do more than 3 sets of anything (ACSM 2009: 1–3 sets per exercise for novices).
 
+## Sets by week
+
+The sets above are the peak week's (week 3). Every other week scales them by the table the template generator uses (`WEEK_VOLUME_MULTIPLIERS` in `convex/weekMapping.ts`), rounded to the nearest set, never below 1, never above the peak. The deload always drops at least one set when the peak has two or more. Load (%1RM and target), reps, effort, tempo and rest do not change by week. Warm-ups keep their template values.
+
+| Peak sets | Week 1 Intro (×0.7) | Week 2 Build (×0.85) | Week 3 Peak | Week 4 Deload (×0.6) |
+|-----------|---------------------|----------------------|-------------|----------------------|
+| 1 | 1 | 1 | 1 | 1 |
+| 2 | 1 | 2 | 2 | 1 |
+| 3 | 2 | 3 | 3 | 2 |
+| 4 | 3 | 3 | 4 | 2 |
+| 5 | 4 | 4 | 5 | 3 |
+| 6 | 4 | 5 | 6 | 4 |
+
+- **Which week.** The template week of the slot the session fills: its first slot not done yet, in program order, which is the slot completion counts it in. A phase longer than 4 weeks repeats template weeks (8 weeks run 1, 2, 2, 2, 3, 3, 3, 4); a shorter one skips to the deload (2 weeks: 1, 4; 3 weeks: 1, 2, 4). A workout moved or swapped into another week takes that week, and one started ahead of its week takes the week the start cascades it into. A Redo takes the latest slot due by now, even when a later slot holding it is open. Start, the preview and Today read one start plan (`planStart` in `convex/startPlan.ts`), so they show the same sets.
+- **Saved.** `startSession` saves the week as `scalingSnapshot.templateWeek`, after any cascade. An open or finished session keeps it whatever the schedule does later. A version 2 session without it keeps the peak sets it started with.
+- **Calendar.** A card for a workout not started uses its own slot's week, so one workout in two weeks can show two lengths. An open or finished workout's own card uses its session's dose.
+- **Versioned.** The week rounding is part of the dose version. Changing `WEEK_VOLUME_MULTIPLIERS` or `weekSets` needs a new `doseVersion`, so saved sessions keep their sets.
+- Example, goblet squat, C1 GPP: novice 2 / 3 / 3 / 2 × 12; two years and up 4 / 5 / 6 / 4 × 13; 30 s rest and RPE 6–7 in every week.
+
 ## %1RM on primary lifts
 
 | Phase | Categories 1–3 | Category 4 (max strength) | Novices (0–1 years), any category |
@@ -86,7 +105,6 @@ A target load is the %1RM of the max rounded down to the nearest 5 lb (`workingL
 ## Not decided here
 
 - The 14–17 beginner dose (2 sets at 60%) is not decided and not implemented.
-- The week-to-week wave and the deload are a separate change.
 - Distances (20 m carries and sprints) and hold times (30 s) are starting values for the coach to confirm.
 
 ## References

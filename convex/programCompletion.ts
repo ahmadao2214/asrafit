@@ -4,6 +4,7 @@ import {
   countsAsDone,
   doneSlots,
   isWorkoutDone,
+  occurrenceSlot,
   programLayout,
   slotKey,
   type LayoutOverride,
@@ -80,6 +81,20 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),
     /** Done for where the athlete is now (see isWorkoutDone). */
     isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),
+    /**
+     * The slot a session of this workout fills (see occurrenceSlot): with
+     * `overrides`, after saving them, as a start's cascade would; a Redo
+     * takes the latest slot due. Start, preview and Today read it through
+     * planStart, so they agree on the week.
+     */
+    slotFor: (
+      templateId: string,
+      options: { redo: boolean; overrides?: readonly LayoutOverride[] }
+    ) => {
+      const after = options.overrides ? layoutWith(options.overrides) : layout
+      const doneAfter = options.overrides ? doneSlots(after, counted) : done
+      return occurrenceSlot(after, doneAfter, String(templateId), program, options.redo)
+    },
     /**
      * Whether saving these slot overrides leaves every done slot done by the
      * same session. Completion follows the order of the program, so moving a

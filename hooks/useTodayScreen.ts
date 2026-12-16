@@ -117,9 +117,12 @@ export function useTodayScreen(): TodayScreenModel {
     api.gppWorkoutSessions.getById,
     activeSession ? { sessionId: activeSession._id } : 'skip'
   )
+  // getTodayWorkout's rows already carry the dose Start would give. An older
+  // backend sends raw template rows, so there the preview supplies it
+  const hasDose = !!todayWorkout?.exercises.some((row) => 'scaledSets' in row)
   const scaledTodayWorkout = useQuery(
     api.programTemplates.getWorkoutWithScaling,
-    todayWorkout && !activeSession ? { templateId: todayWorkout._id } : 'skip'
+    todayWorkout && !activeSession && !hasDose ? { templateId: todayWorkout._id } : 'skip'
   )
   const todaySession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,

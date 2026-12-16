@@ -265,21 +265,15 @@ function SectionBody({
   if (id === 'intensity') {
     return (
       <YStack gap="$3">
-        <Body>
-          Your daily workout intensity varies between Low, Moderate, and High to optimize recovery
-          and adaptation.
+        <Body testID="training-science-intensity-weeks">
+          Most blocks start with fewer sets and add more each week or two.
         </Body>
         <YStack gap="$1">
-          <SectionTitle>Low intensity</SectionTitle>
-          <Body>Recovery focus. You should feel like you have 4–5 reps left after each set.</Body>
-        </YStack>
-        <YStack gap="$1">
-          <SectionTitle>Moderate intensity</SectionTitle>
-          <Body>Standard training. You should feel like you have 3–4 reps left.</Body>
-        </YStack>
-        <YStack gap="$1">
-          <SectionTitle>High intensity</SectionTitle>
-          <Body>Pushing limits. You should feel like you have only 1–2 reps left.</Body>
+          <SectionTitle>Recovery week</SectionTitle>
+          <Body testID="training-science-intensity-recovery">
+            The last week of each block is your recovery week. You do fewer sets. Weight, reps and
+            effort stay the same.
+          </Body>
         </YStack>
         <YStack gap="$1">
           <SectionTitle>RPE: Rate of Perceived Exertion</SectionTitle>

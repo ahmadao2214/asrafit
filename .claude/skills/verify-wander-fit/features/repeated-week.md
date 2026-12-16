@@ -5,6 +5,7 @@ In a GPP block longer than four weeks, some template weeks run twice (`convex/we
 ## Sub-features
 
 - `repeated-week-today-offers-repeat`: at GPP W3 D1 with weeks 1-2 done, Today's heading reads week 3, the board reads `Pre-game` (not `Final`), and the one button is **Start Workout** (not **View Workout**, which a done workout shows).
+- Sets by week (#275): a workout's sets follow the template week of the slot it fills (intro 0.7, build 0.85, peak 1.0, deload 0.6 of the peak sets; `weekSets` in `convex/weekMapping.ts`), saved as `scalingSnapshot.templateWeek` when it starts. Week 3 of this persona runs template week 2 (build). For a novice, build rounds to the peak sets (3 stays 3, 2 stays 2), so this flow's board looks the same as before the change and asserts no dose. Weeks 1 and 4 show fewer sets; `convex/__tests__/weeklySetsSchedule.test.ts` covers every week of an 8-week phase across preview, start, the workout screen, Today, the calendar and review.
 - Redo (doing a finished workout again) is logged but doesn't move the program or fill the next repeat. That is covered by `convex/__tests__/longPhaseAndRedo.test.ts`, not this flow.
 
 ## How to get to it (user POV)

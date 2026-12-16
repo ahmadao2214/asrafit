@@ -2,6 +2,10 @@
  * The doses an athlete sees, read from the database. Preview, session start,
  * Today and the calendar all build them here, from the same profile and the
  * same `prescribeTemplateExercise`, so their numbers cannot disagree.
+ *
+ * A dose follows the week of the slot the workout fills (`templateWeek`):
+ * preview, start and Today read it through `startDoseProfile` (startPlan.ts);
+ * the calendar, which lists every slot, sets it slot by slot.
  */
 import type { QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
@@ -196,7 +200,7 @@ export function sessionIntensity(
   return (session.targetIntensity || 'Moderate') as Intensity
 }
 
-/** Minutes the template takes at the dose the athlete sees. */
+/** Minutes the template takes at the dose the athlete sees (the profile carries the week). */
 export function dosedMinutes(
   template: Pick<Doc<'program_templates'>, 'exercises'>,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
