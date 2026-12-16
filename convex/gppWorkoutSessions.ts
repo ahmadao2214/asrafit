@@ -4,7 +4,7 @@ import { loadProgramCompletion } from './programCompletion'
 import { athleteDayArgs, athleteToday } from './athleteClock'
 import { getWorkoutForDate } from './workoutCalendar'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { getCurrentUser } from './authHelpers'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
@@ -972,7 +972,7 @@ export const startSession = mutation({
     // Nor can one from a harder plan: only the Advanced plan holds advanced
     // exercises, and the level decides who gets it
     if (isAboveLevel(userProgram, template)) {
-      throw new Error(ABOVE_LEVEL_MESSAGE)
+      throw new ConvexError(ABOVE_LEVEL_MESSAGE)
     }
 
     // Starting a workout that's already done for where the athlete is now is
@@ -1056,8 +1056,8 @@ export const startSession = mutation({
           const getTemplateForSlot = (slot: WorkoutSlot) => {
             const key = `${slot.phase}-${slot.week}-${slot.day}`
             if (overrideLookup.has(key)) {
-              // What the slot really holds: its default, if the override's
-              // workout was deleted or is above the athlete's level
+              // What the slot really holds: its own workout, if the override's
+              // was deleted or is from another skill level
               const overrideId = completion.templateAt(slot)?.toString()
               return allTemplates.find((t) => t._id.toString() === overrideId)
             }

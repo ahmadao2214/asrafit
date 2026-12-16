@@ -11,13 +11,13 @@ export type SkillLevel = 'Novice' | 'Moderate' | 'Advanced'
 
 const LEVEL_ORDER: readonly string[] = ['Novice', 'Moderate', 'Advanced']
 
-/** What startSession and setTodayFocus say for a workout from a harder plan. */
+/**
+ * What startSession and setTodayFocus say for a workout from a harder plan.
+ * Sent as ConvexError data: production hides the text of an ordinary Error.
+ */
 export const ABOVE_LEVEL_MESSAGE = 'This workout is above your current level.'
 
-/**
- * Whether a workout comes from a harder plan than the athlete is on. One from
- * an easier plan is fine: a swap saved before moving up still holds it.
- */
+/** Whether a workout comes from a harder plan than the athlete is on. */
 export function isAboveLevel(
   program: { skillLevel: string },
   template: { skillLevel: string }

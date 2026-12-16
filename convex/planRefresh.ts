@@ -37,8 +37,6 @@ function loggedRecordsShown(
 export const preflight = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const programs = await ctx.db.query('user_programs').collect()
-
     // One category's refresh, worked out once and only if a workout needs it
     const refreshes = new Map<number, CategoryRefresh>()
     const refreshOf = async (categoryId: number) => {
@@ -54,14 +52,13 @@ export const preflight = internalQuery({
       workoutDeleted: boolean
       hiddenExercises: string[]
     }[] = []
-    const advancedBelowMinimum: { programId: Id<'user_programs'>; trainingYears: number }[] = []
 
-    for (const program of programs) {
+    // By athlete, not by program: starting intake over deletes the program and
+    // leaves its unfinished workout
+    for (const user of await ctx.db.query('users').collect()) {
       const openSessions = await ctx.db
         .query('gpp_workout_sessions')
-        .withIndex('by_user_status', (q) =>
-          q.eq('userId', program.userId).eq('status', 'in_progress')
-        )
+        .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
         .collect()
       for (const session of openSessions) {
         const template = await ctx.db.get(session.templateId)
@@ -87,7 +84,10 @@ export const preflight = internalQuery({
         )
         openWorkoutsAtRisk.push({ sessionId: session._id, workoutDeleted, hiddenExercises })
       }
+    }
 
+    const advancedBelowMinimum: { programId: Id<'user_programs'>; trainingYears: number }[] = []
+    for (const program of await ctx.db.query('user_programs').collect()) {
       if (program.skillLevel === 'Advanced') {
         const years = await userTrainingYears(ctx, program.userId)
         if (years < ADVANCED_MIN_TRAINING_YEARS) {

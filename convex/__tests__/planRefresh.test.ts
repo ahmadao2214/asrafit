@@ -166,6 +166,14 @@ describe('planRefresh preflight: unfinished workouts', () => {
     ])
   })
 
+  it('lists one left open when the athlete started intake over', async () => {
+    const { t, ids, exercise, addTemplate, openSession, preflight } = await setup()
+    const lifts = [{ exerciseId: exercise('depth_jump') }]
+    const sessionId = await openSession(await addTemplate(lifts), lifts)
+    await t.run((ctx) => ctx.db.delete(ids.programId))
+    expect((await preflight()).openWorkoutsAtRisk.map((w) => w.sessionId)).toEqual([sessionId])
+  })
+
   it('agrees with what the refresh then does', async () => {
     const { t, exercise, addTemplate, openSession, preflight } = await setup()
     const lifts = [{ exerciseId: exercise(keptMain) }, { exerciseId: exercise('depth_jump') }]

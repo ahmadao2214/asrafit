@@ -2,7 +2,7 @@ import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion } from './programCompletion'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
@@ -124,7 +124,7 @@ export const getWeekSchedule = query({
         if (override) {
           // Fetch the overridden template
           const overriddenTemplate = await ctx.db.get(override.templateId)
-          if (overriddenTemplate && !isAboveLevel(program, overriddenTemplate)) {
+          if (overriddenTemplate?.skillLevel === program.skillLevel) {
             // Return the overridden template but keep the slot's day position for correct sorting
             return {
               ...overriddenTemplate,
@@ -295,7 +295,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     .collect()
 
   // The override the program uses for a slot. Completion leaves out one whose
-  // workout was deleted or is above the athlete's level
+  // workout was deleted or is from another skill level
   const slotOverrideFor = (day: number) => {
     const slot = { phase: program.currentPhase, week: program.currentWeek, day }
     const saved = overrideRecord?.slotOverrides.find(
@@ -534,7 +534,7 @@ export const setTodayFocus = mutation({
 
     // Nor can one from a harder plan
     if (isAboveLevel(program, template)) {
-      throw new Error(ABOVE_LEVEL_MESSAGE)
+      throw new ConvexError(ABOVE_LEVEL_MESSAGE)
     }
 
     // Prevent setting completed workout as today's focus (done in this block)
@@ -648,8 +648,9 @@ export async function resolveSlotPair(
       )
       if (existingSlotOverride) {
         const saved = await ctx.db.get(existingSlotOverride.templateId)
-        // One above the athlete's level isn't used: the slot holds its default
-        if (!saved || !isAboveLevel(program, saved)) return saved
+        // One that was deleted, or saved at another skill level, isn't used:
+        // the slot holds its own workout (see loadProgramCompletion)
+        if (saved?.skillLevel === program.skillLevel) return saved
       }
     }
 

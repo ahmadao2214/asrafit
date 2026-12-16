@@ -1809,12 +1809,16 @@ export const regenerateCategoryTemplates = internalMutation({
     let created = 0
     let updated = 0
     for (const { current, next } of writes) {
-      if (current) {
-        await ctx.db.replace(current._id, next)
-        updated++
-      } else {
-        await ctx.db.insert('program_templates', next)
-        created++
+      try {
+        if (current) {
+          await ctx.db.replace(current._id, next)
+          updated++
+        } else {
+          await ctx.db.insert('program_templates', next)
+          created++
+        }
+      } catch (error) {
+        errors.push(`${next.phase}, ${next.skillLevel}, W${next.week}D${next.day}: ${error}`)
       }
     }
     for (const t of removed) await ctx.db.delete(t._id)
