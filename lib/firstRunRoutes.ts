@@ -2,27 +2,27 @@
  * Where the app opens, and which screen each First Run step lives on.
  * Pure, so the routing rules are tested without rendering.
  */
-import type { FirstRunStep } from './firstRunDraft'
+import type { FirstRunStep } from "./firstRunDraft";
 
 export const STEP_ROUTES = {
-  promise: '/(first-run)',
-  sport: '/(first-run)/sport',
-  season: '/(first-run)/season',
-  days: '/(first-run)/days',
-  about: '/(first-run)/about',
-  reveal: '/(first-run)/reveal',
-} as const satisfies Record<FirstRunStep, string>
+  promise: "/(first-run)",
+  sport: "/(first-run)/sport",
+  season: "/(first-run)/season",
+  days: "/(first-run)/days",
+  about: "/(first-run)/about",
+  reveal: "/(first-run)/reveal",
+} as const satisfies Record<FirstRunStep, string>;
 
-export type FirstRunRoute = (typeof STEP_ROUTES)[FirstRunStep]
-export const ATHLETE_HOME = '/(athlete)'
+export type FirstRunRoute = (typeof STEP_ROUTES)[FirstRunStep];
+export const ATHLETE_HOME = "/(athlete)";
 
 export interface RootState {
-  isLoading: boolean
-  isAuthenticated: boolean
+  isLoading: boolean;
+  isAuthenticated: boolean;
   /** True once the account has a saved program (an intake). */
-  hasProgram: boolean
+  hasProgram: boolean;
   /** The draft's last step, or null while the draft is still loading. */
-  lastStep: FirstRunStep | null
+  lastStep: FirstRunStep | null;
 }
 
 /**
@@ -32,9 +32,35 @@ export interface RootState {
  *   too, and the reveal saves the program to the signed-in account.
  * - Null while auth or the draft is still loading.
  */
-export function rootRoute(state: RootState): FirstRunRoute | typeof ATHLETE_HOME | null {
-  if (state.isLoading) return null
-  if (state.isAuthenticated && state.hasProgram) return ATHLETE_HOME
-  if (state.lastStep === null) return null
-  return STEP_ROUTES[state.lastStep]
+export function rootRoute(
+  state: RootState,
+): FirstRunRoute | typeof ATHLETE_HOME | null {
+  if (state.isLoading) return null;
+  if (state.isAuthenticated && state.hasProgram) return ATHLETE_HOME;
+  if (state.lastStep === null) return null;
+  return STEP_ROUTES[state.lastStep];
+}
+
+export interface FirstRunEntryState {
+  isLoading: boolean;
+  isAuthenticated: boolean;
+  hasProgram: boolean;
+}
+
+/**
+ * Decided once each time a First Run screen is entered (a new path, or the
+ * browser's Back/Forward restoring one):
+ * - `leave`: already signed in with a program on arrival, so the athlete
+ *   tabs. A stale history entry never shows the First Run to an athlete who
+ *   has a plan.
+ * - `stay`: anyone else, kept for the rest of the visit. A save that finishes
+ *   on this screen (the account gets its program while the reveal is up) does
+ *   not bounce the athlete, so the save still lands on the Program tab.
+ * - `wait`: auth is still loading; decide once it settles.
+ */
+export function firstRunEntry(
+  state: FirstRunEntryState,
+): "leave" | "stay" | "wait" {
+  if (state.isLoading) return "wait";
+  return state.isAuthenticated && state.hasProgram ? "leave" : "stay";
 }

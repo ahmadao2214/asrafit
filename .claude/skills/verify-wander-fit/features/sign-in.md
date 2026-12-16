@@ -8,6 +8,7 @@ A signed-out athlete taps `I have an account` on the First Run and sees the Sign
 - `web-document-hydration`: Router 58's custom HTML forwards document-context attributes, head assets and body scripts. The static export must hydrate past `Loading...`; the screen flow also asserts the sign-in control IDs. A successful export alone does not prove hydration.
 - `sign-in-email-focus`: tapping the email field leaves Send code on screen and does not start a session.
 - `sign-in-today`: with a fresh onboarded persona, sending a code and entering `424242` shows the `today-heading` date heading and the Today workout card.
+- `sign-in-back`: browser Back from Today after that sign-in stays on Today (the workout card shows again), never the First Run. A First Run screen entered while signed in with a program hands over to the tabs; a save that finishes on the reveal still lands on Program.
 - `sign-in-sign-out`: that same persona opens Profile, taps Sign out, and lands on the First Run with `I have an account`.
 
 ## How to get to it (user POV)
@@ -22,8 +23,8 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed, and `node scripts/ve
 - Expect `Sign in`, `Enter your email and we will send a sign-in code.`, `Email address`, and `Send code`.
 - Tap `Email address`.
 - Expect `Send code` to still be visible. The screen-only flow does not press it.
-- `node scripts/verify/run.mjs all sign-in` requires the e2e URL. The web entry `.maestro/web/sign-in.yaml` sets `url: ${VERIFY_URL}`, launches, and runs `.maestro/journeys/sign-in.yaml`. That journey starts evidence, runs `.maestro/subflows/_open-sign-in.yaml` (the First Run, then `I have an account`), runs `.maestro/subflows/_sign-in.yaml` with `PERSONA_EMAIL` (email, Send code, then `424242`), expects `today-heading` and `Today`, waits for `today-workout-card` and `Start Workout`, opens Profile, taps Sign out, expects the First Run, and stops evidence. The shared files do not launch. The signed-out screen check, which never submits, is `node scripts/verify/run.mjs screen`.
-- Proof of the submitted path is `03-today`, `04-profile`, `05-signed-out`, and `startRecording/recording.mp4` under `e2e-artifacts/sign-in/web/`.
+- `node scripts/verify/run.mjs all sign-in` requires the e2e URL. The web entry `.maestro/web/sign-in.yaml` sets `url: ${VERIFY_URL}`, launches, and runs `.maestro/journeys/sign-in.yaml`. That journey starts evidence, runs `.maestro/subflows/_open-sign-in.yaml` (the First Run, then `I have an account`), runs `.maestro/subflows/_sign-in.yaml` with `PERSONA_EMAIL` (email, Send code, then `424242`), expects `today-heading` and `Today`, waits for `today-workout-card` and `Start Workout`, presses browser Back and waits for `today-workout-card` again with no First Run promise, opens Profile, taps Sign out, expects the First Run, and stops evidence. The shared files do not launch. The signed-out screen check, which never submits, is `node scripts/verify/run.mjs screen`.
+- Proof of the submitted path is `03-today`, `03b-today-after-back`, `04-profile`, `05-signed-out`, and `startRecording/recording.mp4` under `e2e-artifacts/sign-in/web/`.
 
 ## Gotchas
 
