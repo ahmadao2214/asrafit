@@ -11,23 +11,25 @@ deliberate.
 
 ## The rules
 
-1. **Merging to main never builds.** Merge as often as you like. GitHub
+1. **Use an update when you can.** If only JavaScript, styles or images
+   changed, publish an over-the-air update (below) instead of building.
+2. **Merging to main never builds.** Merge as often as you like. GitHub
    Actions checks (Jest, typecheck, web E2E) are free and still run on every
    push.
-2. **One release build a week, on Friday.** Batch everything merged that week
+3. **One release build a week, on Friday.** Batch everything merged that week
    into one TestFlight build for the co-founder. Skip the week if nothing
    changed for testers.
-3. **Verify before you build.** Changes are proven on the local iPhone
+4. **Verify before you build.** Changes are proven on the local iPhone
    simulator, the web E2E suite, and unit tests. A TestFlight build is for
    the co-founder to use the app, not for us to find out whether it works.
-4. **Never rebuild to fix an upload.** When the build succeeds and only the
+5. **Never rebuild to fix an upload.** When the build succeeds and only the
    TestFlight upload fails (Apple agreements, certificates, App Store Connect
    outages), resubmit the same build:
    `npx eas-cli submit -p ios --id <build id> --profile production`.
-5. **A PR build is the exception.** Build a PR branch only when the co-founder
+6. **A PR build is the exception.** Build a PR branch only when the co-founder
    has to hold it on a phone before merge, and say so in the PR. It counts
    against the same 15.
-6. **Agents never start a build.** No `eas build`, `eas workflow:run`, or
+7. **Agents never start a build.** No `eas build`, `eas workflow:run`, or
    `testflight-*` tag unless the user asks for that build in that message.
 
 ## Budget per cycle (13th to 12th)
@@ -76,12 +78,52 @@ or the usage page at https://expo.dev/accounts/amazinaz/settings/usage.
   (needs the Apple login) before the next release, or the build fails.
 - **Apple agreements.** If an upload fails with "Unable to find Apple ID" or
   a 403, check for an unaccepted agreement in App Store Connect first, wait
-  about 10 minutes after accepting, then resubmit (rule 4).
+  about 10 minutes after accepting, then resubmit (rule 5).
 
-## Later: over-the-air updates
+## Over-the-air updates
 
-Most changes in this app are JavaScript only. Adding `expo-updates` (EAS
-Update) would let those reach TestFlight testers without a build at all;
-only native changes (new native modules, SDK upgrades, `app.json` native
-config) would need one. It has to ship inside one build first, so the
-earliest it can pay off is the release after it lands.
+Most changes here are JavaScript, styles or images. Those can go straight to
+the app testers already have, with no build and no TestFlight wait. A change
+to the native side (a new native module, an SDK upgrade, the app icon or splash
+image, most of `app.json`) still needs a build.
+
+A phone can only take updates once it has a build that includes
+`expo-updates`. Builds up to 77 don't.
+
+From a clean, up-to-date main:
+
+```sh
+bun run ota:publish --message "What changed" --dry-run   # checks, publishes nothing
+bun run ota:publish --message "What changed"
+```
+
+It publishes to production iOS. The script stops when:
+
+- you aren't on main's latest commit, or there are uncommitted changes
+- no finished build has the same native code, so nobody could receive it
+- the bundle doesn't point at the production backend
+
+**When testers see it.** The app downloads an update in the background when it
+opens and uses it the next time it starts cold. To see it straight away, open
+the app, leave it open for about 30 seconds, close it fully and open it again.
+
+**Undo.** `npx eas-cli update:rollback` puts the last update, or the version
+inside the build, back.
+
+**Rules.**
+
+- Publishing reaches testers at once, like a release. Agents publish to
+  production only when the user asks for it in that message.
+- Use `bun run ota:publish`, not `eas update`. The plain command skips the
+  `env` in `eas.json`, so the app would ship with no backend address.
+- Releasing an app change and a Convex change together still means app first,
+  then Convex.
+
+**How a phone and an update are matched.** The runtime version is a
+fingerprint of the native code (`fingerprint.config.js`). An update only
+reaches builds with the same fingerprint, so it can't land on a build that
+lacks a module it needs. Check it with
+`npx expo-updates runtimeversion:resolve --platform ios`.
+
+Crash reports from an update show minified code: its source maps aren't sent
+to Sentry, because the upload token is only readable on EAS.

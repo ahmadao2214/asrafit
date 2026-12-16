@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+/**
+ * Publishes an over-the-air update to the app testers already have. See docs/BUILDS.md.
+ *
+ *   bun run ota:publish --message "What changed" --dry-run
+ *   bun run ota:publish --message "What changed"
+ *
+ * Why not plain `eas update`:
+ * - It doesn't read eas.json's `env`, so the app would ship with no backend address.
+ * - It publishes even when no build can receive the update.
+ * So this takes the env from eas.json, reads the finished bundle, and stops unless a build matches.
+ */
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const PLATFORMS = ['ios', 'android']
+// An example address in the Convex library's own error text.
+const CONVEX_EXAMPLE_HOST = 'happy-otter-123.convex.cloud'
+
+export function parseArgs(argv) {
+  const options = { message: '', channel: 'production', platform: 'ios', dryRun: false }
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === '--dry-run') {
+      options.dryRun = true
+    } else if (['--message', '--channel', '--platform'].includes(arg)) {
+      const value = argv[i + 1]
+      if (!value || value.startsWith('--')) throw new Error(`${arg} needs a value`)
+      options[arg.slice(2)] = value
+      i += 1
+    } else {
+      throw new Error(`Unknown option ${arg}`)
+    }
+  }
+  if (!options.message.trim()) throw new Error('Say what changed with --message "..."')
+  if (!PLATFORMS.includes(options.platform)) {
+    throw new Error(`--platform is one of ${PLATFORMS.join(', ')}`)
+  }
+  return options
+}
+
+/** The build profile that listens on a channel, with the env its builds were made with. */
+export function profileForChannel(easJson, channel) {
+  const found = Object.entries(easJson.build).find(([, profile]) => profile.channel === channel)
+  if (!found) throw new Error(`No eas.json build profile uses the channel "${channel}"`)
+  const [name, profile] = found
+  if (!profile.env?.EXPO_PUBLIC_CONVEX_URL) {
+    throw new Error(`eas.json profile "${name}" has no EXPO_PUBLIC_CONVEX_URL`)
+  }
+  return { name, env: profile.env }
+}
+
+const ENV_MARK = 'OTA_ENV:'
+
+/** The public variables `env:exec` printed, with eas.json's on top, as in an EAS build. */
+export function exportEnv(printed, env) {
+  const line = printed.split('\n').find((text) => text.startsWith(ENV_MARK))
+  if (!line) throw new Error('Could not read the variables stored on EAS')
+  const stored = Object.entries(JSON.parse(line.slice(ENV_MARK.length)))
+  // EXPO_NO_DOTENV keeps a local .env file, which points at the dev backend, out of the bundle
+  return {
+    ...Object.fromEntries(stored.filter(([name]) => name.startsWith('EXPO_PUBLIC_'))),
+    ...env,
+    EXPO_NO_DOTENV: '1',
+  }
+}
+
+/** The bundle `eas update` uploads for a platform, as metadata.json names it. */
+export function launchBundle(outputDir, platform) {
+  const metadata = JSON.parse(fs.readFileSync(path.join(outputDir, 'metadata.json'), 'utf8'))
+  const bundle = metadata.fileMetadata?.[platform]?.bundle
+  if (!bundle) throw new Error(`The export has no ${platform} bundle`)
+  return fs.readFileSync(path.join(outputDir, bundle))
+}
+
+/** What's wrong with an exported bundle, or an empty list. */
+export function bundleProblems(bundle, env) {
+  const text = bundle.toString('latin1')
+  const problems = []
+  for (const name of ['EXPO_PUBLIC_CONVEX_URL', 'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY']) {
+    if (!env[name] || !text.includes(env[name])) problems.push(`${name} from eas.json is missing`)
+  }
+  const backends = new Set(text.match(/[a-z]+-[a-z]+-\d+\.convex\.cloud/g) ?? [])
+  backends.delete(CONVEX_EXAMPLE_HOST)
+  for (const host of backends) {
+    if (!env.EXPO_PUBLIC_CONVEX_URL?.includes(host))
+      problems.push(`it names another backend, ${host}`)
+  }
+  return problems
+}
+
+/** Why this checkout can't ship to production, or an empty list. */
+export function checkoutProblems({ status, head, main }) {
+  const problems = []
+  if (status.trim()) problems.push('there are uncommitted changes')
+  // An older commit of main would put testers back on old code
+  if (head !== main) problems.push("this is not origin/main's latest commit")
+  return problems
+}
+
+function run(command, args, { env, quiet = false } = {}) {
+  const result = spawnSync(command, args, {
+    cwd: ROOT,
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+    stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  if (result.error) throw result.error
+  return result
+}
+
+function output(command, args) {
+  const result = run(command, args, { quiet: true })
+  if (result.status !== 0) {
+    throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`)
+  }
+  return result.stdout
+}
+
+/** `npx` arguments for eas-cli: plain flags as one string, then values that can hold spaces. */
+const eas = (flags, ...rest) => ['--yes', 'eas-cli@latest', ...flags.split(' '), ...rest]
+
+function main() {
+  const { message, channel, platform, dryRun } = parseArgs(process.argv.slice(2))
+  const easJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'eas.json'), 'utf8'))
+  const { name: profile, env } = profileForChannel(easJson, channel)
+
+  if (channel === 'production') {
+    output('git', ['fetch', '--quiet', 'origin', 'main'])
+    const problems = checkoutProblems({
+      status: output('git', ['status', '--porcelain']),
+      head: output('git', ['rev-parse', 'HEAD']).trim(),
+      main: output('git', ['rev-parse', 'origin/main']).trim(),
+    })
+    if (problems.length > 0) {
+      const text = `Production updates ship from a clean main: ${problems.join(' and ')}.`
+      if (!dryRun) throw new Error(text)
+      console.warn(`Dry run only. ${text}`)
+    }
+  }
+
+  const { runtimeVersion } = JSON.parse(
+    output('npx', ['expo-updates', 'runtimeversion:resolve', '--platform', platform])
+  )
+  const builds = JSON.parse(
+    output(
+      'npx',
+      eas(
+        `build:list --platform ${platform} --channel ${channel} --runtime-version ${runtimeVersion} ` +
+          '--status finished --limit 5 --json --non-interactive'
+      )
+    )
+  )
+  if (builds.length === 0) {
+    const text =
+      `No finished ${platform} build on "${channel}" has this native code (${runtimeVersion}). ` +
+      'Either the native side changed, so this needs a new build, or no build has updates yet.'
+    if (!dryRun) throw new Error(text)
+    console.warn(`Dry run only. ${text}`)
+  } else {
+    console.log(`Reaches build ${builds.map((build) => build.appBuildVersion).join(', ')}`)
+  }
+
+  const publicEnv = exportEnv(
+    output(
+      'npx',
+      eas(
+        `env:exec ${profile} --non-interactive`,
+        `node -e "console.log('\\n${ENV_MARK}' + JSON.stringify(process.env))"`
+      )
+    ),
+    env
+  )
+
+  // Its own folder, so a second run can't swap the bundle between the check and the upload
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asrafit-ota-'))
+  try {
+    const exportArgs = `expo export --clear --platform ${platform} --output-dir`.split(' ')
+    const exported = run('npx', [...exportArgs, outputDir], { env: publicEnv })
+    if (exported.status !== 0) throw new Error('The export failed')
+
+    const problems = bundleProblems(launchBundle(outputDir, platform), env)
+    if (problems.length > 0) throw new Error(`Not publishing: ${problems.join('; ')}`)
+    console.log(`Bundle checked: it talks to ${env.EXPO_PUBLIC_CONVEX_URL}`)
+
+    if (dryRun) {
+      console.log('Dry run: nothing was published.')
+      return
+    }
+    const flags = `--channel ${channel} --environment ${profile} --platform ${platform}`
+    const published = run(
+      'npx',
+      eas(
+        `update ${flags} --skip-bundler --non-interactive --input-dir`,
+        outputDir,
+        '--message',
+        message
+      ),
+      { env: publicEnv }
+    )
+    if (published.status !== 0) throw new Error('eas update failed')
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true })
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main()
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
+  }
+}

@@ -1,0 +1,139 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import {
+  bundleProblems,
+  checkoutProblems,
+  exportEnv,
+  launchBundle,
+  parseArgs,
+  profileForChannel,
+} from './publish.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
+const fingerprintConfig = createRequire(import.meta.url)('../../fingerprint.config.js')
+
+describe('ota:publish options', () => {
+  it('defaults to production iOS and needs a message', () => {
+    expect(parseArgs(['--message', 'Fix rest timer'])).toEqual({
+      message: 'Fix rest timer',
+      channel: 'production',
+      platform: 'ios',
+      dryRun: false,
+    })
+    expect(() => parseArgs([])).toThrow('--message')
+    expect(() => parseArgs(['--message', '--dry-run'])).toThrow('needs a value')
+    expect(() => parseArgs(['--message', 'x', '--platform', 'web'])).toThrow('--platform')
+    expect(() => parseArgs(['--message', 'x', '--dryrun'])).toThrow('Unknown option')
+  })
+})
+
+describe('ota:publish env', () => {
+  const easJson = readJson('eas.json')
+
+  it('uses the env of the profile that listens on the channel', () => {
+    const { name, env } = profileForChannel(easJson, 'production')
+    expect(name).toBe('production')
+    expect(env).toEqual(easJson.build.production.env)
+  })
+
+  it('refuses a channel with no builds or no backend address', () => {
+    expect(() => profileForChannel(easJson, 'nope')).toThrow('No eas.json build profile')
+    expect(() => profileForChannel(easJson, 'development')).toThrow('EXPO_PUBLIC_CONVEX_URL')
+  })
+})
+
+describe('ota:publish export env', () => {
+  const env = { EXPO_PUBLIC_CONVEX_URL: 'https://prod.example' }
+
+  it('adds the public values stored on EAS and lets eas.json win', () => {
+    const stored = {
+      EXPO_PUBLIC_CONVEX_URL: 'dev',
+      EXPO_PUBLIC_POSTHOG_HOST: 'ph',
+      TOKEN: 'secret',
+    }
+    expect(exportEnv(`Loaded variables\nOTA_ENV:${JSON.stringify(stored)}\n`, env)).toEqual({
+      EXPO_PUBLIC_CONVEX_URL: 'https://prod.example',
+      EXPO_PUBLIC_POSTHOG_HOST: 'ph',
+      EXPO_NO_DOTENV: '1',
+    })
+    expect(() => exportEnv('not signed in', env)).toThrow('Could not read')
+  })
+})
+
+describe('ota:publish bundle check', () => {
+  const env = {
+    EXPO_PUBLIC_CONVEX_URL: 'https://fleet-mallard-22.convex.cloud',
+    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_abc',
+  }
+  const bundle = (...parts) => Buffer.from(['\x00\xff', ...parts, '\x00'].join('\x01'), 'latin1')
+
+  it('passes a bundle with the production values', () => {
+    expect(
+      bundleProblems(bundle(...Object.values(env), 'https://happy-otter-123.convex.cloud'), env)
+    ).toEqual([])
+  })
+
+  it('stops a bundle that lost its env or points at another backend', () => {
+    expect(bundleProblems(bundle(), env)).toHaveLength(2)
+    expect(
+      bundleProblems(
+        bundle(...Object.values(env), 'https://accomplished-tapir-54.convex.cloud'),
+        env
+      )
+    ).toEqual(['it names another backend, accomplished-tapir-54.convex.cloud'])
+  })
+})
+
+describe('ota:publish launch bundle', () => {
+  it('reads the bundle metadata.json names for the platform', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ota-test-'))
+    try {
+      fs.writeFileSync(path.join(dir, 'a.hbc'), 'ios code')
+      const fileMetadata = { ios: { bundle: 'a.hbc' } }
+      fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ fileMetadata }))
+      expect(launchBundle(dir, 'ios').toString()).toBe('ios code')
+      expect(() => launchBundle(dir, 'android')).toThrow('no android bundle')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('ota:publish checkout', () => {
+  it("ships production only from a clean copy of main's latest commit", () => {
+    expect(checkoutProblems({ status: '', head: 'b', main: 'b' })).toEqual([])
+    expect(checkoutProblems({ status: '', head: 'a', main: 'b' })).toHaveLength(1)
+    expect(checkoutProblems({ status: ' M app.json\n', head: 'b', main: 'b' })).toHaveLength(1)
+  })
+})
+
+describe('update compatibility', () => {
+  const transform = (config) =>
+    fingerprintConfig.fileHookTransform(
+      { type: 'contents', id: 'expoConfig' },
+      JSON.stringify(config),
+      true,
+      'utf8'
+    )
+
+  it('only offers an update to builds with the same native code', () => {
+    const { expo } = readJson('app.json')
+    expect(expo.runtimeVersion).toEqual({ policy: 'fingerprint' })
+    expect(expo.updates.url).toBe(`https://u.expo.dev/${expo.extra.eas.projectId}`)
+  })
+
+  it('gives a laptop and an EAS build the same fingerprint', () => {
+    const withSentry = (options) => ({ plugins: ['a', ['@sentry/react-native/expo', options]] })
+    expect(transform(withSentry({ disableAutoUpload: true }))).toBe(
+      transform(withSentry({ disableAutoUpload: false, organization: 'o', project: 'p' }))
+    )
+    expect(transform(withSentry({ useNativeInit: true }))).not.toBe(
+      transform(withSentry({ useNativeInit: false }))
+    )
+    expect(transform({ plugins: ['a'] })).not.toBe(transform({ plugins: ['a', 'b'] }))
+  })
+})
