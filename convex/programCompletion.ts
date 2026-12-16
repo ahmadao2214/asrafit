@@ -80,25 +80,40 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
     }
   }
   const counted = sessions.filter((s) => countsAsDone(s, program))
-  // A catalog change must not reopen a finished swap. Match credit against
-  // the saved layout first, so later occurrences still get the fallback.
-  const credited =
-    unavailable.size && counted.length
-      ? doneSlots(programLayout(layoutTemplates, saved, weeksPerPhase), counted)
-      : undefined
-  const eligible = (o: LayoutOverride) =>
-    !unavailable.has(o.templateId) ||
-    (byId.has(o.templateId as Id<'program_templates'>) &&
-      credited?.get(slotKey(o))?.templateId === o.templateId)
-  const slotOverrides = saved.filter(eligible)
-  const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase)
-  const layoutWith = (overrides: readonly LayoutOverride[]) =>
-    programLayout(layoutTemplates, overrides.filter(eligible), weeksPerPhase)
+  // Match before falling back. Otherwise an earlier slot reverting to its
+  // default could take a later swap's completed session for the same template.
+  function resolve<T extends LayoutOverride>(overrides: readonly T[]) {
+    const original = programLayout(layoutTemplates, overrides, weeksPerPhase)
+    const earned = doneSlots(original, counted)
+    const slotOverrides = overrides.filter(
+      (o) =>
+        !unavailable.has(o.templateId) ||
+        (byId.has(o.templateId as Id<'program_templates'>) &&
+          earned.get(slotKey(o))?.templateId === o.templateId)
+    )
+    if (slotOverrides.length === overrides.length)
+      return { layout: original, done: earned, slotOverrides }
+
+    const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase)
+    const reserved = new Set<(typeof counted)[number]>()
+    const unfilled = layout.filter((slot) => {
+      const session = earned.get(slotKey(slot))
+      if (session?.templateId !== slot.templateId) return true
+      reserved.add(session)
+      return false
+    })
+    const done = doneSlots(
+      unfilled,
+      counted.filter((session) => !reserved.has(session))
+    )
+    for (const [key, session] of earned) if (reserved.has(session)) done.set(key, session)
+    return { layout, done, slotOverrides }
+  }
+  const { layout, done, slotOverrides } = resolve(saved)
   const layoutByKey = new Map(
     layout.map((slot) => [slotKey(slot), slot.templateId as Id<'program_templates'>])
   )
   const templateAt = (slot: SlotRef) => layoutByKey.get(slotKey(slot))
-  const done = doneSlots(layout, counted)
 
   return {
     slotOverrides,
@@ -131,9 +146,8 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
       templateId: string,
       options: { redo: boolean; overrides?: readonly LayoutOverride[] }
     ) => {
-      const after = options.overrides ? layoutWith(options.overrides) : layout
-      const doneAfter = options.overrides ? doneSlots(after, counted) : done
-      return occurrenceSlot(after, doneAfter, String(templateId), program, options.redo)
+      const after = options.overrides ? resolve(options.overrides) : { layout, done }
+      return occurrenceSlot(after.layout, after.done, String(templateId), program, options.redo)
     },
     /**
      * Whether saving these slot overrides leaves every done slot done by the
@@ -142,7 +156,7 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
      * different slot and reopen the one it did.
      */
     keepsDone: (overrides: readonly LayoutOverride[]) => {
-      const after = doneSlots(layoutWith(overrides), counted)
+      const after = resolve(overrides).done
       if (after.size !== done.size) return false
       for (const [key, session] of done) {
         if (after.get(key) !== session) return false

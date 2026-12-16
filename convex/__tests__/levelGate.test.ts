@@ -5,6 +5,7 @@ import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from '../programShape'
+import { loadProgramCompletion } from '../programCompletion'
 import { startErrorMessage } from '../../lib/startWorkout'
 
 const modules = convexModules()
@@ -226,48 +227,62 @@ describe('a workout above the athlete’s level', () => {
     expect((await asMe.query(api.scheduleOverrides.getTodayWorkout, {}))?._id).toBe(second)
   })
 
-  it('keeps only the completed occurrence of a swap after its substitute disappears', async () => {
-    const { ids, asMe, t, saveOverrides, start, finish } = await setup()
-    const [first, picked, third] = ids.workouts.Moderate
-    const substitute = await t.run(async (ctx) => {
-      const exerciseId = await ctx.db.insert('exercises', {
-        name: 'Depth Jump',
-        slug: 'depth_jump',
-        tags: [],
+  it.each([1, 3])(
+    'keeps credit on Day %i when a swap loses its only substitute',
+    async (completedDay) => {
+      const { ids, asMe, t, saveOverrides, start, finish } = await setup()
+      const [first, picked, third] = ids.workouts.Moderate
+      const substitute = await t.run(async (ctx) => {
+        const exerciseId = await ctx.db.insert('exercises', {
+          name: 'Depth Jump',
+          slug: 'depth_jump',
+          tags: [],
+        })
+        const [row] = (await ctx.db.get(picked))!.exercises
+        await ctx.db.patch(picked, { exercises: [{ ...row, exerciseId }] })
+        if (completedDay === 3) await ctx.db.patch(third, { exercises: [{ ...row, exerciseId }] })
+        return ctx.db.insert('exercises', { name: 'Box Jump', slug: 'box_jump', tags: [] })
       })
-      const [row] = (await ctx.db.get(picked))!.exercises
-      await ctx.db.patch(picked, { exercises: [{ ...row, exerciseId }] })
-      return ctx.db.insert('exercises', { name: 'Box Jump', slug: 'box_jump', tags: [] })
-    })
-    await saveOverrides({ day1: picked })
-    await t.run(async (ctx) => {
-      const saved = (await ctx.db.query('user_schedule_overrides').first())!
-      await ctx.db.patch(saved._id, {
-        slotOverrides: [
-          ...saved.slotOverrides,
-          { phase: 'GPP', week: 1, day: 2, templateId: first },
-          { phase: 'GPP', week: 1, day: 3, templateId: picked },
-        ],
+      await saveOverrides(completedDay === 1 ? { day1: picked } : {})
+      await t.run(async (ctx) => {
+        const saved = (await ctx.db.query('user_schedule_overrides').first())!
+        await ctx.db.patch(saved._id, {
+          slotOverrides: [
+            ...saved.slotOverrides,
+            { phase: 'GPP', week: 1, day: 2, templateId: completedDay === 1 ? first : third },
+            { phase: 'GPP', week: 1, day: 3, templateId: picked },
+          ],
+        })
       })
-    })
-    const { sessionId } = await start(picked)
-    await finish(sessionId)
-    await t.run((ctx) => ctx.db.delete(substitute))
-    const calendar = await asMe.query(api.workoutCalendar.getFullProgramCalendar, {})
-    const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
-    const card = (day: number) =>
-      cards.find((c) => c.day === day && c.phase === 'GPP' && c.week === 1)
-    expect(card(1)).toMatchObject({ templateId: picked, isCompleted: true })
-    expect(card(3)).toMatchObject({ templateId: third, isCompleted: false })
-    const chat = await t.query(internal.chatHands.readDay, {
-      clerkId: 'clerk_0',
-      slot: { phase: 'GPP', week: 1, day: 1 },
-    })
-    expect(chat.main[0].exerciseId).toBe(substitute)
-    const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
-    expect(today?._id).toBe(first)
-    expect(today?._isFirstIncomplete).toBe(true)
-  })
+      const { sessionId } = await start(picked)
+      await finish(sessionId)
+      await t.run((ctx) => ctx.db.delete(substitute))
+      const calendar = await asMe.query(api.workoutCalendar.getFullProgramCalendar, {})
+      const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
+      const card = (day: number) =>
+        cards.find((c) => c.day === day && c.phase === 'GPP' && c.week === 1)
+      expect(card(completedDay)).toMatchObject({ templateId: picked, isCompleted: true })
+      if (completedDay === 1)
+        expect(card(3)).toMatchObject({ templateId: third, isCompleted: false })
+      else {
+        // The calendar also lists history on the actual date of completion.
+        // Check which scheduled slot owns the session, independent of that copy.
+        const credited = await t.run(async (ctx) => {
+          const completion = await loadProgramCompletion(ctx, (await ctx.db.get(ids.programId))!)
+          return completion.currentWeekSlots.map((slot) => completion.sessionFor(slot)?._id ?? null)
+        })
+        expect(credited).toEqual([null, null, sessionId])
+      }
+      const chat = await t.query(internal.chatHands.readDay, {
+        clerkId: 'clerk_0',
+        slot: { phase: 'GPP', week: 1, day: completedDay },
+      })
+      expect(chat.main[0].exerciseId).toBe(substitute)
+      const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+      expect(today?._id).toBe(first)
+      expect(today?._isFirstIncomplete).toBe(completedDay === 1)
+    }
+  )
 
   it('skips unavailable moved and default workouts and returns null if none remain', async () => {
     const { ids, asMe, t, saveOverrides } = await setup()
