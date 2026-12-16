@@ -251,7 +251,7 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     power: {
       basic: [
-        'pogo_hops',
+        'snap_down',
         'med_ball_slam',
         'kettlebell_swing',
         'ascending_skater_jumps',
@@ -334,8 +334,8 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
       advanced: ['pull_up', 'incline_db_press', 'db_row', 'overhead_press', 'weighted_pull_up'],
     },
     power: {
-      basic: ['jump_squat', 'pogo_hops', 'med_ball_slam', 'ascending_skater_jumps'],
-      moderate: ['box_jump', 'broad_jump', 'med_ball_slam', 'deceleration_skater_jump'],
+      basic: ['snap_down', 'jump_squat', 'med_ball_slam', 'ascending_skater_jumps'],
+      moderate: ['drop_landing', 'box_jump', 'med_ball_slam', 'deceleration_skater_jump'],
       advanced: ['depth_jump', 'drop_jump', 'consecutive_broad_jumps', 'lateral_single_leg_bounds'],
     },
     full_body: {

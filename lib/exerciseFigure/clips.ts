@@ -189,6 +189,8 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   jog: 'jog',
   lateral_skip: 'lateral_skip',
   nordic_curl: 'nordic_curl',
+  // Same body path as the Nordic curl; the band is not drawn.
+  band_assisted_nordic_curl: 'nordic_curl',
   pallof_press: 'pallof_press',
   pallof_press_march: 'pallof_press_march',
   power_skip: 'power_skip',
@@ -207,6 +209,13 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   walking_cradle_stretch: 'walking_cradle_stretch',
   walking_quad_stretch: 'walking_quad_stretch',
 }
+
+/**
+ * Exercises that ship without a motion until one is recorded. No existing motion shows them
+ * truthfully (the depth jump clip rebounds; a snap down never leaves the ground), so they get
+ * no demo and the screen keeps its plain layout rather than teach the wrong movement.
+ */
+export const FIGURE_MOTION_PENDING: readonly string[] = ['snap_down', 'drop_landing']
 
 /** The motion for an exercise, or null when it has none. */
 export function figureClipForSlug(slug: string | null | undefined): string | null {

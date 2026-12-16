@@ -86,10 +86,10 @@ describe('Progression Chain Completeness', () => {
 
   // ═══════════════════════════════════════════════════════════════════════════════
   // PROGRESSION CHAINS SHOULD BE BIDIRECTIONAL (for linear chains)
-  // Note: Some exercises have multiple valid progressions (e.g., pike_pushup and
-  // half_kneeling_press both progress to db_shoulder_press). In these cases,
-  // strict bidirectionality isn't required - we only test that the PRIMARY chain
-  // is bidirectional.
+  // Note: Some exercises share one easier step (e.g., box_jump, depth_jump and
+  // drop_jump all regress to drop_landing). In these cases, strict
+  // bidirectionality isn't required - we only test that the PRIMARY chain is
+  // bidirectional. progressionLinks.test.ts checks every link.
   // ═══════════════════════════════════════════════════════════════════════════════
 
   describe('Primary progression chains should be bidirectional', () => {
@@ -113,8 +113,10 @@ describe('Progression Chain Completeness', () => {
       ['dead_bug', 'pallof_press', 'pallof_press_march'],
       // Broad jump chain
       ['pogo_hops', 'broad_jump', 'consecutive_broad_jumps'],
-      // Box jump chain
-      ['jump_squat', 'box_jump', 'depth_jump', 'drop_jump'],
+      // Landing chain
+      ['snap_down', 'drop_landing', 'box_jump'],
+      // Nordic chain
+      ['hamstring_curl', 'band_assisted_nordic_curl', 'nordic_curl'],
       // Lateral jump chain
       ['ascending_skater_jumps', 'deceleration_skater_jump', 'lateral_single_leg_bounds'],
       // Farmer's carry chain

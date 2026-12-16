@@ -17,14 +17,16 @@ import { EXERCISES } from '../seedData'
 
 describe('Exercise Progression Chains', () => {
   describe('Upper Body Push - Vertical', () => {
-    it('pike_pushup should progress to db_shoulder_press', () => {
+    // The pike push-up is intermediate and the dumbbell press beginner, so the press regresses
+    // to the half-kneeling press and the pike push-up progresses to the handstand push-up.
+    it('pike_pushup should progress to wall_handstand_push_up', () => {
       const exercise = EXERCISES.find((e) => e.slug === 'pike_pushup')
-      expect(exercise?.progressions?.harder).toBe('db_shoulder_press')
+      expect(exercise?.progressions?.harder).toBe('wall_handstand_push_up')
     })
 
-    it('db_shoulder_press should have pike_pushup as easier and overhead_press as harder', () => {
+    it('db_shoulder_press should have half_kneeling_press as easier and overhead_press as harder', () => {
       const exercise = EXERCISES.find((e) => e.slug === 'db_shoulder_press')
-      expect(exercise?.progressions?.easier).toBe('pike_pushup')
+      expect(exercise?.progressions?.easier).toBe('half_kneeling_press')
       expect(exercise?.progressions?.harder).toBe('overhead_press')
     })
 
@@ -440,27 +442,29 @@ describe('Exercise Progression Chains', () => {
   // ═══════════════════════════════════════════════════════════════════════════════
 
   describe('Jump - Vertical', () => {
-    it('jump_squat should progress to box_jump', () => {
-      const exercise = EXERCISES.find((e) => e.slug === 'jump_squat')
-      expect(exercise?.progressions?.harder).toBe('box_jump')
+    // Landing comes first: snap_down → drop_landing → box_jump, and every jump off a box
+    // regresses to the drop landing (progressionLinks.test.ts has the full rules).
+    it('snap_down should progress to drop_landing', () => {
+      const exercise = EXERCISES.find((e) => e.slug === 'snap_down')
+      expect(exercise?.progressions?.harder).toBe('drop_landing')
     })
 
-    it('box_jump should have jump_squat as easier and depth_jump as harder', () => {
+    it('box_jump should have drop_landing as easier and depth_jump as harder', () => {
       const exercise = EXERCISES.find((e) => e.slug === 'box_jump')
-      expect(exercise?.progressions?.easier).toBe('jump_squat')
+      expect(exercise?.progressions?.easier).toBe('drop_landing')
       expect(exercise?.progressions?.harder).toBe('depth_jump')
     })
 
-    it('depth_jump should have box_jump as easier and drop_jump as harder', () => {
+    it('depth_jump should have drop_landing as easier and drop_jump as harder', () => {
       const exercise = EXERCISES.find((e) => e.slug === 'depth_jump')
-      expect(exercise?.progressions?.easier).toBe('box_jump')
+      expect(exercise?.progressions?.easier).toBe('drop_landing')
       expect(exercise?.progressions?.harder).toBe('drop_jump')
     })
 
-    it('drop_jump should have depth_jump as easier', () => {
+    it('drop_jump should have drop_landing as easier', () => {
       const exercise = EXERCISES.find((e) => e.slug === 'drop_jump')
       expect(exercise).toBeDefined()
-      expect(exercise?.progressions?.easier).toBe('depth_jump')
+      expect(exercise?.progressions?.easier).toBe('drop_landing')
     })
   })
 

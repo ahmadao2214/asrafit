@@ -18,15 +18,18 @@ Overhead pressing movements targeting shoulders and triceps.
 ### Exercise 1: Overhead Press Progression
 | Level | Exercise | Slug | Equipment | Tags |
 |-------|----------|------|-----------|------|
-| Easier | ✅ Pike Push-Up | `pike_pushup` | bodyweight | upper_body, push, shoulder, bodyweight |
+| Easier | ✅ Half-Kneeling Press | `half_kneeling_press` | dumbbell, kettlebell | upper_body, push, vertical, unilateral, shoulder, stability |
 | Base | ✅ Dumbbell Shoulder Press | `db_shoulder_press` | dumbbell | upper_body, push, vertical, strength, shoulder |
 | Harder | ✅ Overhead Press (Barbell) | `overhead_press` | barbell, dumbbell | upper_body, push, vertical, strength, shoulder |
 
-**Progression Links to Add:**
+> **Note (2026-12-15):** The pike push-up is intermediate and the dumbbell press beginner, so the press no longer regresses to it. The pike push-up progresses to the wall handstand push-up.
+
+**Progression Links:**
 ```typescript
-pike_pushup: { harder: "db_shoulder_press" }
-db_shoulder_press: { easier: "pike_pushup", harder: "overhead_press" }
-overhead_press: { easier: "db_shoulder_press" }
+half_kneeling_press: { harder: "db_shoulder_press" }
+db_shoulder_press: { easier: "half_kneeling_press", harder: "overhead_press" }
+overhead_press: { easier: "db_shoulder_press", harder: "push_press" }
+pike_pushup: { easier: "push_up", harder: "wall_handstand_push_up" }
 ```
 
 ### Exercise 2: Push-Up to Overhead Progression
@@ -274,6 +277,20 @@ hip_thrust: { easier: "glute_bridge", harder: "single_leg_hip_thrust" }
 | Base | 🆕 Single Leg Glute Bridge | `single_leg_glute_bridge` | bodyweight | lower_body, hinge, unilateral, glute, strength, bodyweight |
 | Harder | 🆕 Nordic Curl (Eccentric) | `nordic_curl` | bodyweight | lower_body, hinge, bilateral, hamstring, strength, advanced, bodyweight |
 
+### Exercise 5: Nordic Curl Progression
+| Level | Exercise | Slug | Equipment | Tags |
+|-------|----------|------|-----------|------|
+| Easier | ✅ Hamstring Curl | `hamstring_curl` | cable_machine | lower_body, isolation, hamstring, strength |
+| Base | 🆕 Band-Assisted Nordic Curl | `band_assisted_nordic_curl` | band | lower_body, hamstring, eccentric, strength |
+| Harder | ✅ Nordic Curl | `nordic_curl` | bodyweight | lower_body, hamstring, eccentric, strength |
+
+**Progression Links:**
+```typescript
+hamstring_curl: { harder: "band_assisted_nordic_curl" }
+band_assisted_nordic_curl: { easier: "hamstring_curl", harder: "nordic_curl" }
+nordic_curl: { easier: "band_assisted_nordic_curl" }
+```
+
 ---
 
 ## 7. ROTATION
@@ -425,19 +442,27 @@ lateral_lunge: { easier: "lateral_step_up", harder: "cossack_squat" }
 
 Explosive power movements.
 
-### Exercise 1: Vertical Jump Progression
+### Exercise 1: Landing and Vertical Jump Progression
 | Level | Exercise | Slug | Equipment | Tags |
 |-------|----------|------|-----------|------|
-| Easier | ✅ Jump Squat | `jump_squat` | bodyweight | lower_body, squat, bilateral, plyometric, power, explosive |
+| Easiest | 🆕 Snap Down | `snap_down` | bodyweight | lower_body, plyometric, bilateral, deceleration_mechanics |
+| Easier | 🆕 Drop Landing | `drop_landing` | box (low) | lower_body, plyometric, bilateral, vertical, deceleration_mechanics |
 | Base | ✅ Box Jump | `box_jump` | plyo_box | lower_body, plyometric, power, explosive |
 | Harder | ✅ Depth Jump | `depth_jump` | plyo_box | lower_body, plyometric, power, reactive |
+| Hardest | ✅ Drop Jump | `drop_jump` | plyo_box | lower_body, plyometric, reactive, power, vertical |
 
-**Progression Links to Add:**
+> **Note (2026-12-15):** Landing comes before jumping. Every jump off a box (depth jump, drop jump) regresses to the drop landing, which keeps the drop and takes away the rebound. The jump squat keeps the bodyweight squat as its easier step and no longer links up to the box jump.
+
+**Progression Links:**
 ```typescript
-jump_squat: { harder: "box_jump" }
-box_jump: { easier: "jump_squat", harder: "depth_jump" }
-depth_jump: { easier: "box_jump" }
+snap_down: { harder: "drop_landing" }
+drop_landing: { easier: "snap_down", harder: "box_jump" }
+box_jump: { easier: "drop_landing", harder: "depth_jump" }
+depth_jump: { easier: "drop_landing", harder: "drop_jump" }
+drop_jump: { easier: "drop_landing" }
 ```
+
+Link rules (checked in `convex/__tests__/progressionLinks.test.ts`): an easier link is never harder, a harder link's easier step is the exercise itself or one of its own easier steps, every easier step has a harder link, and no chain loops.
 
 ### Exercise 2: Horizontal/Forward Jump Progression
 | Level | Exercise | Slug | Equipment | Tags |
