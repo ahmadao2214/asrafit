@@ -15,6 +15,8 @@ import {
   formatLoad,
   isTimedReps,
   countPhrase,
+  liftsWeight,
+  prescribedCount,
   liftNote,
   liftRows,
   loggedSummary,
@@ -247,6 +249,67 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(detail({ ...carry, targetWeight: undefined, percentOf1RM: 65 })).toBe('Rest 1:00')
     // The short "Bodyweight" note on the lift row stays as it is
     expect(liftNote({ ...sidePlank, rpeTarget: { min: 6, max: 7 } })).toBe('Bodyweight')
+  })
+
+  it('reads a prescription in minutes as seconds everywhere a set gets its number (regression)', () => {
+    // An old session's plank of "1 min": 60 s, never 1
+    const legacyPlank: PrescribedExercise = {
+      exerciseId: 'plank',
+      sets: 3,
+      reps: '1 min',
+      isBodyweight: true,
+      exercise: { name: 'Plank' },
+    }
+    const rows = executeData({ exercises: [legacyPlank], position: 0, sets: [open], rest: null })
+    expect(rows.sets.map((row) => row.reps)).toEqual(['60s'])
+    expect(quickLog([open], legacyPlank)?.data.repsCompleted).toBe(60)
+    expect(setEditData({ exercise: legacyPlank, sets: [open], setIndex: 0 }).reps).toBe(60)
+    expect(loggedSummary([{ completed: true, skipped: false }], '1 min')).toBe('60s')
+    expect(['8-10', '1 min', '20 m', 'AMRAP'].map(prescribedCount)).toEqual([8, 60, 20, 10])
+  })
+
+  it('counts no lifted work for a carry an old session wrote as reps (regression)', () => {
+    // Version 1 prescribed the farmer's carry as 6 reps; the server takes no max from it
+    const v1Carry: PrescribedExercise = {
+      exerciseId: 'farmers_carry',
+      sets: 3,
+      reps: '10-12',
+      scaledSets: 3,
+      scaledReps: '6',
+      exercise: {
+        name: "Farmer's Carry",
+        slug: 'farmers_carry',
+        tags: ['full_body', 'carry', 'bilateral', 'strength', 'grip_endurance'],
+      },
+    }
+    const carried = [
+      { exerciseId: 'farmers_carry', completed: true, skipped: false, sets: [logged(6, 100)] },
+    ]
+    expect(liftsWeight(v1Carry)).toBe(false)
+    expect(
+      detectNewPR({ exercises: [v1Carry], completions: carried, maxes: { farmers_carry: 100 } })
+    ).toBeNull()
+    const deck =
+      finishData({
+        workoutName: 'W',
+        now: new Date(2026, 11, 2),
+        elapsedSeconds: 600,
+        exercises: [v1Carry],
+        completions: carried,
+        maxes: { farmers_carry: 100 },
+      }).clapDeck ?? []
+    expect(deck.map((card) => card.kind)).not.toContain('volume')
+    expect(deck.map((card) => card.kind)).not.toContain('pr')
+    // The old prescription stays as it was shown
+    const rows = executeData({ exercises: [v1Carry], position: 0, sets: [open], rest: null })
+    expect(rows.sets.map((row) => row.reps)).toEqual(['6 reps'])
+    // A squat still counts
+    expect(
+      liftsWeight({
+        ...squat,
+        exercise: { name: 'Back Squat', slug: 'back_squat', tags: ['strength'] },
+      })
+    ).toBe(true)
   })
 
   it('reads what the functions released before dose version 2 send', () => {

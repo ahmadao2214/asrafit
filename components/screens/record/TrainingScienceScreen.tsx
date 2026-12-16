@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
-import { primaryLiftLoadRange } from '../../../lib/intensityScaling'
+import { FIRST_YEAR_PRIMARY_PERCENT, primaryLiftLoadRange } from '../../../lib/intensityScaling'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { Body, Caption, SectionTitle, Supporting, SurfaceCard } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
@@ -15,6 +15,15 @@ export function phaseLoadLabel(phase: 'GPP' | 'SPP' | 'SSP'): string {
 }
 
 /**
+ * "First year: 65%" where a phase's load is not what first-year athletes get
+ * (their main lifts stay at 65% in every phase); null where it is.
+ */
+export function firstYearLoadNote(phase: 'GPP' | 'SPP' | 'SSP'): string | null {
+  const firstYear = `${Math.round(FIRST_YEAR_PRIMARY_PERCENT * 100)}%`
+  return phaseLoadLabel(phase) === firstYear ? null : `First year: ${firstYear}`
+}
+
+/**
  * The three phases, as words. Load is what main lifts get after the first
  * year (the scaler's own numbers, so it can't drift); first-year athletes
  * stay at 65%. No fill.
@@ -24,7 +33,7 @@ export const PHASES = [
     word: 'Build',
     body: 'Movement quality, work capacity and athletic durability. This builds the engine everything else runs on.',
     specs: [
-      { label: 'Load', value: phaseLoadLabel('GPP') },
+      { label: 'Load', value: phaseLoadLabel('GPP'), note: firstYearLoadNote('GPP') },
       { label: 'Reps', value: 'Higher' },
       { label: 'Tempo', value: 'Controlled' },
     ],
@@ -33,7 +42,7 @@ export const PHASES = [
     word: 'Train',
     body: 'Turns that base into the strength, speed and power your sport asks for.',
     specs: [
-      { label: 'Load', value: phaseLoadLabel('SPP') },
+      { label: 'Load', value: phaseLoadLabel('SPP'), note: firstYearLoadNote('SPP') },
       { label: 'Focus', value: 'Sport moves' },
       { label: 'Tempo', value: 'Faster' },
     ],
@@ -42,7 +51,7 @@ export const PHASES = [
     word: 'Sharpen',
     body: 'Competition readiness: lower volume and higher intensity, keeping what you built.',
     specs: [
-      { label: 'Load', value: phaseLoadLabel('SSP') },
+      { label: 'Load', value: phaseLoadLabel('SSP'), note: firstYearLoadNote('SSP') },
       { label: 'Volume', value: 'Lower' },
       { label: 'Tempo', value: 'Explosive' },
     ],
@@ -78,7 +87,7 @@ function Specs({
   specs,
   testID,
 }: {
-  specs: readonly { label: string; value: string }[]
+  specs: readonly { label: string; value: string; note?: string | null }[]
   testID: string
 }) {
   return (
@@ -94,6 +103,11 @@ function Specs({
           <Body fontWeight="700" numeric={spec.label === 'Load'}>
             {spec.value}
           </Body>
+          {spec.note ? (
+            <Caption numeric testID={`${testID}-spec-${spec.label.toLowerCase()}-note`}>
+              {spec.note}
+            </Caption>
+          ) : null}
         </YStack>
       ))}
     </XStack>

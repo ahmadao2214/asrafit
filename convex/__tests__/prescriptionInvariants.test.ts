@@ -252,7 +252,8 @@ describe('prescription invariants', () => {
         tags.includes('explosive')
       if (explosive && dose.tempo !== null && dose.tempo.concentric !== 'x')
         slow.add(`${row.phase} ${row.slug} ${formatTempo(dose.tempo)}`)
-      if (dose.kind === 'explosive' && dose.tempo?.concentric !== 'x') slow.add(row.slug)
+      if (dose.kind === 'explosive' && dose.tempo !== null && dose.tempo.concentric !== 'x')
+        slow.add(row.slug)
     }
     expect([...slow]).toEqual([])
     expect(formatTempo(doseFor('pogo_hops', 'GPP').tempo!)).toBe('x.x.x')
@@ -317,6 +318,51 @@ describe('prescription invariants', () => {
         exercise.tags.some((tag) => ['strength', 'explosive', 'plyometric'].includes(tag))
     ).map((exercise) => exercise.slug)
     expect(mobilityByMistake).toEqual([])
+  })
+
+  it('5c. no generic tempo where the instructions time the movement themselves (regression)', () => {
+    // Stick the landing for 2 seconds; lower for 3-5 seconds; lower slowly
+    for (const slug of [
+      'snap_down',
+      'drop_landing',
+      'deceleration_skater_jump',
+      'nordic_curl',
+      'band_assisted_nordic_curl',
+      'negative_pull_up',
+      'glute_bridge',
+    ])
+      for (const phase of PHASES)
+        expect({ slug, phase, tempo: doseFor(slug, phase).tempo }).toEqual({
+          slug,
+          phase,
+          tempo: null,
+        })
+    // "Lower with control" against an as-fast-as-possible lowering: the cue stands
+    expect(doseFor('bench_press', 'SSP').tempo).toBeNull()
+    expect(formatTempo(doseFor('bench_press', 'GPP').tempo!)).toBe('2.1.2')
+    // Jumps whose instructions don't time them keep x.x.x
+    expect(formatTempo(doseFor('jump_squat', 'SSP').tempo!)).toBe('x.x.x')
+    // Across the library: a tempo is never shown beside a written timing
+    const both = EXERCISES.filter((exercise) =>
+      PHASES.some(
+        (phase) =>
+          doseFor(exercise.slug, phase).tempo !== null &&
+          /\d+\s*(-\s*\d+)?\s*seconds?\b|\bstick it\b/i.test(exercise.instructions ?? '')
+      )
+    ).map((exercise) => exercise.slug)
+    expect(both).toEqual([])
+  })
+
+  it('7d. a mobility drill that works both sides at once is plain seconds (regression)', () => {
+    expect(doseFor('cat_cow').reps).toBe('30s')
+    expect(doseFor('foam_roll_quads').reps).toBe('30s')
+    expect(doseFor('walking_knee_hug').reps).toBe('30s')
+    expect(doseFor('worlds_greatest_stretch').reps).toBe('30s each side')
+    expect(doseFor('arm_cross_body_stretch').reps).toBe('30s each side')
+    // So Cat-Cow's minutes count 30 s a set, not 60: 4 sets are 2 min, not 4
+    expect(
+      estimateSessionMinutes([{ sets: 4, reps: doseFor('cat_cow').reps, restSeconds: 0 }])
+    ).toBe(7)
   })
 
   it('6b. warm-ups keep their template values', () => {
@@ -650,6 +696,48 @@ describe('preview, execution and Today show one dose', () => {
     const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
     expect(today!.exercises.map(doseOf)).toEqual(execute!.template!.exercises.map(doseOf))
     expect(today!.estimatedDurationMinutes).toBe(execute!.template!.estimatedDurationMinutes)
+  })
+})
+
+describe('History reviews a session at its own prescription', () => {
+  it('reads a no-snapshot carry in the unit its session prescribed (regression)', async () => {
+    const { t, ids, asMe } = await athleteWithWorkout()
+    // The template now writes the carry as 20 m; the session from before the
+    // scaling snapshot showed, and logged, it as reps at its old intensity
+    await t.run(async (ctx) => {
+      const template = (await ctx.db.get(ids.templateId))!
+      await ctx.db.patch(ids.templateId, {
+        exercises: template.exercises.map((row) =>
+          row.exerciseId === ids.exerciseIds.farmers_carry ? { ...row, reps: '20 m' } : row
+        ),
+      })
+    })
+    const now = Date.now()
+    const sessionId = await t.run((ctx) =>
+      ctx.db.insert('gpp_workout_sessions', {
+        userId: ids.userId,
+        templateId: ids.templateId,
+        userProgramId: ids.userProgramId,
+        startedAt: now - 3600_000,
+        completedAt: now,
+        status: 'completed',
+        targetIntensity: 'Moderate',
+        exercises: [
+          {
+            exerciseId: ids.exerciseIds.farmers_carry,
+            completed: true,
+            skipped: false,
+            sets: [{ repsCompleted: 20, weight: 50, completed: true, skipped: false }],
+          },
+        ],
+      })
+    )
+    const review = await asMe.query(api.gppWorkoutSessions.getCompletedSessionReview, {
+      sessionId,
+    })
+    const carry = review!.exercises.find((e) => e.exerciseSlug === 'farmers_carry')
+    // Not "20 m": the logged 20 was reps, as Execute showed that session
+    expect(carry).toMatchObject({ prescribedReps: '20' })
   })
 })
 

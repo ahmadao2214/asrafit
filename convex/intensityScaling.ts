@@ -900,6 +900,9 @@ const PRIMARY_LOADED_SETS_BY_EXPERIENCE: Record<ExperienceBucket, number> = {
   '2-5': 4,
   '6+': 4,
 }
+/** A first-year athlete's (0–1 years) %1RM on main lifts, in every phase and category. */
+export const FIRST_YEAR_PRIMARY_PERCENT = 0.65
+
 const PRIMARY_LOADED_PERCENT_BY_PHASE: Record<'general' | 'max_strength', Record<Phase, number>> = {
   general: {
     GPP: 0.65,
@@ -1095,7 +1098,7 @@ function getPrimaryLoadedLiftParameters(
   const intensityTrack = categoryId === 4 ? 'max_strength' : 'general'
   const phaseTargetPercent = PRIMARY_LOADED_PERCENT_BY_PHASE[intensityTrack][phase]
   const targetPercent = Math.min(
-    experienceBucket === '0-1' ? 0.65 : phaseTargetPercent,
+    experienceBucket === '0-1' ? FIRST_YEAR_PRIMARY_PERCENT : phaseTargetPercent,
     safetyConstraints.oneRepMaxCeiling
   )
 
@@ -1573,12 +1576,55 @@ const isSideExercise = (slug: string, tags: readonly string[]) =>
  * - holds stay in seconds, carries and sprints in meters, walking drills in steps;
  * - explosive work carries an explosive tempo.
  */
+/** Mobility drills done one side at a time that carry no instructions to say so. */
+const ONE_SIDED_MOBILITY: ReadonlySet<string> = new Set([
+  'worlds_greatest_stretch',
+  '90_90_hip_stretch',
+  'hip_flexor_stretch',
+  'thoracic_rotation',
+])
+/** Instructions that work one side, then the other. Alternating every rep or step is not. */
+const ONE_SIDE_AT_A_TIME =
+  /\b(switch|each side|other side|per (ankle|leg|arm|side)|one (leg|arm|ankle)|on your side|cross one leg)\b/i
+
+/** True when a mobility drill works one side at a time, so its time is per side. */
+export function mobilityIsOneSided(exercise: { slug?: string; instructions?: string }): boolean {
+  const slug = exercise.slug ?? ''
+  if (ONE_SIDED_MOBILITY.has(slug)) return true
+  // Walking drills alternate legs with every step
+  if (slug.startsWith('walking_')) return false
+  return ONE_SIDE_AT_A_TIME.test(exercise.instructions ?? '')
+}
+
+/** A count of seconds the instructions give ("lower for 3-5 seconds"), or a landing to stick. */
+const WRITTEN_TIMING =
+  /\b\d+(?:\s*[-–]\s*\d+)?\s*(?:secs?|seconds?)\b|\bstick (?:it|each landing|the landing)\b/i
+/** A lowering the instructions ask to be slow or controlled. */
+const CONTROLLED_LOWERING = /\bslow(?:ly)?\b|\bcontrol/i
+
+/**
+ * True when a generic tempo would contradict the exercise's own instructions,
+ * which then stand alone: they time the movement themselves (a landing stuck
+ * for 2 seconds, a 3-5 second lowering, a 2 second hold at the top), it is an
+ * eccentric exercise, or they ask for a slow or controlled lowering that an
+ * "x" (as fast as possible) eccentric would overrule.
+ */
+export function instructionsTimeTheMovement(
+  tempo: Tempo,
+  exercise: { tags?: string[]; instructions?: string }
+): boolean {
+  const text = exercise.instructions ?? ''
+  if (WRITTEN_TIMING.test(text)) return true
+  if ((exercise.tags ?? []).includes('eccentric')) return true
+  return tempo.eccentric === 'x' && CONTROLLED_LOWERING.test(text)
+}
+
 export function getExerciseDose(input: {
   categoryId: CategoryId
   phase: Phase
   ageGroup: AgeGroup
   yearsOfExperience: number
-  exercise: { slug?: string; tags?: string[]; equipment?: string[] }
+  exercise: { slug?: string; tags?: string[]; equipment?: string[]; instructions?: string }
 }): ExerciseDose {
   const { categoryId, phase, ageGroup, yearsOfExperience, exercise } = input
   const config = CATEGORY_PHASE_CONFIG[categoryId][phase]
@@ -1647,7 +1693,11 @@ export function getExerciseDose(input: {
       break
     case 'mobility':
       base = getMobilityRecoveryParameters()
-      reps = String(base.reps)
+      // Each side only for a drill that works one side at a time: Cat-Cow
+      // works both at once, so "each side" would ask for, and time, twice
+      reps = mobilityIsOneSided(exercise)
+        ? String(base.reps)
+        : String(base.reps).replace(/\s*each side$/, '')
       tempo = null
       break
     case 'bodyweight':
@@ -1662,6 +1712,9 @@ export function getExerciseDose(input: {
       reps = String(base.reps)
       break
   }
+
+  // The exercise's own written timing stands over a generic tempo
+  if (tempo && instructionsTimeTheMovement(tempo, exercise)) tempo = null
 
   const sets = bucket === '0-1' ? Math.min(base.sets, NOVICE_MAX_SETS) : base.sets
   const restSeconds = needsLongRest(kind)

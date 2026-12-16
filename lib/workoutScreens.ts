@@ -6,7 +6,7 @@
  * its `data` prop. The routes build them here from Convex results; the stories
  * build them by hand in `components/screens/training/__tests__/fixtures/workout.ts`.
  */
-import { nextSetIndex, parseReps, visibleEquipment } from './workout'
+import { nextSetIndex, visibleEquipment } from './workout'
 import {
   countWord,
   countsReps,
@@ -22,6 +22,7 @@ import {
   type ExerciseCompletion,
   type SetData,
 } from './workoutExecution'
+import { countsLiftedReps } from '../convex/intensityScaling'
 import type { RestReading } from './restTimer'
 import { phaseWord } from './sportScreen'
 
@@ -264,6 +265,19 @@ const repsOf = (exercise: PrescribedExercise) => exercise.scaledReps ?? exercise
 const restOf = (exercise: PrescribedExercise) => exercise.scaledRestSeconds ?? exercise.restSeconds
 const nameOf = (exercise: PrescribedExercise) => exercise.exercise?.name || 'Exercise'
 
+/**
+ * True when this exercise's logged count times its load is lifted work, so
+ * it may add volume, reps and records. Both have to hold: the prescription
+ * counts reps (not seconds, meters or steps), and the exercise is a kind the
+ * server takes an estimated max from (`countsLiftedReps`), so a carry that an
+ * old session wrote as "6" reps moves no weight here either.
+ */
+export function liftsWeight(exercise: PrescribedExercise): boolean {
+  if (!countsReps(repsOf(exercise))) return false
+  const ex = exercise.exercise
+  return countsLiftedReps({ slug: ex?.slug ?? '', tags: ex?.tags ?? [], equipment: ex?.equipment })
+}
+
 /** "30s", "45 sec", "30s each side": a hold or a timed effort, counted in seconds. */
 export function isTimedReps(reps: string): boolean {
   return parseDose(reps)?.unit === 'seconds'
@@ -275,6 +289,15 @@ export type RepsUnit = DoseUnit
 /** The unit of a prescription: "8" and "8 each side" are reps, "30s" seconds, "20 m" meters, "12 steps" steps. */
 export function repsUnit(reps: string): RepsUnit {
   return parseDose(reps)?.unit ?? 'reps'
+}
+
+/**
+ * The number a prescription asks for, in its own unit: "8-10" is 8, "1 min"
+ * is 60 (seconds), "20 m" is 20. Every default a set is logged or shown at
+ * comes from here; 10 when nothing is countable ("AMRAP").
+ */
+export function prescribedCount(reps: string): number {
+  return parseDose(reps)?.value ?? 10
 }
 
 /** A count the prescription states without a unit or a side ("8", "8-10"), shown as written. */
@@ -427,7 +450,7 @@ export function loggedSummary(sets: readonly SetData[], prescribedReps: string):
     const value =
       set.repsCompleted ??
       (unit === 'seconds' ? set.durationSeconds : undefined) ??
-      parseReps(prescribedReps)
+      prescribedCount(prescribedReps)
     return unit === 'reps' ? String(value) : formatSetCount(value, prescribedReps, false)
   }
   const side = parsed?.perSide ? ' each side' : ''
@@ -610,7 +633,7 @@ export function setPlannedLoad(
 
 /** The reps an unlogged set will be logged at: its own plan, else the prescription. */
 function setPlannedReps(set: SetData | undefined, prescribedReps: string): number {
-  return (!isLoggedSet(set) ? set?.repsCompleted : undefined) ?? parseReps(prescribedReps)
+  return (!isLoggedSet(set) ? set?.repsCompleted : undefined) ?? prescribedCount(prescribedReps)
 }
 
 /** What Log Set writes for the next set: its planned reps at its planned load. */
@@ -665,7 +688,7 @@ export function executeData(input: {
     const done = isLoggedSet(set)
     const count =
       (done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ??
-      (plainReps ? reps : parseReps(reps))
+      (plainReps ? reps : prescribedCount(reps))
     const weight = done ? set.weight : setPlannedLoad(sets, index, exercise.targetWeight)
     return {
       number: index + 1,
@@ -769,7 +792,7 @@ export function setEditData(input: {
     title: `Set ${setIndex + 1} · ${nameOf(exercise)}`,
     countLabel: countWord(reps),
     reps: logged
-      ? (set?.repsCompleted ?? set?.durationSeconds ?? parseReps(reps))
+      ? (set?.repsCompleted ?? set?.durationSeconds ?? prescribedCount(reps))
       : setPlannedReps(set, reps),
     load: (logged ? set?.weight : setPlannedLoad(sets, setIndex, exercise.targetWeight)) ?? 0,
     loadUnit: LOAD_UNIT,
@@ -1070,7 +1093,7 @@ export function detectNewPR(input: {
   let best: FinishPR | null = null
   input.exercises.forEach((exercise, index) => {
     const stored = maxes[exercise.exerciseId]
-    if (!stored || stored <= 0 || !countsReps(repsOf(exercise))) return
+    if (!stored || stored <= 0 || !liftsWeight(exercise)) return
     for (const set of input.completions[index]?.sets ?? []) {
       if (!set.completed || set.skipped) continue
       const reps = set.repsCompleted ?? 0
@@ -1207,7 +1230,7 @@ export function finishData(input: {
   let totalReps = 0
   let topSetLiftName: string | null = null
   exercises.forEach((exercise, index) => {
-    const timed = !countsReps(repsOf(exercise))
+    const timed = !liftsWeight(exercise)
     for (const set of input.completions[index]?.sets ?? []) {
       if (!set.completed || set.skipped) continue
       const weight = set.weight ?? 0

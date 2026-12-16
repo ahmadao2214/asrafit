@@ -566,6 +566,22 @@ export function sessionPrescription(
   return { sets: fields.scaledSets, reps: fields.scaledReps }
 }
 
+/**
+ * What a session without a scaling snapshot prescribed for a template slot:
+ * the slot at the session's old Low/Moderate/High intensity, as Execute
+ * showed it. A carry written "20 m" was shown, and logged, as reps there.
+ */
+function legacySessionPrescription(
+  session: Doc<'gpp_workout_sessions'>,
+  slot: Doc<'program_templates'>['exercises'][number] | undefined,
+  exercise: Doc<'exercises'> | null
+): { sets: number; reps: string } | null {
+  if (session.scalingSnapshot || !slot) return null
+  const exercises = new Map(exercise ? [[exercise._id.toString(), exercise]] : [])
+  const [row] = legacyIntensityRows([slot], exercises, sessionIntensity(session))
+  return { sets: row.scaledSets, reps: row.scaledReps }
+}
+
 /** A set the athlete logged: done, not skipped. */
 export const isLoggedSet = (set: SessionCompletion['sets'][number]) => set.completed && !set.skipped
 
@@ -626,7 +642,8 @@ async function reviewedLifts(
       if (!isMainRecord(session, index)) return null
       const exercise = await ctx.db.get(record.exerciseId)
       const slot = slotFor(record.exerciseId)
-      const prescription = sessionPrescription(session, exercise)
+      const prescription =
+        sessionPrescription(session, exercise) ?? legacySessionPrescription(session, slot, exercise)
 
       return {
         exerciseId: record.exerciseId,

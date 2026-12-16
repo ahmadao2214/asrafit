@@ -110,13 +110,16 @@ export function useTodayScreen(): TodayScreenModel {
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)
   const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, athleteDay)
-  // A paused workout is today's focus at the dose its session started with,
-  // as Execute shows it; only a workout not yet started is previewed fresh
-  const pausedFocus =
-    !!todayWorkout && '_isInProgress' in todayWorkout && todayWorkout._isInProgress
+  // A paused workout shows the dose its session started with, read from the
+  // session as Execute reads it (getTodayWorkout's rows are raw template rows
+  // on older backends); only a workout not yet started is previewed fresh
+  const pausedSession = useQuery(
+    api.gppWorkoutSessions.getById,
+    activeSession ? { sessionId: activeSession._id } : 'skip'
+  )
   const scaledTodayWorkout = useQuery(
     api.programTemplates.getWorkoutWithScaling,
-    todayWorkout && !pausedFocus ? { templateId: todayWorkout._id } : 'skip'
+    todayWorkout && !activeSession ? { templateId: todayWorkout._id } : 'skip'
   )
   const todaySession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
@@ -128,11 +131,16 @@ export function useTodayScreen(): TodayScreenModel {
 
   if (authLoading) return { status: 'loading' }
   if (!user) return { status: 'signed-out' }
-  if (programState === undefined || activeSession === undefined || todayWorkout === undefined) {
+  if (
+    programState === undefined ||
+    activeSession === undefined ||
+    todayWorkout === undefined ||
+    (activeSession && pausedSession === undefined)
+  ) {
     return { status: 'loading' }
   }
 
-  const resolvedTodayWorkout = pausedFocus ? todayWorkout : (scaledTodayWorkout ?? todayWorkout)
+  const resolvedTodayWorkout = scaledTodayWorkout ?? todayWorkout
   const sport = resolveSportSlug(programState?.sportName)
   const onSelectTab = (tab: AthleteTabId) => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
 
@@ -141,7 +149,12 @@ export function useTodayScreen(): TodayScreenModel {
     return {
       status: 'paused',
       sport,
-      data: todayPausedFrom({ now, state: programState, session, workout: resolvedTodayWorkout }),
+      data: todayPausedFrom({
+        now,
+        state: programState,
+        session,
+        workout: pausedSession?.template ?? null,
+      }),
       busy: discarding,
       confirmingDiscard,
       actions: {

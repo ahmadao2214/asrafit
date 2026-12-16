@@ -30,9 +30,11 @@ Each exercise gets one kind. An explicit table (`DOSE_KIND_BY_SLUG`) comes first
 | `upper_accessory` | Dumbbell and bodyweight push/pull | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
 | `core` | Leg raises, toes to bar | GPP/SPP 8, SSP 6 | category strength rest | phase tempo | RPE |
 | `bodyweight`, `general_strength` | Everything else (goblet squat, Nordic curl, assisted squat) | the category matrix | category strength rest | phase tempo | RPE ("Bodyweight" for bodyweight work) |
-| `mobility` | Stretches, foam rolling, warm-up drills (other than throws and jumps) used as main work | 1 × 30s each side | 30 s | none | RPE 2–3 |
+| `mobility` | Stretches, foam rolling, warm-up drills (other than throws and jumps) used as main work | 1 × 30s each side for a drill done one side at a time (`mobilityIsOneSided`); 1 × 30s for one that works both sides at once, such as Cat-Cow | 30 s | none | RPE 2–3 |
 
 Only walking drills count steps.
+
+**Tempo gives way to the instructions.** No tempo is shown where it would contradict the exercise's own instructions, which then stand alone (`instructionsTimeTheMovement`): instructions that time the movement themselves (snap down and drop landing stick the landing for 2 seconds, the Nordic curls and negative pull-up lower for 3–5 seconds, the glute bridge holds 2 seconds at the top), eccentric exercises, and a slow or controlled lowering where the phase tempo would be `x.x.x` (Sharpen's bench press, hamstring curl, woodchops and others).
 
 ## %1RM lifts
 
@@ -61,7 +63,7 @@ Novices (0 to 1 year, one year included) never do more than 3 sets of anything (
 
 14–17 athletes are capped at 85% and 18+ at 90%; neither cap binds at these loads. Every reps × %1RM pair sits inside the NSCA rep-max table (Nuzzo et al. 2024, Table 1); `prescriptionInvariants.test.ts` checks it for every category, phase, age and training age.
 
-Training Science's Load row reads these numbers from the code (`primaryLiftLoadRange`): Build 65%, Train 70–75%, Sharpen 75–80%.
+Training Science's Load row reads these numbers from the code (`primaryLiftLoadRange`): Build 65%, Train 70–75%, Sharpen 75–80%. Train and Sharpen add "First year: 65%" (`FIRST_YEAR_PRIMARY_PERCENT`), because athletes in their first year stay at 65% in every phase.
 
 ## Rest floors
 
@@ -73,7 +75,9 @@ Primary lifts, other barbell lifts, explosive work and sprints rest at least 120
 
 ## Units
 
-`convex/doseUnits.ts` reads every prescription string ("8", "8 each side", "30s each side", "20 m", "20 yards", "16 steps") for the app and the server. Only sets counted in reps feed volume, records and estimated maxes; meters, yards, seconds and steps never do, and the server refuses an estimated max from a carry, sprint, hold, walking drill, mobility drill or timed or distance conditioning (`countsLiftedReps`). A set of "8 each side" counts one side's 8 reps, as it always has.
+`convex/doseUnits.ts` reads every prescription string ("8", "8 each side", "30s each side", "20 m", "20 yards", "16 steps") for the app and the server. Only sets counted in reps feed volume, records and estimated maxes; meters, yards, seconds and steps never do, and the server refuses an estimated max from a carry, sprint, hold, walking drill, mobility drill or timed or distance conditioning (`countsLiftedReps`). A set of "8 each side" counts one side's 8 reps, as it always has. The app's volume and records apply both checks, the unit and the exercise's kind, so a carry an old session wrote as "6" reps moves no weight either. Every number a set is shown or logged at comes from the same parser: "1 min" is 60 seconds, "8-10" is 8.
+
+A finished session from before the scaling snapshot is reviewed at its own old intensity's prescription, so a carry it showed as reps stays in reps in History.
 
 ## Loads
 

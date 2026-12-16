@@ -405,6 +405,14 @@ describe('TrainingScienceScreen', () => {
     expect(rendered.getByText('65%')).toBeTruthy()
     expect(rendered.getByText('70–75%')).toBeTruthy()
     expect(rendered.getByText('75–80%')).toBeTruthy()
+    // First-year athletes stay at 65%: the cards that say more say so
+    expect(rendered.queryByTestId('training-science-phase-build-spec-load-note')).toBeNull()
+    expect(rendered.getByTestId('training-science-phase-train-spec-load-note')).toHaveTextContent(
+      'First year: 65%'
+    )
+    expect(rendered.getByTestId('training-science-phase-sharpen-spec-load-note')).toHaveTextContent(
+      'First year: 65%'
+    )
     for (const phase of ['build', 'train', 'sharpen']) {
       expect(
         flatStyle(rendered.getByTestId(`training-science-phase-${phase}`)).backgroundColor

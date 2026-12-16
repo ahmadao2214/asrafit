@@ -29,6 +29,7 @@ export {
   // What main lifts really get, for Training Science
   primaryLiftLoadRange,
   primaryLiftExample,
+  FIRST_YEAR_PRIMARY_PERCENT,
   HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS,
   BODYWEIGHT_INTENSITY_CONFIG,
 
