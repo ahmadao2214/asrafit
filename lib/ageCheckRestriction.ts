@@ -22,6 +22,8 @@ export interface RestrictionStorage {
   getItem(key: string): Promise<string | null>
   setItem(key: string, value: string): Promise<void>
   removeItem(key: string): Promise<void>
+  /** Compare and remove without yielding to other web tabs. */
+  removeExpired?(at: number): number | null
 }
 
 export type RestrictionStatus = { restricted: false } | { restricted: true; retryAt: number }
@@ -94,7 +96,13 @@ export function createAgeCheckRestriction(
               await invalidateDraft?.()
               // Keep the expired timestamp until no legacy flag can restart the wait.
               await storage.removeItem(LEGACY_AGE_GATE_KEY)
-              await storage.removeItem(AGE_CHECK_RESTRICTION_KEY)
+              if (storage.removeExpired) {
+                const newer = storage.removeExpired(at)
+                if (newer !== null && now < retryAtFor(newer)) {
+                  restrictedAt = newer
+                  return { restricted: true, retryAt: retryAtFor(newer) }
+                }
+              } else await storage.removeItem(AGE_CHECK_RESTRICTION_KEY)
             } catch {
               console.warn('Age check restriction not cleared')
             }

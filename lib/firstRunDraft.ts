@@ -24,6 +24,8 @@ export interface DraftStorage {
   getItem(key: string): Promise<string | null>
   setItem(key: string, value: string): Promise<void>
   removeItem(key: string): Promise<void>
+  /** Web may have separate redirect and shared drafts. Update each in place. */
+  invalidateStoredAgeChecks?(): void
 }
 
 /** SecureStore keys allow only letters, digits, ".", "-" and "_". */
@@ -69,6 +71,11 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
     answers.years = r.years as FirstRunAnswers['years']
   }
   return answers
+}
+
+export function invalidateDraftAge(draft: FirstRunDraft) {
+  clearAgeCheck(draft.answers)
+  if (draft.lastStep === 'reveal') draft.lastStep = 'about'
 }
 
 function clearAgeCheck(answers: FirstRunAnswers) {
@@ -149,9 +156,9 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         ((await storage.getItem(AGE_CHECK_RESTRICTION_KEY)) !== null ||
           (await storage.getItem(LEGACY_AGE_GATE_KEY)) !== null)
       ) {
-        clearAgeCheck(stored.answers)
-        if (stored.lastStep === 'reveal') stored.lastStep = 'about'
-        await write(stored)
+        invalidateDraftAge(stored)
+        if (storage.invalidateStoredAgeChecks) storage.invalidateStoredAgeChecks()
+        else await write(stored)
       }
     } catch (error) {
       console.warn('First Run draft not loaded:', error)
@@ -214,13 +221,13 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         const current = await read()
         if (unread) throw new Error('Draft could not be read')
         const next = { ...current, answers: { ...current.answers } }
-        clearAgeCheck(next.answers)
-        if (next.lastStep === 'reveal') next.lastStep = 'about'
+        invalidateDraftAge(next)
         cached = next
         notify()
         // Ordinary draft saves are best effort. Expiry must keep the marker if
         // the device couldn't persist this invalidation.
-        await storage.setItem(DRAFT_KEY, JSON.stringify(next))
+        if (storage.invalidateStoredAgeChecks) storage.invalidateStoredAgeChecks()
+        else await storage.setItem(DRAFT_KEY, JSON.stringify(next))
       }),
     clear: () =>
       enqueue(async () => {
