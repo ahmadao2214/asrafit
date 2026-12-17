@@ -40,7 +40,7 @@ export function useSavePlanSheet({
   const { startSSOFlow } = useSSO()
   const { user: clerkUser } = useUser()
   const clerk = useClerk()
-  const { clear, draft } = useFirstRunDraft()
+  const { clear, draft, ageCheckMatches } = useFirstRunDraft()
   const savePlan = useSavePlan()
 
   const [open, setOpen] = useState(false)
@@ -65,7 +65,10 @@ export function useSavePlanSheet({
   // before any account is made or plan saved, whatever the sign-in route.
   const enrollmentBlocked = async (): Promise<boolean> => {
     const allowed =
-      !!draft && isComplete(draft.answers) && !(await ageCheckRestriction.status()).restricted
+      !!draft &&
+      !(await ageCheckRestriction.status()).restricted &&
+      isComplete(draft.answers) &&
+      ageCheckMatches(draft)
     if (!allowed) setError(ENROLLMENT_BLOCKED)
     return !allowed
   }

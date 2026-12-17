@@ -43,7 +43,7 @@ it('restores the Google tab’s answers and leaves a competing draft available a
   }
 })
 
-it('clears checked ages in both web drafts without overwriting either training plan', async () => {
+it('rejects checked ages from both web drafts without overwriting either training plan', async () => {
   const localStorage = storage()
   const sessionStorage = storage()
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
@@ -52,8 +52,9 @@ it('clears checked ages in both web drafts without overwriting either training p
     value: { localStorage, sessionStorage },
   })
   try {
-    const { firstRunDraft } =
+    const { createWebDraftStore } =
       require('../firstRunStorage.web') as typeof import('../firstRunStorage.web')
+    const firstRunDraft = createWebDraftStore()
     const { createWebAgeCheckRestriction } =
       require('../ageCheckRestrictionStorage.web') as typeof import('../ageCheckRestrictionStorage.web')
     const { retryAtFor } =
@@ -69,12 +70,17 @@ it('clears checked ages in both web drafts without overwriting either training p
     localStorage.setItem(DRAFT_KEY, checked('soccer'))
     await gate.restrict(1000)
     expect(await gate.status(retryAtFor(1000))).toEqual({ restricted: false })
-    expect(JSON.parse(sessionStorage.getItem(DRAFT_KEY)!)).toEqual({
+    // Expiry must not write either draft. Restore them through the same
+    // adapter as the redirect tab and a second tab with no pending return.
+    expect(sessionStorage.getItem(DRAFT_KEY)).toEqual(checked('basketball'))
+    expect(localStorage.getItem(DRAFT_KEY)).toEqual(checked('soccer'))
+    expect(await createWebDraftStore().load()).toEqual({
       firstLaunchAt: 1000,
       lastStep: 'about',
       answers: { sportId: 'basketball', years: 'new' },
     })
-    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)!)).toEqual({
+    sessionStorage.removeItem(DRAFT_KEY)
+    expect(await createWebDraftStore().load()).toEqual({
       firstLaunchAt: 1000,
       lastStep: 'about',
       answers: { sportId: 'soccer', years: 'new' },
@@ -167,6 +173,106 @@ it('never removes a simultaneous pause between reading and expiring the old time
   try {
     expect(expireWebRestriction(1000)).toBe(5000)
     expect(webRestrictionValue(AGE_CHECK_RESTRICTION_KEY)).toBe('5000')
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})
+
+it.each([false, true])(
+  'rejects a suspended tab before its delayed storage event (Web Locks %s)',
+  async (locks) => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    const localStorage = storage()
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage,
+        sessionStorage: storage(),
+        navigator: locks
+          ? {
+              locks: { request: (_name: string, task: () => Promise<unknown>) => task() },
+            }
+          : {},
+      },
+    })
+    try {
+      const { createWebDraftStore } =
+        require('../firstRunStorage.web') as typeof import('../firstRunStorage.web')
+      const { createWebAgeCheckRestriction } =
+        require('../ageCheckRestrictionStorage.web') as typeof import('../ageCheckRestrictionStorage.web')
+      const { retryAtFor } =
+        require('../ageCheckRestriction') as typeof import('../ageCheckRestriction')
+      const suspended = createWebDraftStore()
+      const active = createWebDraftStore()
+      const original = await suspended.save({
+        answers: { sportId: 'soccer', ageCheck: 1, ageGroup: '18-35' },
+        lastStep: 'reveal',
+      })
+      const gate = createWebAgeCheckRestriction(active.invalidateAgeCheck)
+      await gate.restrict(1000)
+      expect(await gate.status(retryAtFor(1000))).toEqual({ restricted: false })
+      expect(suspended.ageCheckMatches(original)).toBe(false)
+      const fresh = await active.save({
+        answers: { ageCheck: 1, ageGroup: '36+' },
+        lastStep: 'reveal',
+      })
+      // Both tabs receive the old pause event after a new check.
+      await suspended.invalidateAgeCheck()
+      await active.invalidateAgeCheck()
+      expect(suspended.current()?.answers).toEqual({ sportId: 'soccer' })
+      expect(active.ageCheckMatches(fresh)).toBe(true)
+      expect((await createWebDraftStore().load()).answers.ageGroup).toBe('36+')
+      await gate.restrict(retryAtFor(1000) + 1)
+      expect(active.ageCheckMatches(fresh)).toBe(false)
+    } finally {
+      if (previous) Object.defineProperty(globalThis, 'window', previous)
+      else Reflect.deleteProperty(globalThis, 'window')
+    }
+  }
+)
+
+it('never overwrites a fresh check during overlapping expiry without Web Locks', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const localStorage = storage()
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage, sessionStorage: storage() },
+  })
+  try {
+    const { createWebDraftStore } =
+      require('../firstRunStorage.web') as typeof import('../firstRunStorage.web')
+    const { createWebAgeCheckRestriction } =
+      require('../ageCheckRestrictionStorage.web') as typeof import('../ageCheckRestrictionStorage.web')
+    const { retryAtFor } =
+      require('../ageCheckRestriction') as typeof import('../ageCheckRestriction')
+    const slow = createWebDraftStore()
+    const fast = createWebDraftStore()
+    const now = retryAtFor(1000)
+    const other = createWebAgeCheckRestriction(fast.invalidateAgeCheck)
+    let draftWrites = -1
+    const delayed = createWebAgeCheckRestriction(async () => {
+      // The slow tab already read the active pause when the fast tab finishes.
+      await other.status(now)
+      await fast.save({
+        answers: { sportId: 'soccer', ageGroup: '36+', ageCheck: 1 },
+        lastStep: 'reveal',
+      })
+      const writes = jest.spyOn(localStorage, 'setItem')
+      await slow.invalidateAgeCheck()
+      draftWrites = writes.mock.calls.length
+      writes.mockRestore()
+    })
+    await slow.save({ answers: { sportId: 'basketball', ageGroup: '18-35', ageCheck: 1 } })
+    await delayed.restrict(1000)
+    expect(await delayed.status(now)).toEqual({ restricted: false })
+    expect(draftWrites).toBe(0)
+    expect(slow.current()?.answers.ageGroup).toBeUndefined()
+    expect((await createWebDraftStore().load()).answers).toEqual({
+      sportId: 'soccer',
+      ageGroup: '36+',
+      ageCheck: 1,
+    })
   } finally {
     if (previous) Object.defineProperty(globalThis, 'window', previous)
     else Reflect.deleteProperty(globalThis, 'window')

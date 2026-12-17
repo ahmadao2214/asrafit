@@ -218,6 +218,20 @@ describe('Save your plan', () => {
     expect(screen.getByText(ENROLLMENT_BLOCKED)).toBeTruthy()
   })
 
+  it('blocks a suspended tab with an old checked draft even after the pause expired', async () => {
+    const match = jest.spyOn(testDraft.current, 'ageCheckMatches').mockReturnValue(true)
+    await show()
+    match.mockReturnValue(false)
+    await submitEmail()
+    await press('save-plan-google')
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(mockStartSSOFlow).not.toHaveBeenCalled()
+    expect(mockCreateUser).not.toHaveBeenCalled()
+    expect(mockCompleteIntake).not.toHaveBeenCalled()
+    expect(screen.getByText(ENROLLMENT_BLOCKED)).toBeTruthy()
+    match.mockRestore()
+  })
+
   it('checks the email before asking for anything else', async () => {
     await show()
     await submitEmail('not-an-email')

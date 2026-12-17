@@ -1,8 +1,21 @@
-import { AGE_CHECK_RESTRICTION_KEY } from './ageCheckRestriction'
+import { AGE_CHECK_RESTRICTION_KEY, LEGACY_AGE_GATE_KEY } from './ageCheckRestriction'
 
-// localStorage has no atomic compare-and-delete. Without Web Locks, mark
-// exactly the expired timestamp instead of removing a newer tab's pause.
+// Keep the latest pause time after expiry. A suspended tab can miss the
+// entire wait, so its saved check must still be distinguishable from a new one.
 const EXPIRED_KEY = AGE_CHECK_RESTRICTION_KEY + '.expired'
+
+/** Undefined before the first pause, null while blocked, otherwise the last expired pause. */
+export function webAgeCheckEpoch(): string | null | undefined {
+  try {
+    const storage = window.localStorage
+    if (storage.getItem(LEGACY_AGE_GATE_KEY) !== null) return null
+    const at = storage.getItem(AGE_CHECK_RESTRICTION_KEY)
+    if (at === null) return undefined
+    return storage.getItem(EXPIRED_KEY) === at ? at : null
+  } catch {
+    return null
+  }
+}
 
 export function webRestrictionValue(key: string): string | null {
   const value = window.localStorage.getItem(key)
@@ -13,12 +26,8 @@ export function webRestrictionValue(key: string): string | null {
 }
 
 export function expireWebRestriction(at: number): number | null {
-  if (window.navigator?.locks) {
-    // The caller holds the same origin-wide lock used to write the pause.
-    if (webRestrictionValue(AGE_CHECK_RESTRICTION_KEY) === String(at)) {
-      window.localStorage.removeItem(AGE_CHECK_RESTRICTION_KEY)
-    }
-  } else {
+  // A stale expiry cannot remove a newer pause, even without Web Locks.
+  if (window.localStorage.getItem(AGE_CHECK_RESTRICTION_KEY) === String(at)) {
     window.localStorage.setItem(EXPIRED_KEY, String(at))
   }
   const current = webRestrictionValue(AGE_CHECK_RESTRICTION_KEY)

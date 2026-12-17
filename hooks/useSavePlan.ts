@@ -24,7 +24,7 @@ export interface SavePlanResult {
  * clears the draft, so the reveal never flashes empty.
  */
 export function useSavePlan() {
-  const { draft } = useFirstRunDraft()
+  const { draft, ageCheckMatches } = useFirstRunDraft()
   const { user } = useAuth()
   // The live Clerk object, so the id is right straight after setActive.
   const clerk = useClerk()
@@ -46,6 +46,7 @@ export function useSavePlan() {
       if (!(await waitFor(() => authed.current)))
         throw new Error('Sign-in is taking too long. Try again.')
 
+      if (!ageCheckMatches(draft)) throw new Error('Your answers are incomplete.')
       const clerkUser = clerk.user
       if (!clerkUser) throw new Error('Not signed in.')
 
@@ -97,7 +98,7 @@ export function useSavePlan() {
       }
       return { keptExistingProgram: result.keptExistingProgram }
     },
-    [draft, user, clerk, convex, createUser, recordTermsAcceptance, completeIntake]
+    [draft, ageCheckMatches, user, clerk, convex, createUser, recordTermsAcceptance, completeIntake]
   )
 }
 
