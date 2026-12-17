@@ -8,7 +8,8 @@ import { BugReportSheet } from './BugReportSheet'
 
 export function BugReportProvider({ children }: { children: ReactNode }) {
   const { user, clerkUser } = useAuth()
-  const owner = user?._id ?? clerkUser?.id ?? null
+  // Clerk identifies the account before its Convex row finishes loading.
+  const owner = clerkUser?.id ?? user?._id ?? null
   const current = bugScreenForSegments(useSegments())
   const [sheetCount, setSheetCount] = useState(0)
   const registerSheet = useCallback(() => {

@@ -13,10 +13,13 @@ import { FirstRunAboutScreen } from '../../screens/onboarding/FirstRunAboutScree
 import { RecordShell } from '../../screens/record/RecordShell'
 
 let mockSegments: string[] = []
+let mockClerkUser: { id: string } | null = null
 let mockUser: object | null = null
 const mockSubmit = jest.fn()
 jest.mock('expo-router', () => ({ useSegments: () => mockSegments }))
-jest.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ user: mockUser }) }))
+jest.mock('../../../hooks/useAuth', () => ({
+  useAuth: () => ({ user: mockUser, clerkUser: mockClerkUser }),
+}))
 jest.mock('convex/react', () => ({ useMutation: () => mockSubmit }))
 jest.mock('../../../convex/_generated/api', () => ({
   api: { feedback: { submitBugReport: 'submit' } },
@@ -46,8 +49,33 @@ function ProgramMonth() {
 
 describe('Reporting from a screen or sheet', () => {
   beforeEach(() => {
+    mockClerkUser = null
     mockUser = { _id: 'never-send', email: 'private@example.com' }
     mockSubmit.mockReset()
+  })
+
+  it('keeps a loading-screen draft private through account resolution and clears it on replacement', async () => {
+    mockSegments = []
+    mockClerkUser = { id: 'first-clerk' }
+    mockUser = null
+    const app = () => (
+      <Providers>
+        <BugAction />
+      </Providers>
+    )
+    const { getByTestId, queryByTestId, queryByText, rerender } = render(app())
+    fireEvent.press(getByTestId('report-bug'))
+    await act(async () => {})
+    fireEvent.changeText(getByTestId('bug-details-input'), 'Loading took a long time')
+    mockUser = { _id: 'first-convex' }
+    mockSegments = ['(athlete)', 'program']
+    rerender(app())
+    expect(getByTestId('bug-details-input').props.value).toBe('Loading took a long time')
+    expect(queryByText('Linked to your account')).toBeNull()
+    mockClerkUser = { id: 'second-clerk' }
+    rerender(app())
+    expect(queryByTestId('bug-details-input')).toBeNull()
+    expect(mockSubmit).not.toHaveBeenCalled()
   })
 
   it('clears the draft on account replacement', async () => {
