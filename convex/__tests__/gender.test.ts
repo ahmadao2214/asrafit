@@ -54,10 +54,21 @@ describe('setGender', () => {
   })
 
   it('goes with the account when it is deleted', async () => {
-    const t = newTest()
-    const { id, as } = await addUser(t, 'sam')
-    await as.mutation(api.users.setGender, { gender: 'girl_woman' })
-    await t.mutation(internal.users.purgeAthleteRecords, { clerkId: 'sam' })
-    expect(await t.run((ctx) => ctx.db.get(id))).toBeNull()
+    // Deletion schedules telemetry cleanup; finish it here, not during another file.
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    const fetchMock = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('{"results":[]}'))
+    try {
+      const t = newTest()
+      const { id, as } = await addUser(t, 'sam')
+      await as.mutation(api.users.setGender, { gender: 'girl_woman' })
+      await t.mutation(internal.users.purgeAthleteRecords, { clerkId: 'sam' })
+      await t.finishAllScheduledFunctions(jest.runAllTimers)
+      expect(await t.run((ctx) => ctx.db.get(id))).toBeNull()
+    } finally {
+      fetchMock.mockRestore()
+      jest.useRealTimers()
+    }
   })
 })
