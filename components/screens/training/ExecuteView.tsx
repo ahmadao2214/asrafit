@@ -41,6 +41,7 @@ export interface ExecuteViewProps {
   sport: Sport | string
   scheme: Scheme
   data: ExecuteData
+  equipmentMode?: 'gym' | 'home'
   /**
    * The session's clock fields. The header shows active workout time from
    * them, ticking in its own leaf component. No clock when left out.
@@ -515,6 +516,7 @@ export function ExecuteView({
   sport,
   scheme,
   data,
+  equipmentMode,
   clock,
   onExit,
   onOpenQueue,
@@ -613,6 +615,14 @@ export function ExecuteView({
                 onPress={onExit}
                 testID={`${testID}-exit`}
               />
+              {equipmentMode ? (
+                <Supporting
+                  testID="workout-equipment-locked"
+                  accessibilityLabel={`${equipmentMode === 'home' ? 'Home' : 'Gym'} equipment locked for this workout`}
+                >
+                  {equipmentMode === 'home' ? 'Home' : 'Gym'}
+                </Supporting>
+              ) : null}
               <XStack items="center" gap="$1">
                 {clock ? (
                   <WorkoutClock

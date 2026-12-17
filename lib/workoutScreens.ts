@@ -146,7 +146,7 @@ export interface QueueEntry {
   id: string
   name: string
   meta: string
-  state: 'done' | 'current' | 'upcoming'
+  state: 'done' | 'current' | 'upcoming' | 'skipped'
 }
 
 export interface ExecuteQueueData {
@@ -236,6 +236,7 @@ export interface FinishData {
 
 /** A template exercise as the scaled Convex queries return it. */
 export interface PrescribedExercise {
+  equipmentSkipped?: boolean
   exerciseId: string
   sets: number
   reps: string
@@ -684,8 +685,8 @@ export function executeData(input: {
   // A count the prescription states with its own unit is read as a number
   const plainReps = isPlainReps(reps)
   const current = nextSetIndex(sets)
-  const isLast = position === exercises.length - 1
-  const nextExercise = exercises[position + 1]
+  const nextExercise = exercises.find((row, i) => i > position && !row.equipmentSkipped)
+  const isLast = !nextExercise
 
   const rows = sets.map((set, index): ExecuteSetRow => {
     const done = isLoggedSet(set)
@@ -753,6 +754,9 @@ export function executeQueueData(input: {
   const ids = liftIds(exercises)
   const entries: QueueEntry[] = exercises.map((exercise, index) => {
     const completion = completions[index]
+    if (exercise.equipmentSkipped && completion?.sets.every((set) => set.skipped)) {
+      return { id: ids[index], name: nameOf(exercise), meta: 'Skipped', state: 'skipped' }
+    }
     if (index === position) {
       return {
         id: ids[index],
@@ -770,7 +774,9 @@ export function executeQueueData(input: {
           state: 'upcoming',
         }
   })
-  const done = completions.filter((completion) => completion?.completed).length
+  const done = completions.filter(
+    (completion, index) => completion?.completed && entries[index]?.state !== 'skipped'
+  ).length
 
   return {
     summary: `${done} of ${exercises.length} done`,

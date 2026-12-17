@@ -14,6 +14,7 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
+import { EquipmentNote, WorkoutEquipment, type WorkoutEquipmentProps } from './WorkoutEquipment'
 import { ReorderableList } from './ReorderableList'
 import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 import { DetailTopBar, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
@@ -36,6 +37,7 @@ export function SessionRow({
   supporting,
   value,
   grip,
+  children,
   selected = false,
   dragHandleProps,
   onPress,
@@ -44,6 +46,7 @@ export function SessionRow({
   title: string
   supporting: string
   value?: string
+  children?: React.ReactNode
   grip: boolean
   selected?: boolean
   dragHandleProps?: Record<string, unknown>
@@ -113,6 +116,7 @@ export function SessionRow({
           </XStack>
         </Pressable>
       </XStack>
+      {children}
     </ListCard>
   )
 }
@@ -121,6 +125,7 @@ export interface WorkoutDetailScreenProps {
   sport?: Sport | string
   scheme?: Scheme
   data: WorkoutDetailData
+  equipment?: WorkoutEquipmentProps & { order: number[] }
   /** Show the grips and the reorder hint. The lifts can be dragged into a new order. */
   reorderable?: boolean
   /** Called when an athlete drags a lift from `fromIndex` to `toIndex`. */
@@ -148,6 +153,7 @@ function WorkoutDetailInner({
   sport,
   scheme,
   data,
+  equipment,
   reorderable = false,
   onReorder,
   starting = false,
@@ -199,7 +205,8 @@ function WorkoutDetailInner({
             {meta}
           </Body>
         ) : null}
-        {data.equipment ? (
+        {equipment ? <WorkoutEquipment equipment={equipment} disabled={starting} /> : null}
+        {data.equipment && equipment?.setup.mode !== 'home' ? (
           <XStack gap="$2" items="baseline" flexWrap="wrap">
             <Supporting>Equipment</Supporting>
             <Supporting opacity={1} fontWeight="600" flex={1}>
@@ -235,7 +242,13 @@ function WorkoutDetailInner({
             grip={false}
             onPress={onOpenWarmup}
             testID={`${testID}-warmup`}
-          />
+          >
+            {equipment?.changes
+              .filter((change) => change.warmup)
+              .map((change) => (
+                <EquipmentNote key={change.index} change={change} disabled={starting} />
+              ))}
+          </SessionRow>
         ) : null}
         <ReorderableList
           items={data.lifts}
@@ -243,18 +256,23 @@ function WorkoutDetailInner({
           enabled={reorderable}
           onReorder={onReorder}
           testID={`${testID}-lifts`}
-          renderItem={({ item: lift, isDragging, isDropTarget, dragHandleProps }) => (
-            <SessionRow
-              title={lift.name}
-              supporting={lift.note}
-              value={lift.prescription}
-              grip={reorderable}
-              selected={isDragging || isDropTarget}
-              dragHandleProps={dragHandleProps}
-              onPress={() => onOpenLift?.(lift)}
-              testID={`${testID}-lift-${lift.id}`}
-            />
-          )}
+          renderItem={({ item: lift, index, isDragging, isDropTarget, dragHandleProps }) => {
+            const change = equipment?.changes.find((item) => item.index === equipment.order[index])
+            return (
+              <SessionRow
+                title={lift.name}
+                supporting={lift.note}
+                value={lift.prescription}
+                grip={reorderable}
+                selected={isDragging || isDropTarget}
+                dragHandleProps={dragHandleProps}
+                onPress={() => onOpenLift?.(lift)}
+                testID={`${testID}-lift-${lift.id}`}
+              >
+                {change ? <EquipmentNote change={change} disabled={starting} /> : null}
+              </SessionRow>
+            )
+          }}
         />
       </YStack>
     </TrainingScreen>

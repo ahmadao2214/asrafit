@@ -22,6 +22,7 @@ import {
   type DoseProfile,
   type Intensity,
 } from './intensityScaling'
+import { equipmentChoices, type WorkoutEquipment } from './workoutEquipment'
 import { selectExercises, ExerciseUnavailable } from './exerciseSelection'
 import { isAboveLevel } from './programShape'
 import { userTrainingYears } from './userPrograms'
@@ -83,23 +84,28 @@ export function dosedRows(
   template: Template,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   profile: DoseProfile,
-  maxes: Readonly<Record<string, number>> = {}
+  maxes: Readonly<Record<string, number>> = {},
+  equipment?: WorkoutEquipment
 ) {
   const level =
     profile.skillLevel && isAboveLevel({ skillLevel: profile.skillLevel }, template)
       ? profile.skillLevel
       : template.skillLevel
   const selected = selectExercises(template.exercises, exercises, profile, level)
-  return template.exercises.map((row, i) =>
-    prescribedRow(row, selected[i], profile, maxes[selected[i]._id])
+  return equipmentChoices(selected, exercises, equipment).map(
+    ({ exercise, equipmentChange }, i) => ({
+      ...prescribedRow(template.exercises[i], exercise, profile, maxes[exercise._id]),
+      ...(equipmentChange && { equipmentChange }),
+    })
   )
 }
 
 /** Match repeated main lifts in occurrence order. A warm-up never consumes a main lift. */
 export function savedPrescriptions(snapshot: Snapshot | undefined, rows: readonly TemplateRow[]) {
-  const remaining = [...(snapshot?.prescriptions ?? [])]
+  const main = [...(snapshot?.prescriptions ?? [])]
+  const warmups: typeof main = [...(snapshot?.warmupPrescriptions ?? [])]
   return rows.map((row) => {
-    if (isWarmupRow(row)) return
+    const remaining = isWarmupRow(row) ? warmups : main
     const index = remaining.findIndex((p) => p.sourceId === row.exerciseId)
     if (index !== -1) return remaining.splice(index, 1)[0]
   })
@@ -214,7 +220,10 @@ export function sessionDosedRows<Row extends TemplateRow>(
     const saved = prescriptions[index]
     const exercise = exercises.get(saved?.exerciseId ?? row.exerciseId)
     const max = snapshot.prescriptions ? saved?.oneRepMax : maxes[row.exerciseId]
-    return prescribedRow(row, exercise, snapshot, max, saved?.exerciseId)
+    return {
+      ...prescribedRow(row, exercise, snapshot, max, saved?.exerciseId),
+      ...(saved?.equipmentSkipped && { equipmentSkipped: true }),
+    }
   })
 }
 
@@ -229,10 +238,11 @@ export function sessionIntensity(
 export function dosedMinutes(
   template: Template & Pick<Doc<'program_templates'>, 'estimatedDurationMinutes'>,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
-  profile: DoseProfile
+  profile: DoseProfile,
+  equipment?: WorkoutEquipment
 ): number {
   try {
-    return estimateSessionMinutes(dosedRows(template, exercises, profile))
+    return estimateSessionMinutes(dosedRows(template, exercises, profile, {}, equipment))
   } catch (error) {
     // One unavailable workout must not hide the rest of the calendar. Only
     // the card's estimate falls back. Starting the workout still refuses it.

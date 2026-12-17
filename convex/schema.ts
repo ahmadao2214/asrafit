@@ -1,3 +1,4 @@
+import { equipmentSetupValidator } from './equipmentValidators'
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { feedbackNotificationTables } from './feedbackNotificationTables'
@@ -298,6 +299,7 @@ export default defineSchema({
    * users - Core user record
    */
   users: defineTable({
+    equipmentFixture: v.optional(v.boolean()),
     email: v.string(),
     name: v.string(),
     clerkId: v.string(), // from Clerk authentication
@@ -361,6 +363,7 @@ export default defineSchema({
    * Each intake creates a new record; latest is used for current program.
    */
   intake_responses: defineTable({
+    equipmentSetup: v.optional(equipmentSetupValidator),
     userId: v.id('users'),
 
     // Core intake questions
@@ -421,6 +424,7 @@ export default defineSchema({
    * Links to the most recent intake_response for assignment data.
    */
   user_programs: defineTable({
+    equipmentSetup: v.optional(equipmentSetupValidator),
     userId: v.id('users'),
     intakeResponseId: v.id('intake_responses'), // Links to intake that created this
 
@@ -482,6 +486,7 @@ export default defineSchema({
    * (unless injury exception approved by coach - future feature)
    */
   gpp_workout_sessions: defineTable({
+    equipmentSetup: v.optional(equipmentSetupValidator),
     userId: v.id('users'),
     templateId: v.id('program_templates'),
     userProgramId: v.id('user_programs'),
@@ -590,6 +595,15 @@ export default defineSchema({
         slotKey: v.optional(v.string()),
         // Only this unavailable pick was superseded by the default at Start.
         fallbackFor: v.optional(v.id('program_templates')),
+        warmupPrescriptions: v.optional(
+          v.array(
+            v.object({
+              sourceId: v.id('exercises'),
+              exerciseId: v.id('exercises'),
+              equipmentSkipped: v.optional(v.boolean()),
+            })
+          )
+        ),
         // Main lifts as prescribed at Start. No max on a row means no target
         // was available, even if the athlete adds a max during the workout.
         prescriptions: v.optional(
@@ -598,6 +612,7 @@ export default defineSchema({
               sourceId: v.id('exercises'),
               exerciseId: v.id('exercises'),
               oneRepMax: v.optional(v.number()),
+              equipmentSkipped: v.optional(v.boolean()),
             })
           )
         ),

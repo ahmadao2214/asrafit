@@ -1,3 +1,5 @@
+import { workoutEquipmentArgs } from './equipmentValidators'
+import { workoutEquipment } from './workoutEquipment'
 import { query, internalMutation } from './_generated/server'
 import { v } from 'convex/values'
 import {
@@ -524,6 +526,7 @@ export const getWorkoutWithIntensity = query({
  */
 export const getWorkoutWithScaling = query({
   args: {
+    ...workoutEquipmentArgs,
     templateId: v.id('program_templates'),
     // The athlete's day, as Start gets it, so a cascade lands the same way
     ...athleteDayArgs,
@@ -586,13 +589,18 @@ export const getWorkoutWithScaling = query({
     const yearsOfExperience = open?.scalingSnapshot?.yearsOfExperience ?? fresh.yearsOfExperience
     const experienceBucket = getExperienceBucket(yearsOfExperience)
 
-    const exerciseMap = await loadTemplateExercises(ctx, [template], open ? [open] : [])
+    const equipment = workoutEquipment(
+      user,
+      open ? open.equipmentSetup : (args.equipmentSetup ?? userProgram.equipmentSetup),
+      args.restoreIndices
+    )
+    const exerciseMap = await loadTemplateExercises(ctx, [template], open ? [open] : [], equipment)
     const maxes = open?.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
 
     // Every screen's dose comes from prescribeTemplateExercise
     const scaledExercises = open
       ? sessionDosedRows(open, template.exercises, exerciseMap, maxes)
-      : dosedRows(template, exerciseMap, fresh, maxes)
+      : dosedRows(template, exerciseMap, fresh, maxes, equipment)
 
     // Category name mapping for display
     const categoryNames: Record<number, string> = {
@@ -605,6 +613,7 @@ export const getWorkoutWithScaling = query({
     return {
       ...template,
       exercises: scaledExercises,
+      equipmentSetup: equipment.setup,
       // The plan week the workout is scheduled in (user week), for headings
       scheduledWeek: slot?.week ?? template.week,
       // The length of the dose shown, not of the template's own numbers

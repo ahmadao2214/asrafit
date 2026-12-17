@@ -474,6 +474,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     /** Props for `ExecuteScreen`. Null until there is an exercise to show. */
     execute: exercise
       ? {
+          equipmentMode: session?.equipmentSetup?.mode,
           data: executeData({
             exercises,
             position: queue.position,

@@ -245,6 +245,10 @@ export function useTodayScreen(): TodayScreenModel {
     actions: {
       onStartWorkout: () => {
         if (!todayWorkout || startPending || locked || data.workout?.done) return
+        if (todayWorkout.equipmentSetup?.mode === 'home') {
+          openWorkout()
+          return
+        }
         // In the order an earlier session of this workout saved, as the detail would start it
         const order = normalizeExerciseOrder(
           todaySession?.exerciseOrder as number[] | undefined,

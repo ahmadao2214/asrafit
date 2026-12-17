@@ -1,3 +1,4 @@
+import { workoutEquipment } from './workoutEquipment'
 /**
  * The chat hands: what a chat connector may read and change on the athlete's
  * own program (docs/adr/0001-chat-hands-stay-inside-the-program.md).
@@ -126,11 +127,12 @@ async function resolvedRows(
     const exercises = await loadTemplateExercises(ctx, [template], [session])
     return sessionDosedRows(session, template.exercises, exercises)
   }
+  const equipment = workoutEquipment(user, program.equipmentSetup)
   const [exercises, profile] = await Promise.all([
-    loadTemplateExercises(ctx, [template]),
+    loadTemplateExercises(ctx, [template], [], equipment),
     athleteDoseProfile(ctx, user._id, program, template.phase),
   ])
-  return dosedRows(template, exercises, profile)
+  return dosedRows(template, exercises, profile, {}, equipment)
 }
 
 /**

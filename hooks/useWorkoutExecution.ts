@@ -37,6 +37,7 @@ export interface SessionExercise {
   notes?: string
   section?: string
   warmupPhase?: string
+  equipmentSkipped?: boolean
   scaledSets?: number
   scaledReps?: string
   scaledRestSeconds?: number
@@ -405,7 +406,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
    * exercise, where the athlete finishes the workout instead.
    */
   const { currentPayload, cancelPendingSave } = setLog
-  const { stepForward } = queue
+  const { goTo, exercises, position } = queue
   const next = useCallback(async (): Promise<boolean> => {
     if (endedRef.current) return false
     claimPause()
@@ -415,7 +416,10 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       await saveProgress({ exercises: currentPayload(), exerciseOrder })
       if (exerciseOrder) acknowledgeOrder(exerciseOrder)
     }
-    return stepForward()
+    const upcoming = exercises.findIndex((row, i) => i > position && !row.equipmentSkipped)
+    if (upcoming < 0) return false
+    goTo(upcoming)
+    return true
   }, [
     sessionId,
     saveProgress,
@@ -423,7 +427,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     cancelPendingSave,
     exerciseOrder,
     acknowledgeOrder,
-    stepForward,
+    goTo,
+    exercises,
+    position,
     claimPause,
   ])
 

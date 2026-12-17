@@ -697,6 +697,16 @@ describe('setPlannedLoad and plannedSets', () => {
 })
 
 describe('executeData', () => {
+  it('advances past equipment skips and offers Finish at the last available lift', () => {
+    const data = executeData({
+      exercises: [squat, { ...plank, equipmentSkipped: true }],
+      position: 0,
+      sets: [logged(6, 140)],
+      rest: null,
+    })
+    expect(data.primaryLabel).toBe('Finish Workout')
+    expect(data.next?.name).toBe('Finish workout')
+  })
   const exercises = [squat, plank, lunge]
 
   it('shows the set in hand, the planned load on the sets to come, and what is next', () => {
