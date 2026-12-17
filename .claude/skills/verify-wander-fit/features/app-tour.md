@@ -6,7 +6,7 @@ A newly saved Program offers a quick tour without covering the week. A returning
 
 - `app-tour-offer` leaves Program usable until the athlete chooses Take a quick tour.
 - `app-tour-replay` opens the saved week from Profile. Back crosses from Today to Program.
-- `app-tour-targets` shows one hint per tab. Each action names the next tab. A rest day with no upcoming workout highlights the rest heading. History with only unfinished workouts highlights the summary.
+- `app-tour-targets` shows one short hint by each live target. The outline settles once per stop and stays still with Reduce Motion. Each action names the next tab. A rest day with no upcoming workout highlights the rest heading. History with only unfinished workouts highlights the summary.
 - `app-tour-done` returns to Today without opening a report or starting a workout.
 
 ## How to get to it (user POV)

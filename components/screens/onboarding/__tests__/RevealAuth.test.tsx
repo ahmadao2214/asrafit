@@ -6,6 +6,9 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { hexWithAlpha } from '../../../system'
+import { BugReporter } from '../../../feedback/BugAction'
+import { FirstRunLoading } from '../FirstRunLoading'
+import { FirstRunShell } from '../FirstRunShell'
 import { FirstRunRevealScreen } from '../FirstRunRevealScreen'
 import { SavePlanSheet } from '../SavePlanSheet'
 import { SignInScreen } from '../SignInScreen'
@@ -41,6 +44,28 @@ function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle 
 }
 
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
+
+it('keeps the whole intake free of bug controls even when reporting is available', () => {
+  const view = render(
+    <BugReporter.Provider value={{ current: 'sport', reporting: false, open: jest.fn() }}>
+      <SplashScreen />
+      <FirstRunLoading />
+      <FirstRunShell
+        sport="soccer"
+        scheme="chalkboard"
+        step={1}
+        boardVariant="stage1"
+        title="Your sport"
+        primaryLabel="Continue"
+      >
+        {null}
+      </FirstRunShell>
+      <FirstRunRevealScreen sport="soccer" scheme="chalkboard" trainingDays={[1, 3, 5]} />
+    </BugReporter.Provider>,
+    { wrapper: AllTheProviders }
+  )
+  expect(view.queryAllByTestId('report-bug')).toHaveLength(0)
+})
 
 describe('SplashScreen', () => {
   beforeEach(() => {

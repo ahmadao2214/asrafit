@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo, type HostInstance } from 'react-native'
+import { AccessibilityInfo, Animated, type HostInstance } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -53,7 +53,8 @@ jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/rea
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
-jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+const mockMotion = { reduced: true as boolean | null }
+jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockMotion.reduced }))
 jest.mock('../../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
 
 function Tabs({
@@ -188,8 +189,27 @@ describe('app tour', () => {
   })
   afterEach(() => {
     jest.restoreAllMocks()
+    mockMotion.reduced = true
     jest.useRealTimers()
   })
+
+  it.each([null, true, false])(
+    'settles the outline only once when motion preference is %s',
+    async (reduced) => {
+      mockMotion.reduced = reduced
+      const timing = jest.spyOn(Animated, 'timing')
+      render(app())
+      await act(async () => {})
+      tap('tour-offer')
+      expect(screen.getByTestId('tour-outline', { includeHiddenElements: true })).toBeTruthy()
+      expect(screen.queryByText('Your training week')).toBeNull()
+      box = rect(140, 64)
+      advance(400)
+      expect(timing.mock.calls.filter(([, config]) => config.duration === 280)).toHaveLength(
+        reduced === false ? 1 : 0
+      )
+    }
+  )
 
   it('waits for intake, focus, the saved week, a real row and a resolved idle session', async () => {
     mockUser.intakeCompletedAt = undefined
@@ -410,7 +430,7 @@ describe('app tour', () => {
     next('history')
     expect(screen.getAllByTestId('profile-feedback-bug')).toHaveLength(1)
     const report = screen.getByTestId('tour-hint-report').props.children
-    expect(report).toMatch(/Report a bug privately.*replay.*App settings/)
+    expect(report).toMatch(/Report a bug privately here/)
     expect(report).not.toMatch(/flag/i)
     tap('tour-done')
     expect(screen.queryByTestId('tour-skip')).toBeNull()
@@ -449,7 +469,7 @@ describe('app tour', () => {
     expect(screen.getByTestId('tour-hint-workout').props.children).toMatch(/next scheduled/)
     next('workout')
     advance(1)
-    expect(screen.getByTestId('tour-hint-history').props.children).toMatch(/will appear/)
+    expect(screen.getByTestId('tour-hint-history').props.children).toMatch(/sets and loads go here/)
     tap('tour-back')
     advance(1)
     expect(screen.getByTestId('tour-hint-workout')).toBeTruthy()

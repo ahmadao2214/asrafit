@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import {
   AccessibilityInfo,
+  Animated,
+  Easing,
   Modal,
   Platform,
   ScrollView,
@@ -9,14 +11,11 @@ import {
   type HostInstance,
 } from 'react-native'
 import { XStack, YStack } from 'tamagui'
+import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { DEFAULT_SPORT } from '../../lib/sportTokens'
 import {
-  ActionButton,
   Body,
-  DIVIDER_OPACITY,
-  Overline,
-  SectionTitle,
   SCRIM_OPACITY,
   SystemThemeProvider,
   TextAction,
@@ -36,6 +35,44 @@ interface Props {
   onSkip: () => void
   onNext: () => void
   last: boolean
+}
+
+// Mounted once per stop so following a moving target never repeats the entrance.
+function Outline({ color }: { color: string }) {
+  const reduced = useReducedMotion()
+  const progress = useRef(new Animated.Value(reduced === false ? 0 : 1)).current
+  useEffect(() => {
+    if (reduced !== false) {
+      progress.setValue(1)
+      return
+    }
+    const settle = Animated.timing(progress, {
+      toValue: 1,
+      duration: 280,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    })
+    settle.start()
+    return () => settle.stop()
+  }, [progress, reduced])
+
+  return (
+    <Animated.View
+      testID="tour-outline"
+      style={{
+        position: 'absolute',
+        inset: -3,
+        borderWidth: 2,
+        borderRadius: 12,
+        borderColor: color,
+        opacity: progress,
+        transform: [
+          { scaleX: progress.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1] }) },
+          { scaleY: progress.interpolate({ inputRange: [0, 1], outputRange: [1.18, 1] }) },
+        ],
+      }}
+    />
+  )
 }
 
 export function TourOverlay({
@@ -69,6 +106,9 @@ export function TourOverlay({
   // The transparent opening is visual only. The modal still owns all touches,
   // keyboard focus and Escape, even while we wait for the next tab to lay out.
   const target = placement?.target
+  const face = roles.buttonFace
+  const ink = roles.buttonLabel
+  const secondary = hexWithAlpha(ink, 0.74)
   return (
     <Modal
       transparent
@@ -86,41 +126,70 @@ export function TourOverlay({
           {target ? (
             <View style={StyleSheet.absoluteFill} accessible={false} aria-hidden>
               <View style={{ height: target.top, backgroundColor: shade }} />
-              <View style={{ height: target.height, flexDirection: 'row' }}>
+              <View style={{ height: target.height, flexDirection: 'row', zIndex: 1 }}>
                 <View style={{ width: target.left, backgroundColor: shade }} />
-                <View style={{ width: target.width }} testID={`tour-highlight-${step.id}`} />
+                <View
+                  style={{ width: target.width, zIndex: 1 }}
+                  testID={`tour-highlight-${step.id}`}
+                >
+                  <Outline key={step.id} color={roles.marker} />
+                </View>
                 <View style={{ flex: 1, backgroundColor: shade }} />
               </View>
               <View style={{ flex: 1, backgroundColor: shade }} />
             </View>
           ) : null}
-          <View
-            style={{
-              position: 'absolute',
-              left: insets.left + 12,
-              right: insets.right + 12,
-              alignItems: 'center',
-              ...(placement?.position ?? { bottom: insets.bottom + 12 }),
-            }}
-          >
-            <YStack
-              width="100%"
-              maxW={420}
-              maxH={placement?.position.maxHeight}
-              bg={roles.instrumentBackground}
-              rounded="$5"
-              borderWidth={1}
-              borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
-              px="$4"
-              py="$3"
-              gap="$2"
+          {placement ? (
+            <View
+              style={{
+                position: 'absolute',
+                left: insets.left + 12,
+                right: insets.right + 12,
+                alignItems: 'center',
+                ...placement.position,
+              }}
             >
-              <XStack items="center" justify="space-between" gap="$2">
-                {placement ? <Overline aria-hidden>{progress}</Overline> : null}
-                <TextAction label="Skip" testID="tour-skip" onPress={onSkip} />
-              </XStack>
-              {placement ? (
-                <ScrollView key={step.id} style={{ flexShrink: 1, flexGrow: 0 }}>
+              <YStack
+                width="100%"
+                maxW={296}
+                maxH={placement.position.maxHeight}
+                bg={face}
+                rounded={16}
+              >
+                <View
+                  aria-hidden
+                  style={{
+                    position: 'absolute',
+                    alignSelf: 'center',
+                    width: 12,
+                    height: 12,
+                    transform: [{ rotate: '45deg' }],
+                    backgroundColor: face,
+                    ...(placement.position.top != null ? { top: -5 } : { bottom: -5 }),
+                  }}
+                />
+                <ScrollView
+                  key={step.id}
+                  style={{ flexGrow: 0 }}
+                  contentContainerStyle={{
+                    paddingHorizontal: 16,
+                    paddingTop: 14,
+                    paddingBottom: 4,
+                  }}
+                >
+                  <XStack gap={4} mb={8} aria-hidden>
+                    {steps.map((stop, i) => (
+                      <View
+                        key={stop.id}
+                        style={{
+                          height: 3,
+                          width: 14,
+                          borderRadius: 2,
+                          backgroundColor: i <= index ? ink : hexWithAlpha(ink, 0.18),
+                        }}
+                      />
+                    ))}
+                  </XStack>
                   <View
                     ref={message}
                     accessible
@@ -128,29 +197,37 @@ export function TourOverlay({
                     accessibilityLabel={`${title}. ${hint}`}
                     {...(Platform.OS === 'web' ? { tabIndex: 0 } : null)}
                   >
-                    <SectionTitle>{step.title}</SectionTitle>
-                    <Body mt="$1" testID={`tour-hint-${step.id}`}>
+                    <Body fontWeight="600" color={ink} testID={`tour-hint-${step.id}`}>
                       {hint}
                     </Body>
                   </View>
-                </ScrollView>
-              ) : null}
-              <XStack items="center" gap="$3" flexWrap="wrap">
-                {placement && onBack ? (
-                  <TextAction label="Back" testID="tour-back" onPress={onBack} />
-                ) : null}
-                {placement ? (
-                  <YStack grow={1} minW={138}>
-                    <ActionButton
+                  <XStack mt={2} items="center" gap={18} flexWrap="wrap">
+                    <TextAction
+                      label="Skip"
+                      color={secondary}
+                      testID="tour-skip"
+                      onPress={onSkip}
+                    />
+                    <View style={{ flexGrow: 1 }} />
+                    {onBack ? (
+                      <TextAction
+                        label="Back"
+                        color={secondary}
+                        testID="tour-back"
+                        onPress={onBack}
+                      />
+                    ) : null}
+                    <TextAction
                       label={step.action}
+                      color={ink}
                       testID={last ? 'tour-done' : 'tour-next'}
                       onPress={onNext}
                     />
-                  </YStack>
-                ) : null}
-              </XStack>
-            </YStack>
-          </View>
+                  </XStack>
+                </ScrollView>
+              </YStack>
+            </View>
+          ) : null}
         </View>
       </SystemThemeProvider>
     </Modal>

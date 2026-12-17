@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React, { useMemo, useState } from 'react'
 import { ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -134,19 +133,16 @@ function FirstRunRevealInner({
                 testID={`${testID}-progress`}
                 stepTestID={`${testID}-step`}
               />
-              <XStack items="center" justify="space-between">
-                {onBack ? (
+              {onBack ? (
+                <XStack items="center" justify="flex-start">
                   <TextAction
                     testID={`${testID}-back`}
                     label="Back"
                     onPress={onBack}
                     accessibilityLabel="Back to previous step"
                   />
-                ) : (
-                  <YStack />
-                )}
-                <BugAction />
-              </XStack>
+                </XStack>
+              ) : null}
             </YStack>
 
             <YStack gap="$1">

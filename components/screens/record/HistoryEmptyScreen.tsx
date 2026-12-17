@@ -65,10 +65,7 @@ export function HistoryEmptyScreen({
         />
       </YStack>
       <YStack gap="$1.5">
-        <TourTarget
-          id="history"
-          hint="Your finished workouts will appear here. Open one to review the sets and loads you recorded."
-        >
+        <TourTarget id="history" hint="Your sets and loads go here.">
           <SectionTitle testID={`${testID}-heading`}>No workouts logged yet</SectionTitle>
         </TourTarget>
         <Supporting testID={`${testID}-body`}>

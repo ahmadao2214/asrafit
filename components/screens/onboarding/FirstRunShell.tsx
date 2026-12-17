@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -81,8 +80,8 @@ function FirstRunShellInner({
           testID="first-run-progress"
           stepTestID="first-run-step"
         />
-        <XStack items="center" justify="space-between">
-          {onBack ? (
+        {onBack ? (
+          <XStack items="center" justify="flex-start">
             <TextAction
               label={backLabel}
               onPress={onBack}
@@ -90,11 +89,8 @@ function FirstRunShellInner({
               scheme={scheme}
               testID="first-run-back"
             />
-          ) : (
-            <YStack />
-          )}
-          <BugAction />
-        </XStack>
+          </XStack>
+        ) : null}
       </YStack>
 
       <YStack px="$4" pb="$2" items="center">

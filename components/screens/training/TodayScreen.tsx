@@ -227,8 +227,8 @@ function TodayInner({
     !starting && !startPending && status !== 'pregame' ? 'workout' : undefined,
     status === 'off'
       ? canOpenNext
-        ? 'Rest day today. Tap your next scheduled workout to see what’s ahead.'
-        : 'Today is a rest day. Check Program for your next workout.'
+        ? 'Preview your next scheduled workout here.'
+        : 'Check Program for your next workout.'
       : 'Tap the workout title to review the exercises.'
   )
   let board: React.ReactNode = null

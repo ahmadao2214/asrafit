@@ -257,7 +257,7 @@ export function HistoryScreen({
     'history',
     completed
       ? undefined
-      : 'History keeps unfinished workouts too. Finish a workout to review your sets and weights here.'
+      : 'History keeps unfinished workouts too.'
   )
   const total = weeks.reduce((sum, week) => sum + week.sessions.length, 0)
 

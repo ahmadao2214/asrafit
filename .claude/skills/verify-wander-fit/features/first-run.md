@@ -24,6 +24,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 - After Maestro passes, the runner inspects the account, then redacts the password and deletes the Clerk user and its Convex rows whether or not anything failed.
 - Proof is `01-promise` through `10-first-workout` (`06-reveal`, `07-save-plan`, `08-account`) and `startRecording/recording.mp4` under `e2e-artifacts/first-run/web/`.
 
+- Check that the welcome, questions, reveal and save sheet have no bug button.
 - After the save, choose Take a quick tour on Program, check the first workout hint, tap Skip, open Today and confirm the first workout offers Start Workout (`10-first-workout`).
 
 ## Gotchas

@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { View, XStack, YStack } from 'tamagui'
@@ -84,9 +83,6 @@ function SplashScreenInner({
         </YStack>
       ) : null}
 
-      <YStack position="absolute" t={insets.top + 8} r={8}>
-        <BugAction />
-      </YStack>
       <YStack items="center" gap="$3" maxW={320} width="100%" pb={direction === 'play' ? '$6' : 0}>
         {direction === 'mark' ? (
           <XStack
