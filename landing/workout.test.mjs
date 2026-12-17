@@ -67,3 +67,44 @@ test('updating a logged set replaces its reps and load only in the selected work
   await page.click('#startWorkout')
   expect(await page.textContent('#exercise')).toBe('Box jump')
 })
+
+test('Soccer and Track share the sprint while keeping their own finishing moves', async () => {
+  const finishSources = new Set()
+  for (const [sport, finish] of [
+    ['Soccer', 'Upper 90'],
+    ['Track (Distance)', 'Final straight'],
+  ]) {
+    await page.selectOption('#exampleSport', sport)
+    const demo = await page.evaluate((selected) => {
+      const sprint = drills.find((video) => video.dataset.slug === 'sprint')
+      return {
+        finish: document.getElementById('skill').textContent,
+        video: document.getElementById('skillScene').getAttribute('src'),
+        expectedVideo: skills[selected].light,
+        sprint: sprint?.getAttribute('src'),
+        source: frames.sprint.light,
+        poster: sprint?.getAttribute('poster') === frames.sprint.poster,
+      }
+    }, sport)
+    expect(demo.video).toBe(demo.expectedVideo)
+    finishSources.add(demo.video)
+    expect(demo.finish).toBe(finish)
+    expect(demo.sprint).toBe(demo.source)
+    expect(demo.poster).toBe(true)
+  }
+  expect(finishSources.size).toBe(2)
+  // Pin the approved Max clips, so restoring an older video fails here.
+  const clips = await page.evaluate(() =>
+    [frames.sprint, skills['Track (Distance)']].map(({ light, dark }) => ({ light, dark }))
+  )
+  expect(clips).toEqual([
+    {
+      light: '/assets/exercises/f9f83e9254802977.mp4',
+      dark: '/assets/exercises/f0b06073d48b7629.mp4',
+    },
+    {
+      light: '/assets/exercises/98841fcb868ca6e5.mp4',
+      dark: '/assets/exercises/9a814c90bbd3f42e.mp4',
+    },
+  ])
+})

@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-17 · Astra · Use the approved Max stride for Sprint and between Shuttle Sprint turns, with a shared Soccer and Track drill and a separate Final straight on the landing page.
 - 2026-12-16 · Azhar · Delete signed-out bug reports 90 days after submission. Account-linked feedback follows account deletion. Expiry checks use the existing account and creation-time index.
 - 2026-12-16 · Astra · Keep signed-out report receipts for 15 minutes to acknowledge retries without duplicate reports or notifications. Use the existing cleanup job.
 - 2026-12-16 · Azhar · Keep text reporting on #268 across screens and dialogs. Keep feedback in Convex and send founders category counts only, immediately for blocking bugs and at 9 AM Pacific otherwise (#278).

@@ -9,6 +9,7 @@ import {
   sampleMotion,
 } from '../exerciseFigure/motion'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
+import { adapt, apply, REST } from '../exerciseFigure/chalk/pose'
 import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
 import { figureBounds } from '../exerciseFigure/renderer/createFigureRenderer'
 import {
@@ -300,9 +301,51 @@ describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
     }
   })
 
+  it('keeps the Max knee drive and relaxed shoulders in the sprint loop', () => {
+    const player = createFigurePlayer(base64ToBytes(MOTION_BASE64.sprint))
+    expect(player.motion.consts.fps).toBe(60)
+    expect(player.period).toBeCloseTo(0.5, 6)
+    const frame = createFrameInputs(player.motion)
+    const hips: number[] = []
+    for (let i = 0; i < 30; i++) {
+      sampleMotion(player.motion, i / 60, frame)
+      const { head, upperarm_l, upperarm_r, thigh_l, thigh_r } = frame.joints
+      expect(head[2] - Math.max(upperarm_l[2], upperarm_r[2])).toBeGreaterThan(0.11)
+      hips.push(thigh_l[1] - thigh_r[1])
+    }
+    expect(Math.max(...hips) - Math.min(...hips)).toBeGreaterThan(0.05)
+    sampleMotion(player.motion, player.period * 0.35, frame)
+    expect(frame.joints.calf_l[2]).toBeGreaterThan(0.7)
+  })
+
+  it('shuttle sprint reaches low at both turns and drives through the middle', () => {
+    const player = createFigurePlayer(base64ToBytes(MOTION_BASE64.shuttle_sprint))
+    const frame = createFrameInputs(player.motion)
+    for (const [phase, hand] of [
+      [0.36, 'l'],
+      [0.86, 'r'],
+    ] as const) {
+      sampleMotion(player.motion, phase * player.period, frame)
+      // The drawn fingertips (22 mm past the last knuckle) meet the floor.
+      const bones = adapt(frame, null, 0)
+      const tips = ['index', 'middle', 'ring', 'pinky'].map((finger) => {
+        const name = `${finger}_03_${hand}`
+        const [x, y, z] = REST[name]
+        return apply(bones, JOINT_NAMES.indexOf(name), [x, y, z - 0.022])[2]
+      })
+      expect(Math.min(...tips)).toBeGreaterThan(-0.001)
+      expect(Math.min(...tips)).toBeLessThan(0.01)
+      expect(frame.joints.pelvis[2]).toBeLessThan(0.6)
+      sampleMotion(player.motion, (phase - 0.25) * player.period, frame)
+      const { pelvis, neck_01 } = frame.joints
+      expect(pelvis[2]).toBeGreaterThan(0.85)
+      expect(Math.abs(neck_01[0] - pelvis[0])).toBeGreaterThan(0.16)
+    }
+  })
+
   it.each(allClips)('%s decodes, packs, and bounds cleanly across the loop', (clip) => {
     const player = createFigurePlayer(base64ToBytes(MOTION_BASE64[clip]))
-    expect(player.period).toBeGreaterThan(0.5)
+    expect(player.period).toBeGreaterThanOrEqual(0.5)
     expect(player.motion.consts.clip).toBe(clip)
     for (const phase of [0, 0.25, 0.5, 0.75]) {
       const packed = player.packed(phase * player.period)

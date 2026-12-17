@@ -26,7 +26,7 @@
     },
     "locomotion": {
       "jog": { "seconds": 0.81, "azimuth": 52, "aspect": 1 },
-      "sprint": { "seconds": 0.66, "azimuth": 60, "aspect": 1 },
+      "sprint": { "seconds": 0.5, "azimuth": -77, "aspect": 1 },
       "shuttle_sprint": { "seconds": 2.15, "azimuth": 20, "aspect": 1 },
       "skip": { "seconds": 1.02, "azimuth": 48, "aspect": 1 },
       "a_skip": { "seconds": 0.88, "azimuth": 53, "aspect": 1 },
