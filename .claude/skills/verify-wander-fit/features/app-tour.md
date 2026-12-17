@@ -1,25 +1,24 @@
 # App tour
 
-The [First Run](./first-run.md) journey checks the automatic offer and Skip. This journey uses a returning athlete to check replay and completion.
+A newly saved Program offers a quick tour without covering the week. A returning athlete can replay the four stops from Profile.
 
 ## Sub-features
 
+- `app-tour-offer` leaves Program usable until the athlete chooses Take a quick tour.
 - `app-tour-replay` opens the saved week from Profile. Back crosses from Today to Program.
-- `app-tour-targets` highlights a workout, the season slider, Modify your schedule, the workout title, Start Workout, empty History, replay and Report a bug.
-- `app-tour-done` returns control to Profile with the report sheet closed. Revisiting Program leaves the tour dismissed. Today still offers Start Workout.
+- `app-tour-targets` shows one hint per tab. Each action names the next tab.
+- `app-tour-done` returns to Today without opening a report or starting a workout.
 
 ## How to get to it (user POV)
 
-Sign in and open Profile. Scroll to Settings and choose Replay app tour. Use Next and Back to visit each control. Skip closes the tour from any step. Done closes it on the Report a bug row.
+Choose Take a quick tour on your saved plan or Replay app tour under Settings in Profile. Follow the named buttons or exit early with Skip. Choose Go to Today at the end.
 
 ## Driving it with Maestro
 
 Preconditions: Doctor passes and the E2E deployment has the tour functions and generated templates.
 
-Run `node scripts/verify/run.mjs all app-tour` for the onboarded persona. The web entry runs `.maestro/journeys/app-tour.yaml`. Review `01-returning-today` through `11-report-from-tour` in `e2e-artifacts/app-tour/web/`. Run `node scripts/verify/run.mjs all first-run` to check a new account.
+Run `node scripts/verify/run.mjs all first-run app-tour`. First Run checks the inline invitation, entry and Skip. The replay journey checks all four stops and returns to an idle Today. Review the screenshots in `e2e-artifacts/app-tour/web/`.
 
 ## Gotchas
 
-The tour waits for the current session query and yields to Resume. On rest days it highlights the next scheduled workout and skips Start Workout. A completed History row replaces the empty heading after a session is logged. The automated replay uses an athlete with a scheduled workout and no history. Check the other states separately in the simulator.
-
-The bug button inside a hint dismisses the tour and opens a private report for that screen. The workout and report controls stay visible but the tour intercepts touches.
+Active or paused workouts take priority. On rest days the tour highlights the next scheduled workout when available. A finished History row replaces the empty heading after a session is logged. Profile keeps its own private reporting row. The hints contain no reporting button.

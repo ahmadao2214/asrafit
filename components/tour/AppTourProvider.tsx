@@ -107,9 +107,11 @@ function AthleteTour({
   const focused = useIsFocused()
   const reporting = useContext(BugReporter)?.reporting ?? false
   const [cursor, setCursor] = useState<Cursor | null>(null)
+  const [invited, setInvited] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const check =
-    eligible && (tab === 'profile' || (pending && tab === 'program') || claiming || cursor)
+    eligible &&
+    (tab === 'profile' || (pending && tab === 'program') || claiming || invited || cursor)
   const program = useQuery(api.userPrograms.getCurrentProgramState, check ? {} : 'skip')
   const session = useQuery(api.gppWorkoutSessions.getCurrentSession, check ? {} : 'skip')
   const claim = useMutation(api.onboarding.claimAppTour)
@@ -122,14 +124,15 @@ function AthleteTour({
   }, [])
   const automatic = useRef(false)
   const attempted = useRef(false)
-  const offering = safe && tab === 'program' && (pending || claiming) && !cursor
+  const offering = safe && tab === 'program' && (pending || claiming || invited) && !cursor
   const step = cursor ? steps[cursor.index] : steps[0]
   const wanted = (offering || (safe && cursor)) && step.tab === tab ? tab : undefined
   const target = wanted ? targets[step.id] : undefined
   const { width, height } = useWindowDimensions()
   const screen = { width, height, insets: useSafeAreaInsets() }
-  const placement = usePlacement(target, screen)
-  const ready = offering && !!placement
+  // The offer is inline. Never move the athlete's scroll position until they opt in.
+  const placement = usePlacement(cursor ? target : undefined, screen)
+  const ready = offering && !!target
 
   // Convex publishes "offered" before the claim promise settles. Keep the
   // original target registered until the server tells us who won the claim.
@@ -141,7 +144,10 @@ function AthleteTour({
     }
   }, [ready])
   useEffect(() => {
-    if (!safe || tab !== 'program') attempted.current = false
+    if (!safe || tab !== 'program') {
+      attempted.current = false
+      setInvited(false)
+    }
     if (!safe) setCursor(null)
     if (reporting || !ready || claiming || attempted.current) return
     attempted.current = true
@@ -149,8 +155,7 @@ function AthleteTour({
     void claim({})
       .then((won) => {
         if (won && stillReady.current) {
-          automatic.current = true
-          setCursor(beginning)
+          setInvited(true)
         }
       })
       .catch((error) => console.warn('Could not offer the app tour', error))
@@ -217,6 +222,14 @@ function AthleteTour({
       active,
       tab: wanted,
       register,
+      start:
+        invited && ready && !reporting
+          ? () => {
+              automatic.current = true
+              setInvited(false)
+              setCursor(beginning)
+            }
+          : undefined,
       canReplay: safe && !claiming,
       replay: () => {
         if (safe && !active && !claiming) {
@@ -225,7 +238,7 @@ function AthleteTour({
         }
       },
     }),
-    [active, wanted, register, safe, claiming, go]
+    [active, wanted, register, safe, claiming, go, invited, ready, reporting]
   )
   return (
     <TourContext.Provider value={context}>
@@ -236,10 +249,14 @@ function AthleteTour({
           hint={target?.hint ?? step.hint}
           placement={placement}
           screen={screen}
-          onReport={() => dismiss('skipped', false)}
+          index={cursor.index}
           onSkip={() => dismiss('skipped')}
           onBack={cursor.index > 0 ? () => go(cursor.index - 1, -1) : undefined}
-          onNext={() => (last ? dismiss('done') : go(cursor.index + 1, 1))}
+          onNext={() => {
+            if (!last) return go(cursor.index + 1, 1)
+            dismiss('done', false)
+            router.navigate(ATHLETE_TAB_ROUTES.today)
+          }}
           last={last}
         />
       ) : null}

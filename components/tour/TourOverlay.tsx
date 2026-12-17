@@ -9,7 +9,6 @@ import {
   type HostInstance,
 } from 'react-native'
 import { XStack, YStack } from 'tamagui'
-import { BugAction } from '../feedback/BugAction'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { DEFAULT_SPORT } from '../../lib/sportTokens'
 import {
@@ -17,6 +16,7 @@ import {
   Body,
   DIVIDER_OPACITY,
   Overline,
+  SectionTitle,
   SCRIM_OPACITY,
   SystemThemeProvider,
   TextAction,
@@ -24,7 +24,7 @@ import {
   systemRoles,
 } from '../system'
 import type { locate, Screen } from './placement'
-import type { Step } from './targets'
+import { steps, type Step } from './targets'
 
 interface Props {
   step: Step
@@ -32,7 +32,7 @@ interface Props {
   placement: ReturnType<typeof locate>
   screen: Screen
   onBack?: () => void
-  onReport: () => void
+  index: number
   onSkip: () => void
   onNext: () => void
   last: boolean
@@ -44,7 +44,7 @@ export function TourOverlay({
   placement,
   screen,
   onBack,
-  onReport,
+  index,
   onSkip,
   onNext,
   last,
@@ -53,10 +53,9 @@ export function TourOverlay({
   const roles = systemRoles(DEFAULT_SPORT, scheme)
   const shade = hexWithAlpha(roles.scrimColor, SCRIM_OPACITY)
   const message = useRef<HostInstance>(null)
-  const { insets, width } = screen
-  const title = { today: 'Today', program: 'Program', history: 'History', profile: 'Profile' }[
-    step.tab
-  ]
+  const { insets } = screen
+  const progress = `${index + 1} of ${steps.length}`
+  const title = `${progress}. ${step.title}`
   const visible = !!placement
   useEffect(() => {
     if (!visible) return
@@ -125,7 +124,8 @@ export function TourOverlay({
                     accessibilityLabel={`${title}. ${hint}`}
                     {...(Platform.OS === 'web' ? { tabIndex: 0 } : null)}
                   >
-                    <Overline>{title}</Overline>
+                    <Overline>{progress}</Overline>
+                    <SectionTitle mt="$1">{step.title}</SectionTitle>
                     <Body mt="$1" testID={`tour-hint-${step.id}`}>
                       {hint}
                     </Body>
@@ -133,16 +133,16 @@ export function TourOverlay({
                 </ScrollView>
               ) : null}
               <XStack items="center" gap="$3" flexWrap="wrap">
-                <TextAction label="Skip" testID="tour-skip" onPress={onSkip} />
-                <BugAction testID="tour-report-bug" control="dialog" onOpen={onReport} />
-                <YStack grow={1} />
+                {!last || !placement ? (
+                  <TextAction label="Skip" testID="tour-skip" onPress={onSkip} />
+                ) : null}
                 {placement && onBack ? (
                   <TextAction label="Back" testID="tour-back" onPress={onBack} />
                 ) : null}
                 {placement ? (
-                  <YStack width={Math.min(100, width * 0.29)}>
+                  <YStack grow={1} minW={138}>
                     <ActionButton
-                      label={last ? 'Done' : 'Next'}
+                      label={step.action}
                       testID={last ? 'tour-done' : 'tour-next'}
                       onPress={onNext}
                     />

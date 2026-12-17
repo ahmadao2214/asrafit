@@ -223,10 +223,10 @@ function TodayInner({
           : 'pregame'
 
   const workoutRef = useTourTarget(
-    !starting && !startPending ? 'workout' : undefined,
+    !starting && !startPending && status !== 'pregame' ? 'workout' : undefined,
     status === 'off'
-      ? 'It’s a rest day. Tap your next scheduled workout to see what’s coming up.'
-      : undefined
+      ? 'Rest day today. Tap your next scheduled workout to see what’s ahead.'
+      : 'Tap the workout title to review the exercises.'
   )
   let board: React.ReactNode = null
   let action: React.ReactNode = null
@@ -300,7 +300,7 @@ function TodayInner({
           ) : null}
         </YStack>
       ) : (
-        <TourTarget id={!starting && !startPending && onStartWorkout ? 'start' : undefined}>
+        <TourTarget id={!starting && !startPending && onStartWorkout ? 'workout' : undefined}>
           <ActionButton
             label="Start Workout"
             onPress={onStartWorkout}

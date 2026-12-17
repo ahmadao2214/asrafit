@@ -498,15 +498,13 @@ export function ProfileScreen({
             testID={`${testID}-app-settings`}
           />
           {onReplayTour ? (
-            <TourTarget id="replay">
-              <RecordRow
-                icon={RotateCcw}
-                label="Replay app tour"
-                onPress={onReplayTour}
-                disabled={replayDisabled}
-                testID={`${testID}-replay-tour`}
-              />
-            </TourTarget>
+            <RecordRow
+              icon={RotateCcw}
+              label="Replay app tour"
+              onPress={onReplayTour}
+              disabled={replayDisabled}
+              testID={`${testID}-replay-tour`}
+            />
           ) : null}
         </RecordGroup>
       ) : null}

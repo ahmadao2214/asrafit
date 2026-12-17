@@ -184,16 +184,22 @@ url: ${VERIFY_URL}
 - assertNotVisible: "WARMUP"
 - assertNotVisible:
     id: paywall-screen
-# Wait for the saved week’s own row, then dismiss without starting a session.
+# The saved plan is immediately usable. Only opting in opens the tour.
+- extendedWaitUntil:
+    visible:
+      id: tour-offer
+    timeout: 30000
+- assertNotVisible:
+    id: tour-hint-week
+- takeScreenshot: 08b-offer
+- tapOn: "Take a quick tour"
 - extendedWaitUntil:
     visible:
       id: "tour-hint-week"
     timeout: 30000
-- assertVisible: ".*training days you chose.*"
+- assertVisible: ".*Your training week.*"
 - assertVisible:
     id: "program-session-.*|.*Open workout."
-- assertVisible:
-    id: "tour-report-bug|Report a bug"
 - takeScreenshot: 09-program
 - tapOn: "Skip"
 - extendedWaitUntil:

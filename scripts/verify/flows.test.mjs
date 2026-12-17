@@ -163,6 +163,8 @@ describe('web flows', () => {
       read('components/screens/onboarding/SavePlanSheet.tsx'),
       read('components/screens/onboarding/PaywallScreen.tsx'),
       read('components/screens/training/TodayScreen.tsx'),
+      read('components/screens/training/ProgramScreen.tsx'),
+      read('components/tour/TourOverlay.tsx'),
     ].join('\n')
     // Every testID the journey taps exists in the screens (either verbatim or
     // via `${testID}-<suffix>` when `testID="save-plan"` is passed in reveal.tsx).
@@ -171,6 +173,12 @@ describe('web flows', () => {
     )
     const missing = [...new Set(ids)].filter((id) => {
       if (screens.includes(id)) return false
+      if (id === 'tour-hint-week') {
+        return !(
+          screens.includes('tour-hint-${step.id}') &&
+          read('components/tour/targets.tsx').includes("id: 'week'")
+        )
+      }
       if (id === 'today-workout-card') {
         return !(screens.includes("testID = 'today'") && screens.includes('${testID}-workout-card'))
       }
@@ -221,6 +229,8 @@ describe('web flows', () => {
       'visible: "Up next · .*"',
       'id: "program-season|Season"',
       'assertNotVisible: "WARMUP"',
+      'id: tour-offer',
+      'tapOn: "Take a quick tour"',
       'id: "tour-hint-week"',
       'takeScreenshot: 09-program',
       'tapOn: "Skip"',

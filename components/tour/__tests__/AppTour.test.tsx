@@ -160,7 +160,7 @@ describe('app tour', () => {
     jest.useRealTimers()
   })
 
-  it('waits for intake, focus, the saved week, a measured row and a resolved idle session', async () => {
+  it('waits for intake, focus, the saved week, a real row and a resolved idle session', async () => {
     mockUser.intakeCompletedAt = undefined
     render(app())
     mockUser.intakeCompletedAt = 1
@@ -174,18 +174,19 @@ describe('app tour', () => {
     screen.rerender(app())
     mockProgram = { hasLinkedIntake: true }
     screen.rerender(app({ loading: true }))
-    box = rect(140, 0)
-    screen.rerender(app())
     expect(mockClaim).not.toHaveBeenCalled()
-    box = rect(140, 80)
     await act(async () => {
-      jest.advanceTimersByTime(100)
+      screen.rerender(app())
     })
     expect(mockClaim).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('tour-hint-week')).toBeNull()
+    expect(placement.locate).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
+    tap('tour-offer')
     expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
     advance(40)
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
-      expect.stringContaining('training days')
+      expect.stringContaining('1 of 4. Your training week')
     )
     expect(screen.queryByTestId('tour-back')).toBeNull()
     tap('tour-skip')
@@ -244,11 +245,11 @@ describe('app tour', () => {
     await act(async () => {
       screen.rerender(app())
     })
-    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    expect(screen.getByTestId('tour-offer')).toBeTruthy()
     expect(mockClaim).toHaveBeenCalledTimes(1)
   })
 
-  it('defers a won claim behind a report and lets the next report take focus', async () => {
+  it('defers an invitation behind a report and keeps the tour free of report controls', async () => {
     const open = jest.fn()
     const view = (reporting: boolean) => (
       <BugReporter.Provider value={{ current: 'program', reporting, open }}>
@@ -269,16 +270,12 @@ describe('app tour', () => {
     await act(async () => {
       complete(true)
     })
-    expect(screen.queryByTestId('tour-hint-week')).toBeNull()
+    expect(screen.queryByTestId('tour-offer')).toBeNull()
     screen.rerender(view(false))
+    tap('tour-offer')
     expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
-    tap('tour-report-bug')
-    advance(160)
-    expect(open).toHaveBeenCalledWith(
-      expect.objectContaining({ screen: 'program', control: 'dialog' })
-    )
-    expect(screen.queryByTestId('tour-hint-week')).toBeNull()
-    expect(AccessibilityInfo.sendAccessibilityEvent).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('tour-report-bug')).toBeNull()
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('isolates an outstanding claim from a different athlete on the same device', async () => {
@@ -318,7 +315,7 @@ describe('app tour', () => {
       screen.rerender(app())
     })
     expect(mockClaim).toHaveBeenCalledTimes(2)
-    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(screen.queryByTestId('tour-offer')).toBeNull()
   })
 
   it('keeps the winning claim across the live user update, then gets out of the way of a new session', async () => {
@@ -334,6 +331,7 @@ describe('app tour', () => {
     await act(async () => {
       complete(true)
     })
+    tap('tour-offer')
     expect(screen.getByTestId('tour-skip')).toBeTruthy()
     mockSession = { status: 'in_progress', pausedAt: 1 }
     screen.rerender(app())
@@ -344,16 +342,13 @@ describe('app tour', () => {
   it('walks only the tabs and anchors to the existing private report action', async () => {
     render(app())
     await act(async () => {})
+    tap('tour-offer')
     next('week')
-    next('season')
-    next('schedule')
     next('workout')
-    next('start')
     next('history')
-    next('replay')
     expect(screen.getAllByTestId('profile-feedback-bug')).toHaveLength(1)
     const report = screen.getByTestId('tour-hint-report').props.children
-    expect(report).toMatch(/Report a bug.*Feedback & support.*workout details.*exercise.*private/)
+    expect(report).toMatch(/Report a bug privately.*replay.*App settings/)
     expect(report).not.toMatch(/flag/i)
     tap('tour-done')
     expect(screen.queryByTestId('tour-skip')).toBeNull()
@@ -362,18 +357,17 @@ describe('app tour', () => {
       ['/(athlete)'],
       ['/(athlete)/history'],
       ['/(athlete)/profile'],
+      ['/(athlete)'],
     ])
     expect(mockAction).not.toHaveBeenCalled()
-    tap('profile-feedback-bug')
-    expect(mockAction).toHaveBeenCalledWith('bug')
+    expect(screen.getByTestId('today-primary')).toBeTruthy()
   })
 
   it('shows the next session on a rest day and skips the absent Start in both directions', async () => {
     render(app({ rest: true, empty: true }))
     await act(async () => {})
+    tap('tour-offer')
     next('week')
-    next('season')
-    next('schedule')
     expect(screen.getByTestId('tour-hint-workout').props.children).toMatch(/next scheduled/)
     next('workout')
     advance(1)

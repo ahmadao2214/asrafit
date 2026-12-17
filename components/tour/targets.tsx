@@ -6,38 +6,30 @@ export const steps = [
   {
     tab: 'program',
     id: 'week',
-    hint: 'Your week follows the training days you chose. Tap a workout to see the details.',
-  },
-  {
-    tab: 'program',
-    id: 'season',
-    hint: 'Slide through Build, Train and Sharpen to see how your weeks change.',
-  },
-  {
-    tab: 'program',
-    id: 'schedule',
-    hint: 'Need a different day? Open Modify your schedule to move a workout.',
+    title: 'Your training week',
+    hint: 'Open a workout to see the exercises. To move it to another day, choose Modify your schedule.',
+    action: 'See Today',
   },
   {
     tab: 'today',
     id: 'workout',
-    hint: 'Tap the workout title to see the exercises before you start.',
+    title: 'Today’s workout',
+    hint: 'Tap the workout title for a preview. Start Workout opens your session when you’re ready.',
+    action: 'See History',
   },
-  { tab: 'today', id: 'start', hint: 'Start Workout begins your session when you’re ready.' },
   {
     tab: 'history',
     id: 'history',
-    hint: 'Open a finished workout here to review your sets and recorded loads.',
-  },
-  {
-    tab: 'profile',
-    id: 'replay',
-    hint: 'You can replay this tour here, right below App settings.',
+    title: 'Your training log',
+    hint: 'Open a finished workout to review the sets and weights you logged.',
+    action: 'See Profile',
   },
   {
     tab: 'profile',
     id: 'report',
-    hint: 'Use Report a bug under Feedback & support, or report from workout details or an exercise. Reports stay private in the app.',
+    title: 'Help and settings',
+    hint: 'Report a bug privately here. You can replay this tour below App settings.',
+    action: 'Go to Today',
   },
 ] as const
 
@@ -47,6 +39,7 @@ export type Target = { node: HostInstance; hint?: string }
 
 interface Tour {
   active: boolean
+  start?: () => void
   replay?: () => void
   canReplay: boolean
   tab?: AthleteTabId
