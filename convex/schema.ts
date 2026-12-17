@@ -328,6 +328,16 @@ export default defineSchema({
     termsVersion: v.optional(v.string()), // lib/legal.ts TERMS_VERSION
     // Set only for 14-17: the athlete confirmed a parent or legal guardian's permission.
     guardianConsentAcknowledgedAt: v.optional(v.number()),
+
+    // Permission for an outside AI assistant to use the MCP connector. Missing
+    // means never allowed. Only the latest answer is kept (lib/assistantAccess.ts).
+    assistantAccess: v.optional(
+      v.object({
+        version: v.string(), // the disclosure the athlete said yes to
+        allowedAt: v.number(),
+        revokedAt: v.optional(v.number()),
+      })
+    ),
   })
     .index('by_email', ['email'])
     .index('by_clerk', ['clerkId'])

@@ -1,6 +1,7 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
+import { ALLOWED } from '../../jest/chatHandsFixture'
 import { convexModules } from '../../jest/convexModules'
 import type { Id } from '../_generated/dataModel'
 
@@ -20,6 +21,7 @@ async function setup(position: { currentWeek: number; currentDay: number }) {
       email: 'a@example.com',
       name: 'A',
       clerkId: 'clerk_a',
+      assistantAccess: ALLOWED,
       role: 'client',
       createdAt: now,
       intakeCompletedAt: now,
@@ -32,6 +34,7 @@ async function setup(position: { currentWeek: number; currentDay: number }) {
       preferredTrainingDaysPerWeek: 2,
       assignedGppCategoryId: 2,
       assignedSkillLevel: 'Moderate',
+      ageGroup: '18-35',
       intakeType: 'initial',
       completedAt: now,
     })
@@ -40,6 +43,7 @@ async function setup(position: { currentWeek: number; currentDay: number }) {
       intakeResponseId,
       gppCategoryId: 2,
       skillLevel: 'Moderate',
+      ageGroup: '18-35',
       currentPhase: 'GPP',
       ...position,
       weeksPerPhase: 5,

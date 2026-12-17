@@ -4,6 +4,7 @@ import { ConvexError, v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
 import { getCurrentUser as getCurrentUserDoc, requireCurrentUser } from './authHelpers'
+import { endAccessUnlessEligible } from './assistantAccess'
 
 /**
  * What the athlete agreed to in the First Run's checkbox: the terms version,
@@ -81,6 +82,7 @@ export const recordTermsAcceptance = mutation({
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     await ctx.db.patch(user._id, termsAcceptanceFields(args.termsAcceptance, Date.now()))
+    await endAccessUnlessEligible(ctx, user._id)
   },
 })
 

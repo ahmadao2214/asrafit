@@ -1,10 +1,17 @@
 import { convexTest } from 'convex-test'
 import schema from '../convex/schema'
+import { ASSISTANT_ACCESS_VERSION } from '../lib/assistantAccess'
 import { convexModules } from './convexModules'
 
 export const modules = convexModules()
 
-/** One athlete past intake in GPP week 1, with two days and today's session in progress. */
+/** A yes to the current assistant disclosure, as the app saves it. It counts only with an adult program and intake. */
+export const ALLOWED = { version: ASSISTANT_ACCESS_VERSION, allowedAt: 1 }
+
+/**
+ * One athlete past intake in GPP week 1, with two days, today's session in
+ * progress and assistant access allowed. An adult, as assistant access needs.
+ */
 export async function fixture() {
   const t = convexTest(schema, modules)
   const ids = await t.run(async (ctx) => {
@@ -15,6 +22,7 @@ export async function fixture() {
       clerkId: 'clerk_athlete',
       createdAt: now,
       intakeCompletedAt: now,
+      assistantAccess: ALLOWED,
     })
     const sportId = await ctx.db.insert('sports', {
       name: 'Basketball',
@@ -27,6 +35,7 @@ export async function fixture() {
       preferredTrainingDaysPerWeek: 3,
       assignedGppCategoryId: 2,
       assignedSkillLevel: 'Novice',
+      ageGroup: '18-35',
       intakeType: 'initial',
       completedAt: now,
     })
@@ -50,6 +59,7 @@ export async function fixture() {
       intakeResponseId: intakeId,
       gppCategoryId: 2,
       skillLevel: 'Novice',
+      ageGroup: '18-35',
       currentPhase: 'GPP',
       currentWeek: 1,
       currentDay: 1,

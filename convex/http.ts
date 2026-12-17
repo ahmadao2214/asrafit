@@ -7,11 +7,13 @@ import { httpAction } from './_generated/server'
 import type { ActionCtx } from './_generated/server'
 import { internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
+import { ACCESS_OFF_MESSAGE, isAccessOff } from './assistantAccess'
 import { handleMessage, PARSE_ERROR, type CallTool } from './mcpProtocol'
 import {
   CORS_HEADERS,
   MCP_PATH,
   RESOURCE_METADATA_PATH,
+  assistantAuthorizationReady,
   protectedResourceMetadata,
   resourceUrl,
   unauthorizedHeader,
@@ -37,8 +39,23 @@ type Slot = { phase: 'GPP' | 'SPP' | 'SSP'; week: number; day: number }
  * Each tool runs an internal chat-hands function as the athlete whose Clerk
  * OAuth token was verified for this request. Convex validators reject
  * malformed arguments. Built per request; nothing is shared between calls.
+ * The sign-in alone reads nothing: each function refuses until the athlete
+ * allows assistant access in the app.
  */
 function toolsFor(ctx: ActionCtx, clerkId: string): CallTool {
+  const run = toolRunner(ctx, clerkId)
+  return async (name, args) => {
+    try {
+      return await run(name, args)
+    } catch (error) {
+      // A tool error, not a 401: signing in again wouldn't help
+      if (isAccessOff(error)) throw new Error(ACCESS_OFF_MESSAGE, { cause: error })
+      throw error
+    }
+  }
+}
+
+function toolRunner(ctx: ActionCtx, clerkId: string): CallTool {
   return async (name, args) => {
     switch (name) {
       case 'read_program': {
@@ -104,7 +121,7 @@ const mcp = httpAction(async (ctx, request) => {
   const config = env()
   const audience = resourceUrl(config)
   const issuer = config.CLERK_JWT_ISSUER_DOMAIN
-  if (!audience || !issuer) {
+  if (!assistantAuthorizationReady() || !audience || !issuer) {
     return json(
       {
         jsonrpc: '2.0',
@@ -167,7 +184,7 @@ const preflight = httpAction(async () => new Response(null, { status: 204, heade
 
 /** RFC 9728: tells a chat client that Clerk signs the athlete in for this endpoint. */
 const resourceMetadata = httpAction(async () => {
-  const metadata = protectedResourceMetadata(env())
+  const metadata = assistantAuthorizationReady() && protectedResourceMetadata(env())
   if (!metadata) return json({ error: 'MCP sign-in is not configured on this deployment' }, 404)
   return json(metadata, 200, { 'Cache-Control': 'public, max-age=300' })
 })
@@ -178,7 +195,8 @@ const resourceMetadata = httpAction(async () => {
  */
 const authServerMetadata = httpAction(async () => {
   const issuer = env().CLERK_JWT_ISSUER_DOMAIN
-  if (!issuer) return json({ error: 'Clerk issuer is not configured' }, 404)
+  if (!assistantAuthorizationReady() || !issuer)
+    return json({ error: 'Clerk issuer is not configured' }, 404)
   const upstream = await fetch(
     `${issuer.replace(/\/$/, '')}/.well-known/oauth-authorization-server`
   )

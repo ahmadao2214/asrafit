@@ -1,11 +1,12 @@
 # App Settings
 
-An athlete opens App Settings from Profile and finds how to connect any MCP-capable AI assistant (Claude, ChatGPT, Cursor and others) to their program. New journey in PR #128 (the Wander Fit chat connector). The connector itself is covered by Convex tests and live checks; this flow covers the in-app place that tells the athlete how to add it.
+Profile opens App settings. Assistant access stays hidden by default. After the provider has been verified to refuse minors, eligible adults can allow or withdraw permission here.
 
 ## Sub-features
 
 - `app-settings-open`: from Profile, App settings (`profile-app-settings`) opens App settings (`settings-title`).
-- `app-settings-connector`: the "Connect your AI assistant" section shows "Connector address" with this build's MCP address (`settings-address`, the deployment's `.convex.site/mcp`, as selectable text with no action of its own, and a hint under it, `settings-address-hint`, saying how to copy it by hand: "Select the address to copy it." on web, "Touch and hold the address to copy it." on native), the screen's one copy action, `Copy setup prompt` with a clipboard icon (`settings-copy-prompt`) that copies a ready-to-paste prompt for the athlete's assistant (the address, how to add it as a remote MCP server or custom connector, and to ask "What’s my workout today?"; never the athlete's name or email; native has no clipboard module, so it opens the share sheet as `Share setup prompt`), and the agent-neutral steps to add a custom connector by hand, ending with a change to a day waiting for the athlete to accept it.
+- `app-settings-assistant-access`: under "Connect your AI assistant", one switch, `Assistant access` (`settings-assistant-access`), off for every athlete until they allow it. The section is for adults only: it requires a verified authorization provider and appears once the server confirms the athlete's program, intake and last terms answer all say 18 or older, and stays hidden for ages 14–17 and for missing or disagreeing ages (an earlier yes still shows the switch, only to turn it off). While it is off there is no address and no setup steps, and the server refuses every read and write from a signed-in assistant. Turning it on opens a sheet (`assistant-access`) with What it can read, What it can change, Who receives it and How to stop; `Allow access` (`assistant-access-allow`) saves the yes, and `Not now` (`assistant-access-decline`) or dismissing the sheet saves nothing. Turning it off takes one press. Details: `docs/ASSISTANT_DATA_ACCESS.md`.
+- `app-settings-connector`: once access is on, the section shows "Connector address" with this build's MCP address (`settings-address`, the deployment's `.convex.site/mcp`, as selectable text with no action of its own, and a hint under it, `settings-address-hint`, saying how to copy it by hand: "Select the address to copy it." on web, "Touch and hold the address to copy it." on native), the screen's one copy action, `Copy setup prompt` with a clipboard icon (`settings-copy-prompt`) that copies a ready-to-paste prompt for the athlete's assistant (the address, how to add it as a remote MCP server or custom connector, and to ask "What’s my workout today?"; never the athlete's name or email; native has no clipboard module, so it opens the share sheet as `Share setup prompt`), and the agent-neutral steps to add a custom connector by hand, ending with a change to a day waiting for the athlete to accept it.
 - `app-settings-back`: Back (`Back`) returns to Profile.
 
 ## How to get to it (user POV)
@@ -17,19 +18,24 @@ An athlete opens App Settings from Profile and finds how to connect any MCP-capa
 Preconditions:
 
 - `node scripts/verify/run.mjs doctor` passed; the e2e URL is set.
-- The persona is `--state onboarded`. `run.mjs all` creates it.
+- The persona is `--state onboarded`, whose program and intake are both 18–35. `run.mjs all` creates it.
 
 - **Whole journey.** Run `node scripts/verify/run.mjs all app-settings`. It exits `0` with `- app-settings: passed`, and the persona is deleted.
 - **Sign in.** The journey runs `.maestro/subflows/_open-sign-in.yaml` and `.maestro/subflows/_sign-in.yaml` and waits for `id: today-workout-card`.
 - **Profile header and maxes.** Check the name and week, open Add your maxes on an empty Profile and verify that Enter and Space reopen it after Close.
 - **Open Profile.** It taps `Profile`, then (after the maxes) opens `/profile#sign-out` so the rows near Sign out are in view, and waits for `id: "profile-app-settings|App settings"` (web reports the row by its label) (`01-profile`).
-- **App Settings.** It taps `id: "profile-app-settings|App settings"` and asserts `id: settings-title`, `Connector address`, `id: settings-address`, `id: settings-address-hint`, that `id: settings-copy` (the old address-only Copy) is gone, `Connect your AI assistant`, `id: "settings-copy-prompt|Copy setup prompt"` and the custom-connector step (`02-app-settings`), then swipes up to assert the accept-it step and swipes back down to Back.
+- Open App settings and wait for `settings-access-checked` so a pending server response cannot pass as a closed connector. Check the address is absent. On the default deployment the switch is also absent (`02-assistant-unavailable`). Only run the next three steps when the section is visible.
+- **Off, then Not now.** With a verified provider the flow asserts the "No assistant can read or change your program" line and no `id: settings-address` (`02a-assistant-off`). It taps `id: "settings-assistant-access|Assistant access"`, checks the disclosure (`02b-assistant-disclosure`), taps `id: "assistant-access-decline|Not now"`, and asserts access is still off.
+- **Allow access.** It opens the sheet again, swipes to `id: "assistant-access-allow|Allow access"`, taps it and waits for `id: settings-address`. It asserts `Connector address`, `id: settings-address`, `id: settings-address-hint`, that `id: settings-copy` (the old address-only Copy) is gone, takes `02-app-settings`, then swipes to assert `id: "settings-copy-prompt|Copy setup prompt"`, the custom-connector step and the accept-it step.
+- **Turn it off.** It swipes back to the switch, taps it, and asserts the off line and no `id: settings-address` (`02c-assistant-off-again`).
 - **Back.** It taps `id: "settings-back|Back"` and waits for `id: "profile-app-settings|App settings"` again (`03-back-to-profile`).
-- **Side effect.** None: the screen only reads the build's Convex URL.
+- **Side effect.** Only on the enabled path, the persona's `users.assistantAccess` holds the last answer, turned off. It goes with the persona.
 - **Proof.** `e2e-artifacts/app-settings/web/<timestamp>/app-settings/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/app-settings/web/result.json` with `"status": "passed"`.
 
 ## Gotchas
 
+- No persona state is 14–17, so the flow cannot verify a youth refusal specifically. `app/__tests__/settings-assistant.test.tsx` covers it, and `convex/__tests__/assistantAccess.test.ts` and `mcp.test.ts` cover the server's refusal.
 - Profile scrolls inside a React Native `ScrollView`, which Maestro web's `scroll` doesn't move. The flow opens `/profile#sign-out` instead of scrolling to reach the App settings row (`.maestro/flow-layout.md`).
+- The flow proves the switch, not the server's refusal: that needs a signed-in assistant and is covered by `convex/__tests__/mcp.test.ts` (MCP assistant access).
 - The steps run past the 625px viewport inside a `ScrollView`, so the flow swipes to reach the last one and swipes back before tapping Back.
 - The MCP address differs per deployment (each PR preview has its own), so the flow asserts the element, not the address text.

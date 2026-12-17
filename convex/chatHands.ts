@@ -5,6 +5,9 @@
  * Every function here is internal and takes the Clerk user id that
  * convex/http.ts verified from a Clerk OAuth access token. Nothing here is
  * callable from a client, so the app's own session token cannot reach it.
+ *
+ * Every read, preview and write starts with requireAssistantAccess, before any
+ * other query. The athlete's yes to a change (`accepted`) is separate from it.
  */
 import { internalMutation, internalQuery } from './_generated/server'
 import type { QueryCtx } from './_generated/server'
@@ -30,6 +33,7 @@ import {
   mainTemplateIndices,
   normalizeExerciseOrder,
 } from '../lib/executionOrder'
+import { requireAssistantAccess } from './assistantAccess'
 import { athleteDayArgs } from './athleteClock'
 import { athleteDoseProfile, dosedRows, loadTemplateExercises, sessionDosedRows } from './doses'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
@@ -78,13 +82,6 @@ function inProgramRange(program: Doc<'user_programs'>, slot: WorkoutSlotRef): bo
   )
 }
 
-async function userFor(ctx: QueryCtx, clerkId: string) {
-  return await ctx.db
-    .query('users')
-    .withIndex('by_clerk', (q) => q.eq('clerkId', clerkId))
-    .first()
-}
-
 async function programFor(ctx: QueryCtx, user: Doc<'users'>) {
   return await ctx.db
     .query('user_programs')
@@ -92,10 +89,10 @@ async function programFor(ctx: QueryCtx, user: Doc<'users'>) {
     .first()
 }
 
-/** The athlete past intake and their program, or null. */
+/** The athlete past intake and their program, or null. Throws when access is off. */
 async function athleteProgram(ctx: QueryCtx, clerkId: string) {
-  const user = await userFor(ctx, clerkId)
-  if (!user || !user.intakeCompletedAt) return null
+  const user = await requireAssistantAccess(ctx, clerkId)
+  if (!user.intakeCompletedAt) return null
   const program = await programFor(ctx, user)
   return program ? { user, program } : null
 }
@@ -270,9 +267,9 @@ export const readToday = internalQuery({
       sessionId: null,
       version: null,
     }
+    const user = await requireAssistantAccess(ctx, args.clerkId)
     const today = await todayWorkoutFor(ctx, args.clerkId, args)
-    const user = await userFor(ctx, args.clerkId)
-    if (!today || !user) return none
+    if (!today) return none
 
     const template = await ctx.db.get(today._id as Id<'program_templates'>)
     if (!template) return none
@@ -317,9 +314,7 @@ export const previewReorder = internalQuery({
   }),
   handler: async (ctx, args) => {
     const empty = { version: null, ...emptyDay(), valid: false, expectedIndexes: [] as number[] }
-    const user = await userFor(ctx, args.clerkId)
-    if (!user) return empty
-
+    const user = await requireAssistantAccess(ctx, args.clerkId)
     const session = await ctx.db.get(args.sessionId)
     if (!session || session.userId !== user._id || session.status !== 'in_progress') {
       return empty
@@ -357,9 +352,9 @@ export const commitReorder = internalMutation({
   },
   returns: writeResult,
   handler: async (ctx, args) => {
-    const user = await userFor(ctx, args.clerkId)
+    const user = await requireAssistantAccess(ctx, args.clerkId)
     const session = await ctx.db.get(args.sessionId)
-    if (!user || !session || session.userId !== user._id || session.status !== 'in_progress') {
+    if (!session || session.userId !== user._id || session.status !== 'in_progress') {
       return { written: false, reason: 'no_session' as const }
     }
 

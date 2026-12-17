@@ -36,7 +36,7 @@ describe('MCP sign-in discovery', () => {
     ).toEqual({
       resource: `${site}/mcp`,
       authorization_servers: [issuer],
-      scopes_supported: ['openid', 'profile', 'email'],
+      scopes_supported: ['openid'],
       bearer_methods_supported: ['header'],
       resource_name: 'AsraFit',
     })
@@ -45,16 +45,42 @@ describe('MCP sign-in discovery', () => {
 
   it('points a refused client at the metadata', () => {
     expect(unauthorizedHeader({ CONVEX_SITE_URL: site })).toBe(
-      `Bearer resource_metadata="${site}/.well-known/oauth-protected-resource/mcp", scope="openid profile email"`
+      `Bearer resource_metadata="${site}/.well-known/oauth-protected-resource/mcp", scope="openid"`
     )
     expect(unauthorizedHeader({ CONVEX_SITE_URL: site }, 'invalid_token')).toBe(
-      `Bearer error="invalid_token", resource_metadata="${site}/.well-known/oauth-protected-resource/mcp", scope="openid profile email"`
+      `Bearer error="invalid_token", resource_metadata="${site}/.well-known/oauth-protected-resource/mcp", scope="openid"`
     )
   })
+
+  it.each([undefined, 'https://other.example.com'])(
+    'withholds discovery and refuses tokens before the current issuer is verified (%s)',
+    async (verified) => {
+      process.env.CLERK_JWT_ISSUER_DOMAIN = issuer
+      process.env.CONVEX_SITE_URL = site
+      if (verified) process.env.MCP_ADULT_VERIFIED_ISSUER = verified
+      else delete process.env.MCP_ADULT_VERIFIED_ISSUER
+      const { t } = await fixture()
+      for (const path of [
+        '/.well-known/oauth-authorization-server',
+        '/.well-known/oauth-protected-resource',
+        '/.well-known/oauth-protected-resource/mcp',
+      ]) {
+        const response = await t.fetch(path, { method: 'GET' })
+        expect(response.status).toBe(404)
+        expect(await response.text()).not.toContain(issuer)
+      }
+      for (const headers of [{}, { Authorization: 'Bearer token' }] as Record<string, string>[]) {
+        const response = await t.fetch('/mcp', { method: 'POST', headers, body: '{}' })
+        expect(response.status).toBe(503)
+        expect(response.headers.get('WWW-Authenticate')).toBeNull()
+      }
+    }
+  )
 
   it('serves the metadata and a 401 that links to it', async () => {
     process.env.CONVEX_SITE_URL = site
     process.env.CLERK_JWT_ISSUER_DOMAIN = issuer
+    process.env.MCP_ADULT_VERIFIED_ISSUER = issuer
     const { t } = await fixture()
 
     for (const path of [

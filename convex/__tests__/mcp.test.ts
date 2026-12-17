@@ -1,7 +1,9 @@
 import { api, internal } from '../_generated/api'
 import { SUPPORTED_PROTOCOL_VERSIONS, TOOLS } from '../mcpProtocol'
 import { clearJwksCache } from '../clerkOAuth'
-import { fixture } from '../../jest/chatHandsFixture'
+import { ACCESS_OFF_MESSAGE } from '../assistantAccess'
+import { ASSISTANT_ACCESS_VERSION } from '../../lib/assistantAccess'
+import { ALLOWED, fixture } from '../../jest/chatHandsFixture'
 import {
   ISSUER,
   RESOURCE,
@@ -35,6 +37,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  process.env.MCP_ADULT_VERIFIED_ISSUER = ISSUER
   process.env.MCP_RESOURCE_URL = RESOURCE
   process.env.CONVEX_SITE_URL = SITE
   process.env.CLERK_JWT_ISSUER_DOMAIN = ISSUER
@@ -84,6 +87,18 @@ async function callTool(
 }
 
 describe('MCP discovery', () => {
+  it('refuses an existing adult session before verification even with a signed token', async () => {
+    const { t } = await fixture()
+    delete process.env.MCP_ADULT_VERIFIED_ISSUER
+    const result = await rpc(t, await sign(key), 'tools/call', {
+      name: 'read_program',
+      arguments: {},
+    })
+    expect(result.status).toBe(503)
+    expect(result.challenge).toBeNull()
+    expect(jwksCalls).toHaveLength(0)
+  })
+
   it('publishes metadata for the exact resource, naming Clerk', async () => {
     const { t } = await fixture()
     const response = await t.fetch('/.well-known/oauth-protected-resource/mcp', { method: 'GET' })
@@ -97,9 +112,7 @@ describe('MCP discovery', () => {
     const { t } = await fixture()
     const refused = await rpc(t, null, 'initialize')
     expect(refused.status).toBe(401)
-    expect(refused.challenge).toBe(
-      `Bearer resource_metadata="${METADATA_URL}", scope="openid profile email"`
-    )
+    expect(refused.challenge).toBe(`Bearer resource_metadata="${METADATA_URL}", scope="openid"`)
 
     const metadataPath = new URL(METADATA_URL).pathname
     const metadata = await (await t.fetch(metadataPath, { method: 'GET' })).json()
@@ -180,7 +193,8 @@ describe('MCP sign-in and tool calls', () => {
     const { t } = await fixture()
     const stranger = await sign(key, { claims: { sub: 'clerk_nobody' } })
     const result = await callTool(t, stranger, 'read_program')
-    expect(result.structuredContent.program).toBeNull()
+    expect(result.isError).toBe(true)
+    expect(result.structuredContent).toBeUndefined()
   })
 
   it('answers repeated and concurrent calls the same way', async () => {
@@ -246,19 +260,12 @@ describe('MCP sign-in and tool calls', () => {
 
   it('says there is no program instead of inventing one', async () => {
     const { t } = await fixture()
+    // A half-saved intake: the plan is there, but the athlete was never marked done
     await t.run(async (ctx) => {
-      await ctx.db.insert('users', {
-        email: 'new@example.com',
-        name: 'New',
-        clerkId: 'clerk_new',
-        createdAt: 1,
-      })
+      const user = (await ctx.db.query('users').first())!
+      await ctx.db.patch(user._id, { intakeCompletedAt: undefined })
     })
-    const result = await callTool(
-      t,
-      await sign(key, { claims: { sub: 'clerk_new' } }),
-      'read_program'
-    )
+    const result = await callTool(t, await sign(key), 'read_program')
     expect(result.structuredContent.program).toBeNull()
     expect(result.structuredContent.message).toMatch(/intake is not finished/)
   })
@@ -297,8 +304,186 @@ describe('MCP sign-in and tool calls', () => {
   })
 })
 
+describe('MCP assistant access', () => {
+  type Fixture = Awaited<ReturnType<typeof fixture>>
+  const slot = (day: number) => ({ phase: 'GPP', week: 1, day })
+
+  /** Every tool with arguments that work once access is allowed. */
+  const calls = ({ sessionId }: Fixture): Array<[string, Record<string, unknown>]> => [
+    ['read_program', {}],
+    ['read_today', {}],
+    ['read_day', { slot: slot(2) }],
+    ['preview_reorder', { sessionId, exerciseOrder: [2, 1] }],
+    ['commit_reorder', { sessionId, exerciseOrder: [2, 1], version: 'x', accepted: true }],
+    ['preview_swap', { slotA: slot(1), slotB: slot(2) }],
+    ['commit_swap', { slotA: slot(1), slotB: slot(2), version: 'x', accepted: true }],
+  ]
+
+  /** The athlete's rows an assistant could change. */
+  const changeable = ({ t, sessionId }: Fixture) =>
+    t.run(async (ctx) => ({
+      session: await ctx.db.get(sessionId),
+      overrides: await ctx.db.query('user_schedule_overrides').collect(),
+    }))
+
+  const setAccess = ({ t }: Fixture, assistantAccess: object | undefined) =>
+    t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!
+      await ctx.db.patch(user._id, { assistantAccess: assistantAccess as never })
+    })
+
+  async function expectRefused(f: Fixture) {
+    const token = await sign(key)
+    const before = await changeable(f)
+    for (const [name, args] of calls(f)) {
+      const result = await callTool(f.t, token, name, args)
+      expect({ name, result }).toEqual({
+        name,
+        result: { content: [{ type: 'text', text: ACCESS_OFF_MESSAGE }], isError: true },
+      })
+    }
+    expect(await changeable(f)).toEqual(before)
+  }
+
+  it('covers every tool', async () => {
+    expect(calls(await fixture()).map(([name]) => name)).toEqual(TOOLS.map((tool) => tool.name))
+  })
+
+  it.each([
+    ['never allowed', undefined],
+    ['turned off', { ...ALLOWED, revokedAt: 2 }],
+    ['allowed for an older disclosure', { version: '2020-01-01', allowedAt: 1 }],
+  ])(
+    'refuses every read and write to a signed-in assistant when access was %s',
+    async (_, access) => {
+      const f = await fixture()
+      await setAccess(f, access)
+      await expectRefused(f)
+    }
+  )
+
+  it.each(['14-17', undefined] as const)(
+    'refuses every read and write for a saved age of %s, even with a current yes',
+    async (ageGroup) => {
+      const f = await fixture()
+      await f.t.run(async (ctx) => {
+        const program = (await ctx.db.query('user_programs').first())!
+        await ctx.db.patch(program._id, { ageGroup })
+        await ctx.db.patch(program.intakeResponseId, { ageGroup })
+      })
+      await expectRefused(f)
+    }
+  )
+
+  it('refuses a change previewed before the athlete’s age record changed', async () => {
+    const f = await fixture()
+    const token = await sign(key)
+    const order = { sessionId: f.sessionId, exerciseOrder: [2, 1] }
+    const { version } = (await callTool(f.t, token, 'preview_reorder', order)).structuredContent
+    const before = await changeable(f)
+    await f.t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      await ctx.db.patch(program.intakeResponseId, { ageGroup: '14-17' })
+    })
+    const late = await callTool(f.t, token, 'commit_reorder', { ...order, version, accepted: true })
+    expect(late.isError).toBe(true)
+    expect(await changeable(f)).toEqual(before)
+  })
+
+  it('still lets an assistant connect and list its tools, which carry nothing personal', async () => {
+    const f = await fixture()
+    await setAccess(f, undefined)
+    const token = await sign(key)
+    expect((await rpc(f.t, token, 'initialize')).status).toBe(200)
+    expect((await rpc(f.t, token, 'tools/list')).body.result.tools).toHaveLength(TOOLS.length)
+  })
+
+  it('follows allow, turn off and allow again with one token', async () => {
+    const f = await fixture()
+    await setAccess(f, undefined)
+    const token = await sign(key)
+    const read = async () => (await callTool(f.t, token, 'read_today')).isError
+
+    expect(await read()).toBe(true)
+    await f.asAthlete.mutation(api.assistantAccess.allow, { version: ASSISTANT_ACCESS_VERSION })
+    expect(await read()).toBe(false)
+    await f.asAthlete.mutation(api.assistantAccess.revoke, {})
+    await expectRefused(f)
+    await f.asAthlete.mutation(api.assistantAccess.allow, { version: ASSISTANT_ACCESS_VERSION })
+    expect(await read()).toBe(false)
+  })
+
+  it('refuses a change the athlete accepted before turning access off', async () => {
+    const f = await fixture()
+    const token = await sign(key)
+    const order = { sessionId: f.sessionId, exerciseOrder: [2, 1] }
+    const { version } = (await callTool(f.t, token, 'preview_reorder', order)).structuredContent
+    const before = await changeable(f)
+    await f.asAthlete.mutation(api.assistantAccess.revoke, {})
+    const late = await callTool(f.t, token, 'commit_reorder', { ...order, version, accepted: true })
+    expect(late.isError).toBe(true)
+    expect(await changeable(f)).toEqual(before)
+  })
+
+  it('does not count allowing access as accepting a change', async () => {
+    const f = await fixture()
+    const token = await sign(key)
+    const order = { sessionId: f.sessionId, exerciseOrder: [2, 1] }
+    const { version } = (await callTool(f.t, token, 'preview_reorder', order)).structuredContent
+    const result = await callTool(f.t, token, 'commit_reorder', {
+      ...order,
+      version,
+      accepted: false,
+    })
+    expect(result.structuredContent).toEqual({ written: false, reason: 'not_accepted' })
+  })
+
+  it("keeps one athlete's yes from opening another athlete's program", async () => {
+    const f = await fixture()
+    await setAccess(f, undefined)
+    await f.t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', {
+        email: 'other@example.com',
+        name: 'Other',
+        clerkId: 'clerk_other',
+        createdAt: 1,
+        intakeCompletedAt: 1,
+        assistantAccess: ALLOWED,
+      })
+      // An adult with a program of their own, so only the session is off limits
+      const program = (await ctx.db.query('user_programs').first())!
+      const intake = (await ctx.db.get(program.intakeResponseId))!
+      const { _id, _creationTime, ...answers } = intake
+      const intakeResponseId = await ctx.db.insert('intake_responses', { ...answers, userId })
+      const { _id: _p, _creationTime: _c, ...plan } = program
+      await ctx.db.insert('user_programs', { ...plan, userId, intakeResponseId })
+    })
+    await expectRefused(f)
+    const other = await sign(key, { claims: { sub: 'clerk_other' } })
+    const result = await callTool(f.t, other, 'preview_reorder', {
+      sessionId: f.sessionId,
+      exerciseOrder: [2, 1],
+    })
+    expect(result.structuredContent).toMatchObject({ valid: false, main: [], version: null })
+  })
+
+  it('leaves the app itself working with access off', async () => {
+    const f = await fixture()
+    await setAccess(f, undefined)
+    const today = await f.asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(today?._id).toBe(f.dayOne)
+    const session = (await f.t.run((ctx) => ctx.db.get(f.sessionId)))!
+    await f.asAthlete.mutation(api.gppWorkoutSessions.updateProgress, {
+      sessionId: f.sessionId,
+      exercises: session.exercises,
+      exerciseOrder: [2, 1],
+    })
+    expect((await f.t.run((ctx) => ctx.db.get(f.sessionId)))?.exerciseOrder).toEqual([2, 1])
+  })
+})
+
 describe('MCP token rejection', () => {
-  const invalid = `Bearer error="invalid_token", resource_metadata="${METADATA_URL}", scope="openid profile email"`
+  const invalid = `Bearer error="invalid_token", resource_metadata="${METADATA_URL}", scope="openid"`
 
   it('challenges a request with no token, without an error code', async () => {
     const { t } = await fixture()

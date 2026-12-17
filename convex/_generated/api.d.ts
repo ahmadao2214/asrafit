@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as assistantAccess from "../assistantAccess.js";
 import type * as athleteClock from "../athleteClock.js";
 import type * as authHelpers from "../authHelpers.js";
 import type * as blockCompletion from "../blockCompletion.js";
@@ -68,6 +69,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  assistantAccess: typeof assistantAccess;
   athleteClock: typeof athleteClock;
   authHelpers: typeof authHelpers;
   blockCompletion: typeof blockCompletion;

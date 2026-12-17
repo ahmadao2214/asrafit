@@ -1,0 +1,197 @@
+import React from 'react'
+import { act, fireEvent, render } from '@testing-library/react-native'
+import { ConvexError } from 'convex/values'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../tamagui.config'
+import { ASSISTANT_ACCESS_VERSION, ASSISTANT_DISCLOSURE } from '../../lib/assistantAccess'
+
+const mockAllow = jest.fn()
+const mockRevoke = jest.fn()
+// The server's adult check: an error is a server from before the check existed
+let mockEligible: boolean | undefined | Error = true
+let mockUser: { _id: string; assistantAccess?: object } = { _id: 'user_1' }
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ back: jest.fn(), push: jest.fn(), navigate: jest.fn() }),
+}))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+jest.mock('convex/react', () => ({
+  useQuery: () => undefined,
+  useQueries: () => ({ eligible: mockEligible }),
+  useMutation: (reference: never) => {
+    const name = jest.requireActual('convex/server').getFunctionName(reference)
+    if (name === 'assistantAccess:allow') return mockAllow
+    if (name === 'assistantAccess:revoke') return mockRevoke
+    return jest.fn()
+  },
+  useAction: () => jest.fn(),
+}))
+jest.mock('@clerk/clerk-expo', () => ({ useClerk: () => ({ signOut: jest.fn() }) }))
+jest.mock('../../hooks/useAuth', () => ({
+  useAuth: () => ({ user: mockUser, isLoading: false, hasCompletedIntake: true }),
+}))
+
+import AthleteSettingsScreen from '../(athlete)/settings'
+import { AssistantAccessSheet } from '../../components/settings/AssistantAccessSheet'
+
+const ui = (
+  <TamaguiProvider config={config}>
+    <AthleteSettingsScreen />
+  </TamaguiProvider>
+)
+const ALLOWED = { version: ASSISTANT_ACCESS_VERSION, allowedAt: 1 }
+
+// Sheet mount + Tamagui animations are slow on a cold CI runner.
+jest.setTimeout(20000)
+
+async function press(screen: ReturnType<typeof render>, testID: string) {
+  await act(async () => {
+    fireEvent.press(screen.getByTestId(testID))
+  })
+}
+
+describe('App settings: assistant access', () => {
+  const savedUrl = process.env.EXPO_PUBLIC_CONVEX_URL
+  beforeEach(() => {
+    jest.clearAllMocks()
+    process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
+    mockUser = { _id: 'user_1' }
+    mockEligible = true
+    mockAllow.mockResolvedValue(null)
+    mockRevoke.mockResolvedValue(null)
+  })
+  afterEach(() => {
+    process.env.EXPO_PUBLIC_CONVEX_URL = savedUrl
+    jest.restoreAllMocks()
+  })
+
+  const checked = (screen: ReturnType<typeof render>) =>
+    screen.getByTestId('settings-assistant-access').props.accessibilityState.checked
+
+  it('is off until the athlete allows it, with no address or setup steps', () => {
+    const screen = render(ui)
+    expect(checked(screen)).toBe(false)
+    expect(screen.queryByTestId('settings-address')).toBeNull()
+    expect(screen.queryByTestId('settings-copy-prompt')).toBeNull()
+  })
+
+  it('shows what is shared, with whom and how to stop, before saving a yes', async () => {
+    const screen = render(ui)
+    await press(screen, 'settings-assistant-access')
+    for (const { heading, body } of ASSISTANT_DISCLOSURE) {
+      expect(screen.getByText(heading)).toBeTruthy()
+      expect(screen.getByText(body)).toBeTruthy()
+    }
+    expect(mockAllow).not.toHaveBeenCalled()
+
+    await press(screen, 'assistant-access-allow')
+    expect(mockAllow).toHaveBeenCalledTimes(1)
+    expect(mockAllow).toHaveBeenCalledWith({ version: ASSISTANT_ACCESS_VERSION })
+
+    // The switch follows the saved answer
+    expect(checked(screen)).toBe(false)
+    mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
+    screen.rerender(
+      <TamaguiProvider config={config}>
+        <AthleteSettingsScreen />
+      </TamaguiProvider>
+    )
+    expect(checked(screen)).toBe(true)
+    expect(screen.getByTestId('settings-address')).toBeTruthy()
+  })
+
+  it('saves nothing on Not now', async () => {
+    const screen = render(ui)
+    await press(screen, 'settings-assistant-access')
+    await press(screen, 'assistant-access-decline')
+    expect(mockAllow).not.toHaveBeenCalled()
+    expect(mockRevoke).not.toHaveBeenCalled()
+    expect(checked(screen)).toBe(false)
+  })
+
+  it('turns off in one press', async () => {
+    mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
+    const screen = render(ui)
+    await press(screen, 'settings-assistant-access')
+    expect(mockRevoke).toHaveBeenCalledWith({})
+    expect(mockAllow).not.toHaveBeenCalled()
+  })
+
+  it('asks again after the disclosure changed', () => {
+    mockUser = { _id: 'user_1', assistantAccess: { version: 'old', allowedAt: 1 } }
+    expect(checked(render(ui))).toBe(false)
+  })
+
+  it('says access is still on when turning it off fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockRevoke.mockRejectedValue(new Error('network'))
+    mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
+    const screen = render(ui)
+    await press(screen, 'settings-assistant-access')
+    expect(screen.getByTestId('settings-assistant-error')).toHaveTextContent(/still on/)
+    expect(checked(screen)).toBe(true)
+  })
+
+  it.each([
+    [new Error('network'), /still off/],
+    [new ConvexError('assistant_disclosure_outdated'), /Update AsraFit/],
+    [new ConvexError('assistant_adults_only'), /still off/],
+  ])('keeps the sheet open and says why when allowing fails', async (failure, words) => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockAllow.mockRejectedValue(failure)
+    const screen = render(ui)
+    await press(screen, 'settings-assistant-access')
+    await press(screen, 'assistant-access-allow')
+    expect(screen.getByTestId('assistant-access-error')).toHaveTextContent(words)
+    expect(screen.queryByTestId('settings-assistant-error')).toBeNull()
+  })
+
+  it.each([
+    ['is not an adult', false],
+    ['is still being checked', undefined],
+    ['cannot be checked by an older server', new Error('Could not find public function')],
+  ])('offers nothing when the athlete %s', (_, eligible) => {
+    mockEligible = eligible
+    const screen = render(ui)
+    expect(screen.getByTestId('settings-delete-account')).toBeTruthy()
+    expect(screen.queryByTestId('settings-assistant')).toBeNull()
+    expect(screen.queryByTestId('settings-address')).toBeNull()
+  })
+
+  it('closes the open sheet when the athlete stops being eligible', async () => {
+    const screen = render(ui)
+    await press(screen, 'settings-assistant-access')
+    expect(screen.getByTestId('assistant-access-allow')).toBeTruthy()
+    mockEligible = false
+    screen.rerender(
+      <TamaguiProvider config={config}>
+        <AthleteSettingsScreen />
+      </TamaguiProvider>
+    )
+    expect(screen.queryByTestId('settings-assistant')).toBeNull()
+    expect(screen.UNSAFE_getByType(AssistantAccessSheet).props.open).toBe(false)
+  })
+
+  it('only lets an athlete under 18 take back an earlier yes', async () => {
+    mockEligible = false
+    mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
+    const screen = render(ui)
+    expect(screen.getByText(/can’t read your program right now/)).toBeTruthy()
+    expect(screen.queryByTestId('settings-address')).toBeNull()
+    expect(screen.queryByTestId('settings-copy-prompt')).toBeNull()
+    await press(screen, 'settings-assistant-access')
+    expect(mockRevoke).toHaveBeenCalledWith({})
+    expect(mockAllow).not.toHaveBeenCalled()
+  })
+
+  it('can still be turned off in a build with no connector address', async () => {
+    delete process.env.EXPO_PUBLIC_CONVEX_URL
+    mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
+    const screen = render(ui)
+    expect(screen.getByTestId('settings-no-address')).toBeTruthy()
+    await press(screen, 'settings-assistant-access')
+    expect(mockRevoke).toHaveBeenCalledTimes(1)
+  })
+})

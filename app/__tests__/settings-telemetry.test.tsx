@@ -22,6 +22,7 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('convex/react', () => ({
   useQuery: () => ({ ageGroup: mockAgeGroup }),
+  useQueries: () => ({ eligible: true }),
   useMutation: () => mockUpdatePreferences,
   useAction: () => jest.fn(),
 }))
