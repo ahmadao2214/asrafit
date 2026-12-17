@@ -41,6 +41,7 @@ This directory is the maintained source for verifying Wander Fit on the web expo
 - [Settings telemetry](./settings-telemetry.md) covers analytics and crash-reporting preferences in App settings.
 - [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in via Email code or Google to Today, and signing out from Profile.
 - [Today and Program](./today-program.md) covers the redesigned Today screen, opening Program from the tab bar, the week schedule with Move on unlocked days, month selection, and the system tab bar.
+- [Workout demo](./workout-demo.md) covers editing and logging the landing page sample workout through its summary.
 - [Workout exit and resume](./workout-exit-resume.md) covers X → Exit pausing the session so Today offers Resume with the logged sets intact, and Discard as its own confirmed choice.
 - [Workout log and finish](./workout-log-finish.md) covers starting a workout, the redesigned warm-up screen, logging and editing sets, lift info cues, and finishing cleanly back to Today.
 - [Workout loop](./workout-loop.md) covers completing a full multi-exercise workout loop end to end (nightly suite).

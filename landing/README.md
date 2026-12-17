@@ -35,6 +35,7 @@ node landing/scripts/sync-homepage.mjs --check
 bun run test -- landing/ lib/__tests__/appName.test.ts lib/__tests__/legal.test.ts
 bun run test -- convex/__tests__/waitlist.test.ts convex/__tests__/contact.test.ts
 maestro test -e LANDING_URL=http://localhost:4174 .maestro/landing/beta-signup.yaml
+maestro test -e LANDING_URL=http://localhost:4174 .maestro/landing/workout-demo.yaml
 ```
 
 Keep the local server running for Maestro. The unit tests mock form requests and do not need a server.

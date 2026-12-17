@@ -24,6 +24,8 @@ const JEST_RN_ROOTS = [
 const JEST_NODE_FILES = [
   // Real Chromium startup and five flows took 17s of the 30s serial Bun budget.
   'scripts/verify/pw-runner.test.mjs',
+  // The shipped landing demo also runs in real Chromium.
+  'landing/workout.test.mjs',
   // @jest-environment jsdom
   'landing/app.test.mjs',
   'landing/contact.test.mjs',
