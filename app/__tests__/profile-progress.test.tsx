@@ -1,5 +1,6 @@
 import React from 'react'
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { Platform } from 'react-native'
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
@@ -7,6 +8,7 @@ let mockProgram: any
 let mockIntakes: any[] | undefined = []
 let mockCoreLifts: any[] | undefined = []
 const mockSetMax = jest.fn()
+const mockSetMultiple = jest.fn()
 const mockPush = jest.fn()
 const mockSignOut = jest.fn()
 
@@ -18,7 +20,7 @@ jest.mock('convex/react', () => ({
     if (name === 'getCoreLiftExercises') return mockCoreLifts
     return undefined
   },
-  useMutation: () => mockSetMax,
+  useMutation: (name: string) => (name === 'setMultipleMaxes' ? mockSetMultiple : mockSetMax),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
@@ -28,7 +30,11 @@ jest.mock('../../convex/_generated/api', () => ({
       getProgressSummary: 'getProgressSummary',
       getIntakeHistory: 'getIntakeHistory',
     },
-    userMaxes: { getCoreLiftExercises: 'getCoreLiftExercises', setMaxBySlug: 'setMaxBySlug' },
+    userMaxes: {
+      getCoreLiftExercises: 'getCoreLiftExercises',
+      setMaxBySlug: 'setMaxBySlug',
+      setMultipleMaxes: 'setMultipleMaxes',
+    },
   },
 }))
 
@@ -37,16 +43,24 @@ jest.mock('expo-router', () => ({
 }))
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
-jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+jest.mock('../../hooks/useReducedMotion', () => ({
+  useReducedMotion: () => true,
+}))
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
-jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
+jest.mock('../../hooks/useSportScheme', () => ({
+  useSportScheme: () => mockScheme,
+}))
 
-let mockUser: any = { _id: 'user_1', name: 'Test Athlete', email: 'athlete@example.com' }
+let mockUser: any = {
+  _id: 'user_1',
+  name: 'Test Athlete',
+  email: 'athlete@example.com',
+}
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser, isLoading: false }),
 }))
@@ -77,6 +91,7 @@ jest.mock('../../components/feedback/FeatureRequestSheet', () => ({
   },
 }))
 
+import { useProfileScreen } from '../../hooks/useProfileScreen'
 import ProfilePage from '../(athlete)/profile'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
 
@@ -117,7 +132,12 @@ describe('Profile', () => {
       lift('bench_press', null),
       lift('trap_bar_deadlift', 235),
     ]
-    mockUser = { _id: 'user_1', name: 'Test Athlete', email: 'athlete@example.com' }
+    mockUser = {
+      _id: 'user_1',
+      name: 'Test Athlete',
+      email: 'athlete@example.com',
+    }
+    mockSetMultiple.mockReset().mockResolvedValue({ summary: { created: 3, updated: 0 } })
     mockSetMax.mockReset()
     mockSetMax.mockResolvedValue(null)
     mockPush.mockReset()
@@ -220,14 +240,20 @@ describe('Profile', () => {
     expect(mockSignOut).toHaveBeenCalled()
   })
 
-  it('edits a max in the Max sheet and saves it with setMaxBySlug', async () => {
+  it('edits a saved max directly and saves it with setMaxBySlug', async () => {
     mockCoreLifts = [lift('back_squat', 135, new Date(2026, 8, 28).getTime())]
-    const { getByTestId, queryByTestId } = renderProfile()
+    const { getByTestId, queryByTestId, findByTestId } = renderProfile()
     fireEvent.press(getByTestId('profile-max-back_squat'))
-    await waitFor(() => expect(getByTestId('max-sheet-value')).toHaveTextContent('135'))
-    expect(getByTestId('max-sheet-tested')).toHaveTextContent('One-rep max · last tested Sep 28')
-    fireEvent.press(getByTestId('max-sheet-increase'))
-    expect(getByTestId('max-sheet-value')).toHaveTextContent('140')
+    expect(await findByTestId('max-sheet-weight')).toHaveDisplayValue('135')
+    expect(getByTestId('max-sheet-reps')).toHaveDisplayValue('1')
+    expect(getByTestId('max-sheet-intro')).toHaveTextContent(
+      /^Current max 135 lb, last tested Sep 28\./
+    )
+    expect(getByTestId('max-sheet-save')).toBeDisabled()
+    fireEvent.changeText(getByTestId('max-sheet-weight'), '140')
+    // A one-rep set is the max itself: no estimate line to read
+    expect(queryByTestId('max-sheet-estimate')).toBeNull()
+    expect(getByTestId('max-sheet-save')).toHaveTextContent('Save max')
     await act(async () => {
       fireEvent.press(getByTestId('max-sheet-save'))
     })
@@ -239,27 +265,256 @@ describe('Profile', () => {
     expect(queryByTestId('max-sheet-error')).toBeNull()
   })
 
-  it('opens a max that is not set on the empty bar, with no tested date', async () => {
-    const { getByTestId } = renderProfile()
+  it('opens an unset lift blank, with no estimate until the set is valid', async () => {
+    const { getByTestId, findByTestId, queryByTestId } = renderProfile()
     fireEvent.press(getByTestId('profile-max-bench_press'))
-    await waitFor(() => expect(getByTestId('max-sheet-value')).toHaveTextContent('45'))
-    expect(getByTestId('max-sheet-tested')).toHaveTextContent('One-rep max · not set yet')
+    expect(await findByTestId('max-sheet-weight')).toHaveDisplayValue('')
+    expect(getByTestId('max-sheet-reps')).toHaveDisplayValue('')
+    expect(queryByTestId('max-sheet-estimate')).toBeNull()
+    fireEvent.changeText(getByTestId('max-sheet-weight'), '100')
+    expect(queryByTestId('max-sheet-estimate')).toBeNull()
+    expect(getByTestId('max-sheet-save')).toBeDisabled()
   })
 
-  it('keeps the sheet open and says so when the save fails', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    mockSetMax.mockRejectedValue(new Error('offline'))
-    const { getByTestId } = renderProfile()
-    fireEvent.press(getByTestId('profile-max-back_squat'))
-    await waitFor(() => expect(getByTestId('max-sheet-value')).toHaveTextContent('135'))
+  it('treats 01 reps as a known max without rounding or previewing an estimate', async () => {
+    const { getByTestId, findByTestId, queryByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-bench_press'))
+    fireEvent.changeText(await findByTestId('max-sheet-weight'), '100.5')
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '01')
+    expect(queryByTestId('max-sheet-estimate')).toBeNull()
     await act(async () => {
       fireEvent.press(getByTestId('max-sheet-save'))
     })
-    expect(getByTestId('max-sheet-error')).toHaveTextContent(
-      'Could not save. Check your connection and try again.'
-    )
-    expect(getByTestId('max-sheet-value')).toBeTruthy()
-    ;(console.error as jest.Mock).mockRestore()
+    expect(mockSetMax).toHaveBeenCalledWith({
+      exerciseSlug: 'bench_press',
+      oneRepMax: 100.5,
+      source: 'user_input',
+    })
+  })
+
+  it('discards an unsaved set on close and reopens on the saved max', async () => {
+    const { getByTestId, findByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-back_squat'))
+    fireEvent.changeText(await findByTestId('max-sheet-weight'), '100')
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '5')
+    expect(getByTestId('max-sheet-estimate')).toHaveTextContent('Estimated max 117 lb')
+    fireEvent.press(getByTestId('max-sheet-close'))
+    fireEvent.press(getByTestId('profile-max-back_squat'))
+    await waitFor(() => expect(getByTestId('max-sheet-weight')).toHaveDisplayValue('135'))
+    expect(getByTestId('max-sheet-reps')).toHaveDisplayValue('1')
+    expect(mockSetMax).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['back_squat', '100', '5', 117, /lower max.*working weights/],
+    ['bench_press', '150', '3', 165, /working weights will scale/],
+    ['trap_bar_deadlift', '210', '10', 280, /higher max.*working weights/],
+  ] as const)(
+    'only writes the confirmed estimate for %s',
+    async (slug, weight, reps, max, effect) => {
+      const { getByTestId, findByTestId, getByText, getByRole, queryByTestId } = renderProfile()
+      fireEvent.press(getByTestId(`profile-max-${slug}`))
+      fireEvent.changeText(await findByTestId('max-sheet-weight'), weight)
+      fireEvent.changeText(getByTestId('max-sheet-reps'), reps)
+      expect(getByTestId('max-sheet-estimate')).toHaveTextContent(`Estimated max ${max} lb`)
+      expect(getByText(effect)).toBeTruthy()
+      expect(mockSetMax).not.toHaveBeenCalled()
+      await act(async () => {
+        fireEvent.press(getByRole('button', { name: `Use ${max} lb as my max` }))
+      })
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+      expect(mockSetMax).toHaveBeenCalledWith({
+        exerciseSlug: slug,
+        oneRepMax: max,
+        source: 'user_input',
+      })
+      expect(queryByTestId('max-sheet-dialog')).toBeNull()
+    }
+  )
+
+  it('blocks unchanged maxes and drops a valid estimate as soon as the set is invalid', async () => {
+    const { getByTestId, findByTestId, getByText, queryByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-back_squat'))
+    fireEvent.changeText(await findByTestId('max-sheet-weight'), '135')
+    expect(getByTestId('max-sheet-save')).toBeDisabled()
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '2')
+    expect(getByTestId('max-sheet-save')).toBeEnabled()
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '2.5')
+    expect(getByText(/whole number of reps/)).toBeTruthy()
+    expect(queryByTestId('max-sheet-estimate')).toBeNull()
+    fireEvent.press(getByTestId('max-sheet-save'))
+    expect(mockSetMax).not.toHaveBeenCalled()
+  })
+
+  it('blocks a second confirmation in flight and keeps the set for retry on failure', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let rejectSave!: (error: Error) => void
+      mockSetMax.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          rejectSave = reject
+        })
+      )
+      const { getByTestId, findByTestId } = renderProfile()
+      fireEvent.press(getByTestId('profile-max-back_squat'))
+      fireEvent.changeText(await findByTestId('max-sheet-weight'), '100')
+      fireEvent.changeText(getByTestId('max-sheet-reps'), '5')
+      fireEvent.press(getByTestId('max-sheet-save'))
+      expect(getByTestId('max-sheet-save')).toBeDisabled()
+      fireEvent.press(getByTestId('max-sheet-save'))
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+      await act(async () => rejectSave(new Error('offline')))
+      expect(getByTestId('max-sheet-error')).toHaveTextContent(
+        'Could not save. Check your connection and try again.'
+      )
+      expect(getByTestId('max-sheet-estimate')).toHaveTextContent('Estimated max 117 lb')
+      expect(getByTestId('max-sheet-save')).toBeEnabled()
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  describe('Add your maxes', () => {
+    beforeEach(() => {
+      mockCoreLifts = [
+        lift('back_squat', null),
+        lift('bench_press', null),
+        lift('trap_bar_deadlift', null),
+      ]
+    })
+
+    it('enters all three lifts in one visit', async () => {
+      const { getByTestId, findByTestId, queryByTestId } = renderProfile()
+      expect(queryByTestId('profile-max-back_squat')).toBeNull()
+      fireEvent.press(getByTestId('profile-add-maxes'))
+      fireEvent.changeText(await findByTestId('max-sheet-back_squat-weight'), '185')
+      fireEvent.changeText(getByTestId('max-sheet-back_squat-reps'), '1')
+      fireEvent.changeText(getByTestId('max-sheet-bench_press-weight'), '100')
+      fireEvent.changeText(getByTestId('max-sheet-bench_press-reps'), '5')
+      fireEvent.changeText(getByTestId('max-sheet-trap_bar_deadlift-weight'), '225')
+      fireEvent.changeText(getByTestId('max-sheet-trap_bar_deadlift-reps'), '1')
+      expect(getByTestId('max-sheet-bench_press-estimate')).toHaveTextContent(
+        'Estimated max 117 lb'
+      )
+      expect(getByTestId('max-sheet-save')).toHaveTextContent('Save 3 maxes')
+      await act(async () => {
+        fireEvent.press(getByTestId('max-sheet-save'))
+      })
+      expect(mockSetMax).not.toHaveBeenCalled()
+      expect(mockSetMultiple).toHaveBeenCalledTimes(1)
+      expect(mockSetMultiple).toHaveBeenCalledWith({
+        maxes: [
+          { exerciseSlug: 'back_squat', oneRepMax: 185 },
+          { exerciseSlug: 'bench_press', oneRepMax: 117 },
+          { exerciseSlug: 'trap_bar_deadlift', oneRepMax: 225 },
+        ],
+      })
+    })
+
+    it('keeps drafts visible if the server skips a lift', async () => {
+      mockSetMultiple.mockResolvedValueOnce({
+        summary: { created: 1, updated: 0, skippedNotFound: 1 },
+      })
+      const { getByTestId, findByTestId } = renderProfile()
+      fireEvent.press(getByTestId('profile-add-maxes'))
+      for (const slug of ['bench_press', 'back_squat']) {
+        fireEvent.changeText(await findByTestId(`max-sheet-${slug}-weight`), '120')
+        fireEvent.changeText(getByTestId(`max-sheet-${slug}-reps`), '1')
+      }
+      await act(async () => {
+        fireEvent.press(getByTestId('max-sheet-save'))
+      })
+      expect(getByTestId('max-sheet-error')).toHaveTextContent(
+        'Some lifts could not be saved. Check the values and try again.'
+      )
+      expect(getByTestId('max-sheet-back_squat-weight').props.value).toBe('120')
+    })
+
+    it('returns keyboard focus to the saved lift when the combined row is replaced', async () => {
+      const os = jest.replaceProperty(Platform, 'OS', 'web')
+      const focus = jest.fn()
+      const querySelector = jest.fn(() => ({ focus }))
+      const original = Object.getOwnPropertyDescriptor(globalThis, 'document')
+      try {
+        const { result, rerender } = renderHook(useProfileScreen)
+        act(() => result.current.addMaxes())
+        await act(() => result.current.saveMaxes([{ slug: 'bench_press', oneRepMax: 145 }]))
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          value: { querySelector },
+        })
+        mockCoreLifts = [
+          lift('back_squat', null),
+          lift('bench_press', 145),
+          lift('trap_bar_deadlift', null),
+        ]
+        rerender(undefined)
+        expect(querySelector).toHaveBeenCalledWith('[data-testid="profile-max-bench_press"]')
+        expect(focus).toHaveBeenCalledTimes(1)
+      } finally {
+        os.restore()
+        if (original) Object.defineProperty(globalThis, 'document', original)
+        else Reflect.deleteProperty(globalThis, 'document')
+      }
+    })
+
+    it('saves only the lifts filled in, leaving the rest blank', async () => {
+      const { getByTestId, findByTestId } = renderProfile()
+      fireEvent.press(getByTestId('profile-add-maxes'))
+      expect(getByTestId('max-sheet-save')).toBeDisabled()
+      fireEvent.changeText(await findByTestId('max-sheet-bench_press-weight'), '145')
+      fireEvent.changeText(getByTestId('max-sheet-bench_press-reps'), '1')
+      expect(getByTestId('max-sheet-save')).toHaveTextContent('Save max')
+      await act(async () => {
+        fireEvent.press(getByTestId('max-sheet-save'))
+      })
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+      expect(mockSetMax).toHaveBeenCalledWith({
+        exerciseSlug: 'bench_press',
+        oneRepMax: 145,
+        source: 'user_input',
+      })
+    })
+
+    it('waits while any lift is half filled or invalid', async () => {
+      const { getByTestId, findByTestId } = renderProfile()
+      fireEvent.press(getByTestId('profile-add-maxes'))
+      fireEvent.changeText(await findByTestId('max-sheet-back_squat-weight'), '185')
+      fireEvent.changeText(getByTestId('max-sheet-back_squat-reps'), '1')
+      fireEvent.changeText(getByTestId('max-sheet-bench_press-weight'), '100')
+      expect(getByTestId('max-sheet-save')).toBeDisabled()
+      fireEvent.changeText(getByTestId('max-sheet-bench_press-reps'), '12')
+      expect(getByTestId('max-sheet-bench_press-invalid')).toHaveTextContent(/1 to 10/)
+      expect(getByTestId('max-sheet-save')).toBeDisabled()
+    })
+
+    it('keeps tiles once some max is set, and brings the row back when the last is cleared', () => {
+      const rendered = renderProfile()
+      expect(rendered.getByTestId('profile-add-maxes')).toBeTruthy()
+      mockCoreLifts = [
+        lift('back_squat', 185),
+        lift('bench_press', null),
+        lift('trap_bar_deadlift', null),
+      ]
+      rendered.rerender(<ProfilePage />)
+      expect(rendered.queryByTestId('profile-add-maxes')).toBeNull()
+      expect(rendered.getByTestId('profile-max-bench_press-value')).toHaveTextContent('Add max')
+      mockCoreLifts = [
+        lift('back_squat', 185),
+        lift('bench_press', 145),
+        lift('trap_bar_deadlift', 225),
+      ]
+      rendered.rerender(<ProfilePage />)
+      expect(rendered.queryByTestId('profile-add-maxes')).toBeNull()
+      mockCoreLifts = [
+        lift('back_squat', null),
+        lift('bench_press', null),
+        lift('trap_bar_deadlift', null),
+      ]
+      rendered.rerender(<ProfilePage />)
+      expect(rendered.getByTestId('profile-add-maxes')).toBeTruthy()
+    })
   })
 
   it.each(SPORT_SCHEMES)('sits on the %s instrument ground, with no phase fill', (scheme) => {

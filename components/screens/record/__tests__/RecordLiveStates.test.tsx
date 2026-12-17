@@ -38,8 +38,20 @@ function renderIt(ui: React.ReactElement) {
 describe('History, with real-data states', () => {
   it('leaves a missing duration or phase off the meta line', () => {
     expect([
-      sessionMeta({ id: 'a', name: 'A', dateLabel: 'Tue, Nov 24', minutes: null, phase: 'Train' }),
-      sessionMeta({ id: 'b', name: 'B', dateLabel: 'Tue, Nov 24', minutes: 40, phase: null }),
+      sessionMeta({
+        id: 'a',
+        name: 'A',
+        dateLabel: 'Tue, Nov 24',
+        minutes: null,
+        phase: 'Train',
+      }),
+      sessionMeta({
+        id: 'b',
+        name: 'B',
+        dateLabel: 'Tue, Nov 24',
+        minutes: 40,
+        phase: null,
+      }),
       sessionMeta({ id: 'c', name: 'C', dateLabel: 'Tue, Nov 24' }),
     ]).toEqual(['Tue, Nov 24 · Train', 'Tue, Nov 24 · 40 min', 'Tue, Nov 24'])
   })
@@ -78,7 +90,7 @@ describe('History, with real-data states', () => {
 })
 
 describe('Profile, with real-data states', () => {
-  it('for a new athlete: a long name, no program rows, and Add max on every max', () => {
+  it('for a new athlete: a long name, no program rows, and one Add your maxes row', () => {
     const { getByTestId, queryByTestId } = renderIt(
       <ProfileScreen
         sport="basketball"
@@ -99,12 +111,12 @@ describe('Profile, with real-data states', () => {
     expect(getByTestId('profile-email').props.accessibilityLabel).toBe(
       `Email, ${SAMPLE_PROFILE_NEW_ATHLETE.email}`
     )
+    // No max set: one action naming all three lifts, not three "+ Add max" tiles
+    expect(getByTestId('profile-add-maxes').props.accessibilityLabel).toBe(
+      'Add your maxes: Back squat, Bench press and Trap bar deadlift'
+    )
     for (const max of SAMPLE_UNSET_MAXES) {
-      expect(getByTestId(`profile-max-${max.slug}-value`)).toHaveTextContent('Add max')
-      expect(getByTestId(`profile-max-${max.slug}-add`)).toBeTruthy()
-      expect(getByTestId(`profile-max-${max.slug}`).props.accessibilityLabel).toBe(
-        `Add ${max.name} max`
-      )
+      expect(queryByTestId(`profile-max-${max.slug}`)).toBeNull()
     }
   })
 
@@ -145,25 +157,27 @@ describe('Max sheet, with real-data states', () => {
       onOpenChange={() => {}}
       sport="basketball"
       scheme="chalkboard"
-      lift={lift}
-      value={135}
-      onChangeValue={() => {}}
+      lifts={[{ ...lift, value: null }]}
       {...props}
     />
   )
 
-  it('says not set yet with no tested date, and the date when there is one', () => {
-    expect(renderIt(sheet({})).getByTestId('max-sheet-tested')).toHaveTextContent(
-      'One-rep max · not set yet'
+  it('opens an unset lift blank, and a saved one on its max and tested date', () => {
+    const unset = renderIt(sheet({}))
+    expect(unset.getByTestId('max-sheet-intro')).toHaveTextContent(
+      'Enter a recent set or use 1 rep for a known max.'
     )
+    expect(unset.getByTestId('max-sheet-weight')).toHaveDisplayValue('')
     expect(
-      renderIt(sheet({ lastTestedLabel: 'Sep 28' })).getByTestId('max-sheet-tested')
-    ).toHaveTextContent('One-rep max · last tested Sep 28')
+      renderIt(sheet({ lifts: [lift], lastTestedLabel: 'Sep 28' })).getByTestId('max-sheet-intro')
+    ).toHaveTextContent(/^Current max 135 lb, last tested Sep 28\./)
   })
 
   it('takes no second save while one is in flight', () => {
     const onSave = jest.fn()
     const { getByTestId } = renderIt(sheet({ saving: true, onSave }))
+    fireEvent.changeText(getByTestId('max-sheet-weight'), '150')
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '1')
     fireEvent.press(getByTestId('max-sheet-save'))
     expect(onSave).not.toHaveBeenCalled()
   })

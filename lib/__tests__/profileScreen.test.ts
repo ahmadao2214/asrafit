@@ -1,7 +1,9 @@
 import {
   CORE_LIFT_NAMES,
-  MAX_SHEET_START_LB,
-  maxSheetStart,
+  estimateProfileMax,
+  liftList,
+  maxSheetDraft,
+  noMaxesSet,
   shortDateLabel,
   toProfileFacts,
   toProfileMaxes,
@@ -44,7 +46,12 @@ describe('toProfileFacts', () => {
   })
 
   it('leaves every program and intake fact null before they exist', () => {
-    const facts = toProfileFacts({ name: 'Jordan Lee', email: null, program: null, intake: null })
+    const facts = toProfileFacts({
+      name: 'Jordan Lee',
+      email: null,
+      program: null,
+      intake: null,
+    })
     const { name, ...rest } = facts
     expect(name).toBe('Jordan Lee')
     expect(Object.values(rest).filter((v) => v !== null)).toEqual([])
@@ -71,8 +78,18 @@ describe('toProfileMaxes', () => {
     ])
     expect(maxes).toEqual([
       { slug: 'back_squat', name: 'Back squat', value: 135, lastUpdated: 2 },
-      { slug: 'bench_press', name: 'Bench press', value: null, lastUpdated: null },
-      { slug: 'trap_bar_deadlift', name: 'Trap bar deadlift', value: 235, lastUpdated: 1 },
+      {
+        slug: 'bench_press',
+        name: 'Bench press',
+        value: null,
+        lastUpdated: null,
+      },
+      {
+        slug: 'trap_bar_deadlift',
+        name: 'Trap bar deadlift',
+        value: 235,
+        lastUpdated: 1,
+      },
     ])
   })
 
@@ -95,12 +112,96 @@ describe('toProfileMaxes', () => {
   })
 })
 
-describe('maxSheetStart', () => {
-  it('opens on the saved max, or the empty bar when none is set', () => {
+describe('maxSheetDraft', () => {
+  it('opens a saved max as a one-rep set, and an unset lift blank', () => {
     expect([
-      maxSheetStart({ slug: 'back_squat', name: 'Back squat', value: 135 }),
-      maxSheetStart({ slug: 'bench_press', name: 'Bench press', value: null }),
-    ]).toEqual([135, MAX_SHEET_START_LB])
+      maxSheetDraft({ slug: 'back_squat', name: 'Back squat', value: 135 }),
+      maxSheetDraft({ slug: 'bench_press', name: 'Bench press', value: null }),
+    ]).toEqual([
+      { weight: '135', reps: '1' },
+      { weight: '', reps: '' },
+    ])
+  })
+})
+
+describe('noMaxesSet', () => {
+  const lifts = (...values: (number | null)[]) =>
+    values.map((value, i) => ({
+      slug: 'back_squat' as const,
+      name: `L${i}`,
+      value,
+    }))
+  it('is true only when every lift is in and unset', () => {
+    expect([
+      noMaxesSet(lifts(null, null, null)),
+      noMaxesSet(lifts(135, null, null)),
+      noMaxesSet(lifts(135, 145, 235)),
+      noMaxesSet([]),
+    ]).toEqual([true, false, false, false])
+  })
+})
+
+describe('liftList', () => {
+  it('names the lifts in words', () => {
+    expect([
+      liftList(Object.values(CORE_LIFT_NAMES).map((name) => ({ name }))),
+      liftList([{ name: 'Back squat' }]),
+    ]).toEqual(['Back squat, Bench press and Trap bar deadlift', 'Back squat'])
+  })
+})
+
+describe('estimateProfileMax', () => {
+  it.each([
+    ['152.5', '1', 152.5],
+    ['152,5', '1', 152.5],
+    ['100', '5', 117],
+    ['135', '10', 180],
+    ['1500', '10', 2000],
+  ] as const)('estimates %s lb for %s reps', (weight, reps, value) => {
+    expect(estimateProfileMax(weight, reps)).toEqual({ value, error: null })
+  })
+
+  it('waits for both inputs without showing an error', () => {
+    for (const [weight, reps] of [
+      ['', ''],
+      ['135', ''],
+      ['135.', '5'],
+      ['', '3'],
+    ]) {
+      expect(estimateProfileMax(weight, reps)).toEqual({
+        value: null,
+        error: null,
+      })
+    }
+  })
+
+  it.each(['0', '11', '-1', '2.5', '1.0', '1e1', '5x', 'Infinity'])(
+    'rejects %s reps without stripping or rounding',
+    (reps) => {
+      expect(estimateProfileMax('135', reps)).toEqual({
+        value: null,
+        error: expect.stringContaining('1 to 10'),
+      })
+    }
+  )
+
+  it.each(['0', '-135', '135lb', '12.3.4', '1,000', 'NaN', 'Infinity', '1e2', '2000.1', '10000'])(
+    'rejects an invalid load of %s instead of changing it',
+    (weight) => {
+      expect(estimateProfileMax(weight, '1')).toEqual({
+        value: null,
+        error: expect.stringContaining('weight'),
+      })
+    }
+  )
+
+  it('rejects a valid set if its rounded estimate would fall outside the save range', () => {
+    for (const weight of ['0.1', '1501']) {
+      expect(estimateProfileMax(weight, '10')).toEqual({
+        value: null,
+        error: expect.stringContaining('estimated max'),
+      })
+    }
   })
 })
 

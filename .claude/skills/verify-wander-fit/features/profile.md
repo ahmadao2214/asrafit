@@ -4,8 +4,8 @@ A signed-in athlete opens Profile and sees who they are, their three core-lift m
 
 ## Sub-features
 
-- `profile-redesign-screen`: an `onboarded` persona signs in, taps Profile, and sees the redesign Profile (`components/screens/record/ProfileScreen.tsx`): the name as the title (`profile-title`), the Training info group (its label is uppercase on screen), and the three core lifts by name in one card: Back squat, Bench press, Trap bar deadlift. A lift with no max reads "Not set".
-- `profile-max-sheet`: tapping Back squat opens the Max sheet, titled "Back squat 1RM", with the ±5 lb steps and one filled button, Save max. Close dismisses it.
+- `profile-redesign-screen`: an `onboarded` persona signs in, taps Profile, and sees the redesign Profile (`components/screens/record/ProfileScreen.tsx`): the name as the title (`profile-title`), the Training info group (its label is uppercase on screen), and the three core lifts by name in one card: Back squat, Bench press, Trap bar deadlift. With no max set, the card is one "Add your maxes" row (`profile-add-maxes`) naming all three; once any max is set, three tiles, and an unset tile reads "+ Add max".
+- `profile-max-sheet` opens from any core lift, or from Add your maxes with every unset lift in one visit (any can stay blank). Each lift is one set: weight in pounds and 1–10 whole reps. A saved lift opens on its max as a 1-rep set, so a known number is edited directly (Save max). More reps show "Estimated max N lb" only once the set is valid, with how it changes working weights, and only "Use N lb as my max" (or Save N maxes) writes it.
 - `profile-training-science`: Training Science opens from the Learn group (`training-science-title`) with the three phases as words. Understanding your numbers opens in place (`understanding-numbers-title`), not as its own route, and Back returns to Training Science.
 - `profile-settings-and-feedback`: App settings routes to `/(athlete)/settings`, and the Feedback rows open `RatingFeedbackSheet`, `BugReportSheet`, and `FeatureRequestSheet` in place.
 
@@ -19,8 +19,10 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_
 
 - `node scripts/verify/run.mjs all profile` creates an `onboarded` persona, runs `.maestro/web/profile.yaml`, and deletes the persona.
 - The web entry launches and runs `.maestro/journeys/profile.yaml`, which signs in through `.maestro/subflows/_sign-in.yaml`.
+- With no max set, the journey opens Add your maxes, enters 100 lb for 5 reps on Back squat, checks for 117 lb and closes without saving. Single-lift estimates, editing and dismissal are covered by the Profile regression tests.
 
 ## Gotchas
 
 - Profile and Training Science scroll inside a React Native ScrollView. The journey swipes that view to reach rows below the 625px viewport (`.maestro/flow-layout.md`).
+- An unset lift opens blank. One rep keeps the exact weight (it is the max). The Epley estimate for more reps rounds to the nearest pound.
 - Sign out from Profile stays covered by [Sign in](./sign-in.md), App settings by [App settings](./app-settings.md), and feedback sheets by [Feedback](./feedback.md).
