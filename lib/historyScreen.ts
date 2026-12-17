@@ -58,10 +58,10 @@ export function sessionDateLabel(timestamp: number): string {
   })
 }
 
-/** Whole minutes, at least 1. No duration, or a zero one, is left off the row. */
+/** Nearest minute, at least 1. No duration, or a zero one, is left off the row. */
 export function sessionMinutes(seconds: number | undefined): number | null {
   if (!seconds || seconds <= 0) return null
-  return Math.max(1, Math.floor(seconds / 60))
+  return Math.max(1, Math.round(seconds / 60))
 }
 
 /**

@@ -20,7 +20,7 @@ url: ${VERIFY_URL}
     timeout: 30000
 # A session row's meta line ends with the phase as a word: date · minutes · Build.
 - extendedWaitUntil:
-    visible: ".* · Build"
+    visible: ".* · 45 min · Build"
     timeout: 30000
 # Done is the word in the words colour, not a chip.
 - assertVisible: "Done"
@@ -47,7 +47,7 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: "workout-review-report|Report a problem with this workout"
 - assertVisible: ".* · Done"
-- assertVisible: ".*sets? logged"
+- assertVisible: "45 min · .*sets? logged"
 - assertNotVisible: "Do workout again"
 # One list, no Review | Preview tabs: each lift shows its plan beside what was done
 - assertNotVisible: "Preview"
