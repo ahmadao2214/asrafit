@@ -6,14 +6,14 @@ When an athlete deletes their account, `purgeAthleteRecords` (`convex/users.ts`)
 
 Each run looks the person up, sends `DELETE …/persons/<id>/?delete_events=true` for every person that owns the distinct_id, and then schedules the next run. The job finishes only when two successful lookups in a row find no matching person, the second at least an hour after the first (`POSTHOG_DELETION_RECHECK_DELAY_MS`). Then the person record is gone, and PostHog removes the events asynchronously on its own schedule.
 
-The recheck is there because a device can identify the athlete after the first empty lookup. The app drops its unsent events, queued `$identify` included, as soon as `deleteMyAccount` succeeds (`analytics.forgetDeletedAccount()`); an ordinary sign-out reset is not relied on for this, because on web it leaves requests already started. A request already in flight, or a second device still signed in, can still land late. If the recheck finds the person, the job deletes them again and needs two empty lookups again.
+The recheck is there because a device can identify the athlete after the first empty lookup. The app drops its unsent events, queued `$identify` included, as soon as `deleteMyAccount` succeeds (`analytics.forgetDeletedAccount()`); an ordinary sign-out reset is not relied on for this, because on web it leaves requests already started. Native checks each batch against the current queue to drop stale snapshots. A request already in flight, or a second device still signed in, can still land late. If the recheck finds the person, the job deletes them again and needs two empty lookups again.
 
 A lookup counts as successful only if PostHog's answer can be read in full:
 
-- every page, following `next` only on the configured PostHog host, up to 10 pages;
+- every page, following up to 10 pages on the same project’s persons endpoint with the same single `distinct_id` filter, without redirects;
 - every person with a non-empty string or finite number `id` and a `distinct_ids` array of strings.
 
-Anything else (a missing or bad `id`, unreadable `distinct_ids`, an unreadable body, a `next` elsewhere or past the cap, a failing later page) is `lookup_malformed` or `lookup_failed` and retried. It never counts as "not found".
+Anything else (a missing or bad `id`, unreadable `distinct_ids`, an unreadable body, a `next` elsewhere or past the cap, a failing later page) is `lookup_malformed` or `lookup_failed` and retried. A match on any page restarts the two empty checks, even when a later page fails.
 
 - A 202 or 204 from DELETE means PostHog accepted the request. It is not confirmation; the next run's lookup decides.
 - A 404 from the lookup means the endpoint is wrong (host or project id). It is retried, never read as "already gone".

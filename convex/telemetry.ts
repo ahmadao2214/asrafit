@@ -113,17 +113,17 @@ function personId(value: unknown): string | null {
  * might list them.
  */
 async function lookupPersonIds(
-  host: string,
   base: string,
   headers: Record<string, string>,
-  distinctId: string
+  distinctId: string,
+  onMatch: () => void
 ): Promise<LookupOutcome> {
   let url: string | null = `${base}/persons/?distinct_id=${encodeURIComponent(distinctId)}`
   const personIds: string[] = []
 
   for (let page = 0; url !== null; page++) {
     if (page >= POSTHOG_LOOKUP_MAX_PAGES) return MALFORMED(200)
-    const response = await fetch(url, { method: 'GET', headers })
+    const response = await fetch(url, { method: 'GET', headers, redirect: 'error' })
 
     // An empty lookup is a 200 with `results: []`. A 404 means the endpoint
     // itself is missing (wrong host or project id), which says nothing about
@@ -145,6 +145,15 @@ async function lookupPersonIds(
     const { results, next } = payload as { results?: unknown; next?: unknown }
     if (!Array.isArray(results)) return MALFORMED(response.status)
 
+    // A positive match cancels earlier evidence of absence even when this
+    // page has a malformed row or fetching a later page fails.
+    if (
+      results.some(
+        (person) => Array.isArray(person?.distinct_ids) && person.distinct_ids.includes(distinctId)
+      )
+    )
+      onMatch()
+
     for (const person of results as unknown[]) {
       if (typeof person !== 'object' || person === null) return MALFORMED(response.status)
       const { id, distinct_ids: ids } = person as { id?: unknown; distinct_ids?: unknown }
@@ -157,10 +166,12 @@ async function lookupPersonIds(
       if (ids.includes(distinctId) && !personIds.includes(cleanId)) personIds.push(cleanId)
     }
 
-    // Follow `next` only on PostHog's own host: it carries our API key.
+    // The API key and absence check are scoped to this project and person.
     if (next === undefined || next === null) {
       url = null
-    } else if (typeof next === 'string' && next.startsWith(`${host}/`)) {
+    } else if (typeof next === 'string' && next.startsWith(`${base}/persons/?`)) {
+      const filters = new URL(next).searchParams.getAll('distinct_id')
+      if (filters.length !== 1 || filters[0] !== distinctId) return MALFORMED(response.status)
       url = next
     } else {
       return MALFORMED(response.status)
@@ -267,7 +278,9 @@ export const deletePostHogPerson = internalAction({
     }
 
     try {
-      const lookup = await lookupPersonIds(host, base, headers, distinctId)
+      const lookup = await lookupPersonIds(base, headers, distinctId, () => {
+        absentOnce = false
+      })
       if (!lookup.ok) {
         return retry({ reason: lookup.reason, httpStatus: lookup.httpStatus })
       }
@@ -276,13 +289,11 @@ export const deletePostHogPerson = internalAction({
         absentOnce = true
         return retry({ reason: 'awaiting_recheck' })
       }
-      // The person exists (again): the next empty lookup starts the recheck over.
-      absentOnce = false
 
       for (const personId of lookup.personIds) {
         const response = await fetch(
           `${base}/persons/${encodeURIComponent(personId)}/?delete_events=true`,
-          { method: 'DELETE', headers }
+          { method: 'DELETE', headers, redirect: 'error' }
         )
         // 404: the person went between lookup and DELETE. The next lookup
         // decides; it is not confirmation on its own.

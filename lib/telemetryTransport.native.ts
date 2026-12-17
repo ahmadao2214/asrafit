@@ -16,8 +16,18 @@ class AnalyticsPostHog extends PostHog {
   // Check consent again when the SDK flushes (including app background and 413 retries).
   override async sendBatch(...args: Parameters<PostHog['sendBatch']>): Promise<void> {
     if (this.optedOut) return
+    // The SDK can hold a snapshot across an await between batches. A reset
+    // invalidates those UUIDs even if a new athlete has opted in since.
+    const queue = this.getPersistedProperty<{ message?: { uuid?: string } }[]>(
+      PostHogPersistedProperty.Queue
+    )
+    const pending = new Set(queue?.map((item) => item.message?.uuid))
+    const messages = args[0].filter(
+      (message) => typeof message?.uuid === 'string' && pending.has(message.uuid)
+    )
+    if (!messages.length) return
     try {
-      await super.sendBatch(...args)
+      await super.sendBatch(messages, args[1], args[2])
     } catch (error) {
       // A 413 makes the SDK split and retry its local snapshot, even after
       // queue deletion. Drop oversized batches before that retry can start.

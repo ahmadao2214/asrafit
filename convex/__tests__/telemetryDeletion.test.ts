@@ -351,10 +351,62 @@ describe('telemetry.deletePostHogPerson', () => {
     expect(fetch.mock.calls[2][0]).toBe(`${BASE}/persons/2/?delete_events=true`)
   })
 
+  it.each(['project', 'path', 'missing', 'wrong', 'duplicate'])(
+    'refuses a changed pagination target (%s)',
+    async (problem) => {
+      configure()
+      const { t, userId } = await setup()
+      const next = new URL(`${BASE}/persons/?distinct_id=${userId}&offset=100`)
+      if (problem === 'project') next.pathname = '/api/projects/54321/persons/'
+      if (problem === 'path') next.pathname = '/api/projects/12345/events/'
+      if (problem === 'missing') next.searchParams.delete('distinct_id')
+      if (problem === 'wrong') next.searchParams.set('distinct_id', 'other')
+      if (problem === 'duplicate') next.searchParams.append('distinct_id', 'other')
+      const fetch = mockFetch(respond(200, { results: [], next: next.href }))
+      const result = await t.action(internal.telemetry.deletePostHogPerson, {
+        distinctId: userId,
+        absentOnce: true,
+      })
+      expect(result).toMatchObject({ status: 'retry_scheduled', reason: 'lookup_malformed' })
+      expect(fetch).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each(['503', 'network', 'malformed'])(
+    'requires two fresh empty lookups after a partial match (%s)',
+    async (failure) => {
+      configure()
+      const { t, userId } = await setup()
+      const next = `${BASE}/persons/?distinct_id=${userId}&offset=100`
+      const results = [{ id: failure === 'malformed' ? null : 1, distinct_ids: [String(userId)] }]
+      mockFetch(
+        respond(200, { results, next }),
+        failure === 'network' ? new Error('offline') : respond(503)
+      )
+      await t.action(internal.telemetry.deletePostHogPerson, {
+        distinctId: userId,
+        attempt: 2,
+        absentOnce: true,
+      })
+      const [job] = await scheduledJobs(t)
+      expect(job.args).toEqual({ distinctId: userId, attempt: 3, deleteRequested: false })
+      mockFetch(respond(200, { results: [] }))
+      const firstEmpty = await t.action(internal.telemetry.deletePostHogPerson, job.args)
+      expect(firstEmpty).toMatchObject({
+        status: 'retry_scheduled',
+        reason: 'awaiting_recheck',
+        delayMs: POSTHOG_DELETION_RECHECK_DELAY_MS,
+      })
+    }
+  )
+
   it('does not confirm when a later page fails', async () => {
     configure()
     const { t, userId } = await setup()
-    mockFetch(respond(200, { results: [], next: `${BASE}/persons/?offset=100` }), respond(503))
+    mockFetch(
+      respond(200, { results: [], next: `${BASE}/persons/?distinct_id=${userId}&offset=100` }),
+      respond(503)
+    )
 
     const result = await t.action(internal.telemetry.deletePostHogPerson, {
       distinctId: userId,
@@ -367,7 +419,10 @@ describe('telemetry.deletePostHogPerson', () => {
   it('calls the lookup malformed past the page cap instead of confirming', async () => {
     configure()
     const { t, userId } = await setup()
-    const page = respond(200, { results: [], next: `${BASE}/persons/?offset=100` })
+    const page = respond(200, {
+      results: [],
+      next: `${BASE}/persons/?distinct_id=${userId}&offset=100`,
+    })
     const fetch = jest.fn(async () => page)
     global.fetch = fetch as unknown as typeof globalThis.fetch
 
