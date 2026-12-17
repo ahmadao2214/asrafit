@@ -213,6 +213,8 @@ it.each([false, true])(
       await gate.restrict(1000)
       expect(await gate.status(retryAtFor(1000))).toEqual({ restricted: false })
       expect(suspended.ageCheckMatches(original)).toBe(false)
+      const reloaded = createWebDraftStore()
+      expect((await reloaded.load()).answers.ageGroup).toBeUndefined()
       const fresh = await active.save({
         answers: { ageCheck: 1, ageGroup: '36+' },
         lastStep: 'reveal',
@@ -225,6 +227,14 @@ it.each([false, true])(
       await suspended.save({ lastStep: 'about' })
       await suspended.save({ answers: { years: '3+' } })
       expect(suspended.current()?.answers.years).toBe('3+')
+      await reloaded.save({ answers: { years: '1-2' } })
+      // Reload keeps that tab’s edits but gives it no one else’s age check.
+      expect((await createWebDraftStore().load()).answers).toEqual({
+        sportId: 'soccer',
+        years: '1-2',
+      })
+      expect(JSON.parse(localStorage.getItem(DRAFT_KEY)!).answers.ageGroup).toBe('36+')
+      await reloaded.clear()
       expect(active.ageCheckMatches(fresh)).toBe(true)
       expect((await createWebDraftStore().load()).answers.ageGroup).toBe('36+')
       await gate.restrict(retryAtFor(1000) + 1)
