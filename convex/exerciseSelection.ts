@@ -36,7 +36,7 @@ const alternatives: Record<string, string[]> = {
   toes_to_bar: ['hanging_leg_raise', 'lying_leg_raise'],
 }
 
-function restricted(exercise: Exercise) {
+export function restricted(exercise: Exercise) {
   return exercise.difficulty === 'advanced' || advanced.has(exercise.slug)
 }
 

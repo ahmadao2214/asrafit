@@ -1,3 +1,4 @@
+import { restricted } from './exerciseSelection'
 import type { Doc } from './_generated/dataModel'
 import { APPROVED_SWAPS, TEST_SWAPS, missingGear } from './equipmentCatalog'
 import { isEquipmentFixture } from './equipmentFixture'
@@ -36,7 +37,7 @@ export function equipmentChoices(
         (candidate) =>
           candidate &&
           !used.has(candidate._id) &&
-          candidate.difficulty !== 'advanced' &&
+          !restricted(candidate) &&
           missingGear(candidate, plan.setup).length === 0
       )
     const restored = !!replacement && plan.restored.has(index)
