@@ -185,12 +185,6 @@ button {
   }
 }
 
-/* ---------- Hero (Paper) ---------- */
-
-h1 {
-  font-size: clamp(44px, 5.4vw, 76px);
-}
-
 /* ---------- Primary CTA & Form ---------- */
 
 .cta {
