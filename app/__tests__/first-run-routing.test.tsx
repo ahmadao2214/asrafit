@@ -1,4 +1,5 @@
 import React from 'react'
+import GoogleSaveCallback from '../(auth)/google-save-callback'
 import { act, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -38,6 +39,11 @@ jest.mock('expo-router', () => {
 
 // eslint-disable-next-line import/first
 import IndexPage from '../index'
+
+it('retires the old Google callback without asking Clerk to create or transfer an account', () => {
+  render(<GoogleSaveCallback />)
+  expect(screen.getByTestId('redirect')).toHaveTextContent(/^\/$/)
+})
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>

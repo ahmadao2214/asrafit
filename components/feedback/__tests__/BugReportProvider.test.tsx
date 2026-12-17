@@ -27,6 +27,10 @@ jest.mock('@clerk/clerk-expo', () => ({
 jest.mock('expo-router', () => ({
   useSegments: () => mockSegments,
   Link: jest.requireActual('react-native').Text,
+  Redirect: ({ href }: { href: string }) =>
+    jest
+      .requireActual('react')
+      .createElement(jest.requireActual('react-native').Text, { testID: 'redirect' }, href),
 }))
 jest.mock('../../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser, clerkUser: mockClerkUser }),
@@ -120,52 +124,16 @@ describe('Bug reporting entry points and privacy', () => {
     expect(queryByRole('button', { name: /report/i })).toBeNull()
   })
 
-  it('allows a private Google callback report only after failure and excludes credentials', async () => {
+  // The Google callback is retired (#304): it redirects at once, so there is
+  // no failure screen and no report action, and Clerk is never asked to finish.
+  it('offers no report on the retired Google callback, which only redirects', () => {
     mockSegments = ['(auth)', 'google-save-callback']
-    mockRedirect.mockRejectedValueOnce(new Error('private@example.com 126233'))
     mockUser = null
-    const previous = process.env.EXPO_PUBLIC_CONVEX_URL
-    process.env.EXPO_PUBLIC_CONVEX_URL = 'https://example.convex.cloud'
-    const request = jest
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue({ status: 200, json: async () => ({ ok: true }) } as Response)
-    try {
-      const { findByRole, queryByRole, getByTestId, getByText, queryByText } = render(
-        <GoogleSaveCallback />,
-        { wrapper: Providers }
-      )
-      expect(getByText('Finishing Google sign-in…')).toBeTruthy()
-      expect(queryByRole('button', { name: /report/i })).toBeNull()
-      fireEvent.press(await findByRole('button', { name: 'Report a bug' }))
-      await act(async () => {})
-      expect(getByText('Finish Google sign-in · Screen button')).toBeTruthy()
-      expect(queryByText('Linked to your account')).toBeNull()
-      fireEvent.changeText(getByTestId('bug-title-input'), 'Cannot sign in')
-      fireEvent.changeText(getByTestId('bug-details-input'), 'The button does nothing')
-      await act(async () => {
-        fireEvent.press(getByTestId('bug-submit-button'))
-      })
-      expect(mockSubmit).not.toHaveBeenCalled()
-      expect(request).toHaveBeenCalledTimes(1)
-      expect(request.mock.calls[0][1]).toMatchObject({
-        method: 'POST',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-      })
-      expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
-        title: 'Cannot sign in',
-        details: 'The button does nothing',
-        severity: 'annoying',
-        screenRoute: 'google_callback',
-        control: 'screen',
-        appVersion: expect.any(String),
-        platform: expect.any(String),
-      })
-    } finally {
-      request.mockRestore()
-      if (previous === undefined) delete process.env.EXPO_PUBLIC_CONVEX_URL
-      else process.env.EXPO_PUBLIC_CONVEX_URL = previous
-    }
+    const { getByTestId, queryByRole } = render(<GoogleSaveCallback />, { wrapper: Providers })
+    expect(getByTestId('redirect')).toHaveTextContent(/^\/$/)
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(mockRedirect).not.toHaveBeenCalled()
+    expect(mockSubmit).not.toHaveBeenCalled()
   })
 
   it('keeps record loading and check-in steps free of report actions', () => {

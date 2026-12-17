@@ -2,8 +2,11 @@
 
 A signed-out athlete taps `I have an account` on the First Run and sees the Sign in screen: an email field and Send code. Send code moves to a six-cell code entry and Verify and sign in.
 
+Check email and Google on every platform. Preview and production iOS builds with `EXPO_PUBLIC_APPLE_SIGN_IN=1` also show **Continue with Apple**. On the candidate, cancel each provider once and verify the form or draft survives. Repeat with a disposable returning account and check the same History after relaunch. Include Apple's Hide My Email in the device run. The web flow checks that Apple stays hidden.
+
 ## Sub-features
 
+- Returning Google and Apple sign-in never create accounts. A new identity must go through First Run. The retired Google callback returns to the root without transferring a sign-in to signup.
 - `sign-in-screen`: the `Sign in` heading, the supporting line, the email field, Send code, and Build your play are visible.
 - `web-document-hydration`: Router 58's custom HTML forwards document-context attributes, head assets and body scripts. The static export must hydrate past `Loading...`; the screen flow also asserts the sign-in control IDs. A successful export alone does not prove hydration.
 - `sign-in-email-focus`: tapping the email field leaves Send code on screen and does not start a session.
@@ -23,7 +26,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed, and `node scripts/ve
 - Expect `Sign in`, `Enter your email and we will send a sign-in code.`, `Email address`, and `Send code`.
 - Tap `Email address`.
 - Expect `Send code` to still be visible. The screen-only flow does not press it.
-- `node scripts/verify/run.mjs all sign-in` requires the e2e URL. The web entry `.maestro/web/sign-in.yaml` sets `url: ${VERIFY_URL}`, launches, and runs `.maestro/journeys/sign-in.yaml`. That journey starts evidence, runs `.maestro/subflows/_open-sign-in.yaml` (the First Run, then `I have an account`), runs `.maestro/subflows/_sign-in.yaml` with `PERSONA_EMAIL` (email, Send code, then `424242`), expects `today-heading` and `Today`, waits for `today-workout-card` and `Start Workout`, presses browser Back and waits for `today-workout-card` again with no First Run promise, opens Profile, taps Sign out, expects the First Run, and stops evidence. The shared files do not launch. The signed-out screen check, which never submits, is `node scripts/verify/run.mjs screen`.
+- `node scripts/verify/run.mjs all sign-in` requires the e2e URL. The web entry `.maestro/web/sign-in.yaml` sets `url: ${VERIFY_URL}`, launches, and runs `.maestro/journeys/sign-in.yaml`. That journey starts evidence, runs `.maestro/subflows/_open-sign-in.yaml` (the First Run, then `I have an account`), runs `.maestro/subflows/_sign-in.yaml` with `PERSONA_EMAIL` (email, Send code, then `424242`), expects `today-heading` and `Today`, waits for `today-workout-card` and `Start Workout`, presses browser Back and waits for `today-workout-card` again with no First Run promise, opens Profile, taps Sign out, expects First Run, visits `/google-save-callback`, checks First Run again (`06-retired-callback`), and stops evidence. The shared files do not launch. The signed-out screen check, which never submits, is `node scripts/verify/run.mjs screen`.
 - Proof of the submitted path is `03-today`, `03b-today-after-back`, `04-profile`, `05-signed-out`, and `startRecording/recording.mp4` under `e2e-artifacts/sign-in/web/`.
 
 ## Gotchas

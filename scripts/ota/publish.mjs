@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { releaseEnvProblems, sharedBackendProblems } from '../release/env-check.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PLATFORMS = ['ios', 'android']
@@ -56,14 +57,16 @@ export function profileForChannel(easJson, channel) {
 
 const ENV_MARK = 'OTA_ENV:'
 
-/** The public variables `env:exec` printed, with eas.json's on top, as in an EAS build. */
+/** The public variables and optional issuer `env:exec` printed, with eas.json's on top, as in an EAS build. */
 export function exportEnv(printed, env) {
   const line = printed.split('\n').find((text) => text.startsWith(ENV_MARK))
   if (!line) throw new Error('Could not read the variables stored on EAS')
   const stored = Object.entries(JSON.parse(line.slice(ENV_MARK.length)))
   // EXPO_NO_DOTENV keeps a local .env file, which points at the dev backend, out of the bundle
   return {
-    ...Object.fromEntries(stored.filter(([name]) => name.startsWith('EXPO_PUBLIC_'))),
+    ...Object.fromEntries(
+      stored.filter(([name]) => name.startsWith('EXPO_PUBLIC_') || name === 'CONVEX_CLERK_ISSUER')
+    ),
     ...env,
     EXPO_NO_DOTENV: '1',
   }
@@ -93,6 +96,34 @@ export function bundleProblems(bundle, env) {
   return problems
 }
 
+/**
+ * Why the exported env can't go to a channel's builds, by name only. Only
+ * production is gated; preview and development keep their dev sign-in.
+ *
+ * An update carries its EXPO_PUBLIC_ values in the bundle, so a production
+ * update replaces the Clerk key of every production build on this runtime
+ * version, old ones included. It gets the same gate as a production build,
+ * including the shared-deployment check against eas.json.
+ */
+export function updateEnvProblems(
+  channel,
+  env,
+  { easJson, profile = 'production', localIssuer } = {}
+) {
+  if (channel !== 'production') return []
+  const issuer = env.CONVEX_CLERK_ISSUER ?? localIssuer
+  if (localIssuer !== undefined && issuer !== localIssuer) {
+    return ['Local and EAS CONVEX_CLERK_ISSUER values disagree']
+  }
+  return [
+    ...releaseEnvProblems(env, {
+      profile: 'production',
+      convexIssuer: issuer,
+    }),
+    ...(easJson ? sharedBackendProblems(easJson, { profile, env }) : []),
+  ]
+}
+
 /** Why this checkout can't ship to production, or an empty list. */
 export function checkoutProblems({ status, head, main }) {
   const problems = []
@@ -105,7 +136,9 @@ export function checkoutProblems({ status, head, main }) {
 function run(command, args, { env, quiet = false } = {}) {
   const result = spawnSync(command, args, {
     cwd: ROOT,
-    env: { ...process.env, ...env },
+    // Only the guard reads the local issuer. Keep it out of Expo and let
+    // env:exec report the EAS value independently for conflict detection.
+    env: { ...process.env, ...env, CONVEX_CLERK_ISSUER: undefined },
     encoding: 'utf8',
     stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     maxBuffer: 64 * 1024 * 1024,
@@ -177,6 +210,18 @@ function main() {
     env
   )
 
+  // Production updates reach athletes' phones: same identity gate as a production build
+  const identityProblems = updateEnvProblems(channel, publicEnv, {
+    easJson,
+    profile,
+    localIssuer: process.env.CONVEX_CLERK_ISSUER,
+  })
+  if (identityProblems.length > 0) {
+    const text = `Not publishing to ${channel}: ${identityProblems.join('; ')}.`
+    if (!dryRun) throw new Error(text)
+    console.warn(`Dry run only. ${text}`)
+  }
+
   // Its own folder, so a second run can't swap the bundle between the check and the upload
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asrafit-ota-'))
   try {
@@ -186,7 +231,7 @@ function main() {
 
     const problems = bundleProblems(launchBundle(outputDir, platform), env)
     if (problems.length > 0) throw new Error(`Not publishing: ${problems.join('; ')}`)
-    console.log(`Bundle checked: it talks to ${env.EXPO_PUBLIC_CONVEX_URL}`)
+    console.log(`Bundle checked: it talks to the "${profile}" profile's backend`)
 
     if (dryRun) {
       console.log('Dry run: nothing was published.')

@@ -15,6 +15,13 @@ appId: com.offseason.asrafit
 - runFlow: subflows/_dismiss-anr.yaml
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
+- assertVisible: "Continue with Google"
+- runFlow:
+    when:
+      platform: iOS
+      true: ${typeof EXPECT_APPLE !== 'undefined' && EXPECT_APPLE === '1'}
+    commands:
+      - assertVisible: "Continue with Apple"
 - takeScreenshot: 01-sign-in
 # Same steps as ../subflows/_sign-in.yaml, plus hideKeyboard: on Android the
 # keyboard covers the buttons, and Maestro can't find a covered button. The
