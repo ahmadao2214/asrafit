@@ -1,3 +1,4 @@
+import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
 import { XStack, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -120,7 +121,12 @@ function ExerciseDetailInner({
       }
     >
       <YStack gap="$2">
-        <DetailTopBar context={data.context} onBack={onBack} testID={testID} />
+        <DetailTopBar
+          trailing={<BugAction screen="exercise" />}
+          context={data.context}
+          onBack={onBack}
+          testID={testID}
+        />
         <Display testID={`${testID}-title`}>{data.name}</Display>
         {data.summary ? <Supporting>{data.summary}</Supporting> : null}
       </YStack>

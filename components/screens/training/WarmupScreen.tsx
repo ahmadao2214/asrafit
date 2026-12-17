@@ -1,3 +1,4 @@
+import { BugAction } from '../../feedback/BugAction'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
@@ -268,6 +269,7 @@ function WarmupScreenInner({
           ) : (
             <XStack width={44} />
           )}
+          <BugAction screen="warmup" />
           {allDone ? null : (
             <TextAction
               label="Skip"

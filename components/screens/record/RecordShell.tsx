@@ -1,3 +1,5 @@
+import type { BugScreen } from '../../../lib/bugScreens'
+import { useBugAction } from '../../feedback/BugAction'
 import React, { type ReactNode } from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -30,6 +32,8 @@ export interface RecordShellProps {
   backLabel?: string
   /** A muted line at the right of the back row, e.g. `Build · Step 1 of 3`. */
   contextLabel?: string
+  /** A subview that shares its parent route. */
+  bugScreen?: BugScreen
   /** Shows the four-tab bar with this tab active (Today, Program, History, Profile only). */
   activeTab?: SystemTabId
   onSelectTab?: (tab: SystemTabId) => void
@@ -56,6 +60,7 @@ function RecordShellInner({
   onBack,
   backLabel = 'Back',
   contextLabel,
+  bugScreen,
   activeTab,
   onSelectTab,
   hostTabBar = false,
@@ -68,6 +73,9 @@ function RecordShellInner({
   const roles = useSystemRoles()
   const groundColor = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   const hasTopRow = Boolean(onBack || contextLabel)
+  const report = useBugAction({
+    screen: bugScreen,
+  })
   const ownTabBar = activeTab !== undefined && !hostTabBar
 
   return (
@@ -97,10 +105,22 @@ function RecordShellInner({
                     {contextLabel}
                   </Supporting>
                 ) : null}
+                {report}
               </XStack>
             ) : null}
 
-            {title || supporting ? (
+            {activeTab === 'history' ? (
+              <XStack items="center" gap="$2">
+                <YStack flex={1}>
+                  {supporting ? (
+                    <Supporting numeric testID={`${testID}-supporting`}>
+                      {supporting}
+                    </Supporting>
+                  ) : null}
+                </YStack>
+                {report}
+              </XStack>
+            ) : title || supporting ? (
               <YStack gap="$1">
                 {title ? <Display testID={`${testID}-title`}>{title}</Display> : null}
                 {supporting ? (

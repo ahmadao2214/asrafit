@@ -352,6 +352,7 @@ function SavePlanSheetInner({
         onOpenChange={back}
         sport={sport}
         scheme={scheme}
+        bugScreen="health"
         title={HEALTH_DISCLAIMER.title}
         snapPoints={[88]}
         testID={`${testID}-disclaimer`}
@@ -380,6 +381,7 @@ function SavePlanSheetInner({
       onOpenChange={onOpenChange}
       sport={sport}
       scheme={scheme}
+      bugScreen={step === 'code' ? 'save_code' : 'save_plan'}
       title={step === 'code' ? 'Check your email' : 'Save your plan'}
       snapPoints={step === 'choose' && signedInAs ? [65] : [88]}
       keyboardSnapPoints={[88]}

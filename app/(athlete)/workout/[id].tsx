@@ -1,3 +1,4 @@
+import { BugWorkout } from '../../../components/feedback/BugAction'
 import { useCallback, useMemo, useState } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { BugReportSheet } from '../../../components/feedback'
@@ -63,7 +64,10 @@ function WorkoutDetailContent() {
     [router, origin]
   )
   const screen = useWorkoutDetailScreen(id, navigation, { openWarmup: sheet === 'warmup' })
-  const [reportOpen, setReportOpen] = useState(false)
+  const [report, setReport] = useState<{
+    workout: NonNullable<typeof screen.report>
+    review: boolean
+  } | null>(null)
 
   if (screen.status === 'signed-out') {
     return (
@@ -87,8 +91,10 @@ function WorkoutDetailContent() {
     )
   }
 
-  // One report flag, on the detail and on a completed workout's review alike
-  const onReport = screen.report ? () => setReportOpen(true) : undefined
+  const workout = screen.report
+  const onReport = workout
+    ? () => setReport({ workout, review: screen.status === 'review' })
+    : undefined
 
   const body =
     screen.status === 'review' && screen.review ? (
@@ -124,14 +130,14 @@ function WorkoutDetailContent() {
 
   return (
     <>
-      {body}
-      {reportOpen && screen.report ? (
+      <BugWorkout.Provider value={screen.report ?? undefined}>{body}</BugWorkout.Provider>
+      {report ? (
         <BugReportSheet
           open
-          onOpenChange={setReportOpen}
+          onOpenChange={() => setReport(null)}
           source="workout_detail"
-          screenRoute="/(athlete)/workout/[id]"
-          workoutContext={screen.report}
+          screenRoute={report.review ? 'workout_review' : 'workout_detail'}
+          workoutContext={report.workout}
           sport={DEFAULT_SPORT}
           scheme={scheme}
         />

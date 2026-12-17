@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
+import { feedbackNotificationTables } from './feedbackNotificationTables'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SHARED VALIDATORS
@@ -128,6 +129,7 @@ const feedbackContextValidator = v.object({
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export default defineSchema({
+  ...feedbackNotificationTables,
   // ─────────────────────────────────────────────────────────────────────────────
   // REFERENCE DATA (Static, Seeded Once)
   // ─────────────────────────────────────────────────────────────────────────────
@@ -308,6 +310,10 @@ export default defineSchema({
     // the intake so time from first launch to Day 1 can be measured.
     firstLaunchAt: v.optional(v.number()),
 
+    // Missing for pre-tour accounts. Replay is available without changing this state.
+    appTour: v.optional(
+      v.union(v.literal('pending'), v.literal('offered'), v.literal('skipped'), v.literal('done'))
+    ),
     // Onboarding flow tracking (educational screens after intake)
     onboardingCompletedAt: v.optional(v.number()), // null = needs onboarding
     onboardingProgress: v.optional(v.number()), // Current screen index (0-9) for resume
@@ -711,17 +717,20 @@ export default defineSchema({
    * bug_reports - Structured zero-PII bug reports with triage status
    */
   bug_reports: defineTable({
-    userId: v.id('users'),
+    userId: v.optional(v.id('users')), // Absent only for rate-limited, signed-out reports.
     isInternal: v.boolean(),
     title: v.string(),
     details: v.string(),
     severity: bugSeverityValidator,
     source: v.union(
+      v.literal('screen'),
       v.literal('profile'),
       v.literal('error_boundary'),
       v.literal('workout_detail'),
       v.literal('workout_execute')
     ),
+    control: v.optional(v.string()),
+    subjectScreen: v.optional(v.string()),
     context: feedbackContextValidator,
     workoutContext: v.optional(
       v.object({
@@ -729,6 +738,8 @@ export default defineSchema({
         templateId: v.optional(v.id('program_templates')),
         exerciseId: v.optional(v.id('exercises')),
         exerciseName: v.optional(v.string()),
+        workoutName: v.optional(v.string()),
+        setNumber: v.optional(v.number()),
       })
     ),
     errorCode: v.optional(v.string()),

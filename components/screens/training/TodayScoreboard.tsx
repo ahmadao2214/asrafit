@@ -19,6 +19,7 @@ import {
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
+  type HostInstance,
 } from 'react-native'
 import Animated, {
   Easing,
@@ -287,6 +288,7 @@ export interface ScoreboardProps {
   title: string
   /** The title row opens the workout detail. */
   onOpenTitle?: () => void
+  titleRef?: React.Ref<HostInstance>
   /** The title row stays a button but does nothing (e.g. while the workout is starting). */
   titleDisabled?: boolean
   titleLabel?: string
@@ -301,6 +303,7 @@ export interface ScoreboardProps {
     testID?: string
     /** Makes the ticker a button (the rest day's next session opens its workout). */
     onPress?: () => void
+    ref?: React.Ref<HostInstance>
     accessibilityLabel?: string
   } | null
   /** PRE-GAME's warm-up row: "~10 min · 15 exercises", opening the warm-up sheet. */
@@ -323,6 +326,7 @@ export function Scoreboard({
   status,
   title,
   onOpenTitle,
+  titleRef,
   titleDisabled,
   titleLabel,
   titleAccessory,
@@ -392,6 +396,7 @@ export function Scoreboard({
           <Rise cue={cue} delay={SCOREBOARD_STAGGER_MS}>
             {onOpenTitle ? (
               <Pressable
+                ref={titleRef}
                 onPress={titleDisabled ? undefined : onOpenTitle}
                 disabled={titleDisabled}
                 accessibilityState={{ disabled: Boolean(titleDisabled) }}
@@ -480,6 +485,7 @@ export function Scoreboard({
               )
               return pressable ? (
                 <Pressable
+                  ref={ticker.ref}
                   onPress={ticker.onPress}
                   testID={ticker.testID}
                   accessibilityRole="button"

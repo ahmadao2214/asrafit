@@ -6,12 +6,12 @@ export const ATHLETE_TAB_IDS = ['today', 'program', 'history', 'profile'] as con
 export type AthleteTabId = (typeof ATHLETE_TAB_IDS)[number]
 
 /** Tab → the athlete route it opens. */
-export const ATHLETE_TAB_ROUTES: Record<AthleteTabId, string> = {
+export const ATHLETE_TAB_ROUTES = {
   today: '/(athlete)',
   program: '/(athlete)/program',
   history: '/(athlete)/history',
   profile: '/(athlete)/profile',
-}
+} as const satisfies Record<AthleteTabId, string>
 
 /**
  * The tab a workout was opened from, read from the workout route's `from`

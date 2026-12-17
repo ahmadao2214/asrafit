@@ -21,6 +21,7 @@ export function HealthDisclaimerSheet({
 }: HealthDisclaimerSheetProps) {
   return (
     <FeedbackSheetFrame
+      bugScreen="health"
       open={open}
       onOpenChange={onOpenChange}
       title={HEALTH_DISCLAIMER.title}

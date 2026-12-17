@@ -1,3 +1,4 @@
+import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
 import { Spinner, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -39,6 +40,7 @@ function WorkoutStatusInner({
       {actionLabel ? (
         <TextAction label={actionLabel} onPress={onAction} testID={`${testID}-action`} />
       ) : null}
+      <BugAction />
     </YStack>
   )
 }

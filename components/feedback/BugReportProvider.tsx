@@ -1,0 +1,81 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { BackHandler, View } from 'react-native'
+import { useSegments } from 'expo-router'
+import { useAuth } from '../../hooks/useAuth'
+import { bugScreenForSegments, type BugScreen } from '../../lib/bugScreens'
+import { BugReporter, RegisterSheet, type BugOrigin } from './BugAction'
+import { BugReportSheet } from './BugReportSheet'
+
+export function BugReportProvider({ children }: { children: ReactNode }) {
+  const { user, clerkUser } = useAuth()
+  const owner = user?._id ?? clerkUser?.id ?? null
+  const current = bugScreenForSegments(useSegments())
+  const [sheetCount, setSheetCount] = useState(0)
+  const registerSheet = useCallback(() => {
+    setSheetCount((count) => count + 1)
+    return () => setSheetCount((count) => count - 1)
+  }, [])
+  const [history, setHistory] = useState<{
+    owner: typeof owner
+    current: BugScreen
+    view?: BugScreen
+    previous?: BugScreen
+  }>({ owner, current })
+  const rememberView = useCallback((view: BugScreen) => {
+    setHistory((history) => (history.view === view ? history : { ...history, view }))
+  }, [])
+  if (owner !== history.owner) {
+    setHistory({ owner, current })
+  } else if (current !== history.current) {
+    setHistory({
+      owner,
+      current,
+      previous: history.current === 'startup' ? undefined : (history.view ?? history.current),
+    })
+  }
+
+  // Freeze the origin at the tap. Navigation and a changing workout behind
+  // the sheet must not silently change what the athlete agreed to share.
+  const [report, setReport] = useState<
+    (BugOrigin & { owner: typeof owner; anonymous: boolean }) | null
+  >(null)
+  if (report && report.owner !== owner) setReport(null)
+  const open = (origin: BugOrigin) => setReport({ ...origin, owner, anonymous: !user })
+  const close = useCallback(() => setReport(null), [])
+  const reporting = Boolean(report)
+  const covered = sheetCount > 0 || reporting
+  useEffect(() => {
+    if (!reporting) return
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      close()
+      return true
+    })
+    return () => back.remove()
+  }, [reporting, close])
+
+  return (
+    <BugReporter.Provider value={{ ...history, rememberView, open, reporting }}>
+      <RegisterSheet.Provider value={registerSheet}>
+        <View
+          style={{ flex: 1 }}
+          aria-hidden={covered || undefined}
+          accessibilityElementsHidden={covered}
+          importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+        >
+          {children}
+        </View>
+      </RegisterSheet.Provider>
+      {report ? (
+        <BugReportSheet
+          open
+          onOpenChange={close}
+          anonymous={report.anonymous}
+          screenRoute={report.screen}
+          control={report.control}
+          source={report.control === 'error' ? 'error_boundary' : 'screen'}
+          workoutContext={report.workout}
+        />
+      ) : null}
+    </BugReporter.Provider>
+  )
+}

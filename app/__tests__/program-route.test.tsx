@@ -3,6 +3,7 @@ import { AccessibilityInfo } from 'react-native'
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { TourContext } from '../../components/tour/targets'
 import { sportTheme } from '../../lib/sportTokens'
 
 // Wed Nov 25, 2026. Week 2 of a three-week Build phase; three sessions a week.
@@ -214,6 +215,24 @@ describe('Program route', () => {
     ).toBeTruthy()
     // No fixed season length anywhere.
     expect(queryByText(/\b1[23]\s*weeks\b/i)).toBeNull()
+  })
+
+  it('replays on the board even when the month is still mounted, without moving a workout', () => {
+    const program = (active: boolean) => (
+      <TourContext.Provider
+        value={{ active, canReplay: true, tab: active ? 'program' : undefined }}
+      >
+        <ProgramRoute />
+      </TourContext.Provider>
+    )
+    const { getByTestId, rerender } = render(program(false), { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-view-month'))
+    expect(getByTestId('program-month-date-25')).toBeTruthy()
+    rerender(program(true))
+    expect(getByTestId('program-season')).toBeTruthy()
+    expect(mockMove).not.toHaveBeenCalled()
+    expect(mockPush).not.toHaveBeenCalled()
   })
 
   it('opens a session from the week card', () => {

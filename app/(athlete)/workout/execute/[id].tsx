@@ -1,3 +1,4 @@
+import { BugWorkout } from '../../../../components/feedback/BugAction'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -90,7 +91,8 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     [router, from, direct, onLeave]
   )
   const screen = useExecuteScreen(sessionId, navigation)
-  const [reportOpen, setReportOpen] = useState(false)
+  const [report, setReport] = useState<typeof screen.report | null>(null)
+  const reportOpen = Boolean(report)
   // the lift's live form demo; undefined for a lift without a clip or on a device without WebGPU
   const figure = useExecuteDemoFigure(
     screen.info?.demoSlug,
@@ -103,7 +105,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!reportOpen) return screen.handleHardwareBack()
-      setReportOpen(false)
+      setReport(null)
       return true
     })
     return () => sub.remove()
@@ -123,31 +125,42 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
 
   if (screen.status === 'finished' && screen.finish) {
     return (
-      <FinishStripScreen sport={DEFAULT_SPORT} scheme={scheme} testID="finish" {...screen.finish} />
+      <BugWorkout.Provider value={screen.report}>
+        <FinishStripScreen
+          sport={DEFAULT_SPORT}
+          scheme={scheme}
+          testID="finish"
+          {...screen.finish}
+        />
+      </BugWorkout.Provider>
     )
   }
 
   if (screen.status === 'warmup') {
     return (
-      <WarmupScreen
-        sport={DEFAULT_SPORT}
-        scheme={scheme}
-        steps={screen.warmup.steps}
-        minutes={screen.warmup.minutes}
-        onComplete={screen.warmup.finish}
-        onBack={screen.onLeave}
-      />
+      <BugWorkout.Provider value={screen.report}>
+        <WarmupScreen
+          sport={DEFAULT_SPORT}
+          scheme={scheme}
+          steps={screen.warmup.steps}
+          minutes={screen.warmup.minutes}
+          onComplete={screen.warmup.finish}
+          onBack={screen.onLeave}
+        />
+      </BugWorkout.Provider>
     )
   }
 
   if (screen.status === 'info' && screen.info) {
     return (
-      <ExerciseDetailScreen
-        sport={sport}
-        scheme={scheme}
-        testID="execute-exercise-info"
-        {...screen.info}
-      />
+      <BugWorkout.Provider value={screen.report}>
+        <ExerciseDetailScreen
+          sport={sport}
+          scheme={scheme}
+          testID="execute-exercise-info"
+          {...screen.info}
+        />
+      </BugWorkout.Provider>
     )
   }
 
@@ -166,21 +179,23 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
 
   return (
     <>
-      <ExecuteScreen
-        sport={DEFAULT_SPORT}
-        scheme={scheme}
-        testID="execute"
-        onReport={() => setReportOpen(true)}
-        {...screen.execute}
-        figure={figure}
-      />
-      {reportOpen ? (
+      <BugWorkout.Provider value={screen.report}>
+        <ExecuteScreen
+          sport={DEFAULT_SPORT}
+          scheme={scheme}
+          testID="execute"
+          onReport={() => setReport(screen.report)}
+          {...screen.execute}
+          figure={figure}
+        />
+      </BugWorkout.Provider>
+      {report ? (
         <BugReportSheet
           open
-          onOpenChange={setReportOpen}
+          onOpenChange={() => setReport(null)}
           source="workout_execute"
-          screenRoute="/(athlete)/workout/execute/[id]"
-          workoutContext={screen.report}
+          screenRoute="workout_execute"
+          workoutContext={report}
           sport={DEFAULT_SPORT}
           scheme={scheme}
         />

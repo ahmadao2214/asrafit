@@ -4,6 +4,7 @@ import { BOARD_VIEWBOX, boardGeometry } from '../../../lib/sportBoards'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
 import { ActionButton, SectionTitle, Supporting, type SystemTabId } from '../../system'
+import { TourTarget } from '../../tour/targets'
 import { RecordShell } from './RecordShell'
 
 /** Height of the already-drawn program board on History empty, in points. */
@@ -64,7 +65,12 @@ export function HistoryEmptyScreen({
         />
       </YStack>
       <YStack gap="$1.5">
-        <SectionTitle testID={`${testID}-heading`}>No workouts logged yet</SectionTitle>
+        <TourTarget
+          id="history"
+          hint="Your finished workouts will appear here. Open one to review the sets and loads you recorded."
+        >
+          <SectionTitle testID={`${testID}-heading`}>No workouts logged yet</SectionTitle>
+        </TourTarget>
         <Supporting testID={`${testID}-body`}>
           Finish today’s session to strike your first mark on the board.
         </Supporting>

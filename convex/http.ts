@@ -1,4 +1,5 @@
 import { cleanContact } from './contact'
+import { bugRateKey, parseSignedOutBug } from './bugIntake'
 import { cleanSignup } from './waitlist'
 import { verifySvixSignature } from './clerkWebhook'
 import { httpRouter } from 'convex/server'
@@ -293,6 +294,60 @@ async function readJsonBody(
     return { ok: false, status: 400 }
   }
 }
+
+// The app has a separate origin from the landing site. This endpoint never
+// accepts cookies or account credentials and returns no report data.
+const bugHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Idempotency-Key',
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+}
+
+http.route({
+  path: '/bug-report',
+  method: 'OPTIONS',
+  handler: httpAction(async () => new Response(null, { status: 204, headers: bugHeaders })),
+})
+
+http.route({
+  path: '/bug-report',
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    const reply = (status: number) =>
+      new Response(JSON.stringify({ ok: status === 200 }), { status, headers: bugHeaders })
+    if (
+      request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
+    )
+      return reply(415)
+    const read = await readJsonBody(request, MAX_CONTACT_BODY_BYTES)
+    if (!read.ok) return reply(read.status)
+    const report = parseSignedOutBug(read.body)
+    if (!report) return reply(400)
+
+    const nonce = request.headers.get('Idempotency-Key')
+    if (
+      !nonce ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(nonce)
+    )
+      return reply(400)
+    // A retry may arrive from a different network. Bind the receipt to this
+    // draft and its random nonce, without keeping the submitted text twice.
+    const fingerprint = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(JSON.stringify([nonce, report]))
+    )
+    const accepted = await ctx.runMutation(internal.feedback.recordSignedOutBug, {
+      ...report,
+      sourceKey: await bugRateKey(extractClientIp(request)),
+      receiptKey:
+        'bug-receipt:' +
+        Array.from(new Uint8Array(fingerprint), (n) => n.toString(16).padStart(2, '0')).join(''),
+    })
+    return reply(accepted ? 200 : 429)
+  }),
+})
 
 http.route({
   path: '/waitlist',

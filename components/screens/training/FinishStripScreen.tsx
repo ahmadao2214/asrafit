@@ -1,3 +1,4 @@
+import { BugAction } from '../../feedback/BugAction'
 import React, { useState } from 'react'
 import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
@@ -55,7 +56,11 @@ function FinishStripInner({
       scroll={{ scrollEnabled: !boardHeld }}
       testID={testID}
       hiddenFromAccessibility={Boolean(prompt)}
-      overlay={prompt ? <ExecuteDialog {...prompt} testID={`${testID}-prompt`} /> : undefined}
+      overlay={
+        prompt ? (
+          <ExecuteDialog bugScreen="check_in_prompt" {...prompt} testID={`${testID}-prompt`} />
+        ) : undefined
+      }
       footer={
         <ActionButton
           label="Done"
@@ -68,7 +73,12 @@ function FinishStripInner({
       }
     >
       <YStack gap="$0.5">
-        <Display testID={`${testID}-title`}>Session complete</Display>
+        <XStack items="center">
+          <YStack flex={1}>
+            <Display testID={`${testID}-title`}>Session complete</Display>
+          </YStack>
+          <BugAction screen="workout_finish" />
+        </XStack>
         <Supporting>{data.subtitle}</Supporting>
       </YStack>
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Platform } from 'react-native'
 import { type Href, useRouter } from 'expo-router'
 import { BugReportSheet, FeatureRequestSheet, RatingFeedbackSheet } from '../../components/feedback'
+import { useAppTour } from '../../components/tour/targets'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
@@ -16,6 +17,7 @@ import { useProfileScreen } from '../../hooks/useProfileScreen'
 export default function ProfilePage() {
   const router = useRouter()
   const screen = useProfileScreen()
+  const tour = useAppTour()
   const signOut = useSignOut()
   const [feedbackOpen, setFeedbackOpen] = useState<ProfileFeedback | null>(null)
   // The Maestro sign-in flow opens /profile#sign-out and needs the control in view
@@ -48,6 +50,8 @@ export default function ProfilePage() {
         onOpenTrainingScience={() => router.push('/(athlete)/training-science')}
         onOpenFeedback={(which) => setFeedbackOpen(which)}
         onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
+        onReplayTour={tour.replay}
+        replayDisabled={!tour.canReplay}
         onSignOut={signOut}
         overlay={
           <>
@@ -86,8 +90,7 @@ export default function ProfilePage() {
                   if (!open) setFeedbackOpen(null)
                 }}
                 source="profile"
-                screenRoute="/(athlete)/profile"
-                programContext={screen.programContext}
+                screenRoute="profile"
                 sport={screen.sport}
                 scheme={screen.scheme}
               />

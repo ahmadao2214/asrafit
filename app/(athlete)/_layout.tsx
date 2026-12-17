@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { Tabs } from 'expo-router'
 import { YStack } from 'tamagui'
+import { AppTourProvider } from '../../components/tour/AppTourProvider'
 import { AthleteOnlyRoute } from '../../components/AuthGuard'
 import { TabBar, systemRoles } from '../../components/system'
 import { useSportScheme } from '../../hooks/useSportScheme'
@@ -62,22 +63,24 @@ export function AthleteTabBar({
 export default function AthleteLayout() {
   return (
     <AthleteOnlyRoute>
-      <Tabs
-        tabBar={(props) => <AthleteTabBar {...props} />}
-        screenOptions={{ headerShown: false }}
-        backBehavior="none"
-      >
-        <Tabs.Screen name="index" options={{ title: 'Today' }} />
-        <Tabs.Screen name="program" options={{ title: 'Program' }} />
-        <Tabs.Screen name="history" options={{ title: 'History' }} />
-        <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
-        {/* Workout stack is nested - has its own _layout.tsx */}
-        <Tabs.Screen name="workout" options={{ title: 'Workout', popToTopOnBlur: true }} />
-        {/* Training Science Stack - accessed via Profile, not a tab */}
-        <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
-        {/* App Settings - opened from Profile, not a tab. */}
-        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
-      </Tabs>
+      <AppTourProvider>
+        <Tabs
+          tabBar={(props) => <AthleteTabBar {...props} />}
+          screenOptions={{ headerShown: false }}
+          backBehavior="none"
+        >
+          <Tabs.Screen name="index" options={{ title: 'Today' }} />
+          <Tabs.Screen name="program" options={{ title: 'Program' }} />
+          <Tabs.Screen name="history" options={{ title: 'History' }} />
+          <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+          {/* Workout stack is nested - has its own _layout.tsx */}
+          <Tabs.Screen name="workout" options={{ title: 'Workout', popToTopOnBlur: true }} />
+          {/* Training Science Stack - accessed via Profile, not a tab */}
+          <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
+          {/* App Settings - opened from Profile, not a tab. */}
+          <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+        </Tabs>
+      </AppTourProvider>
     </AthleteOnlyRoute>
   )
 }

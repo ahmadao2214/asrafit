@@ -1,6 +1,7 @@
+import { BugAction } from '../../feedback/BugAction'
 import React, { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
-import { YStack } from 'tamagui'
+import { XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { ExecuteData } from '../../../lib/workoutScreens'
@@ -18,6 +19,7 @@ import { ExecuteView } from './ExecuteView'
 import { Scrim } from './TrainingParts'
 
 export interface ExecuteDialogProps {
+  bugScreen?: 'pause' | 'check_in_prompt'
   title: string
   body: string
   /** The one filled button. */
@@ -36,6 +38,7 @@ export interface ExecuteDialogProps {
  * one text action. Drawn over Execute and over the finish summary.
  */
 export function ExecuteDialog({
+  bugScreen = 'pause',
   title,
   body,
   primaryLabel,
@@ -58,7 +61,7 @@ export function ExecuteDialog({
     firstFocusable?.focus()
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
         onSecondary?.()
       }
@@ -89,7 +92,12 @@ export function ExecuteDialog({
           gap="$3"
         >
           <YStack gap="$1.5">
-            <SectionTitle testID={`${testID}-dialog-title`}>{title}</SectionTitle>
+            <XStack items="center">
+              <YStack flex={1}>
+                <SectionTitle testID={`${testID}-dialog-title`}>{title}</SectionTitle>
+              </YStack>
+              <BugAction screen={bugScreen} control="dialog" />
+            </XStack>
             <Body testID={`${testID}-dialog-body`}>{body}</Body>
           </YStack>
           <YStack gap="$1">

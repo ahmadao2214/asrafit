@@ -114,7 +114,7 @@ describe('Workout detail: report and replay privacy', () => {
     ).toEqual(['Report a problem with this workout'])
   })
 
-  it('opens a workout_detail bug report filed against the workout and its session', async () => {
+  it('opens a workout_detail bug report with the displayed workout name', async () => {
     mockSession = { _id: 'session_1', status: 'in_progress', templateId: 'template_1' }
     const { getByTestId } = render(<WorkoutDetailRoute />, { wrapper: AllTheProviders })
     expect(mockBugSheet).not.toHaveBeenCalled()
@@ -127,8 +127,8 @@ describe('Workout detail: report and replay privacy', () => {
       expect.objectContaining({
         open: true,
         source: 'workout_detail',
-        screenRoute: '/(athlete)/workout/[id]',
-        workoutContext: { templateId: 'template_1', gppSessionId: 'session_1' },
+        screenRoute: 'workout_detail',
+        workoutContext: { workoutName: 'Lower Body Foundation' },
       })
     )
   })
@@ -157,7 +157,7 @@ describe('Workout detail: report and replay privacy', () => {
       ).toEqual(['Report a problem with this workout'])
     })
 
-    it('files the report against the workout and the completed session', async () => {
+    it('distinguishes the review from the detail without session identifiers', async () => {
       const { getByTestId } = render(<WorkoutDetailRoute />, { wrapper: AllTheProviders })
 
       await act(async () => {
@@ -168,8 +168,8 @@ describe('Workout detail: report and replay privacy', () => {
         expect.objectContaining({
           open: true,
           source: 'workout_detail',
-          screenRoute: '/(athlete)/workout/[id]',
-          workoutContext: { templateId: 'template_1', gppSessionId: 'session_done' },
+          screenRoute: 'workout_review',
+          workoutContext: { workoutName: 'Lower Body Foundation' },
         })
       )
     })

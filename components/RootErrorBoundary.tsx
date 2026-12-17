@@ -1,6 +1,19 @@
-import { useEffect } from 'react'
-import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { useEffect, useState } from 'react'
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  TextInput,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useColorScheme,
+} from 'react-native'
 import { ErrorBoundary as ExpoRouterErrorBoundary, type ErrorBoundaryProps } from 'expo-router'
+import { BUG_CONTROLS, BUG_SCREENS } from '../lib/bugScreens'
+import { bugContext, createAnonymousBugSender } from '../lib/feedbackContext'
+import { FEEDBACK_DETAILS_MAX, FEEDBACK_TITLE_MAX } from '../lib/feedbackValidation'
 import { captureBoundaryError } from '../lib/sentry'
 
 export interface RootErrorBoundaryProps extends ErrorBoundaryProps {
@@ -39,6 +52,29 @@ interface RootErrorFallbackProps {
 }
 
 export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
+  const [mode, setMode] = useState<'closed' | 'writing' | 'sending' | 'failed' | 'sent'>('closed')
+  const [title, setTitle] = useState('')
+  const [details, setDetails] = useState('')
+  const writing = mode !== 'closed' && mode !== 'sent'
+  const [postAnonymousBug] = useState(createAnonymousBugSender)
+  const context = bugContext('root_error')
+  const canSend = mode !== 'sending' && Boolean(title.trim() && details.trim())
+  const send = async () => {
+    if (!canSend) return
+    setMode('sending')
+    try {
+      await postAnonymousBug(
+        { title: title.trim(), details: details.trim(), severity: 'blocking' },
+        context,
+        'error'
+      )
+      setMode('sent')
+      setTitle('')
+      setDetails('')
+    } catch {
+      setMode('failed')
+    }
+  }
   const isDark = useColorScheme() === 'dark'
 
   const bg = isDark ? '#0B0F17' : '#F8FAFC'
@@ -48,31 +84,127 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
   const bodyColor = isDark ? '#94A3B8' : '#475569'
 
   return (
-    <View style={[styles.container, { backgroundColor: bg }]} testID="root-error-fallback">
-      <View style={[styles.card, { backgroundColor: surface, borderColor: border }]}>
-        <Text style={[styles.heading, { color: titleColor }]}>Something went wrong</Text>
-        <Text style={[styles.body, { color: bodyColor }]}>
-          We hit an unexpected snag. Your training progress is safe — try reloading to pick up where
-          you left off.
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Try again"
-          onPress={() => {
-            void onRetry()
-          }}
-          style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
-        >
-          <Text style={styles.buttonText}>Try again</Text>
-        </Pressable>
-      </View>
-    </View>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      enabled={Platform.OS === 'ios'}
+      style={{ flex: 1, backgroundColor: bg }}
+    >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        testID="root-error-fallback"
+        {...(Platform.OS === 'web' ? { dataSet: { phNoCapture: 'true' } } : {})}
+      >
+        <View style={[styles.card, { backgroundColor: surface, borderColor: border }]}>
+          {writing ? (
+            <>
+              <Text accessibilityRole="header" style={[styles.heading, { color: titleColor }]}>
+                Report a bug
+              </Text>
+              <Text
+                style={[styles.body, { color: bodyColor }]}
+              >{`${BUG_SCREENS.root_error} · ${BUG_CONTROLS.error} · Blocking · App ${context.appVersion} · ${context.platform}`}</Text>
+              <Text style={[styles.body, { color: bodyColor }]}>
+                Text only. Leave out names, sign-in details and health information.
+              </Text>
+              <Text style={{ color: titleColor }}>Short summary</Text>
+              <TextInput
+                accessibilityLabel="Short summary"
+                editable={mode !== 'sending'}
+                value={title}
+                onChangeText={setTitle}
+                maxLength={FEEDBACK_TITLE_MAX}
+                style={[styles.input, { color: titleColor, borderColor: bodyColor }]}
+              />
+              <Text style={{ color: titleColor }}>What happened?</Text>
+              <TextInput
+                accessibilityLabel="What happened?"
+                editable={mode !== 'sending'}
+                value={details}
+                onChangeText={setDetails}
+                maxLength={FEEDBACK_DETAILS_MAX}
+                multiline
+                style={[styles.input, { color: titleColor, borderColor: bodyColor, minHeight: 96 }]}
+              />
+              {mode === 'failed' ? (
+                <Text role="alert" style={{ color: bodyColor }}>
+                  Could not send your report. Try again.
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={!canSend}
+                accessibilityState={{ disabled: !canSend }}
+                onPress={send}
+                style={({ pressed }) => [
+                  styles.button,
+                  (pressed || !canSend) && styles.buttonPressed,
+                ]}
+              >
+                <Text style={styles.buttonText}>
+                  {mode === 'sending' ? 'Sending…' : 'Send bug report'}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={mode === 'sending'}
+                style={({ pressed }) => [styles.link, pressed && styles.buttonPressed]}
+                onPress={() => setMode('closed')}
+              >
+                <Text style={{ color: titleColor }}>Back</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.heading, { color: titleColor }]}>Something went wrong</Text>
+              <Text style={[styles.body, { color: bodyColor }]}>
+                We hit an unexpected snag. Your training progress is safe — try reloading to pick up
+                where you left off.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Try again"
+                onPress={() => {
+                  void onRetry()
+                }}
+                style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.buttonText}>Try again</Text>
+              </Pressable>
+              {mode === 'sent' ? (
+                <Text role="alert" style={{ color: bodyColor }}>
+                  Bug report sent
+                </Text>
+              ) : (
+                <Pressable
+                  testID="root-report-bug"
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.link, pressed && styles.buttonPressed]}
+                  onPress={() => setMode('writing')}
+                >
+                  <Text style={{ color: titleColor }}>Report a bug</Text>
+                </Pressable>
+              )}
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   )
 }
 
 const styles = StyleSheet.create({
+  input: {
+    fontSize: 16,
+    borderWidth: 1,
+    borderRadius: 8,
+    minHeight: 44,
+    padding: 10,
+    width: '100%',
+  },
+  link: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   container: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,

@@ -1,5 +1,6 @@
+import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
-import { YStack } from 'tamagui'
+import { XStack, YStack } from 'tamagui'
 import { formatWorkoutClock } from '../../../hooks/useSessionClock'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -82,7 +83,12 @@ function DiscardDialog({
         gap="$3"
       >
         <YStack gap="$1.5">
-          <SectionTitle>{DISCARD_TITLE}</SectionTitle>
+          <XStack items="center">
+            <YStack flex={1}>
+              <SectionTitle>{DISCARD_TITLE}</SectionTitle>
+            </YStack>
+            <BugAction screen="discard" control="dialog" />
+          </XStack>
           <Body>
             {"The sets you logged won't count. You can start this workout fresh any time."}
           </Body>

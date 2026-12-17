@@ -116,6 +116,7 @@ jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboa
 
 // eslint-disable-next-line import/first
 import SessionReviewRoute from '../(athlete)/workout/review/[id]'
+import { BugReporter } from '../../components/feedback/BugAction'
 import { sessionDateLabel } from '../../lib/historyScreen'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
@@ -131,6 +132,22 @@ describe('A History session review', () => {
     mockNavigate.mockReset()
     mockBlur = undefined
     jest.restoreAllMocks()
+  })
+
+  it('offers one report for this review without the session id, logs or date', () => {
+    const open = jest.fn()
+    const { getByRole } = render(
+      <BugReporter.Provider value={{ current: 'workout_review', reporting: false, open }}>
+        <SessionReviewRoute />
+      </BugReporter.Provider>,
+      { wrapper: AllTheProviders }
+    )
+    fireEvent.press(getByRole('button', { name: /report/i }))
+    expect(open).toHaveBeenCalledWith({
+      screen: 'workout_review',
+      control: 'workout',
+      workout: { workoutName: 'Lower Body Foundation' },
+    })
   })
 
   it('asks for the tapped session by its id, not the workout’s latest', () => {

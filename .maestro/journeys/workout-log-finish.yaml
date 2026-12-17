@@ -13,6 +13,8 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
+- assertNotVisible:
+    id: paywall-screen
 # The scoreboard's title row opens Workout detail. Web reports the accessibility
 # label as the id, so the row is matched by testID or label.
 - tapOn:
@@ -25,8 +27,10 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertVisible:
     id: workout-detail-session
+- assertNotVisible:
+    id: paywall-screen
 - takeScreenshot: 01-workout-detail
-# The detail's one report flag opens the bug report for this workout; Close
+# The detail's one bug action opens the bug report for this workout; Close
 # dismisses it and leaves the detail as it was. Web reports a labelled
 # control's accessibility label as its id, so each tap takes either.
 - tapOn:
@@ -80,7 +84,7 @@ url: ${VERIFY_URL}
     id: execute-load
 - takeScreenshot: 02-set-logged
 
-# Execute's report flag names the lift in hand; Close dismisses the report
+# Execute's bug action names the lift in hand; Close dismisses the report
 # without touching the log: set 1 stays Done, set 2 stays in hand
 - tapOn:
     id: "execute-report|Report a problem with (?!this workout).*"
@@ -89,6 +93,8 @@ url: ${VERIFY_URL}
       id: "bug-title-input|Short summary"
     timeout: 15000
 - assertVisible: "Report a bug"
+- assertNotVisible:
+    id: paywall-screen
 - takeScreenshot: 02a-execute-report-open
 - tapOn:
     id: "bug-report-sheet-close|Close"

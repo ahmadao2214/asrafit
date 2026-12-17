@@ -1,3 +1,4 @@
+import { BugAction } from '../../components/feedback/BugAction'
 import { useEffect, useRef, useState } from 'react'
 import { useClerk, useUser } from '@clerk/clerk-expo'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -44,6 +45,7 @@ export default function GoogleSaveCallback() {
           <Text>Finishing Google sign-in…</Text>
         </>
       )}
+      <BugAction />
     </YStack>
   )
 }

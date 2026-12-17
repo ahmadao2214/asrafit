@@ -49,6 +49,7 @@ jest.mock('../../../lib/analytics', () => ({
 }))
 
 import { RatingFeedbackSheet } from '../RatingFeedbackSheet'
+import { BugReporter } from '../BugAction'
 import { BugReportSheet } from '../BugReportSheet'
 import { FeatureRequestSheet } from '../FeatureRequestSheet'
 
@@ -159,6 +160,92 @@ describe('Feedback sheets', () => {
   })
 
   describe('BugReportSheet', () => {
+    it('defaults to the previous screen from Profile and lets the athlete change it', async () => {
+      const { getByTestId, getByText } = render(
+        <BugReporter.Provider
+          value={{ current: 'profile', previous: 'program', open: jest.fn(), reporting: false }}
+        >
+          <BugReportSheet open onOpenChange={jest.fn()} source="profile" screenRoute="profile" />
+        </BugReporter.Provider>,
+        { wrapper: AllTheProviders }
+      )
+      expect(getByText('About Program · Change')).toBeTruthy()
+      fireEvent.press(getByTestId('bug-change-subject'))
+      fireEvent.press(getByTestId('bug-subject-history'))
+      expect(getByText('About History · Change')).toBeTruthy()
+      fireEvent.changeText(getByTestId('bug-title-input'), 'Summary')
+      fireEvent.changeText(getByTestId('bug-details-input'), 'Details')
+      await act(async () => {
+        fireEvent.press(getByTestId('bug-submit-button'))
+      })
+      expect(mockSubmitBugReport).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source: 'profile',
+          subjectScreen: 'history',
+          control: 'profile',
+          context: expect.objectContaining({ screenRoute: 'profile' }),
+        })
+      )
+    })
+
+    it('keeps anonymous drafts on failure and retries with only the previewed fields', async () => {
+      const previous = process.env.EXPO_PUBLIC_CONVEX_URL
+      process.env.EXPO_PUBLIC_CONVEX_URL = 'https://example.convex.cloud'
+      const request = jest
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce({ status: 429 } as Response)
+        .mockResolvedValueOnce({ status: 200, json: async () => ({ ok: true }) } as Response)
+      try {
+        const close = jest.fn()
+        const { getByTestId, queryByText } = render(
+          <BugReportSheet
+            anonymous
+            open
+            source="screen"
+            screenRoute="sign_in"
+            control="screen"
+            onOpenChange={close}
+            workoutContext={{ exerciseName: 'Hidden' }}
+          />,
+          { wrapper: AllTheProviders }
+        )
+        expect(queryByText('Hidden')).toBeNull()
+        fireEvent.changeText(getByTestId('bug-title-input'), ' No code ')
+        fireEvent.changeText(getByTestId('bug-details-input'), 'Waited ten minutes')
+        await act(async () => {
+          fireEvent.press(getByTestId('bug-submit-button'))
+        })
+        expect(getByTestId('bug-error')).toBeTruthy()
+        expect(close).not.toHaveBeenCalled()
+        expect(getByTestId('bug-title-input').props.value).toBe(' No code ')
+        expect(getByTestId('bug-details-input').props.value).toBe('Waited ten minutes')
+        await act(async () => {
+          fireEvent.press(getByTestId('bug-submit-button'))
+        })
+        expect(request).toHaveBeenCalledTimes(2)
+        const firstHeaders = new Headers(request.mock.calls[0][1]?.headers)
+        const nextHeaders = new Headers(request.mock.calls[1][1]?.headers)
+        expect(firstHeaders.get('Idempotency-Key')).toBeTruthy()
+        expect(nextHeaders.get('Idempotency-Key')).toBe(firstHeaders.get('Idempotency-Key'))
+        expect(request.mock.calls[1][0]).toBe('https://example.convex.site/bug-report')
+        expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+          title: 'No code',
+          details: 'Waited ten minutes',
+          severity: 'annoying',
+          screenRoute: 'sign_in',
+          control: 'screen',
+          appVersion: expect.any(String),
+          platform: expect.any(String),
+        })
+        expect(close).toHaveBeenCalledWith(false)
+        expect(mockSubmitBugReport).not.toHaveBeenCalled()
+      } finally {
+        request.mockRestore()
+        if (previous === undefined) delete process.env.EXPO_PUBLIC_CONVEX_URL
+        else process.env.EXPO_PUBLIC_CONVEX_URL = previous
+      }
+    })
+
     it("lets the athlete close mid-send, and a late success doesn't close a reopened sheet", async () => {
       let resolveSubmit: (value: unknown) => void = () => {}
       mockSubmitBugReport.mockImplementationOnce(
@@ -170,7 +257,7 @@ describe('Feedback sheets', () => {
           open={open}
           onOpenChange={onOpenChange}
           source="profile"
-          screenRoute="/(athlete)/profile"
+          screenRoute="profile"
         />
       )
       const { getByTestId, getByLabelText, rerender } = render(sheet(true), {
@@ -196,18 +283,17 @@ describe('Feedback sheets', () => {
       expect(onOpenChange).not.toHaveBeenCalled()
     })
 
-    it('attaches workout context, severity, and PostHog session ID on submit', async () => {
+    it('previews and submits only the displayed workout context and severity', async () => {
       const onOpenChange = jest.fn()
       const { getByTestId, getByText } = render(
         <BugReportSheet
           open
           onOpenChange={onOpenChange}
           source="workout_execute"
-          screenRoute="/(athlete)/workout/execute/[id]"
+          screenRoute="workout_execute"
           workoutContext={{
-            gppSessionId: 'sess_1' as any,
-            templateId: 'tmpl_1' as any,
-            exerciseId: 'ex_1' as any,
+            workoutName: 'Lower Body Foundation',
+            setNumber: 3,
             exerciseName: 'Goblet Squat',
           }}
         />,
@@ -215,7 +301,10 @@ describe('Feedback sheets', () => {
       )
       await act(async () => {})
 
-      expect(getByText('Linked to: Goblet Squat')).toBeTruthy()
+      expect(getByText('Goblet Squat')).toBeTruthy()
+      expect(getByText('Set 3')).toBeTruthy()
+      expect(getByText('Lower Body Foundation')).toBeTruthy()
+      expect(getByText('Workout in progress · Exercise button')).toBeTruthy()
 
       fireEvent.changeText(getByTestId('bug-title-input'), 'Too many sets')
       fireEvent.changeText(getByTestId('bug-details-input'), 'Prescribed 6x12 on day 1')
@@ -226,16 +315,20 @@ describe('Feedback sheets', () => {
       })
 
       expect(mockSubmitBugReport).toHaveBeenCalledTimes(1)
-      expect(mockSubmitBugReport.mock.calls[0][0]).toMatchObject({
+      expect(mockSubmitBugReport.mock.calls[0][0]).toEqual({
         title: 'Too many sets',
         details: 'Prescribed 6x12 on day 1',
         severity: 'blocking',
         source: 'workout_execute',
-        posthogSessionId: 'ph_session_abc',
+        control: 'exercise',
+        context: {
+          screenRoute: 'workout_execute',
+          appVersion: expect.any(String),
+          platform: expect.any(String),
+        },
         workoutContext: {
-          gppSessionId: 'sess_1',
-          templateId: 'tmpl_1',
-          exerciseId: 'ex_1',
+          workoutName: 'Lower Body Foundation',
+          setNumber: 3,
           exerciseName: 'Goblet Squat',
         },
       })

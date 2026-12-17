@@ -306,6 +306,7 @@ export function MaxSheet({
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
       <SystemSheet
+        bugScreen="edit_max"
         open={open}
         onOpenChange={onOpenChange}
         sport={sport}

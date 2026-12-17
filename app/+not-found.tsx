@@ -1,3 +1,4 @@
+import { BugAction } from '../components/feedback/BugAction'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack, Text, Button } from 'tamagui'
@@ -45,6 +46,7 @@ export default function NotFoundScreen() {
         >
           Go to the app
         </Button>
+        <BugAction screen="not_found" />
       </YStack>
     </>
   )

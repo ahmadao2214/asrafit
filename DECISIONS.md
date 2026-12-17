@@ -4,6 +4,14 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-16 · Azhar · Delete signed-out bug reports 90 days after submission. Account-linked feedback follows account deletion. Expiry checks use the existing account and creation-time index.
+- 2026-12-16 · Astra · Keep signed-out report receipts for 15 minutes to acknowledge retries without duplicate reports or notifications. Use the existing cleanup job.
+- 2026-12-16 · Azhar · Keep text reporting on #268 across screens and dialogs. Keep feedback in Convex and send founders category counts only, immediately for blocking bugs and at 9 AM Pacific otherwise (#278).
+- 2026-12-16 · Azhar · Offer the skippable tour after a first plan loads in Program, followed by Today, History and Profile. Returning athletes land on Today. Active workouts take priority (#259).
+- 2026-12-16 · Astra · Drop undelivered analytics events on withdrawal, disallow replay, and claim first-set starts with persisted progress. Convex supplies week-two counts including analytics opt-outs (#287).
+- 2026-12-16 · Astra · Limit Gradle to one worker and Skia and WebGPU to two compile jobs each for the preview APK only. Preserve all architectures, channels and signing defaults (#281).
+- 2026-12-16 · Azhar · Keep the beta hostname changes together on #252 with #258 covering release checks. Printing has no recruitment or retention threshold. Preserve existing flyer destinations when switching aliases.
+- 2026-12-16 · Azhar · Keep the Profile max estimator separate as P2. Use Epley for 2–10 reps, preserve a single rep and require explicit confirmation for any saved change (#301).
 - 2026-12-16 · Astra · Move the open session with a confirmed swap and keep its starting dose so an earlier repeat cannot take its completion credit.
 - 2026-12-16 · Astra · Record the scheduled slot at Start for new sessions so a fallback keeps its credit through catalog changes. Infer earlier sessions from the saved schedule.
 - 2026-12-16 · Astra · Prefer the athlete’s linked age answer for new doses, match the first Day 1 intake validated, and ignore unusable saved picks across schedule readers.

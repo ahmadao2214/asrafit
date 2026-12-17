@@ -1,3 +1,4 @@
+import { BugAction } from '../../feedback/BugAction'
 import React, { useEffect, useRef } from 'react'
 import { Platform, Pressable, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -135,7 +136,7 @@ function QueueDrawer({
     firstFocusable?.focus()
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
         onClose?.()
       }
@@ -177,6 +178,7 @@ function QueueDrawer({
           <SectionTitle testID={`${testID}-drawer-title`}>Exercises</SectionTitle>
           <Supporting numeric>{data.summary}</Supporting>
         </YStack>
+        <BugAction screen="queue" control="dialog" />
         <TextAction
           label="Close"
           accessibilityLabel="Close exercises"

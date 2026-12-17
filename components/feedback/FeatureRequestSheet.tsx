@@ -111,6 +111,7 @@ export function FeatureRequestSheet({
 
   return (
     <FeedbackSheetFrame
+      bugScreen="feature_request"
       open={open}
       onOpenChange={onOpenChange}
       title="Request a feature"

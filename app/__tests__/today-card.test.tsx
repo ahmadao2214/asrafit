@@ -2,6 +2,7 @@ import React from 'react'
 import { act, render } from '@testing-library/react-native'
 import { AppState } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
+import { TourContext } from '../../components/tour/targets'
 import config from '../../tamagui.config'
 import { analytics } from '../../lib/analytics'
 
@@ -839,6 +840,21 @@ describe('Today route', () => {
         isFocused: true,
         suppressPrompts: false,
       })
+      expect(mockRatingSheet).not.toHaveBeenCalled()
+    })
+
+    it('keeps rating and store prompts out of the tour and the rest of that visit', () => {
+      mockRatingSheetOpen = true
+      const today = (active: boolean) => (
+        <TourContext.Provider value={{ active, canReplay: false }}>
+          <AthleteDashboard />
+        </TourContext.Provider>
+      )
+      const { rerender } = render(today(true), { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+      expect(mockRatingSheet).not.toHaveBeenCalled()
+      rerender(today(false))
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
       expect(mockRatingSheet).not.toHaveBeenCalled()
     })
 

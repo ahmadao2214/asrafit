@@ -33,6 +33,7 @@ url: ${VERIFY_URL}
 # and the UTC week the persona was seeded in differ, near midnight on Sunday.
 - assertVisible: "15 workouts done · [23] weeks on plan"
 - takeScreenshot: 02-history
+- runFlow: ../subflows/_check-bug-report.yaml
 # A finished row is a button: it opens that session's own review (by session
 # id, /workout/review/[id]), and Back returns to History.
 - tapOn:

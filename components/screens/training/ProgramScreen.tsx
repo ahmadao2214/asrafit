@@ -24,6 +24,7 @@ import {
   type SeasonSession,
   type SeasonWeekCard,
 } from '../../../lib/trainingScreens'
+import { TourTarget, useTourTarget } from '../../tour/targets'
 import { SeasonSlider } from '../../board/SeasonSlider'
 import {
   Body,
@@ -209,11 +210,13 @@ function CrossFade({
 function SessionRow({
   session,
   muted,
+  targetRef,
   onOpen,
   testID,
 }: {
   session: SeasonSession
   muted: boolean
+  targetRef?: React.Ref<React.ComponentRef<typeof Pressable>>
   onOpen?: (templateId: string) => void
   testID: string
 }) {
@@ -225,6 +228,7 @@ function SessionRow({
     .join(', ')
   return (
     <Pressable
+      ref={targetRef}
       testID={testID}
       onPress={onOpen ? () => onOpen(session.templateId) : undefined}
       disabled={!onOpen}
@@ -353,6 +357,8 @@ function WeekBody({
   onOpenSession?: (templateId: string) => void
   testID: string
 }) {
+  const weekRef = useTourTarget(card.thisWeek && !card.locked && onOpenSession ? 'week' : undefined)
+  const firstWorkout = card.sessions.find((session) => !!session.templateId)
   return (
     <YStack gap="$2">
       {card.sessions.length > 0 ? (
@@ -363,6 +369,7 @@ function WeekBody({
               <SessionRow
                 session={session}
                 muted={card.locked}
+                targetRef={session === firstWorkout ? weekRef : undefined}
                 onOpen={onOpenSession}
                 testID={`${testID}-session-${session.key}`}
               />
@@ -492,17 +499,19 @@ function ProgramInner({
         {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
       </YStack>
 
-      <SeasonSlider
-        sport={sport}
-        scheme={scheme}
-        phases={season.phases}
-        currentWeek={season.currentWeek}
-        week={card.week}
-        onWeek={showWeek}
-        instant={stepped}
-        spokenValue={card.spoken}
-        testID={`${testID}-season`}
-      />
+      <TourTarget id={onShowWeek ? 'season' : undefined}>
+        <SeasonSlider
+          sport={sport}
+          scheme={scheme}
+          phases={season.phases}
+          currentWeek={season.currentWeek}
+          week={card.week}
+          onWeek={showWeek}
+          instant={stepped}
+          spokenValue={card.spoken}
+          testID={`${testID}-season`}
+        />
+      </TourTarget>
 
       <YStack gap="$1" testID={`${testID}-week`}>
         {/*
@@ -544,13 +553,15 @@ function ProgramInner({
           </CrossFade>
         </YStack>
         {/* Under the card: the title row keeps its end for the way back. A plain text action, no chevron. */}
-        <TextAction
-          label="Modify your schedule"
-          onPress={onOpenWeekSchedule ? () => onOpenWeekSchedule(card.week) : undefined}
-          sport={sport}
-          scheme={scheme}
-          testID={`${testID}-view-week`}
-        />
+        <TourTarget id={onOpenWeekSchedule ? 'schedule' : undefined}>
+          <TextAction
+            label="Modify your schedule"
+            onPress={onOpenWeekSchedule ? () => onOpenWeekSchedule(card.week) : undefined}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-view-week`}
+          />
+        </TourTarget>
       </YStack>
     </TrainingScreen>
   )

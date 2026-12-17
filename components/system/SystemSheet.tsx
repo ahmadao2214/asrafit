@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react'
+import { BugReporter, RegisterSheet, useBugAction } from '../feedback/BugAction'
+import type { BugScreen } from '../../lib/bugScreens'
+import React, { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Keyboard, Platform } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
@@ -48,6 +50,8 @@ export interface SystemSheetProps {
   title?: string
   /** Optional trailing header control (e.g. a text-only Close button). */
   headerAction?: ReactNode
+  /** A fixed key, never the sheet title, which can contain personal information. */
+  bugScreen?: BugScreen
   /** Snap points when the software keyboard is hidden. Default `[55]`. */
   snapPoints?: number[]
   /** Snap points while the software keyboard is visible on native. Default `[85]`. */
@@ -72,6 +76,7 @@ export function SystemSheet({
   scheme,
   title,
   headerAction,
+  bugScreen,
   snapPoints = DEFAULT_SNAP_POINTS,
   keyboardSnapPoints = DEFAULT_KEYBOARD_SNAP_POINTS,
   dismissOnSnapToBottom = true,
@@ -79,6 +84,12 @@ export function SystemSheet({
   children,
 }: SystemSheetProps) {
   const insets = useSafeAreaInsets()
+  const registerSheet = useContext(RegisterSheet)
+  useEffect(() => {
+    if (open) return registerSheet?.()
+  }, [open, registerSheet])
+  const report = useBugAction({ screen: bugScreen, control: 'sheet', testID: 'sheet-report-bug' })
+  const covered = Boolean(useContext(BugReporter)?.reporting && bugScreen)
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false)
@@ -105,7 +116,7 @@ export function SystemSheet({
   // Web modal dialog focus management: move focus inside on open, contain Tab,
   // dismiss on Escape, and restore focus to the opener on close.
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return
+    if (covered || Platform.OS !== 'web' || typeof document === 'undefined') return
 
     if (!open) {
       if (wasOpenRef.current) {
@@ -150,6 +161,7 @@ export function SystemSheet({
 
       if (event.key === 'Escape') {
         event.preventDefault()
+        event.stopPropagation()
         onOpenChange(false)
         return
       }
@@ -189,7 +201,7 @@ export function SystemSheet({
       }
       document.removeEventListener('keydown', handleKeyDown, true)
     }
-  }, [open, onOpenChange])
+  }, [open, onOpenChange, covered])
 
   const theme = sportTheme(resolveSportSlug(sport), scheme)
   const wordsHex = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
@@ -207,8 +219,8 @@ export function SystemSheet({
   return (
     <Sheet
       modal
-      open={open}
-      onOpenChange={onOpenChange}
+      open={open && !covered}
+      onOpenChange={covered ? undefined : onOpenChange}
       snapPoints={activeSnapPoints}
       dismissOnSnapToBottom={dismissOnSnapToBottom}
       animationConfig={sheetAnimationConfig}
@@ -244,9 +256,13 @@ export function SystemSheet({
               ref={dialogRef as never}
               testID={testID ? `${testID}-dialog` : undefined}
               role="dialog"
-              aria-modal
+              aria-modal={!covered}
+              aria-hidden={covered || undefined}
+              importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+              accessibilityElementsHidden={covered}
+              pointerEvents={covered ? 'none' : 'auto'}
               aria-label={title ?? 'Sheet'}
-              accessibilityViewIsModal
+              accessibilityViewIsModal={!covered}
               tabIndex={Platform.OS === 'web' ? -1 : undefined}
               flex={1}
               width="100%"
@@ -285,6 +301,7 @@ export function SystemSheet({
                   ) : (
                     <View flex={1} />
                   )}
+                  {bugScreen ? report : null}
                   {headerAction ?? null}
                 </XStack>
               ) : null}

@@ -46,6 +46,8 @@ url: ${VERIFY_URL}
     visible:
       id: today-paused
     timeout: 30000
+- assertNotVisible:
+    id: paywall-screen
 - tapOn: "Resume Workout"
 - extendedWaitUntil:
     visible:
@@ -56,6 +58,8 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: execute-title
     text: ${maestro.copiedText}
+- assertNotVisible:
+    id: paywall-screen
 - takeScreenshot: 00-resumed-past-warmup
 
 # The tab on the right edge (the only way in) opens the exercise drawer, and
@@ -104,6 +108,8 @@ url: ${VERIFY_URL}
 - takeScreenshot: 03-today-paused
 
 # Resume opens the same exercise with set 1 still logged
+- assertNotVisible:
+    id: paywall-screen
 - tapOn: "Resume Workout"
 - extendedWaitUntil:
     visible:
@@ -150,6 +156,8 @@ url: ${VERIFY_URL}
           visible:
             id: today-paused
           timeout: 30000
+      - assertNotVisible:
+          id: paywall-screen
       - tapOn: "Resume Workout"
       - extendedWaitUntil:
           visible:

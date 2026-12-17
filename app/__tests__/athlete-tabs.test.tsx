@@ -12,6 +12,10 @@ jest.mock('expo-router', () => ({
   ),
 }))
 
+jest.mock('../../components/tour/AppTourProvider', () => ({
+  AppTourProvider: ({ children }: { children: React.ReactNode }) => children,
+}))
+
 jest.mock('../../components/AuthGuard', () => ({
   AthleteOnlyRoute: ({ children }: { children: React.ReactNode }) => children,
 }))

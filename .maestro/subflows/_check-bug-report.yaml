@@ -1,0 +1,19 @@
+url: ${VERIFY_URL}
+---
+# Open and dismiss without sending, including before an account exists.
+- extendedWaitUntil:
+    visible:
+      id: "report-bug|Report a bug"
+    timeout: 15000
+- tapOn:
+    id: "report-bug|Report a bug"
+- extendedWaitUntil:
+    visible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000
+- tapOn:
+    id: "bug-report-sheet-close|Close"
+- extendedWaitUntil:
+    notVisible:
+      id: "bug-title-input|Short summary"
+    timeout: 15000

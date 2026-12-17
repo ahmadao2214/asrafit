@@ -104,6 +104,14 @@ jobs:
           path: e2e-artifacts/first-run/web/
           if-no-files-found: warn
           retention-days: 30
+      - name: Upload app-tour evidence
+        if: always() && hashFiles('e2e-artifacts/app-tour/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-web-app-tour
+          path: e2e-artifacts/app-tour/web/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload reassessment evidence
         if: always() && hashFiles('e2e-artifacts/reassessment/web/.scrubbed') != ''
         uses: actions/upload-artifact@v7

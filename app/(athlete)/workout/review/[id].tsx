@@ -1,4 +1,5 @@
-import { useCallback } from 'react'
+import { BugReporter } from '../../../../components/feedback/BugAction'
+import { useCallback, useContext } from 'react'
 import { BackHandler } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { ReplayExcludedSurface } from '../../../../components/ReplayExcludedSurface'
@@ -50,6 +51,7 @@ function SessionReviewContent() {
   )
 
   const screen = useSessionReviewScreen(id)
+  const reporter = useContext(BugReporter)
 
   if (screen.status === 'signed-out') {
     return (
@@ -92,6 +94,16 @@ function SessionReviewContent() {
       scheme={scheme}
       onBack={handleBack}
       data={screen.data}
+      onReport={
+        reporter
+          ? () =>
+              reporter.open({
+                screen: 'workout_review',
+                control: 'workout',
+                workout: { workoutName: screen.data?.name },
+              })
+          : undefined
+      }
     />
   )
 }

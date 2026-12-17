@@ -1,3 +1,4 @@
+import { BugAction } from '../../feedback/BugAction'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AccessibilityInfo,
@@ -116,7 +117,7 @@ export function ScheduleTopBar({
   testID: string
 }) {
   return (
-    <XStack items="center" justify="space-between" gap="$3">
+    <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
       {/* Back, not a screen title: the tab bar already says Program. */}
       <TextAction
         label="Back"
@@ -134,6 +135,7 @@ export function ScheduleTopBar({
           testID={`${testID}-view`}
         />
       </YStack>
+      <BugAction screen={view === 'week' ? 'program_week' : 'program_month'} />
     </XStack>
   )
 }

@@ -1,13 +1,11 @@
-import type { Id } from '../convex/_generated/dataModel'
 import type { Phase, SkillLevel } from '../types'
 import type { FeedbackProgramContext } from './feedbackContext'
 
-/** What a workout report carries: opaque ids and the lift's name, never what the athlete typed. */
+/** Displayed catalog names only. No record IDs, logged values or form state. */
 export interface WorkoutReportContext {
-  gppSessionId?: Id<'gpp_workout_sessions'>
-  templateId?: Id<'program_templates'>
-  exerciseId?: Id<'exercises'>
+  workoutName?: string
   exerciseName?: string
+  setNumber?: number
 }
 
 /**

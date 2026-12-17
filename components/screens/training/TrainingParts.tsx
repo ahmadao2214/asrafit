@@ -1,3 +1,4 @@
+import { useBugAction } from '../../feedback/BugAction'
 import React, { useEffect, useRef, type ReactNode } from 'react'
 import {
   Platform,
@@ -8,7 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Check, Flag } from '@tamagui/lucide-icons'
+import { Check, Bug } from '@tamagui/lucide-icons'
 import { View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -83,6 +84,12 @@ export function TrainingScreen({
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
   const bg = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
+  // The first block on Today and Program is the date or the week.
+  // Keep the button beside it, outside the accessible heading and its tap target.
+  const headerAction = useBugAction()
+  const withHeader =
+    headerAction && (activeTab === 'today' || (activeTab === 'program' && ground === 'board'))
+  const [heading, ...body] = withHeader ? React.Children.toArray(children) : []
   const contentRef = useRef<unknown>(null)
 
   // Block keyboard Tab focus from reaching background controls while a modal overlay is open on web.
@@ -116,7 +123,17 @@ export function TrainingScreen({
           keyboardShouldPersistTaps="handled"
         >
           <YStack pt={insets.top + 12} px="$4" pb="$4" gap="$4">
-            {children}
+            {withHeader ? (
+              <>
+                <XStack items="center" gap="$2">
+                  <YStack flex={1}>{heading}</YStack>
+                  {headerAction}
+                </XStack>
+                {body}
+              </>
+            ) : (
+              children
+            )}
           </YStack>
         </ScrollView>
 
@@ -323,7 +340,7 @@ export function Segmented<T extends string>({
 }
 
 /**
- * Report a problem with what is on screen: a quiet flag, the screen's only
+ * Report a problem with what is on screen: a quiet bug icon, the screen's only
  * way to report. The label names what the report is about.
  */
 export function ReportControl({
@@ -339,7 +356,7 @@ export function ReportControl({
   return (
     <IconControl label={label} onPress={onPress} testID={testID}>
       <YStack opacity={MUTED_OPACITY}>
-        <Flag size={18} color={roles.words} />
+        <Bug size={18} color={roles.words} />
       </YStack>
     </IconControl>
   )
@@ -347,7 +364,7 @@ export function ReportControl({
 
 /**
  * Back, then the context line on the right. Shared by the detail screens.
- * With `onReport`, a report flag closes the row.
+ * With `onReport`, a bug icon closes the row.
  */
 export function DetailTopBar({
   context,
@@ -355,6 +372,7 @@ export function DetailTopBar({
   backLabel = 'Back',
   onReport,
   reportLabel = 'Report a problem',
+  trailing,
   testID,
 }: {
   context: string
@@ -362,6 +380,7 @@ export function DetailTopBar({
   backLabel?: string
   onReport?: () => void
   reportLabel?: string
+  trailing?: ReactNode
   testID: string
 }) {
   return (
@@ -374,7 +393,9 @@ export function DetailTopBar({
         <XStack mr={-12}>
           <ReportControl label={reportLabel} onPress={onReport} testID={`${testID}-report`} />
         </XStack>
-      ) : null}
+      ) : (
+        trailing
+      )}
     </XStack>
   )
 }

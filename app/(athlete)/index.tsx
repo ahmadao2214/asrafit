@@ -1,7 +1,10 @@
+import { BugAction, BugWorkout } from '../../components/feedback/BugAction'
+import { useEffect, useState } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
 import { useIsFocused } from 'expo-router'
 import { Spinner, YStack } from 'tamagui'
+import { useAppTour } from '../../components/tour/targets'
 import { RatingFeedbackSheet } from '../../components/feedback'
 import { SignOutButton } from '../../components/SignOutButton'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
@@ -37,6 +40,7 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
           <Supporting>Loading your program...</Supporting>
         </>
       )}
+      <BugAction />
     </YStack>
   )
 }
@@ -52,6 +56,15 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
 function TodayFeedbackPrompts({ sport, scheme }: { sport: SportSlug; scheme: Scheme }) {
   const { user } = useAuth()
   const isFocused = useIsFocused()
+  const tour = useAppTour()
+  // Skip should return control to the athlete, even if a rating came due
+  // during the tour. Wait for a fresh visit to Today.
+  const [touredToday, setTouredToday] = useState(false)
+  useEffect(() => {
+    if (!isFocused) setTouredToday(false)
+    else if (tour.active) setTouredToday(true)
+  }, [isFocused, tour.active])
+  const deferFeedback = tour.active || touredToday
   const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
@@ -60,12 +73,13 @@ function TodayFeedbackPrompts({ sport, scheme }: { sport: SportSlug; scheme: Sch
     enabled: Boolean(user && programState),
     isFocused,
     suppressPrompts:
+      deferFeedback ||
       reassessment === undefined ||
       activeSession === undefined ||
       Boolean(reassessment?.reassessmentPending || activeSession),
   })
 
-  if (!ratingSheetOpen) return null
+  if (!ratingSheetOpen || deferFeedback || !isFocused) return null
   return (
     <RatingFeedbackSheet
       open={ratingSheetOpen}
@@ -103,7 +117,20 @@ export default function TodayRoute() {
   // already shown this visit is not shown again when the state changes.
   return (
     <>
-      <TodayContent model={model} scheme={scheme} />
+      <BugWorkout.Provider
+        value={
+          model.status === 'paused'
+            ? {
+                workoutName: model.data.workoutName,
+                exerciseName: model.data.lifts.find((lift) => lift.status === 'next')?.name,
+              }
+            : model.status === 'today' && model.data.workout
+              ? { workoutName: model.data.workout.name }
+              : undefined
+        }
+      >
+        <TodayContent model={model} scheme={scheme} />
+      </BugWorkout.Provider>
       <TodayFeedbackPrompts sport={sport} scheme={scheme} />
     </>
   )

@@ -14,6 +14,8 @@ import * as userPrograms from '../userPrograms'
 import * as pilotMetrics from '../pilotMetrics'
 import * as telemetry from '../telemetry'
 import * as feedback from '../feedback'
+import * as feedbackNotifications from '../feedbackNotifications'
+import * as feedbackDelivery from '../feedbackDelivery'
 import { convexModules } from '../../jest/convexModules'
 
 const modules = convexModules()
@@ -38,7 +40,16 @@ function registeredFunctions(mod: Record<string, unknown>): [string, RegisteredF
 }
 
 describe('internal-only modules', () => {
-  const internalModules = { debug, seed, migrations, generateTemplates, pilotMetrics, telemetry }
+  const internalModules = {
+    debug,
+    seed,
+    migrations,
+    generateTemplates,
+    pilotMetrics,
+    telemetry,
+    feedbackNotifications,
+    feedbackDelivery,
+  }
 
   for (const [moduleName, mod] of Object.entries(internalModules)) {
     it(`${moduleName}: every function is internal`, () => {
@@ -72,7 +83,8 @@ describe('reference data writes and unused user lookups are internal', () => {
     ['feedback.getFeedbackSummary', feedback.getFeedbackSummary as RegisteredFn],
     ['feedback.updateBugStatus', feedback.updateBugStatus as RegisteredFn],
     ['feedback.updateFeatureRequestStatus', feedback.updateFeatureRequestStatus as RegisteredFn],
-    ['feedback.notifyWebhook', feedback.notifyWebhook as RegisteredFn],
+    ['feedback.expireSignedOutBugs', feedback.expireSignedOutBugs as RegisteredFn],
+    ['feedback.recordSignedOutBug', feedback.recordSignedOutBug as RegisteredFn],
   ]
 
   for (const [name, fn] of cases) {

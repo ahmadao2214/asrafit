@@ -2,6 +2,7 @@ import { Platform } from 'react-native'
 import { Redirect, Stack, type Href } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { Theme } from 'tamagui'
+import { FirstRunLoading } from '../../components/screens/onboarding/FirstRunLoading'
 import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { useFirstRunEntryGuard } from '../../hooks/useFirstRunEntryGuard'
@@ -39,7 +40,7 @@ export default function FirstRunLayout() {
   const ground = sportTheme(DEFAULT_SPORT, scheme).boardSurface.hex
   const entry = useFirstRunEntryGuard()
 
-  if (entry === 'wait') return null
+  if (entry === 'wait') return <FirstRunLoading scheme={scheme} />
   if (entry === 'leave') return <Redirect href={ATHLETE_HOME as Href} />
 
   // Never in a session replay: the answers are about the athlete

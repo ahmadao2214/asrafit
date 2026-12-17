@@ -606,6 +606,17 @@ export const completeIntake = mutation({
     const selectedTrainingDays =
       args.selectedTrainingDays ?? getDefaultTrainingDays(args.preferredTrainingDaysPerWeek)
 
+    // Resetting a program clears intakeCompletedAt but preserves intake history.
+    const firstPlan =
+      !existingProgram &&
+      intakeType === 'initial' &&
+      user.intakeCompletedAt === undefined &&
+      user.appTour === undefined &&
+      !(await ctx.db
+        .query('intake_responses')
+        .withIndex('by_user', (q) => q.eq('userId', user._id))
+        .first())
+
     // 1. Create intake_responses record (always created, preserved for history)
     const intakeResponseId = await ctx.db.insert('intake_responses', {
       userId: user._id,
@@ -658,6 +669,7 @@ export const completeIntake = mutation({
       // time it arrives. A time in the future is clamped to now.
       await ctx.db.patch(user._id, {
         intakeCompletedAt: now,
+        ...(firstPlan ? { appTour: 'pending' as const } : {}),
         ...firstLaunchPatch(user, args.firstLaunchAt, now),
       })
     }
@@ -825,6 +837,7 @@ export const deleteProgram = mutation({
     // Reset intake flag on user
     await ctx.db.patch(user._id, {
       intakeCompletedAt: undefined,
+      appTour: undefined,
     })
 
     // Note: intake_responses are NOT deleted - preserved for history

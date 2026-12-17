@@ -161,6 +161,7 @@ describe('web flows', () => {
       read('components/screens/onboarding/FirstRunAboutScreen.tsx'),
       read('components/screens/onboarding/FirstRunRevealScreen.tsx'),
       read('components/screens/onboarding/SavePlanSheet.tsx'),
+      read('components/screens/onboarding/PaywallScreen.tsx'),
       read('components/screens/training/TodayScreen.tsx'),
     ].join('\n')
     // Every testID the journey taps exists in the screens (either verbatim or
@@ -220,7 +221,9 @@ describe('web flows', () => {
       'visible: "Up next · .*"',
       'id: "program-season|Season"',
       'assertNotVisible: "WARMUP"',
+      'id: "tour-hint-week"',
       'takeScreenshot: 09-program',
+      'tapOn: "Skip"',
       'tapOn: "Today"',
       'id: today-workout-card',
       'assertVisible: "Start Workout"',
@@ -408,6 +411,7 @@ describe('summary', () => {
 describe('persona modes per flow', () => {
   it('makes the First Run account through the UI and signs in onboarded otherwise', () => {
     expect(personaMode('first-run')).toBe('first-run')
+    expect(personaMode('app-tour')).toBe('onboarded')
     expect(personaMode('history')).toBe('with-history')
     expect(personaMode('sign-in')).toBe('onboarded')
   })
@@ -584,9 +588,9 @@ describe('sharding and affected-flow selection', () => {
     expect(selectAffectedFlows(['app/(first-run)/sport.tsx'], { available }).flows).toEqual([
       'first-run',
     ])
-    expect(selectAffectedFlows(['app/(athlete)/history.tsx'], { available }).flows).toEqual([
-      'history',
-    ])
+    expect(
+      selectAffectedFlows(['components/tour/AppTourProvider.tsx'], { available }).flows
+    ).toEqual(['app-tour', 'first-run'])
     expect(selectAffectedFlows(['app/(reassessment)/results.tsx'], { available }).flows).toEqual([
       'reassessment',
     ])
@@ -616,7 +620,7 @@ describe('sharding and affected-flow selection', () => {
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
-        flows: ['history'],
+        flows: file.includes('/review/') ? ['history'] : ['app-tour', 'history'],
       })
     }
     for (const file of [
@@ -646,6 +650,7 @@ describe('sharding and affected-flow selection', () => {
         file,
         flows: [
           'app-settings',
+          'app-tour',
           'feedback',
           'profile',
           'settings-legal',

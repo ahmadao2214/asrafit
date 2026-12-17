@@ -25,6 +25,7 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
+import { TourTarget, useTourTarget } from '../../tour/targets'
 import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
 import { ScheduleRows, Scoreboard, type ReadoutCell } from './TodayScoreboard'
 import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
@@ -221,6 +222,12 @@ function TodayInner({
           ? 'preview'
           : 'pregame'
 
+  const workoutRef = useTourTarget(
+    !starting && !startPending ? 'workout' : undefined,
+    status === 'off'
+      ? 'It’s a rest day. Tap your next scheduled workout to see what’s coming up.'
+      : undefined
+  )
   let board: React.ReactNode = null
   let action: React.ReactNode = null
   if (!scorebug) {
@@ -259,6 +266,7 @@ function TodayInner({
         status={status}
         title={workout.name}
         onOpenTitle={onOpenWorkout}
+        titleRef={workoutRef}
         titleDisabled={starting}
         titleLabel={`${workout.name}${workout.done ? ', Done' : ''}. Open workout.`}
         cells={workoutCells(workout, testID)}
@@ -292,16 +300,18 @@ function TodayInner({
           ) : null}
         </YStack>
       ) : (
-        <ActionButton
-          label="Start Workout"
-          onPress={onStartWorkout}
-          loading={starting}
-          loadingLabel="Starting…"
-          disabled={startPending}
-          sport={sport}
-          scheme={scheme}
-          testID={`${testID}-primary`}
-        />
+        <TourTarget id={!starting && !startPending && onStartWorkout ? 'start' : undefined}>
+          <ActionButton
+            label="Start Workout"
+            onPress={onStartWorkout}
+            loading={starting}
+            loadingLabel="Starting…"
+            disabled={startPending}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-primary`}
+          />
+        </TourTarget>
       )
   } else {
     board = (
@@ -319,6 +329,7 @@ function TodayInner({
                 text: schedule[0].name,
                 sub: schedule[0].meta.split(' · ').find((part) => /\bmin\b/.test(part)) ?? null,
                 testID: `${testID}-up-next`,
+                ref: onOpenUpNext ? workoutRef : undefined,
                 onPress: () => onOpenUpNext?.(schedule[0].templateId),
                 accessibilityLabel: `Up next: ${schedule[0].dayName} ${schedule[0].date}, ${schedule[0].name}, ${schedule[0].meta}`,
               }
