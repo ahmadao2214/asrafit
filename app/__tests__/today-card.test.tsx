@@ -845,15 +845,15 @@ describe('Today route', () => {
 
     it('keeps rating and store prompts out of the tour and the rest of that visit', () => {
       mockRatingSheetOpen = true
-      const today = (active: boolean) => (
-        <TourContext.Provider value={{ active, canReplay: false }}>
+      const today = (active: boolean, quietToday = false) => (
+        <TourContext.Provider value={{ active, quietToday, canReplay: false }}>
           <AthleteDashboard />
         </TourContext.Provider>
       )
       const { rerender } = render(today(true), { wrapper: AllTheProviders })
       expect(lastPromptOptions().suppressPrompts).toBe(true)
       expect(mockRatingSheet).not.toHaveBeenCalled()
-      rerender(today(false))
+      rerender(today(false, true))
       expect(lastPromptOptions().suppressPrompts).toBe(true)
       expect(mockRatingSheet).not.toHaveBeenCalled()
     })

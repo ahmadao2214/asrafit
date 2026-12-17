@@ -107,6 +107,11 @@ function AthleteTour({
   const focused = useIsFocused()
   const reporting = useContext(BugReporter)?.reporting ?? false
   const [cursor, setCursor] = useState<Cursor | null>(null)
+  // Keep the destination free of prompts even when Today remounts after Profile.
+  const [quietToday, setQuietToday] = useState(false)
+  useEffect(() => {
+    if (tab !== 'today') setQuietToday(false)
+  }, [tab])
   const [invited, setInvited] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const check =
@@ -168,6 +173,7 @@ function AthleteTour({
   useEffect(() => () => clearTimeout(restore.current), [tab])
   const dismiss = useCallback(
     (outcome: 'skipped' | 'done', restoreFocus = true) => {
+      if (outcome === 'done' || tab === 'today') setQuietToday(true)
       setCursor(null)
       if (target && restoreFocus) {
         const node = target.node
@@ -190,7 +196,7 @@ function AthleteTour({
         console.warn('Could not save the tour outcome', error)
       )
     },
-    [finish, target]
+    [finish, target, tab]
   )
 
   const go = useCallback(
@@ -220,6 +226,7 @@ function AthleteTour({
   const context = useMemo(
     () => ({
       active,
+      quietToday,
       tab: wanted,
       register,
       start:
@@ -238,7 +245,7 @@ function AthleteTour({
         }
       },
     }),
-    [active, wanted, register, safe, claiming, go, invited, ready, reporting]
+    [active, quietToday, wanted, register, safe, claiming, go, invited, ready, reporting]
   )
   return (
     <TourContext.Provider value={context}>

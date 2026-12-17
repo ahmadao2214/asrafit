@@ -370,6 +370,37 @@ describe('app tour', () => {
     expect(mockFinish).not.toHaveBeenCalled()
   })
 
+  it('defers feedback on the return from replay until the athlete leaves Today', () => {
+    const observe = jest.fn()
+    function Probe() {
+      const tour = useAppTour()
+      observe(tour.quietToday)
+      return null
+    }
+    const tree = () => (
+      <TamaguiProvider config={config}>
+        <AppTourProvider>
+          <Probe />
+          <Tabs />
+        </AppTourProvider>
+      </TamaguiProvider>
+    )
+    mockSegments = ['(athlete)', 'profile']
+    render(tree())
+    tap('profile-replay-tour')
+    next('week')
+    next('workout')
+    next('history')
+    tap('tour-done')
+    expect(screen.getByTestId('today-primary')).toBeTruthy()
+    expect(observe).toHaveBeenLastCalledWith(true)
+    mockSegments = ['(athlete)', 'history']
+    screen.rerender(tree())
+    mockSegments = ['(athlete)']
+    screen.rerender(tree())
+    expect(observe).toHaveBeenLastCalledWith(false)
+  })
+
   it('walks only the tabs and anchors to the existing private report action', async () => {
     render(app())
     await act(async () => {})
