@@ -5,8 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isGeneratedEmail } from './persona.mjs'
+import { expectedAssistantAccess } from './flows.mjs'
 import {
-  expectedAssistantAccess,
   archiveAttemptEvidence,
   assertFirstRun,
   assertReassessment,

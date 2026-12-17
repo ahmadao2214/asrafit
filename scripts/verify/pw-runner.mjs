@@ -19,6 +19,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import YAML from 'yaml'
+import { expectedAssistantAccess } from './flows.mjs'
 
 // Maestro web's Chromium window: 1024 wide, 625 tall inside the browser UI.
 export const VIEWPORT = { width: 1024, height: 625 }
@@ -1281,6 +1282,17 @@ function argValue(argv, name) {
   return index === -1 ? '' : argv[index + 1] || ''
 }
 
+export function standaloneFlowEnv(url, source = process.env) {
+  const env = {
+    VERIFY_URL: url,
+    VERIFY_ASSISTANT_ACCESS: expectedAssistantAccess(source.VERIFY_ASSISTANT_ACCESS),
+  }
+  for (const name of ['PERSONA_EMAIL', 'PERSONA_PASSWORD']) {
+    if (source[name]) env[name] = source[name]
+  }
+  return env
+}
+
 async function main(argv) {
   const file = argv.find((arg, i) => !arg.startsWith('--') && !argv[i - 1]?.startsWith('--'))
   const url = argValue(argv, '--url') || process.env.VERIFY_URL
@@ -1290,10 +1302,7 @@ async function main(argv) {
   }
   const outDir =
     argValue(argv, '--out') || path.join(os.tmpdir(), `pw-${path.basename(file, '.yaml')}`)
-  const env = { VERIFY_URL: url }
-  for (const name of ['PERSONA_EMAIL', 'PERSONA_PASSWORD']) {
-    if (process.env[name]) env[name] = process.env[name]
-  }
+  const env = standaloneFlowEnv(url)
   const browser = await launchBrowser()
   let exitCode = 0
   try {

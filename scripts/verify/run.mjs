@@ -21,6 +21,7 @@ import {
   artifactName,
   artifactsDir,
   evidenceDirFor,
+  expectedAssistantAccess,
   listWebFlows,
   pendingFile,
   personaFile,
@@ -1220,17 +1221,14 @@ export function runWithColdStartRetry(outDir, launch, onRetry) {
   return launch().status
 }
 
-export function expectedAssistantAccess(value = process.env.VERIFY_ASSISTANT_ACCESS) {
-  if (value === undefined || value === 'closed') return 'closed'
-  if (value === 'enabled') return value
-  throw new Error('VERIFY_ASSISTANT_ACCESS must be closed or enabled')
-}
-
 function runMaestro(flowFile, outDir, url, persona) {
   const maestro = maestroBin()
   if (!maestro) fail('Maestro is not installed.')
   const args = ['test', '--headless', '--test-output-dir', outDir, '-e', `VERIFY_URL=${url}`]
-  args.push('-e', `VERIFY_ASSISTANT_ACCESS=${expectedAssistantAccess()}`)
+  args.push(
+    '-e',
+    `VERIFY_ASSISTANT_ACCESS=${expectedAssistantAccess(process.env.VERIFY_ASSISTANT_ACCESS)}`
+  )
   const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1' }
   delete env.PERSONA_PASSWORD
   if (persona) {
@@ -1262,7 +1260,10 @@ function runMaestro(flowFile, outDir, url, persona) {
 // One flow file under Playwright, in its own browser context. The persona's
 // email and password reach the flow as PERSONA_EMAIL and PERSONA_PASSWORD.
 async function runPlaywright(browser, flowFile, outDir, url, persona) {
-  const env = { VERIFY_URL: url, VERIFY_ASSISTANT_ACCESS: expectedAssistantAccess() }
+  const env = {
+    VERIFY_URL: url,
+    VERIFY_ASSISTANT_ACCESS: expectedAssistantAccess(process.env.VERIFY_ASSISTANT_ACCESS),
+  }
   if (persona) {
     env.PERSONA_EMAIL = persona.email
     env.PERSONA_PASSWORD = persona.password
