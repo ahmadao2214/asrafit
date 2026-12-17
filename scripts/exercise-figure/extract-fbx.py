@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Lightweight headless Blender FBX motion extractor for WanderFit exercise figures.
+Lightweight headless Blender FBX motion extractor for AsraFit exercise figures.
 No OpenVDB meshing required (~1-2 s per clip).
 
 Extracts:

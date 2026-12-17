@@ -19,7 +19,9 @@ url: ${LANDING_URL}/?preview=1&ref=gym-flyer
           end: "50%, 35%"
 - tapOn:
     id: "submitSignup"
+- assertVisible: "Open AsraFit"
 - assertVisible: "Open in browser"
 - assertVisible: "Join on iPhone"
 - assertVisible: "Download for Android"
 - assertVisible: "Continue on your phone"
+- takeScreenshot: asrafit-install

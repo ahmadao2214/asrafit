@@ -74,7 +74,8 @@ appId: com.offseason.asrafit
     id: profile-sign-out
 # Signed out means the First Run, with "I have an account" one tap away.
 - extendedWaitUntil:
-    visible: "Let's build your plan for this season."
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
     timeout: 90000
 - assertVisible:
     id: first-run-sign-in

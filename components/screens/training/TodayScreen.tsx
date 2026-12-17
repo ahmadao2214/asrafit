@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pressable } from 'react-native'
+import { Pressable, type HostInstance } from 'react-native'
 import { ChevronRight, Lock } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack } from 'tamagui'
 import { formatWorkoutClock } from '../../../hooks/useSessionClock'
@@ -62,6 +62,7 @@ export interface TodayScreenProps {
   warmupSheet?: { open: boolean; data: WarmupSheetData | null; onClose?: () => void } | null
   /** Start Workout: starts the session and opens it. */
   onStartWorkout?: () => void
+  startButtonRef?: React.Ref<HostInstance>
   /** The board's title row, and View Workout once done: the workout detail. */
   onOpenWorkout?: () => void
   /** The warm-up row on the board: opens the warm-up sheet. */
@@ -198,6 +199,7 @@ function TodayInner({
   startPending = false,
   locked = null,
   onStartWorkout,
+  startButtonRef,
   onOpenWorkout,
   onOpenWarmup,
   onOpenUpNext,
@@ -305,6 +307,7 @@ function TodayInner({
       ) : (
         <TourTarget id={!starting && !startPending && onStartWorkout ? 'workout' : undefined}>
           <ActionButton
+            ref={!starting && !startPending && onStartWorkout ? startButtonRef : undefined}
             label="Start Workout"
             onPress={onStartWorkout}
             loading={starting}

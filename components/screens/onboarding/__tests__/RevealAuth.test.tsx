@@ -83,8 +83,28 @@ describe('SplashScreen', () => {
       expect(flatStyle(rendered.getByTestId('splash')).backgroundColor).toBe(
         theme.instrumentBackground.hex
       )
-      expect(rendered.getByText('AsraFit')).toBeTruthy()
-      expect(rendered.getByText('Training built around your season')).toBeTruthy()
+      const wordmark = rendered.getByRole('header', { name: 'AsraFit' })
+      expect(wordmark).toHaveTextContent('ASRAFIT')
+      expect(flatStyle(wordmark)).toMatchObject({
+        letterSpacing: -1.02,
+        transform: [{ skewX: '-8deg' }],
+      })
+      const tagline = rendered.getByText('Earn your spot. Keep getting better.')
+      expect(tagline).toHaveAccessibleName('Earn your spot. Keep getting better.')
+      expect(flatStyle(tagline)).toMatchObject({
+        color: hexWithAlpha(scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex, MUTED_ALPHA),
+        opacity: 1,
+        fontSize: 14,
+        lineHeight: 20,
+      })
+      expect(flatStyle(rendered.getByText('Earn your spot.')).color).toBe(theme.marker.hex)
+      expect(
+        rendered.getByTestId('splash-mark', { includeHiddenElements: true }).props.source
+      ).toBe(
+        scheme === 'chalkboard'
+          ? require('../../../../assets/images/splash-icon.png')
+          : require('../../../../assets/images/splash-whiteboard.png')
+      )
       expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(0)
     }
   )
@@ -342,15 +362,15 @@ describe('SplashScreen as the First Run opening', () => {
     const rendered = render(
       <SplashScreen
         scheme="chalkboard"
-        tagline="Let's build your plan for this season."
+        tagline="From your first lift to game day."
         primaryAction={{ label: 'Choose your sport', onPress: onStart, testID: 'start' }}
         secondaryAction={{ label: 'I have an account', onPress: onSignIn, testID: 'sign-in' }}
         testID="splash"
       />,
       { wrapper: AllTheProviders }
     )
-    expect(rendered.getByText("Let's build your plan for this season.")).toBeTruthy()
-    expect(rendered.queryByText('Training built around your season')).toBeNull()
+    expect(rendered.getByText('From your first lift to game day.')).toBeTruthy()
+    expect(rendered.queryByText('Earn your spot. Keep getting better.')).toBeNull()
     expect(flatStyle(rendered.getByTestId('start')).backgroundColor).toBe(theme.button.hex)
     expect(flatStyle(rendered.getByTestId('sign-in')).backgroundColor ?? 'transparent').toBe(
       'transparent'

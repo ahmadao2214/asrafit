@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /proto/
 
-Sitemap: https://asrafit-beta.vercel.app/sitemap.xml
+Sitemap: https://wanderfit-beta.vercel.app/sitemap.xml

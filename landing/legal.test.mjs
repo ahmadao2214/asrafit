@@ -14,9 +14,12 @@ const home = html('.')
 
 describe('public AsraFit site', () => {
   it('points the app, crawler and share metadata at the same public pages', () => {
-    const origin = 'https://asrafit-beta.vercel.app'
+    const origin = ACCESS_CONFIG.landingUrl
+    expect([
+      ['https://wanderfit-beta.vercel.app', 'https://wanderfit-web-beta.vercel.app/'],
+      ['https://asrafit.app', 'https://app.asrafit.app/'],
+    ]).toContainEqual([origin, ACCESS_CONFIG.channels.web.url])
     expect(DEFAULT_SITE_URL).toBe(origin)
-    expect(ACCESS_CONFIG.landingUrl).toBe(origin)
     const sitemap = readFileSync(join(__dirname, 'sitemap.xml'), 'utf8')
     const robots = readFileSync(join(__dirname, 'robots.txt'), 'utf8')
     expect(robots).toContain(`Sitemap: ${origin}/sitemap.xml`)
@@ -28,7 +31,9 @@ describe('public AsraFit site', () => {
       expect(page).toContain(`property="og:url" content="${origin}/${currentPath(path)}"`)
       expect(page).toContain(`property="og:image" content="${origin}/assets/asrafit.png"`)
       expect(page).toMatch(/<title>[^<]*asrafit/i)
-      expect(page).not.toMatch(/wanderfit(?:-\w+|\.\w+)/i)
+      expect(
+        page.replaceAll(origin, '').replaceAll(ACCESS_CONFIG.channels.web.url, '')
+      ).not.toMatch(/wanderfit(?:-\w+|\.\w+)/i)
     }
   })
 
@@ -44,7 +49,12 @@ describe('public AsraFit site', () => {
     }
     expect(docs.terms).toContain('data-doc="privacy"')
     expect(docs.privacy).toContain('data-doc="delete-account"')
-    expect(home.replace(/^const docs=.*$/m, '')).not.toMatch(/wander[ _-]?fit/i)
+    expect(
+      home
+        .replace(/^const docs=.*$/m, '')
+        .replaceAll(ACCESS_CONFIG.landingUrl, '')
+        .replaceAll(ACCESS_CONFIG.channels.web.url, '')
+    ).not.toMatch(/wander[ _-]?fit/i)
   })
 
   it('includes both exercise themes and the deployed identity assets', () => {

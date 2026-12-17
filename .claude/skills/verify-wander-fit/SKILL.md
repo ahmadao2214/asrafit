@@ -1,9 +1,9 @@
 ---
 name: verify-wander-fit
-description: Drive the Wander Fit web export the way an athlete does and capture evidence. Use when proving a UI change, checking sign-in, or running the local verification tracer.
+description: Drive the AsraFit web export the way an athlete does and capture evidence. Use when proving a UI change, checking sign-in, or running the local verification tracer.
 ---
 
-# Verify Wander Fit
+# Verify AsraFit
 
 This skill drives the static web export. It does not open a simulator. The same commands run on this machine and in GitHub Actions.
 

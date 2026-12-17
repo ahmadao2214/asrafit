@@ -1,22 +1,28 @@
-import React from 'react'
+import React, { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { View, XStack, YStack } from 'tamagui'
-import { APP_NAME } from '../../../lib/appName'
+import { Image, type HostInstance } from 'react-native'
+import { WelcomeMarkContext } from '../../launch/LaunchContext'
+import { XStack, YStack } from 'tamagui'
+import { APP_NAME, APP_WORDMARK } from '../../../lib/appName'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
 import {
   ActionButton,
   Display,
+  hexWithAlpha,
+  MUTED_OPACITY,
   Supporting,
   SystemThemeProvider,
   TextAction,
   useSystemRoles,
 } from '../../system'
 
-/** Three splash directions. `mark` is the one the book uses until a choice lands. */
+/** First Run uses the approved outline. Alternate compositions are for the design book. */
 export type SplashDirection = 'mark' | 'word' | 'play'
 
-export const SPLASH_TAGLINE = 'Training built around your season'
+const TAGLINE_LEAD = 'Earn your spot.'
+const TAGLINE_CLOSE = 'Keep getting better.'
+export const SPLASH_TAGLINE = `${TAGLINE_LEAD} ${TAGLINE_CLOSE}`
 
 export interface SplashAction {
   label: string
@@ -57,7 +63,16 @@ function SplashScreenInner({
   secondaryAction?: SplashAction
 }) {
   const insets = useSafeAreaInsets()
+  const registerMark = useContext(WelcomeMarkContext)
+  const mark = useRef<HostInstance>(null)
+  const loaded = useRef(false)
+  const measureMark = useCallback(() => {
+    if (loaded.current && mark.current) registerMark?.(mark.current)
+  }, [registerMark])
+  useLayoutEffect(measureMark, [measureMark])
   const roles = useSystemRoles()
+  // Match the landing page’s .brand lettering in the existing Barlow Condensed face.
+  const wordmarkSize = direction === 'word' ? 64 : 34
   const ground = direction === 'play' ? roles.boardSurface : roles.instrumentBackground
 
   return (
@@ -83,32 +98,57 @@ function SplashScreenInner({
         </YStack>
       ) : null}
 
-      <YStack items="center" gap="$3" maxW={320} width="100%" pb={direction === 'play' ? '$6' : 0}>
+      <YStack items="center" gap="$2" maxW={320} width="100%" pb={direction === 'play' ? '$6' : 0}>
         {direction === 'mark' ? (
-          <XStack
+          <Image
+            ref={mark}
+            onLayout={measureMark}
+            onLoadEnd={() => {
+              loaded.current = true
+              measureMark()
+            }}
+            fadeDuration={0}
             testID={`${testID}-mark`}
-            items="center"
-            justify="center"
-            gap="$2"
+            source={
+              scheme === 'chalkboard'
+                ? require('../../../assets/images/splash-icon.png')
+                : require('../../../assets/images/splash-whiteboard.png')
+            }
+            style={{ width: 112, height: 112, marginVertical: -15 }}
             accessible={false}
-            importantForAccessibility="no"
             aria-hidden
-          >
-            <View width={10} height={10} rounded={5} bg={roles.marker} />
-            <View width={36} height={3} rounded={2} bg={roles.marker} />
-          </XStack>
+          />
         ) : null}
 
         <Display
           testID={`${testID}-wordmark`}
           text="center"
-          {...(direction === 'word' ? { fontSize: 64, lineHeight: 68 } : null)}
+          accessibilityLabel={APP_NAME}
+          fontSize={wordmarkSize}
+          lineHeight={wordmarkSize + 4}
+          letterSpacing={-0.03 * wordmarkSize}
+          style={{ transform: [{ skewX: '-8deg' }] }}
         >
-          {APP_NAME}
+          {APP_WORDMARK}
         </Display>
 
-        <Supporting testID={`${testID}-tagline`} text="center">
-          {tagline}
+        <Supporting
+          testID={`${testID}-tagline`}
+          text="center"
+          opacity={1}
+          color={hexWithAlpha(String(roles.words), MUTED_OPACITY)}
+          accessibilityLabel={tagline}
+        >
+          {tagline === SPLASH_TAGLINE ? (
+            <>
+              <Supporting color="marker" opacity={1}>
+                {TAGLINE_LEAD}
+              </Supporting>{' '}
+              {TAGLINE_CLOSE}
+            </>
+          ) : (
+            tagline
+          )}
         </Supporting>
       </YStack>
 
@@ -144,7 +184,7 @@ function SplashScreenInner({
 }
 
 /**
- * Splash screen (Instrument class — DESIGN.md: "A static mark. No play.").
+ * The welcome mark is the landing point for the cold launch drawing.
  * Ground is `instrumentBackground`. Contains no `<SportBoard>`, no SVG court,
  * and no spinning or looping animation.
  */

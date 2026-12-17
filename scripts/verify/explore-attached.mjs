@@ -134,7 +134,7 @@ export async function runAttachedReview({
     revision: 0,
     run: {
       id: randomUUID(),
-      name: 'Wander Fit — attached onboarded review',
+      name: 'AsraFit — attached onboarded review',
       platform: 'ios',
       controller: 'agent-device',
       exploration: 'black-box',
@@ -175,7 +175,7 @@ export async function runAttachedReview({
     session: model.session,
     store,
     map,
-    app: { name: 'Wander Fit', bundleId, platform: 'ios' },
+    app: { name: 'AsraFit', bundleId, platform: 'ios' },
     hints:
       'Already signed in as the durable E2E athlete. Capture Today, Program, History, Profile, Training Science and read-only subpages. Use exact observed labels/identifiers only. Navigate via observed tabs or labeled back buttons; do not use the back tool or coordinates. Name captures by their visible page headings. Do not sign in/out, fill inputs, tap Resume/Start, complete/delete workouts, edit settings, reassess, or alter data. An existing workout must remain in progress. When read-only navigation is covered, finish and list anything unreachable.',
     deadlineMs: Date.now() + limits.maxDurationMinutes * 60000,

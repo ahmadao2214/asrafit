@@ -111,7 +111,9 @@ describe('web flows', () => {
     const signOut = flow.indexOf('profile#sign-out')
     const signOutLabel = flow.indexOf('visible: "Sign out"')
     const profileShot = flow.indexOf('takeScreenshot: 04-profile')
-    const signedOut = flow.lastIndexOf(`visible: "Let's build your plan for this season."`)
+    const signedOut = flow.lastIndexOf(
+      `id: "first-run-promise-tagline|Earn your spot. Keep getting better."`
+    )
     const stop = flow.lastIndexOf('stopRecording')
     expect(start).toBeGreaterThan(flow.indexOf('launchApp'))
     expect(today).toBeGreaterThan(welcome)
@@ -201,7 +203,7 @@ describe('web flows', () => {
     expect(missing).toEqual([])
     const order = [
       'startRecording: recording',
-      `visible: "Let's build your plan for this season."`,
+      `id: "first-run-promise-tagline|Earn your spot. Keep getting better."`,
       'assertNotVisible: "WELCOME BACK"',
       'tapOn: "Choose your sport"',
       'assertVisible: "1/5"',

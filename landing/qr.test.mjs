@@ -7,10 +7,10 @@ import { encodeQr, renderQrSvg } from './qr.mjs'
 
 test('encodes short and long URLs into valid ISO/IEC 18004 matrices with finder & timing patterns', () => {
   const samples = [
-    'https://asrafit-beta.vercel.app/?ref=gym-flyer',
+    'https://wanderfit-beta.vercel.app/?ref=gym-flyer',
     'https://testflight.apple.com/join/AbCdEfGh',
-    'https://asrafit-web-beta.vercel.app/?ref=desktop-qr&utm_source=landing&utm_medium=beta-on-ramp',
-    'https://asrafit-beta.vercel.app/' + 'a'.repeat(160), // Exercises V9/V10 + version info bits
+    'https://wanderfit-web-beta.vercel.app/?ref=desktop-qr&utm_source=landing&utm_medium=beta-on-ramp',
+    'https://wanderfit-beta.vercel.app/' + 'a'.repeat(160), // Exercises V9/V10 + version info bits
   ]
 
   for (const url of samples) {
@@ -36,7 +36,7 @@ test('encodes short and long URLs into valid ISO/IEC 18004 matrices with finder 
 })
 
 test('renderQrSvg returns an accessible crisp SVG with escaped attributes', () => {
-  const svg = renderQrSvg('https://asrafit-beta.vercel.app/?ref=gym-flyer&x=1', {
+  const svg = renderQrSvg('https://wanderfit-beta.vercel.app/?ref=gym-flyer&x=1', {
     size: 200,
     label: 'Scan for AsraFit & beta',
   })
@@ -59,10 +59,10 @@ test('one desktop QR opens the mobile choices and preserves the three direct lin
   const qr = JSON.parse(home.match(/^const qr=(.*);$/m)[1])
   assert.equal(
     qr,
-    renderQrSvg('https://asrafit-beta.vercel.app/#access', { label: 'Open AsraFit on your phone' })
+    renderQrSvg(ACCESS_CONFIG.landingUrl + '/#access', { label: 'Open AsraFit on your phone' })
   )
   const expected = {
-    web: 'https://asrafit-web-beta.vercel.app/',
+    web: ACCESS_CONFIG.channels.web.url,
     ios: 'https://testflight.apple.com/join/S2DahGvr',
     android: 'https://expo.dev/artifacts/eas/cqHwNxYbh3F75mEGxjFcihrRyGuuOCdYb44OX9eLNTY.apk',
   }
@@ -73,7 +73,7 @@ test('one desktop QR opens the mobile choices and preserves the three direct lin
 })
 
 test('the SVG and PNG flyer both encode the gym referral, including the quiet zone', () => {
-  const url = 'https://asrafit-beta.vercel.app/?ref=gym-flyer'
+  const url = ACCESS_CONFIG.landingUrl + '/?ref=gym-flyer'
   const svg = readFileSync(join(__dirname, 'assets/flyer-qr.svg'), 'utf8').trim()
   assert.equal(
     svg,

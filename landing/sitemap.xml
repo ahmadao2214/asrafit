@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://asrafit-beta.vercel.app/</loc>
+    <loc>https://wanderfit-beta.vercel.app/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://asrafit-beta.vercel.app/privacy/2026-12-16.1</loc>
+    <loc>https://wanderfit-beta.vercel.app/privacy/2026-12-16.1</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://asrafit-beta.vercel.app/terms/2026-12-16.1</loc>
+    <loc>https://wanderfit-beta.vercel.app/terms/2026-12-16.1</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://asrafit-beta.vercel.app/refunds</loc>
+    <loc>https://wanderfit-beta.vercel.app/refunds</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://asrafit-beta.vercel.app/support</loc>
+    <loc>https://wanderfit-beta.vercel.app/support</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://asrafit-beta.vercel.app/delete-account</loc>
+    <loc>https://wanderfit-beta.vercel.app/delete-account</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>

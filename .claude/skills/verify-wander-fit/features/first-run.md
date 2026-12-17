@@ -6,7 +6,7 @@ Check email and Google on every platform. Preview and production iOS builds with
 
 ## Sub-features
 
-- `first-run-promise`: a cleared browser opens on the splash (`AsraFit`, `Let's build your plan for this season.`, `Choose your sport`, `I have an account`), not `WELCOME BACK`.
+- `first-run-promise`: a cleared browser opens on the splash (`ASRAFIT`, `Earn your spot. Keep getting better.`, `Choose your sport`, `I have an account`), not `WELCOME BACK`.
 - `first-run-intake`: persistent 44pt Broadcast Scorebug (`1/5`..`4/5` -> `FINAL`) fills live across `What sport are you training for?`, `When is your first game?` (calendar + No set season), `Which days can you train?` (Mon/Wed/Fri preselected), and `Tell us about your training` (birth month and year + experience; the age group fills the scorebug only after `See your play` checks it), following device light/dark scheme.
 - `first-run-reveal`: `Basketball plan` (`FINAL`), `Open season` for no set season, the play board without the retired Lottie ball, the phases `Build`, `Train`, `Sharpen`, and `3 days / week`. It never states a fabricated season length or price.
 - `first-run-save`: the sheet has no skip; it offers Google, optional Apple, and email code (`Send code`, falling back to first name + password only if Clerk requires a password), then Clerk's 6-digit code `424242` creates the account and saves the program.

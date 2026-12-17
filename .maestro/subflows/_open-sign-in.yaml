@@ -3,8 +3,10 @@ url: ${VERIFY_URL}
 # A signed-out launch opens the First Run. Returning athletes tap
 # "I have an account" to reach sign-in.
 - extendedWaitUntil:
-    visible: "Let's build your plan for this season."
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
     timeout: 90000
+- takeScreenshot: 00-welcome
 - tapOn:
     id: "first-run-sign-in|I have an account"
 - extendedWaitUntil:

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "WanderFit",
+    "name": "AsraFit",
     "slug": "asra-fit",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -137,7 +137,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#1b1511"
       },
       "package": "com.offseason.asrafit",
       "blockedPermissions": [
@@ -160,10 +160,8 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash.png",
-          "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
-          "enableFullScreenImage_legacy": true
+          "backgroundColor": "#110c08",
+          "ios": { "image": "./assets/images/launch-ground.png", "imageWidth": 1 }
         }
       ],
       "expo-status-bar",

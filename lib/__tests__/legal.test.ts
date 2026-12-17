@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SITE_URL,
   acceptanceParts,
   acceptanceText,
   HEALTH_DISCLAIMER,
@@ -11,14 +12,14 @@ import {
 describe('legalUrl', () => {
   it('uses the landing site when no site URL is set', () => {
     expect(legalUrls(siteUrl(undefined))).toEqual({
-      terms: `https://asrafit-beta.vercel.app/terms/${TERMS_VERSION}`,
-      privacy: `https://asrafit-beta.vercel.app/privacy/${TERMS_VERSION}`,
-      refunds: 'https://asrafit-beta.vercel.app/refunds',
-      support: 'https://asrafit-beta.vercel.app/support',
-      deleteAccount: 'https://asrafit-beta.vercel.app/delete-account',
+      terms: `${DEFAULT_SITE_URL}/terms/${TERMS_VERSION}`,
+      privacy: `${DEFAULT_SITE_URL}/privacy/${TERMS_VERSION}`,
+      refunds: `${DEFAULT_SITE_URL}/refunds`,
+      support: `${DEFAULT_SITE_URL}/support`,
+      deleteAccount: `${DEFAULT_SITE_URL}/delete-account`,
     })
-    expect(legalUrl('terms', '  ')).toBe(`https://asrafit-beta.vercel.app/terms/${TERMS_VERSION}`)
-    expect(legalUrl('privacy', '')).toBe(`https://asrafit-beta.vercel.app/privacy/${TERMS_VERSION}`)
+    expect(legalUrl('terms', '  ')).toBe(`${DEFAULT_SITE_URL}/terms/${TERMS_VERSION}`)
+    expect(legalUrl('privacy', '')).toBe(`${DEFAULT_SITE_URL}/privacy/${TERMS_VERSION}`)
   })
 
   it('uses EXPO_PUBLIC_SITE_URL when it is set, without a doubled slash', () => {

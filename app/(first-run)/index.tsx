@@ -3,9 +3,6 @@ import { SplashScreen } from '../../components/screens/onboarding'
 import { useReachStep } from '../../hooks/useFirstRunScreens'
 import { useSportScheme } from '../../hooks/useSportScheme'
 
-/** The First Run's promise, under the wordmark. */
-export const FIRST_RUN_PROMISE = "Let's build your plan for this season."
-
 /**
  * Where a signed-out athlete opens: the splash, with the promise, one button
  * into the questions, and a way in for an athlete who has an account.
@@ -18,7 +15,6 @@ export default function FirstRunOpening() {
   return (
     <SplashScreen
       scheme={scheme}
-      tagline={FIRST_RUN_PROMISE}
       primaryAction={{
         label: 'Choose your sport',
         onPress: () => advance('sport'),

@@ -1,8 +1,13 @@
 import { Redirect } from 'expo-router'
-import { YStack, Spinner } from 'tamagui'
+import { useContext } from 'react'
+import { ActivityIndicator, View } from 'react-native'
+import { LaunchContext } from '../components/launch/LaunchContext'
+import { sportTheme } from '../lib/sportTokens'
 import { useFirstRunAccount } from '../hooks/useFirstRunEntryGuard'
 import { useFirstRunDraft } from '../hooks/useFirstRunDraft'
 import { rootRoute } from '../lib/firstRunRoutes'
+
+const board = sportTheme('basketball', 'chalkboard')
 
 /**
  * Where the app opens. Signed-in athletes with a program go to their tabs;
@@ -10,6 +15,7 @@ import { rootRoute } from '../lib/firstRunRoutes'
  * `lib/firstRunRoutes.ts`.
  */
 export default function IndexPage() {
+  const launching = useContext(LaunchContext)
   const account = useFirstRunAccount()
   const { draft } = useFirstRunDraft()
 
@@ -20,9 +26,16 @@ export default function IndexPage() {
 
   if (!route) {
     return (
-      <YStack flex={1} items="center" justify="center" bg="$background" testID="root-loading">
-        <Spinner size="large" color="$primaryText" />
-      </YStack>
+      <View
+        testID="root-loading"
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          backgroundColor: board.instrumentBackground.hex,
+        }}
+      >
+        {!launching && <ActivityIndicator size="large" color={board.marker.hex} />}
+      </View>
     )
   }
 

@@ -6,10 +6,11 @@ url: ${VERIFY_URL}
 # .cursor/skills/verify-wander-fit/features/first-run.md.
 - runFlow: ../subflows/_evidence-start.yaml
 - extendedWaitUntil:
-    visible: "Let's build your plan for this season."
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
     timeout: 90000
 - assertNotVisible: "WELCOME BACK"
-- assertVisible: "AsraFit"
+- assertVisible: "ASRAFIT"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 01-promise

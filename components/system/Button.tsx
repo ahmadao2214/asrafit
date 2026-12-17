@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Platform, Pressable, type GestureResponderEvent } from 'react-native'
+import { Platform, Pressable, type GestureResponderEvent, type HostInstance } from 'react-native'
 import { Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import type { Scheme, Sport } from '../../lib/sportTokens'
@@ -13,6 +13,7 @@ export const ACTION_BUTTON_RADIUS = 14
 export const TEXT_ACTION_MIN_HEIGHT = 44
 
 export interface ActionButtonProps {
+  ref?: React.Ref<HostInstance>
   /** Button label (also used as default accessibilityLabel). */
   label: string
   onPress?: () => void
@@ -35,6 +36,7 @@ export interface ActionButtonProps {
  * Never painted with `marker` or any brand blue.
  */
 export function ActionButton({
+  ref,
   label,
   onPress,
   disabled = false,
@@ -55,6 +57,7 @@ export function ActionButton({
 
   return (
     <Pressable
+      ref={ref}
       testID={testID}
       onPress={isDisabled ? undefined : onPress}
       onPressIn={() => {

@@ -1,3 +1,4 @@
+import { useTodayLaunch } from '../../components/launch/LaunchContext'
 import { BugAction } from '../../components/feedback/BugAction'
 import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
@@ -116,7 +117,17 @@ export default function TodayRoute() {
 }
 
 function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Scheme }) {
-  if (model.status === 'loading' || model.status === 'signed-out') {
+  // The session query follows the workout query. A provisional Start button
+  // may still become View Workout, so it cannot receive the handoff yet.
+  const pendingStart =
+    model.status === 'today' &&
+    !!model.data.scorebug &&
+    !!model.data.workout &&
+    !model.data.workout.done &&
+    !model.locked &&
+    model.startPending
+  const { startButtonRef, waitingForStart } = useTodayLaunch(model.status, pendingStart)
+  if (waitingForStart || model.status === 'loading' || model.status === 'signed-out') {
     return (
       <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>
         <TodayStatus signedOut={model.status === 'signed-out'} />
@@ -139,6 +150,7 @@ function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Sche
 
   return (
     <TodayScreen
+      startButtonRef={startButtonRef}
       sport={model.sport}
       scheme={scheme}
       {...model.data}

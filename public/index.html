@@ -8,6 +8,8 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="AsraFit" />
+    <meta name="application-name" content="AsraFit" />
     <title>%WEB_TITLE%</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
@@ -33,6 +35,8 @@
           background-color: #000;
         }
       }
+      /* Expo mounts its empty wrappers before the first screen has fonts. */
+      #root { background-color: #110c08; }
     </style>
   </head>
 

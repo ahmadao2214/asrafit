@@ -10,7 +10,7 @@ const MIN_HINT_HEIGHT = 140
  * Both Fabric and react-native-web expose the ScrollView methods on its host.
  * Use its viewport, not the window, so a tab bar or footer can't clip a target.
  */
-function enclosingScroll(node: HostInstance) {
+export function enclosingScroll(node: HostInstance) {
   for (let parent = node.parentElement; parent; parent = parent.parentElement) {
     if ('getScrollResponder' in parent && 'scrollTo' in parent) return parent as ScrollViewInstance
   }

@@ -7,8 +7,12 @@ const readJson = (relPath: string) => JSON.parse(fs.readFileSync(path.join(ROOT,
 describe('store release config (app.json)', () => {
   const { expo } = readJson('app.json')
 
-  it('shows WanderFit and keeps the store identities', () => {
-    expect(expo.name).toBe('WanderFit')
+  it('shows AsraFit and keeps the store identities', () => {
+    expect(expo.name).toBe('AsraFit')
+    expect(expo.web.name).toBe(expo.name)
+    expect(expo.ios.infoPlist.CFBundleDisplayName ?? expo.name).toBe(expo.name)
+    expect(expo.updates.url).toBe(`https://u.expo.dev/${expo.extra.eas.projectId}`)
+    expect(expo.runtimeVersion.policy).toBe('fingerprint')
     expect(expo.slug).toBe('asra-fit')
     expect(expo.scheme).toBe('wanderfit')
     expect(expo.ios.bundleIdentifier).toBe('com.offseason.asrafit')
