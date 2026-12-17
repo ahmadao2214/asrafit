@@ -24,7 +24,7 @@ export const platforms = [
 ]
 
 const featuresDir = path.join(root, '.cursor/skills/verify-wander-fit/features')
-const repoUrl = 'https://github.com/ahmadao2214/wander-fit-app'
+const repoUrl = `${process.env.GITHUB_SERVER_URL || 'https://github.com'}/${process.env.GITHUB_REPOSITORY || 'ahmadao2214/asrafit'}`
 
 export function escapeHtml(value) {
   return String(value ?? '')

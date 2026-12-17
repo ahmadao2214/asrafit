@@ -1,6 +1,6 @@
 # AsraFit beta cutover
 
-Use the canonical landing URL. The old landing URL forwards to it. Keep both web hosts available until authentication and session checks pass. Registration, DNS and project attachment, production settings, deployment, redirects and releases need separate approval. A merge alone does not publish either site.
+Use [asrafit.app](https://asrafit.app) for the landing site and [app.asrafit.app](https://app.asrafit.app) for the web app. Each legacy Vercel host now sends a temporary 307 to its corresponding domain. Registration, DNS and project attachment, production settings, deployment, redirects and releases need separate approval. A merge alone does not publish either site.
 
 | Existing Vercel project, identified by its working host | Target host | Public content |
 | --- | --- | --- |
@@ -16,13 +16,13 @@ Use the canonical landing URL. The old landing URL forwards to it. Keep both web
 
 ## Domain attachment on December 17, 2026
 
-Vercel registered `asrafit.app` and attached each host to the project above. Both old hosts stayed active without redirection. The registry lists `ns1.vercel-dns.com` and `ns2.vercel-dns.com`. The initial zone had apex and wildcard ALIAS records and three CAA records, with no MX or TXT records. Both targets served valid Let's Encrypt certificates. Auto-renew is off. Check for a registrar verification email promptly and confirm contact status in Vercel. Renew manually before December 17, 2027 to retain the domain.
+Vercel registered `asrafit.app` and attached each host to the project above. Both old hosts stayed active without redirection. The registry lists `ns1.vercel-dns.com` and `ns2.vercel-dns.com`. The initial zone had apex and wildcard ALIAS records and three CAA records, with no MX or TXT records. Both targets served valid Let's Encrypt certificates. Auto-renew is off. Vercel reported contact verification pending on December 17. Confirm the registrant email by December 31, 2026 at 13:10 UTC. Renew manually before December 17, 2027 to retain the domain.
 
 Read-only checks matched the old and new homepages, public pages, assets, web sign-in, a history bookmark and the retired callback. The deletion topic was preselected. The initial deployments still lacked both dated policies and the desktop QR handoff. The active Clerk development instance retained `wanderfit://oauth`, but reported the old display name used by its email templates. No sign-in, submission or session migration was inferred from those checks.
 
 ## Landing release on December 17, 2026
 
-The [rename](https://github.com/ahmadao2214/wander-fit-app/issues/252) and [domain migration](https://github.com/ahmadao2214/wander-fit-app/issues/258) share a release checklist. Before redirection, both landing aliases served the AsraFit page, install links, assets, signup, support, deletion and December 16 draft policies. All 19 sampled paths on each host returned 200 over HTTPS and matched the staged files byte for byte. The desktop QR decoded to `https://asrafit.app/#access` and the flyer to `https://asrafit.app/?ref=gym-flyer`. The web project retained its prior deployment. Both web aliases reached Sign in. Authenticated sessions and installed labels still need verification.
+The [rename](https://github.com/ahmadao2214/asrafit/issues/252) and [domain migration](https://github.com/ahmadao2214/asrafit/issues/258) share a release checklist. Before redirection, both landing aliases served the AsraFit page, install links, assets, signup, support, deletion and December 16 draft policies. All 19 sampled paths on each host returned 200 over HTTPS and matched the staged files byte for byte. The desktop QR decoded to `https://asrafit.app/#access` and the flyer to `https://asrafit.app/?ref=gym-flyer`. The web project retained its prior deployment. Both web aliases reached Sign in. Authenticated sessions and installed labels were still unverified at that point.
 
 One approved synthetic signup and one general support request from `asrafit.app` each returned 200. Convex stored one free beta signup with source `gym-flyer` and one open request with topic `support`. No deletion request was submitted. Both test records remain in production.
 
@@ -30,19 +30,28 @@ The old landing domain now uses a temporary Vercel **307** to `asrafit.app`. All
 
 ## Web release on December 17, 2026
 
-The web-only release came from the December 15 source at `b962e791`. A local export reproduced all 93 public files from the prior deployment byte for byte. The release added the AF launch animation, Welcome, icons and AsraFit metadata. New consent now links to and records `2026-12-16.1`. The previous web app had recorded November 22 while opening unversioned pages. No prior records changed. Check older installed clients separately.
+The web-only release (`1b572804`) came from the December 15 source at `b962e791`. A local export reproduced all 93 public files from the prior deployment byte for byte. The release added the AF launch animation, Welcome, icons and AsraFit metadata. New consent now links to and records `2026-12-16.1`. The previous web app had recorded November 22 while opening unversioned pages. No prior records changed. Check older installed clients separately.
 
-Both web aliases serve the same release directly. The package retained the previous SPA fallback and older lazy-loaded files for existing tabs. The packaged icon links include their content hashes as query parameters. All 196 HTTPS checks across both hosts matched the staged responses, including the icon URLs, history bookmark, Sign in and callback. Chrome reached Welcome and Sign in with motion on and off. Sign-in, First Run, app tour and Settings legal passed against the separate test backend on the newer branch. These tests cannot establish production session continuity across origins.
+Before redirection, both web aliases served the same release directly. The package retained the previous SPA fallback and older lazy-loaded files for existing tabs. The packaged icon links include their content hashes as query parameters. All 196 HTTPS checks across both hosts matched the staged responses, including the icon URLs, history bookmark, Sign in and callback. Chrome reached Welcome and Sign in with motion on and off. Sign-in, First Run, app tour and Settings legal passed against the separate test backend on the newer branch. These tests cannot establish production session continuity across origins.
 
-For rollback, restore the previous web deployment on the same project with approval. Check both aliases, including the history bookmark and callback, then recheck the consent links and version. Keep the landing redirect independent.
+Before enabling the redirect, we signed in with the shared test account on each live host. The session survived refresh on both. The account had no live program, so Profile was unavailable. We used **Use a different account** on the plan preview and verified that both sessions stayed signed out after reload. No plan or consent was saved. The Profile sign-out button and third-party login providers still need separate checks.
 
-The December 17 production Convex function inventory lacked `onboarding.claimAppTour`, `onboarding.finishAppTour`, `/bug-report`, `feedback.recordSignedOutBug` and `feedback.expireSignedOutBugs`. Complete the [compatibility rollout](BUILDS.md#pilot-reporting-and-tour-rollout) before deploying a full export from the newer branch. Keep the old web host serving directly until the login, draft and session checks below pass.
+The old web domain now sends a **307** to `app.asrafit.app`. All 105 HTTPS checks reached the expected bytes in one hop. Tests included the sign-in and callback routes, a history bookmark, repeated and encoded query values, scripts, fonts and icons. All 27 landing redirect checks passed again. Sessions and drafts remain origin-specific. Visitors may have to sign in again, and the new host cannot read a draft saved on the old host.
+
+To roll back web routing with approval, clear the redirect target and status on `wanderfit-web-beta.vercel.app` and verify direct responses on both aliases. If the release itself needs rollback, restore the previous web deployment on the same project with approval. Check both aliases, including the history bookmark and callback, then recheck the consent links and version. Keep the landing redirect independent.
+
+The December 17 production Convex function inventory lacked `assistantAccess.allow`, `assistantAccess.revoke`, `assistantAccess.status`, `onboarding.claimAppTour`, `onboarding.finishAppTour`, `/bug-report`, `feedback.recordSignedOutBug` and `feedback.expireSignedOutBugs`. Complete the [compatibility rollout](BUILDS.md#pilot-reporting-and-tour-rollout) before deploying a full export from the newer branch.
 
 The November 22 terms and privacy policy predate the versions in Git. Preserve the original files byte for byte under `/terms/2026-11-22` and `/privacy/2026-11-22` on subsequent deployments. Copy them from the verified release before replacing it. Preserve the existing static routing and add explicit routes for dated directories with and without a trailing slash. Check both versions against their source files.
 
+## Remaining release checks
+
+- The approved [AF design](https://github.com/ahmadao2214/asrafit/issues/253) shipped on the web. Android preview 11 used the artwork with the old launcher name. Verify the updated installed label on both platforms, the Home Screen artwork, iPhone cold launch and TestFlight listing on the next separately approved builds.
+- The December 17 preview environment check passed. Production still uses a development Clerk instance and has Apple sign-in disabled. Follow the [production sign-in plan](PRODUCTION_AUTH_CUTOVER.md) before a production build or update. Keep the current APK and TestFlight destinations until replacement is authorized.
+
 ## What keeps its old name
 
-The Expo display name and web name are AsraFit. New binaries use the new launcher name. Keep the bundle and package IDs, signing keys, EAS project, update URL, fingerprint policy, channels, native callback, Clerk instance, age checks, draft keys and MCP identifiers intact. The package and repository names, test backend, tooling paths, historical decisions and test fixtures are internal. WanderFit is the legal operator in the existing terms and privacy documents. Preserve the body of each revision.
+The Expo display name and web name are AsraFit. New binaries use the new launcher name. Keep the bundle and package IDs, signing keys, EAS project, update URL, fingerprint policy, channels, native callback, Clerk instance, age checks, draft keys and MCP identifiers intact. GitHub now uses [ahmadao2214/asrafit](https://github.com/ahmadao2214/asrafit) and the T3 project title is AsraFit. Keep the existing local checkout paths, private package name, test backend, historical decisions and test fixtures. WanderFit is the legal operator in the existing terms and privacy documents. Preserve the body of each revision.
 
 Check App Store Connect, TestFlight, Play Console, Clerk sender name, codes and email templates, provider consent screens and the external pilot guide before invitations. Use **AsraFit** as the product name. Verify the seller and any reply-to mailbox independently. Do not promise a new mailbox or change the legal entity. Update support, privacy, account deletion and invite URLs only after verification. Confirm the installed label and icon on both platforms with the next separately approved build. An OTA cannot change the launcher label.
 
@@ -73,7 +82,7 @@ Review the generated files. The desktop QR must decode to `https://asrafit.app/#
 Publish the policy that covers both old and updated clients. Keep the disclosure about approximate location until older clients have retired and PostHog settings are verified. Before releasing an app with signed-out reporting or tour hints, follow the [backend compatibility checks](BUILDS.md). Confirm signed-out expiry is installed before accepting any reports.
 
 1. Run the [landing checks](../landing/README.md#local-checks) and normal release checks. Publish the matching privacy and terms pages on both landing aliases first, keeping the current homepage, install links and native invitations in place. Keep the rest of the live release's files too, because its older policy and support pages still load `/assets/favicon.svg` and `/assets/apple-touch-icon.png`, which this repo no longer stores. Verify the version and content returned by both legal URLs against the checkout and the acceptance version in `lib/legal.ts`. Keep the existing web and mobile bundles in service if any page is missing or stale. Verify the new web project only after the policy checks pass. For a static Vercel upload, stage the approved web export only and copy the repository's [vercel.web.json](../vercel.web.json) to its root as `vercel.json`. The fallback serves `index.html` for client routes after real files. Check that JS, fonts and images still return their own content types. Keep this rewrite out of the landing project. Do not upload source maps, environment files or the repository root.
-2. On the new web alias, reload a valid deep link such as a saved workout with a query string, sign in using an approved test account, refresh, then sign out. Verify email and enabled single sign-on methods on both hosts. Check the browser console for origin or callback failures. Test a clean session and an existing session.
+2. **Before enabling redirects**, check each web host directly. Once the redirect is active, both addresses reach the canonical origin. On the new web alias, reload a valid deep link such as a saved workout with a query string, sign in using an approved test account, refresh, then sign out. Verify email and enabled single sign-on methods on both hosts. Check the browser console for origin or callback failures. Test a clean session and an existing session.
 3. Only after the new web alias works, release the static landing files to the landing project. Stage public HTML (including the five subdirectories), stylesheets, `contact.mjs`, fonts and licenses, referenced assets, both flyer files, `robots.txt` and `sitemap.xml`. Exclude tests, scripts, documentation, dotfiles, credentials and local project state. No Expo build is needed for this site.
 4. Verify both hosts before redirecting. On the landing page use `/?preview=1&ref=gym-flyer` for the no-write signup check. Visit `/#access`, try the exercise clips in both themes, open the embedded terms and privacy policy, and verify the standalone policy links. Open `/support?topic=delete_account` and check the preselection **without submitting**. A hosted support form is live. Check the canonical URL, social image, sitemap and both flyer formats. Scan the desktop code on iPhone and Android. Confirm that `/#access` shows the matching install option first, with the other links available. Scan the flyer separately and verify `?ref=gym-flyer` before printing.
 
@@ -81,7 +90,7 @@ Publish the policy that covers both old and updated clients. Keep the disclosure
 
 The previous checked-in flyer encoded `https://wanderfit.app/?ref=gym-flyer`. The Vercel aliases alone cannot forward that address. Check whether any copies were distributed and whether the team controls that domain. If it is controlled, retain its existing routing or forward it to the verified landing host with the same path and query. If it is unavailable, replace affected flyers. Do not assume ownership of the domain.
 
-Leave the old hosts attached as working aliases if redirects are unavailable or would disrupt login. When the new sites are verified and existing sessions can move, use a temporary **307** redirect from each old host to its own target. Use Vercel's domain redirect with path and query preservation or the following host-specific project rule. This example is for the landing project. For web, substitute both web hostnames and retain its SPA rewrite. Never redirect every host on a project.
+Keep the old hosts attached. Both redirects are configured at the Vercel domain level. If replacing a domain redirect with a project rule, use a host-specific temporary **307** and verify the path and query before retiring the original rule. This example is for the landing project. For web, substitute both web hostnames and retain its SPA rewrite. Never redirect every host on a project.
 
 ```json
 {
@@ -108,9 +117,10 @@ for host in wanderfit-beta.vercel.app asrafit.app; do
 done
 curl -sSIL 'https://wanderfit-beta.vercel.app/?ref=gym-flyer&utm_source=gym%20A&tag=1&tag=2'
 curl -sSIL 'https://wanderfit-beta.vercel.app/support?topic=delete_account'
-curl -sSIL 'https://wanderfit-web-beta.vercel.app/history?from=bookmark'
+curl -sSIL 'https://wanderfit-web-beta.vercel.app/history?from=bookmark&tag=one&tag=two&v=hello%20world&next=%2Fprofile%3Fa%3D1%26b%3D2'
+curl -sSIL 'https://wanderfit-web-beta.vercel.app/sign-in?next=%2Fhistory'
 ```
 
-## Roll back
+## Full cutover rollback
 
 Remove the old-to-new redirects first. Restore the recorded good deployments on the original projects and verify the old landing, install, support and sign-in routes. Keep the new aliases attached to working versions for already shared links and printed flyers. If needed, temporarily redirect **new to old** with path and query intact only after confirming the reverse redirects are gone. Retain both origins in Clerk and Convex while either receives traffic. Keep serving the matching policy versions for bundles still in use. Restore the previous release environment overrides before exporting again. No database migration, user deletion, native rebuild or change to the invite or APK is part of this rollback.

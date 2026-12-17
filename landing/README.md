@@ -1,6 +1,6 @@
 # AsraFit beta site
 
-[The landing page](https://asrafit.app/) and [the web app](https://app.asrafit.app/) use separate Vercel projects. The old landing host redirects to this site. Both web app hosts remain active during the [cutover](../docs/ASRAFIT_BETA_CUTOVER.md).
+[The landing page](https://asrafit.app/) and [the web app](https://app.asrafit.app/) use separate Vercel projects. Each old Vercel address now redirects to the matching AsraFit domain. See the [verification and rollback steps](../docs/ASRAFIT_BETA_CUTOVER.md).
 
 Merging here doesn't deploy. The December 17 release included the signup and policy pages from this folder. Preserve the live-only November 22 policy archives and legacy asset paths on future releases. See the [release record](../docs/ASRAFIT_BETA_CUTOVER.md#landing-release-on-december-17-2026).
 

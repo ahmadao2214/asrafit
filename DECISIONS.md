@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-17 · Astra · Keep the local checkout paths and Expo slug stable across the AsraFit repository rename so existing worktrees, signing and updates continue to work.
 - 2026-12-17 · Azhar · Keep only what the landing page uses in `landing/`, with the live finishing-move clips and the newer policy pages. Keep the printed flyer files.
 - 2026-12-17 · Astra · Use the verified AsraFit domains and the approved #253 artwork. Preserve app IDs, update channels, storage and callbacks. Fade the launch mark before revealing Start when a late mount puts the button underneath it.
 - 2026-12-17 · Azhar · Use the F’s copper for “Earn your spot.” on Welcome. Keep the rest of the line muted and both sentences at regular weight.
