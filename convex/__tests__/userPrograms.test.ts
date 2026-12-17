@@ -74,6 +74,108 @@ const intake = (sportId: Id<'sports'>) => ({
   ageGroup: '14-17' as const,
 })
 
+describe('training equipment', () => {
+  const gym = { mode: 'gym' as const, gear: [] }
+  const home = { mode: 'home' as const, gear: ['dumbbell', 'band'] }
+
+  it('defaults new and legacy programs to Gym, including the current program state', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    const { programId } = await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    const { programs, intakes } = await rows(t, userId)
+    expect(programs[0].equipmentSetup).toEqual(gym)
+    expect(intakes[0].equipmentSetup).toEqual(gym)
+    await t.run((ctx) => ctx.db.patch(programId, { equipmentSetup: undefined }))
+    expect(await athlete.query(api.userPrograms.getEquipmentSetup, {})).toEqual(gym)
+    expect(
+      (await athlete.query(api.userPrograms.getCurrentUserProgram, {}))?.equipmentSetup
+    ).toEqual(gym)
+    expect(
+      (await athlete.query(api.userPrograms.getCurrentProgramState, {}))?.equipmentSetup
+    ).toEqual(gym)
+  })
+
+  it('snapshots the current default when a phase check-in creates a new intake', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    const { programId } = await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    await athlete.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: home })
+    await t.run((ctx) => ctx.db.patch(programId, { reassessmentPendingForPhase: 'GPP' }))
+    await athlete.mutation(api.userPrograms.completeReassessment, {
+      phaseDifficulty: 'just_right',
+      maxesUpdated: false,
+      decision: 'repeat',
+    })
+    const { programs, intakes } = await rows(t, userId)
+    expect(programs[0].equipmentSetup).toEqual(home)
+    expect(intakes.find((row) => row.intakeType === 'reassessment')?.equipmentSetup).toEqual(home)
+    expect(intakes.find((row) => row.intakeType === 'initial')?.equipmentSetup).toEqual(gym)
+  })
+
+  it('keeps an existing program, edits only the active default, and carries it into reassessment', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      equipmentSetup: { mode: 'home', gear: ['band', 'dumbbell', 'unknown', 'band'] },
+    })
+    await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      equipmentSetup: gym,
+    })
+    expect(await athlete.query(api.userPrograms.getEquipmentSetup, {})).toEqual(home)
+    const bodyweight = { mode: 'home' as const, gear: [] }
+    await athlete.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: bodyweight })
+    expect(
+      (await athlete.query(api.userPrograms.getCurrentProgramState, {}))?.equipmentSetup
+    ).toEqual(bodyweight)
+    const next = await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      intakeType: 'reassessment',
+    })
+    const { programs, intakes } = await rows(t, userId)
+    expect(programs[0].equipmentSetup).toEqual(bodyweight)
+    expect(intakes.find((row) => row._id === next.intakeResponseId)?.equipmentSetup).toEqual(
+      bodyweight
+    )
+    expect(intakes.find((row) => row.intakeType === 'initial')?.equipmentSetup).toEqual(home)
+    await athlete.mutation(api.userPrograms.setEquipmentSetup, {
+      equipmentSetup: { mode: 'gym', gear: ['band'] },
+    })
+    expect(await athlete.query(api.userPrograms.getEquipmentSetup, {})).toEqual(gym)
+  })
+
+  it('isolates the signed-in athlete and refuses writes without a program', async () => {
+    const t = newTest()
+    const { sportId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      equipmentSetup: home,
+    })
+    await t.run((ctx) =>
+      ctx.db.insert('users', {
+        clerkId: 'other',
+        email: 'other@example.com',
+        name: 'Other',
+        createdAt: Date.now(),
+      })
+    )
+    const other = t.withIdentity({ subject: 'other' })
+    expect(await other.query(api.userPrograms.getEquipmentSetup, {})).toEqual(gym)
+    await expect(
+      other.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: gym })
+    ).rejects.toThrow('Program not found')
+    await expect(
+      t.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: gym })
+    ).rejects.toThrow('Not authenticated')
+    expect(await athlete.query(api.userPrograms.getEquipmentSetup, {})).toEqual(home)
+  })
+})
+
 describe('season date after intake is redone', () => {
   // Deterministic equal-millisecond regression: both intakes share completedAt.
   afterEach(() => {

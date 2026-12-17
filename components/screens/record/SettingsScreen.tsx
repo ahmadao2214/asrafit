@@ -6,6 +6,7 @@ import {
   ChartNoAxesColumn,
   Clipboard,
   ClipboardCheck,
+  Dumbbell,
   FileText,
   HeartPulse,
   LifeBuoy,
@@ -17,6 +18,7 @@ import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
 import { CONNECTOR_NAME } from '../../../lib/connectorPrompt'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
+import type { EquipmentSetup } from '../../../lib/trainingEquipment'
 import {
   Body,
   Divider,
@@ -29,7 +31,14 @@ import {
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
-export type SettingsRowId = 'support' | 'privacy' | 'terms' | 'disclaimer' | 'analytics' | 'delete'
+export type SettingsRowId =
+  | 'equipment'
+  | 'support'
+  | 'privacy'
+  | 'terms'
+  | 'disclaimer'
+  | 'analytics'
+  | 'delete'
 
 /** Works in any assistant that takes a remote MCP connector. */
 export const CONNECTOR_STEPS = [
@@ -64,6 +73,7 @@ export interface SettingsReplayRow {
 export interface SettingsScreenProps {
   sport: Sport | string
   scheme: Scheme
+  equipmentMode?: EquipmentSetup['mode']
   /**
    * The MCP connector address. A real build derives it from its Convex
    * URL; `null` says the build has none. Defaults to a sample for stories.
@@ -117,6 +127,7 @@ export interface SettingsScreenProps {
 export function SettingsScreen({
   sport,
   scheme,
+  equipmentMode,
   connectorAddress = 'https://example.convex.site/mcp',
   showAssistant = true,
   assistantChecked = false,
@@ -159,6 +170,17 @@ export function SettingsScreen({
       overlay={overlay}
       testID={testID}
     >
+      {equipmentMode ? (
+        <SurfaceCard sport={sport} scheme={scheme} padded={false}>
+          <RecordRow
+            icon={Dumbbell}
+            label="Training equipment"
+            value={equipmentMode === 'gym' ? 'Gym' : 'Home'}
+            onPress={open('equipment')}
+            testID={`${testID}-equipment`}
+          />
+        </SurfaceCard>
+      ) : null}
       {showPrivacy ? (
         <YStack gap="$2" testID={assistantChecked ? `${testID}-access-checked` : undefined}>
           <RecordGroup

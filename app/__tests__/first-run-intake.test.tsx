@@ -225,6 +225,39 @@ describe('First Run season', () => {
 })
 
 describe('First Run days', () => {
+  it('defaults to Gym and stores optional Home gear without changing the days', async () => {
+    await show(<FirstRunDays />)
+    expect(isOn(screen.getByTestId('first-run-equipment-gym'))).toBe(true)
+    expect(screen.queryByTestId('first-run-equipment-gear-band')).toBeNull()
+    await press('first-run-equipment-home')
+    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: [] })
+    expect(screen.getByText(/Bodyweight is included/)).toBeTruthy()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(5)
+    await press('first-run-equipment-gear-dumbbell')
+    await press('first-run-equipment-gear-band')
+    await press('first-run-equipment-home')
+    expect(isOn(screen.getByTestId('first-run-equipment-gear-band'))).toBe(true)
+    await press('first-run-equipment-gear-dumbbell')
+    await press('first-run-primary-cta')
+    expect((await testDraft.reopen()).answers).toMatchObject({
+      equipmentSetup: { mode: 'home', gear: ['band'] },
+      trainingDays: [1, 3, 5],
+    })
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
+  })
+
+  it('restores valid gear from a draft and clears it when switching to Gym', async () => {
+    await testDraft.seed({
+      answers: { equipmentSetup: { mode: 'home', gear: ['bench', 'bad', 'bench'] } },
+    })
+    await show(<FirstRunDays />)
+    expect(isOn(screen.getByTestId('first-run-equipment-gear-bench'))).toBe(true)
+    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: ['bench'] })
+    await press('first-run-equipment-gym')
+    expect(screen.queryByTestId('first-run-equipment-gear-bench')).toBeNull()
+    expect(answers()?.equipmentSetup).toEqual({ mode: 'gym', gear: [] })
+  })
+
   it('starts on Mon/Wed/Fri, saves a toggle, and stores the days on Continue', async () => {
     await show(<FirstRunDays />)
     expect(screen.getByTestId('training-days-summary').props.children).toBe('3 sessions a week')

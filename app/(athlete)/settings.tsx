@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Platform, Share } from 'react-native'
 import { useRouter } from 'expo-router'
+import { useMutation } from 'convex/react'
+import { api } from '../../convex/_generated/api'
 import * as WebBrowser from 'expo-web-browser'
 import { mcpAddress } from '../../lib/mcpAddress'
 import { connectorSetupPrompt } from '../../lib/connectorPrompt'
@@ -10,6 +12,7 @@ import { useAssistantAccess } from '../../hooks/useAssistantAccess'
 import { useTelemetryPreferences } from '../../hooks/useTelemetryPreferences'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { AssistantAccessSheet } from '../../components/settings/AssistantAccessSheet'
+import { TrainingEquipmentSheet } from '../../components/settings/TrainingEquipmentSheet'
 import { HealthDisclaimerSheet } from '../../components/settings/HealthDisclaimerSheet'
 import { DeleteAccountSheet } from '../../components/settings/DeleteAccountSheet'
 import { SettingsScreen, type SettingsRowId } from '../../components/screens/record/SettingsScreen'
@@ -98,7 +101,10 @@ export default function AthleteSettingsScreen() {
   const address = mcpAddress(process.env.EXPO_PUBLIC_CONVEX_URL)
   const router = useRouter()
   const { user } = useAuth()
-  const { sport, scheme } = useAthleteTheme()
+  const { sport, scheme, program } = useAthleteTheme()
+  const equipmentSetup = user && program?.equipmentSetup
+  const saveEquipment = useMutation(api.userPrograms.setEquipmentSetup)
+  const [editingEquipmentFor, setEditingEquipmentFor] = useState<string | null>(null)
   const telemetry = useTelemetryPreferences({
     analyticsOptOut: user?.analyticsOptOut === true,
   })
@@ -128,7 +134,8 @@ export default function AthleteSettingsScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const onOpenRow = (row: SettingsRowId) => {
-    if (row === 'support') openLink(LEGAL_URLS.support)
+    if (row === 'equipment') setEditingEquipmentFor(user?._id ?? null)
+    else if (row === 'support') openLink(LEGAL_URLS.support)
     else if (row === 'privacy') openLink(LEGAL_URLS.privacy)
     else if (row === 'terms') openLink(LEGAL_URLS.terms)
     else if (row === 'disclaimer') setDisclaimerOpen(true)
@@ -139,6 +146,7 @@ export default function AthleteSettingsScreen() {
       <SettingsScreen
         sport={sport}
         scheme={scheme}
+        equipmentMode={equipmentSetup?.mode}
         connectorAddress={address}
         showAssistant={Boolean(user) && (assistant.eligible === true || assistantRestricted)}
         assistantChecked={assistant.eligible !== undefined}
@@ -164,6 +172,19 @@ export default function AthleteSettingsScreen() {
         onBack={() => router.navigate('/(athlete)/profile')}
         overlay={
           <>
+            {user && equipmentSetup ? (
+              <TrainingEquipmentSheet
+                key={user._id}
+                open={editingEquipmentFor === user._id}
+                value={equipmentSetup}
+                onClose={() =>
+                  setEditingEquipmentFor((current) => (current === user._id ? null : current))
+                }
+                onSave={(next) => saveEquipment({ equipmentSetup: next })}
+                sport={sport}
+                scheme={scheme}
+              />
+            ) : null}
             <HealthDisclaimerSheet
               open={disclaimerOpen}
               onOpenChange={setDisclaimerOpen}
