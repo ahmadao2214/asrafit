@@ -16,7 +16,7 @@ An athlete rates the app privately, reports a bug, or requests a feature from in
 - Sign in, tap the Profile tab, then a row under "Feedback & support", just above Settings and Sign Out.
 - Open **Report a bug** from Profile. The form suggests the last screen you visited, including the week or month calendar. Tap **Change** to pick another screen.
 - Workout detail, the active exercise and completed workout reviews each have one bug icon. The warm-up, exercise details, finish summary, sheets, drawers and dialogs have none.
-- A report action appears if Google sign-in fails, Today cannot load the account, a program or workout is missing, a workout has no exercises, a page is missing or a flow crashes. The root crash screen offers a text action. Normal loading, sign-in and signed-out screens have no report action.
+- A report action appears if Google sign-in fails, Today cannot load the account, a workout is missing, a workout has no exercises, a page is missing or a flow crashes. The root crash screen offers a text action. Normal loading, empty program, sign-in and signed-out screens have no report action.
 - The rating also opens by itself on Today after the 2nd completed workout.
 
 ## Driving it with Maestro

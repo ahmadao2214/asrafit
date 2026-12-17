@@ -186,7 +186,7 @@ afterEach(() => {
 })
 
 describe('Program route', () => {
-  it('offers reporting when the program is missing, once loading has finished', () => {
+  it('keeps loading and the pre-intake empty state free of reporting controls', () => {
     const open = jest.fn()
     const route = () => (
       <BugReporter.Provider value={{ current: 'program', reporting: false, open }}>
@@ -194,14 +194,13 @@ describe('Program route', () => {
       </BugReporter.Provider>
     )
     mockCalendar = undefined
-    const { getByText, queryByRole, getByRole, rerender } = render(route(), { wrapper })
+    const { getByText, queryByRole, rerender } = render(route(), { wrapper })
     expect(getByText('Loading...')).toBeTruthy()
     expect(queryByRole('button', { name: /report/i })).toBeNull()
     mockCalendar = null
     rerender(route())
     expect(getByText('No program yet')).toBeTruthy()
-    fireEvent.press(getByRole('button', { name: /report/i }))
-    expect(open).toHaveBeenCalledWith({ screen: 'program', control: 'screen' })
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
   })
 
   it("draws the athlete's scorebug, season slider and this week from the calendar", () => {

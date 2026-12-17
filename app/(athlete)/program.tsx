@@ -1,4 +1,4 @@
-import { BugAction, useBugSubview } from '../../components/feedback/BugAction'
+import { useBugSubview } from '../../components/feedback/BugAction'
 import { useCallback, useEffect } from 'react'
 import { Spinner, YStack } from 'tamagui'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -37,7 +37,6 @@ function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-prog
         <>
           <Body fontWeight="600">No program yet</Body>
           <Supporting text="center">Complete the intake to build your training program.</Supporting>
-          <BugAction />
         </>
       )}
     </YStack>
