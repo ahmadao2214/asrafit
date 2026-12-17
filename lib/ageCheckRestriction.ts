@@ -76,8 +76,9 @@ export function createAgeCheckRestriction(storage: RestrictionStorage): AgeCheck
           // The wait is over: clear it, so the athlete can check again.
           restrictedAt = null
           try {
-            await storage.removeItem(AGE_CHECK_RESTRICTION_KEY)
+            // Keep the expired timestamp until no legacy flag can restart the wait.
             await storage.removeItem(LEGACY_AGE_GATE_KEY)
+            await storage.removeItem(AGE_CHECK_RESTRICTION_KEY)
           } catch {
             console.warn('Age check restriction not cleared')
           }

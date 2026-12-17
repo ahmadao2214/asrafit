@@ -6,7 +6,8 @@
  * file stays pure and testable.
  */
 import { AGE_CHECK_VERSION } from './ageCheck'
-import type { FirstRunAnswers } from './firstRun'
+import { hasCurrentAgeCheck, type FirstRunAnswers } from './firstRun'
+import { AGE_CHECK_RESTRICTION_KEY, LEGACY_AGE_GATE_KEY } from './ageCheckRestriction'
 
 export const FIRST_RUN_STEPS = ['promise', 'sport', 'season', 'days', 'about', 'reveal'] as const
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number]
@@ -59,11 +60,21 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   ) {
     answers.ageGroup = r.ageGroup as FirstRunAnswers['ageGroup']
     answers.ageCheck = AGE_CHECK_VERSION
+    if (r.ageGroup === '14-17' && typeof r.ageCheckedMonth === 'number') {
+      answers.ageCheckedMonth = r.ageCheckedMonth
+    }
+    if (!hasCurrentAgeCheck(answers)) clearAgeCheck(answers)
   }
   if (typeof r.years === 'string' && YEARS.includes(r.years)) {
     answers.years = r.years as FirstRunAnswers['years']
   }
   return answers
+}
+
+function clearAgeCheck(answers: FirstRunAnswers) {
+  delete answers.ageGroup
+  delete answers.ageCheck
+  delete answers.ageCheckedMonth
 }
 
 /** Returns null for anything that isn't a usable draft. */
@@ -129,6 +140,17 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
     let stored: FirstRunDraft | null = null
     try {
       stored = parseDraft(await storage.getItem(DRAFT_KEY))
+      // The app may have closed after recording the pause, before clearing
+      // an earlier checked answer. Invalidate that draft even on a late return.
+      if (
+        stored?.answers.ageGroup &&
+        ((await storage.getItem(AGE_CHECK_RESTRICTION_KEY)) !== null ||
+          (await storage.getItem(LEGACY_AGE_GATE_KEY)) !== null)
+      ) {
+        clearAgeCheck(stored.answers)
+        if (stored.lastStep === 'reveal') stored.lastStep = 'about'
+        await write(stored)
+      }
     } catch (error) {
       console.warn('First Run draft not loaded:', error)
       // Storage that failed to read may still hold the athlete's answers, so

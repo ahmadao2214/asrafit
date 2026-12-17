@@ -88,6 +88,29 @@ describe('ageCheckRestriction', () => {
     })
   })
 
+  it('keeps the expired timestamp if legacy cleanup is interrupted', async () => {
+    const { data, storage } = memory({ [LEGACY_AGE_GATE_KEY]: '1' })
+    await createAgeCheckRestriction(storage).status(T0)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const failing = createAgeCheckRestriction({
+        ...storage,
+        removeItem: async (key) => {
+          if (key === LEGACY_AGE_GATE_KEY) throw new Error('interrupted')
+          await storage.removeItem(key)
+        },
+      })
+      expect(await failing.status(retryAtFor(T0))).toEqual({ restricted: false })
+      expect(data.get(AGE_CHECK_RESTRICTION_KEY)).toBe(String(T0))
+      expect(await createAgeCheckRestriction(storage).status(retryAtFor(T0) + DAY)).toEqual({
+        restricted: false,
+      })
+      expect(data.size).toBe(0)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('stays restricted for the session when storage fails', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
     try {

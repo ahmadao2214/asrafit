@@ -72,21 +72,40 @@ export interface FirstRunAnswers {
   ageGroup?: AgeGroup
   /** The age check version that produced `ageGroup`. Without it, the group isn't trusted. */
   ageCheck?: number
+  /** Local calendar month of a youth check. Never a birth date. */
+  ageCheckedMonth?: number
   years?: YearsChoice
 }
 
-export type CompleteFirstRunAnswers = Required<Omit<FirstRunAnswers, 'seasonStart'>> & {
+export type CompleteFirstRunAnswers = Required<
+  Omit<FirstRunAnswers, 'seasonStart' | 'ageCheckedMonth'>
+> & {
   seasonStart: string | null
+  ageCheckedMonth?: number
 }
 
-export function isComplete(answers: FirstRunAnswers): answers is CompleteFirstRunAnswers {
+export function checkMonth(now = new Date()): number {
+  return now.getFullYear() * 12 + now.getMonth()
+}
+
+export function hasCurrentAgeCheck(answers: FirstRunAnswers, now = new Date()): boolean {
+  return (
+    answers.ageCheck === AGE_CHECK_VERSION &&
+    !!answers.ageGroup &&
+    (answers.ageGroup !== '14-17' || answers.ageCheckedMonth === checkMonth(now))
+  )
+}
+
+export function isComplete(
+  answers: FirstRunAnswers,
+  now = new Date()
+): answers is CompleteFirstRunAnswers {
   return (
     !!answers.sportId &&
     answers.seasonStart !== undefined &&
     !!answers.trainingDays &&
     answers.trainingDays.length > 0 &&
-    !!answers.ageGroup &&
-    answers.ageCheck === AGE_CHECK_VERSION &&
+    hasCurrentAgeCheck(answers, now) &&
     !!answers.years
   )
 }

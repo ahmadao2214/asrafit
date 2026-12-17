@@ -1,8 +1,10 @@
 import React from 'react'
+import { AppState } from 'react-native'
+import { retryAtFor } from '../../lib/ageCheckRestriction'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { renderedText, resetRouter, router } from '../../jest/firstRunRouteMocks'
-import { formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { checkMonth, formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
 import { analytics } from '../../lib/analytics'
 
 jest.mock('../../lib/firstRunStorage', () => ({
@@ -293,6 +295,7 @@ describe('First Run about', () => {
     await answerBirth(now.getMonth() + 1, String(now.getFullYear() - 15))
     await press('first-run-primary-cta')
     expect(answers()?.ageGroup).toBe('14-17')
+    expect(answers()?.ageCheckedMonth).toBe(checkMonth(now))
   })
 
   it('shows an impossible answer inline without restricting', async () => {
@@ -327,6 +330,47 @@ describe('First Run about', () => {
     await show(<FirstRunAbout />)
     expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
     expect(screen.getByTestId('about-contact-support')).toBeTruthy()
+  })
+
+  it.each(['foreground', 'timer'])('reopens the mounted step at expiry on %s', async (mode) => {
+    jest.useFakeTimers()
+    const listener = jest.mocked(AppState.addEventListener)
+    listener.mockClear()
+    try {
+      const start = Date.now()
+      await mockRestriction.restrict(start)
+      await show(<FirstRunAbout />)
+      expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
+      await act(async () => {
+        if (mode === 'foreground') {
+          jest.setSystemTime(retryAtFor(start))
+          for (const [event, callback] of listener.mock.calls) {
+            if (event === 'change') callback('active')
+          }
+        } else {
+          await jest.advanceTimersByTimeAsync(retryAtFor(start) - start)
+        }
+      })
+      expect(screen.getByTestId('birth-year-input')).toBeTruthy()
+    } finally {
+      screen.unmount()
+      listener.mockClear()
+      jest.useRealTimers()
+    }
+  })
+
+  it('persists the pause before attempting to clear an old checked draft', async () => {
+    await testDraft.seed({ answers: { years: 'new', ageGroup: '18-35', ageCheck: 1 } })
+    await show(<FirstRunAbout />)
+    await answerBirth(1, String(new Date().getFullYear() - 10))
+    const save = jest.spyOn(testDraft.current, 'save').mockImplementationOnce(async () => {
+      expect(mockRestrictionData.size).toBe(1)
+      return testDraft.current.current()!
+    })
+    await press('first-run-primary-cta')
+    expect(save).toHaveBeenCalled()
+    expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
+    save.mockRestore()
   })
 
   it('continues with a checked group and empty birth fields', async () => {

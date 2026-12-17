@@ -4,8 +4,6 @@ A signed-out athlete opens the app on the First Run (the redesign: `components/s
 
 Check email and Google on every platform. Preview and production iOS builds with `EXPO_PUBLIC_APPLE_SIGN_IN=1` also show **Continue with Apple**. On the candidate, cancel each provider once and verify the form or draft survives. Repeat with a disposable returning account and check the same History after relaunch. Include Apple's Hide My Email in the device run. The web flow checks that Apple stays hidden.
 
-Check email and Google on every platform. Preview and production iOS builds with `EXPO_PUBLIC_APPLE_SIGN_IN=1` also show **Continue with Apple**. On the candidate, cancel each provider once and verify the form or draft survives. Repeat with a disposable returning account and check the same History after relaunch. Include Apple's Hide My Email in the device run. The web flow checks that Apple stays hidden.
-
 ## Sub-features
 
 - `first-run-promise`: a cleared browser opens on the splash (`AsraFit`, `Let's build your plan for this season.`, `Choose your sport`, `I have an account`), not `WELCOME BACK`.
@@ -48,7 +46,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 
 ### Age check (#313)
 
-- The About screen asks a neutral birth month and year. On `See your play` the device turns them into an age group (`lib/ageCheck.ts`); only the group and the check version (`ageCheck: 1`) go into the draft, the account and analytics (`age_group`). The month and year stay in the screen's memory: never in the draft, logs, network or recordings.
+- The About screen asks a neutral birth month and year. On `See your play` the device turns them into an age group (`lib/ageCheck.ts`); the draft saves the group and check version. For youth it also saves the month the check ran, so a draft reopened in a later month asks again. Only the group goes to the account and analytics (`age_group`). The month and year stay in the screen's memory: never in the draft, logs, network or recordings.
 - New enrollment opens on the first day of the month after the 14th birthday month (born May 2012: June 1, 2026). Ages 14–17 still confirm guardian permission on Save your plan.
 - An impossible month or year shows `Check your birth month and year.` and restricts nothing.
 - An underage answer clears any age group from the draft and restricts the step on the device for 30 days (`lib/ageCheckRestriction.ts`: only the time of the answer is stored), across restarts. The screen offers `Contact support` and the date to check again. After that date the question opens again.

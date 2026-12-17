@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Keyboard } from 'react-native'
+import { AppState, Keyboard } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
 import { useQuery } from 'convex/react'
 import { useFocusEffect, useRouter, type Href } from 'expo-router'
@@ -15,7 +15,13 @@ import { AGE_CHECK_VERSION, checkAge, parseBirthYear } from '../lib/ageCheck'
 import { ageCheckRestriction } from '../lib/ageCheckRestrictionStorage'
 import { LEGAL_URLS } from '../lib/legal'
 import { analytics, FIRST_RUN_STEP_INDEX, type FirstRunStepAdvancedProps } from '../lib/analytics'
-import { DEFAULT_SEASON_WEEKS, isComplete, seasonWeeksArg } from '../lib/firstRun'
+import {
+  checkMonth,
+  DEFAULT_SEASON_WEEKS,
+  hasCurrentAgeCheck,
+  isComplete,
+  seasonWeeksArg,
+} from '../lib/firstRun'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
@@ -221,18 +227,44 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
   const checking = useRef(false)
   useEffect(() => {
     let live = true
-    void ageCheckRestriction.status().then((status) => {
-      if (live) setRestrictedUntil(status.restricted ? status.retryAt : null)
+    const refresh = async () => {
+      const status = await ageCheckRestriction.status()
+      if (live && !checking.current) setRestrictedUntil(status.restricted ? status.retryAt : null)
+    }
+    void refresh()
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh()
     })
     return () => {
       live = false
+      subscription.remove()
     }
   }, [])
+  useEffect(() => {
+    if (restrictedUntil == null) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    const recheck = async () => {
+      const remaining = restrictedUntil - Date.now()
+      // Thirty days exceeds the maximum delay of a single JS timer.
+      if (remaining > 0) {
+        timer = setTimeout(recheck, Math.min(remaining, 24 * 60 * 60 * 1000))
+        return
+      }
+      const status = await ageCheckRestriction.status()
+      if (live) setRestrictedUntil(status.restricted ? status.retryAt : null)
+    }
+    void recheck()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [restrictedUntil])
   const advance = useReachStep('about', ready && restrictedUntil !== undefined)
   if (!ready || !draft || restrictedUntil === undefined) return { ready: false, props: null }
 
   const { years } = draft.answers
-  const checked = draft.answers.ageCheck === AGE_CHECK_VERSION ? draft.answers.ageGroup : undefined
+  const checked = hasCurrentAgeCheck(draft.answers) ? draft.answers.ageGroup : undefined
   const clearBirth = () => {
     setBirthMonth(null)
     setBirthYear('')
@@ -273,19 +305,20 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
           const status = await ageCheckRestriction.status()
           if (status.restricted) {
             clearBirth()
-            await save({ ageGroup: undefined, ageCheck: undefined })
             setRestrictedUntil(status.retryAt)
+            await save({ ageGroup: undefined, ageCheck: undefined, ageCheckedMonth: undefined })
             return
           }
           const started = birthMonth !== null || birthYear.trim() !== ''
-          let ageGroup = checked
+          const now = new Date()
+          let ageGroup = hasCurrentAgeCheck(draft.answers, now) ? draft.answers.ageGroup : undefined
           if (started || !ageGroup) {
             const year = parseBirthYear(birthYear)
             if (birthMonth === null || year === null) {
               setBirthError(BIRTH_INVALID_MESSAGE)
               return
             }
-            const result = checkAge(birthMonth, year, new Date())
+            const result = checkAge(birthMonth, year, now)
             Keyboard.dismiss()
             if (result.status === 'invalid') {
               setBirthError(BIRTH_INVALID_MESSAGE)
@@ -293,13 +326,17 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
             }
             clearBirth()
             if (result.status === 'underage') {
-              await save({ ageGroup: undefined, ageCheck: undefined })
               const restricted = await ageCheckRestriction.restrict()
               setRestrictedUntil(restricted.restricted ? restricted.retryAt : null)
+              await save({ ageGroup: undefined, ageCheck: undefined, ageCheckedMonth: undefined })
               return
             }
             ageGroup = result.ageGroup
-            await save({ ageGroup, ageCheck: AGE_CHECK_VERSION })
+            await save({
+              ageGroup,
+              ageCheck: AGE_CHECK_VERSION,
+              ageCheckedMonth: ageGroup === '14-17' ? checkMonth(now) : undefined,
+            })
           }
           advance('reveal', { age_group: ageGroup })
         } finally {

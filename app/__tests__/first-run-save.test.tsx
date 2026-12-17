@@ -2,7 +2,7 @@ import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { resetRouter, router } from '../../jest/firstRunRouteMocks'
-import { dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { checkMonth, dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
 import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import * as appleSignIn from '../../lib/appleSignIn'
@@ -107,6 +107,7 @@ const answers = {
   trainingDays: [1, 3, 5],
   ageGroup: '14-17' as const,
   ageCheck: 1,
+  ageCheckedMonth: checkMonth(),
   years: 'new' as const,
 }
 const now = new Date()

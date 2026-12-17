@@ -10,6 +10,7 @@ import {
   seasonStartForWeeks,
   formatSeasonDate,
   firstTrainingDate,
+  checkMonth,
   dayLabel,
   weeksUntilSeason,
   yearsForChoice,
@@ -33,8 +34,17 @@ const complete: CompleteFirstRunAnswers = {
   trainingDays: [1, 3, 5],
   ageGroup: '14-17',
   ageCheck: 1,
+  ageCheckedMonth: checkMonth(),
   years: 'new',
 }
+
+it('requires a new youth check in a later calendar month', () => {
+  const may = new Date(2026, 4, 31)
+  const draft = { ...complete, ageCheckedMonth: checkMonth(may) }
+  expect(isComplete(draft, may)).toBe(true)
+  expect(isComplete(draft, new Date(2026, 5, 1))).toBe(false)
+  expect(isComplete({ ...draft, ageGroup: '18-35' }, new Date(2026, 5, 1))).toBe(true)
+})
 
 describe('years choices', () => {
   it('maps each choice to Novice, Moderate and Advanced', () => {
