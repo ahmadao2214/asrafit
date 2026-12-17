@@ -95,6 +95,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "birth-year-input|Birth year"
 - inputText: "1995"
+- takeScreenshot: 04b-birth-check
 - swipe:
     start: 50%, 80%
     end: 50%, 20%

@@ -101,6 +101,8 @@ export interface DraftStore {
     answers?: Partial<FirstRunAnswers>
     lastStep?: FirstRunStep
   }): Promise<FirstRunDraft>
+  /** Resolve only once the device can no longer restore a pre-pause age check. */
+  invalidateAgeCheck(): Promise<void>
   /** Removes the draft, after the program is saved. */
   clear(): Promise<void>
   /** The draft as last loaded or saved, or null before the first load. */
@@ -206,6 +208,19 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         // that reads storage again merges these answers and writes them.
         if (!unread) await write(next)
         return next
+      }),
+    invalidateAgeCheck: () =>
+      enqueue(async () => {
+        const current = await read()
+        if (unread) throw new Error('Draft could not be read')
+        const next = { ...current, answers: { ...current.answers } }
+        clearAgeCheck(next.answers)
+        if (next.lastStep === 'reveal') next.lastStep = 'about'
+        cached = next
+        notify()
+        // Ordinary draft saves are best effort. Expiry must keep the marker if
+        // the device couldn't persist this invalidation.
+        await storage.setItem(DRAFT_KEY, JSON.stringify(next))
       }),
     clear: () =>
       enqueue(async () => {

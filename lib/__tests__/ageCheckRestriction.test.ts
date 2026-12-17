@@ -1,3 +1,4 @@
+import { createDraftStore, DRAFT_KEY } from '../firstRunDraft'
 import {
   AGE_CHECK_RESTRICTION_KEY,
   LEGACY_AGE_GATE_KEY,
@@ -85,6 +86,91 @@ describe('ageCheckRestriction', () => {
     expect(await gate.status(T0)).toEqual({ restricted: true, retryAt: retryAtFor(T0) })
     expect(await createAgeCheckRestriction(storage).status(retryAtFor(T0))).toEqual({
       restricted: false,
+    })
+  })
+
+  it('waits for a cold draft read and durable invalidation before clearing an expired pause', async () => {
+    const { storage, data } = memory()
+    await createDraftStore(storage).save({
+      answers: { years: 'new', ageGroup: '18-35', ageCheck: 1 },
+      lastStep: 'reveal',
+    })
+    data.set(AGE_CHECK_RESTRICTION_KEY, String(T0))
+    let release!: () => void
+    const delay = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const draft = createDraftStore({
+      ...storage,
+      getItem: async (key) => {
+        if (key === DRAFT_KEY) await delay
+        return storage.getItem(key)
+      },
+    })
+    const loading = draft.load()
+    const gate = createAgeCheckRestriction(storage, draft.invalidateAgeCheck)
+    const expiring = gate.status(retryAtFor(T0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(data.has(AGE_CHECK_RESTRICTION_KEY)).toBe(true)
+    release()
+    expect((await loading).answers.ageGroup).toBeUndefined()
+    expect(await expiring).toEqual({ restricted: false })
+    expect(data.has(AGE_CHECK_RESTRICTION_KEY)).toBe(false)
+    expect((await createDraftStore(storage).load()).answers).toEqual({ years: 'new' })
+  })
+
+  it('keeps the expired marker through a failed draft write and retries on restart', async () => {
+    const { storage, data } = memory()
+    await createDraftStore(storage).save({ answers: { ageGroup: '18-35', ageCheck: 1 } })
+    data.set(AGE_CHECK_RESTRICTION_KEY, String(T0))
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const failing = createDraftStore({
+        ...storage,
+        setItem: async () => {
+          throw new Error('write failed')
+        },
+      })
+      const gate = createAgeCheckRestriction(storage, failing.invalidateAgeCheck)
+      expect(await gate.status(retryAtFor(T0))).toEqual({ restricted: false })
+      expect(data.has(AGE_CHECK_RESTRICTION_KEY)).toBe(true)
+      const reopened = createDraftStore(storage)
+      await createAgeCheckRestriction(storage, reopened.invalidateAgeCheck).status(retryAtFor(T0))
+      expect(data.has(AGE_CHECK_RESTRICTION_KEY)).toBe(false)
+      expect((await createDraftStore(storage).load()).answers.ageGroup).toBeUndefined()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('serializes overlapping expiry checks and a new pause', async () => {
+    const { storage } = memory({ [AGE_CHECK_RESTRICTION_KEY]: String(T0) })
+    let release!: () => void
+    const delay = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered!: () => void
+    const cleaning = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const gate = createAgeCheckRestriction({
+      ...storage,
+      removeItem: async (key) => {
+        entered()
+        await delay
+        await storage.removeItem(key)
+      },
+    })
+    const now = retryAtFor(T0)
+    const timer = gate.status(now)
+    await cleaning
+    const foreground = gate.status(now)
+    const answer = gate.restrict(now)
+    release()
+    await Promise.all([timer, foreground, answer])
+    expect(await createAgeCheckRestriction(storage).status(now + 1)).toEqual({
+      restricted: true,
+      retryAt: retryAtFor(now),
     })
   })
 

@@ -35,7 +35,19 @@ export function retryAtFor(restrictedAt: number): number {
   return restrictedAt + RESTRICTION_DAYS * MS_PER_DAY
 }
 
-export function createAgeCheckRestriction(storage: RestrictionStorage): AgeCheckRestriction {
+export function createAgeCheckRestriction(
+  storage: RestrictionStorage,
+  invalidateDraft?: () => Promise<void>
+): AgeCheckRestriction {
+  // A timer and foreground refresh can overlap a new answer. Finish any
+  // cleanup already in progress before storing the new pause.
+  let pending: Promise<unknown> = Promise.resolve()
+  function serialize<T>(operation: () => Promise<T>): Promise<T> {
+    const result = pending.then(operation, operation)
+    pending = result.catch(() => undefined)
+    return result
+  }
+
   // Held in memory too, so a storage failure can't reopen the step this session.
   let restrictedAt: number | null = null
 
@@ -68,30 +80,35 @@ export function createAgeCheckRestriction(storage: RestrictionStorage): AgeCheck
   }
 
   return {
-    async status(now = Date.now()) {
-      const stored = await read(now)
-      const at = Math.max(Math.min(restrictedAt ?? -Infinity, now), stored ?? -Infinity)
-      if (!Number.isFinite(at) || now >= retryAtFor(at)) {
-        if (Number.isFinite(at)) {
-          // The wait is over: clear it, so the athlete can check again.
-          restrictedAt = null
-          try {
-            // Keep the expired timestamp until no legacy flag can restart the wait.
-            await storage.removeItem(LEGACY_AGE_GATE_KEY)
-            await storage.removeItem(AGE_CHECK_RESTRICTION_KEY)
-          } catch {
-            console.warn('Age check restriction not cleared')
+    status: (now = Date.now()) =>
+      serialize<RestrictionStatus>(async () => {
+        const stored = await read(now)
+        const at = Math.max(Math.min(restrictedAt ?? -Infinity, now), stored ?? -Infinity)
+        if (!Number.isFinite(at) || now >= retryAtFor(at)) {
+          if (Number.isFinite(at)) {
+            // The wait is over: clear it, so the athlete can check again.
+            restrictedAt = null
+            try {
+              // A draft read may still be pending on a cold start. The timestamp
+              // remains evidence of invalidation until the draft is safe on disk.
+              await invalidateDraft?.()
+              // Keep the expired timestamp until no legacy flag can restart the wait.
+              await storage.removeItem(LEGACY_AGE_GATE_KEY)
+              await storage.removeItem(AGE_CHECK_RESTRICTION_KEY)
+            } catch {
+              console.warn('Age check restriction not cleared')
+            }
           }
+          return { restricted: false }
         }
-        return { restricted: false }
-      }
-      restrictedAt = at
-      return { restricted: true, retryAt: retryAtFor(at) }
-    },
-    async restrict(now = Date.now()) {
-      restrictedAt = now
-      await write(now)
-      return { restricted: true, retryAt: retryAtFor(now) }
-    },
+        restrictedAt = at
+        return { restricted: true, retryAt: retryAtFor(at) }
+      }),
+    restrict: (now = Date.now()) =>
+      serialize<RestrictionStatus>(async () => {
+        restrictedAt = now
+        await write(now)
+        return { restricted: true, retryAt: retryAtFor(now) }
+      }),
   }
 }
