@@ -145,7 +145,7 @@ export function FirstRunAboutScreen({
 }: FirstRunAboutScreenProps) {
   const [editingYear, setEditingYear] = React.useState(false)
   const slug = resolveSportSlug(sport)
-  const roles = useSystemRoles()
+  const roles = useSystemRoles({ sport: slug, scheme })
   const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
 
   if (restrictedUntil) {

@@ -173,6 +173,9 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step4.getByTestId('first-run-about-screen')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
+      const yearStyle = flatStyle(step4.getByTestId('birth-year-input'))
+      expect(yearStyle.backgroundColor).toBe(theme.instrumentBackground.hex)
+      expect(yearStyle.color).toBe(scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex)
       expect(step4.getByTestId('first-run-step').props.children).toBe('4/5')
       expect(step4.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
       expect(flatStyle(step4.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
