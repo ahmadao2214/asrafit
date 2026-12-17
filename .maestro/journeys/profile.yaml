@@ -50,16 +50,16 @@ url: ${VERIFY_URL}
     visible: "You can add your gender to your private profile.*"
     timeout: 15000
 - takeScreenshot: 02b-gender-unset
-- tapOn: "Girl or woman"
+- tapOn: "Female"
 - tapOn:
     id: "gender-sheet-save|Save"
 - extendedWaitUntil:
     visible:
-      id: "profile-gender|Gender, Girl or woman"
+      id: "profile-gender|Gender, Female"
     timeout: 30000
 - takeScreenshot: 02c-gender-set
 - tapOn:
-    id: "profile-gender|Gender, Girl or woman"
+    id: "profile-gender|Gender, Female"
 - extendedWaitUntil:
     visible: "Prefer not to say"
     timeout: 15000

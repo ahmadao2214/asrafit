@@ -3,16 +3,14 @@
  * on Profile and nowhere else: no prescription, eligibility check, analytics
  * event or assistant response may read it. Pure, so the copy is testable.
  */
-export type Gender = 'girl_woman' | 'boy_man' | 'nonbinary' | 'another_gender'
+export type Gender = 'male' | 'female'
 
 /** What the athlete can tap. Declining is never stored: it clears the value. */
 export type GenderAnswer = Gender | 'prefer_not_to_say'
 
 export const GENDER_CHOICES: readonly { value: GenderAnswer; label: string }[] = [
-  { value: 'girl_woman', label: 'Girl or woman' },
-  { value: 'boy_man', label: 'Boy or man' },
-  { value: 'nonbinary', label: 'Nonbinary' },
-  { value: 'another_gender', label: 'Another gender' },
+  { value: 'male', label: 'Male' },
+  { value: 'female', label: 'Female' },
   { value: 'prefer_not_to_say', label: 'Prefer not to say' },
 ]
 

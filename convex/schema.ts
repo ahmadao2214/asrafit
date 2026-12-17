@@ -129,12 +129,7 @@ const feedbackContextValidator = v.object({
 // ═══════════════════════════════════════════════════════════════════════════════
 
 /** Matches `Gender` in lib/gender.ts. Declining is not a value: it clears the field. */
-export const genderValidator = v.union(
-  v.literal('girl_woman'),
-  v.literal('boy_man'),
-  v.literal('nonbinary'),
-  v.literal('another_gender')
-)
+export const genderValidator = v.union(v.literal('male'), v.literal('female'))
 
 export default defineSchema({
   ...feedbackNotificationTables,

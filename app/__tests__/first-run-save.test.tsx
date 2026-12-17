@@ -316,17 +316,17 @@ describe('Save your plan', () => {
     await press('save-plan-accept')
     await press('save-plan-gender')
     expect(screen.getByText(GENDER_REASON)).toBeTruthy()
-    await press('save-plan-gender-nonbinary')
-    expect(JSON.stringify(testDraft.current.current())).not.toMatch(/gender|nonbinary/)
+    await press('save-plan-gender-female')
+    expect(JSON.stringify(testDraft.current.current())).not.toMatch(/gender|female/)
     await signUpWithEmailCode()
-    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'nonbinary' }]])
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female' }]])
     expect(mockSetGender.mock.invocationCallOrder[0]).toBeGreaterThan(
       mockCompleteIntake.mock.invocationCallOrder[0]
     )
     expect(JSON.stringify([mockCreateUser.mock.calls, mockCompleteIntake.mock.calls])).not.toMatch(
-      /gender|nonbinary/
+      /gender|female/
     )
-    expect(JSON.stringify(track.mock.calls)).not.toMatch(/gender|nonbinary/)
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/gender|female/)
   })
 
   it('clears a value saved earlier when the athlete picks Prefer not to say', async () => {
@@ -340,15 +340,15 @@ describe('Save your plan', () => {
 
   it('finishes the plan when the server refuses or never answers the gender save', async () => {
     const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
-    mockSetGender.mockRejectedValueOnce(new Error('Could not find public function: nonbinary'))
+    mockSetGender.mockRejectedValueOnce(new Error('Could not find public function: female'))
     await show()
     await press('save-plan-accept')
     await press('save-plan-gender')
-    await press('save-plan-gender-nonbinary')
+    await press('save-plan-gender-female')
     await signUpWithEmailCode()
     expect(router.replace).toHaveBeenCalled()
     expect(completed()).toHaveLength(1)
-    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/nonbinary/)
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/female/)
     errors.mockRestore()
   })
 
@@ -357,9 +357,9 @@ describe('Save your plan', () => {
     await show()
     await press('save-plan-accept')
     await press('save-plan-gender')
-    await press('save-plan-gender-boy_man')
+    await press('save-plan-gender-male')
     await press('save-plan-gender')
-    expect(screen.getByTestId('save-plan-gender-value')).toHaveTextContent('Boy or man')
+    expect(screen.getByTestId('save-plan-gender-value')).toHaveTextContent('Male')
     await press('save-plan-switch-account')
     expect(mockClerk.signOut).toHaveBeenCalled()
     // Clerk then tells the sheet that nobody is signed in.
@@ -375,7 +375,7 @@ describe('Save your plan', () => {
     await show()
     await press('save-plan-accept')
     await press('save-plan-gender')
-    await press('save-plan-gender-boy_man')
+    await press('save-plan-gender-male')
     mockSignedIn = { id: 'user_2', primaryEmailAddress: { emailAddress: 'c@d.co' } }
     mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
     screen.rerender(<FirstRunReveal />)
@@ -397,7 +397,7 @@ describe('Save your plan', () => {
     await show()
     await press('save-plan-accept')
     await press('save-plan-gender')
-    await press('save-plan-gender-boy_man')
+    await press('save-plan-gender-male')
     await press('save-plan-signed-in')
     expect(mockCompleteIntake).toHaveBeenCalled()
     expect(mockSetGender).not.toHaveBeenCalled()

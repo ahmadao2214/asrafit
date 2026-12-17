@@ -146,10 +146,10 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "You can add your gender to your private profile.*"
     timeout: 15000
-- tapOn: "Nonbinary"
+- tapOn: "Female"
 - takeScreenshot: 07b-gender
 - tapOn:
-    id: "save-plan-gender|Gender \\(optional\\), Nonbinary"
+    id: "save-plan-gender|Gender \\(optional\\), Female"
 - swipe:
     start: 50%, 76%
     end: 50%, 46%
@@ -247,6 +247,6 @@ url: ${VERIFY_URL}
 - tapOn: "Profile"
 - extendedWaitUntil:
     visible:
-      id: "profile-gender|Gender, Nonbinary"
+      id: "profile-gender|Gender, Female"
     timeout: 30000
 - runFlow: ../subflows/_evidence-stop.yaml

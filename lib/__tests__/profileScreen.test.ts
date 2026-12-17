@@ -28,14 +28,14 @@ describe('toProfileFacts', () => {
       toProfileFacts({
         name: 'Jordan Lee',
         email: 'j@example.com',
-        gender: 'girl_woman',
+        gender: 'female',
         program: PROGRAM,
         intake: INTAKE,
       })
     ).toEqual({
       name: 'Jordan Lee',
       email: 'j@example.com',
-      gender: 'Girl or woman',
+      gender: 'Female',
       sport: 'Soccer',
       skillLevel: 'Intermediate',
       phase: 'Train',

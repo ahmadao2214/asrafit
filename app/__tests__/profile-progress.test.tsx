@@ -171,17 +171,17 @@ describe('Profile', () => {
     fireEvent.press(view.getByTestId('profile-gender'))
     expect(view.queryAllByRole('radio', { selected: true })).toHaveLength(0)
     expect(view.getByTestId('gender-sheet-save')).toBeDisabled()
-    fireEvent.press(view.getByTestId('gender-sheet-girl_woman'))
+    fireEvent.press(view.getByTestId('gender-sheet-female'))
     await act(async () => fireEvent.press(view.getByTestId('gender-sheet-save')))
-    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'girl_woman' }]])
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female' }]])
     expect(view.queryByTestId('gender-sheet-save')).toBeNull()
   })
 
   it('clears a saved gender, keeping the answer for a retry when the save fails', async () => {
-    mockUser = { ...mockUser, gender: 'boy_man' }
+    mockUser = { ...mockUser, gender: 'male' }
     mockSetGender.mockRejectedValueOnce(new Error('offline'))
     const view = renderProfile()
-    expect(view.getByTestId('profile-gender-value')).toHaveTextContent('Boy or man')
+    expect(view.getByTestId('profile-gender-value')).toHaveTextContent('Male')
     fireEvent.press(view.getByTestId('profile-gender'))
     fireEvent.press(view.getByTestId('gender-sheet-prefer_not_to_say'))
     await act(async () => fireEvent.press(view.getByTestId('gender-sheet-save')))

@@ -20,7 +20,7 @@ describe('setGender', () => {
     const t = newTest()
     const { id, as } = await addUser(t, 'sam')
     for (const { value } of GENDER_CHOICES) {
-      await as.mutation(api.users.setGender, { gender: 'boy_man' })
+      await as.mutation(api.users.setGender, { gender: 'male' })
       await as.mutation(api.users.setGender, { gender: genderToSave(value) })
       const row = (await t.run((ctx) => ctx.db.get(id)))!
       if (value === 'prefer_not_to_say') expect('gender' in row).toBe(false)
@@ -32,9 +32,9 @@ describe('setGender', () => {
     const t = newTest()
     const sam = await addUser(t, 'sam')
     const alex = await addUser(t, 'alex')
-    await sam.as.mutation(api.users.setGender, { gender: 'nonbinary' })
+    await sam.as.mutation(api.users.setGender, { gender: 'female' })
     expect((await t.run((ctx) => ctx.db.get(alex.id)))?.gender).toBeUndefined()
-    expect((await sam.as.query(api.users.getCurrentUser, {}))?.gender).toBe('nonbinary')
+    expect((await sam.as.query(api.users.getCurrentUser, {}))?.gender).toBe('female')
     expect(await alex.as.query(api.users.getCurrentUser, { clerkId: 'sam' })).toBeNull()
     await expect(
       sam.as.mutation(api.users.setGender, { gender: 'anything' as never })
@@ -45,7 +45,7 @@ describe('setGender', () => {
   it('stays out of the pilot report and the debug user list', async () => {
     const t = newTest()
     const { as } = await addUser(t, 'sam')
-    await as.mutation(api.users.setGender, { gender: 'another_gender' })
+    await as.mutation(api.users.setGender, { gender: 'male' })
     const reports = [
       await t.query(internal.debug.searchUsersByEmail, {}),
       await t.query(internal.pilotMetrics.getPilotScorecard, { includeInternal: true }),
@@ -62,7 +62,7 @@ describe('setGender', () => {
     try {
       const t = newTest()
       const { id, as } = await addUser(t, 'sam')
-      await as.mutation(api.users.setGender, { gender: 'girl_woman' })
+      await as.mutation(api.users.setGender, { gender: 'female' })
       await t.mutation(internal.users.purgeAthleteRecords, { clerkId: 'sam' })
       await t.finishAllScheduledFunctions(jest.runAllTimers)
       expect(await t.run((ctx) => ctx.db.get(id))).toBeNull()
