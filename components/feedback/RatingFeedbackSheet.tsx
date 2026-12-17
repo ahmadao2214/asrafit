@@ -95,6 +95,7 @@ export function RatingFeedbackSheet({
     }
 
     const session = sheetSession.current
+    const period = analytics.capturePeriod
     setIsSubmitting(true)
     setError(null)
     try {
@@ -111,11 +112,13 @@ export function RatingFeedbackSheet({
         context,
       })
 
-      analytics.trackFeedbackSubmitted?.({
-        kind: 'rating',
-        stars,
-        source: trigger,
-      })
+      if (period !== null && period === analytics.capturePeriod) {
+        analytics.trackFeedbackSubmitted({
+          kind: 'rating',
+          stars,
+          source: trigger,
+        })
+      }
 
       toast.show(
         'Thanks for the rating!',

@@ -94,6 +94,12 @@ export class AnalyticsService {
     return this.captureReady && !this.optedOut ? this.period : null
   }
 
+  private pendingOptOut: {
+    accountId: string
+    athleteId: string
+    requests: number
+    latestOptOut: boolean
+  } | null = null
   private lastScreenName: string | null = null
   private runtimeContext: TelemetryRuntimeContext = {}
   private readonly captureReadyListeners = new Set<() => void>()
@@ -162,6 +168,27 @@ export class AnalyticsService {
     return this.captureReady
   }
 
+  /** Pause at the tap. A late completion cannot change another account’s consent. */
+  pauseForOptOut(): (result: 'saved' | 'superseded' | 'failed') => void {
+    if (!this.pendingOptOut) {
+      const accountId = this.lastAccountId
+      const athleteId = this.lastIdentifiedId
+      this.setOptOut(true)
+      if (!accountId || !athleteId) return () => {}
+      this.pendingOptOut = { accountId, athleteId, requests: 0, latestOptOut: false }
+    }
+    const pause = this.pendingOptOut
+    pause.requests++
+    return (result) => {
+      if (this.pendingOptOut !== pause) return
+      if (result !== 'failed') pause.latestOptOut = result === 'saved'
+      if (--pause.requests > 0) return
+      this.pendingOptOut = null
+      if (!pause.latestOptOut && this.captureReady)
+        this.syncIdentity(pause.athleteId, false, pause.accountId)
+    }
+  }
+
   setOptOut(optedOut: boolean): void {
     if (this.optedOut === optedOut) return
     this.period = Symbol()
@@ -184,6 +211,15 @@ export class AnalyticsService {
    * that anonymous session, while a direct account switch needs a fresh one.
    */
   syncIdentity(athleteId: string | null, optedOut: boolean, accountId: string | null): void {
+    // Keep capture paused until all requests settle, but remember changes
+    // from another device even if the final local save fails.
+    const pause = this.pendingOptOut
+    if (pause && pause.accountId === accountId && pause.athleteId === athleteId) {
+      pause.latestOptOut = optedOut
+      this.setCaptureReady(true)
+      return
+    }
+    this.pendingOptOut = null
     this.setOptOut(optedOut)
     if (!optedOut) {
       this.init()
@@ -220,6 +256,7 @@ export class AnalyticsService {
   reset(options?: { keepOptOut?: boolean }): void {
     const keepOptOut = options?.keepOptOut ?? this.optedOut
     this.period = Symbol()
+    this.pendingOptOut = null
     this.lastAccountId = null
     this.lastIdentifiedId = null
     this.lastScreenName = null

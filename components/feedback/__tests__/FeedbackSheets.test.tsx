@@ -9,6 +9,8 @@ const mockSubmitRating = jest.fn().mockResolvedValue({ ratingId: 'rating_1' })
 const mockSubmitBugReport = jest.fn().mockResolvedValue({ bugReportId: 'bug_1' })
 const mockSubmitFeatureRequest = jest.fn().mockResolvedValue({ featureRequestId: 'feat_1' })
 const mockToastShow = jest.fn()
+const mockTrackFeedback = jest.fn()
+let mockPeriod: symbol | null = null
 
 jest.mock('convex/react', () => ({
   useMutation: (name: string) => {
@@ -43,7 +45,10 @@ jest.mock('../../../lib/haptics', () => ({
 
 jest.mock('../../../lib/analytics', () => ({
   analytics: {
-    trackFeedbackSubmitted: jest.fn(),
+    get capturePeriod() {
+      return mockPeriod
+    },
+    trackFeedbackSubmitted: (...args: unknown[]) => mockTrackFeedback(...args),
     getSessionId: jest.fn(() => 'ph_session_abc'),
   },
 }))
@@ -68,9 +73,33 @@ jest.setTimeout(20000)
 describe('Feedback sheets', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockPeriod = Symbol()
   })
 
   describe('RatingFeedbackSheet', () => {
+    it('does not track a rating submitted while opted out after a later opt-in', async () => {
+      mockPeriod = null
+      mockSubmitRating.mockImplementationOnce(async () => {
+        mockPeriod = Symbol()
+      })
+      const { getByTestId } = render(
+        <RatingFeedbackSheet
+          open
+          onOpenChange={jest.fn()}
+          trigger="profile_manual"
+          screenRoute="/(athlete)/profile"
+        />,
+        { wrapper: AllTheProviders }
+      )
+      await act(async () => {})
+      fireEvent.press(getByTestId('rating-star-4'))
+      await act(async () => {
+        fireEvent.press(getByTestId('rating-submit-button'))
+      })
+      expect(mockSubmitRating).toHaveBeenCalledTimes(1)
+      expect(mockTrackFeedback).not.toHaveBeenCalled()
+    })
+
     it('submits a private 1-5 star rating + optional note, shows toast, and never prompts a store review', async () => {
       const onOpenChange = jest.fn()
       const { getByTestId, queryByText } = render(
@@ -99,6 +128,11 @@ describe('Feedback sheets', () => {
         note: 'Super clean workout flow',
         trigger: 'profile_manual',
         context: expect.objectContaining({ screenRoute: '/(athlete)/profile' }),
+      })
+      expect(mockTrackFeedback).toHaveBeenCalledWith({
+        kind: 'rating',
+        stars: 5,
+        source: 'profile_manual',
       })
       expect(mockToastShow).toHaveBeenCalledWith('Thanks for the rating!', {
         message: expect.stringContaining('AsraFit team'),
@@ -340,6 +374,24 @@ describe('Feedback sheets', () => {
   })
 
   describe('FeatureRequestSheet', () => {
+    it('does not attribute a feature request to another account after a switch', async () => {
+      mockSubmitFeatureRequest.mockImplementationOnce(async () => {
+        mockPeriod = Symbol()
+      })
+      const { getByTestId } = render(
+        <FeatureRequestSheet open onOpenChange={jest.fn()} screenRoute="/(athlete)/profile" />,
+        { wrapper: AllTheProviders }
+      )
+      await act(async () => {})
+      fireEvent.changeText(getByTestId('feature-title-input'), 'Home mode')
+      fireEvent.changeText(getByTestId('feature-details-input'), 'Dumbbells only')
+      await act(async () => {
+        fireEvent.press(getByTestId('feature-submit-button'))
+      })
+      expect(mockSubmitFeatureRequest).toHaveBeenCalledTimes(1)
+      expect(mockTrackFeedback).not.toHaveBeenCalled()
+    })
+
     it('submits selected category, title, and details with confirmation toast only', async () => {
       const onOpenChange = jest.fn()
       const { getByTestId } = render(

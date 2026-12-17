@@ -75,6 +75,7 @@ export function FeatureRequestSheet({
     }
 
     const session = sheetSession.current
+    const period = analytics.capturePeriod
     setIsSubmitting(true)
     setError(null)
     try {
@@ -91,11 +92,13 @@ export function FeatureRequestSheet({
         context,
       })
 
-      analytics.trackFeedbackSubmitted?.({
-        kind: 'feature_request',
-        category,
-        source: 'profile',
-      })
+      if (period !== null && period === analytics.capturePeriod) {
+        analytics.trackFeedbackSubmitted({
+          kind: 'feature_request',
+          category,
+          source: 'profile',
+        })
+      }
 
       toast.show('Idea sent!', `Thanks for helping shape ${APP_NAME}.`)
       onSubmitted?.()

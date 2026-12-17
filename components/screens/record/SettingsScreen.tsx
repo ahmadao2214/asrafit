@@ -45,8 +45,9 @@ export const ADDRESS_HINT =
     ? 'Select the address to copy it.'
     : 'Touch and hold the address to copy it.'
 
-export const ANALYTICS_ON_COPY = 'Helps us make workouts better. Never includes your name or email.'
-export const ANALYTICS_OFF_COPY = `Off. ${APP_NAME} doesn't send usage data from this account.`
+export const ANALYTICS_ON_COPY =
+  'PostHog receives app activity and workout stats linked to your account.'
+export const ANALYTICS_OFF_COPY = `Off. No new usage events go to PostHog.`
 export const ASSISTANT_ON_COPY =
   'Assistants you’ve signed in can read your program. Turn off to stop them.'
 export const ASSISTANT_OFF_COPY = 'Off. No assistant can read or change your program.'
@@ -168,7 +169,7 @@ export function SettingsScreen({
           >
             <RecordRow
               icon={ChartNoAxesColumn}
-              label="Share anonymous usage analytics"
+              label="Share usage analytics"
               supporting={analyticsOn ? ANALYTICS_ON_COPY : ANALYTICS_OFF_COPY}
               checked={analyticsOn}
               disabled={privacySaving}
