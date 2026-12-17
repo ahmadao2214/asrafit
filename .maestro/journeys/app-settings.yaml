@@ -77,8 +77,10 @@ url: ${VERIFY_URL}
       id: settings-title
     timeout: 30000
 - assertVisible: "Connector address"
+# Profile stays mounted behind Settings. Its labeled row shares the accessible
+# name, so check the screen icon's own testID here.
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug"
 # The address comes from this build's Convex deployment. It is selectable
 # text with no action of its own; the one copy action is the setup prompt.
 - assertVisible:
