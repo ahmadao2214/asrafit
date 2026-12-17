@@ -28,7 +28,15 @@ One approved synthetic signup and one general support request from `asrafit.app`
 
 The old landing domain now uses a temporary Vercel **307** to `asrafit.app`. All 27 paths tested reached the expected file in one hop, including both policy revisions, legacy assets, repeated query parameters and encoded spaces. Chrome retained `#access` and opened the install dialog. To undo this redirect with approval, clear the redirect target and status on the existing `wanderfit-beta.vercel.app` domain, leave both aliases attached and recheck direct responses.
 
-Keep both web hosts on the existing export. The December 17 production Convex function inventory lacked `onboarding.claimAppTour`, `onboarding.finishAppTour`, `/bug-report`, `feedback.recordSignedOutBug` and `feedback.expireSignedOutBugs`. Complete the [compatibility rollout](BUILDS.md#pilot-reporting-and-tour-rollout) before deploying the new export. Keep the old web host serving directly until the login, draft and session checks below pass.
+## Web release on December 17, 2026
+
+The web-only release came from the December 15 source at `b962e791`. A local export reproduced all 93 public files from the prior deployment byte for byte. The release added the AF launch animation, Welcome, icons and AsraFit metadata. New consent now links to and records `2026-12-16.1`. The previous web app had recorded November 22 while opening unversioned pages. No prior records changed. Check older installed clients separately.
+
+Both web aliases serve the same release directly. The package retained the previous SPA fallback and older lazy-loaded files for existing tabs. The packaged icon links include their content hashes as query parameters. All 196 HTTPS checks across both hosts matched the staged responses, including the icon URLs, history bookmark, Sign in and callback. Chrome reached Welcome and Sign in with motion on and off. Sign-in, First Run, app tour and Settings legal passed against the separate test backend on the newer branch. These tests cannot establish production session continuity across origins.
+
+For rollback, restore the previous web deployment on the same project with approval. Check both aliases, including the history bookmark and callback, then recheck the consent links and version. Keep the landing redirect independent.
+
+The December 17 production Convex function inventory lacked `onboarding.claimAppTour`, `onboarding.finishAppTour`, `/bug-report`, `feedback.recordSignedOutBug` and `feedback.expireSignedOutBugs`. Complete the [compatibility rollout](BUILDS.md#pilot-reporting-and-tour-rollout) before deploying a full export from the newer branch. Keep the old web host serving directly until the login, draft and session checks below pass.
 
 The November 22 terms and privacy policy predate the versions in Git. Preserve the original files byte for byte under `/terms/2026-11-22` and `/privacy/2026-11-22` on subsequent deployments. Copy them from the verified release before replacing it. Preserve the existing static routing and add explicit routes for dated directories with and without a trailing slash. Check both versions against their source files.
 
