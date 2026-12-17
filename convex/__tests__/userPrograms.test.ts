@@ -212,6 +212,7 @@ describe('completeIntake from the First Run', () => {
         seasonStart: c.seasonStart,
         trainingDays: [1, 3, 5],
         ageGroup: '18-35',
+        ageCheck: 1,
         years: c.years,
       }
       const shown = revealProgram(answers, now)

@@ -1,8 +1,10 @@
 import React from 'react'
+import { AppState } from 'react-native'
+import { retryAtFor } from '../../lib/ageCheckRestriction'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { renderedText, resetRouter, router } from '../../jest/firstRunRouteMocks'
-import { formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { checkMonth, formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
 import { analytics } from '../../lib/analytics'
 
 jest.mock('../../lib/firstRunStorage', () => ({
@@ -31,6 +33,21 @@ jest.mock('lottie-react-native', () => {
 })
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+// The device's age check restriction, in memory; a new instance over the same
+// map stands in for a restart.
+const mockRestrictionData = new Map<string, string>()
+const mockNewRestriction = () =>
+  jest.requireActual('../../lib/ageCheckRestriction').createAgeCheckRestriction({
+    getItem: async (k: string) => mockRestrictionData.get(k) ?? null,
+    setItem: async (k: string, v: string) => void mockRestrictionData.set(k, v),
+    removeItem: async (k: string) => void mockRestrictionData.delete(k),
+  })
+let mockRestriction = mockNewRestriction()
+jest.mock('../../lib/ageCheckRestrictionStorage', () => ({
+  get ageCheckRestriction() {
+    return mockRestriction
+  },
+}))
 
 // eslint-disable-next-line import/first
 import FirstRunOpening from '../(first-run)/index'
@@ -238,11 +255,22 @@ describe('First Run days', () => {
 })
 
 describe('First Run about', () => {
-  it('saves both answers and opens the reveal only once both are in', async () => {
+  beforeEach(() => {
+    mockRestrictionData.clear()
+    mockRestriction = mockNewRestriction()
+  })
+
+  async function answerBirth(month: number, year: string) {
+    await press(`birth-month-${month}`)
+    await act(async () => {
+      fireEvent.changeText(screen.getByTestId('birth-year-input'), year)
+    })
+  }
+
+  it('turns the birth month into an age group and saves only the group', async () => {
     await show(<FirstRunAbout />)
     expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(true)
-    await press('age-choice-18-35')
-    expect(answers()?.ageGroup).toBe('18-35')
+    await answerBirth(1, '1995')
     await press('first-run-primary-cta')
     expect(router.push).not.toHaveBeenCalled()
     await press('years-choice-new')
@@ -250,16 +278,112 @@ describe('First Run about', () => {
     expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(false)
     await press('first-run-primary-cta')
     expect(router.push).toHaveBeenCalledWith('/(first-run)/reveal')
+    expect(answers()).toEqual({ years: 'new', ageGroup: '18-35', ageCheck: 1 })
+    expect(JSON.stringify(testDraft.current.current())).not.toMatch(/1995|birth/i)
     expect(track.mock.calls).toEqual([
       ['first_run_step_viewed', { step: 'about', step_index: 4 }],
       ['first_run_step_advanced', { step: 'about', step_index: 4, age_group: '18-35' }],
     ])
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/1995/)
   })
 
-  it('shows saved answers as picked', async () => {
+  it('gives a youth answer the youth group', async () => {
+    await testDraft.seed({ answers: { years: '1-2' } })
+    await show(<FirstRunAbout />)
+    const now = new Date()
+    // Born this month 15 years ago: 14 for at least a month, under 18.
+    await answerBirth(now.getMonth() + 1, String(now.getFullYear() - 15))
+    await press('first-run-primary-cta')
+    expect(answers()?.ageGroup).toBe('14-17')
+    expect(answers()?.ageCheckedMonth).toBe(checkMonth(now))
+  })
+
+  it('shows an impossible answer inline without restricting', async () => {
+    await testDraft.seed({ answers: { years: 'new' } })
+    await show(<FirstRunAbout />)
+    await answerBirth(3, String(new Date().getFullYear() + 1))
+    await press('first-run-primary-cta')
+    expect(screen.getByTestId('birth-error')).toBeTruthy()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(mockRestrictionData.size).toBe(0)
+    expect(answers()?.ageGroup).toBeUndefined()
+  })
+
+  it('restricts the device after an underage answer, across a restart, with support', async () => {
+    await testDraft.seed({ answers: { years: 'new', ageGroup: '18-35', ageCheck: 1 } })
+    await show(<FirstRunAbout />)
+    const now = new Date()
+    const year = String(now.getFullYear() - 14)
+    // The 14th birthday month itself is still underage.
+    await answerBirth(now.getMonth() + 1, year)
+    await press('first-run-primary-cta')
+    expect(router.push).not.toHaveBeenCalled()
+    expect(answers()?.ageGroup).toBeUndefined()
+    expect(answers()?.ageCheck).toBeUndefined()
+    expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
+    expect(screen.queryByTestId('birth-year-input')).toBeNull()
+    expect([...mockRestrictionData.values()].join()).not.toContain(year)
+
+    // Restart: a fresh restriction over the same storage stays closed.
+    screen.unmount()
+    mockRestriction = mockNewRestriction()
+    await show(<FirstRunAbout />)
+    expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
+    expect(screen.getByTestId('about-contact-support')).toBeTruthy()
+  })
+
+  it.each(['foreground', 'timer'])('reopens the mounted step at expiry on %s', async (mode) => {
+    jest.useFakeTimers()
+    const listener = jest.mocked(AppState.addEventListener)
+    listener.mockClear()
+    try {
+      const start = Date.now()
+      await mockRestriction.restrict(start)
+      await show(<FirstRunAbout />)
+      expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
+      await act(async () => {
+        if (mode === 'foreground') {
+          jest.setSystemTime(retryAtFor(start))
+          for (const [event, callback] of listener.mock.calls) {
+            if (event === 'change') callback('active')
+          }
+        } else {
+          await jest.advanceTimersByTimeAsync(retryAtFor(start) - start)
+        }
+      })
+      expect(screen.getByTestId('birth-year-input')).toBeTruthy()
+    } finally {
+      screen.unmount()
+      listener.mockClear()
+      jest.useRealTimers()
+    }
+  })
+
+  it('persists the pause before attempting to clear an old checked draft', async () => {
+    await testDraft.seed({ answers: { years: 'new', ageGroup: '18-35', ageCheck: 1 } })
+    await show(<FirstRunAbout />)
+    await answerBirth(1, String(new Date().getFullYear() - 10))
+    const save = jest.spyOn(testDraft.current, 'save').mockImplementationOnce(async () => {
+      expect(mockRestrictionData.size).toBe(1)
+      return testDraft.current.current()!
+    })
+    await press('first-run-primary-cta')
+    expect(save).toHaveBeenCalled()
+    expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
+    save.mockRestore()
+  })
+
+  it('continues with a checked group and empty birth fields', async () => {
+    await testDraft.seed({ answers: { ageGroup: '36+', ageCheck: 1, years: '3+' } })
+    await show(<FirstRunAbout />)
+    expect(isOn(screen.getByTestId('years-choice-3+'))).toBe(true)
+    await press('first-run-primary-cta')
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/reveal')
+  })
+
+  it('asks again when the draft group has no check behind it', async () => {
     await testDraft.seed({ answers: { ageGroup: '36+', years: '3+' } })
     await show(<FirstRunAbout />)
-    expect(isOn(screen.getByTestId('age-choice-36+'))).toBe(true)
-    expect(isOn(screen.getByTestId('years-choice-3+'))).toBe(true)
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(true)
   })
 })

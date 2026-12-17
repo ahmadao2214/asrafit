@@ -2,10 +2,11 @@ import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { resetRouter, router } from '../../jest/firstRunRouteMocks'
-import { dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { checkMonth, dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
 import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import * as appleSignIn from '../../lib/appleSignIn'
+import { ENROLLMENT_BLOCKED } from '../../hooks/useSavePlanSheet'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -71,7 +72,8 @@ jest.mock('convex/react', () => ({
     return mockCompleteIntake
   },
 }))
-jest.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }))
+let mockAccount: { _id: string } | null = null
+jest.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: mockAccount }) }))
 jest.mock('expo-router', () => jest.requireActual('../../jest/firstRunRouteMocks').expoRouterMock())
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -83,6 +85,20 @@ jest.mock('lottie-react-native', () => {
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
+// The age check restriction, in memory and fresh for each test.
+const mockRestrictionData = new Map<string, string>()
+const mockNewRestriction = () =>
+  jest.requireActual('../../lib/ageCheckRestriction').createAgeCheckRestriction({
+    getItem: async (k: string) => mockRestrictionData.get(k) ?? null,
+    setItem: async (k: string, v: string) => void mockRestrictionData.set(k, v),
+    removeItem: async (k: string) => void mockRestrictionData.delete(k),
+  })
+let mockRestriction = mockNewRestriction()
+jest.mock('../../lib/ageCheckRestrictionStorage', () => ({
+  get ageCheckRestriction() {
+    return mockRestriction
+  },
+}))
 // eslint-disable-next-line import/first
 import FirstRunReveal from '../(first-run)/reveal'
 
@@ -91,6 +107,8 @@ const answers = {
   seasonStart: seasonStartForWeeks(12, new Date()),
   trainingDays: [1, 3, 5],
   ageGroup: '14-17' as const,
+  ageCheck: 1,
+  ageCheckedMonth: checkMonth(),
   years: 'new' as const,
 }
 const now = new Date()
@@ -106,6 +124,16 @@ const type = (id: string, text: string) =>
   act(async () => {
     fireEvent.changeText(screen.getByTestId(id), text)
   })
+
+// Hold the first device read so a second press arrives before Clerk is called.
+function delayAgeCheck() {
+  let release!: (value: { restricted: boolean }) => void
+  const pending = new Promise<{ restricted: boolean }>((resolve) => {
+    release = resolve
+  })
+  const status = jest.spyOn(mockRestriction, 'status').mockReturnValueOnce(pending)
+  return { status, finish: (restricted = false) => act(async () => release({ restricted })) }
+}
 
 /** The reveal, with Save my plan pressed. */
 async function show() {
@@ -134,6 +162,9 @@ beforeEach(async () => {
   resetRouter()
   mockClerk.user = null
   mockSignedIn = null
+  mockAccount = null
+  mockRestrictionData.clear()
+  mockRestriction = mockNewRestriction()
   testDraft.reset()
   await testDraft.seed({ answers, lastStep: 'reveal' })
   await testDraft.current.load()
@@ -178,6 +209,39 @@ describe('Save your plan', () => {
       ['first_run_save_sheet_opened', { has_draft: true }],
       ['first_run_save_sheet_opened', { has_draft: true }],
     ])
+  })
+
+  it('blocks every enrollment route on a device restricted by the age check', async () => {
+    // Set before the sheet opens; the restriction holds only a time.
+    mockRestrictionData.set('wanderfit.ageCheckRestriction.v2', String(Date.now()))
+    const enabled = jest.spyOn(appleSignIn, 'isAppleSignInEnabled').mockReturnValue(true)
+    try {
+      await show()
+      await submitEmail()
+      await press('save-plan-google')
+      await press('save-plan-apple')
+    } finally {
+      enabled.mockRestore()
+    }
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(mockStartSSOFlow).not.toHaveBeenCalled()
+    expect(mockCreateUser).not.toHaveBeenCalled()
+    expect(mockCompleteIntake).not.toHaveBeenCalled()
+    expect(screen.getByText(ENROLLMENT_BLOCKED)).toBeTruthy()
+  })
+
+  it('blocks a suspended tab with an old checked draft even after the pause expired', async () => {
+    const match = jest.spyOn(testDraft.current, 'ageCheckMatches').mockReturnValue(true)
+    await show()
+    match.mockReturnValue(false)
+    await submitEmail()
+    await press('save-plan-google')
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(mockStartSSOFlow).not.toHaveBeenCalled()
+    expect(mockCreateUser).not.toHaveBeenCalled()
+    expect(mockCompleteIntake).not.toHaveBeenCalled()
+    expect(screen.getByText(ENROLLMENT_BLOCKED)).toBeTruthy()
+    match.mockRestore()
   })
 
   it('checks the email before asking for anything else', async () => {
@@ -262,6 +326,55 @@ describe('Save your plan', () => {
     expect(router.replace).not.toHaveBeenCalled()
     expect(completed()).toEqual([])
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
+  })
+
+  it('checks again when terms acceptance finishes after a pause in another tab', async () => {
+    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    mockAccount = { _id: 'u1' }
+    signIn()
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const match = jest.spyOn(testDraft.current, 'ageCheckMatches').mockReturnValue(true)
+    let finish!: () => void
+    mockRecordTerms.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true })
+        })
+    )
+    try {
+      await show()
+      await press('save-plan-accept')
+      await press('save-plan-signed-in')
+      expect(mockRecordTerms).toHaveBeenCalledTimes(1)
+      match.mockReturnValue(false)
+      await act(async () => finish())
+      expect(mockCompleteIntake).not.toHaveBeenCalled()
+      expect(completed()).toEqual([])
+      expect(router.replace).not.toHaveBeenCalled()
+    } finally {
+      match.mockRestore()
+      errors.mockRestore()
+    }
+  })
+
+  it('blocks an older server retry after a pause in another tab', async () => {
+    const match = jest.spyOn(testDraft.current, 'ageCheckMatches').mockReturnValue(true)
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockCompleteIntake.mockImplementationOnce(async () => {
+      match.mockReturnValue(false)
+      throw new Error(
+        'ArgumentValidationError: Object contains extra field `today` that is not in the validator.'
+      )
+    })
+    try {
+      await show()
+      await signUpWithEmailCode()
+      expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+      expect(completed()).toEqual([])
+    } finally {
+      match.mockRestore()
+      errors.mockRestore()
+    }
   })
 
   it('counts only the successful signed-in retry and waits for Convex before completing', async () => {
@@ -466,6 +579,72 @@ describe('Save your plan', () => {
     await press('save-plan-change-email')
     await submitEmail('a@b.co')
     expect(mockSignUp.create).toHaveBeenLastCalledWith({ emailAddress: 'a@b.co' })
+  })
+
+  it('submits a six-digit code once even if Verify is pressed during the age check', async () => {
+    await show()
+    await submitEmail()
+    await type('save-plan-name', 'Jordan')
+    await press('save-plan-name-continue')
+    const check = delayAgeCheck()
+    await type('save-plan-code', '424242')
+    await press('save-plan-verify')
+    expect(check.status).toHaveBeenCalledTimes(1)
+    await press('save-plan-resend')
+    expect(mockSignUp.attemptEmailAddressVerification).not.toHaveBeenCalled()
+    expect(mockSignUp.prepareEmailAddressVerification).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('save-plan-change-email')).toBeNull()
+    await check.finish()
+    expect(mockSignUp.attemptEmailAddressVerification).toHaveBeenCalledTimes(1)
+    expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+  })
+
+  it('locks email and social submissions together before re-render, then unlocks after a block', async () => {
+    await show()
+    await press('save-plan-accept')
+    await type('save-plan-email-input', 'a@b.co')
+    const check = delayAgeCheck()
+    const submit = screen.getByTestId('save-plan-submit')
+    const google = screen.getByTestId('save-plan-google')
+    await act(async () => {
+      fireEvent.press(submit)
+      fireEvent.press(submit)
+      fireEvent.press(google)
+    })
+    expect(check.status).toHaveBeenCalledTimes(1)
+    await check.finish(true)
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(mockStartSSOFlow).not.toHaveBeenCalled()
+    await press('save-plan-submit')
+    expect(mockSignUp.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows retry after an unavailable device check without starting signup', async () => {
+    await show()
+    jest.spyOn(mockRestriction, 'status').mockRejectedValueOnce(new Error('check unavailable'))
+    await submitEmail()
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(screen.getByText(ENROLLMENT_BLOCKED)).toBeTruthy()
+    await press('save-plan-submit')
+    expect(mockSignUp.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts only one password signup while awaiting the device check', async () => {
+    mockSignUp.create.mockResolvedValueOnce({ missingFields: ['password'] })
+    await show()
+    await submitEmail()
+    await type('save-plan-name', 'Jordan')
+    await type('save-plan-password', 'example-password')
+    const check = delayAgeCheck()
+    const create = screen.getByTestId('save-plan-create')
+    await act(async () => {
+      fireEvent.press(create)
+      fireEvent.press(create)
+    })
+    expect(check.status).toHaveBeenCalledTimes(1)
+    await check.finish()
+    expect(mockSignUp.create).toHaveBeenCalledTimes(2)
+    expect(mockSignUp.prepareEmailAddressVerification).toHaveBeenCalledTimes(1)
   })
 
   it('hides Change email while the code is being checked', async () => {

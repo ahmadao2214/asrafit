@@ -21,6 +21,8 @@ const TECHNICAL_IDS = [
   /\bwander-fit\b/g,
   /'wanderfit'/g,
   /\bwanderfit\.firstRunDraft\.v1\b/g,
+  /\bwanderfit\.ageGateBlocked\.v1\b/g,
+  /\bwanderfit\.ageCheckRestriction\.v2\b/g,
   /\bwanderfit\.invalid\b/g,
 ]
 

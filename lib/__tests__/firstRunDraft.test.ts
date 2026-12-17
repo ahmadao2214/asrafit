@@ -1,3 +1,5 @@
+import { checkMonth } from '../firstRun'
+import { AGE_CHECK_RESTRICTION_KEY } from '../ageCheckRestriction'
 import { createDraftStore, DRAFT_KEY, parseDraft, type DraftStorage } from '../firstRunDraft'
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -30,6 +32,21 @@ afterEach(() => {
 })
 
 describe('createDraftStore', () => {
+  it('invalidates a previously checked draft after an interrupted restriction write sequence', async () => {
+    const { storage, data } = memoryStorage()
+    await createDraftStore(storage).save({
+      answers: { years: 'new', ageGroup: '18-35', ageCheck: 1 },
+      lastStep: 'reveal',
+    })
+    data.set(AGE_CHECK_RESTRICTION_KEY, String(Date.now()))
+    expect(await createDraftStore(storage).load()).toMatchObject({
+      answers: { years: 'new' },
+      lastStep: 'about',
+    })
+    data.delete(AGE_CHECK_RESTRICTION_KEY)
+    expect((await createDraftStore(storage).load()).answers).toEqual({ years: 'new' })
+  })
+
   it('creates an empty draft with firstLaunchAt on first load', async () => {
     const { storage, data } = memoryStorage()
     const draft = await createDraftStore(storage, () => 1000).load()
@@ -71,11 +88,16 @@ describe('createDraftStore', () => {
     const store = createDraftStore(storage, () => 1000)
     await Promise.all([
       store.save({ answers: { sportId: 's1' } }),
-      store.save({ answers: { ageGroup: '18-35' } }),
+      store.save({ answers: { ageGroup: '18-35', ageCheck: 1 } }),
       store.save({ answers: { years: 'new' }, lastStep: 'about' }),
     ])
     const reopened = await createDraftStore(storage).load()
-    expect(reopened.answers).toEqual({ sportId: 's1', ageGroup: '18-35', years: 'new' })
+    expect(reopened.answers).toEqual({
+      sportId: 's1',
+      ageGroup: '18-35',
+      ageCheck: 1,
+      years: 'new',
+    })
     expect(reopened.lastStep).toBe('about')
   })
 
@@ -244,6 +266,45 @@ describe('parseDraft', () => {
       lastStep: 'promise',
       firstLaunchAt: 1000,
     })
+  })
+
+  it('keeps an age group only with the current birth month check behind it', () => {
+    const parse = (answers: Record<string, unknown>) =>
+      parseDraft(JSON.stringify({ firstLaunchAt: 1000, lastStep: 'reveal', answers }))?.answers
+    expect([
+      parse({ ageGroup: '18-35' }),
+      parse({ ageGroup: '18-35', ageCheck: 0 }),
+      parse({ ageGroup: '18-35', ageCheck: '1' }),
+      parse({ ageCheck: 1 }),
+      parse({ ageGroup: '14-17', ageCheck: 1 }),
+      parse({ ageGroup: '14-17', ageCheck: 1, ageCheckedMonth: checkMonth() - 1 }),
+      parse({ ageGroup: '14-17', ageCheck: 1, ageCheckedMonth: checkMonth() }),
+    ]).toEqual([
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      { ageGroup: '14-17', ageCheck: 1, ageCheckedMonth: checkMonth() },
+    ])
+  })
+
+  it('never keeps a birth month or year', () => {
+    const answers = parseDraft(
+      JSON.stringify({
+        firstLaunchAt: 1000,
+        lastStep: 'about',
+        answers: {
+          birthMonth: 5,
+          birthYear: 2010,
+          ageGroup: '14-17',
+          ageCheck: 1,
+          ageCheckedMonth: checkMonth(),
+        },
+      })
+    )?.answers
+    expect(answers).toEqual({ ageGroup: '14-17', ageCheck: 1, ageCheckedMonth: checkMonth() })
   })
 
   it('keeps "No set season" and a real date', () => {

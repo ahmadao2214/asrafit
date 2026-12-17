@@ -4,12 +4,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import {
-  AGE_GROUP_CHOICES,
-  DEFAULT_TRAINING_DAYS,
-  YEARS_CHOICES,
-  formatSeasonDate,
-} from '../../../../lib/firstRun'
+import { DEFAULT_TRAINING_DAYS, YEARS_CHOICES, formatSeasonDate } from '../../../../lib/firstRun'
 import { ALL_SPORTS, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { SPORT_MARKS } from '../../../../lib/sportMarks'
 import { hexWithAlpha } from '../../../system'
@@ -162,8 +157,13 @@ describe('First Run Intake (Steps 1–4)', () => {
           sport="basketball"
           scheme={scheme}
           ageGroup="18-35"
+          ageAnswered
           years="1-2"
-          onSelectAgeGroup={jest.fn()}
+          birthMonth={null}
+          birthYear=""
+          onSelectBirthMonth={jest.fn()}
+          onChangeBirthYear={jest.fn()}
+          onContactSupport={jest.fn()}
           onSelectYears={jest.fn()}
           onContinue={jest.fn()}
           onBack={jest.fn()}
@@ -173,6 +173,9 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step4.getByTestId('first-run-about-screen')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
+      const yearStyle = flatStyle(step4.getByTestId('birth-year-input'))
+      expect(yearStyle.backgroundColor).toBe(theme.instrumentBackground.hex)
+      expect(yearStyle.color).toBe(scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex)
       expect(step4.getByTestId('first-run-step').props.children).toBe('4/5')
       expect(step4.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
       expect(flatStyle(step4.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
@@ -422,63 +425,98 @@ describe('First Run Intake (Steps 1–4)', () => {
   })
 
   describe('Step 4: FirstRunAboutScreen', () => {
-    it('renders AGE_GROUP_CHOICES and YEARS_CHOICES in separate radiogroups and enforces both selections', () => {
-      const onSelectAgeGroup = jest.fn()
-      const onSelectYears = jest.fn()
-      const onContinue = jest.fn()
+    const base = {
+      sport: 'basketball',
+      scheme: 'whiteboard' as const,
+      birthMonth: null,
+      birthYear: '',
+      ageAnswered: false,
+      onSelectBirthMonth: jest.fn(),
+      onChangeBirthYear: jest.fn(),
+      onContactSupport: jest.fn(),
+      onSelectYears: jest.fn(),
+      onContinue: jest.fn(),
+    }
 
-      const { getByTestId, rerender } = render(
-        <FirstRunAboutScreen
-          sport="basketball"
-          scheme="whiteboard"
-          ageGroup={undefined}
-          years={undefined}
-          onSelectAgeGroup={onSelectAgeGroup}
-          onSelectYears={onSelectYears}
-          onContinue={onContinue}
-        />,
+    beforeEach(() => jest.clearAllMocks())
+
+    it('asks for birth month and year with a neutral question, never an age group list', () => {
+      const { getByTestId, queryByTestId, queryByText } = render(
+        <FirstRunAboutScreen {...base} />,
         { wrapper: AllTheProviders }
       )
-
-      expect(getByTestId('about-age-group').props.role).toBe('radiogroup')
+      expect(getByTestId('about-birth-month').props.role).toBe('radiogroup')
       expect(getByTestId('about-years-group').props.role).toBe('radiogroup')
-
-      for (const choice of AGE_GROUP_CHOICES) {
-        expect(getByTestId(`age-choice-${choice.value}`)).toBeTruthy()
+      for (let month = 1; month <= 12; month++) {
+        expect(getByTestId(`birth-month-${month}`)).toBeTruthy()
       }
       for (const choice of YEARS_CHOICES) {
         expect(getByTestId(`years-choice-${choice.value}`)).toBeTruthy()
       }
+      expect(getByTestId('birth-year-input')).toBeTruthy()
+      expect(queryByTestId('age-choice-18-35')).toBeNull()
+      // Neutral: nothing hints at a minimum age.
+      expect(queryByText(/14|minimum|old enough|at least/i)).toBeNull()
+    })
 
-      // Disabled until both ageGroup and years are chosen.
+    it('makes room for the year field while the phone keyboard is open', () => {
+      const { getByTestId, queryByTestId } = render(<FirstRunAboutScreen {...base} />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent(getByTestId('birth-year-input'), 'focus')
+      expect(queryByTestId('first-run-board')).toBeNull()
+      fireEvent(getByTestId('birth-year-input'), 'blur')
+      expect(getByTestId('first-run-board')).toBeTruthy()
+    })
+
+    it('reports month taps and typed years, and waits for both before Continue', () => {
+      const { getByTestId, rerender } = render(<FirstRunAboutScreen {...base} years="3+" />, {
+        wrapper: AllTheProviders,
+      })
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
-      fireEvent.press(getByTestId('first-run-primary-cta'))
-      expect(onContinue).not.toHaveBeenCalled()
+      fireEvent.press(getByTestId('birth-month-5'))
+      expect(base.onSelectBirthMonth).toHaveBeenCalledWith(5)
+      fireEvent.changeText(getByTestId('birth-year-input'), '2001')
+      expect(base.onChangeBirthYear).toHaveBeenCalledWith('2001')
+      fireEvent.press(getByTestId('years-choice-new'))
+      expect(base.onSelectYears).toHaveBeenCalledWith('new')
 
-      fireEvent.press(getByTestId('age-choice-18-35'))
-      expect(onSelectAgeGroup).toHaveBeenCalledWith('18-35')
+      rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth={5} birthYear="20" />)
+      expect(isChecked(getByTestId('birth-month-5'))).toBe(true)
+      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
 
-      fireEvent.press(getByTestId('years-choice-3+'))
-      expect(onSelectYears).toHaveBeenCalledWith('3+')
-
-      rerender(
-        <FirstRunAboutScreen
-          sport="basketball"
-          scheme="whiteboard"
-          ageGroup="18-35"
-          years="3+"
-          onSelectAgeGroup={onSelectAgeGroup}
-          onSelectYears={onSelectYears}
-          onContinue={onContinue}
-        />
-      )
-
-      expect(isChecked(getByTestId('age-choice-18-35'))).toBe(true)
-      expect(isChecked(getByTestId('years-choice-3+'))).toBe(true)
+      rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth={5} birthYear="2001" />)
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)
-
       fireEvent.press(getByTestId('first-run-primary-cta'))
-      expect(onContinue).toHaveBeenCalledTimes(1)
+      expect(base.onContinue).toHaveBeenCalledTimes(1)
+    })
+
+    it('lets a checked age group continue with empty birth fields', () => {
+      const { getByTestId } = render(
+        <FirstRunAboutScreen {...base} years="new" ageGroup="18-35" ageAnswered />,
+        { wrapper: AllTheProviders }
+      )
+      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)
+    })
+
+    it('shows an invalid answer inline', () => {
+      const { getByTestId } = render(
+        <FirstRunAboutScreen {...base} birthError="Check your birth month and year." />,
+        { wrapper: AllTheProviders }
+      )
+      expect(getByTestId('birth-error')).toHaveTextContent('Check your birth month and year.')
+    })
+
+    it('when restricted, hides the question and offers support and a date to check again', () => {
+      const until = new Date(2027, 0, 15).getTime()
+      const { getByTestId, getByText, queryByTestId } = render(
+        <FirstRunAboutScreen {...base} restrictedUntil={until} />,
+        { wrapper: AllTheProviders }
+      )
+      expect(queryByTestId('birth-year-input')).toBeNull()
+      expect(getByText(/check again on/i)).toBeTruthy()
+      fireEvent.press(getByTestId('about-contact-support'))
+      expect(base.onContactSupport).toHaveBeenCalledTimes(1)
     })
   })
 })

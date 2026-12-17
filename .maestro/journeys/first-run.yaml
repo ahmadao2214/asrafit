@@ -80,22 +80,22 @@ url: ${VERIFY_URL}
     id: "report-bug|Report a bug"
 - takeScreenshot: 04-days
 - tapOn: "Continue"
-# Age group and years training share one screen; the years sit below the fold.
+# Birth month and year, then years training, share one screen; the years sit
+# below the fold. The birth month becomes an age group on the device only.
 - extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
-# Scroll the age row above the fixed footer on the short web viewport.
+# Scroll the month grid above the fixed footer on the short web viewport.
 - swipe:
     start: 50%, 80%
     end: 50%, 55%
     duration: 800
 - tapOn:
-    id: "age-choice-18-35"
-- extendedWaitUntil:
-    visible:
-      id: first-run-progress-val-age
-      text: "18-35"
-    timeout: 15000
+    id: "birth-month-1|January"
+- tapOn:
+    id: "birth-year-input|Birth year"
+- inputText: "1995"
+- takeScreenshot: 04b-birth-check
 - swipe:
     start: 50%, 80%
     end: 50%, 20%

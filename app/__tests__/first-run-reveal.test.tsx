@@ -4,6 +4,7 @@ import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { renderedText, resetRouter, router } from '../../jest/firstRunRouteMocks'
 import { analytics } from '../../lib/analytics'
 import {
+  checkMonth,
   dayLabel,
   firstTrainingDate,
   formatSeasonDate,
@@ -55,6 +56,8 @@ const answers: CompleteFirstRunAnswers = {
   seasonStart: seasonStartForWeeks(15, new Date()),
   trainingDays: [1, 3, 5],
   ageGroup: '14-17',
+  ageCheck: 1,
+  ageCheckedMonth: checkMonth(),
   years: 'new',
 }
 

@@ -194,8 +194,9 @@ describe('web flows', () => {
       }
       return true
     })
-    // The about screen is answered by id: the age row, checked on the scorebug, then the years row.
-    expect(screens).toContain('testID={`age-choice-${choice.value}`}')
+    // The about screen is answered by id: a birth month, the birth year, then the years row.
+    expect(screens).toContain('testID={`birth-month-${i + 1}`}')
+    expect(screens).toContain('testID="birth-year-input"')
     expect(screens).toContain('testID={`years-choice-${choice.value}`}')
     expect(missing).toEqual([])
     const order = [
@@ -208,9 +209,9 @@ describe('web flows', () => {
       'tapOn: "No set season"',
       'visible: "3 sessions a week"',
       'visible: "Tell us about your training"',
-      'id: "age-choice-18-35"',
-      'id: first-run-progress-val-age',
-      'text: "18-35"',
+      'id: "birth-month-1|January"',
+      'id: "birth-year-input|Birth year"',
+      'inputText: "1995"',
       'id: "years-choice-new"',
       'tapOn: "See your play"',
       'visible: "Basketball plan"',

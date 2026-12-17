@@ -5,13 +5,17 @@
  * (SecureStore) and `lib/firstRunStorage.web.ts` (localStorage), so this
  * file stays pure and testable.
  */
-import type { FirstRunAnswers } from './firstRun'
+import { AGE_CHECK_VERSION } from './ageCheck'
+import { hasCurrentAgeCheck, type FirstRunAnswers } from './firstRun'
+import { AGE_CHECK_RESTRICTION_KEY, LEGACY_AGE_GATE_KEY } from './ageCheckRestriction'
 
 export const FIRST_RUN_STEPS = ['promise', 'sport', 'season', 'days', 'about', 'reveal'] as const
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number]
 
 export interface FirstRunDraft {
   answers: FirstRunAnswers
+  /** Web only. The last pause already lifted when this age was checked. */
+  ageCheckedAfter?: string
   lastStep: FirstRunStep
   /** Milliseconds since epoch. Set on the first load and never changed. */
   firstLaunchAt: number
@@ -22,6 +26,8 @@ export interface DraftStorage {
   getItem(key: string): Promise<string | null>
   setItem(key: string, value: string): Promise<void>
   removeItem(key: string): Promise<void>
+  /** Web checks the shared pause on every restore, including suspended tabs. */
+  ageCheckEpoch?(): string | null | undefined
 }
 
 /** SecureStore keys allow only letters, digits, ".", "-" and "_". */
@@ -49,13 +55,36 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   ) {
     answers.trainingDays = r.trainingDays as number[]
   }
-  if (typeof r.ageGroup === 'string' && AGE_GROUPS.includes(r.ageGroup)) {
+  // An age group counts only with the current birth month check behind it, so a
+  // draft from before the check (or a hand-edited one) asks for the birth month.
+  if (
+    typeof r.ageGroup === 'string' &&
+    AGE_GROUPS.includes(r.ageGroup) &&
+    r.ageCheck === AGE_CHECK_VERSION
+  ) {
     answers.ageGroup = r.ageGroup as FirstRunAnswers['ageGroup']
+    answers.ageCheck = AGE_CHECK_VERSION
+    if (r.ageGroup === '14-17' && typeof r.ageCheckedMonth === 'number') {
+      answers.ageCheckedMonth = r.ageCheckedMonth
+    }
+    if (!hasCurrentAgeCheck(answers)) clearAgeCheck(answers)
   }
   if (typeof r.years === 'string' && YEARS.includes(r.years)) {
     answers.years = r.years as FirstRunAnswers['years']
   }
   return answers
+}
+
+export function invalidateDraftAge(draft: FirstRunDraft) {
+  delete draft.ageCheckedAfter
+  clearAgeCheck(draft.answers)
+  if (draft.lastStep === 'reveal') draft.lastStep = 'about'
+}
+
+function clearAgeCheck(answers: FirstRunAnswers) {
+  delete answers.ageGroup
+  delete answers.ageCheck
+  delete answers.ageCheckedMonth
 }
 
 /** Returns null for anything that isn't a usable draft. */
@@ -68,7 +97,15 @@ export function parseDraft(json: string | null): FirstRunDraft | null {
     const lastStep = FIRST_RUN_STEPS.includes(raw.lastStep as FirstRunStep)
       ? (raw.lastStep as FirstRunStep)
       : 'promise'
-    return { answers: parseAnswers(raw.answers), lastStep, firstLaunchAt: raw.firstLaunchAt }
+    const draft: FirstRunDraft = {
+      answers: parseAnswers(raw.answers),
+      lastStep,
+      firstLaunchAt: raw.firstLaunchAt,
+    }
+    if (draft.answers.ageGroup && typeof raw.ageCheckedAfter === 'string') {
+      draft.ageCheckedAfter = raw.ageCheckedAfter
+    }
+    return draft
   } catch {
     return null
   }
@@ -82,6 +119,10 @@ export interface DraftStore {
     answers?: Partial<FirstRunAnswers>
     lastStep?: FirstRunStep
   }): Promise<FirstRunDraft>
+  /** Check the captured draft even if a storage event has not arrived yet. */
+  ageCheckMatches(draft: FirstRunDraft): boolean
+  /** Resolve only once the device can no longer restore a pre-pause age check. */
+  invalidateAgeCheck(): Promise<void>
   /** Removes the draft, after the program is saved. */
   clear(): Promise<void>
   /** The draft as last loaded or saved, or null before the first load. */
@@ -102,6 +143,17 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
     return run
   }
 
+  function ageCheckMatches(draft: FirstRunDraft): boolean {
+    return !storage.ageCheckEpoch || draft.ageCheckedAfter === storage.ageCheckEpoch()
+  }
+
+  function withoutStaleAge(draft: FirstRunDraft) {
+    if (!draft.answers.ageGroup || ageCheckMatches(draft)) return draft
+    const next = { ...draft, answers: { ...draft.answers } }
+    invalidateDraftAge(next)
+    return next
+  }
+
   async function write(draft: FirstRunDraft) {
     cached = draft
     try {
@@ -117,10 +169,25 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
   let unread = false
 
   async function read(): Promise<FirstRunDraft> {
-    if (cached && !unread) return cached
+    if (cached && !unread) {
+      cached = withoutStaleAge(cached)
+      return cached
+    }
     let stored: FirstRunDraft | null = null
     try {
       stored = parseDraft(await storage.getItem(DRAFT_KEY))
+      // The app may have closed after recording the pause, before clearing
+      // an earlier checked answer. Invalidate that draft even on a late return.
+      if (stored && storage.ageCheckEpoch) {
+        stored = withoutStaleAge(stored)
+      } else if (
+        stored?.answers.ageGroup &&
+        ((await storage.getItem(AGE_CHECK_RESTRICTION_KEY)) !== null ||
+          (await storage.getItem(LEGACY_AGE_GATE_KEY)) !== null)
+      ) {
+        invalidateDraftAge(stored)
+        await write(stored)
+      }
     } catch (error) {
       console.warn('First Run draft not loaded:', error)
       // Storage that failed to read may still hold the athlete's answers, so
@@ -132,8 +199,9 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
     if (unread && cached) {
       // Storage is back: keep what it holds, plus anything answered meanwhile.
       unread = false
-      const standIn = cached
+      const standIn = withoutStaleAge(cached)
       cached = stored ? { ...stored, answers: { ...stored.answers, ...standIn.answers } } : standIn
+      if (standIn.ageCheckedAfter) cached.ageCheckedAfter = standIn.ageCheckedAfter
       if (!stored) await write(cached)
       return cached
     }
@@ -147,6 +215,7 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
   }
 
   return {
+    ageCheckMatches,
     current: () => cached,
     subscribe: (listener) => {
       listeners.add(listener)
@@ -160,13 +229,20 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         notify()
         return draft
       }),
-    save: (patch) =>
-      enqueue(async () => {
+    save: (patch) => {
+      // Bind a new check at the tap, before an older queued write can delay it.
+      const checkedAfter = patch.answers?.ageCheck ? storage.ageCheckEpoch?.() : undefined
+      return enqueue(async () => {
         const current = await read()
         const next: FirstRunDraft = {
           answers: { ...current.answers, ...patch.answers },
           lastStep: patch.lastStep ?? current.lastStep,
           firstLaunchAt: current.firstLaunchAt,
+        }
+        if (next.answers.ageGroup && storage.ageCheckEpoch) {
+          const epoch = patch.answers?.ageCheck ? checkedAfter : current.ageCheckedAfter
+          if (epoch === null || epoch !== storage.ageCheckEpoch()) invalidateDraftAge(next)
+          else if (epoch !== undefined) next.ageCheckedAfter = epoch
         }
         // Show the answer now; storage can be slow, and the next tap
         // builds on what's on screen.
@@ -176,6 +252,31 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         // that reads storage again merges these answers and writes them.
         if (!unread) await write(next)
         return next
+      })
+    },
+    invalidateAgeCheck: () =>
+      enqueue(async () => {
+        if (storage.ageCheckEpoch) {
+          // Never rewrite another tab’s draft during expiry. Its age is checked
+          // against the same durable marker whenever that draft is restored.
+          if (cached) {
+            const next = withoutStaleAge(cached)
+            if (cached !== next) {
+              cached = next
+              notify()
+            }
+          }
+          return
+        }
+        const current = await read()
+        if (unread) throw new Error('Draft could not be read')
+        const next = { ...current, answers: { ...current.answers } }
+        invalidateDraftAge(next)
+        cached = next
+        notify()
+        // Ordinary draft saves are best effort. Expiry must keep the marker if
+        // the device couldn't persist this invalidation.
+        await storage.setItem(DRAFT_KEY, JSON.stringify(next))
       }),
     clear: () =>
       enqueue(async () => {
