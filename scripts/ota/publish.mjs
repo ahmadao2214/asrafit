@@ -136,7 +136,9 @@ export function checkoutProblems({ status, head, main }) {
 function run(command, args, { env, quiet = false } = {}) {
   const result = spawnSync(command, args, {
     cwd: ROOT,
-    env: { ...process.env, ...env },
+    // Only the guard reads the local issuer. Keep it out of Expo and let
+    // env:exec report the EAS value independently for conflict detection.
+    env: { ...process.env, ...env, CONVEX_CLERK_ISSUER: undefined },
     encoding: 'utf8',
     stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     maxBuffer: 64 * 1024 * 1024,
@@ -219,9 +221,6 @@ function main() {
     if (!dryRun) throw new Error(text)
     console.warn(`Dry run only. ${text}`)
   }
-
-  // Override any inherited issuer too. Node omits undefined values on spawn.
-  publicEnv.CONVEX_CLERK_ISSUER = undefined
 
   // Its own folder, so a second run can't swap the bundle between the check and the upload
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asrafit-ota-'))
