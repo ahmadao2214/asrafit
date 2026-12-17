@@ -9,8 +9,16 @@
 export const MCP_PATH = '/mcp'
 export const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource'
 
-/** Scopes Clerk grants by default; the hands need only who the athlete is. */
-export const SCOPES = ['openid', 'profile', 'email'] as const
+// OAuth begins before the first authenticated tool call. Only advertise a
+// provider whose authorization step has been verified to refuse minors.
+export function assistantAuthorizationReady(): boolean {
+  const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN
+  return (
+    !!issuer && issuer.startsWith('https://') && process.env.MCP_ADULT_VERIFIED_ISSUER === issuer
+  )
+}
+
+export const SCOPES = ['openid'] as const
 
 export type McpEnv = {
   MCP_RESOURCE_URL?: string

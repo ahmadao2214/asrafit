@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isGeneratedEmail } from './persona.mjs'
+import { expectedAssistantAccess } from './flows.mjs'
 import {
   archiveAttemptEvidence,
   assertFirstRun,
@@ -40,6 +41,12 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runScript = path.join(root, 'scripts/verify/run.mjs')
+
+it('selects the expected assistant deployment independently of what the page renders', () => {
+  expect(expectedAssistantAccess('closed')).toBe('closed')
+  expect(expectedAssistantAccess('enabled')).toBe('enabled')
+  expect(() => expectedAssistantAccess('unknown')).toThrow(/VERIFY_ASSISTANT_ACCESS/)
+})
 
 function runCli(args, env) {
   return spawnSync(process.execPath, [runScript, ...args], {

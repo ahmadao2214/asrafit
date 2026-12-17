@@ -19,6 +19,7 @@ import {
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { isWarmupExercise } from '../lib/executionOrder'
 import { anchorsAfterCheckIn } from './blockCompletion'
+import { endAccessUnlessEligible } from './assistantAccess'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
@@ -644,6 +645,7 @@ export const completeIntake = mutation({
         updatedAt: now,
       })
       await dropPicksAboveLevel(ctx, existingProgram._id, skillLevel)
+      await endAccessUnlessEligible(ctx, user._id)
       programId = existingProgram._id
     } else {
       // Initial intake: Create new program. Uses weeksUntilSeason if
@@ -839,6 +841,8 @@ export const deleteProgram = mutation({
       intakeCompletedAt: undefined,
       appTour: undefined,
     })
+    // The next plan may be for another age, so it needs its own yes
+    await endAccessUnlessEligible(ctx, user._id)
 
     // Note: intake_responses are NOT deleted - preserved for history
 

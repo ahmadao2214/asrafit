@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
+import { ALLOWED } from '../../jest/chatHandsFixture'
 import { convexModules } from '../../jest/convexModules'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from '../programShape'
 import { loadProgramCompletion } from '../programCompletion'
@@ -55,6 +56,7 @@ async function setup() {
       email: 'athlete0@example.com',
       name: 'Athlete 0',
       clerkId: 'clerk_0',
+      assistantAccess: ALLOWED,
       role: 'client',
       createdAt: now,
       intakeCompletedAt: now,
@@ -66,6 +68,7 @@ async function setup() {
       preferredTrainingDaysPerWeek: 3,
       assignedGppCategoryId: 2,
       assignedSkillLevel: 'Moderate',
+      ageGroup: '18-35',
       intakeType: 'initial',
       completedAt: now,
     })
@@ -74,6 +77,7 @@ async function setup() {
       intakeResponseId,
       gppCategoryId: 2,
       skillLevel: 'Moderate',
+      ageGroup: '18-35',
       currentPhase: 'GPP',
       currentWeek: 1,
       currentDay: 1,

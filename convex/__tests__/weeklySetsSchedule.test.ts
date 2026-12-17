@@ -8,6 +8,7 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
+import { ALLOWED } from '../../jest/chatHandsFixture'
 import { convexModules } from '../../jest/convexModules'
 import type { Id } from '../_generated/dataModel'
 import { EXERCISES } from '../seedData'
@@ -64,6 +65,7 @@ async function setup(
       email: 'w@example.com',
       name: 'W',
       clerkId: 'clerk_weeks',
+      assistantAccess: ALLOWED,
       role: 'client',
       createdAt: now,
       intakeCompletedAt: now,
@@ -77,6 +79,7 @@ async function setup(
       ...(calendar ? { selectedTrainingDays: [weekday, (weekday + 3) % 7] } : {}),
       assignedGppCategoryId: 1,
       assignedSkillLevel: 'Moderate',
+      ageGroup: athlete.ageGroup,
       intakeType: 'initial',
       completedAt: athlete.answeredAt ?? now,
     })

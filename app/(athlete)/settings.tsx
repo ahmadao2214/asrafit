@@ -6,8 +6,10 @@ import { mcpAddress } from '../../lib/mcpAddress'
 import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import { useAuth } from '../../hooks/useAuth'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
+import { useAssistantAccess } from '../../hooks/useAssistantAccess'
 import { useTelemetryPreferences } from '../../hooks/useTelemetryPreferences'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
+import { AssistantAccessSheet } from '../../components/settings/AssistantAccessSheet'
 import { HealthDisclaimerSheet } from '../../components/settings/HealthDisclaimerSheet'
 import { DeleteAccountSheet } from '../../components/settings/DeleteAccountSheet'
 import { SettingsScreen, type SettingsRowId } from '../../components/screens/record/SettingsScreen'
@@ -85,7 +87,8 @@ function useCopyAction(
 
 /**
  * App settings: the record SettingsScreen with the live behaviours. Privacy
- * preferences, the AI assistant connector (its address from this build's
+ * preferences, the AI assistant's access (a sheet asks before turning it on)
+ * and, once allowed, its connector (its address from this build's
  * Convex URL, selectable for the manual steps, and one action: a setup prompt
  * with the address in it, to paste into any MCP-capable assistant),
  * support and legal links, the disclaimer, and delete account. Sign out is on
@@ -99,6 +102,20 @@ export default function AthleteSettingsScreen() {
   const telemetry = useTelemetryPreferences({
     analyticsOptOut: user?.analyticsOptOut === true,
   })
+  const assistant = useAssistantAccess(user?.assistantAccess)
+  // Whose sheet is open, so a change of account closes it
+  const [askingUser, setAskingUser] = useState<string | null>(null)
+  const asking = Boolean(user) && assistant.eligible === true && askingUser === user?._id
+  // Offered to adults only. An earlier yes stays in reach so it can be taken back.
+  const assistantRestricted = assistant.eligible !== true && assistant.on
+  const onToggleAssistant = (next: boolean) => {
+    if (!next) return void assistant.revoke()
+    assistant.clearError()
+    setAskingUser(user?._id ?? null)
+  }
+  const onAllowAssistant = async () => {
+    if (await assistant.allow()) setAskingUser(null)
+  }
   const promptAction = useCopyAction(address ? connectorSetupPrompt(address) : null, {
     copy: 'Copy setup prompt',
     share: 'Share setup prompt',
@@ -123,6 +140,13 @@ export default function AthleteSettingsScreen() {
         sport={sport}
         scheme={scheme}
         connectorAddress={address}
+        showAssistant={Boolean(user) && (assistant.eligible === true || assistantRestricted)}
+        assistantChecked={assistant.eligible !== undefined}
+        assistantOn={assistant.on}
+        assistantRestricted={assistantRestricted}
+        onToggleAssistant={onToggleAssistant}
+        assistantSaving={assistant.saving}
+        assistantError={asking ? null : assistant.error}
         promptLabel={promptAction.label}
         promptAccessibilityLabel={promptAction.accessibilityLabel}
         promptCopied={promptAction.copied}
@@ -143,6 +167,17 @@ export default function AthleteSettingsScreen() {
             <HealthDisclaimerSheet
               open={disclaimerOpen}
               onOpenChange={setDisclaimerOpen}
+              sport={sport}
+              scheme={scheme}
+            />
+            <AssistantAccessSheet
+              open={asking}
+              onOpenChange={(open) => {
+                if (!open) setAskingUser(null)
+              }}
+              onAllow={onAllowAssistant}
+              saving={assistant.saving}
+              error={assistant.error}
               sport={sport}
               scheme={scheme}
             />

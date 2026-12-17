@@ -1,9 +1,12 @@
 url: ${VERIFY_URL}
 ---
 # Profile leads with the athlete's name and program position, and offers max
-# entry. Profile → App settings shows the AI assistant connector: its address,
-# a setup prompt to copy for any MCP-capable assistant, and the steps to add it
-# by hand. Back returns to Profile.
+# entry. Profile → App settings keeps assistant access off until the athlete
+# reads what is shared and allows it. Not now saves nothing. Once allowed it
+# shows the connector: its address, a setup prompt to copy for any MCP-capable
+# assistant, and the steps to add it by hand. Turning access off hides them
+# again (#307). Back returns to Profile. Assistant access is for adults only, so
+# this needs an 18-35 or 36+ persona (the onboarded state is 18-35).
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -76,36 +79,153 @@ url: ${VERIFY_URL}
     visible:
       id: settings-title
     timeout: 30000
-- assertVisible: "Connector address"
 # Profile stays mounted behind Settings. Its labeled row shares the accessible
 # name, so check the screen icon's own testID here.
 - assertNotVisible:
     id: "report-bug"
-# The address comes from this build's Convex deployment. It is selectable
-# text with no action of its own; the one copy action is the setup prompt.
-- assertVisible:
-    id: settings-address
-- assertVisible:
-    id: settings-address-hint
+# The pilot deployment starts with OAuth closed. On an approved adult
+# deployment exercise consent, refusal and revocation as well.
+- extendedWaitUntil:
+    visible:
+      id: settings-access-checked
+    timeout: 30000
 - assertNotVisible:
-    id: settings-copy
-- assertVisible: "Connect your AI assistant"
-- assertVisible:
-    id: "settings-copy-prompt|Copy setup prompt"
-- assertVisible: ".*add a custom connector.*"
-- takeScreenshot: 02-app-settings
-# The last step sits below the 625px viewport, inside the ScrollView
-# (.maestro/flow-layout.md): a touch swipe brings it up, and a swipe back
-# down returns Back to view.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- assertVisible: ".*waits for you to accept it.*"
-- swipe:
-    start: 50%, 20%
-    end: 50%, 80%
-    duration: 800
+    id: settings-address
+- runFlow:
+    when:
+      true: ${VERIFY_ASSISTANT_ACCESS == 'closed'}
+    commands:
+      - assertNotVisible: 'Connect your AI assistant'
+      - assertNotVisible:
+          id: "settings-assistant-access|Assistant access"
+      - takeScreenshot: 02-assistant-unavailable
+- runFlow:
+    when:
+      true: ${VERIFY_ASSISTANT_ACCESS == 'enabled'}
+    commands:
+      # Access is off for a new athlete: no address, no setup steps. The section
+      # appears once the server has confirmed the athlete is an adult.
+      - extendedWaitUntil:
+          visible: "Connect your AI assistant"
+          timeout: 15000
+      - assertVisible: ".*No assistant can read or change your program.*"
+      - assertNotVisible:
+          id: settings-address
+      - takeScreenshot: 02a-assistant-off
+      # Not now: nothing is saved. A closed sheet's title still counts as visible
+      # (see settings-legal.yaml), so wait for a heading halfway down it to go.
+      - tapOn:
+          id: "settings-assistant-access|Assistant access"
+      - extendedWaitUntil:
+          visible: "Who receives it"
+          timeout: 15000
+      - assertVisible: "What it can read"
+      - assertVisible: "What it can change"
+      - takeScreenshot: 02b-assistant-disclosure
+      - tapOn:
+          id: "assistant-access-decline|Not now"
+      - extendedWaitUntil:
+          notVisible: "Who receives it"
+          timeout: 15000
+      - assertVisible: ".*No assistant can read or change your program.*"
+      - assertNotVisible:
+          id: settings-address
+      # Allow access sits at the end of the sheet, which scrolls inside itself.
+      - tapOn:
+          id: "settings-assistant-access|Assistant access"
+      - extendedWaitUntil:
+          visible: "Who receives it"
+          timeout: 15000
+      - repeat:
+          while:
+            notVisible:
+              id: "assistant-access-allow|Allow access"
+          times: 4
+          commands:
+            - swipe:
+                start: 50%, 85%
+                end: 50%, 45%
+                duration: 400
+      - tapOn:
+          id: "assistant-access-allow|Allow access"
+      - extendedWaitUntil:
+          visible:
+            id: settings-address
+          timeout: 15000
+      - assertVisible: "Connector address"
+      # The address comes from this build's Convex deployment. It is selectable
+      # text with no action of its own; the one copy action is the setup prompt.
+      - assertVisible:
+          id: settings-address
+      - assertVisible:
+          id: settings-address-hint
+      - assertNotVisible:
+          id: settings-copy
+      - takeScreenshot: 02-app-settings
+      # The prompt and steps can sit below the 625px viewport, inside the ScrollView
+      # (.maestro/flow-layout.md): touch swipes bring them up, and swipes back down
+      # return the switch and Back to view.
+      - repeat:
+          while:
+            notVisible:
+              id: "settings-copy-prompt|Copy setup prompt"
+          times: 3
+          commands:
+            - swipe:
+                start: 50%, 75%
+                end: 50%, 45%
+                duration: 600
+      - assertVisible:
+          id: "settings-copy-prompt|Copy setup prompt"
+      - repeat:
+          while:
+            notVisible: ".*add a custom connector.*"
+          times: 3
+          commands:
+            - swipe:
+                start: 50%, 75%
+                end: 50%, 45%
+                duration: 600
+      - assertVisible: ".*add a custom connector.*"
+      - repeat:
+          while:
+            notVisible: ".*waits for you to accept it.*"
+          times: 4
+          commands:
+            - swipe:
+                start: 50%, 80%
+                end: 50%, 20%
+                duration: 800
+      - assertVisible: ".*waits for you to accept it.*"
+      - repeat:
+          while:
+            notVisible:
+              id: "settings-assistant-access|Assistant access"
+          times: 5
+          commands:
+            - swipe:
+                start: 50%, 20%
+                end: 50%, 80%
+                duration: 800
+      # Turning access off takes one tap and hides the connector.
+      - tapOn:
+          id: "settings-assistant-access|Assistant access"
+      - extendedWaitUntil:
+          visible: ".*No assistant can read or change your program.*"
+          timeout: 15000
+      - assertNotVisible:
+          id: settings-address
+      - takeScreenshot: 02c-assistant-off-again
+- repeat:
+    while:
+      notVisible:
+        id: "settings-back|Back"
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 20%
+          end: 50%, 80%
+          duration: 800
 - tapOn:
     id: "settings-back|Back"
 # Back lands on /profile#sign-out, scrolled to the bottom of the list, so

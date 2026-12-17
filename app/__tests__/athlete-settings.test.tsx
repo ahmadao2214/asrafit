@@ -1,3 +1,4 @@
+import { ASSISTANT_ACCESS_VERSION } from '../../lib/assistantAccess'
 import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import React from 'react'
 import { Platform, Share, StyleSheet } from 'react-native'
@@ -16,15 +17,19 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('convex/react', () => ({
   useQuery: () => undefined,
+  useQueries: () => ({ status: { eligible: true, granted: true } }),
   useMutation: () => jest.fn(),
+  useAction: () => jest.fn(),
 }))
 
 jest.mock('@clerk/clerk-expo', () => ({
   useClerk: () => ({ signOut: jest.fn() }),
 }))
 
+// An athlete who allowed assistant access (settings-assistant.test.tsx covers asking)
+let mockUser: object | null = null
 jest.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({ user: null, isLoading: false, hasCompletedIntake: true }),
+  useAuth: () => ({ user: mockUser, isLoading: false, hasCompletedIntake: true }),
 }))
 
 import AthleteSettingsScreen from '../(athlete)/settings'
@@ -35,6 +40,12 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 
 describe('App settings', () => {
   const saved = process.env.EXPO_PUBLIC_CONVEX_URL
+  beforeEach(() => {
+    mockUser = {
+      _id: 'user_1',
+      assistantAccess: { version: ASSISTANT_ACCESS_VERSION, allowedAt: 1 },
+    }
+  })
   afterEach(() => {
     process.env.EXPO_PUBLIC_CONVEX_URL = saved
   })
@@ -49,7 +60,8 @@ describe('App settings', () => {
     expect(getByText(/waits for you to accept/)).toBeTruthy()
   })
 
-  it('renders the record SettingsScreen, with no Privacy or Account rows when signed out', () => {
+  it('renders the record SettingsScreen, with no Privacy, assistant or Account rows when signed out', () => {
+    mockUser = null
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
     const { getByTestId, queryByTestId, queryByText } = render(<AthleteSettingsScreen />, {
       wrapper,
@@ -57,6 +69,7 @@ describe('App settings', () => {
     expect(getByTestId('settings-title')).toHaveTextContent('App settings')
     expect(queryByTestId('settings-privacy-group')).toBeNull()
     expect(queryByTestId('settings-account')).toBeNull()
+    expect(queryByTestId('settings-assistant')).toBeNull()
     // Sign out lives on Profile
     expect(queryByText(/sign out/i)).toBeNull()
   })

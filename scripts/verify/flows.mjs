@@ -12,6 +12,12 @@ export const personaFile = path.join(artifactsDir, 'persona-latest.json')
 // Separate from persona-latest.json, which the next create overwrites.
 export const pendingFile = path.join(artifactsDir, 'persona-pending.json')
 
+export function expectedAssistantAccess(value) {
+  if (value === undefined || value === 'closed') return 'closed'
+  if (value === 'enabled') return value
+  throw new Error('VERIFY_ASSISTANT_ACCESS must be closed or enabled')
+}
+
 // Every *.yaml directly under .maestro/web is one web flow. Journey steps
 // live in .maestro/journeys, and shared subflows live in .maestro/subflows.
 export function listWebFlows(dir = webFlowsDir) {

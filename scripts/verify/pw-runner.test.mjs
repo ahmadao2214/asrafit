@@ -30,6 +30,7 @@ import {
   runFlowFile,
   runProcess,
   scriptParts,
+  standaloneFlowEnv,
   swipePoints,
 } from './pw-runner.mjs'
 
@@ -88,6 +89,25 @@ describe('flow files', () => {
 })
 
 describe('${...} scripts', () => {
+  it.each([
+    [{}, 'closed'],
+    [{ VERIFY_ASSISTANT_ACCESS: 'enabled' }, 'enabled'],
+  ])('selects the expected standalone Settings branch for %j', (source, expected) => {
+    const scope = createScope(standaloneFlowEnv('http://app/', source))
+    const { commands } = loadFlow(path.join(root, '.maestro/journeys/app-settings.yaml'))
+    const conditions = commands
+      .map((command) => command.runFlow?.when?.true)
+      .filter((condition) => condition?.includes('VERIFY_ASSISTANT_ACCESS'))
+    const selected = conditions.filter((condition) => interpolate(condition, scope) === 'true')
+    expect(selected).toEqual([expect.stringContaining(`'${expected}'`)])
+  })
+
+  it('rejects an unknown standalone assistant expectation before launching Chromium', () => {
+    expect(() => standaloneFlowEnv('http://app/', { VERIFY_ASSISTANT_ACCESS: 'unknown' })).toThrow(
+      /VERIFY_ASSISTANT_ACCESS/
+    )
+  })
+
   it('splits scripts with nested braces and quotes', () => {
     expect(scriptParts('a ${x} b')).toEqual([{ literal: 'a ' }, { script: 'x' }, { literal: ' b' }])
     expect(scriptParts("${if (a) { b = '}' }}")).toEqual([{ script: "if (a) { b = '}' }" }])

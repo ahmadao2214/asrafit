@@ -1,7 +1,7 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
-import { fixture, modules } from '../../jest/chatHandsFixture'
+import { ALLOWED, fixture, modules } from '../../jest/chatHandsFixture'
 
 describe('chat hands', () => {
   it('does not offer an easier or harder write', async () => {
@@ -471,7 +471,7 @@ describe('chat hands', () => {
     expect(day.warmup).toEqual([])
   })
 
-  it('says there is no program before intake', async () => {
+  it('refuses before intake: no age is saved yet, so the athlete can’t count as an adult', async () => {
     const t = convexTest(schema, modules)
     await t.run(async (ctx) => {
       await ctx.db.insert('users', {
@@ -479,10 +479,11 @@ describe('chat hands', () => {
         name: 'New',
         clerkId: 'clerk_new',
         createdAt: Date.now(),
+        assistantAccess: ALLOWED,
       })
     })
-    expect(await t.query(internal.chatHands.readProgram, { clerkId: 'clerk_new' })).toBeNull()
-    const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_new' })
-    expect(today.templateId).toBeNull()
+    for (const read of [internal.chatHands.readProgram, internal.chatHands.readToday]) {
+      await expect(t.query(read, { clerkId: 'clerk_new' })).rejects.toThrow(/assistant_access_off/)
+    }
   })
 })

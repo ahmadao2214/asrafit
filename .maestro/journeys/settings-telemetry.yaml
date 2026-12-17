@@ -25,7 +25,6 @@ url: ${VERIFY_URL}
       id: settings-title
     timeout: 30000
 - assertVisible: "Privacy"
-- assertVisible: "Connect your AI assistant"
 - assertVisible: "Share anonymous usage analytics"
 - assertVisible: ".*Never includes your name.*"
 - takeScreenshot: 01-settings-telemetry
