@@ -93,4 +93,18 @@ test('Soccer and Track share the sprint while keeping their own finishing moves'
     expect(demo.poster).toBe(true)
   }
   expect(finishSources.size).toBe(2)
+  // Pin the approved Max clips, so restoring an older video fails here.
+  const clips = await page.evaluate(() =>
+    [frames.sprint, skills['Track (Distance)']].map(({ light, dark }) => ({ light, dark }))
+  )
+  expect(clips).toEqual([
+    {
+      light: '/assets/exercises/f9f83e9254802977.mp4',
+      dark: '/assets/exercises/f0b06073d48b7629.mp4',
+    },
+    {
+      light: '/assets/exercises/98841fcb868ca6e5.mp4',
+      dark: '/assets/exercises/9a814c90bbd3f42e.mp4',
+    },
+  ])
 })
