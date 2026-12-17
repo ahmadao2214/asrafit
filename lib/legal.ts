@@ -36,7 +36,7 @@ export const LEGAL_URLS = legalUrls(siteUrl(process.env.EXPO_PUBLIC_SITE_URL))
  * record can tell which text the athlete agreed to.
  */
 export const LEGAL_VERSIONS = {
-  termsVersion: '2026-12-16',
+  termsVersion: '2026-12-16.1',
   disclaimerVersion: '2026-12-15',
 } as const
 

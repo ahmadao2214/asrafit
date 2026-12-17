@@ -33,16 +33,30 @@ describe('store release config (app.json)', () => {
 
   it('lists the collected data types and required-reason APIs', () => {
     const manifest = expo.ios.privacyManifests
-    expect(
-      manifest.NSPrivacyCollectedDataTypes.map(
-        (type: { NSPrivacyCollectedDataType: string }) => type.NSPrivacyCollectedDataType
-      )
-    ).toEqual([
-      'NSPrivacyCollectedDataTypeName',
-      'NSPrivacyCollectedDataTypeEmailAddress',
-      'NSPrivacyCollectedDataTypeUserID',
-      'NSPrivacyCollectedDataTypeFitness',
-    ])
+    const functionality = 'NSPrivacyCollectedDataTypePurposeAppFunctionality'
+    const analytics = 'NSPrivacyCollectedDataTypePurposeAnalytics'
+    const personalization = 'NSPrivacyCollectedDataTypePurposeProductPersonalization'
+    const expected = {
+      Name: [functionality],
+      EmailAddress: [functionality],
+      UserID: [functionality, analytics],
+      Fitness: [functionality, personalization, analytics],
+      OtherDataTypes: [functionality, personalization, analytics],
+      ProductInteraction: [analytics],
+      CustomerSupport: [functionality],
+      OtherUserContent: [functionality, analytics],
+      CrashData: [functionality],
+      OtherDiagnosticData: [functionality],
+      DeviceID: [functionality, analytics],
+    }
+    expect(manifest.NSPrivacyCollectedDataTypes).toEqual(
+      Object.entries(expected).map(([type, purposes]) => ({
+        NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataType' + type,
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: false,
+        NSPrivacyCollectedDataTypePurposes: purposes,
+      }))
+    )
     expect(
       Object.fromEntries(
         manifest.NSPrivacyAccessedAPITypes.map(

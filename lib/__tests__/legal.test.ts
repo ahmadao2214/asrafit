@@ -63,7 +63,7 @@ describe('copy', () => {
     expect(all).not.toMatch(/injury prevention|prevents? injur/i)
   })
 
-  it('versions the terms by date', () => {
-    expect(TERMS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  it('versions the terms by date with an optional same-day revision', () => {
+    expect(TERMS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(?:\.[1-9]\d*)?$/)
   })
 })

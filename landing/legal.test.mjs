@@ -62,6 +62,22 @@ describe('public AsraFit site', () => {
 })
 
 describe('policy and support pages', () => {
+  it('discloses linked analytics without claiming checks the app does not run yet', () => {
+    const privacy = html('privacy')
+    for (const term of ['Share usage analytics', 'Expo', 'Sentry', 'Older versions may let PostHog']) {
+      expect(privacy).toContain(term)
+    }
+    expect(privacy).not.toContain('anonymous usage analytics')
+    for (const page of ['privacy', 'terms', 'support', 'delete-account']) {
+      expect([page, html(page).includes('30 days'), html(page).includes('We retry')]).toEqual([
+        page,
+        false,
+        false,
+      ])
+    }
+    expect(html('delete-account')).not.toContain('can no longer be linked')
+  })
+
   it('has a page for every URL the app opens', () => {
     const paths = Object.values(legalUrls('')).map((url) => url.slice(1))
     expect(paths.filter((path) => !existsSync(join(__dirname, path, 'index.html')))).toEqual([])

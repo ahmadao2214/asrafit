@@ -25,15 +25,15 @@ url: ${VERIFY_URL}
       id: settings-title
     timeout: 30000
 - assertVisible: "Privacy"
-- assertVisible: "Share anonymous usage analytics"
-- assertVisible: ".*Never includes your name.*"
+- assertVisible: "Share usage analytics"
+- assertVisible: ".*linked to your account.*"
 - takeScreenshot: 01-settings-telemetry
 # Toggle analytics off: the whole row is the switch, named by its label. The
 # description switches to the opted-out line
 - tapOn:
-    id: "Share anonymous usage analytics"
+    id: "Share usage analytics"
 - extendedWaitUntil:
-    visible: ".*send usage data from this account.*"
+    visible: ".*No new usage events.*"
     timeout: 15000
 - takeScreenshot: 02-settings-opted-out
 # Navigate back to Profile, reopen App settings, and assert persistence (still opted out)
@@ -51,23 +51,23 @@ url: ${VERIFY_URL}
       id: settings-title
     timeout: 30000
 - extendedWaitUntil:
-    visible: ".*send usage data from this account.*"
+    visible: ".*No new usage events.*"
     timeout: 15000
 - takeScreenshot: 03-settings-persisted-off
 # Restore to On
 - tapOn:
-    id: "Share anonymous usage analytics"
+    id: "Share usage analytics"
 - extendedWaitUntil:
-    visible: ".*Never includes your name.*"
+    visible: ".*linked to your account.*"
     timeout: 15000
 # Keyboard (#181): the tap left focus on the switch. Space flips it (inputText:
 # both engines send a real key press), and Enter flips it back.
 - inputText: " "
 - extendedWaitUntil:
-    visible: ".*send usage data from this account.*"
+    visible: ".*No new usage events.*"
     timeout: 15000
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: ".*Never includes your name.*"
+    visible: ".*linked to your account.*"
     timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml
