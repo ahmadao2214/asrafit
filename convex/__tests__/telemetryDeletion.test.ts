@@ -5,6 +5,7 @@ import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import {
   POSTHOG_DELETION_MAX_ATTEMPTS,
+  POSTHOG_DELETION_REQUEST_BUDGET_MS,
   POSTHOG_DELETION_RECHECK_DELAY_MS,
   POSTHOG_DELETION_RETRY_DELAYS_MS,
   POSTHOG_LOOKUP_MAX_PAGES,
@@ -567,6 +568,57 @@ describe('telemetry.deletePostHogPerson', () => {
       },
     ])
   })
+
+  it.each(['lookup', 'body', 'delete', 'last attempt'])(
+    'bounds stalled requests with one deadline per attempt (%s)',
+    async (stage) => {
+      configure()
+      const { t, userId } = await setup()
+      let started!: () => void
+      const waiting = new Promise<void>((resolve) => {
+        started = resolve
+      })
+      // Ignore cancellation to exercise the deadline even when a body or
+      // transport doesn't reject on abort.
+      const stall = () => {
+        started()
+        return new Promise<never>(() => {})
+      }
+      const fetch = mockFetch()
+      if (stage === 'body') {
+        fetch.mockResolvedValueOnce({ ok: true, status: 200, json: stall })
+      } else if (stage === 'delete') {
+        fetch.mockImplementationOnce(async () => {
+          jest.advanceTimersByTime(10_000)
+          return respond(200, { results: [{ id: 1, distinct_ids: [String(userId)] }] })
+        })
+        fetch.mockImplementationOnce(stall)
+      } else {
+        fetch.mockImplementationOnce(stall)
+      }
+      const last = stage === 'last attempt'
+      const result = t.action(internal.telemetry.deletePostHogPerson, {
+        distinctId: userId,
+        attempt: last ? POSTHOG_DELETION_MAX_ATTEMPTS : 1,
+      })
+      await waiting
+      const signal = fetch.mock.calls[0][1].signal
+      expect(signal).toBeDefined()
+      expect(fetch.mock.calls.at(-1)?.[1].signal).toBe(signal)
+      jest.advanceTimersByTime(
+        POSTHOG_DELETION_REQUEST_BUDGET_MS - (stage === 'delete' ? 10_000 : 0) - 1
+      )
+      expect(signal.aborted).toBe(false)
+      jest.advanceTimersByTime(1)
+      expect(signal.aborted).toBe(true)
+      expect(await result).toMatchObject({
+        status: last ? 'terminal' : 'retry_scheduled',
+        reason: 'network_error',
+      })
+      expect(await scheduledJobs(t)).toHaveLength(last ? 0 : 1)
+      expect(error).toHaveBeenCalledTimes(last ? 1 : 0)
+    }
+  )
 
   it('retries when fetch throws and logs only the error class', async () => {
     configure()

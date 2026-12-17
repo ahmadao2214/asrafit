@@ -7,6 +7,9 @@ const DEFAULT_POSTHOG_API_HOST = 'https://us.posthog.com'
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 
+/** Shared by all pages, response bodies and DELETEs, leaving time to schedule the retry. */
+export const POSTHOG_DELETION_REQUEST_BUDGET_MS = 30_000
+
 /**
  * Wait before each follow-up run, indexed by the attempt that just ran.
  * Ten runs over about three days, so a missing secret or a PostHog outage
@@ -106,6 +109,32 @@ function personId(value: unknown): string | null {
   return null
 }
 
+// Aborting fetch alone may leave a stalled response stream pending. Race
+// each wait against the same timer so no later page gets a fresh budget.
+function postHogRequests(headers: Record<string, string>) {
+  const controller = new AbortController()
+  const { signal } = controller
+  let timer: ReturnType<typeof setTimeout>
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('PostHog request deadline exceeded'))
+      controller.abort()
+    }, POSTHOG_DELETION_REQUEST_BUDGET_MS)
+  })
+  return {
+    signal,
+    request(url: string, method: 'GET' | 'DELETE') {
+      return Promise.race([fetch(url, { method, headers, redirect: 'error', signal }), expired])
+    },
+    json(response: Response) {
+      return Promise.race([response.json(), expired])
+    },
+    close() {
+      clearTimeout(timer)
+    },
+  }
+}
+
 /**
  * Reads every page of the persons lookup. Anything we cannot read with
  * certainty is malformed, never "no match": a person whose id or
@@ -114,7 +143,7 @@ function personId(value: unknown): string | null {
  */
 async function lookupPersonIds(
   base: string,
-  headers: Record<string, string>,
+  requests: ReturnType<typeof postHogRequests>,
   distinctId: string,
   onMatch: () => void
 ): Promise<LookupOutcome> {
@@ -123,7 +152,7 @@ async function lookupPersonIds(
 
   for (let page = 0; url !== null; page++) {
     if (page >= POSTHOG_LOOKUP_MAX_PAGES) return MALFORMED(200)
-    const response = await fetch(url, { method: 'GET', headers, redirect: 'error' })
+    const response = await requests.request(url, 'GET')
 
     // An empty lookup is a 200 with `results: []`. A 404 means the endpoint
     // itself is missing (wrong host or project id), which says nothing about
@@ -137,8 +166,9 @@ async function lookupPersonIds(
 
     let payload: unknown
     try {
-      payload = await response.json()
-    } catch {
+      payload = await requests.json(response)
+    } catch (error) {
+      if (requests.signal.aborted) throw error
       return MALFORMED(response.status)
     }
     if (typeof payload !== 'object' || payload === null) return MALFORMED(response.status)
@@ -277,8 +307,9 @@ export const deletePostHogPerson = internalAction({
       'Content-Type': 'application/json',
     }
 
+    const requests = postHogRequests(headers)
     try {
-      const lookup = await lookupPersonIds(base, headers, distinctId, () => {
+      const lookup = await lookupPersonIds(base, requests, distinctId, () => {
         absentOnce = false
       })
       if (!lookup.ok) {
@@ -291,9 +322,9 @@ export const deletePostHogPerson = internalAction({
       }
 
       for (const personId of lookup.personIds) {
-        const response = await fetch(
+        const response = await requests.request(
           `${base}/persons/${encodeURIComponent(personId)}/?delete_events=true`,
-          { method: 'DELETE', headers, redirect: 'error' }
+          'DELETE'
         )
         // 404: the person went between lookup and DELETE. The next lookup
         // decides; it is not confirmation on its own.
@@ -311,6 +342,8 @@ export const deletePostHogPerson = internalAction({
         error: error instanceof Error ? error.name : typeof error,
       })
       return retry({ reason: 'network_error' })
+    } finally {
+      requests.close()
     }
   },
 })

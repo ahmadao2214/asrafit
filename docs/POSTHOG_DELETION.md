@@ -19,6 +19,8 @@ Anything else (a missing or bad `id`, unreadable `distinct_ids`, an unreadable b
 - A 404 from the lookup means the endpoint is wrong (host or project id). It is retried, never read as "already gone".
 - Missing `POSTHOG_PERSONAL_API_KEY` or `POSTHOG_PROJECT_ID` is retried too, so setting them on the deployment finishes jobs still pending.
 
+Each attempt has a single 30-second deadline for all lookup pages, response bodies and deletion requests. A timeout counts as `network_error`. The next attempt starts with a new lookup, so it can handle a DELETE that reached PostHog before the timeout.
+
 Runs are spaced 1m, 5m, 30m, 2h, 6h, 12h, 24h, 24h, 24h apart (a recheck waits at least an hour): 10 runs over about three days (`POSTHOG_DELETION_RETRY_DELAYS_MS` in `convex/telemetry.ts`). Each retry logs `[Telemetry] PostHog deletion retry scheduled` with the reason, the attempt and the HTTP status.
 
 ## When it gives up
