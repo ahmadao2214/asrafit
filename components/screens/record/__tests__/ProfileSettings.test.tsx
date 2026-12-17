@@ -93,11 +93,44 @@ describe('ProfileScreen', () => {
     }
   }
 
+  // One max set, so the other two show as "+ Add max" tiles
+  const SOME_UNSET = SAMPLE_UNSET_MAXES.map((max, i) => (i === 0 ? { ...max, value: 135 } : max))
+
+  it('shows one Add your maxes row with no max set, readable at the largest text size', () => {
+    for (const fontScale of [1, 3.1]) {
+      atSize(fontScale, 375, () => {
+        const onAddMaxes = jest.fn()
+        const rendered = render(
+          <ProfileScreen
+            sport="soccer"
+            scheme="chalkboard"
+            maxes={SAMPLE_UNSET_MAXES}
+            onAddMaxes={onAddMaxes}
+          />,
+          { wrapper: AllTheProviders }
+        )
+        const row = rendered.getByTestId('profile-add-maxes')
+        expect(row.props.accessibilityRole).toBe('button')
+        expect(row.props.accessibilityLabel).toBe(
+          'Add your maxes: Back squat, Bench press and Trap bar deadlift'
+        )
+        expect(flatStyle(row).minHeight).toBeGreaterThanOrEqual(44)
+        // The lift names wrap freely: never clipped to a line count
+        const lifts = rendered.getByTestId('profile-add-maxes-lifts')
+        expect(lifts).toHaveTextContent('Back squat, Bench press and Trap bar deadlift')
+        expect(lifts.props.numberOfLines).toBeUndefined()
+        expect(rendered.queryByTestId('profile-maxes-tiles')).toBeNull()
+        fireEvent.press(row)
+        expect(onAddMaxes).toHaveBeenCalledTimes(1)
+      })
+    }
+  })
+
   it('keeps three max tiles across at the default text size, and lists them one per row at large sizes', () => {
     const layout = (fontScale: number, width: number) =>
       atSize(fontScale, width, () => {
         const rendered = render(
-          <ProfileScreen sport="soccer" scheme="chalkboard" maxes={SAMPLE_UNSET_MAXES} />,
+          <ProfileScreen sport="soccer" scheme="chalkboard" maxes={SOME_UNSET} />,
           {
             wrapper: AllTheProviders,
           }
@@ -119,7 +152,11 @@ describe('ProfileScreen', () => {
           maxes={[
             { slug: 'back_squat', name: 'Back squat', value: 1995 },
             { slug: 'bench_press', name: 'Bench press', value: null },
-            { slug: 'trap_bar_deadlift', name: 'Trap bar deadlift', value: 235 },
+            {
+              slug: 'trap_bar_deadlift',
+              name: 'Trap bar deadlift',
+              value: 235,
+            },
           ]}
         />,
         { wrapper: AllTheProviders }
@@ -144,10 +181,18 @@ describe('ProfileScreen', () => {
 
   it('lists the maxes one per row when a lift name would not fit a tile, even at the default size', () => {
     expect(
-      maxTilesFit([{ name: 'Single-arm landmine Romanian deadlift variation', value: 100 }], {
-        innerWidth: 368,
-        fontScale: 1,
-      })
+      maxTilesFit(
+        [
+          {
+            name: 'Single-arm landmine Romanian deadlift variation',
+            value: 100,
+          },
+        ],
+        {
+          innerWidth: 368,
+          fontScale: 1,
+        }
+      )
     ).toBe(false)
     expect(
       maxTilesFit([{ name: 'Supercalifragilisticexpialidocious', value: 100 }], {
@@ -157,7 +202,10 @@ describe('ProfileScreen', () => {
     ).toBe(false)
     // A long value at the default size: "1999.5 lb" doesn't fit a third of the card
     expect(
-      maxTilesFit([{ name: 'Back squat', value: 1999.5 }], { innerWidth: 368, fontScale: 1 })
+      maxTilesFit([{ name: 'Back squat', value: 1999.5 }], {
+        innerWidth: 368,
+        fontScale: 1,
+      })
     ).toBe(false)
     expect(maxTilesFit(SAMPLE_MAXES, { innerWidth: 341, fontScale: 1 })).toBe(true)
   })
@@ -192,7 +240,9 @@ describe('ProfileScreen', () => {
     const rendered = render(<ProfileScreen sport="soccer" scheme="chalkboard" />, {
       wrapper: AllTheProviders,
     })
-    const icon = rendered.getByTestId('profile-training-science-icon', { hidden: true })
+    const icon = rendered.getByTestId('profile-training-science-icon', {
+      hidden: true,
+    })
     expect(
       flatStyle(icon.parent as never).alignItems ??
         flatStyle((icon.parent as any).parent).alignItems
@@ -295,10 +345,9 @@ describe('ProfileScreen', () => {
 
 describe('MaxSheet', () => {
   it.each(SCHEMES)(
-    'edits the Back squat max with 5 lb steps and one neutral Save on %s',
+    'edits a saved Back squat max in place, with one neutral Save, on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
-      const onChangeValue = jest.fn()
       const onSave = jest.fn()
       const onOpenChange = jest.fn()
       const rendered = render(
@@ -307,9 +356,7 @@ describe('MaxSheet', () => {
           onOpenChange={onOpenChange}
           sport="basketball"
           scheme={scheme}
-          lift={SAMPLE_MAXES[0]}
-          value={135}
-          onChangeValue={onChangeValue}
+          lifts={[SAMPLE_MAXES[0]]}
           onSave={onSave}
         />,
         { wrapper: AllTheProviders }
@@ -317,33 +364,30 @@ describe('MaxSheet', () => {
 
       expect(rendered.getByText('Back squat 1RM')).toBeTruthy()
       expect(boardsOf(rendered)).toHaveLength(0)
-      const value = rendered.getByTestId('max-sheet-value')
-      expect(value.props.children).toBe('135')
-      expect(flatStyle(value).fontVariant).toEqual(['tabular-nums'])
-
-      fireEvent.press(rendered.getByTestId('max-sheet-increase'))
-      expect(onChangeValue).toHaveBeenLastCalledWith(140)
-      fireEvent.press(rendered.getByTestId('max-sheet-decrease'))
-      expect(onChangeValue).toHaveBeenLastCalledWith(130)
-      expect(flatStyle(rendered.getByTestId('max-sheet-increase')).backgroundColor).toBe(
-        'transparent'
-      )
-      expect(
-        flatStyle(rendered.getByTestId('max-sheet-increase')).minHeight
-      ).toBeGreaterThanOrEqual(44)
+      // The known number opens as a one-rep set, ready to edit directly
+      const weight = rendered.getByTestId('max-sheet-weight')
+      expect(weight).toHaveDisplayValue('135')
+      expect(rendered.getByTestId('max-sheet-reps')).toHaveDisplayValue('1')
+      expect(flatStyle(weight).fontVariant).toEqual(['tabular-nums'])
+      expect(flatStyle(weight).minHeight).toBeGreaterThanOrEqual(44)
 
       const save = rendered.getByTestId('max-sheet-save')
-      expect(flatStyle(save).backgroundColor).toBe(theme.button.hex)
-      fireEvent.press(save)
-      expect(onSave).toHaveBeenCalledTimes(1)
+      // Unchanged: nothing to save
+      expect(save.props.accessibilityState).toMatchObject({ disabled: true })
+      fireEvent.changeText(weight, '140')
+      expect(rendered.queryByTestId('max-sheet-estimate')).toBeNull()
+      expect(flatStyle(rendered.getByTestId('max-sheet-save')).backgroundColor).toBe(
+        theme.button.hex
+      )
+      fireEvent.press(rendered.getByTestId('max-sheet-save'))
+      expect(onSave).toHaveBeenCalledWith([{ slug: 'back_squat', oneRepMax: 140 }])
 
       fireEvent.press(rendered.getByTestId('max-sheet-close'))
       expect(onOpenChange).toHaveBeenCalledWith(false)
     }
   )
 
-  it('stops decreasing at zero and will not save it', () => {
-    const onChangeValue = jest.fn()
+  it('will not save a zero max', () => {
     const onSave = jest.fn()
     const rendered = render(
       <MaxSheet
@@ -351,37 +395,17 @@ describe('MaxSheet', () => {
         onOpenChange={jest.fn()}
         sport="basketball"
         scheme="chalkboard"
-        lift={SAMPLE_MAXES[0]}
-        value={0}
-        onChangeValue={onChangeValue}
+        lifts={[SAMPLE_MAXES[0]]}
         onSave={onSave}
       />,
       { wrapper: AllTheProviders }
     )
-    fireEvent.press(rendered.getByTestId('max-sheet-decrease'))
-    expect(onChangeValue).not.toHaveBeenCalled()
+    fireEvent.changeText(rendered.getByTestId('max-sheet-weight'), '0')
+    expect(rendered.getByTestId('max-sheet-invalid')).toBeTruthy()
     const save = rendered.getByTestId('max-sheet-save')
     expect(save.props.accessibilityState).toMatchObject({ disabled: true })
     fireEvent.press(save)
     expect(onSave).not.toHaveBeenCalled()
-  })
-
-  it('does not step a 5 lb max down to zero', () => {
-    const onChangeValue = jest.fn()
-    const rendered = render(
-      <MaxSheet
-        open
-        onOpenChange={jest.fn()}
-        sport="basketball"
-        scheme="chalkboard"
-        lift={SAMPLE_MAXES[0]}
-        value={5}
-        onChangeValue={onChangeValue}
-      />,
-      { wrapper: AllTheProviders }
-    )
-    fireEvent.press(rendered.getByTestId('max-sheet-decrease'))
-    expect(onChangeValue).not.toHaveBeenCalled()
   })
 })
 
@@ -490,7 +514,9 @@ describe('SettingsScreen', () => {
     expect(rendered.getByText('Account')).toBeTruthy()
     const analytics = rendered.getByTestId('settings-analytics')
     expect(analytics.props.accessibilityRole).toBe('switch')
-    expect(analytics.props.accessibilityState).toMatchObject({ checked: true })
+    expect(analytics.props.accessibilityState).toMatchObject({
+      checked: true,
+    })
     expect(rendered.queryByTestId('settings-analytics-value')).toBeNull()
     expect(rendered.getByTestId('settings-analytics-switch', { hidden: true })).toBeTruthy()
     expect(rendered.getByTestId('settings-address').props.children).toBe(

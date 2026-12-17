@@ -44,6 +44,7 @@ export default function ProfilePage() {
         profile={screen.profile}
         maxes={screen.maxes}
         onEditMax={screen.editMax}
+        onAddMaxes={screen.addMaxes}
         onOpenTrainingScience={() => router.push('/(athlete)/training-science')}
         onOpenFeedback={(which) => setFeedbackOpen(which)}
         onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
@@ -58,10 +59,8 @@ export default function ProfilePage() {
                 }}
                 sport={screen.sport}
                 scheme={screen.scheme}
-                lift={sheet.lift}
-                value={sheet.value}
-                onChangeValue={screen.setDraft}
-                onSave={screen.saveMax}
+                lifts={sheet.lifts}
+                onSave={screen.saveMaxes}
                 lastTestedLabel={sheet.lastTestedLabel}
                 saving={sheet.saving}
                 error={sheet.error}

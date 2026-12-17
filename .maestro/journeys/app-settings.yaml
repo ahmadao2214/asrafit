@@ -21,51 +21,44 @@ url: ${VERIFY_URL}
     id: profile-title
 - assertVisible:
     id: profile-week
-# The maxes card holds one button per core lift. A new persona has none set,
-# so each reads "Add <lift> max"; a set max reads "Edit <lift> max, N pounds".
-# Web reports the aria-label as id; native reports the testID.
-- assertVisible:
-    id: "profile-max-back_squat|(Add|Edit) Back squat max.*"
-- assertVisible:
-    id: "profile-max-bench_press|(Add|Edit) Bench press max.*"
-- assertVisible:
-    id: "profile-max-trap_bar_deadlift|(Add|Edit) Trap bar deadlift max.*"
-# A max opens the Max sheet for that lift. The journey closes the sheet
-# without saving: persona cleanup doesn't remove user_maxes rows yet.
+# A fresh athlete opens the combined editor. Closing restores keyboard focus.
 - tapOn:
-    id: "profile-max-back_squat|(Add|Edit) Back squat max.*"
+    id: "profile-add-maxes|Add your maxes.*"
 - extendedWaitUntil:
-    visible: "Back squat 1RM"
+    visible:
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
-- assertVisible:
-    id: "max-sheet-value-box|Back squat one-rep max, .* pounds"
-- assertVisible: "Save max"
 - takeScreenshot: 00-max-sheet
 - tapOn:
     id: "max-sheet-close|Close"
 - extendedWaitUntil:
-    notVisible: "Back squat 1RM"
+    notVisible:
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
-# Keyboard (#181): closing the sheet returns focus to the max tile, so Enter
+# Keyboard (#181): closing the sheet returns focus to the maxes row, so Enter
 # and then Space (inputText: both engines send a real key press) each open it again.
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "Back squat 1RM"
+    visible:
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 - tapOn:
     id: "max-sheet-close|Close"
 - extendedWaitUntil:
-    notVisible: "Back squat 1RM"
+    notVisible:
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 - inputText: " "
 - extendedWaitUntil:
-    visible: "Back squat 1RM"
+    visible:
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 - takeScreenshot: 00b-max-sheet-from-keyboard
 - tapOn:
     id: "max-sheet-close|Close"
 - extendedWaitUntil:
-    notVisible: "Back squat 1RM"
+    notVisible:
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 # The App settings row sits just above Sign Out, below the 625px viewport.
 # Profile scrolls inside the page, so follow the same #sign-out link the

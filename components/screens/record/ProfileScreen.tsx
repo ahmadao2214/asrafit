@@ -15,6 +15,7 @@ import {
 } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
+import { liftList, noMaxesSet } from '../../../lib/profileScreen'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   Body,
@@ -91,6 +92,8 @@ export interface ProfileScreenProps {
   profile?: ProfileFacts
   maxes?: readonly ProfileMax[]
   onEditMax?: (slug: CoreMax['slug']) => void
+  /** With no max set, the one "Add your maxes" row opens all three lifts at once. */
+  onAddMaxes?: () => void
   onOpenTrainingScience?: () => void
   /** The Feedback & support group shows only when this is wired. */
   onOpenFeedback?: (which: ProfileFeedback) => void
@@ -162,12 +165,14 @@ function MaxesCard({
   scheme,
   maxes,
   onEditMax,
+  onAddMaxes,
   testID,
 }: {
   sport: Sport | string
   scheme: Scheme
   maxes: readonly ProfileMax[]
   onEditMax?: (slug: CoreMax['slug']) => void
+  onAddMaxes?: () => void
   testID: string
 }) {
   const roles = systemRoles(sport, scheme)
@@ -231,6 +236,39 @@ function MaxesCard({
       {children}
     </Pressable>
   )
+
+  if (noMaxesSet(maxes)) {
+    // Nothing set yet: one action for all three, not three "+ Add max" tiles
+    const lifts = liftList(maxes)
+    return (
+      <SurfaceCard sport={sport} scheme={scheme} padded={false} testID={`${testID}-maxes`}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Add your maxes: ${lifts}`}
+          onPress={onAddMaxes}
+          testID={`${testID}-add-maxes`}
+          style={({ pressed }) => ({
+            minHeight: 64,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            justifyContent: 'center',
+            backgroundColor: 'transparent',
+            opacity: pressed ? MUTED_OPACITY : 1,
+            cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+          })}
+        >
+          <YStack gap="$1" items="flex-start" pointerEvents="none">
+            <Body fontWeight="600" color={roles.marker}>
+              Add your maxes
+            </Body>
+            <Supporting text="left" testID={`${testID}-add-maxes-lifts`}>
+              {lifts}
+            </Supporting>
+          </YStack>
+        </Pressable>
+      </SurfaceCard>
+    )
+  }
 
   return (
     <SurfaceCard sport={sport} scheme={scheme} padded={false} testID={`${testID}-maxes`}>
@@ -302,6 +340,7 @@ export function ProfileScreen({
   profile = SAMPLE_PROFILE,
   maxes = SAMPLE_MAXES,
   onEditMax,
+  onAddMaxes,
   onOpenTrainingScience,
   onOpenFeedback,
   onOpenSettings,
@@ -351,6 +390,7 @@ export function ProfileScreen({
         scheme={scheme}
         maxes={maxes}
         onEditMax={onEditMax}
+        onAddMaxes={onAddMaxes}
         testID={testID}
       />
 

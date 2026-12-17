@@ -42,15 +42,12 @@ export const CORE_LIFT_NAMES: Record<CoreMax['slug'], string> = {
 
 const CORE_LIFT_ORDER = Object.keys(CORE_LIFT_NAMES) as CoreMax['slug'][]
 
-/**
- * Where the max sheet starts for a lift with no max yet: the empty 45 lb bar,
- * so the ±5 lb steps reach a real number in a few presses.
- */
-export const MAX_SHEET_START_LB = 45
-
 /** `Sep 28`, in the athlete's local time. */
 export function shortDateLabel(timestamp: number): string {
-  return new Date(timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return new Date(timestamp).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  })
 }
 
 export function toProfileFacts({
@@ -99,9 +96,29 @@ export function toProfileMaxes(rows: readonly CoreLiftRow[]): ProfileMaxWithDate
   })
 }
 
-/** The value the max sheet opens on. */
-export function maxSheetStart(max: ProfileMax): number {
-  return max.value ?? MAX_SHEET_START_LB
+/**
+ * What the max sheet's set fields open on. A saved lift opens on its max as a
+ * one-rep set, so a known number is edited in place; a lift with no max opens
+ * blank, ready for a recent set to estimate from.
+ */
+export function maxSheetDraft(max: ProfileMax): {
+  weight: string
+  reps: string
+} {
+  return max.value === null ? { weight: '', reps: '' } : { weight: String(max.value), reps: '1' }
+}
+
+/** Every core lift is in and none has a max yet: Profile shows one "Add your maxes" row. */
+export function noMaxesSet(maxes: readonly ProfileMax[]): boolean {
+  return maxes.length > 0 && maxes.every((max) => max.value === null)
+}
+
+/** `Back squat, Bench press and Trap bar deadlift`. */
+export function liftList(maxes: readonly Pick<ProfileMax, 'name'>[]): string {
+  const names = maxes.map((max) => max.name)
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
 /** Keep the max field's one decimal place. Never strip a sign or truncate pasted reps. */

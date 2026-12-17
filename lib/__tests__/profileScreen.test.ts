@@ -1,8 +1,9 @@
 import {
   CORE_LIFT_NAMES,
   estimateProfileMax,
-  MAX_SHEET_START_LB,
-  maxSheetStart,
+  liftList,
+  maxSheetDraft,
+  noMaxesSet,
   shortDateLabel,
   toProfileFacts,
   toProfileMaxes,
@@ -45,7 +46,12 @@ describe('toProfileFacts', () => {
   })
 
   it('leaves every program and intake fact null before they exist', () => {
-    const facts = toProfileFacts({ name: 'Jordan Lee', email: null, program: null, intake: null })
+    const facts = toProfileFacts({
+      name: 'Jordan Lee',
+      email: null,
+      program: null,
+      intake: null,
+    })
     const { name, ...rest } = facts
     expect(name).toBe('Jordan Lee')
     expect(Object.values(rest).filter((v) => v !== null)).toEqual([])
@@ -72,8 +78,18 @@ describe('toProfileMaxes', () => {
     ])
     expect(maxes).toEqual([
       { slug: 'back_squat', name: 'Back squat', value: 135, lastUpdated: 2 },
-      { slug: 'bench_press', name: 'Bench press', value: null, lastUpdated: null },
-      { slug: 'trap_bar_deadlift', name: 'Trap bar deadlift', value: 235, lastUpdated: 1 },
+      {
+        slug: 'bench_press',
+        name: 'Bench press',
+        value: null,
+        lastUpdated: null,
+      },
+      {
+        slug: 'trap_bar_deadlift',
+        name: 'Trap bar deadlift',
+        value: 235,
+        lastUpdated: 1,
+      },
     ])
   })
 
@@ -96,12 +112,41 @@ describe('toProfileMaxes', () => {
   })
 })
 
-describe('maxSheetStart', () => {
-  it('opens on the saved max, or the empty bar when none is set', () => {
+describe('maxSheetDraft', () => {
+  it('opens a saved max as a one-rep set, and an unset lift blank', () => {
     expect([
-      maxSheetStart({ slug: 'back_squat', name: 'Back squat', value: 135 }),
-      maxSheetStart({ slug: 'bench_press', name: 'Bench press', value: null }),
-    ]).toEqual([135, MAX_SHEET_START_LB])
+      maxSheetDraft({ slug: 'back_squat', name: 'Back squat', value: 135 }),
+      maxSheetDraft({ slug: 'bench_press', name: 'Bench press', value: null }),
+    ]).toEqual([
+      { weight: '135', reps: '1' },
+      { weight: '', reps: '' },
+    ])
+  })
+})
+
+describe('noMaxesSet', () => {
+  const lifts = (...values: (number | null)[]) =>
+    values.map((value, i) => ({
+      slug: 'back_squat' as const,
+      name: `L${i}`,
+      value,
+    }))
+  it('is true only when every lift is in and unset', () => {
+    expect([
+      noMaxesSet(lifts(null, null, null)),
+      noMaxesSet(lifts(135, null, null)),
+      noMaxesSet(lifts(135, 145, 235)),
+      noMaxesSet([]),
+    ]).toEqual([true, false, false, false])
+  })
+})
+
+describe('liftList', () => {
+  it('names the lifts in words', () => {
+    expect([
+      liftList(Object.values(CORE_LIFT_NAMES).map((name) => ({ name }))),
+      liftList([{ name: 'Back squat' }]),
+    ]).toEqual(['Back squat, Bench press and Trap bar deadlift', 'Back squat'])
   })
 })
 
@@ -123,7 +168,10 @@ describe('estimateProfileMax', () => {
       ['135.', '5'],
       ['', '3'],
     ]) {
-      expect(estimateProfileMax(weight, reps)).toEqual({ value: null, error: null })
+      expect(estimateProfileMax(weight, reps)).toEqual({
+        value: null,
+        error: null,
+      })
     }
   })
 

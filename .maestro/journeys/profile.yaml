@@ -3,8 +3,7 @@ url: ${VERIFY_URL}
 # Profile on the redesign screen (components/screens/record/ProfileScreen):
 # the name leads, the three core maxes sit in one card, a max opens the Max
 # sheet, and Training Science opens Understanding your numbers in place.
-# Persona state onboarded. Compare with the opening value, which may be the
-# empty bar. Preview a set and close without saving it.
+# Persona state onboarded. Preview a set and close without saving it.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -17,46 +16,32 @@ url: ${VERIFY_URL}
     visible:
       id: profile-title
     timeout: 30000
-- assertVisible: "Back squat"
-- assertVisible: "Bench press"
-- assertVisible: "Trap bar deadlift"
+# With no max set, Profile shows one "Add your maxes" row naming the three
+# lifts. The fresh onboarded persona has no maxes.
+- assertVisible: "Back squat.*"
+- assertVisible: ".*Bench press.*"
+- assertVisible: ".*Trap bar deadlift"
 # Section labels are uppercase on screen, so match either case.
 - assertVisible: "(?i)training info"
 - takeScreenshot: 01-profile
-- tapOn: "Back squat"
+- tapOn:
+    id: profile-add-maxes
 - extendedWaitUntil:
-    visible: "Back squat 1RM"
+    visible: "Add your maxes"
     timeout: 15000
-- assertVisible: "Save max"
-- takeScreenshot: 02-max-sheet
-- copyTextFrom:
-    id: max-sheet-value
 - tapOn:
-    id: "max-sheet-mode-estimate|Estimate"
-- tapOn:
-    id: "max-sheet-weight|Weight lifted in pounds"
+    id: "max-sheet-back_squat-weight|Back squat weight in pounds"
 - inputText: "100"
 - tapOn:
-    id: "max-sheet-reps|Reps, 1 to 10"
+    id: "max-sheet-back_squat-reps|Back squat reps, 1 to 10"
 - inputText: "5"
 - assertVisible: "Estimated max 117 lb"
-- assertVisible: "Current max .* lb|No max saved yet"
-- assertVisible: ".*working weights.*"
-- assertVisible: "Use as my max"
-- takeScreenshot: 02b-max-estimate
+- assertVisible: "Save max"
+- takeScreenshot: 02-add-maxes
 - tapOn: "Close"
-- extendedWaitUntil:
-    notVisible: "Back squat 1RM"
-    timeout: 15000
-- tapOn: "Back squat"
 - extendedWaitUntil:
     visible:
-      id: max-sheet-value
-      text: ${maestro.copiedText}
-    timeout: 15000
-- tapOn: "Close"
-- extendedWaitUntil:
-    notVisible: "Back squat 1RM"
+      id: profile-add-maxes
     timeout: 15000
 # Training Science sits below the 625px viewport, inside the screen's
 # ScrollView. Maestro web only scrolls the window, so swipe the inner view.
