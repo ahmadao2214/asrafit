@@ -274,6 +274,22 @@ describe('Profile', () => {
     expect(getByTestId('max-sheet-save')).toBeDisabled()
   })
 
+  it('treats 01 reps as a known max without rounding or previewing an estimate', async () => {
+    const { getByTestId, findByTestId, queryByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-bench_press'))
+    fireEvent.changeText(await findByTestId('max-sheet-weight'), '100.5')
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '01')
+    expect(queryByTestId('max-sheet-estimate')).toBeNull()
+    await act(async () => {
+      fireEvent.press(getByTestId('max-sheet-save'))
+    })
+    expect(mockSetMax).toHaveBeenCalledWith({
+      exerciseSlug: 'bench_press',
+      oneRepMax: 100.5,
+      source: 'user_input',
+    })
+  })
+
   it('discards an unsaved set on close and reopens on the saved max', async () => {
     const { getByTestId, findByTestId } = renderProfile()
     fireEvent.press(getByTestId('profile-max-back_squat'))

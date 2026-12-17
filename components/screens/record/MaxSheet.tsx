@@ -98,7 +98,7 @@ type Draft = { weight: string; reps: string }
 function readDraft(lift: ProfileMax, draft: Draft) {
   const blank = !draft.weight.trim() && !draft.reps.trim()
   const { value, error } = estimateProfileMax(draft.weight, draft.reps)
-  const estimated = value !== null && draft.reps.trim() !== '1'
+  const estimated = value !== null && Number(draft.reps) > 1
   return {
     blank,
     value,
@@ -311,6 +311,7 @@ export function MaxSheet({
         sport={sport}
         scheme={scheme}
         title={several ? 'Add your maxes' : `${editor.lifts[0].name} 1RM`}
+        keyboardSnapPoints={several ? [92] : undefined}
         snapPoints={height < 760 ? [85] : several ? [74] : [66]}
         testID={testID}
         headerAction={
