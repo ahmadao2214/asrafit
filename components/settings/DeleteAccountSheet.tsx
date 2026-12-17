@@ -102,7 +102,6 @@ export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: Delete
 
   return (
     <FeedbackSheetFrame
-      bugScreen="delete_account"
       open={open}
       onOpenChange={close}
       title={step === 'explain' ? 'Delete your account?' : 'Confirm deletion'}

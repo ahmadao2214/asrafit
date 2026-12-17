@@ -56,11 +56,7 @@ function FinishStripInner({
       scroll={{ scrollEnabled: !boardHeld }}
       testID={testID}
       hiddenFromAccessibility={Boolean(prompt)}
-      overlay={
-        prompt ? (
-          <ExecuteDialog bugScreen="check_in_prompt" {...prompt} testID={`${testID}-prompt`} />
-        ) : undefined
-      }
+      overlay={prompt ? <ExecuteDialog {...prompt} testID={`${testID}-prompt`} /> : undefined}
       footer={
         <ActionButton
           label="Done"

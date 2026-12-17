@@ -14,7 +14,7 @@ An athlete rates the app privately, reports a bug, or requests a feature from in
 ## How to get to it (user POV)
 
 - Sign in, tap the Profile tab, then a row under "Feedback & support", just above Settings and Sign Out.
-- Tap the bug icon on any app screen, including sign-in, or open Report a bug from Profile. Check the same action in a sheet or the tour. Workout detail, workout review and the active exercise keep their contextual actions. Each screen has one entry point.
+- Tap the bug icon on any app screen, including sign-in, or open Report a bug from Profile. Workout detail, workout review and the active exercise keep their contextual actions. Each screen has one entry point. Sheets, drawers and dialogs have none of their own: close them and report from the screen beneath (`components/feedback/__tests__/BugReportProvider.test.tsx`, `app/__tests__/workout-execute-report.test.tsx`).
 - The rating also opens by itself on Today after the 2nd completed workout.
 
 ## Driving it with Maestro

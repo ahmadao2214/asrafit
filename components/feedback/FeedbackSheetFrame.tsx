@@ -1,4 +1,3 @@
-import type { BugScreen } from '../../lib/bugScreens'
 import { useContext, type ReactNode } from 'react'
 import { YStack } from 'tamagui'
 import { useSportScheme } from '../../hooks/useSportScheme'
@@ -17,7 +16,6 @@ export interface FeedbackSheetFrameProps {
   onOpenChange: (open: boolean) => void
   title: string
   subtitle?: string
-  bugScreen?: BugScreen
   /** The athlete's sport. Falls back to the surrounding system theme, then the default sport. */
   sport?: Sport | string
   /** Falls back to the surrounding system theme, then the device scheme. */
@@ -41,7 +39,6 @@ export function FeedbackSheetFrame({
   onOpenChange,
   title,
   subtitle,
-  bugScreen,
   sport,
   scheme,
   defaultSnapPoint = 72,
@@ -64,7 +61,6 @@ export function FeedbackSheetFrame({
       sport={resolvedSport}
       scheme={resolvedScheme}
       title={title}
-      bugScreen={bugScreen}
       snapPoints={[defaultSnapPoint]}
       keyboardSnapPoints={[keyboardSnapPoint]}
       testID={testID ? `${testID}-sheet` : undefined}

@@ -39,7 +39,6 @@ interface ActionProps {
   screen?: BugScreen
   control?: BugControl
   testID?: string
-  onOpen?: () => void
 }
 
 // Resolve the action before Tamagui moves a sheet to its native portal host.
@@ -47,14 +46,12 @@ export function useBugAction({
   screen,
   control = 'screen',
   testID = 'report-bug',
-  onOpen,
 }: ActionProps = {}) {
   const reporter = useContext(BugReporter)
   const workout = useContext(BugWorkout)
   const theme = useContext(SystemThemeContext)
   if (!reporter) return null
   const show = () => {
-    onOpen?.()
     reporter.open({ screen: screen ?? reporter.current, control, workout })
   }
   return (

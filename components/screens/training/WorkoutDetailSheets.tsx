@@ -44,7 +44,6 @@ export function LiftSheet({
       }}
       sport={sport}
       scheme={scheme}
-      bugScreen="exercise"
       title={data?.name}
       snapPoints={[72]}
       headerAction={
@@ -84,7 +83,6 @@ export function WarmupSheet({
       }}
       sport={sport}
       scheme={scheme}
-      bugScreen="warmup_preview"
       title="Warm-up"
       snapPoints={[72]}
       headerAction={

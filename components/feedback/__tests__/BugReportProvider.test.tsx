@@ -4,7 +4,7 @@ import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { BugReportProvider } from '../BugReportProvider'
-import { BugAction, BugWorkout, useBugSubview } from '../BugAction'
+import { BugAction, useBugSubview } from '../BugAction'
 import { BugReportSheet } from '../BugReportSheet'
 import { SystemSheet } from '../../system/SystemSheet'
 import { TrainingScreen } from '../../screens/training/TrainingParts'
@@ -257,33 +257,25 @@ describe('Reporting from a screen or sheet', () => {
     })
   })
 
-  it('restores the original sheet and draft after a report, without sharing its title or inputs', async () => {
+  it('leaves sheets to the screen behind them: no report control of their own', async () => {
     mockSegments = ['(first-run)', 'reveal']
     mockUser = null
-    const { getByTestId, getByText, queryByText } = render(
-      <BugWorkout.Provider value={{ workoutName: 'Hidden' }}>
-        <SystemSheet
-          bugScreen="save_plan"
-          title="private@example.com"
-          testID="save"
-          open
-          onOpenChange={jest.fn()}
-          sport="basketball"
-          scheme="whiteboard"
-        >
-          <OtherInput />
-        </SystemSheet>
-      </BugWorkout.Provider>,
+    const { getByTestId, queryByTestId, queryByLabelText } = render(
+      <SystemSheet
+        title="Save your plan"
+        testID="save"
+        open
+        onOpenChange={jest.fn()}
+        sport="basketball"
+        scheme="whiteboard"
+      >
+        <OtherInput />
+      </SystemSheet>,
       { wrapper: Providers }
     )
     await act(async () => {})
-    fireEvent.changeText(getByTestId('other-input'), 'private draft')
-    fireEvent.press(getByTestId('sheet-report-bug'))
-    await act(async () => {})
-    expect(getByText('Save your plan · Sheet button')).toBeTruthy()
-    expect(queryByText('Hidden')).toBeNull()
-    fireEvent.press(getByTestId('bug-report-sheet-close'))
-    await act(async () => {})
-    expect(getByTestId('other-input').props.value).toBe('private draft')
+    expect(getByTestId('other-input')).toBeTruthy()
+    expect(queryByTestId('sheet-report-bug')).toBeNull()
+    expect(queryByLabelText('Report a bug')).toBeNull()
   })
 })

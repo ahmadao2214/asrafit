@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React, { useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
   AccessibilityInfo,
@@ -16,7 +15,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { Lock } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { Body, MUTED_OPACITY, hexWithAlpha, useSystemRoles } from '../../system'
@@ -203,12 +202,7 @@ export function LockTip({ why, testID }: { why: string; testID: string }) {
           ]}
         >
           <ScrollView contentContainerStyle={{ padding: 12 }} alwaysBounceVertical={false}>
-            <XStack items="center" gap="$1">
-              <YStack flex={1}>
-                <Body>{why}</Body>
-              </YStack>
-              <BugAction screen="locked_week" control="dialog" onOpen={close} />
-            </XStack>
+            <Body>{why}</Body>
           </ScrollView>
         </Animated.View>
         {/* Anywhere else closes it. */}

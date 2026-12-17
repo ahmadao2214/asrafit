@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React, { useEffect, useRef } from 'react'
 import { Platform, Pressable, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -178,7 +177,6 @@ function QueueDrawer({
           <SectionTitle testID={`${testID}-drawer-title`}>Exercises</SectionTitle>
           <Supporting numeric>{data.summary}</Supporting>
         </YStack>
-        <BugAction screen="queue" control="dialog" />
         <TextAction
           label="Close"
           accessibilityLabel="Close exercises"

@@ -375,7 +375,6 @@ export function SetEditSheet({
   const close = () => onOpenChange?.(false)
   return (
     <SystemSheet
-      bugScreen="set_edit"
       open={open}
       onOpenChange={(next) => onOpenChange?.(next)}
       sport={sport}

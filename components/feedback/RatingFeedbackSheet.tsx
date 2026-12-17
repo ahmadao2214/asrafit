@@ -135,7 +135,6 @@ export function RatingFeedbackSheet({
 
   return (
     <FeedbackSheetFrame
-      bugScreen="rating"
       open={open}
       onOpenChange={handleOpenChange}
       title={trigger === 'post_workout_prompt' ? `How’s ${APP_NAME} feeling?` : `Rate ${APP_NAME}`}

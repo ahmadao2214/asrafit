@@ -200,9 +200,9 @@ describe('Execute: report the lift in hand', () => {
     )
   })
 
-  it('uses the edited set instead of the next set and never includes the edited load', async () => {
+  it('keeps the set edit sheet free of its own report control', async () => {
     const open = jest.fn()
-    const { getByTestId, getByRole } = render(
+    const { getByTestId, queryByRole } = render(
       <BugReporter.Provider value={{ current: 'workout_execute', reporting: false, open }}>
         <WorkoutExecutionScreen />
       </BugReporter.Provider>,
@@ -210,13 +210,9 @@ describe('Execute: report the lift in hand', () => {
     )
     fireEvent.press(getByTestId('execute-set-3-edit'))
     await act(async () => {})
-    fireEvent.press(getByTestId('execute-set-edit-load-increment'))
-    fireEvent.press(getByRole('button', { name: /report/i }))
-    expect(open).toHaveBeenCalledWith({
-      screen: 'set_edit',
-      control: 'sheet',
-      workout: { workoutName: 'Lower Body Foundation', exerciseName: 'Goblet Squat', setNumber: 3 },
-    })
+    expect(getByTestId('execute-set-edit-load-increment')).toBeTruthy()
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('reads the session only through the screen hook, with no second subscription', () => {
