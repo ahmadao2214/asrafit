@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { CoreMax } from '../components/screens/record/maxes'
@@ -64,8 +65,20 @@ export function useProfileScreen() {
   )
   const maxes: ProfileMaxWithDate[] = useMemo(() => toProfileMaxes(coreLifts ?? []), [coreLifts])
 
+  // The first save replaces the sheet opener with individual lift buttons.
+  // Wait for both the close and the matching Convex subscription update.
+  const focusAfterSave = useRef<CoreMax['slug'] | null>(null)
+  useEffect(() => {
+    const slug = focusAfterSave.current
+    if (!slug || editing || loading || !maxes.some((m) => m.slug === slug && m.value !== null))
+      return
+    focusAfterSave.current = null
+    document.querySelector<HTMLElement>(`[data-testid="profile-max-${slug}"]`)?.focus()
+  }, [editing, loading, maxes])
+
   const open = useCallback((lifts: ProfileMaxWithDate[]) => {
     if (!lifts.length || submitting.current) return
+    focusAfterSave.current = null
     setSheetLifts(lifts)
     setError(null)
     setEditing(true)
@@ -107,6 +120,7 @@ export function useProfileScreen() {
             return
           }
         }
+        if (sheetLifts.length > 1 && Platform.OS === 'web') focusAfterSave.current = entries[0].slug
         setEditing(false)
       } catch {
         setError('Could not save. Check your connection and try again.')

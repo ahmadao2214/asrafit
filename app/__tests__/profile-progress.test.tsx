@@ -1,5 +1,6 @@
 import React from 'react'
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { Platform } from 'react-native'
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
@@ -90,6 +91,7 @@ jest.mock('../../components/feedback/FeatureRequestSheet', () => ({
   },
 }))
 
+import { useProfileScreen } from '../../hooks/useProfileScreen'
 import ProfilePage from '../(athlete)/profile'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
 
@@ -427,6 +429,34 @@ describe('Profile', () => {
         'Some lifts could not be saved. Check the values and try again.'
       )
       expect(getByTestId('max-sheet-back_squat-weight').props.value).toBe('120')
+    })
+
+    it('returns keyboard focus to the saved lift when the combined row is replaced', async () => {
+      const os = jest.replaceProperty(Platform, 'OS', 'web')
+      const focus = jest.fn()
+      const querySelector = jest.fn(() => ({ focus }))
+      const original = Object.getOwnPropertyDescriptor(globalThis, 'document')
+      try {
+        const { result, rerender } = renderHook(useProfileScreen)
+        act(() => result.current.addMaxes())
+        await act(() => result.current.saveMaxes([{ slug: 'bench_press', oneRepMax: 145 }]))
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          value: { querySelector },
+        })
+        mockCoreLifts = [
+          lift('back_squat', null),
+          lift('bench_press', 145),
+          lift('trap_bar_deadlift', null),
+        ]
+        rerender(undefined)
+        expect(querySelector).toHaveBeenCalledWith('[data-testid="profile-max-bench_press"]')
+        expect(focus).toHaveBeenCalledTimes(1)
+      } finally {
+        os.restore()
+        if (original) Object.defineProperty(globalThis, 'document', original)
+        else Reflect.deleteProperty(globalThis, 'document')
+      }
     })
 
     it('saves only the lifts filled in, leaving the rest blank', async () => {
