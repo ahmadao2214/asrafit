@@ -264,6 +264,26 @@ describe('AnalyticsService', () => {
     expect(svc.capturePeriod).toBeNull()
   })
 
+  it.each([true, false])(
+    'uses the latest subscribed opt-out (%s) when the last save fails',
+    (out) => {
+      const { transport } = createMockTransport()
+      const svc = new AnalyticsService({
+        transportFactory: () => transport,
+        getApiKey: () => 'test',
+      })
+      svc.syncIdentity('A', false, 'clerk-A')
+      const finish = svc.pauseForOptOut()
+      const fail = svc.pauseForOptOut()
+      finish('saved')
+      svc.syncIdentity('A', false, 'clerk-A')
+      expect(svc.capturePeriod).toBeNull()
+      if (out) svc.syncIdentity('A', true, 'clerk-A')
+      fail('failed')
+      expect(svc.isOptedOut()).toBe(out)
+    }
+  )
+
   it('emits zero-PII feedback_submitted for Thread B3 contract', () => {
     const { transport, calls } = createMockTransport()
     const svc = new AnalyticsService({

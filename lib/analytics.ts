@@ -98,7 +98,7 @@ export class AnalyticsService {
     accountId: string
     athleteId: string
     requests: number
-    saved: boolean
+    latestOptOut: boolean
   } | null = null
   private lastScreenName: string | null = null
   private runtimeContext: TelemetryRuntimeContext = {}
@@ -175,16 +175,16 @@ export class AnalyticsService {
       const athleteId = this.lastIdentifiedId
       this.setOptOut(true)
       if (!accountId || !athleteId) return () => {}
-      this.pendingOptOut = { accountId, athleteId, requests: 0, saved: false }
+      this.pendingOptOut = { accountId, athleteId, requests: 0, latestOptOut: false }
     }
     const pause = this.pendingOptOut
     pause.requests++
     return (result) => {
       if (this.pendingOptOut !== pause) return
-      if (result !== 'failed') pause.saved = result === 'saved'
+      if (result !== 'failed') pause.latestOptOut = result === 'saved'
       if (--pause.requests > 0) return
       this.pendingOptOut = null
-      if (!pause.saved && this.captureReady)
+      if (!pause.latestOptOut && this.captureReady)
         this.syncIdentity(pause.athleteId, false, pause.accountId)
     }
   }
@@ -211,9 +211,11 @@ export class AnalyticsService {
    * that anonymous session, while a direct account switch needs a fresh one.
    */
   syncIdentity(athleteId: string | null, optedOut: boolean, accountId: string | null): void {
-    // Remounting while a save is in flight can replay the old preference.
+    // Keep capture paused until all requests settle, but remember changes
+    // from another device even if the final local save fails.
     const pause = this.pendingOptOut
-    if (pause && !optedOut && pause.accountId === accountId && pause.athleteId === athleteId) {
+    if (pause && pause.accountId === accountId && pause.athleteId === athleteId) {
+      pause.latestOptOut = optedOut
       this.setCaptureReady(true)
       return
     }
