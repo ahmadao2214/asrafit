@@ -6,6 +6,7 @@
  * its `data` prop. The routes build them here from Convex results; the stories
  * build them by hand in `components/screens/training/__tests__/fixtures/workout.ts`.
  */
+import { sessionMinutes } from './historyScreen'
 import { nextSetIndex, visibleEquipment } from './workout'
 import {
   countWord,
@@ -524,10 +525,10 @@ export function workoutReviewData(input: {
       total + (exercise.sets ?? []).filter((set) => set.completed && !set.skipped).length,
     0
   )
-  const minutes = Math.round((input.totalDurationSeconds ?? 0) / 60)
+  const minutes = sessionMinutes(input.totalDurationSeconds)
   const reviewDate = input.startedAt ?? input.completedAt
   const meta = [
-    minutes > 0 ? `${minutes} min` : null,
+    minutes !== null ? `${minutes} min` : null,
     `${plural(setsLogged, 'set', 'sets')} logged`,
   ].filter(Boolean)
 

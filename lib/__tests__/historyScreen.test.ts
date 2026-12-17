@@ -2,10 +2,10 @@ import {
   groupHistoryWeeks,
   historySessionTarget,
   historySummary,
-  sessionMinutes,
   toHistorySessions,
   type HistorySessionRow,
 } from '../historyScreen'
+import { workoutReviewData } from '../workoutScreens'
 
 const row = (overrides: Partial<HistorySessionRow>): HistorySessionRow => ({
   _id: 's1',
@@ -21,15 +21,34 @@ const row = (overrides: Partial<HistorySessionRow>): HistorySessionRow => ({
 // Thu Nov 26 2026, noon local: the week runs Sun Nov 22 to Sat Nov 28
 const NOW = new Date(2026, 10, 26, 12)
 
-describe('sessionMinutes', () => {
-  it('rounds down to whole minutes, at least 1', () => {
-    expect([
-      sessionMinutes(45 * 60 + 59),
-      sessionMinutes(30),
-      sessionMinutes(0),
-      sessionMinutes(undefined),
-    ]).toEqual([45, 1, null, null])
-  })
+describe('completed session duration', () => {
+  it.each([
+    [undefined, null],
+    [0, null],
+    [1, 1],
+    [59, 1],
+    [60, 1],
+    [89, 1],
+    [90, 2],
+    [119, 2],
+    [45 * 60 + 59, 46],
+  ] as const)(
+    'shows the same minutes for %s seconds in History and review',
+    (seconds, expected) => {
+      const session = row({ totalDurationSeconds: seconds })
+      const [entry] = toHistorySessions([session])
+      const review = workoutReviewData({
+        name: entry.name,
+        totalDurationSeconds: session.totalDurationSeconds,
+        exercises: [],
+        plan: [],
+      })
+      expect(entry.minutes).toBe(expected)
+      expect(review.meta).toBe(
+        expected === null ? '0 sets logged' : `${expected} min · 0 sets logged`
+      )
+    }
+  )
 })
 
 describe('toHistorySessions', () => {
