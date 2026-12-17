@@ -72,7 +72,8 @@ jest.mock('convex/react', () => ({
     return mockCompleteIntake
   },
 }))
-jest.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }))
+let mockAccount: { _id: string } | null = null
+jest.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: mockAccount }) }))
 jest.mock('expo-router', () => jest.requireActual('../../jest/firstRunRouteMocks').expoRouterMock())
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -151,6 +152,7 @@ beforeEach(async () => {
   resetRouter()
   mockClerk.user = null
   mockSignedIn = null
+  mockAccount = null
   mockRestrictionData.clear()
   mockRestriction = mockNewRestriction()
   testDraft.reset()
@@ -314,6 +316,55 @@ describe('Save your plan', () => {
     expect(router.replace).not.toHaveBeenCalled()
     expect(completed()).toEqual([])
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
+  })
+
+  it('checks again when terms acceptance finishes after a pause in another tab', async () => {
+    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    mockAccount = { _id: 'u1' }
+    signIn()
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const match = jest.spyOn(testDraft.current, 'ageCheckMatches').mockReturnValue(true)
+    let finish!: () => void
+    mockRecordTerms.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true })
+        })
+    )
+    try {
+      await show()
+      await press('save-plan-accept')
+      await press('save-plan-signed-in')
+      expect(mockRecordTerms).toHaveBeenCalledTimes(1)
+      match.mockReturnValue(false)
+      await act(async () => finish())
+      expect(mockCompleteIntake).not.toHaveBeenCalled()
+      expect(completed()).toEqual([])
+      expect(router.replace).not.toHaveBeenCalled()
+    } finally {
+      match.mockRestore()
+      errors.mockRestore()
+    }
+  })
+
+  it('blocks an older server retry after a pause in another tab', async () => {
+    const match = jest.spyOn(testDraft.current, 'ageCheckMatches').mockReturnValue(true)
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockCompleteIntake.mockImplementationOnce(async () => {
+      match.mockReturnValue(false)
+      throw new Error(
+        'ArgumentValidationError: Object contains extra field `today` that is not in the validator.'
+      )
+    })
+    try {
+      await show()
+      await signUpWithEmailCode()
+      expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+      expect(completed()).toEqual([])
+    } finally {
+      match.mockRestore()
+      errors.mockRestore()
+    }
   })
 
   it('counts only the successful signed-in retry and waits for Convex before completing', async () => {

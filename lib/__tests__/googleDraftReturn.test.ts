@@ -221,6 +221,10 @@ it.each([false, true])(
       await suspended.invalidateAgeCheck()
       await active.invalidateAgeCheck()
       expect(suspended.current()?.answers).toEqual({ sportId: 'soccer' })
+      // Reveal redirects the stale tab to About. Focus and later edits both save.
+      await suspended.save({ lastStep: 'about' })
+      await suspended.save({ answers: { years: '3+' } })
+      expect(suspended.current()?.answers.years).toBe('3+')
       expect(active.ageCheckMatches(fresh)).toBe(true)
       expect((await createWebDraftStore().load()).answers.ageGroup).toBe('36+')
       await gate.restrict(retryAtFor(1000) + 1)
@@ -268,6 +272,8 @@ it('never overwrites a fresh check during overlapping expiry without Web Locks',
     expect(await delayed.status(now)).toEqual({ restricted: false })
     expect(draftWrites).toBe(0)
     expect(slow.current()?.answers.ageGroup).toBeUndefined()
+    await slow.save({ lastStep: 'about' })
+    await slow.clear()
     expect((await createWebDraftStore().load()).answers).toEqual({
       sportId: 'soccer',
       ageGroup: '36+',

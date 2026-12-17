@@ -46,7 +46,13 @@ export function useSavePlan() {
       if (!(await waitFor(() => authed.current)))
         throw new Error('Sign-in is taking too long. Try again.')
 
-      if (!ageCheckMatches(draft)) throw new Error('Your answers are incomplete.')
+      // Each server round trip can outlive a pause in another tab or a
+      // youth check's calendar month. Validate before each new write.
+      const requireCurrentCheck = () => {
+        if (!ageCheckMatches(draft) || !isComplete(draft.answers))
+          throw new Error('Your answers are incomplete.')
+      }
+      requireCurrentCheck()
       const clerkUser = clerk.user
       if (!clerkUser) throw new Error('Not signed in.')
 
@@ -69,7 +75,12 @@ export function useSavePlan() {
         }
       }
       // An account made before this save (or on a retry) records it here.
-      if (!created) await recordTermsAcceptance({ termsAcceptance })
+      if (!created) {
+        requireCurrentCheck()
+        await recordTermsAcceptance({ termsAcceptance })
+      }
+
+      requireCurrentCheck()
 
       const now = new Date()
       const args = intakeArgs(draft.answers, now)
@@ -86,6 +97,7 @@ export function useSavePlan() {
         // The app ships before the server (docs/BUILDS.md): an older
         // completeIntake rejects the day fields, so save without them.
         if (!rejectsLocalDayArgs(error)) throw error
+        requireCurrentCheck()
         result = await completeIntake(base)
         // An old server can keep a half-saved program without repairing it.
         // State requires the completion marker, the calendar requires the intake.
