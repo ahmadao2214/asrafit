@@ -205,11 +205,32 @@ describe('app tour', () => {
       expect(screen.queryByText('Your training week')).toBeNull()
       box = rect(140, 64)
       advance(400)
+      box = rect(0, 64)
+      advance(400)
+      expect(screen.queryByTestId('tour-hint-week')).toBeNull()
+      box = rect(140, 64)
+      advance(400)
+      expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
       expect(timing.mock.calls.filter(([, config]) => config.duration === 280)).toHaveLength(
         reduced === false ? 1 : 0
       )
     }
   )
+
+  it('lets the athlete skip while the next tab has no measured target', async () => {
+    render(app())
+    await act(async () => {})
+    tap('tour-offer')
+    box = rect(0, 64)
+    next('week')
+    expect(screen.queryByTestId('tour-hint-workout')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy()
+    tap('tour-skip')
+    advance(3500)
+    expect(mockFinish).toHaveBeenCalledWith({ outcome: 'skipped' })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+  })
 
   it('waits for intake, focus, the saved week, a real row and a resolved idle session', async () => {
     mockUser.intakeCompletedAt = undefined

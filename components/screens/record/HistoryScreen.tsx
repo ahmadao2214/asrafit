@@ -255,9 +255,7 @@ export function HistoryScreen({
       ?.sessions.find((session) => session.status !== 'not-finished')
   const historyRef = useTourTarget(
     'history',
-    completed
-      ? undefined
-      : 'History keeps unfinished workouts too.'
+    completed ? undefined : 'History keeps unfinished workouts too.'
   )
   const total = weeks.reduce((sum, week) => sum + week.sessions.length, 0)
 

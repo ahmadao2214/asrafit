@@ -22,7 +22,7 @@ import {
   hexWithAlpha,
   systemRoles,
 } from '../system'
-import type { locate, Screen } from './placement'
+import type { locate, Rect, Screen } from './placement'
 import { steps, type Step } from './targets'
 
 interface Props {
@@ -38,14 +38,19 @@ interface Props {
 }
 
 // Mounted once per stop so following a moving target never repeats the entrance.
-function Outline({ color }: { color: string }) {
+function Outline({ color, target }: { color: string; target?: Rect }) {
+  const shown = useRef(false)
+  const visible = !!target
   const reduced = useReducedMotion()
   const progress = useRef(new Animated.Value(reduced === false ? 0 : 1)).current
   useEffect(() => {
-    if (reduced !== false) {
+    if (!visible) return
+    if (shown.current || reduced !== false) {
+      shown.current = true
       progress.setValue(1)
       return
     }
+    shown.current = true
     const settle = Animated.timing(progress, {
       toValue: 1,
       duration: 280,
@@ -54,14 +59,20 @@ function Outline({ color }: { color: string }) {
     })
     settle.start()
     return () => settle.stop()
-  }, [progress, reduced])
+  }, [progress, reduced, visible])
+
+  if (!target) return null
 
   return (
     <Animated.View
+      aria-hidden
       testID="tour-outline"
       style={{
         position: 'absolute',
-        inset: -3,
+        left: target.left - 3,
+        top: target.top - 3,
+        width: target.width + 6,
+        height: target.height + 6,
         borderWidth: 2,
         borderRadius: 12,
         borderColor: color,
@@ -126,19 +137,15 @@ export function TourOverlay({
           {target ? (
             <View style={StyleSheet.absoluteFill} accessible={false} aria-hidden>
               <View style={{ height: target.top, backgroundColor: shade }} />
-              <View style={{ height: target.height, flexDirection: 'row', zIndex: 1 }}>
+              <View style={{ height: target.height, flexDirection: 'row' }}>
                 <View style={{ width: target.left, backgroundColor: shade }} />
-                <View
-                  style={{ width: target.width, zIndex: 1 }}
-                  testID={`tour-highlight-${step.id}`}
-                >
-                  <Outline key={step.id} color={roles.marker} />
-                </View>
+                <View style={{ width: target.width }} testID={`tour-highlight-${step.id}`} />
                 <View style={{ flex: 1, backgroundColor: shade }} />
               </View>
               <View style={{ flex: 1, backgroundColor: shade }} />
             </View>
           ) : null}
+          <Outline key={step.id} color={roles.marker} target={target} />
           {placement ? (
             <View
               style={{
@@ -183,9 +190,9 @@ export function TourOverlay({
                         key={stop.id}
                         style={{
                           height: 3,
-                          width: 14,
+                          width: i === index ? 22 : 12,
                           borderRadius: 2,
-                          backgroundColor: i <= index ? ink : hexWithAlpha(ink, 0.18),
+                          backgroundColor: i <= index ? ink : hexWithAlpha(ink, 0.56),
                         }}
                       />
                     ))}
@@ -227,7 +234,18 @@ export function TourOverlay({
                 </ScrollView>
               </YStack>
             </View>
-          ) : null}
+          ) : (
+            <YStack
+              position="absolute"
+              t={insets.top + 8}
+              r={insets.right + 16}
+              bg={face}
+              rounded={22}
+              px={16}
+            >
+              <TextAction label="Skip" color={ink} testID="tour-skip" onPress={onSkip} />
+            </YStack>
+          )}
         </View>
       </SystemThemeProvider>
     </Modal>
