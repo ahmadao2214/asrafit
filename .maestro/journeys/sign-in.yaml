@@ -4,6 +4,8 @@ url: ${VERIFY_URL}
 - runFlow: ../subflows/_open-sign-in.yaml
 - assertNotVisible:
     id: "report-bug|Report a bug"
+- assertVisible: "Continue with Google"
+- assertNotVisible: "Continue with Apple"
 - runFlow: ../subflows/_sign-in.yaml
 - extendedWaitUntil:
     visible:
@@ -49,4 +51,13 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: "first-run-sign-in|I have an account"
 - takeScreenshot: 05-signed-out
+# An old callback bookmark must send a signed-out athlete back to First Run.
+- evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.legacyCallback = base + '/google-save-callback'}
+- openLink: ${output.legacyCallback}
+- extendedWaitUntil:
+    visible: "Let's build your plan for this season."
+    timeout: 30000
+- assertVisible:
+    id: "first-run-sign-in|I have an account"
+- takeScreenshot: 06-retired-callback
 - runFlow: ../subflows/_evidence-stop.yaml

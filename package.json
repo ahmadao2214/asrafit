@@ -13,6 +13,8 @@
     "web": "expo start --web --clear",
     "build:web": "node scripts/build-web.mjs",
     "ota:publish": "node scripts/ota/publish.mjs",
+    "release:check-env": "node scripts/release/env-check.mjs",
+    "eas-build-pre-install": "node scripts/release/env-check.mjs --eas-hook",
     "test": "node scripts/ci/run-tests.mjs",
     "test:unit": "node scripts/ci/run-bun-tests.mjs",
     "test:jest": "jest",

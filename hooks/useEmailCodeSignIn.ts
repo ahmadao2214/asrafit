@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { useRouter } from 'expo-router'
-import { useSignIn, useSSO } from '@clerk/clerk-expo'
+import { useSignIn } from '@clerk/clerk-expo'
+import * as WebBrowser from 'expo-web-browser'
 import { oauthRedirectUrl } from '../lib/oauthRedirect'
+import { signInWithSsoOnly, type SsoStrategy } from '../lib/ssoSignIn'
 
 /**
  * Email-code sign-in for returning athletes, the flow `SignInScreen` draws:
@@ -31,6 +33,11 @@ export const NO_EMAIL_CODE = "This account can't get a sign-in code. Contact sup
 export const SECOND_FACTOR_REQUIRED =
   "This account needs two-step sign-in, which the app doesn't support yet."
 export const SIGN_IN_INCOMPLETE = "Sign-in didn't finish. Try again."
+
+/** Apple or Google came back with an ID that has no account. Accounts start in the First Run. */
+export function ssoNoAccountMessage(label: string): string {
+  return `No account uses this ${label} sign-in. Tap Build your play to start one.`
+}
 
 function firstClerkError(err: unknown): ClerkErrorLike | undefined {
   const errors = (err as { errors?: ClerkErrorLike[] } | null)?.errors
@@ -128,7 +135,6 @@ export interface EmailCodeSignInState {
 
 export function useEmailCodeSignIn(): EmailCodeSignInState {
   const { signIn, setActive, isLoaded } = useSignIn()
-  const { startSSOFlow } = useSSO()
   const router = useRouter()
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -193,22 +199,36 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
     [sendCode]
   )
 
-  // Google and Apple both go through Clerk SSO. A new account arrives as a
-  // transferable sign-up and is created here, as in the First Run's save sheet.
+  // Google and Apple sign in existing accounts only. An Apple or Google ID
+  // with no account is sent to the First Run, where accounts are made after
+  // the age check; `signInWithSsoOnly` never creates one. A closed or
+  // cancelled browser sheet does nothing.
   const continueWithSso = useCallback(
-    async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
-      if (inFlight.current) return
+    async (strategy: SsoStrategy, label: string) => {
+      if (!isLoaded || !signIn || inFlight.current) return
       inFlight.current = true
       setError('')
       setIsSubmitting(true)
       try {
-        const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
-        let sessionId = result.createdSessionId
-        if (!sessionId && result.signUp)
-          sessionId = (await result.signUp.create({})).createdSessionId
-        if (!sessionId) return
-        await result.setActive!({ session: sessionId })
-        goToToday()
+        const outcome = await signInWithSsoOnly({
+          signIn,
+          strategy,
+          redirectUrl: oauthRedirectUrl(),
+          openAuthSession: (url, redirectUrl) => WebBrowser.openAuthSessionAsync(url, redirectUrl),
+        })
+        switch (outcome.kind) {
+          case 'cancelled':
+            return
+          case 'no-account':
+            setError(ssoNoAccountMessage(label))
+            return
+          case 'incomplete':
+            setError(SIGN_IN_INCOMPLETE)
+            return
+          case 'signed-in':
+            await setActive({ session: outcome.sessionId })
+            goToToday()
+        }
       } catch (err) {
         console.error(`${label} sign-in failed:`, err)
         setError(`${label} sign-in didn't finish. Try again, or sign in with email.`)
@@ -217,7 +237,7 @@ export function useEmailCodeSignIn(): EmailCodeSignInState {
         setIsSubmitting(false)
       }
     },
-    [startSSOFlow, goToToday]
+    [isLoaded, signIn, setActive, goToToday]
   )
 
   const continueWithGoogle = useCallback(

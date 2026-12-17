@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.offseason.asrafit",
-      "usesAppleSignIn": true,
+      "entitlements": { "com.apple.developer.applesignin": ["Default"] },
       "buildNumber": "23",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -155,7 +155,7 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      "expo-secure-store",
+      ["expo-secure-store", { "faceIDPermission": false }],
       "expo-web-browser",
       [
         "expo-splash-screen",

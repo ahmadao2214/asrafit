@@ -17,7 +17,11 @@ describe('store release config (app.json)', () => {
   })
 
   it('turns on Sign in with Apple', () => {
-    expect(expo.ios.usesAppleSignIn).toBe(true)
+    expect(expo.ios.entitlements['com.apple.developer.applesignin']).toEqual(['Default'])
+  })
+
+  it('does not request Face ID to save the device age restriction or draft', () => {
+    expect(expo.plugins).toContainEqual(['expo-secure-store', { faceIDPermission: false }])
   })
 
   it('declares no tracking in the privacy manifest', () => {

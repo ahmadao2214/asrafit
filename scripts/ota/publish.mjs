@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { releaseEnvProblems, sharedBackendProblems } from '../release/env-check.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PLATFORMS = ['ios', 'android']
@@ -91,6 +92,23 @@ export function bundleProblems(bundle, env) {
       problems.push(`it names another backend, ${host}`)
   }
   return problems
+}
+
+/**
+ * Why the exported env can't go to a channel's builds, by name only. Only
+ * production is gated; preview and development keep their dev sign-in.
+ *
+ * An update carries its EXPO_PUBLIC_ values in the bundle, so a production
+ * update replaces the Clerk key of every production build on this runtime
+ * version, old ones included. It gets the same gate as a production build,
+ * including the shared-deployment check against eas.json.
+ */
+export function updateEnvProblems(channel, env, { easJson, profile = 'production' } = {}) {
+  if (channel !== 'production') return []
+  return [
+    ...releaseEnvProblems(env, { profile: 'production' }),
+    ...(easJson ? sharedBackendProblems(easJson, { profile, env }) : []),
+  ]
 }
 
 /** Why this checkout can't ship to production, or an empty list. */
@@ -177,6 +195,14 @@ function main() {
     env
   )
 
+  // Production updates reach athletes' phones: same identity gate as a production build
+  const identityProblems = updateEnvProblems(channel, publicEnv, { easJson, profile })
+  if (identityProblems.length > 0) {
+    const text = `Not publishing to ${channel}: ${identityProblems.join('; ')}.`
+    if (!dryRun) throw new Error(text)
+    console.warn(`Dry run only. ${text}`)
+  }
+
   // Its own folder, so a second run can't swap the bundle between the check and the upload
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asrafit-ota-'))
   try {
@@ -186,7 +212,7 @@ function main() {
 
     const problems = bundleProblems(launchBundle(outputDir, platform), env)
     if (problems.length > 0) throw new Error(`Not publishing: ${problems.join('; ')}`)
-    console.log(`Bundle checked: it talks to ${env.EXPO_PUBLIC_CONVEX_URL}`)
+    console.log(`Bundle checked: it talks to the "${profile}" profile's backend`)
 
     if (dryRun) {
       console.log('Dry run: nothing was published.')

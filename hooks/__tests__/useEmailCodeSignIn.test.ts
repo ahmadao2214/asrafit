@@ -3,8 +3,9 @@
 
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 jest.mock('expo-router', () => ({ useRouter: jest.fn() }))
+jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }))
 jest.mock('expo-auth-session', () => ({ makeRedirectUri: jest.fn(() => 'wanderfit://oauth') }))
-jest.mock('@clerk/clerk-expo', () => ({ useSignIn: jest.fn(), useSSO: jest.fn() }))
+jest.mock('@clerk/clerk-expo', () => ({ useSignIn: jest.fn() }))
 
 import {
   NO_EMAIL_CODE,

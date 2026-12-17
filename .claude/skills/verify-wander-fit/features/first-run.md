@@ -2,6 +2,10 @@
 
 A signed-out athlete opens the app on the First Run (the redesign: `components/screens/onboarding/`, stories under Page 01 in Storybook): the splash with the promise, five questions on four screens (sport; season calendar; training days; age group and years training on one screen), the reveal (the play, Build · Train · Sharpen, the first session and the rhythm), then "Save your plan", which creates the account and the program in one step and lands on the Program tab with Day 1 up next. Nothing starts by itself. Replaces the old sign-up and activation journeys. Terms: `GLOSSARY.md`. Decision: `docs/adr/0002-account-after-the-program-reveal.md`.
 
+## Sign-in options
+
+Check email and Google on every platform. Preview and production iOS builds with `EXPO_PUBLIC_APPLE_SIGN_IN=1` also show **Continue with Apple**. On the candidate, cancel each provider once and verify the form or draft survives. Repeat with a disposable returning account and check the same History after relaunch. Include Apple's Hide My Email in the device run. The web flow checks that Apple stays hidden.
+
 ## Sub-features
 
 - `first-run-promise`: a cleared browser opens on the splash (`AsraFit`, `Let's build your plan for this season.`, `Choose your sport`, `I have an account`), not `WELCOME BACK`.

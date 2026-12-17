@@ -5,6 +5,7 @@ import { useClerk, useSignUp, useSSO, useUser } from '@clerk/clerk-expo'
 import { ConvexError } from 'convex/values'
 import { NO_STARTING_WORKOUT_MESSAGE } from '../convex/programShape'
 import { oauthRedirectUrl } from '../lib/oauthRedirect'
+import { ssoBrowserSucceeded } from '../lib/ssoSignIn'
 import type {
   SavePlanFieldErrors,
   SavePlanSheetProps,
@@ -104,10 +105,15 @@ export function useSavePlanSheet({
     reset()
     try {
       const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
-      let sessionId = result.createdSessionId
-      // A new account arrives as a transferable sign-up.
-      if (!sessionId && result.signUp) sessionId = (await result.signUp.create({})).createdSessionId
-      if (!sessionId) return
+      // A closed, cancelled or dismissed browser sheet still returns `signUp`:
+      // go no further. `startSSOFlow` has already turned a new Apple or Google
+      // ID into an account by now; one that still has no session can't finish.
+      if (!ssoBrowserSucceeded(result)) return
+      const sessionId = result.createdSessionId
+      if (!sessionId) {
+        setError(`${label} sign-in didn't finish. Try again, or continue with email.`)
+        return
+      }
       await result.setActive!({ session: sessionId })
       const su = result.signUp
       await finish(strategy === 'oauth_google' ? 'google' : 'apple', {

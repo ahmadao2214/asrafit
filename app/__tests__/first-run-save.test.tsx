@@ -499,6 +499,7 @@ describe('Save your plan', () => {
       createdSessionId: 'sess_g',
       setActive: async () => signIn(),
       signUp: { emailAddress: 'g@b.co', firstName: 'Gia', lastName: '' },
+      authSessionResult: { type: 'success', url: 'wanderfit://oauth?rotating_token_nonce=n' },
     }))
     const enabled = jest.spyOn(appleSignIn, 'isAppleSignInEnabled').mockReturnValue(true)
     try {
@@ -527,5 +528,60 @@ describe('Save your plan', () => {
       pathname: '/(athlete)/program',
       params: { welcome: '1', next: NEXT },
     })
+  })
+
+  // Clerk's startSSOFlow returns its signUp resource even when the browser
+  // sheet closed without a redirect, with createdSessionId null.
+  it.each([
+    ['google', 'cancel'],
+    ['google', 'dismiss'],
+    ['apple', 'cancel'],
+    ['apple', 'dismiss'],
+  ])('goes no further when the %s sheet ends in %s', async (provider, type) => {
+    const ssoSetActive = jest.fn()
+    mockStartSSOFlow.mockImplementationOnce(async () => ({
+      createdSessionId: null,
+      setActive: ssoSetActive,
+      signIn: {},
+      signUp: mockSignUp,
+      authSessionResult: { type },
+    }))
+    const enabled = jest.spyOn(appleSignIn, 'isAppleSignInEnabled').mockReturnValue(true)
+    try {
+      await show()
+      await press('save-plan-accept')
+      await press(`save-plan-${provider}`)
+      await act(async () => {})
+    } finally {
+      enabled.mockRestore()
+    }
+    expect(mockStartSSOFlow).toHaveBeenCalledTimes(1)
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(ssoSetActive).not.toHaveBeenCalled()
+    expect(mockCreateUser).not.toHaveBeenCalled()
+    expect(mockCompleteIntake).not.toHaveBeenCalled()
+    expect(completed()).toEqual([])
+    expect(screen.queryByText(/sign-in didn't finish/)).toBeNull()
+  })
+
+  it('shows why, and makes no second sign-up, when Google returns without a session', async () => {
+    const ssoSetActive = jest.fn()
+    mockStartSSOFlow.mockImplementationOnce(async () => ({
+      createdSessionId: null,
+      setActive: ssoSetActive,
+      signIn: {},
+      signUp: mockSignUp,
+      authSessionResult: { type: 'success', url: 'wanderfit://oauth?rotating_token_nonce=n' },
+    }))
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-google')
+    await act(async () => {})
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(ssoSetActive).not.toHaveBeenCalled()
+    expect(mockCompleteIntake).not.toHaveBeenCalled()
+    expect(
+      screen.getByText("Google sign-in didn't finish. Try again, or continue with email.")
+    ).toBeTruthy()
   })
 })
