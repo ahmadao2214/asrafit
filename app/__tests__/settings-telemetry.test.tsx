@@ -132,7 +132,6 @@ describe('SettingsScreen', () => {
     expect(mockSetOptOut).toHaveBeenCalledTimes(1)
   })
 
-
   it('never re-enables capture from a previous account’s delayed save', async () => {
     mockAnalyticsOptOut = true
     let finish!: () => void

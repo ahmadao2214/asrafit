@@ -62,20 +62,42 @@ describe('public AsraFit site', () => {
 })
 
 describe('policy and support pages', () => {
-  it('discloses linked analytics without claiming checks the app does not run yet', () => {
+  it('covers both age prompts and explains the device pause and guardian permission', () => {
     const privacy = html('privacy')
-    for (const term of ['Share usage analytics', 'Expo', 'Sentry', 'Older versions may let PostHog']) {
+    expect(privacy).toContain('Older versions ask you to choose an age group')
+    expect(privacy).toContain('month you completed the check')
+    for (const page of [privacy, html('terms')]) {
+      expect(page).toContain('month after your 14th birthday')
+      expect(page).toContain('30 days')
+      expect(page).toContain('parent or legal guardian')
+    }
+    expect(html('support')).toContain('Leave out your birth date')
+  })
+
+  it('explains account-wide assistant permission and how to withdraw it', () => {
+    const privacy = html('privacy')
+    expect(privacy).toContain('assistant connections closed until we can limit sign-in to adults')
+    expect(privacy).toContain('permission applies to your whole AsraFit account')
+    expect(privacy).toContain('turn off <strong>Assistant access</strong>')
+    expect(privacy).toContain('The switch leaves their sign-ins in place')
+  })
+
+  it('discloses linked analytics and distinguishes profile removal from event deletion', () => {
+    const privacy = html('privacy')
+    for (const term of [
+      'Share usage analytics',
+      'Expo',
+      'Sentry',
+      'Older versions may let PostHog',
+    ]) {
       expect(privacy).toContain(term)
     }
     expect(privacy).not.toContain('anonymous usage analytics')
-    for (const page of ['privacy', 'terms', 'support', 'delete-account']) {
-      expect([page, html(page).includes('30 days'), html(page).includes('We retry')]).toEqual([
-        page,
-        false,
-        false,
-      ])
+    for (const page of [privacy, html('delete-account')]) {
+      expect(page).toContain('automatic retries')
+      expect(page).toContain('PostHog removes events separately')
+      expect(page).not.toContain('can no longer be linked')
     }
-    expect(html('delete-account')).not.toContain('can no longer be linked')
   })
 
   it('has a page for every URL the app opens', () => {
