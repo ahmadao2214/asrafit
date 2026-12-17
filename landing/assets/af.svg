@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" rx="12" fill="#1b1b18"/><g fill="#fffef9" transform="translate(9 15)"><path d="M1 27 17 2h7l2 25h-7l-.5-7h-7l-4 7zm13-12h4.5L18 9z" fill-rule="evenodd"/><path d="M26 2h16l-3.6 5.5H27zm1.3 9.5h10.2l-3.2 5.2h-6.6z"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
+  <title>AsraFit app icon: Starting line AF, Basketball Chalkboard</title>
+  <rect width="100" height="100" fill="#1b1511"/>
+  <path fill="#ede7df" fill-rule="evenodd" d="M12 77L42 23H55L60 77H46.5L45.5 65H32L25 77ZM36 54H45L44 38Z"/>
+  <path fill="#d8875b" fill-rule="evenodd" d="M62 23H90L83 35H63ZM64 44H79L72 56H65Z"/>
+</svg>

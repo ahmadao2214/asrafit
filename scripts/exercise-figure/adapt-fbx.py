@@ -1,5 +1,5 @@
 """
-Deterministic adapted-pose synthesizer for WanderFit gym lifts that have no matching TricksUp clip.
+Deterministic adapted-pose synthesizer for AsraFit gym lifts that have no matching TricksUp clip.
 
 No AI/ML anywhere. The Manny skeleton (exact segment lengths, torso/finger/foot offsets) is
 read from a deterministic extract-fbx.py dump (default: the bench_press dump made by

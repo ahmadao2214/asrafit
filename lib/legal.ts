@@ -8,9 +8,9 @@ import { APP_NAME } from './appName'
 
 /**
  * The landing site (`landing/`), which serves /privacy, /terms, /refunds,
- * /support and /delete-account. Change it when the final domain is attached.
+ * /support and /delete-account. Keep this in sync with the canonical landing origin.
  */
-export const DEFAULT_SITE_URL = 'https://asrafit-beta.vercel.app'
+export const DEFAULT_SITE_URL = 'https://asrafit.app'
 
 /** The site origin from `EXPO_PUBLIC_SITE_URL`, without a trailing slash. */
 export function siteUrl(raw: string | undefined): string {

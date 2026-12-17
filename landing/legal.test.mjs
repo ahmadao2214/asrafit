@@ -14,9 +14,10 @@ const home = html('.')
 
 describe('public AsraFit site', () => {
   it('points the app, crawler and share metadata at the same public pages', () => {
-    const origin = 'https://asrafit-beta.vercel.app'
+    const origin = 'https://asrafit.app'
     expect(DEFAULT_SITE_URL).toBe(origin)
     expect(ACCESS_CONFIG.landingUrl).toBe(origin)
+    expect(ACCESS_CONFIG.channels.web.url).toBe('https://app.asrafit.app/')
     const sitemap = readFileSync(join(__dirname, 'sitemap.xml'), 'utf8')
     const robots = readFileSync(join(__dirname, 'robots.txt'), 'utf8')
     expect(robots).toContain(`Sitemap: ${origin}/sitemap.xml`)

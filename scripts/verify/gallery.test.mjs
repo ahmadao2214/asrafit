@@ -128,6 +128,10 @@ describe('buildGallery', () => {
     expect(html).toContain('Not run yet (#83)')
     expect(html).toContain('Not run yet (#84)')
     expect(html).toContain('No evidence yet')
+    const repo = process.env.GITHUB_REPOSITORY || 'ahmadao2214/asrafit'
+    expect(html).toContain(
+      `/${repo}/blob/main/.cursor/skills/verify-wander-fit/features/sign-in.md`
+    )
   })
 
   it('flags a flow the nightly uploaded nothing for, whichever run the shown evidence came from', () => {

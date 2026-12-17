@@ -5,12 +5,15 @@ appId: com.offseason.asrafit
     clearState: true
 - runFlow: subflows/_dismiss-anr.yaml
 - extendedWaitUntil:
-    visible: "Let's build your plan for this season."
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
     timeout: 90000
 - assertVisible:
     id: first-run-start
 - assertVisible:
     id: first-run-sign-in
+- assertNotVisible:
+    id: launch-overlay
 - takeScreenshot: native-launch-first-run
 - tapOn:
     id: first-run-sign-in
@@ -26,10 +29,13 @@ appId: com.offseason.asrafit
 - launchApp
 # A cold start on an Android emulator takes ~36 s, same budget as the first launch.
 - extendedWaitUntil:
-    visible: "Let's build your plan for this season."
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
     timeout: 90000
 # The text reaches the view tree before the first frame paints; on a slow
 # Android emulator the screenshot otherwise caught a blank window.
 - waitForAnimationToEnd:
     timeout: 10000
+- assertNotVisible:
+    id: launch-overlay
 - takeScreenshot: native-relaunch-first-run

@@ -1,4 +1,6 @@
 import React from 'react'
+import { ActivityIndicator } from 'react-native'
+import { LaunchContext } from '../../components/launch/LaunchContext'
 import GoogleSaveCallback from '../(auth)/google-save-callback'
 import { act, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
@@ -98,5 +100,19 @@ describe('root routing', () => {
     await renderRoot()
     expect(screen.queryByTestId('redirect')).toBeNull()
     expect(screen.getByTestId('root-loading')).toBeTruthy()
+    expect(screen.UNSAFE_getByType(ActivityIndicator)).toBeTruthy()
+  })
+
+  it('keeps the redirect free of a second loading cue under the drawing', async () => {
+    Object.assign(mockAuth, { isLoading: true })
+    render(
+      <LaunchContext.Provider value={jest.fn()}>
+        <IndexPage />
+      </LaunchContext.Provider>,
+      { wrapper }
+    )
+    await act(async () => {})
+    expect(screen.getByTestId('root-loading')).toBeTruthy()
+    expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull()
   })
 })

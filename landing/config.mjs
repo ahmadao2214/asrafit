@@ -1,7 +1,7 @@
 // Public destinations for the static page and printable flyer.
 // Run node landing/scripts/sync-homepage.mjs after changing a channel.
 export const ACCESS_CONFIG = {
-  landingUrl: 'https://asrafit-beta.vercel.app',
+  landingUrl: 'https://asrafit.app',
 
   channels: {
     ios: {
@@ -14,7 +14,7 @@ export const ACCESS_CONFIG = {
       icon: 'globe',
       name: 'Open in browser',
       hint: 'No installation needed',
-      url: 'https://asrafit-web-beta.vercel.app/',
+      url: 'https://app.asrafit.app/',
     },
     android: {
       icon: 'android',

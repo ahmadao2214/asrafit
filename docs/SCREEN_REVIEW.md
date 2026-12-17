@@ -15,7 +15,7 @@ Not on every pull request, and not nightly.
 
 You need Xcode 27.2, CocoaPods (`brew install cocoapods`), `.env.e2e` and `.env.local`. Explore needs Node 24.12+, and the script runs it through `npx`, so your own Node stays as it is.
 
-**SDK 58 compatibility:** [PR #103](https://github.com/ahmadao2214/wander-fit-app/pull/103) merged at `27a4aab11c8eb6b5b4a027e69860593c26e670bb` with Expo 58.0.25, React Native 0.88.1 and Router 58.0.31. The upgrade resolves the old SDK 54 scene-lifecycle launch blocker without changing Xcode 27.2. The wrapper checks the installed Expo version and ad-hoc signs simulator builds so Clerk SecureStore can access the keychain. It leaves deployment targets to the upgraded native defaults.
+**SDK 58 compatibility:** [PR #103](https://github.com/ahmadao2214/asrafit/pull/103) merged at `27a4aab11c8eb6b5b4a027e69860593c26e670bb` with Expo 58.0.25, React Native 0.88.1 and Router 58.0.31. The upgrade resolves the old SDK 54 scene-lifecycle launch blocker without changing Xcode 27.2. The wrapper checks the installed Expo version and ad-hoc signs simulator builds so Clerk SecureStore can access the keychain. It leaves deployment targets to the upgraded native defaults.
 
 For AI exploration, a logged-in `claude` or `codex` executable must be on the shell's `PATH`; being logged into T3 alone does not put its bundled CLI there. Check `codex login status` (or Claude's login status) in that shell before running. Replays need neither CLI.
 

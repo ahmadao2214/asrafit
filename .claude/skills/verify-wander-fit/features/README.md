@@ -1,6 +1,6 @@
-# Wander Fit verification map
+# AsraFit verification map
 
-This directory is the maintained source for verifying Wander Fit on the web export. Read this index, then use the feature file as the recipe.
+This directory is the maintained source for verifying AsraFit on the web export. Read this index, then use the feature file as the recipe.
 
 ## Baseline preconditions
 

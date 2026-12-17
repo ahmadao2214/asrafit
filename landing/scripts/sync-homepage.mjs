@@ -1,6 +1,7 @@
 // Keep the deployed experience self-contained. Policy edits belong on the
 // standalone pages, and the desktop QR opens the same choices on a phone.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { MARK_SVG_PATHS, COLORS } from '../../scripts/brand-assets/build.mjs'
 import { ACCESS_CONFIG } from '../config.mjs'
 import { renderQrSvg } from '../qr.mjs'
 
@@ -41,8 +42,50 @@ for (const [name, data] of Object.entries({ docs, installs, qr })) {
   const json = JSON.stringify(data).replace(/<\/script/gi, '<\\/script')
   result = result.replace(declaration, () => `const ${name}=${json};`)
 }
-if (process.argv.includes('--check')) {
-  if (result !== source) throw new Error('Run node landing/scripts/sync-homepage.mjs')
-} else {
-  writeFileSync(home, result)
+// Keep installer and browser icons byte-identical to the mobile artwork.
+const check = process.argv.includes('--check')
+function sync(path, content) {
+  const file = new URL('../' + path, import.meta.url)
+  if (check) {
+    if (!readFileSync(file).equals(Buffer.from(content))) throw new Error('Stale landing/' + path)
+  } else {
+    writeFileSync(file, content)
+  }
+}
+for (const [target, sourcePath] of Object.entries({
+  'af.svg': 'assets/images/brand/asrafit-icon.svg',
+  'af.png': 'public/apple-touch-icon.png',
+  'icon.png': 'assets/images/icon.png',
+})) {
+  sync('assets/' + target, readFileSync(new URL('../../' + sourcePath, import.meta.url)))
+}
+
+// The A inherits the text color so the same mark works on light and dark pages.
+const mark = `<path fill="currentColor" fill-rule="evenodd" d="${MARK_SVG_PATHS.a}"/><path fill="${COLORS.copper}" d="${MARK_SVG_PATHS.f}"/>`
+function metadata(html) {
+  return html.replace(
+    /((?:rel="canonical" href|property="og:(?:url|image)" content)=")https:\/\/[^/"]+/g,
+    (_, prefix) => prefix + ACCESS_CONFIG.landingUrl
+  )
+}
+sync(
+  'index.html',
+  metadata(
+    result.replace(/<g id="mark" stroke="none">.*?<\/g>/, `<g id="mark" stroke="none">${mark}</g>`)
+  )
+)
+for (const path of [...docPaths.keys(), 'support', 'privacy', 'terms']) {
+  const file = path + '/index.html'
+  const html = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+  sync(file, metadata(html.replace(/(<svg class="mark"[^>]*>).*?<\/svg>/, `$1${mark}</svg>`)))
+}
+for (const file of ['robots.txt', 'sitemap.xml']) {
+  const text = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+  sync(
+    file,
+    text.replace(
+      /(Sitemap: |<loc>)https:\/\/[^/]+/g,
+      (_, prefix) => prefix + ACCESS_CONFIG.landingUrl
+    )
+  )
 }

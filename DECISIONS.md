@@ -4,7 +4,12 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-17 · Astra · Keep the local checkout paths and Expo slug stable across the AsraFit repository rename so existing worktrees, signing and updates continue to work.
 - 2026-12-17 · Azhar · Keep only what the landing page uses in `landing/`, with the live finishing-move clips and the newer policy pages. Keep the printed flyer files.
+- 2026-12-17 · Astra · Use the verified AsraFit domains and the approved #253 artwork. Preserve app IDs, update channels, storage and callbacks. Hide the drawing immediately if it overlaps Start so the button stays visible throughout the transition.
+- 2026-12-17 · Azhar · Use the F’s copper for “Earn your spot.” on Welcome. Keep the rest of the line muted and both sentences at regular weight.
+- 2026-12-17 · Astra · Match the signed-out opening to the landing page with its slanted ASRAFIT wordmark and “Earn your spot. Keep getting better.” headline. Keep AsraFit as the spoken name.
+- 2026-12-17 · Astra · Start on plain Chalkboard, draw the first stroke independently of font loading and finish the drawing across the welcome redirect. Skip motion for a fast Today and target only a visible Start Workout button.
 - 2026-12-17 · Astra · Use the approved Max stride for Sprint and between Shuttle Sprint turns, with a shared Soccer and Track drill and a separate Final straight on the landing page.
 - 2026-12-16 · Azhar · Delete signed-out bug reports 90 days after submission. Account-linked feedback follows account deletion. Expiry checks use the existing account and creation-time index.
 - 2026-12-16 · Astra · Keep signed-out report receipts for 15 minutes to acknowledge retries without duplicate reports or notifications. Use the existing cleanup job.

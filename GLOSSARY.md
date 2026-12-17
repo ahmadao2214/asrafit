@@ -1,4 +1,4 @@
-# Wander Fit
+# AsraFit
 
 Training for athletes preparing for a season. An athlete answers intake, gets a program, and trains through three phases toward the season.
 

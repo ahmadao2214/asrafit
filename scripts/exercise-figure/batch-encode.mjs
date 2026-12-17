@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Manifest-driven batch extractor & .wfm v2/v3 encoder for WanderFit exercise figures.
+ * Manifest-driven batch extractor & .wfm v2/v3 encoder for AsraFit exercise figures.
  *
  * Usage:
  *   node scripts/exercise-figure/batch-encode.mjs \

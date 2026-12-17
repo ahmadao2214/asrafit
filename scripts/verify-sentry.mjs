@@ -57,7 +57,7 @@ function main(argv = process.argv.slice(2)) {
 
   let hasError = false
 
-  console.log('=== WanderFit Sentry Configuration Check ===')
+  console.log('=== AsraFit Sentry Configuration Check ===')
 
   // 1. Expo config plugin
   try {

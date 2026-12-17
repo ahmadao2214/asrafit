@@ -1,5 +1,5 @@
 {
-  "_doc": "Wave 1 manifest for WanderFit exercise figures (deterministic TricksUp FBX -> extract-fbx.py -> .wfm v2/v3). Never feed TricksUp assets into AI models (Fab EULA).",
+  "_doc": "Wave 1 manifest for AsraFit exercise figures (deterministic TricksUp FBX -> extract-fbx.py -> .wfm v2/v3). Never feed TricksUp assets into AI models (Fab EULA).",
   "equipmentMeshes": {
     "barbell": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/SKM_Barbell.FBX",
     "bench": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Bench/SKM_Bench.FBX",

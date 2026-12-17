@@ -1,4 +1,4 @@
-# Wander-Fit Design System Reference
+# AsraFit Design System Reference
 
 ## Color Usage Guidelines
 

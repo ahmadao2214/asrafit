@@ -1,15 +1,14 @@
 import '../tamagui-web.css'
 
-import { useEffect } from 'react'
-import { useColorScheme } from 'react-native'
+import { useState } from 'react'
+import { useColorScheme, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
 import { DarkTheme, DefaultTheme, ThemeProvider, SplashScreen, Stack } from 'expo-router'
-import { BugReportProvider } from '../components/feedback/BugReportProvider'
-import { Provider } from 'components/Provider'
+import { LaunchBoundary } from '../components/launch/LaunchBoundary'
 import { initSentry } from '../lib/sentry'
 import { primeReducedMotion } from '../hooks/useReducedMotion'
-import { TelemetryLifecycle } from 'components/TelemetryLifecycle'
+import { sportTheme } from '../lib/sportTokens'
 
 // Initialize crash reporting before any layout or route renders (no-op until DSN is set).
 initSentry()
@@ -42,10 +41,12 @@ export const unstable_settings = {
   initialRouteName: 'index',
 }
 
-// Prevent the splash screen from auto-hiding before asset loading is complete.
+// Keep the native ground until the matching root view has a layout.
 SplashScreen.preventAutoHideAsync()
+const launchGround = sportTheme('basketball', 'chalkboard').instrumentBackground.hex
 
 function RootLayout() {
+  const [laidOut, setLaidOut] = useState(false)
   const [fontsLoaded, fontError] = useFonts({
     // Display font - Bebas Neue for headers
     BebasNeue: BebasNeue_400Regular,
@@ -65,79 +66,79 @@ function RootLayout() {
     InterBold: require('@tamagui/font-inter/otf/Inter-Bold.otf'),
   })
 
-  useEffect(() => {
-    if (fontsLoaded || fontError) {
-      // Hide the splash screen after the fonts have loaded (or an error was returned) and the UI is ready.
-      SplashScreen.hideAsync()
-    }
-  }, [fontsLoaded, fontError])
-
-  if (!fontsLoaded && !fontError) {
-    return null
-  }
+  // The chalk drawing has no text. Load fonts in parallel and gate only the screens.
+  const screensReady = fontsLoaded || !!fontError
 
   return (
-    <Providers>
-      <BugReportProvider>
-        <RootLayoutNav />
-      </BugReportProvider>
-    </Providers>
+    <View style={{ flex: 1, backgroundColor: launchGround }} onLayout={() => setLaidOut(true)}>
+      <LaunchBoundary laidOut={laidOut} hideNative={SplashScreen.hide}>
+        {screensReady ? <RootLayoutNav /> : null}
+      </LaunchBoundary>
+    </View>
   )
 }
 
 export default RootLayout
 
-const Providers = ({ children }: { children: React.ReactNode }) => {
-  return <Provider>{children}</Provider>
-}
-
 function RootLayoutNav() {
+  // Evaluate the screen dependencies after the launch surface has mounted.
+  const { Provider } = require('../components/Provider') as typeof import('../components/Provider')
+  const { BugReportProvider } =
+    require('../components/feedback/BugReportProvider') as typeof import('../components/feedback/BugReportProvider')
+  const { TelemetryLifecycle } =
+    require('../components/TelemetryLifecycle') as typeof import('../components/TelemetryLifecycle')
   const colorScheme = useColorScheme()
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-      <TelemetryLifecycle />
-      <Stack>
-        {/* First Run: intake, reveal and save, before any account */}
-        <Stack.Screen
-          name="(first-run)"
-          options={{
-            headerShown: false,
-          }}
-        />
+    <Provider>
+      <BugReportProvider>
+        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+          <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+          <TelemetryLifecycle />
+          <Stack>
+            {/* Root redirects must not slide a second screen across the launch art. */}
+            <Stack.Screen
+              name="(first-run)"
+              options={{
+                headerShown: false,
+                animation: 'none',
+              }}
+            />
 
-        {/* Auth routes (sign in, sign up) */}
-        <Stack.Screen
-          name="(auth)"
-          options={{
-            headerShown: false,
-          }}
-        />
+            {/* Auth routes (sign in, sign up) */}
+            <Stack.Screen
+              name="(auth)"
+              options={{
+                headerShown: false,
+              }}
+            />
 
-        {/* Reassessment flow (phase completion check-in) */}
-        <Stack.Screen
-          name="(reassessment)"
-          options={{
-            headerShown: false,
-          }}
-        />
+            {/* Reassessment flow (phase completion check-in) */}
+            <Stack.Screen
+              name="(reassessment)"
+              options={{
+                headerShown: false,
+              }}
+            />
 
-        {/* Main athlete dashboard */}
-        <Stack.Screen
-          name="(athlete)"
-          options={{
-            headerShown: false,
-          }}
-        />
+            {/* Main athlete dashboard */}
+            <Stack.Screen
+              name="(athlete)"
+              options={{
+                headerShown: false,
+                animation: 'none',
+              }}
+            />
 
-        {/* Index/landing page */}
-        <Stack.Screen
-          name="index"
-          options={{
-            headerShown: false,
-          }}
-        />
-      </Stack>
-    </ThemeProvider>
+            {/* Index/landing page */}
+            <Stack.Screen
+              name="index"
+              options={{
+                headerShown: false,
+              }}
+            />
+          </Stack>
+        </ThemeProvider>
+      </BugReportProvider>
+    </Provider>
   )
 }

@@ -13,10 +13,10 @@ Never use EAS for this: the iOS build budget is in `docs/BUILDS.md`.
 bun install
 npx expo prebuild -p ios --no-install          # ios/ is git-ignored
 cd ios && LANG=en_US.UTF-8 pod install && cd ..  # pod install fails without a UTF-8 locale
-cd ios && LANG=en_US.UTF-8 xcodebuild -workspace WanderFit.xcworkspace -scheme WanderFit \
+cd ios && LANG=en_US.UTF-8 xcodebuild -workspace AsraFit.xcworkspace -scheme AsraFit \
   -configuration Debug -sdk iphonesimulator \
   -destination 'id=<simulator udid>' -derivedDataPath build -quiet && cd ..
-xcrun simctl install <simulator udid> ios/build/Build/Products/Debug-iphonesimulator/WanderFit.app
+xcrun simctl install <simulator udid> ios/build/Build/Products/Debug-iphonesimulator/AsraFit.app
 npx expo start --dev-client --port 8089        # never with CI=1: that turns off file watching
 ```
 
@@ -40,7 +40,7 @@ readout: frames per second, average and worst frame interval over the last
 - It is outside the route groups, so no auth guard applies. Release builds send
   it to the root (`if (!__DEV__) return <Redirect href="/" />`).
 - The deep link is `wanderfit://dev/exercise-figure`, but on a simulator with
-  another WanderFit build installed (for example `com.offseason.asrafit.bakeoff`),
+  another AsraFit build installed (for example `com.offseason.asrafit.bakeoff`),
   iOS may hand the link to that app: every scheme is shared. A JS debugger
   attached through Metro can always navigate:
   `__r(<id of expo-router/build/imperative-api.js>).router.push('/dev/exercise-figure')`.

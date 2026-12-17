@@ -1,4 +1,4 @@
-# Wander-Fit Development Guidelines
+# AsraFit Development Guidelines
 
 ## UI Craft: AI for UI First (Subtract Before Adding)
 

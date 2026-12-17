@@ -1,4 +1,4 @@
-# WanderFit
+# AsraFit
 
 An off-season training app for athletes. An athlete tells it their sport, age group, experience and season dates; it builds a periodized program in three phases (GPP general preparation, SPP specific preparation, SSP sport-specific preparation), schedules the workouts on a calendar, and guides each session set by set.
 

@@ -80,7 +80,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 
 | Screen | Class | What to draw |
 |---|---|---|
-| Splash | Instrument | A static mark. No play. |
+| Splash | Instrument | Start on plain Basketball Chalkboard. Draw the AF outline in chalk, then use Daybreak + Handoff into Today. |
 | First Run | Board | The play, as the trip. |
 | Sport | Instrument | The sport question. No play. |
 | First-game date | Instrument | A date. No week-count chips. No play. |
@@ -234,3 +234,12 @@ A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`. Shared slots are surface, 
 ## Read aloud
 
 Each board reads aloud as one plain sentence. The drawing is hidden from the screen reader. A marker move is announced once. No answer or status is shown by the drawing alone. Nothing on the drawing is tappable by itself.
+
+
+## App icon and launch · R01
+
+Use the filled AF on the Basketball Chalkboard board surface for the icon. The launch uses the same contours and copper F on the darker instrument ground. Keep the native background plain until the first stroke. The drawing can begin while the screen fonts load. When the app can draw, the A starts at 0 ms, its counter at 259 ms and the copper arms at 367 and 537 ms. Keep the interiors open. Reduce Motion uses the finished still outline.
+
+On a cold signed-out launch, finish the drawing across the redirect and settle it onto the welcome screen’s mark over 180 ms. Keep the ASRAFIT wordmark and the landing page headline still. Set “Earn your spot.” in the same copper as the F and “Keep getting better.” in muted text. Both use the regular 14/20 supporting style.
+
+If Today arrives before the 660 ms drawing ends, show it immediately. Otherwise the upper arm lifts and the lower arm lands on the visible Start Workout button over 180 ms. Keep the button live and visible from the first transition frame. Use Daybreak alone without a visible target. Skip the exit for sign-out, resumed intake steps and paused workouts. Deep links and warm returns bypass the sequence. Sport and appearance choices in the app stay independent.

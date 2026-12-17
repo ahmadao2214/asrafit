@@ -33,7 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...config,
-    name: config.name ?? 'asra-fit',
+    name: config.name ?? 'AsraFit',
     slug: config.slug ?? 'asra-fit',
     plugins: hasSentryPlugin
       ? existingPlugins

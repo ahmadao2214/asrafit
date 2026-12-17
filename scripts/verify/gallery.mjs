@@ -24,7 +24,7 @@ export const platforms = [
 ]
 
 const featuresDir = path.join(root, '.cursor/skills/verify-wander-fit/features')
-const repoUrl = 'https://github.com/ahmadao2214/wander-fit-app'
+const repoUrl = `${process.env.GITHUB_SERVER_URL || 'https://github.com'}/${process.env.GITHUB_REPOSITORY || 'ahmadao2214/asrafit'}`
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -288,7 +288,7 @@ ${feature.cells.map(renderCell).join('\n')}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wander-Fit evidence</title>
+<title>AsraFit evidence</title>
 <style>
 :root{--bg:#fafaf9;--surface:#fff;--text:#1c1917;--muted:#57534e;--line:#e7e5e4;--pass:#166534;--pass-bg:#dcfce7;--fail:#b91c1c;--fail-bg:#fee2e2;--warn:#92400e;--warn-bg:#fef3c7;--link:#1d4ed8;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#0c0a09;--surface:#1c1917;--text:#f5f5f4;--muted:#a8a29e;--line:#292524;--pass:#86efac;--pass-bg:#14532d;--fail:#fca5a5;--fail-bg:#450a0a;--warn:#fcd34d;--warn-bg:#451a03;--link:#93c5fd}}
@@ -327,7 +327,7 @@ video{display:block;width:100%;border-radius:6px;background:#000;margin-bottom:8
 <body>
 <main>
 <header class="top">
-  <h1>Wander-Fit evidence</h1>
+  <h1>AsraFit evidence</h1>
   <p>Newest end-to-end evidence from main for each feature. Generated ${escapeHtml(formatDate(generatedAt))}${runLine}.</p>
   <ul class="totals"><li class="badge pass">${passed} passed</li><li class="badge fail">${failed} failing</li></ul>
 </header>

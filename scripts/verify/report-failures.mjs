@@ -220,7 +220,7 @@ function main() {
   const args = process.argv.slice(2)
   const event = process.env.GITHUB_EVENT_NAME || ''
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com'
-  const repo = process.env.GITHUB_REPOSITORY || 'ahmadao2214/wander-fit-app'
+  const repo = process.env.GITHUB_REPOSITORY || 'ahmadao2214/asrafit'
   const runUrl = `${server}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || 'local'}`
   const artifactUrl = process.env.ARTIFACT_URL || ''
 

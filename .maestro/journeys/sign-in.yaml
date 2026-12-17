@@ -26,7 +26,8 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 30000
-- assertNotVisible: "Let's build your plan for this season."
+- assertNotVisible:
+    id: "first-run-promise-tagline|Earn your spot. Keep getting better."
 - takeScreenshot: 03b-today-after-back
 - tapOn: "Profile"
 # Section labels are uppercase on the redesign Profile, so match either case.
@@ -46,7 +47,8 @@ url: ${VERIFY_URL}
 - tapOn: "Sign out"
 # Signed out means the First Run, with "I have an account" one tap away.
 - extendedWaitUntil:
-    visible: "Let's build your plan for this season."
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
     timeout: 90000
 - assertVisible:
     id: "first-run-sign-in|I have an account"
@@ -55,7 +57,8 @@ url: ${VERIFY_URL}
 - evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.legacyCallback = base + '/google-save-callback'}
 - openLink: ${output.legacyCallback}
 - extendedWaitUntil:
-    visible: "Let's build your plan for this season."
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
     timeout: 30000
 - assertVisible:
     id: "first-run-sign-in|I have an account"

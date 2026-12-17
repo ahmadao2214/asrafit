@@ -154,6 +154,11 @@ button {
   text-decoration: none;
 }
 
+.wordmark .mark {
+  flex: none;
+  margin-right: 8px;
+}
+
 .wordmark.small {
   font-size: 18px;
   min-height: auto;
