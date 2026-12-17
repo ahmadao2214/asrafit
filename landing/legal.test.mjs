@@ -49,14 +49,14 @@ describe('public AsraFit site', () => {
   })
 
   it('includes both exercise themes and the deployed identity assets', () => {
-    const clips = new Set(
-      [...home.matchAll(/\/assets\/exercises\/[a-f0-9]+\.mp4/g)].map((m) => m[0])
+    const media = new Set(
+      [...home.matchAll(/\/assets\/exercises\/[a-f0-9]+\.(?:mp4|webp)/g)].map((m) => m[0])
     )
-    expect(clips.size).toBe(42)
-    // No leftovers: every stored clip is on the page.
-    expect(readdirSync(join(__dirname, 'assets/exercises')).length).toBe(clips.size)
+    expect([...media].filter((path) => path.endsWith('.mp4')).length).toBe(86)
+    // No leftovers: every stored clip and poster is on the page.
+    expect(readdirSync(join(__dirname, 'assets/exercises')).length).toBe(media.size)
     for (const path of [
-      ...clips,
+      ...media,
       '/assets/af.svg',
       '/assets/af.png',
       '/assets/asrafit.png',

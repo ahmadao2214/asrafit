@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { SPORTS as SEEDED_SPORTS } from '../convex/seedData'
 import { launchBrowser } from '../scripts/verify/pw-runner.mjs'
 
 // Opening a page in a real browser can pass Jest's 5-second default on a busy CI runner.
@@ -71,43 +73,192 @@ test('updating a logged set replaces its reps and load only in the selected work
   expect(await page.textContent('#exercise')).toBe('Box jump')
 })
 
-test('Soccer and Track share the sprint while keeping their own finishing moves', async () => {
-  const finishSources = new Set()
-  for (const [sport, finish] of [
-    ['Soccer', 'Upper 90'],
-    ['Track (Distance)', 'Final straight'],
-  ]) {
-    await page.selectOption('#exampleSport', sport)
-    const demo = await page.evaluate((selected) => {
-      const sprint = drills.find((video) => video.dataset.slug === 'sprint')
-      return {
-        finish: document.getElementById('skill').textContent,
-        video: document.getElementById('skillScene').getAttribute('src'),
-        expectedVideo: skills[selected].light,
-        sprint: sprint?.getAttribute('src'),
-        source: frames.sprint.light,
-        poster: sprint?.getAttribute('poster') === frames.sprint.poster,
-      }
-    }, sport)
-    expect(demo.video).toBe(demo.expectedVideo)
-    finishSources.add(demo.video)
-    expect(demo.finish).toBe(finish)
-    expect(demo.sprint).toBe(demo.source)
-    expect(demo.poster).toBe(true)
+// Selector order, training category, athlete and finishing move for each sport.
+const SPORTS = [
+  ['Basketball', 2, 'man', 'Dunk'],
+  ['Volleyball', 2, 'woman', 'Spike'],
+  ['Soccer', 1, 'man', 'Upper 90'],
+  ['Tennis', 3, 'woman', 'Forehand winner'],
+  ['Football', 4, 'man', 'Touchdown catch'],
+  ['Badminton', 3, 'woman', 'Jump smash'],
+  ['Track (Distance)', 1, 'woman', 'Final straight'],
+  ['Baseball', 3, 'man', 'Home run'],
+  ['Softball', 3, 'woman', 'Home run'],
+]
+
+test('both selectors list the nine sports in order and stay in step', async () => {
+  const names = SPORTS.map(([name]) => name)
+  const picked = () => page.evaluate(() => [$('sport').value, $('exampleSport').value])
+  for (const id of ['#sport', '#exampleSport']) {
+    const options = await page.locator(`${id} option`).allTextContents()
+    expect(options.filter((name) => name !== 'Your sport')).toEqual(names)
   }
-  expect(finishSources.size).toBe(2)
-  // Pin the approved Max clips, so restoring an older video fails here.
+  expect(await picked()).toEqual(['Basketball', 'Basketball'])
+  await page.selectOption('#sport', 'Softball')
+  expect(await picked()).toEqual(['Softball', 'Softball'])
+  await page.selectOption('#exampleSport', 'Volleyball')
+  expect(await picked()).toEqual(['Volleyball', 'Volleyball'])
+  expect(await page.textContent('#supported-sports p')).toContain('You can try nine sports here.')
+})
+
+test('each demo category matches the one the app seeds', async () => {
+  const demo = await page.evaluate(() => Object.entries(sports))
+  expect(demo).toEqual(SPORTS.map(([name, category]) => [name, category]))
+  const seeded = new Map(SEEDED_SPORTS.map((sport) => [sport.name, sport.gppCategoryId]))
+  expect(demo.filter(([name, category]) => seeded.get(name) !== category)).toEqual([])
+})
+
+test.each(['whiteboard', 'chalkboard'])(
+  'one athlete stays with each sport through its workout, drills and finish on the %s',
+  async (board) => {
+    if (board === 'chalkboard') await page.click('#boardSwitch')
+    const finishes = new Set()
+    for (const [sport, , athlete, finish] of SPORTS) {
+      await page.selectOption('#exampleSport', sport)
+      const demo = await page.evaluate(() => {
+        const dark = theme === 'chalkboard'
+        const womens = new Set(Object.values(womensFrames).flatMap((v) => [v.light, v.dark]))
+        const mens = new Set(Object.values(frames).flatMap((v) => [v.light, v.dark]))
+        const who = (src) => (womens.has(src) ? 'woman' : mens.has(src) ? 'man' : 'missing')
+        // Every lift the planner can schedule for this sport, not only the first week.
+        const lifts = [...schedule.values()].flatMap((day) => day.order.map(clip))
+        const rows = [...document.querySelectorAll('#lineup img')]
+        return {
+          finish: $('skill').textContent,
+          label: $('skillScene').getAttribute('aria-label'),
+          scene: $('skillScene').getAttribute('src'),
+          poster: $('skillScene').getAttribute('poster'),
+          expected: skills[$('sport').value][dark ? 'dark' : 'light'],
+          expectedPoster: skills[$('sport').value][dark ? 'darkPoster' : 'poster'],
+          athletes: [
+            ...new Set([
+              who($('athlete').getAttribute('src')),
+              ...drills.map((v) => who(v.getAttribute('src'))),
+              ...lifts.map((x) => who(dark ? x.dark : x.light)),
+            ]),
+          ],
+          themed: drills.every(
+            (v) =>
+              v.getAttribute('src') ===
+              footage(v.dataset.slug, $('sport').value)[dark ? 'dark' : 'light']
+          ),
+          posters: [
+            $('athlete').poster,
+            ...drills.map((v) => v.poster),
+            ...rows.map((img) => img.src),
+          ].filter(
+            (src) => !/^data:image\/(?:webp|png)|\/assets\/exercises\/[0-9a-f]{16}\.webp$/.test(src)
+          ),
+          drills: drills.map((v) => v.nextElementSibling.textContent),
+        }
+      })
+      expect({ sport, finish: demo.finish, athletes: demo.athletes }).toEqual({
+        sport,
+        finish,
+        athletes: [athlete],
+      })
+      expect(demo.label).toContain(`${sport} · ${finish}. `)
+      expect(demo.label).not.toMatch(/\b(wom[ae]n|m[ae]n|female|male|girls?|boys?)\b/i)
+      expect([demo.scene, demo.poster]).toEqual([demo.expected, demo.expectedPoster])
+      expect(demo.themed).toBe(true)
+      expect(demo.posters).toEqual([])
+      expect(demo.drills.filter((name) => !name)).toEqual([])
+      finishes.add(demo.scene)
+    }
+    // Softball and Baseball both hit a home run, with their own swings.
+    expect(finishes.size).toBe(SPORTS.length)
+  }
+)
+
+test('Soccer and Track share the approved sprint with different athletes', async () => {
   const clips = await page.evaluate(() =>
-    [frames.sprint, skills['Track (Distance)']].map(({ light, dark }) => ({ light, dark }))
+    [frames.sprint, womensFrames.sprint, skills['Track (Distance)']].map(({ light, dark, n }) => ({
+      light,
+      dark,
+      n,
+    }))
   )
+  // Pin the approved Max stride, so restoring an older video fails here.
   expect(clips).toEqual([
     {
       light: '/assets/exercises/f9f83e9254802977.mp4',
       dark: '/assets/exercises/f0b06073d48b7629.mp4',
+      n: 150,
     },
     {
-      light: '/assets/exercises/98841fcb868ca6e5.mp4',
-      dark: '/assets/exercises/9a814c90bbd3f42e.mp4',
+      light: '/assets/exercises/93c1cb1a453040c1.mp4',
+      dark: '/assets/exercises/2ac1a0afacff7725.mp4',
+      n: 150,
+    },
+    {
+      light: '/assets/exercises/2e62b5d51f1ec822.mp4',
+      dark: '/assets/exercises/14ce0f898e1b8a8b.mp4',
+      n: 180,
     },
   ])
+  for (const [sport, sprint] of [
+    ['Soccer', clips[0]],
+    ['Track (Distance)', clips[1]],
+  ]) {
+    await page.selectOption('#exampleSport', sport)
+    expect(await page.evaluate(() => drills[2].getAttribute('src'))).toBe(sprint.light)
+  }
+})
+
+test('shared lifts keep their timing, and every clip and poster is in the release', async () => {
+  const media = await page.evaluate(() => ({
+    drift: Object.keys(womensFrames).filter(
+      (slug) => frames[slug] && frames[slug].n !== womensFrames[slug].n
+    ),
+    files: [frames, womensFrames, skills]
+      .flatMap(Object.values)
+      .flatMap(({ light, dark, poster, darkPoster, thumb }) => [
+        light,
+        dark,
+        poster,
+        darkPoster,
+        thumb,
+      ])
+      .filter((src) => src && !src.startsWith('data:')),
+  }))
+  expect(media.drift).toEqual([])
+  expect(media.files.filter((src) => !existsSync(join(__dirname, src)))).toEqual([])
+})
+
+test('Pickleball stays hidden with its demo ready to switch on', async () => {
+  const demo = await page.evaluate(() => ({
+    selectable: 'Pickleball' in sports,
+    ready: pathways.Pickleball[0].every((slug) => footage(slug, 'Pickleball') && drillNames[slug]),
+    clip: !!skills.Pickleball.light && !!skills.Pickleball.dark,
+  }))
+  expect(demo).toEqual({ selectable: false, ready: true, clip: true })
+})
+
+test('switching sports keeps each sport’s plan and logged sets', async () => {
+  await page.selectOption('#sport', 'Volleyball')
+  await page.click('#openLift')
+  const volleyball = await page.textContent('#lineup')
+  await page.click('#startWorkout')
+  await page.click('#log')
+  expect(await page.textContent('#sessionCount')).toBe('1 / 3')
+  // Switch while the workout is open, then come back to it.
+  const visit = (sport) =>
+    page.evaluate((name) => {
+      $('sport').value = name
+      $('sport').dispatchEvent(new Event('change'))
+      return {
+        count: $('sessionCount').textContent,
+        video: $('athlete').getAttribute('src'),
+        lineup: $('lineup').textContent,
+      }
+    }, sport)
+  const tennis = await visit('Tennis')
+  expect(tennis.count).toBe('0 / 3')
+  expect(tennis.lineup).not.toBe(volleyball)
+  const basketball = await visit('Basketball')
+  expect(basketball.count).toBe('0 / 3')
+  const back = await visit('Volleyball')
+  expect(back.count).toBe('1 / 3')
+  expect(back.lineup).toContain('Logged · 10 reps')
+  expect(back.video).not.toBe(basketball.video)
 })

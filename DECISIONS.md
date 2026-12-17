@@ -4,6 +4,8 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-17 · Azhar · Show nine sports on the landing page, Basketball first and Softball last, with women in Volleyball, Tennis, Badminton, Track and Softball. Keep Cheerleading in the FAQ only and Pickleball hidden until the app offers it (#335).
+- 2026-12-17 · Lead · Women share the men's lift timing and camera so switching sports keeps the moment. Their clips light up the muscles the app lists for each exercise. Their posters load as files to keep the page from growing.
 - 2026-12-17 · Astra · Keep the local checkout paths and Expo slug stable across the AsraFit repository rename so existing worktrees, signing and updates continue to work.
 - 2026-12-17 · Azhar · Keep only what the landing page uses in `landing/`, with the live finishing-move clips and the newer policy pages. Keep the printed flyer files.
 - 2026-12-17 · Astra · Use the verified AsraFit domains and the approved #253 artwork. Preserve app IDs, update channels, storage and callbacks. Hide the drawing immediately if it overlaps Start so the button stays visible throughout the transition.
