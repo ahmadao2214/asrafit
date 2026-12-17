@@ -55,6 +55,7 @@ const answers: CompleteFirstRunAnswers = {
   seasonStart: seasonStartForWeeks(15, new Date()),
   trainingDays: [1, 3, 5],
   ageGroup: '14-17',
+  ageCheck: 1,
   years: 'new',
 }
 

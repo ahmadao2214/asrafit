@@ -5,6 +5,7 @@
  * (SecureStore) and `lib/firstRunStorage.web.ts` (localStorage), so this
  * file stays pure and testable.
  */
+import { AGE_CHECK_VERSION } from './ageCheck'
 import type { FirstRunAnswers } from './firstRun'
 
 export const FIRST_RUN_STEPS = ['promise', 'sport', 'season', 'days', 'about', 'reveal'] as const
@@ -49,8 +50,15 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   ) {
     answers.trainingDays = r.trainingDays as number[]
   }
-  if (typeof r.ageGroup === 'string' && AGE_GROUPS.includes(r.ageGroup)) {
+  // An age group counts only with the current birth month check behind it, so a
+  // draft from before the check (or a hand-edited one) asks for the birth month.
+  if (
+    typeof r.ageGroup === 'string' &&
+    AGE_GROUPS.includes(r.ageGroup) &&
+    r.ageCheck === AGE_CHECK_VERSION
+  ) {
     answers.ageGroup = r.ageGroup as FirstRunAnswers['ageGroup']
+    answers.ageCheck = AGE_CHECK_VERSION
   }
   if (typeof r.years === 'string' && YEARS.includes(r.years)) {
     answers.years = r.years as FirstRunAnswers['years']

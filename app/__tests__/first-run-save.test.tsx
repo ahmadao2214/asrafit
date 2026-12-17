@@ -6,6 +6,7 @@ import { dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firs
 import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import * as appleSignIn from '../../lib/appleSignIn'
+import { ENROLLMENT_BLOCKED } from '../../hooks/useSavePlanSheet'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -83,6 +84,20 @@ jest.mock('lottie-react-native', () => {
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
+// The age check restriction, in memory and fresh for each test.
+const mockRestrictionData = new Map<string, string>()
+const mockNewRestriction = () =>
+  jest.requireActual('../../lib/ageCheckRestriction').createAgeCheckRestriction({
+    getItem: async (k: string) => mockRestrictionData.get(k) ?? null,
+    setItem: async (k: string, v: string) => void mockRestrictionData.set(k, v),
+    removeItem: async (k: string) => void mockRestrictionData.delete(k),
+  })
+let mockRestriction = mockNewRestriction()
+jest.mock('../../lib/ageCheckRestrictionStorage', () => ({
+  get ageCheckRestriction() {
+    return mockRestriction
+  },
+}))
 // eslint-disable-next-line import/first
 import FirstRunReveal from '../(first-run)/reveal'
 
@@ -91,6 +106,7 @@ const answers = {
   seasonStart: seasonStartForWeeks(12, new Date()),
   trainingDays: [1, 3, 5],
   ageGroup: '14-17' as const,
+  ageCheck: 1,
   years: 'new' as const,
 }
 const now = new Date()
@@ -134,6 +150,8 @@ beforeEach(async () => {
   resetRouter()
   mockClerk.user = null
   mockSignedIn = null
+  mockRestrictionData.clear()
+  mockRestriction = mockNewRestriction()
   testDraft.reset()
   await testDraft.seed({ answers, lastStep: 'reveal' })
   await testDraft.current.load()
@@ -178,6 +196,25 @@ describe('Save your plan', () => {
       ['first_run_save_sheet_opened', { has_draft: true }],
       ['first_run_save_sheet_opened', { has_draft: true }],
     ])
+  })
+
+  it('blocks every enrollment route on a device restricted by the age check', async () => {
+    // Set before the sheet opens; the restriction holds only a time.
+    mockRestrictionData.set('wanderfit.ageCheckRestriction.v2', String(Date.now()))
+    const enabled = jest.spyOn(appleSignIn, 'isAppleSignInEnabled').mockReturnValue(true)
+    try {
+      await show()
+      await submitEmail()
+      await press('save-plan-google')
+      await press('save-plan-apple')
+    } finally {
+      enabled.mockRestore()
+    }
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(mockStartSSOFlow).not.toHaveBeenCalled()
+    expect(mockCreateUser).not.toHaveBeenCalled()
+    expect(mockCompleteIntake).not.toHaveBeenCalled()
+    expect(screen.getByText(ENROLLMENT_BLOCKED)).toBeTruthy()
   })
 
   it('checks the email before asking for anything else', async () => {

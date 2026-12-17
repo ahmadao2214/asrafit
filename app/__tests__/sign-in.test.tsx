@@ -32,6 +32,12 @@ jest.mock('expo-web-browser', () => ({
   openAuthSessionAsync: (...args: unknown[]) => mockOpenAuthSession(...args),
 }))
 
+// The age check restriction a First Run left on this device. Sign-in ignores it.
+const mockRestricted = { value: false }
+jest.mock('../../lib/ageCheckRestrictionStorage', () => ({
+  ageCheckRestriction: { status: async () => ({ restricted: mockRestricted.value }) },
+}))
+
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
@@ -99,6 +105,7 @@ async function enterCode(screen: ReturnType<typeof renderRoute>, code: string) {
 beforeEach(() => {
   jest.clearAllMocks()
   mockClerk.isLoaded = true
+  mockRestricted.value = false
   mockSignIn.create.mockImplementation(async (params: { strategy?: string }) =>
     params.strategy
       ? { firstFactorVerification: { externalVerificationRedirectURL: new URL(CLERK_OAUTH_URL) } }
@@ -316,6 +323,28 @@ describe('Sign in route with Sign in with Apple enabled', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled()
     expect(screen.queryByTestId('sign-in-error')).toBeNull()
     expect(screen.getByTestId('sign-in-email-input')).toBeTruthy()
+  })
+
+  it('signs an existing athlete in on a device the age check restricted', async () => {
+    mockRestricted.value = true
+    jest.useFakeTimers()
+    try {
+      ssoReturns('existing')
+      const screen = renderRoute()
+      await pressSso(screen, 'apple')
+      expect(mockSetActive).toHaveBeenCalledWith({ session: 'sess_sso' })
+
+      await sendCodeTo(screen)
+      await waitFor(() => expect(screen.getByTestId('sign-in-code-step')).toBeTruthy())
+      await enterCode(screen, '424242')
+      expect(mockSetActive).toHaveBeenLastCalledWith({ session: 'sess_1' })
+      act(() => {
+        jest.advanceTimersByTime(500)
+      })
+      expect(mockRouter.replace).toHaveBeenCalledWith('/')
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('says sign-in did not finish when Clerk asks for more than the Apple sign-in', async () => {

@@ -11,8 +11,10 @@ import type {
   SavePlanSheetProps,
   SavePlanStep,
 } from '../components/screens/onboarding'
+import { ageCheckRestriction } from '../lib/ageCheckRestrictionStorage'
 import { isAppleSignInEnabled } from '../lib/appleSignIn'
 import { analytics, type AuthMethod } from '../lib/analytics'
+import { isComplete } from '../lib/firstRun'
 import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
@@ -59,6 +61,15 @@ export function useSavePlanSheet({
     wasOpen.current = open
   }, [open, hasDraft])
 
+  // New enrollment needs a checked age group and an unrestricted device
+  // before any account is made or plan saved, whatever the sign-in route.
+  const enrollmentBlocked = async (): Promise<boolean> => {
+    const allowed =
+      !!draft && isComplete(draft.answers) && !(await ageCheckRestriction.status()).restricted
+    if (!allowed) setError(ENROLLMENT_BLOCKED)
+    return !allowed
+  }
+
   const reset = () => {
     setError('')
     setFieldErrors({})
@@ -68,8 +79,12 @@ export function useSavePlanSheet({
   const finish = async (method: AuthMethod, account: { email?: string; name?: string }) => {
     if (saving.current) return
     saving.current = true
-    setStep('saving')
     reset()
+    if (await enrollmentBlocked()) {
+      saving.current = false
+      return
+    }
+    setStep('saving')
     const accountId = clerk.user?.id
     const period = analytics.capturePeriod
     try {
@@ -103,6 +118,7 @@ export function useSavePlanSheet({
 
   const sso = async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
     reset()
+    if (await enrollmentBlocked()) return
     try {
       const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
       // A closed, cancelled or dismissed browser sheet still returns `signUp`:
@@ -131,6 +147,7 @@ export function useSavePlanSheet({
     Keyboard.dismiss()
     reset()
     setEmail(next)
+    if (await enrollmentBlocked()) return
     setBusy(true)
     try {
       const created = await signUp.create({ emailAddress: next })
@@ -191,6 +208,7 @@ export function useSavePlanSheet({
       return
     }
     setName(trimmedName)
+    if (await enrollmentBlocked()) return
     setBusy(true)
     try {
       // The Clerk instance doesn't collect names; the name goes to our users row.
@@ -210,8 +228,9 @@ export function useSavePlanSheet({
 
   const submitCode = async (code: string) => {
     if (!isLoaded || busy) return
-    setBusy(true)
     reset()
+    if (await enrollmentBlocked()) return
+    setBusy(true)
     try {
       const attempt = await signUp.attemptEmailAddressVerification({ code })
       if (attempt.status !== 'complete') {
@@ -275,6 +294,8 @@ export function useSavePlanSheet({
     },
   }
 }
+
+export const ENROLLMENT_BLOCKED = 'Go back and answer every question before saving your plan.'
 
 export const SAVE_PLAN_FAILED = "We couldn't save your plan. Check your connection and try again."
 

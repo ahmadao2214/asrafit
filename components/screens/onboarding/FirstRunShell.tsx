@@ -23,6 +23,7 @@ export interface FirstRunShellProps {
   totalSteps?: number
   /** Live draft answers shown in the Broadcast Scorebug. */
   scorebug?: FirstRunScorebugSummary
+  hideBoard?: boolean
   boardVariant: BoardVariant
   /** Weekday indexes drawn as marker crosses on the route. */
   dayMarks?: readonly number[]
@@ -48,6 +49,7 @@ function FirstRunShellInner({
   totalSteps = 5,
   scorebug,
   boardVariant,
+  hideBoard = false,
   dayMarks,
   rings,
   title,
@@ -93,17 +95,19 @@ function FirstRunShellInner({
         ) : null}
       </YStack>
 
-      <YStack px="$4" pb="$2" items="center">
-        <SportBoard
-          sport={sport}
-          scheme={scheme}
-          variant={boardVariant}
-          dayMarks={dayMarks}
-          rings={rings}
-          style={{ width: '100%', maxHeight: 248 }}
-          testID="first-run-board"
-        />
-      </YStack>
+      {!hideBoard && (
+        <YStack px="$4" pb="$2" items="center">
+          <SportBoard
+            sport={sport}
+            scheme={scheme}
+            variant={boardVariant}
+            dayMarks={dayMarks}
+            rings={rings}
+            style={{ width: '100%', maxHeight: 248 }}
+            testID="first-run-board"
+          />
+        </YStack>
+      )}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

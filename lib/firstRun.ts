@@ -5,6 +5,7 @@
  * `lib/firstRunDraft.ts`.
  */
 import type { AgeGroup } from '../types'
+import { AGE_CHECK_VERSION } from './ageCheck'
 import {
   programShape,
   skillLevelFromYears,
@@ -67,7 +68,10 @@ export interface FirstRunAnswers {
   seasonStart?: string | null
   /** Days of the week, 0 = Sunday. Defaults to Mon/Wed/Fri. */
   trainingDays?: number[]
+  /** Derived on the device from the birth month check; the birth month never is stored. */
   ageGroup?: AgeGroup
+  /** The age check version that produced `ageGroup`. Without it, the group isn't trusted. */
+  ageCheck?: number
   years?: YearsChoice
 }
 
@@ -82,6 +86,7 @@ export function isComplete(answers: FirstRunAnswers): answers is CompleteFirstRu
     !!answers.trainingDays &&
     answers.trainingDays.length > 0 &&
     !!answers.ageGroup &&
+    answers.ageCheck === AGE_CHECK_VERSION &&
     !!answers.years
   )
 }
