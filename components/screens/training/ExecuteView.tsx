@@ -78,7 +78,7 @@ export interface ExecuteViewProps {
   onPrimary?: () => void
   /** The Next row: move on without logging the sets that are left. */
   onNext?: () => void
-  /** The flag in the header: report a problem with the lift in hand. */
+  /** The bug button in the header: report a problem with the lift in hand. */
   onReport?: () => void
   /** The filled button's request is in flight. */
   busy?: boolean

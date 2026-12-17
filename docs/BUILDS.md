@@ -116,8 +116,23 @@ inside the build, back.
   production only when the user asks for it in that message.
 - Use `bun run ota:publish`, not `eas update`. The plain command skips the
   `env` in `eas.json`, so the app would ship with no backend address.
-- Releasing an app change and a Convex change together still means app first,
-  then Convex.
+- For changes to existing behavior, release the compatible app first, then
+  Convex. New API requirements need a compatibility stage before the app update.
+
+### Pilot reporting and tour rollout
+
+Before publishing clients that submit report context or claim a tour, deploy
+the additive reporting and tour APIs, optional schema fields, indexes and
+expiry job together with production approval. Keep the old reporting arguments
+valid. Stage these additions separately from any changes that require newer
+clients. Keep the email relay disabled until configured and tested.
+
+Verify an older client can still submit a Profile or workout report, then
+verify a new client can submit with `control`, report while signed out, and
+claim and dismiss the tour. Use synthetic accounts on the test backend.
+Verify the hosted privacy policy and the 90-day expiry job before releasing
+the app. If the app rolls back, retain the compatible backend and expiry job
+while updated clients remain in use.
 
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only

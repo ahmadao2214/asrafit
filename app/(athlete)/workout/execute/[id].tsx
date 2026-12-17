@@ -90,7 +90,8 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     [router, from, direct, onLeave]
   )
   const screen = useExecuteScreen(sessionId, navigation)
-  const [reportOpen, setReportOpen] = useState(false)
+  const [report, setReport] = useState<typeof screen.report | null>(null)
+  const reportOpen = Boolean(report)
   // the lift's live form demo; undefined for a lift without a clip or on a device without WebGPU
   const figure = useExecuteDemoFigure(
     screen.info?.demoSlug,
@@ -103,7 +104,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!reportOpen) return screen.handleHardwareBack()
-      setReportOpen(false)
+      setReport(null)
       return true
     })
     return () => sub.remove()
@@ -157,6 +158,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         message="No exercises found in this workout"
+        reportable
         actionLabel="Go Back"
         onAction={screen.onLeave}
         testID="execute-empty"
@@ -170,17 +172,17 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         testID="execute"
-        onReport={() => setReportOpen(true)}
+        onReport={() => setReport(screen.report)}
         {...screen.execute}
         figure={figure}
       />
-      {reportOpen ? (
+      {report ? (
         <BugReportSheet
           open
-          onOpenChange={setReportOpen}
+          onOpenChange={() => setReport(null)}
           source="workout_execute"
-          screenRoute="/(athlete)/workout/execute/[id]"
-          workoutContext={screen.report}
+          screenRoute="workout_execute"
+          workoutContext={report}
           sport={DEFAULT_SPORT}
           scheme={scheme}
         />

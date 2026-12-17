@@ -12,6 +12,7 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
+import { useTourTarget } from '../../tour/targets'
 import { RecordShell } from './RecordShell'
 
 export interface HistorySession {
@@ -161,12 +162,14 @@ function SessionRow({
   sport,
   scheme,
   session,
+  targetRef,
   onOpen,
   testID,
 }: {
   sport: Sport | string
   scheme: Scheme
   session: HistorySession
+  targetRef?: React.Ref<React.ComponentRef<typeof Pressable>>
   onOpen?: (session: HistorySession) => void
   testID: string
 }) {
@@ -215,6 +218,7 @@ function SessionRow({
 
   return (
     <Pressable
+      ref={targetRef}
       testID={testID}
       onPress={() => onOpen(session)}
       accessibilityRole="button"
@@ -244,6 +248,15 @@ export function HistoryScreen({
   hostTabBar = false,
   testID = 'history',
 }: HistoryScreenProps) {
+  const completed =
+    onOpenSession &&
+    weeks
+      .find((week) => week.sessions.some((session) => session.status !== 'not-finished'))
+      ?.sessions.find((session) => session.status !== 'not-finished')
+  const historyRef = useTourTarget(
+    'history',
+    completed ? undefined : 'History keeps unfinished workouts too.'
+  )
   const total = weeks.reduce((sum, week) => sum + week.sessions.length, 0)
 
   return (
@@ -251,6 +264,7 @@ export function HistoryScreen({
       sport={sport}
       scheme={scheme}
       supporting={summary ?? `${total} ${total === 1 ? 'workout' : 'workouts'} logged`}
+      summaryRef={completed ? undefined : historyRef}
       activeTab="history"
       hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}
@@ -266,6 +280,7 @@ export function HistoryScreen({
                 sport={sport}
                 scheme={scheme}
                 session={session}
+                targetRef={session === completed ? historyRef : undefined}
                 onOpen={onOpenSession}
                 testID={`${testID}-session-${session.id}`}
               />

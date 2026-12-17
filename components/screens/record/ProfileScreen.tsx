@@ -7,6 +7,7 @@ import {
   FlaskConical,
   Mail,
   Plus,
+  RotateCcw,
   Settings,
   Sparkles,
   Star,
@@ -32,6 +33,7 @@ import {
   type SystemTabId,
 } from '../../system'
 import { SAMPLE_MAXES, maxTilesFit, type CoreMax } from './maxes'
+import { TourTarget } from '../../tour/targets'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
@@ -99,6 +101,8 @@ export interface ProfileScreenProps {
   onOpenFeedback?: (which: ProfileFeedback) => void
   /** The Settings group shows only when this is wired. */
   onOpenSettings?: () => void
+  onReplayTour?: () => void
+  replayDisabled?: boolean
   onSignOut?: () => void
   onSelectTab?: (tab: SystemTabId) => void
   /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
@@ -344,6 +348,8 @@ export function ProfileScreen({
   onOpenTrainingScience,
   onOpenFeedback,
   onOpenSettings,
+  onReplayTour,
+  replayDisabled,
   onSignOut,
   onSelectTab,
   hostTabBar = false,
@@ -464,13 +470,15 @@ export function ProfileScreen({
             onPress={() => onOpenFeedback('rate')}
             testID={`${testID}-feedback-rate`}
           />
-          <RecordRow
-            icon={Bug}
-            label="Report a bug"
-            supporting="Flag something broken or off"
-            onPress={() => onOpenFeedback('bug')}
-            testID={`${testID}-feedback-bug`}
-          />
+          <TourTarget id="report">
+            <RecordRow
+              icon={Bug}
+              label="Report a bug"
+              supporting="Describe what went wrong"
+              onPress={() => onOpenFeedback('bug')}
+              testID={`${testID}-feedback-bug`}
+            />
+          </TourTarget>
           <RecordRow
             icon={Sparkles}
             label="Request a feature"
@@ -489,6 +497,15 @@ export function ProfileScreen({
             onPress={onOpenSettings}
             testID={`${testID}-app-settings`}
           />
+          {onReplayTour ? (
+            <RecordRow
+              icon={RotateCcw}
+              label="Replay app tour"
+              onPress={onReplayTour}
+              disabled={replayDisabled}
+              testID={`${testID}-replay-tour`}
+            />
+          ) : null}
         </RecordGroup>
       ) : null}
 

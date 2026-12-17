@@ -28,6 +28,7 @@ This directory is the maintained source for verifying Wander Fit on the web expo
 ## Features
 
 - [App settings](./app-settings.md) covers opening App settings from Profile, unit/theme/rest preferences, and verifying they persist.
+- [App tour](./app-tour.md) covers replay from Profile, live controls, Back and return to Today. First Run covers the invitation and Skip.
 - [Beta signup](./beta-signup.md) covers the signed-out beta waitlist/signup flow.
 - [Feedback](./feedback.md) covers opening Rate AsraFit, Report a bug, and Request a feature from Profile.
 - [First Run](./first-run.md) covers a signed-out athlete answering the intake with the persistent Broadcast Scorebug, seeing the reveal, creating the account with the program, and landing on the Program tab, checked with `persona inspect`.

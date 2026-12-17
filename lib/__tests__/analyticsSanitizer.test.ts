@@ -63,6 +63,32 @@ describe('analyticsSanitizer', () => {
     })
   })
 
+  it('allows the screen source without the subject or report text', () => {
+    expect(
+      sanitizeEventProperties('feedback_submitted', {
+        kind: 'bug_report',
+        source: 'screen',
+        details: 'private',
+        subjectScreen: 'history',
+      })
+    ).toEqual({ kind: 'bug_report', source: 'screen' })
+  })
+
+  it.each(['profile_manual', 'post_workout_prompt'])(
+    'keeps the rating trigger %s without the note',
+    (source) => {
+      expect(
+        sanitizeEventProperties('feedback_submitted', {
+          kind: 'rating',
+          stars: 4,
+          source,
+          note: 'private feedback',
+          screenRoute: '/workout/session_1',
+        })
+      ).toEqual({ kind: 'rating', stars: 4, source })
+    }
+  )
+
   it('strips all PII and free-text keys regardless of casing or punctuation', () => {
     const sanitized = sanitizeEventProperties(
       'feedback_submitted',

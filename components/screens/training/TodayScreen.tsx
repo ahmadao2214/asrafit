@@ -25,6 +25,7 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
+import { TourTarget, useTourTarget } from '../../tour/targets'
 import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
 import { ScheduleRows, Scoreboard, type ReadoutCell } from './TodayScoreboard'
 import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
@@ -221,6 +222,15 @@ function TodayInner({
           ? 'preview'
           : 'pregame'
 
+  const canOpenNext = Boolean(schedule[0] && onOpenUpNext)
+  const workoutRef = useTourTarget(
+    !starting && !startPending && status !== 'pregame' ? 'workout' : undefined,
+    status === 'off'
+      ? canOpenNext
+        ? 'Preview your next scheduled workout here.'
+        : 'Check Program for your next workout.'
+      : 'Tap the workout title to review the exercises.'
+  )
   let board: React.ReactNode = null
   let action: React.ReactNode = null
   if (!scorebug) {
@@ -259,6 +269,7 @@ function TodayInner({
         status={status}
         title={workout.name}
         onOpenTitle={onOpenWorkout}
+        titleRef={workoutRef}
         titleDisabled={starting}
         titleLabel={`${workout.name}${workout.done ? ', Done' : ''}. Open workout.`}
         cells={workoutCells(workout, testID)}
@@ -292,21 +303,24 @@ function TodayInner({
           ) : null}
         </YStack>
       ) : (
-        <ActionButton
-          label="Start Workout"
-          onPress={onStartWorkout}
-          loading={starting}
-          loadingLabel="Starting…"
-          disabled={startPending}
-          sport={sport}
-          scheme={scheme}
-          testID={`${testID}-primary`}
-        />
+        <TourTarget id={!starting && !startPending && onStartWorkout ? 'workout' : undefined}>
+          <ActionButton
+            label="Start Workout"
+            onPress={onStartWorkout}
+            loading={starting}
+            loadingLabel="Starting…"
+            disabled={startPending}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-primary`}
+          />
+        </TourTarget>
       )
   } else {
     board = (
       <Scoreboard
         status="off"
+        titleRef={canOpenNext ? undefined : workoutRef}
         title="Rest day"
         note="No session today. Recover and come back for the next one."
         cells={offDayCells(schedule[0], testID)}
@@ -319,6 +333,7 @@ function TodayInner({
                 text: schedule[0].name,
                 sub: schedule[0].meta.split(' · ').find((part) => /\bmin\b/.test(part)) ?? null,
                 testID: `${testID}-up-next`,
+                ref: onOpenUpNext ? workoutRef : undefined,
                 onPress: () => onOpenUpNext?.(schedule[0].templateId),
                 accessibilityLabel: `Up next: ${schedule[0].dayName} ${schedule[0].date}, ${schedule[0].name}, ${schedule[0].meta}`,
               }

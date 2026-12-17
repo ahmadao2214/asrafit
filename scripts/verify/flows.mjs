@@ -68,6 +68,7 @@ export const FLOW_DURATION_SECONDS = {
   'workout-loop': 105,
   feedback: 75,
   'first-run': 75,
+  'app-tour': 48,
   'workout-log-finish': 60,
   'workout-exit-resume': 42,
   'today-program': 40,
@@ -134,6 +135,7 @@ const IGNORED_E2E_PATTERNS = [
 const EXECUTE_FLOWS = ['workout-exit-resume', 'workout-log-finish']
 const PROFILE_FLOWS = [
   'app-settings',
+  'app-tour',
   'feedback',
   'profile',
   'settings-legal',
@@ -142,6 +144,10 @@ const PROFILE_FLOWS = [
 ]
 
 const ROUTE_FLOW_RULES = [
+  {
+    match: /^components\/tour\//,
+    flows: ['app-tour', 'first-run'],
+  },
   {
     // A journey's own files run that journey: .maestro/web/<flow>.yaml and
     // .maestro/journeys/<flow>.yaml.
@@ -160,7 +166,7 @@ const ROUTE_FLOW_RULES = [
   {
     match:
       /^(app\/\(athlete\)\/history\.tsx$|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
-    flows: ['history'],
+    flows: ['app-tour', 'history'],
   },
   {
     // History opens a finished session's review (/workout/review/[id]).

@@ -1,0 +1,525 @@
+import React from 'react'
+import { AccessibilityInfo, Animated, type HostInstance } from 'react-native'
+import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../../tamagui.config'
+import { ProgramScreen } from '../../screens/training/ProgramScreen'
+import { TodayScreen } from '../../screens/training/TodayScreen'
+import {
+  PROGRAM_FIRST_WEEK,
+  TODAY,
+  TODAY_REST_DAY,
+} from '../../screens/training/__tests__/fixtures/todayProgram'
+import { HistoryEmptyScreen } from '../../screens/record/HistoryEmptyScreen'
+import { HistoryScreen } from '../../screens/record/HistoryScreen'
+import { ProfileScreen } from '../../screens/record/ProfileScreen'
+import { TextScalePreview } from '../../system'
+import { BugReporter } from '../../feedback/BugAction'
+import { AppTourProvider } from '../AppTourProvider'
+import { useAppTour } from '../targets'
+import * as placement from '../placement'
+const { locate } = placement
+
+let mockSegments: string[]
+let mockFocused: boolean
+let mockUser: { _id: string; intakeCompletedAt?: number; appTour?: string }
+let mockSession: unknown
+let mockProgram: unknown
+const mockClaim = jest.fn()
+const mockFinish = jest.fn()
+const mockNavigate = jest.fn((path: string) => {
+  mockSegments = path.slice(1).split('/')
+})
+const mockAction = jest.fn()
+jest.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ user: mockUser }) }))
+jest.mock('../../../convex/_generated/api', () => ({
+  api: {
+    userPrograms: { getCurrentProgramState: 'program' },
+    gppWorkoutSessions: { getCurrentSession: 'session' },
+    onboarding: { claimAppTour: 'claim', finishAppTour: 'finish' },
+  },
+}))
+jest.mock('convex/react', () => ({
+  useQuery: (query: string, args: unknown) =>
+    args === 'skip' ? undefined : query === 'program' ? mockProgram : mockSession,
+  useMutation: (key: string) => (key === 'claim' ? mockClaim : mockFinish),
+}))
+jest.mock('expo-router', () => ({
+  useSegments: () => mockSegments,
+  useIsFocused: () => mockFocused,
+  useRouter: () => ({ navigate: mockNavigate }),
+}))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/reanimatedMock'))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+const mockMotion = { reduced: true as boolean | null }
+jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockMotion.reduced }))
+jest.mock('../../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
+
+function Tabs({
+  rest,
+  empty,
+  loading,
+  fallback,
+}: {
+  fallback?: boolean
+  rest?: boolean
+  empty?: boolean
+  loading?: boolean
+}) {
+  const tour = useAppTour()
+  const theme = { sport: 'basketball', scheme: 'whiteboard' } as const
+  if (loading) return null
+  switch (mockSegments[1]) {
+    case 'program':
+      return (
+        <ProgramScreen
+          {...PROGRAM_FIRST_WEEK}
+          onShowWeek={mockAction}
+          onOpenWeekSchedule={mockAction}
+          onOpenSession={mockAction}
+        />
+      )
+    case 'history':
+      return empty ? (
+        <HistoryEmptyScreen {...theme} onStartWorkout={mockAction} />
+      ) : (
+        <HistoryScreen
+          {...theme}
+          weeks={
+            fallback
+              ? [
+                  {
+                    label: 'This week',
+                    sessions: [
+                      {
+                        id: 'incomplete',
+                        name: 'Upper',
+                        dateLabel: 'Today',
+                        status: 'not-finished',
+                      },
+                    ],
+                  },
+                ]
+              : undefined
+          }
+          onOpenSession={mockAction}
+        />
+      )
+    case 'profile':
+      return (
+        <ProfileScreen
+          {...theme}
+          onReplayTour={tour.replay}
+          replayDisabled={!tour.canReplay}
+          onOpenFeedback={mockAction}
+          onOpenSettings={mockAction}
+        />
+      )
+    default:
+      return (
+        <TodayScreen
+          {...(rest ? TODAY_REST_DAY : TODAY)}
+          {...(fallback ? { upcoming: [], upNext: undefined } : {})}
+          onOpenUpNext={mockAction}
+          onStartWorkout={mockAction}
+          onOpenWorkout={mockAction}
+        />
+      )
+  }
+}
+
+function app(props: React.ComponentProps<typeof Tabs> = {}) {
+  return (
+    <TamaguiProvider config={config}>
+      <TextScalePreview scale={2}>
+        <AppTourProvider>
+          <Tabs {...props} />
+        </AppTourProvider>
+      </TextScalePreview>
+    </TamaguiProvider>
+  )
+}
+
+const rect = (top: number, height: number) => ({
+  top,
+  bottom: top + height,
+  height,
+  left: 16,
+  right: 300,
+  width: 284,
+})
+let box = rect(130, 64)
+const node = { getBoundingClientRect: () => box, isConnected: true }
+
+function tap(id: string) {
+  fireEvent.press(screen.getByTestId(id))
+}
+function next(from: string) {
+  expect(screen.getByTestId('tour-hint-' + from)).toBeTruthy()
+  expect(screen.getByTestId('tour-skip')).toBeTruthy()
+  tap('tour-next')
+}
+function advance(ms: number) {
+  act(() => {
+    jest.advanceTimersByTime(ms)
+  })
+}
+
+describe('app tour', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.clearAllMocks()
+    // The RN Jest preset supplies class-based View refs without Fabric geometry.
+    jest.spyOn(placement, 'locate').mockImplementation((host, screen, reveal) => {
+      Object.assign(host, node)
+      return locate(host, screen, reveal)
+    })
+    jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
+    jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
+    mockUser = { _id: 'athlete', intakeCompletedAt: 1, appTour: 'pending' }
+    mockSession = null
+    mockProgram = { hasLinkedIntake: true }
+    mockFocused = true
+    mockSegments = ['(athlete)', 'program']
+    box = rect(130, 64)
+    mockClaim.mockResolvedValue(true)
+    mockFinish.mockResolvedValue(null)
+  })
+  afterEach(() => {
+    jest.restoreAllMocks()
+    mockMotion.reduced = true
+    jest.useRealTimers()
+  })
+
+  it.each([null, true, false])(
+    'settles the outline only once when motion preference is %s',
+    async (reduced) => {
+      mockMotion.reduced = reduced
+      const timing = jest.spyOn(Animated, 'timing')
+      render(app())
+      await act(async () => {})
+      tap('tour-offer')
+      expect(screen.getByTestId('tour-outline', { includeHiddenElements: true })).toBeTruthy()
+      expect(screen.queryByText('Your training week')).toBeNull()
+      box = rect(140, 64)
+      advance(400)
+      box = rect(0, 64)
+      advance(400)
+      expect(screen.queryByTestId('tour-hint-week')).toBeNull()
+      box = rect(140, 64)
+      advance(400)
+      expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+      expect(timing.mock.calls.filter(([, config]) => config.duration === 280)).toHaveLength(
+        reduced === false ? 1 : 0
+      )
+    }
+  )
+
+  it('lets the athlete skip while the next tab has no measured target', async () => {
+    render(app())
+    await act(async () => {})
+    tap('tour-offer')
+    box = rect(0, 64)
+    next('week')
+    expect(screen.queryByTestId('tour-hint-workout')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy()
+    tap('tour-skip')
+    advance(3500)
+    expect(mockFinish).toHaveBeenCalledWith({ outcome: 'skipped' })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+  })
+
+  it('waits for intake, focus, the saved week, a real row and a resolved idle session', async () => {
+    mockUser.intakeCompletedAt = undefined
+    render(app())
+    mockUser.intakeCompletedAt = 1
+    mockFocused = false
+    screen.rerender(app())
+    mockFocused = true
+    mockSession = undefined
+    screen.rerender(app())
+    mockSession = null
+    mockProgram = { hasLinkedIntake: false }
+    screen.rerender(app())
+    mockProgram = { hasLinkedIntake: true }
+    screen.rerender(app({ loading: true }))
+    expect(mockClaim).not.toHaveBeenCalled()
+    await act(async () => {
+      screen.rerender(app())
+    })
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('tour-hint-week')).toBeNull()
+    expect(placement.locate).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
+    tap('tour-offer')
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    advance(40)
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
+      expect.stringContaining('1 of 4. Your training week')
+    )
+    expect(screen.queryByTestId('tour-back')).toBeNull()
+    tap('tour-skip')
+    expect(screen.queryByTestId('tour-hint-week')).toBeNull()
+    expect(mockFinish).toHaveBeenCalledWith({ outcome: 'skipped' })
+    advance(160)
+    expect(AccessibilityInfo.sendAccessibilityEvent).toHaveBeenCalledWith(
+      expect.objectContaining(node),
+      'focus'
+    )
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, 'offered', 'skipped', 'done'])(
+    'never auto-opens for %s, and allows replay from Profile',
+    (appTour) => {
+      mockUser.appTour = appTour
+      render(app())
+      expect(mockClaim).not.toHaveBeenCalled()
+      mockSegments = ['(athlete)', 'profile']
+      screen.rerender(app())
+      tap('profile-replay-tour')
+      expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+      tap('tour-skip')
+      expect(mockClaim).not.toHaveBeenCalled()
+      expect(mockFinish).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([{ status: 'in_progress' }, { status: 'in_progress', pausedAt: 12 }])(
+    'leaves Resume clear for %j',
+    (session) => {
+      mockSession = session
+      render(app())
+      expect(mockClaim).not.toHaveBeenCalled()
+      mockSegments = ['(athlete)', 'profile']
+      screen.rerender(app())
+      expect(screen.getByTestId('profile-replay-tour').props.accessibilityState.disabled).toBe(true)
+      tap('profile-replay-tour')
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('tour-skip')).toBeNull()
+    }
+  )
+
+  it('does not move a pending returning athlete off Today and waits until Program is clear', async () => {
+    mockSegments = ['(athlete)']
+    render(app())
+    expect(mockNavigate).not.toHaveBeenCalled()
+    expect(mockClaim).not.toHaveBeenCalled()
+    mockSegments = ['(athlete)', 'program']
+    mockSession = { status: 'in_progress', pausedAt: 5 }
+    screen.rerender(app())
+    expect(mockClaim).not.toHaveBeenCalled()
+    mockSession = null
+    await act(async () => {
+      screen.rerender(app())
+    })
+    expect(screen.getByTestId('tour-offer')).toBeTruthy()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+  })
+
+  it('defers an invitation behind a report and keeps the tour free of report controls', async () => {
+    const open = jest.fn()
+    const view = (reporting: boolean) => (
+      <BugReporter.Provider value={{ current: 'program', reporting, open }}>
+        {app()}
+      </BugReporter.Provider>
+    )
+    let complete!: (won: boolean) => void
+    mockClaim.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        complete = resolve
+      })
+    )
+    render(view(true))
+    expect(mockClaim).not.toHaveBeenCalled()
+    screen.rerender(view(false))
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+    screen.rerender(view(true))
+    await act(async () => {
+      complete(true)
+    })
+    expect(screen.queryByTestId('tour-offer')).toBeNull()
+    screen.rerender(view(false))
+    tap('tour-offer')
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    expect(screen.queryByTestId('tour-report-bug')).toBeNull()
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('isolates an outstanding claim from a different athlete on the same device', async () => {
+    let complete!: (won: boolean) => void
+    mockClaim.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        complete = resolve
+      })
+    )
+    render(app())
+    mockUser = { _id: 'another', intakeCompletedAt: 1 }
+    screen.rerender(app())
+    await act(async () => {
+      complete(true)
+    })
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(mockFinish).not.toHaveBeenCalled()
+  })
+
+  it('drops a stale claim after leaving Program, and ignores a lost claim', async () => {
+    let complete!: (won: boolean) => void
+    mockClaim.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        complete = resolve
+      })
+    )
+    render(app())
+    mockSegments = ['(athlete)']
+    screen.rerender(app())
+    await act(async () => {
+      complete(true)
+    })
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    mockSegments = ['(athlete)', 'program']
+    mockClaim.mockResolvedValueOnce(false)
+    await act(async () => {
+      screen.rerender(app())
+    })
+    expect(mockClaim).toHaveBeenCalledTimes(2)
+    expect(screen.queryByTestId('tour-offer')).toBeNull()
+  })
+
+  it('keeps the winning claim across the live user update, then gets out of the way of a new session', async () => {
+    let complete!: (won: boolean) => void
+    mockClaim.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        complete = resolve
+      })
+    )
+    render(app())
+    mockUser.appTour = 'offered'
+    screen.rerender(app())
+    await act(async () => {
+      complete(true)
+    })
+    tap('tour-offer')
+    expect(screen.getByTestId('tour-skip')).toBeTruthy()
+    mockSession = { status: 'in_progress', pausedAt: 1 }
+    screen.rerender(app())
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(mockFinish).not.toHaveBeenCalled()
+  })
+
+  it('defers feedback on the return from replay until the athlete leaves Today', () => {
+    const observe = jest.fn()
+    function Probe() {
+      const tour = useAppTour()
+      observe(tour.quietToday)
+      return null
+    }
+    const tree = () => (
+      <TamaguiProvider config={config}>
+        <AppTourProvider>
+          <Probe />
+          <Tabs />
+        </AppTourProvider>
+      </TamaguiProvider>
+    )
+    mockSegments = ['(athlete)', 'profile']
+    render(tree())
+    tap('profile-replay-tour')
+    next('week')
+    next('workout')
+    next('history')
+    tap('tour-done')
+    expect(screen.getByTestId('today-primary')).toBeTruthy()
+    expect(observe).toHaveBeenLastCalledWith(true)
+    mockSegments = ['(athlete)', 'history']
+    screen.rerender(tree())
+    mockSegments = ['(athlete)']
+    screen.rerender(tree())
+    expect(observe).toHaveBeenLastCalledWith(false)
+  })
+
+  it('walks only the tabs and anchors to the existing private report action', async () => {
+    render(app())
+    await act(async () => {})
+    tap('tour-offer')
+    next('week')
+    next('workout')
+    next('history')
+    expect(screen.getAllByTestId('profile-feedback-bug')).toHaveLength(1)
+    const report = screen.getByTestId('tour-hint-report').props.children
+    expect(report).toMatch(/Report a bug privately here/)
+    expect(report).not.toMatch(/flag/i)
+    tap('tour-done')
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(mockFinish).toHaveBeenCalledWith({ outcome: 'done' })
+    expect(mockNavigate.mock.calls).toEqual([
+      ['/(athlete)'],
+      ['/(athlete)/history'],
+      ['/(athlete)/profile'],
+      ['/(athlete)'],
+    ])
+    expect(mockAction).not.toHaveBeenCalled()
+    expect(screen.getByTestId('today-primary')).toBeTruthy()
+  })
+
+  it('keeps all four stops with no upcoming or finished sessions and can stay on Profile', async () => {
+    render(app({ rest: true, fallback: true }))
+    await act(async () => {})
+    tap('tour-offer')
+    next('week')
+    expect(screen.getByTestId('tour-hint-workout')).toHaveTextContent(/Check Program/)
+    next('workout')
+    expect(screen.getByTestId('tour-hint-history')).toHaveTextContent(/unfinished/)
+    next('history')
+    expect(screen.getByTestId('tour-done')).toBeTruthy()
+    tap('tour-skip')
+    expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/profile')
+    expect(screen.getByTestId('profile-feedback-bug')).toBeTruthy()
+    expect(mockAction).not.toHaveBeenCalled()
+  })
+
+  it('shows the next session on a rest day and skips the absent Start in both directions', async () => {
+    render(app({ rest: true, empty: true }))
+    await act(async () => {})
+    tap('tour-offer')
+    next('week')
+    expect(screen.getByTestId('tour-hint-workout').props.children).toMatch(/next scheduled/)
+    next('workout')
+    advance(1)
+    expect(screen.getByTestId('tour-hint-history').props.children).toMatch(/sets and loads go here/)
+    tap('tour-back')
+    advance(1)
+    expect(screen.getByTestId('tour-hint-workout')).toBeTruthy()
+    expect(mockAction).not.toHaveBeenCalled()
+  })
+})
+
+describe('tour placement', () => {
+  const screen = { height: 568, width: 320, insets: { top: 44, bottom: 34, left: 0, right: 0 } }
+  it('fits the hint above or below the highlighted row inside the safe area', () => {
+    const row = (y: number) => ({ getBoundingClientRect: () => rect(y, 80) }) as HostInstance
+    expect(locate(row(60), screen, true)?.position).toEqual({ top: 152, maxHeight: 370 })
+    expect(locate(row(440), screen, true)?.position).toEqual({ bottom: 140, maxHeight: 372 })
+    expect(locate(row(490), screen, true)).toBeNull()
+    expect(locate(row(6), screen, true)).toBeNull()
+  })
+
+  it('scrolls within the actual clipped viewport without animation and waits to remeasure', () => {
+    const parentElement = {
+      getScrollResponder: jest.fn(),
+      scrollTo: jest.fn(),
+      scrollTop: 40,
+      getBoundingClientRect: () => rect(0, 400),
+    }
+    const row = {
+      parentElement,
+      getBoundingClientRect: () => rect(378, 60),
+    } as unknown as HostInstance
+    expect(locate(row, screen, true)).toBeNull()
+    expect(parentElement.scrollTo).toHaveBeenCalledWith({ y: 362, animated: false })
+  })
+})

@@ -113,6 +113,7 @@ jest.mock('../../components/feedback', () => ({
 }))
 
 // eslint-disable-next-line import/first
+import { BugReporter } from '../../components/feedback/BugAction'
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
@@ -158,7 +159,7 @@ describe('Execute: report the lift in hand', () => {
     ).toEqual(['Report a problem with Goblet Squat'])
   })
 
-  it('opens a workout_execute bug report with the session, workout and exercise', async () => {
+  it('opens a workout_execute bug report with the workout, exercise and one-based set', async () => {
     const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
     expect(mockBugSheet).not.toHaveBeenCalled()
 
@@ -170,18 +171,17 @@ describe('Execute: report the lift in hand', () => {
       expect.objectContaining({
         open: true,
         source: 'workout_execute',
-        screenRoute: '/(athlete)/workout/execute/[id]',
+        screenRoute: 'workout_execute',
         workoutContext: {
-          gppSessionId: 'session_1',
-          templateId: 'template_1',
-          exerciseId: 'goblet_squat',
+          workoutName: 'Lower Body Foundation',
+          setNumber: 2,
           exerciseName: 'Goblet Squat',
         },
       })
     )
   })
 
-  it('names the lift in hand by its own id when two lifts share its name', async () => {
+  it('uses the reordered lift without exposing its id when two lifts share a name', async () => {
     mockSession = DUPLICATE_NAMES_SESSION
     const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
 
@@ -192,13 +192,46 @@ describe('Execute: report the lift in hand', () => {
     expect(mockBugSheet).toHaveBeenLastCalledWith(
       expect.objectContaining({
         workoutContext: {
-          gppSessionId: 'session_1',
-          templateId: 'template_1',
-          exerciseId: 'goblet_squat_b',
+          workoutName: 'Lower Body Foundation',
+          setNumber: 2,
           exerciseName: 'Goblet Squat',
         },
       })
     )
+  })
+
+  it('keeps a way to report a workout with no exercises', () => {
+    mockSession = {
+      ...BASE_SESSION,
+      template: { ...BASE_SESSION.template, exercises: [] },
+      exercises: [],
+      exerciseOrder: [],
+    }
+    const open = jest.fn()
+    const { getByRole, getByTestId } = render(
+      <BugReporter.Provider value={{ current: 'workout_execute', reporting: false, open }}>
+        <WorkoutExecutionScreen />
+      </BugReporter.Provider>,
+      { wrapper: AllTheProviders }
+    )
+    expect(getByTestId('execute-empty')).toBeTruthy()
+    fireEvent.press(getByRole('button', { name: /report/i }))
+    expect(open).toHaveBeenCalledWith({ screen: 'workout_execute', control: 'screen' })
+  })
+
+  it('keeps the set edit sheet free of its own report control', async () => {
+    const open = jest.fn()
+    const { getByTestId, queryByRole } = render(
+      <BugReporter.Provider value={{ current: 'workout_execute', reporting: false, open }}>
+        <WorkoutExecutionScreen />
+      </BugReporter.Provider>,
+      { wrapper: AllTheProviders }
+    )
+    fireEvent.press(getByTestId('execute-set-3-edit'))
+    await act(async () => {})
+    expect(getByTestId('execute-set-edit-load-increment')).toBeTruthy()
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('reads the session only through the screen hook, with no second subscription', () => {

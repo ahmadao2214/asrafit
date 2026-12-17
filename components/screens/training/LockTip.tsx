@@ -174,8 +174,6 @@ export function LockTip({ why, testID }: { why: string; testID: string }) {
       >
         <Animated.View
           testID={`${testID}-tip`}
-          accessible
-          accessibilityRole="text"
           accessibilityLabel={why}
           onAccessibilityEscape={close}
           // Web: the modal's focus trap lands on the first focusable thing.

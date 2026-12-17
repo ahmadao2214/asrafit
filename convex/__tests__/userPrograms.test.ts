@@ -581,3 +581,61 @@ describe('age group follows the intake', () => {
     expect((await rows(t, userId)).programs[0].ageGroup).toBe('36+')
   })
 })
+
+describe('automatic app tour', () => {
+  it.each(['done', 'skipped'] as const)(
+    'offers a new athlete the tour once and preserves %s',
+    async (outcome) => {
+      const t = newTest()
+      const { sportId, userId } = await setup(t)
+      const athlete = t.withIdentity({ subject: clerkId })
+      await expect(t.mutation(api.onboarding.claimAppTour, {})).rejects.toThrow('Not authenticated')
+      expect(await athlete.mutation(api.onboarding.claimAppTour, {})).toBe(false)
+      await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+      await athlete.mutation(api.onboarding.finishAppTour, { outcome })
+      expect((await rows(t, userId)).user?.appTour).toBe('pending')
+      expect(await athlete.mutation(api.onboarding.claimAppTour, {})).toBe(true)
+      expect(await athlete.mutation(api.onboarding.claimAppTour, {})).toBe(false)
+      await athlete.mutation(api.onboarding.finishAppTour, { outcome })
+      await athlete.mutation(api.onboarding.finishAppTour, {
+        outcome: outcome === 'done' ? 'skipped' : 'done',
+      })
+      await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+      expect((await rows(t, userId)).user?.appTour).toBe(outcome)
+    }
+  )
+
+  it('defers during an active session, then permits a claim', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    const { programId } = await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    const sessionId = await t.run(async (ctx) => {
+      const template = await ctx.db.query('program_templates').first()
+      return ctx.db.insert('gpp_workout_sessions', {
+        userId,
+        userProgramId: programId,
+        templateId: template!._id,
+        startedAt: Date.now(),
+        status: 'in_progress',
+        exercises: [],
+      })
+    })
+    expect(await athlete.mutation(api.onboarding.claimAppTour, {})).toBe(false)
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: 'abandoned' }))
+    expect(await athlete.mutation(api.onboarding.claimAppTour, {})).toBe(true)
+  })
+
+  it('keeps pre-tour accounts replay-only even after a program reset', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    const { programId } = await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    await t.run(async (ctx) => {
+      await ctx.db.patch(userId, { appTour: undefined, intakeCompletedAt: undefined })
+      await ctx.db.delete(programId)
+    })
+    await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    expect(await athlete.mutation(api.onboarding.claimAppTour, {})).toBe(false)
+  })
+})

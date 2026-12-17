@@ -1,0 +1,272 @@
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { AccessibilityInfo, Platform, useWindowDimensions } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useIsFocused, useRouter, useSegments } from 'expo-router'
+import { useMutation, useQuery } from 'convex/react'
+import { api } from '../../convex/_generated/api'
+import { useAuth } from '../../hooks/useAuth'
+import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../../lib/athleteTabs'
+import { hasUsableProgram } from '../../lib/firstRunRoutes'
+import { locate, type Screen } from './placement'
+import { TourContext, steps, type Step, type Target } from './targets'
+import { BugReporter } from '../feedback/BugAction'
+import { TourOverlay } from './TourOverlay'
+
+type Cursor = { index: number; direction: 1 | -1 }
+const beginning: Cursor = { index: 0, direction: 1 }
+
+function currentTab(segments: readonly string[]): AthleteTabId | null {
+  if (segments[0] !== '(athlete)') return null
+  const route = segments[1] ?? 'index'
+  if (route === 'index') return 'today'
+  if (route === 'program' || route === 'history' || route === 'profile') return route
+  return null
+}
+
+function usePlacement(target: Target | undefined, screen: Screen) {
+  const [measured, setMeasured] = useState<{
+    target: Target
+    placement: ReturnType<typeof locate>
+  }>()
+  const {
+    width,
+    height,
+    insets: { top, bottom, left, right },
+  } = screen
+  useLayoutEffect(() => {
+    if (!target) {
+      setMeasured(undefined)
+      return
+    }
+    // The welcome notice can arrive after its week, and Today's board can
+    // still be rising. Follow those changes without animating the spotlight.
+    let timer: ReturnType<typeof setTimeout>
+    const start = Date.now()
+    let previous: ReturnType<typeof locate> | undefined
+    function measure() {
+      if (!target) return
+      const placement = locate(
+        target.node,
+        { width, height, insets: { top, bottom, left, right } },
+        Date.now() - start < 600
+      )
+      const a = previous?.target
+      const b = placement?.target
+      if (
+        previous === undefined ||
+        a?.top !== b?.top ||
+        a?.left !== b?.left ||
+        a?.width !== b?.width ||
+        a?.height !== b?.height
+      ) {
+        setMeasured({ target, placement })
+        previous = placement
+      }
+      timer = setTimeout(measure, Date.now() - start < 600 ? 32 : 350)
+    }
+    measure()
+    return () => clearTimeout(timer)
+  }, [target, width, height, top, bottom, left, right])
+  return measured?.target === target ? (measured?.placement ?? null) : null
+}
+
+export function AppTourProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  // An outstanding claim or a replay must never follow another athlete.
+  return (
+    <AthleteTour
+      key={user?._id}
+      pending={user?.appTour === 'pending'}
+      eligible={!!user?.intakeCompletedAt}
+    >
+      {children}
+    </AthleteTour>
+  )
+}
+
+function AthleteTour({
+  children,
+  pending,
+  eligible,
+}: {
+  children: ReactNode
+  pending: boolean
+  eligible: boolean
+}) {
+  const router = useRouter()
+  const tab = currentTab(useSegments())
+  const focused = useIsFocused()
+  const reporting = useContext(BugReporter)?.reporting ?? false
+  const [cursor, setCursor] = useState<Cursor | null>(null)
+  // Keep the destination free of prompts even when Today remounts after Profile.
+  const [quietToday, setQuietToday] = useState(false)
+  useEffect(() => {
+    if (tab !== 'today') setQuietToday(false)
+  }, [tab])
+  const [invited, setInvited] = useState(false)
+  const [claiming, setClaiming] = useState(false)
+  const check =
+    eligible &&
+    (tab === 'profile' || (pending && tab === 'program') || claiming || invited || cursor)
+  const program = useQuery(api.userPrograms.getCurrentProgramState, check ? {} : 'skip')
+  const session = useQuery(api.gppWorkoutSessions.getCurrentSession, check ? {} : 'skip')
+  const claim = useMutation(api.onboarding.claimAppTour)
+  const finish = useMutation(api.onboarding.finishAppTour)
+  const safe =
+    hasUsableProgram(eligible, program) === true && session === null && focused && tab !== null
+  const [targets, setTargets] = useState<Partial<Record<Step['id'], Target>>>({})
+  const register = useCallback((id: Step['id'], target: Target | null) => {
+    setTargets((previous) => ({ ...previous, [id]: target ?? undefined }))
+  }, [])
+  const automatic = useRef(false)
+  const attempted = useRef(false)
+  const offering = safe && tab === 'program' && (pending || claiming || invited) && !cursor
+  const step = cursor ? steps[cursor.index] : steps[0]
+  const wanted = (offering || (safe && cursor)) && step.tab === tab ? tab : undefined
+  const target = wanted ? targets[step.id] : undefined
+  const { width, height } = useWindowDimensions()
+  const screen = { width, height, insets: useSafeAreaInsets() }
+  // The offer is inline. Never move the athlete's scroll position until they opt in.
+  const placement = usePlacement(cursor ? target : undefined, screen)
+  const ready = offering && !!target
+
+  // Convex publishes "offered" before the claim promise settles. Keep the
+  // original target registered until the server tells us who won the claim.
+  const stillReady = useRef(false)
+  useLayoutEffect(() => {
+    stillReady.current = ready
+    return () => {
+      stillReady.current = false
+    }
+  }, [ready])
+  useEffect(() => {
+    if (!safe || tab !== 'program') {
+      attempted.current = false
+      setInvited(false)
+    }
+    if (!safe) setCursor(null)
+    if (reporting || !ready || claiming || attempted.current) return
+    attempted.current = true
+    setClaiming(true)
+    void claim({})
+      .then((won) => {
+        if (won && stillReady.current) {
+          setInvited(true)
+        }
+      })
+      .catch((error) => console.warn('Could not offer the app tour', error))
+      .finally(() => setClaiming(false))
+  }, [claim, claiming, ready, reporting, safe, tab])
+
+  // A native screen reader ignores a focus event while its view is behind
+  // the modal. Cancel the restoration if another screen opens in the meantime.
+  const restore = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(restore.current), [tab])
+  const dismiss = useCallback(
+    (outcome: 'skipped' | 'done', restoreFocus = true) => {
+      if (outcome === 'done' || tab === 'today') setQuietToday(true)
+      setCursor(null)
+      if (target && restoreFocus) {
+        const node = target.node
+        restore.current = setTimeout(
+          () => {
+            if (!node.isConnected) return
+            if (Platform.OS === 'web') {
+              const element = node as unknown as HTMLElement
+              // Empty History has a heading in place of a button.
+              if (element.tabIndex < 0) element.tabIndex = -1
+              element.focus({ preventScroll: true })
+            } else AccessibilityInfo.sendAccessibilityEvent(node, 'focus')
+          },
+          Platform.OS === 'web' ? 0 : 150
+        )
+      }
+      if (!automatic.current) return
+      automatic.current = false
+      void finish({ outcome }).catch((error) =>
+        console.warn('Could not save the tour outcome', error)
+      )
+    },
+    [finish, target, tab]
+  )
+
+  const go = useCallback(
+    (index: number, direction: 1 | -1) => {
+      const next = steps[index]
+      if (!next) return dismiss('skipped')
+      setCursor({ index, direction })
+      if (next.tab !== tab) router.navigate(ATHLETE_TAB_ROUTES[next.tab])
+    },
+    [dismiss, router, tab]
+  )
+
+  // A rest day has no Start. A newly loading tab gets more time than a
+  // mounted page. Never display a hint from the previous tab over this one.
+  useEffect(() => {
+    if (reporting || !cursor || !safe || placement) return
+    const hasPage = wanted && steps.some((s) => s.tab === wanted && targets[s.id])
+    const timer = setTimeout(
+      () => go(cursor.index + cursor.direction, cursor.direction),
+      !target && hasPage ? 0 : 3000
+    )
+    return () => clearTimeout(timer)
+  }, [cursor, safe, reporting, placement, wanted, targets, target, go])
+
+  const active = !!cursor && safe
+  const last = cursor?.index === steps.length - 1
+  const context = useMemo(
+    () => ({
+      active,
+      quietToday,
+      tab: wanted,
+      register,
+      start:
+        invited && ready && !reporting
+          ? () => {
+              automatic.current = true
+              setInvited(false)
+              setCursor(beginning)
+            }
+          : undefined,
+      canReplay: safe && !claiming,
+      replay: () => {
+        if (safe && !active && !claiming) {
+          automatic.current = false
+          go(0, 1)
+        }
+      },
+    }),
+    [active, quietToday, wanted, register, safe, claiming, go, invited, ready, reporting]
+  )
+  return (
+    <TourContext.Provider value={context}>
+      {children}
+      {active && cursor && !reporting ? (
+        <TourOverlay
+          step={step}
+          hint={target?.hint ?? step.hint}
+          placement={placement}
+          screen={screen}
+          index={cursor.index}
+          onSkip={() => dismiss('skipped')}
+          onBack={cursor.index > 0 ? () => go(cursor.index - 1, -1) : undefined}
+          onNext={() => {
+            if (!last) return go(cursor.index + 1, 1)
+            dismiss('done', false)
+            router.navigate(ATHLETE_TAB_ROUTES.today)
+          }}
+          last={last}
+        />
+      ) : null}
+    </TourContext.Provider>
+  )
+}

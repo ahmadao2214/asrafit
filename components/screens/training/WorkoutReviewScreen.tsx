@@ -20,7 +20,7 @@ export interface WorkoutReviewScreenProps {
   onBack?: () => void
   /** Left out when the workout can't be done again (a locked phase). */
   onDoAgain?: () => void
-  /** The flag at the end of the top bar: report a problem with this workout. */
+  /** The bug button at the end of the top bar: report a problem with this workout. */
   onReport?: () => void
   testID?: string
 }

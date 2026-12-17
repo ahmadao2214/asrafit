@@ -1,3 +1,6 @@
+import { uuid } from 'expo-modules-core'
+import type { BugControl, BugScreen } from './bugScreens'
+import type { BugSeverity } from './feedbackValidation'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import type { Phase, SkillLevel } from '../types'
@@ -79,4 +82,66 @@ export function buildFeedbackContext(params: {
   }
 
   return context
+}
+
+/** Only the technical fields displayed in the bug preview are sent. */
+export function bugContext(screenRoute: BugScreen) {
+  return {
+    screenRoute,
+    appVersion: String(Constants.expoConfig?.version ?? 'unknown').slice(0, 32),
+    platform: resolvePlatform(),
+  }
+}
+
+export interface BugText {
+  title: string
+  details: string
+  severity: BugSeverity
+}
+
+// Account creation can fail before a user exists. Do not forward credentials,
+// page URLs, or any other fields from the signed-in mutation to this endpoint.
+export function createAnonymousBugSender() {
+  let nonce: string | undefined
+  return async function postAnonymousBug(
+    { title, details, severity }: BugText,
+    { screenRoute, appVersion, platform }: ReturnType<typeof bugContext>,
+    control: BugControl
+  ) {
+    const url = process.env.EXPO_PUBLIC_CONVEX_URL
+    if (!url) throw new Error('Missing deployment')
+    const deployment = new URL(url)
+    if (deployment.protocol !== 'https:' || !deployment.hostname.endsWith('.convex.cloud')) {
+      throw new Error('Invalid deployment')
+    }
+    const origin = 'https://' + deployment.hostname.replace(/\.convex\.cloud$/, '.convex.site')
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 15000)
+    try {
+      nonce ??= globalThis.crypto?.randomUUID?.() ?? uuid.v4()
+      const response = await fetch(`${origin}/bug-report`, {
+        method: 'POST',
+        signal: controller.signal,
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': nonce },
+        body: JSON.stringify({
+          title,
+          details,
+          severity,
+          screenRoute,
+          control,
+          appVersion,
+          platform,
+        }),
+      })
+      if (response.status !== 200 || (await response.json())?.ok !== true) {
+        throw new Error('Report failed')
+      }
+      nonce = undefined
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
 }

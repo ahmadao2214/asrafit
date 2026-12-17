@@ -1,5 +1,33 @@
 import { query, mutation } from './_generated/server'
 import { v } from 'convex/values'
+import { requireCurrentUser } from './authHelpers'
+
+/** Only one device can claim the automatic offer. A paused session takes precedence. */
+export const claimAppTour = mutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    const user = await requireCurrentUser(ctx)
+    if (user.appTour !== 'pending' || user.intakeCompletedAt === undefined) return false
+    const session = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
+      .first()
+    if (session) return false
+    await ctx.db.patch(user._id, { appTour: 'offered' })
+    return true
+  },
+})
+
+export const finishAppTour = mutation({
+  args: { outcome: v.union(v.literal('done'), v.literal('skipped')) },
+  returns: v.null(),
+  handler: async (ctx, { outcome }) => {
+    const user = await requireCurrentUser(ctx)
+    if (user.appTour === 'offered') await ctx.db.patch(user._id, { appTour: outcome })
+    return null
+  },
+})
 
 /**
  * Onboarding - Educational Flow After Intake

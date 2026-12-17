@@ -1,3 +1,4 @@
+import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
 import { Spinner, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -10,6 +11,8 @@ export interface WorkoutStatusScreenProps {
   message: string
   /** Show a spinner above the message. */
   loading?: boolean
+  /** Only for a missing workout or an empty exercise list. */
+  reportable?: boolean
   /** A text action under the message, such as Back. */
   actionLabel?: string
   onAction?: () => void
@@ -19,6 +22,7 @@ export interface WorkoutStatusScreenProps {
 function WorkoutStatusInner({
   message,
   loading = false,
+  reportable,
   actionLabel,
   onAction,
   testID,
@@ -39,6 +43,7 @@ function WorkoutStatusInner({
       {actionLabel ? (
         <TextAction label={actionLabel} onPress={onAction} testID={`${testID}-action`} />
       ) : null}
+      {reportable ? <BugAction /> : null}
     </YStack>
   )
 }

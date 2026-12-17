@@ -3,6 +3,7 @@ import { Alert, Platform, Vibration } from 'react-native'
 import { useLiveDemo } from '../components/exercise-figure/figureSwitch'
 import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { shouldRestAfter } from '../lib/restTimer'
+import { nextSetIndex } from '../lib/workout'
 import { PHASES } from '../lib/phase'
 import { phaseWord } from '../lib/sportScreen'
 import { withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
@@ -444,11 +445,16 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     return false
   }, [editingSet, overlay, status, onLeaveToWorkout])
 
-  // What a report from Execute names: the session, its workout, and the lift
-  // in hand by its own id, so two lifts that share a name never mix up
+  // The editor may be correcting a different set from the one due next.
+  const setIndex = editingSet ?? nextSetIndex(sets)
   const report: WorkoutReportContext = {
-    ...(session ? { gppSessionId: session._id, templateId: session.templateId } : {}),
-    ...(exercise ? { exerciseId: exercise.exerciseId, exerciseName: exercise.exercise?.name } : {}),
+    workoutName: template?.name,
+    ...(status === 'execute' || status === 'info'
+      ? {
+          exerciseName: exercise?.exercise?.name,
+          ...(setIndex >= 0 ? { setNumber: setIndex + 1 } : {}),
+        }
+      : {}),
   }
 
   return {

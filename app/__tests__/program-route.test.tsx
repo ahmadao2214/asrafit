@@ -3,6 +3,8 @@ import { AccessibilityInfo } from 'react-native'
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { BugReporter } from '../../components/feedback/BugAction'
+import { TourContext } from '../../components/tour/targets'
 import { sportTheme } from '../../lib/sportTokens'
 
 // Wed Nov 25, 2026. Week 2 of a three-week Build phase; three sessions a week.
@@ -69,7 +71,7 @@ const FULL_SATURDAY_CALENDAR = {
     '2026-11-28': { workouts: [entry('t6', 'Power & Conditioning', 2, 3)] },
   },
 }
-let mockCalendar = BASE_CALENDAR
+let mockCalendar: typeof BASE_CALENDAR | null | undefined = BASE_CALENDAR
 const mockTodayWorkout = {
   _id: 't5',
   name: 'Upper Push/Pull',
@@ -184,6 +186,23 @@ afterEach(() => {
 })
 
 describe('Program route', () => {
+  it('keeps loading and the pre-intake empty state free of reporting controls', () => {
+    const open = jest.fn()
+    const route = () => (
+      <BugReporter.Provider value={{ current: 'program', reporting: false, open }}>
+        <ProgramRoute />
+      </BugReporter.Provider>
+    )
+    mockCalendar = undefined
+    const { getByText, queryByRole, rerender } = render(route(), { wrapper })
+    expect(getByText('Loading...')).toBeTruthy()
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    mockCalendar = null
+    rerender(route())
+    expect(getByText('No program yet')).toBeTruthy()
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+  })
+
   it("draws the athlete's scorebug, season slider and this week from the calendar", () => {
     const { getByTestId, getByText, getByLabelText, queryByText, queryByTestId } = render(
       <ProgramRoute />,
@@ -214,6 +233,24 @@ describe('Program route', () => {
     ).toBeTruthy()
     // No fixed season length anywhere.
     expect(queryByText(/\b1[23]\s*weeks\b/i)).toBeNull()
+  })
+
+  it('replays on the board even when the month is still mounted, without moving a workout', () => {
+    const program = (active: boolean) => (
+      <TourContext.Provider
+        value={{ active, canReplay: true, tab: active ? 'program' : undefined }}
+      >
+        <ProgramRoute />
+      </TourContext.Provider>
+    )
+    const { getByTestId, rerender } = render(program(false), { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-view-month'))
+    expect(getByTestId('program-month-date-25')).toBeTruthy()
+    rerender(program(true))
+    expect(getByTestId('program-season')).toBeTruthy()
+    expect(mockMove).not.toHaveBeenCalled()
+    expect(mockPush).not.toHaveBeenCalled()
   })
 
   it('opens a session from the week card', () => {

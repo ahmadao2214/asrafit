@@ -2,6 +2,8 @@ import React from 'react'
 import { act, render } from '@testing-library/react-native'
 import { AppState } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
+import { BugReporter } from '../../components/feedback/BugAction'
+import { TourContext } from '../../components/tour/targets'
 import config from '../../tamagui.config'
 import { analytics } from '../../lib/analytics'
 
@@ -161,8 +163,12 @@ jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
+let mockAccount: 'loading' | 'failed' | 'ready' = 'ready'
 jest.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({ user: { _id: 'user_1', name: 'Test Athlete' }, isLoading: false }),
+  useAuth: () => ({
+    user: mockAccount === 'ready' ? { _id: 'user_1', name: 'Test Athlete' } : null,
+    isLoading: mockAccount === 'loading',
+  }),
 }))
 jest.mock('../../components/SignOutButton', () => ({ SignOutButton: () => null }))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockScheme }))
@@ -198,12 +204,33 @@ describe('Today route', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     track = jest.spyOn(analytics, 'track')
+    mockAccount = 'ready'
     mockCalendarValue = mockCalendar
     mockSessionForTemplate = null
     mockReassessment = null
   })
   afterEach(() => {
     track.mockRestore()
+  })
+
+  it('offers reporting only after account loading fails', () => {
+    const open = jest.fn()
+    const route = () => (
+      <BugReporter.Provider value={{ current: 'today', reporting: false, open }}>
+        <AthleteDashboard />
+      </BugReporter.Provider>
+    )
+    mockAccount = 'loading'
+    const { getByText, queryByRole, getByRole, rerender } = render(route(), {
+      wrapper: AllTheProviders,
+    })
+    expect(getByText('Loading your program...')).toBeTruthy()
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    mockAccount = 'failed'
+    rerender(route())
+    expect(getByText('Error loading user data')).toBeTruthy()
+    fireEvent.press(getByRole('button', { name: /report/i }))
+    expect(open).toHaveBeenCalledWith({ screen: 'today', control: 'screen' })
   })
 
   it('offers setup from Today when the program has lost its intake', () => {
@@ -839,6 +866,21 @@ describe('Today route', () => {
         isFocused: true,
         suppressPrompts: false,
       })
+      expect(mockRatingSheet).not.toHaveBeenCalled()
+    })
+
+    it('keeps rating and store prompts out of the tour and the rest of that visit', () => {
+      mockRatingSheetOpen = true
+      const today = (active: boolean, quietToday = false) => (
+        <TourContext.Provider value={{ active, quietToday, canReplay: false }}>
+          <AthleteDashboard />
+        </TourContext.Provider>
+      )
+      const { rerender } = render(today(true), { wrapper: AllTheProviders })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+      expect(mockRatingSheet).not.toHaveBeenCalled()
+      rerender(today(false, true))
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
       expect(mockRatingSheet).not.toHaveBeenCalled()
     })
 

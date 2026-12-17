@@ -102,7 +102,7 @@ describe('Profile: manual feedback and replay privacy', () => {
     expect(within(getByTestId('replay-excluded')).getByTestId('profile-loading')).toBeTruthy()
   })
 
-  it('files each manual sheet against the phase, week, day and skill level', () => {
+  it('keeps program data out of bug reports and sends it for ratings and requests', () => {
     const { getByTestId } = render(<ProfilePage />, { wrapper: AllTheProviders })
     const programContext = { phase: 'SPP', week: 2, day: 3, skillLevel: 'Moderate' }
 
@@ -112,8 +112,9 @@ describe('Profile: manual feedback and replay privacy', () => {
     )
     fireEvent.press(getByTestId('profile-feedback-bug'))
     expect(mockSheets.bug).toHaveBeenLastCalledWith(
-      expect.objectContaining({ source: 'profile', programContext })
+      expect.objectContaining({ source: 'profile', screenRoute: 'profile' })
     )
+    expect(mockSheets.bug.mock.calls[0][0]).not.toHaveProperty('programContext')
     fireEvent.press(getByTestId('profile-feedback-feature'))
     expect(mockSheets.feature).toHaveBeenLastCalledWith(
       expect.objectContaining({ screenRoute: '/(athlete)/profile', programContext })

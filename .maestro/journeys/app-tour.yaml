@@ -1,0 +1,93 @@
+url: ${VERIFY_URL}
+---
+# An existing athlete starts on Today. Only replay takes them into the tour.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- assertVisible: "Start Workout"
+- assertNotVisible:
+    id: tour-hint-week
+- takeScreenshot: 01-returning-today
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        id: "profile-replay-tour|Replay app tour"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 20%
+          duration: 600
+- tapOn:
+    id: "profile-replay-tour|Replay app tour"
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-week
+    timeout: 15000
+- assertVisible:
+    id: "program-session-.*|.*Open workout."
+- assertVisible: "Skip"
+- takeScreenshot: 02-week
+- tapOn: "See Today"
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-workout
+    timeout: 15000
+- assertVisible: "Start Workout"
+- takeScreenshot: 03-today
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-week
+    timeout: 10000
+- tapOn: "See Today"
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-workout
+    timeout: 10000
+- tapOn: "See History"
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-history
+    timeout: 15000
+- assertVisible: "No workouts logged yet"
+- assertVisible: ".*sets and loads.*"
+- takeScreenshot: 04-history
+- tapOn: "See Profile"
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-report
+    timeout: 15000
+- assertVisible:
+    id: "profile-feedback-bug|Report a bug"
+- assertVisible: ".*Report a bug privately.*"
+- assertNotVisible:
+    id: tour-report-bug
+- assertVisible: "Skip"
+- takeScreenshot: 05-profile
+- tapOn: "Go to Today"
+- extendedWaitUntil:
+    visible: "Start Workout"
+    timeout: 15000
+- assertNotVisible:
+    id: tour-hint-report
+- takeScreenshot: 06-still-ready
+- tapOn: "Program"
+- extendedWaitUntil:
+    visible:
+      id: "program-session-.*|.*Open workout."
+    timeout: 15000
+- assertNotVisible:
+    id: tour-offer
+- assertNotVisible:
+    id: tour-hint-week
+- runFlow: ../subflows/_evidence-stop.yaml

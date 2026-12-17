@@ -10,6 +10,8 @@ url: ${VERIFY_URL}
     timeout: 90000
 - assertNotVisible: "WELCOME BACK"
 - assertVisible: "AsraFit"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - takeScreenshot: 01-promise
 # The screens' buttons and choice rows carry an accessibility label, which
 # Maestro web reports as the id, so they are tapped by their text. Inputs keep
@@ -21,6 +23,8 @@ url: ${VERIFY_URL}
 - assertVisible: "1/5"
 - tapOn:
     id: "Basketball"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - takeScreenshot: 02-sport
 - tapOn: "Continue"
 # No set season keeps the plan the same whatever the date. The calendar
@@ -45,6 +49,8 @@ url: ${VERIFY_URL}
     notVisible:
       id: "season-date-display"
     timeout: 15000
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - takeScreenshot: 03-season
 - tapOn: "Continue"
 # Mon, Wed and Fri come preselected; their summary sits below the 625px web viewport.
@@ -70,6 +76,8 @@ url: ${VERIFY_URL}
     visible: "3 sessions a week"
     timeout: 15000
 - assertVisible: "Mon / Wed / Fri"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - takeScreenshot: 04-days
 - tapOn: "Continue"
 # Age group and years training share one screen; the years sit below the fold.
@@ -94,6 +102,8 @@ url: ${VERIFY_URL}
     duration: 800
 - tapOn:
     id: "years-choice-new"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - takeScreenshot: 05-about
 - tapOn: "See your play"
 # The reveal: the play, the phases in words, and the plan's facts.
@@ -105,6 +115,8 @@ url: ${VERIFY_URL}
 - assertVisible: "Build"
 - assertVisible: "Train"
 - assertVisible: "Sharpen"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - takeScreenshot: 06-reveal
 # Save my plan sits below the 625px viewport inside the reveal's ScrollView.
 - swipe:
@@ -119,6 +131,8 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertVisible: "Save your plan"
 - assertNotVisible: "Skip"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - takeScreenshot: 07-save-plan
 - tapOn:
     id: "save-plan-accept|I agree to the Terms.*"
@@ -182,12 +196,37 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: "program-season|Season"
 - assertNotVisible: "WARMUP"
+- assertNotVisible:
+    id: paywall-screen
+# The saved plan is immediately usable. Only opting in opens the tour.
+- extendedWaitUntil:
+    visible:
+      id: tour-offer
+    timeout: 30000
+- assertNotVisible:
+    id: tour-hint-week
+- takeScreenshot: 08b-offer
+- tapOn: "Take a quick tour"
+- extendedWaitUntil:
+    visible:
+      id: "tour-hint-week"
+    timeout: 30000
+- assertVisible: ".*Preview a workout.*"
+- assertVisible:
+    id: "program-session-.*|.*Open workout."
 - takeScreenshot: 09-program
+- tapOn: "Skip"
+- extendedWaitUntil:
+    notVisible:
+      id: "tour-hint-week"
+    timeout: 10000
 - tapOn: "Today"
 - extendedWaitUntil:
     visible:
       id: today-workout-card
     timeout: 30000
 - assertVisible: "Start Workout"
+- assertNotVisible:
+    id: paywall-screen
 - takeScreenshot: 10-first-workout
 - runFlow: ../subflows/_evidence-stop.yaml

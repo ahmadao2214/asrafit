@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react'
+import { RegisterSheet } from '../feedback/BugAction'
+import React, { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Keyboard, Platform } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
@@ -79,6 +80,10 @@ export function SystemSheet({
   children,
 }: SystemSheetProps) {
   const insets = useSafeAreaInsets()
+  const registerSheet = useContext(RegisterSheet)
+  useEffect(() => {
+    if (open) return registerSheet?.()
+  }, [open, registerSheet])
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false)
@@ -150,6 +155,7 @@ export function SystemSheet({
 
       if (event.key === 'Escape') {
         event.preventDefault()
+        event.stopPropagation()
         onOpenChange(false)
         return
       }

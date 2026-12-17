@@ -1,3 +1,4 @@
+import type { BugSource, RatingTrigger } from './feedbackValidation'
 import type { SanitizedProperties, TelemetryPrimitive } from './telemetryTypes'
 
 export type FirstRunStepName = 'promise' | 'sport' | 'season' | 'days' | 'about' | 'reveal'
@@ -18,7 +19,7 @@ export type FeedbackCategory =
   | 'app_experience'
   | 'other'
 
-export type FeedbackSource = 'profile' | 'error_boundary' | 'workout_detail' | 'workout_execute'
+export type FeedbackSource = BugSource | RatingTrigger
 
 export type CanonicalAnalyticsEvent =
   | '$screen'
@@ -172,7 +173,15 @@ const ENUM_PROPERTY_VALUES: Record<string, ReadonlySet<string>> = {
     'app_experience',
     'other',
   ]),
-  source: new Set(['profile', 'error_boundary', 'workout_detail', 'workout_execute']),
+  source: new Set<FeedbackSource>([
+    'screen',
+    'profile',
+    'error_boundary',
+    'workout_detail',
+    'workout_execute',
+    'profile_manual',
+    'post_workout_prompt',
+  ]),
 }
 
 /**

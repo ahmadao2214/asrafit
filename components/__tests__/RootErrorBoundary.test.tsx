@@ -1,6 +1,6 @@
 import React from 'react'
 import { Text } from 'react-native'
-import { fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 
 const mockCaptureBoundaryError = jest.fn()
 
@@ -32,6 +32,50 @@ describe('RootErrorBoundary', () => {
 
     expect(getByTestId('expo-router-dev-boundary').props.children).toBe('Root crash in dev')
     expect(mockCaptureBoundaryError).toHaveBeenCalledWith(err, { boundary: 'root' })
+  })
+
+  it('can retry a text-only report without providers or leaking the exception', async () => {
+    const previous = process.env.EXPO_PUBLIC_CONVEX_URL
+    process.env.EXPO_PUBLIC_CONVEX_URL = 'https://example.convex.cloud'
+    const request = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ status: 200, json: async () => ({ ok: false }) } as Response)
+      .mockResolvedValueOnce({ status: 200, json: async () => ({ ok: true }) } as Response)
+    try {
+      const { getByText, getByLabelText, getByTestId } = render(
+        <RootErrorBoundary
+          error={new Error('user@example.com')}
+          retry={jest.fn()}
+          forceProductionFallback
+        />
+      )
+      fireEvent.press(getByTestId('root-report-bug'))
+      expect(getByText(/App error · Error screen button · Blocking/)).toBeTruthy()
+      fireEvent.changeText(getByLabelText('Short summary'), 'App failed to load')
+      fireEvent.changeText(getByLabelText('What happened?'), 'It stopped after launch')
+      await act(async () => {
+        fireEvent.press(getByText('Send bug report'))
+      })
+      expect(getByText('Could not send your report. Try again.')).toBeTruthy()
+      expect(getByLabelText('Short summary').props.value).toBe('App failed to load')
+      await act(async () => {
+        fireEvent.press(getByText('Send bug report'))
+      })
+      expect(getByText('Bug report sent')).toBeTruthy()
+      expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+        title: 'App failed to load',
+        details: 'It stopped after launch',
+        severity: 'blocking',
+        screenRoute: 'root_error',
+        control: 'error',
+        appVersion: expect.any(String),
+        platform: expect.any(String),
+      })
+    } finally {
+      request.mockRestore()
+      if (previous === undefined) delete process.env.EXPO_PUBLIC_CONVEX_URL
+      else process.env.EXPO_PUBLIC_CONVEX_URL = previous
+    }
   })
 
   it('renders a standalone fallback without Tamagui/SafeArea providers in production and retries', () => {

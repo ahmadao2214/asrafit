@@ -7,10 +7,11 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import { fireEvent, render } from '@testing-library/react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { BugReporter } from '../../../feedback/BugAction'
 import { SAMPLE_MAXES, maxTilesFit } from '../maxes'
 import { MaxSheet } from '../MaxSheet'
 import { ProfileScreen, SAMPLE_UNSET_MAXES } from '../ProfileScreen'
@@ -490,6 +491,22 @@ describe('UnderstandingNumbersScreen', () => {
 })
 
 describe('SettingsScreen', () => {
+  it('keeps the report action on Profile when the Settings header has a Back control', () => {
+    const view = render(
+      <BugReporter.Provider value={{ current: 'settings', reporting: false, open: jest.fn() }}>
+        <ProfileScreen sport="soccer" scheme="chalkboard" onOpenFeedback={jest.fn()} />
+        <SettingsScreen sport="soccer" scheme="chalkboard" onBack={jest.fn()} />
+      </BugReporter.Provider>,
+      { wrapper: AllTheProviders }
+    )
+    const profile = within(view.getByTestId('profile'))
+    expect(profile.getByRole('button', { name: /report a bug/i })).toBeTruthy()
+    const settings = within(view.getByTestId('settings'))
+    expect(settings.getByRole('button', { name: /back/i })).toBeTruthy()
+    expect(settings.queryByRole('button', { name: /report a bug/i })).toBeNull()
+    expect(settings.queryByTestId('report-bug')).toBeNull()
+  })
+
   it.each(SCHEMES)('shows grouped rows with no filled button and no promo on %s', (scheme) => {
     const theme = sportTheme('soccer', scheme)
     const onOpenRow = jest.fn()

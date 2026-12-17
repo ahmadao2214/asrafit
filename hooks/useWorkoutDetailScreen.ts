@@ -194,9 +194,12 @@ export function useWorkoutDetailScreen(
           ? 'review'
           : 'detail'
 
-  // What a report from the detail is filed against: the workout, and the athlete's session of it
+  // The lift belongs to the report only while its sheet is visible.
   const report: WorkoutReportContext | null = template
-    ? { templateId: template._id, ...(session?._id ? { gppSessionId: session._id } : {}) }
+    ? {
+        workoutName: template.name,
+        ...(liftOpen && openExercise ? { exerciseName: openExercise.exercise?.name } : {}),
+      }
     : null
 
   return {

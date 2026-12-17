@@ -1,7 +1,9 @@
+import { BugAction } from '../../components/feedback/BugAction'
 import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
 import { useIsFocused } from 'expo-router'
 import { Spinner, YStack } from 'tamagui'
+import { useAppTour } from '../../components/tour/targets'
 import { RatingFeedbackSheet } from '../../components/feedback'
 import { SignOutButton } from '../../components/SignOutButton'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
@@ -30,6 +32,7 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
         <>
           <Body>Error loading user data</Body>
           <SignOutButton />
+          <BugAction />
         </>
       ) : (
         <>
@@ -52,6 +55,8 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
 function TodayFeedbackPrompts({ sport, scheme }: { sport: SportSlug; scheme: Scheme }) {
   const { user } = useAuth()
   const isFocused = useIsFocused()
+  const tour = useAppTour()
+  const deferFeedback = tour.active || Boolean(tour.quietToday)
   const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
@@ -60,12 +65,13 @@ function TodayFeedbackPrompts({ sport, scheme }: { sport: SportSlug; scheme: Sch
     enabled: Boolean(user && programState),
     isFocused,
     suppressPrompts:
+      deferFeedback ||
       reassessment === undefined ||
       activeSession === undefined ||
       Boolean(reassessment?.reassessmentPending || activeSession),
   })
 
-  if (!ratingSheetOpen) return null
+  if (!ratingSheetOpen || deferFeedback || !isFocused) return null
   return (
     <RatingFeedbackSheet
       open={ratingSheetOpen}

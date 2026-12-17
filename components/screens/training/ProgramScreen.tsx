@@ -24,6 +24,7 @@ import {
   type SeasonSession,
   type SeasonWeekCard,
 } from '../../../lib/trainingScreens'
+import { useAppTour, useTourTarget } from '../../tour/targets'
 import { SeasonSlider } from '../../board/SeasonSlider'
 import {
   Body,
@@ -209,11 +210,13 @@ function CrossFade({
 function SessionRow({
   session,
   muted,
+  targetRef,
   onOpen,
   testID,
 }: {
   session: SeasonSession
   muted: boolean
+  targetRef?: React.Ref<React.ComponentRef<typeof Pressable>>
   onOpen?: (templateId: string) => void
   testID: string
 }) {
@@ -225,6 +228,7 @@ function SessionRow({
     .join(', ')
   return (
     <Pressable
+      ref={targetRef}
       testID={testID}
       onPress={onOpen ? () => onOpen(session.templateId) : undefined}
       disabled={!onOpen}
@@ -353,6 +357,8 @@ function WeekBody({
   onOpenSession?: (templateId: string) => void
   testID: string
 }) {
+  const weekRef = useTourTarget(card.thisWeek && !card.locked && onOpenSession ? 'week' : undefined)
+  const firstWorkout = card.sessions.find((session) => !!session.templateId)
   return (
     <YStack gap="$2">
       {card.sessions.length > 0 ? (
@@ -363,6 +369,7 @@ function WeekBody({
               <SessionRow
                 session={session}
                 muted={card.locked}
+                targetRef={session === firstWorkout ? weekRef : undefined}
                 onOpen={onOpenSession}
                 testID={`${testID}-session-${session.key}`}
               />
@@ -395,6 +402,7 @@ function ProgramInner({
 }: Required<Pick<ProgramScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<ProgramScreenProps, 'sport' | 'scheme' | 'testID'>) {
   // Uncontrolled when the route doesn't keep the week (stories, tests).
+  const tour = useAppTour()
   const [ownWeek, setOwnWeek] = useState(season.currentWeek)
   // Keyboard and screen-reader steps swap the card with no fade.
   const [stepped, setStepped] = useState(false)
@@ -489,7 +497,14 @@ function ProgramInner({
           chevron={false}
           testID={`${testID}-scorebug`}
         />
-        {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
+        {notice || tour.start ? (
+          <XStack items="center" gap="$3" flexWrap="wrap">
+            {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
+            {tour.start ? (
+              <TextAction testID="tour-offer" label="Take a quick tour" onPress={tour.start} />
+            ) : null}
+          </XStack>
+        ) : null}
       </YStack>
 
       <SeasonSlider

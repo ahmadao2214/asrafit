@@ -1,5 +1,5 @@
 import React, { type ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -25,6 +25,7 @@ export interface RecordShellProps {
   title?: string
   /** One muted line under the title. */
   supporting?: string
+  summaryRef?: React.Ref<React.ComponentRef<typeof View>>
   /** Renders a flush-left Back text action above the title. */
   onBack?: () => void
   backLabel?: string
@@ -53,6 +54,7 @@ function RecordShellInner({
   ground = 'instrument',
   title,
   supporting,
+  summaryRef,
   onBack,
   backLabel = 'Back',
   contextLabel,
@@ -68,6 +70,11 @@ function RecordShellInner({
   const roles = useSystemRoles()
   const groundColor = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   const hasTopRow = Boolean(onBack || contextLabel)
+  const summary = supporting ? (
+    <Supporting numeric testID={`${testID}-supporting`}>
+      {supporting}
+    </Supporting>
+  ) : null
   const ownTabBar = activeTab !== undefined && !hostTabBar
 
   return (
@@ -103,11 +110,13 @@ function RecordShellInner({
             {title || supporting ? (
               <YStack gap="$1">
                 {title ? <Display testID={`${testID}-title`}>{title}</Display> : null}
-                {supporting ? (
-                  <Supporting numeric testID={`${testID}-supporting`}>
-                    {supporting}
-                  </Supporting>
-                ) : null}
+                {summaryRef ? (
+                  <View ref={summaryRef} collapsable={false}>
+                    {summary}
+                  </View>
+                ) : (
+                  summary
+                )}
               </YStack>
             ) : null}
 

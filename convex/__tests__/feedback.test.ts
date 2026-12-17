@@ -296,7 +296,7 @@ describe('convex/feedback', () => {
   })
 
   describe('Feature 2 — Bug Reports', () => {
-    it('stores structured workout context, resolves exerciseName server-side, and saves posthogSessionId', async () => {
+    it('stores structured workout context, resolves exerciseName server-side, and ignores legacy PostHog session IDs', async () => {
       const { t, asAthlete, athleteId, athleteSessionId, templateId, exerciseId } = await setup()
 
       const { bugReportId } = await asAthlete.mutation(api.feedback.submitBugReport, {
@@ -304,7 +304,10 @@ describe('convex/feedback', () => {
         details: 'Goblet squat prescribed 6 sets of 12 in GPP W1D1.',
         severity: 'annoying',
         source: 'workout_execute',
-        context: { ...baseContext, screenRoute: '/(athlete)/workout/execute/[id]' },
+        context: {
+          ...baseContext,
+          screenRoute: '/workout/execute/private-session-id?token=private',
+        },
         workoutContext: {
           gppSessionId: athleteSessionId,
           templateId,
@@ -314,13 +317,14 @@ describe('convex/feedback', () => {
       })
 
       const stored = await t.run((ctx) => ctx.db.get(bugReportId))
+      expect(stored).not.toHaveProperty('posthogSessionId')
+      expect(stored?.context.screenRoute).toBe('workout_execute')
       expect(stored).toMatchObject({
         userId: athleteId,
         isInternal: false,
         status: 'new',
         severity: 'annoying',
         source: 'workout_execute',
-        posthogSessionId: 'ph_sess_123',
         workoutContext: {
           gppSessionId: athleteSessionId,
           templateId,
@@ -328,6 +332,33 @@ describe('convex/feedback', () => {
           exerciseName: 'Goblet Squat',
         },
       })
+    })
+
+    it('accepts a reviewed context without IDs and rejects unsafe controls, screens and sets', async () => {
+      const { t, asAthlete } = await setup()
+      const report = {
+        title: 'Wrong set',
+        details: 'Set count changed',
+        severity: 'minor' as const,
+        source: 'screen' as const,
+        control: 'sheet',
+        subjectScreen: 'workout_execute',
+        context: { ...baseContext, screenRoute: 'profile' },
+        workoutContext: { workoutName: 'Upper body', exerciseName: 'Bench Press', setNumber: 2 },
+      }
+      const { bugReportId } = await asAthlete.mutation(api.feedback.submitBugReport, report)
+      expect(await t.run((ctx) => ctx.db.get(bugReportId))).toMatchObject(report)
+      for (const fields of [
+        { subjectScreen: 'private?token=sample' },
+        { control: 'custom user text' },
+        { context: { ...baseContext, screenRoute: 'https://example.com' } },
+        ...[0, 1.5, 101].map((setNumber) => ({ workoutContext: { setNumber } })),
+      ]) {
+        await expect(
+          asAthlete.mutation(api.feedback.submitBugReport, { ...report, ...fields })
+        ).rejects.toThrow('Invalid')
+      }
+      expect(await t.run((ctx) => ctx.db.query('bug_reports').collect())).toHaveLength(1)
     })
 
     it("rejects referencing another athlete's gppSessionId", async () => {
@@ -474,46 +505,19 @@ describe('convex/feedback', () => {
       expect(allSummary.averageStars).toBe(4.5)
     })
 
-    it('no-ops notifyWebhook cleanly when FEEDBACK_WEBHOOK_URL is unset', async () => {
-      const { t } = await setup()
-      const result = await t.action(internal.feedback.notifyWebhook, {
-        docId: 'doc_123',
-        kind: 'bug_report',
-        isInternal: false,
-        severity: 'blocking',
-        platform: 'ios',
-      })
-      expect(result).toEqual({ sent: false, reason: 'unconfigured' })
-    })
-
-    it('sends strictly server-validated metadata only when FEEDBACK_WEBHOOK_URL is configured', async () => {
-      const { t } = await setup()
+    it('never schedules legacy webhooks when the old URL remains configured', async () => {
+      const { t, asAthlete } = await setup()
       process.env.FEEDBACK_WEBHOOK_URL = 'https://hooks.example.test/feedback'
-      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        status: 200,
-      } as Response)
-
-      try {
-        const result = await t.action(internal.feedback.notifyWebhook, {
-          docId: 'doc_999',
-          kind: 'rating',
-          isInternal: false,
-          stars: 5,
-          platform: 'ios',
-        })
-        expect(result).toEqual({ sent: true, status: 200 })
-        expect(fetchSpy).toHaveBeenCalledTimes(1)
-        const [, init] = fetchSpy.mock.calls[0]
-        const bodyText = String(init?.body ?? '')
-        expect(bodyText).toContain('[ATHLETE]')
-        expect(bodyText).toContain('5/5 stars')
-        expect(bodyText).toContain('ios')
-        expect(bodyText).toContain('doc=doc_999')
-        expect(bodyText).not.toContain('@')
-      } finally {
-        fetchSpy.mockRestore()
-      }
+      await asAthlete.mutation(api.feedback.submitBugReport, {
+        title: 'Private report',
+        details: 'Synthetic details',
+        source: 'profile',
+        severity: 'blocking',
+        context: baseContext,
+      })
+      const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect())
+      expect(scheduled.some((job) => job.name.includes('notifyWebhook'))).toBe(false)
+      expect(JSON.stringify(scheduled)).not.toContain('Synthetic details')
     })
 
     it('filters internal bugs before taking limit even when many newer athlete bugs exist', async () => {

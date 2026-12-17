@@ -1,4 +1,5 @@
-import { useCallback } from 'react'
+import { useBugSubview } from '../../components/feedback/BugAction'
+import { useCallback, useEffect } from 'react'
 import { Spinner, YStack } from 'tamagui'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
@@ -7,6 +8,7 @@ import {
   ProgramScreen,
   ProgramWeekScheduleScreen,
 } from '../../components/screens/training'
+import { useAppTour } from '../../components/tour/targets'
 import { useProgramScreen } from '../../hooks/useProgramScreen'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { DEFAULT_SPORT } from '../../lib/sportTokens'
@@ -64,6 +66,22 @@ export default function ProgramRoute() {
     }, [welcome, router])
   )
   const model = useProgramScreen({ welcome: welcome === '1', kept: kept === '1', next })
+
+  const view = model.status === 'ready' ? model.view : 'board'
+  useBugSubview(
+    'program',
+    view === 'month' ? 'program_month' : view === 'week' ? 'program_week' : 'program'
+  )
+  // The tab stays mounted when someone leaves the schedule or month open.
+  // A manual replay returns to the board without moving any workout.
+  const tour = useAppTour()
+  const closeSchedule =
+    tour.active && tour.tab === 'program' && model.status === 'ready' && model.view !== 'board'
+      ? model.actions.onBack
+      : undefined
+  useEffect(() => {
+    closeSchedule?.()
+  }, [closeSchedule])
 
   if (model.status !== 'ready') {
     return (

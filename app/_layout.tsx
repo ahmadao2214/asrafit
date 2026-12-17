@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
 import { DarkTheme, DefaultTheme, ThemeProvider, SplashScreen, Stack } from 'expo-router'
+import { BugReportProvider } from '../components/feedback/BugReportProvider'
 import { Provider } from 'components/Provider'
 import { initSentry } from '../lib/sentry'
 import { primeReducedMotion } from '../hooks/useReducedMotion'
@@ -77,7 +78,9 @@ function RootLayout() {
 
   return (
     <Providers>
-      <RootLayoutNav />
+      <BugReportProvider>
+        <RootLayoutNav />
+      </BugReportProvider>
     </Providers>
   )
 }

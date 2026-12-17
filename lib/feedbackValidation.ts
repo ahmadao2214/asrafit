@@ -13,7 +13,12 @@ export const FEEDBACK_RATE_LIMIT_MAX = 10
 export const FEEDBACK_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000 // 1 hour
 
 export type BugSeverity = 'blocking' | 'annoying' | 'minor'
-export type BugSource = 'profile' | 'error_boundary' | 'workout_detail' | 'workout_execute'
+export type BugSource =
+  | 'screen'
+  | 'profile'
+  | 'error_boundary'
+  | 'workout_detail'
+  | 'workout_execute'
 export type FeatureCategory =
   | 'workouts_exercises'
   | 'program_schedule'
@@ -28,7 +33,7 @@ export const BUG_SEVERITY_OPTIONS: ReadonlyArray<{
   label: string
   hint: string
 }> = [
-  { value: 'blocking', label: 'Blocking', hint: 'Stopped my workout' },
+  { value: 'blocking', label: 'Blocking', hint: 'Stopped me from continuing' },
   { value: 'annoying', label: 'Annoying', hint: 'Messed up or confusing' },
   { value: 'minor', label: 'Minor', hint: 'Small visual or text issue' },
 ]

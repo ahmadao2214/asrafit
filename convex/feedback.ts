@@ -1,12 +1,13 @@
 import {
-  internalAction,
   internalMutation,
   internalQuery,
   mutation,
   query,
   type MutationCtx,
 } from './_generated/server'
-import { internal } from './_generated/api'
+import { recordFeedbackNotification } from './feedbackNotifications'
+import { isBugScreen } from '../lib/bugScreens'
+import { admitSignedOutBug, isBugControl } from './bugIntake'
 import type { Id } from './_generated/dataModel'
 import { v } from 'convex/values'
 import { getCurrentUser, isInternalTester, requireCurrentUser } from './authHelpers'
@@ -19,7 +20,6 @@ import {
 import {
   FEEDBACK_DETAILS_MAX,
   FEEDBACK_ERROR_CODE_MAX,
-  FEEDBACK_POSTHOG_SESSION_MAX,
   FEEDBACK_RATE_LIMIT_MAX,
   FEEDBACK_RATE_LIMIT_WINDOW_MS,
   FEEDBACK_RATING_NOTE_MAX,
@@ -70,6 +70,7 @@ const bugSeverityValidator = v.union(
 )
 
 const bugSourceValidator = v.union(
+  v.literal('screen'),
   v.literal('profile'),
   v.literal('error_boundary'),
   v.literal('workout_detail'),
@@ -326,15 +327,7 @@ export const submitRating = mutation({
       updatedAt: now,
     })
 
-    if (process.env.FEEDBACK_WEBHOOK_URL?.trim()) {
-      await ctx.scheduler.runAfter(0, internal.feedback.notifyWebhook, {
-        docId: String(ratingId),
-        kind: 'rating',
-        isInternal,
-        stars,
-        platform: sanitizedContext.platform,
-      })
-    }
+    await recordFeedbackNotification(ctx, 'rating', now)
 
     return { ratingId }
   },
@@ -392,6 +385,8 @@ export const submitBugReport = mutation({
     details: v.string(),
     severity: bugSeverityValidator,
     source: bugSourceValidator,
+    control: v.optional(v.string()),
+    subjectScreen: v.optional(v.string()),
     context: feedbackContextValidator,
     workoutContext: v.optional(
       v.object({
@@ -399,9 +394,12 @@ export const submitBugReport = mutation({
         templateId: v.optional(v.id('program_templates')),
         exerciseId: v.optional(v.id('exercises')),
         exerciseName: v.optional(v.string()),
+        workoutName: v.optional(v.string()),
+        setNumber: v.optional(v.number()),
       })
     ),
     errorCode: v.optional(v.string()),
+    // Accepted only for backwards compatibility with earlier clients. Never persisted.
     posthogSessionId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -414,10 +412,14 @@ export const submitBugReport = mutation({
     const errorCode = rawErrorCode
       ? rawErrorCode.replace(/[^A-Za-z0-9_.-]/g, '') || undefined
       : undefined
-    const posthogSessionId = truncateOptionalText(
-      args.posthogSessionId,
-      FEEDBACK_POSTHOG_SESSION_MAX
-    )
+    if (
+      (args.control !== undefined && !isBugControl(args.control)) ||
+      (args.subjectScreen !== undefined && !isBugScreen(args.subjectScreen)) ||
+      ((args.source === 'screen' || args.control !== undefined) &&
+        !isBugScreen(args.context.screenRoute))
+    ) {
+      throw new Error('Invalid report context')
+    }
 
     await enforceFeedbackRateLimit(ctx, user._id, now)
 
@@ -428,11 +430,20 @@ export const submitBugReport = mutation({
           templateId?: Id<'program_templates'>
           exerciseId?: Id<'exercises'>
           exerciseName?: string
+          workoutName?: string
+          setNumber?: number
         }
       | undefined
 
     if (args.workoutContext) {
-      const { gppSessionId, templateId, exerciseId, exerciseName } = args.workoutContext
+      const { gppSessionId, templateId, exerciseId, exerciseName, setNumber } = args.workoutContext
+      if (
+        setNumber !== undefined &&
+        (!Number.isInteger(setNumber) || setNumber < 1 || setNumber > 100)
+      ) {
+        throw new Error('Invalid set number')
+      }
+      const workoutName = truncateOptionalText(args.workoutContext.workoutName, 120)
       let resolvedExerciseName = truncateOptionalText(exerciseName, 120)
 
       if (gppSessionId) {
@@ -440,6 +451,8 @@ export const submitBugReport = mutation({
         if (!session || session.userId !== user._id) {
           throw new Error('Not authorized to reference this workout session')
         }
+        if (templateId && session.templateId !== templateId)
+          throw new Error('Workout does not match session')
       }
 
       if (templateId) {
@@ -454,23 +467,34 @@ export const submitBugReport = mutation({
         if (!exercise) {
           throw new Error('Referenced exercise not found')
         }
-        if (!resolvedExerciseName) {
-          resolvedExerciseName = exercise.name.slice(0, 120)
-        }
+        resolvedExerciseName = exercise.name.slice(0, 120)
       }
 
-      if (gppSessionId || templateId || exerciseId || resolvedExerciseName) {
+      if (
+        gppSessionId ||
+        templateId ||
+        exerciseId ||
+        resolvedExerciseName ||
+        workoutName ||
+        setNumber
+      ) {
         verifiedWorkoutContext = {
           ...(gppSessionId ? { gppSessionId } : {}),
           ...(templateId ? { templateId } : {}),
           ...(exerciseId ? { exerciseId } : {}),
           ...(resolvedExerciseName ? { exerciseName: resolvedExerciseName } : {}),
+          ...(workoutName ? { workoutName } : {}),
+          ...(setNumber ? { setNumber } : {}),
         }
       }
     }
 
     const isInternal = await isInternalTester(ctx)
     const sanitizedContext = sanitizeContext(args.context)
+
+    // Older builds sent paths, sometimes with a raw session ID. Their fixed
+    // source is enough to locate the screen without retaining that path.
+    if (!isBugScreen(sanitizedContext.screenRoute)) sanitizedContext.screenRoute = args.source
 
     const bugReportId = await ctx.db.insert('bug_reports', {
       userId: user._id,
@@ -482,23 +506,75 @@ export const submitBugReport = mutation({
       context: sanitizedContext,
       ...(verifiedWorkoutContext ? { workoutContext: verifiedWorkoutContext } : {}),
       ...(errorCode ? { errorCode } : {}),
-      ...(posthogSessionId ? { posthogSessionId } : {}),
+      ...(args.control ? { control: args.control } : {}),
+      ...(args.subjectScreen ? { subjectScreen: args.subjectScreen } : {}),
       status: 'new',
       createdAt: now,
       updatedAt: now,
     })
 
-    if (process.env.FEEDBACK_WEBHOOK_URL?.trim()) {
-      await ctx.scheduler.runAfter(0, internal.feedback.notifyWebhook, {
-        docId: String(bugReportId),
-        kind: 'bug_report',
-        isInternal,
-        severity: args.severity,
-        platform: sanitizedContext.platform,
-      })
-    }
+    await recordFeedbackNotification(
+      ctx,
+      args.severity === 'blocking' ? 'blocking' : 'bug_report',
+      now
+    )
 
     return { bugReportId }
+  },
+})
+
+const SIGNED_OUT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
+
+/** A triage update never extends a signed-out report's lifetime. */
+export const expireSignedOutBugs = internalMutation({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    const cutoff = Date.now() - SIGNED_OUT_RETENTION_MS
+    const expired = await ctx.db
+      .query('bug_reports')
+      .withIndex('by_user_createdAt', (q) => q.eq('userId', undefined).lte('createdAt', cutoff))
+      .take(100)
+    for (const report of expired) await ctx.db.delete(report._id)
+    return expired.length
+  },
+})
+
+/** Only the size-limited, rate-limited HTTP endpoint accepts signed-out submissions. */
+export const recordSignedOutBug = internalMutation({
+  args: {
+    sourceKey: v.string(),
+    receiptKey: v.string(),
+    title: v.string(),
+    details: v.string(),
+    severity: bugSeverityValidator,
+    platform: feedbackPlatformValidator,
+    appVersion: v.string(),
+    screenRoute: v.string(),
+    control: v.string(),
+  },
+  returns: v.boolean(),
+  handler: async (
+    ctx,
+    { sourceKey, receiptKey, title, details, severity, platform, appVersion, screenRoute, control }
+  ) => {
+    const now = Date.now()
+    const admission = await admitSignedOutBug(ctx, sourceKey, receiptKey, now)
+    if (admission !== 'accepted') return admission === 'duplicate'
+    await ctx.db.insert('bug_reports', {
+      title,
+      details,
+      severity,
+      source: 'screen',
+      control,
+      isInternal: false,
+      context: { platform, appVersion, screenRoute },
+      status: 'new',
+      createdAt: now,
+      updatedAt: now,
+    })
+    await recordFeedbackNotification(ctx, severity === 'blocking' ? 'blocking' : 'bug_report', now)
+    return true
   },
 })
 
@@ -536,15 +612,7 @@ export const submitFeatureRequest = mutation({
       updatedAt: now,
     })
 
-    if (process.env.FEEDBACK_WEBHOOK_URL?.trim()) {
-      await ctx.scheduler.runAfter(0, internal.feedback.notifyWebhook, {
-        docId: String(featureRequestId),
-        kind: 'feature_request',
-        isInternal,
-        category: args.category,
-        platform: sanitizedContext.platform,
-      })
-    }
+    await recordFeedbackNotification(ctx, 'feature_request', now)
 
     return { featureRequestId }
   },
@@ -753,57 +821,5 @@ export const updateFeatureRequestStatus = internalMutation({
     })
 
     return { ok: true }
-  },
-})
-
-/**
- * Optional private Slack/Discord webhook ping for founders.
- *
- * Strictly server-validated enum/ID metadata only: ZERO Athlete PII and ZERO
- * caller-supplied free-text fields. Founders open Convex Dashboard using `docId`
- * to read full details. Cleanly no-ops when `FEEDBACK_WEBHOOK_URL` is unset so
- * CI/E2E (`wander-fit-e2e`) never fires external alerts.
- */
-export const notifyWebhook = internalAction({
-  args: {
-    docId: v.string(),
-    kind: v.union(v.literal('rating'), v.literal('bug_report'), v.literal('feature_request')),
-    isInternal: v.boolean(),
-    stars: v.optional(v.number()),
-    severity: v.optional(bugSeverityValidator),
-    category: v.optional(featureCategoryValidator),
-    platform: feedbackPlatformValidator,
-  },
-  handler: async (_ctx, args) => {
-    const webhookUrl = process.env.FEEDBACK_WEBHOOK_URL?.trim()
-    if (!webhookUrl) {
-      return { sent: false, reason: 'unconfigured' as const }
-    }
-
-    const tag = args.isInternal ? '[INTERNAL]' : '[ATHLETE]'
-    const detail =
-      args.kind === 'rating'
-        ? `${args.stars ?? '?'}/5 stars`
-        : args.kind === 'bug_report'
-          ? `severity=${args.severity ?? 'unknown'}`
-          : `category=${args.category ?? 'unknown'}`
-
-    const summaryLine = `${tag} New ${args.kind.replace('_', ' ')} (${detail}) · ${args.platform} · doc=${args.docId}`
-
-    try {
-      const response = await fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        // Compatible with both Slack (`text`) and Discord (`content`) webhooks
-        body: JSON.stringify({
-          text: summaryLine,
-          content: summaryLine,
-        }),
-      })
-      return { sent: response.ok, status: response.status }
-    } catch (error) {
-      console.error('[feedback.notifyWebhook] Failed to send notification:', error)
-      return { sent: false, reason: 'network_error' as const }
-    }
   },
 })
