@@ -208,7 +208,7 @@ function WorkoutDetailInner({
         {equipment ? <WorkoutEquipment equipment={equipment} disabled={starting} /> : null}
         {data.equipment && equipment?.setup.mode !== 'home' ? (
           <XStack gap="$2" items="baseline" flexWrap="wrap">
-            <Supporting>Equipment</Supporting>
+            <Supporting>{equipment ? 'Needed' : 'Equipment'}</Supporting>
             <Supporting opacity={1} fontWeight="600" flex={1}>
               {data.equipment}
             </Supporting>

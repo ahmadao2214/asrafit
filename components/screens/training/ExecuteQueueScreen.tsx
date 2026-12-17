@@ -78,6 +78,7 @@ function QueueRow({
         ) : null}
         <Pressable
           testID={`${testID}-item-${entry.id}`}
+          disabled={entry.state === 'skipped'}
           onPress={() => onJump?.(entry.id)}
           accessibilityRole="button"
           accessibilityLabel={`${entry.name}, ${entry.meta}`}

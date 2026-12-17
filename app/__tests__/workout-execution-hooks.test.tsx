@@ -48,7 +48,7 @@ afterEach(() => {
 describe('useExerciseQueue', () => {
   function loaded(order: number[] = [1, 2, 3], position = 0) {
     const hook = renderHook(() => useExerciseQueue(template))
-    act(() => hook.result.current.load(order, position, order.length))
+    act(() => hook.result.current.load(order, position))
     return hook
   }
 
@@ -86,6 +86,19 @@ describe('useExerciseQueue', () => {
     expect(result.current.current?.exerciseId).toBe('plank')
   })
 
+  it('passes over equipment skips in either direction, including at the end', () => {
+    const rows = template.map((row, i) => ({ ...row, equipmentSkipped: i === 2 }))
+    const { result } = renderHook(() => useExerciseQueue(rows))
+    act(() => result.current.load([1, 2, 3], 0))
+    act(() => void result.current.stepForward())
+    expect(result.current.position).toBe(2)
+    act(() => void result.current.stepBack())
+    expect(result.current.position).toBe(0)
+    act(() => result.current.load([1, 3, 2], 1))
+    expect(result.current.isLast).toBe(true)
+    expect(result.current.stepForward()).toBe(false)
+  })
+
   it('reorders what is next and leaves the current exercise where it is', () => {
     const { result } = loaded()
     let moved = false
@@ -106,7 +119,7 @@ describe('useExerciseQueue', () => {
 describe('useExerciseQueue with an order saved elsewhere', () => {
   function loaded(order: number[] = [1, 2, 3], position = 0) {
     const hook = renderHook(() => useExerciseQueue(template))
-    act(() => hook.result.current.load(order, position, order.length))
+    act(() => hook.result.current.load(order, position))
     return hook
   }
 

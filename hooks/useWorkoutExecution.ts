@@ -215,7 +215,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       session.workoutStartedAt !== undefined
     )
     loadSetLog(start.completions, start.warmup)
-    loadQueue(start.order, start.position, start.completions.length)
+    loadQueue(start.order, start.position)
     serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
     resumedRef.current = start.warmupDone
     // Started in an earlier visit (the marker is set, or a set is logged):
@@ -406,7 +406,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
    * exercise, where the athlete finishes the workout instead.
    */
   const { currentPayload, cancelPendingSave } = setLog
-  const { goTo, exercises, position } = queue
+  const { stepForward } = queue
   const next = useCallback(async (): Promise<boolean> => {
     if (endedRef.current) return false
     claimPause()
@@ -416,10 +416,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       await saveProgress({ exercises: currentPayload(), exerciseOrder })
       if (exerciseOrder) acknowledgeOrder(exerciseOrder)
     }
-    const upcoming = exercises.findIndex((row, i) => i > position && !row.equipmentSkipped)
-    if (upcoming < 0) return false
-    goTo(upcoming)
-    return true
+    return stepForward()
   }, [
     sessionId,
     saveProgress,
@@ -427,9 +424,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     cancelPendingSave,
     exerciseOrder,
     acknowledgeOrder,
-    goTo,
-    exercises,
-    position,
+    stepForward,
     claimPause,
   ])
 

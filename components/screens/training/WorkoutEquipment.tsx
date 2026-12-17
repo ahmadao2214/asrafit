@@ -51,8 +51,11 @@ export function WorkoutEquipment({
         onPress={() => setExpanded((value) => !value)}
       >
         <XStack minH={MIN_TOUCH} items="center" gap="$2">
-          <Body flex={1}>Equipment for this workout</Body>
-          <Body fontWeight="600">{label}</Body>
+          {/* text="left": RNW renders role="button" with the UA's centred text. */}
+          <Body flex={1} text="left">
+            Equipment for this workout
+          </Body>
+          {!expanded ? <Body fontWeight="600">{label}</Body> : null}
           <Chevron size={18} color={roles.words} />
         </XStack>
       </Pressable>
@@ -86,7 +89,7 @@ export function EquipmentNote({ change, disabled }: { change: Change; disabled: 
         : 'Skip'
   const kind = replacementName ? 'swap' : 'gap'
   return (
-    <XStack px="$4" gap="$2" items="center">
+    <XStack px="$4" pb="$2" gap="$2" items="center">
       <Supporting
         flex={1}
         testID={`equipment-${kind}-${sourceSlug}`}

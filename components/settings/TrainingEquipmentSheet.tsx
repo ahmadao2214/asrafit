@@ -62,6 +62,7 @@ export function TrainingEquipmentSheet({
         if (!next) close()
       }}
       title="Training equipment"
+      snapPoints={[68]}
       testID="settings-equipment-sheet"
       headerAction={
         <TextAction

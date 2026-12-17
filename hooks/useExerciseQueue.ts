@@ -10,7 +10,9 @@ const sameOrder = (a: readonly number[], b: readonly number[]) =>
  * which one is in hand. Only the order moves when the athlete reorders;
  * completions stay in template order (`useSetLog`).
  */
-export function useExerciseQueue<E extends SectionedExercise>(templateExercises: readonly E[]) {
+export function useExerciseQueue<E extends SectionedExercise & { equipmentSkipped?: boolean }>(
+  templateExercises: readonly E[]
+) {
   const [order, setOrder] = useState<number[]>([])
   const [position, setPosition] = useState(0)
   /**
@@ -23,7 +25,6 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
   const positionRef = useRef(position)
   const orderRef = useRef(order)
   const unsavedRef = useRef(unsavedOrder)
-  const countRef = useRef(0)
   useEffect(() => {
     positionRef.current = position
   }, [position])
@@ -34,41 +35,32 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
     [templateExercises, order]
   )
 
-  // Follow the list actually shown, so the bounds hold even when a stale order
-  // names fewer exercises than were loaded
-  useEffect(() => {
-    if (exercises.length > 0) countRef.current = exercises.length
-  }, [exercises.length])
-
   /** Seed the queue from a saved session. */
-  const load = useCallback(
-    (savedOrder: readonly number[], startPosition: number, count: number) => {
-      orderRef.current = [...savedOrder]
-      unsavedRef.current = null
-      setOrder(orderRef.current)
-      setUnsavedOrder(null)
-      setPosition(startPosition)
-      positionRef.current = startPosition
-      countRef.current = count
-    },
-    []
-  )
+  const load = useCallback((savedOrder: readonly number[], startPosition: number) => {
+    orderRef.current = [...savedOrder]
+    unsavedRef.current = null
+    setOrder(orderRef.current)
+    setUnsavedOrder(null)
+    setPosition(startPosition)
+    positionRef.current = startPosition
+  }, [])
 
   const goTo = useCallback((next: number) => setPosition(next), [])
 
-  /** One back. False at the first exercise. */
-  const stepBack = useCallback((): boolean => {
-    if (positionRef.current <= 0) return false
-    setPosition((prev) => Math.max(0, prev - 1))
+  // Swipes, accessibility actions and Next all follow the same remaining lifts.
+  const next = exercises.findIndex((row, i) => i > position && !row.equipmentSkipped)
+  let previous = position - 1
+  while (previous >= 0 && exercises[previous]?.equipmentSkipped) previous--
+  const stepBack = useCallback(() => {
+    if (previous < 0) return false
+    setPosition(previous)
     return true
-  }, [])
-
-  /** One on. False at the last exercise, where the workout is finished instead. */
-  const stepForward = useCallback((): boolean => {
-    if (positionRef.current >= countRef.current - 1) return false
-    setPosition((prev) => Math.min(countRef.current - 1, prev + 1))
+  }, [previous])
+  const stepForward = useCallback(() => {
+    if (next < 0) return false
+    setPosition(next)
     return true
-  }, [])
+  }, [next])
 
   /** Move an upcoming exercise. False when the move isn't allowed. */
   const reorder = useCallback((fromPosition: number, toPosition: number): boolean => {
@@ -115,7 +107,8 @@ export function useExerciseQueue<E extends SectionedExercise>(templateExercises:
     /** The main exercises in the athlete's order. */
     exercises,
     current: exercises[position] as E | undefined,
-    isLast: position === exercises.length - 1,
+    isFirst: previous < 0,
+    isLast: next < 0,
     load,
     goTo,
     stepBack,

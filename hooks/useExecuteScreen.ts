@@ -496,8 +496,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           busy: moving,
           onExit: () => setOverlay('pause'),
           onOpenQueue: () => setOverlay('queue'),
-          onPreviousLift: queue.position > 0 ? onPreviousLift : undefined,
-          onNextLift: queue.position < exercises.length - 1 ? onNextLift : undefined,
+          onPreviousLift: !queue.isFirst ? onPreviousLift : undefined,
+          onNextLift: !queue.isLast ? onNextLift : undefined,
           onOpenLiftInfo: hasLiftInfo ? () => setOverlay('info') : undefined,
           // a lift with a demo and no cues opens a form demo, not cues
           liftInfoLabel:
