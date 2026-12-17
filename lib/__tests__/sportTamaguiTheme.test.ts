@@ -161,7 +161,7 @@ describe('Option A2: nested sport sub-themes', () => {
   it('keys every sport as one segment with no _ or -, and no two alike', () => {
     const keys = slugs.map((slug) => sportThemeKey(slug))
     expect(keys.filter((key) => !/^[a-z0-9]+$/.test(key))).toEqual([])
-    expect(new Set(keys).size).toBe(27)
+    expect(new Set(keys).size).toBe(ALL_SPORTS.length)
     expect(
       slugs.filter((slug) => !ALL_SPORTS.includes(slug as (typeof ALL_SPORTS)[number]))
     ).toEqual([])
@@ -184,9 +184,9 @@ describe('Option A2: nested sport sub-themes', () => {
     expect(sportSubThemeName('track', 'whiteboard')).toBe('whiteboard_tracksprintsjumps')
   })
 
-  it('builds 2 full themes and 54 sub-themes, 56 in all', () => {
+  it('builds 2 full themes and one sub-theme per sport and scheme', () => {
     const names = Object.keys(built)
-    expect(names).toHaveLength(56)
+    expect(names).toHaveLength(SCHEMES.length * (ALL_SPORTS.length + 1))
     const expected = [
       'chalkboard',
       'whiteboard',

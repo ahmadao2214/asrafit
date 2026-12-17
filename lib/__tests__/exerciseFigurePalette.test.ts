@@ -19,6 +19,7 @@ const BOOSTED = [
   'baseball',
   'cricket',
   'football',
+  'pickleball',
   'softball',
   'tennis',
   'track-sprints-jumps',
@@ -64,8 +65,8 @@ describe('oklabDeltaE', () => {
 })
 
 describe('deriveFigurePalette', () => {
-  it('keeps every one of the 27 sports x 2 schemes jersey clear of the skin (composited OKLab >= 0.11)', () => {
-    expect(combos).toHaveLength(54)
+  it('keeps every sport x 2 schemes jersey clear of the skin (composited OKLab >= 0.11)', () => {
+    expect(combos).toHaveLength(ALL_SPORTS.length * SCHEMES.length)
     const close = combos
       .map(([sport, scheme]) => ({
         sport,

@@ -1,6 +1,8 @@
+import { SPORTS as SEEDED } from '../../convex/seedData'
 import { seasonStartForWeeks } from '../firstRun'
 import {
   FIRST_RUN_SCHEME,
+  availableSportSlugs,
   draftSportSlug,
   firstUnanswered,
   programWelcomeParams,
@@ -13,35 +15,7 @@ import {
 import { ALL_SPORTS } from '../sportTokens'
 
 /** What `api.sports.list` returns in a seeded deployment, ids aside. */
-const SEEDED_NAMES = [
-  'Basketball',
-  'Soccer',
-  'Track (Sprints/Jumps)',
-  'Football',
-  'Baseball',
-  'Softball',
-  'Volleyball',
-  'Tennis',
-  'Badminton',
-  'Racquetball',
-  'Lacrosse',
-  'Field Hockey',
-  'Rugby',
-  'Ultimate Frisbee',
-  'Cricket',
-  'Ice Hockey',
-  'Swimming',
-  'Diving',
-  'Track (Distance)',
-  'Cross Country',
-  'Golf',
-  'Wrestling',
-  'Martial Arts',
-  'Gymnastics',
-  'Cheerleading',
-  'Weightlifting',
-  'General Fitness',
-]
+const SEEDED_NAMES = SEEDED.map((sport) => sport.name)
 const SPORTS = [
   { _id: 'id-basketball', name: 'Basketball' },
   { _id: 'id-track', name: 'Track (Sprints/Jumps)' },
@@ -73,6 +47,20 @@ describe('sport mapping', () => {
     expect(sportIdForSlug(SPORTS, 'general-fitness')).toBe('id-fitness')
     expect(sportIdForSlug(SPORTS, 'soccer')).toBeNull()
     expect(sportIdForSlug(undefined, 'basketball')).toBeNull()
+  })
+
+  it('offers only sports both the app and the deployment know', () => {
+    expect(availableSportSlugs(SPORTS)).toEqual([
+      'basketball',
+      'track-sprints-jumps',
+      'general-fitness',
+    ])
+    expect(availableSportSlugs(undefined)).toEqual([])
+    const rows = SEEDED_NAMES.map((name) => ({ _id: name, name }))
+    expect(availableSportSlugs(rows).sort()).toEqual([...ALL_SPORTS].sort())
+    const before = rows.filter((row) => row.name !== 'Pickleball')
+    expect(availableSportSlugs(before)).not.toContain('pickleball')
+    expect(availableSportSlugs(before)).toHaveLength(ALL_SPORTS.length - 1)
   })
 
   it('paints with the chosen sport, or the default before one is picked', () => {

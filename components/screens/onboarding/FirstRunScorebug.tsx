@@ -49,7 +49,7 @@ export function FirstRunScorebug({
   const roles = useSystemRoles({ sport: slug, scheme })
   const theme = sportTheme(slug, scheme)
 
-  // Pick chalk vs ink on the marker tile by highest contrast ratio across all 27 sports × 2 schemes.
+  // Pick chalk vs ink on the marker tile by highest contrast ratio across all sports × 2 schemes.
   const tileInk = (
     contrastRatio(theme.marker.hex, theme.chalk.hex) >=
     contrastRatio(theme.marker.hex, theme.ink.hex)
