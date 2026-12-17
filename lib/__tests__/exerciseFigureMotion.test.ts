@@ -9,6 +9,7 @@ import {
   sampleMotion,
 } from '../exerciseFigure/motion'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
+import { adapt, apply, REST } from '../exerciseFigure/chalk/pose'
 import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
 import { figureBounds } from '../exerciseFigure/renderer/createFigureRenderer'
 import {
@@ -321,11 +322,19 @@ describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
     const player = createFigurePlayer(base64ToBytes(MOTION_BASE64.shuttle_sprint))
     const frame = createFrameInputs(player.motion)
     for (const [phase, hand] of [
-      [0.35, 'hand_l'],
-      [0.85, 'hand_r'],
+      [0.36, 'l'],
+      [0.86, 'r'],
     ] as const) {
       sampleMotion(player.motion, phase * player.period, frame)
-      expect(frame.joints[hand][2]).toBeLessThan(0.17)
+      // The drawn fingertips (22 mm past the last knuckle) meet the floor.
+      const bones = adapt(frame, null, 0)
+      const tips = ['index', 'middle', 'ring', 'pinky'].map((finger) => {
+        const name = `${finger}_03_${hand}`
+        const [x, y, z] = REST[name]
+        return apply(bones, JOINT_NAMES.indexOf(name), [x, y, z - 0.022])[2]
+      })
+      expect(Math.min(...tips)).toBeGreaterThan(-0.001)
+      expect(Math.min(...tips)).toBeLessThan(0.01)
       expect(frame.joints.pelvis[2]).toBeLessThan(0.6)
       sampleMotion(player.motion, (phase - 0.25) * player.period, frame)
       const { pelvis, neck_01 } = frame.joints
@@ -336,8 +345,7 @@ describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
 
   it.each(allClips)('%s decodes, packs, and bounds cleanly across the loop', (clip) => {
     const player = createFigurePlayer(base64ToBytes(MOTION_BASE64[clip]))
-    // A full-speed Max sprint stride is the shortest loop: one cycle in half a second.
-    if (clip !== 'sprint') expect(player.period).toBeGreaterThan(0.5)
+    expect(player.period).toBeGreaterThanOrEqual(0.5)
     expect(player.motion.consts.clip).toBe(clip)
     for (const phase of [0, 0.25, 0.5, 0.75]) {
       const packed = player.packed(phase * player.period)

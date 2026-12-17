@@ -794,7 +794,7 @@ def shuttle(rig, theta):
         shoulder = p.j['upperarm_' + side]
         pump = shoulder + rotate(rz(yaw), V(sign * .086, -.12 + .33 * math.cos(q),
                                            -.30 + .17 * max(0, -math.cos(q))))
-        touch = V(.45 * lateral + .405 * sign, -.43 + y, .139)
+        touch = V(.45 * lateral + .405 * sign, -.43 + y, .116)
         p.hand(side, mix(pump, touch, weight), V(sign * .45, .25, -.91),
                mix(FRONT, -Z, .40 * weight), -X * sign, .36)
     # Between the low touches the athlete runs with the Max sprint stride, turned to the travel line.
