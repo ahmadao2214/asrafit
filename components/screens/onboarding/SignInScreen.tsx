@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
@@ -364,12 +363,7 @@ function SignInScreenInner({
             {step === 'email' ? (
               <YStack testID={`${testID}-email-step`} gap="$5">
                 <YStack gap="$2">
-                  <XStack items="center" gap="$2">
-                    <YStack flex={1}>
-                      <Display testID={`${testID}-title`}>Sign in</Display>
-                    </YStack>
-                    <BugAction screen="sign_in" />
-                  </XStack>
+                  <Display testID={`${testID}-title`}>Sign in</Display>
                   <Supporting testID={`${testID}-supporting`}>
                     Enter your email and we will send a sign-in code.
                   </Supporting>
@@ -459,12 +453,7 @@ function SignInScreenInner({
             ) : (
               <YStack testID={`${testID}-code-step`} gap="$5">
                 <YStack gap="$2">
-                  <XStack items="center" gap="$2">
-                    <YStack flex={1}>
-                      <Display testID={`${testID}-title`}>Check your email</Display>
-                    </YStack>
-                    <BugAction screen="sign_in_code" />
-                  </XStack>
+                  <Display testID={`${testID}-title`}>Check your email</Display>
                   <Supporting testID={`${testID}-supporting`}>
                     {codeSentTo || email.trim()
                       ? `Enter the 6-digit code sent to ${codeSentTo || email.trim()}.`

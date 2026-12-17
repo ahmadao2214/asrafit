@@ -200,6 +200,25 @@ describe('Execute: report the lift in hand', () => {
     )
   })
 
+  it('keeps a way to report a workout with no exercises', () => {
+    mockSession = {
+      ...BASE_SESSION,
+      template: { ...BASE_SESSION.template, exercises: [] },
+      exercises: [],
+      exerciseOrder: [],
+    }
+    const open = jest.fn()
+    const { getByRole, getByTestId } = render(
+      <BugReporter.Provider value={{ current: 'workout_execute', reporting: false, open }}>
+        <WorkoutExecutionScreen />
+      </BugReporter.Provider>,
+      { wrapper: AllTheProviders }
+    )
+    expect(getByTestId('execute-empty')).toBeTruthy()
+    fireEvent.press(getByRole('button', { name: /report/i }))
+    expect(open).toHaveBeenCalledWith({ screen: 'workout_execute', control: 'screen' })
+  })
+
   it('keeps the set edit sheet free of its own report control', async () => {
     const open = jest.fn()
     const { getByTestId, queryByRole } = render(

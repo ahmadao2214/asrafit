@@ -1,4 +1,3 @@
-import { BugAction } from './feedback/BugAction'
 import React from 'react'
 import { Redirect, type Href } from 'expo-router'
 import { YStack, Text, Spinner } from 'tamagui'
@@ -33,7 +32,6 @@ export function AuthGuard({
       <YStack flex={1} items="center" justify="center" gap="$4" bg="$background">
         <Spinner size="large" color="$primaryText" />
         <Text color="$gray11">Loading...</Text>
-        <BugAction />
       </YStack>
     )
   }
@@ -70,7 +68,6 @@ export function AthleteOnlyRoute({ children }: { children: React.ReactNode }) {
       <YStack flex={1} items="center" justify="center" gap="$4" bg="$background">
         <Spinner size="large" color="$primaryText" />
         <Text color="$gray11">Loading...</Text>
-        <BugAction />
       </YStack>
     )
   }
@@ -108,7 +105,6 @@ export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
       <YStack flex={1} items="center" justify="center" gap="$4" bg="$background">
         <Spinner size="large" color="$primaryText" />
         <Text color="$gray11">Loading...</Text>
-        <BugAction />
       </YStack>
     )
   }

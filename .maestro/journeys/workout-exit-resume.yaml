@@ -105,6 +105,8 @@ url: ${VERIFY_URL}
 # is labelled, so web reports it by its label.
 - assertVisible:
     id: "today-paused-status|Paused"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - takeScreenshot: 03-today-paused
 
 # Resume opens the same exercise with set 1 still logged

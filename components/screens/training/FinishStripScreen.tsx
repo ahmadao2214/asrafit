@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React, { useState } from 'react'
 import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
@@ -69,12 +68,7 @@ function FinishStripInner({
       }
     >
       <YStack gap="$0.5">
-        <XStack items="center">
-          <YStack flex={1}>
-            <Display testID={`${testID}-title`}>Session complete</Display>
-          </YStack>
-          <BugAction screen="workout_finish" />
-        </XStack>
+        <Display testID={`${testID}-title`}>Session complete</Display>
         <Supporting>{data.subtitle}</Supporting>
       </YStack>
 

@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
 import { Spinner, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
@@ -187,7 +186,6 @@ export function ReassessmentLoading({
       <Supporting sport={sport} scheme={scheme}>
         Loading...
       </Supporting>
-      <BugAction />
     </YStack>
   )
 }

@@ -1,4 +1,4 @@
-import { BugAction, BugWorkout } from '../../components/feedback/BugAction'
+import { BugAction } from '../../components/feedback/BugAction'
 import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
 import { useIsFocused } from 'expo-router'
@@ -32,6 +32,7 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
         <>
           <Body>Error loading user data</Body>
           <SignOutButton />
+          <BugAction />
         </>
       ) : (
         <>
@@ -39,7 +40,6 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
           <Supporting>Loading your program...</Supporting>
         </>
       )}
-      <BugAction />
     </YStack>
   )
 }
@@ -109,20 +109,7 @@ export default function TodayRoute() {
   // already shown this visit is not shown again when the state changes.
   return (
     <>
-      <BugWorkout.Provider
-        value={
-          model.status === 'paused'
-            ? {
-                workoutName: model.data.workoutName,
-                exerciseName: model.data.lifts.find((lift) => lift.status === 'next')?.name,
-              }
-            : model.status === 'today' && model.data.workout
-              ? { workoutName: model.data.workout.name }
-              : undefined
-        }
-      >
-        <TodayContent model={model} scheme={scheme} />
-      </BugWorkout.Provider>
+      <TodayContent model={model} scheme={scheme} />
       <TodayFeedbackPrompts sport={sport} scheme={scheme} />
     </>
   )

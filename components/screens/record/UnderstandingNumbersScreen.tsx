@@ -139,7 +139,6 @@ export function UnderstandingNumbersScreen({
       supporting="How to read a prescription"
       onBack={onBack}
       contextLabel="Training Science"
-      bugScreen="numbers"
       testID={testID}
     >
       <UnderstandingNumbersBody {...rest} testID={testID} />

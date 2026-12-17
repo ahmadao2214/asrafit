@@ -38,6 +38,7 @@ export default function GoogleSaveCallback() {
         <>
           <Text>Google sign-in didn’t finish. Your plan is still here.</Text>
           <Link href="/(first-run)/reveal">Return to your plan</Link>
+          <BugAction />
         </>
       ) : (
         <>
@@ -45,7 +46,6 @@ export default function GoogleSaveCallback() {
           <Text>Finishing Google sign-in…</Text>
         </>
       )}
-      <BugAction />
     </YStack>
   )
 }

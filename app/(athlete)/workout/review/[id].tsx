@@ -81,6 +81,7 @@ function SessionReviewContent() {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         message="Workout not found"
+        reportable
         actionLabel="Go Back"
         onAction={handleBack}
         testID="session-review-missing"

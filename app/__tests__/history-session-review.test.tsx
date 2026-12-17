@@ -119,8 +119,15 @@ import SessionReviewRoute from '../(athlete)/workout/review/[id]'
 import { BugReporter } from '../../components/feedback/BugAction'
 import { sessionDateLabel } from '../../lib/historyScreen'
 
+const mockOpenReport = jest.fn()
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
-  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+  <TamaguiProvider config={config}>
+    <BugReporter.Provider
+      value={{ current: 'workout_review', reporting: false, open: mockOpenReport }}
+    >
+      {children}
+    </BugReporter.Provider>
+  </TamaguiProvider>
 )
 
 describe('A History session review', () => {
@@ -130,20 +137,15 @@ describe('A History session review', () => {
     mockParams = { id: 'session_old', from: 'history' }
     mockUser = { _id: 'user_1', name: 'Test Athlete' }
     mockNavigate.mockReset()
+    mockOpenReport.mockReset()
     mockBlur = undefined
     jest.restoreAllMocks()
   })
 
   it('offers one report for this review without the session id, logs or date', () => {
-    const open = jest.fn()
-    const { getByRole } = render(
-      <BugReporter.Provider value={{ current: 'workout_review', reporting: false, open }}>
-        <SessionReviewRoute />
-      </BugReporter.Provider>,
-      { wrapper: AllTheProviders }
-    )
+    const { getByRole } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
     fireEvent.press(getByRole('button', { name: /report/i }))
-    expect(open).toHaveBeenCalledWith({
+    expect(mockOpenReport).toHaveBeenCalledWith({
       screen: 'workout_review',
       control: 'workout',
       workout: { workoutName: 'Lower Body Foundation' },
@@ -295,6 +297,7 @@ describe('A History session review', () => {
       wrapper: AllTheProviders,
     })
     expect(getByTestId('session-review-loading')).toBeTruthy()
+    expect(queryByTestId('report-bug')).toBeNull()
     expect(queryByTestId('workout-review')).toBeNull()
   })
 
@@ -303,11 +306,16 @@ describe('A History session review', () => {
     const { getByTestId, getByText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
     expect(getByText('Workout not found')).toBeTruthy()
     expect(getByTestId('session-review-missing')).toBeTruthy()
+    fireEvent.press(getByTestId('report-bug'))
+    expect(mockOpenReport).toHaveBeenCalledWith({ screen: 'workout_review', control: 'screen' })
   })
 
   it('asks for nothing while signed out', () => {
     mockUser = null
-    const { getByText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    const { getByText, queryByTestId } = render(<SessionReviewRoute />, {
+      wrapper: AllTheProviders,
+    })
+    expect(queryByTestId('report-bug')).toBeNull()
     expect(mockQueryArgs.getCompletedSessionReview).toBe('skip')
     expect(getByText('Please log in to view workouts')).toBeTruthy()
   })

@@ -1,4 +1,3 @@
-import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
 import { Spinner, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -23,7 +22,6 @@ function RecordLoadingInner({ testID }: { testID: string }) {
     >
       <Spinner size="large" color={roles.words} />
       <Body>Loading...</Body>
-      <BugAction />
     </YStack>
   )
 }

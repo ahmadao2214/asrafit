@@ -3,6 +3,7 @@ import { AccessibilityInfo } from 'react-native'
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { BugReporter } from '../../components/feedback/BugAction'
 import { TourContext } from '../../components/tour/targets'
 import { sportTheme } from '../../lib/sportTokens'
 
@@ -70,7 +71,7 @@ const FULL_SATURDAY_CALENDAR = {
     '2026-11-28': { workouts: [entry('t6', 'Power & Conditioning', 2, 3)] },
   },
 }
-let mockCalendar = BASE_CALENDAR
+let mockCalendar: typeof BASE_CALENDAR | null | undefined = BASE_CALENDAR
 const mockTodayWorkout = {
   _id: 't5',
   name: 'Upper Push/Pull',
@@ -185,6 +186,24 @@ afterEach(() => {
 })
 
 describe('Program route', () => {
+  it('offers reporting when the program is missing, once loading has finished', () => {
+    const open = jest.fn()
+    const route = () => (
+      <BugReporter.Provider value={{ current: 'program', reporting: false, open }}>
+        <ProgramRoute />
+      </BugReporter.Provider>
+    )
+    mockCalendar = undefined
+    const { getByText, queryByRole, getByRole, rerender } = render(route(), { wrapper })
+    expect(getByText('Loading...')).toBeTruthy()
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    mockCalendar = null
+    rerender(route())
+    expect(getByText('No program yet')).toBeTruthy()
+    fireEvent.press(getByRole('button', { name: /report/i }))
+    expect(open).toHaveBeenCalledWith({ screen: 'program', control: 'screen' })
+  })
+
   it("draws the athlete's scorebug, season slider and this week from the calendar", () => {
     const { getByTestId, getByText, getByLabelText, queryByText, queryByTestId } = render(
       <ProgramRoute />,

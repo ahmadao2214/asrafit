@@ -2,9 +2,8 @@ url: ${VERIFY_URL}
 ---
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
-- runFlow: ../subflows/_check-bug-report.yaml
-- assertVisible:
-    id: "sign-in-email-input|Email address"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
 - runFlow: ../subflows/_sign-in.yaml
 - extendedWaitUntil:
     visible:

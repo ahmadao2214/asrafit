@@ -1,4 +1,3 @@
-import { BugWorkout } from '../../../components/feedback/BugAction'
 import { useCallback, useMemo, useState } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { BugReportSheet } from '../../../components/feedback'
@@ -121,6 +120,7 @@ function WorkoutDetailContent() {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         message="Workout not found"
+        reportable
         actionLabel="Go Back"
         onAction={handleBack}
         testID="workout-missing"
@@ -130,7 +130,7 @@ function WorkoutDetailContent() {
 
   return (
     <>
-      <BugWorkout.Provider value={screen.report ?? undefined}>{body}</BugWorkout.Provider>
+      {body}
       {report ? (
         <BugReportSheet
           open

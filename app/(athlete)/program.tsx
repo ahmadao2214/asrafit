@@ -37,9 +37,9 @@ function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-prog
         <>
           <Body fontWeight="600">No program yet</Body>
           <Supporting text="center">Complete the intake to build your training program.</Supporting>
+          <BugAction />
         </>
       )}
-      <BugAction />
     </YStack>
   )
 }

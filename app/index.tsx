@@ -1,4 +1,3 @@
-import { BugAction } from '../components/feedback/BugAction'
 import { Redirect } from 'expo-router'
 import { YStack, Spinner } from 'tamagui'
 import { useFirstRunAccount } from '../hooks/useFirstRunEntryGuard'
@@ -23,7 +22,6 @@ export default function IndexPage() {
     return (
       <YStack flex={1} items="center" justify="center" bg="$background" testID="root-loading">
         <Spinner size="large" color="$primaryText" />
-        <BugAction />
       </YStack>
     )
   }

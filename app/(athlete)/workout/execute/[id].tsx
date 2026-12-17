@@ -1,4 +1,3 @@
-import { BugWorkout } from '../../../../components/feedback/BugAction'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -125,42 +124,31 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
 
   if (screen.status === 'finished' && screen.finish) {
     return (
-      <BugWorkout.Provider value={screen.report}>
-        <FinishStripScreen
-          sport={DEFAULT_SPORT}
-          scheme={scheme}
-          testID="finish"
-          {...screen.finish}
-        />
-      </BugWorkout.Provider>
+      <FinishStripScreen sport={DEFAULT_SPORT} scheme={scheme} testID="finish" {...screen.finish} />
     )
   }
 
   if (screen.status === 'warmup') {
     return (
-      <BugWorkout.Provider value={screen.report}>
-        <WarmupScreen
-          sport={DEFAULT_SPORT}
-          scheme={scheme}
-          steps={screen.warmup.steps}
-          minutes={screen.warmup.minutes}
-          onComplete={screen.warmup.finish}
-          onBack={screen.onLeave}
-        />
-      </BugWorkout.Provider>
+      <WarmupScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        steps={screen.warmup.steps}
+        minutes={screen.warmup.minutes}
+        onComplete={screen.warmup.finish}
+        onBack={screen.onLeave}
+      />
     )
   }
 
   if (screen.status === 'info' && screen.info) {
     return (
-      <BugWorkout.Provider value={screen.report}>
-        <ExerciseDetailScreen
-          sport={sport}
-          scheme={scheme}
-          testID="execute-exercise-info"
-          {...screen.info}
-        />
-      </BugWorkout.Provider>
+      <ExerciseDetailScreen
+        sport={sport}
+        scheme={scheme}
+        testID="execute-exercise-info"
+        {...screen.info}
+      />
     )
   }
 
@@ -170,6 +158,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         message="No exercises found in this workout"
+        reportable
         actionLabel="Go Back"
         onAction={screen.onLeave}
         testID="execute-empty"
@@ -179,16 +168,14 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
 
   return (
     <>
-      <BugWorkout.Provider value={screen.report}>
-        <ExecuteScreen
-          sport={DEFAULT_SPORT}
-          scheme={scheme}
-          testID="execute"
-          onReport={() => setReport(screen.report)}
-          {...screen.execute}
-          figure={figure}
-        />
-      </BugWorkout.Provider>
+      <ExecuteScreen
+        sport={DEFAULT_SPORT}
+        scheme={scheme}
+        testID="execute"
+        onReport={() => setReport(screen.report)}
+        {...screen.execute}
+        figure={figure}
+      />
       {report ? (
         <BugReportSheet
           open

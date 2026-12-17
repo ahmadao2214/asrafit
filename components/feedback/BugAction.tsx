@@ -33,26 +33,18 @@ export function useBugSubview(route: BugScreen, view: BugScreen) {
   }, [view, remember])
 }
 
-export const BugWorkout = createContext<WorkoutReportContext | undefined>(undefined)
-
 interface ActionProps {
   screen?: BugScreen
   control?: BugControl
   testID?: string
 }
 
-// Resolve the action before Tamagui moves a sheet to its native portal host.
-export function useBugAction({
-  screen,
-  control = 'screen',
-  testID = 'report-bug',
-}: ActionProps = {}) {
+export function BugAction({ screen, control = 'screen', testID = 'report-bug' }: ActionProps) {
   const reporter = useContext(BugReporter)
-  const workout = useContext(BugWorkout)
   const theme = useContext(SystemThemeContext)
   if (!reporter) return null
   const show = () => {
-    reporter.open({ screen: screen ?? reporter.current, control, workout })
+    reporter.open({ screen: screen ?? reporter.current, control })
   }
   return (
     <Pressable
@@ -71,8 +63,4 @@ export function useBugAction({
       <Bug size={18} aria-hidden color={theme?.roles.words ?? '$color12'} />
     </Pressable>
   )
-}
-
-export function BugAction(props: ActionProps) {
-  return useBugAction(props)
 }

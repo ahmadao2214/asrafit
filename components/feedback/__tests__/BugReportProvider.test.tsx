@@ -9,14 +9,25 @@ import { BugReportSheet } from '../BugReportSheet'
 import { SystemSheet } from '../../system/SystemSheet'
 import { TrainingScreen } from '../../screens/training/TrainingParts'
 import { SignInScreen } from '../../screens/onboarding/SignInScreen'
-import { FirstRunAboutScreen } from '../../screens/onboarding/FirstRunAboutScreen'
+import GoogleSaveCallback from '../../../app/(auth)/google-save-callback'
+import { ScheduleTopBar } from '../../screens/training/ProgramWeekScheduleScreen'
+import { RecordLoadingScreen } from '../../screens/record/RecordLoadingScreen'
+import { ReassessmentLoading } from '../../screens/record/ReassessmentScreen'
 import { RecordShell } from '../../screens/record/RecordShell'
 
 let mockSegments: string[] = []
 let mockClerkUser: { id: string } | null = null
 let mockUser: object | null = null
 const mockSubmit = jest.fn()
-jest.mock('expo-router', () => ({ useSegments: () => mockSegments }))
+const mockRedirect = jest.fn()
+jest.mock('@clerk/clerk-expo', () => ({
+  useClerk: () => ({ handleRedirectCallback: mockRedirect }),
+  useUser: () => ({ isLoaded: true }),
+}))
+jest.mock('expo-router', () => ({
+  useSegments: () => mockSegments,
+  Link: jest.requireActual('react-native').Text,
+}))
 jest.mock('../../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser, clerkUser: mockClerkUser }),
 }))
@@ -44,18 +55,18 @@ function OtherInput() {
 
 function ProgramMonth() {
   useBugSubview('program', 'program_month')
-  return <BugAction screen="program_month" />
+  return null
 }
 
-describe('Reporting from a screen or sheet', () => {
+describe('Bug reporting entry points and privacy', () => {
   beforeEach(() => {
     mockClerkUser = null
     mockUser = { _id: 'never-send', email: 'private@example.com' }
     mockSubmit.mockReset()
   })
 
-  it('keeps a loading-screen draft private through account resolution and clears it on replacement', async () => {
-    mockSegments = []
+  it('keeps an anonymous error draft private through account resolution and clears it on replacement', async () => {
+    mockSegments = ['+not-found']
     mockClerkUser = { id: 'first-clerk' }
     mockUser = null
     const app = () => (
@@ -66,11 +77,11 @@ describe('Reporting from a screen or sheet', () => {
     const { getByTestId, queryByTestId, queryByText, rerender } = render(app())
     fireEvent.press(getByTestId('report-bug'))
     await act(async () => {})
-    fireEvent.changeText(getByTestId('bug-details-input'), 'Loading took a long time')
+    fireEvent.changeText(getByTestId('bug-details-input'), 'The link did not open')
     mockUser = { _id: 'first-convex' }
     mockSegments = ['(athlete)', 'program']
     rerender(app())
-    expect(getByTestId('bug-details-input').props.value).toBe('Loading took a long time')
+    expect(getByTestId('bug-details-input').props.value).toBe('The link did not open')
     expect(queryByText('Linked to your account')).toBeNull()
     mockClerkUser = { id: 'second-clerk' }
     rerender(app())
@@ -98,8 +109,20 @@ describe('Reporting from a screen or sheet', () => {
     expect(mockSubmit).not.toHaveBeenCalled()
   })
 
-  it('excludes email and code when a report starts on the verification step', async () => {
+  it.each(['email', 'code'] as const)('keeps the sign-in %s step free of reports', (step) => {
     mockSegments = ['(auth)', 'sign-in']
+    mockUser = null
+    const { getByTestId, queryByRole } = render(
+      <SignInScreen initialStep={step} initialEmail="private@example.com" initialCode="126233" />,
+      { wrapper: Providers }
+    )
+    expect(getByTestId(`sign-in-screen-${step}-step`)).toBeTruthy()
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+  })
+
+  it('allows a private Google callback report only after failure and excludes credentials', async () => {
+    mockSegments = ['(auth)', 'google-save-callback']
+    mockRedirect.mockRejectedValueOnce(new Error('private@example.com 126233'))
     mockUser = null
     const previous = process.env.EXPO_PUBLIC_CONVEX_URL
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://example.convex.cloud'
@@ -107,13 +130,15 @@ describe('Reporting from a screen or sheet', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue({ status: 200, json: async () => ({ ok: true }) } as Response)
     try {
-      const { getByRole, getByTestId, getByText, queryByText } = render(
-        <SignInScreen initialStep="code" initialEmail="private@example.com" initialCode="126233" />,
+      const { findByRole, queryByRole, getByTestId, getByText, queryByText } = render(
+        <GoogleSaveCallback />,
         { wrapper: Providers }
       )
-      fireEvent.press(getByRole('button', { name: 'Report a bug' }))
+      expect(getByText('Finishing Google sign-in…')).toBeTruthy()
+      expect(queryByRole('button', { name: /report/i })).toBeNull()
+      fireEvent.press(await findByRole('button', { name: 'Report a bug' }))
       await act(async () => {})
-      expect(getByText('Sign-in code · Screen button')).toBeTruthy()
+      expect(getByText('Finish Google sign-in · Screen button')).toBeTruthy()
       expect(queryByText('Linked to your account')).toBeNull()
       fireEvent.changeText(getByTestId('bug-title-input'), 'Cannot sign in')
       fireEvent.changeText(getByTestId('bug-details-input'), 'The button does nothing')
@@ -131,7 +156,7 @@ describe('Reporting from a screen or sheet', () => {
         title: 'Cannot sign in',
         details: 'The button does nothing',
         severity: 'annoying',
-        screenRoute: 'sign_in_code',
+        screenRoute: 'google_callback',
         control: 'screen',
         appVersion: expect.any(String),
         platform: expect.any(String),
@@ -143,27 +168,34 @@ describe('Reporting from a screen or sheet', () => {
     }
   })
 
-  it('offers one action on intake, including when no Back control is available', async () => {
-    mockSegments = ['(first-run)', 'about']
-    mockUser = null
-    const { getByRole, getByText } = render(
-      <FirstRunAboutScreen
-        sport="basketball"
-        scheme="whiteboard"
-        onSelectAgeGroup={jest.fn()}
-        onSelectYears={jest.fn()}
-        onContinue={jest.fn()}
-      />,
-      { wrapper: Providers }
+  it('keeps record loading and check-in steps free of report actions', () => {
+    mockSegments = ['(reassessment)', 'maxes']
+    const theme = { sport: 'basketball', scheme: 'whiteboard' } as const
+    const { queryByRole, rerender } = render(<RecordLoadingScreen {...theme} />, {
+      wrapper: Providers,
+    })
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    rerender(<ReassessmentLoading {...theme} />)
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    rerender(
+      <RecordShell {...theme} testID="check-in" onBack={jest.fn()} contextLabel="Step 2 of 3">
+        <Text>Update maxes</Text>
+      </RecordShell>
     )
-    fireEvent.press(getByRole('button', { name: /report/i }))
-    await act(async () => {})
-    expect(getByText('About you · Screen button')).toBeTruthy()
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
+  })
+
+  it.each(['week', 'month'] as const)('keeps the %s schedule free of report actions', (view) => {
+    mockSegments = ['(athlete)', 'program']
+    const { queryByRole } = render(<ScheduleTopBar view={view} testID="schedule" />, {
+      wrapper: Providers,
+    })
+    expect(queryByRole('button', { name: /report/i })).toBeNull()
   })
 
   it.each(['today', 'program', 'history'] as const)(
-    'shows one action and previews the %s screen',
-    async (tab) => {
+    'keeps the %s tab free of report actions',
+    (tab) => {
       mockSegments = tab === 'today' ? ['(athlete)'] : ['(athlete)', tab]
       const screen =
         tab === 'history' ? (
@@ -188,10 +220,8 @@ describe('Reporting from a screen or sheet', () => {
             <Text>Body</Text>
           </TrainingScreen>
         )
-      const { getByRole, getByText } = render(screen, { wrapper: Providers })
-      fireEvent.press(getByRole('button', { name: /report/i }))
-      await act(async () => {})
-      expect(getByText(new RegExp(tab + ' · Screen button', 'i'))).toBeTruthy()
+      const { queryByRole } = render(screen, { wrapper: Providers })
+      expect(queryByRole('button', { name: /report/i })).toBeNull()
     }
   )
 
@@ -211,9 +241,11 @@ describe('Reporting from a screen or sheet', () => {
 
   it('remembers the previous distinct screen when opening Profile', async () => {
     mockSegments = ['(athlete)', 'history']
-    const { rerender, getByText } = render(<BugAction />, { wrapper: Providers })
+    const { rerender, getByText } = render(<Text>History</Text>, {
+      wrapper: Providers,
+    })
     mockSegments = ['(athlete)', 'profile']
-    rerender(<BugAction />)
+    rerender(<Text>Profile</Text>)
     rerender(
       <BugReportSheet open source="profile" screenRoute="profile" onOpenChange={jest.fn()} />
     )

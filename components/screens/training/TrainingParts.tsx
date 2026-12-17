@@ -1,4 +1,3 @@
-import { useBugAction } from '../../feedback/BugAction'
 import React, { useEffect, useRef, type ReactNode } from 'react'
 import {
   Platform,
@@ -84,12 +83,6 @@ export function TrainingScreen({
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
   const bg = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
-  // The first block on Today and Program is the date or the week.
-  // Keep the button beside it, outside the accessible heading and its tap target.
-  const headerAction = useBugAction()
-  const withHeader =
-    headerAction && (activeTab === 'today' || (activeTab === 'program' && ground === 'board'))
-  const [heading, ...body] = withHeader ? React.Children.toArray(children) : []
   const contentRef = useRef<unknown>(null)
 
   // Block keyboard Tab focus from reaching background controls while a modal overlay is open on web.
@@ -123,17 +116,7 @@ export function TrainingScreen({
           keyboardShouldPersistTaps="handled"
         >
           <YStack pt={insets.top + 12} px="$4" pb="$4" gap="$4">
-            {withHeader ? (
-              <>
-                <XStack items="center" gap="$2">
-                  <YStack flex={1}>{heading}</YStack>
-                  {headerAction}
-                </XStack>
-                {body}
-              </>
-            ) : (
-              children
-            )}
+            {children}
           </YStack>
         </ScrollView>
 
@@ -372,7 +355,6 @@ export function DetailTopBar({
   backLabel = 'Back',
   onReport,
   reportLabel = 'Report a problem',
-  trailing,
   testID,
 }: {
   context: string
@@ -380,7 +362,6 @@ export function DetailTopBar({
   backLabel?: string
   onReport?: () => void
   reportLabel?: string
-  trailing?: ReactNode
   testID: string
 }) {
   return (
@@ -393,9 +374,7 @@ export function DetailTopBar({
         <XStack mr={-12}>
           <ReportControl label={reportLabel} onPress={onReport} testID={`${testID}-report`} />
         </XStack>
-      ) : (
-        trailing
-      )}
+      ) : null}
     </XStack>
   )
 }
