@@ -1,12 +1,15 @@
 import { join } from 'node:path'
 import { launchBrowser } from '../scripts/verify/pw-runner.mjs'
 
+// Opening a page in a real browser can pass Jest's 5-second default on a busy CI runner.
+jest.setTimeout(30000)
+
 let browser
 let page
 
 beforeAll(async () => {
   browser = await launchBrowser()
-}, 30000)
+})
 
 beforeEach(async () => {
   page = await browser.newPage({ reducedMotion: 'reduce' })

@@ -2,6 +2,8 @@
 
 The static landing site and the Expo web app have separate Vercel projects. Their target addresses are [asrafit-beta.vercel.app](https://asrafit-beta.vercel.app/) and [asrafit-web-beta.vercel.app](https://asrafit-web-beta.vercel.app/). The repository does not assign these aliases. See the [cutover and rollback guide](../docs/ASRAFIT_BETA_CUTOVER.md) before changing production, sharing a link or printing the flyer.
 
+Merging here doesn't deploy. The live page was last released from a separate package, with the same exercise clips as this folder but older signup and policy text.
+
 ## Preview locally
 
 From the repository root, run `python3 -m http.server 4174 --directory landing`.
@@ -12,7 +14,7 @@ From the repository root, run `python3 -m http.server 4174 --directory landing`.
 
 ## Maintain the release
 
-`index.html` contains the deployed ASRAFIT workout demo, planner, chalkboard mode, signup dialog, policy dialogs and installation links. It embeds Barlow and Archivo and references the two themes of exercise videos in `assets/exercises/`. Keep both font licenses. The standalone policy and support pages use `styles.css`, `legal.css` and the Archivo font. Older cached pages can still load `app.mjs`, `plan.mjs`, `config.mjs` and `qr.mjs`.
+`index.html` contains the deployed ASRAFIT workout demo, planner, chalkboard mode, signup dialog, policy dialogs and installation links. It embeds Barlow and Archivo and references the two themes of exercise videos in `assets/exercises/`. Keep both font licenses. The standalone policy and support pages use `styles.css`, `legal.css` and the Archivo font. `config.mjs` and `qr.mjs` feed the two scripts below and aren't loaded by any page. Keep only files a page, a script or the printed flyer uses.
 
 - Change install destinations in `config.mjs`. Keep the existing TestFlight invite and APK until a replacement is available.
 - Edit policies in `privacy/`, `terms/`, `refunds/` and `delete-account/`. The product is AsraFit. WanderFit remains the operator under the pilot terms and privacy policy. These drafts still need attorney review. Keep the original documents at `/terms` and `/privacy` for older apps that save version `2026-12-16`. Each revision needs a new pair of directories under `terms/<version>/` and `privacy/<version>/`. Preserve published copies. Update both version lines, their cross-links, the site navigation, the links above the original documents, the sitemap, `policyVersion` in the sync script and `LEGAL_VERSIONS.termsVersion` in `lib/legal.ts`. Publish and check both new URLs before releasing an app that records that revision.
