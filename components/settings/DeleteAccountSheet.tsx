@@ -8,6 +8,7 @@ import { api } from '../../convex/_generated/api'
 import { FeedbackSheetFrame } from '../feedback/FeedbackSheetFrame'
 import { FeedbackError, FeedbackField } from '../feedback/FeedbackParts'
 import { ActionButton, Body, Supporting, SurfaceCard, TextAction, useSystemRoles } from '../system'
+import { analytics } from '../../lib/analytics'
 import { firstRunDraft } from '../../lib/firstRunStorage'
 import { APP_NAME } from '../../lib/appName'
 import type { Scheme, Sport } from '../../lib/sportTokens'
@@ -81,6 +82,11 @@ export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: Delete
 
     // The account is gone. Local cleanup is best effort: none of it may keep
     // the athlete on a screen for an account that no longer exists.
+    try {
+      analytics.forgetDeletedAccount()
+    } catch (err) {
+      console.warn('Analytics queue not cleared:', err)
+    }
     try {
       await firstRunDraft.clear()
     } catch (err) {

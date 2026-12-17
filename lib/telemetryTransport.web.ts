@@ -102,6 +102,11 @@ export function createWebPostHogTransport(
     reset() {
       instance.reset({ resetDeviceID: true })
     },
+    discardPending() {
+      // Unbatched requests already in flight are the only pending payloads.
+      requests.abort()
+      requests = new AbortController()
+    },
     optOut() {
       state.optedOut = true
       requests.abort()

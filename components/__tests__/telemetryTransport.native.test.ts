@@ -161,6 +161,22 @@ describe('Native PostHog transport', () => {
     ])
   })
 
+  it('drops a queued identification after account deletion, though consent stays on', async () => {
+    const transport = createTransport()
+    transport.identify('syntheticDeleted')
+    transport.capture('workout_opened')
+    // AnalyticsService.forgetDeletedAccount: discard, then the ordinary reset.
+    transport.discardPending()
+    transport.reset()
+    await jest.advanceTimersByTimeAsync(60_000)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    transport.capture('first_run_step_viewed')
+    await jest.advanceTimersByTimeAsync(15_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][1].body).not.toContain('syntheticDeleted')
+  })
+
   it.each([413, 503])('does not retry a failed batch after opt-out (HTTP %i)', async (status) => {
     const transport = createTransport()
     // The SDK logs the simulated HTTP error when it abandons the flush.

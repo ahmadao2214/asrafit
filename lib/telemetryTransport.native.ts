@@ -99,6 +99,9 @@ export function createTelemetryTransport(config: TelemetryTransportConfig): Tele
       client.setPersistedProperty(PostHogPersistedProperty.Queue, null)
       client.reset([PostHogPersistedProperty.OptedOut])
     },
+    discardPending() {
+      client.setPersistedProperty(PostHogPersistedProperty.Queue, null)
+    },
     optOut() {
       // Use the SDK's synchronous, memory-only consent flag for enqueue and flush.
       client.setPersistedProperty(PostHogPersistedProperty.OptedOut, true)
