@@ -53,10 +53,14 @@ test('rejects empty and oversized payloads cleanly', () => {
   assert.throws(() => encodeQr('x'.repeat(250)), RangeError)
 })
 
-test('each embedded install QR encodes the actual link, including the current native downloads', () => {
+test('one desktop QR opens the mobile choices and preserves the three direct links', () => {
   const home = readFileSync(join(__dirname, 'index.html'), 'utf8')
   const installs = JSON.parse(home.match(/^const installs=(.*);$/m)[1])
   const qr = JSON.parse(home.match(/^const qr=(.*);$/m)[1])
+  assert.equal(
+    qr,
+    renderQrSvg('https://asrafit-beta.vercel.app/#access', { label: 'Open AsraFit on your phone' })
+  )
   const expected = {
     web: 'https://asrafit-web-beta.vercel.app/',
     ios: 'https://testflight.apple.com/join/S2DahGvr',
@@ -65,7 +69,6 @@ test('each embedded install QR encodes the actual link, including the current na
   for (const [channel, url] of Object.entries(expected)) {
     assert.equal(ACCESS_CONFIG.channels[channel].url, url)
     assert.equal(installs[channel][3], url)
-    assert.equal(qr[channel], renderQrSvg(url))
   }
 })
 

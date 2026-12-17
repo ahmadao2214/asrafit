@@ -1,5 +1,5 @@
 // Keep the deployed experience self-contained. Policy edits belong on the
-// standalone pages, and each install link and its QR must share a destination.
+// standalone pages, and the desktop QR opens the same choices on a phone.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { ACCESS_CONFIG } from '../config.mjs'
 import { renderQrSvg } from '../qr.mjs'
@@ -17,11 +17,12 @@ for (const page of pages) {
 }
 
 const installs = {}
-const qr = {}
+const qr = renderQrSvg(new URL('/#access', ACCESS_CONFIG.landingUrl).href, {
+  label: 'Open AsraFit on your phone',
+})
 for (const [key, { icon, name, hint, url }] of Object.entries(ACCESS_CONFIG.channels)) {
   if (new URL(url).protocol !== 'https:') throw new Error(`Invalid ${key} destination`)
   installs[key] = [icon, name, hint, url]
-  qr[key] = renderQrSvg(url)
 }
 
 const source = readFileSync(home, 'utf8')

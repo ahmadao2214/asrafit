@@ -18,7 +18,7 @@ export const ACCESS_CONFIG = {
         'TestFlight invite link is being finalized. We will email it as soon as it is live.',
       steps: [
         'Install Apple TestFlight free from the App Store.',
-        'Tap the AsraFit invite link (or scan the QR code on desktop).',
+        'Tap the AsraFit invite link.',
         'Open AsraFit and complete your First Run to see your program.',
       ],
     },

@@ -16,7 +16,7 @@ From the repository root, run `python3 -m http.server 4174 --directory landing`.
 
 - Change install destinations in `config.mjs`. Keep the existing TestFlight invite and APK until a replacement is available.
 - Edit policies in `privacy/`, `terms/`, `refunds/` and `delete-account/`. The product is AsraFit. WanderFit remains the operator under the pilot terms and privacy policy. These drafts still need attorney review. When the terms or privacy text changes, update both version lines and `LEGAL_VERSIONS.termsVersion` in `lib/legal.ts`.
-- Run `node landing/scripts/sync-homepage.mjs` to refresh the embedded policies, links and all three QR codes together. Commit the generated homepage. The static host needs no build step.
+- Run `node landing/scripts/sync-homepage.mjs` to refresh the embedded policies, links and the desktop QR code. The code opens `https://asrafit-beta.vercel.app/#access` on the phone with its platform first, without submitting signup details. Commit the generated homepage. The static host needs no build step.
 - Run `node landing/scripts/generate-flyer-qr.mjs` to refresh **both** `assets/flyer-qr.svg` and `assets/flyer-qr.png`. They encode `https://asrafit-beta.vercel.app/?ref=gym-flyer`. The optional arguments are the landing origin and campaign name, in that order. The generator uses the repo's `pngjs` development dependency.
 - Update the canonical and Open Graph URLs, sitemap, robots file, app default and deployment references together when changing the landing origin.
 

@@ -22,3 +22,4 @@ url: ${LANDING_URL}/?preview=1&ref=gym-flyer
 - assertVisible: "Open in browser"
 - assertVisible: "Join on iPhone"
 - assertVisible: "Download for Android"
+- assertVisible: "Continue on your phone"

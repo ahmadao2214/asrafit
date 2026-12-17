@@ -22,7 +22,6 @@ function load(path = '/', fetch = jest.fn(async () => success), userAgent = 'Des
       dialog.open = false
     }
   }
-  el('rescue').scrollIntoView = jest.fn()
   const run = new Function(
     'document',
     'location',
@@ -103,6 +102,8 @@ test.each([
   (ua, primary) => {
     const { el, fetch } = load('/?ref=gym-flyer#access', undefined, ua)
     expect(el('routes').querySelector('a.main').dataset.route).toBe(primary)
+    expect(el('phone').hidden).toBe(primary !== 'web')
+    expect(el('code').querySelectorAll('svg')).toHaveLength(primary === 'web' ? 1 : 0)
     expect(el('access').open).toBe(true)
     expect(el('signup').hidden).toBe(true)
     expect(el('links').hidden).toBe(false)
@@ -110,19 +111,16 @@ test.each([
   }
 )
 
-test.each(['web', 'ios', 'android'])('desktop keeps the %s code available to scan', (channel) => {
-  const { el, click } = load('/#access')
-  const selector = `a[data-route="${channel}"]`
-  const link = el('routes').querySelector(selector)
-  expect(link.target).toBe('_blank')
-  expect(link.relList.contains('noopener')).toBe(true)
-  const navigate = jest.fn()
-  link.addEventListener('click', navigate)
-  click(`button[data-code="${channel}"]`)
-  expect(navigate).not.toHaveBeenCalled()
-  expect(el('rescue').hidden).toBe(false)
-  expect(el('url').value).toBe(ACCESS_CONFIG.channels[channel].url)
-  expect(el('code').querySelector('svg')).not.toBeNull()
+test('desktop shows one scannable code alongside all three direct links', () => {
+  const { el } = load('/#access')
+  expect(el('routes').querySelectorAll('button')).toHaveLength(0)
+  expect(el('links').querySelectorAll('.qr-svg')).toHaveLength(1)
+  for (const [channel, { url }] of Object.entries(ACCESS_CONFIG.channels)) {
+    const link = el('routes').querySelector(`a[data-route="${channel}"]`)
+    expect(link.href).toBe(url)
+    expect(link.target).toBe('_blank')
+    expect(link.relList.contains('noopener')).toBe(true)
+  }
 })
 
 test('a failed request keeps the email and retry token and uses utm_source without ref', async () => {

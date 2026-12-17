@@ -6,6 +6,7 @@ A visitor chooses a role, enters an email and picks a pricing preference to open
 
 - The signup dialog opens from “Get beta access.”
 - The confirmation offers “Open in browser,” “Join on iPhone” and “Download for Android.”
+- Desktop shows one QR code beside the direct links. Scanning it opens `/#access` on the phone with the matching install option first.
 - Returning visitors can use “Already signed up? Open the beta” or a saved `#access` link.
 
 ## How to get to it (user POV)
