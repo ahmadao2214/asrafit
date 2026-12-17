@@ -249,7 +249,7 @@ describe('First Run Intake (Steps 1–4)', () => {
       for (const slug of ALL_SPORTS) {
         expect(getByTestId(`sport-row-${slug}`)).toBeTruthy()
         const label = String(getByTestId(`sport-row-${slug}-label`).props.children)
-        expect(label.replace('\u200B', '')).toBe(SPORT_DISPLAY_NAMES[slug])
+        expect(label).toBe(SPORT_DISPLAY_NAMES[slug])
         expect(getByTestId(`sport-row-${slug}`).props.accessibilityLabel).toBe(
           SPORT_DISPLAY_NAMES[slug]
         )
@@ -315,7 +315,7 @@ describe('First Run Intake (Steps 1–4)', () => {
         'Basketball',
         'Soccer',
         'Volleyball',
-        'Track (Sprints/Jumps)',
+        'Track',
         'Football',
         'Baseball',
         'Tennis',

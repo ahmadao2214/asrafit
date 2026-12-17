@@ -41,7 +41,7 @@ export function popularColumns(width: number, fontScale: number): 2 | 4 {
 export const SPORT_DISPLAY_NAMES: Readonly<Record<SportSlug, string>> = {
   basketball: 'Basketball',
   soccer: 'Soccer',
-  'track-sprints-jumps': 'Track (Sprints/Jumps)',
+  'track-sprints-jumps': 'Track',
   football: 'Football',
   baseball: 'Baseball',
   softball: 'Softball',
@@ -177,7 +177,7 @@ function SportTile({
       onPress={onSelect}
       style={({ pressed }) => ({
         width,
-        minHeight: size === 'large' ? 120 : 96,
+        minHeight: size === 'large' ? 104 : 96,
         paddingHorizontal: SPACE[1],
         paddingVertical: SPACE[2],
         borderRadius: size === 'large' ? 16 : 12,
@@ -185,8 +185,7 @@ function SportTile({
         borderColor: String(borderColor),
         backgroundColor: 'transparent',
         alignItems: 'center',
-        // Popular tiles line their marks up across a row, whatever the label's length.
-        justifyContent: size === 'large' ? 'flex-start' : 'center',
+        justifyContent: 'center',
         gap: 4,
         opacity: pressed ? 0.82 : 1,
         cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
@@ -210,10 +209,9 @@ function SportTile({
           fontWeight={selected ? '700' : '500'}
           color={labelColor}
           text="center"
-          numberOfLines={size === 'large' ? 3 : 2}
+          numberOfLines={2}
         >
-          {/* A zero-width space lets "(Sprints/Jumps)" break after its slash. */}
-          {size === 'large' ? displayName.replace('/', '/\u200B') : displayName}
+          {displayName}
         </Text>
       </YStack>
     </Pressable>
