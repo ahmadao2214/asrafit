@@ -6,7 +6,7 @@ Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-17 · Astra · Keep the local checkout paths and Expo slug stable across the AsraFit repository rename so existing worktrees, signing and updates continue to work.
 - 2026-12-17 · Azhar · Keep only what the landing page uses in `landing/`, with the live finishing-move clips and the newer policy pages. Keep the printed flyer files.
-- 2026-12-17 · Astra · Use the verified AsraFit domains and the approved #253 artwork. Preserve app IDs, update channels, storage and callbacks. Fade the launch mark before revealing Start when a late mount puts the button underneath it.
+- 2026-12-17 · Astra · Use the verified AsraFit domains and the approved #253 artwork. Preserve app IDs, update channels, storage and callbacks. Hide the drawing immediately if it overlaps Start so the button stays visible throughout the transition.
 - 2026-12-17 · Azhar · Use the F’s copper for “Earn your spot.” on Welcome. Keep the rest of the line muted and both sentences at regular weight.
 - 2026-12-17 · Astra · Match the signed-out opening to the landing page with its slanted ASRAFIT wordmark and “Earn your spot. Keep getting better.” headline. Keep AsraFit as the spoken name.
 - 2026-12-17 · Astra · Start on plain Chalkboard, draw the first stroke independently of font loading and finish the drawing across the welcome redirect. Skip motion for a fast Today and target only a visible Start Workout button.

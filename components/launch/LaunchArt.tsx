@@ -116,10 +116,7 @@ export function markCenter(height: number) {
 export function exitFrame(t: number, w: number, cy: number, target: ExitTarget | null) {
   'worklet'
   const cx = w / 2
-  // On a late mount the 81-point mark can still cover Start. Fade the
-  // drawing on opaque paper before revealing the button in that case.
-  const overlaps = target !== null && cy + 43 >= target.y
-  const pass = target !== null && !overlaps
+  const pass = target !== null
   const up = move(r(t, 0, 0.98))
   const stretch = pen(r(t, 0, 0.63))
   const drop = move(r(t, pass ? 0.14 : 0, 1))
@@ -129,7 +126,6 @@ export function exitFrame(t: number, w: number, cy: number, target: ExitTarget |
   const downY = pass ? mix(down0, target.y, drop) : down0
   return {
     t,
-    overlaps,
     lift: pen(r(t, 0, 0.41)),
     stretch,
     drop,
@@ -137,10 +133,10 @@ export function exitFrame(t: number, w: number, cy: number, target: ExitTarget |
     downY,
     topDy: y - top0,
     downDy: downY - down0,
-    topAlpha: overlaps ? 0 : 1 - pen(r(t, 0.58, 0.96)),
+    topAlpha: 1 - pen(r(t, 0.58, 0.96)),
     downAlpha: pass ? 1 - ease(t, 0.83, 1) : 0,
     trail: pass ? 1 - pen(r(t, 0.79, 1)) : 0,
-    veil: 1 - out(r(t, overlaps ? 0.41 : 0.23, 0.91)),
+    veil: 1 - out(r(t, 0.23, 0.91)),
     cx,
   }
 }
@@ -344,6 +340,12 @@ export function LaunchArt({
   const settling = welcomeMark !== null
   useLayoutEffect(() => {
     if (!settling && !exiting) return
+    // Skip the handoff before paint if the frozen mark still covers Start.
+    // Waiting for an animated opacity update can hide the first frame.
+    if (target && h / 2 + todayOffset.value + 43 >= target.y) {
+      onExited()
+      return
+    }
     const progress = settling ? settle : exit
     progress.value = withTiming(
       1,
@@ -352,7 +354,7 @@ export function LaunchArt({
         if (finished) scheduleOnRN(onExited)
       }
     )
-  }, [settling, exiting, settle, exit, onExited])
+  }, [settling, exiting, settle, exit, onExited, target, h, todayOffset])
 
   const reveal = useAnimatedStyle(() => ({ opacity: 1 - ease(settle.value, 0.36, 1) }))
   const placement = useAnimatedStyle(() => {
@@ -383,7 +385,6 @@ export function LaunchArt({
   }, [frame])
   const upperStyle = useAnimatedStyle(() => {
     const f = frame.value
-    if (f.overlaps) return { opacity: 1 - f.lift, transform: [{ translateY: -9 * f.lift }] }
     return {
       opacity: f.topAlpha * (1 - ease(f.stretch, 0, 0.14)),
       transform: [{ translateY: f.topDy }],
@@ -391,8 +392,7 @@ export function LaunchArt({
   }, [frame])
   const lowerStyle = useAnimatedStyle(() => {
     const f = frame.value
-    if (!target || f.overlaps)
-      return { opacity: 1 - f.lift, transform: [{ translateY: -9 * f.lift }] }
+    if (!target) return { opacity: 1 - f.lift, transform: [{ translateY: -9 * f.lift }] }
     return {
       opacity: f.downAlpha * (1 - ease(f.drop, 0, 0.14)),
       transform: [{ translateY: f.downDy }],
@@ -403,12 +403,9 @@ export function LaunchArt({
   const curtain = useAnimatedProps(() => {
     const f = frame.value
     const t = f.t
-    return { d: withHole(0, -h, w, h + f.y + 1, target), fillOpacity: t < 1 && !f.overlaps ? 1 : 0 }
+    return { d: withHole(0, -h, w, h + f.y + 1, target), fillOpacity: t < 1 ? 1 : 0 }
   }, [frame, w, h, target])
-  const veil = useAnimatedProps(() => {
-    const f = frame.value
-    return { d: withHole(0, 0, w, h, f.overlaps ? null : target), fillOpacity: f.veil }
-  }, [frame, w, h, target])
+  const veil = useAnimatedProps(() => ({ fillOpacity: frame.value.veil }), [frame])
   const trail = useAnimatedProps(() => {
     const f = frame.value
     const t = f.t
@@ -428,7 +425,7 @@ export function LaunchArt({
       {exiting ? (
         <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={w} height={h}>
           <AnimatedPath
-            d={withHole(0, 0, w, h, null)}
+            d={withHole(0, 0, w, h, target)}
             fill={BASE}
             fillRule="evenodd"
             animatedProps={veil}
