@@ -359,6 +359,15 @@ describe('workoutDetailData', () => {
     primaryLabel: 'Start Workout',
   }
 
+  it('marks a lift skipped for its equipment in a paused workout', () => {
+    const data = workoutDetailData({
+      ...base,
+      exercises: [{ ...squat, equipmentSkipped: true }, plank],
+    })
+    expect(data.lifts[0].note).toBe('Skipped')
+    expect(data.lifts[1].note).not.toBe('Skipped')
+  })
+
   it('builds the header, the equipment line and the lift rows', () => {
     const data = workoutDetailData({
       ...base,

@@ -142,7 +142,8 @@ export function useWorkoutDetailScreen(
   /** Start, resume or redo the workout. Only Start Workout (or Do again) calls it. */
   const start = useCallback(async () => {
     if (!template || equipment.updating) return
-    if (isCompleted && template.equipmentSetup) {
+    // Home shows what it would change first, as Today does; Gym starts right away
+    if (isCompleted && template.equipmentSetup?.mode === 'home') {
       setRedoPreview(id)
       return
     }

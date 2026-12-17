@@ -87,10 +87,6 @@ describe('training equipment', () => {
     expect(programs[0].equipmentSetup).toEqual(gym)
     expect(intakes[0].equipmentSetup).toEqual(gym)
     await t.run((ctx) => ctx.db.patch(programId, { equipmentSetup: undefined }))
-    expect(await athlete.query(api.userPrograms.getEquipmentSetup, {})).toEqual(gym)
-    expect(
-      (await athlete.query(api.userPrograms.getCurrentUserProgram, {}))?.equipmentSetup
-    ).toEqual(gym)
     expect(
       (await athlete.query(api.userPrograms.getCurrentProgramState, {}))?.equipmentSetup
     ).toEqual(gym)
@@ -126,7 +122,9 @@ describe('training equipment', () => {
       ...intake(sportId),
       equipmentSetup: gym,
     })
-    expect(await athlete.query(api.userPrograms.getEquipmentSetup, {})).toEqual(home)
+    expect(
+      (await athlete.query(api.userPrograms.getCurrentProgramState, {}))?.equipmentSetup
+    ).toEqual(home)
     const bodyweight = { mode: 'home' as const, gear: [] }
     await athlete.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: bodyweight })
     expect(
@@ -145,7 +143,9 @@ describe('training equipment', () => {
     await athlete.mutation(api.userPrograms.setEquipmentSetup, {
       equipmentSetup: { mode: 'gym', gear: ['band'] },
     })
-    expect(await athlete.query(api.userPrograms.getEquipmentSetup, {})).toEqual(gym)
+    expect(
+      (await athlete.query(api.userPrograms.getCurrentProgramState, {}))?.equipmentSetup
+    ).toEqual(gym)
   })
 
   it('isolates the signed-in athlete and refuses writes without a program', async () => {
@@ -165,14 +165,15 @@ describe('training equipment', () => {
       })
     )
     const other = t.withIdentity({ subject: 'other' })
-    expect(await other.query(api.userPrograms.getEquipmentSetup, {})).toEqual(gym)
     await expect(
       other.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: gym })
     ).rejects.toThrow('Program not found')
     await expect(
       t.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: gym })
     ).rejects.toThrow('Not authenticated')
-    expect(await athlete.query(api.userPrograms.getEquipmentSetup, {})).toEqual(home)
+    expect(
+      (await athlete.query(api.userPrograms.getCurrentProgramState, {}))?.equipmentSetup
+    ).toEqual(home)
   })
 })
 

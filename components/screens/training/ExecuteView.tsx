@@ -615,12 +615,12 @@ export function ExecuteView({
                 onPress={onExit}
                 testID={`${testID}-exit`}
               />
-              {equipmentMode ? (
+              {equipmentMode === 'home' ? (
                 <Supporting
                   testID="workout-equipment-locked"
-                  accessibilityLabel={`${equipmentMode === 'home' ? 'Home' : 'Gym'} equipment locked for this workout`}
+                  accessibilityLabel="Home equipment locked for this workout"
                 >
-                  {equipmentMode === 'home' ? 'Home' : 'Gym'}
+                  Home
                 </Supporting>
               ) : null}
               <XStack items="center" gap="$1">

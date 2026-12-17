@@ -429,6 +429,8 @@ describe('Workout detail', () => {
         },
       ],
     }
+    // What the backend sends every athlete who trains at a gym: redo still starts in one tap
+    mockQueries.getWorkoutWithScaling = { ...template, equipmentSetup: { mode: 'gym', gear: [] } }
     const { getByTestId, getByText, queryByText } = renderRoute()
 
     expect(getByTestId('workout-review-context')).toHaveTextContent('Wed, Nov 25 · Done')

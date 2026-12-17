@@ -118,26 +118,18 @@ function programForUser(ctx: QueryCtx, userId: Id<'users'>) {
     .first()
 }
 
+/**
+ * Get current user's program
+ */
 export const getCurrentUserProgram = query({
   args: {},
   handler: async (ctx) => {
     const user = await getCurrentUser(ctx)
-    const program = user && (await programForUser(ctx, user._id))
-    return program
-      ? { ...program, equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup) }
-      : null
+    return user && (await programForUser(ctx, user._id))
   },
 })
 
-export const getEquipmentSetup = query({
-  args: {},
-  handler: async (ctx) => {
-    const user = await getCurrentUser(ctx)
-    const program = user && (await programForUser(ctx, user._id))
-    return normalizeEquipmentSetup(program?.equipmentSetup)
-  },
-})
-
+/** The default for future workouts. A started session keeps its own. */
 export const setEquipmentSetup = mutation({
   args: { equipmentSetup: equipmentSetupValidator },
   handler: async (ctx, args) => {

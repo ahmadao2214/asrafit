@@ -371,7 +371,7 @@ export function liftRows(exercises: readonly PrescribedExercise[]): LiftRow[] {
     id: ids[index],
     name: nameOf(exercise),
     prescription: prescriptionOf(exercise),
-    note: liftNote(exercise),
+    note: exercise.equipmentSkipped ? 'Skipped' : liftNote(exercise),
   }))
 }
 
