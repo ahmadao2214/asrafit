@@ -4,7 +4,7 @@ How an outside AI assistant gets to an athlete's training through the MCP connec
 
 ## Before any connection
 
-The pilot starts with connections closed for everyone. Keep assistant OAuth disabled at Clerk, including dynamic client registration and direct authorization. Hiding discovery alone cannot stop a client that knows the issuer. Azhar confirmed that nobody has connected an assistant, so there are no existing grants to revoke before the pilot. Leave ordinary app sign-in available.
+The pilot starts with connections closed for everyone. Keep assistant OAuth disabled at Clerk, including dynamic client registration and direct authorization. Hiding discovery alone cannot stop a client that knows the issuer. Leave ordinary app sign-in available.
 
 Leave `MCP_ADULT_VERIFIED_ISSUER` unset. Without an exact match to the deployment’s HTTPS `CLERK_JWT_ISSUER_DOMAIN`, discovery returns 404, MCP requests return 503 without an authorization challenge, and App settings offers no new grants. An athlete can still withdraw permission.
 
@@ -12,7 +12,7 @@ This setting records an operator’s verification. It does not configure Clerk. 
 
 ## Who can use it once enabled
 
-Adults only during the pilot. Azhar decided to keep it off for ages 14–17.
+Only adult athletes can connect during the pilot.
 
 The server counts an athlete as an adult only when all of these hold. Otherwise access is refused:
 
@@ -20,7 +20,7 @@ The server counts an athlete as an adult only when all of these hold. Otherwise 
 - The program and that intake both have the age group 18–35 or 36+. A missing age, a retired one (such as "18+"), or one that says adult while the other doesn’t, is refused.
 - The last time they accepted the terms, it wasn't as a 14–17 athlete.
 
-This rests on the age group the athlete chose. We don't verify age.
+These checks use the athlete’s self-reported age group. We don’t independently verify age.
 
 The check runs when the athlete allows access, and again in the same transaction as every read, preview and write, so a saved yes alone is never enough. An athlete who isn't eligible doesn't see the assistant section in App settings. If they still have a saved yes, they see only the switch, to turn it off. Turning off is open to every athlete.
 
@@ -70,4 +70,4 @@ If a tool shares or changes something new, update `ASSISTANT_DISCLOSURE` and bum
 3. Confirm each client accepts `openid` alone and that Clerk refuses additional scopes.
 4. **Live check with disposable accounts.** Allow, decline, turn off and turn on again from Claude and ChatGPT, on JWT and opaque tokens.
 5. **Privacy policy and App Review notes (#306).** Use the table and the "Turning it off" section above.
-6. **Athletes aged 14–17.** Access stays off for them during the pilot. Opening it later is Azhar's decision, and needs a new disclosure version.
+6. **Athletes aged 14–17.** Access stays off for them during the pilot. Changing this policy requires approval and a new disclosure version.
