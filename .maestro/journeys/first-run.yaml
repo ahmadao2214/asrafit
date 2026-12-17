@@ -24,8 +24,12 @@ url: ${VERIFY_URL}
 - assertVisible: "1/5"
 - assertVisible:
     id: "Basketball"
-# Pickleball is the last of the eight popular tiles; the list below the fold
-# starts after it.
+# Pickleball is the last of the eight popular tiles. Its row sits below the
+# fixed footer on the 625px web viewport, so swipe the page first.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 50%
+    duration: 800
 - tapOn:
     id: "Pickleball"
 - assertNotVisible:

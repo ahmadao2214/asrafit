@@ -177,7 +177,7 @@ function SportTile({
       onPress={onSelect}
       style={({ pressed }) => ({
         width,
-        minHeight: size === 'large' ? 128 : 96,
+        minHeight: size === 'large' ? 120 : 96,
         paddingHorizontal: SPACE[1],
         paddingVertical: SPACE[2],
         borderRadius: size === 'large' ? 16 : 12,
@@ -196,7 +196,7 @@ function SportTile({
         {/* Line in the words colour; the picked sport is solid in the marker. */}
         <SportMark
           sport={slug}
-          size={size === 'large' ? 60 : 48}
+          size={size === 'large' ? 52 : 48}
           finish={selected ? 'solid' : 'line'}
           color={String(selected ? markerColor : wordsColor)}
           ground={String(groundColor)}
