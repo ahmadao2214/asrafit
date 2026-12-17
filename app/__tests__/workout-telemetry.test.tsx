@@ -259,6 +259,20 @@ describe('Workout execution telemetry', () => {
       expect(mockTrackWorkoutStarted).not.toHaveBeenCalled()
     })
 
+    it('uses the new consent period after the only logged set is undone and logged again', async () => {
+      mockSession = buildSession()
+      const { result } = renderHook(() => useWorkoutExecution(mockSession._id))
+      act(() => result.current.warmup.finish({ skipped: true }))
+      mockCapturePeriod = null
+      act(() => result.current.updateSet(0, logged))
+      act(() => result.current.updateSet(0, open))
+      mockCapturePeriod = Symbol()
+      mockUpdate.mockResolvedValueOnce({ success: true, claimedStart: true })
+      act(() => result.current.updateSet(0, logged))
+      await flushAutosave()
+      expect(mockTrackWorkoutStarted).toHaveBeenCalledTimes(1)
+    })
+
     it('never claims a set undone during the debounce window', async () => {
       mockSession = buildSession()
       const { result } = renderHook(() => useWorkoutExecution(mockSession._id))

@@ -92,9 +92,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // workout_started goes out at most once per session: set when this visit
   // has sent it, and at load when an earlier visit did
   const startTrackedRef = useRef(false)
-  // The save can run seconds after the tap. A later opt-in cannot authorize
-  // an earlier set, even if another set or a reorder resets the debounce.
-  const firstSetPeriod = useRef<symbol | null | undefined>(undefined)
+  // A save can run seconds after the tap. Preserve tap order across edits
+  // and reorders, dropping only the sets that were undone before the save.
+  const loggedPeriods = useRef(new Map<string, symbol | null>())
   // The session opened past the warm-up or with a lift already logged or skipped
   const resumedRef = useRef(false)
 
@@ -170,9 +170,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const saveProgress = useCallback(
     async (progress: { exercises: ExerciseCompletion<ExerciseId>[]; exerciseOrder?: number[] }) => {
       if (!sessionId) return
+      const firstPeriod = loggedPeriods.current.values().next().value
       const saved = await updateProgress({ sessionId: sessionId as SessionId, ...progress })
-      if (saved?.success && saved.claimedStart)
-        trackStart('first_set_logged', firstSetPeriod.current)
+      if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
     },
     [sessionId, updateProgress, trackStart]
   )
@@ -239,9 +239,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // write even when the pause times out locally and lands later.
   const savePause = useCallback(
     async (progress: Parameters<typeof pauseSession>[0]) => {
+      const firstPeriod = loggedPeriods.current.values().next().value
       const saved = await pauseSession(progress)
-      if (saved?.success && saved.claimedStart)
-        trackStart('first_set_logged', firstSetPeriod.current)
+      if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
       return saved
     },
     [pauseSession, trackStart]
@@ -371,10 +371,14 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       // A set logged, edited, skipped or un-logged here: the athlete is on
       // this device, so a pause (an Exit elsewhere) ends before the save
       claimPause()
-      if (data.completed && !data.skipped && firstSetPeriod.current === undefined) {
-        firstSetPeriod.current = analytics.capturePeriod
+      const slot = completionSlotAt(queue.order, templateExercises, queue.position)
+      if (!startTrackedRef.current && slot !== undefined) {
+        const key = `${slot}:${setIndex}`
+        const periods = loggedPeriods.current
+        if (!data.completed || data.skipped) periods.delete(key)
+        else if (!periods.has(key)) periods.set(key, analytics.capturePeriod)
       }
-      logSet(completionSlotAt(queue.order, templateExercises, queue.position), setIndex, data)
+      logSet(slot, setIndex, data)
     },
     [logSet, queue.order, queue.position, templateExercises, claimPause]
   )
@@ -421,14 +425,14 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     let outcome: CompleteOutcome = { kind: 'finished' }
     try {
       const period = analytics.capturePeriod
+      const firstPeriod = loggedPeriods.current.values().next().value
       const saved = await completeSession({
         sessionId: sessionId as SessionId,
         exercises: currentPayload(),
         exerciseOrder,
       })
 
-      if (saved?.success && saved.claimedStart)
-        trackStart('first_set_logged', firstSetPeriod.current)
+      if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
 
       if (session?.userProgramId) {
         try {

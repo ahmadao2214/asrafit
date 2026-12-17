@@ -13,10 +13,24 @@ class AnalyticsPostHog extends PostHog {
     return Promise.resolve(undefined)
   }
 
+  private consentPeriod = Symbol()
+
+  discardPending() {
+    this.consentPeriod = Symbol()
+    this.setPersistedProperty(PostHogPersistedProperty.Queue, null)
+  }
+
   // Check consent again when the SDK flushes (including app background and 413 retries).
-  override sendBatch(...args: Parameters<PostHog['sendBatch']>): Promise<void> {
-    if (this.optedOut) return Promise.resolve()
-    return super.sendBatch(...args)
+  override async sendBatch(...args: Parameters<PostHog['sendBatch']>): Promise<void> {
+    if (this.optedOut) return
+    const period = this.consentPeriod
+    try {
+      await super.sendBatch(...args)
+    } catch (error) {
+      // The SDK can split and retry a rejected batch from its local snapshot,
+      // even after we've cleared the queue and a new user has opted in.
+      if (period === this.consentPeriod) throw error
+    }
   }
 }
 
@@ -88,13 +102,14 @@ export function createTelemetryTransport(config: TelemetryTransportConfig): Tele
     },
     reset() {
       // Supplying an explicit list drops the normally retained device ID.
+      client.discardPending()
       client.reset([PostHogPersistedProperty.OptedOut])
     },
     optOut() {
       // Use the SDK's synchronous, memory-only consent flag for enqueue and flush.
       client.setPersistedProperty(PostHogPersistedProperty.OptedOut, true)
       // PostHog preserves queued events across both opt-out and reset.
-      client.setPersistedProperty(PostHogPersistedProperty.Queue, null)
+      client.discardPending()
     },
     optIn() {
       client.setPersistedProperty(PostHogPersistedProperty.OptedOut, false)

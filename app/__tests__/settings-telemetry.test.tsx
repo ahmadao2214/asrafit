@@ -10,6 +10,7 @@ const mockUpdatePreferences = jest.fn()
 const mockSetOptOut = jest.fn()
 let mockAgeGroup: string = '18-35'
 let mockAnalyticsOptOut = false
+let mockUserId = 'user_123'
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), navigate: mockNavigate }),
@@ -37,7 +38,7 @@ jest.mock('@clerk/clerk-expo', () => ({
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({
     user: {
-      _id: 'user_123',
+      _id: mockUserId,
       name: 'Alex',
       email: 'alex@example.com',
       analyticsOptOut: mockAnalyticsOptOut,
@@ -70,6 +71,7 @@ describe('SettingsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockAgeGroup = '18-35'
+    mockUserId = 'user_123'
     mockAnalyticsOptOut = false
     mockUpdatePreferences.mockResolvedValue({})
   })
@@ -102,15 +104,34 @@ describe('SettingsScreen', () => {
     expect(queryByTestId('settings-analytics-trail')).toBeNull()
   })
 
-  it('turning analytics off saves the opt-out to Convex and the analytics SDK', async () => {
+  it('turning analytics off saves the opt-out to Convex for the lifecycle subscription', async () => {
     const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
     await act(async () => {
       fireEvent.press(getByTestId('settings-analytics'))
     })
     await waitFor(() => {
       expect(mockUpdatePreferences).toHaveBeenCalledWith({ analyticsOptOut: true })
-      expect(mockSetOptOut).toHaveBeenCalledWith(true)
+      expect(mockSetOptOut).not.toHaveBeenCalled()
     })
+  })
+
+  it('never re-enables capture from a previous account’s delayed save', async () => {
+    mockAnalyticsOptOut = true
+    let finish!: () => void
+    mockUpdatePreferences.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        })
+    )
+    const screen = render(<SettingsScreen />, { wrapper: AllTheProviders })
+    fireEvent.press(screen.getByTestId('settings-analytics'))
+    expect(mockUpdatePreferences).toHaveBeenCalledWith({ analyticsOptOut: false })
+    mockUserId = 'other_user'
+    screen.rerender(<SettingsScreen />)
+    await act(async () => finish())
+    expect(mockSetOptOut).not.toHaveBeenCalled()
+    expect(screen.getByTestId('settings-analytics').props.accessibilityState.checked).toBe(false)
   })
 
   it('says the preference was not saved when the mutation fails', async () => {

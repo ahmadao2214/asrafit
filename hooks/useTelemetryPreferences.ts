@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
-import { analytics } from '../lib/analytics'
 
 /** Pilot clients cannot record sessions, even with an older replay flag set. */
 export function useTelemetryPreferences({ analyticsOptOut }: { analyticsOptOut: boolean }) {
@@ -15,8 +14,8 @@ export function useTelemetryPreferences({ analyticsOptOut }: { analyticsOptOut: 
     setError(null)
     const nextOptOut = !on
     try {
+      // TelemetryLifecycle applies the current account’s subscribed preference.
       await updateTelemetryPreferences({ analyticsOptOut: nextOptOut })
-      analytics.setOptOut(nextOptOut)
     } catch (err) {
       console.error('Failed to update analytics preference:', err)
       setError("Couldn't save your preference. Try again.")

@@ -121,6 +121,31 @@ describe('Native PostHog transport', () => {
     expect(payload).not.toContain('syntheticB')
   })
 
+  it('discards a late 413 before the SDK can retry an old batch after re-enabling', async () => {
+    const transport = createTransport()
+    let rejectBatch!: () => void
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          rejectBatch = () => resolve({ status: 413, text: async () => '' })
+        })
+    )
+    transport.identify('earlier')
+    transport.capture('workout_opened')
+    await jest.advanceTimersByTimeAsync(15_000)
+    transport.optOut()
+    transport.optIn()
+    rejectBatch()
+    await jest.advanceTimersByTimeAsync(15_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    transport.capture('workout_completed')
+    await jest.advanceTimersByTimeAsync(15_000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).batch).toMatchObject([
+      { event: 'workout_completed' },
+    ])
+  })
+
   it.each([413, 503])('does not retry a failed batch after opt-out (HTTP %i)', async (status) => {
     const transport = createTransport()
     // The SDK logs the simulated HTTP error when it abandons the flush.
