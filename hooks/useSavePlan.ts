@@ -117,7 +117,8 @@ export function useSavePlan() {
       }
       // The plan is saved. The optional gender never holds it up or fails it,
       // even on a server without setGender; Profile can set it later.
-      if (account.gender && ageCheckMatches(draft)) {
+      // An account that changed during the save gets no one else's answer.
+      if (account.gender && clerk.user?.id === clerkUser.id && ageCheckMatches(draft)) {
         setGender({ gender: genderToSave(account.gender) }).catch(() =>
           console.error('Saving the optional profile answer failed')
         )

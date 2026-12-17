@@ -26,7 +26,7 @@ const mockClerk: {
   signOut: jest.Mock
 } = { user: null, signOut: jest.fn(async () => {}) }
 // The signed-in user the sheet sees through useUser
-let mockSignedIn: null | { primaryEmailAddress: { emailAddress: string } } = null
+let mockSignedIn: null | { id?: string; primaryEmailAddress: { emailAddress: string } } = null
 const mockSignUp = {
   create: jest.fn(async (_args: unknown) => ({})),
   prepareEmailAddressVerification: jest.fn(async (_args: unknown) => ({})),
@@ -353,7 +353,7 @@ describe('Save your plan', () => {
   })
 
   it('drops the answer when the athlete switches to a different account', async () => {
-    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
     await show()
     await press('save-plan-accept')
     await press('save-plan-gender')
@@ -361,7 +361,46 @@ describe('Save your plan', () => {
     await press('save-plan-gender')
     expect(screen.getByTestId('save-plan-gender-value')).toHaveTextContent('Boy or man')
     await press('save-plan-switch-account')
+    expect(mockClerk.signOut).toHaveBeenCalled()
+    // Clerk then tells the sheet that nobody is signed in.
+    mockSignedIn = null
+    screen.rerender(<FirstRunReveal />)
+    await act(async () => {})
     expect(screen.queryByTestId('save-plan-gender-value')).toBeNull()
+  })
+
+  it('never saves the answer to an account switched in from another tab', async () => {
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    signIn()
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-boy_man')
+    mockSignedIn = { id: 'user_2', primaryEmailAddress: { emailAddress: 'c@d.co' } }
+    mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
+    screen.rerender(<FirstRunReveal />)
+    await act(async () => {})
+    // The next account accepts the agreement for itself.
+    await press('save-plan-accept')
+    await press('save-plan-signed-in')
+    expect(router.replace).toHaveBeenCalled()
+    expect(mockSetGender).not.toHaveBeenCalled()
+  })
+
+  it('never saves the answer when the account changes during the save', async () => {
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    signIn()
+    mockCompleteIntake.mockImplementationOnce(async () => {
+      mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
+      return { keptExistingProgram: false }
+    })
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-boy_man')
+    await press('save-plan-signed-in')
+    expect(mockCompleteIntake).toHaveBeenCalled()
+    expect(mockSetGender).not.toHaveBeenCalled()
   })
 
   it('tells the Program tab when an existing program was kept', async () => {

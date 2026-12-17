@@ -59,6 +59,14 @@ export function useSavePlanSheet({
   const completedFor = useRef<string | null>(null)
   const wasOpen = useRef(false)
   const hasDraft = !!draft
+  // The answer belongs to whoever was signed in, so it goes when they do, even
+  // from another tab. One picked signed out stays for the account made here.
+  const accountId = clerkUser?.id
+  const lastAccount = useRef(accountId)
+  useEffect(() => {
+    if (lastAccount.current && lastAccount.current !== accountId) setGender(undefined)
+    lastAccount.current = accountId
+  }, [accountId])
   useEffect(() => {
     if (open && !wasOpen.current) analytics.trackFirstRunSaveSheetOpened({ has_draft: hasDraft })
     wasOpen.current = open
@@ -290,11 +298,7 @@ export function useSavePlanSheet({
     },
     onSaveSignedIn: () =>
       void submit(() => finish('existing_session', { name: name || undefined })),
-    onSwitchAccount: () => {
-      // The answer belongs to whoever was signed in.
-      setGender(undefined)
-      void submit(() => clerk.signOut())
-    },
+    onSwitchAccount: () => void submit(() => clerk.signOut()),
     onSignInInstead: () => {
       if (inFlight.current) return
       setOpen(false)
