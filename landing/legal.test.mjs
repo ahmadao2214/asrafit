@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACCESS_CONFIG } from './config.mjs'
 import { readContact } from './contact.mjs'
@@ -52,6 +52,8 @@ describe('public AsraFit site', () => {
       [...home.matchAll(/\/assets\/exercises\/[a-f0-9]+\.mp4/g)].map((m) => m[0])
     )
     expect(clips.size).toBe(42)
+    // No leftovers: every stored clip is on the page.
+    expect(readdirSync(join(__dirname, 'assets/exercises')).length).toBe(clips.size)
     for (const path of [
       ...clips,
       '/assets/af.svg',
