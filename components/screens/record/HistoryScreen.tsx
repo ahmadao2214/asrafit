@@ -248,10 +248,17 @@ export function HistoryScreen({
   hostTabBar = false,
   testID = 'history',
 }: HistoryScreenProps) {
-  const historyRef = useTourTarget('history')
-  const completed = historyRef
-    ? weeks.flatMap((week) => week.sessions).find((session) => session.status !== 'not-finished')
-    : undefined
+  const completed =
+    onOpenSession &&
+    weeks
+      .find((week) => week.sessions.some((session) => session.status !== 'not-finished'))
+      ?.sessions.find((session) => session.status !== 'not-finished')
+  const historyRef = useTourTarget(
+    'history',
+    completed
+      ? undefined
+      : 'History keeps unfinished workouts too. Finish a workout to review your sets and weights here.'
+  )
   const total = weeks.reduce((sum, week) => sum + week.sessions.length, 0)
 
   return (
@@ -259,6 +266,7 @@ export function HistoryScreen({
       sport={sport}
       scheme={scheme}
       supporting={summary ?? `${total} ${total === 1 ? 'workout' : 'workouts'} logged`}
+      summaryRef={completed ? undefined : historyRef}
       activeTab="history"
       hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}

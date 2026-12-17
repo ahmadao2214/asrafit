@@ -6,12 +6,12 @@ A newly saved Program offers a quick tour without covering the week. A returning
 
 - `app-tour-offer` leaves Program usable until the athlete chooses Take a quick tour.
 - `app-tour-replay` opens the saved week from Profile. Back crosses from Today to Program.
-- `app-tour-targets` shows one hint per tab. Each action names the next tab.
+- `app-tour-targets` shows one hint per tab. Each action names the next tab. A rest day with no upcoming workout highlights the rest heading. History with only unfinished workouts highlights the summary.
 - `app-tour-done` returns to Today without opening a report or starting a workout.
 
 ## How to get to it (user POV)
 
-Choose Take a quick tour on your saved plan or Replay app tour under Settings in Profile. Follow the named buttons or exit early with Skip. Choose Go to Today at the end.
+Choose Take a quick tour on your saved plan or Replay app tour under Settings in Profile. Follow the named buttons or exit early with Skip. At the last stop, Skip stays on Profile and Go to Today ends the tour on Today.
 
 ## Driving it with Maestro
 

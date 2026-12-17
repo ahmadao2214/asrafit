@@ -7,14 +7,14 @@ export const steps = [
     tab: 'program',
     id: 'week',
     title: 'Your training week',
-    hint: 'Open a workout to see the exercises. To move it to another day, choose Modify your schedule.',
+    hint: 'Open a workout to preview its exercises. Use Modify your schedule to move it.',
     action: 'See Today',
   },
   {
     tab: 'today',
     id: 'workout',
     title: 'Today’s workout',
-    hint: 'Tap the workout title for a preview. Start Workout opens your session when you’re ready.',
+    hint: 'Start Workout opens today’s session. You’ll log each set as you go.',
     action: 'See History',
   },
   {

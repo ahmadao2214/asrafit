@@ -222,10 +222,13 @@ function TodayInner({
           ? 'preview'
           : 'pregame'
 
+  const canOpenNext = Boolean(schedule[0] && onOpenUpNext)
   const workoutRef = useTourTarget(
     !starting && !startPending && status !== 'pregame' ? 'workout' : undefined,
     status === 'off'
-      ? 'Rest day today. Tap your next scheduled workout to see what’s ahead.'
+      ? canOpenNext
+        ? 'Rest day today. Tap your next scheduled workout to see what’s ahead.'
+        : 'Today is a rest day. Check Program for your next workout.'
       : 'Tap the workout title to review the exercises.'
   )
   let board: React.ReactNode = null
@@ -317,6 +320,7 @@ function TodayInner({
     board = (
       <Scoreboard
         status="off"
+        titleRef={canOpenNext ? undefined : workoutRef}
         title="Rest day"
         note="No session today. Recover and come back for the next one."
         cells={offDayCells(schedule[0], testID)}

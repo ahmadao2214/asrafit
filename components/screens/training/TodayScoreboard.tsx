@@ -15,6 +15,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Pressable,
+  View,
   useWindowDimensions,
   type LayoutChangeEvent,
   type StyleProp,
@@ -414,10 +415,12 @@ export function Scoreboard({
                 </XStack>
               </Pressable>
             ) : (
-              <XStack minH={MIN_TOUCH} items="center" gap="$3">
-                {titleText}
-                {titleAccessory}
-              </XStack>
+              <View ref={titleRef} collapsable={false}>
+                <XStack minH={MIN_TOUCH} items="center" gap="$3">
+                  {titleText}
+                  {titleAccessory}
+                </XStack>
+              </View>
             )}
           </Rise>
           {note ? <Supporting pb="$1">{note}</Supporting> : null}

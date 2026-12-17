@@ -56,7 +56,17 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 jest.mock('../../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
 
-function Tabs({ rest, empty, loading }: { rest?: boolean; empty?: boolean; loading?: boolean }) {
+function Tabs({
+  rest,
+  empty,
+  loading,
+  fallback,
+}: {
+  fallback?: boolean
+  rest?: boolean
+  empty?: boolean
+  loading?: boolean
+}) {
   const tour = useAppTour()
   const theme = { sport: 'basketball', scheme: 'whiteboard' } as const
   if (loading) return null
@@ -74,7 +84,27 @@ function Tabs({ rest, empty, loading }: { rest?: boolean; empty?: boolean; loadi
       return empty ? (
         <HistoryEmptyScreen {...theme} onStartWorkout={mockAction} />
       ) : (
-        <HistoryScreen {...theme} onOpenSession={mockAction} />
+        <HistoryScreen
+          {...theme}
+          weeks={
+            fallback
+              ? [
+                  {
+                    label: 'This week',
+                    sessions: [
+                      {
+                        id: 'incomplete',
+                        name: 'Upper',
+                        dateLabel: 'Today',
+                        status: 'not-finished',
+                      },
+                    ],
+                  },
+                ]
+              : undefined
+          }
+          onOpenSession={mockAction}
+        />
       )
     case 'profile':
       return (
@@ -90,6 +120,7 @@ function Tabs({ rest, empty, loading }: { rest?: boolean; empty?: boolean; loadi
       return (
         <TodayScreen
           {...(rest ? TODAY_REST_DAY : TODAY)}
+          {...(fallback ? { upcoming: [], upNext: undefined } : {})}
           onOpenUpNext={mockAction}
           onStartWorkout={mockAction}
           onOpenWorkout={mockAction}
@@ -361,6 +392,22 @@ describe('app tour', () => {
     ])
     expect(mockAction).not.toHaveBeenCalled()
     expect(screen.getByTestId('today-primary')).toBeTruthy()
+  })
+
+  it('keeps all four stops with no upcoming or finished sessions and can stay on Profile', async () => {
+    render(app({ rest: true, fallback: true }))
+    await act(async () => {})
+    tap('tour-offer')
+    next('week')
+    expect(screen.getByTestId('tour-hint-workout')).toHaveTextContent(/Check Program/)
+    next('workout')
+    expect(screen.getByTestId('tour-hint-history')).toHaveTextContent(/unfinished/)
+    next('history')
+    expect(screen.getByTestId('tour-done')).toBeTruthy()
+    tap('tour-skip')
+    expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/profile')
+    expect(screen.getByTestId('profile-feedback-bug')).toBeTruthy()
+    expect(mockAction).not.toHaveBeenCalled()
   })
 
   it('shows the next session on a rest day and skips the absent Start in both directions', async () => {

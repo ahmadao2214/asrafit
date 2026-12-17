@@ -115,6 +115,10 @@ export function TourOverlay({
               py="$3"
               gap="$2"
             >
+              <XStack items="center" justify="space-between" gap="$2">
+                {placement ? <Overline aria-hidden>{progress}</Overline> : null}
+                <TextAction label="Skip" testID="tour-skip" onPress={onSkip} />
+              </XStack>
               {placement ? (
                 <ScrollView key={step.id} style={{ flexShrink: 1, flexGrow: 0 }}>
                   <View
@@ -124,8 +128,7 @@ export function TourOverlay({
                     accessibilityLabel={`${title}. ${hint}`}
                     {...(Platform.OS === 'web' ? { tabIndex: 0 } : null)}
                   >
-                    <Overline>{progress}</Overline>
-                    <SectionTitle mt="$1">{step.title}</SectionTitle>
+                    <SectionTitle>{step.title}</SectionTitle>
                     <Body mt="$1" testID={`tour-hint-${step.id}`}>
                       {hint}
                     </Body>
@@ -133,9 +136,6 @@ export function TourOverlay({
                 </ScrollView>
               ) : null}
               <XStack items="center" gap="$3" flexWrap="wrap">
-                {!last || !placement ? (
-                  <TextAction label="Skip" testID="tour-skip" onPress={onSkip} />
-                ) : null}
                 {placement && onBack ? (
                   <TextAction label="Back" testID="tour-back" onPress={onBack} />
                 ) : null}

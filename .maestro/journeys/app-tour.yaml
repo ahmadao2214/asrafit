@@ -72,6 +72,7 @@ url: ${VERIFY_URL}
 - assertVisible: ".*Report a bug privately.*"
 - assertNotVisible:
     id: tour-report-bug
+- assertVisible: "Skip"
 - takeScreenshot: 05-profile
 - tapOn: "Go to Today"
 - extendedWaitUntil:

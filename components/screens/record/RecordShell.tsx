@@ -1,7 +1,7 @@
 import type { BugScreen } from '../../../lib/bugScreens'
 import { useBugAction } from '../../feedback/BugAction'
 import React, { type ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -27,6 +27,7 @@ export interface RecordShellProps {
   title?: string
   /** One muted line under the title. */
   supporting?: string
+  summaryRef?: React.Ref<React.ComponentRef<typeof View>>
   /** Renders a flush-left Back text action above the title. */
   onBack?: () => void
   backLabel?: string
@@ -57,6 +58,7 @@ function RecordShellInner({
   ground = 'instrument',
   title,
   supporting,
+  summaryRef,
   onBack,
   backLabel = 'Back',
   contextLabel,
@@ -111,13 +113,13 @@ function RecordShellInner({
 
             {activeTab === 'history' ? (
               <XStack items="center" gap="$2">
-                <YStack flex={1}>
+                <View ref={summaryRef} collapsable={false} style={{ flex: 1 }}>
                   {supporting ? (
                     <Supporting numeric testID={`${testID}-supporting`}>
                       {supporting}
                     </Supporting>
                   ) : null}
-                </YStack>
+                </View>
                 {report}
               </XStack>
             ) : title || supporting ? (
