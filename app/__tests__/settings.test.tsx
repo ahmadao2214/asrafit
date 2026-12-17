@@ -21,6 +21,7 @@ jest.mock('react-native-safe-area-context', () => ({
 
 const mockDeleteMyAccount = jest.fn()
 jest.mock('convex/react', () => ({
+  useConvex: () => ({}),
   useQuery: () => ({ ageGroup: '18-35' }),
   useQueries: () => ({ status: { eligible: true, granted: false } }),
   useMutation: () => jest.fn(),

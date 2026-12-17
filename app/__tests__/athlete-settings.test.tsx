@@ -16,6 +16,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({}),
   useQuery: () => undefined,
   useQueries: () => ({ status: { eligible: true, granted: true } }),
   useMutation: () => jest.fn(),

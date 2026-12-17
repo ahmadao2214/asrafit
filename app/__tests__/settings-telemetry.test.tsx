@@ -7,8 +7,9 @@ import SettingsScreen from '../(athlete)/settings'
 
 const mockNavigate = jest.fn()
 const mockUpdatePreferences = jest.fn()
-const mockRestore = jest.fn()
-const mockPauseForOptOut = jest.fn(() => mockRestore)
+const mockCurrent = jest.fn()
+const mockSettle = jest.fn()
+const mockPauseForOptOut = jest.fn(() => mockSettle)
 let mockAgeGroup: string = '18-35'
 let mockAnalyticsOptOut = false
 let mockUserId = 'user_123'
@@ -22,6 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ watchQuery: () => ({ localQueryResult: mockCurrent }) }),
   useQuery: () => ({ ageGroup: mockAgeGroup }),
   useQueries: () => ({ status: { eligible: true, granted: false } }),
   useMutation: () => mockUpdatePreferences,
@@ -127,12 +129,33 @@ describe('SettingsScreen', () => {
     const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
     fireEvent.press(getByTestId('settings-analytics'))
     expect(mockPauseForOptOut).toHaveBeenCalledTimes(1)
-    expect(mockRestore).not.toHaveBeenCalled()
+    expect(mockSettle).not.toHaveBeenCalled()
     await act(async () => {
       finish()
     })
     expect(mockPauseForOptOut).toHaveBeenCalledTimes(1)
   })
+
+  it.each([
+    ['user_123', false, 'superseded'],
+    ['user_123', true, 'saved'],
+    ['other', false, 'saved'],
+  ])(
+    'settles after a successful save with latest preference for %s set to %s',
+    async (id, out, result) => {
+      mockUpdatePreferences.mockResolvedValueOnce({
+        _id: 'user_123',
+        clerkId: 'account',
+        analyticsOptOut: true,
+      })
+      mockCurrent.mockReturnValueOnce({ _id: id, analyticsOptOut: out })
+      const screen = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('settings-analytics'))
+      })
+      expect(mockSettle).toHaveBeenCalledWith(result)
+    }
+  )
 
   it('never re-enables capture from a previous account’s delayed save', async () => {
     mockAnalyticsOptOut = true
@@ -161,7 +184,7 @@ describe('SettingsScreen', () => {
       fireEvent.press(getByTestId('settings-analytics'))
     })
     expect(getByTestId('settings-privacy-error')).toHaveTextContent(/Couldn't save your preference/)
-    expect(mockRestore).toHaveBeenCalledTimes(1)
+    expect(mockSettle).toHaveBeenCalledWith('failed')
     expect(getByTestId('settings-analytics').props.accessibilityState.checked).toBe(true)
   })
 

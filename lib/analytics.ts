@@ -94,7 +94,12 @@ export class AnalyticsService {
     return this.captureReady && !this.optedOut ? this.period : null
   }
 
-  private pendingOptOut: { accountId: string; athleteId: string; requests: number } | null = null
+  private pendingOptOut: {
+    accountId: string
+    athleteId: string
+    requests: number
+    saved: boolean
+  } | null = null
   private lastScreenName: string | null = null
   private runtimeContext: TelemetryRuntimeContext = {}
   private readonly captureReadyListeners = new Set<() => void>()
@@ -163,21 +168,24 @@ export class AnalyticsService {
     return this.captureReady
   }
 
-  /** Pause immediately. Only a failed save for this same signed-in account may roll back. */
-  pauseForOptOut(): () => void {
+  /** Pause at the tap. A late completion cannot change another account’s consent. */
+  pauseForOptOut(): (result: 'saved' | 'superseded' | 'failed') => void {
     if (!this.pendingOptOut) {
       const accountId = this.lastAccountId
       const athleteId = this.lastIdentifiedId
       this.setOptOut(true)
       if (!accountId || !athleteId) return () => {}
-      this.pendingOptOut = { accountId, athleteId, requests: 0 }
+      this.pendingOptOut = { accountId, athleteId, requests: 0, saved: false }
     }
     const pause = this.pendingOptOut
     pause.requests++
-    return () => {
-      if (this.pendingOptOut !== pause || --pause.requests > 0) return
+    return (result) => {
+      if (this.pendingOptOut !== pause) return
+      if (result !== 'failed') pause.saved = result === 'saved'
+      if (--pause.requests > 0) return
       this.pendingOptOut = null
-      if (this.captureReady) this.syncIdentity(pause.athleteId, false, pause.accountId)
+      if (!pause.saved && this.captureReady)
+        this.syncIdentity(pause.athleteId, false, pause.accountId)
     }
   }
 
