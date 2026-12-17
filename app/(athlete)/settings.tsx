@@ -107,7 +107,7 @@ export default function AthleteSettingsScreen() {
   const [askingUser, setAskingUser] = useState<string | null>(null)
   const asking = Boolean(user) && assistant.eligible === true && askingUser === user?._id
   // Offered to adults only. An earlier yes stays in reach so it can be taken back.
-  const assistantRestricted = assistant.eligible === false && assistant.on
+  const assistantRestricted = assistant.eligible !== true && assistant.on
   const onToggleAssistant = (next: boolean) => {
     if (!next) return void assistant.revoke()
     assistant.clearError()

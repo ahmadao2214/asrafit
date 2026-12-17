@@ -93,14 +93,15 @@ url: ${VERIFY_URL}
     id: settings-address
 - runFlow:
     when:
-      notVisible: "Connect your AI assistant"
+      true: ${VERIFY_ASSISTANT_ACCESS == 'closed'}
     commands:
+      - assertNotVisible: 'Connect your AI assistant'
       - assertNotVisible:
           id: "settings-assistant-access|Assistant access"
       - takeScreenshot: 02-assistant-unavailable
 - runFlow:
     when:
-      visible: "Connect your AI assistant"
+      true: ${VERIFY_ASSISTANT_ACCESS == 'enabled'}
     commands:
       # Access is off for a new athlete: no address, no setup steps. The section
       # appears once the server has confirmed the athlete is an adult.

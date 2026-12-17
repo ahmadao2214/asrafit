@@ -8,6 +8,7 @@ import { ASSISTANT_ACCESS_VERSION, ASSISTANT_DISCLOSURE } from '../../lib/assist
 const mockAllow = jest.fn()
 const mockRevoke = jest.fn()
 // The server's adult check: an error is a server from before the check existed
+let mockGranted = false
 let mockEligible: boolean | undefined | Error = true
 let mockUser: { _id: string; assistantAccess?: object } = { _id: 'user_1' }
 
@@ -19,7 +20,12 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 jest.mock('convex/react', () => ({
   useQuery: () => undefined,
-  useQueries: () => ({ eligible: mockEligible }),
+  useQueries: () => ({
+    status:
+      typeof mockEligible === 'boolean'
+        ? { eligible: mockEligible, granted: mockGranted }
+        : mockEligible,
+  }),
   useMutation: (reference: never) => {
     const name = jest.requireActual('convex/server').getFunctionName(reference)
     if (name === 'assistantAccess:allow') return mockAllow
@@ -58,6 +64,7 @@ describe('App settings: assistant access', () => {
     jest.clearAllMocks()
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
     mockUser = { _id: 'user_1' }
+    mockGranted = false
     mockEligible = true
     mockAllow.mockResolvedValue(null)
     mockRevoke.mockResolvedValue(null)
@@ -92,6 +99,7 @@ describe('App settings: assistant access', () => {
 
     // The switch follows the saved answer
     expect(checked(screen)).toBe(false)
+    mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
     screen.rerender(
       <TamaguiProvider config={config}>
@@ -112,12 +120,38 @@ describe('App settings: assistant access', () => {
   })
 
   it('turns off in one press', async () => {
+    mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
     const screen = render(ui)
     await press(screen, 'settings-assistant-access')
     expect(mockRevoke).toHaveBeenCalledWith({})
     expect(mockAllow).not.toHaveBeenCalled()
   })
+
+  it('lets an older build revoke permission granted on a newer build', async () => {
+    mockGranted = true
+    mockUser = { _id: 'user_1', assistantAccess: { version: 'newer', allowedAt: 1 } }
+    const screen = render(ui)
+    expect(checked(screen)).toBe(true)
+    await press(screen, 'settings-assistant-access')
+    expect(mockRevoke).toHaveBeenCalledWith({})
+    expect(mockAllow).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, new Error('unavailable')])(
+    'offers only revocation while status is unavailable (%s)',
+    async (answer) => {
+      mockEligible = answer
+      mockUser = { _id: 'user_1', assistantAccess: { version: 'newer', allowedAt: 1 } }
+      const screen = render(ui)
+      expect(checked(screen)).toBe(true)
+      expect(screen.queryByTestId('settings-address')).toBeNull()
+      expect(screen.queryByTestId('settings-copy-prompt')).toBeNull()
+      await press(screen, 'settings-assistant-access')
+      expect(mockRevoke).toHaveBeenCalledWith({})
+      expect(mockAllow).not.toHaveBeenCalled()
+    }
+  )
 
   it('asks again after the disclosure changed', () => {
     mockUser = { _id: 'user_1', assistantAccess: { version: 'old', allowedAt: 1 } }
@@ -127,6 +161,7 @@ describe('App settings: assistant access', () => {
   it('says access is still on when turning it off fails', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     mockRevoke.mockRejectedValue(new Error('network'))
+    mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
     const screen = render(ui)
     await press(screen, 'settings-assistant-access')
@@ -176,9 +211,10 @@ describe('App settings: assistant access', () => {
 
   it('only lets an athlete under 18 take back an earlier yes', async () => {
     mockEligible = false
+    mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
     const screen = render(ui)
-    expect(screen.getByText(/can’t read your program right now/)).toBeTruthy()
+    expect(screen.getByText(/withdraw permission for all connected assistants/)).toBeTruthy()
     expect(screen.queryByTestId('settings-address')).toBeNull()
     expect(screen.queryByTestId('settings-copy-prompt')).toBeNull()
     await press(screen, 'settings-assistant-access')
@@ -188,6 +224,7 @@ describe('App settings: assistant access', () => {
 
   it('can still be turned off in a build with no connector address', async () => {
     delete process.env.EXPO_PUBLIC_CONVEX_URL
+    mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
     const screen = render(ui)
     expect(screen.getByTestId('settings-no-address')).toBeTruthy()

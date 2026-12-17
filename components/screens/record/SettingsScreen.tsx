@@ -50,8 +50,7 @@ export const ANALYTICS_OFF_COPY = `Off. ${APP_NAME} doesn't send usage data from
 export const ASSISTANT_ON_COPY =
   'Assistants you’ve signed in can read your program. Turn off to stop them.'
 export const ASSISTANT_OFF_COPY = 'Off. No assistant can read or change your program.'
-export const ASSISTANT_ADULTS_COPY =
-  'Assistants can’t read your program right now. Turn off to withdraw your permission.'
+export const ASSISTANT_ADULTS_COPY = 'Turn off to withdraw permission for all connected assistants.'
 const REPLAY_COPY =
   'Records masked layout interactions on web to spot UI bugs. All text and inputs are masked, and Profile, Settings, and Intake are never recorded.'
 

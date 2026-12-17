@@ -3,15 +3,11 @@ import { useMutation, useQueries } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { api } from '../convex/_generated/api'
 import { APP_NAME } from '../lib/appName'
-import {
-  ASSISTANT_ACCESS_VERSION,
-  assistantAccessAllowed,
-  type AssistantAccess,
-} from '../lib/assistantAccess'
+import { ASSISTANT_ACCESS_VERSION, type AssistantAccess } from '../lib/assistantAccess'
 
 // useQueries hands back an error instead of throwing it, so App settings still
 // opens on a server from before this query existed.
-const ELIGIBLE = { eligible: { query: api.assistantAccess.eligible, args: {} } }
+const STATUS = { status: { query: api.assistantAccess.status, args: {} } }
 
 /**
  * The athlete's assistant permission. `on` is what the server has saved, never
@@ -23,8 +19,11 @@ const ELIGIBLE = { eligible: { query: api.assistantAccess.eligible, args: {} } }
 export function useAssistantAccess(access: AssistantAccess | undefined) {
   const allowAccess = useMutation(api.assistantAccess.allow)
   const revokeAccess = useMutation(api.assistantAccess.revoke)
-  const { eligible: answer } = useQueries(ELIGIBLE)
-  const eligible = typeof answer === 'boolean' ? answer : undefined
+  const { status } = useQueries(STATUS)
+  const result = status instanceof Error ? undefined : status
+  const eligible = result?.eligible
+  // While status is unavailable, a saved grant can only be withdrawn.
+  const on = result?.granted ?? (access != null && access.revokedAt === undefined)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -50,7 +49,7 @@ export function useAssistantAccess(access: AssistantAccess | undefined) {
 
   return {
     eligible,
-    on: assistantAccessAllowed(access),
+    on,
     saving,
     error,
     clearError: () => setError(null),

@@ -89,13 +89,16 @@ export async function requireAssistantAccess(
   return user
 }
 
-/** Whether the app may offer assistant access to the signed-in athlete. */
-export const eligible = query({
+/** Resolve disclosure versions on the server so older apps can revoke a newer grant. */
+export const status = query({
   args: {},
-  returns: v.boolean(),
+  returns: v.object({ eligible: v.boolean(), granted: v.boolean() }),
   handler: async (ctx) => {
     const user = await getCurrentUser(ctx)
-    return assistantAuthorizationReady() && user !== null && (await isEligible(ctx, user))
+    return {
+      eligible: assistantAuthorizationReady() && user !== null && (await isEligible(ctx, user)),
+      granted: assistantAccessAllowed(user?.assistantAccess),
+    }
   },
 })
 

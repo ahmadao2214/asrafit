@@ -43,7 +43,10 @@ describe('assistant access', () => {
   it('does not offer or grant access until the provider can refuse minors before sign-in', async () => {
     delete process.env.MCP_ADULT_VERIFIED_ISSUER
     const { asAthlete, saved } = await unanswered()
-    expect(await asAthlete.query(api.assistantAccess.eligible, {})).toBe(false)
+    expect(await asAthlete.query(api.assistantAccess.status, {})).toEqual({
+      eligible: false,
+      granted: false,
+    })
     await expect(asAthlete.mutation(api.assistantAccess.allow, { version })).rejects.toThrow()
     expect(await saved()).toBeNull()
   })
@@ -172,7 +175,10 @@ describe('assistant access is for adults', () => {
     const f = await fixture()
     await setAges(f, program, intake)
     await expect(read(f)).rejects.toThrow(/assistant_access_off/)
-    expect(await f.asAthlete.query(api.assistantAccess.eligible, {})).toBe(false)
+    expect(await f.asAthlete.query(api.assistantAccess.status, {})).toEqual({
+      eligible: false,
+      granted: true,
+    })
 
     const g = await unanswered()
     await setAges(g, program, intake)
@@ -211,8 +217,14 @@ describe('assistant access is for adults', () => {
 
   it('offers access to an adult, and to nobody signed out', async () => {
     const f = await fixture()
-    expect(await f.asAthlete.query(api.assistantAccess.eligible, {})).toBe(true)
-    expect(await f.t.query(api.assistantAccess.eligible, {})).toBe(false)
+    expect(await f.asAthlete.query(api.assistantAccess.status, {})).toEqual({
+      eligible: true,
+      granted: true,
+    })
+    expect(await f.t.query(api.assistantAccess.status, {})).toEqual({
+      eligible: false,
+      granted: false,
+    })
   })
 
   it('still lets an athlete under 18 take back a yes', async () => {
@@ -226,7 +238,10 @@ describe('assistant access is for adults', () => {
   /** Back to an adult profile: the old yes stays off until the athlete gives a new one. */
   async function expectNewYesNeeded(f: Awaited<ReturnType<typeof unanswered>>) {
     expect(await f.saved()).toMatchObject({ revokedAt: expect.any(Number) })
-    expect(await f.asAthlete.query(api.assistantAccess.eligible, {})).toBe(true)
+    expect(await f.asAthlete.query(api.assistantAccess.status, {})).toEqual({
+      eligible: true,
+      granted: false,
+    })
     await expect(read(f)).rejects.toThrow(/assistant_access_off/)
     await f.asAthlete.mutation(api.assistantAccess.allow, { version })
     expect(await read(f)).not.toBeNull()
