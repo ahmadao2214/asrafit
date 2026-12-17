@@ -1,10 +1,10 @@
 import { useContext, useLayoutEffect } from 'react'
-import { AppState, Dimensions, Image, Platform, Text, type HostInstance } from 'react-native'
+import { AppState, Dimensions, Image, Platform, Text, View, type HostInstance } from 'react-native'
 import { Image as SvgImage } from 'react-native-svg'
 import { withTiming } from 'react-native-reanimated'
 import { act, render } from '@testing-library/react-native'
 import { LaunchBoundary } from '../LaunchBoundary'
-import { LaunchArt, LAUNCH_EXIT_MS, drawnFraction, exitFrame } from '../LaunchArt'
+import { LaunchArt, LAUNCH_EXIT_MS, drawnFraction, exitFrame, markCenter } from '../LaunchArt'
 import { LaunchContext, useTodayLaunch, WelcomeMarkContext } from '../LaunchContext'
 
 jest.mock('react-native-worklets', () => ({ scheduleOnRN: (fn: () => void) => fn() }))
@@ -179,14 +179,52 @@ it('keeps the approved chalk pace and reaches the measured edge at the end', () 
     expect(drawnFraction(u + 0.067 * Math.sin(2 * Math.PI * u))).toBeCloseTo(u, 5)
   }
   const target = { x: 20, y: 589, width: 350, height: 48 }
-  expect(exitFrame(0, 390, 844, target)).toMatchObject({ y: 259.5, downY: 291 })
-  expect(exitFrame(1, 390, 844, target)).toMatchObject({
+  expect(exitFrame(0, 390, markCenter(844), target)).toMatchObject({ y: 259.5, downY: 291 })
+  expect(exitFrame(1, 390, markCenter(844), target)).toMatchObject({
     downY: 589,
     veil: 0,
     trail: 0,
     topAlpha: 0,
     downAlpha: 0,
   })
+})
+
+it('exits from the rendered center when Today is ready before the mark has shifted', () => {
+  jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 1, fontScale: 1 })
+  const target = { x: 20, y: 589, width: 350, height: 48 }
+  const props = { presented: true, onDrawn: jest.fn(), onExited: jest.fn(), welcomeMark: null }
+  const view = render(<LaunchArt {...props} today={false} />)
+  view.rerender(<LaunchArt {...props} today exitTo={target} />)
+  const center = view
+    .UNSAFE_getAllByType(View)
+    .find((node) => node.props.style?.[0]?.justifyContent === 'center')
+  expect(center?.props.style[1].transform).toContainEqual({ translateY: 0 })
+  expect(exitFrame(0, 390, 422, target)).toMatchObject({ y: 381.5, downY: 413 })
+  expect(exitFrame(0, 390, 361, target)).toMatchObject({ y: 320.5, downY: 352 })
+  expect(exitFrame(1, 390, 361, target).downY).toBe(target.y)
+})
+
+it('keeps Start covered until the drawing clears when Today mounts late', () => {
+  const target = { x: 16, y: 386, width: 358, height: 48 }
+  for (const cy of [422, 361]) {
+    for (const t of [0, 0.23, 0.41]) {
+      expect(exitFrame(t, 390, cy, target)).toMatchObject({
+        overlaps: true,
+        veil: 1,
+        trail: 0,
+        topAlpha: 0,
+        downAlpha: 0,
+      })
+    }
+    expect(exitFrame(0.41, 390, cy, target).lift).toBe(1)
+    expect(exitFrame(1, 390, cy, target).veil).toBe(0)
+  }
+  expect(exitFrame(0, 390, markCenter(844), target)).toMatchObject({
+    overlaps: false,
+    downAlpha: 1,
+    trail: 1,
+  })
+  expect(exitFrame(1, 390, markCenter(844), target).downY).toBe(target.y)
 })
 
 it('hands off only after the workout query settles, then leaves later updates alone', () => {

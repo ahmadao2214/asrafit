@@ -1,8 +1,8 @@
 # AsraFit beta site
 
-[The landing page](https://wanderfit-beta.vercel.app/) and [the web app](https://wanderfit-web-beta.vercel.app/) are separate Vercel projects. Keep those links until `asrafit.app` and `app.asrafit.app` pass the [cutover checks](../docs/ASRAFIT_BETA_CUTOVER.md).
+[The landing page](https://asrafit.app/) and [the web app](https://app.asrafit.app/) use separate Vercel projects. The old landing host redirects to this site. Both web app hosts remain active during the [cutover](../docs/ASRAFIT_BETA_CUTOVER.md).
 
-Merging here doesn't deploy. The live page was last released from a separate package, with the same exercise clips as this folder but older signup and policy text.
+Merging here doesn't deploy. The December 17 release included the signup and policy pages from this folder. Preserve the live-only November 22 policy archives and legacy asset paths on future releases. See the [release record](../docs/ASRAFIT_BETA_CUTOVER.md#landing-release-on-december-17-2026).
 
 ## Preview locally
 
@@ -18,8 +18,8 @@ From the repository root, run `python3 -m http.server 4174 --directory landing`.
 
 - Change install destinations in `config.mjs`. Keep the existing TestFlight invite and APK until a replacement is available.
 - Edit policies in `privacy/`, `terms/`, `refunds/` and `delete-account/`. The product is AsraFit. WanderFit remains the operator under the pilot terms and privacy policy. These drafts still need attorney review. Keep the original documents at `/terms` and `/privacy` for older apps that save version `2026-12-16`. Each revision needs a new pair of directories under `terms/<version>/` and `privacy/<version>/`. Preserve published copies. Update both version lines, their cross-links, the site navigation, the links above the original documents, the sitemap, `policyVersion` in the sync script and `LEGAL_VERSIONS.termsVersion` in `lib/legal.ts`. Publish and check both new URLs before releasing an app that records that revision.
-- Run `node scripts/brand-assets/build.mjs --check` to verify the native artwork. Run `node landing/scripts/sync-homepage.mjs` to copy the app, favicon and touch icons and refresh the inline marks, metadata, sitemap, robots file, embedded policies, links and desktop QR code. The code opens `https://wanderfit-beta.vercel.app/#access` on the phone with its platform first, without submitting signup details. Commit the generated homepage. The static host needs no build step.
-- Run `node landing/scripts/generate-flyer-qr.mjs` to refresh **both** `assets/flyer-qr.svg` and `assets/flyer-qr.png`. They encode `https://wanderfit-beta.vercel.app/?ref=gym-flyer`. The optional arguments are the landing origin and campaign name, in that order. The generator uses the repo's `pngjs` development dependency.
+- Run `node scripts/brand-assets/build.mjs --check` to verify the native artwork. Run `node landing/scripts/sync-homepage.mjs` to copy the app, favicon and touch icons and refresh the inline marks, metadata, sitemap, robots file, embedded policies, links and desktop QR code. The code opens `https://asrafit.app/#access` on the phone with its platform first, without submitting signup details. Commit the generated homepage. The static host needs no build step.
+- Run `node landing/scripts/generate-flyer-qr.mjs` to refresh **both** `assets/flyer-qr.svg` and `assets/flyer-qr.png`. They encode `https://asrafit.app/?ref=gym-flyer`. The optional arguments are the landing origin and campaign name, in that order. The generator uses the repo's `pngjs` development dependency.
 - Change the landing origin and web channel together with the default in `lib/legal.ts`. Regenerate both the homepage and the flyer. Verify the social image separately when changing the artwork.
 
 ## Where submissions go

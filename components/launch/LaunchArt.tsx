@@ -7,6 +7,9 @@ import outlines from '../../assets/images/brand/outline.json'
 import Svg, { Defs, Mask, Image as SvgImage, Path } from 'react-native-svg'
 import Animated, {
   Easing,
+  cancelAnimation,
+  useDerivedValue,
+  type DerivedValue,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
@@ -103,18 +106,20 @@ const out = (x: number) => {
 export type ExitTarget = { x: number; y: number; width: number; height: number }
 
 // Today's scoreboard can put Start at y=386 on a tall phone. Keep the
-// 81-point drawing above the label, even on the first frame of Handoff.
+// drawing above the label when Today mounts early enough to settle.
 export function markCenter(height: number) {
   'worklet'
   return Math.min(height / 2, 300)
 }
 
 /** The two copper edges start on the same 150-point grid as the drawing. */
-export function exitFrame(t: number, w: number, h: number, target: ExitTarget | null) {
+export function exitFrame(t: number, w: number, cy: number, target: ExitTarget | null) {
   'worklet'
   const cx = w / 2
-  const cy = markCenter(h)
-  const pass = target !== null
+  // On a late mount the 81-point mark can still cover Start. Fade the
+  // drawing on opaque paper before revealing the button in that case.
+  const overlaps = target !== null && cy + 43 >= target.y
+  const pass = target !== null && !overlaps
   const up = move(r(t, 0, 0.98))
   const stretch = pen(r(t, 0, 0.63))
   const drop = move(r(t, pass ? 0.14 : 0, 1))
@@ -123,6 +128,8 @@ export function exitFrame(t: number, w: number, h: number, target: ExitTarget | 
   const down0 = cy - 9
   const downY = pass ? mix(down0, target.y, drop) : down0
   return {
+    t,
+    overlaps,
     lift: pen(r(t, 0, 0.41)),
     stretch,
     drop,
@@ -130,10 +137,10 @@ export function exitFrame(t: number, w: number, h: number, target: ExitTarget | 
     downY,
     topDy: y - top0,
     downDy: downY - down0,
-    topAlpha: 1 - pen(r(t, 0.58, 0.96)),
+    topAlpha: overlaps ? 0 : 1 - pen(r(t, 0.58, 0.96)),
     downAlpha: pass ? 1 - ease(t, 0.83, 1) : 0,
     trail: pass ? 1 - pen(r(t, 0.79, 1)) : 0,
-    veil: 1 - out(r(t, 0.23, 0.91)),
+    veil: 1 - out(r(t, overlaps ? 0.41 : 0.23, 0.91)),
     cx,
   }
 }
@@ -235,22 +242,20 @@ function HorizonStrand({
   isTop,
   offset,
   part,
-  exit,
+  frame,
   w,
-  h,
   target,
 }: {
   isTop: boolean
   offset: number
   part: 'edge' | 'rest'
-  exit: SharedValue<number>
+  frame: DerivedValue<ReturnType<typeof exitFrame>>
   w: number
-  h: number
   target: ExitTarget | null
 }) {
   const props = useAnimatedProps(() => {
-    const t = exit.value
-    const f = exitFrame(t, w, h, target)
+    const f = frame.value
+    const t = f.t
     const p = isTop ? f.stretch : f.drop
     const line = horizon(isTop, isTop ? f.y : f.downY, p, f.cx, w, target, offset)
     const blend = ease(p, 0, 0.14)
@@ -260,7 +265,7 @@ function HorizonStrand({
       d: part === 'edge' ? line.edge : line.rest,
       strokeOpacity: t > 0 && t < 1 ? alpha * (0.62 + 0.15 * Math.sin(offset * 7)) : 0,
     }
-  }, [isTop, offset, part, w, h, target])
+  }, [isTop, offset, part, w, frame, target])
   return (
     <AnimatedPath
       d="M0 0"
@@ -326,12 +331,14 @@ export function LaunchArt({
   const settle = useSharedValue(0)
   const todayOffset = useSharedValue(0)
   useLayoutEffect(() => {
-    if (today)
+    // Freeze the in-flight offset so the mark and both horizons leave together.
+    if (exiting) cancelAnimation(todayOffset)
+    else if (today)
       todayOffset.value = withTiming(markCenter(h) - h / 2, {
         duration: LAUNCH_EXIT_MS,
         easing: Easing.out(Easing.quad),
       })
-  }, [today, h, todayOffset])
+  }, [today, exiting, h, todayOffset])
 
   // A wall-clock timeout can expire before the first frame on a busy launch.
   const settling = welcomeMark !== null
@@ -353,9 +360,7 @@ export function LaunchArt({
     const scale = welcomeMark ? mix(1, welcomeMark.width / 150, t) : 1
     const offsetY = welcomeMark
       ? (welcomeMark.y + welcomeMark.height / 2 - h / 2) * t
-      : exiting
-        ? markCenter(h) - h / 2
-        : todayOffset.value
+      : todayOffset.value
     return {
       opacity: 1 - ease(settle.value, 0.68, 1),
       transform: [
@@ -364,44 +369,51 @@ export function LaunchArt({
         { scale },
       ],
     }
-  }, [welcomeMark, exiting, h, w])
+  }, [welcomeMark, todayOffset, h, w])
+
+  const frame = useDerivedValue(
+    () => exitFrame(exit.value, w, h / 2 + todayOffset.value, target),
+    [exit, w, h, todayOffset, target]
+  )
 
   // The A and its inner triangle lift 9 pt and fade; each copper outline rides its horizon.
   const aStyle = useAnimatedStyle(() => {
-    const lift = exitFrame(exit.value, w, h, target).lift
+    const lift = frame.value.lift
     return { opacity: 1 - lift, transform: [{ translateY: -9 * lift }] }
-  }, [w, h, target])
+  }, [frame])
   const upperStyle = useAnimatedStyle(() => {
-    const f = exitFrame(exit.value, w, h, target)
+    const f = frame.value
+    if (f.overlaps) return { opacity: 1 - f.lift, transform: [{ translateY: -9 * f.lift }] }
     return {
       opacity: f.topAlpha * (1 - ease(f.stretch, 0, 0.14)),
       transform: [{ translateY: f.topDy }],
     }
-  }, [w, h, target])
+  }, [frame])
   const lowerStyle = useAnimatedStyle(() => {
-    const f = exitFrame(exit.value, w, h, target)
-    if (!target) return { opacity: 1 - f.lift, transform: [{ translateY: -9 * f.lift }] }
+    const f = frame.value
+    if (!target || f.overlaps)
+      return { opacity: 1 - f.lift, transform: [{ translateY: -9 * f.lift }] }
     return {
       opacity: f.downAlpha * (1 - ease(f.drop, 0, 0.14)),
       transform: [{ translateY: f.downDy }],
     }
-  }, [w, h, target])
+  }, [frame, target])
 
   // Curtain above the rising horizon, veil over Today, trail below the falling one.
   const curtain = useAnimatedProps(() => {
-    const t = exit.value
-    const f = exitFrame(t, w, h, target)
-    return { d: withHole(0, -h, w, h + f.y + 1, target), fillOpacity: t < 1 ? 1 : 0 }
-  }, [w, h, target])
+    const f = frame.value
+    const t = f.t
+    return { d: withHole(0, -h, w, h + f.y + 1, target), fillOpacity: t < 1 && !f.overlaps ? 1 : 0 }
+  }, [frame, w, h, target])
   const veil = useAnimatedProps(() => {
-    const t = exit.value
-    return { fillOpacity: t < 1 ? exitFrame(t, w, h, target).veil : 0 }
-  }, [w, h, target])
+    const f = frame.value
+    return { d: withHole(0, 0, w, h, f.overlaps ? null : target), fillOpacity: f.veil }
+  }, [frame, w, h, target])
   const trail = useAnimatedProps(() => {
-    const t = exit.value
-    const f = exitFrame(t, w, h, target)
+    const f = frame.value
+    const t = f.t
     return { d: withHole(0, f.downY - 8, w, h, target), fillOpacity: t < 1 ? f.trail : 0 }
-  }, [w, h, target])
+  }, [frame, w, h, target])
 
   return (
     <View
@@ -416,7 +428,7 @@ export function LaunchArt({
       {exiting ? (
         <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={w} height={h}>
           <AnimatedPath
-            d={withHole(0, 0, w, h, target)}
+            d={withHole(0, 0, w, h, null)}
             fill={BASE}
             fillRule="evenodd"
             animatedProps={veil}
@@ -433,9 +445,8 @@ export function LaunchArt({
                   isTop={isTop}
                   offset={o}
                   part={part}
-                  exit={exit}
+                  frame={frame}
                   w={w}
-                  h={h}
                   target={target}
                 />
               ))

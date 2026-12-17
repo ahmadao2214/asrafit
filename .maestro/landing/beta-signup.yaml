@@ -2,11 +2,12 @@ url: ${LANDING_URL}/?preview=1&ref=gym-flyer
 ---
 - launchApp
 - scrollUntilVisible:
-    element: "Get beta access"
-- tapOn: "Get beta access"
+    element: "Get beta access *"
+- tapOn: "Get beta access *"
 - assertVisible: "Preview only. No details are sent."
 - tapOn: "Choose one"
-- tapOn: 'Athlete, 18\+'
+- inputText: "Athlete, 18"
+- pressKey: Enter
 - tapOn: "Your email"
 - inputText: "pilot@example.test"
 - tapOn: "Free beta only"

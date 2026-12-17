@@ -19,7 +19,6 @@ const TECHNICAL_IDS = [
   /wanderfit:\/\//g,
   /\basra-fit\b/g,
   /\bwander-fit\b/g,
-  /https:\/\/wanderfit-beta\.vercel\.app\b/g,
   /'wanderfit'/g,
   /\bwanderfit\.firstRunDraft\.v1\b/g,
   /\bwanderfit\.ageGateBlocked\.v1\b/g,
