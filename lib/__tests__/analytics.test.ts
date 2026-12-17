@@ -6,6 +6,7 @@ function createMockTransport(overrides?: Partial<TelemetryTransport>) {
     capture: [] as Array<{ event: string; properties?: Record<string, unknown> }>,
     identify: [] as string[],
     reset: 0,
+    discardPending: 0,
     optOut: 0,
     optIn: 0,
     startSessionRecording: 0,
@@ -23,6 +24,9 @@ function createMockTransport(overrides?: Partial<TelemetryTransport>) {
     },
     reset: () => {
       calls.reset += 1
+    },
+    discardPending: () => {
+      calls.discardPending += 1
     },
     optOut: () => {
       calls.optOut += 1
@@ -89,6 +93,28 @@ describe('AnalyticsService', () => {
 
     svc.trackFeedbackSubmitted({ kind: 'rating', stars: 5 })
     expect(calls.capture).toEqual([])
+  })
+
+  it('drops unsent events before it forgets a deleted account, keeping consent as it was', () => {
+    const order: string[] = []
+    const { transport, calls } = createMockTransport({
+      discardPending: () => order.push('discardPending'),
+      reset: () => order.push('reset'),
+    })
+    const svc = new AnalyticsService({
+      transportFactory: () => transport,
+      getApiKey: () => 'phc_test_key',
+    })
+    svc.syncIdentity('k17deleted', false, 'clerk_deleted')
+    expect(calls.identify).toEqual(['k17deleted'])
+
+    svc.forgetDeletedAccount()
+
+    expect(order).toEqual(['discardPending', 'reset'])
+    expect(calls.optOut).toBe(0)
+    // A new account on the same device is identified afresh.
+    svc.syncIdentity('k17next', false, 'clerk_next')
+    expect(calls.identify).toEqual(['k17deleted', 'k17next'])
   })
 
   it('defers explicit initialization while opted out and discards anonymous sessions on withdrawal', () => {

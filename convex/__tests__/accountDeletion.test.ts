@@ -256,6 +256,15 @@ beforeEach(() => {
   delete process.env.POSTHOG_PERSONAL_API_KEY
   delete process.env.POSTHOG_PROJECT_ID
   process.env.CLERK_SECRET_KEY = 'sk_test_unit'
+  // Unconfigured PostHog retries, then logs for an operator; that is expected
+  // here (telemetryDeletion.test.ts covers it), so keep only other output.
+  for (const level of ['warn', 'error'] as const) {
+    const original = console[level]
+    jest.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+      if (typeof args[0] === 'string' && args[0].startsWith('[Telemetry]')) return
+      original(...args)
+    })
+  }
 })
 afterEach(async () => {
   if (current) await current.finishAllScheduledFunctions(jest.runAllTimers)

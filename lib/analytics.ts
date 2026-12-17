@@ -269,6 +269,17 @@ export class AnalyticsService {
   }
 
   /**
+   * After the athlete's account is deleted: drop every unsent event, the
+   * queued `$identify` included, then forget the identity. A plain reset does
+   * not promise that on every platform, and a late identification would
+   * recreate the deleted person.
+   */
+  forgetDeletedAccount(): void {
+    if (this.transport.isActive) this.transport.discardPending()
+    this.reset()
+  }
+
+  /**
    * Returns the current PostHog session ID when active and not opted out.
    */
   getSessionId(): string | undefined {
