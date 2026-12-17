@@ -65,8 +65,9 @@ bypass it quietly.
 Fill this in privately (password manager or the private ops note), not here.
 
 - App client: `eas.json` `production.env` plus any EAS environment variables
-  for `production` (these override eas.json in CLI builds, see memory
-  "EAS env overrides eas.json"). Check both with `eas env:list production`.
+  for `production`. The CLI applies the profile values last. Compare
+  `eas env:list production` with the file and update the checked-in profile
+  as well as any dashboard values.
 - Web beta: Vercel project env (`EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`,
   `EXPO_PUBLIC_CONVEX_URL`).
 - Clerk production instance: Frontend API host (custom domain
@@ -173,7 +174,20 @@ deployment.
    History.
 2. Export and import into the new instance with `external_id`; run the mapping
    mutation on the fixture deployment.
-3. New build env: `release:check-env` with `CONVEX_CLERK_ISSUER` passes.
+3. Load the new fixture build's effective environment and set
+   `CONVEX_CLERK_ISSUER` from the **fixture** deployment's `CLERK_JWT_ISSUER_DOMAIN`.
+   Check the issuer privately with the command below. It exits 1 for a missing
+   key or mismatch. The production preflight deliberately rejects this test
+   backend and development key.
+
+   ```sh
+   node --input-type=module -e '
+     import { clerkFrontendApi } from "./scripts/release/env-check.mjs"
+     const host = clerkFrontendApi(process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY)
+     if (!host || process.env.CONVEX_CLERK_ISSUER !== "https://" + host) process.exit(1)
+   '
+   ```
+
 4. With the new instance, for every method: returning sign-in lands on the same
    program, History and settings; sign-out, relaunch and sign in again; no
    second `users` row. Fresh sign-up saves its first workout. Two athletes

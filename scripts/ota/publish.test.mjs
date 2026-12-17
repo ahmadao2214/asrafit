@@ -53,11 +53,13 @@ describe('ota:publish export env', () => {
     const stored = {
       EXPO_PUBLIC_CONVEX_URL: 'dev',
       EXPO_PUBLIC_POSTHOG_HOST: 'ph',
+      CONVEX_CLERK_ISSUER: 'https://clerk.example.com',
       TOKEN: 'secret',
     }
     expect(exportEnv(`Loaded variables\nOTA_ENV:${JSON.stringify(stored)}\n`, env)).toEqual({
       EXPO_PUBLIC_CONVEX_URL: 'https://prod.example',
       EXPO_PUBLIC_POSTHOG_HOST: 'ph',
+      CONVEX_CLERK_ISSUER: 'https://clerk.example.com',
       EXPO_NO_DOTENV: '1',
     })
     expect(() => exportEnv('not signed in', env)).toThrow('Could not read')

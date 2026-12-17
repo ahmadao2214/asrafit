@@ -57,14 +57,16 @@ export function profileForChannel(easJson, channel) {
 
 const ENV_MARK = 'OTA_ENV:'
 
-/** The public variables `env:exec` printed, with eas.json's on top, as in an EAS build. */
+/** The public variables and optional issuer `env:exec` printed, with eas.json's on top, as in an EAS build. */
 export function exportEnv(printed, env) {
   const line = printed.split('\n').find((text) => text.startsWith(ENV_MARK))
   if (!line) throw new Error('Could not read the variables stored on EAS')
   const stored = Object.entries(JSON.parse(line.slice(ENV_MARK.length)))
   // EXPO_NO_DOTENV keeps a local .env file, which points at the dev backend, out of the bundle
   return {
-    ...Object.fromEntries(stored.filter(([name]) => name.startsWith('EXPO_PUBLIC_'))),
+    ...Object.fromEntries(
+      stored.filter(([name]) => name.startsWith('EXPO_PUBLIC_') || name === 'CONVEX_CLERK_ISSUER')
+    ),
     ...env,
     EXPO_NO_DOTENV: '1',
   }
@@ -106,7 +108,10 @@ export function bundleProblems(bundle, env) {
 export function updateEnvProblems(channel, env, { easJson, profile = 'production' } = {}) {
   if (channel !== 'production') return []
   return [
-    ...releaseEnvProblems(env, { profile: 'production' }),
+    ...releaseEnvProblems(env, {
+      profile: 'production',
+      convexIssuer: env.CONVEX_CLERK_ISSUER,
+    }),
     ...(easJson ? sharedBackendProblems(easJson, { profile, env }) : []),
   ]
 }
@@ -196,12 +201,25 @@ function main() {
   )
 
   // Production updates reach athletes' phones: same identity gate as a production build
+  const localIssuer = process.env.CONVEX_CLERK_ISSUER
+  if (
+    channel === 'production' &&
+    localIssuer !== undefined &&
+    publicEnv.CONVEX_CLERK_ISSUER !== undefined &&
+    publicEnv.CONVEX_CLERK_ISSUER !== localIssuer
+  ) {
+    throw new Error('Local and EAS CONVEX_CLERK_ISSUER values disagree')
+  }
+  publicEnv.CONVEX_CLERK_ISSUER ??= localIssuer
   const identityProblems = updateEnvProblems(channel, publicEnv, { easJson, profile })
   if (identityProblems.length > 0) {
     const text = `Not publishing to ${channel}: ${identityProblems.join('; ')}.`
     if (!dryRun) throw new Error(text)
     console.warn(`Dry run only. ${text}`)
   }
+
+  // Only the release guard needs the issuer. Keep it out of the Expo build.
+  delete publicEnv.CONVEX_CLERK_ISSUER
 
   // Its own folder, so a second run can't swap the bundle between the check and the upload
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asrafit-ota-'))

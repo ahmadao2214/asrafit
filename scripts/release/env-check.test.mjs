@@ -83,14 +83,17 @@ describe('releaseEnvProblems', () => {
     expect(text).toContain('verification deployment')
   })
 
-  it('stops a non-https or non-Convex backend', () => {
+  it.each([
+    'http://sample-heron-11.convex.cloud',
+    'https://sample-heron-11.convex.cloud/path',
+    'https://sample-heron-11.convex.cloud?x=1',
+    'https://sample-heron-11.convex.cloud/',
+    'https://sample-heron-11.convex.cloud#fragment',
+  ])('rejects a backend other than an exact HTTPS deployment origin %s', (url) => {
     expect(
-      releaseEnvProblems(
-        productionEnv({ EXPO_PUBLIC_CONVEX_URL: 'http://sample-heron-11.convex.cloud' }),
-        {
-          profile: 'production',
-        }
-      )
+      releaseEnvProblems(productionEnv({ EXPO_PUBLIC_CONVEX_URL: url }), {
+        profile: 'production',
+      })
     ).toEqual(['EXPO_PUBLIC_CONVEX_URL is not an https://<deployment>.convex.cloud address'])
   })
 
@@ -166,7 +169,7 @@ describe('sharedBackendProblems', () => {
     expect(sharedBackendProblems(separate, { profile: 'production' })).toEqual([])
   })
 
-  it("checks the build's effective env, not just eas.json (EAS variables override it)", () => {
+  it('checks the effective build environment supplied to the hook', () => {
     // eas.json still has the dev key for production; the build env has the live one
     const devEverywhere = JSON.parse(JSON.stringify(mixed))
     devEverywhere.build.production.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY = DEV_KEY
@@ -276,6 +279,19 @@ describe("the repo's eas.json", () => {
 })
 
 describe('updateEnvProblems (ota:publish)', () => {
+  it('rejects a supplied issuer mismatch before a production update', () => {
+    const env = productionEnv({ CONVEX_CLERK_ISSUER: 'https://other.example.com' })
+    expect(updateEnvProblems('production', env)).toEqual([
+      expect.stringContaining('different Clerk instance'),
+    ])
+    expect(
+      updateEnvProblems(
+        'production',
+        productionEnv({ CONVEX_CLERK_ISSUER: 'https://clerk.example.com' })
+      )
+    ).toEqual([])
+  })
+
   it('gates only the production channel', () => {
     const devEnv = productionEnv({ EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: DEV_KEY })
     expect(updateEnvProblems('preview', devEnv)).toEqual([])

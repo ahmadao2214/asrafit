@@ -46,19 +46,10 @@ export function clerkInstanceKind(publishableKey) {
   return /^pk_(test|live)_/.exec(publishableKey ?? '')?.[1] ?? ''
 }
 
-function issuerHost(issuer) {
+function httpsOriginHost(issuer) {
   try {
     const url = new URL(issuer)
     return issuer === 'https://' + url.host ? url.host : ''
-  } catch {
-    return ''
-  }
-}
-
-function convexHost(url) {
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' ? parsed.host : ''
   } catch {
     return ''
   }
@@ -80,9 +71,9 @@ export function releaseEnvProblems(env, { profile, convexIssuer } = {}) {
   else if (!frontendApi)
     problems.push('EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not a Clerk publishable key')
 
-  const host = convexHost(convexUrl)
+  const host = httpsOriginHost(convexUrl)
   if (!convexUrl) problems.push('EXPO_PUBLIC_CONVEX_URL is not set')
-  else if (!host || !host.endsWith('.convex.cloud'))
+  else if (!host || !/^[a-z0-9-]+\.convex\.cloud$/.test(host))
     problems.push('EXPO_PUBLIC_CONVEX_URL is not an https://<deployment>.convex.cloud address')
   else if (NOT_APP_BACKENDS.includes(host))
     problems.push('EXPO_PUBLIC_CONVEX_URL is a verification deployment, not the app backend')
@@ -101,7 +92,7 @@ export function releaseEnvProblems(env, { profile, convexIssuer } = {}) {
   }
 
   if (convexIssuer !== undefined) {
-    const trusted = issuerHost(convexIssuer)
+    const trusted = httpsOriginHost(convexIssuer)
     if (!trusted) problems.push("Convex's CLERK_JWT_ISSUER_DOMAIN is not set or not a URL")
     else if (frontendApi && trusted !== frontendApi)
       problems.push(
@@ -132,7 +123,7 @@ export function sharedBackendProblems(easJson, { profile, env } = {}) {
 
   const byHost = new Map()
   for (const { name, env: profileEnv } of profiles) {
-    const host = convexHost(profileEnv.EXPO_PUBLIC_CONVEX_URL)
+    const host = httpsOriginHost(profileEnv.EXPO_PUBLIC_CONVEX_URL)
     const api = clerkFrontendApi(profileEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY)
     if (!host || !api) continue
     byHost.set(host, [...(byHost.get(host) ?? []), { name, api }])
@@ -175,7 +166,7 @@ export function runCheck({ argv, env, easJson }) {
     const problems = [
       ...releaseEnvProblems(env, {
         profile: 'production',
-        convexIssuer: env.CONVEX_CLERK_ISSUER || undefined,
+        convexIssuer: env.CONVEX_CLERK_ISSUER,
       }),
       ...sharedBackendProblems(easJson, { profile: 'production', env }),
     ]
@@ -196,7 +187,7 @@ export function runCheck({ argv, env, easJson }) {
   const problems = [
     ...releaseEnvProblems(profileEnv, {
       profile,
-      convexIssuer: env.CONVEX_CLERK_ISSUER || undefined,
+      convexIssuer: env.CONVEX_CLERK_ISSUER,
     }),
     ...sharedBackendProblems(easJson, { profile, env: profileEnv }),
   ]
