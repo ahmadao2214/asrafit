@@ -60,6 +60,9 @@ export function useAssistantAccess(access: AssistantAccess | undefined) {
         'Access is still off. Check your connection and try again.'
       ),
     revoke: () =>
-      save(() => revokeAccess({}), 'Access is still on. Check your connection and try again.'),
+      save(
+        () => revokeAccess({}),
+        'We couldn’t confirm that permission was withdrawn. Check your connection and try again.'
+      ),
   }
 }

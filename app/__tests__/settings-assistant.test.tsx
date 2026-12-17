@@ -158,16 +158,22 @@ describe('App settings: assistant access', () => {
     expect(checked(render(ui))).toBe(false)
   })
 
-  it('says access is still on when turning it off fails', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    mockRevoke.mockRejectedValue(new Error('network'))
-    mockGranted = true
-    mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
-    const screen = render(ui)
-    await press(screen, 'settings-assistant-access')
-    expect(screen.getByTestId('settings-assistant-error')).toHaveTextContent(/still on/)
-    expect(checked(screen)).toBe(true)
-  })
+  it.each([true, undefined, new Error('unavailable')])(
+    'does not assume access is active when withdrawal fails (%s)',
+    async (status) => {
+      mockEligible = status
+      jest.spyOn(console, 'error').mockImplementation(() => {})
+      mockRevoke.mockRejectedValue(new Error('network'))
+      mockGranted = true
+      mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
+      const screen = render(ui)
+      await press(screen, 'settings-assistant-access')
+      expect(screen.getByTestId('settings-assistant-error')).toHaveTextContent(
+        /couldn’t confirm that permission was withdrawn/
+      )
+      expect(checked(screen)).toBe(true)
+    }
+  )
 
   it.each([
     [new Error('network'), /still off/],
