@@ -43,6 +43,33 @@ url: ${VERIFY_URL}
     visible:
       id: profile-add-maxes
     timeout: 15000
+# Gender starts unset, saves, and clears with Prefer not to say (#293).
+- tapOn:
+    id: "profile-gender|Gender, Not set"
+- extendedWaitUntil:
+    visible: "You can add your gender to your private profile.*"
+    timeout: 15000
+- takeScreenshot: 02b-gender-unset
+- tapOn: "Girl or woman"
+- tapOn:
+    id: "gender-sheet-save|Save"
+- extendedWaitUntil:
+    visible:
+      id: "profile-gender|Gender, Girl or woman"
+    timeout: 30000
+- takeScreenshot: 02c-gender-set
+- tapOn:
+    id: "profile-gender|Gender, Girl or woman"
+- extendedWaitUntil:
+    visible: "Prefer not to say"
+    timeout: 15000
+- tapOn: "Prefer not to say"
+- tapOn:
+    id: "gender-sheet-save|Save"
+- extendedWaitUntil:
+    visible:
+      id: "profile-gender|Gender, Not set"
+    timeout: 30000
 # Training Science sits below the 625px viewport, inside the screen's
 # ScrollView. Maestro web only scrolls the window, so swipe the inner view.
 - swipe:

@@ -81,6 +81,7 @@ describe('PII string and URL scrubbing', () => {
   })
 
   it('identifies youth-sensitive and credential keys', () => {
+    expect(isSensitiveKey('gender')).toBe(true)
     expect(isSensitiveKey('email')).toBe(true)
     expect(isSensitiveKey('primaryEmailAddress')).toBe(true)
     expect(isSensitiveKey('dateOfBirth')).toBe(true)

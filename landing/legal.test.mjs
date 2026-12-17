@@ -76,6 +76,18 @@ describe('policy and support pages', () => {
     expect(html(page)).not.toMatch(/href="\/(terms|privacy)"/)
   })
 
+  it.each(['terms', 'privacy'])('still serves every %s revision an athlete accepted', (page) => {
+    expect(standalone(`${page}/2026-12-16.1`)).toContain('Pilot version 2026-12-16.1. This')
+  })
+
+  it('discloses the optional gender answer, its use and its removal', () => {
+    const privacy = html('privacy')
+    expect(privacy).toContain('Gender (optional)')
+    expect(privacy).toContain('It does not change your training plan')
+    expect(privacy).toContain('we keep no record that you declined')
+    expect(html('delete-account')).toContain('including gender if you added it')
+  })
+
   it('offers the optional four free weeks through support in the sign-up FAQ', () => {
     const answer = home.match(/What happens after two weeks\?<\/summary>(.*?)<\/details>/)[1]
     expect(answer).toContain('four more free weeks')

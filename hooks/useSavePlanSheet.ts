@@ -15,6 +15,7 @@ import { ageCheckRestriction } from '../lib/ageCheckRestrictionStorage'
 import { isAppleSignInEnabled } from '../lib/appleSignIn'
 import { analytics, type AuthMethod } from '../lib/analytics'
 import { isComplete } from '../lib/firstRun'
+import type { GenderAnswer } from '../lib/gender'
 import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
@@ -48,6 +49,8 @@ export function useSavePlanSheet({
   const [email, setEmail] = useState('')
   const [codeSentTo, setCodeSentTo] = useState('')
   const [name, setName] = useState('')
+  // In memory only: never in the saved draft or analytics.
+  const [gender, setGender] = useState<GenderAnswer>()
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<SavePlanFieldErrors>({})
   const [accountExists, setAccountExists] = useState(false)
@@ -98,7 +101,7 @@ export function useSavePlanSheet({
     const accountId = clerk.user?.id
     const period = analytics.capturePeriod
     try {
-      const { keptExistingProgram } = await savePlan(account)
+      const { keptExistingProgram } = await savePlan({ ...account, gender })
       // A failed redirect leaves this sheet available for retry. The save
       // already succeeded, so count it only once for this account.
       if (completedFor.current !== accountId) {
@@ -255,6 +258,8 @@ export function useSavePlanSheet({
 
   return {
     open,
+    gender,
+    onSelectGender: setGender,
     ageGroup: draft?.answers.ageGroup,
     show: () => setOpen(true),
     // Saving can't be cancelled halfway.
@@ -285,7 +290,11 @@ export function useSavePlanSheet({
     },
     onSaveSignedIn: () =>
       void submit(() => finish('existing_session', { name: name || undefined })),
-    onSwitchAccount: () => void submit(() => clerk.signOut()),
+    onSwitchAccount: () => {
+      // The answer belongs to whoever was signed in.
+      setGender(undefined)
+      void submit(() => clerk.signOut())
+    },
     onSignInInstead: () => {
       if (inFlight.current) return
       setOpen(false)

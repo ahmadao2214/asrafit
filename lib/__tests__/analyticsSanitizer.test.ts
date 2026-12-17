@@ -103,6 +103,7 @@ describe('analyticsSanitizer', () => {
         clerkId: 'user_123',
         date_of_birth: '2010-05-01',
         dob: '2010-05-01',
+        gender: 'nonbinary',
         notes: 'my phone number is 555-1234',
         details: 'free text bug description',
         title: 'free text title',

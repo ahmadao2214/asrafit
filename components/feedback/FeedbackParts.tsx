@@ -107,11 +107,15 @@ export function FeedbackField({
 export interface FeedbackChoicesProps<T extends string> {
   label: string
   options: ReadonlyArray<{ value: T; label: string }>
-  value: T
+  /** Undefined until the athlete picks one. */
+  value: T | undefined
   onChange: (value: T) => void
   /** `wrap` lays chips out in rows; `fill` splits one row evenly. */
   layout?: 'wrap' | 'fill'
   testIDPrefix: string
+  /** The label is already on screen beside the chips; screen readers still hear it. */
+  hideLabel?: boolean
+  disabled?: boolean
 }
 
 /**
@@ -125,6 +129,8 @@ export function FeedbackChoices<T extends string>({
   onChange,
   layout = 'wrap',
   testIDPrefix,
+  hideLabel = false,
+  disabled = false,
 }: FeedbackChoicesProps<T>) {
   const roles = useSystemRoles()
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
@@ -135,7 +141,7 @@ export function FeedbackChoices<T extends string>({
 
   return (
     <YStack gap="$2">
-      <FieldLabel>{label}</FieldLabel>
+      {hideLabel ? null : <FieldLabel>{label}</FieldLabel>}
       <XStack
         gap="$2"
         flexWrap="wrap"
@@ -152,10 +158,12 @@ export function FeedbackChoices<T extends string>({
               testID={`${testIDPrefix}-${option.value}`}
               role="radio"
               accessibilityRole="radio"
-              accessibilityState={{ selected, checked: selected }}
+              accessibilityState={{ selected, checked: selected, disabled }}
               aria-checked={selected}
+              aria-disabled={disabled || undefined}
+              disabled={disabled}
               onPress={() => onChange(option.value)}
-              {...spaceActivates(() => onChange(option.value))}
+              {...spaceActivates(disabled ? undefined : () => onChange(option.value))}
               style={({ pressed }) => ({
                 flexGrow: layout === 'fill' ? 1 : 0,
                 flexBasis: layout === 'fill' ? 0 : 'auto',

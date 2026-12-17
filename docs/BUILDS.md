@@ -134,6 +134,19 @@ Verify the hosted privacy policy and the 90-day expiry job before releasing
 the app. If the app rolls back, retain the compatible backend and expiry job
 while updated clients remain in use.
 
+### Gender field rollout (#293)
+
+Each step needs production approval, in this order:
+
+1. Publish the landing site and check `/privacy/2026-12-17` and
+   `/terms/2026-12-17`. The app links to and records that revision.
+2. Deploy Convex. It adds one optional field and `users.setGender`, with no
+   data change. On an older server the plan still saves, but the gender answer
+   is dropped and Profile shows a save error.
+3. Update the App Store privacy answers: gender, linked to the athlete, used
+   for app functionality, not for tracking. Update Play's data safety form too.
+4. Release the app.
+
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
 reaches builds with the same fingerprint, so it can't land on a build that

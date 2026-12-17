@@ -13,6 +13,7 @@ import {
   Star,
   Target,
   TrendingUp,
+  User,
 } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
@@ -55,6 +56,8 @@ export interface ProfileFacts {
   experience?: string | null
   lastAssessment?: string | null
   email?: string | null
+  /** The optional gender, in words. Null until the athlete adds it. */
+  gender?: string | null
 }
 
 /** A core-lift max on Profile. `value` is null until the athlete sets it. */
@@ -96,6 +99,8 @@ export interface ProfileScreenProps {
   onEditMax?: (slug: CoreMax['slug']) => void
   /** With no max set, the one "Add your maxes" row opens all three lifts at once. */
   onAddMaxes?: () => void
+  /** The gender row shows only when this is wired. */
+  onEditGender?: () => void
   onOpenTrainingScience?: () => void
   /** The Feedback & support group shows only when this is wired. */
   onOpenFeedback?: (which: ProfileFeedback) => void
@@ -345,6 +350,7 @@ export function ProfileScreen({
   maxes = SAMPLE_MAXES,
   onEditMax,
   onAddMaxes,
+  onEditGender,
   onOpenTrainingScience,
   onOpenFeedback,
   onOpenSettings,
@@ -362,7 +368,8 @@ export function ProfileScreen({
     profile.daysPerWeek ||
     profile.experience ||
     profile.lastAssessment ||
-    profile.email
+    profile.email ||
+    onEditGender
   )
 
   return (
@@ -443,6 +450,15 @@ export function ProfileScreen({
             />
           ) : null}
           {profile.email ? <EmailRow email={profile.email} testID={`${testID}-email`} /> : null}
+          {onEditGender ? (
+            <RecordRow
+              icon={User}
+              label="Gender"
+              value={profile.gender ?? 'Not set'}
+              onPress={onEditGender}
+              testID={`${testID}-gender`}
+            />
+          ) : null}
         </RecordGroup>
       ) : null}
 

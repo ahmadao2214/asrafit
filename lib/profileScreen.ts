@@ -6,6 +6,7 @@
  */
 import { isSavableMax, MAX_POUNDS, type CoreMax } from '../components/screens/record/maxes'
 import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'
+import { genderLabel, type Gender } from './gender'
 import { experienceLabel } from './profile'
 import { phaseWord } from './sportScreen'
 import { estimatedMax } from './workoutScreens'
@@ -53,17 +54,20 @@ export function shortDateLabel(timestamp: number): string {
 export function toProfileFacts({
   name,
   email,
+  gender,
   program,
   intake,
 }: {
   name: string | null | undefined
   email: string | null | undefined
+  gender?: Gender | null
   program: ProfileProgramState | null | undefined
   intake: ProfileIntake | null | undefined
 }): ProfileFacts {
   return {
     name: name?.trim() || 'Athlete',
     email: email || null,
+    gender: gender ? genderLabel(gender) : null,
     sport: program?.sportName || null,
     skillLevel: program?.skillLevel || null,
     phase: program ? phaseWord(program.phase) : null,

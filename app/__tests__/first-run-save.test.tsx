@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { resetRouter, router } from '../../jest/firstRunRouteMocks'
 import { checkMonth, dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { GENDER_REASON } from '../../lib/gender'
 import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import * as appleSignIn from '../../lib/appleSignIn'
@@ -55,6 +56,7 @@ jest.mock('expo-auth-session', () => ({ makeRedirectUri: jest.fn(() => 'wanderfi
 
 const mockCreateUser = jest.fn(async (_args: unknown) => 'u1')
 const mockRecordTerms = jest.fn(async (_args: unknown) => ({ ok: true }))
+const mockSetGender = jest.fn(async (_args: unknown) => null)
 const mockCompleteIntake = jest.fn(async (_args: unknown) => ({ keptExistingProgram: false }))
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: async () => null }),
@@ -69,6 +71,7 @@ jest.mock('convex/react', () => ({
     const name = jest.requireActual('convex/server').getFunctionName(fn)
     if (name === 'users:createUser') return mockCreateUser
     if (name === 'users:recordTermsAcceptance') return mockRecordTerms
+    if (name === 'users:setGender') return mockSetGender
     return mockCompleteIntake
   },
 }))
@@ -297,6 +300,68 @@ describe('Save your plan', () => {
     expect(track.mock.invocationCallOrder[2]).toBeLessThan(
       router.replace.mock.invocationCallOrder[0]
     )
+  })
+
+  it('saves no gender when the athlete skips it', async () => {
+    await show()
+    // Waits for the agreement, so a 14-17 athlete confirms permission first.
+    expect(screen.getByTestId('save-plan-gender')).toBeDisabled()
+    await signUpWithEmailCode()
+    expect(router.replace).toHaveBeenCalled()
+    expect(mockSetGender).not.toHaveBeenCalled()
+  })
+
+  it('saves a chosen gender after the plan, outside the draft and analytics', async () => {
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    expect(screen.getByText(GENDER_REASON)).toBeTruthy()
+    await press('save-plan-gender-nonbinary')
+    expect(JSON.stringify(testDraft.current.current())).not.toMatch(/gender|nonbinary/)
+    await signUpWithEmailCode()
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'nonbinary' }]])
+    expect(mockSetGender.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockCompleteIntake.mock.invocationCallOrder[0]
+    )
+    expect(JSON.stringify([mockCreateUser.mock.calls, mockCompleteIntake.mock.calls])).not.toMatch(
+      /gender|nonbinary/
+    )
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/gender|nonbinary/)
+  })
+
+  it('clears a value saved earlier when the athlete picks Prefer not to say', async () => {
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-prefer_not_to_say')
+    await signUpWithEmailCode()
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: null }]])
+  })
+
+  it('finishes the plan when the server refuses or never answers the gender save', async () => {
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockSetGender.mockRejectedValueOnce(new Error('Could not find public function: nonbinary'))
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-nonbinary')
+    await signUpWithEmailCode()
+    expect(router.replace).toHaveBeenCalled()
+    expect(completed()).toHaveLength(1)
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/nonbinary/)
+    errors.mockRestore()
+  })
+
+  it('drops the answer when the athlete switches to a different account', async () => {
+    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-boy_man')
+    await press('save-plan-gender')
+    expect(screen.getByTestId('save-plan-gender-value')).toHaveTextContent('Boy or man')
+    await press('save-plan-switch-account')
+    expect(screen.queryByTestId('save-plan-gender-value')).toBeNull()
   })
 
   it('tells the Program tab when an existing program was kept', async () => {
