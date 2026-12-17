@@ -186,7 +186,8 @@ export function FeedbackChoices<T extends string>({
                 lineHeight={type.lineHeight}
                 maxFontSizeMultiplier={MAX_FONT_SCALE.running}
                 text="center"
-                fontWeight={selected ? '700' : '500'}
+                // One weight: a bolder pick would widen the chip and push its neighbours.
+                fontWeight="600"
                 color={selected ? roles.marker : roles.words}
                 selectable={false}
                 pointerEvents="none"

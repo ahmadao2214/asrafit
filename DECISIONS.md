@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-17 · Lead · Choice chips keep one text weight when picked, so a pick no longer nudges the next chip. This also applies to the bug and feature request sheets (#293).
 - 2026-12-17 · Azhar · Offer Male, Female and Prefer not to say for the optional gender. Keep it simple, and offer no choice without an animated figure (#293).
 - 2026-12-17 · Azhar · Ask for an optional gender in one closed row on Save your plan and let athletes change or clear it in Profile. It is shown on Profile only and never changes training. Declining stores nothing (#293).
 - 2026-12-17 · Lead · Save gender in its own call after the plan so an older server or a dropped connection can't block sign-up. Publish the privacy change as revision 2026-12-17 and keep 2026-12-16.1 for athletes who accepted it (#293).
