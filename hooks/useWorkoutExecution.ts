@@ -90,14 +90,13 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // Set once the session is completed or paused, to stop saves and resumes
   const endedRef = useRef(false)
   // workout_started goes out at most once per session: set when this visit
-  // has sent it (or is sending it), and at load when an earlier visit did
+  // has sent it, and at load when an earlier visit did
   const startTrackedRef = useRef(false)
-  // The session opened with a lift already logged or skipped
+  // The save can run seconds after the tap. A later opt-in cannot authorize
+  // an earlier set, even if another set or a reorder resets the debounce.
+  const firstSetPeriod = useRef<symbol | null | undefined>(undefined)
+  // The session opened past the warm-up or with a lift already logged or skipped
   const resumedRef = useRef(false)
-  // This visit's `markWorkoutStarted` call, shared by the warm-up and the
-  // first logged set. Resolves whether this call set the marker, or null
-  // when it failed (and is cleared, so the next try asks again).
-  const claimRef = useRef<Promise<boolean | null> | null>(null)
 
   const session = useQuery(
     api.gppWorkoutSessions.getById,
@@ -145,12 +144,37 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const warmup = useWarmupSequence(templateExercises)
   const queue = useExerciseQueue(templateExercises)
 
+  // Only the mutation that wrote the session's start marker sends the event.
+  const trackStart = useCallback(
+    (trigger: WorkoutStartTrigger, period: symbol | null | undefined) => {
+      if (startTrackedRef.current || !template || !session) return
+      startTrackedRef.current = true
+      if (period === null || period !== analytics.capturePeriod) return
+      try {
+        analytics.trackWorkoutStarted({
+          trigger,
+          phase: template.phase,
+          week: template.week,
+          day: template.day,
+          intensity: session.targetIntensity ?? 'Moderate',
+          resumed: resumedRef.current,
+        })
+      } catch {
+        // Telemetry mustn't turn a committed save into a failed Next or Exit.
+        console.error('Failed to track workout start')
+      }
+    },
+    [template, session]
+  )
+
   const saveProgress = useCallback(
     async (progress: { exercises: ExerciseCompletion<ExerciseId>[]; exerciseOrder?: number[] }) => {
       if (!sessionId) return
-      await updateProgress({ sessionId: sessionId as SessionId, ...progress })
+      const saved = await updateProgress({ sessionId: sessionId as SessionId, ...progress })
+      if (saved?.success && saved.claimedStart)
+        trackStart('first_set_logged', firstSetPeriod.current)
     },
-    [sessionId, updateProgress]
+    [sessionId, updateProgress, trackStart]
   )
 
   const setLog = useSetLog<ExerciseId>({
@@ -180,7 +204,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     loadSetLog(start.completions, start.warmup)
     loadQueue(start.order, start.position, start.completions.length)
     serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
-    resumedRef.current = start.hasProgress
+    resumedRef.current = start.warmupDone
     // Started in an earlier visit (the marker is set, or a set is logged):
     // don't send workout_started again on a reload, a resume or a remount
     if (
@@ -211,6 +235,18 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     onPaused: () => resumeIfPausedRef.current(),
   })
 
+  // Exit can save the first set before autosave runs. Observe the actual
+  // write even when the pause times out locally and lands later.
+  const savePause = useCallback(
+    async (progress: Parameters<typeof pauseSession>[0]) => {
+      const saved = await pauseSession(progress)
+      if (saved?.success && saved.claimedStart)
+        trackStart('first_set_logged', firstSetPeriod.current)
+      return saved
+    },
+    [pauseSession, trackStart]
+  )
+
   const {
     pause,
     resumeIfPaused,
@@ -220,7 +256,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     endedRef,
     cancelPendingSave: setLog.cancelPendingSave,
     scheduleSave: setLog.scheduleSave,
-    pauseSession,
+    pauseSession: savePause,
     resumeSession,
     canResume: isLive,
   })
@@ -234,61 +270,22 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     queue.unsavedOrder && queue.unsavedOrder.length > 0 ? [...queue.unsavedOrder] : undefined
   const { acknowledge: acknowledgeOrder } = queue
 
-  /**
-   * Mark the session started (`workoutStartedAt`), once per visit. Resolves
-   * true when this call set the marker, false when it was already set (an
-   * earlier visit, another tab or device), and null when the call failed:
-   * the next call tries again.
-   */
-  const claimStart = useCallback((): Promise<boolean | null> => {
-    if (!sessionId) return Promise.resolve(null)
-    if (claimRef.current) return claimRef.current
-    const claim = Promise.resolve()
-      .then(() => markWorkoutStarted({ sessionId: sessionId as SessionId }))
-      .then(
-        (result) => Boolean(result?.marked),
-        (error: unknown) => {
-          if (claimRef.current === claim) claimRef.current = null
-          // Logging a set still puts the warm-up behind the athlete next time
-          console.error('Failed to mark the workout started:', error)
-          return null
-        }
-      )
-    claimRef.current = claim
-    return claim
-  }, [sessionId, markWorkoutStarted])
+  const markWarmupStart = useCallback(async () => {
+    if (startTrackedRef.current || !session || !template) return
+    try {
+      const period = analytics.capturePeriod
+      const result = await markWorkoutStarted({ sessionId: session._id })
+      if (result?.marked) trackStart('warmup_completed', period)
+      if (result?.alreadyStarted) startTrackedRef.current = true
+    } catch {
+      // A later save can still claim the start with the first logged set.
+      console.error('Failed to mark the workout started')
+    }
+  }, [session, template, markWorkoutStarted, trackStart])
 
   /**
-   * workout_started, once per session: on a finished warm-up or the first
-   * logged set, and only when this athlete's call set the start marker, so
-   * two tabs or devices on one session can't both send it. A failed marker
-   * lets the next logged set try again.
-   */
-  const trackStart = useCallback(
-    (trigger: WorkoutStartTrigger) => {
-      if (startTrackedRef.current || !template || !session) return
-      startTrackedRef.current = true
-      const props = {
-        trigger,
-        phase: template.phase,
-        week: template.week,
-        day: template.day,
-        intensity: session.targetIntensity ?? ('Moderate' as const),
-        resumed: resumedRef.current,
-      }
-      void claimStart().then((marked) => {
-        if (marked === null) startTrackedRef.current = false
-        else if (marked) analytics.trackWorkoutStarted(props)
-      })
-    },
-    [template, session, claimStart]
-  )
-
-  /**
-   * Done or skipped: on to the first lift, and the session remembers it. The
-   * session is marked started (`workoutStartedAt`), which is what a later
-   * visit reads, and saved with its warm-up records done. A finished warm-up
-   * starts the workout for analytics; a skipped one waits for the first set.
+   * Skip persists in the warm-up sets. Leave the server's start marker
+   * available for the first logged set, even after a pause or reload.
    */
   const { finish: finishWarmupSequence } = warmup
   const { finishWarmup: saveWarmupDone } = setLog
@@ -297,11 +294,11 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       // Acting on the workout here ends a pause from another device first
       claimPause()
       finishWarmupSequence()
-      void claimStart()
-      if (result && !result.skipped) trackStart('warmup_completed')
-      void saveWarmupDone()
+      const skipped = result?.skipped ?? true
+      if (!skipped) void markWarmupStart()
+      void saveWarmupDone(skipped)
     },
-    [finishWarmupSequence, saveWarmupDone, claimStart, trackStart, claimPause]
+    [finishWarmupSequence, saveWarmupDone, markWarmupStart, claimPause]
   )
 
   /** The slot in the set log for a position in the athlete's order. */
@@ -374,10 +371,12 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       // A set logged, edited, skipped or un-logged here: the athlete is on
       // this device, so a pause (an Exit elsewhere) ends before the save
       claimPause()
-      if (data.completed && !data.skipped) trackStart('first_set_logged')
+      if (data.completed && !data.skipped && firstSetPeriod.current === undefined) {
+        firstSetPeriod.current = analytics.capturePeriod
+      }
       logSet(completionSlotAt(queue.order, templateExercises, queue.position), setIndex, data)
     },
-    [logSet, queue.order, queue.position, templateExercises, trackStart, claimPause]
+    [logSet, queue.order, queue.position, templateExercises, claimPause]
   )
 
   /**
@@ -392,17 +391,13 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     // Cancel any debounced autosave so it cannot race with this explicit save or completion.
     cancelPendingSave()
     if (sessionId) {
-      await updateProgress({
-        sessionId: sessionId as SessionId,
-        exercises: currentPayload(),
-        exerciseOrder,
-      })
+      await saveProgress({ exercises: currentPayload(), exerciseOrder })
       if (exerciseOrder) acknowledgeOrder(exerciseOrder)
     }
     return stepForward()
   }, [
     sessionId,
-    updateProgress,
+    saveProgress,
     currentPayload,
     cancelPendingSave,
     exerciseOrder,
@@ -425,11 +420,15 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     const counts = setCounts(completions)
     let outcome: CompleteOutcome = { kind: 'finished' }
     try {
+      const period = analytics.capturePeriod
       const saved = await completeSession({
         sessionId: sessionId as SessionId,
         exercises: currentPayload(),
         exerciseOrder,
       })
+
+      if (saved?.success && saved.claimedStart)
+        trackStart('first_set_logged', firstSetPeriod.current)
 
       if (session?.userProgramId) {
         try {
@@ -441,13 +440,19 @@ export function useWorkoutExecution(sessionId: string | undefined) {
           if (result?.triggerReassessment) {
             outcome = { kind: 'reassessment', phase: result.completedPhase ?? null }
           }
-        } catch (advanceError) {
+        } catch {
           // The workout is already completed; don't block on this
-          console.error('Failed to advance program:', advanceError)
+          console.error('Failed to advance program')
         }
       }
 
-      if (template && session) {
+      if (
+        saved?.success &&
+        template &&
+        session &&
+        period !== null &&
+        period === analytics.capturePeriod
+      ) {
         analytics.trackWorkoutCompleted({
           phase: template.phase,
           week: template.week,
@@ -459,8 +464,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
           triggers_reassessment: outcome.kind === 'reassessment',
         })
       }
-    } catch (error) {
-      console.error('Failed to complete workout:', error)
+    } catch {
+      console.error('Failed to complete workout')
     }
     return outcome
   }, [
@@ -468,6 +473,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     elapsedSecondsNow,
     completions,
     completeSession,
+    trackStart,
     sessionId,
     currentPayload,
     exerciseOrder,
@@ -480,19 +486,27 @@ export function useWorkoutExecution(sessionId: string | undefined) {
    * Exit: pause the session with what is logged. The caller navigates after.
    * workout_paused goes out only when the pause saved: a failed one keeps
    * the athlete on the workout, so nothing was paused. Leaving the warm-up
-   * passes `track: false`: the workout hasn't started for analytics, so a
-   * pause there would have no matching workout_started.
+   * passes `track: false`. Skip followed by Exit before a logged set also
+   * has no matching workout_started.
    */
   const pauseAndExit = useCallback(
     async ({ track = true }: { track?: boolean } = {}): Promise<boolean> => {
       const elapsedSeconds = elapsedSecondsNow()
       const setsCompleted = setCounts(completions).completed
+      const period = analytics.capturePeriod
       const paused = await pause({
         sessionId: sessionId as SessionId,
         exercises: currentPayload(),
         exerciseOrder,
       })
-      if (paused && track && template) {
+      if (
+        paused &&
+        track &&
+        template &&
+        period !== null &&
+        period === analytics.capturePeriod &&
+        (startTrackedRef.current || setsCompleted > 0)
+      ) {
         analytics.trackWorkoutPaused({
           phase: template.phase,
           week: template.week,

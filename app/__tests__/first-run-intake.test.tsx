@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { renderedText, resetRouter, router } from '../../jest/firstRunRouteMocks'
 import { formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { analytics } from '../../lib/analytics'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -64,14 +65,39 @@ const press = (id: string) =>
     fireEvent.press(screen.getByTestId(id))
   })
 const answers = () => testDraft.current.current()?.answers
+const track = jest.spyOn(analytics, 'track')
 
 beforeEach(() => {
+  track.mockClear()
   testDraft.reset()
   resetRouter()
   mockSportsLoaded = true
 })
 
 describe('First Run opening', () => {
+  it('reports one focused view after capture becomes ready and one advance on a double tap', async () => {
+    analytics.setCaptureReady(false)
+    try {
+      await show(<FirstRunOpening />)
+      expect(track).not.toHaveBeenCalled()
+      act(() => analytics.setCaptureReady(true))
+      act(() => analytics.setCaptureReady(false))
+      act(() => analytics.setCaptureReady(true))
+      await press('first-run-start')
+      await press('first-run-start')
+      expect(track.mock.calls).toEqual([
+        ['first_run_step_viewed', { step: 'promise', step_index: 0 }],
+        ['first_run_step_advanced', { step: 'promise', step_index: 0 }],
+      ])
+      expect(router.push).toHaveBeenCalledTimes(1)
+      expect(track.mock.invocationCallOrder[1]).toBeLessThan(
+        router.push.mock.invocationCallOrder[0]
+      )
+    } finally {
+      act(() => analytics.setCaptureReady(true))
+    }
+  })
+
   it('shows the promise on the splash, into the questions or to sign-in', async () => {
     await show(<FirstRunOpening />)
     expect(screen.getByTestId('first-run-promise')).toBeTruthy()
@@ -91,6 +117,7 @@ describe('First Run sport', () => {
     await show(<FirstRunSport />)
     expect(screen.getByTestId('first-run-loading')).toBeTruthy()
     expect(screen.queryByTestId('first-run-sport-screen')).toBeNull()
+    expect(track).not.toHaveBeenCalled()
   })
 
   it('saves the tapped sport as its Convex id and records the step', async () => {
@@ -102,6 +129,11 @@ describe('First Run sport', () => {
     expect(isOn(screen.getByTestId('sport-row-soccer'))).toBe(true)
     expect(isOn(screen.getByTestId('sport-row-basketball'))).toBe(false)
     expect(testDraft.current.current()?.lastStep).toBe('sport')
+    await press('first-run-primary-cta')
+    expect(track.mock.calls).toEqual([
+      ['first_run_step_viewed', { step: 'sport', step_index: 1 }],
+      ['first_run_step_advanced', { step: 'sport', step_index: 1, sport_category_id: 1 }],
+    ])
   })
 
   it('ignores a sport this deployment has not seeded', async () => {
@@ -116,6 +148,11 @@ describe('First Run sport', () => {
     await press('first-run-primary-cta')
     expect(answers()?.sportId).toBe('basketball')
     expect(router.push).toHaveBeenCalledWith('/(first-run)/season')
+    expect(track).toHaveBeenLastCalledWith('first_run_step_advanced', {
+      step: 'sport',
+      step_index: 1,
+      sport_category_id: 2,
+    })
   })
 
   it('goes back to the promise even without history', async () => {
@@ -145,6 +182,10 @@ describe('First Run season', () => {
     await press('first-run-primary-cta')
     expect(answers()?.seasonStart).toBe(fallback)
     expect(router.push).toHaveBeenCalledWith('/(first-run)/days')
+    expect(track.mock.calls).toEqual([
+      ['first_run_step_viewed', { step: 'season', step_index: 2 }],
+      ['first_run_step_advanced', { step: 'season', step_index: 2, weeks_until_season: 12 }],
+    ])
   })
 
   it('stores No set season as null, and a tap brings the last date back', async () => {
@@ -176,6 +217,10 @@ describe('First Run days', () => {
     expect(screen.getByTestId('training-days-list').props.children).toBe('Mon / Tue / Wed / Fri')
     await press('first-run-primary-cta')
     expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
+    expect(track.mock.calls).toEqual([
+      ['first_run_step_viewed', { step: 'days', step_index: 3 }],
+      ['first_run_step_advanced', { step: 'days', step_index: 3, training_days_per_week: 4 }],
+    ])
   })
 
   it('keeps the last day on', async () => {
@@ -205,6 +250,10 @@ describe('First Run about', () => {
     expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(false)
     await press('first-run-primary-cta')
     expect(router.push).toHaveBeenCalledWith('/(first-run)/reveal')
+    expect(track.mock.calls).toEqual([
+      ['first_run_step_viewed', { step: 'about', step_index: 4 }],
+      ['first_run_step_advanced', { step: 'about', step_index: 4, age_group: '18-35' }],
+    ])
   })
 
   it('shows saved answers as picked', async () => {

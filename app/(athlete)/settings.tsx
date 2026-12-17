@@ -12,7 +12,6 @@ import { HealthDisclaimerSheet } from '../../components/settings/HealthDisclaime
 import { DeleteAccountSheet } from '../../components/settings/DeleteAccountSheet'
 import { SettingsScreen, type SettingsRowId } from '../../components/screens/record/SettingsScreen'
 import { LEGAL_URLS } from '../../lib/legal'
-import type { AthleteAgeGroup } from '../../lib/sessionReplayGate'
 
 function openLink(url: string) {
   WebBrowser.openBrowserAsync(url).catch((error) => {
@@ -95,13 +94,10 @@ function useCopyAction(
 export default function AthleteSettingsScreen() {
   const address = mcpAddress(process.env.EXPO_PUBLIC_CONVEX_URL)
   const router = useRouter()
-  const { user, hasCompletedIntake } = useAuth()
-  const { sport, scheme, program } = useAthleteTheme()
+  const { user } = useAuth()
+  const { sport, scheme } = useAthleteTheme()
   const telemetry = useTelemetryPreferences({
     analyticsOptOut: user?.analyticsOptOut === true,
-    sessionReplayOptIn: user?.sessionReplayOptIn === true,
-    hasCompletedIntake,
-    ageGroup: (program?.ageGroup ?? undefined) as AthleteAgeGroup | undefined,
   })
   const promptAction = useCopyAction(address ? connectorSetupPrompt(address) : null, {
     copy: 'Copy setup prompt',
@@ -135,7 +131,6 @@ export default function AthleteSettingsScreen() {
         showPrivacy={Boolean(user)}
         analyticsOn={telemetry.analyticsOn}
         onToggleAnalytics={telemetry.setAnalytics}
-        replay={telemetry.replay}
         privacySaving={telemetry.saving}
         privacyError={telemetry.error}
         onOpenRow={onOpenRow}

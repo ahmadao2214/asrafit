@@ -6,6 +6,7 @@ import { useAuth } from './useAuth'
 import { useCurrentDate } from './useCurrentDate'
 import { usePauseAbandonedSession } from './usePauseAbandonedSession'
 import { useStartWorkout } from './useStartWorkout'
+import { analytics } from '../lib/analytics'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { resolveSportSlug, type SportSlug } from '../lib/sportTokens'
@@ -170,10 +171,19 @@ export function useTodayScreen(): TodayScreenModel {
         onConfirmDiscard: async () => {
           setDiscarding(true)
           try {
-            await abandonSession({ sessionId: session._id })
+            const period = analytics.capturePeriod
+            const result = await abandonSession({ sessionId: session._id })
+            if (result.success && period !== null && period === analytics.capturePeriod) {
+              const snapshot = session.templateSnapshot ?? pausedSession?.template
+              analytics.trackWorkoutAbandoned({
+                phase: snapshot?.phase,
+                week: snapshot?.week,
+                day: snapshot?.day,
+              })
+            }
             setConfirmingDiscard(false)
-          } catch (error) {
-            console.error('Failed to discard workout:', error)
+          } catch {
+            console.error('Failed to discard workout')
           } finally {
             setDiscarding(false)
           }
@@ -241,7 +251,7 @@ export function useTodayScreen(): TodayScreenModel {
           templateExercises
         )
         void start({
-          templateId: todayWorkout._id,
+          template: todayWorkout,
           exerciseOrder: startOrderArg(order, templateExercises),
         })
       },

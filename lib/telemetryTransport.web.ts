@@ -1,4 +1,4 @@
-import posthog, { type PostHog, type PostHogConfig } from 'posthog-js'
+import posthog, { type CaptureResult, type PostHog, type PostHogConfig } from 'posthog-js'
 import {
   NOOP_TELEMETRY_TRANSPORT,
   type SanitizedProperties,
@@ -14,7 +14,8 @@ import {
 
 export function buildWebPostHogConfig(
   host: string,
-  state: WebPayloadFilterState
+  state: WebPayloadFilterState,
+  dispatch: (event: CaptureResult) => void
 ): Partial<PostHogConfig> {
   return {
     api_host: host,
@@ -28,56 +29,67 @@ export function buildWebPostHogConfig(
     disable_session_recording: true,
     enable_recording_console_log: false,
     save_referrer: false,
-    // Disable feature flags & non-replay extensions while still allowing
-    // PostHog remote config to authorize session recording on opted-in browsers (S14).
+    save_campaign_params: false,
+    disable_capture_url_hashes: true,
+    // Avoid a delayed batch flush after the user withdraws consent.
+    request_batching: false,
+    // No remote config, recorder scripts or feature-flag requests.
+    advanced_disable_flags: true,
+    disable_external_dependency_loading: true,
     advanced_disable_feature_flags: true,
     advanced_disable_feature_flags_on_first_load: true,
     disable_surveys: true,
     disable_surveys_automatic_display: true,
     disable_product_tours: true,
     disable_conversations: true,
-    ip: false,
     get_current_url: (defaultUrl) => normalizeWebUrlToRoutePattern(defaultUrl),
     property_denylist: WEB_POSTHOG_PROPERTY_DENYLIST,
-    before_send: (event) => scrubWebPostHogPayload(event, state),
-    session_recording: {
-      maskAllInputs: true,
-      maskTextSelector: '*',
-      blockSelector: '[data-ph-no-capture], .ph-no-capture',
-      recordCrossOriginIframes: false,
-      // Explicitly lock down sensitive replay channels against remote config overrides (S15)
-      recordHeaders: false,
-      recordBody: false,
-      streamNetworkBody: false,
-      captureCanvas: { recordCanvas: false },
-      canvasCapture: { maskRegionsFn: () => null },
+    before_send(event) {
+      const clean = scrubWebPostHogPayload(event, state)
+      if (clean) dispatch(clean)
+      // Even unbatched SDK events enter a retry queue that bypasses this
+      // hook on reconnect. Never give that queue a payload to retain.
+      return null
     },
   }
 }
 
-/**
- * Wraps a `posthog-js` instance using strictly in-memory opt-out & replay gates.
- * Never calls `opt_out_capturing()` or `opt_in_capturing()`, avoiding both
- * localStorage consent writes and synthetic `$opt_in` events.
- */
+/** Keep PostHog's in-memory identity and session handling. Send each event once. */
 export function createWebPostHogTransport(
   instance: PostHog,
-  config: TelemetryTransportConfig,
-  extraConfig?: Partial<PostHogConfig>
+  config: TelemetryTransportConfig
 ): TelemetryTransport {
   const state: WebPayloadFilterState = {
     optedOut: Boolean(config.defaultOptOut),
-    recordingAllowed: false,
+    projectToken: config.apiKey,
+  }
+  let requests = new AbortController()
+
+  // Match posthog-js's uncompressed capture-body envelope. A single signal
+  // covers each consent period, so later opt-in cannot revive old requests.
+  function dispatch(event: CaptureResult) {
+    const url = instance.requestRouter.endpointFor('api', instance.analyticsDefaultEndpoint)
+    void fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: requests.signal,
+      body: JSON.stringify({
+        api_key: config.apiKey,
+        batch: [event],
+        sent_at: new Date().toISOString(),
+      }),
+    }).catch(() => {
+      // Aborted and offline events are intentionally discarded.
+    })
   }
 
-  instance.init(config.apiKey, {
-    ...buildWebPostHogConfig(config.host, state),
-    ...extraConfig,
-  })
+  instance.init(config.apiKey, buildWebPostHogConfig(config.host, state, dispatch))
 
   return {
     isActive: true,
-    supportsSessionReplay: true,
+    supportsSessionReplay: false,
     capture(event: string, properties?: SanitizedProperties) {
       if (state.optedOut) return
       instance.capture(event, properties)
@@ -88,16 +100,14 @@ export function createWebPostHogTransport(
       instance.identify(distinctId)
     },
     reset() {
-      state.recordingAllowed = false
-      instance.stopSessionRecording()
-      instance.reset()
+      instance.reset({ resetDeviceID: true })
     },
     optOut() {
       state.optedOut = true
-      state.recordingAllowed = false
-      instance.stopSessionRecording()
+      requests.abort()
     },
     optIn() {
+      if (requests.signal.aborted) requests = new AbortController()
       state.optedOut = false
     },
     getSessionId() {
@@ -105,30 +115,11 @@ export function createWebPostHogTransport(
       const id = instance.get_session_id()
       return id && id.length > 0 ? id : undefined
     },
-    startSessionRecording() {
-      if (state.optedOut) return
-      state.recordingAllowed = true
-      instance.startSessionRecording()
-    },
-    stopSessionRecording() {
-      state.recordingAllowed = false
-      instance.stopSessionRecording()
-    },
+    startSessionRecording: NOOP_TELEMETRY_TRANSPORT.startSessionRecording,
+    stopSessionRecording: NOOP_TELEMETRY_TRANSPORT.stopSessionRecording,
   }
 }
 
-/**
- * Web PostHog transport (ADR 0005 — Phase 1).
- *
- * - `persistence: 'memory'` + in-memory opt-out gate: zero cookies, zero localStorage.
- * - `before_send` strips URLs, pathnames, query strings, referrers, `$set`/`$set_once`,
- *   and normalizes rrweb snapshot `data.href` to route patterns.
- * - `disable_session_recording: true` by default; recording starts ONLY when
- *   `shouldRecordSessionReplay()` passes all 7 adult opt-in gates, with all text
- *   and inputs masked (`maskAllInputs: true`, `maskTextSelector: '*'`),
- *   console/network/canvas channels locked OFF locally, and excluded routes
- *   blocked at the DOM boundary (`[data-ph-no-capture]`).
- */
 export function createTelemetryTransport(config: TelemetryTransportConfig): TelemetryTransport {
   if (!config.apiKey || typeof window === 'undefined' || process.env.JEST_WORKER_ID !== undefined) {
     return NOOP_TELEMETRY_TRANSPORT

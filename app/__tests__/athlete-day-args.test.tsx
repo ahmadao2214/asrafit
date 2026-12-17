@@ -1,4 +1,5 @@
 import { renderHook, act } from '@testing-library/react-native'
+import type { Id } from '../../convex/_generated/dataModel'
 
 // Today, Workout detail and Start send the athlete's own day to the server,
 // as Program does: on December 12 at 7:30pm Pacific it is already December 13
@@ -46,7 +47,7 @@ class PacificDate extends RealDate {
 }
 
 const mockQueryArgs: Record<string, unknown> = {}
-const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9' })
+const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9', isExisting: false })
 const mockSetFocus = jest.fn().mockResolvedValue(undefined)
 
 jest.mock('convex/react', () => ({
@@ -92,6 +93,13 @@ import { useTodayScreen } from '../../hooks/useTodayScreen'
 import { useWorkoutDetailScreen } from '../../hooks/useWorkoutDetailScreen'
 import { useStartWorkout } from '../../hooks/useStartWorkout'
 
+const template = {
+  _id: 'template_1' as Id<'program_templates'>,
+  phase: 'GPP',
+  week: 1,
+  day: 1,
+} as const
+
 describe("the athlete's day on Today, Workout detail and Start", () => {
   beforeEach(() => {
     jest.clearAllMocks()
@@ -119,7 +127,7 @@ describe("the athlete's day on Today, Workout detail and Start", () => {
     const toExecute = jest.fn()
     const { result } = renderHook(() => useStartWorkout(toExecute))
     await act(async () => {
-      await result.current.start({ templateId: 'template_1' as never, exerciseOrder: [2, 1] })
+      await result.current.start({ template, exerciseOrder: [2, 1] })
     })
     expect(mockStart).toHaveBeenCalledWith({
       ...PACIFIC_DAY,
@@ -132,7 +140,7 @@ describe("the athlete's day on Today, Workout detail and Start", () => {
   it('Start keeps a redo off the Today focus and still sends the day', async () => {
     const { result } = renderHook(() => useStartWorkout(jest.fn()))
     await act(async () => {
-      await result.current.start({ templateId: 'template_1' as never, makeTodayFocus: false })
+      await result.current.start({ template, isRedo: true, makeTodayFocus: false })
     })
     expect(mockSetFocus).not.toHaveBeenCalled()
     expect(mockStart).toHaveBeenCalledWith({

@@ -142,7 +142,8 @@ export function useWorkoutDetailScreen(
   const start = useCallback(async () => {
     if (!template) return
     await startWorkout({
-      templateId: template._id,
+      template,
+      isRedo: isCompleted,
       // Template indices; left out when the order is the template's own
       exerciseOrder: startOrderArg(order, templateExercises),
       // Not for a redo: a completed workout can't be Today's focus

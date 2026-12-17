@@ -1,13 +1,15 @@
 import { useCallback, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
-import type { Id } from '../convex/_generated/dataModel'
+import type { Doc } from '../convex/_generated/dataModel'
+import { analytics } from '../lib/analytics'
 import { PAUSED_SESSION_MESSAGE } from '../lib/sessionTiming'
 import { startErrorMessage } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
 
 export interface StartWorkoutRequest {
-  templateId: Id<'program_templates'>
+  template: Pick<Doc<'program_templates'>, '_id' | 'phase' | 'week' | 'day'>
+  isRedo?: boolean
   /** Main exercises' template indices, from `startOrderArg`; undefined keeps the template's order. */
   exerciseOrder?: number[]
   /** Make this workout Today's focus first (one picked from somewhere other than Today). */
@@ -29,7 +31,13 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
   const setTodayFocus = useMutation(api.scheduleOverrides.setTodayFocus)
 
   const start = useCallback(
-    async ({ templateId, exerciseOrder, makeTodayFocus, pausedElsewhere }: StartWorkoutRequest) => {
+    async ({
+      template,
+      isRedo = false,
+      exerciseOrder,
+      makeTodayFocus,
+      pausedElsewhere,
+    }: StartWorkoutRequest) => {
       if (inFlight.current) return
       if (pausedElsewhere) {
         alert(PAUSED_SESSION_MESSAGE)
@@ -38,6 +46,8 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
       inFlight.current = true
       setStarting(true)
       try {
+        const period = analytics.capturePeriod
+        const templateId = template._id
         // Keep Today in step with the workout the athlete is actually doing
         if (makeTodayFocus) await setTodayFocus({ templateId })
         // The athlete's day at the press: a future workout cascades into
@@ -47,9 +57,20 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
           templateId,
           exerciseOrder,
         })
+        if (result.isExisting === false && period !== null && period === analytics.capturePeriod) {
+          analytics.trackWorkoutOpened({
+            phase: template.phase,
+            week: template.week,
+            day: template.day,
+            // Start doesn't request an intensity override, so Execute uses the default.
+            intensity: 'Moderate',
+            is_redo: isRedo,
+            has_custom_order: !!exerciseOrder?.length,
+          })
+        }
         toExecute(result.sessionId)
       } catch (error) {
-        console.error('Failed to start workout:', error)
+        console.error('Failed to start workout')
         alert(startErrorMessage(error))
       } finally {
         inFlight.current = false

@@ -135,14 +135,8 @@ describe('SettingsScreen', () => {
     })
   })
 
-  it('shows the adult web replay opt-in only for 18+ athletes on web with the env flag on', async () => {
-    const { getByTestId } = renderOnWeb()
-    await act(async () => {
-      fireEvent.press(getByTestId('settings-replay'))
-    })
-    await waitFor(() => {
-      expect(mockUpdatePreferences).toHaveBeenCalledWith({ sessionReplayOptIn: true })
-    })
+  it('keeps replay unavailable on adult web even when the old flag is set', () => {
+    expect(renderOnWeb().queryByTestId('settings-replay')).toBeNull()
   })
 
   it('never shows the replay opt-in to a 14-17 athlete', () => {
@@ -171,14 +165,5 @@ describe('SettingsScreen', () => {
     } finally {
       Platform.OS = os
     }
-  })
-
-  it('disables the replay opt-in while analytics is off', () => {
-    mockAnalyticsOptOut = true
-    const { getByTestId } = renderOnWeb()
-    const row = getByTestId('settings-replay')
-    expect(row.props.accessibilityState).toMatchObject({ checked: false, disabled: true })
-    fireEvent.press(row)
-    expect(mockUpdatePreferences).not.toHaveBeenCalled()
   })
 })

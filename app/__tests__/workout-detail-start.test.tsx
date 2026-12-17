@@ -2,6 +2,7 @@ import React from 'react'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { analytics } from '../../lib/analytics'
 
 // Workout detail on the new screens: start, resume, a lift or the warm-up
 // opened in a sheet, and the review of a completed workout.
@@ -45,7 +46,8 @@ const template = {
 }
 
 let mockQueries: Record<string, unknown>
-const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9' })
+const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9', isExisting: false })
+const track = jest.spyOn(analytics, 'track')
 const mockSetFocus = jest.fn().mockResolvedValue(undefined)
 const mockPush = jest.fn()
 const mockNavigate = jest.fn()
@@ -206,6 +208,7 @@ describe('Workout detail', () => {
   })
 
   it('offers Resume for a paused workout and keeps its saved order', async () => {
+    mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: true })
     mockQueries.getSessionForTemplate = { status: 'in_progress', exerciseOrder: [2, 1] }
     const { getByTestId, getAllByRole } = renderRoute()
     expect(getAllByRole('button', { name: 'Resume Workout' })).toHaveLength(1)
@@ -217,6 +220,29 @@ describe('Workout detail', () => {
       templateId: 'template_1',
       exerciseOrder: [2, 1],
     })
+    expect(track).not.toHaveBeenCalled()
+  })
+
+  it('reports a new session with a custom order without exposing the order or template', async () => {
+    mockQueries.getSessionForTemplate = { status: 'abandoned', exerciseOrder: [2, 1] }
+    const { getByTestId } = renderRoute()
+    expect(track).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.press(getByTestId('workout-detail-primary'))
+    })
+    expect(track.mock.calls).toEqual([
+      [
+        'workout_opened',
+        {
+          phase: 'GPP',
+          week: 2,
+          day: 1,
+          intensity: 'Moderate',
+          is_redo: false,
+          has_custom_order: true,
+        },
+      ],
+    ])
   })
 
   it("shows a paused workout at its own session's dose, not today's preview (regression)", () => {
@@ -345,6 +371,19 @@ describe('Workout detail', () => {
     expect(mockStart).toHaveBeenCalledTimes(1)
     // A redo doesn't touch Today's focus
     expect(mockSetFocus).not.toHaveBeenCalled()
+    expect(track.mock.calls).toEqual([
+      [
+        'workout_opened',
+        {
+          phase: 'GPP',
+          week: 2,
+          day: 1,
+          intensity: 'Moderate',
+          is_redo: true,
+          has_custom_order: false,
+        },
+      ],
+    ])
   })
 
   it("lists every lift the server classified, not the template's positions now (regression)", () => {

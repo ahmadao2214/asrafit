@@ -235,7 +235,8 @@ function sanitizeFieldValue(key: string, value: unknown): TelemetryPrimitive | u
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : undefined
   }
-  if (typeof value === 'string') {
+  // Product counts and flags must never pass through free text, URLs or opaque IDs.
+  if (typeof value === 'string' && (key === 'screen_name' || key === 'app_version')) {
     const trimmed = value.trim()
     if (trimmed.length === 0) return undefined
     return trimmed.length > MAX_STRING_LENGTH ? trimmed.slice(0, MAX_STRING_LENGTH) : trimmed

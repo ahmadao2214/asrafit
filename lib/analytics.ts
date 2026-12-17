@@ -19,11 +19,7 @@ import {
   type WorkoutStartedProps,
   type WorkoutStartTrigger,
 } from './analyticsSanitizer'
-import {
-  shouldRecordSessionReplay,
-  type SessionReplayGateState,
-  type TelemetryPlatform,
-} from './sessionReplayGate'
+import type { TelemetryPlatform } from './sessionReplayGate'
 import { createTelemetryTransport } from './telemetryTransport'
 import {
   NOOP_TELEMETRY_TRANSPORT,
@@ -42,7 +38,6 @@ export type {
   FirstRunStepName,
   FirstRunStepViewedProps,
   ScreenViewedProps,
-  SessionReplayGateState,
   TelemetryPlatform,
   WorkoutAbandonedProps,
   WorkoutCompletedProps,
@@ -89,8 +84,16 @@ export class AnalyticsService {
   private initialized = false
   private captureReady = true
   private optedOut = false
-  private recordingActive = false
+  // Local comparison only. Never pass the Clerk ID to a transport.
+  private lastAccountId: string | null = null
   private lastIdentifiedId: string | null = null
+  // Only compare locally. Async workout saves must not attribute an event
+  // to a different athlete or to a later opt-in.
+  private period = Symbol()
+  get capturePeriod() {
+    return this.captureReady && !this.optedOut ? this.period : null
+  }
+
   private lastScreenName: string | null = null
   private runtimeContext: TelemetryRuntimeContext = {}
   private readonly captureReadyListeners = new Set<() => void>()
@@ -106,7 +109,7 @@ export class AnalyticsService {
   }
 
   init(): void {
-    if (this.initialized) return
+    if (this.initialized || this.optedOut) return
     this.initialized = true
 
     const apiKey = this.getApiKey()
@@ -121,10 +124,6 @@ export class AnalyticsService {
       host,
       defaultOptOut: this.optedOut,
     })
-
-    if (this.optedOut && this.transport.isActive) {
-      this.transport.optOut()
-    }
   }
 
   setRuntimeContext(context: TelemetryRuntimeContext): void {
@@ -146,9 +145,6 @@ export class AnalyticsService {
   setCaptureReady(ready: boolean): void {
     const changed = this.captureReady !== ready
     this.captureReady = ready
-    if (!ready) {
-      this.stopRecordingIfActive()
-    }
     if (changed) {
       for (const listener of this.captureReadyListeners) listener()
     }
@@ -167,15 +163,38 @@ export class AnalyticsService {
   }
 
   setOptOut(optedOut: boolean): void {
+    if (this.optedOut === optedOut) return
+    this.period = Symbol()
     this.optedOut = optedOut
     if (!this.transport.isActive) return
 
     if (optedOut) {
-      this.stopRecordingIfActive()
-      this.transport.optOut()
+      // Discard even an anonymous First Run identity so a later account
+      // cannot merge it into its own profile when consent is restored.
+      this.reset({ keepOptOut: true })
     } else {
       this.transport.optIn()
     }
+  }
+
+  /**
+   * Called only after auth resolves. Keep the identity boundary on the same
+   * long-lived service as the SDK so a loading state or remount cannot lose it.
+   * A new account with no row starts anonymous. Its first identify must retain
+   * that anonymous session, while a direct account switch needs a fresh one.
+   */
+  syncIdentity(athleteId: string | null, optedOut: boolean, accountId: string | null): void {
+    this.setOptOut(optedOut)
+    if (!optedOut) {
+      this.init()
+      // A setup account already owns its anonymous session, even without a
+      // Convex ID. Rotate on sign-out or switch, never on first sign-in.
+      if (this.lastAccountId !== null && this.lastAccountId !== accountId) this.reset()
+      this.applyIdentity(athleteId?.trim() || null)
+      this.lastAccountId = accountId
+    }
+    // Readiness subscribers can capture synchronously.
+    this.setCaptureReady(true)
   }
 
   /**
@@ -184,61 +203,36 @@ export class AnalyticsService {
    */
   identify(athleteId: string): void {
     const cleanId = athleteId.trim()
-    if (!cleanId) return
-    if (!this.captureReady || this.optedOut || !this.transport.isActive) return
-    if (this.lastIdentifiedId === cleanId) return
-
-    this.lastIdentifiedId = cleanId
-    this.transport.identify(cleanId)
+    if (!cleanId || !this.captureReady || this.optedOut) return
+    this.applyIdentity(cleanId)
   }
 
-  /**
-   * Resets PostHog identity on sign-out. Always stops any active session replay
-   * and re-applies opt-out if `keepOptOut` is true (since PostHog `reset()`
-   * clears local opt-out state).
-   */
+  private applyIdentity(athleteId: string | null): void {
+    if (!this.transport.isActive || this.lastIdentifiedId === athleteId) return
+    if (this.lastIdentifiedId) this.reset()
+    if (athleteId) {
+      this.transport.identify(athleteId)
+      this.lastIdentifiedId = athleteId
+    }
+  }
+
+  /** Restore the consent preference after PostHog clears its local identity. */
   reset(options?: { keepOptOut?: boolean }): void {
     const keepOptOut = options?.keepOptOut ?? this.optedOut
-    this.stopRecordingIfActive()
+    this.period = Symbol()
+    this.lastAccountId = null
     this.lastIdentifiedId = null
     this.lastScreenName = null
 
-    if (this.transport.isActive) {
-      this.transport.reset()
-      if (keepOptOut) {
-        this.optedOut = true
-        this.transport.optOut()
-      } else {
-        this.optedOut = false
-      }
-    } else {
-      this.optedOut = keepOptOut
-    }
-  }
-
-  /**
-   * Synchronizes Web session replay state against the 7-condition adult opt-in gate.
-   * Safe no-op on native platforms (Phase 1) and when SDK is inactive.
-   */
-  syncSessionReplay(gate: SessionReplayGateState): void {
-    const shouldRecord =
-      this.captureReady &&
-      this.transport.isActive &&
-      this.transport.supportsSessionReplay &&
-      !this.optedOut &&
-      shouldRecordSessionReplay(gate)
-
-    if (shouldRecord && !this.recordingActive) {
-      this.recordingActive = true
-      this.transport.startSessionRecording()
-    } else if (!shouldRecord && this.recordingActive) {
-      this.stopRecordingIfActive()
-    }
+    this.optedOut = keepOptOut
+    if (!this.transport.isActive) return
+    this.transport.reset()
+    if (keepOptOut) this.transport.optOut()
+    else this.transport.optIn()
   }
 
   /**
    * Returns the current PostHog session ID when active and not opted out.
-   * Consumed by Thread B3 (`bug_reports.posthogSessionId`).
    */
   getSessionId(): string | undefined {
     if (!this.captureReady || !this.transport.isActive || this.optedOut) return undefined
@@ -304,14 +298,6 @@ export class AnalyticsService {
 
   trackFeedbackSubmitted(props: FeedbackSubmittedProps): void {
     this.track('feedback_submitted', { ...props })
-  }
-
-  private stopRecordingIfActive(): void {
-    if (!this.recordingActive) return
-    this.recordingActive = false
-    if (this.transport.isActive && this.transport.supportsSessionReplay) {
-      this.transport.stopSessionRecording()
-    }
   }
 }
 

@@ -140,4 +140,24 @@ describe('analyticsSanitizer', () => {
     })
     expect((screenSanitized.screen_name as string).length).toBe(64)
   })
+  it('rejects free text in product counts, flags, and rating sources', () => {
+    expect(
+      sanitizeEventProperties('first_run_step_advanced', {
+        step: 'sport',
+        step_index: 1,
+        sport_category_id: 'sport_123',
+        weeks_until_season: '2027-01-01',
+      })
+    ).toEqual({ step: 'sport', step_index: 1 })
+    expect(
+      sanitizeEventProperties('first_run_completed', {
+        kept_existing_program: 'athlete@example.com',
+      })
+    ).toEqual({})
+    expect(
+      sanitizeEventProperties('feedback_submitted', {
+        source: 'https://example.com/?token=private',
+      })
+    ).toEqual({})
+  })
 })

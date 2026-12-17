@@ -1,10 +1,24 @@
-import PostHog from 'posthog-react-native'
+import PostHog, { PostHogPersistedProperty } from 'posthog-react-native'
+import { sanitizePostHogProperties } from './telemetryPayload'
 import {
   NOOP_TELEMETRY_TRANSPORT,
   type SanitizedProperties,
   type TelemetryTransport,
   type TelemetryTransportConfig,
 } from './telemetryTypes'
+
+class AnalyticsPostHog extends PostHog {
+  // RN 4.87 always calls this from its constructor. disableRemoteConfig is a no-op.
+  override reloadRemoteConfigAsync(): Promise<undefined> {
+    return Promise.resolve(undefined)
+  }
+
+  // Check consent again when the SDK flushes (including app background and 413 retries).
+  override sendBatch(...args: Parameters<PostHog['sendBatch']>): Promise<void> {
+    if (this.optedOut) return Promise.resolve()
+    return super.sendBatch(...args)
+  }
+}
 
 /**
  * Native (iOS / Android) pure-JS PostHog transport (ADR 0005 — Phase 1).
@@ -22,18 +36,29 @@ export function createTelemetryTransport(config: TelemetryTransportConfig): Tele
     return NOOP_TELEMETRY_TRANSPORT
   }
 
-  let optedOut = Boolean(config.defaultOptOut)
-  let client: PostHog
+  let client: AnalyticsPostHog
   try {
-    client = new PostHog(config.apiKey, {
+    client = new AnalyticsPostHog(config.apiKey, {
       host: config.host,
       persistence: 'memory',
       personProfiles: 'identified_only',
       captureAppLifecycleEvents: false,
       enableSessionReplay: false,
-      defaultOptIn: true,
+      defaultOptIn: !config.defaultOptOut,
       preloadFeatureFlags: false,
-      disableRemoteConfig: true,
+      disableRemoteFeatureFlags: true,
+      disableSurveys: true,
+      setDefaultPersonProperties: false,
+      disableGeoip: true,
+      // Keep dispatch synchronous after the consent check. A scheduled retry or
+      // asynchronous compression could otherwise outlive consent.
+      disableCompression: true,
+      fetchRetryCount: 0,
+      before_send({ event, properties, uuid, timestamp }) {
+        if (event === '$snapshot') return null
+        const clean = sanitizePostHogProperties(event, properties ?? {})
+        return clean && { event, properties: clean, uuid, timestamp }
+      },
       sendFeatureFlagEvent: false,
       errorTracking: {
         autocapture: false,
@@ -53,25 +78,29 @@ export function createTelemetryTransport(config: TelemetryTransportConfig): Tele
     isActive: true,
     supportsSessionReplay: false,
     capture(event: string, properties?: SanitizedProperties) {
-      if (optedOut) return
+      if (client.optedOut) return
       client.capture(event, properties)
     },
     identify(distinctId: string) {
-      if (optedOut) return
+      if (client.optedOut) return
       // Zero person properties — opaque Convex users._id only.
       client.identify(distinctId)
     },
     reset() {
-      client.reset()
+      // Supplying an explicit list drops the normally retained device ID.
+      client.reset([PostHogPersistedProperty.OptedOut])
     },
     optOut() {
-      optedOut = true
+      // Use the SDK's synchronous, memory-only consent flag for enqueue and flush.
+      client.setPersistedProperty(PostHogPersistedProperty.OptedOut, true)
+      // PostHog preserves queued events across both opt-out and reset.
+      client.setPersistedProperty(PostHogPersistedProperty.Queue, null)
     },
     optIn() {
-      optedOut = false
+      client.setPersistedProperty(PostHogPersistedProperty.OptedOut, false)
     },
     getSessionId() {
-      if (optedOut) return undefined
+      if (client.optedOut) return undefined
       const id = client.getSessionId()
       return id && id.length > 0 ? id : undefined
     },

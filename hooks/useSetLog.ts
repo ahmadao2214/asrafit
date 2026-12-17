@@ -118,7 +118,7 @@ export function useSetLog<TId extends string>({
         // "Already completed or abandoned" is expected when the workout ends
         // while a save is in flight
         if (!String(error).includes('completed or abandoned')) {
-          console.error('Failed to save progress:', error)
+          console.error('Failed to save progress')
         }
       }
     }, AUTOSAVE_DELAY_MS)
@@ -143,21 +143,24 @@ export function useSetLog<TId extends string>({
    * records done, and this saves at once, so leaving before the first set
    * still opens on the first lift next time.
    */
-  const finishWarmup = useCallback(async () => {
-    const warmup = warmupRef.current
-    if (!warmup || warmup.done) return
-    warmupRef.current = { ...warmup, done: true }
-    if (endedRef.current || completions.length === 0) return
-    cancelPendingSave()
-    try {
-      await saveWith(completions, order)
-    } catch (error) {
-      if (!String(error).includes('completed or abandoned')) {
-        console.error('Failed to save the warm-up:', error)
+  const finishWarmup = useCallback(
+    async (skipped: boolean) => {
+      const warmup = warmupRef.current
+      if (!warmup || warmup.done) return
+      warmupRef.current = { ...warmup, done: true, skipped }
+      if (endedRef.current || completions.length === 0) return
+      cancelPendingSave()
+      try {
+        await saveWith(completions, order)
+      } catch (error) {
+        if (!String(error).includes('completed or abandoned')) {
+          console.error('Failed to save the warm-up')
+        }
+        // The next set or pause saves it with everything else
       }
-      // The next set or pause saves it with everything else
-    }
-  }, [endedRef, completions, cancelPendingSave, saveWith, order])
+    },
+    [endedRef, completions, cancelPendingSave, saveWith, order]
+  )
 
   /** Write one set of the exercise in `slot` (see `completionSlotAt`). */
   const logSet = useCallback((slot: number | undefined, setIndex: number, data: SetData) => {

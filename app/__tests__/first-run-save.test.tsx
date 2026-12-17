@@ -4,6 +4,8 @@ import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { resetRouter, router } from '../../jest/firstRunRouteMocks'
 import { dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
 import { TERMS_VERSION } from '../../lib/legal'
+import { analytics } from '../../lib/analytics'
+import * as appleSignIn from '../../lib/appleSignIn'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -93,6 +95,8 @@ const answers = {
 }
 const now = new Date()
 const NEXT = dayLabel(firstTrainingDate([1, 3, 5], now), now)
+const track = jest.spyOn(analytics, 'track')
+const completed = () => track.mock.calls.filter(([event]) => event === 'first_run_completed')
 
 const press = (id: string) =>
   act(async () => {
@@ -169,6 +173,11 @@ describe('Save your plan', () => {
     await press('save-plan-close')
     await press('first-run-reveal-save-plan')
     expect(screen.getByRole('checkbox', { checked: false })).toBeTruthy()
+    expect(track.mock.calls).toEqual([
+      ['first_run_step_viewed', { step: 'reveal', step_index: 5 }],
+      ['first_run_save_sheet_opened', { has_draft: true }],
+      ['first_run_save_sheet_opened', { has_draft: true }],
+    ])
   })
 
   it('checks the email before asking for anything else', async () => {
@@ -213,6 +222,17 @@ describe('Save your plan', () => {
     })
     expect(testDraft.current.current()).toBeNull()
     expect((await testDraft.reopen()).answers).toEqual({})
+    expect(track.mock.calls).toEqual([
+      ['first_run_step_viewed', { step: 'reveal', step_index: 5 }],
+      ['first_run_save_sheet_opened', { has_draft: true }],
+      [
+        'first_run_completed',
+        { auth_method: 'email', kept_existing_program: false, age_group: '14-17' },
+      ],
+    ])
+    expect(track.mock.invocationCallOrder[2]).toBeLessThan(
+      router.replace.mock.invocationCallOrder[0]
+    )
   })
 
   it('tells the Program tab when an existing program was kept', async () => {
@@ -223,6 +243,12 @@ describe('Save your plan', () => {
       pathname: '/(athlete)/program',
       params: { welcome: '1', kept: '1' },
     })
+    expect(completed()).toEqual([
+      [
+        'first_run_completed',
+        { auth_method: 'email', kept_existing_program: true, age_group: '14-17' },
+      ],
+    ])
   })
 
   it('keeps the draft and says so when saving fails', async () => {
@@ -234,7 +260,69 @@ describe('Save your plan', () => {
       /couldn't save your plan/
     )
     expect(router.replace).not.toHaveBeenCalled()
+    expect(completed()).toEqual([])
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
+  })
+
+  it('counts only the successful signed-in retry and waits for Convex before completing', async () => {
+    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    signIn()
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+    let finishSave = () => {}
+    mockCompleteIntake.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSave = () => resolve({ keptExistingProgram: false })
+        })
+    )
+    try {
+      await show()
+      await press('save-plan-accept')
+      await press('save-plan-signed-in')
+      expect(completed()).toEqual([])
+      const retry = screen.getByTestId('save-plan-signed-in')
+      await act(async () => {
+        fireEvent.press(retry)
+        fireEvent.press(retry)
+      })
+      expect(mockCompleteIntake).toHaveBeenCalledTimes(2)
+      expect(completed()).toEqual([])
+      await act(async () => finishSave())
+      expect(completed()).toEqual([
+        [
+          'first_run_completed',
+          { auth_method: 'existing_session', kept_existing_program: false, age_group: '14-17' },
+        ],
+      ])
+    } finally {
+      errors.mockRestore()
+    }
+  })
+
+  it('counts a saved plan once even when navigation fails and the athlete retries', async () => {
+    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    signIn()
+    router.replace.mockImplementationOnce(() => {
+      throw new Error('navigation failed')
+    })
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await show()
+      await press('save-plan-accept')
+      await press('save-plan-signed-in')
+      expect(completed()).toHaveLength(1)
+      mockCompleteIntake.mockResolvedValueOnce({ keptExistingProgram: true })
+      await press('save-plan-signed-in')
+      expect(router.replace).toHaveBeenCalledTimes(2)
+      expect(completed()).toEqual([
+        [
+          'first_run_completed',
+          { auth_method: 'existing_session', kept_existing_program: false, age_group: '14-17' },
+        ],
+      ])
+    } finally {
+      errors.mockRestore()
+    }
   })
 
   it('does not retry when the save fails offline', async () => {
@@ -254,6 +342,7 @@ describe('Save your plan', () => {
     await show()
     await signUpWithEmailCode()
     expect(mockCompleteIntake).toHaveBeenCalledTimes(2)
+    expect(completed()).toHaveLength(1)
     expect(mockCompleteIntake.mock.calls[0][0]).toEqual(
       expect.objectContaining({ today: expect.any(String) })
     )
@@ -276,6 +365,7 @@ describe('Save your plan', () => {
     await show()
     await signUpWithEmailCode()
     expect(router.replace).not.toHaveBeenCalled()
+    expect(completed()).toEqual([])
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
   })
 
@@ -290,6 +380,7 @@ describe('Save your plan', () => {
       NO_STARTING_WORKOUT_MESSAGE
     )
     expect(router.replace).not.toHaveBeenCalled()
+    expect(completed()).toEqual([])
   })
 
   it('falls back to name and password when Clerk reports password as a missing field', async () => {
@@ -372,23 +463,34 @@ describe('Save your plan', () => {
     expect(router.push).toHaveBeenCalledWith('/(auth)/sign-in')
   })
 
-  it('saves straight after Google sign-in', async () => {
+  it.each(['google', 'apple'])('saves straight after %s sign-in', async (provider) => {
     mockStartSSOFlow.mockImplementationOnce(async () => ({
       createdSessionId: 'sess_g',
       setActive: async () => signIn(),
       signUp: { emailAddress: 'g@b.co', firstName: 'Gia', lastName: '' },
     }))
-    await show()
-    await press('save-plan-accept')
-    await press('save-plan-google')
-    await act(async () => {})
+    const enabled = jest.spyOn(appleSignIn, 'isAppleSignInEnabled').mockReturnValue(true)
+    try {
+      await show()
+      await press('save-plan-accept')
+      await press(`save-plan-${provider}`)
+      await act(async () => {})
+    } finally {
+      enabled.mockRestore()
+    }
     expect(jest.requireMock('expo-auth-session').makeRedirectUri).toHaveBeenCalledWith({
       scheme: 'wanderfit',
       path: 'oauth',
     })
     expect(mockStartSSOFlow).toHaveBeenCalledWith(
-      expect.objectContaining({ strategy: 'oauth_google' })
+      expect.objectContaining({ strategy: `oauth_${provider}` })
     )
+    expect(completed()).toEqual([
+      [
+        'first_run_completed',
+        { auth_method: provider, kept_existing_program: false, age_group: '14-17' },
+      ],
+    ])
     expect(mockCompleteIntake).toHaveBeenCalled()
     expect(router.replace).toHaveBeenCalledWith({
       pathname: '/(athlete)/program',

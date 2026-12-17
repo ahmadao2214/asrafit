@@ -52,12 +52,16 @@ const mockBackend = {
 }
 
 const mockUpdateProgress = jest.fn(async (args: any) => {
+  const claimedStart =
+    mockBackend.session.workoutStartedAt === undefined &&
+    args.exercises.some((row: any) => row.sets.some((set: any) => set.completed && !set.skipped))
   mockBackend.set({
     ...mockBackend.session,
     exercises: args.exercises,
     exerciseOrder: args.exerciseOrder,
+    ...(claimedStart && { workoutStartedAt: Date.now() }),
   })
-  return { success: true }
+  return { success: true, claimedStart }
 })
 const mockPause = jest.fn(async (args: any) => {
   mockBackend.set({
@@ -644,6 +648,7 @@ describe('Resume after Back', () => {
       ['finished', 'warmup-complete'],
       ['skipped', 'warmup-skip'],
     ])('%s, then Exit before a set: Resume opens on the first lift', async (_how, control) => {
+      jest.useFakeTimers()
       startSession([warmupStep, ...lifts], { withWarmupRecords: true })
       mockParams = { id: 'session_1', from: 'today' }
       const screen = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
@@ -651,9 +656,14 @@ describe('Resume after Back', () => {
       expect(screen.getByTestId('warmup-skip')).toBeTruthy()
       await press(screen, control)
       expect(screen.getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
-      // Marked started and saved at once, not on the next set
-      expect(mockMarkStarted).toHaveBeenCalledWith({ sessionId: 'session_1' })
-      expect(mockBackend.session.workoutStartedAt).toBeDefined()
+      // Both save at once. Only a completed warm-up claims the analytics marker.
+      if (control === 'warmup-complete') {
+        expect(mockMarkStarted).toHaveBeenCalledWith({ sessionId: 'session_1' })
+        expect(mockBackend.session.workoutStartedAt).toBeDefined()
+      } else {
+        expect(mockMarkStarted).not.toHaveBeenCalled()
+        expect(mockBackend.session.workoutStartedAt).toBeUndefined()
+      }
       expect(mockUpdateProgress).toHaveBeenCalledTimes(1)
       expect(warmupRecord(mockBackend.session)).toMatchObject({ completed: true, skipped: true })
 
@@ -662,6 +672,13 @@ describe('Resume after Back', () => {
       await reopen({ id: 'session_1', from: 'today' })
       expect(screen.queryByTestId('warmup-skip')).toBeNull()
       expect(screen.getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+      await press(screen, 'execute-primary')
+      if (control === 'warmup-skip') expect(mockBackend.session.workoutStartedAt).toBeUndefined()
+      await act(async () => {
+        jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+      })
+      expect(mockMarkStarted).toHaveBeenCalledTimes(control === 'warmup-complete' ? 1 : 0)
+      expect(mockBackend.session.workoutStartedAt).toBeDefined()
     })
 
     it('survives the screen mounting again (the app reopened) without a pause', async () => {

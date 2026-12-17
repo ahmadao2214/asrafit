@@ -934,6 +934,22 @@ export async function writeExerciseOrder(
 }
 
 /**
+ * Claim the start in the write that first saves a logged set. Only the
+ * winning mutation reports it, even if two devices save the set together.
+ * Older sessions can already have logged sets without a marker.
+ */
+function firstSetStart(
+  session: Doc<'gpp_workout_sessions'>,
+  exercises: SessionCompletion[] | undefined,
+  now: number
+) {
+  if (session.workoutStartedAt !== undefined) return null
+  const hasLog = (exercise: SessionCompletion) => exercise.sets.some(isLoggedSet)
+  if (!exercises?.some(hasLog) || session.exercises.some(hasLog)) return null
+  return { workoutStartedAt: now }
+}
+
+/**
  * Update session progress (called periodically during workout)
  */
 export const updateProgress = mutation({
@@ -970,19 +986,21 @@ export const updateProgress = mutation({
       throw new Error('Cannot update a completed or abandoned session')
     }
 
-    await ctx.db.patch(args.sessionId, { exercises: args.exercises, lastActiveAt: Date.now() })
+    const now = Date.now()
+    const start = firstSetStart(session, args.exercises, now)
+    await ctx.db.patch(args.sessionId, { exercises: args.exercises, lastActiveAt: now, ...start })
 
     if (args.exerciseOrder) {
       await writeExerciseOrder(ctx, session, args.exerciseOrder)
     }
 
-    return { success: true }
+    return { success: true, ...(start && { claimedStart: true }) }
   },
 })
 
 /**
- * Persists the dedicated workout-start telemetry marker once per session
- * (when warm-up finishes or the first non-skipped set is logged).
+ * Claims the workout-start marker for a finished warm-up.
+ * Saves claim the same marker for the first non-skipped set.
  * Idempotent: returns `alreadyStarted: true` if already marked.
  */
 export const markWorkoutStarted = mutation({
@@ -1058,6 +1076,7 @@ export const completeSession = mutation({
 
     const now = Date.now()
     const totalDurationSeconds = activeSeconds(session, now)
+    const start = firstSetStart(session, args.exercises, now)
 
     const updates: {
       exercises: typeof args.exercises
@@ -1080,7 +1099,7 @@ export const completeSession = mutation({
       updates.exerciseOrder = args.exerciseOrder
     }
 
-    await ctx.db.patch(args.sessionId, updates)
+    await ctx.db.patch(args.sessionId, { ...updates, ...start })
 
     // Update user program's last workout date
     const userProgram = await ctx.db.get(session.userProgramId)
@@ -1100,6 +1119,7 @@ export const completeSession = mutation({
     return {
       success: true,
       totalDurationSeconds,
+      ...(start && { claimedStart: true }),
       message: 'Workout completed!',
     }
   },
@@ -1142,7 +1162,9 @@ export const pauseSession = mutation({
     const now = Date.now()
     const alreadyPaused = session.pausedAt !== undefined
     const pausedAt = alreadyPaused ? session.pausedAt! : now
+    const start = firstSetStart(session, args.exercises, now)
     await ctx.db.patch(args.sessionId, {
+      ...start,
       // A second pause keeps the first pausedAt (the clock stopped then). The
       // reason is always 'exit': the athlete's own Exit outranks an earlier
       // left-open pause, so no other device un-does it.
@@ -1154,7 +1176,7 @@ export const pauseSession = mutation({
     })
     // The pause it wrote: a workout screen whose Exit timed out and landed
     // late claims this one to end, before its session query reads it
-    return { success: true, pausedAt }
+    return { success: true, pausedAt, ...(start && { claimedStart: true }) }
   },
 })
 
