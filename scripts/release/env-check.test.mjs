@@ -156,6 +156,25 @@ describe('sharedBackendProblems', () => {
     },
   }
 
+  it.each([PROD_CONVEX.toUpperCase(), PROD_CONVEX + ':443', PROD_CONVEX + '/'])(
+    'detects a peer pointing at the same origin %s',
+    (url) => {
+      const easJson = structuredClone(mixed)
+      easJson.build.preview.env.EXPO_PUBLIC_CONVEX_URL = url
+      const env = productionEnv()
+      expect(
+        runCheck({
+          argv: ['--eas-hook'],
+          env: { ...env, EAS_BUILD_PROFILE: 'production' },
+          easJson,
+        }).lines.join(' ')
+      ).toContain('share a Convex deployment')
+      expect(updateEnvProblems('production', env, { easJson })).toEqual([
+        expect.stringContaining('share a Convex deployment'),
+      ])
+    }
+  )
+
   it('fails two profiles that share a Convex deployment across Clerk instances', () => {
     const problems = sharedBackendProblems(mixed, { profile: 'production' })
     expect(problems).toHaveLength(1)
@@ -290,6 +309,18 @@ describe('updateEnvProblems (ota:publish)', () => {
         productionEnv({ CONVEX_CLERK_ISSUER: 'https://clerk.example.com' })
       )
     ).toEqual([])
+  })
+
+  it('reports local issuer errors through the same production validation path', () => {
+    const localIssuer = 'https://wrong.example.com'
+    expect(updateEnvProblems('production', productionEnv(), { localIssuer })).toEqual([
+      expect.stringContaining('different Clerk instance'),
+    ])
+    const env = productionEnv({ CONVEX_CLERK_ISSUER: 'https://clerk.example.com' })
+    expect(updateEnvProblems('production', env, { localIssuer })).toEqual([
+      'Local and EAS CONVEX_CLERK_ISSUER values disagree',
+    ])
+    expect(updateEnvProblems('preview', env, { localIssuer })).toEqual([])
   })
 
   it('gates only the production channel', () => {

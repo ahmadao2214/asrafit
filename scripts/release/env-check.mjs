@@ -55,6 +55,16 @@ function httpsOriginHost(issuer) {
   }
 }
 
+// Compare the destination even if a peer profile spells its URL differently.
+function deploymentHost(value) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' ? url.host.replace(/\.$/, '') : ''
+  } catch {
+    return ''
+  }
+}
+
 /**
  * What is wrong with a profile's environment, by name only.
  * `convexIssuer` is the deployment's CLERK_JWT_ISSUER_DOMAIN when the caller
@@ -123,7 +133,7 @@ export function sharedBackendProblems(easJson, { profile, env } = {}) {
 
   const byHost = new Map()
   for (const { name, env: profileEnv } of profiles) {
-    const host = httpsOriginHost(profileEnv.EXPO_PUBLIC_CONVEX_URL)
+    const host = deploymentHost(profileEnv.EXPO_PUBLIC_CONVEX_URL)
     const api = clerkFrontendApi(profileEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY)
     if (!host || !api) continue
     byHost.set(host, [...(byHost.get(host) ?? []), { name, api }])

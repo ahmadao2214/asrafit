@@ -105,12 +105,20 @@ export function bundleProblems(bundle, env) {
  * version, old ones included. It gets the same gate as a production build,
  * including the shared-deployment check against eas.json.
  */
-export function updateEnvProblems(channel, env, { easJson, profile = 'production' } = {}) {
+export function updateEnvProblems(
+  channel,
+  env,
+  { easJson, profile = 'production', localIssuer } = {}
+) {
   if (channel !== 'production') return []
+  const issuer = env.CONVEX_CLERK_ISSUER ?? localIssuer
+  if (localIssuer !== undefined && issuer !== localIssuer) {
+    return ['Local and EAS CONVEX_CLERK_ISSUER values disagree']
+  }
   return [
     ...releaseEnvProblems(env, {
       profile: 'production',
-      convexIssuer: env.CONVEX_CLERK_ISSUER,
+      convexIssuer: issuer,
     }),
     ...(easJson ? sharedBackendProblems(easJson, { profile, env }) : []),
   ]
@@ -201,25 +209,19 @@ function main() {
   )
 
   // Production updates reach athletes' phones: same identity gate as a production build
-  const localIssuer = process.env.CONVEX_CLERK_ISSUER
-  if (
-    channel === 'production' &&
-    localIssuer !== undefined &&
-    publicEnv.CONVEX_CLERK_ISSUER !== undefined &&
-    publicEnv.CONVEX_CLERK_ISSUER !== localIssuer
-  ) {
-    throw new Error('Local and EAS CONVEX_CLERK_ISSUER values disagree')
-  }
-  publicEnv.CONVEX_CLERK_ISSUER ??= localIssuer
-  const identityProblems = updateEnvProblems(channel, publicEnv, { easJson, profile })
+  const identityProblems = updateEnvProblems(channel, publicEnv, {
+    easJson,
+    profile,
+    localIssuer: process.env.CONVEX_CLERK_ISSUER,
+  })
   if (identityProblems.length > 0) {
     const text = `Not publishing to ${channel}: ${identityProblems.join('; ')}.`
     if (!dryRun) throw new Error(text)
     console.warn(`Dry run only. ${text}`)
   }
 
-  // Only the release guard needs the issuer. Keep it out of the Expo build.
-  delete publicEnv.CONVEX_CLERK_ISSUER
+  // Override any inherited issuer too. Node omits undefined values on spawn.
+  publicEnv.CONVEX_CLERK_ISSUER = undefined
 
   // Its own folder, so a second run can't swap the bundle between the check and the upload
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asrafit-ota-'))
