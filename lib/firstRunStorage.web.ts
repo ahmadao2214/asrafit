@@ -1,4 +1,5 @@
-import { AGE_CHECK_RESTRICTION_KEY } from './ageCheckRestriction'
+import { webRestrictionValue } from './webAgeCheckRecord'
+import { AGE_CHECK_RESTRICTION_KEY, LEGACY_AGE_GATE_KEY } from './ageCheckRestriction'
 import { createDraftStore, DRAFT_KEY, invalidateDraftAge, parseDraft } from './firstRunDraft'
 
 /** During a Google redirect, this tab keeps the plan the athlete chose.
@@ -15,9 +16,14 @@ export const firstRunDraft = createDraftStore({
         return JSON.stringify(pending)
       }
     }
-    return window.localStorage.getItem(key)
+    return webRestrictionValue(key)
   },
   invalidateStoredAgeChecks() {
+    if (
+      webRestrictionValue(AGE_CHECK_RESTRICTION_KEY) === null &&
+      webRestrictionValue(LEGACY_AGE_GATE_KEY) === null
+    )
+      return
     for (const storage of [window.sessionStorage, window.localStorage]) {
       const draft = parseDraft(storage.getItem(DRAFT_KEY))
       if (!draft) continue
@@ -44,7 +50,11 @@ export const firstRunDraft = createDraftStore({
 // A pause in another tab must also invalidate this tab's in-memory answers.
 if (typeof window !== 'undefined') {
   window.addEventListener?.('storage', (event) => {
-    if (event.key === AGE_CHECK_RESTRICTION_KEY && event.newValue !== null) {
+    if (
+      event.key === AGE_CHECK_RESTRICTION_KEY &&
+      event.newValue !== null &&
+      webRestrictionValue(event.key) === event.newValue
+    ) {
       void firstRunDraft
         .invalidateAgeCheck()
         .catch(() => console.warn('Age check draft not cleared'))

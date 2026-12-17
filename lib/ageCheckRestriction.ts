@@ -22,7 +22,7 @@ export interface RestrictionStorage {
   getItem(key: string): Promise<string | null>
   setItem(key: string, value: string): Promise<void>
   removeItem(key: string): Promise<void>
-  /** Compare and remove without yielding to other web tabs. */
+  /** Expire only this record, returning any newer pause in another web tab. */
   removeExpired?(at: number): number | null
 }
 
@@ -87,7 +87,9 @@ export function createAgeCheckRestriction(
         const stored = await read(now)
         const at = Math.max(Math.min(restrictedAt ?? -Infinity, now), stored ?? -Infinity)
         if (!Number.isFinite(at) || now >= retryAtFor(at)) {
-          if (Number.isFinite(at)) {
+          // Another tab may already have finished cleanup and saved a new
+          // answer. A cached timestamp alone cannot invalidate that draft.
+          if (stored !== null) {
             // The wait is over: clear it, so the athlete can check again.
             restrictedAt = null
             try {

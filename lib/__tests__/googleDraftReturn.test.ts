@@ -111,3 +111,64 @@ it('does not erase a new pause from another tab during expiry without Web Locks'
     else Reflect.deleteProperty(globalThis, 'window')
   }
 })
+
+it('leaves a newly checked age intact when a second tab resumes after expiry', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const localStorage = storage()
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage, sessionStorage: storage() },
+  })
+  try {
+    const { createWebAgeCheckRestriction } =
+      require('../ageCheckRestrictionStorage.web') as typeof import('../ageCheckRestrictionStorage.web')
+    const { retryAtFor } =
+      require('../ageCheckRestriction') as typeof import('../ageCheckRestriction')
+    const invalidate = jest.fn(async () => {
+      localStorage.removeItem(DRAFT_KEY)
+    })
+    const first = createWebAgeCheckRestriction(invalidate)
+    const second = createWebAgeCheckRestriction(invalidate)
+    await first.restrict(1000)
+    expect((await second.status(2000)).restricted).toBe(true)
+    await first.status(retryAtFor(1000))
+    const checked = JSON.stringify({
+      answers: { ageGroup: '18-35', ageCheck: 1 },
+      lastStep: 'reveal',
+      firstLaunchAt: 1000,
+    })
+    localStorage.setItem(DRAFT_KEY, checked)
+    expect((await second.status(retryAtFor(1000) + 1)).restricted).toBe(false)
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(checked)
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})
+
+it('never removes a simultaneous pause between reading and expiring the old timestamp', () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const localStorage = storage()
+  const { AGE_CHECK_RESTRICTION_KEY } =
+    require('../ageCheckRestriction') as typeof import('../ageCheckRestriction')
+  const { expireWebRestriction, webRestrictionValue } =
+    require('../webAgeCheckRecord') as typeof import('../webAgeCheckRecord')
+  localStorage.setItem(AGE_CHECK_RESTRICTION_KEY, '1000')
+  const set = localStorage.setItem
+  localStorage.setItem = (key, value) => {
+    set(AGE_CHECK_RESTRICTION_KEY, '5000')
+    return set(key, value)
+  }
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage, sessionStorage: storage() },
+  })
+  try {
+    expect(expireWebRestriction(1000)).toBe(5000)
+    expect(webRestrictionValue(AGE_CHECK_RESTRICTION_KEY)).toBe('5000')
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})
