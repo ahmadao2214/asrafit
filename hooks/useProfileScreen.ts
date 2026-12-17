@@ -3,7 +3,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { CoreMax } from '../components/screens/record/maxes'
 import { isSavableMax } from '../components/screens/record/maxes'
-import type { ProfileFacts } from '../components/screens/record/ProfileScreen'
+import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'
 import {
   maxSheetStart,
   shortDateLabel,
@@ -17,7 +17,7 @@ import { useAuth } from './useAuth'
 
 export interface MaxSheetState {
   open: boolean
-  lift: CoreMax
+  lift: ProfileMax
   value: number
   lastTestedLabel: string | null
   saving: boolean
@@ -78,26 +78,29 @@ export function useProfileScreen() {
     setEditing(null)
   }, [saving])
 
-  const saveMax = useCallback(async () => {
-    if (!editing || !isSavableMax(draft)) return
-    setSaving(true)
-    setError(null)
-    try {
-      await setMaxBySlug({ exerciseSlug: editing, oneRepMax: draft, source: 'user_input' })
-      setEditing(null)
-    } catch (err) {
-      console.error('Failed to save 1RM:', err)
-      setError('Could not save. Check your connection and try again.')
-    } finally {
-      setSaving(false)
-    }
-  }, [editing, draft, setMaxBySlug])
+  const saveMax = useCallback(
+    async (oneRepMax: number) => {
+      if (!editing || saving || !isSavableMax(oneRepMax)) return
+      setSaving(true)
+      setError(null)
+      try {
+        await setMaxBySlug({ exerciseSlug: editing, oneRepMax, source: 'user_input' })
+        setEditing(null)
+      } catch (err) {
+        console.error('Failed to save 1RM:', err)
+        setError('Could not save. Check your connection and try again.')
+      } finally {
+        setSaving(false)
+      }
+    },
+    [editing, saving, setMaxBySlug]
+  )
 
-  const editingMax = maxes.find((m) => m.slug === editing) ?? maxes[0]
+  const editingMax = editing ? maxes.find((m) => m.slug === editing) : maxes[0]
   const sheet: MaxSheetState | null = editingMax
     ? {
         open: editing !== null,
-        lift: { slug: editingMax.slug, name: editingMax.name, value: draft },
+        lift: editingMax,
         value: draft,
         lastTestedLabel:
           editingMax.value !== null && editingMax.lastUpdated

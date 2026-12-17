@@ -1,5 +1,6 @@
 import {
   CORE_LIFT_NAMES,
+  estimateProfileMax,
   MAX_SHEET_START_LB,
   maxSheetStart,
   shortDateLabel,
@@ -101,6 +102,58 @@ describe('maxSheetStart', () => {
       maxSheetStart({ slug: 'back_squat', name: 'Back squat', value: 135 }),
       maxSheetStart({ slug: 'bench_press', name: 'Bench press', value: null }),
     ]).toEqual([135, MAX_SHEET_START_LB])
+  })
+})
+
+describe('estimateProfileMax', () => {
+  it.each([
+    ['152.5', '1', 152.5],
+    ['152,5', '1', 152.5],
+    ['100', '5', 117],
+    ['135', '10', 180],
+    ['1500', '10', 2000],
+  ] as const)('estimates %s lb for %s reps', (weight, reps, value) => {
+    expect(estimateProfileMax(weight, reps)).toEqual({ value, error: null })
+  })
+
+  it('waits for both inputs without showing an error', () => {
+    for (const [weight, reps] of [
+      ['', ''],
+      ['135', ''],
+      ['135.', '5'],
+      ['', '3'],
+    ]) {
+      expect(estimateProfileMax(weight, reps)).toEqual({ value: null, error: null })
+    }
+  })
+
+  it.each(['0', '11', '-1', '2.5', '1.0', '1e1', '5x', 'Infinity'])(
+    'rejects %s reps without stripping or rounding',
+    (reps) => {
+      expect(estimateProfileMax('135', reps)).toEqual({
+        value: null,
+        error: expect.stringContaining('1 to 10'),
+      })
+    }
+  )
+
+  it.each(['0', '-135', '135lb', '12.3.4', '1,000', 'NaN', 'Infinity', '1e2', '2000.1', '10000'])(
+    'rejects an invalid load of %s instead of changing it',
+    (weight) => {
+      expect(estimateProfileMax(weight, '1')).toEqual({
+        value: null,
+        error: expect.stringContaining('weight'),
+      })
+    }
+  )
+
+  it('rejects a valid set if its rounded estimate would fall outside the save range', () => {
+    for (const weight of ['0.1', '1501']) {
+      expect(estimateProfileMax(weight, '10')).toEqual({
+        value: null,
+        error: expect.stringContaining('estimated max'),
+      })
+    }
   })
 })
 

@@ -4,10 +4,11 @@
  * props of `ProfileScreen` and `MaxSheet`. Pure, so the node Jest project can
  * test it.
  */
-import type { CoreMax } from '../components/screens/record/maxes'
+import { isSavableMax, MAX_POUNDS, type CoreMax } from '../components/screens/record/maxes'
 import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'
 import { experienceLabel } from './profile'
 import { phaseWord } from './sportScreen'
+import { estimatedMax } from './workoutScreens'
 
 /** The fields of `getCurrentProgramState` that Profile reads. */
 export interface ProfileProgramState {
@@ -101,4 +102,34 @@ export function toProfileMaxes(rows: readonly CoreLiftRow[]): ProfileMaxWithDate
 /** The value the max sheet opens on. */
 export function maxSheetStart(max: ProfileMax): number {
   return max.value ?? MAX_SHEET_START_LB
+}
+
+/** Keep the max field's one decimal place. Never strip a sign or truncate pasted reps. */
+export function estimateProfileMax(weightText: string, repsText: string) {
+  const weight = weightText.trim().replace(',', '.')
+  const reps = repsText.trim()
+  const typingDecimal = /^\d+\.$/.test(weight)
+  if (
+    weight &&
+    !typingDecimal &&
+    (!/^\d+(?:\.\d)?$/.test(weight) || !isSavableMax(Number(weight)))
+  ) {
+    return {
+      value: null,
+      error: `Enter a weight above 0 and up to ${MAX_POUNDS} lb with at most one decimal place.`,
+    }
+  }
+  if (reps && (!/^\d+$/.test(reps) || Number(reps) < 1 || Number(reps) > 10)) {
+    return { value: null, error: 'Enter a whole number of reps from 1 to 10.' }
+  }
+  if (!weight || typingDecimal || !reps) return { value: null, error: null }
+
+  const value = estimatedMax(Number(weight), Number(reps))
+  if (!isSavableMax(value)) {
+    return {
+      value: null,
+      error: `Your estimated max must be above 0 and at most ${MAX_POUNDS} lb.`,
+    }
+  }
+  return { value, error: null }
 }

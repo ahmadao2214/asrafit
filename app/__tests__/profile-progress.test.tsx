@@ -246,6 +246,104 @@ describe('Profile', () => {
     expect(getByTestId('max-sheet-tested')).toHaveTextContent('One-rep max · not set yet')
   })
 
+  it('compares with the saved max, keeps manual edits separate and discards the set on close', async () => {
+    const { getByTestId, findByTestId, queryByTestId, getByLabelText } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-back_squat'))
+    fireEvent.press(await findByTestId('max-sheet-increase'))
+    fireEvent.press(getByTestId('max-sheet-mode-estimate'))
+    expect(queryByTestId('max-sheet-save')).toBeNull()
+    expect(getByTestId('max-sheet-current')).toHaveTextContent('Current max 135 lb')
+    expect(getByTestId('max-sheet-confirm')).toBeDisabled()
+    fireEvent.changeText(getByLabelText('Weight lifted in pounds'), '135')
+    fireEvent.changeText(getByLabelText('Reps, 1 to 10'), '5')
+    fireEvent(getByTestId('max-sheet-reps'), 'submitEditing')
+    expect(getByTestId('max-sheet-estimate')).toHaveTextContent('Estimated max 158 lb')
+    expect(getByTestId('max-sheet-confirm')).toBeEnabled()
+    fireEvent.press(getByTestId('max-sheet-mode-manual'))
+    expect(getByTestId('max-sheet-value')).toHaveTextContent('140')
+    fireEvent.press(getByTestId('max-sheet-close'))
+    fireEvent.press(getByTestId('profile-max-back_squat'))
+    expect(await findByTestId('max-sheet-value')).toHaveTextContent('135')
+    fireEvent.press(getByTestId('max-sheet-mode-estimate'))
+    expect(getByTestId('max-sheet-weight')).toHaveDisplayValue('')
+    expect(getByTestId('max-sheet-reps')).toHaveDisplayValue('')
+    expect(mockSetMax).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['back_squat', '100', '5', 117, 'Current max 135 lb', /lower max.*working weights/],
+    ['bench_press', '152.5', '1', 152.5, 'No max saved yet', /working weights will scale/],
+    ['trap_bar_deadlift', '210', '10', 280, 'Current max 235 lb', /higher max.*working weights/],
+  ] as const)(
+    'only writes the confirmed estimate for %s',
+    async (slug, weight, reps, max, current, effect) => {
+      const { getByTestId, findByTestId, getByText, getByRole, queryByTestId } = renderProfile()
+      fireEvent.press(getByTestId(`profile-max-${slug}`))
+      fireEvent.press(await findByTestId('max-sheet-mode-estimate'))
+      fireEvent.changeText(getByTestId('max-sheet-weight'), weight)
+      fireEvent.changeText(getByTestId('max-sheet-reps'), reps)
+      expect(getByTestId('max-sheet-current')).toHaveTextContent(current)
+      expect(getByTestId('max-sheet-estimate')).toHaveTextContent(`Estimated max ${max} lb`)
+      expect(getByText(effect)).toBeTruthy()
+      expect(mockSetMax).not.toHaveBeenCalled()
+      await act(async () => {
+        fireEvent.press(getByRole('button', { name: 'Use as my max' }))
+      })
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+      expect(mockSetMax).toHaveBeenCalledWith({
+        exerciseSlug: slug,
+        oneRepMax: max,
+        source: 'user_input',
+      })
+      expect(queryByTestId('max-sheet-dialog')).toBeNull()
+    }
+  )
+
+  it('blocks unchanged estimates and clears a valid preview as soon as the set is invalid', async () => {
+    const { getByTestId, findByTestId, getByText } = renderProfile()
+    fireEvent.press(getByTestId('profile-max-back_squat'))
+    fireEvent.press(await findByTestId('max-sheet-mode-estimate'))
+    fireEvent.changeText(getByTestId('max-sheet-weight'), '135')
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '1')
+    expect(getByText(/matches your current max/)).toBeTruthy()
+    expect(getByTestId('max-sheet-confirm')).toBeDisabled()
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '2')
+    expect(getByTestId('max-sheet-confirm')).toBeEnabled()
+    fireEvent.changeText(getByTestId('max-sheet-reps'), '2.5')
+    expect(getByText(/whole number of reps/)).toBeTruthy()
+    expect(getByTestId('max-sheet-estimate')).toHaveTextContent('Estimated max —')
+    fireEvent.press(getByTestId('max-sheet-confirm'))
+    expect(mockSetMax).not.toHaveBeenCalled()
+  })
+
+  it('blocks a second confirmation in flight and keeps the set for retry on failure', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let rejectSave!: (error: Error) => void
+      mockSetMax.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          rejectSave = reject
+        })
+      )
+      const { getByTestId, findByTestId } = renderProfile()
+      fireEvent.press(getByTestId('profile-max-back_squat'))
+      fireEvent.press(await findByTestId('max-sheet-mode-estimate'))
+      fireEvent.changeText(getByTestId('max-sheet-weight'), '100')
+      fireEvent.changeText(getByTestId('max-sheet-reps'), '5')
+      fireEvent.press(getByTestId('max-sheet-confirm'))
+      expect(getByTestId('max-sheet-confirm')).toBeDisabled()
+      fireEvent.press(getByTestId('max-sheet-confirm'))
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+      await act(async () => rejectSave(new Error('offline')))
+      expect(getByTestId('max-sheet-error')).toHaveTextContent(/Could not save/)
+      expect(getByTestId('max-sheet-estimate')).toHaveTextContent('Estimated max 117 lb')
+      expect(getByTestId('max-sheet-confirm')).toBeEnabled()
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('keeps the sheet open and says so when the save fails', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     mockSetMax.mockRejectedValue(new Error('offline'))
