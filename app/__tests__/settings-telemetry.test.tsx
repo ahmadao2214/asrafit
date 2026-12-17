@@ -7,7 +7,8 @@ import SettingsScreen from '../(athlete)/settings'
 
 const mockNavigate = jest.fn()
 const mockUpdatePreferences = jest.fn()
-const mockSetOptOut = jest.fn()
+const mockRestore = jest.fn()
+const mockPauseForOptOut = jest.fn(() => mockRestore)
 let mockAgeGroup: string = '18-35'
 let mockAnalyticsOptOut = false
 let mockUserId = 'user_123'
@@ -28,7 +29,7 @@ jest.mock('convex/react', () => ({
 }))
 
 jest.mock('../../lib/analytics', () => ({
-  analytics: { setOptOut: (...args: unknown[]) => mockSetOptOut(...args) },
+  analytics: { pauseForOptOut: () => mockPauseForOptOut() },
 }))
 
 // The Delete account sheet signs out through Clerk.
@@ -112,7 +113,7 @@ describe('SettingsScreen', () => {
     })
     await waitFor(() => {
       expect(mockUpdatePreferences).toHaveBeenCalledWith({ analyticsOptOut: true })
-      expect(mockSetOptOut).toHaveBeenCalledTimes(1)
+      expect(mockPauseForOptOut).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -125,11 +126,12 @@ describe('SettingsScreen', () => {
     )
     const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
     fireEvent.press(getByTestId('settings-analytics'))
-    expect(mockSetOptOut).toHaveBeenCalledWith(true)
+    expect(mockPauseForOptOut).toHaveBeenCalledTimes(1)
+    expect(mockRestore).not.toHaveBeenCalled()
     await act(async () => {
       finish()
     })
-    expect(mockSetOptOut).toHaveBeenCalledTimes(1)
+    expect(mockPauseForOptOut).toHaveBeenCalledTimes(1)
   })
 
   it('never re-enables capture from a previous account’s delayed save', async () => {
@@ -147,7 +149,7 @@ describe('SettingsScreen', () => {
     mockUserId = 'other_user'
     screen.rerender(<SettingsScreen />)
     await act(async () => finish())
-    expect(mockSetOptOut).not.toHaveBeenCalled()
+    expect(mockPauseForOptOut).not.toHaveBeenCalled()
     expect(screen.getByTestId('settings-analytics').props.accessibilityState.checked).toBe(false)
   })
 
@@ -159,7 +161,8 @@ describe('SettingsScreen', () => {
       fireEvent.press(getByTestId('settings-analytics'))
     })
     expect(getByTestId('settings-privacy-error')).toHaveTextContent(/Couldn't save your preference/)
-    expect(mockSetOptOut).toHaveBeenCalledWith(true)
+    expect(mockRestore).toHaveBeenCalledTimes(1)
+    expect(getByTestId('settings-analytics').props.accessibilityState.checked).toBe(true)
   })
 
   it('shows the opted-out line when analytics is off', () => {

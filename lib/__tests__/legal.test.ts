@@ -11,21 +11,23 @@ import {
 describe('legalUrl', () => {
   it('uses the landing site when no site URL is set', () => {
     expect(legalUrls(siteUrl(undefined))).toEqual({
-      terms: 'https://asrafit-beta.vercel.app/terms',
-      privacy: 'https://asrafit-beta.vercel.app/privacy',
+      terms: `https://asrafit-beta.vercel.app/terms/${TERMS_VERSION}`,
+      privacy: `https://asrafit-beta.vercel.app/privacy/${TERMS_VERSION}`,
       refunds: 'https://asrafit-beta.vercel.app/refunds',
       support: 'https://asrafit-beta.vercel.app/support',
       deleteAccount: 'https://asrafit-beta.vercel.app/delete-account',
     })
-    expect(legalUrl('terms', '  ')).toBe('https://asrafit-beta.vercel.app/terms')
-    expect(legalUrl('privacy', '')).toBe('https://asrafit-beta.vercel.app/privacy')
+    expect(legalUrl('terms', '  ')).toBe(`https://asrafit-beta.vercel.app/terms/${TERMS_VERSION}`)
+    expect(legalUrl('privacy', '')).toBe(`https://asrafit-beta.vercel.app/privacy/${TERMS_VERSION}`)
   })
 
   it('uses EXPO_PUBLIC_SITE_URL when it is set, without a doubled slash', () => {
     expect(legalUrl('terms', 'https://staging.example.test/')).toBe(
-      'https://staging.example.test/terms'
+      `https://staging.example.test/terms/${TERMS_VERSION}`
     )
-    expect(legalUrl('privacy', ' https://example.test ')).toBe('https://example.test/privacy')
+    expect(legalUrl('privacy', ' https://example.test ')).toBe(
+      `https://example.test/privacy/${TERMS_VERSION}`
+    )
   })
 })
 

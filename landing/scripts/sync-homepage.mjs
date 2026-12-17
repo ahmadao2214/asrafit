@@ -6,13 +6,20 @@ import { renderQrSvg } from '../qr.mjs'
 
 const home = new URL('../index.html', import.meta.url)
 const pages = ['privacy', 'terms', 'refunds', 'delete-account']
+const policyVersion = '2026-12-16.1'
+const docPaths = new Map(
+  pages.map((page) => [
+    ['privacy', 'terms'].includes(page) ? `${page}/${policyVersion}` : page,
+    page,
+  ])
+)
 const docs = {}
-for (const page of pages) {
-  const html = readFileSync(new URL(`../${page}/index.html`, import.meta.url), 'utf8')
+for (const [path, page] of docPaths) {
+  const html = readFileSync(new URL(`../${path}/index.html`, import.meta.url), 'utf8')
   const body = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1]
   if (!body) throw new Error(`Missing main content on /${page}`)
   docs[page] = body.replace(/href="\/(.*?)"/g, (link, path) =>
-    pages.includes(path) ? `${link} data-doc="${path}"` : link
+    docPaths.has(path) ? `${link} data-doc="${docPaths.get(path)}"` : link
   )
 }
 

@@ -14,12 +14,12 @@ export function useTelemetryPreferences({ analyticsOptOut }: { analyticsOptOut: 
     setSaving(true)
     setError(null)
     const nextOptOut = !on
-    // Stop capture at the tap. Only TelemetryLifecycle can opt the current account back in.
-    if (nextOptOut) analytics.setOptOut(true)
+    const restoreOnFailure = nextOptOut ? analytics.pauseForOptOut() : undefined
     try {
       // TelemetryLifecycle applies the current account’s subscribed preference.
       await updateTelemetryPreferences({ analyticsOptOut: nextOptOut })
     } catch (err) {
+      restoreOnFailure?.()
       console.error('Failed to update analytics preference:', err)
       setError("Couldn't save your preference. Try again.")
     } finally {

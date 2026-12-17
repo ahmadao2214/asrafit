@@ -5,7 +5,10 @@ import { readContact } from './contact.mjs'
 import { DEFAULT_SITE_URL, TERMS_VERSION, legalUrls } from '../lib/legal'
 
 const PAGES = ['privacy', 'terms', 'refunds', 'support', 'delete-account']
-const html = (page) => readFileSync(join(__dirname, page, 'index.html'), 'utf8')
+const currentPath = (page) =>
+  ['privacy', 'terms'].includes(page) ? `${page}/${TERMS_VERSION}` : page
+const html = (page) => standalone(currentPath(page))
+const standalone = (page) => readFileSync(join(__dirname, page, 'index.html'), 'utf8')
 
 const home = html('.')
 
@@ -21,8 +24,8 @@ describe('public AsraFit site', () => {
     expect([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]).sort()).toEqual(urls.sort())
     for (const path of ['', ...PAGES]) {
       const page = html(path)
-      expect(page).toContain(`rel="canonical" href="${origin}/${path}"`)
-      expect(page).toContain(`property="og:url" content="${origin}/${path}"`)
+      expect(page).toContain(`rel="canonical" href="${origin}/${currentPath(path)}"`)
+      expect(page).toContain(`property="og:url" content="${origin}/${currentPath(path)}"`)
       expect(page).toContain(`property="og:image" content="${origin}/assets/asrafit.png"`)
       expect(page).toMatch(/<title>[^<]*asrafit/i)
       expect(page).not.toMatch(/wanderfit(?:-\w+|\.\w+)/i)
@@ -62,6 +65,23 @@ describe('public AsraFit site', () => {
 })
 
 describe('policy and support pages', () => {
+  it.each(['terms', 'privacy'])('keeps the original %s for older app checkboxes', (page) => {
+    const original = standalone(page)
+    expect(original).toContain('Pilot version 2026-12-16. This')
+    expect(original).toContain(`href="/${currentPath(page)}"`)
+    expect(html(page)).toContain(`Pilot version ${TERMS_VERSION}.`)
+    expect(html(page)).not.toMatch(/href="\/(terms|privacy)"/)
+  })
+
+  it('offers the optional four free weeks through support in the sign-up FAQ', () => {
+    const answer = home.match(/What happens after two weeks\?<\/summary>(.*?)<\/details>/)[1]
+    expect(answer).toContain('four more free weeks')
+    expect(answer).toContain('href="/support"')
+    expect(answer).toContain('Help with the app')
+    expect(html('support')).toContain('Help with the app')
+    expect(answer).not.toMatch(/\$/)
+  })
+
   it('covers both age prompts and explains the device pause and guardian permission', () => {
     const privacy = html('privacy')
     expect(privacy).toContain('Older versions ask you to choose an age group')
@@ -92,7 +112,9 @@ describe('policy and support pages', () => {
     ]) {
       expect(privacy).toContain(term)
     }
-    expect(privacy).not.toContain('anonymous usage analytics')
+    expect(privacy).toContain('Share anonymous usage analytics')
+    expect(privacy).toContain('With either label, events are linked to your account')
+    expect(privacy).toContain('On iPhone and Android, Expo receives')
     for (const page of [privacy, html('delete-account')]) {
       expect(page).toContain('automatic retries')
       expect(page).toContain('PostHog removes events separately')

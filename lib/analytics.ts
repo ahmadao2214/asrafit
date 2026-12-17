@@ -94,6 +94,7 @@ export class AnalyticsService {
     return this.captureReady && !this.optedOut ? this.period : null
   }
 
+  private pendingOptOut: { accountId: string; athleteId: string; requests: number } | null = null
   private lastScreenName: string | null = null
   private runtimeContext: TelemetryRuntimeContext = {}
   private readonly captureReadyListeners = new Set<() => void>()
@@ -162,6 +163,24 @@ export class AnalyticsService {
     return this.captureReady
   }
 
+  /** Pause immediately. Only a failed save for this same signed-in account may roll back. */
+  pauseForOptOut(): () => void {
+    if (!this.pendingOptOut) {
+      const accountId = this.lastAccountId
+      const athleteId = this.lastIdentifiedId
+      this.setOptOut(true)
+      if (!accountId || !athleteId) return () => {}
+      this.pendingOptOut = { accountId, athleteId, requests: 0 }
+    }
+    const pause = this.pendingOptOut
+    pause.requests++
+    return () => {
+      if (this.pendingOptOut !== pause || --pause.requests > 0) return
+      this.pendingOptOut = null
+      if (this.captureReady) this.syncIdentity(pause.athleteId, false, pause.accountId)
+    }
+  }
+
   setOptOut(optedOut: boolean): void {
     if (this.optedOut === optedOut) return
     this.period = Symbol()
@@ -184,6 +203,13 @@ export class AnalyticsService {
    * that anonymous session, while a direct account switch needs a fresh one.
    */
   syncIdentity(athleteId: string | null, optedOut: boolean, accountId: string | null): void {
+    // Remounting while a save is in flight can replay the old preference.
+    const pause = this.pendingOptOut
+    if (pause && !optedOut && pause.accountId === accountId && pause.athleteId === athleteId) {
+      this.setCaptureReady(true)
+      return
+    }
+    this.pendingOptOut = null
     this.setOptOut(optedOut)
     if (!optedOut) {
       this.init()
@@ -220,6 +246,7 @@ export class AnalyticsService {
   reset(options?: { keepOptOut?: boolean }): void {
     const keepOptOut = options?.keepOptOut ?? this.optedOut
     this.period = Symbol()
+    this.pendingOptOut = null
     this.lastAccountId = null
     this.lastIdentifiedId = null
     this.lastScreenName = null

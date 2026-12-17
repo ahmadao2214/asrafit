@@ -18,19 +18,6 @@ export function siteUrl(raw: string | undefined): string {
   return trimmed ? trimmed : DEFAULT_SITE_URL
 }
 
-export function legalUrls(base: string) {
-  return {
-    privacy: `${base}/privacy`,
-    terms: `${base}/terms`,
-    refunds: `${base}/refunds`,
-    support: `${base}/support`,
-    deleteAccount: `${base}/delete-account`,
-  } as const
-}
-
-// Read as a literal so babel-preset-expo inlines it into the app bundle.
-export const LEGAL_URLS = legalUrls(siteUrl(process.env.EXPO_PUBLIC_SITE_URL))
-
 /**
  * Bump a version whenever the text it names changes, so a later acceptance
  * record can tell which text the athlete agreed to.
@@ -46,11 +33,24 @@ export const LEGAL_VERSIONS = {
  */
 export const TERMS_VERSION = LEGAL_VERSIONS.termsVersion
 
+export function legalUrls(base: string) {
+  return {
+    privacy: `${base}/privacy/${TERMS_VERSION}`,
+    terms: `${base}/terms/${TERMS_VERSION}`,
+    refunds: `${base}/refunds`,
+    support: `${base}/support`,
+    deleteAccount: `${base}/delete-account`,
+  } as const
+}
+
+// Read as a literal so babel-preset-expo inlines it into the app bundle.
+export const LEGAL_URLS = legalUrls(siteUrl(process.env.EXPO_PUBLIC_SITE_URL))
+
 export type LegalPage = 'terms' | 'privacy'
 
 /** The hosted page, on EXPO_PUBLIC_SITE_URL when it's set. */
 export function legalUrl(page: LegalPage, raw = process.env.EXPO_PUBLIC_SITE_URL): string {
-  return `${siteUrl(raw)}/${page}`
+  return legalUrls(siteUrl(raw))[page]
 }
 
 /**

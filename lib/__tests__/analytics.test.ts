@@ -206,6 +206,38 @@ describe('AnalyticsService', () => {
     expect(calls.startSessionRecording).toBe(0)
   })
 
+  it('restores the same identity only after all pending opt-outs fail', () => {
+    const { transport, calls } = createMockTransport()
+    const svc = new AnalyticsService({ transportFactory: () => transport, getApiKey: () => 'test' })
+    svc.syncIdentity('A', false, 'clerk-A')
+    const before = svc.capturePeriod
+    const fail = svc.pauseForOptOut()
+    svc.syncIdentity('A', false, 'clerk-A')
+    const failAgain = svc.pauseForOptOut()
+    fail()
+    expect(svc.capturePeriod).toBeNull()
+    failAgain()
+    expect(svc.capturePeriod).not.toBeNull()
+    expect(svc.capturePeriod).not.toBe(before)
+    expect(calls.identify).toEqual(['A', 'A'])
+  })
+
+  it.each([
+    ['A', true, 'clerk-A'],
+    ['B', true, 'clerk-B'],
+    ['B', false, 'clerk-B'],
+    [null, true, null],
+  ] as const)('ignores a late failure after sync to %s with opt-out %s', (id, out, account) => {
+    const { transport, calls } = createMockTransport()
+    const svc = new AnalyticsService({ transportFactory: () => transport, getApiKey: () => 'test' })
+    svc.syncIdentity('A', false, 'clerk-A')
+    const fail = svc.pauseForOptOut()
+    svc.syncIdentity(id, out, account)
+    fail()
+    expect(svc.isOptedOut()).toBe(out)
+    expect(calls.identify).toEqual(out ? ['A'] : ['A', 'B'])
+  })
+
   it('emits zero-PII feedback_submitted for Thread B3 contract', () => {
     const { transport, calls } = createMockTransport()
     const svc = new AnalyticsService({
