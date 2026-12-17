@@ -202,7 +202,7 @@ const pickleballHoles = () =>
     })
   })
 
-export const pickleball = () => ball('pickleball', '#C6E52F', pickleballHoles(), { gloss: true })
+export const pickleball = () => ball('pickleball', '#C6E52F', pickleballHoles())
 
 const stitched = (nm, body) =>
   ball(
