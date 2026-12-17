@@ -2,8 +2,8 @@ import { Platform } from 'react-native'
 
 /**
  * Returning sign-in and the First Run save sheet both show Sign in with Apple
- * on iPhone when the build sets EXPO_PUBLIC_APPLE_SIGN_IN=1 (eas.json turns it
- * on for preview and production). Both go through Clerk SSO (`oauth_apple`),
+ * on iPhone when the build sets EXPO_PUBLIC_APPLE_SIGN_IN=1. The checked-in
+ * profiles keep it off pending #304. Both go through Clerk SSO (`oauth_apple`),
  * so Apple must be enabled on the Clerk instance the build talks to.
  *
  * iPhone only: App Review Guideline 4.8 asks for it there, and Android and the

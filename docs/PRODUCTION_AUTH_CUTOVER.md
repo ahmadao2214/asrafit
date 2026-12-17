@@ -2,9 +2,15 @@
 
 The plan for moving the iPhone app from the Clerk development instance to a
 production instance, without losing any athlete's plan, settings or History.
-It also covers Sign in with Apple. **Nothing here has run yet.** A production
+It also covers Sign in with Apple. **The production switch has not run.** A production
 change, a data migration, a DNS change or a deletion each needs Azhar's
 approval first.
+
+The development Clerk instance now allows `wanderfit://oauth`. Both checked-in
+profiles keep `EXPO_PUBLIC_APPLE_SIGN_IN=0` while Apple verification is open
+in #304. Use an isolated candidate with Apple enabled to test the provider,
+including Hide My Email and a fresh sign-in to the same program and History.
+Production builds and updates still require Apple to be enabled.
 
 ## Require the update before moving accounts
 

@@ -140,6 +140,7 @@ const mixedRepoEasJson = () => {
   copy.build.production.env = {
     ...copy.build.production.env,
     EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: LIVE_KEY,
+    EXPO_PUBLIC_APPLE_SIGN_IN: '1',
   }
   return copy
 }
@@ -287,9 +288,9 @@ describe('runCheck against eas.json', () => {
 })
 
 describe("the repo's eas.json", () => {
-  it('turns Sign in with Apple on for preview and production builds', () => {
-    expect(repoEasJson.build.preview.env.EXPO_PUBLIC_APPLE_SIGN_IN).toBe('1')
-    expect(repoEasJson.build.production.env.EXPO_PUBLIC_APPLE_SIGN_IN).toBe('1')
+  it('keeps Apple hidden in both profiles pending provider verification (#304)', () => {
+    expect(repoEasJson.build.preview.env.EXPO_PUBLIC_APPLE_SIGN_IN).toBe('0')
+    expect(repoEasJson.build.production.env.EXPO_PUBLIC_APPLE_SIGN_IN).toBe('0')
   })
 
   it('keeps preview passing its own check', () => {
