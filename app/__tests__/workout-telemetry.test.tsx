@@ -273,6 +273,25 @@ describe('Workout execution telemetry', () => {
       expect(mockTrackWorkoutStarted).toHaveBeenCalledTimes(1)
     })
 
+    it('retains the original period of a logged extra after removing an open extra shifts its index', async () => {
+      mockSession = buildSession()
+      const { result } = renderHook(() => useWorkoutExecution(mockSession._id))
+      act(() => result.current.warmup.finish({ skipped: true }))
+      for (let i = 0; i < 3; i++) act(() => result.current.addSet(open))
+      mockCapturePeriod = null
+      act(() => result.current.updateSet(3, logged))
+      mockCapturePeriod = Symbol()
+      act(() => result.current.updateSet(4, logged))
+      act(() => result.current.queue.goTo(1))
+      act(() => result.current.queue.goTo(0))
+      expect(result.current.currentCompletion?.sets).toHaveLength(4)
+      act(() => result.current.updateSet(3, open))
+      mockUpdate.mockResolvedValueOnce({ success: true, claimedStart: true })
+      await flushAutosave()
+      expect(mockUpdate.mock.calls[1][0].exercises[1].sets).toEqual([open, open, logged])
+      expect(mockTrackWorkoutStarted).not.toHaveBeenCalled()
+    })
+
     it('never claims a set undone during the debounce window', async () => {
       mockSession = buildSession()
       const { result } = renderHook(() => useWorkoutExecution(mockSession._id))

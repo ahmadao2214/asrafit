@@ -121,6 +121,21 @@ describe('Native PostHog transport', () => {
     expect(payload).not.toContain('syntheticB')
   })
 
+  it('never hands oversized snapshots back to the native SDK for split retries', async () => {
+    const transport = createTransport()
+    fetchMock.mockResolvedValueOnce({ status: 413, text: async () => '' })
+    transport.identify('earlier')
+    transport.capture('workout_opened')
+    await jest.advanceTimersByTimeAsync(30_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    transport.capture('workout_completed')
+    await jest.advanceTimersByTimeAsync(15_000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).batch).toMatchObject([
+      { event: 'workout_completed' },
+    ])
+  })
+
   it('discards a late 413 before the SDK can retry an old batch after re-enabling', async () => {
     const transport = createTransport()
     let rejectBatch!: () => void
