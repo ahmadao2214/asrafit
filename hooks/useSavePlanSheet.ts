@@ -52,7 +52,7 @@ export function useSavePlanSheet({
   const [fieldErrors, setFieldErrors] = useState<SavePlanFieldErrors>({})
   const [accountExists, setAccountExists] = useState(false)
   const [busy, setBusy] = useState(false)
-  const saving = useRef(false)
+  const inFlight = useRef(false)
   const completedFor = useRef<string | null>(null)
   const wasOpen = useRef(false)
   const hasDraft = !!draft
@@ -61,14 +61,26 @@ export function useSavePlanSheet({
     wasOpen.current = open
   }, [open, hasDraft])
 
+  // The sixth digit and a Verify tap can arrive before React renders busy.
+  // Claim the whole submission synchronously, including the device check.
+  const submit = async (action: () => Promise<void>) => {
+    if (inFlight.current || step === 'saving') return
+    inFlight.current = true
+    setBusy(true)
+    try {
+      await action()
+    } finally {
+      inFlight.current = false
+      setBusy(false)
+    }
+  }
+
   // New enrollment needs a checked age group and an unrestricted device
   // before any account is made or plan saved, whatever the sign-in route.
   const enrollmentBlocked = async (): Promise<boolean> => {
+    const status = await ageCheckRestriction.status().catch(() => null)
     const allowed =
-      !!draft &&
-      !(await ageCheckRestriction.status()).restricted &&
-      isComplete(draft.answers) &&
-      ageCheckMatches(draft)
+      !!draft && status?.restricted === false && isComplete(draft.answers) && ageCheckMatches(draft)
     if (!allowed) setError(ENROLLMENT_BLOCKED)
     return !allowed
   }
@@ -80,13 +92,8 @@ export function useSavePlanSheet({
   }
 
   const finish = async (method: AuthMethod, account: { email?: string; name?: string }) => {
-    if (saving.current) return
-    saving.current = true
     reset()
-    if (await enrollmentBlocked()) {
-      saving.current = false
-      return
-    }
+    if (await enrollmentBlocked()) return
     setStep('saving')
     const accountId = clerk.user?.id
     const period = analytics.capturePeriod
@@ -111,7 +118,6 @@ export function useSavePlanSheet({
       } as Href)
       await clear()
     } catch (err) {
-      saving.current = false
       console.error('Saving the plan failed')
       setError(savePlanErrorMessage(err))
       // The account exists by now, so the first step offers "Save to this account" to retry.
@@ -146,12 +152,11 @@ export function useSavePlanSheet({
   }
 
   const submitEmail = async (next: string) => {
-    if (!isLoaded || busy) return
+    if (!isLoaded) return
     Keyboard.dismiss()
     reset()
     setEmail(next)
     if (await enrollmentBlocked()) return
-    setBusy(true)
     try {
       const created = await signUp.create({ emailAddress: next })
       const missingFields =
@@ -167,13 +172,11 @@ export function useSavePlanSheet({
       setFieldErrors({ email: mapped.email, password: mapped.password })
       setError(mapped.general || '')
       setAccountExists(mapped.accountExists)
-    } finally {
-      setBusy(false)
     }
   }
 
   const submitName = async (nextName: string) => {
-    if (!isLoaded || busy) return
+    if (!isLoaded) return
     Keyboard.dismiss()
     const trimmed = nextName.trim()
     reset()
@@ -182,7 +185,6 @@ export function useSavePlanSheet({
       return
     }
     setName(trimmed)
-    setBusy(true)
     try {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
       setCodeSentTo(email)
@@ -192,13 +194,11 @@ export function useSavePlanSheet({
       setFieldErrors({ email: mapped.email })
       setError(mapped.general || '')
       setAccountExists(mapped.accountExists)
-    } finally {
-      setBusy(false)
     }
   }
 
   const createAccount = async (fields: { name: string; password: string }) => {
-    if (!isLoaded || busy) return
+    if (!isLoaded) return
     Keyboard.dismiss()
     const trimmedName = fields.name.trim()
     const missing: SavePlanFieldErrors = {
@@ -212,7 +212,6 @@ export function useSavePlanSheet({
     }
     setName(trimmedName)
     if (await enrollmentBlocked()) return
-    setBusy(true)
     try {
       // The Clerk instance doesn't collect names; the name goes to our users row.
       await signUp.create({ emailAddress: email, password: fields.password })
@@ -224,16 +223,13 @@ export function useSavePlanSheet({
       setFieldErrors({ email: mapped.email, password: mapped.password })
       setError(mapped.general || '')
       setAccountExists(mapped.accountExists)
-    } finally {
-      setBusy(false)
     }
   }
 
   const submitCode = async (code: string) => {
-    if (!isLoaded || busy) return
+    if (!isLoaded) return
     reset()
     if (await enrollmentBlocked()) return
-    setBusy(true)
     try {
       const attempt = await signUp.attemptEmailAddressVerification({ code })
       if (attempt.status !== 'complete') {
@@ -244,8 +240,6 @@ export function useSavePlanSheet({
       await finish('email', { email, name })
     } catch (err) {
       setError(getVerificationErrorMessage(err))
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -277,21 +271,23 @@ export function useSavePlanSheet({
     isSubmitting: busy || step === 'saving',
     signedInAs: clerkUser ? (clerkUser.primaryEmailAddress?.emailAddress ?? 'your account') : null,
     showApple: isAppleSignInEnabled(),
-    onContinueWithGoogle: () => void sso('oauth_google', 'Google'),
-    onContinueWithApple: () => void sso('oauth_apple', 'Apple'),
-    onSubmitEmail: (next: string) => void submitEmail(next),
-    onSubmitName: (nextName: string) => void submitName(nextName),
-    onCreateAccount: (fields) => void createAccount(fields),
-    onSubmitCode: (code) => void submitCode(code),
-    onResendCode: () => void resendCode(),
+    onContinueWithGoogle: () => void submit(() => sso('oauth_google', 'Google')),
+    onContinueWithApple: () => void submit(() => sso('oauth_apple', 'Apple')),
+    onSubmitEmail: (next: string) => void submit(() => submitEmail(next)),
+    onSubmitName: (nextName: string) => void submit(() => submitName(nextName)),
+    onCreateAccount: (fields) => void submit(() => createAccount(fields)),
+    onSubmitCode: (code) => void submit(() => submitCode(code)),
+    onResendCode: () => void submit(resendCode),
     onChangeEmail: () => {
-      if (busy) return
+      if (inFlight.current) return
       reset()
       setStep('choose')
     },
-    onSaveSignedIn: () => void finish('existing_session', { name: name || undefined }),
-    onSwitchAccount: () => void clerk.signOut(),
+    onSaveSignedIn: () =>
+      void submit(() => finish('existing_session', { name: name || undefined })),
+    onSwitchAccount: () => void submit(() => clerk.signOut()),
     onSignInInstead: () => {
+      if (inFlight.current) return
       setOpen(false)
       router.push('/(auth)/sign-in' as Href)
     },

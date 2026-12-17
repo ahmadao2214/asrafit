@@ -125,6 +125,16 @@ const type = (id: string, text: string) =>
     fireEvent.changeText(screen.getByTestId(id), text)
   })
 
+// Hold the first device read so a second press arrives before Clerk is called.
+function delayAgeCheck() {
+  let release!: (value: { restricted: boolean }) => void
+  const pending = new Promise<{ restricted: boolean }>((resolve) => {
+    release = resolve
+  })
+  const status = jest.spyOn(mockRestriction, 'status').mockReturnValueOnce(pending)
+  return { status, finish: (restricted = false) => act(async () => release({ restricted })) }
+}
+
 /** The reveal, with Save my plan pressed. */
 async function show() {
   render(<FirstRunReveal />, { wrapper })
@@ -569,6 +579,72 @@ describe('Save your plan', () => {
     await press('save-plan-change-email')
     await submitEmail('a@b.co')
     expect(mockSignUp.create).toHaveBeenLastCalledWith({ emailAddress: 'a@b.co' })
+  })
+
+  it('submits a six-digit code once even if Verify is pressed during the age check', async () => {
+    await show()
+    await submitEmail()
+    await type('save-plan-name', 'Jordan')
+    await press('save-plan-name-continue')
+    const check = delayAgeCheck()
+    await type('save-plan-code', '424242')
+    await press('save-plan-verify')
+    expect(check.status).toHaveBeenCalledTimes(1)
+    await press('save-plan-resend')
+    expect(mockSignUp.attemptEmailAddressVerification).not.toHaveBeenCalled()
+    expect(mockSignUp.prepareEmailAddressVerification).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('save-plan-change-email')).toBeNull()
+    await check.finish()
+    expect(mockSignUp.attemptEmailAddressVerification).toHaveBeenCalledTimes(1)
+    expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+  })
+
+  it('locks email and social submissions together before re-render, then unlocks after a block', async () => {
+    await show()
+    await press('save-plan-accept')
+    await type('save-plan-email-input', 'a@b.co')
+    const check = delayAgeCheck()
+    const submit = screen.getByTestId('save-plan-submit')
+    const google = screen.getByTestId('save-plan-google')
+    await act(async () => {
+      fireEvent.press(submit)
+      fireEvent.press(submit)
+      fireEvent.press(google)
+    })
+    expect(check.status).toHaveBeenCalledTimes(1)
+    await check.finish(true)
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(mockStartSSOFlow).not.toHaveBeenCalled()
+    await press('save-plan-submit')
+    expect(mockSignUp.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows retry after an unavailable device check without starting signup', async () => {
+    await show()
+    jest.spyOn(mockRestriction, 'status').mockRejectedValueOnce(new Error('check unavailable'))
+    await submitEmail()
+    expect(mockSignUp.create).not.toHaveBeenCalled()
+    expect(screen.getByText(ENROLLMENT_BLOCKED)).toBeTruthy()
+    await press('save-plan-submit')
+    expect(mockSignUp.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts only one password signup while awaiting the device check', async () => {
+    mockSignUp.create.mockResolvedValueOnce({ missingFields: ['password'] })
+    await show()
+    await submitEmail()
+    await type('save-plan-name', 'Jordan')
+    await type('save-plan-password', 'example-password')
+    const check = delayAgeCheck()
+    const create = screen.getByTestId('save-plan-create')
+    await act(async () => {
+      fireEvent.press(create)
+      fireEvent.press(create)
+    })
+    expect(check.status).toHaveBeenCalledTimes(1)
+    await check.finish()
+    expect(mockSignUp.create).toHaveBeenCalledTimes(2)
+    expect(mockSignUp.prepareEmailAddressVerification).toHaveBeenCalledTimes(1)
   })
 
   it('hides Change email while the code is being checked', async () => {
