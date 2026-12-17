@@ -214,6 +214,14 @@ jobs:
           path: e2e-artifacts/repeated-week/web/
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload workout-equipment evidence
+        if: always() && hashFiles('e2e-artifacts/workout-equipment/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-web-workout-equipment
+          path: e2e-artifacts/workout-equipment/web/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload workout-exit-resume evidence
         if: always() && hashFiles('e2e-artifacts/workout-exit-resume/web/.scrubbed') != ''
         uses: actions/upload-artifact@v7

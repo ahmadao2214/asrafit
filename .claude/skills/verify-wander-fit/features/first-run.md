@@ -8,15 +8,16 @@ Check email and Google on every platform. Preview and production iOS builds with
 
 - `first-run-promise`: a cleared browser opens on the splash (`ASRAFIT`, `Earn your spot. Keep getting better.`, `Choose your sport`, `I have an account`), not `WELCOME BACK`.
 - `first-run-intake`: persistent 44pt Broadcast Scorebug (`1/5`..`4/5` -> `FINAL`) fills live across `What sport are you training for?`, `When is your first game?` (calendar + No set season), `Which days can you train?` (Mon/Wed/Fri preselected), and `Tell us about your training` (birth month and year + experience; the age group fills the scorebug only after `See your play` checks it), following device light/dark scheme.
+- `first-run-equipment` on the training-days screen lets the athlete keep Gym or choose Home with optional gear. This journey chooses Home without extra gear.
 - `first-run-reveal`: `Basketball plan` (`FINAL`), `Open season` for no set season, the play board without the retired Lottie ball, the phases `Build`, `Train`, `Sharpen`, and `3 days / week`. It never states a fabricated season length or price.
 - `first-run-save`: the sheet has no skip; it offers Google, optional Apple, and email code (`Send code`, falling back to first name + password only if Clerk requires a password), then Clerk's 6-digit code `424242` creates the account and saves the program.
 - `first-run-gender` (#293): one closed `Gender (optional)` row under the agreement, off until the box is checked. It opens in place. Skipping it takes no taps. The answer stays in memory (never the draft, analytics or logs), goes to the account after the plan saves, and can't block or fail the save. The journey picks Female and finds it on Profile.
 - `first-run-program`: the save lands on the Program tab: `Up next · <day>` for Day 1 under the same phase bar, and no warm-up.
-- `first-run-inspect`: after Maestro passes, `persona inspect` must show `intakeCompleted`, `hasProgram`, GPP week 1 day 1 and `firstLaunchRecorded: true`.
+- `first-run-inspect` checks that `persona inspect` reports `intakeCompleted`, `hasProgram`, GPP week 1 day 1, `firstLaunchRecorded: true` and a Home program with an empty gear list.
 
 ## How to get to it (user POV)
 
-Open the app while signed out. Tap `Choose your sport`, pick a sport, choose a first-game date or `No set season`, pick training days, pick a birth month, type a birth year and pick training experience, tap `See your play`, then tap `Save my plan`, read the agreement and check the box before continuing. The box starts unchecked. Ages 14–17 must confirm guardian permission. Opening a legal link leaves the box unchanged. Email, Google, Apple and saving to a signed-in account require acceptance.
+Open the app while signed out. Tap `Choose your sport`, pick a sport, choose a first-game date or `No set season`, pick training days, choose Home under Training equipment, pick a birth month, type a birth year and pick training experience, tap `See your play`, then tap `Save my plan`, read the agreement and check the box before continuing. The box starts unchecked. Ages 14–17 must confirm guardian permission. Opening a legal link leaves the box unchanged. Email, Google, Apple and saving to a signed-in account require acceptance.
 
 ## Driving it with Maestro
 
@@ -24,6 +25,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 
 - `node scripts/verify/run.mjs all first-run` runs it. Like the old sign-up flow, the runner makes no account first: it writes a new `e2e-<run>-signup+clerk_test@example.com` address and a random password to `e2e-artifacts/persona-latest.json` and passes them as `PERSONA_EMAIL` and `PERSONA_PASSWORD`. The `-signup` shape is what `delete` and `sweep` accept.
 - The web entry `.maestro/web/first-run.yaml` launches with a cleared state and runs `.maestro/journeys/first-run.yaml`.
+- After the training-day keyboard check, choose `first-run-equipment-home` and check the Dumbbells option appears (`04a-equipment`). Leave it unchecked. The saved choice is editable in [App settings](./app-settings.md).
 - After Maestro passes, the runner inspects the account, then redacts the password and deletes the Clerk user and its Convex rows whether or not anything failed.
 - Proof is `01-promise` through `10-first-workout` (`06-reveal`, `07-save-plan`, `08-account`) and `startRecording/recording.mp4` under `e2e-artifacts/first-run/web/`.
 

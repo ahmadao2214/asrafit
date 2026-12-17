@@ -58,10 +58,16 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Which days can you train?"
     timeout: 30000
-- swipe:
-    start: 50%, 66%
-    end: 50%, 26%
-    duration: 500
+# Stop at the summary so Tuesday stays visible above the new gear rows.
+- repeat:
+    while:
+      notVisible: "Mon / Wed / Fri"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 76%
+          end: 50%, 67%
+          duration: 350
 - extendedWaitUntil:
     visible: "3 sessions a week"
     timeout: 30000
@@ -80,6 +86,31 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 04-days
+- repeat:
+    while:
+      notVisible:
+        id: "first-run-equipment-home|Home"
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 40%
+          duration: 500
+- tapOn:
+    id: "first-run-equipment-home|Home"
+- repeat:
+    while:
+      notVisible:
+        id: "first-run-equipment-gear-dumbbell|Dumbbells"
+    times: 2
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 40%
+          duration: 500
+- assertVisible:
+    id: "first-run-equipment-gear-dumbbell|Dumbbells"
+- takeScreenshot: 04a-equipment
 - tapOn: "Continue"
 # Birth month and year, then years training, share one screen; the years sit
 # below the fold. The birth month becomes an age group on the device only.

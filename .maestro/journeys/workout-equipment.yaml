@@ -1,0 +1,130 @@
+url: ${VERIFY_URL}
+---
+# The equipment persona has a Gym default. Today's choice is session-only.
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- runFlow: ../subflows/_evidence-start.yaml
+- tapOn:
+    id: "today-open-workout|.*Open workout\\."
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+- assertVisible:
+    id: "workout-equipment|Equipment for this workout, Gym"
+- assertVisible: "(?i)(Equipment for this workout, )?Gym"
+- assertNotVisible:
+    id: equipment-swap-back_squat
+- takeScreenshot: 01-gym
+- tapOn:
+    id: "workout-equipment|Equipment for this workout, Gym"
+- tapOn:
+    id: "workout-equipment-home|Home"
+- assertVisible:
+    id: "workout-equipment-gear-dumbbell|Dumbbells"
+- tapOn:
+    id: "workout-equipment-gym|Gym"
+- assertNotVisible:
+    id: workout-equipment-gear-dumbbell
+- tapOn:
+    id: "workout-equipment-home|Home"
+- assertVisible:
+    id: "workout-equipment-gear-dumbbell|Dumbbells"
+- takeScreenshot: 02-home
+# Collapse the picker so the first two lifts fit on short screens.
+- tapOn:
+    id: "workout-equipment|Equipment for this workout, Home"
+- repeat:
+    while:
+      notVisible:
+        id: equipment-swap-back_squat
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 45%
+          duration: 500
+- assertVisible:
+    id: equipment-swap-back_squat
+    text: "Replaces Back Squat"
+- takeScreenshot: 03-swap
+- tapOn:
+    id: "equipment-restore-back_squat|Restore original, Back Squat"
+- assertVisible:
+    id: equipment-swap-back_squat
+    text: "Requires .*barbell.*"
+- takeScreenshot: 04-restored
+- tapOn:
+    id: "equipment-restore-back_squat|Use Bodyweight Squat, Back Squat"
+- assertVisible:
+    id: equipment-swap-back_squat
+    text: "Replaces Back Squat"
+- repeat:
+    while:
+      notVisible:
+        id: equipment-gap-trap_bar_deadlift
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 45%
+          duration: 500
+- assertVisible:
+    id: equipment-gap-trap_bar_deadlift
+    text: "Requires trap bar.*No substitute available.*"
+- takeScreenshot: 05-no-substitute
+- tapOn:
+    id: "equipment-skip-trap_bar_deadlift|Skip, Trap Bar Deadlift"
+- assertVisible:
+    id: equipment-gap-trap_bar_deadlift
+    text: "Skipped for this workout"
+- takeScreenshot: 06-skipped
+- tapOn:
+    id: "workout-detail-primary|Start Workout"
+- extendedWaitUntil:
+    visible:
+      id: "warmup-skip|Skip warm-up"
+    timeout: 30000
+- tapOn:
+    id: "warmup-skip|Skip warm-up"
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+      text: "(?i)Bodyweight Squat"
+    timeout: 30000
+- assertVisible:
+    id: "workout-equipment-locked|Home equipment locked for this workout"
+    text: "Home.*"
+- assertNotVisible:
+    id: workout-equipment-home
+# Native can expose the accessible set button instead of the nested load.
+- assertVisible: "(?i)Bodyweight|Set 1, .*, Bodyweight, Current.*"
+- takeScreenshot: 07-locked
+# A real log and round trip through Today force the session to be saved.
+- tapOn:
+    id: "execute-primary|Log Set"
+- assertVisible:
+    id: execute-set-1-done
+- tapOn:
+    id: "execute-exit|Exit workout"
+- tapOn:
+    id: "execute-pause-primary|Pause and exit"
+- extendedWaitUntil:
+    visible:
+      id: today-paused
+    timeout: 30000
+- tapOn: "Resume Workout"
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+      text: "(?i)Bodyweight Squat"
+    timeout: 30000
+- assertVisible:
+    id: "workout-equipment-locked|Home equipment locked for this workout"
+    text: "Home.*"
+- assertVisible:
+    id: execute-set-1-done
+- takeScreenshot: 08-resumed
+- runFlow: ../subflows/_evidence-stop.yaml

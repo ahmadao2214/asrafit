@@ -425,6 +425,7 @@ describe('persona modes per flow', () => {
   it('makes the First Run account through the UI and signs in onboarded otherwise', () => {
     expect(personaMode('first-run')).toBe('first-run')
     expect(personaMode('app-tour')).toBe('onboarded')
+    expect(personaMode('workout-equipment')).toBe('equipment')
     expect(personaMode('history')).toBe('with-history')
     expect(personaMode('sign-in')).toBe('onboarded')
   })
@@ -621,7 +622,7 @@ describe('sharding and affected-flow selection', () => {
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
-        flows: ['workout-exit-resume', 'workout-log-finish'],
+        flows: ['workout-equipment', 'workout-exit-resume', 'workout-log-finish'],
       })
     }
     // History review: History opens a finished session's review.

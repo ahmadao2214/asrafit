@@ -4,6 +4,9 @@ import { api, internal } from '../_generated/api'
 import { convexModules } from '../../jest/convexModules'
 import { isPrivateRatingEligible } from '../../lib/feedbackEligibility'
 import { sessionPrescription } from '../gppWorkoutSessions'
+import { isEquipmentFixture } from '../equipmentFixture'
+import { mainTemplateIndices } from '../../lib/executionOrder'
+import { BLOCKED_CONVEX_HOSTS, E2E_DEV_HOST } from '../../scripts/verify/targets.mjs'
 
 const modules = convexModules()
 const newTest = () => convexTest(schema, modules)
@@ -482,4 +485,119 @@ describe('e2e template seed', () => {
     )
     expect(recount).toBe(count)
   }, 60_000)
+})
+
+describe('equipment fixture', () => {
+  const deployment = process.env.CONVEX_CLOUD_URL
+  const marker = process.env.E2E_SEED_HASH
+
+  beforeEach(() => {
+    process.env.CONVEX_CLOUD_URL = `https://${E2E_DEV_HOST}`
+    delete process.env.E2E_SEED_HASH
+  })
+
+  afterEach(() => {
+    if (deployment === undefined) delete process.env.CONVEX_CLOUD_URL
+    else process.env.CONVEX_CLOUD_URL = deployment
+    if (marker === undefined) delete process.env.E2E_SEED_HASH
+    else process.env.E2E_SEED_HASH = marker
+  })
+
+  it('refuses an ordinary account even with the same editable profile and a seeded backend', async () => {
+    const t = newTest()
+    await t.mutation(internal.e2e.provision, { ...persona, state: 'new' })
+    const { user } = await rowsFor(t)
+    expect(isEquipmentFixture(user!)).toBe(false)
+    await expect(
+      t.mutation(internal.e2e.provision, { ...persona, state: 'equipment' })
+    ).rejects.toThrow(/existing account/)
+    const marked = { ...user!, equipmentFixture: true }
+    expect(isEquipmentFixture({ ...marked, email: 'athlete@example.com' })).toBe(false)
+    process.env.CONVEX_CLOUD_URL = 'https://a-preview-321.convex.cloud'
+    expect(isEquipmentFixture(marked)).toBe(false)
+    process.env.E2E_SEED_HASH = '1234567890abcdef'
+    expect(isEquipmentFixture(marked)).toBe(true)
+    for (const host of BLOCKED_CONVEX_HOSTS) {
+      process.env.CONVEX_CLOUD_URL = `https://${host}`
+      expect(isEquipmentFixture(marked)).toBe(false)
+    }
+  })
+
+  it('requires the generated Football workout and leaves the shared template alone', async () => {
+    const t = newTest()
+    await t.mutation(internal.seed.seedAll, {})
+    const provision = () => t.mutation(internal.e2e.provision, { ...persona, state: 'equipment' })
+    await expect(provision()).rejects.toThrow(/Football Moderate GPP/)
+    expect((await rowsFor(t)).users).toBe(0)
+
+    await t.mutation(internal.generateTemplates.regenerateCategoryTemplates, {
+      categoryId: 4,
+      failOnErrors: true,
+    })
+    const readWorkout = () =>
+      t.query(api.programTemplates.getWorkout, {
+        gppCategoryId: 4,
+        phase: 'GPP',
+        skillLevel: 'Moderate',
+        week: 1,
+        day: 1,
+      })
+    const original = await readWorkout()
+    const templateId = original!._id
+    await provision()
+    expect(isEquipmentFixture((await rowsFor(t)).user!)).toBe(true)
+    const athlete = t.withIdentity({ subject: persona.clerkId, email })
+    const today = await athlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(today?._id).toBe(templateId)
+    expect(await t.query(internal.e2e.inspect, { email })).toMatchObject({
+      equipmentSetup: { mode: 'gym', gear: [] },
+      equipmentIds: {
+        back_squat: expect.any(String),
+        bodyweight_squat: expect.any(String),
+        trap_bar_deadlift: expect.any(String),
+      },
+      sessions: [],
+    })
+    const equipmentSetup = { mode: 'home' as const, gear: [] }
+    const preview = await athlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId,
+      equipmentSetup,
+    })
+    const main = mainTemplateIndices(original!.exercises)
+    const [squat, gap] = main
+    const rows = preview!.exercises
+    expect(rows[squat].exercise?.slug).toBe('bodyweight_squat')
+    expect(rows[gap].exercise?.slug).toBe('trap_bar_deadlift')
+    const previewExerciseIds = rows.map((row) => row.exerciseId)
+    await athlete.mutation(api.gppWorkoutSessions.startSession, {
+      templateId,
+      equipmentSetup,
+      previewExerciseIds,
+      skipEquipmentIndices: [gap],
+    })
+    const inspected = await t.query(internal.e2e.inspect, { email })
+    expect(inspected).toMatchObject({
+      equipmentSetup: { mode: 'gym', gear: [] },
+      sessions: [
+        {
+          equipmentSetup,
+          exerciseIds: previewExerciseIds,
+          templateExerciseIds: original!.exercises.map((row) => row.exerciseId),
+          mainIndices: main,
+          skippedIndices: [gap],
+          prescriptions: expect.arrayContaining([
+            { sourceId: original!.exercises[squat].exerciseId, exerciseId: rows[squat].exerciseId },
+            {
+              sourceId: original!.exercises[gap].exerciseId,
+              exerciseId: rows[gap].exerciseId,
+              equipmentSkipped: true,
+            },
+          ]),
+        },
+      ],
+    })
+    expect(await readWorkout()).toEqual(original)
+    await t.mutation(internal.e2e.provision, { ...persona, state: 'onboarded' })
+    expect(isEquipmentFixture((await rowsFor(t)).user!)).toBe(false)
+  })
 })

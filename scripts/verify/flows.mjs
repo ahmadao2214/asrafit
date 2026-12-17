@@ -56,6 +56,7 @@ export function artifactName(flow, platform = 'web') {
 // intake. History signs in as a persona with completed GPP sessions.
 // Reassessment signs in at the end of a GPP block with the check-in pending.
 // Repeated week signs in at week 3 of a 5-week GPP block with weeks 1-2 done.
+// Equipment uses the Moderate Football assignment with a fixture-only swap.
 // Every other flow signs in as an onboarded persona created before Maestro
 // runs.
 const flowPersonaModes = {
@@ -63,6 +64,7 @@ const flowPersonaModes = {
   history: 'with-history',
   reassessment: 'phase-end',
   'repeated-week': 'repeated-week',
+  'workout-equipment': 'equipment',
 }
 
 // Estimated run times (seconds) per flow under the Playwright runner on
@@ -77,6 +79,7 @@ export const FLOW_DURATION_SECONDS = {
   'app-tour': 48,
   'workout-log-finish': 60,
   'workout-exit-resume': 42,
+  'workout-equipment': 48,
   'today-program': 40,
   reassessment: 36,
   'app-settings': 35,
@@ -138,7 +141,7 @@ const IGNORED_E2E_PATTERNS = [
 // Files strictly scoped to specific journeys (never shared across other routes
 // or Convex backend modules). Any non-ignored file that is in `runtimeFiles` or
 // does NOT match one of these narrow rules forces the full PR flow set.
-const EXECUTE_FLOWS = ['workout-exit-resume', 'workout-log-finish']
+const EXECUTE_FLOWS = ['workout-equipment', 'workout-exit-resume', 'workout-log-finish']
 const PROFILE_FLOWS = [
   'app-settings',
   'app-tour',

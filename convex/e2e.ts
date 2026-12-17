@@ -1,6 +1,7 @@
 import { internalMutation, internalQuery, type MutationCtx } from './_generated/server'
 import type { Id } from './_generated/dataModel'
 import { v } from 'convex/values'
+import { checkEquipmentWorkout, equipmentFixtureIds, isEquipmentFixture } from './equipmentFixture'
 import { savedPrescriptions } from './doses'
 import { calculateWeeksPerPhase } from './weekMapping'
 import { isWarmupExercise, mainTemplateIndices } from '../lib/executionOrder'
@@ -11,6 +12,7 @@ import { isLoggedSet, sessionPrescription } from './gppWorkoutSessions'
 const stateValidator = v.union(
   v.literal('new'),
   v.literal('onboarded'),
+  v.literal('equipment'),
   v.literal('phase-end'),
   // onboarded, plus one completed GPP W1D1 session today and two earlier
   // weeks fully on plan, for the History flow
@@ -106,6 +108,10 @@ export const provision = internalMutation({
       .withIndex('by_clerk', (q) => q.eq('clerkId', args.clerkId))
       .first()
 
+    const equipment = args.state === 'equipment'
+    if (equipment && existing && (!isEquipmentFixture(existing) || existing.email !== args.email)) {
+      throw new Error('Refusing to repurpose an existing account as an equipment fixture.')
+    }
     const userId = existing
       ? existing._id
       : await ctx.db.insert('users', {
@@ -114,10 +120,22 @@ export const provision = internalMutation({
           clerkId: args.clerkId,
           role: 'client',
           createdAt: now,
+          ...(equipment ? { equipmentFixture: true } : {}),
         })
 
     if (existing) {
-      await ctx.db.patch(userId, { email: args.email, name: args.name })
+      await ctx.db.patch(userId, {
+        email: args.email,
+        name: args.name,
+        equipmentFixture: equipment || undefined,
+      })
+    }
+
+    if (equipment) {
+      const user = await ctx.db.get(userId)
+      if (!user || !isEquipmentFixture(user)) {
+        throw new Error('Equipment fixtures require a generated account on wander-fit-e2e.')
+      }
     }
 
     // Every state starts from the user row alone. new stops there.
@@ -144,13 +162,17 @@ export const provision = internalMutation({
       return { email: args.email, state: args.state }
     }
 
+    const sportName = equipment ? 'Football' : 'Basketball'
+    const skillLevel = equipment ? 'Moderate' : 'Novice'
     const sport = await ctx.db
       .query('sports')
-      .withIndex('by_name', (q) => q.eq('name', 'Basketball'))
+      .withIndex('by_name', (q) => q.eq('name', sportName))
       .first()
     if (!sport) {
-      throw new Error('Basketball sport is missing. Run seed:seedAll on wander-fit-e2e first.')
+      throw new Error(`${sportName} sport is missing. Run seed:seedAll on wander-fit-e2e first.`)
     }
+
+    if (equipment) await checkEquipmentWorkout(ctx, sport.gppCategoryId)
 
     const repeatedWeek = args.state === 'repeated-week'
     const totalProgramWeeks = repeatedWeek ? 15 : 12
@@ -162,12 +184,12 @@ export const provision = internalMutation({
     const intakeResponseId = await ctx.db.insert('intake_responses', {
       userId,
       sportId: sport._id,
-      yearsOfExperience: 0.5,
+      yearsOfExperience: equipment ? 2 : 0.5,
       preferredTrainingDaysPerWeek: preferredDays,
       selectedTrainingDays: TRAINING_DAYS,
       weeksUntilSeason: totalProgramWeeks,
       assignedGppCategoryId: sport.gppCategoryId,
-      assignedSkillLevel: 'Novice',
+      assignedSkillLevel: skillLevel,
       ageGroup: '18-35',
       intakeType: 'initial',
       completedAt: now,
@@ -177,7 +199,8 @@ export const provision = internalMutation({
       userId,
       intakeResponseId,
       gppCategoryId: sport.gppCategoryId,
-      skillLevel: 'Novice',
+      skillLevel,
+      ...(equipment ? { equipmentSetup: { mode: 'gym' as const, gear: [] } } : {}),
       ageGroup: '18-35',
       totalProgramWeeks,
       weeksPerPhase,
@@ -347,8 +370,11 @@ export const inspect = internalQuery({
       .withIndex('by_user_type', (q) => q.eq('userId', user._id).eq('intakeType', 'reassessment'))
       .collect()
 
+    const fixture = isEquipmentFixture(user)
     return {
       found: true as const,
+      equipmentSetup: program?.equipmentSetup ?? null,
+      ...(fixture ? { equipmentIds: await equipmentFixtureIds(ctx) } : {}),
       email: user.email,
       name: user.name,
       intakeCompleted: user.intakeCompletedAt !== undefined,
@@ -400,6 +426,20 @@ export const inspect = internalQuery({
           }
           return {
             status: session.status,
+            equipmentSetup: session.equipmentSetup ?? null,
+            ...(fixture
+              ? {
+                  templateExerciseIds: template?.exercises.map((row) => row.exerciseId) ?? [],
+                  mainIndices,
+                  prescriptions: session.scalingSnapshot?.prescriptions ?? [],
+                  loggedIndices: session.exercises.flatMap((row, i) =>
+                    row.sets.some(isLoggedSet) ? [i] : []
+                  ),
+                  skippedIndices: session.exercises.flatMap((row, i) =>
+                    row.sets.length > 0 && row.sets.every((set) => set.skipped) ? [i] : []
+                  ),
+                }
+              : {}),
             exerciseIds: session.exercises.map((exercise) => exercise.exerciseId),
             mainExercises: mainIndices?.length ?? null,
             mainExercisesNotLogged: mainIndices ? notLogged.length : null,

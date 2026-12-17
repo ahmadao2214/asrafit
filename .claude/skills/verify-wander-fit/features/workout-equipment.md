@@ -1,0 +1,33 @@
+# Equipment for one workout
+
+The equipment persona uses the generated Moderate Football workout in GPP week 1, day 1. Its saved default is Gym. Only this test account can use the unreviewed Back Squat to Bodyweight Squat pairing.
+
+## Sub-features
+
+- `workout-equipment` opens the inline Gym and Home choices. Home includes bodyweight. Gear is optional.
+- `equipment-swap-back_squat` identifies the original lift. `equipment-restore-back_squat` restores it and offers the substitute again.
+- `equipment-gap-trap_bar_deadlift` explains that a trap bar is missing and no substitute is available. `equipment-skip-trap_bar_deadlift` skips this exercise for today.
+- `workout-equipment-locked` shows Home during execution and after resume. The first logged set stays with Bodyweight Squat.
+
+## How to get to it (user POV)
+
+On Today, tap the workout title. Open Equipment for this workout, try Home, switch back to Gym, then choose Home again. Collapse the picker, restore Back Squat, then choose Bodyweight Squat again. Skip Trap Bar Deadlift. Start Workout, skip warm-up, log a set, pause and exit, then resume from Today.
+
+Use [First Run](./first-run.md) or [App settings](./app-settings.md) to change the default for future workouts.
+
+## Driving it with Playwright and Maestro
+
+Preconditions: `node scripts/verify/run.mjs doctor` passes. The E2E deployment has current functions and generated templates. Use a Clerk test instance and a fresh `equipment` persona for each run.
+
+- Web runs `node scripts/verify/run.mjs all workout-equipment`. Playwright drives the shared journey and saves screenshots and a recording under `e2e-artifacts/workout-equipment/web/`.
+- Android uses the E2E release APK and `node scripts/verify/android.mjs run workout-equipment`. The native entry signs in with the runner's fresh persona. Evidence goes to `e2e-artifacts/android/workout-equipment/`.
+- On a dedicated iOS simulator with an E2E build, create a persona with `node scripts/verify/persona.mjs create --state equipment --json` and sign in with its email and Clerk test code. Start on Today and run `maestro test -e VERIFY_URL=native .maestro/native/workout-equipment.yaml`. Inspect with `node scripts/verify/persona.mjs inspect <email> --json` before `node scripts/verify/run.mjs teardown`.
+- Web and Android inspect before cleanup. Require one in-progress Home session with empty gear and an unchanged Gym program. Check each main prescription's source ID against the template and the chosen ID against the saved exercise. The first main lift must change from Back Squat to Bodyweight Squat and have a logged set. The second stays Trap Bar Deadlift with every set skipped.
+- Review `01-gym` through `08-resumed` in both appearances. With VoiceOver or TalkBack, verify the selected setup, original and replacement names, missing gear, skip action, and Home lock announcement. Check that the current set reads Bodyweight and keeps its logged state after resume.
+
+## Gotchas
+
+- The Today Start button bypasses the editable preview. Use the title row.
+- Provisioning fails if the seed loses either expected lift or the replacement. Do not edit shared templates or enable fixture pairings for ordinary athletes to get a pass.
+- The template includes warm-ups. Main prescription zero belongs to the first main lift, well after template index zero.
+- Maestro can drop characters from email input on iOS. Sign in before running the native flow there. Use a fresh persona for the other appearance.
