@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useClerk, useSignUp, useSSO, useUser } from '@clerk/clerk-expo'
@@ -11,6 +11,7 @@ import type {
   SavePlanStep,
 } from '../components/screens/onboarding'
 import { isAppleSignInEnabled } from '../lib/appleSignIn'
+import { analytics, type AuthMethod } from '../lib/analytics'
 import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
@@ -35,7 +36,7 @@ export function useSavePlanSheet({
   const { isLoaded, signUp, setActive } = useSignUp()
   const { startSSOFlow } = useSSO()
   const { user: clerkUser } = useUser()
-  const { signOut } = useClerk()
+  const clerk = useClerk()
   const { clear, draft } = useFirstRunDraft()
   const savePlan = useSavePlan()
 
@@ -48,6 +49,14 @@ export function useSavePlanSheet({
   const [fieldErrors, setFieldErrors] = useState<SavePlanFieldErrors>({})
   const [accountExists, setAccountExists] = useState(false)
   const [busy, setBusy] = useState(false)
+  const saving = useRef(false)
+  const completedFor = useRef<string | null>(null)
+  const wasOpen = useRef(false)
+  const hasDraft = !!draft
+  useEffect(() => {
+    if (open && !wasOpen.current) analytics.trackFirstRunSaveSheetOpened({ has_draft: hasDraft })
+    wasOpen.current = open
+  }, [open, hasDraft])
 
   const reset = () => {
     setError('')
@@ -55,11 +64,27 @@ export function useSavePlanSheet({
     setAccountExists(false)
   }
 
-  const finish = async (account: { email?: string; name?: string } = {}) => {
+  const finish = async (method: AuthMethod, account: { email?: string; name?: string }) => {
+    if (saving.current) return
+    saving.current = true
     setStep('saving')
     reset()
+    const accountId = clerk.user?.id
+    const period = analytics.capturePeriod
     try {
       const { keptExistingProgram } = await savePlan(account)
+      // A failed redirect leaves this sheet available for retry. The save
+      // already succeeded, so count it only once for this account.
+      if (completedFor.current !== accountId) {
+        completedFor.current = accountId ?? null
+        if (period !== null && period === analytics.capturePeriod && accountId === clerk.user?.id) {
+          analytics.trackFirstRunCompleted({
+            auth_method: method,
+            kept_existing_program: keptExistingProgram,
+            age_group: draft?.answers.ageGroup,
+          })
+        }
+      }
       // Land on the Program tab. Nothing starts by itself; Day 1 waits there.
       router.replace({
         pathname: '/(athlete)/program',
@@ -67,7 +92,8 @@ export function useSavePlanSheet({
       } as Href)
       await clear()
     } catch (err) {
-      console.error('Saving the plan failed:', err)
+      saving.current = false
+      console.error('Saving the plan failed')
       setError(savePlanErrorMessage(err))
       // The account exists by now, so the first step offers "Save to this account" to retry.
       setStep('choose')
@@ -84,12 +110,12 @@ export function useSavePlanSheet({
       if (!sessionId) return
       await result.setActive!({ session: sessionId })
       const su = result.signUp
-      await finish({
+      await finish(strategy === 'oauth_google' ? 'google' : 'apple', {
         email: su?.emailAddress ?? undefined,
         name: `${su?.firstName ?? ''} ${su?.lastName ?? ''}`.trim() || undefined,
       })
-    } catch (err) {
-      console.error(`${label} sign-in failed:`, err)
+    } catch {
+      console.error(`${label} sign-in failed`)
       setError(`${label} sign-in didn't finish. Try again, or continue with email.`)
     }
   }
@@ -187,7 +213,7 @@ export function useSavePlanSheet({
         return
       }
       await setActive({ session: attempt.createdSessionId })
-      await finish({ email, name })
+      await finish('email', { email, name })
     } catch (err) {
       setError(getVerificationErrorMessage(err))
     } finally {
@@ -235,8 +261,8 @@ export function useSavePlanSheet({
       reset()
       setStep('choose')
     },
-    onSaveSignedIn: () => void finish({ name: name || undefined }),
-    onSwitchAccount: () => void signOut(),
+    onSaveSignedIn: () => void finish('existing_session', { name: name || undefined }),
+    onSwitchAccount: () => void clerk.signOut(),
     onSignInInstead: () => {
       setOpen(false)
       router.push('/(auth)/sign-in' as Href)

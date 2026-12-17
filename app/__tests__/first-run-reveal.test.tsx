@@ -2,6 +2,7 @@ import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { renderedText, resetRouter, router } from '../../jest/firstRunRouteMocks'
+import { analytics } from '../../lib/analytics'
 import {
   dayLabel,
   firstTrainingDate,
@@ -74,9 +75,12 @@ beforeEach(() => {
 
 describe('First Run reveal', () => {
   it('sends an incomplete draft to the first unanswered step', async () => {
+    const view = jest.spyOn(analytics, 'trackFirstRunStepViewed')
     await testDraft.seed({ answers: { sportId: 'basketball', seasonStart: null } })
     await show()
     expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)/days')
+    expect(view).not.toHaveBeenCalled()
+    view.mockRestore()
   })
 
   it('shows the plan from the draft: sport, first game, rhythm and first session', async () => {

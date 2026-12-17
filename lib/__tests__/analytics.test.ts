@@ -91,6 +91,31 @@ describe('AnalyticsService', () => {
     expect(calls.capture).toEqual([])
   })
 
+  it('defers explicit initialization while opted out and discards anonymous sessions on withdrawal', () => {
+    const { transport, calls } = createMockTransport()
+    const factory = jest.fn(() => transport)
+    const svc = new AnalyticsService({
+      transportFactory: factory,
+      getApiKey: () => 'phc_test_key',
+    })
+
+    svc.setOptOut(true)
+    svc.init()
+    expect(factory).not.toHaveBeenCalled()
+    svc.syncIdentity(null, false, 'clerk-A')
+    expect(factory).toHaveBeenCalledTimes(1)
+    svc.track('first_run_step_viewed')
+    svc.setOptOut(true)
+    svc.setOptOut(true)
+    expect(calls.reset).toBe(1)
+    expect(calls.optOut).toBe(1)
+    expect(svc.getSessionId()).toBeUndefined()
+
+    svc.syncIdentity('syntheticB', false, 'clerk-B')
+    expect(calls.optIn).toBe(1)
+    expect(calls.identify).toEqual(['syntheticB'])
+  })
+
   it('re-applies opt-out immediately after reset() on sign-out', () => {
     const { transport, calls } = createMockTransport()
     const order: string[] = []
@@ -152,38 +177,33 @@ describe('AnalyticsService', () => {
     ])
   })
 
-  it('starts and stops Web session replay cleanly across gate and route transitions', () => {
-    const { transport, calls } = createMockTransport({ supportsSessionReplay: true })
+  it('rotates only on exit or switch from an authenticated setup account', () => {
+    const { transport, calls } = createMockTransport()
     const svc = new AnalyticsService({
       transportFactory: () => transport,
       getApiKey: () => 'phc_test_key',
     })
-    svc.init()
-
-    const baseGate = {
-      platform: 'web' as const,
-      envEnabled: true,
-      isAuthenticated: true,
-      hasCompletedIntake: true,
-      ageGroup: '18-35' as const,
-      analyticsOptOut: false,
-      sessionReplayOptIn: true,
-      normalizedRoute: '/(athlete)/program',
-    }
-
-    // Starts once
-    svc.syncSessionReplay(baseGate)
-    svc.syncSessionReplay(baseGate)
-    expect(calls.startSessionRecording).toBe(1)
-    expect(calls.stopSessionRecording).toBe(0)
-
-    // Auto-stops on entering excluded route (Profile)
-    svc.syncSessionReplay({ ...baseGate, normalizedRoute: '/(athlete)/profile' })
-    expect(calls.stopSessionRecording).toBe(1)
-
-    // Does not start for 14-17 even on allowed route
-    svc.syncSessionReplay({ ...baseGate, ageGroup: '14-17' })
-    expect(calls.startSessionRecording).toBe(1)
+    svc.syncIdentity(null, false, null)
+    svc.syncIdentity(null, false, 'clerk-A')
+    svc.setCaptureReady(false)
+    svc.syncIdentity(null, false, 'clerk-A')
+    expect(calls.reset).toBe(0)
+    const beforeSwitch = svc.capturePeriod
+    svc.syncIdentity(null, false, 'clerk-B')
+    expect(svc.capturePeriod).not.toBe(beforeSwitch)
+    expect(calls.reset).toBe(1)
+    svc.syncIdentity(null, false, null)
+    expect(calls.reset).toBe(2)
+    svc.syncIdentity(null, false, 'clerk-C')
+    svc.syncIdentity('syntheticC', false, 'clerk-C')
+    expect(calls.reset).toBe(2)
+    expect(calls.identify).toEqual(['syntheticC'])
+    const beforeWithdrawal = svc.capturePeriod
+    svc.setOptOut(true)
+    expect(svc.capturePeriod).toBeNull()
+    svc.setOptOut(false)
+    expect(svc.capturePeriod).not.toBe(beforeWithdrawal)
+    expect(calls.startSessionRecording).toBe(0)
   })
 
   it('emits zero-PII feedback_submitted for Thread B3 contract', () => {

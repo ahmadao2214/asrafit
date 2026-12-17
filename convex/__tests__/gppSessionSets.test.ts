@@ -3,6 +3,7 @@ import schema from '../schema'
 import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
+import { startExecution, withWarmupRecords } from '../../lib/workoutExecution'
 
 const modules = convexModules()
 
@@ -141,6 +142,91 @@ function setupScrambledSession() {
 }
 
 describe('gppWorkoutSessions.getById set normalization', () => {
+  it('preserves Skip across a pause and leaves the start marker for the first logged set', async () => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ deadBug, goblet }) => [
+        { exerciseId: deadBug, sets: 1, section: 'warmup' },
+        { exerciseId: goblet, sets: 2, section: 'main' },
+      ],
+      saved: ({ deadBug, goblet }) => [
+        { exerciseId: deadBug, completed: false, skipped: false, sets: [set(false)] },
+        { exerciseId: goblet, completed: false, skipped: false, sets: [set(false), set(false)] },
+      ],
+    })
+    const args = { sessionId: ids.sessionId }
+    const session = await asAthlete.query(api.gppWorkoutSessions.getById, args)
+    const template = session!.template!.exercises
+    const start = startExecution(template, session!.exercises, undefined)
+    const exercises = withWarmupRecords(
+      template,
+      { ...start.warmup!, done: true, skipped: true },
+      start.completions
+    )
+    await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, { ...args, exercises })
+    await asAthlete.mutation(api.gppWorkoutSessions.resumeSession, args)
+    const resumed = await asAthlete.query(api.gppWorkoutSessions.getById, args)
+    expect(resumed!.workoutStartedAt).toBeUndefined()
+    expect(startExecution(template, resumed!.exercises, undefined).warmupDone).toBe(true)
+    exercises[1].sets[0] = set(true)
+    const progress = { ...args, exercises }
+    const saved = await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, progress)
+    expect(saved.claimedStart).toBe(true)
+    const after = await asAthlete.query(api.gppWorkoutSessions.getById, args)
+    expect(after!.workoutStartedAt).toBeDefined()
+    expect(after!.exercises[1].sets[0].completed).toBe(true)
+    const retry = await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, progress)
+    expect(retry.claimedStart).toBeUndefined()
+    expect((await asAthlete.mutation(api.gppWorkoutSessions.markWorkoutStarted, args)).marked).toBe(
+      false
+    )
+  })
+
+  for (const save of ['pauseSession', 'completeSession'] as const) {
+    it(`${save} claims the marker if it saves the first set before autosave`, async () => {
+      const { asAthlete, ids } = await setupSession({
+        templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+        saved: ({ goblet }) => [
+          { exerciseId: goblet, completed: false, skipped: false, sets: [set(false), set(false)] },
+        ],
+      })
+      const args = { sessionId: ids.sessionId }
+      const exercises = [
+        {
+          exerciseId: ids.goblet,
+          completed: false,
+          skipped: false,
+          sets: [{ completed: true, skipped: true }, set(false)],
+        },
+      ]
+      const skipped = await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, {
+        ...args,
+        exercises,
+      })
+      expect(skipped.claimedStart).toBeUndefined()
+      expect(
+        (await asAthlete.query(api.gppWorkoutSessions.getById, args))!.workoutStartedAt
+      ).toBeUndefined()
+
+      exercises[0].sets[1] = set(true)
+      const saved = await asAthlete.mutation(api.gppWorkoutSessions[save], { ...args, exercises })
+      expect(saved.claimedStart).toBe(true)
+      const after = await asAthlete.query(api.gppWorkoutSessions.getById, args)
+      expect(after!.workoutStartedAt).toBeDefined()
+      expect(after!.exercises[0].sets[1].completed).toBe(true)
+    })
+  }
+
+  it('does not claim a new start when restoring legacy logged sets without a marker', async () => {
+    const { asAthlete, ids } = await setupScrambledSession()
+    const args = { sessionId: ids.sessionId }
+    const session = await asAthlete.query(api.gppWorkoutSessions.getById, args)
+    const saved = await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, {
+      ...args,
+      exercises: session!.exercises,
+    })
+    expect(saved.claimedStart).toBeUndefined()
+  })
+
   it("returns each record in its own exercise's slot, sized to that exercise", async () => {
     const { asAthlete, ids } = await setupScrambledSession()
     const session = await asAthlete.query(api.gppWorkoutSessions.getById, {

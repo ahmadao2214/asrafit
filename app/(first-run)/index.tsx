@@ -2,7 +2,6 @@ import { useRouter, type Href } from 'expo-router'
 import { SplashScreen } from '../../components/screens/onboarding'
 import { useReachStep } from '../../hooks/useFirstRunScreens'
 import { useSportScheme } from '../../hooks/useSportScheme'
-import { STEP_ROUTES } from '../../lib/firstRunRoutes'
 
 /** The First Run's promise, under the wordmark. */
 export const FIRST_RUN_PROMISE = "Let's build your plan for this season."
@@ -14,7 +13,7 @@ export const FIRST_RUN_PROMISE = "Let's build your plan for this season."
 export default function FirstRunOpening() {
   const router = useRouter()
   const scheme = useSportScheme()
-  useReachStep('promise')
+  const advance = useReachStep('promise')
 
   return (
     <SplashScreen
@@ -22,7 +21,7 @@ export default function FirstRunOpening() {
       tagline={FIRST_RUN_PROMISE}
       primaryAction={{
         label: 'Choose your sport',
-        onPress: () => router.push(STEP_ROUTES.sport as Href),
+        onPress: () => advance('sport'),
         testID: 'first-run-start',
       }}
       secondaryAction={{

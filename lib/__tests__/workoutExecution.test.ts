@@ -223,6 +223,24 @@ describe('withWarmupRecords', () => {
     expect(full[0]).toMatchObject({ exerciseId: 'cat_cow', completed: true, skipped: true })
   })
 
+  it('keeps an explicit skip through saves without a start marker or any lift progress', () => {
+    const start = startExecution(template, [], undefined)
+    const saved = withWarmupRecords(
+      template,
+      { ...start.warmup!, done: true, skipped: true },
+      start.completions
+    )
+    expect(saved[0]).toMatchObject({
+      completed: true,
+      skipped: true,
+      sets: [{ completed: false, skipped: true }],
+    })
+    const resumed = startExecution(template, saved, undefined)
+    expect(resumed.warmupDone).toBe(true)
+    expect(resumed.hasProgress).toBe(false)
+    expect(withWarmupRecords(template, resumed.warmup, resumed.completions)).toEqual(saved)
+  })
+
   it('sends the main completions alone when the template has no warm-up', () => {
     const lifts = [main('goblet_squat', 2), main('romanian_deadlift', 2)]
     const start = startExecution(lifts, [], undefined)

@@ -3,6 +3,7 @@ import { act, render } from '@testing-library/react-native'
 import { AppState } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { analytics } from '../../lib/analytics'
 
 // A two-week phase: the athlete is in week 2, which looks up template week 4
 const programState: Record<string, unknown> = {
@@ -193,11 +194,16 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 describe('Today route', () => {
+  let track: jest.SpiedFunction<typeof analytics.track>
   beforeEach(() => {
     jest.clearAllMocks()
+    track = jest.spyOn(analytics, 'track')
     mockCalendarValue = mockCalendar
     mockSessionForTemplate = null
     mockReassessment = null
+  })
+  afterEach(() => {
+    track.mockRestore()
   })
 
   it('offers setup from Today when the program has lost its intake', () => {
@@ -269,11 +275,35 @@ describe('Today route', () => {
       exerciseOrder: undefined,
     })
     expect(mockPush).toHaveBeenCalledTimes(1)
+    expect(track.mock.calls).toEqual([
+      [
+        'workout_opened',
+        {
+          phase: 'GPP',
+          week: 4,
+          day: 1,
+          intensity: 'Moderate',
+          is_redo: false,
+          has_custom_order: false,
+        },
+      ],
+    ])
+    expect(track.mock.invocationCallOrder[0]).toBeLessThan(mockPush.mock.invocationCallOrder[0])
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/(athlete)/workout/execute/[id]',
       // A direct start: Execute's Back goes to Today, not back() into an empty stack
       params: { id: 'session_9', entry: 'direct' },
     })
+  })
+
+  it('opens Execute without counting a new workout if Convex finds an existing session', async () => {
+    mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: true })
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('today-primary'))
+    })
+    expect(mockPush).toHaveBeenCalledTimes(1)
+    expect(track).not.toHaveBeenCalled()
   })
 
   describe("while today's session or unlocked phases are loading", () => {
@@ -423,7 +453,7 @@ describe('Today route', () => {
   })
 
   it('shows Start Workout busy while it starts and ignores a second press', async () => {
-    let finish: (value: { sessionId: string }) => void = () => {}
+    let finish: (value: { sessionId: string; isExisting: boolean }) => void = () => {}
     mockStart.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
     const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
     await act(async () => {
@@ -432,7 +462,9 @@ describe('Today route', () => {
     expect(getByTestId('today-primary').props.accessibilityState).toMatchObject({ busy: true })
     fireEvent.press(getByTestId('today-primary'))
     expect(mockStart).toHaveBeenCalledTimes(1)
-    await act(async () => finish({ sessionId: 'session_9' }))
+    expect(track).not.toHaveBeenCalled()
+    await act(async () => finish({ sessionId: 'session_9', isExisting: false }))
+    expect(track).toHaveBeenCalledTimes(1)
     expect(mockPush).toHaveBeenCalledTimes(1)
   })
 
@@ -448,6 +480,7 @@ describe('Today route', () => {
         fireEvent.press(getByTestId('today-primary'))
       })
       expect(alertSpy).toHaveBeenCalledWith('Failed to start workout. Please try again.')
+      expect(track).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
       expect(getByTestId('today-primary').props.accessibilityState).toMatchObject({ busy: false })
     } finally {
@@ -724,16 +757,49 @@ describe('Today route', () => {
 
     it('discards only after the athlete confirms', async () => {
       mockCurrentSession = paused('template_0', 'Lower Body Foundation')
+      mockCurrentSession.templateSnapshot = {
+        name: 'Lower Body Foundation',
+        phase: 'SPP',
+        week: 3,
+        day: 2,
+      }
       const { getByTestId, findByTestId } = render(<AthleteDashboard />, {
         wrapper: AllTheProviders,
       })
       fireEvent.press(getByTestId('today-paused-discard'))
       expect(mockAbandon).not.toHaveBeenCalled()
+      expect(track).not.toHaveBeenCalled()
       const confirm = await findByTestId('today-paused-discard-confirm')
       await act(async () => {
         fireEvent.press(confirm)
       })
       expect(mockAbandon).toHaveBeenCalledWith({ sessionId: 'session_1' })
+      expect(track.mock.calls).toEqual([['workout_abandoned', { phase: 'SPP', week: 3, day: 2 }]])
+    })
+
+    it('counts only the successful retry after a failed discard', async () => {
+      mockCurrentSession = paused('template_0', 'Lower Body Foundation')
+      mockAbandon.mockRejectedValueOnce(new Error('offline'))
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, findByTestId } = render(<AthleteDashboard />, {
+          wrapper: AllTheProviders,
+        })
+        fireEvent.press(getByTestId('today-paused-discard'))
+        const confirm = await findByTestId('today-paused-discard-confirm')
+        await act(async () => {
+          fireEvent.press(confirm)
+        })
+        expect(track).not.toHaveBeenCalled()
+        await act(async () => {
+          fireEvent.press(confirm)
+        })
+        expect(mockAbandon).toHaveBeenCalledTimes(2)
+        expect(track).toHaveBeenCalledTimes(1)
+        expect(track).toHaveBeenCalledWith('workout_abandoned', expect.any(Object))
+      } finally {
+        error.mockRestore()
+      }
     })
 
     it('keeps the workout when the athlete says Keep it', async () => {
@@ -745,6 +811,7 @@ describe('Today route', () => {
       fireEvent.press(getByTestId('today-paused-keep'))
       expect(queryByTestId('today-paused-discard-dialog')).toBeNull()
       expect(mockAbandon).not.toHaveBeenCalled()
+      expect(track).not.toHaveBeenCalled()
     })
   })
 

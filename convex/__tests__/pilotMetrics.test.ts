@@ -195,11 +195,26 @@ describe('pilotMetrics.getPilotScorecard', () => {
         exercises: [],
       })
 
-      for (let i = 0; i < 10; i += 1) {
+      // Week two uses the saved completion time, including the lower bound only.
+      // An opted-out athlete still counts, and two completions retain one athlete.
+      const completionOffsets = [
+        [7 * DAY_MS],
+        [14 * DAY_MS - 1],
+        [8 * DAY_MS, 9 * DAY_MS],
+        [9 * DAY_MS],
+        [9 * DAY_MS],
+        [9 * DAY_MS],
+        [14 * DAY_MS],
+        [7 * DAY_MS - 1],
+        [],
+        [],
+      ]
+      for (const [i, offsets] of completionOffsets.entries()) {
         const userId = await ctx.db.insert('users', {
           email: `athlete${i}@example.com`,
           name: `Athlete ${i}`,
           clerkId: `clerk_a${i}`,
+          analyticsOptOut: i === 0,
           createdAt: t0,
           intakeCompletedAt: t0,
         })
@@ -228,13 +243,13 @@ describe('pilotMetrics.getPilotScorecard', () => {
           updatedAt: t0,
         })
 
-        if (i < 6) {
+        for (const offset of offsets) {
           await ctx.db.insert('gpp_workout_sessions', {
             userId,
             templateId,
             userProgramId: programId,
-            startedAt: t0 + 9 * DAY_MS,
-            completedAt: t0 + 9 * DAY_MS + 1000,
+            startedAt: t0 + offset - 1000,
+            completedAt: t0 + offset,
             status: 'completed',
             exercises: [],
           })
@@ -252,6 +267,9 @@ describe('pilotMetrics.getPilotScorecard', () => {
     })
 
     const scorecard = await t.query(internal.pilotMetrics.getPilotScorecard, {})
+    expect(scorecard.athletes.map((a) => a.workoutsCompletedWeek2).sort()).toEqual([
+      0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2,
+    ])
     expect(scorecard.totals.totalAthletes).toBe(12)
     expect(scorecard.totals.intakeCompletedCount).toBe(10)
     expect(scorecard.totals.intakeCompletedRetainedWeek2Count).toBe(6)

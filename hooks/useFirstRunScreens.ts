@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useQuery } from 'convex/react'
 import { useFocusEffect, useRouter, type Href } from 'expo-router'
 import type {
@@ -9,7 +9,8 @@ import type {
   FirstRunSportScreenProps,
 } from '../components/screens/onboarding'
 import { api } from '../convex/_generated/api'
-import { isComplete } from '../lib/firstRun'
+import { analytics, FIRST_RUN_STEP_INDEX, type FirstRunStepAdvancedProps } from '../lib/analytics'
+import { DEFAULT_SEASON_WEEKS, isComplete, seasonWeeksArg } from '../lib/firstRun'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
@@ -40,13 +41,45 @@ const href = (route: string) => route as Href
  * there. Only on focus: earlier screens stay mounted under the stack, and
  * reacting to every draft change made them fight over the step.
  */
-export function useReachStep(step: FirstRunStep) {
+export function useReachStep(step: FirstRunStep, visible = true) {
   const { reach } = useFirstRunDraft()
+  const router = useRouter()
+  const viewed = useRef(false)
+  const advanced = useRef(false)
+  const captureReady = useSyncExternalStore(
+    analytics.subscribeCaptureReady,
+    () => analytics.isCaptureReady(),
+    () => false
+  )
   useFocusEffect(
     useCallback(() => {
+      advanced.current = false
       void reach(step)
     }, [reach, step])
   )
+
+  // Wait for consent and the actual screen. Loading and redirecting aren't views.
+  useFocusEffect(
+    useCallback(() => {
+      if (!visible || !captureReady || viewed.current) return
+      viewed.current = true
+      analytics.trackFirstRunStepViewed({ step, step_index: FIRST_RUN_STEP_INDEX[step] })
+    }, [step, visible, captureReady])
+  )
+
+  return (
+    next: FirstRunStep,
+    answers: Omit<FirstRunStepAdvancedProps, 'step' | 'step_index'> = {}
+  ) => {
+    if (advanced.current) return
+    advanced.current = true
+    analytics.trackFirstRunStepAdvanced({
+      step,
+      step_index: FIRST_RUN_STEP_INDEX[step],
+      ...answers,
+    })
+    router.push(href(STEP_ROUTES[next]))
+  }
 }
 
 /** The draft, the sports list, and the sport the screens paint with. */
@@ -72,9 +105,8 @@ function useFirstRunBase() {
 }
 
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
-  const { router, scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo } =
-    useFirstRunBase()
-  useReachStep('sport')
+  const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo } = useFirstRunBase()
+  const advance = useReachStep('sport', ready)
   if (!ready || !draft) return { ready: false, props: null }
 
   return {
@@ -92,12 +124,12 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
       },
       onContinue: async () => {
         // Nothing tapped yet: keep the sport shown as picked.
-        if (!chosen) {
-          const id = sportIdForSlug(sports, sport)
-          if (!id) return
-          await save({ sportId: id })
-        }
-        router.push(href(STEP_ROUTES.season))
+        const id = chosen ? draft.answers.sportId : sportIdForSlug(sports, sport)
+        if (!id) return
+        if (!chosen) await save({ sportId: id })
+        advance('season', {
+          sport_category_id: sports?.find((row) => row._id === id)?.gppCategoryId,
+        })
       },
       onBack: backTo(STEP_ROUTES.promise),
     },
@@ -105,8 +137,8 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
 }
 
 export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
-  const { router, scheme, draft, save, sport, ready, now, scorebug, backTo } = useFirstRunBase()
-  useReachStep('season')
+  const { scheme, draft, save, sport, ready, now, scorebug, backTo } = useFirstRunBase()
+  const advance = useReachStep('season', ready)
   // The date before No set season, so a tap on the calendar row brings it back.
   const lastPicked = useRef<string | null>(null)
   const stored = draft?.answers.seasonStart
@@ -129,7 +161,9 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
       onContinue: async () => {
         // Stores the default date too, if the athlete kept it.
         await save({ seasonStart })
-        router.push(href(STEP_ROUTES.days))
+        advance('days', {
+          weeks_until_season: seasonWeeksArg(seasonStart, now) ?? DEFAULT_SEASON_WEEKS,
+        })
       },
       onBack: backTo(STEP_ROUTES.sport),
     },
@@ -137,8 +171,8 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
 }
 
 export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
-  const { router, scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
-  useReachStep('days')
+  const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
+  const advance = useReachStep('days', ready)
   if (!ready || !draft) return { ready: false, props: null }
 
   const trainingDays = shownTrainingDays(draft.answers.trainingDays)
@@ -156,7 +190,7 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
       onContinue: async () => {
         // Stores the preselected days too, if the athlete kept them.
         await save({ trainingDays })
-        router.push(href(STEP_ROUTES.about))
+        advance('about', { training_days_per_week: trainingDays.length })
       },
       onBack: backTo(STEP_ROUTES.season),
     },
@@ -164,8 +198,8 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
 }
 
 export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
-  const { router, scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
-  useReachStep('about')
+  const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
+  const advance = useReachStep('about', ready)
   if (!ready || !draft) return { ready: false, props: null }
 
   const { ageGroup, years } = draft.answers
@@ -188,7 +222,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
       },
       onContinue: () => {
         if (!ageGroup || !years) return
-        router.push(href(STEP_ROUTES.reveal))
+        advance('reveal', { age_group: ageGroup })
       },
       onBack: backTo(STEP_ROUTES.days),
     },
@@ -211,7 +245,7 @@ export type AdaptedReveal =
  */
 export function useFirstRunReveal(): AdaptedReveal {
   const { router, scheme, draft, sport, ready, now, backTo } = useFirstRunBase()
-  useReachStep('reveal')
+  useReachStep('reveal', ready && !!draft && isComplete(draft.answers))
   if (!draft) return { state: 'loading' }
   const answers = draft.answers
   if (!isComplete(answers)) return { state: 'redirect', to: href(firstUnanswered(answers)) }
