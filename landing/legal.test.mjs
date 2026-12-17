@@ -1,10 +1,65 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ACCESS_CONFIG } from './config.mjs'
 import { readContact } from './contact.mjs'
-import { legalUrls } from '../lib/legal'
+import { DEFAULT_SITE_URL, TERMS_VERSION, legalUrls } from '../lib/legal'
 
 const PAGES = ['privacy', 'terms', 'refunds', 'support', 'delete-account']
 const html = (page) => readFileSync(join(__dirname, page, 'index.html'), 'utf8')
+
+const home = html('.')
+
+describe('public AsraFit site', () => {
+  it('points the app, crawler and share metadata at the same public pages', () => {
+    const origin = 'https://asrafit-beta.vercel.app'
+    expect(DEFAULT_SITE_URL).toBe(origin)
+    expect(ACCESS_CONFIG.landingUrl).toBe(origin)
+    const sitemap = readFileSync(join(__dirname, 'sitemap.xml'), 'utf8')
+    const robots = readFileSync(join(__dirname, 'robots.txt'), 'utf8')
+    expect(robots).toContain(`Sitemap: ${origin}/sitemap.xml`)
+    const urls = [`${origin}/`, ...Object.values(legalUrls(origin))]
+    expect([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]).sort()).toEqual(urls.sort())
+    for (const path of ['', ...PAGES]) {
+      const page = html(path)
+      expect(page).toContain(`rel="canonical" href="${origin}/${path}"`)
+      expect(page).toContain(`property="og:url" content="${origin}/${path}"`)
+      expect(page).toContain(`property="og:image" content="${origin}/assets/asrafit.png"`)
+      expect(page).toMatch(/<title>[^<]*asrafit/i)
+      expect(page).not.toMatch(/wanderfit(?:-\w+|\.\w+)/i)
+    }
+  })
+
+  it('embeds the same policies as the standalone pages and retains the operator', () => {
+    const docs = JSON.parse(home.match(/^const docs=(.*);$/m)[1])
+    for (const page of ['privacy', 'terms', 'refunds', 'delete-account']) {
+      const body = html(page).match(/<main[^>]*>([\s\S]*?)<\/main>/)[1]
+      expect(docs[page].replace(/ data-doc="[^"]+"/g, '')).toBe(body)
+    }
+    for (const page of ['privacy', 'terms']) {
+      expect(docs[page]).toContain('WanderFit ("we", "us")')
+      expect(docs[page]).toContain(`Pilot version ${TERMS_VERSION}`)
+    }
+    expect(docs.terms).toContain('data-doc="privacy"')
+    expect(docs.privacy).toContain('data-doc="delete-account"')
+    expect(home.replace(/^const docs=.*$/m, '')).not.toMatch(/wander[ _-]?fit/i)
+  })
+
+  it('includes both exercise themes and the deployed identity assets', () => {
+    const clips = new Set(
+      [...home.matchAll(/\/assets\/exercises\/[a-f0-9]+\.mp4/g)].map((m) => m[0])
+    )
+    expect(clips.size).toBe(42)
+    for (const path of [
+      ...clips,
+      '/assets/af.svg',
+      '/assets/af.png',
+      '/assets/asrafit.png',
+      '/fonts/Barlow-OFL.txt',
+    ]) {
+      expect(existsSync(join(__dirname, path))).toBe(true)
+    }
+  })
+})
 
 describe('policy and support pages', () => {
   it('has a page for every URL the app opens', () => {

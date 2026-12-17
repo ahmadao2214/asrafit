@@ -1,5 +1,5 @@
 /**
- * Pure schedule preview math for the WanderFit Beta On-Ramp hero calendar.
+ * Pure schedule preview math for the AsraFit Beta On-Ramp hero calendar.
  *
  * Mirrors `convex/programShape.ts`, `convex/weekMapping.ts`, and `lib/firstRun.ts`
  * 1:1 so the landing page preview never promises a different phase structure

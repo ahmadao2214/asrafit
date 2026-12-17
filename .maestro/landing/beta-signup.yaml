@@ -1,17 +1,25 @@
-url: ${LANDING_URL}/?preview=1
+url: ${LANDING_URL}/?preview=1&ref=gym-flyer
 ---
 - launchApp
 - scrollUntilVisible:
-    element: "Start 2-week free beta"
-- tapOn: "Start 2-week free beta"
-- scrollUntilVisible:
-    element: "Your email"
+    element: "Get beta access"
+- tapOn: "Get beta access"
+- assertVisible: "Preview only. No details are sent."
+- tapOn: "Choose one"
+- tapOn: 'Athlete, 18\+'
 - tapOn: "Your email"
 - inputText: "pilot@example.test"
-- scrollUntilVisible:
-    element: "Just trying the free beta first"
-- tapOn: "Just trying the free beta first"
-- scrollUntilVisible:
-    element: "Start 2-week free beta"
-- tapOn: "Start 2-week free beta"
-- assertVisible: "You’re in. Pick how you’ll train."
+- tapOn: "Free beta only"
+- runFlow:
+    when:
+      notVisible: "Already signed up.*"
+    commands:
+      - swipe:
+          start: "50%, 75%"
+          end: "50%, 35%"
+- tapOn:
+    id: "submitSignup"
+- assertVisible: "Open in browser"
+- assertVisible: "Join on iPhone"
+- assertVisible: "Download for Android"
+- assertVisible: "Continue on your phone"

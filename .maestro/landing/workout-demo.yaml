@@ -1,0 +1,43 @@
+url: ${LANDING_URL}/?preview=1
+---
+- launchApp
+- startRecording: workout-demo
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: 'openLift'
+    commands:
+      - swipe:
+          start: '20%, 80%'
+          end: '20%, 35%'
+- tapOn:
+    id: 'openLift'
+- tapOn: 'Start workout'
+- assertVisible: 'Goblet squat'
+- tapOn:
+    id: 'plus'
+- tapOn: 'Add load'
+- tapOn:
+    id: 'lbs'
+- inputText: '45'
+- tapOn: 'Apply'
+- assertVisible: '45 lb'
+- tapOn: 'Log set'
+- tapOn:
+    id: 'log'
+- assertVisible: 'Box jump'
+- tapOn: 'Log set'
+- tapOn:
+    id: 'log'
+- assertVisible: 'Reverse lunge'
+- tapOn: 'Log set'
+- tapOn: 'Finish workout'
+- assertVisible: 'Session complete'
+- assertVisible: '11 reps · 45 lb'
+- assertVisible: 'Every planned set logged.'
+- takeScreenshot: workout-demo-summary
+- tapOn: 'Back to plan'
+- assertVisible:
+    id: 'openLift'
+- stopRecording

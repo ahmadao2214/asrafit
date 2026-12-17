@@ -1,21 +1,25 @@
 # Beta signup
 
-A visitor enters an email and pricing preference on the landing page and reaches the Beta Access Panel.
+A visitor chooses a role, enters an email and picks a pricing preference to open AsraFit on the web, iPhone or Android.
 
 ## Sub-features
 
-- Signup opens the Beta Access Panel after the visitor submits the form.
+- The signup dialog opens from “Get beta access.”
+- The confirmation offers “Open in browser,” “Join on iPhone” and “Download for Android.”
+- Desktop shows one QR code beside the direct links. Scanning it opens `/#access` on the phone with the matching install option first.
+- Returning visitors can use “Already signed up? Open the beta” or a saved `#access` link.
 
 ## How to get to it (user POV)
 
-- Open the landing page and select “Start 2-week free beta.”
+- Choose “Get beta access” on the homepage. Select “Athlete, 18+,” enter an email, choose “Free beta only” and press Continue.
 
 ## Driving it with Maestro
 
 Preconditions: Serve the static landing directory locally on port 4174.
 
-- Run `maestro test -e LANDING_URL=http://localhost:4174 .maestro/landing/beta-signup.yaml`. The flow selects “Start 2-week free beta,” enters an email, chooses “Just trying the free beta first” and submits. The panel displays “You’re in. Pick how you’ll train.”
+Run `maestro test -e LANDING_URL=http://localhost:4174 .maestro/landing/beta-signup.yaml`. The flow checks the preview notice before typing and stops at the three install choices.
 
 ## Gotchas
 
-- The flow uses local preview mode. Convex signup persistence and rate limits are covered by `convex/__tests__/waitlist.test.ts`.
+- The flow uses `?preview=1&ref=gym-flyer`. No email leaves the browser. The dialog scrolls separately from the page.
+- `landing/app.test.mjs` checks referral precedence, retries, duplicate submissions and preview isolation with mocked requests. Convex persistence and rate limits are covered by `convex/__tests__/waitlist.test.ts`.
