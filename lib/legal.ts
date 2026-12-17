@@ -10,7 +10,7 @@ import { APP_NAME } from './appName'
  * The landing site (`landing/`), which serves /privacy, /terms, /refunds,
  * /support and /delete-account. Change it when the final domain is attached.
  */
-export const DEFAULT_SITE_URL = 'https://wanderfit-beta.vercel.app'
+export const DEFAULT_SITE_URL = 'https://asrafit-beta.vercel.app'
 
 /** The site origin from `EXPO_PUBLIC_SITE_URL`, without a trailing slash. */
 export function siteUrl(raw: string | undefined): string {
@@ -36,7 +36,7 @@ export const LEGAL_URLS = legalUrls(siteUrl(process.env.EXPO_PUBLIC_SITE_URL))
  * record can tell which text the athlete agreed to.
  */
 export const LEGAL_VERSIONS = {
-  termsVersion: '2026-11-22',
+  termsVersion: '2026-12-16',
   disclaimerVersion: '2026-12-15',
 } as const
 

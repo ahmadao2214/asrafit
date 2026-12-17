@@ -1,46 +1,40 @@
-# WanderFit Landing Page (Beta On-Ramp)
+# AsraFit beta site
 
-A zero-dependency static HTML/CSS/ESM **Beta On-Ramp** deployed separately from the Expo application (Paper editorial direction with Archivo variable typography).
+The static landing site and the Expo web app have separate Vercel projects. Their target addresses are [asrafit-beta.vercel.app](https://asrafit-beta.vercel.app/) and [asrafit-web-beta.vercel.app](https://asrafit-web-beta.vercel.app/). The repository does not assign these aliases. See the [cutover and rollback guide](../docs/ASRAFIT_BETA_CUTOVER.md) before changing production, sharing a link or printing the flyer.
 
-Run locally from the repository root:
+## Preview locally
 
-```sh
-python3 -m http.server 4173 --directory landing
-```
+From the repository root, run `python3 -m http.server 4174 --directory landing`.
 
-Open `http://localhost:4173/?preview=1` to test the form locally without posting to Convex (HTTP serving is required for ESM modules; do not open `index.html` directly via `file://`).
+- Open [the signup preview](http://localhost:4174/?preview=1&ref=gym-flyer), choose **Get beta access**, select a role and enter a test email. Choose a pricing preference and press **Continue**. The three choices lead to the web app, TestFlight and the Android APK.
+- Open [the support preview](http://localhost:4174/support/?preview=1&topic=delete_account) to try the account deletion request. **Support preview only works on localhost or loopback.** A hosted support form sends a real request even with `?preview=1`.
+- The homepage skips signup on HTTP, inside a frame, or with `?preview=1` or the older `?motion-lab=1` flag. A top-level HTTPS preview without those flags can submit to the production endpoint.
 
-## Structure
+## Maintain the release
 
-- `index.html`, `styles.css`, `app.mjs` — Paper editorial landing page, interactive 3-phase `GPP -> SPP -> SSP` calendar hero, minimal 3-field Beta On-Ramp form, config-driven Beta Access Panel with desktop SVG QR codes and mobile QR toggles, two-band dark/light product walkthrough, pricing, and 6-question FAQ.
-- `plan.mjs` + `plan.test.mjs` — Pure 3-phase schedule preview math mirroring `convex/programShape.ts`, `convex/weekMapping.ts`, and `lib/firstRun.ts` 1:1 (12-week default, 2–8 weeks per phase, up to 52 weeks out).
-- `config.mjs` — Single `ACCESS_CONFIG` object controlling iOS TestFlight, Mobile Web, and Android Beta channels (graceful "Coming soon" fallback whenever a channel `url` is blank).
-- `qr.mjs` + `qr.test.mjs` — Zero-dependency ISO/IEC 18004 QR code encoder (Byte mode, EC Level M, Versions 1–10) and single-`<path>` SVG renderer (`renderQrSvg`).
-- `fonts/` — Preloaded `Archivo-latin-var.woff2` + `Archivo-OFL.txt`.
-- `assets/` — `favicon.svg`, `apple-touch-icon.png` (180×180), `og.png` (1200×630), `flyer-qr.{svg,png}`, and clean unedited Football (Strength) `main` screenshots in `assets/shots/`.
-- `privacy/`, `terms/`, `refunds/`, `support/`, `delete-account/` — Policy and support pages (one `index.html` each), styled by `legal.css`. The app opens them from Settings and the Save your plan sheet (`lib/legal.ts`). They are pilot drafts that an attorney has not reviewed; when the text of the terms or privacy policy changes, bump `LEGAL_VERSIONS` in `lib/legal.ts` and the version line on the page.
-- `contact.mjs` — The support form on `/support` (`/support?topic=delete_account` preselects account deletion). To try it without sending anything, open `http://localhost:4173/support/?preview=1`. Preview works on localhost only: a hosted preview deployment sends the request to the live endpoint.
-- `robots.txt` & `sitemap.xml` — Search crawler metadata.
-- `scripts/generate-flyer-qr.mjs` — Regenerates the printable gym-flyer QR asset (`assets/flyer-qr.svg`) for any production domain:
-  ```sh
-  node landing/scripts/generate-flyer-qr.mjs https://wanderfit.app gym-flyer
-  ```
+`index.html` contains the deployed ASRAFIT workout demo, planner, chalkboard mode, signup dialog, policy dialogs and installation links. It embeds Barlow and Archivo and references the two themes of exercise videos in `assets/exercises/`. Keep both font licenses. The standalone policy and support pages use `styles.css`, `legal.css` and the Archivo font. Older cached pages can still load `app.mjs`, `plan.mjs`, `config.mjs` and `qr.mjs`.
 
-## Backend (`POST /waitlist`)
+- Change install destinations in `config.mjs`. Keep the existing TestFlight invite and APK until a replacement is available.
+- Edit policies in `privacy/`, `terms/`, `refunds/` and `delete-account/`. The product is AsraFit. WanderFit remains the operator under the pilot terms and privacy policy. These drafts still need attorney review. When the terms or privacy text changes, update both version lines and `LEGAL_VERSIONS.termsVersion` in `lib/legal.ts`.
+- Run `node landing/scripts/sync-homepage.mjs` to refresh the embedded policies, links and all three QR codes together. Commit the generated homepage. The static host needs no build step.
+- Run `node landing/scripts/generate-flyer-qr.mjs` to refresh **both** `assets/flyer-qr.svg` and `assets/flyer-qr.png`. They encode `https://asrafit-beta.vercel.app/?ref=gym-flyer`. The optional arguments are the landing origin and campaign name, in that order. The generator uses the repo's `pngjs` development dependency.
+- Update the canonical and Open Graph URLs, sitemap, robots file, app default and deployment references together when changing the landing origin.
 
-The Beta On-Ramp form posts JSON to `<meta name="waitlist-endpoint">` in `index.html` (`https://fleet-mallard-22.convex.site/waitlist`):
+## Where submissions go
 
-- Route: `POST /waitlist` (`convex/http.ts`) with CORS (`LANDING_ORIGIN` env var or `*` fallback), 4KB body cap (`413`), IP + per-email fixed-window rate limiting (`429` + `Retry-After`), and honeypot spam drop (`200`).
-- Validation & persistence: `cleanSignup`, `checkRateLimit`, and `record` (`convex/waitlist.ts`) storing into `waitlist_signups` (one row per normalized email, with edits limited to the original signup token) and `waitlist_rate_limits`.
-- Deploying Convex backend updates: run `bun run typecheck && bun run test:ci` first, then `npx convex deploy --typecheck=disable` (Convex's own typecheck chokes on Jest test files).
+The homepage posts JSON to `https://fleet-mallard-22.convex.site/waitlist`. The first 80 characters of `ref` identify a campaign, with `utm_source` as a fallback. The signup token in session storage lets the same tab amend its signup. A successful live signup unlocks the install choices in local storage. Returning visitors can also open `/#access`.
 
-## Backend (`POST /contact`)
+The form on `/support` posts to `https://fleet-mallard-22.convex.site/contact` through `contact.mjs`. The `topic=delete_account` query selects account deletion. Requests appear in `contact_requests` with status `open`. Check the Convex dashboard, match email addresses case-insensitively, reply by email and mark the request `done`. There is no automatic alert.
 
-The support form posts JSON to `<meta name="contact-endpoint">` in `support/index.html`. The route (`convex/http.ts`) has the same guards as `/waitlist` and saves through `internal.contact.record` into `contact_requests` with status `open`. Emails are stored as typed, so match case-insensitively when you look one up. Nothing sends an alert yet: read open requests in the Convex dashboard, reply by email, and set `status` to `done`.
+Both handlers in `convex/http.ts` enforce a 4 KB request limit, rate limits and a honeypot. `LANDING_ORIGIN` accepts a comma-separated list of origins. The default is `*`.
 
-## Tests
+## Local checks
 
 ```sh
-bun run test -- landing/
+node landing/scripts/sync-homepage.mjs --check
+bun run test -- landing/ lib/__tests__/appName.test.ts lib/__tests__/legal.test.ts
 bun run test -- convex/__tests__/waitlist.test.ts convex/__tests__/contact.test.ts
+maestro test -e LANDING_URL=http://localhost:4174 .maestro/landing/beta-signup.yaml
 ```
+
+Keep the local server running for Maestro. The unit tests mock form requests and do not need a server.

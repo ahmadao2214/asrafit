@@ -1,35 +1,32 @@
 #!/usr/bin/env node
-/**
- * Generate the printable gym-flyer QR code asset (`landing/assets/flyer-qr.svg`).
- *
- * Usage:
- *   node landing/scripts/generate-flyer-qr.mjs [base-url] [ref]
- *
- * Example:
- *   node landing/scripts/generate-flyer-qr.mjs https://wanderfit.app gym-flyer
- */
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { renderQrSvg } from '../qr.mjs'
+// Usage: node landing/scripts/generate-flyer-qr.mjs [base-url] [ref]
+import { writeFileSync } from 'node:fs'
+import pngjs from 'pngjs'
+import { ACCESS_CONFIG } from '../config.mjs'
+import { encodeQr, renderQrSvg } from '../qr.mjs'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const landingDir = resolve(here, '..')
-const outFile = resolve(landingDir, 'assets', 'flyer-qr.svg')
-
-const baseUrl = (process.argv[2] || 'https://wanderfit.app').replace(/\/+$/, '')
+const baseUrl = (process.argv[2] || ACCESS_CONFIG.landingUrl).replace(/\/+$/, '')
 const ref = process.argv[3] || 'gym-flyer'
-const targetUrl = `${baseUrl}/?ref=${encodeURIComponent(ref)}`
-
-const svg = renderQrSvg(targetUrl, {
+const target = `${baseUrl}/?ref=${encodeURIComponent(ref)}`
+const margin = 4
+const svg = renderQrSvg(target, {
   size: 512,
-  margin: 4,
-  fg: '#0b1220',
-  bg: '#ffffff',
-  label: `WanderFit gym flyer QR code (${targetUrl})`,
+  margin,
+  label: `AsraFit gym flyer QR code (${target})`,
   className: 'flyer-qr',
 })
 
-mkdirSync(dirname(outFile), { recursive: true })
-writeFileSync(outFile, `${svg}\n`, 'utf8')
-console.log(`Wrote ${outFile} -> ${targetUrl}`)
+// Rasterize at print resolution with crisp, opaque pixels and a quiet zone.
+const { size, modules } = encodeQr(target)
+const width = 1024
+const png = new pngjs.PNG({ width, height: width })
+const toModule = (pixel) => Math.floor(((pixel + 0.5) * (size + 2 * margin)) / width) - margin
+for (let y = 0; y < width; y++) {
+  const row = modules[toModule(y)]
+  for (let x = 0; x < width; x++) {
+    png.data.writeUInt32BE(row?.[toModule(x)] ? 0x0b1220ff : 0xffffffff, (y * width + x) * 4)
+  }
+}
+writeFileSync(new URL('../assets/flyer-qr.svg', import.meta.url), `${svg}\n`)
+writeFileSync(new URL('../assets/flyer-qr.png', import.meta.url), pngjs.PNG.sync.write(png))
+console.log(`Wrote flyer-qr.svg and flyer-qr.png -> ${target}`)

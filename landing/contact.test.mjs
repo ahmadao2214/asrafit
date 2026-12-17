@@ -6,7 +6,7 @@ const page = readFileSync(join(__dirname, 'support', 'index.html'), 'utf8')
 const element = (id) => document.getElementById(id)
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-async function load({ url = 'https://wanderfit-beta.vercel.app/support', endpoint } = {}) {
+async function load({ url = 'https://asrafit-beta.vercel.app/support', endpoint } = {}) {
   window.history.replaceState({}, '', new URL(url).pathname + new URL(url).search)
   document.documentElement.innerHTML = page
   if (endpoint !== undefined) {
@@ -29,7 +29,7 @@ test('the button is disabled in the page source, so the form cannot submit as a 
 })
 
 test('a valid request is posted once and confirmed', async () => {
-  await load({ url: 'https://wanderfit-beta.vercel.app/support?topic=delete_account' })
+  await load({ url: 'https://asrafit-beta.vercel.app/support?topic=delete_account' })
   expect(element('contact-submit').disabled).toBe(false)
   fill()
   element('contact-submit').click()
@@ -85,7 +85,7 @@ test('preview never applies on the live site', async () => {
   const { isPreview } = await load()
   expect(isPreview({ hostname: 'localhost', search: '?preview=1' })).toBe(true)
   expect(isPreview({ hostname: 'localhost', search: '?preview=0' })).toBe(false)
-  expect(isPreview({ hostname: 'wanderfit-beta.vercel.app', search: '?preview=1' })).toBe(false)
+  expect(isPreview({ hostname: 'asrafit-beta.vercel.app', search: '?preview=1' })).toBe(false)
 })
 
 test('an invalid email is marked, described by the error, and cleared on the next try', async () => {

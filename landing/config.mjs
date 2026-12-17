@@ -1,17 +1,15 @@
-/**
- * Single configuration object for the WanderFit Beta On-Ramp access channels.
- *
- * Flip any channel live by setting its `url` to a valid HTTPS link.
- * Channels with an empty `url` automatically degrade to a clean "Coming soon"
- * state in the Beta Access Panel so launch is never blocked on one platform.
- */
+// Public destinations for the static page and printable flyer.
+// Run node landing/scripts/sync-homepage.mjs after changing a channel.
+// Keep the setup instructions for cached pages that still load app.mjs.
 export const ACCESS_CONFIG = {
-  /** Public landing page origin (used for flyer QR generation; falls back to location.origin). */
-  landingUrl: '',
+  landingUrl: 'https://asrafit-beta.vercel.app',
 
   channels: {
     ios: {
       id: 'ios',
+      icon: 'ios',
+      name: 'Join on iPhone',
+      hint: 'Open in TestFlight',
       platform: 'iPhone',
       label: 'iOS Beta (TestFlight)',
       cta: 'Open TestFlight Invite',
@@ -20,26 +18,32 @@ export const ACCESS_CONFIG = {
         'TestFlight invite link is being finalized. We will email it as soon as it is live.',
       steps: [
         'Install Apple TestFlight free from the App Store.',
-        'Tap the WanderFit invite link (or scan the QR code on desktop).',
-        'Open WanderFit and complete your First Run to see your program.',
+        'Tap the AsraFit invite link (or scan the QR code on desktop).',
+        'Open AsraFit and complete your First Run to see your program.',
       ],
     },
     web: {
       id: 'web',
+      icon: 'globe',
+      name: 'Open in browser',
+      hint: 'No installation needed',
       platform: 'Browser',
       label: 'Mobile Web (No Install)',
       cta: 'Open Web App',
-      url: 'https://wanderfit-web-beta.vercel.app',
+      url: 'https://asrafit-web-beta.vercel.app/',
       comingSoonNote:
         'Hosted mobile web access is coming online shortly. We will email you the link.',
       steps: [
-        'Open the WanderFit web link in Safari or Chrome on your phone.',
+        'Open the AsraFit web link in Safari or Chrome on your phone.',
         'Answer your First Run questions to build your 3-phase program.',
         'Optional: tap Share -> Add to Home Screen for an app-like icon.',
       ],
     },
     android: {
       id: 'android',
+      icon: 'android',
+      name: 'Download for Android',
+      hint: 'Preview APK · 109 MB',
       platform: 'Android',
       label: 'Android Beta',
       cta: 'Download Android Beta',
@@ -50,7 +54,7 @@ export const ACCESS_CONFIG = {
       steps: [
         'Open the Android beta link on your phone.',
         'Follow the install prompt for the preview build.',
-        'Open WanderFit and complete your First Run.',
+        'Open AsraFit and complete your First Run.',
       ],
     },
   },

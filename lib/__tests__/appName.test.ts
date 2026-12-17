@@ -10,7 +10,7 @@ const OLD_NAME = /wander[\s_-]?fit|asra[\s_-]fit/i
 
 /**
  * Technical identities that keep their names on purpose: bundle and package
- * id, Expo slug, URL schemes, domains, storage keys and the MCP server id.
+ * id, Expo slug, URL schemes, placeholder origin, storage keys and the MCP server id.
  * They are removed before the check, so only copy is left to match.
  */
 const TECHNICAL_IDS = [
@@ -20,7 +20,8 @@ const TECHNICAL_IDS = [
   /\basra-fit\b/g,
   /\bwander-fit\b/g,
   /'wanderfit'/g,
-  /\bwanderfit(-beta)?\.[a-z]/gi,
+  /\bwanderfit\.firstRunDraft\.v1\b/g,
+  /\bwanderfit\.invalid\b/g,
 ]
 
 function sourceFiles(dir: string): string[] {
