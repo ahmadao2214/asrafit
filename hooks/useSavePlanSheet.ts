@@ -70,17 +70,20 @@ export function useSavePlanSheet({
     setStep('saving')
     reset()
     const accountId = clerk.user?.id
+    const period = analytics.capturePeriod
     try {
       const { keptExistingProgram } = await savePlan(account)
       // A failed redirect leaves this sheet available for retry. The save
       // already succeeded, so count it only once for this account.
       if (completedFor.current !== accountId) {
         completedFor.current = accountId ?? null
-        analytics.trackFirstRunCompleted({
-          auth_method: method,
-          kept_existing_program: keptExistingProgram,
-          age_group: draft?.answers.ageGroup,
-        })
+        if (period !== null && period === analytics.capturePeriod && accountId === clerk.user?.id) {
+          analytics.trackFirstRunCompleted({
+            auth_method: method,
+            kept_existing_program: keptExistingProgram,
+            age_group: draft?.answers.ageGroup,
+          })
+        }
       }
       // Land on the Program tab. Nothing starts by itself; Day 1 waits there.
       router.replace({

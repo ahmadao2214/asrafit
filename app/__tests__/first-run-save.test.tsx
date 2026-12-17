@@ -299,6 +299,37 @@ describe('Save your plan', () => {
     }
   })
 
+  it.each([true, false])(
+    'does not use later consent for a pending save (initially opted out: %s)',
+    async (initialOptOut) => {
+      mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+      signIn()
+      let finishSave!: () => void
+      mockCompleteIntake.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishSave = () => resolve({ keptExistingProgram: false })
+          })
+      )
+      analytics.setOptOut(initialOptOut)
+      try {
+        await show()
+        await press('save-plan-accept')
+        await press('save-plan-signed-in')
+        expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+        analytics.setOptOut(true)
+        analytics.setOptOut(false)
+        await act(async () => finishSave())
+        expect(router.replace).toHaveBeenCalledWith(
+          expect.objectContaining({ pathname: '/(athlete)/program' })
+        )
+        expect(completed()).toEqual([])
+      } finally {
+        analytics.setOptOut(false)
+      }
+    }
+  )
+
   it('counts a saved plan once even when navigation fails and the athlete retries', async () => {
     mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
     signIn()
