@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -37,14 +38,37 @@ describe('web distribution and Cloudflare Pages SPA configuration', () => {
     expect(headers).toContain('X-Frame-Options: DENY')
   })
 
-  it('auto-increments the remote version for Android preview APKs', () => {
+  it('limits native compilation for internal Android APKs and keeps remote versioning', () => {
     const config = JSON.parse(readUtf8('eas.json'))
+    const script = 'scripts/ci/android-preview.gradle'
     expect(config.cli.appVersionSource).toBe('remote')
     expect(config.build.preview).toMatchObject({
       autoIncrement: true,
       distribution: 'internal',
-      android: { buildType: 'apk' },
+      channel: 'preview',
+      android: {
+        buildType: 'apk',
+        gradleCommand: `:app:assembleRelease --max-workers=1 --no-parallel --init-script ../${script}`,
+      },
     })
+
+    const init = readUtf8(script)
+    expect(init).toContain("project.name in ['shopify_react-native-skia', 'react-native-webgpu']")
+    expect(init).toContain("withPlugin('com.android.library')")
+    expect(init).toContain('externalNativeBuild.cmake.arguments(')
+    expect(init).toContain("'-DCMAKE_JOB_POOLS=preview_compile=2'")
+    expect(init).toContain("'-DCMAKE_JOB_POOL_COMPILE=preview_compile'")
+
+    // EAS applies upload exclusions even to tracked files. A root .easignore overrides .gitignore.
+    const exclusions = fs.existsSync(path.join(ROOT, '.easignore'))
+      ? '--exclude-from=.easignore'
+      : '--exclude-per-directory=.gitignore'
+    const ignored = execFileSync(
+      'git',
+      ['ls-files', '--cached', '--others', '--ignored', exclusions, '--', script],
+      { cwd: ROOT, encoding: 'utf8' }
+    )
+    expect(ignored).toBe('')
   })
 
   it('declares only existing routes in the root Stack layout (no stale route warnings)', () => {

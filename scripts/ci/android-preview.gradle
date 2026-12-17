@@ -1,0 +1,11 @@
+// Gradle's worker limit does not constrain Ninja inside a native build.
+gradle.beforeProject { project ->
+    if (project.name in ['shopify_react-native-skia', 'react-native-webgpu']) {
+        project.pluginManager.withPlugin('com.android.library') {
+            project.android.defaultConfig.externalNativeBuild.cmake.arguments(
+                '-DCMAKE_JOB_POOLS=preview_compile=2',
+                '-DCMAKE_JOB_POOL_COMPILE=preview_compile'
+            )
+        }
+    }
+}

@@ -13,7 +13,8 @@
       "autoIncrement": true,
       "distribution": "internal",
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease --max-workers=1 --no-parallel --init-script ../scripts/ci/android-preview.gradle"
       },
       "env": {
         "EXPO_PUBLIC_CONVEX_URL": "https://fleet-mallard-22.convex.cloud",
