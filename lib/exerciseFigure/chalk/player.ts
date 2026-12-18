@@ -1,5 +1,7 @@
 import { base64ToBytes, createFrameInputs, decodeMotion, sampleMotion } from '../motion'
+import type { Athlete } from '../athlete'
 import type { ClipConsts, CreateFigureRenderer, FigureCamera } from '../types'
+import { narrow } from './female'
 import { orbitBounds } from './orbit'
 import { adapt, rollTable, smooth, clearStep } from './pose'
 import { BONE_FLOATS, SCENE_FLOATS, createChalkRenderer } from './renderer'
@@ -47,8 +49,14 @@ function equipmentFit(c: ClipConsts): ClipConsts {
   return c
 }
 
+export type ChalkPlayerOptions = {
+  /** Which athlete to draw. Defaults to the standard athlete. */
+  athlete?: Athlete
+}
+
 /** Clip-local state is reused throughout a loop, including paused redraws. */
-export function createChalkPlayer(clip: string, base64: string) {
+export function createChalkPlayer(clip: string, base64: string, options: ChalkPlayerOptions = {}) {
+  const athlete: Athlete = options.athlete ?? 'standard'
   const motion = decodeMotion(base64ToBytes(base64))
   const c = equipmentFit(motion.consts)
   const period = motion.loopFrames / c.fps
@@ -114,6 +122,7 @@ export function createChalkPlayer(clip: string, base64: string) {
     }
     sampleMotion(motion, t, frame)
     if (clip === 'lateral_step_up_clean') clearStep(frame)
+    if (athlete === 'female') narrow(frame.joints)
     adapt(frame, rolls, t / period, block)
     matrix(12, frame.propM)
     matrix(28, frame.prop2M)
@@ -121,5 +130,5 @@ export function createChalkPlayer(clip: string, base64: string) {
   }
   const createRenderer: CreateFigureRenderer<Float32Array> = (device, opts) =>
     createChalkRenderer(device, opts, c)
-  return { motion, period, packed, createRenderer }
+  return { motion, period, athlete, packed, createRenderer }
 }
