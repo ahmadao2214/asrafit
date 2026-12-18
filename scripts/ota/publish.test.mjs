@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import {
   bundleProblems,
   checkoutProblems,
+  shouldSkip,
   supersededOnly,
   exportEnv,
   launchBundle,
@@ -134,6 +135,13 @@ describe('ota:publish checkout', () => {
     expect(supersededOnly(checkoutProblems({ status: '', head: 'a', main: 'b' }))).toBe(true)
     expect(supersededOnly(checkoutProblems({ status: ' M x', head: 'a', main: 'b' }))).toBe(false)
     expect(supersededOnly(checkoutProblems({ status: ' M x', head: 'b', main: 'b' }))).toBe(false)
+    // Android preview (internal) also skips once main moved on, so a re-run can't ship older code
+    const stale = checkoutProblems({ status: ' M x', head: 'a', main: 'b' })
+    expect(shouldSkip(stale, { store: false })).toBe(true)
+    expect(shouldSkip(stale, { store: true })).toBe(false)
+    expect(
+      shouldSkip(checkoutProblems({ status: '', head: 'b', main: 'b' }), { store: false })
+    ).toBe(false)
     expect(checkoutProblems({ status: ' M app.json\n', head: 'b', main: 'b' })).toHaveLength(1)
   })
 })

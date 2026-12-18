@@ -2,6 +2,8 @@ import {
   buildState,
   cycleSpend,
   cycleStart,
+  latestUpdateGroup,
+  liveCommit,
   outputLines,
   parseArgs,
   planRelease,
@@ -9,15 +11,16 @@ import {
   summary,
 } from './plan.mjs'
 
-const js = ['components/Today.tsx']
-const both = (native, building = false) => ({
-  ios: { native, building },
-  android: { native, building },
+// changed: app code differs from what is live on that channel
+const both = ({ native = false, building = false, changed = true } = {}) => ({
+  ios: { native, building, changed },
+  android: { native, building, changed },
 })
+const webChanged = { changed: true }
 
 describe('release plan', () => {
-  it('ships a JavaScript-only merge as an update on both platforms plus a web deploy', () => {
-    const plan = planRelease({ changedFiles: js, platforms: both(false), missingFunctions: [] })
+  it('ships app code that is not live yet as an update on both platforms plus a web deploy', () => {
+    const plan = planRelease({ platforms: both(), web: webChanged, missingFunctions: [] })
     expect(plan.update).toEqual({ ios: true, android: true })
     expect(plan.build).toEqual({ ios: false, android: false })
     expect(plan.web).toBe(true)
@@ -25,8 +28,8 @@ describe('release plan', () => {
 
   it('asks for one build per platform when native code changed, and holds the update', () => {
     const plan = planRelease({
-      changedFiles: ['app.config.ts'],
-      platforms: both(true),
+      platforms: both({ native: true }),
+      web: webChanged,
       missingFunctions: [],
     })
     expect(plan.build).toEqual({ ios: true, android: true })
@@ -37,8 +40,11 @@ describe('release plan', () => {
 
   it('treats each platform on its own (iOS has a build, Android does not)', () => {
     const plan = planRelease({
-      changedFiles: js,
-      platforms: { ios: { native: false }, android: { native: true } },
+      platforms: {
+        ios: { native: false, changed: true },
+        android: { native: true, changed: true },
+      },
+      web: webChanged,
       missingFunctions: [],
     })
     expect(plan.update).toEqual({ ios: true, android: false })
@@ -47,17 +53,68 @@ describe('release plan', () => {
 
   it('never asks for a second build while one of the same native code is under way', () => {
     const plan = planRelease({
-      changedFiles: js,
-      platforms: both(true, true),
+      platforms: both({ native: true, building: true }),
+      web: webChanged,
       missingFunctions: [],
     })
     expect(plan.build).toEqual({ ios: false, android: false })
     expect(plan.update).toEqual({ ios: false, android: false })
-    expect(plan.reasons.join(' ')).toContain('already under way')
+    expect(plan.reasons.join(' ')).toContain('under way')
   })
 
-  it('ships nothing for docs, tests, CI or landing changes', () => {
-    const changedFiles = [
+  it('ships nothing when everything is already live', () => {
+    const plan = planRelease({
+      platforms: both({ changed: false }),
+      web: { changed: false },
+      missingFunctions: [],
+    })
+    expect(plan.update).toEqual({ ios: false, android: false })
+    expect(plan.web).toBe(false)
+    expect(plan.reasons).toEqual(['Everything that reaches the app is already live.'])
+  })
+
+  it('ships an app change even when the newest merge only touched docs', () => {
+    // Review finding 1: the plan compares main with what is live, not with the previous commit.
+    // Main's head is a docs commit, but the live update came from before the app change.
+    const plan = planRelease({
+      platforms: both({ changed: true }),
+      web: webChanged,
+      missingFunctions: [],
+    })
+    expect(plan.update).toEqual({ ios: true, android: true })
+    expect(plan.web).toBe(true)
+  })
+
+  it('updates only the targets that are behind', () => {
+    const plan = planRelease({
+      platforms: {
+        ios: { native: false, changed: false },
+        android: { native: false, changed: true },
+      },
+      web: { changed: false },
+      missingFunctions: [],
+    })
+    expect(plan.update).toEqual({ ios: false, android: true })
+    expect(plan.web).toBe(false)
+  })
+
+  it('never asks for a build on a scheduled run, but still updates and deploys', () => {
+    const plan = planRelease({
+      platforms: {
+        ios: { native: false, changed: true },
+        android: { native: true, changed: true },
+      },
+      web: webChanged,
+      missingFunctions: [],
+      allowBuild: false,
+    })
+    expect(plan.build).toEqual({ ios: false, android: false })
+    expect(plan.update.ios).toBe(true)
+    expect(plan.reasons.join(' ')).toContain('next merge asks')
+  })
+
+  it('counts only app code as reaching the app', () => {
+    const notApp = [
       'docs/BUILDS.md',
       'README.md',
       '.maestro/web/today.yaml',
@@ -67,10 +124,7 @@ describe('release plan', () => {
       'lib/plan.test.ts',
       'scripts/ota/publish.mjs',
     ]
-    const plan = planRelease({ changedFiles, platforms: both(true), missingFunctions: [] })
-    expect(plan.update).toEqual({ ios: false, android: false })
-    expect(plan.build).toEqual({ ios: false, android: false })
-    expect(plan.web).toBe(false)
+    expect(notApp.filter(reachesApp)).toEqual([])
   })
 
   it('counts app code, config and Convex as reaching the app', () => {
@@ -87,8 +141,8 @@ describe('release plan', () => {
 
   it('holds everything when production Convex lacks a function the app calls', () => {
     const plan = planRelease({
-      changedFiles: js,
-      platforms: both(true),
+      platforms: both({ native: true }),
+      web: webChanged,
       missingFunctions: ['users.js:setGender'],
     })
     expect(plan.update).toEqual({ ios: false, android: false })
@@ -99,8 +153,8 @@ describe('release plan', () => {
 
   it('ships nothing when main has moved on', () => {
     const plan = planRelease({
-      changedFiles: js,
-      platforms: both(false),
+      platforms: both(),
+      web: webChanged,
       missingFunctions: [],
       superseded: true,
     })
@@ -109,9 +163,38 @@ describe('release plan', () => {
   })
 
   it('says when the backend was not checked', () => {
-    const plan = planRelease({ changedFiles: js, platforms: both(false), missingFunctions: null })
+    const plan = planRelease({ platforms: both(), web: webChanged, missingFunctions: null })
     expect(plan.web).toBe(true)
     expect(plan.reasons[0]).toContain('not checked')
+  })
+
+  it('finds the commit a channel runs: its newest update, else its newest finished build', () => {
+    const builds = [
+      { status: 'ERRORED', gitCommitHash: 'e' },
+      { status: 'FINISHED', gitCommitHash: 'b81' },
+      { status: 'FINISHED', gitCommitHash: 'b80' },
+    ]
+    expect(liveCommit({ update: { gitCommitHash: 'u1' }, builds })).toBe('u1')
+    expect(liveCommit({ update: null, builds })).toBe('b81')
+    expect(liveCommit({ update: { isRollBackToEmbedded: true }, builds })).toBe('b81')
+    expect(liveCommit({ update: null, builds: [] })).toBe(null)
+  })
+
+  it('picks the newest update group for the platform and native code', () => {
+    const list = {
+      currentPage: [
+        { group: 'old-rt', runtimeVersion: 'r0', platforms: 'android' },
+        { group: 'ios-only', runtimeVersion: 'r1', platforms: 'ios' },
+        { group: 'both', runtimeVersion: 'r1', platforms: 'android, ios' },
+      ],
+    }
+    expect(latestUpdateGroup(list, 'android', 'r1')).toEqual({
+      group: 'both',
+      isRollBackToEmbedded: undefined,
+    })
+    expect(latestUpdateGroup(list, 'ios', 'r1')?.group).toBe('ios-only')
+    expect(latestUpdateGroup(list, 'ios', 'r9')).toBe(null)
+    expect(latestUpdateGroup({}, 'ios', 'r1')).toBe(null)
   })
 
   it('reads build state from EAS builds of the same fingerprint', () => {
@@ -151,8 +234,11 @@ describe('release plan', () => {
 
   it('writes GitHub outputs and a readable summary', () => {
     const plan = planRelease({
-      changedFiles: js,
-      platforms: { ios: { native: false }, android: { native: true } },
+      platforms: {
+        ios: { native: false, changed: true },
+        android: { native: true, changed: true },
+      },
+      web: webChanged,
       missingFunctions: [],
     })
     expect(outputLines(plan)).toEqual([

@@ -162,6 +162,11 @@ export function supersededOnly(problems) {
   return problems.length === 1 && problems[0] === NOT_LATEST
 }
 
+/** CI skip: a store channel only when nothing else is wrong; an internal one whenever main moved on. */
+export function shouldSkip(problems, { store }) {
+  return store ? supersededOnly(problems) : problems.includes(NOT_LATEST)
+}
+
 function run(command, args, { env, quiet = false } = {}) {
   const result = spawnSync(command, args, {
     cwd: ROOT,
@@ -193,18 +198,20 @@ function main() {
   const { name: profile, env, environment, store } = profileForChannel(easJson, channel)
 
   // Store channels (production, testflight) reach testers' phones at once
-  if (store) {
+  // Store channels (production, testflight) need a clean, current main. In CI every channel
+  // skips once main has moved on, so a re-run can't put older code over newer (preview too).
+  if (store || skipIfSuperseded) {
     output('git', ['fetch', '--quiet', 'origin', 'main'])
     const problems = checkoutProblems({
       status: output('git', ['status', '--porcelain']),
       head: output('git', ['rev-parse', 'HEAD']).trim(),
       main: output('git', ['rev-parse', 'origin/main']).trim(),
     })
-    if (skipIfSuperseded && supersededOnly(problems)) {
+    if (skipIfSuperseded && shouldSkip(problems, { store })) {
       console.log(`Main has moved past this commit: its own run updates "${channel}". Skipping.`)
       return
     }
-    if (problems.length > 0) {
+    if (store && problems.length > 0) {
       const text = `${channel} updates ship from a clean main: ${problems.join(' and ')}.`
       if (!dryRun) throw new Error(text)
       console.warn(`Dry run only. ${text}`)

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   PROJECT_ID,
+  deploymentCommit,
   TEAM_ID,
   VERCEL_CONFIG,
   entryScript,
@@ -83,6 +84,13 @@ describe('deploy-web', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('reads the commit a deployment was built from, or null for an older manual one', () => {
+    const sha = '9764a4e6aa719733e79ae684f4589ff8cf8c3b1c'
+    expect(deploymentCommit({ meta: { gitSha: sha } })).toBe(sha)
+    expect(deploymentCommit({ meta: { action: 'promote' } })).toBe(null)
+    expect(deploymentCommit({ meta: { gitSha: 'main' } })).toBe(null)
   })
 
   it('has only a dry-run option', () => {

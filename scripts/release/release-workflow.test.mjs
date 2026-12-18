@@ -11,15 +11,21 @@ const workflow = parse(read('.github/workflows/release-on-main.yml'))
 const easJson = JSON.parse(read('eas.json'))
 
 describe('release-on-main workflow', () => {
-  it('runs on merges to main and dry-runs on pipeline pull requests', () => {
+  it('runs on merges to main, hourly to catch up, and dry-runs on pipeline pull requests', () => {
     expect(workflow.on.push.branches).toEqual(['main'])
+    expect(workflow.on.schedule).toHaveLength(1)
+    // Plans against whatever commit is live, so it needs the full history
+    expect(workflow.jobs.plan.steps[0].with['fetch-depth']).toBe(0)
     expect(workflow.on.pull_request.paths).toContain('scripts/release/**')
     expect(workflow.permissions).toEqual({ contents: 'read' })
   })
 
   it('keeps keys away from pull requests', () => {
-    const { plan, update, web, build } = workflow.jobs
-    for (const job of [plan, update, web, build]) expect(job.if).not.toContain("== 'pull_request'")
+    const { plan } = workflow.jobs
+    // Every keyed job depends on plan, which never runs for a pull request
+    for (const name of ['update', 'web', 'build-gate', 'build']) {
+      expect([workflow.jobs[name].needs].flat()).toContain('plan')
+    }
     expect(plan.if).toBe("github.event_name != 'pull_request'")
     const dryRun = workflow.jobs['plan-dry-run']
     expect(dryRun.if).toBe("github.event_name == 'pull_request'")
@@ -29,14 +35,23 @@ describe('release-on-main workflow', () => {
 
   it('ships updates and the web deploy on the merge, and gates builds behind Azhar’s tap', () => {
     const { update, web, build } = workflow.jobs
+    const gate = workflow.jobs['build-gate']
     expect(update.environment).toBe('release')
     expect(web.environment).toBe('release')
-    expect(build.environment).toBe('native-build')
+    // Azhar approves at the gate; only the newest waiting gate is kept
+    expect(gate.environment).toBe('native-build')
+    expect(gate.concurrency).toEqual({ group: 'release-build-gate', 'cancel-in-progress': true })
+    // Tag pushing is never cancelled midway, and needs the approved gate
+    expect(build.needs).toEqual(['plan', 'build-gate'])
+    expect(build.concurrency).toEqual({ group: 'release-build', 'cancel-in-progress': false })
     expect(build.permissions).toEqual({ contents: 'write' })
-    // Only the newest waiting build is kept; updates and deploys finish in order
-    expect(build.concurrency).toEqual({ group: 'release-build', 'cancel-in-progress': true })
     expect(update.concurrency['cancel-in-progress']).toBe(false)
     expect(web.concurrency['cancel-in-progress']).toBe(false)
+    // A failed iOS step doesn't stop Android
+    const androidSteps = [...update.steps, ...build.steps].filter((step) =>
+      /Android/.test(step.name ?? '')
+    )
+    for (const step of androidSteps) expect(step.if).toContain('!cancelled()')
   })
 
   it('publishes through ota:publish, never plain eas update, and starts builds only by tag', () => {

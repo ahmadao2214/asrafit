@@ -1,4 +1,4 @@
-import { RELEASES, existingTag, parseArgs, runForTag, tagName } from './trigger-build.mjs'
+import { RELEASES, existingTag, parseArgs, runForTag, tagName, underway } from './trigger-build.mjs'
 
 const sha = '9764a4e6aa719733e79ae684f4589ff8cf8c3b1c'
 
@@ -41,6 +41,21 @@ describe('trigger-build', () => {
     ]
     expect(runForTag(runs, 'testflight-2026-12-18b')?.id).toBe('tag')
     expect(runForTag(runs, 'testflight-2026-12-18')).toBe(undefined)
+  })
+
+  it('refuses while a run is starting or a build of this native code exists', () => {
+    expect(underway({ runs: [], builds: [] })).toBe(null)
+    expect(
+      underway({
+        runs: [{ id: 'r', status: 'SUCCESS' }],
+        builds: [{ status: 'ERRORED' }, { status: 'CANCELED' }],
+      })
+    ).toBe(null)
+    expect(underway({ runs: [{ id: 'r1', status: 'IN_PROGRESS' }], builds: [] })).toContain('r1')
+    expect(
+      underway({ runs: [], builds: [{ appBuildVersion: '81', status: 'FINISHED' }] })
+    ).toContain('81')
+    expect(underway({ runs: [], builds: [{ id: 'b', status: 'IN_QUEUE' }] })).toContain('IN_QUEUE')
   })
 
   it('covers both platforms', () => {

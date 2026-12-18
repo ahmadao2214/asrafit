@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 /**
- * Decides what a merge to main ships. See docs/BUILDS.md, "What a merge ships".
+ * Decides what main ships. See docs/BUILDS.md, "What a merge ships".
  *
- *   node scripts/release/plan.mjs             # CI: the merge vs its parent, native code vs EAS builds
+ *   node scripts/release/plan.mjs             # CI: main vs what is live on each channel and on the web
  *   node scripts/release/plan.mjs --base <sha> --fingerprints base --dry-run
- *                                             # native code vs the base commit; no keys needed
+ *                                             # main vs an earlier commit; no keys needed
+ *
+ * It compares main with what is live, not with the previous commit, so nothing is lost when a
+ * docs-only merge lands right after an app change, or a push carries several commits.
+ * - A platform whose builds can run main's JavaScript gets an update when app code changed since
+ *   the commit its live update (or, with none, its build) came from.
+ * - A platform with no build of main's native code (the fingerprint moved) gets one build, which
+ *   waits for Azhar's tap. Scheduled runs never ask for builds; merges do.
+ * - The web app is redeployed when app code changed since the live deployment's commit.
+ * - Nothing ships if production Convex lacks a function the app calls, or main has moved on.
  *
  * Run it from a checkout of the commit to plan: fingerprints come from the working tree.
- *
- * JavaScript-only change: an over-the-air update (iOS `testflight`, Android `preview`) and
- * a web deploy. Native change (the fingerprint moved, so no build can run the update): a web
- * deploy and one build per platform, which waits for Azhar's tap. Nothing ships if production
- * Convex lacks a function the app calls, or if main has already moved on.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -52,21 +56,32 @@ const NOT_APP = [
   /^\.gitignore$/,
 ]
 
+// Scripts that shape what ships, despite living under scripts/
+const SHIPPED_SCRIPTS = ['scripts/build-web.mjs', 'scripts/ci/android-preview.gradle']
+
 export function reachesApp(file) {
-  return !NOT_APP.some((pattern) => pattern.test(file))
+  return SHIPPED_SCRIPTS.includes(file) || !NOT_APP.some((pattern) => pattern.test(file))
 }
 
 /**
- * The plan for one merge.
+ * The plan for main's current commit.
  *
  * @param {object} input
- * @param {string[]} input.changedFiles  files the merge changed
- * @param {Record<string, {native: boolean, building?: boolean}>} input.platforms
- *   native: no build can run this commit's JavaScript; building: a build of it is already queued or running
+ * @param {Record<string, {native: boolean, building?: boolean, changed: boolean}>} input.platforms
+ *   native: no build can run this commit's JavaScript; building: a build of it is queued or running;
+ *   changed: app code changed since the commit live on that channel
+ * @param {{changed: boolean}} input.web  app code changed since the live web deployment's commit
  * @param {string[] | null} input.missingFunctions  what production Convex lacks; null when not checked
  * @param {boolean} [input.superseded]  main has moved past this commit
+ * @param {boolean} [input.allowBuild]  false for scheduled runs: only a merge asks for a build
  */
-export function planRelease({ changedFiles, platforms, missingFunctions, superseded = false }) {
+export function planRelease({
+  platforms,
+  web,
+  missingFunctions,
+  superseded = false,
+  allowBuild = true,
+}) {
   const plan = {
     update: Object.fromEntries(PLATFORMS.map((p) => [p, false])),
     build: Object.fromEntries(PLATFORMS.map((p) => [p, false])),
@@ -74,36 +89,46 @@ export function planRelease({ changedFiles, platforms, missingFunctions, superse
     reasons: [],
   }
   if (superseded) {
-    plan.reasons.push('Main has moved past this commit; the newer run ships it.')
+    plan.reasons.push('Main has moved past this commit; the run for the newer commit ships it.')
     return plan
   }
-  if (!changedFiles.some(reachesApp)) {
-    plan.reasons.push('Nothing that reaches the app changed (docs, tests, CI or landing only).')
+  const wouldShip =
+    web.changed || PLATFORMS.some((p) => platforms[p].native || platforms[p].changed)
+  if (!wouldShip) {
+    plan.reasons.push('Everything that reaches the app is already live.')
     return plan
   }
   if (missingFunctions && missingFunctions.length > 0) {
     plan.reasons.push(
       `Held: production Convex lacks ${missingFunctions.join(', ')}. ` +
-        'Deploy Convex (needs Azhar’s yes), then re-run this workflow.'
+        'Deploy Convex (needs Azhar’s yes); the next run ships it.'
     )
     return plan
   }
   if (missingFunctions === null) {
     plan.reasons.push('Backend not checked (no Convex key): a real run checks it first.')
   }
-  plan.web = true
-  plan.reasons.push('Web: redeploy app.asrafit.app.')
+  plan.web = web.changed
+  plan.reasons.push(
+    web.changed ? 'Web: redeploy app.asrafit.app.' : 'Web: app.asrafit.app is already current.'
+  )
   for (const platform of PLATFORMS) {
-    const { native, building = false } = platforms[platform]
+    const { native, building = false, changed } = platforms[platform]
     const channel = CHANNELS[platform]
     if (!native) {
-      plan.update[platform] = true
-      plan.reasons.push(`${platform}: JavaScript only, so an update to "${channel}".`)
+      plan.update[platform] = changed
+      plan.reasons.push(
+        changed
+          ? `${platform}: an update to "${channel}".`
+          : `${platform}: "${channel}" already runs this code.`
+      )
     } else if (building) {
       plan.reasons.push(
-        `${platform}: native code changed and a build of it is already under way; ` +
-          'updates resume once it finishes.'
+        `${platform}: native code changed and a build of it is under way. ` +
+          'The next run after it finishes sends anything newer as an update.'
       )
+    } else if (!allowBuild) {
+      plan.reasons.push(`${platform}: native code changed; the next merge asks Azhar for a build.`)
     } else {
       plan.build[platform] = true
       plan.reasons.push(
@@ -113,6 +138,24 @@ export function planRelease({ changedFiles, platforms, missingFunctions, superse
     }
   }
   return plan
+}
+
+/**
+ * The commit testers on a channel run: the newest update for this native code, or the newest
+ * finished build of it when there is no update (or the last one rolled back to the build).
+ */
+export function liveCommit({ update, builds }) {
+  if (update && !update.isRollBackToEmbedded && update.gitCommitHash) return update.gitCommitHash
+  return builds.find((build) => build.status === 'FINISHED')?.gitCommitHash ?? null
+}
+
+/** The newest update group in `eas update:list` output for a platform and runtime version. */
+export function latestUpdateGroup(list, platform, runtime) {
+  const entry = (list?.currentPage ?? []).find(
+    (update) =>
+      update.runtimeVersion === runtime && String(update.platforms).split(/,\s*/).includes(platform)
+  )
+  return entry ? { group: entry.group, isRollBackToEmbedded: entry.isRollBackToEmbedded } : null
 }
 
 /** A build of this native code that is finished, or still on its way. */
@@ -247,36 +290,74 @@ function buildsFor(platform, runtime) {
   )
 }
 
+/** The newest update on a platform's channel for this native code, with its commit. */
+function latestUpdate(platform, runtime) {
+  const listed = spawnSync(
+    'npx',
+    eas(`update:list --branch ${CHANNELS[platform]} --limit 25 --json --non-interactive`),
+    { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }
+  )
+  if (listed.status !== 0) {
+    // A channel nobody has published to yet has no branch
+    if (/Could not find branch/.test(listed.stderr + listed.stdout)) return null
+    throw new Error(`eas update:list failed:\n${listed.stderr}`)
+  }
+  const found = latestUpdateGroup(JSON.parse(listed.stdout), platform, runtime)
+  if (!found || found.isRollBackToEmbedded) return found
+  const viewed = JSON.parse(output('npx', eas(`update:view ${found.group} --json`)))
+  const update = (Array.isArray(viewed) ? viewed : [viewed]).find((u) => u.platform === platform)
+  return { ...found, gitCommitHash: update?.gitCommitHash }
+}
+
+/** Did app code change between a live commit and HEAD? Unknown commits count as changed. */
+function appChangedSince(commit) {
+  if (!commit) return true
+  const diff = spawnSync('git', ['diff', '--name-only', commit, 'HEAD'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+  if (diff.status !== 0) return true
+  return diff.stdout.split('\n').filter(Boolean).some(reachesApp)
+}
+
 async function main() {
   const { base, fingerprints, dryRun } = parseArgs(process.argv.slice(2))
   const headSha = output('git', ['rev-parse', 'HEAD']).trim()
-  const baseSha = output('git', ['rev-parse', base ?? 'HEAD^']).trim()
-  const changedFiles = output('git', ['diff', '--name-only', baseSha, headSha])
-    .split('\n')
-    .filter(Boolean)
-
   const headRuntime = Object.fromEntries(PLATFORMS.map((p) => [p, runtimeVersion(ROOT, p)]))
+  const short = (sha) => (sha ? sha.slice(0, 8) : 'unknown')
   let platforms
+  let web
   if (fingerprints === 'base') {
     // Commit against commit: no keys needed, so a PR or a laptop can dry-run it
+    const baseSha = output('git', ['rev-parse', base ?? 'HEAD^']).trim()
+    const changed = appChangedSince(baseSha)
     const baseRuntime = runtimeVersionsAt(baseSha)
     platforms = Object.fromEntries(
-      PLATFORMS.map((p) => [p, { native: baseRuntime[p] !== headRuntime[p] }])
+      PLATFORMS.map((p) => [p, { native: baseRuntime[p] !== headRuntime[p], changed }])
     )
+    web = { changed }
     for (const p of PLATFORMS) console.log(`${p} fingerprint ${baseRuntime[p]} → ${headRuntime[p]}`)
   } else {
-    // Against the builds testers have: a native change stays "native" until a build has it
-    platforms = Object.fromEntries(
-      PLATFORMS.map((p) => [p, buildState(buildsFor(p, headRuntime[p]))])
-    )
+    // Against what testers run: a native change stays "native" until a build has it
+    platforms = {}
     for (const p of PLATFORMS) {
-      const state = platforms[p].native
-        ? platforms[p].building
-          ? 'building'
-          : 'no build'
-        : 'build ready'
-      console.log(`${p} fingerprint ${headRuntime[p]}: ${state}`)
+      const builds = buildsFor(p, headRuntime[p])
+      const state = buildState(builds)
+      if (state.native) {
+        platforms[p] = { ...state, changed: true }
+        console.log(
+          `${p} fingerprint ${headRuntime[p]}: ${state.building ? 'building' : 'no build'}`
+        )
+        continue
+      }
+      const live = liveCommit({ update: latestUpdate(p, headRuntime[p]), builds })
+      platforms[p] = { ...state, changed: appChangedSince(live) }
+      console.log(`${p} fingerprint ${headRuntime[p]}: build ready, live commit ${short(live)}`)
     }
+    const { liveWebCommit } = await import('./deploy-web.mjs')
+    const webCommit = process.env.VERCEL_TOKEN ? await liveWebCommit() : null
+    web = { changed: appChangedSince(webCommit) }
+    console.log(`web live commit ${short(webCommit)}`)
   }
 
   let missingFunctions = null
@@ -297,7 +378,9 @@ async function main() {
     }
   }
 
-  const plan = planRelease({ changedFiles, platforms, missingFunctions, superseded })
+  // A scheduled run catches up after a build or a Convex deploy; only a merge asks for a build
+  const allowBuild = process.env.GITHUB_EVENT_NAME !== 'schedule'
+  const plan = planRelease({ platforms, web, missingFunctions, superseded, allowBuild })
   let spend
   if (fingerprints === 'builds' && (plan.build.ios || plan.build.android)) {
     const recent = PLATFORMS.flatMap((p) =>
@@ -314,8 +397,9 @@ async function main() {
   if (process.env.GITHUB_OUTPUT) {
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `${outputLines(plan).join('\n')}\n`)
   }
-  if (process.env.GITHUB_STEP_SUMMARY)
+  if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`)
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

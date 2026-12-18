@@ -172,6 +172,17 @@ async function vercelApi(pathname, { method = 'GET', body } = {}) {
 
 const liveDeployment = async () => (await vercelApi(`/v4/aliases/${DOMAIN}`)).deploymentId
 
+/** The commit the live web deployment was built from (set as `gitSha` meta), or null. */
+export async function liveWebCommit() {
+  const deployment = await vercelApi(`/v13/deployments/${await liveDeployment()}`)
+  return deploymentCommit(deployment)
+}
+
+export function deploymentCommit(deployment) {
+  const sha = deployment?.meta?.gitSha
+  return /^[0-9a-f]{40}$/.test(sha ?? '') ? sha : null
+}
+
 async function main() {
   const { dryRun } = parseArgs(process.argv.slice(2))
   if (!dryRun && !process.env.VERCEL_TOKEN) throw new Error('VERCEL_TOKEN is not set')
@@ -220,10 +231,17 @@ async function main() {
     stagePrebuilt(outputDir, stageDir)
     const vercel = ['--yes', 'vercel@latest']
     const token = ['--token', process.env.VERCEL_TOKEN]
-    const url = run('npx', [...vercel, 'deploy', '--prebuilt', '--prod', '--yes', ...token], {
-      cwd: stageDir,
-      quiet: true,
-    })
+    // The plan reads this back to see which commit the web app is on
+    const gitSha = run('git', ['rev-parse', 'HEAD'], { quiet: true }).trim()
+    const meta = ['--meta', `gitSha=${gitSha}`]
+    const url = run(
+      'npx',
+      [...vercel, 'deploy', '--prebuilt', '--prod', '--yes', ...meta, ...token],
+      {
+        cwd: stageDir,
+        quiet: true,
+      }
+    )
       .trim()
       .split('\n')
       .pop()

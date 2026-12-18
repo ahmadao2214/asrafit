@@ -17,8 +17,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 /** Tag prefix and EAS workflow file for each platform's tester build. */
 export const RELEASES = {
-  ios: { prefix: 'testflight-', workflow: 'release-testflight.yml' },
-  android: { prefix: 'android-preview-', workflow: 'release-android-preview.yml' },
+  ios: { prefix: 'testflight-', workflow: 'release-testflight.yml', channel: 'testflight' },
+  android: {
+    prefix: 'android-preview-',
+    workflow: 'release-android-preview.yml',
+    channel: 'preview',
+  },
 }
 
 const SHA = /^[0-9a-f]{40}$/
@@ -58,6 +62,21 @@ export function existingTag(lsRemote, platform, sha) {
   return null
 }
 
+/**
+ * Why a build of this native code must not start now, or null. Guards the minute between a tag
+ * push and EAS listing its run, and a plan made before an earlier build showed up.
+ */
+export function underway({ runs, builds }) {
+  const running = runs.find((run) => ['NEW', 'IN_PROGRESS'].includes(run.status))
+  if (running) return `EAS run ${running.id} of this workflow is still going`
+  const built = builds.find((build) =>
+    ['NEW', 'IN_QUEUE', 'IN_PROGRESS', 'FINISHED'].includes(build.status)
+  )
+  if (built)
+    return `build ${built.appBuildVersion ?? built.id} already has this native code (${built.status})`
+  return null
+}
+
 /** The EAS run this tag started, from `eas workflow:runs --json`. */
 export function runForTag(runs, tag) {
   return runs.find(
@@ -71,13 +90,42 @@ function git(args) {
   return result.stdout
 }
 
-function workflowRuns(workflow) {
-  const result = spawnSync(
-    'npx',
-    ['--yes', 'eas-cli@latest', 'workflow:runs', '--workflow', workflow, '--limit', '10', '--json'],
-    { cwd: ROOT, encoding: 'utf8' }
-  )
-  return result.status === 0 ? JSON.parse(result.stdout) : []
+function npxJson(args) {
+  const result = spawnSync('npx', ['--yes', ...args], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 << 20,
+  })
+  if (result.status !== 0) throw new Error(`npx ${args.join(' ')} failed:\n${result.stderr}`)
+  return JSON.parse(result.stdout)
+}
+
+const workflowRuns = (workflow) =>
+  npxJson(['eas-cli@latest', 'workflow:runs', '--workflow', workflow, '--limit', '10', '--json'])
+
+/** Builds on this platform's channel with the checkout's native code. */
+function buildsOfThisCode(platform) {
+  const { runtimeVersion } = npxJson([
+    'expo-updates',
+    'runtimeversion:resolve',
+    '--platform',
+    platform,
+  ])
+  const { channel } = RELEASES[platform]
+  return npxJson([
+    'eas-cli@latest',
+    'build:list',
+    '--platform',
+    platform,
+    '--channel',
+    channel,
+    '--runtime-version',
+    runtimeVersion,
+    '--limit',
+    '10',
+    '--json',
+    '--non-interactive',
+  ])
 }
 
 async function main() {
@@ -86,6 +134,18 @@ async function main() {
   const already = existingTag(git(['ls-remote', '--tags', 'origin']), platform, sha)
   if (already) {
     console.log(`${already} already points at ${sha.slice(0, 8)}: not building it again.`)
+    return
+  }
+  // Fails closed: if EAS can't be read, no tag is pushed (a dry run only warns)
+  let reason = null
+  try {
+    reason = underway({ runs: workflowRuns(workflow), builds: buildsOfThisCode(platform) })
+  } catch (error) {
+    if (!dryRun) throw error
+    console.warn(`Dry run: couldn't read EAS (${error.message.split('\n')[0]}).`)
+  }
+  if (reason) {
+    console.log(`Not building ${platform}: ${reason}.`)
     return
   }
   const tag = tagName(platform, sha, new Date())
@@ -100,7 +160,13 @@ async function main() {
   const deadline = Date.now() + waitSeconds * 1000
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 15000))
-    const run = runForTag(workflowRuns(workflow), tag)
+    let runs = []
+    try {
+      runs = workflowRuns(workflow)
+    } catch (error) {
+      console.warn(error.message)
+    }
+    const run = runForTag(runs, tag)
     if (run) {
       console.log(`EAS run ${run.id} started (${run.status}).`)
       console.log(`https://expo.dev/accounts/amazinaz/projects/asra-fit/workflows/${run.id}`)

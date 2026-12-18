@@ -24,29 +24,39 @@ Every merge to main runs `.github/workflows/release-on-main.yml`. Merging is
 Azhar's yes for the update and the web deploy (2026-12-18). Builds cost money,
 so each one waits for his tap.
 
-| The merge changed | What ships |
+| Main has, compared with what is live | What ships |
 |---|---|
-| JavaScript, styles, images | An update to iOS `testflight` and Android `preview`, and a web deploy to app.asrafit.app |
-| Native code (the fingerprint moved) | The web deploy, and one build per platform after Azhar approves it. The phone update waits for the build. |
-| Only docs, tests, CI, Maestro flows or `landing/` | Nothing |
+| New JavaScript, styles or images | An update to iOS `testflight` and Android `preview`, and a web deploy to app.asrafit.app |
+| New native code (the fingerprint moved) | The web deploy, and one build per platform after Azhar approves it. The phone update waits for the build. |
+| Only docs, tests, CI, Maestro flows or `landing/` changes | Nothing |
 
-- **Native or not** is decided per platform: a platform is native-changed when
-  no finished build on its channel has this commit's fingerprint. While a build
-  of that fingerprint is queued or running, nothing more is asked for.
+- **Compared with what is live, not with the last commit.** For each channel the
+  plan finds the commit behind its newest update (or, with none, its newest
+  finished build); for the web, the commit recorded on the live deployment. It
+  ships what changed since then. So a docs-only merge right after an app change,
+  or a push of several commits, still ships the app change.
+- **Native or not** is decided per platform: native-changed means no finished
+  build on its channel has main's fingerprint. While a build of that fingerprint
+  is queued or running, nothing more is asked for.
+- **Hourly catch-up.** A scheduled run every hour ships anything that's behind:
+  JavaScript merged while a build was running, once the build is done, or what
+  was held for a Convex deploy. It never asks for a build; only a merge does.
 - **Backend first.** The plan reads production Convex's function list. If the
   app calls something production doesn't have, nothing ships and the run says
-  what's missing. Deploy Convex (Azhar's yes each time), then re-run the
-  workflow from its page on GitHub.
-- **Approving a build.** GitHub shows "Review deployments" on the run, and on
-  the GitHub app. Approving `native-build` pushes the tags (`testflight-…` and/or
-  `android-preview-…`), and the Expo GitHub app builds from them. The run's
-  summary shows the plan and what the cycle has spent. If several merges queue
-  up, only the newest build waits; older ones are cancelled.
-- **Superseded runs.** If main moves on while a run is going, the update and web
-  steps skip and the newer run ships.
+  what's missing. Deploy Convex (Azhar's yes each time); the next run ships it,
+  or re-run the workflow from its page on GitHub.
+- **Approving a build.** GitHub shows "Review deployments" on the run's
+  `Approve build` job, and on the GitHub app. Approving it lets `Start builds`
+  push the tags (`testflight-…` and/or `android-preview-…`); the Expo GitHub app
+  builds from them. That job refuses if a build of the same native code is
+  already starting, running or finished, so two approvals can't build twice.
+  The run's summary shows the plan and what the cycle has spent. If several
+  merges queue up, only the newest approval waits; older ones are cancelled.
+- **Superseded runs.** If main moves on while a run is going, its update and web
+  steps skip; the newer run compares with what is live and ships everything.
 - **Keys.** `EXPO_TOKEN`, `VERCEL_TOKEN` and `CONVEX_DEPLOY_KEY_PROD` live in the
-  `release` environment; `native-build` holds `EXPO_TOKEN` and Azhar as the
-  required reviewer. Both only accept main.
+  `release` environment; `native-build` has Azhar as the required reviewer.
+  Both only accept main.
 - **Dry run.** `node scripts/release/plan.mjs --base <sha> --fingerprints base --dry-run`
   plans a commit against any earlier one with no keys; `node scripts/release/deploy-web.mjs --dry-run`
   builds the web app, checks the backend in the bundle and opens it in Chromium,
