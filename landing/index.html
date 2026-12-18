@@ -1482,7 +1482,7 @@ $('startWorkout').onclick=()=>{
 $('done').onclick=()=>go(session.log.size>0&&session.log.size<3?work:plan)
 const video=$('athlete')
 // The demo clip loads after the page, so it doesn't slow the first screen.
-addEventListener('load',()=>{if(video.preload==='none')video.preload='auto'})
+addEventListener('load',()=>{if(video.preload==='none'){video.preload='auto';queue()}})
 // Repeat visits open from the phone (sw.js). Local previews skip it, so an edit shows on the next reload.
 if('serviceWorker'in navigator&&isSecureContext&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))
 let mediaKey='',seekGoal=null,playing=false,manual=null,frame=0
@@ -1510,7 +1510,7 @@ video.onseeked=video.onloadeddata=applySeek
 // iOS Safari loads only a paused clip's metadata, so scrolling had no frame to show. Playing it once, muted, loads one.
 let primed=''
 function prime(){
- if(playing||video.readyState>=2||primed===mediaKey)return
+ if(playing||video.preload==='none'||video.readyState>=2||primed===mediaKey)return
  const key=primed=mediaKey
  video.play().then(()=>{if(!playing&&key===mediaKey){video.pause();seekGoal=frame/60;applySeek()}}).catch(e=>{if(e.name==='AbortError'&&key===mediaKey)primed=''})
 }

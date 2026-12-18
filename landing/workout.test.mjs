@@ -291,6 +291,21 @@ test('a paused demo plays once to load a frame before scrolling scrubs it', asyn
   expect(calls).toEqual(['play', 'pause', 'seek ' + (Math.round(0.6 * goblet) / 60).toFixed(2)])
 })
 
+test('scrolling before the page has loaded does not start the demo clip download', async () => {
+  const plays = await page.evaluate(async () => {
+    let count = 0
+    Object.defineProperty(video, 'readyState', { get: () => 1 })
+    video.play = () => (count++, Promise.resolve())
+    video.preload = 'none'
+    setFrame(0.5)
+    const before = count
+    video.preload = 'auto'
+    setFrame(0.6)
+    return [before, count]
+  })
+  expect(plays).toEqual([0, 1])
+})
+
 test('after one visit the homepage opens from the phone, even with no connection', async () => {
   const context = await browser.newContext()
   let online = true
