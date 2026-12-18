@@ -35,6 +35,7 @@ const FEMALE_CROP: Record<string, readonly [number, number]> = {
   wgs: [-0.05, 1.08],
   plank: [-0.03, 1.05],
   plank_shoulder_taps: [-0.02, 1.03],
+  stability_ball_plank: [0, 1.08],
 }
 
 function viewFor(clip: string, camera: FigureCamera) {
@@ -87,55 +88,85 @@ function createTailClock(
   const frame = createFrameInputs(motion)
   const prev = new Float32Array(BONE_FLOATS)
   const next = new Float32Array(BONE_FLOATS)
+  /** The chain at the tick before the last, and the chain drawn this frame. */
+  const before = new Float64Array(PONYTAIL_POINTS * 3)
+  const drawn = new Float64Array(PONYTAIL_POINTS * 3)
+  /** The head bone at the tick before the last. */
+  const beforeHead = new Float32Array(16)
+  /** Clip time of the last tick, and of the last frame. */
   let time = NaN
+  let last = NaN
   function bonesAt(t: number, out: Float32Array) {
     sampleMotion(motion, t, frame)
     if (clip === 'lateral_step_up_clean') clearStep(frame)
     narrow(frame.joints)
     adapt(frame, rolls, t / period, out)
   }
+  function tick() {
+    before.set(tail.points)
+    beforeHead.set(prev.subarray(TAIL_BONE * 16, TAIL_BONE * 16 + 16))
+    time += TICK
+    bonesAt(time, next)
+    tail.step(prev, next)
+    prev.set(next)
+  }
   function settle(t: number) {
-    // Start the tick grid a quarter tick back, so 60 Hz and 120 Hz frames land a quarter tick
-    // (4 ms) from every tick. A frame right on a tick gets 0 or 2 ticks by timestamp jitter
-    // alone, and the tail stutters and breaks its whip and equipment limits.
-    time = t - TICK / 4
+    time = t
     bonesAt(time, prev)
     tail.reset(prev)
     for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
+    before.set(tail.points)
+    beforeHead.set(prev.subarray(TAIL_BONE * 16, TAIL_BONE * 16 + 16))
   }
-  /** Step up to time `t`, then write the chain for the bones already in `block`. */
+  /**
+   * Step up to time `t`, then write the chain for the bones already in `block`.
+   *
+   * The chain drawn is blended between the last two ticks by how far `t` is past the last, so
+   * it moves continuously with time. Drawing the last tick as it stands would make a frame
+   * that lands where a tick falls due get 0 or 2 ticks on timestamp jitter alone, and the tail
+   * would stutter at any display rate that isn't exactly 60 Hz or 120 Hz. The blend is pushed
+   * back out of the equipment, which a straight line between two clear chains can cut into.
+   */
   return function write(t: number, block: Float32Array) {
-    if (!(t >= time) || t - time > MAX_GAP) settle(t)
-    while (time + TICK <= t) {
-      time += TICK
-      bonesAt(time, next)
-      tail.step(prev, next)
-      prev.set(next)
-    }
-    // Carry the chain from the head at the last tick to the head now: into the old head's
-    // frame, out of the new one's, measured at the root.
-    const h = TAIL_BONE * 16
+    if (!(t >= last) || t - last > MAX_GAP) settle(t)
+    while (time + TICK <= t) tick()
+    last = t
+    // Each tick's chain in its own head's frame, blended by how far `t` is past the last
+    // tick, then out through the head now: the tail turns and moves with the head between
+    // ticks, so its root never leaves the tie.
     const P = tail.points
-    const dx = P[0] - prev[h + 12]
-    const dy = P[1] - prev[h + 13]
-    const dz = P[2] - prev[h + 14]
-    let sx = 0
-    let sy = 0
-    let sz = 0
-    for (let c = 0; c < 3; c++) {
-      const local = prev[h + c * 4] * dx + prev[h + c * 4 + 1] * dy + prev[h + c * 4 + 2] * dz
-      sx += block[h + c * 4] * local
-      sy += block[h + c * 4 + 1] * local
-      sz += block[h + c * 4 + 2] * local
+    const u = (t - time) / TICK
+    const h = TAIL_BONE * 16
+    for (let k = 0; k < PONYTAIL_POINTS; k++) {
+      const i = k * 3
+      const bx = before[i] - beforeHead[12]
+      const by = before[i + 1] - beforeHead[13]
+      const bz = before[i + 2] - beforeHead[14]
+      const px = P[i] - prev[h + 12]
+      const py = P[i + 1] - prev[h + 13]
+      const pz = P[i + 2] - prev[h + 14]
+      let x = block[h + 12]
+      let y = block[h + 13]
+      let z = block[h + 14]
+      for (let c = 0; c < 3; c++) {
+        const from =
+          beforeHead[c * 4] * bx + beforeHead[c * 4 + 1] * by + beforeHead[c * 4 + 2] * bz
+        const to = prev[h + c * 4] * px + prev[h + c * 4 + 1] * py + prev[h + c * 4 + 2] * pz
+        const local = from + (to - from) * u
+        x += block[h + c * 4] * local
+        y += block[h + c * 4 + 1] * local
+        z += block[h + c * 4 + 2] * local
+      }
+      drawn[i] = x
+      drawn[i + 1] = y
+      drawn[i + 2] = z
     }
-    sx += block[h + 12] - P[0]
-    sy += block[h + 13] - P[1]
-    sz += block[h + 14] - P[2]
+    tail.clearEquipment(drawn)
     for (let k = 0; k < PONYTAIL_POINTS; k++) {
       const o = BONE_FLOATS + SCENE_TAIL + k * 4
-      block[o] = P[k * 3] + sx
-      block[o + 1] = P[k * 3 + 1] + sy
-      block[o + 2] = P[k * 3 + 2] + sz
+      block[o] = drawn[k * 3]
+      block[o + 1] = drawn[k * 3 + 1]
+      block[o + 2] = drawn[k * 3 + 2]
     }
   }
 }

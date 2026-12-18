@@ -282,6 +282,26 @@ describe('createPonytail', () => {
     }
   })
 
+  it('pushes a blended chain out of the bench without touching its own state', () => {
+    // Two clear chains blended in a straight line can cut through a bench edge: the player
+    // pushes the blend back out before drawing it.
+    const { consts, bones } = clip('hip_thrust')
+    const tail = createPonytail(consts)
+    tail.reset(bones[0])
+    tail.step(bones[0], bones[1])
+    const state = Array.from(tail.points)
+    const chain = Float64Array.from(tail.points)
+    // Every free point at the bench pad's centre.
+    const pad = ponytailEquipment(consts).find((c) => c.kind === 'box')
+    if (pad?.kind !== 'box') throw new Error('hip_thrust has no bench')
+    const centre = pad.centre
+    for (let k = 2; k < PONYTAIL_POINTS; k++) chain.set(centre, k * 3)
+    expect(penetration(consts, chain)).toBeGreaterThan(0.05)
+    tail.clearEquipment(chain)
+    expect(penetration(consts, chain)).toBeLessThan(1e-9)
+    expect(Array.from(tail.points)).toEqual(state)
+  })
+
   it('advances one frame per step and exposes ten finite points', () => {
     const { consts, bones } = clip('goblet')
     const tail = createPonytail(consts)

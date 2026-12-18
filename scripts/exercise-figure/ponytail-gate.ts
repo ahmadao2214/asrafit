@@ -16,11 +16,11 @@
  * - floor: a point below z = 0;
  * - equipment: the tail's contact sphere more than 5 mm inside a piece of equipment;
  * - stable: every coordinate finite and no link stretched more than 50%;
- * - frame: a point more than 0.95 half-widths from the centre of the clip's crop, near the edge
- *   of the canvas or past it.
+ * - frame: a point more than 0.95 of the way from the centre of the clip's crop to its side,
+ *   top or bottom edge, near the edge of the canvas or past it.
  *
  * It plays what the app draws: `player.packed` from the clip's key phase in continuous time, at
- * 60 Hz, 120 Hz and 60 Hz with jittered timestamps (see PASSES).
+ * 60, 90, 120 and 144 Hz, with and without jittered timestamps (see PASSES).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -92,9 +92,13 @@ type Trace = {
  * time up to that many seconds either way, as display timestamps do.
  */
 const PASSES = [
-  { hz: 60, jitter: 0 },
-  { hz: 120, jitter: 0 },
-  { hz: 60, jitter: 0.002 },
+  { hz: 60, jitter: 0, phase: 0 },
+  { hz: 120, jitter: 0, phase: 0 },
+  { hz: 60, jitter: 0.002, phase: 0 },
+  // Frames a few milliseconds past where each tick falls due, as after a resume.
+  { hz: 60, jitter: 0.002, phase: 0.75 / 60 },
+  { hz: 90, jitter: 0.002, phase: 0 },
+  { hz: 144, jitter: 0.001, phase: 0 },
 ] as const
 
 function run(clip: string): { result: ClipResult; trace: Trace } {
@@ -121,7 +125,8 @@ function run(clip: string): { result: ClipResult; trace: Trace } {
   const h = HEAD * 16
   for (const [p, pass] of PASSES.entries()) {
     // Frames per 1/60 s, and a ring holding the bones and the drawn chain that far back.
-    const span = Math.round(pass.hz / 60)
+    const span = Math.max(1, Math.round(pass.hz / 60))
+    const times = new Float64Array(span + 1)
     const bones = Array.from({ length: span + 1 }, () => new Float32Array(BONE_FLOATS))
     const chains = Array.from({ length: span + 1 }, () => new Float64Array(N * 3))
     const lap = Math.round(player.period * pass.hz)
@@ -129,22 +134,31 @@ function run(clip: string): { result: ClipResult; trace: Trace } {
     let seed = 1
     const jitter = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
     for (let f = 0; f <= total; f++) {
-      const t = start + f / pass.hz + (f > 0 ? jitter() * pass.jitter : 0)
+      const t = start + (f > 0 ? pass.phase + f / pass.hz + jitter() * pass.jitter : 0)
       // The first frame is earlier than the clock's last tick, so each pass settles afresh.
       const block = player.packed(t)
       const next = bones[f % (span + 1)]
       const P = chains[f % (span + 1)]
       next.set(block.subarray(0, BONE_FLOATS))
-      // The camera's right axis, the crop's centre on it and its scale, as the shader reads them.
+      times[f % (span + 1)] = t
+      // The camera's right and up axes, the crop's centre on each and its scale, as the shader
+      // reads them. Up is scaled by the canvas shape the clip is framed for.
       const rx = block[BONE_FLOATS]
       const ry = block[BONE_FLOATS + 1]
       const cu = block[BONE_FLOATS + 3]
+      const ux = block[BONE_FLOATS + 8]
+      const uy = block[BONE_FLOATS + 9]
+      const uz = block[BONE_FLOATS + 10]
+      const cv = block[BONE_FLOATS + 7]
       const scale = block[BONE_FLOATS + 11]
       for (let k = 0; k < N; k++)
         for (let a = 0; a < 3; a++) P[k * 3 + a] = block[BONE_FLOATS + SCENE_TAIL + k * 4 + a]
       if (f < span) continue
       const prev = bones[(f - span) % (span + 1)]
       const last = chains[(f - span) % (span + 1)]
+      // Whip over the frames' real time apart, scaled to 1/60 s: the tail, like the body, moves
+      // further across a longer frame.
+      const per60 = 1 / 60 / (t - times[(f - span) % (span + 1)])
       let frameBad = false
       for (let k = 0; k < N; k++) {
         const i = k * 3
@@ -166,7 +180,7 @@ function run(clip: string): { result: ClipResult; trace: Trace } {
         const cx = next[h] * lx + next[h + 4] * ly + next[h + 8] * lz + next[h + 12]
         const cy = next[h + 1] * lx + next[h + 5] * ly + next[h + 9] * lz + next[h + 13]
         const cz = next[h + 2] * lx + next[h + 6] * ly + next[h + 10] * lz + next[h + 14]
-        const whip = Math.hypot(P[i] - cx, P[i + 1] - cy, P[i + 2] - cz)
+        const whip = Math.hypot(P[i] - cx, P[i + 1] - cy, P[i + 2] - cz) * per60
         if (whip > result.whipMm / 1000) {
           result.whipMm = whip * 1000
           result.whipFrame = f
@@ -175,7 +189,10 @@ function run(clip: string): { result: ClipResult; trace: Trace } {
         }
         if (whip > WHIP_LIMIT) frameBad = true
         result.lowestMm = Math.min(result.lowestMm, P[i + 2] * 1000)
-        const edge = Math.abs((P[i] * rx + P[i + 1] * ry - cu) * scale)
+        const edge = Math.max(
+          Math.abs((P[i] * rx + P[i + 1] * ry - cu) * scale),
+          Math.abs((P[i] * ux + P[i + 1] * uy + P[i + 2] * uz - cv) * scale * consts.camera.aspect)
+        )
         result.edge = Math.max(result.edge, edge)
         if (edge > EDGE_LIMIT) frameBad = true
         if (P[i + 2] < 0) frameBad = true

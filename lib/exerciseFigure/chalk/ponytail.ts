@@ -33,6 +33,11 @@ export type Ponytail = {
    * place.
    */
   step(prev: Float32Array, next: Float32Array, settling?: boolean): void
+  /**
+   * Push the points of a chain (PONYTAIL_POINTS * 3, root first) out of the equipment and
+   * the floor, in place: for a chain blended between two steps. Allocates nothing.
+   */
+  clearEquipment(points: Float64Array): void
 }
 
 /**
@@ -360,6 +365,9 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
   const Q = new Float64Array(N * 3)
   /** Points at the start of the current substep, for the move cap. */
   const S = new Float64Array(N * 3)
+  /** P and Q, kept while `clearEquipment` borrows them. */
+  const W = new Float64Array(N * 3)
+  const WQ = new Float64Array(N * 3)
   /** Body capsules at the two bone frames and between them: ax ay az bx by bz r. */
   const C0 = new Float64Array(BODY_COUNT * 7)
   const C1 = new Float64Array(BODY_COUNT * 7)
@@ -890,5 +898,23 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
     }
   }
 
-  return { points: P, reset, step }
+  function clearEquipment(points: Float64Array) {
+    W.set(P)
+    WQ.set(Q)
+    P.set(points)
+    for (let k = 2; k < N; k++) {
+      const contact = PONYTAIL_EQUIPMENT_RADIUS[k]
+      for (let c = 0; c < equipmentCount; c++) {
+        const o = c * STRIDE
+        if (equipment[o] === KIND_BOX) pushOutOfBox(k, o + 5, contact)
+        else pushOutOfCapsule(k, o + 5, contact)
+      }
+      if (P[k * 3 + 2] < FLOOR) P[k * 3 + 2] = FLOOR
+    }
+    points.set(P)
+    P.set(W)
+    Q.set(WQ)
+  }
+
+  return { points: P, reset, step, clearEquipment }
 }

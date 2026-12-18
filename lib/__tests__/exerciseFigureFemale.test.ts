@@ -229,22 +229,30 @@ describe('female athlete: player', () => {
     expect(Array.from(at60.packed(2))).toEqual(held)
   })
 
-  it('steps once a frame on a 60 Hz or 120 Hz screen, however its timestamps jitter', () => {
-    // The app's clock starts at the key phase and runs in display frames. If frames landed on
-    // the tick boundaries, jitter alone would pick 0 or 2 ticks a frame: the tail would
-    // stutter, and these clips broke the whip and equipment limits that way (about 52 mm
-    // apart below). A quarter-tick phase keeps every frame 4 ms from a tick, so ±2 ms of
-    // jitter only moves the tail by the head's own motion in that time.
-    for (const clip of ['squat_thrust', 'sprint', 'burpee'])
-      for (const hz of [60, 120]) {
+  it('moves the tail smoothly at any display rate, however its timestamps jitter', () => {
+    // The tail is simulated in 60 Hz ticks and drawn blended between the last two. Drawn as the
+    // last tick stood, a frame landing where a tick falls due got 0 or 2 ticks on ±2 ms of
+    // jitter alone, and the tail stuttered about 50 mm (at 80, 90 and 144 Hz, at 59.94 Hz as
+    // the phase drifted, and at 60 Hz a few milliseconds past a tick). Blended, jitter moves it
+    // only by its own motion in those 2 ms, at most 13 mm.
+    for (const clip of ['squat_thrust', 'sprint', 'single_leg_hip_thrust'])
+      for (const [hz, phase] of [
+        [60, 0],
+        [60, 0.75 / 60],
+        [80, 0],
+        [90, 0],
+        [120, 0],
+        [144, 0],
+      ]) {
         const steady = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
         const jittery = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
         const start = (FIGURE_KEY_PHASE[clip] ?? 0) * steady.period
         const h = TAIL_BONE * 16
         let worst = 0
         for (let f = 0; f <= hz * 2; f++) {
-          const a = steady.packed(start + f / hz)
-          const b = jittery.packed(start + f / hz + (f === 0 ? 0 : f % 2 ? 0.002 : -0.002))
+          const t = start + (f === 0 ? 0 : phase + f / hz)
+          const a = steady.packed(t)
+          const b = jittery.packed(t + (f === 0 ? 0 : f % 2 ? 0.002 : -0.002))
           // Measured from the head, so the head's own move in the jitter cancels.
           for (let k = 2; k < TAIL_POINTS; k++) {
             const o = BONE_FLOATS + SCENE_TAIL + k * 4
@@ -252,23 +260,33 @@ describe('female athlete: player', () => {
             worst = Math.max(worst, Math.hypot(d[0], d[1], d[2]))
           }
         }
-        expect({ clip, hz, steady: worst < 0.01 }).toEqual({ clip, hz, steady: true })
+        expect({ clip, hz, phase, steady: worst < 0.015 }).toEqual({
+          clip,
+          hz,
+          phase,
+          steady: true,
+        })
       }
   })
 
   it('keeps her tail inside the frame where it reaches past the standard crop', () => {
-    // Lying on her back or folded over, the tail lies past her head. Her crop slides over.
-    for (const clip of ['glute_bridge', 'single_leg_glute_bridge', 'wgs']) {
+    // Lying on her back, folded over or prone, the tail lies past her head. Her crop slides
+    // over or widens. Up is scaled by the canvas shape the clip is framed for.
+    for (const clip of ['glute_bridge', 'single_leg_glute_bridge', 'wgs', 'stability_ball_plank']) {
       const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
+      const aspect = player.motion.consts.camera.aspect
       let edge = 0
       for (let f = 0; f <= Math.round(player.period * 60) * 2; f++) {
         const b = player.packed(f / 60)
+        const s = BONE_FLOATS
         for (let k = 2; k < TAIL_POINTS; k++) {
           const o = BONE_FLOATS + SCENE_TAIL + k * 4
-          const x =
-            (b[o] * b[BONE_FLOATS] + b[o + 1] * b[BONE_FLOATS + 1] - b[BONE_FLOATS + 3]) *
-            b[BONE_FLOATS + 11]
-          edge = Math.max(edge, Math.abs(x))
+          const x = (b[o] * b[s] + b[o + 1] * b[s + 1] - b[s + 3]) * b[s + 11]
+          const y =
+            (b[o] * b[s + 8] + b[o + 1] * b[s + 9] + b[o + 2] * b[s + 10] - b[s + 7]) *
+            b[s + 11] *
+            aspect
+          edge = Math.max(edge, Math.abs(x), Math.abs(y))
         }
       }
       expect({ clip, inside: edge <= 0.95 }).toEqual({ clip, inside: true })
