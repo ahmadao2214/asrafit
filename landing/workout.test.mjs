@@ -290,3 +290,34 @@ test('a paused demo plays once to load a frame before scrolling scrubs it', asyn
   const goblet = await page.evaluate(() => clip(active).n)
   expect(calls).toEqual(['play', 'pause', 'seek ' + (Math.round(0.6 * goblet) / 60).toFixed(2)])
 })
+
+test('after one visit the homepage opens from the phone, even with no connection', async () => {
+  const context = await browser.newContext()
+  let online = true
+  await context.route('**/*', (route) => {
+    const url = new URL(route.request().url())
+    if (!online || url.origin !== 'https://landing.test') return route.abort()
+    if (url.pathname === '/') return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (url.pathname === '/sw.js')
+      return route.fulfill({ path: join(__dirname, 'sw.js'), contentType: 'text/javascript' })
+    if (url.pathname.startsWith('/fonts/'))
+      return route.fulfill({ path: join(__dirname, url.pathname) })
+    return route.abort()
+  })
+  const tab = await context.newPage()
+  await tab.goto('https://landing.test/?preview=1')
+  const saved = await tab.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    const urls = async (name) => (await (await caches.open(name)).keys()).map((r) => r.url)
+    return [...(await urls('asrafit-pages-1')), ...(await urls('asrafit-files-1'))]
+  })
+  expect(saved.map((url) => url.replace(/\.[0-9a-f]{16}\./, '.#.'))).toEqual([
+    'https://landing.test/',
+    'https://landing.test/fonts/BarlowCondensed.#.woff2',
+    'https://landing.test/fonts/Archivo.#.woff2',
+  ])
+  online = false
+  await tab.reload()
+  expect(await tab.textContent('h1')).toContain('Earn your spot')
+  await context.close()
+})
