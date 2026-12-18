@@ -176,7 +176,13 @@ async function vercelApi(pathname, { method = 'GET', body } = {}) {
     body: body && JSON.stringify(body),
   })
   if (!response.ok) throw new Error(`Vercel ${method} ${pathname}: ${response.status}`)
-  return response.status === 204 ? null : response.json()
+  return responseJson(response)
+}
+
+/** A response's JSON, or null when the body is empty (Vercel's promote answers with none). */
+export async function responseJson(response) {
+  const text = await response.text()
+  return text ? JSON.parse(text) : null
 }
 
 const liveDeployment = async () => (await vercelApi(`/v4/aliases/${DOMAIN}`)).deploymentId
