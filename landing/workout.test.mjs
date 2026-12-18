@@ -343,3 +343,75 @@ test('after one visit the homepage opens from the phone, even with no connection
   expect(await tab.textContent('h1')).toContain('Earn your spot')
   await context.close()
 })
+
+// Sport switching on a phone. The shared page above runs with reduced motion, where no clip
+// loads or plays, so these open one with motion on and record the clip requests it makes.
+async function phoneWithMotion(init) {
+  const tab = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'no-preference' })
+  tab.setDefaultTimeout(10000)
+  const clips = []
+  await tab.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (route.request().url() === 'https://landing.test/?preview=1')
+      return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (/^\/fonts\/\w+\.[0-9a-f]{16}\.woff2$/.test(pathname))
+      return route.fulfill({ path: join(__dirname, pathname) })
+    if (pathname.endsWith('.mp4')) clips.push(pathname)
+    return route.abort()
+  })
+  if (init) await tab.addInitScript(init)
+  await tab.goto('https://landing.test/?preview=1')
+  // Playwright's evaluate counts as a tap; this one doesn't, so it can't unlock autoplay.
+  const cdp = await tab.context().newCDPSession(tab)
+  const quietly = (expression) =>
+    cdp.send('Runtime.evaluate', { expression, userGesture: false, awaitPromise: true })
+  return { tab, clips, quietly }
+}
+const drillSources = (tab) =>
+  tab.evaluate(() => [...drills, illustration].map((v) => new URL(v.src).pathname))
+
+test('a sport picked in the planner loads its drill clips only once they come near', async () => {
+  const { tab, clips } = await phoneWithMotion()
+  // A second after the page loads, the first sport's clips warm up while they are still far away.
+  await tab.waitForFunction(() => warm && [...drills, illustration].every((v) => v.preload === 'auto'))
+  await tab.selectOption('#sport', 'Softball')
+  const softball = await drillSources(tab)
+  await tab.waitForTimeout(500)
+  // Switching far from the clips downloaded four clips nobody saw, and started four decoders on a phone.
+  expect(clips.filter((path) => softball.includes(path))).toEqual([])
+  await tab.evaluate(() => document.querySelector('.progression').scrollIntoView({ block: 'center' }))
+  // Within a screen of view they load, as the first sport's did.
+  for (let i = 0; i < 60 && !softball.every((path) => clips.includes(path)); i++) await tab.waitForTimeout(50)
+  expect(softball.filter((path) => !clips.includes(path))).toEqual([])
+  await tab.close()
+})
+
+test('when the browser blocks autoplay, picking a sport starts the clips', async () => {
+  // Brave can block even muted autoplay until the person taps the page. Count the plays it lets through.
+  const { tab, quietly } = await phoneWithMotion(() => {
+    const play = HTMLMediaElement.prototype.play
+    window.played = []
+    HTMLMediaElement.prototype.play = function () {
+      if (!navigator.userActivation.hasBeenActive)
+        return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+      if (this.closest('.progression')) window.played.push(this.getAttribute('src'))
+      return play.call(this).catch(() => {})
+    }
+  })
+  await quietly("document.querySelector('.progression').scrollIntoView({ block: 'center' })")
+  await tab.waitForFunction(() => pausedByUser)
+  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
+  await quietly("document.getElementById('exampleSport').focus()")
+  await tab.keyboard.press('V')
+  expect(await tab.inputValue('#exampleSport')).toBe('Volleyball')
+  const volleyball = await tab.evaluate(() => [...drills, illustration].map((v) => v.getAttribute('src')))
+  expect(await tab.evaluate(() => played)).toEqual(volleyball)
+  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Pause animations')
+  // A pause the person chose still holds through the next switch.
+  await tab.click('#motionSwitch')
+  await tab.evaluate(() => (played.length = 0))
+  await tab.selectOption('#exampleSport', 'Soccer')
+  expect(await tab.evaluate(() => played)).toEqual([])
+  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
+  await tab.close()
+})
