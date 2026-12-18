@@ -1,20 +1,21 @@
 # Build one iOS release and send it to TestFlight internal testers.
 #
-# Builds are deliberate: merging to main does NOT build. Each run uses one
-# iOS build from the EAS plan (Free: 15/month, resets on the 13th), so
-# releases are batched — see docs/BUILDS.md.
+# Builds are deliberate: merging to main does NOT build. Each started run
+# costs one iOS build ($2 of the Starter plan's monthly credit; our own limit
+# is 15 a cycle, resetting on the 13th), so releases are batched; see
+# docs/BUILDS.md.
 #
-# Start a release either way:
+# Start a release ONE way only: push a tag for the exact commit.
+#   git fetch origin main
 #   git tag testflight-2026-11-20 origin/main && git push origin testflight-2026-11-20
-#   npx eas-cli workflow:run .eas/workflows/release-testflight.yml --ref main
-# `--ref <branch>` also builds a PR branch, which replaces the old
-# `testflight` PR label.
+# The run shows up about a minute later. Don't also run `eas workflow:run`:
+# that starts a second build of the same commit. A PR build tags the PR's
+# head commit the same way (testflight-pr-<number>-<sha>).
 name: Release → TestFlight
 
 on:
   push:
     tags: ['testflight-*']
-  workflow_dispatch: {}
 
 # The `testflight` profile, not `production`: until the production sign-in
 # cutover (docs/PRODUCTION_AUTH_CUTOVER.md) the production profile is blocked

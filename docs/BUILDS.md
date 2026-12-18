@@ -1,13 +1,22 @@
 # Builds and the EAS budget
 
-iOS builds are the scarcest thing in this project. The EAS Free plan gives
-**15 iOS builds a month**, and the cycle resets on the **13th**. Cloud
+iOS builds are the scarcest thing in this project. The Expo account is on the
+**Starter plan** ($19 a month), which includes **$45 of build credit** per
+cycle. Each iOS build costs **$2** and each Android build **$1**; past the
+credit, Expo bills the overage (24 iOS builds in the November cycle cost $6
+over). Expo does not stop builds at any number, so the limit of **15 iOS builds
+a cycle** below is ours, not Expo's. The cycle resets on the **13th**. Cloud
 simulator time is a separate budget (60 minutes a month, see
 `scripts/sim/README.md`).
 
 Until November 2026 every merge to main built and shipped to TestFlight. That
 spent 21 builds in the three days from 13 to 15 November, so builds are now
 deliberate.
+
+**What is charged.** A build cancelled before a worker picks it up is free. A
+build that errors, or is cancelled after it started, can be charged like a
+finished one: on 2026-12-18 the errored build 80 and build 82, cancelled six
+minutes in, were both counted. Treat every started build as spent.
 
 ## The rules
 
@@ -31,6 +40,8 @@ deliberate.
    against the same 15.
 7. **Agents never start a build.** No `eas build`, `eas workflow:run`, or
    `testflight-*` tag unless the user asks for that build in that message.
+8. **Start a release one way: push a tag.** Never also run the workflow by
+   hand. A tag push and a manual run are two separate builds (see below).
 
 ## Budget per cycle (13th to 12th)
 
@@ -46,22 +57,34 @@ When the reserve is gone, only Friday releases build until the 13th.
 
 ## How to release
 
-From an up-to-date main, either:
+A release starts **one way only: push a `testflight-*` tag** for the exact
+commit, from a fresh fetch:
 
 ```sh
-# Tag it (leaves a record of what shipped):
+git fetch origin main
 git tag testflight-2026-11-20 origin/main
 git push origin testflight-2026-11-20
-
-# Or run it directly:
-npx eas-cli workflow:run .eas/workflows/release-testflight.yml --ref main
 ```
 
-Both run `.eas/workflows/release-testflight.yml`: an iOS build with the
-`testflight` profile, then a TestFlight upload. Testers in "Offseason Asrafit Testers" get it
-automatically.
+The Expo GitHub app sees the tag and runs `.eas/workflows/release-testflight.yml`:
+an iOS build with the `testflight` profile, then a TestFlight upload. Testers in
+"Offseason Asrafit Testers" get it automatically.
 
-To build a PR branch instead: `--ref <branch>`.
+**Then wait.** The run takes about a minute to show up in
+`npx eas-cli workflow:runs` and on expo.dev. Don't push a second tag and don't
+start `eas workflow:run` in that minute: each one is another build. On
+2026-12-18 a tag push plus a manual run built every attempt twice (builds 79
+and 80, then 81 and 82).
+
+**Don't use `eas workflow:run` for releases.** It works on any workflow file
+whatever its `on:` says, so nothing in the file stops it; the rule is this
+page. It also resolves a branch name such as `--ref main` against your *local*
+branch, which on 2026-12-18 was a month stale and nearly built a November app.
+If you ever must run it by hand (the GitHub app is down), pass a full commit
+SHA, check the "Using workflow file … at <sha>" line, and push no tag.
+
+**A PR branch** builds the same way: push the branch, then tag its head commit,
+e.g. `testflight-pr-358-9764a4e`. Say in the PR why it needed a build.
 
 Check what's been used this cycle:
 
