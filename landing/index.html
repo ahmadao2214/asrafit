@@ -1638,13 +1638,15 @@ addEventListener('scroll',queue,{passive:true})
  let done=moved()
  try{done||=sessionStorage.getItem(key)==='1'}catch{}
  const leave=()=>{
-  if(!moved())return
+  if(done||!moved())return
+  done=true
   cue.classList.remove('on');removeEventListener('scroll',leave)
   try{sessionStorage.setItem(key,'1')}catch{}
  }
  if(!done){
   addEventListener('scroll',leave,{passive:true})
-  setTimeout(()=>{if(!moved())cue.classList.add('on');else leave()},reduce.matches?0:1200)
+  // A scroll down and back before the delay has already ended the cue.
+  setTimeout(()=>{if(done)return;if(!moved())cue.classList.add('on');else leave()},reduce.matches?0:1200)
  }
 }
 addEventListener('resize',measure)
@@ -1686,7 +1688,7 @@ function showPath(){
  $('connection').textContent=connection
  illustration.setAttribute('aria-label',name+' · '+skill+'. '+connection)
  // Far from the screen, the clips swap when they come near: a phone has few video decoders, so don't reload four clips nobody sees.
- if(showing&&!near){stale=true;return}
+ if(showing&&!near){stale=true;syncMotion();return}
  stale=false
  if(showing!==name||illustration.dataset.theme!==theme){
   const asset=skills[name],dark=theme==='chalkboard'
@@ -1724,12 +1726,13 @@ reduce.addEventListener('change',()=>{pausedByUser=reduce.matches;blocked=false;
 document.addEventListener('visibilitychange',syncMotion)
 const modalObserver=new MutationObserver(syncMotion)
 all('dialog').forEach(el=>modalObserver.observe(el,{attributes:true,attributeFilter:['open']}))
+// Swap stale clips before the in-view observer plays them, so a jump to the drills never starts the old sport.
+new IntersectionObserver(([entry])=>{near=entry.isIntersecting;if(near&&stale)showPath()},{rootMargin:'100% 0px'}).observe(document.querySelector('.progression'))
 new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;syncMotion()}).observe(document.querySelector('.progression'))
 // These clips load after the page, not with it: a screen before they scroll into view,
 // or a second after the page has loaded unless the phone is saving data.
 function warmClips(){if(warm)return;warm=true;if(!reduce.matches)for(const v of [...drills,illustration])v.preload='auto'}
 new IntersectionObserver(([entry],seen)=>{if(entry.isIntersecting){seen.disconnect();warmClips()}},{rootMargin:'100% 0px'}).observe(document.querySelector('.progression'))
-new IntersectionObserver(([entry])=>{near=entry.isIntersecting;if(near&&stale)showPath()},{rootMargin:'100% 0px'}).observe(document.querySelector('.progression'))
 addEventListener('load',()=>{if(!navigator.connection?.saveData)setTimeout(warmClips,1000)})
 showPath()
 function visit(target){

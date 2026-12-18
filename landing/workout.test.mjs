@@ -13,8 +13,9 @@ beforeAll(async () => {
   browser = await launchBrowser()
 })
 
-async function openLanding(options) {
+async function openLanding(options, beforeLoad) {
   const tab = await browser.newPage(options)
+  await beforeLoad?.(tab)
   // A stuck step fails with Playwright's reason (hidden, covered, moving) before Jest's 30-second limit.
   tab.setDefaultTimeout(10000)
   // Run the actual inline planner and workout scripts without fetching clips or contacting the API.
@@ -469,6 +470,28 @@ describe('the scroll cue', () => {
     }
   })
 
+  test('a scroll down and back before it appears ends it for the visit', async () => {
+    const tab = await openLanding({ reducedMotion: 'no-preference' }, (t) => t.clock.install())
+    // Resolves after the page's own scroll listener has run.
+    const scrolled = (top) =>
+      tab.evaluate(
+        (y) =>
+          new Promise((done) => {
+            addEventListener('scroll', done, { once: true })
+            scrollTo(0, y)
+          }),
+        top
+      )
+    try {
+      await scrolled(200)
+      await scrolled(0)
+      await tab.clock.runFor(2000)
+      expect((await cue(tab)).shown).toBe(false)
+    } finally {
+      await tab.close()
+    }
+  })
+
   test('is static with reduced motion and still leaves on scroll', async () => {
     await shown(page)
     const first = await cue(page)
@@ -520,22 +543,25 @@ test('when the browser blocks autoplay, picking a sport starts the clips', async
       return play.call(this).catch(() => {})
     }
   })
-  await quietly("document.querySelector('.progression').scrollIntoView({ block: 'center' })")
-  await tab.waitForFunction(() => pausedByUser)
-  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
-  await quietly("document.getElementById('exampleSport').focus()")
-  await tab.keyboard.press('V')
-  expect(await tab.inputValue('#exampleSport')).toBe('Volleyball')
-  const volleyball = await tab.evaluate(() =>
-    [...drills, illustration].map((v) => v.getAttribute('src'))
-  )
-  expect(await tab.evaluate(() => played)).toEqual(volleyball)
-  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Pause animations')
-  // A pause the person chose still holds through the next switch.
-  await tab.click('#motionSwitch')
-  await tab.evaluate(() => (played.length = 0))
-  await tab.selectOption('#exampleSport', 'Soccer')
-  expect(await tab.evaluate(() => played)).toEqual([])
-  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
-  await tab.close()
+  try {
+    await quietly("document.querySelector('.progression').scrollIntoView({ block: 'center' })")
+    await tab.waitForFunction(() => pausedByUser)
+    expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
+    await quietly("document.getElementById('exampleSport').focus()")
+    await tab.keyboard.press('V')
+    expect(await tab.inputValue('#exampleSport')).toBe('Volleyball')
+    const volleyball = await tab.evaluate(() =>
+      [...drills, illustration].map((v) => v.getAttribute('src'))
+    )
+    expect(await tab.evaluate(() => played)).toEqual(volleyball)
+    expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Pause animations')
+    // A pause the person chose still holds through the next switch.
+    await tab.click('#motionSwitch')
+    await tab.evaluate(() => (played.length = 0))
+    await tab.selectOption('#exampleSport', 'Soccer')
+    expect(await tab.evaluate(() => played)).toEqual([])
+    expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
+  } finally {
+    await tab.close()
+  }
 })
