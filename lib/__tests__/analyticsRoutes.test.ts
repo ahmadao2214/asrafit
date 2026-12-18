@@ -96,7 +96,7 @@ describe('analyticsRoutes', () => {
           hasCompletedIntake: true,
           ageGroup: '18-35',
           analyticsOptOut: false,
-          sessionReplayOptIn: true,
+          consents: { sentry: false, posthog: true },
           normalizedRoute: normalizeRouteSegments(segments),
         })
       // The gate is open on an allowed route, so a false below is the route's doing

@@ -342,6 +342,14 @@ export function elementMatches(element, selector) {
   }
   if (selector.id !== undefined && !test(selector.id, element.ids)) return false
   if (selector.text !== undefined && !test(selector.text, element.texts)) return false
+  // Maestro's `enabled:` reads the element's own state; an element collected
+  // without one (no aria-disabled) is enabled
+  if (
+    selector.enabled !== undefined &&
+    (element.enabled ?? true) !== (selector.enabled === true || selector.enabled === 'true')
+  ) {
+    return false
+  }
   return selector.id !== undefined || selector.text !== undefined
 }
 
@@ -532,6 +540,8 @@ export function collectElements() {
           texts: texts.filter(Boolean),
           visible,
           hittable,
+          // React Native Web writes a disabled Pressable as aria-disabled
+          enabled: !(element.getAttribute('aria-disabled') === 'true' || element.disabled === true),
           rect: { x: left, y: top, width: right - left, height: bottom - top },
         })
       }
@@ -1212,6 +1222,7 @@ function describe(selector) {
   if (selector.id !== undefined) parts.push(`id "${selector.id}"`)
   if (selector.text !== undefined) parts.push(`text "${selector.text}"`)
   if (selector.index !== undefined) parts.push(`index ${selector.index}`)
+  if (selector.enabled !== undefined) parts.push(`enabled ${selector.enabled}`)
   return parts.join(', ') || JSON.stringify(selector)
 }
 

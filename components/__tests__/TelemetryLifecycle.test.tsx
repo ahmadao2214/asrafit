@@ -4,6 +4,11 @@ import { render } from '@testing-library/react-native'
 import { AnalyticsService } from '../../lib/analytics'
 import { NOOP_TELEMETRY_TRANSPORT } from '../../lib/telemetryTypes'
 import { TelemetryLifecycle } from '../TelemetryLifecycle'
+import {
+  __resetSessionReplayForTests,
+  activeSessionReplay,
+  registerReplayRecorder,
+} from '../../lib/sessionReplay'
 
 let mockAnalytics: AnalyticsService
 jest.mock('../../lib/analytics', () => ({
@@ -23,12 +28,17 @@ function setupAccount(id: string) {
   return { ...signedOut, isAuthenticated: true, needsSetup: true, clerkUser: { id: 'clerk-' + id } }
 }
 const needsSetup = setupAccount('syntheticB')
-function signedIn(id: string, analyticsOptOut = false, sessionReplayOptIn = false) {
+function signedIn(
+  id: string,
+  analyticsOptOut = false,
+  sessionReplayOptIn = false,
+  sentryReplayOptIn = false
+) {
   return {
     ...signedOut,
     isAuthenticated: true,
     clerkUser: { id: 'clerk-' + id },
-    user: { _id: id, analyticsOptOut, sessionReplayOptIn },
+    user: { _id: id, analyticsOptOut, sessionReplayOptIn, sentryReplayOptIn },
     hasCompletedIntake: true,
   }
 }
@@ -46,6 +56,27 @@ jest.mock('expo-constants', () => ({
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => mockAuthState,
 }))
+
+let mockAgeGroup: string | undefined = '18-35'
+const mockQueryArgs: unknown[] = []
+jest.mock('convex/react', () => ({
+  useQuery: (_query: unknown, args: unknown) => {
+    mockQueryArgs.push(args)
+    return args === 'skip' ? undefined : { ageGroup: mockAgeGroup }
+  },
+}))
+
+const mockSetConsent = jest.fn((_consent: string) => Promise.resolve())
+jest.mock('expo-observe', () => ({
+  Observe: { setConsent: (consent: string) => mockSetConsent(consent) },
+}))
+let mockObserveEnabled = true
+// A defined getter: an object-literal getter beside a spread is read once, at mock time.
+jest.mock('../../lib/observe', () =>
+  Object.defineProperty({ ...jest.requireActual('../../lib/observe') }, 'OBSERVE_ENABLED', {
+    get: () => mockObserveEnabled,
+  })
+)
 
 describe('TelemetryLifecycle (S3, S17, S19)', () => {
   let identity: string
@@ -69,12 +100,14 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    mockObserveEnabled = true
     identity = 'anonymous'
     mockAnalytics = new AnalyticsService({
       transportFactory: init,
       getApiKey: () => 'phc_test',
     })
     mockSegments = ['(athlete)', 'program']
+    mockAgeGroup = '18-35'
   })
 
   it('keeps the SDK off during cold launch, persisted opt-out and subsequent sign-out', () => {
@@ -224,10 +257,8 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
     expect(identify).not.toHaveBeenCalled()
   })
 
-  it('applies consent before readiness and ignores replay opt-in even with the flag enabled', () => {
+  it('applies consent before readiness, and leaves PostHog’s own recording untouched', () => {
     const platform = jest.replaceProperty(Platform, 'OS', 'web')
-    const originalFlag = process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED
-    process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = '1'
     try {
       mockAuthState = signedIn('syntheticA', true)
       const { rerender } = render(<TelemetryLifecycle />)
@@ -243,8 +274,171 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
       expect(startSessionRecording).not.toHaveBeenCalled()
     } finally {
       platform.restore()
-      if (originalFlag === undefined) delete process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED
-      else process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = originalFlag
     }
+  })
+
+  describe('session replay', () => {
+    const FLAGS = ['EXPO_PUBLIC_POSTHOG_WEB_REPLAY', 'EXPO_PUBLIC_SENTRY_MOBILE_REPLAY'] as const
+    const savedFlags = FLAGS.map((flag) => process.env[flag])
+    const events: string[] = []
+    beforeEach(() => {
+      events.length = 0
+      for (const provider of ['sentry', 'posthog'] as const) {
+        registerReplayRecorder(provider, {
+          start: () => {
+            events.push(`${provider}:start`)
+          },
+          stop: () => {
+            events.push(`${provider}:stop`)
+          },
+        })
+      }
+      for (const flag of FLAGS) process.env[flag] = '1'
+    })
+    afterEach(() => {
+      jest.restoreAllMocks()
+      __resetSessionReplayForTests()
+      FLAGS.forEach((flag, i) => {
+        if (savedFlags[i] === undefined) delete process.env[flag]
+        else process.env[flag] = savedFlags[i]
+      })
+    })
+
+    it('asks for nothing new in a build without a replay flag', () => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+      for (const flag of FLAGS) delete process.env[flag]
+      mockQueryArgs.length = 0
+      mockAuthState = signedIn('syntheticA', false, true, true)
+      render(<TelemetryLifecycle />)
+      expect(mockQueryArgs.length > 0 && mockQueryArgs.every((args) => args === 'skip')).toBe(true)
+      expect(events).toEqual([])
+    })
+
+    it('records with Sentry on a phone, only after a Sentry yes', () => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+      // A PostHog yes alone records nothing on a phone
+      mockAuthState = signedIn('syntheticA', false, true, false)
+      const { rerender } = render(<TelemetryLifecycle />)
+      expect(events).toEqual([])
+
+      mockAuthState = signedIn('syntheticA', false, true, true)
+      rerender(<TelemetryLifecycle />)
+      expect(events).toEqual(['sentry:start'])
+      expect(activeSessionReplay()).toBe('sentry')
+    })
+
+    it('records with PostHog on web, only after a PostHog yes', () => {
+      jest.replaceProperty(Platform, 'OS', 'web')
+      mockAuthState = signedIn('syntheticA', false, false, true)
+      const { rerender } = render(<TelemetryLifecycle />)
+      expect(events).toEqual([])
+
+      mockAuthState = signedIn('syntheticA', false, true, true)
+      rerender(<TelemetryLifecycle />)
+      expect(events).toEqual(['posthog:start'])
+    })
+
+    it('never records for 14-17 or an unknown age, or before auth resolves', () => {
+      jest.replaceProperty(Platform, 'OS', 'android')
+      mockAuthState = loading
+      const { rerender } = render(<TelemetryLifecycle />)
+      mockAgeGroup = '14-17'
+      mockAuthState = signedIn('syntheticA', false, false, true)
+      rerender(<TelemetryLifecycle />)
+      mockAgeGroup = undefined
+      rerender(<TelemetryLifecycle />)
+      expect(events).toEqual([])
+    })
+
+    it('stops on an excluded route, on opt-out, on sign-out and on unmount', () => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+      mockAuthState = signedIn('syntheticA', false, false, true)
+      const { rerender, unmount } = render(<TelemetryLifecycle />)
+      mockSegments = ['(athlete)', 'settings']
+      rerender(<TelemetryLifecycle />)
+      mockSegments = ['(athlete)', 'program']
+      rerender(<TelemetryLifecycle />)
+      mockAuthState = signedIn('syntheticA', true, false, true)
+      rerender(<TelemetryLifecycle />)
+      mockAuthState = signedIn('syntheticA', false, false, true)
+      rerender(<TelemetryLifecycle />)
+      mockAuthState = signedOut
+      rerender(<TelemetryLifecycle />)
+      mockAuthState = signedIn('syntheticA', false, false, true)
+      rerender(<TelemetryLifecycle />)
+      unmount()
+      expect(events).toEqual([
+        'sentry:start',
+        'sentry:stop', // Settings is never recorded
+        'sentry:start',
+        'sentry:stop', // analytics off
+        'sentry:start',
+        'sentry:stop', // signed out
+        'sentry:start',
+        'sentry:stop', // unmounted
+      ])
+    })
+
+    it('starts a fresh recording for a different account', () => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+      mockAuthState = signedIn('syntheticA', false, false, true)
+      const { rerender } = render(<TelemetryLifecycle />)
+      mockAuthState = signedIn('syntheticB', false, false, true)
+      rerender(<TelemetryLifecycle />)
+      expect(events).toEqual(['sentry:start', 'sentry:stop', 'sentry:start'])
+    })
+
+    it('records nothing when the build switch is off', () => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+      delete process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY
+      mockAuthState = signedIn('syntheticA', false, true, true)
+      render(<TelemetryLifecycle />)
+      expect(events).toEqual([])
+    })
+  })
+
+  describe('Expo Observe consent', () => {
+    it('waits for the stored opt-out, then follows the analytics switch', () => {
+      mockAuthState = loading
+      const { rerender } = render(<TelemetryLifecycle />)
+      expect(mockSetConsent).not.toHaveBeenCalled()
+
+      mockAuthState = signedIn('syntheticA')
+      rerender(<TelemetryLifecycle />)
+      expect(mockSetConsent).toHaveBeenLastCalledWith('granted')
+
+      mockAuthState = signedIn('syntheticA', true)
+      rerender(<TelemetryLifecycle />)
+      expect(mockSetConsent).toHaveBeenLastCalledWith('not-granted')
+      expect(mockSetConsent).toHaveBeenCalledTimes(2)
+    })
+
+    it('never grants an athlete who opted out', () => {
+      mockAuthState = loading
+      const { rerender } = render(<TelemetryLifecycle />)
+      mockAuthState = signedIn('syntheticA', true)
+      rerender(<TelemetryLifecycle />)
+      mockAuthState = signedOut
+      rerender(<TelemetryLifecycle />)
+      expect(mockSetConsent.mock.calls).toEqual([['not-granted']])
+    })
+
+    it('keeps Observe off until it is enabled', () => {
+      mockObserveEnabled = false
+      mockAuthState = signedIn('syntheticA')
+      render(<TelemetryLifecycle />)
+      expect(mockSetConsent.mock.calls).toEqual([['not-granted']])
+    })
+
+    it('leaves web alone', () => {
+      const platform = jest.replaceProperty(Platform, 'OS', 'web')
+      try {
+        mockAuthState = signedIn('syntheticA')
+        render(<TelemetryLifecycle />)
+        expect(mockSetConsent).not.toHaveBeenCalled()
+      } finally {
+        platform.restore()
+      }
+    })
   })
 })

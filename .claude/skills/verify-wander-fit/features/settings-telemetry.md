@@ -1,12 +1,13 @@
 # Settings telemetry
 
-An athlete turns usage analytics off or back on from App Settings, and the choice is saved on their account. Session replay is disabled on every platform.
+An athlete turns usage analytics off or back on from App Settings, and the choice is saved on their account. Session replay is off in every build that ships today: its switch appears only in a build that sets a replay switch (see `replay-opt-in`).
 
 ## Sub-features
 
 - `settings-opens-from-profile`: from Profile, App settings (`profile-app-settings`) opens App settings (`settings-title`) with a `Privacy` section and, for an eligible adult with a verified provider, a `Connect your AI assistant` section.
 - `analytics-opt-out-persists`: turning off `Share usage analytics` saves `analyticsOptOut` on `users` through `api.users.updateTelemetryPreferences` and opts the PostHog client out at once. The row is a switch (`settings-analytics`, `role="switch"`, named by its label, drawn as a `SwitchMark` (`settings-analytics-switch`) stroked in the marker when on and the muted words when off; tapping anywhere on the row flips it; no On/Off text); its description (`settings-analytics-supporting`) changes to "Off. No new usage events go to PostHog." and stays that way after leaving and reopening the screen.
-- `youth-replay-guard`: the session replay switch is hidden for all athletes, including on older web configurations. Unit tests only.
+- `replay-opt-in` (#288, #289): each platform has one recorder, Sentry on iOS and Android and PostHog on web, and its own saved consent (`users.sentryReplayOptIn`, `users.sessionReplayOptIn`). A yes to one never turns on the other. The switch (`settings-replay`) sits under `Share usage analytics`, names its provider, and appears only in a build with `EXPO_PUBLIC_SENTRY_MOBILE_REPLAY=1` (phones) or `EXPO_PUBLIC_POSTHOG_WEB_REPLAY=1` (web), to a signed-in adult with intake done, while analytics is on. Turning it off, or turning analytics off, stops recording at once. No build ships either switch until the privacy policy names replay (#309), and the TestFlight and production profiles must never set them (`lib/__tests__/sessionReplayGate.test.ts`). Unit tests only until a recorder lands.
+- `youth-replay-guard`: the replay switch is never offered to 14–17 or unknown ages, and the server refuses either consent for them. Unit tests only.
 
 ## How to get to it (user POV)
 

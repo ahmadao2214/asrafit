@@ -402,6 +402,101 @@ describe('Feedback sheets', () => {
       })
       expect(onOpenChange).toHaveBeenCalledWith(false)
     })
+    // #287: 819c8362 dropped this event from bug reports. It carries only
+    // the kind, severity and source, never the text, screen or workout.
+    describe('feedback_submitted', () => {
+      const fill = (getByTestId: ReturnType<typeof render>['getByTestId']) => {
+        fireEvent.changeText(getByTestId('bug-title-input'), 'Jane at jane@x.co')
+        fireEvent.changeText(getByTestId('bug-details-input'), 'Squat froze on set 3')
+      }
+
+      it('tracks a sent report with no text, screen or workout context', async () => {
+        const { getByTestId } = render(
+          <BugReportSheet
+            open
+            onOpenChange={jest.fn()}
+            source="workout_execute"
+            screenRoute="workout_execute"
+            workoutContext={{ workoutName: 'Lower Body Foundation', exerciseName: 'Goblet Squat' }}
+          />,
+          { wrapper: AllTheProviders }
+        )
+        await act(async () => {})
+        fill(getByTestId)
+        fireEvent.press(getByTestId('bug-severity-blocking'))
+        await act(async () => {
+          fireEvent.press(getByTestId('bug-submit-button'))
+        })
+        expect(mockTrackFeedback.mock.calls).toEqual([
+          [{ kind: 'bug_report', severity: 'blocking', source: 'workout_execute' }],
+        ])
+      })
+
+      it('tracks a signed-out report the same way', async () => {
+        const previous = process.env.EXPO_PUBLIC_CONVEX_URL
+        process.env.EXPO_PUBLIC_CONVEX_URL = 'https://example.convex.cloud'
+        const request = jest
+          .spyOn(globalThis, 'fetch')
+          .mockResolvedValue({ status: 200, json: async () => ({ ok: true }) } as Response)
+        try {
+          const { getByTestId } = render(
+            <BugReportSheet
+              anonymous
+              open
+              onOpenChange={jest.fn()}
+              source="screen"
+              screenRoute="sign_in"
+            />,
+            { wrapper: AllTheProviders }
+          )
+          await act(async () => {})
+          fill(getByTestId)
+          await act(async () => {
+            fireEvent.press(getByTestId('bug-submit-button'))
+          })
+          expect(mockTrackFeedback.mock.calls).toEqual([
+            [{ kind: 'bug_report', severity: 'annoying', source: 'screen' }],
+          ])
+        } finally {
+          request.mockRestore()
+          if (previous === undefined) delete process.env.EXPO_PUBLIC_CONVEX_URL
+          else process.env.EXPO_PUBLIC_CONVEX_URL = previous
+        }
+      })
+
+      it('does not track a failed send', async () => {
+        mockSubmitBugReport.mockRejectedValueOnce(new Error('offline'))
+        const { getByTestId } = render(
+          <BugReportSheet open onOpenChange={jest.fn()} source="profile" screenRoute="profile" />,
+          { wrapper: AllTheProviders }
+        )
+        await act(async () => {})
+        fill(getByTestId)
+        await act(async () => {
+          fireEvent.press(getByTestId('bug-submit-button'))
+        })
+        expect(getByTestId('bug-error')).toBeTruthy()
+        expect(mockTrackFeedback).not.toHaveBeenCalled()
+      })
+
+      it('does not track a report sent across an opt-out or account switch', async () => {
+        mockSubmitBugReport.mockImplementationOnce(async () => {
+          mockPeriod = Symbol()
+          return { bugReportId: 'bug_3' }
+        })
+        const { getByTestId } = render(
+          <BugReportSheet open onOpenChange={jest.fn()} source="profile" screenRoute="profile" />,
+          { wrapper: AllTheProviders }
+        )
+        await act(async () => {})
+        fill(getByTestId)
+        await act(async () => {
+          fireEvent.press(getByTestId('bug-submit-button'))
+        })
+        expect(mockSubmitBugReport).toHaveBeenCalledTimes(1)
+        expect(mockTrackFeedback).not.toHaveBeenCalled()
+      })
+    })
   })
 
   describe('FeatureRequestSheet', () => {

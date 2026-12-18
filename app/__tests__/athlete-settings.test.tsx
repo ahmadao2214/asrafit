@@ -50,6 +50,14 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
+/** Renders App settings with the assistant row opened (#267: it starts closed). */
+function renderOpen(...args: Parameters<typeof render>) {
+  const screen = render(...args)
+  const row = screen.queryByTestId('settings-assistant-row')
+  if (row) fireEvent.press(row)
+  return screen
+}
+
 describe('App settings', () => {
   const saved = process.env.EXPO_PUBLIC_CONVEX_URL
   beforeEach(() => {
@@ -65,7 +73,9 @@ describe('App settings', () => {
   })
 
   it('edits the default in one row, saving only when confirmed', async () => {
-    const { getByTestId, queryByTestId, rerender } = render(<AthleteSettingsScreen />, { wrapper })
+    const { getByTestId, queryByTestId, rerender } = renderOpen(<AthleteSettingsScreen />, {
+      wrapper,
+    })
     expect(getByTestId('settings-equipment-value')).toHaveTextContent('Gym')
     fireEvent.press(getByTestId('settings-equipment'))
     fireEvent.press(getByTestId('settings-equipment-home'))
@@ -100,7 +110,7 @@ describe('App settings', () => {
         fail = reject
       })
     )
-    const { getByTestId, queryByTestId } = render(<AthleteSettingsScreen />, { wrapper })
+    const { getByTestId, queryByTestId } = renderOpen(<AthleteSettingsScreen />, { wrapper })
     fireEvent.press(getByTestId('settings-equipment'))
     fireEvent.press(getByTestId('settings-equipment-gear-bench'))
     fireEvent.press(getByTestId('settings-equipment-save'))
@@ -119,7 +129,9 @@ describe('App settings', () => {
   })
 
   it('closes an edit on account change and waits for a saved setup before showing the row', () => {
-    const { getByTestId, queryByTestId, rerender } = render(<AthleteSettingsScreen />, { wrapper })
+    const { getByTestId, queryByTestId, rerender } = renderOpen(<AthleteSettingsScreen />, {
+      wrapper,
+    })
     fireEvent.press(getByTestId('settings-equipment'))
     fireEvent.press(getByTestId('settings-equipment-home'))
     mockUser = { _id: 'other' }
@@ -133,7 +145,7 @@ describe('App settings', () => {
 
   it('shows the connector address for this deployment', () => {
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
-    const { getByTestId, getByText } = render(<AthleteSettingsScreen />, { wrapper })
+    const { getByTestId, getByText } = renderOpen(<AthleteSettingsScreen />, { wrapper })
     expect(getByTestId('settings-address').props.children).toBe(
       'https://accomplished-tapir-54.convex.site/mcp'
     )
@@ -144,7 +156,7 @@ describe('App settings', () => {
   it('renders the record SettingsScreen, with no Privacy, assistant or Account rows when signed out', () => {
     mockUser = null
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
-    const { getByTestId, queryByTestId, queryByText } = render(<AthleteSettingsScreen />, {
+    const { getByTestId, queryByTestId, queryByText } = renderOpen(<AthleteSettingsScreen />, {
       wrapper,
     })
     expect(getByTestId('settings-title')).toHaveTextContent('App settings')
@@ -158,7 +170,7 @@ describe('App settings', () => {
 
   it('says so when the build has no address', () => {
     delete process.env.EXPO_PUBLIC_CONVEX_URL
-    const { getByText, queryByTestId } = render(<AthleteSettingsScreen />, { wrapper })
+    const { getByText, queryByTestId } = renderOpen(<AthleteSettingsScreen />, { wrapper })
     expect(queryByTestId('settings-address')).toBeNull()
     expect(queryByTestId('settings-copy-prompt')).toBeNull()
     expect(getByText('This build has no connector address.')).toBeTruthy()
@@ -166,7 +178,7 @@ describe('App settings', () => {
 
   it('has one share action, the setup prompt; the address is selectable text with no action of its own', () => {
     process.env.EXPO_PUBLIC_CONVEX_URL = 'https://accomplished-tapir-54.convex.cloud'
-    const { getByTestId, queryByTestId, queryByLabelText, getAllByRole } = render(
+    const { getByTestId, queryByTestId, queryByLabelText, getAllByRole } = renderOpen(
       <AthleteSettingsScreen />,
       {
         wrapper,
@@ -190,7 +202,7 @@ describe('App settings', () => {
     const share = jest
       .spyOn(Share, 'share')
       .mockResolvedValue({ action: 'sharedAction', activityType: undefined })
-    const { getByLabelText } = render(<AthleteSettingsScreen />, { wrapper })
+    const { getByLabelText } = renderOpen(<AthleteSettingsScreen />, { wrapper })
     await act(async () => {
       fireEvent.press(getByLabelText('Share setup prompt'))
     })
@@ -223,7 +235,7 @@ describe('App settings', () => {
   it('copies the setup prompt on web, says Copied, then goes back', async () => {
     const writeText = jest.fn().mockResolvedValue(undefined)
     await onWeb(writeText, async () => {
-      const { getByLabelText, getByTestId, getByText } = render(<AthleteSettingsScreen />, {
+      const { getByLabelText, getByTestId, getByText } = renderOpen(<AthleteSettingsScreen />, {
         wrapper,
       })
       await act(async () => {
@@ -246,7 +258,7 @@ describe('App settings', () => {
     const writeText = jest.fn().mockRejectedValue(new Error('denied'))
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     await onWeb(writeText, async () => {
-      const { getByLabelText, getByTestId, getByText, queryByText } = render(
+      const { getByLabelText, getByTestId, getByText, queryByText } = renderOpen(
         <AthleteSettingsScreen />,
         { wrapper }
       )

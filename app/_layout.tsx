@@ -5,13 +5,23 @@ import { useColorScheme, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
 import { DarkTheme, DefaultTheme, ThemeProvider, SplashScreen, Stack } from 'expo-router'
+import { Observe, ObserveRoot } from 'expo-observe'
 import { LaunchBoundary } from '../components/launch/LaunchBoundary'
 import { initSentry } from '../lib/sentry'
+import { OBSERVE_FILTERED_PARAMS } from '../lib/observe'
 import { primeReducedMotion } from '../hooks/useReducedMotion'
 import { sportTheme } from '../lib/sportTokens'
 
 // Initialize crash reporting before any layout or route renders (no-op until DSN is set).
 initSentry()
+
+// Expo Observe: per-route render timings. It sends nothing until consent is
+// granted (lib/observe.ts). Must run before any screen mounts. Sentry owns
+// errors: it scrubs them first (lib/sentry.ts), and Observe would not.
+Observe.configure({
+  errorHandlingEnabled: false,
+  integrations: { 'expo-router': { filteredParams: OBSERVE_FILTERED_PARAMS } },
+})
 
 // Learn the Reduce Motion setting while the splash is up, so screens know it
 // on their first render.
@@ -78,7 +88,8 @@ function RootLayout() {
   )
 }
 
-export default RootLayout
+// Measures Time to First Render. Time to Interactive is marked in LaunchBoundary.
+export default ObserveRoot.wrap(RootLayout)
 
 function RootLayoutNav() {
   // Evaluate the screen dependencies after the launch surface has mounted.

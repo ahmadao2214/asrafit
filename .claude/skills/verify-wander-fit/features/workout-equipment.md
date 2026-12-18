@@ -30,4 +30,6 @@ Preconditions: `node scripts/verify/run.mjs doctor` passes. The E2E deployment h
 - The Today Start button bypasses the editable preview. Use the title row.
 - Provisioning fails if the seed loses either expected lift or the replacement. Do not edit shared templates or enable fixture pairings for ordinary athletes to get a pass.
 - The template includes warm-ups. Main prescription zero belongs to the first main lift, well after template index zero.
+- Each choice (Home, Gym, Bodyweight, a restore) loads a new preview, and the whole control is disabled until it arrives: a tap in that window is dropped (#82). The journey waits with `extendedWaitUntil` on the control with `enabled: true` before the next tap; the Playwright runner reads `enabled` from `aria-disabled`. Wait on that, never on a sleep.
+- After the workout, the review and History list the lifts actually done (the swaps), not the Gym originals. `convex/__tests__/equipmentSwapReview.test.ts` covers it end to end (preview, start, Execute's log, finish, both reviews, History). The journey doesn't finish the workout, because its persisted inspect expects the session still in progress.
 - Maestro can drop characters from email input on iOS. Sign in before running the native flow there. Use a fresh persona for the other appearance.

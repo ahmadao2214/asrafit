@@ -3,16 +3,55 @@ import { isReplayExcludedRoute } from './analyticsRoutes'
 export type TelemetryPlatform = 'ios' | 'android' | 'web'
 export type AthleteAgeGroup = '14-17' | '18-35' | '36+'
 
+/**
+ * Each platform has exactly one session recorder, so two providers never
+ * record the same session (#288, #289): Sentry on iOS and Android, to see
+ * what led to an error, and PostHog on web, for usability research.
+ */
+export type ReplayProvider = 'sentry' | 'posthog'
+
+export function replayProviderFor(platform: TelemetryPlatform): ReplayProvider {
+  return platform === 'web' ? 'posthog' : 'sentry'
+}
+
+/**
+ * The athlete's saved consent, one per provider (Convex `users`): a yes to one
+ * never turns on the other.
+ */
+export interface ReplayConsents {
+  /** `users.sentryReplayOptIn`. */
+  sentry: boolean
+  /** `users.sessionReplayOptIn`. */
+  posthog: boolean
+}
+
+/**
+ * The build switch for a provider's recording, off unless the build sets it
+ * to '1'. Only internal test builds set them, until the privacy policy names
+ * replay (#309). New names, so a value left over from the retired
+ * `EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED` turns nothing on. Read as literal
+ * `process.env.EXPO_PUBLIC_*` so Expo inlines them.
+ */
+export const REPLAY_BUILD_FLAGS = {
+  posthog: 'EXPO_PUBLIC_POSTHOG_WEB_REPLAY',
+  sentry: 'EXPO_PUBLIC_SENTRY_MOBILE_REPLAY',
+} as const satisfies Record<ReplayProvider, string>
+
+export function replayBuildEnabled(provider: ReplayProvider): boolean {
+  return provider === 'posthog'
+    ? process.env.EXPO_PUBLIC_POSTHOG_WEB_REPLAY === '1'
+    : process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY === '1'
+}
+
 export interface SessionReplayGateState {
   platform: TelemetryPlatform
-  /** Build-time feature flag: EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED === '1'. */
+  /** The build switch for this platform's provider (`replayBuildEnabled`). */
   envEnabled: boolean
   isAuthenticated: boolean
   hasCompletedIntake: boolean
   ageGroup: AthleteAgeGroup | undefined
   analyticsOptOut: boolean
-  /** Explicit adult opt-in persisted on Convex users.sessionReplayOptIn (default false). */
-  sessionReplayOptIn: boolean
+  consents: ReplayConsents
   /** Route pattern from normalizeRouteSegments(segments). */
   normalizedRoute: string
 }
@@ -22,8 +61,9 @@ export function isAdultAgeGroup(ageGroup: AthleteAgeGroup | undefined): boolean 
 }
 
 /**
- * Returns true ONLY when the explicit adult replay opt-in toggle may be shown
- * in Settings (Phase 1: Web-only, env-flagged, signed-in adult who finished Intake).
+ * True only when Settings may offer this platform's replay switch: the build
+ * switch is on, and a signed-in adult has finished intake and shares usage
+ * analytics. Replay needs analytics, so the switch is hidden while it is off.
  */
 export function canShowSessionReplayOptIn(input: {
   platform: TelemetryPlatform
@@ -31,36 +71,39 @@ export function canShowSessionReplayOptIn(input: {
   isAuthenticated: boolean
   hasCompletedIntake: boolean
   ageGroup: AthleteAgeGroup | undefined
+  analyticsOptOut: boolean
 }): boolean {
   return (
-    input.platform === 'web' &&
     input.envEnabled &&
     input.isAuthenticated &&
     input.hasCompletedIntake &&
-    isAdultAgeGroup(input.ageGroup)
+    isAdultAgeGroup(input.ageGroup) &&
+    !input.analyticsOptOut
   )
 }
 
 /**
- * Double-gated adult Web session replay controller (ADR 0005 / Q4-4A + Q5-5A).
+ * The recorder that may run right now, or null when none may.
  *
- * Returns true if and only if ALL 7 conditions hold:
- * 1. Platform is 'web' (native replay deferred to Phase 2).
- * 2. Build env flag EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED === '1'.
- * 3. Athlete is signed in.
- * 4. Intake is complete.
- * 5. Verified adult age group ('18-35' or '36+'; '14-17' and undefined always false).
- * 6. Not opted out of analytics AND explicit Settings sessionReplayOptIn === true.
- * 7. Current route is not in the excluded route list.
+ * A recorder runs only when every condition holds:
+ * 1. The build switch for this platform's provider is on.
+ * 2. The athlete is signed in and has finished intake.
+ * 3. Their age group is a verified adult one ('14-17' and unknown never record).
+ * 4. They share usage analytics and said yes to this provider's replay.
+ * 5. The current route is not excluded (lib/analyticsRoutes.ts).
  */
+export function activeReplayProvider(state: SessionReplayGateState): ReplayProvider | null {
+  const provider = replayProviderFor(state.platform)
+  if (!state.envEnabled) return null
+  if (!state.isAuthenticated) return null
+  if (!state.hasCompletedIntake) return null
+  if (!isAdultAgeGroup(state.ageGroup)) return null
+  if (state.analyticsOptOut) return null
+  if (!state.consents[provider]) return null
+  if (isReplayExcludedRoute(state.normalizedRoute)) return null
+  return provider
+}
+
 export function shouldRecordSessionReplay(state: SessionReplayGateState): boolean {
-  if (state.platform !== 'web') return false
-  if (!state.envEnabled) return false
-  if (!state.isAuthenticated) return false
-  if (!state.hasCompletedIntake) return false
-  if (!isAdultAgeGroup(state.ageGroup)) return false
-  if (state.analyticsOptOut) return false
-  if (!state.sessionReplayOptIn) return false
-  if (isReplayExcludedRoute(state.normalizedRoute)) return false
-  return true
+  return activeReplayProvider(state) !== null
 }

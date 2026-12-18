@@ -17,6 +17,7 @@ import { HealthDisclaimerSheet } from '../../components/settings/HealthDisclaime
 import { DeleteAccountSheet } from '../../components/settings/DeleteAccountSheet'
 import { SettingsScreen, type SettingsRowId } from '../../components/screens/record/SettingsScreen'
 import { LEGAL_URLS } from '../../lib/legal'
+import type { AthleteAgeGroup } from '../../lib/sessionReplayGate'
 
 function openLink(url: string) {
   WebBrowser.openBrowserAsync(url).catch((error) => {
@@ -100,14 +101,21 @@ function useCopyAction(
 export default function AthleteSettingsScreen() {
   const address = mcpAddress(process.env.EXPO_PUBLIC_CONVEX_URL)
   const router = useRouter()
-  const { user } = useAuth()
+  const { user, hasCompletedIntake } = useAuth()
   const { sport, scheme, program } = useAthleteTheme()
   const equipmentSetup = user && program?.equipmentSetup
   const saveEquipment = useMutation(api.userPrograms.setEquipmentSetup)
   const [editingEquipmentFor, setEditingEquipmentFor] = useState<string | null>(null)
   const telemetry = useTelemetryPreferences({
     analyticsOptOut: user?.analyticsOptOut === true,
+    replayConsents: {
+      sentry: user?.sentryReplayOptIn === true,
+      posthog: user?.sessionReplayOptIn === true,
+    },
+    hasCompletedIntake: hasCompletedIntake === true,
+    ageGroup: (program?.ageGroup ?? undefined) as AthleteAgeGroup | undefined,
   })
+  const [assistantExpanded, setAssistantExpanded] = useState(false)
   const assistant = useAssistantAccess(user?.assistantAccess)
   // Whose sheet is open, so a change of account closes it
   const [askingUser, setAskingUser] = useState<string | null>(null)
@@ -149,6 +157,8 @@ export default function AthleteSettingsScreen() {
         equipmentSetup={equipmentSetup ?? undefined}
         connectorAddress={address}
         showAssistant={Boolean(user) && (assistant.eligible === true || assistantRestricted)}
+        assistantExpanded={assistantExpanded}
+        onToggleAssistantExpanded={() => setAssistantExpanded((open) => !open)}
         assistantChecked={assistant.eligible !== undefined}
         assistantOn={assistant.on}
         assistantRestricted={assistantRestricted}
@@ -163,6 +173,7 @@ export default function AthleteSettingsScreen() {
         showPrivacy={Boolean(user)}
         analyticsOn={telemetry.analyticsOn}
         onToggleAnalytics={telemetry.setAnalytics}
+        replay={telemetry.replay}
         privacySaving={telemetry.saving}
         privacyError={telemetry.error}
         onOpenRow={onOpenRow}

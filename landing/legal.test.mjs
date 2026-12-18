@@ -33,14 +33,15 @@ describe('public AsraFit site', () => {
     }
   })
 
-  it('embeds the same policies as the standalone pages and retains the operator', () => {
+  it('embeds the same policies as the standalone pages and names AsraFit as the operator', () => {
     const docs = JSON.parse(home.match(/^const docs=(.*);$/m)[1])
     for (const page of ['privacy', 'terms', 'refunds', 'delete-account']) {
       const body = html(page).match(/<main[^>]*>([\s\S]*?)<\/main>/)[1]
       expect(docs[page].replace(/ data-doc="[^"]+"/g, '')).toBe(body)
     }
     for (const page of ['privacy', 'terms']) {
-      expect(docs[page]).toContain('WanderFit ("we", "us")')
+      expect(docs[page]).toContain('AsraFit ("we", "us")')
+      expect(docs[page]).not.toMatch(/wander[ _-]?fit/i)
       expect(docs[page]).toContain(`Pilot version ${TERMS_VERSION}`)
     }
     expect(docs.terms).toContain('data-doc="privacy"')
@@ -77,8 +78,11 @@ describe('policy and support pages', () => {
   })
 
   it.each(['terms', 'privacy'])('still serves every %s revision an athlete accepted', (page) => {
-    for (const revision of ['2026-12-16.1', '2026-12-17']) {
-      expect(standalone(`${page}/${revision}`)).toContain(`Pilot version ${revision}. This`)
+    for (const version of ['2026-12-16.1', '2026-12-17']) {
+      const accepted = standalone(`${page}/${version}`)
+      expect(accepted).toContain(`Pilot version ${version}. This`)
+      // An accepted revision keeps its text, including the operator it named.
+      expect(accepted).toContain('WanderFit ("we", "us")')
     }
   })
 
@@ -93,8 +97,8 @@ describe('policy and support pages', () => {
     expect(html('delete-account')).toContain('including gender if you added it')
   })
 
-  it('keeps the 2026-12-17 privacy text as accepted, without the exercise-demo line', () => {
-    const accepted = standalone('privacy/2026-12-17')
+  it('keeps the 2026-12-18 privacy text as accepted, without the exercise-demo line', () => {
+    const accepted = standalone('privacy/2026-12-18')
     expect(accepted).toContain('<li>Show the optional gender you add on your private profile.</li>')
     expect(accepted).not.toContain('exercise demos')
   })
