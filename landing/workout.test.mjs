@@ -433,12 +433,14 @@ describe('the scroll cue', () => {
   const cue = (tab) =>
     tab.evaluate(() => {
       const el = document.getElementById('scrollCue')
-      const rail = getComputedStyle(el.querySelector('i'), '::after')
+      const box = el.getBoundingClientRect()
+      const buttons = document.querySelector('.choices').getBoundingClientRect()
       return {
         shown: el.classList.contains('on'),
         opacity: getComputedStyle(el).opacity,
-        animation: rail.animationName,
-        transform: rail.transform,
+        arrows: el.querySelectorAll('svg').length,
+        belowButtons: box.top - buttons.bottom,
+        inView: box.top >= 0 && box.bottom <= innerHeight,
       }
     })
   const scrollTo = (tab, y) => tab.evaluate((top) => scrollTo(0, top), y)
@@ -451,26 +453,42 @@ describe('the scroll cue', () => {
       return !el.classList.contains('on') && getComputedStyle(el).opacity === '0'
     })
 
-  test('appears, leaves on the first scroll and stays gone for the visit', async () => {
-    const tab = await openLanding({ reducedMotion: 'no-preference' })
+  test.each([
+    ['desktop', { width: 1440, height: 900 }],
+    ['phone', { width: 412, height: 915 }],
+  ])('on a %s it sits just under the buttons, in view', async (_, viewport) => {
+    const tab = await openLanding({ viewport, reducedMotion: 'no-preference' })
     try {
       await shown(tab)
-      expect((await cue(tab)).animation).toBe('cueRun')
-      await scrollTo(tab, 600)
-      await gone(tab)
-      await scrollTo(tab, 0)
-      // Past the 1.2-second delay that first showed it.
-      await tab.waitForTimeout(1500)
-      expect((await cue(tab)).shown).toBe(false)
-      await tab.reload()
-      await tab.waitForTimeout(1500)
-      expect(await cue(tab)).toMatchObject({ shown: false, opacity: '0' })
+      const { belowButtons, inView, arrows } = await cue(tab)
+      // The words say scroll; the beta button's arrow is the only one on the first screen.
+      expect({ inView, arrows }).toEqual({ inView: true, arrows: 0 })
+      expect(belowButtons).toBeGreaterThan(0)
+      expect(belowButtons).toBeLessThan(40)
     } finally {
       await tab.close()
     }
   })
 
-  test('a scroll down and back before it appears ends it for the visit', async () => {
+  test('leaves on scroll and comes back at the top, also after a reload', async () => {
+    const tab = await openLanding({ reducedMotion: 'no-preference' })
+    try {
+      await shown(tab)
+      await scrollTo(tab, 600)
+      await gone(tab)
+      await scrollTo(tab, 0)
+      await shown(tab)
+      await scrollTo(tab, 600)
+      await gone(tab)
+      await scrollTo(tab, 0)
+      await tab.reload()
+      await shown(tab)
+    } finally {
+      await tab.close()
+    }
+  })
+
+  test('a scroll down and back before it appears still shows it', async () => {
     const tab = await openLanding({ reducedMotion: 'no-preference' }, (t) => t.clock.install())
     // Resolves after the page's own scroll listener has run.
     const scrolled = (top) =>
@@ -486,21 +504,20 @@ describe('the scroll cue', () => {
       await scrolled(200)
       await scrolled(0)
       await tab.clock.runFor(2000)
-      expect((await cue(tab)).shown).toBe(false)
+      expect((await cue(tab)).shown).toBe(true)
     } finally {
       await tab.close()
     }
   })
 
-  test('is static with reduced motion and still leaves on scroll', async () => {
+  test('shows without a fade under reduced motion and still leaves on scroll', async () => {
     await shown(page)
-    const first = await cue(page)
-    expect(first).toMatchObject({ opacity: '1', animation: 'none' })
-    await page.waitForTimeout(400)
-    expect((await cue(page)).transform).toBe(first.transform)
+    expect(await cue(page)).toMatchObject({ opacity: '0.8' })
     await scrollTo(page, 600)
     // No fade under reduced motion: it is gone on the next frame.
     await gone(page)
+    await scrollTo(page, 0)
+    await shown(page)
   })
 })
 
