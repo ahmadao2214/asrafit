@@ -26,7 +26,6 @@ header .row{height:92px}
 .brand{font:700 29px/1 var(--display);letter-spacing:-.03em;text-decoration:none;transform:skew(-8deg);gap:6px;text-transform:uppercase}
 .brand svg{transform:skew(8deg);width:38px;height:29px;stroke:none;fill:currentColor}
 header .action{font-size:15px;font-weight:600;min-height:44px;text-decoration:none}
-.action svg{height:17px;width:17px;transform:rotate(90deg)}
 h1,h2,h3{font:700 1em/.94 var(--display);letter-spacing:-.031em}
 h1{font-size:clamp(56px,6.95vw,96px);text-transform:uppercase}
 h1 span{display:block;white-space:nowrap}
@@ -555,7 +554,6 @@ header .brand{font-size:21px;gap:3px}
 header .brand svg{width:26px}
 }
 @media(max-width:352px){
-header .action svg{display:none}
 .headerTools{gap:10px}
 header .brand{font-size:19px}
 header .brand svg{width:21px}
@@ -655,20 +653,15 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 .result b{color:var(--accent);font:700 clamp(54px,5.6vw,84px)/1 var(--display);letter-spacing:-.04em;text-transform:uppercase;white-space:nowrap}
 .copy .result p{margin:0;font-size:clamp(16px,1.29vw,19px);line-height:1.36;letter-spacing:-.018em;text-wrap:pretty}
 .sourceBtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--faint);font-size:14px;font-weight:520;text-decoration:underline;text-underline-offset:4px}
-.sourceBtn svg,.studyJump svg{width:15px;height:15px;transform:rotate(-42deg)}
+.sourceBtn svg{width:15px;height:15px;transform:rotate(-42deg)}
 .result .sourceBtn{margin-bottom:-10px}
 .studyJump{display:inline-flex;align-items:center;gap:6px;font-size:16px;font-weight:570;min-height:44px}
-.studyJump svg{transform:rotate(90deg);width:18px;height:18px}
 .choices{display:flex;align-items:center;gap:28px}
 .choices .join{margin-inline:0}
-/* Tells a visitor who lingers at the top that scrolling plays the phone. Fixed on desktop so it shows even when the stage is taller than the screen. */
-.scrollCue{position:fixed;left:max(var(--gap),50% - 620px);bottom:42px;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:590;color:var(--faint);pointer-events:none;user-select:none;opacity:0;transition:opacity .18s ease-out}
-.scrollCue.on{opacity:1;transition-duration:.4s;transition-timing-function:cubic-bezier(.23,1,.32,1)}
-.scrollCue i{width:2px;height:14px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
-.scrollCue i:after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--accent);transform:translateY(-101%)}
-.scrollCue.on i:after{animation:cueRun 2.2s cubic-bezier(.65,0,.35,1) .5s 3}
-@keyframes cueRun{0%{transform:translateY(-101%)}55%,100%{transform:translateY(101%)}}
-@media(prefers-reduced-motion:reduce){.scrollCue i:after{transform:translateY(-50%)}}
+/* Under the buttons whenever the page sits at the top: scrolling plays the phone. */
+.copy{position:relative}
+.scrollCue{position:absolute;top:calc(100% + 26px);left:0;display:flex;align-items:center;font-size:15px;font-weight:620;color:var(--ink);pointer-events:none;user-select:none;opacity:0;transition:opacity .18s ease-out}
+.scrollCue.on{opacity:.8;transition-duration:.4s;transition-timing-function:cubic-bezier(.23,1,.32,1)}
 .research{background:var(--paper);scroll-margin-top:0}
 .research .inside{display:grid;grid-template-columns:1fr 1fr;gap:8%;align-items:center;padding-block:clamp(48px,6vw,94px);border-bottom:1px solid var(--line)}
 .research h2,.faq .final{font-size:clamp(52px,5.5vw,82px);line-height:.98;text-transform:uppercase;letter-spacing:-.034em;text-wrap:balance}
@@ -686,7 +679,7 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
  .choices{justify-content:center;gap:20px}
  .studyJump{font-size:15px}
  .copy{position:relative}
- .scrollCue{position:absolute;top:calc(100% + 11px);bottom:auto;left:0;right:0;justify-content:center;font-size:13px}
+ .scrollCue{top:calc(100% + 10px);right:0;justify-content:center;font-size:14px}
  .result{width:min(100% - 40px,440px);margin:32px auto 0;gap:17px;padding-block:18px 12px}
  .result b{font-size:clamp(42px,13vw,62px)}
  .copy .result p{font-size:15px}
@@ -758,15 +751,15 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 <g id="ios" fill="currentColor" stroke="none"><path d="M17.1 1.1c.2 1.5-.5 3.1-1.4 4.1-.9 1.1-2.4 1.9-3.8 1.8-.2-1.5.5-3 1.4-4 1-1.1 2.5-1.8 3.8-1.9ZM20.7 8.4c-2.4 1.5-3.1 4.9-1.1 7.2.6.7 1.2 1.1 2 1.4-.4 1.2-1 2.4-1.9 3.6-1 1.4-2 2.7-3.6 2.7-1.5 0-2.1-.9-4.1-.9-1.9 0-2.7.9-4 .9-1.6 0-2.8-1.6-3.7-2.9C1.5 16.2 1 10.6 4 7.8c1.2-1.1 2.5-1.6 4.1-1.6 1.6 0 3 1 4.1 1 1 0 2.8-1.2 4.6-1.1 1.6 0 3 .7 3.9 2.3Z"/></g><g id="android"><path d="M3 16a9 9 0 0118 0zm4-8L4.7 4m12.3 4 2.3-4M8 12h.1m7.9 0h.1" stroke-width="2"/></g>
 <g id="mark" stroke="none"><path fill="currentColor" fill-rule="evenodd" d="M12 77L42 23H55L60 77H46.5L45.5 65H32L25 77ZM36 54H45L44 38Z"/><path fill="#d8875b" d="M62 23H90L83 35H63ZM64 44H79L72 56H65Z"/></g>
 </defs></svg>
-<header><div class="shell row"><a class="brand" href="#top"><svg viewBox="12 23 78 54" aria-hidden="true"><use href="#mark"/></svg>ASRAFIT</a><div class="headerTools"><button id="boardSwitch" role="switch" aria-checked="false" aria-label="Chalkboard mode"><span id="themeName">Whiteboard</span><span class="railSwitch"><i></i></span></button><a href="#faq" class="action">FAQs <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></a></div></div></header>
+<header><div class="shell row"><a class="brand" href="#top"><svg viewBox="12 23 78 54" aria-hidden="true"><use href="#mark"/></svg>ASRAFIT</a><div class="headerTools"><button id="boardSwitch" role="switch" aria-checked="false" aria-label="Chalkboard mode"><span id="themeName">Whiteboard</span><span class="railSwitch"><i></i></span></button><a href="#faq" class="action">FAQs</a></div></div></header>
 <main>
 <section class="scene"><div class="stage shell">
 <div class="copy">
 <h1><span>Earn your spot.</span><span>Keep getting <em>better.</em></span></h1>
 <p>Strength training for your sport, from your first lift to game day.</p><div class="choices">
 <button class="join" data-access>Get beta access <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
-<a class="studyJump" href="#evidence">Why lift? <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></a></div>
-<div class="scrollCue" id="scrollCue" aria-hidden="true"><i></i>Scroll to try a workout</div></div>
+<a class="studyJump" href="#evidence">Why lift?</a></div>
+<div class="scrollCue" id="scrollCue" aria-hidden="true">Scroll to try a workout</div></div>
 <div class="rail">
 <div class="phone">
 <div class="glass">
@@ -1633,21 +1626,12 @@ function queue(){if(!queued){queued=true;requestAnimationFrame(paint)}}
 for(const key of ['pointerdown','wheel','touchstart','keydown'])addEventListener(key,()=>traveling=null,{passive:true})
 addEventListener('scroll',queue,{passive:true})
 {
- // The first scroll ends the cue for the rest of the visit, even back at the top.
- const cue=$('scrollCue'),key='asrafit-scrolled',moved=()=>scrollY>8
- let done=moved()
- try{done||=sessionStorage.getItem(key)==='1'}catch{}
- const leave=()=>{
-  if(done||!moved())return
-  done=true
-  cue.classList.remove('on');removeEventListener('scroll',leave)
-  try{sessionStorage.setItem(key,'1')}catch{}
- }
- if(!done){
-  addEventListener('scroll',leave,{passive:true})
-  // A scroll down and back before the delay has already ended the cue.
-  setTimeout(()=>{if(done)return;if(!moved())cue.classList.add('on');else leave()},reduce.matches?0:1200)
- }
+ // Shown whenever the page sits at the top, after a short pause so it doesn't compete with the first paint.
+ const cue=$('scrollCue')
+ let ready=false
+ const sync=()=>cue.classList.toggle('on',ready&&scrollY<40)
+ addEventListener('scroll',sync,{passive:true})
+ setTimeout(()=>{ready=true;sync()},reduce.matches?0:800)
 }
 addEventListener('resize',measure)
 reduce.addEventListener('change',()=>{manual=null;playback(false);summary();measure()})

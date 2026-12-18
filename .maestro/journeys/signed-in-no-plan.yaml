@@ -1,0 +1,39 @@
+# #352: an account with no program signs in and lands back on the First Run
+# opener. Sign-in sends a signed-in account straight back there, so the opener
+# must offer "Use a different account", never "I have an account", which only
+# flashed. It signs out in place; the opener then offers "I have an account",
+# which opens Sign in. Persona: `new` (no intake).
+url: ${VERIFY_URL}
+---
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
+    timeout: 90000
+- extendedWaitUntil:
+    visible:
+      id: "first-run-switch-account|Use a different account"
+    timeout: 30000
+- assertNotVisible:
+    id: "first-run-sign-in|I have an account"
+- assertVisible: "Choose your sport"
+- takeScreenshot: 03-signed-in-opener
+- tapOn:
+    id: "first-run-switch-account|Use a different account"
+- extendedWaitUntil:
+    visible:
+      id: "first-run-sign-in|I have an account"
+    timeout: 30000
+- assertNotVisible:
+    id: "first-run-switch-account|Use a different account"
+- takeScreenshot: 04-signed-out-opener
+- tapOn:
+    id: "first-run-sign-in|I have an account"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-email-input|Email address"
+    timeout: 30000
+- takeScreenshot: 05-sign-in
+- runFlow: ../subflows/_evidence-stop.yaml
