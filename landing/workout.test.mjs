@@ -438,7 +438,7 @@ describe('the scroll cue', () => {
       return {
         shown: el.classList.contains('on'),
         opacity: getComputedStyle(el).opacity,
-        animation: getComputedStyle(el.querySelector('svg')).animationName,
+        arrows: el.querySelectorAll('svg').length,
         belowButtons: box.top - buttons.bottom,
         inView: box.top >= 0 && box.bottom <= innerHeight,
       }
@@ -460,8 +460,9 @@ describe('the scroll cue', () => {
     const tab = await openLanding({ viewport, reducedMotion: 'no-preference' })
     try {
       await shown(tab)
-      const { belowButtons, inView, animation } = await cue(tab)
-      expect({ inView, animation }).toEqual({ inView: true, animation: 'cueNudge' })
+      const { belowButtons, inView, arrows } = await cue(tab)
+      // The words say scroll; the beta button's arrow is the only one on the first screen.
+      expect({ inView, arrows }).toEqual({ inView: true, arrows: 0 })
       expect(belowButtons).toBeGreaterThan(0)
       expect(belowButtons).toBeLessThan(40)
     } finally {
@@ -509,9 +510,9 @@ describe('the scroll cue', () => {
     }
   })
 
-  test('is still with reduced motion and still leaves on scroll', async () => {
+  test('shows without a fade under reduced motion and still leaves on scroll', async () => {
     await shown(page)
-    expect(await cue(page)).toMatchObject({ opacity: '0.8', animation: 'none' })
+    expect(await cue(page)).toMatchObject({ opacity: '0.8' })
     await scrollTo(page, 600)
     // No fade under reduced motion: it is gone on the next frame.
     await gone(page)

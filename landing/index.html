@@ -660,12 +660,8 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 .choices .join{margin-inline:0}
 /* Under the buttons whenever the page sits at the top: scrolling plays the phone. */
 .copy{position:relative}
-.scrollCue{position:absolute;top:calc(100% + 26px);left:0;display:flex;align-items:center;gap:7px;font-size:15px;font-weight:620;color:var(--ink);pointer-events:none;user-select:none;opacity:0;transition:opacity .18s ease-out}
+.scrollCue{position:absolute;top:calc(100% + 26px);left:0;display:flex;align-items:center;font-size:15px;font-weight:620;color:var(--ink);pointer-events:none;user-select:none;opacity:0;transition:opacity .18s ease-out}
 .scrollCue.on{opacity:.8;transition-duration:.4s;transition-timing-function:cubic-bezier(.23,1,.32,1)}
-.scrollCue svg{width:18px;height:18px;color:var(--accent);stroke-width:2.4;transform:rotate(90deg)}
-.scrollCue.on svg{animation:cueNudge 1.6s cubic-bezier(.45,0,.55,1) infinite}
-@keyframes cueNudge{50%{transform:rotate(90deg) translateX(4px)}}
-@media(prefers-reduced-motion:reduce){.scrollCue.on svg{animation:none}}
 .research{background:var(--paper);scroll-margin-top:0}
 .research .inside{display:grid;grid-template-columns:1fr 1fr;gap:8%;align-items:center;padding-block:clamp(48px,6vw,94px);border-bottom:1px solid var(--line)}
 .research h2,.faq .final{font-size:clamp(52px,5.5vw,82px);line-height:.98;text-transform:uppercase;letter-spacing:-.034em;text-wrap:balance}
@@ -763,7 +759,7 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 <p>Strength training for your sport, from your first lift to game day.</p><div class="choices">
 <button class="join" data-access>Get beta access <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
 <a class="studyJump" href="#evidence">Why lift?</a></div>
-<div class="scrollCue" id="scrollCue" aria-hidden="true">Scroll to try a workout<svg viewBox="0 0 24 24"><use href="#arrow"/></svg></div></div>
+<div class="scrollCue" id="scrollCue" aria-hidden="true">Scroll to try a workout</div></div>
 <div class="rail">
 <div class="phone">
 <div class="glass">
