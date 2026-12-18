@@ -18,13 +18,18 @@ beforeEach(async () => {
   // A stuck step fails with Playwright's reason (hidden, covered, moving) before Jest's 30-second limit.
   page.setDefaultTimeout(10000)
   // Run the actual inline planner and workout scripts without fetching clips or contacting the API.
+  // Serve the fonts: without them a wide fallback headline covers the workout's buttons on Linux.
   const preview = 'https://landing.test/?preview=1'
-  await page.route('**/*', (route) =>
-    route.request().url() === preview
-      ? route.fulfill({ path: join(__dirname, 'index.html') })
-      : route.abort()
-  )
+  await page.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (route.request().url() === preview)
+      return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (/^\/fonts\/\w+\.[0-9a-f]{16}\.woff2$/.test(pathname))
+      return route.fulfill({ path: join(__dirname, pathname) })
+    return route.abort()
+  })
   await page.goto(preview)
+  await page.evaluate(() => document.fonts.ready)
 })
 
 afterEach(async () => {
