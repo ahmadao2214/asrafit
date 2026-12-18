@@ -145,8 +145,18 @@ url: ${VERIFY_URL}
     when:
       visible: "Drag it, or tap a day to move or swap."
     commands:
+      # Late in the week the only target is a day below the fold (Friday's is
+      # Saturday), so bring the rest of the week up before looking for one.
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 45%
+          duration: 700
       - assertVisible:
           id: "program-week-day-\\d+-target|(Move|Swap) .*"
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 80%
+          duration: 700
 - assertNotVisible: ".*Drop here.*"
 - takeScreenshot: 03b-week-move-targets
 - tapOn:
