@@ -326,7 +326,9 @@ describe('First Run about', () => {
     expect(answers()?.ageCheck).toBeUndefined()
     expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
     expect(screen.queryByTestId('birth-year-input')).toBeNull()
-    expect([...mockRestrictionData.values()].join()).not.toContain(year)
+    // Only the moment of the restriction is kept, never the birth month or year.
+    // (A millisecond timestamp can contain the year's digits, so match its shape.)
+    expect([...mockRestrictionData.values()]).toEqual([expect.stringMatching(/^\d{13}$/)])
 
     // Restart: a fresh restriction over the same storage stays closed.
     screen.unmount()
