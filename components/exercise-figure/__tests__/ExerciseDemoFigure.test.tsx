@@ -49,6 +49,21 @@ jest.mock('../ExerciseFigure', () => {
   }
 })
 
+// The real player, with every athlete it was asked for recorded
+const mockPlayers = { athletes: [] as (string | undefined)[] }
+jest.mock('../../../lib/exerciseFigure/chalk/player', () => {
+  const actual = jest.requireActual<typeof import('../../../lib/exerciseFigure/chalk/player')>(
+    '../../../lib/exerciseFigure/chalk/player'
+  )
+  return {
+    ...actual,
+    createChalkPlayer: (...args: Parameters<typeof actual.createChalkPlayer>) => {
+      mockPlayers.athletes.push(args[2]?.athlete)
+      return actual.createChalkPlayer(...args)
+    },
+  }
+})
+
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
@@ -64,6 +79,7 @@ const card = (slug: string | undefined) => (
 const show = (slug: string | undefined) => render(card(slug), { wrapper: AllTheProviders })
 
 beforeEach(() => {
+  mockPlayers.athletes = []
   mockHost.props = null
   mockHost.canDraw = true
   mockHost.mounts = 0
@@ -246,6 +262,69 @@ describe('ExerciseDemoFigure', () => {
     expect(mockHost.mounts).toBe(2)
     expect(view.getByTestId('mock-figure-host')).toBeTruthy()
     expect(view.queryByText('icon tile')).toBeNull()
+  })
+})
+
+describe('ExerciseDemoFigure draws the athlete it is given', () => {
+  const athleteCard = (athlete?: 'standard' | 'female', slug = 'goblet_squat') => (
+    <ExerciseDemoFigure
+      slug={slug}
+      sport="soccer"
+      scheme="whiteboard"
+      athlete={athlete}
+      width={240}
+      fallback={<Text>icon tile</Text>}
+    />
+  )
+
+  it('draws the standard athlete when it is given none', () => {
+    setFigureInWorkout(true)
+    render(athleteCard(undefined), { wrapper: AllTheProviders })
+    expect(mockPlayers.athletes).toEqual(['standard'])
+  })
+
+  it.each(['standard', 'female'] as const)('passes %s through to the player', (athlete) => {
+    setFigureInWorkout(true)
+    render(athleteCard(athlete), { wrapper: AllTheProviders })
+    expect(mockPlayers.athletes).toEqual([athlete])
+  })
+
+  it('builds a new player and renderer when the athlete changes, in the same host', () => {
+    setFigureInWorkout(true)
+    const view = render(athleteCard('standard'), { wrapper: AllTheProviders })
+    const before = mockHost.props
+    if (!before) throw new Error('the host was not rendered')
+
+    // an unrelated redraw keeps the player and its renderer
+    view.rerender(athleteCard('standard'))
+    expect(mockHost.props?.createRenderer).toBe(before.createRenderer)
+    expect(mockPlayers.athletes).toEqual(['standard'])
+
+    view.rerender(athleteCard('female'))
+    expect(mockPlayers.athletes).toEqual(['standard', 'female'])
+    // a new renderer factory: the host rebuilds its renderer, as on a change of clip
+    expect(mockHost.props?.createRenderer).not.toBe(before.createRenderer)
+    expect(mockHost.props?.getPacked).not.toBe(before.getPacked)
+    expect(mockHost.mounts).toBe(1)
+
+    view.rerender(athleteCard('standard'))
+    expect(mockPlayers.athletes).toEqual(['standard', 'female', 'standard'])
+  })
+
+  it('shows the card as before, whichever athlete, where the figure has no motion', () => {
+    setFigureInWorkout(true)
+    const view = render(athleteCard('female', 'unmapped_placeholder_lift'), {
+      wrapper: AllTheProviders,
+    })
+    expect(view.getByText('icon tile')).toBeTruthy()
+    expect(mockPlayers.athletes).toEqual([])
+  })
+
+  it('shows the fallback for the female athlete too where the figure cannot be drawn', () => {
+    setFigureInWorkout(true)
+    mockHost.canDraw = false
+    const view = render(athleteCard('female'), { wrapper: AllTheProviders })
+    expect(view.getByText('icon tile')).toBeTruthy()
   })
 })
 
