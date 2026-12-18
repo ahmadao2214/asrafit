@@ -186,13 +186,13 @@ test('Soccer and Track share the approved sprint with different athletes', async
       n: 150,
     },
     {
-      light: '/assets/exercises/93c1cb1a453040c1.mp4',
-      dark: '/assets/exercises/2ac1a0afacff7725.mp4',
+      light: '/assets/exercises/c2d2b2da29c9e7ae.mp4',
+      dark: '/assets/exercises/7b4edff616cfb7cf.mp4',
       n: 150,
     },
     {
-      light: '/assets/exercises/2e62b5d51f1ec822.mp4',
-      dark: '/assets/exercises/14ce0f898e1b8a8b.mp4',
+      light: '/assets/exercises/611266b7934baf47.mp4',
+      dark: '/assets/exercises/06a86c672be29ac1.mp4',
       n: 180,
     },
   ])
