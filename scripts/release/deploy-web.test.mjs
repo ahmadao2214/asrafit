@@ -11,6 +11,7 @@ import {
   pageProblems,
   parseArgs,
   redact,
+  responseJson,
   stagePrebuilt,
   webBundleFiles,
   webEnv,
@@ -107,5 +108,16 @@ describe('redact', () => {
     expect(safe).not.toContain('tok_abc123')
     expect(safe).toContain('--token <redacted>')
     expect(redact('vercel --token=xyz', [])).toBe('vercel --token=<redacted>')
+  })
+})
+
+describe('responseJson', () => {
+  it('reads an empty Vercel response as null instead of failing the deploy', async () => {
+    // Promote answered 201 with no body on the first live run (2026-12-18)
+    expect(await responseJson(new Response('', { status: 201 }))).toBe(null)
+    expect(await responseJson(new Response(null, { status: 204 }))).toBe(null)
+    expect(await responseJson(new Response('{"deploymentId":"dpl_1"}'))).toEqual({
+      deploymentId: 'dpl_1',
+    })
   })
 })
