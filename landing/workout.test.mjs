@@ -546,12 +546,20 @@ async function phoneWithMotion(init) {
   const cdp = await tab.context().newCDPSession(tab)
   const quietly = (expression) =>
     cdp.send('Runtime.evaluate', { expression, userGesture: false, awaitPromise: true })
-  return { tab, clips, quietly }
+  // Polls without a gesture: waitForFunction's polls would unlock autoplay before the page tries it.
+  const until = async (expression) => {
+    for (const end = Date.now() + 10000; Date.now() < end;) {
+      if ((await quietly(expression)).result.value) return
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    throw new Error(`Still false after 10 s: ${expression}`)
+  }
+  return { tab, clips, quietly, until }
 }
 
 test('when the browser blocks autoplay, picking a sport starts the clips', async () => {
   // Brave can block even muted autoplay until the person taps the page. Count the plays it lets through.
-  const { tab, quietly } = await phoneWithMotion(() => {
+  const { tab, quietly, until } = await phoneWithMotion(() => {
     const play = HTMLMediaElement.prototype.play
     window.played = []
     HTMLMediaElement.prototype.play = function () {
@@ -563,7 +571,7 @@ test('when the browser blocks autoplay, picking a sport starts the clips', async
   })
   try {
     await quietly("document.querySelector('.progression').scrollIntoView({ block: 'center' })")
-    await tab.waitForFunction(() => pausedByUser)
+    await until('pausedByUser')
     expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
     await quietly("document.getElementById('exampleSport').focus()")
     await tab.keyboard.press('V')
