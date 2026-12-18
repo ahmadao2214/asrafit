@@ -8,6 +8,7 @@ import type { LiftRow, PrescribedExercise } from '../lib/workoutScreens'
 /** A template exercise as the warm-up reads it. */
 export interface WarmupSource<TId extends string = string> extends SectionedExercise {
   exerciseId: TId
+  equipmentSkipped?: boolean
   sets: number
   reps: string
   restSeconds: number
@@ -75,16 +76,18 @@ export function groupWarmupPhases<TId extends string>(
 export function warmupStepsOf<TId extends string>(
   templateExercises: readonly WarmupSource<TId>[]
 ): { steps: WarmupStep<TId>[]; minutes: number } {
-  const steps = warmupExercises(templateExercises).map((exercise): WarmupStep<TId> => ({
-    exerciseId: exercise.exerciseId,
-    name: exercise.exercise?.name ?? 'Exercise',
-    sets: exercise.sets,
-    reps: exercise.reps,
-    restSeconds: exercise.restSeconds,
-    warmupPhase: exercise.warmupPhase,
-    section: 'warmup',
-    orderIndex: exercise.orderIndex,
-  }))
+  const steps = warmupExercises(templateExercises)
+    .filter((row) => !row.equipmentSkipped)
+    .map((exercise): WarmupStep<TId> => ({
+      exerciseId: exercise.exerciseId,
+      name: exercise.exercise?.name ?? 'Exercise',
+      sets: exercise.sets,
+      reps: exercise.reps,
+      restSeconds: exercise.restSeconds,
+      warmupPhase: exercise.warmupPhase,
+      section: 'warmup',
+      orderIndex: exercise.orderIndex,
+    }))
   return { steps, minutes: warmupMinutes(steps, WARMUP_PHASES) }
 }
 
@@ -101,7 +104,7 @@ export function warmupStepPrescription(step: Pick<WarmupStep, 'sets' | 'reps'>):
 
 /** The warm-up as its read-only sheet shows it (Workout detail and Today). */
 export interface WarmupSheetContent {
-  /** "~8 min · 3 phases · 9 exercises" */
+  /** "~8 min · 9 exercises" */
   summary: string
   steps: LiftRow[]
 }
@@ -119,7 +122,6 @@ export function warmupSheetDataOf<TId extends string>(
   return {
     summary: warmupSummary({
       durationMin: minutes,
-      phaseCount: new Set(steps.map((step) => step.warmupPhase).filter(Boolean)).size,
       exerciseCount: steps.length,
     }),
     steps: warmupSheetRows(steps),

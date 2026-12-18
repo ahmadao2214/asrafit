@@ -246,6 +246,7 @@ export interface SegmentedProps<T extends string> {
    * segments beside other controls (Week | Month). Labels never wrap.
    */
   fitContent?: boolean
+  disabled?: boolean
   testID: string
 }
 
@@ -254,7 +255,9 @@ const NO_WRAP = Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as TextStyle) 
 
 /**
  * Two or more segments. The chosen segment takes a `marker` stroke and a
- * `marker` label; no segment has a fill.
+ * `marker` label; no segment has a fill. Choosing never moves a label: every
+ * label keeps one weight, and the stroke is drawn over the segment, not
+ * around it.
  */
 export function Segmented<T extends string>({
   options,
@@ -262,8 +265,10 @@ export function Segmented<T extends string>({
   onChange,
   label,
   fitContent = false,
+  disabled = false,
   testID,
 }: SegmentedProps<T>) {
+  const pick = disabled || !onChange ? undefined : onChange
   const roles = useSystemRoles()
   const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
   return (
@@ -287,27 +292,42 @@ export function Segmented<T extends string>({
             testID={`${testID}-${option.value}`}
             role="radio"
             accessibilityRole="radio"
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, disabled }}
             aria-checked={selected}
-            onPress={() => onChange?.(option.value)}
-            {...spaceActivates(onChange ? () => onChange(option.value) : undefined)}
+            disabled={disabled}
+            onPress={() => pick?.(option.value)}
+            {...spaceActivates(pick ? () => pick(option.value) : undefined)}
             style={({ pressed }): ViewStyle => ({
               ...(fitContent ? { flexGrow: 1, flexShrink: 0 } : { flex: 1 }),
               minHeight: MIN_TOUCH,
-              paddingHorizontal: 14,
+              // Equal segments centre their label, so padding only guards the edges:
+              // "Bodyweight" fits a third of a 360-point phone
+              paddingHorizontal: fitContent ? 14 : 4,
               borderRadius: RADIUS_ROLES.container - 4,
-              borderWidth: selected ? 2 : 0,
-              borderColor: String(roles.marker),
               backgroundColor: 'transparent',
               alignItems: 'center',
               justifyContent: 'center',
-              opacity: pressed ? MUTED_OPACITY : 1,
+              opacity: pressed || disabled ? MUTED_OPACITY : 1,
               cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
             })}
           >
+            {selected ? (
+              <View
+                testID={`${testID}-${option.value}-stroke`}
+                pointerEvents="none"
+                position="absolute"
+                t={0}
+                r={0}
+                b={0}
+                l={0}
+                rounded={RADIUS_ROLES.container - 4}
+                borderWidth={2}
+                borderColor={roles.marker}
+              />
+            ) : null}
             <Body
               color={color}
-              fontWeight={selected ? '700' : '500'}
+              fontWeight="600"
               selectable={false}
               numberOfLines={1}
               style={NO_WRAP}

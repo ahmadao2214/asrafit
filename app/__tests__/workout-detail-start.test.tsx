@@ -55,7 +55,15 @@ let mockParams: { id: string; from?: string; sheet?: string } = { id: 'template_
 const mockBack = jest.fn()
 
 jest.mock('convex/react', () => ({
-  useQuery: (name: string) => mockQueries[name] ?? null,
+  useQuery: (
+    name: string,
+    args: { equipmentSetup?: { mode: string }; restoreIndices?: number[] }
+  ) => {
+    if (name === 'getWorkoutWithScaling' && args?.equipmentSetup?.mode === 'home') {
+      return args.restoreIndices?.includes(1) ? mockQueries.original : mockQueries.home
+    }
+    return mockQueries[name] ?? null
+  },
   useMutation: (name: string) =>
     ({ startSession: mockStart, setTodayFocus: mockSetFocus })[name] ?? jest.fn(),
 }))
@@ -123,6 +131,81 @@ describe('Workout detail', () => {
     }
   })
 
+  it('previews Home, restores a lift and skips a gap for just this session', async () => {
+    const gym = { mode: 'gym', gear: [] }
+    const home = { mode: 'home', gear: [] }
+    const change = {
+      sourceSlug: 'goblet_squat',
+      sourceName: 'Goblet Squat',
+      missing: ['Dumbbell'],
+      replacementName: 'Bodyweight Squat',
+      restored: false,
+    }
+    const gap = {
+      ...template.exercises[2],
+      equipmentNeeds: ['barbell'],
+      equipmentChange: {
+        sourceSlug: 'romanian_deadlift',
+        sourceName: 'Romanian Deadlift',
+        missing: ['Barbell'],
+        restored: false,
+      },
+    }
+    mockQueries.getWorkoutWithScaling = { ...template, equipmentSetup: gym }
+    mockQueries.home = {
+      ...template,
+      equipmentSetup: home,
+      exercises: [
+        template.exercises[0],
+        exercise('bodyweight_squat', 'Bodyweight Squat', { equipmentChange: change }),
+        gap,
+      ],
+    }
+    mockQueries.original = {
+      ...template,
+      equipmentSetup: home,
+      exercises: [
+        template.exercises[0],
+        { ...template.exercises[1], equipmentChange: { ...change, restored: true } },
+        gap,
+      ],
+    }
+    const view = renderRoute()
+    // Home with no gear saved yet: the lifts preview as bodyweight while the list opens
+    fireEvent.press(view.getByTestId('workout-equipment-home'))
+    expect(view.getByTestId('workout-equipment-home').props.accessibilityState.selected).toBe(true)
+    expect(view.getByText('Bodyweight Squat')).toBeTruthy()
+    // One control per swap, no caption: the Home setting already says why
+    expect(view.queryByTestId('equipment-swap-goblet_squat')).toBeNull()
+    expect(view.getByTestId('equipment-restore-goblet_squat')).toHaveTextContent('Use Goblet Squat')
+    fireEvent.press(view.getByTestId('equipment-restore-goblet_squat'))
+    expect(view.getByText('Goblet Squat')).toBeTruthy()
+    expect(view.getByTestId('equipment-restore-goblet_squat')).toHaveTextContent(
+      'Use Bodyweight Squat'
+    )
+    expect(view.queryByText(/Requires/)).toBeNull()
+    // The row names the gear; the note under it is only the Skip
+    expect(view.getByTestId('workout-detail-lift-romanian_deadlift-supporting')).toHaveTextContent(
+      'Needs barbell'
+    )
+    expect(view.queryByTestId('equipment-gap-romanian_deadlift')).toBeNull()
+    fireEvent.press(view.getByTestId('equipment-skip-romanian_deadlift'))
+    expect(view.getByTestId('equipment-skip-romanian_deadlift')).toHaveTextContent('Undo skip')
+    // The row itself says so before Start saves the skip
+    expect(view.getByRole('button', { name: /^Romanian Deadlift, .*Skipped$/ })).toBeTruthy()
+    await act(async () => {
+      fireEvent.press(view.getByTestId('workout-detail-primary'))
+    })
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        equipmentSetup: home,
+        restoreIndices: [1],
+        skipEquipmentIndices: [2],
+        previewExerciseIds: ['cat_cow', 'goblet_squat', 'romanian_deadlift'],
+      })
+    )
+  })
+
   it('names the week the workout is scheduled in, not its template week (#275)', () => {
     // A week-4 workout moved into week 5
     mockQueries.getWorkoutWithScaling = { ...template, week: 4, scheduledWeek: 5 }
@@ -136,7 +219,7 @@ describe('Workout detail', () => {
     expect(getByTestId('workout-detail-lift-goblet_squat-value')).toHaveTextContent('4 × 8')
     expect(getByText('35 lb')).toBeTruthy()
     expect(getByTestId('workout-detail-lift-romanian_deadlift-value')).toHaveTextContent('3 × 10')
-    expect(getByText('Pick a load')).toBeTruthy()
+    expect(queryByText('Pick a load')).toBeNull()
     expect(getByTestId('workout-detail-warmup')).toBeTruthy()
     expect(getByText('Dumbbell')).toBeTruthy()
     // The warm-up step is not a lift
@@ -356,6 +439,8 @@ describe('Workout detail', () => {
         },
       ],
     }
+    // What the backend sends every athlete who trains at a gym: redo still starts in one tap
+    mockQueries.getWorkoutWithScaling = { ...template, equipmentSetup: { mode: 'gym', gear: [] } }
     const { getByTestId, getByText, queryByText } = renderRoute()
 
     expect(getByTestId('workout-review-context')).toHaveTextContent('Wed, Nov 25 · Done')

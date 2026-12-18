@@ -84,6 +84,7 @@ const mockCalendar = {
     },
   },
 }
+let mockHome = false
 let mockReassessment: any = null
 // The calendar (with the unlocked phases) and today's session; undefined while loading
 let mockCalendarValue: any = mockCalendar
@@ -103,7 +104,9 @@ jest.mock('convex/react', () => ({
   useQuery: (name: string) =>
     ({
       getCurrentProgramState: programState,
-      getTodayWorkout: todayWorkout,
+      getTodayWorkout: mockHome
+        ? { ...todayWorkout, equipmentSetup: { mode: 'home', gear: [] } }
+        : todayWorkout,
       getWorkoutWithScaling: todayWorkout,
       getReassessmentStatus: mockReassessment,
       getFullProgramCalendar: mockCalendarValue,
@@ -204,6 +207,7 @@ describe('Today route', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     track = jest.spyOn(analytics, 'track')
+    mockHome = false
     mockAccount = 'ready'
     mockCalendarValue = mockCalendar
     mockSessionForTemplate = null
@@ -287,6 +291,14 @@ describe('Today route', () => {
     } finally {
       jest.useRealTimers()
     }
+  })
+
+  it('opens the preview before starting a Home workout with potential gaps', () => {
+    mockHome = true
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('today-primary'))
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+    expect(mockStart).not.toHaveBeenCalled()
   })
 
   it('starts the workout from Start Workout and lands in execution', async () => {

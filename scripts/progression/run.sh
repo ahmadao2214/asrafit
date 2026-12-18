@@ -27,6 +27,9 @@ mkdir project
 cd project
 rsync -a --exclude __tests__ --exclude auth.config.ts "$root/convex" "$root/lib" .
 cp "$root/package.json" .
+# convex/equipmentFixture.ts reads the E2E host list from here
+mkdir -p scripts/verify
+cp "$root/scripts/verify/targets.mjs" scripts/verify/
 cp "$root/scripts/progression/fixture.js" convex/progressionFixture.js
 ln -s "$root/node_modules" node_modules
 free_port() { node -e "const server = require('node:net').createServer(); server.listen(0, '127.0.0.1', () => {console.log(server.address().port); server.close()})"; }

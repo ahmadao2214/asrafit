@@ -45,6 +45,28 @@ const record = (
 })
 
 describe('startExecution', () => {
+  it('a planned equipment skip neither finishes the warm-up nor lands on the skipped lift', () => {
+    const skipped = [{ completed: false, skipped: true }]
+    const rows = [
+      { ...warmup('med_ball'), equipmentSkipped: true },
+      warmup('cat_cow'),
+      { ...main('sled', 1), equipmentSkipped: true },
+      main('lunges', 1),
+    ]
+    const saved = [
+      { ...record('med_ball', skipped, true), skipped: true },
+      record('cat_cow', fresh(1)),
+      record('sled', skipped, true),
+      record('lunges', fresh(1)),
+    ]
+    expect(startExecution(rows, saved, undefined)).toMatchObject({
+      warmupDone: false,
+      position: 1,
+      hasProgress: false,
+    })
+    expect(startExecution(rows, saved, undefined, true).warmupDone).toBe(true)
+  })
+
   it('keeps one completion per main exercise in template order and sets the warm-up aside', () => {
     const start = startExecution(
       template,

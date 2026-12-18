@@ -34,6 +34,7 @@ import {
   sportIdForSlug,
 } from '../lib/firstRunScreens'
 import { selectionFeedback } from '../lib/haptics'
+import { GYM_SETUP } from '../lib/trainingEquipment'
 import type { SportSlug } from '../lib/sportTokens'
 import { useFirstRunDraft } from './useFirstRunDraft'
 import { useSportScheme } from './useSportScheme'
@@ -196,6 +197,11 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
       scheme,
       scorebug,
       trainingDays,
+      equipmentSetup: draft.answers.equipmentSetup ?? GYM_SETUP,
+      onChangeEquipmentSetup: (equipmentSetup) => {
+        selectionFeedback()
+        void save({ equipmentSetup })
+      },
       onChangeTrainingDays: (next: number[]) => {
         selectionFeedback()
         void save({ trainingDays: shownTrainingDays(next) })

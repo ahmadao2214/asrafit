@@ -140,6 +140,8 @@ describe('First Run Intake (Steps 1–4)', () => {
           sport="basketball"
           scheme={scheme}
           trainingDays={DEFAULT_TRAINING_DAYS}
+          equipmentSetup={{ mode: 'gym', gear: [] }}
+          onChangeEquipmentSetup={jest.fn()}
           onChangeTrainingDays={jest.fn()}
           onContinue={jest.fn()}
           onBack={jest.fn()}
@@ -444,6 +446,8 @@ describe('First Run Intake (Steps 1–4)', () => {
           sport="soccer"
           scheme="chalkboard"
           trainingDays={[1, 3, 5]}
+          equipmentSetup={{ mode: 'gym', gear: [] }}
+          onChangeEquipmentSetup={jest.fn()}
           onChangeTrainingDays={onChangeTrainingDays}
           onContinue={onContinue}
         />,
@@ -486,6 +490,8 @@ describe('First Run Intake (Steps 1–4)', () => {
           sport="soccer"
           scheme="chalkboard"
           trainingDays={[]}
+          equipmentSetup={{ mode: 'gym', gear: [] }}
+          onChangeEquipmentSetup={jest.fn()}
           onChangeTrainingDays={onChangeTrainingDays}
           onContinue={onContinue}
         />

@@ -83,6 +83,36 @@ url: ${VERIFY_URL}
 # name, so check the screen icon's own testID here.
 - assertNotVisible:
     id: "report-bug"
+# An older program has no preference and opens as Gym. Save an explicit
+# Home default with one item, then check the saved row and inspect the program.
+- extendedWaitUntil:
+    visible:
+      id: "Training equipment, Gym"
+    timeout: 30000
+- tapOn:
+    id: "settings-equipment|Training equipment, Gym"
+- tapOn:
+    id: "settings-equipment-home|Home"
+- tapOn:
+    id: "settings-equipment-gear-dumbbell|Dumbbells"
+- repeat:
+    while:
+      notVisible:
+        id: "settings-equipment-save|Save changes"
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 50%
+          duration: 500
+- takeScreenshot: 01a-equipment
+- tapOn:
+    id: "settings-equipment-save|Save changes"
+- extendedWaitUntil:
+    visible:
+      id: "Training equipment, Home"
+    timeout: 30000
+- takeScreenshot: 01b-equipment-saved
 # The pilot deployment starts with OAuth closed. On an approved adult
 # deployment exercise consent, refusal and revocation as well.
 - extendedWaitUntil:
@@ -105,6 +135,16 @@ url: ${VERIFY_URL}
     commands:
       # Access is off for a new athlete: no address, no setup steps. The section
       # appears once the server has confirmed the athlete is an adult.
+      - repeat:
+          while:
+            notVisible:
+              id: "settings-assistant-access|Assistant access"
+          times: 3
+          commands:
+            - swipe:
+                start: 50%, 75%
+                end: 50%, 48%
+                duration: 500
       - extendedWaitUntil:
           visible: "Connect your AI assistant"
           timeout: 15000

@@ -37,7 +37,7 @@ export interface LiftRow {
   name: string
   /** "4 × 6", or "3 × 30s". Tabular. */
   prescription: string
-  /** "135 lb", "Bodyweight", "75% of 1RM". */
+  /** "135 lb", "Needs dumbbells", "Bodyweight", or empty. */
   note: string
 }
 
@@ -99,7 +99,7 @@ export interface ExerciseDetailData {
   /** Read aloud for the prescription. */
   prescriptionLabel: string
   /**
-   * "Rest 2:00 · Tempo 3-1-1-0", or null. No share of the max: the reps and
+   * "Rest 2:00", or null. No share of the max: the reps and
    * the load are the prescription.
    */
   detail: string | null
@@ -146,7 +146,7 @@ export interface QueueEntry {
   id: string
   name: string
   meta: string
-  state: 'done' | 'current' | 'upcoming'
+  state: 'done' | 'current' | 'upcoming' | 'skipped'
 }
 
 export interface ExecuteQueueData {
@@ -236,6 +236,9 @@ export interface FinishData {
 
 /** A template exercise as the scaled Convex queries return it. */
 export interface PrescribedExercise {
+  equipmentSkipped?: boolean
+  /** What the lift needs beyond bodyweight, readable: ["dumbbells", "bench"]. */
+  equipmentNeeds?: readonly string[]
   exerciseId: string
   sets: number
   reps: string
@@ -335,16 +338,15 @@ export function prescriptionWithLoad(exercise: PrescribedExercise): string {
 }
 
 /**
- * The line under a lift's name: its load, "Bodyweight", the share of the max
- * to work at (main barbell lifts only), or the effort to work at.
+ * The line under a lift's name: its load when there is one, then the gear it
+ * needs ("Needs dumbbells, bench"), or "Bodyweight" when it needs none. The
+ * row never asks for a load or shows the share of the max: the load is chosen
+ * in the workout.
  */
 export function liftNote(exercise: PrescribedExercise): string {
-  const load = formatLoad(exercise.targetWeight)
-  if (load) return load
-  if (exercise.isBodyweight) return 'Bodyweight'
-  if (exercise.percentOf1RM) return `${exercise.percentOf1RM}% of 1RM`
-  if (exercise.rpeTarget) return rpeLabel(exercise.rpeTarget)
-  return 'Pick a load'
+  const needs = exercise.equipmentNeeds?.length ? `Needs ${exercise.equipmentNeeds.join(', ')}` : ''
+  const note = [formatLoad(exercise.targetWeight), needs].filter(Boolean).join(' · ')
+  return note || (exercise.isBodyweight ? 'Bodyweight' : '')
 }
 
 /** "single_leg" → "Single leg". */
@@ -370,7 +372,7 @@ export function liftRows(exercises: readonly PrescribedExercise[]): LiftRow[] {
     id: ids[index],
     name: nameOf(exercise),
     prescription: prescriptionOf(exercise),
-    note: liftNote(exercise),
+    note: exercise.equipmentSkipped ? 'Skipped' : liftNote(exercise),
   }))
 }
 
@@ -408,7 +410,7 @@ export function workoutDetailData(input: {
   minutes?: number
   /** Main exercises, in the athlete's order. */
   exercises: readonly PrescribedExercise[]
-  /** "~8 min · 3 phases · 9 exercises", or null with no warm-up. */
+  /** "~8 min · 9 exercises", or null with no warm-up. */
   warmupSummary: string | null
   notice?: WorkoutNotice | null
   primaryLabel: string | null
@@ -572,11 +574,7 @@ export function exerciseDetailData(input: {
   // With no load and no %1RM to work at, the effort is the target
   const effort =
     !load && !exercise.percentOf1RM && exercise.rpeTarget ? rpeLabel(exercise.rpeTarget) : null
-  const detail = [
-    effort,
-    rest && rest > 0 ? `Rest ${formatClock(rest)}` : null,
-    exercise.tempo ? `Tempo ${exercise.tempo}` : null,
-  ].filter(Boolean)
+  const detail = [effort, rest && rest > 0 ? `Rest ${formatClock(rest)}` : null].filter(Boolean)
 
   return {
     context: input.workoutName,
@@ -684,8 +682,8 @@ export function executeData(input: {
   // A count the prescription states with its own unit is read as a number
   const plainReps = isPlainReps(reps)
   const current = nextSetIndex(sets)
-  const isLast = position === exercises.length - 1
-  const nextExercise = exercises[position + 1]
+  const nextExercise = exercises.find((row, i) => i > position && !row.equipmentSkipped)
+  const isLast = !nextExercise
 
   const rows = sets.map((set, index): ExecuteSetRow => {
     const done = isLoggedSet(set)
@@ -753,6 +751,9 @@ export function executeQueueData(input: {
   const ids = liftIds(exercises)
   const entries: QueueEntry[] = exercises.map((exercise, index) => {
     const completion = completions[index]
+    if (exercise.equipmentSkipped && completion?.sets.every((set) => set.skipped)) {
+      return { id: ids[index], name: nameOf(exercise), meta: 'Skipped', state: 'skipped' }
+    }
     if (index === position) {
       return {
         id: ids[index],
@@ -770,7 +771,9 @@ export function executeQueueData(input: {
           state: 'upcoming',
         }
   })
-  const done = completions.filter((completion) => completion?.completed).length
+  const done = completions.filter(
+    (completion, index) => completion?.completed && entries[index]?.state !== 'skipped'
+  ).length
 
   return {
     summary: `${done} of ${exercises.length} done`,

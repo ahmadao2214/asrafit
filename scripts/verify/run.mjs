@@ -844,6 +844,10 @@ function assertInspected(parsed, expected, describe) {
   }
 }
 
+function setupWithoutGear(setup, mode) {
+  return setup?.mode === mode && Array.isArray(setup.gear) && setup.gear.length === 0
+}
+
 // The First Run must leave the account and program it saves together: intake
 // done, GPP week 1 day 1, and the first launch time sent with the intake.
 export function assertFirstRun(output, email) {
@@ -861,7 +865,98 @@ export function assertFirstRun(output, email) {
     },
     `the First Run left ${email} short of a saved GPP week 1 day 1 program`
   )
+  if (!setupWithoutGear(parsed.equipmentSetup, 'home')) {
+    throw new Error(`First Run did not save bodyweight-only Home for ${email}.`)
+  }
   return parsed
+}
+
+export function assertSettingsEquipment(output, email) {
+  const parsed = parseInspect(output)
+  const setup = parsed?.equipmentSetup
+  if (
+    !parsed?.found ||
+    setup?.mode !== 'home' ||
+    !Array.isArray(setup.gear) ||
+    setup.gear.length !== 1 ||
+    setup.gear[0] !== 'dumbbell'
+  ) {
+    throw new Error(`App settings did not save Home with dumbbells for ${email}.`)
+  }
+  return { equipmentSetup: parsed.equipmentSetup }
+}
+
+// Compare the stored rows with the catalog and the original template, not
+// just with the snapshot. A preview-only swap or a different variant fails.
+export function assertWorkoutEquipment(output, email) {
+  const parsed = parseInspect(output)
+  const ids = parsed?.equipmentIds
+  const sessions = parsed?.sessions
+  const session = Array.isArray(sessions) && sessions.length === 1 ? sessions[0] : null
+  if (
+    !parsed?.found ||
+    !ids?.back_squat ||
+    !ids.bodyweight_squat ||
+    !ids.trap_bar_deadlift ||
+    new Set([ids.back_squat, ids.bodyweight_squat, ids.trap_bar_deadlift]).size !== 3 ||
+    !setupWithoutGear(parsed.equipmentSetup, 'gym')
+  ) {
+    throw new Error(`Expected the equipment fixture with its original Gym default for ${email}.`)
+  }
+  if (session?.status !== 'in_progress' || !setupWithoutGear(session.equipmentSetup, 'home')) {
+    throw new Error(`Expected one in-progress bodyweight-only Home session for ${email}.`)
+  }
+  const {
+    templateExerciseIds,
+    exerciseIds,
+    mainIndices,
+    prescriptions,
+    loggedIndices,
+    skippedIndices,
+  } = session
+  if (
+    ![
+      templateExerciseIds,
+      exerciseIds,
+      mainIndices,
+      prescriptions,
+      loggedIndices,
+      skippedIndices,
+    ].every(Array.isArray) ||
+    templateExerciseIds.length !== exerciseIds.length ||
+    mainIndices.length < 2 ||
+    mainIndices.length !== prescriptions.length ||
+    !mainIndices.every(
+      (index, i) =>
+        prescriptions[i]?.sourceId === templateExerciseIds[index] &&
+        prescriptions[i]?.exerciseId === exerciseIds[index]
+    )
+  ) {
+    throw new Error('Saved exercises and prescriptions do not match the workout template.')
+  }
+  const [squat, deadlift] = mainIndices
+  if (
+    templateExerciseIds[squat] !== ids.back_squat ||
+    exerciseIds[squat] !== ids.bodyweight_squat ||
+    !loggedIndices.includes(squat) ||
+    skippedIndices.includes(squat)
+  ) {
+    throw new Error('Expected Back Squat replaced by Bodyweight Squat.')
+  }
+  if (
+    templateExerciseIds[deadlift] !== ids.trap_bar_deadlift ||
+    exerciseIds[deadlift] !== ids.trap_bar_deadlift ||
+    prescriptions[1].equipmentSkipped !== true ||
+    !skippedIndices.includes(deadlift)
+  ) {
+    throw new Error('Expected the original Trap Bar Deadlift with every set skipped.')
+  }
+  return {
+    equipmentSetup: parsed.equipmentSetup,
+    sessionSetup: session.equipmentSetup,
+    swap: prescriptions[0],
+    skipped: prescriptions[1],
+  }
 }
 
 // The workout loop starts an onboarded persona at GPP week 1 day 1 with no
@@ -946,6 +1041,8 @@ export function assertReassessment(output, email) {
 // Checks run on the account after the flow passes, by flow.
 const inspectChecks = {
   'first-run': assertFirstRun,
+  'app-settings': assertSettingsEquipment,
+  'workout-equipment': assertWorkoutEquipment,
   'workout-loop': assertWorkoutLoop,
   reassessment: assertReassessment,
 }
@@ -962,7 +1059,7 @@ const personaInspectArgs = (persona) => [
   '--json',
 ]
 
-function inspectPersona(persona, flow) {
+export function inspectPersona(persona, flow) {
   return finishInspect(
     spawnSync(process.execPath, personaInspectArgs(persona), { cwd: root, encoding: 'utf8' }),
     persona,

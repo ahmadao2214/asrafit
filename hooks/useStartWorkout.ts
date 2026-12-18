@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
-import type { Doc } from '../convex/_generated/dataModel'
+import type { EquipmentSetup } from '../lib/trainingEquipment'
+import type { Doc, Id } from '../convex/_generated/dataModel'
 import { analytics } from '../lib/analytics'
 import { PAUSED_SESSION_MESSAGE } from '../lib/sessionTiming'
 import { startErrorMessage } from '../lib/startWorkout'
@@ -9,6 +10,12 @@ import { athleteDayOf } from '../lib/trainingScreens'
 
 export interface StartWorkoutRequest {
   template: Pick<Doc<'program_templates'>, '_id' | 'phase' | 'week' | 'day'>
+  equipment?: {
+    equipmentSetup: EquipmentSetup
+    restoreIndices: number[]
+    skipEquipmentIndices: number[]
+    previewExerciseIds: Id<'exercises'>[]
+  }
   isRedo?: boolean
   /** Main exercises' template indices, from `startOrderArg`; undefined keeps the template's order. */
   exerciseOrder?: number[]
@@ -34,6 +41,7 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
     async ({
       template,
       isRedo = false,
+      equipment,
       exerciseOrder,
       makeTodayFocus,
       pausedElsewhere,
@@ -56,6 +64,7 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
           ...athleteDayOf(new Date()),
           templateId,
           exerciseOrder,
+          ...equipment,
         })
         if (result.isExisting === false && period !== null && period === analytics.capturePeriod) {
           analytics.trackWorkoutOpened({

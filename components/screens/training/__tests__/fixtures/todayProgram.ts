@@ -106,7 +106,7 @@ export const TODAY_WITH_WARMUP: TodayData = {
 
 /** The warm-up sheet the warm-up row opens over Today. Reading only. */
 export const TODAY_WARMUP_SHEET: WarmupSheetData = {
-  summary: '~8 min · 4 phases · 6 exercises',
+  summary: '~8 min · 6 exercises',
   steps: [
     { id: 'w1', name: 'Foam Roll Quads', prescription: '1 × 45s', note: '' },
     { id: 'w2', name: 'Foam Roll Upper Back', prescription: '1 × 45s', note: '' },

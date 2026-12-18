@@ -5,6 +5,7 @@ import { Platform, Share, StyleSheet } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import type { EquipmentSetup } from '../../lib/trainingEquipment'
 
 const mockBack = jest.fn()
 jest.mock('expo-router', () => ({
@@ -15,11 +16,21 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
+let mockEquipment: EquipmentSetup | undefined
+const mockSaveEquipment = jest.fn()
 jest.mock('convex/react', () => ({
   useConvex: () => ({}),
-  useQuery: () => undefined,
+  useQuery: (reference: never) =>
+    jest.requireActual('convex/server').getFunctionName(reference) ===
+    'userPrograms:getCurrentProgramState'
+      ? { equipmentSetup: mockEquipment }
+      : undefined,
   useQueries: () => ({ status: { eligible: true, granted: true } }),
-  useMutation: () => jest.fn(),
+  useMutation: (reference: never) =>
+    jest.requireActual('convex/server').getFunctionName(reference) ===
+    'userPrograms:setEquipmentSetup'
+      ? mockSaveEquipment
+      : jest.fn(),
   useAction: () => jest.fn(),
 }))
 
@@ -42,6 +53,8 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 describe('App settings', () => {
   const saved = process.env.EXPO_PUBLIC_CONVEX_URL
   beforeEach(() => {
+    mockEquipment = { mode: 'gym', gear: [] }
+    mockSaveEquipment.mockReset()
     mockUser = {
       _id: 'user_1',
       assistantAccess: { version: ASSISTANT_ACCESS_VERSION, allowedAt: 1 },
@@ -49,6 +62,73 @@ describe('App settings', () => {
   })
   afterEach(() => {
     process.env.EXPO_PUBLIC_CONVEX_URL = saved
+  })
+
+  it('edits the default in one row, saving only when confirmed', async () => {
+    const { getByTestId, queryByTestId, rerender } = render(<AthleteSettingsScreen />, { wrapper })
+    expect(getByTestId('settings-equipment-value')).toHaveTextContent('Gym')
+    fireEvent.press(getByTestId('settings-equipment'))
+    fireEvent.press(getByTestId('settings-equipment-home'))
+    fireEvent.press(getByTestId('settings-equipment-gear-pull_up_bar'))
+    fireEvent.press(getByTestId('settings-equipment-cancel'))
+    expect(mockSaveEquipment).not.toHaveBeenCalled()
+    expect(queryByTestId('settings-equipment-selector')).toBeNull()
+    fireEvent.press(getByTestId('settings-equipment'))
+    expect(queryByTestId('settings-equipment-gear-pull_up_bar')).toBeNull()
+    fireEvent.press(getByTestId('settings-equipment-home'))
+    fireEvent.press(getByTestId('settings-equipment-gear-kettlebell'))
+    const next: EquipmentSetup = { mode: 'home', gear: ['kettlebell'] }
+    await act(async () => fireEvent.press(getByTestId('settings-equipment-save')))
+    expect(mockSaveEquipment).toHaveBeenCalledWith({ equipmentSetup: next })
+    expect(queryByTestId('settings-equipment-selector')).toBeNull()
+    mockEquipment = next
+    rerender(<AthleteSettingsScreen />)
+    expect(getByTestId('settings-equipment-value')).toHaveTextContent('Home')
+    fireEvent.press(getByTestId('settings-equipment'))
+    expect(getByTestId('settings-equipment-gear-kettlebell')).toBeChecked()
+    expect(getByTestId('settings-equipment-save')).toBeDisabled()
+    fireEvent.press(getByTestId('settings-equipment-gear-band'))
+    fireEvent.press(getByTestId('settings-equipment-gear-band'))
+    expect(getByTestId('settings-equipment-save')).toBeDisabled()
+  })
+
+  it('keeps a failed edit for retry and disables equipment while saving', async () => {
+    mockEquipment = { mode: 'home', gear: ['bench'] }
+    let fail!: (reason: Error) => void
+    mockSaveEquipment.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject
+      })
+    )
+    const { getByTestId, queryByTestId } = render(<AthleteSettingsScreen />, { wrapper })
+    fireEvent.press(getByTestId('settings-equipment'))
+    fireEvent.press(getByTestId('settings-equipment-gear-bench'))
+    fireEvent.press(getByTestId('settings-equipment-save'))
+    expect(getByTestId('settings-equipment-gear-bench')).toBeDisabled()
+    expect(getByTestId('settings-equipment-gym')).toBeDisabled()
+    expect(getByTestId('settings-equipment-save')).toBeDisabled()
+    await act(async () => fail(new Error('offline')))
+    expect(getByTestId('settings-equipment-error')).toBeTruthy()
+    expect(getByTestId('settings-equipment-gear-bench')).not.toBeChecked()
+    await act(async () => fireEvent.press(getByTestId('settings-equipment-save')))
+    expect(mockSaveEquipment).toHaveBeenCalledTimes(2)
+    expect(mockSaveEquipment).toHaveBeenLastCalledWith({
+      equipmentSetup: { mode: 'home', gear: [] },
+    })
+    expect(queryByTestId('settings-equipment-error')).toBeNull()
+  })
+
+  it('closes an edit on account change and waits for a saved setup before showing the row', () => {
+    const { getByTestId, queryByTestId, rerender } = render(<AthleteSettingsScreen />, { wrapper })
+    fireEvent.press(getByTestId('settings-equipment'))
+    fireEvent.press(getByTestId('settings-equipment-home'))
+    mockUser = { _id: 'other' }
+    rerender(<AthleteSettingsScreen />)
+    expect(queryByTestId('settings-equipment-selector')).toBeNull()
+    mockEquipment = undefined
+    rerender(<AthleteSettingsScreen />)
+    expect(queryByTestId('settings-equipment')).toBeNull()
+    expect(mockSaveEquipment).not.toHaveBeenCalled()
   })
 
   it('shows the connector address for this deployment', () => {
@@ -69,6 +149,7 @@ describe('App settings', () => {
     })
     expect(getByTestId('settings-title')).toHaveTextContent('App settings')
     expect(queryByTestId('settings-privacy-group')).toBeNull()
+    expect(queryByTestId('settings-equipment')).toBeNull()
     expect(queryByTestId('settings-account')).toBeNull()
     expect(queryByTestId('settings-assistant')).toBeNull()
     // Sign out lives on Profile

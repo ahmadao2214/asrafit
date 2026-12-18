@@ -6,7 +6,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { E2E_DEV_HOST, resolveConvexTarget } from './targets.mjs'
+import { E2E_DEV_HOST, resolveConvexTarget, SEEDED_PERSONA_EMAIL } from './targets.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const credentialsFile = path.join(root, 'e2e-artifacts/persona-latest.json')
@@ -18,13 +18,17 @@ const known = new Set(['create', 'review', 'inspect', 'delete', 'sweep', 'help']
 // The one long-lived account, for screen reviews that compare run to run.
 // It never matches emailPatterns, so delete and sweep refuse it.
 export const REVIEW_EMAIL = 'review+clerk_test@example.com'
-const states = new Set(['new', 'onboarded', 'phase-end', 'with-history', 'repeated-week'])
+const states = new Set([
+  'new',
+  'onboarded',
+  'phase-end',
+  'with-history',
+  'repeated-week',
+  'equipment',
+])
 // Generated addresses only. e2e.<run> is the onboarded persona from create.
 // e2e-<run>-signup is the account the First Run flow makes through the UI.
-const emailPatterns = [
-  /^e2e\.\d+\+clerk_test@example\.com$/,
-  /^e2e-\d+-signup\+clerk_test@example\.com$/,
-]
+const emailPatterns = [SEEDED_PERSONA_EMAIL, /^e2e-\d+-signup\+clerk_test@example\.com$/]
 
 // Delete and sweep refuse every address this does not accept.
 export function isGeneratedEmail(email) {
@@ -176,11 +180,23 @@ function printJson(value) {
   if (process.argv.includes('--json')) console.log(JSON.stringify(value))
 }
 
+// resolveConvexTarget has already restricted preview keys to wander-fit-e2e.
+// Local logins and dev keys must point at that project's one dev deployment.
+export function assertEquipmentTarget({ mode, host, clerkSecret }) {
+  if (mode !== 'preview' && host !== E2E_DEV_HOST) {
+    throw new Error('Equipment fixtures require wander-fit-e2e.')
+  }
+  if (!clerkSecret?.startsWith('sk_test_')) {
+    throw new Error('Equipment fixtures require a Clerk test key.')
+  }
+}
+
 async function create() {
   const state = flag('--state') || 'onboarded'
   if (!states.has(state)) fail(`Unknown persona state "${state}".`)
   const shouldSeedRef = process.argv.includes('--seed')
-  convexInvocation()
+  const { mode, host } = convexInvocation()
+  if (state === 'equipment') assertEquipmentTarget({ mode, host, clerkSecret: clerkSecret() })
   const email = `e2e.${Date.now()}${crypto.randomInt(1000, 10000)}+clerk_test@example.com`
   const secretPassword = generatePassword()
   const created = await clerk('/users', {
@@ -428,7 +444,7 @@ if (invokedDirectly) {
   }
 
   if (command === 'help') {
-    console.log(`persona create --state <new|onboarded|phase-end|with-history|repeated-week> --json
+    console.log(`persona create --state <new|onboarded|phase-end|with-history|repeated-week|equipment> --json
 persona review --json   (the long-lived ${REVIEW_EMAIL}; created once, never reset)
 persona inspect <email> --json
 persona delete <email>

@@ -1,3 +1,5 @@
+import { workoutEquipmentArgs } from './equipmentValidators'
+import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { slotKey } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
@@ -392,7 +394,10 @@ export const getById = query({
         exercises: normalizedSessionExercises,
         template: {
           ...template,
-          exercises: scaledExercises,
+          exercises: scaledExercises.map((row) => ({
+            ...row,
+            equipmentNeeds: equipmentNeeds(row.exercise),
+          })),
           // The length of the dose this session shows, as Today and the preview give it
           estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
           // Category-specific context
@@ -732,6 +737,9 @@ const intensityValidator = v.union(v.literal('Low'), v.literal('Moderate'), v.li
  */
 export const startSession = mutation({
   args: {
+    ...workoutEquipmentArgs,
+    skipEquipmentIndices: v.optional(v.array(v.number())),
+    previewExerciseIds: v.optional(v.array(v.id('exercises'))),
     templateId: v.id('program_templates'),
     exerciseOrder: v.optional(v.array(v.number())),
     targetIntensity: v.optional(intensityValidator),
@@ -848,11 +856,34 @@ export const startSession = mutation({
     // session to today's dose rules (see athleteDoseProfile), and the week of
     // the slot it lands in, after the cascade, pins its sets: a later
     // schedule change leaves them alone.
+    const equipment = workoutEquipment(
+      user,
+      args.equipmentSetup ?? userProgram.equipmentSetup,
+      args.restoreIndices
+    )
     const [exerciseMap, maxes] = await Promise.all([
-      loadTemplateExercises(ctx, [template]),
+      loadTemplateExercises(ctx, [template], [], equipment),
       loadMaxes(ctx, user._id),
     ])
-    const rows = dosedRows(template, exerciseMap, profile, maxes)
+    const rows = dosedRows(template, exerciseMap, profile, maxes, equipment)
+    const preview = args.previewExerciseIds
+    const skipped = new Set(args.skipEquipmentIndices)
+    if (
+      (preview &&
+        (preview.length !== rows.length ||
+          rows.some((row, index) => row.exerciseId !== preview[index]))) ||
+      [...skipped].some(
+        (index) =>
+          !preview || !rows[index]?.equipmentChange || rows[index].equipmentChange?.replacementName
+      )
+    ) {
+      throw new ConvexError('This workout changed. Check the equipment preview and try again.')
+    }
+    const prescriptions = rows.map((row, i) => ({
+      sourceId: template.exercises[i].exerciseId,
+      exerciseId: row.exerciseId,
+      ...(skipped.has(i) && { equipmentSkipped: true }),
+    }))
     const scheduledKey = !redo && plan.slot ? slotKey(plan.slot) : undefined
     const savedPick = (cascade?.slotOverrides ?? plan.completion.override?.slotOverrides)?.find(
       (pick) => slotKey(pick) === scheduledKey
@@ -866,24 +897,30 @@ export const startSession = mutation({
       fallbackFor: savedPick?.templateId !== template._id ? savedPick?.templateId : undefined,
       phase: template.phase,
       ageGroup: normalizeAgeGroup(profile.ageGroup),
+      ...(equipment.setup.mode === 'home' && {
+        warmupPrescriptions: prescriptions.filter((_, i) => isWarmupExercise(rows[i])),
+      }),
       prescriptions: rows.flatMap((row, i) =>
         isWarmupExercise(row)
           ? []
           : [
               {
-                sourceId: template.exercises[i].exerciseId,
-                exerciseId: row.exerciseId,
+                ...prescriptions[i],
                 oneRepMax: row.hasOneRepMax ? maxes[row.exerciseId] : undefined,
               },
             ]
       ),
     }
-    const initialExercises = rows.map((row) => ({
-      exerciseId: row.exerciseId,
-      completed: false,
-      skipped: false,
-      sets: buildEmptySetCompletions(row.scaledSets),
-    }))
+    const initialExercises = rows.map((row, i) => {
+      const skip = skipped.has(i)
+      const sets = buildEmptySetCompletions(row.scaledSets)
+      return {
+        exerciseId: row.exerciseId,
+        completed: skip,
+        skipped: skip && isWarmupExercise(row),
+        sets: skip ? sets.map((set) => ({ ...set, skipped: true })) : sets,
+      }
+    })
 
     const now = Date.now()
 
@@ -898,6 +935,7 @@ export const startSession = mutation({
       exerciseOrder: args.exerciseOrder,
       targetIntensity: args.targetIntensity,
       scalingSnapshot,
+      equipmentSetup: equipment.setup,
       ...(redo ? { redo: true } : {}),
       templateSnapshot: {
         name: template.name,

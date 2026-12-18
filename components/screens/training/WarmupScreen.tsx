@@ -252,8 +252,9 @@ function WarmupScreenInner({
       testID={testID}
       footer={
         <ActionButton
-          label="Start Workout"
-          accessibilityLabel={`Start Workout, warm-up ${progress}`}
+          // The workout started at Start: this moves on to the lifts
+          label="Continue Workout"
+          accessibilityLabel={`Continue Workout, warm-up ${progress}`}
           onPress={handleStartWorkout}
           sport={sport}
           scheme={scheme}

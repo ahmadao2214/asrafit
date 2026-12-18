@@ -1,3 +1,4 @@
+import type { WorkoutEquipment } from './workoutEquipment'
 import { ConvexError } from 'convex/values'
 import type { QueryCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
@@ -35,7 +36,7 @@ const alternatives: Record<string, string[]> = {
   toes_to_bar: ['hanging_leg_raise', 'lying_leg_raise'],
 }
 
-function restricted(exercise: Exercise) {
+export function restricted(exercise: Exercise) {
   return exercise.difficulty === 'advanced' || advanced.has(exercise.slug)
 }
 
@@ -48,12 +49,14 @@ function candidateSlugs(exercise: Exercise) {
 export async function loadTemplateExercises(
   ctx: QueryCtx,
   templates: readonly Pick<Doc<'program_templates'>, 'exercises'>[],
-  sessions: readonly Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot'>[] = []
+  sessions: readonly Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot'>[] = [],
+  equipment?: WorkoutEquipment
 ): Promise<Map<string, Doc<'exercises'>>> {
   const ids = new Set(
     templates.flatMap((template) => template.exercises.map((row) => row.exerciseId))
   )
   for (const session of sessions) {
+    for (const row of session.scalingSnapshot?.warmupPrescriptions ?? []) ids.add(row.exerciseId)
     for (const row of session.scalingSnapshot?.prescriptions ?? []) ids.add(row.exerciseId)
   }
   const map = new Map<string, Doc<'exercises'>>()
@@ -67,7 +70,13 @@ export async function loadTemplateExercises(
   const missing = new Set<string>()
   for (const doc of docs) {
     if (!doc) continue
-    for (const slug of candidateSlugs(doc)) if (slug && !map.has(slug)) missing.add(slug)
+    for (const slug of [doc.slug, ...candidateSlugs(doc)]) {
+      if (!slug) continue
+      if (!map.has(slug)) missing.add(slug)
+      if (equipment?.setup.mode === 'home') {
+        for (const target of equipment.swaps[slug] ?? []) if (!map.has(target)) missing.add(target)
+      }
+    }
   }
   const variants = await Promise.all(
     [...missing].map((slug) =>

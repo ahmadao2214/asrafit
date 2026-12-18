@@ -1,3 +1,4 @@
+import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 import { calendarStart, phaseAnchor } from './blockCompletion'
@@ -743,10 +744,12 @@ export const getFullProgramCalendar = query({
       .first()
 
     // Each workout's length at the dose the athlete sees, per phase profile
+    const equipment = workoutEquipment(user, program.equipmentSetup)
     const exerciseDocs = await loadTemplateExercises(
       ctx,
       templates,
-      inProgressSession ? [...completion.logged, inProgressSession] : completion.logged
+      inProgressSession ? [...completion.logged, inProgressSession] : completion.logged,
+      equipment
     )
     const profiles = new Map<string, DoseProfile>()
     for (const phase of PHASE_ORDER) {
@@ -760,10 +763,15 @@ export const getFullProgramCalendar = query({
       const key = `${template._id.toString()}|${templateWeek ?? 'peak'}`
       let minutes = minutesCache.get(key)
       if (minutes === undefined) {
-        minutes = dosedMinutes(template, exerciseDocs, {
-          ...profiles.get(template.phase)!,
-          templateWeek,
-        })
+        minutes = dosedMinutes(
+          template,
+          exerciseDocs,
+          {
+            ...profiles.get(template.phase)!,
+            templateWeek,
+          },
+          equipment
+        )
         minutesCache.set(key, minutes)
       }
       return minutes

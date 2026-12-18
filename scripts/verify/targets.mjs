@@ -1,3 +1,6 @@
+// Only persona create issues addresses of this form.
+export const SEEDED_PERSONA_EMAIL = /^e2e\.\d+\+clerk_test@example\.com$/
+
 // App deployments the verification runner must never export or seed.
 export const BLOCKED_CONVEX_HOSTS = [
   'fleet-mallard-22.convex.cloud',

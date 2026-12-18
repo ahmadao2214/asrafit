@@ -1,6 +1,6 @@
 /**
  * Short meta lines shown under workout titles and in the warmup row.
- * Zero counts are left out instead of printed ("~0 min · 0 phases").
+ * Zero counts are left out instead of printed ("~0 min · 0 exercises").
  */
 
 function plural(count: number, one: string, many: string): string {
@@ -8,21 +8,17 @@ function plural(count: number, one: string, many: string): string {
 }
 
 /**
- * "~8 min · 3 phases · 9 exercises", dropping any part that is zero.
- * A warmup whose exercises carry no phase reads "1 exercise".
+ * "~8 min · 9 exercises", dropping any part that is zero.
  */
 export function warmupSummary({
   durationMin,
-  phaseCount,
   exerciseCount,
 }: {
   durationMin: number
-  phaseCount: number
   exerciseCount: number
 }): string {
   const parts: string[] = []
   if (durationMin > 0) parts.push(`~${durationMin} min`)
-  if (phaseCount > 0) parts.push(plural(phaseCount, 'phase', 'phases'))
   if (exerciseCount > 0) parts.push(plural(exerciseCount, 'exercise', 'exercises'))
   return parts.join(' · ')
 }

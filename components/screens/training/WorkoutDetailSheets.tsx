@@ -8,7 +8,7 @@ import { ListCard } from './TrainingParts'
 
 /** The warm-up as the sheet reads it. */
 export interface WarmupSheetData {
-  /** "~8 min · 3 phases · 9 exercises" */
+  /** "~8 min · 9 exercises" */
   summary: string
   steps: readonly LiftRow[]
 }

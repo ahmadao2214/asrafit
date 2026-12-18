@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url'
 import {
   createPersona,
   deletePersona,
+  inspectPersona,
+  needsInspect,
   readPending,
   redactEvidence,
   releasePersonaFile,
@@ -34,6 +36,7 @@ const nativeFlowDir = path.join(root, '.maestro/native')
 export const ANDROID_FLOWS = {
   'native-launch': null,
   'sign-in': 'onboarded',
+  'workout-equipment': 'equipment',
 }
 
 function fail(message) {
@@ -140,6 +143,7 @@ export function androidSuiteSteps(io) {
       return mode ? io.createPersona(mode) : null
     },
     drive: (flow, persona) => io.runMaestro(flow, persona),
+    verify: (flow, persona) => (needsInspect(flow) ? io.inspectPersona(persona, flow) : undefined),
     redact: (flow, persona) => io.redact(flow, persona),
     deletePersona: io.deletePersona,
     readPending: io.readPending,
@@ -211,6 +215,7 @@ function runFlows(requested) {
   delete env.PERSONA_PASSWORD
   const io = {
     createPersona,
+    inspectPersona,
     runMaestro: (flow, persona) => {
       const outDir = path.join(evidenceDir, flow)
       fs.rmSync(outDir, { recursive: true, force: true })

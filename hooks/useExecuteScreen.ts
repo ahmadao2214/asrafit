@@ -28,6 +28,7 @@ import {
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 import type { Phase } from '../types'
+import { lockedSetupLabel } from '../lib/trainingEquipment'
 
 export const PAUSE_FAILED_TITLE = "Couldn't pause"
 export const PAUSE_FAILED_MESSAGE = 'Your sets are still here. Check your connection and try again.'
@@ -474,6 +475,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     /** Props for `ExecuteScreen`. Null until there is an exercise to show. */
     execute: exercise
       ? {
+          equipmentLabel: lockedSetupLabel(session?.equipmentSetup),
           data: executeData({
             exercises,
             position: queue.position,
@@ -495,8 +497,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
           busy: moving,
           onExit: () => setOverlay('pause'),
           onOpenQueue: () => setOverlay('queue'),
-          onPreviousLift: queue.position > 0 ? onPreviousLift : undefined,
-          onNextLift: queue.position < exercises.length - 1 ? onNextLift : undefined,
+          onPreviousLift: !queue.isFirst ? onPreviousLift : undefined,
+          onNextLift: !queue.isLast ? onNextLift : undefined,
           onOpenLiftInfo: hasLiftInfo ? () => setOverlay('info') : undefined,
           // a lift with a demo and no cues opens a form demo, not cues
           liftInfoLabel:

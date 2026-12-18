@@ -7,7 +7,7 @@ import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
-import { useScaledWorkout } from './useScaledWorkout'
+import { useWorkoutEquipment } from './useWorkoutEquipment'
 import { orderedMainExercises } from '../lib/workoutExecution'
 import {
   exerciseDetailData,
@@ -56,8 +56,7 @@ export function useWorkoutDetailScreen(
   const [localOrder, setLocalOrder] = useState<{ templateId: string; order: number[] } | null>(null)
 
   const id = templateId as Id<'program_templates'> | undefined
-  // The workout, at the dose Start would give
-  const template = useScaledWorkout(id, now)
+  const [redoPreview, setRedoPreview] = useState<string>()
   // The athlete's session for this workout: its status and its exercise order
   const session = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
@@ -78,9 +77,11 @@ export function useWorkoutDetailScreen(
   // A workout paused elsewhere has to be resumed or discarded first
   const currentSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
 
-  const isCompleted = session?.status === 'completed'
+  const isCompleted = session?.status === 'completed' && redoPreview !== id
   // Exit pauses a session, so this workout may be waiting to be resumed
   const isPaused = session?.status === 'in_progress'
+  const equipment = useWorkoutEquipment(id, now, isPaused)
+  const { template } = equipment
   const pausedElsewhere =
     !!currentSession && !!template && currentSession.templateId !== template._id
   const isPhaseUnlocked =
@@ -140,17 +141,35 @@ export function useWorkoutDetailScreen(
 
   /** Start, resume or redo the workout. Only Start Workout (or Do again) calls it. */
   const start = useCallback(async () => {
-    if (!template) return
+    if (!template || equipment.updating) return
+    // Home shows what it would change first, as Today does; Gym starts right away
+    if (isCompleted && template.equipmentSetup?.mode === 'home') {
+      setRedoPreview(id)
+      return
+    }
     await startWorkout({
+      equipment: equipment.startArgs,
       template,
-      isRedo: isCompleted,
+      isRedo: session?.status === 'completed',
       // Template indices; left out when the order is the template's own
       exerciseOrder: startOrderArg(order, templateExercises),
       // Not for a redo: a completed workout can't be Today's focus
-      makeTodayFocus: !isCompleted && !!todayWorkout && todayWorkout._id !== template._id,
+      makeTodayFocus:
+        session?.status !== 'completed' && !!todayWorkout && todayWorkout._id !== template._id,
       pausedElsewhere,
     })
-  }, [template, startWorkout, order, templateExercises, isCompleted, todayWorkout, pausedElsewhere])
+  }, [
+    template,
+    startWorkout,
+    order,
+    templateExercises,
+    isCompleted,
+    todayWorkout,
+    pausedElsewhere,
+    id,
+    equipment,
+    session?.status,
+  ])
 
   const notice: WorkoutNotice | null =
     !template || isPhaseUnlocked
@@ -211,7 +230,8 @@ export function useWorkoutDetailScreen(
           data: detail,
           reorderable: canStart && !isPaused && exercises.length > 1,
           onReorder: onReorderLifts,
-          starting: isStarting,
+          starting: isStarting || equipment.updating,
+          equipment: canStart && equipment.control ? { ...equipment.control, order } : undefined,
           onOpenLift: (lift: LiftRow) => {
             setWarmupOpen(false)
             setOpenLiftId(lift.id)

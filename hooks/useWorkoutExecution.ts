@@ -37,6 +37,7 @@ export interface SessionExercise {
   notes?: string
   section?: string
   warmupPhase?: string
+  equipmentSkipped?: boolean
   scaledSets?: number
   scaledReps?: string
   scaledRestSeconds?: number
@@ -214,7 +215,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       session.workoutStartedAt !== undefined
     )
     loadSetLog(start.completions, start.warmup)
-    loadQueue(start.order, start.position, start.completions.length)
+    loadQueue(start.order, start.position)
     serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
     resumedRef.current = start.warmupDone
     // Started in an earlier visit (the marker is set, or a set is logged):

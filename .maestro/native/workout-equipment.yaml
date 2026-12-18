@@ -1,0 +1,29 @@
+# Android's runner supplies the equipment persona. On iOS sign this fresh
+# persona in first and start on Today (see features/workout-equipment.md).
+appId: com.offseason.asrafit
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - launchApp:
+          clearState: true
+      - runFlow: subflows/_dismiss-anr.yaml
+      - runFlow: ../subflows/_open-sign-in.yaml
+      - tapOn:
+          id: sign-in-email-input
+      - inputText: ${PERSONA_EMAIL}
+      - hideKeyboard
+      - tapOn:
+          id: sign-in-send-code
+      - extendedWaitUntil:
+          visible:
+            id: sign-in-code-input-digit-0
+          timeout: 30000
+      - tapOn:
+          id: sign-in-code-input-digit-0
+      - inputText: "424242"
+      - hideKeyboard
+      - tapOn:
+          id: sign-in-verify-code
+- runFlow: ../journeys/workout-equipment.yaml

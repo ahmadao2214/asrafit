@@ -32,6 +32,7 @@ export interface ExecutionExercise<TId extends string = string> extends Sectione
   exerciseId: TId
   sets: number
   scaledSets?: number
+  equipmentSkipped?: boolean
 }
 
 /** The warmup records set aside while the main exercises are logged. */
@@ -124,20 +125,30 @@ export function startExecution<TId extends string>(
   })
 
   // Main-exercise progress only: the warm-up records don't count (see `workoutStarted`)
-  const mainHasProgress = completions.some(
-    (completion) =>
+  const mainHasProgress = completions.some((completion, slot) => {
+    if (
+      templateExercises[mainIndices[slot]].equipmentSkipped &&
+      completion.sets.every((set) => set.skipped)
+    )
+      return false
+    return (
       completion.completed ||
       completion.skipped ||
       completion.sets.some((set) => set.completed || set.skipped)
-  )
+    )
+  })
 
   // A complete order of the main exercises (repairs truncated or stale saves)
   const order = normalizeExerciseOrder(savedOrder, templateExercises)
 
   // Older builds autosaved completed-and-skipped rows even during warm-up.
   // Only an explicit Skip has sets marked skipped but not completed.
-  const warmupSkipped = Array.from(warmupCompletions.values()).some(
-    (row) => row.completed && row.skipped && row.sets.some((set) => set.skipped && !set.completed)
+  const warmupSkipped = Array.from(warmupCompletions).some(
+    ([index, row]) =>
+      !templateExercises[index].equipmentSkipped &&
+      row.completed &&
+      row.skipped &&
+      row.sets.some((set) => set.skipped && !set.completed)
   )
   const warmupDone = workoutStarted || mainHasProgress || warmupSkipped
 
@@ -377,7 +388,9 @@ export function sessionTotals(completions: readonly ExerciseCompletion[]): {
   setsLogged: number
 } {
   return {
-    exercisesCompleted: completions.filter((completion) => completion.completed).length,
+    exercisesCompleted: completions.filter(
+      (completion) => completion.completed && completion.sets.some((set) => !set.skipped)
+    ).length,
     setsLogged: completions.reduce(
       (total, completion) =>
         total + completion.sets.filter((set) => set.completed && !set.skipped).length,

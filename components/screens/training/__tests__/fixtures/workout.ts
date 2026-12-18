@@ -114,7 +114,7 @@ export const EXERCISE_DETAIL: ExerciseDetailData = {
   demo: { caption: 'Form demo · 0:24', view: 'Side view' },
   prescription: '4 × 6 @ 135 lb',
   prescriptionLabel: '4 sets of 6 reps at 135 lb',
-  detail: 'Rest 2:00 · Tempo 3-1-1-0 · 75% of 180 lb 1RM',
+  detail: 'Rest 2:00',
   cues: ['Brace core before descending', 'Knees track over toes', 'Drive through mid-foot'],
   primaryLabel: 'Start Back Squat',
 }
@@ -442,7 +442,7 @@ export const WORKOUT_DETAIL_LOCKED: WorkoutDetailData = workoutDetailData({
   week: 2,
   minutes: 35,
   exercises: WORST_EXERCISES,
-  warmupSummary: '~8 min · 3 phases · 9 exercises',
+  warmupSummary: '~8 min · 9 exercises',
   notice: {
     text: 'Complete your check-in to unlock Sharpen workouts.',
     actionLabel: 'Take check-in',

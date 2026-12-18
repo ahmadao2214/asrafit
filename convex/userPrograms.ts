@@ -23,6 +23,9 @@ import { endAccessUnlessEligible } from './assistantAccess'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
+import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
+import { equipmentSetupValidator } from './equipmentValidators'
+import { getCurrentUser, requireCurrentUser } from './authHelpers'
 
 /**
  * User Programs - Active State Management
@@ -108,26 +111,35 @@ function getDefaultTrainingDays(daysPerWeek: number): number[] {
 // QUERIES
 // ─────────────────────────────────────────────────────────────────────────────
 
+function programForUser(ctx: QueryCtx, userId: Id<'users'>) {
+  return ctx.db
+    .query('user_programs')
+    .withIndex('by_user', (q) => q.eq('userId', userId))
+    .first()
+}
+
 /**
  * Get current user's program
  */
 export const getCurrentUserProgram = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
-    if (!identity) return null
+    const user = await getCurrentUser(ctx)
+    return user && (await programForUser(ctx, user._id))
+  },
+})
 
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
+/** The default for future workouts. A started session keeps its own. */
+export const setEquipmentSetup = mutation({
+  args: { equipmentSetup: equipmentSetupValidator },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const program = await programForUser(ctx, user._id)
+    if (!program) throw new Error('Program not found')
 
-    if (!user) return null
-
-    return await ctx.db
-      .query('user_programs')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .first()
+    const equipmentSetup = normalizeEquipmentSetup(args.equipmentSetup)
+    await ctx.db.patch(program._id, { equipmentSetup, updatedAt: Date.now() })
+    return equipmentSetup
   },
 })
 
@@ -152,20 +164,10 @@ export const getByUserId = internalQuery({
 export const getCurrentProgramState = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
-    if (!identity) return null
-
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getCurrentUser(ctx)
     if (!user || !user.intakeCompletedAt) return null
 
-    const program = await ctx.db
-      .query('user_programs')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .first()
+    const program = await programForUser(ctx, user._id)
 
     if (!program) return null
 
@@ -206,6 +208,7 @@ export const getCurrentProgramState = query({
 
     return {
       hasLinkedIntake: !!intake,
+      equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
       gppCategoryId: program.gppCategoryId,
       phase: program.currentPhase,
       skillLevel: program.skillLevel,
@@ -504,6 +507,7 @@ export const completeIntake = mutation({
     yearsOfExperience: v.number(),
     preferredTrainingDaysPerWeek: v.number(), // 1-7
     selectedTrainingDays: v.optional(v.array(v.number())), // [1, 3, 5] = Mon, Wed, Fri (0=Sun, 6=Sat)
+    equipmentSetup: v.optional(equipmentSetupValidator),
     weeksUntilSeason: v.optional(v.number()),
     ageGroup: v.union(v.literal('14-17'), v.literal('18-35'), v.literal('36+')),
     intakeType: v.optional(intakeTypeValidator), // Defaults to "initial"
@@ -558,8 +562,12 @@ export const completeIntake = mutation({
       const linked = await ctx.db.get(existingProgram.intakeResponseId)
       let intakeResponseId = existingProgram.intakeResponseId
       if (!linked || linked.userId !== user._id) {
+        const equipmentSetup = normalizeEquipmentSetup(
+          existingProgram.equipmentSetup ?? args.equipmentSetup
+        )
         intakeResponseId = await ctx.db.insert('intake_responses', {
           userId: user._id,
+          equipmentSetup,
           sportId: args.sportId,
           yearsOfExperience: args.yearsOfExperience,
           preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
@@ -575,6 +583,7 @@ export const completeIntake = mutation({
         })
         await ctx.db.patch(existingProgram._id, {
           intakeResponseId,
+          equipmentSetup,
           ...(existingProgram.ageGroup === undefined ? { ageGroup: args.ageGroup } : {}),
           updatedAt: now,
         })
@@ -606,6 +615,9 @@ export const completeIntake = mutation({
     // Common patterns: 3 days = Mon/Wed/Fri, 4 days = Mon/Tue/Thu/Fri, etc.
     const selectedTrainingDays =
       args.selectedTrainingDays ?? getDefaultTrainingDays(args.preferredTrainingDaysPerWeek)
+    const equipmentSetup = normalizeEquipmentSetup(
+      args.equipmentSetup ?? existingProgram?.equipmentSetup
+    )
 
     // Resetting a program clears intakeCompletedAt but preserves intake history.
     const firstPlan =
@@ -625,6 +637,7 @@ export const completeIntake = mutation({
       yearsOfExperience: args.yearsOfExperience,
       preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
       selectedTrainingDays,
+      equipmentSetup,
       weeksUntilSeason: args.weeksUntilSeason,
       assignedGppCategoryId: sport.gppCategoryId,
       assignedSkillLevel: skillLevel,
@@ -639,6 +652,7 @@ export const completeIntake = mutation({
       // Re-assessment: Update existing program with new skill level
       await ctx.db.patch(existingProgram._id, {
         intakeResponseId,
+        equipmentSetup,
         skillLevel,
         // The dose reads the program's age group; the new answer wins.
         ageGroup: args.ageGroup,
@@ -653,6 +667,7 @@ export const completeIntake = mutation({
       programId = await ctx.db.insert('user_programs', {
         userId: user._id,
         intakeResponseId,
+        equipmentSetup,
         gppCategoryId: sport.gppCategoryId,
         skillLevel,
         ageGroup: args.ageGroup,
@@ -1155,6 +1170,7 @@ export const completeReassessment = mutation({
       yearsOfExperience: intake?.yearsOfExperience ?? 0,
       preferredTrainingDaysPerWeek: preferredDays,
       selectedTrainingDays: intake?.selectedTrainingDays,
+      equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
       weeksUntilSeason: intake?.weeksUntilSeason,
       assignedGppCategoryId: program.gppCategoryId,
       assignedSkillLevel: newSkillLevel,

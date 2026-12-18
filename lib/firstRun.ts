@@ -6,6 +6,7 @@
  */
 import type { AgeGroup } from '../types'
 import { AGE_CHECK_VERSION } from './ageCheck'
+import { normalizeEquipmentSetup, type EquipmentSetup } from './trainingEquipment'
 import {
   programShape,
   skillLevelFromYears,
@@ -68,6 +69,7 @@ export interface FirstRunAnswers {
   seasonStart?: string | null
   /** Days of the week, 0 = Sunday. Defaults to Mon/Wed/Fri. */
   trainingDays?: number[]
+  equipmentSetup?: EquipmentSetup
   /** Derived on the device from the birth month check; the birth month never is stored. */
   ageGroup?: AgeGroup
   /** The age check version that produced `ageGroup`. Without it, the group isn't trusted. */
@@ -77,12 +79,8 @@ export interface FirstRunAnswers {
   years?: YearsChoice
 }
 
-export type CompleteFirstRunAnswers = Required<
-  Omit<FirstRunAnswers, 'seasonStart' | 'ageCheckedMonth'>
-> & {
-  seasonStart: string | null
-  ageCheckedMonth?: number
-}
+export type CompleteFirstRunAnswers = FirstRunAnswers &
+  Required<Omit<FirstRunAnswers, 'ageCheckedMonth' | 'equipmentSetup'>>
 
 export function checkMonth(now = new Date()): number {
   return now.getFullYear() * 12 + now.getMonth()
@@ -210,6 +208,9 @@ export function intakeArgs(answers: CompleteFirstRunAnswers, now: Date) {
     yearsOfExperience: yearsForChoice(answers.years),
     preferredTrainingDaysPerWeek: selectedTrainingDays.length,
     selectedTrainingDays,
+    ...(answers.equipmentSetup
+      ? { equipmentSetup: normalizeEquipmentSetup(answers.equipmentSetup) }
+      : {}),
     weeksUntilSeason: seasonWeeksArg(answers.seasonStart, now),
     ageGroup: answers.ageGroup,
   }

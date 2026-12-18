@@ -6,6 +6,8 @@ import { DAY_FULL, DAY_SHORT, WEEK_ORDER, daysSummary } from '../../../lib/first
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { Body, MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
+import type { EquipmentSetup } from '../../../lib/trainingEquipment'
+import { TrainingEquipment } from '../../TrainingEquipment'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
@@ -23,6 +25,8 @@ export interface FirstRunDaysScreenProps {
   /** Selected weekdays (`0 = Sunday … 6 = Saturday`). */
   trainingDays: readonly number[]
   onChangeTrainingDays: (next: number[]) => void
+  equipmentSetup: EquipmentSetup
+  onChangeEquipmentSetup: (next: EquipmentSetup) => void
   onContinue: () => void
   onBack?: () => void
   testID?: string
@@ -39,6 +43,8 @@ export function FirstRunDaysScreen({
   scorebug,
   trainingDays,
   onChangeTrainingDays,
+  equipmentSetup,
+  onChangeEquipmentSetup,
   onContinue,
   onBack,
   testID = 'first-run-days-screen',
@@ -67,7 +73,6 @@ export function FirstRunDaysScreen({
       boardVariant="stage3"
       dayMarks={trainingDays}
       title="Which days can you train?"
-      supporting="Pick the days that fit your week."
       primaryLabel="Continue"
       onPrimaryPress={onContinue}
       primaryDisabled={trainingDays.length === 0}
@@ -75,13 +80,7 @@ export function FirstRunDaysScreen({
       testID={testID}
     >
       <YStack gap="$4" items="center">
-        <XStack
-          gap="$1.5"
-          width="100%"
-          flexWrap="wrap"
-          justify="center"
-          testID="training-days-grid"
-        >
+        <XStack gap="$1" width="100%" flexWrap="wrap" justify="center" testID="training-days-grid">
           {TRAINING_WEEKDAYS.map((item) => {
             const selected = selectedSet.has(item.day)
             const borderColor = selected ? roles.marker : mutedColor
@@ -138,6 +137,18 @@ export function FirstRunDaysScreen({
           </Body>
           <Supporting testID="training-days-list">{summary.list}</Supporting>
         </YStack>
+      </YStack>
+
+      <YStack gap="$2">
+        <YStack gap="$0.5">
+          <Body fontWeight="600">How do you usually train?</Body>
+          <Supporting>You can change it for any workout.</Supporting>
+        </YStack>
+        <TrainingEquipment
+          value={equipmentSetup}
+          onChange={onChangeEquipmentSetup}
+          testID="first-run-equipment"
+        />
       </YStack>
     </FirstRunShell>
   )

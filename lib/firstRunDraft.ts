@@ -7,6 +7,7 @@
  */
 import { AGE_CHECK_VERSION } from './ageCheck'
 import { hasCurrentAgeCheck, type FirstRunAnswers } from './firstRun'
+import { normalizeEquipmentSetup } from './trainingEquipment'
 import { AGE_CHECK_RESTRICTION_KEY, LEGACY_AGE_GATE_KEY } from './ageCheckRestriction'
 
 export const FIRST_RUN_STEPS = ['promise', 'sport', 'season', 'days', 'about', 'reveal'] as const
@@ -43,6 +44,9 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   const r = raw as Record<string, unknown>
   const answers: FirstRunAnswers = {}
   if (typeof r.sportId === 'string' && r.sportId) answers.sportId = r.sportId
+  if (r.equipmentSetup !== undefined) {
+    answers.equipmentSetup = normalizeEquipmentSetup(r.equipmentSetup)
+  }
   if (
     r.seasonStart === null ||
     (typeof r.seasonStart === 'string' && ISO_DATE.test(r.seasonStart))

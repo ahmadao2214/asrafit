@@ -86,12 +86,12 @@ describe('prescriptions and loads', () => {
     expect(prescriptionWithLoad(plank)).toBe('3 × 30s')
   })
 
-  it('names the load, bodyweight, the share of the max, or nothing known', () => {
+  it('names the load or bodyweight, and nothing where there is no number to give', () => {
     expect([squat, plank, lunge, { exerciseId: 'x', sets: 1, reps: '5' }].map(liftNote)).toEqual([
       '135 lb',
       'Bodyweight',
-      '60% of 1RM',
-      'Pick a load',
+      '',
+      '',
     ])
   })
 
@@ -165,9 +165,28 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(isTimedReps('30s each side')).toBe(true)
   })
 
-  it('shows effort where a lift has no load and no %1RM', () => {
-    expect([carry, pallof].map(liftNote)).toEqual(['RPE 6–7', 'RPE 7'])
+  it('keeps effort and "Pick a load" off the lift row', () => {
+    expect([carry, pallof].map(liftNote)).toEqual(['', ''])
     expect(rpeLabel({ min: 8, max: 9 })).toBe('RPE 8–9')
+  })
+
+  it('names the gear a lift needs, after its load and in place of Bodyweight', () => {
+    expect(liftNote({ ...pallof, equipmentNeeds: ['cable machine'] })).toBe('Needs cable machine')
+    expect(liftNote({ ...carry, targetWeight: 50, equipmentNeeds: ['dumbbells'] })).toBe(
+      '50 lb · Needs dumbbells'
+    )
+    expect(
+      liftNote({
+        exerciseId: 'pull',
+        sets: 3,
+        reps: '5',
+        isBodyweight: true,
+        equipmentNeeds: ['pull-up bar'],
+      })
+    ).toBe('Needs pull-up bar')
+    expect(
+      liftNote({ exerciseId: 'x', sets: 1, reps: '5', isBodyweight: true, equipmentNeeds: [] })
+    ).toBe('Bodyweight')
   })
 
   it("labels the set rows in the prescription's unit", () => {
@@ -330,7 +349,7 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
       )
     expect(rows(oldCarry)).toEqual(['6 reps'])
     expect(rows(oldLunge)).toEqual(['6 steps'])
-    expect(liftNote(oldCarry)).toBe('35% of 1RM')
+    expect(liftNote(oldCarry)).toBe('')
     expect(
       exerciseDetailData({ workoutName: 'W', exercise: oldCarry, primaryLabel: null })
     ).toMatchObject({ prescriptionLabel: '3 sets of 6 reps', detail: null })
@@ -359,19 +378,28 @@ describe('workoutDetailData', () => {
     primaryLabel: 'Start Workout',
   }
 
+  it('marks a lift skipped for its equipment in a paused workout', () => {
+    const data = workoutDetailData({
+      ...base,
+      exercises: [{ ...squat, equipmentSkipped: true }, plank],
+    })
+    expect(data.lifts[0].note).toBe('Skipped')
+    expect(data.lifts[1].note).not.toBe('Skipped')
+  })
+
   it('builds the header, the equipment line and the lift rows', () => {
     const data = workoutDetailData({
       ...base,
       week: 4,
       minutes: 45,
-      warmupSummary: '~8 min · 3 phases · 9 exercises',
+      warmupSummary: '~8 min · 9 exercises',
     })
     expect(data).toMatchObject({
       context: 'Build · Week 4',
       meta: '45 min · 2 exercises',
       // "bodyweight" is nothing to bring
       equipment: 'Barbell',
-      warmup: { summary: '~8 min · 3 phases · 9 exercises' },
+      warmup: { summary: '~8 min · 9 exercises' },
       notice: null,
     })
     expect(data.lifts).toEqual([
@@ -573,7 +601,7 @@ describe('exerciseDetailData', () => {
       demo: null,
       prescription: '4 × 6 @ 135 lb',
       prescriptionLabel: '4 sets of 6 reps at 135 lb',
-      detail: 'Rest 2:00 · Tempo 3-1-1-0',
+      detail: 'Rest 2:00',
       cues: ['Brace your core', 'Knees track over toes', 'Drive through mid-foot'],
       primaryLabel: 'Start Back Squat',
     })
@@ -697,6 +725,16 @@ describe('setPlannedLoad and plannedSets', () => {
 })
 
 describe('executeData', () => {
+  it('advances past equipment skips and offers Finish at the last available lift', () => {
+    const data = executeData({
+      exercises: [squat, { ...plank, equipmentSkipped: true }],
+      position: 0,
+      sets: [logged(6, 140)],
+      rest: null,
+    })
+    expect(data.primaryLabel).toBe('Finish Workout')
+    expect(data.next?.name).toBe('Finish workout')
+  })
   const exercises = [squat, plank, lunge]
 
   it('shows the set in hand, the planned load on the sets to come, and what is next', () => {

@@ -1,0 +1,128 @@
+url: ${VERIFY_URL}
+---
+# The equipment persona has a Gym default. Today's choice is session-only.
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- runFlow: ../subflows/_evidence-start.yaml
+- tapOn:
+    id: "today-open-workout|.*Open workout\\."
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+# Gym, Home and Bodyweight sit on the page; one tap changes the lifts.
+- assertVisible:
+    id: "workout-equipment-gym|Gym"
+- assertVisible:
+    id: "workout-equipment-bodyweight|Bodyweight"
+- assertNotVisible:
+    id: equipment-restore-back_squat
+- takeScreenshot: 01-gym
+# No Home gear saved yet, so Home opens its gear list.
+- tapOn:
+    id: "workout-equipment-home|Home"
+- assertVisible:
+    id: "workout-equipment-gear-dumbbell|Dumbbells"
+# Folding the list with nothing ticked is Bodyweight, so the Home gear row goes.
+- tapOn:
+    id: "workout-equipment-gear|Home gear"
+- assertNotVisible:
+    id: workout-equipment-gear
+- assertNotVisible:
+    id: workout-equipment-gear-dumbbell
+- tapOn:
+    id: "workout-equipment-gym|Gym"
+- assertNotVisible:
+    id: workout-equipment-gear-dumbbell
+- tapOn:
+    id: "workout-equipment-bodyweight|Bodyweight"
+- assertNotVisible:
+    id: workout-equipment-gear-dumbbell
+- takeScreenshot: 02-bodyweight
+- repeat:
+    while:
+      notVisible:
+        id: equipment-restore-back_squat
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 45%
+          duration: 500
+# The control's text sits in a child Text, so match it as text, not with its id.
+- assertVisible: "Use Back Squat.*"
+- takeScreenshot: 03-swap
+- tapOn:
+    id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
+- assertVisible: "Use Bodyweight Squat.*"
+- takeScreenshot: 04-restored
+- tapOn:
+    id: "equipment-restore-back_squat|Use Bodyweight Squat instead of Back Squat"
+- assertVisible: "Use Back Squat.*"
+- repeat:
+    while:
+      notVisible:
+        id: equipment-skip-trap_bar_deadlift
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 45%
+          duration: 500
+# The lift row names its gear; the note under it is only the Skip. Native
+# reads it inside the row button's label, so match it anywhere.
+- assertVisible: ".*Needs trap bar.*"
+- takeScreenshot: 05-no-substitute
+- tapOn:
+    id: "equipment-skip-trap_bar_deadlift|Skip, Trap Bar Deadlift"
+- assertVisible: "Undo skip.*"
+- takeScreenshot: 06-skipped
+- tapOn:
+    id: "workout-detail-primary|Start Workout"
+- extendedWaitUntil:
+    visible:
+      id: "warmup-skip|Skip warm-up"
+    timeout: 30000
+- tapOn:
+    id: "warmup-skip|Skip warm-up"
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+      text: "(?i)Bodyweight Squat"
+    timeout: 30000
+- assertVisible:
+    id: "workout-equipment-locked|Bodyweight equipment locked for this workout"
+    text: "Bodyweight.*"
+- assertNotVisible:
+    id: workout-equipment-home
+# Native can expose the accessible set button instead of the nested load.
+- assertVisible: "(?i)Bodyweight|Set 1, .*, Bodyweight, Current.*"
+- takeScreenshot: 07-locked
+# A real log and round trip through Today force the session to be saved.
+- tapOn:
+    id: "execute-primary|Log Set"
+- assertVisible:
+    id: execute-set-1-done
+- tapOn:
+    id: "execute-exit|Exit workout"
+- tapOn:
+    id: "execute-pause-primary|Pause and exit"
+- extendedWaitUntil:
+    visible:
+      id: today-paused
+    timeout: 30000
+- tapOn: "Resume Workout"
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+      text: "(?i)Bodyweight Squat"
+    timeout: 30000
+- assertVisible:
+    id: "workout-equipment-locked|Bodyweight equipment locked for this workout"
+    text: "Bodyweight.*"
+- assertVisible:
+    id: execute-set-1-done
+- takeScreenshot: 08-resumed
+- runFlow: ../subflows/_evidence-stop.yaml

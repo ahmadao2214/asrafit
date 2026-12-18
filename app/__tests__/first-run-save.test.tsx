@@ -174,6 +174,17 @@ beforeEach(async () => {
 })
 
 describe('Save your plan', () => {
+  it('sends the optional Home setup when creating the program', async () => {
+    await testDraft.current.save({
+      answers: { equipmentSetup: { mode: 'home', gear: ['band', 'bench'] } },
+    })
+    await show()
+    await signUpWithEmailCode()
+    expect(mockCompleteIntake).toHaveBeenCalledWith(
+      expect.objectContaining({ equipmentSetup: { mode: 'home', gear: ['band', 'bench'] } })
+    )
+  })
+
   it('opens on the designed choices, with no skip and no role question', async () => {
     await show()
     expect(screen.getByText('Save your plan')).toBeTruthy()

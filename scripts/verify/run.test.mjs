@@ -790,6 +790,7 @@ describe('persona modes', () => {
       week: 1,
       day: 1,
       firstLaunchRecorded: true,
+      equipmentSetup: { mode: 'home', gear: [] },
     }
     const pretty = JSON.stringify(done, null, 2)
     expect(assertFirstRun(`noise\n${pretty}\n`, email)).toMatchObject({
@@ -797,6 +798,9 @@ describe('persona modes', () => {
       week: 1,
       day: 1,
     })
+    expect(() => assertFirstRun(JSON.stringify({ ...done, equipmentSetup: null }), email)).toThrow(
+      /Home/
+    )
     expect(() => assertFirstRun(JSON.stringify({ ...done, week: 2 }), email)).toThrow(/\(week\)/)
     expect(() =>
       assertFirstRun(JSON.stringify({ ...done, firstLaunchRecorded: false }), email)

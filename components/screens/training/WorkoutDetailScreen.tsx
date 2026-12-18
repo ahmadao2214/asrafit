@@ -14,6 +14,12 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
+import {
+  EquipmentNote,
+  LockedSetup,
+  WorkoutEquipment,
+  type WorkoutEquipmentProps,
+} from './WorkoutEquipment'
 import { ReorderableList } from './ReorderableList'
 import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 import { DetailTopBar, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
@@ -36,6 +42,7 @@ export function SessionRow({
   supporting,
   value,
   grip,
+  children,
   selected = false,
   dragHandleProps,
   onPress,
@@ -44,6 +51,7 @@ export function SessionRow({
   title: string
   supporting: string
   value?: string
+  children?: React.ReactNode
   grip: boolean
   selected?: boolean
   dragHandleProps?: Record<string, unknown>
@@ -79,9 +87,7 @@ export function SessionRow({
         <Pressable
           onPress={onPress}
           accessibilityRole="button"
-          accessibilityLabel={
-            value ? `${title}, ${value}, ${supporting}` : `${title}, ${supporting}`
-          }
+          accessibilityLabel={[title, value, supporting].filter(Boolean).join(', ')}
           style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
         >
           <XStack
@@ -94,7 +100,11 @@ export function SessionRow({
           >
             <YStack flex={1} gap="$0.5">
               <Body fontWeight="600">{title}</Body>
-              {supporting ? <Supporting numeric>{supporting}</Supporting> : null}
+              {supporting ? (
+                <Supporting numeric testID={`${testID}-supporting`}>
+                  {supporting}
+                </Supporting>
+              ) : null}
             </YStack>
             {value ? (
               <SectionTitle
@@ -113,6 +123,7 @@ export function SessionRow({
           </XStack>
         </Pressable>
       </XStack>
+      {children}
     </ListCard>
   )
 }
@@ -121,6 +132,7 @@ export interface WorkoutDetailScreenProps {
   sport?: Sport | string
   scheme?: Scheme
   data: WorkoutDetailData
+  equipment?: WorkoutEquipmentProps & { order: number[] }
   /** Show the grips and the reorder hint. The lifts can be dragged into a new order. */
   reorderable?: boolean
   /** Called when an athlete drags a lift from `fromIndex` to `toIndex`. */
@@ -148,6 +160,7 @@ function WorkoutDetailInner({
   sport,
   scheme,
   data,
+  equipment,
   reorderable = false,
   onReorder,
   starting = false,
@@ -163,8 +176,6 @@ function WorkoutDetailInner({
   Omit<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet'> & {
     hiddenFromAccessibility?: boolean
   }) {
-  const meta =
-    reorderable && data.lifts.length > 1 ? `${data.meta} · Hold grip to reorder` : data.meta
   return (
     <TrainingScreen
       sport={sport}
@@ -194,12 +205,17 @@ function WorkoutDetailInner({
           testID={testID}
         />
         <Display testID={`${testID}-title`}>{data.name}</Display>
-        {meta ? (
-          <Body numeric testID={`${testID}-meta`}>
-            {meta}
-          </Body>
+        {data.meta ? (
+          <XStack items="center" columnGap="$1" flexWrap="wrap">
+            <Body numeric testID={`${testID}-meta`}>
+              {data.meta}
+            </Body>
+            {equipment?.locked ? <LockedSetup setup={equipment.setup} /> : null}
+          </XStack>
         ) : null}
-        {data.equipment ? (
+        {equipment ? <WorkoutEquipment equipment={equipment} disabled={starting} /> : null}
+        {/* With a setup to pick, each lift row names its own gear */}
+        {data.equipment && !equipment ? (
           <XStack gap="$2" items="baseline" flexWrap="wrap">
             <Supporting>Equipment</Supporting>
             <Supporting opacity={1} fontWeight="600" flex={1}>
@@ -235,7 +251,13 @@ function WorkoutDetailInner({
             grip={false}
             onPress={onOpenWarmup}
             testID={`${testID}-warmup`}
-          />
+          >
+            {equipment?.changes
+              .filter((change) => change.warmup)
+              .map((change) => (
+                <EquipmentNote key={change.index} change={change} disabled={starting} />
+              ))}
+          </SessionRow>
         ) : null}
         <ReorderableList
           items={data.lifts}
@@ -243,18 +265,31 @@ function WorkoutDetailInner({
           enabled={reorderable}
           onReorder={onReorder}
           testID={`${testID}-lifts`}
-          renderItem={({ item: lift, isDragging, isDropTarget, dragHandleProps }) => (
-            <SessionRow
-              title={lift.name}
-              supporting={lift.note}
-              value={lift.prescription}
-              grip={reorderable}
-              selected={isDragging || isDropTarget}
-              dragHandleProps={dragHandleProps}
-              onPress={() => onOpenLift?.(lift)}
-              testID={`${testID}-lift-${lift.id}`}
-            />
-          )}
+          renderItem={({ item: lift, index, isDragging, isDropTarget, dragHandleProps }) => {
+            const change = equipment?.changes.find((item) => item.index === equipment.order[index])
+            return (
+              <SessionRow
+                title={lift.name}
+                // A skip stays in the draft until Start; say so on the row now
+                supporting={change?.skipped ? 'Skipped' : lift.note}
+                value={lift.prescription}
+                grip={reorderable}
+                selected={isDragging || isDropTarget}
+                dragHandleProps={dragHandleProps}
+                onPress={() => onOpenLift?.(lift)}
+                testID={`${testID}-lift-${lift.id}`}
+              >
+                {change ? (
+                  <EquipmentNote
+                    change={change}
+                    disabled={starting}
+                    // Grip (40) plus the title's $2 inset
+                    indent={reorderable ? 48 : 16}
+                  />
+                ) : null}
+              </SessionRow>
+            )
+          }}
         />
       </YStack>
     </TrainingScreen>

@@ -1,3 +1,4 @@
+import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion } from './programCompletion'
@@ -214,6 +215,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
       )
       return {
         ...inProgressTemplate,
+        equipmentSetup: inProgressSession.equipmentSetup,
         exercises,
         estimatedDurationMinutes: estimateSessionMinutes(exercises),
         _isInProgress: true,
@@ -232,14 +234,21 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     template: Doc<'program_templates'>,
     flags: { isFocusOverride?: boolean; isSlotOverride?: boolean; isFirstIncomplete?: boolean }
   ) => {
-    const exerciseMap = await loadTemplateExercises(ctx, [template])
+    const equipment = workoutEquipment(user, program.equipmentSetup)
+    const exerciseMap = await loadTemplateExercises(ctx, [template], [], equipment)
     // The week of the slot the workout fills, as startSession will save it
     const { profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
     })
     let exercises
     try {
-      exercises = dosedRows(template, exerciseMap, profile, await loadMaxes(ctx, user._id))
+      exercises = dosedRows(
+        template,
+        exerciseMap,
+        profile,
+        await loadMaxes(ctx, user._id),
+        equipment
+      )
     } catch (error) {
       if (error instanceof ExerciseUnavailable) return null
       throw error
@@ -247,6 +256,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     return {
       ...template,
       exercises,
+      equipmentSetup: equipment.setup,
       // The length of the dose the athlete will see
       estimatedDurationMinutes: estimateSessionMinutes(exercises),
       _isFocusOverride: flags.isFocusOverride ?? false,

@@ -668,6 +668,61 @@ const doseOf = (row: Record<string, unknown>) =>
   Object.fromEntries(DOSE_FIELDS.map((field) => [field, row[field]]))
 
 describe('preview, execution and Today show one dose', () => {
+  it('retains an unavailable lift, skips only on request, and locks Home across pause and resume', async () => {
+    const { t, ids, asMe } = await athleteWithWorkout()
+    const templateId = ids.templateId
+    const equipmentSetup = { mode: 'home' as const, gear: [] }
+    const preview = await asMe.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId,
+      equipmentSetup,
+    })
+    const previewExerciseIds = preview!.exercises.map((row) => row.exerciseId)
+    const carry = preview!.exercises[3]
+    expect(carry).toMatchObject({
+      exerciseId: ids.exerciseIds.farmers_carry,
+      equipmentChange: { sourceSlug: 'farmers_carry' },
+    })
+    const args = { templateId, equipmentSetup, previewExerciseIds, skipCascade: true }
+    await expect(
+      asMe.mutation(api.gppWorkoutSessions.startSession, {
+        ...args,
+        previewExerciseIds: previewExerciseIds.slice(1),
+      })
+    ).rejects.toThrow('This workout changed')
+    await expect(
+      asMe.mutation(api.gppWorkoutSessions.startSession, {
+        ...args,
+        skipEquipmentIndices: [2],
+      })
+    ).rejects.toThrow('This workout changed')
+    const { sessionId } = await asMe.mutation(api.gppWorkoutSessions.startSession, {
+      ...args,
+      skipEquipmentIndices: [3],
+    })
+    expect((await t.run((ctx) => ctx.db.get(ids.userProgramId)))?.equipmentSetup).toBeUndefined()
+    await asMe.mutation(api.gppWorkoutSessions.pauseSession, { sessionId })
+    const gym = { mode: 'gym' as const, gear: [] }
+    await t.run((ctx) => ctx.db.patch(ids.userProgramId, { equipmentSetup: gym }))
+    const paused = await asMe.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId,
+      equipmentSetup: gym,
+    })
+    expect(paused?.equipmentSetup).toEqual(equipmentSetup)
+    expect(paused?.exercises.map(doseOf)).toEqual(preview?.exercises.map(doseOf))
+    expect(
+      await asMe.mutation(api.gppWorkoutSessions.startSession, { templateId, equipmentSetup: gym })
+    ).toMatchObject({ sessionId, isExisting: true })
+    await asMe.mutation(api.gppWorkoutSessions.resumeSession, { sessionId })
+    const loaded = await asMe.query(api.gppWorkoutSessions.getById, { sessionId })
+    expect(loaded?.equipmentSetup).toEqual(equipmentSetup)
+    expect(loaded?.exercises[3].sets.every((set) => set.skipped && !set.completed)).toBe(true)
+    expect(loaded?.template?.exercises[3]).toMatchObject({
+      equipmentSkipped: true,
+      scaledReps: '20 m',
+    })
+    expect(loaded?.template?.exercises[1]).toMatchObject({ targetWeight: 130 })
+  })
+
   it('agree field by field, warm-ups at their template values', async () => {
     const { t, ids, asMe } = await athleteWithWorkout()
     const preview = await asMe.query(api.programTemplates.getWorkoutWithScaling, {
