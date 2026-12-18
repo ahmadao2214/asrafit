@@ -558,6 +558,52 @@ describe('Save your plan', () => {
     }
   )
 
+  // #287: no first_run_completed reached PostHog. A new session pauses capture
+  // while the account loads, and the save used to read that pause as opted out.
+  it('counts a new sign-up whose save finishes while capture waits for the account', async () => {
+    mockSetActive.mockImplementationOnce(async () => {
+      signIn()
+      analytics.setCaptureReady(false)
+    })
+    try {
+      await show()
+      await signUpWithEmailCode()
+      expect(router.replace).toHaveBeenCalledWith(
+        expect.objectContaining({ pathname: '/(athlete)/program' })
+      )
+      expect(completed()).toEqual([])
+      await act(async () => analytics.setCaptureReady(true))
+      expect(completed()).toEqual([
+        [
+          'first_run_completed',
+          { auth_method: 'email', kept_existing_program: false, age_group: '14-17' },
+        ],
+      ])
+    } finally {
+      analytics.setCaptureReady(true)
+    }
+  })
+
+  it('does not count a new sign-up whose account loads opted out', async () => {
+    mockSetActive.mockImplementationOnce(async () => {
+      signIn()
+      analytics.setCaptureReady(false)
+    })
+    try {
+      await show()
+      await signUpWithEmailCode()
+      await act(async () => {
+        analytics.setOptOut(true)
+        analytics.setCaptureReady(true)
+      })
+      analytics.setOptOut(false)
+      expect(completed()).toEqual([])
+    } finally {
+      analytics.setOptOut(false)
+      analytics.setCaptureReady(true)
+    }
+  })
+
   it('counts a saved plan once even when navigation fails and the athlete retries', async () => {
     mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
     signIn()
