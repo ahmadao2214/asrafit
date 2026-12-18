@@ -263,7 +263,9 @@ describe('First Run about', () => {
   })
 
   async function answerBirth(month: number, year: string) {
-    await press(`birth-month-${month}`)
+    await act(async () => {
+      fireEvent.changeText(screen.getByTestId('birth-month-input'), String(month))
+    })
     await act(async () => {
       fireEvent.changeText(screen.getByTestId('birth-year-input'), year)
     })

@@ -164,9 +164,9 @@ describe('First Run Intake (Steps 1–4)', () => {
           ageGroup="18-35"
           ageAnswered
           years="1-2"
-          birthMonth={null}
+          birthMonth=""
           birthYear=""
-          onSelectBirthMonth={jest.fn()}
+          onChangeBirthMonth={jest.fn()}
           onChangeBirthYear={jest.fn()}
           onContactSupport={jest.fn()}
           onSelectYears={jest.fn()}
@@ -502,10 +502,10 @@ describe('First Run Intake (Steps 1–4)', () => {
     const base = {
       sport: 'basketball',
       scheme: 'whiteboard' as const,
-      birthMonth: null,
+      birthMonth: '',
       birthYear: '',
       ageAnswered: false,
-      onSelectBirthMonth: jest.fn(),
+      onChangeBirthMonth: jest.fn(),
       onChangeBirthYear: jest.fn(),
       onContactSupport: jest.fn(),
       onSelectYears: jest.fn(),
@@ -519,11 +519,10 @@ describe('First Run Intake (Steps 1–4)', () => {
         <FirstRunAboutScreen {...base} />,
         { wrapper: AllTheProviders }
       )
-      expect(getByTestId('about-birth-month').props.role).toBe('radiogroup')
       expect(getByTestId('about-years-group').props.role).toBe('radiogroup')
-      for (let month = 1; month <= 12; month++) {
-        expect(getByTestId(`birth-month-${month}`)).toBeTruthy()
-      }
+      // Two short number fields, not a grid of month buttons
+      expect(getByTestId('birth-month-input').props.maxLength).toBe(2)
+      expect(queryByTestId('birth-month-1')).toBeNull()
       for (const choice of YEARS_CHOICES) {
         expect(getByTestId(`years-choice-${choice.value}`)).toBeTruthy()
       }
@@ -548,18 +547,18 @@ describe('First Run Intake (Steps 1–4)', () => {
         wrapper: AllTheProviders,
       })
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
-      fireEvent.press(getByTestId('birth-month-5'))
-      expect(base.onSelectBirthMonth).toHaveBeenCalledWith(5)
+      fireEvent.changeText(getByTestId('birth-month-input'), '5')
+      expect(base.onChangeBirthMonth).toHaveBeenCalledWith('5')
       fireEvent.changeText(getByTestId('birth-year-input'), '2001')
       expect(base.onChangeBirthYear).toHaveBeenCalledWith('2001')
       fireEvent.press(getByTestId('years-choice-new'))
       expect(base.onSelectYears).toHaveBeenCalledWith('new')
 
-      rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth={5} birthYear="20" />)
-      expect(isChecked(getByTestId('birth-month-5'))).toBe(true)
+      rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth="5" birthYear="20" />)
+      expect(getByTestId('birth-month-input').props.value).toBe('5')
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
 
-      rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth={5} birthYear="2001" />)
+      rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth="5" birthYear="2001" />)
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)
       fireEvent.press(getByTestId('first-run-primary-cta'))
       expect(base.onContinue).toHaveBeenCalledTimes(1)
