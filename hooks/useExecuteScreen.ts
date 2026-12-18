@@ -28,7 +28,7 @@ import {
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 import type { Phase } from '../types'
-import { setupLabel } from '../lib/trainingEquipment'
+import { lockedSetupLabel } from '../lib/trainingEquipment'
 
 export const PAUSE_FAILED_TITLE = "Couldn't pause"
 export const PAUSE_FAILED_MESSAGE = 'Your sets are still here. Check your connection and try again.'
@@ -475,10 +475,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     /** Props for `ExecuteScreen`. Null until there is an exercise to show. */
     execute: exercise
       ? {
-          equipmentLabel:
-            session?.equipmentSetup?.mode === 'home'
-              ? setupLabel(session.equipmentSetup)
-              : undefined,
+          equipmentLabel: lockedSetupLabel(session?.equipmentSetup),
           data: executeData({
             exercises,
             position: queue.position,

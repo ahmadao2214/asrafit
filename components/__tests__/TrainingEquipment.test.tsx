@@ -73,6 +73,20 @@ describe('TrainingEquipment', () => {
     expect(view.onChange).toHaveBeenLastCalledWith({ mode: 'home', gear: ['dumbbell', 'bench'] })
   })
 
+  it('forgets gear the athlete unticked before leaving Home', () => {
+    const view = show({ mode: 'home', gear: ['dumbbell'] })
+    fireEvent.press(view.getByTestId('eq-gear-dumbbell'))
+    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP)
+    view.rerender(
+      <TrainingEquipment value={BODYWEIGHT_SETUP} onChange={view.onChange} testID="eq" />
+    )
+    fireEvent.press(view.getByTestId('eq-bodyweight'))
+    fireEvent.press(view.getByTestId('eq-home'))
+    // Nothing comes back ticked: Home stays bodyweight and opens its list
+    expect(view.onChange).not.toHaveBeenCalledWith({ mode: 'home', gear: ['dumbbell'] })
+    expect(view.getAllByRole('checkbox')).toHaveLength(8)
+  })
+
   it('opens the gear list on Home when there is nothing to bring back', () => {
     const view = show(GYM_SETUP, undefined, true)
     expect(view.queryAllByRole('checkbox')).toHaveLength(0)
@@ -97,9 +111,28 @@ describe('TrainingEquipment', () => {
       ['dumbbell', 'bench'],
       true
     )
-    const row = view.getByRole('button', { name: 'Home gear: Dumbbells' })
+    expect(view.getByRole('button', { name: 'Home gear: Dumbbells' })).toBeTruthy()
+    view.rerender(
+      <TrainingEquipment
+        value={{ mode: 'home', gear: ['pull_up_bar'] }}
+        onChange={view.onChange}
+        gear={['dumbbell', 'bench']}
+        collapseGear
+        testID="eq"
+      />
+    )
+    expect(view.getByRole('button', { name: 'Home gear: None for this workout' })).toBeTruthy()
+    view.rerender(
+      <TrainingEquipment
+        value={{ mode: 'home', gear: ['dumbbell', 'pull_up_bar'] }}
+        onChange={view.onChange}
+        gear={['dumbbell', 'bench']}
+        collapseGear
+        testID="eq"
+      />
+    )
     expect(view.queryAllByRole('checkbox')).toHaveLength(0)
-    fireEvent.press(row)
+    fireEvent.press(view.getByRole('button', { name: 'Home gear: Dumbbells' }))
     expect(view.getAllByRole('checkbox')).toHaveLength(2)
   })
 

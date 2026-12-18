@@ -18,6 +18,8 @@ type Change = {
 }
 
 export interface WorkoutEquipmentProps {
+  /** Starts the picker afresh, with its remembered Home gear, for each workout. */
+  workoutId?: string
   setup: EquipmentSetup
   locked: boolean
   changes: Change[]
@@ -41,6 +43,7 @@ export function WorkoutEquipment({
   if (equipment.locked) return null
   return (
     <TrainingEquipment
+      key={equipment.workoutId}
       testID="workout-equipment"
       value={equipment.setup}
       gear={equipment.gear}

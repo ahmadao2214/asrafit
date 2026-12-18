@@ -64,8 +64,9 @@ url: ${VERIFY_URL}
           start: 50%, 70%
           end: 50%, 45%
           duration: 500
-# The lift row names its gear; the note under it is only the Skip.
-- assertVisible: "Needs trap bar.*"
+# The lift row names its gear; the note under it is only the Skip. Native
+# reads it inside the row button's label, so match it anywhere.
+- assertVisible: ".*Needs trap bar.*"
 - takeScreenshot: 05-no-substitute
 - tapOn:
     id: "equipment-skip-trap_bar_deadlift|Skip, Trap Bar Deadlift"

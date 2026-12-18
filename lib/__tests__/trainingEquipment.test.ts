@@ -3,9 +3,19 @@ import {
   GYM_SETUP,
   HOME_GEAR,
   normalizeEquipmentSetup,
+  lockedSetupLabel,
   presetOf,
   setupLabel,
 } from '../trainingEquipment'
+
+describe('lockedSetupLabel', () => {
+  it('names Home or Bodyweight beside Exit, and nothing at the gym', () => {
+    expect(lockedSetupLabel(GYM_SETUP)).toBeUndefined()
+    expect(lockedSetupLabel(undefined)).toBeUndefined()
+    expect(lockedSetupLabel({ mode: 'home', gear: ['dumbbell'] })).toBe('Home')
+    expect(lockedSetupLabel(BODYWEIGHT_SETUP)).toBe('Bodyweight')
+  })
+})
 
 describe('presetOf', () => {
   it('reads Home with nothing ticked as Bodyweight', () => {

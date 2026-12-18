@@ -77,7 +77,8 @@ export function TrainingEquipment({
 
   const setGear = (next: string[]) => {
     setChoosingHome(true)
-    if (next.length > 0) setHomeGear(next)
+    // Unticking everything clears what Home brings back, too
+    setHomeGear(next)
     onChange({ mode: 'home', gear: next })
   }
   const pick = (next: EquipmentPreset) => {
@@ -98,7 +99,13 @@ export function TrainingEquipment({
   }
 
   const ticked = options.filter((item) => value.gear.includes(item))
-  const summary = ticked.length > 0 ? ticked.map((item) => GEAR_LABELS[item]).join(', ') : 'None'
+  const summary =
+    ticked.length > 0
+      ? ticked.map((item) => GEAR_LABELS[item]).join(', ')
+      : // Gear saved for other workouts may be ticked; none of it is used here
+        value.gear.length > 0
+        ? 'None for this workout'
+        : 'None'
   const Chevron = open ? ChevronUp : ChevronDown
 
   return (

@@ -83,6 +83,7 @@ export function useWorkoutEquipment(
     template,
     updating,
     control: {
+      workoutId: String(id),
       setup,
       locked,
       changes,

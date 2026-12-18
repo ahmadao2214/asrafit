@@ -33,6 +33,11 @@ export function setupLabel(setup: EquipmentSetup): string {
   return PRESET_LABELS[presetOf(setup)]
 }
 
+/** What a running workout names beside Exit: Home or Bodyweight, nothing at the gym. */
+export function lockedSetupLabel(setup: EquipmentSetup | null | undefined): string | undefined {
+  return setup && setup.mode === 'home' ? setupLabel(setup) : undefined
+}
+
 /** Old programs default to the gym. At home, an empty list means bodyweight only. */
 export function normalizeEquipmentSetup(raw: unknown): EquipmentSetup {
   if (!raw || typeof raw !== 'object' || !('mode' in raw) || raw.mode !== 'home') {
