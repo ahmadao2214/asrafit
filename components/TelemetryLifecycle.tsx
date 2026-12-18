@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { useSegments } from 'expo-router'
+import { Observe } from 'expo-observe'
 import { useAuth } from '../hooks/useAuth'
 import { useAnalytics, type TelemetryPlatform } from '../lib/analytics'
 import { normalizeRouteSegments } from '../lib/analyticsRoutes'
+import { OBSERVE_ENABLED, observeConsent, type ObserveConsentValue } from '../lib/observe'
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
@@ -22,6 +24,7 @@ function currentPlatform(): TelemetryPlatform {
  * 2. Applies persisted Convex `analyticsOptOut` BEFORE `identify(user._id)`.
  * 3. Resets PostHog on sign-out while preserving opt-out state.
  * 4. Tracks normalized route-pattern screen views via `useSegments()` (never raw IDs).
+ * 5. Gives Expo Observe the same consent (lib/observe.ts).
  */
 export function TelemetryLifecycle() {
   const analytics = useAnalytics()
@@ -59,6 +62,23 @@ export function TelemetryLifecycle() {
       accountId
     )
   }, [analytics, authResolved, isAuthenticated, accountId, user?._id, analyticsOptOut])
+
+  const optedOut = isAuthenticated ? analyticsOptOut : analytics.isOptedOut()
+  const consent = observeConsent({
+    enabled: OBSERVE_ENABLED,
+    platform: Platform.OS,
+    resolved: authResolved,
+    optedOut,
+  })
+  const appliedConsent = useRef<ObserveConsentValue | null>(null)
+  useEffect(() => {
+    if (!consent || consent === appliedConsent.current) return
+    appliedConsent.current = consent
+    Observe.setConsent(consent).catch((error: unknown) => {
+      appliedConsent.current = null
+      console.warn('Observe consent failed:', error)
+    })
+  }, [consent])
 
   // Track route-pattern screen views only after auth & opt-out have resolved
   useEffect(() => {
