@@ -165,7 +165,8 @@
         }
       ],
       "expo-status-bar",
-      "react-native-webgpu"
+      "react-native-webgpu",
+      ["expo-observe", { "consent": "not-granted" }]
     ],
     "experiments": {
       "typedRoutes": true,

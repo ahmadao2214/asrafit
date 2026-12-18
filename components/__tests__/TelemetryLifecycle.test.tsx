@@ -47,6 +47,18 @@ jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => mockAuthState,
 }))
 
+const mockSetConsent = jest.fn((_consent: string) => Promise.resolve())
+jest.mock('expo-observe', () => ({
+  Observe: { setConsent: (consent: string) => mockSetConsent(consent) },
+}))
+let mockObserveEnabled = true
+// A defined getter: an object-literal getter beside a spread is read once, at mock time.
+jest.mock('../../lib/observe', () =>
+  Object.defineProperty({ ...jest.requireActual('../../lib/observe') }, 'OBSERVE_ENABLED', {
+    get: () => mockObserveEnabled,
+  })
+)
+
 describe('TelemetryLifecycle (S3, S17, S19)', () => {
   let identity: string
   const capture = jest.fn((event: string) => ({ event, identity }))
@@ -69,6 +81,7 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    mockObserveEnabled = true
     identity = 'anonymous'
     mockAnalytics = new AnalyticsService({
       transportFactory: init,
@@ -246,5 +259,50 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
       if (originalFlag === undefined) delete process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED
       else process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = originalFlag
     }
+  })
+
+  describe('Expo Observe consent', () => {
+    it('waits for the stored opt-out, then follows the analytics switch', () => {
+      mockAuthState = loading
+      const { rerender } = render(<TelemetryLifecycle />)
+      expect(mockSetConsent).not.toHaveBeenCalled()
+
+      mockAuthState = signedIn('syntheticA')
+      rerender(<TelemetryLifecycle />)
+      expect(mockSetConsent).toHaveBeenLastCalledWith('granted')
+
+      mockAuthState = signedIn('syntheticA', true)
+      rerender(<TelemetryLifecycle />)
+      expect(mockSetConsent).toHaveBeenLastCalledWith('not-granted')
+      expect(mockSetConsent).toHaveBeenCalledTimes(2)
+    })
+
+    it('never grants an athlete who opted out', () => {
+      mockAuthState = loading
+      const { rerender } = render(<TelemetryLifecycle />)
+      mockAuthState = signedIn('syntheticA', true)
+      rerender(<TelemetryLifecycle />)
+      mockAuthState = signedOut
+      rerender(<TelemetryLifecycle />)
+      expect(mockSetConsent.mock.calls).toEqual([['not-granted']])
+    })
+
+    it('keeps Observe off until it is enabled', () => {
+      mockObserveEnabled = false
+      mockAuthState = signedIn('syntheticA')
+      render(<TelemetryLifecycle />)
+      expect(mockSetConsent.mock.calls).toEqual([['not-granted']])
+    })
+
+    it('leaves web alone', () => {
+      const platform = jest.replaceProperty(Platform, 'OS', 'web')
+      try {
+        mockAuthState = signedIn('syntheticA')
+        render(<TelemetryLifecycle />)
+        expect(mockSetConsent).not.toHaveBeenCalled()
+      } finally {
+        platform.restore()
+      }
+    })
   })
 })
