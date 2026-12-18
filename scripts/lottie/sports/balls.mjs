@@ -182,6 +182,28 @@ export const volleyball = () =>
 export const tennis = () =>
   ball('tennis', '#D4E83A', [line('seams', seamCurves(45.2), '#FAFAF2', { width: 7 })])
 
+// Pickleball: a plain perforated ball. The holes sit in rings about the
+// centre and narrow toward the rim, so the flat disc reads as a sphere.
+const PICKLEBALL_RINGS = [
+  [0, 1],
+  [38, 6],
+  [72, 10],
+]
+const pickleballHoles = () =>
+  PICKLEBALL_RINGS.flatMap(([tilt, count], k) => {
+    const a = (tilt * Math.PI) / 180
+    const size = 33
+    return Array.from({ length: count }, (_, i) => {
+      const angle = ((i + (k % 2) / 2) / count) * 360
+      return paint(`hole-${k}-${i}`, [ellipse(0, 0, size * Math.cos(a), size)], INK, {
+        offset: polar(angle, R * Math.sin(a)),
+        rotation: angle,
+      })
+    })
+  })
+
+export const pickleball = () => ball('pickleball', '#C6E52F', pickleballHoles())
+
 const stitched = (nm, body) =>
   ball(
     nm,

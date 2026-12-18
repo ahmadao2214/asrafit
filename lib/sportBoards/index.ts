@@ -16,6 +16,7 @@ import { gymnasticsBoard } from './sports/gymnastics'
 import { iceHockeyBoard } from './sports/ice-hockey'
 import { lacrosseBoard } from './sports/lacrosse'
 import { martialArtsBoard } from './sports/martial-arts'
+import { pickleballBoard } from './sports/pickleball'
 import { racquetballBoard } from './sports/racquetball'
 import { rugbyBoard } from './sports/rugby'
 import { soccerBoard } from './sports/soccer'
@@ -74,6 +75,7 @@ export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
   tennis: tennisBoard,
   badminton: badmintonBoard,
   racquetball: racquetballBoard,
+  pickleball: pickleballBoard,
   lacrosse: lacrosseBoard,
   'field-hockey': fieldHockeyBoard,
   rugby: rugbyBoard,

@@ -25,6 +25,7 @@ import {
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
+  availableSportSlugs,
   draftSportSlug,
   firstUnanswered,
   seasonScreenState,
@@ -118,6 +119,7 @@ function useFirstRunBase() {
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
   const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo } = useFirstRunBase()
   const advance = useReachStep('sport', ready)
+  const availableSports = useMemo(() => availableSportSlugs(sports), [sports])
   if (!ready || !draft) return { ready: false, props: null }
 
   return {
@@ -126,9 +128,9 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
       sport,
       scheme,
       scorebug,
+      availableSports,
       onSelectSport: (slug: SportSlug) => {
         const id = sportIdForSlug(sports, slug)
-        // A sport this deployment hasn't seeded can't be saved; the tap does nothing.
         if (!id) return
         selectionFeedback()
         void save({ sportId: id })
@@ -220,7 +222,7 @@ export const BIRTH_INVALID_MESSAGE = 'Check your birth month and year.'
  */
 export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
   const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
-  const [birthMonth, setBirthMonth] = useState<number | null>(null)
+  const [birthMonth, setBirthMonth] = useState('')
   const [birthYear, setBirthYear] = useState('')
   const [birthError, setBirthError] = useState<string | undefined>()
   const [restrictedUntil, setRestrictedUntil] = useState<number | null | undefined>(undefined)
@@ -266,7 +268,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
   const { years } = draft.answers
   const checked = hasCurrentAgeCheck(draft.answers) ? draft.answers.ageGroup : undefined
   const clearBirth = () => {
-    setBirthMonth(null)
+    setBirthMonth('')
     setBirthYear('')
   }
 
@@ -284,10 +286,9 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
       birthYear,
       birthError,
       restrictedUntil,
-      onSelectBirthMonth: (month) => {
-        selectionFeedback()
+      onChangeBirthMonth: (text) => {
         setBirthError(undefined)
-        setBirthMonth(month)
+        setBirthMonth(text.replace(/\D/g, '').slice(0, 2))
       },
       onChangeBirthYear: (text) => {
         setBirthError(undefined)
@@ -309,16 +310,17 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
             await save({ ageGroup: undefined, ageCheck: undefined, ageCheckedMonth: undefined })
             return
           }
-          const started = birthMonth !== null || birthYear.trim() !== ''
+          const started = birthMonth !== '' || birthYear.trim() !== ''
           const now = new Date()
           let ageGroup = hasCurrentAgeCheck(draft.answers, now) ? draft.answers.ageGroup : undefined
           if (started || !ageGroup) {
             const year = parseBirthYear(birthYear)
-            if (birthMonth === null || year === null) {
+            const month = Number(birthMonth)
+            if (!Number.isInteger(month) || month < 1 || month > 12 || year === null) {
               setBirthError(BIRTH_INVALID_MESSAGE)
               return
             }
-            const result = checkAge(birthMonth, year, now)
+            const result = checkAge(month, year, now)
             Keyboard.dismiss()
             if (result.status === 'invalid') {
               setBirthError(BIRTH_INVALID_MESSAGE)

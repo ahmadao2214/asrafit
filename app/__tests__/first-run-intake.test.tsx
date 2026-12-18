@@ -153,10 +153,12 @@ describe('First Run sport', () => {
     ])
   })
 
-  it('ignores a sport this deployment has not seeded', async () => {
+  it('shows no tile for a sport this deployment has not seeded', async () => {
     await show(<FirstRunSport />)
-    await press('sport-row-tennis')
-    expect(answers()?.sportId).toBeUndefined()
+    expect(screen.getByTestId('sport-row-general-fitness')).toBeTruthy()
+    expect(screen.queryByTestId('sport-row-pickleball')).toBeNull()
+    expect(screen.queryByTestId('sport-row-tennis')).toBeNull()
+    expect(screen.queryByTestId('sport-row-golf')).toBeNull()
   })
 
   it('keeps the sport shown as picked when Continue comes before any tap', async () => {
@@ -261,7 +263,9 @@ describe('First Run about', () => {
   })
 
   async function answerBirth(month: number, year: string) {
-    await press(`birth-month-${month}`)
+    await act(async () => {
+      fireEvent.changeText(screen.getByTestId('birth-month-input'), String(month))
+    })
     await act(async () => {
       fireEvent.changeText(screen.getByTestId('birth-year-input'), year)
     })

@@ -59,8 +59,8 @@ tap 'id=first-run-primary-cta'
 ad wait 'id=training-days-summary' 5000 || fail "days"   # Mon/Wed/Fri come preselected
 shot 04-days
 tap 'id=first-run-primary-cta'
-ad wait 'id=birth-month-1' 5000 || fail "about"
-tap 'id=birth-month-1'                 # the birth month and year stay on the device
+ad wait 'id=birth-month-input' 5000 || fail "about"
+ad fill 'id=birth-month-input' "1" || fail "birth month"   # the birth month and year stay on the device
 ad fill 'id=birth-year-input' "1995" || fail "birth year"
 tap 'id=years-choice-new'
 shot 05-about

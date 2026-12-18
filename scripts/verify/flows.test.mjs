@@ -196,8 +196,8 @@ describe('web flows', () => {
       }
       return true
     })
-    // The about screen is answered by id: a birth month, the birth year, then the years row.
-    expect(screens).toContain('testID={`birth-month-${i + 1}`}')
+    // The about screen is answered by id: the birth month, the birth year, then the years row.
+    expect(screens).toContain('testID="birth-month-input"')
     expect(screens).toContain('testID="birth-year-input"')
     expect(screens).toContain('testID={`years-choice-${choice.value}`}')
     expect(missing).toEqual([])
@@ -208,15 +208,17 @@ describe('web flows', () => {
       'tapOn: "Choose your sport"',
       'assertVisible: "1/5"',
       'id: "Basketball"',
+      'id: "Pickleball"',
       'tapOn: "No set season"',
       'visible: "3 sessions a week"',
       'visible: "Tell us about your training"',
-      'id: "birth-month-1|January"',
+      'id: "birth-month-input|Birth month"',
+      'inputText: "1"',
       'id: "birth-year-input|Birth year"',
       'inputText: "1995"',
       'id: "years-choice-new"',
       'tapOn: "See your play"',
-      'visible: "Basketball plan"',
+      'visible: "Pickleball plan"',
       'assertVisible: "FINAL"',
       'assertVisible: "Open season"',
       'tapOn: "Save my plan"',

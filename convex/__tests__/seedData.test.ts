@@ -131,6 +131,12 @@ describe('SPORTS', () => {
       expect(tennis?.gppCategoryId).toBe(3)
     })
 
+    it('should include Pickleball once', () => {
+      expect(SPORTS.filter((s) => s.name === 'Pickleball')).toEqual([
+        { name: 'Pickleball', gppCategoryId: 3 },
+      ])
+    })
+
     it('should include Golf', () => {
       const golf = SPORTS.find((s) => s.name === 'Golf')
       expect(golf?.gppCategoryId).toBe(3)

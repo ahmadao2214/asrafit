@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { SPORTS } from '../../convex/seedData'
+import { getSportSlug } from '../../lib/intakeUI'
 import { MARKS, source } from './build.mjs'
 
 const committed = path.join(__dirname, '../../lib/sportMarks.ts')
@@ -13,7 +15,7 @@ describe('sport mark generator', () => {
     expect(source()).toBe(source())
   })
 
-  it('draws 27 sports', () => {
-    expect(Object.keys(MARKS)).toHaveLength(27)
+  it('draws every seeded sport and no other', () => {
+    expect(Object.keys(MARKS).sort()).toEqual(SPORTS.map((s) => getSportSlug(s.name)).sort())
   })
 })

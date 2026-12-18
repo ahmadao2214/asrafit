@@ -11,6 +11,7 @@ export const SPORTS = {
   basketball: balls.basketball,
   volleyball: balls.volleyball,
   tennis: balls.tennis,
+  pickleball: balls.pickleball,
   baseball: balls.baseball,
   softball: balls.softball,
   cricket: objects.cricket,

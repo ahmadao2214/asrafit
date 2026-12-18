@@ -191,11 +191,10 @@ describe('sport token contract', () => {
   })
 })
 
-describe('all 27 sports', () => {
+describe('every sport', () => {
   it('covers every sport that has an animation, and no other', () => {
     expect([...ALL_SPORTS].sort()).toEqual(Object.keys(SPORT_ANIMATIONS).sort())
-    expect(ALL_SPORTS).toHaveLength(27)
-    expect(new Set(ALL_SPORTS).size).toBe(27)
+    expect(new Set(ALL_SPORTS).size).toBe(ALL_SPORTS.length)
   })
 
   it('gives every sport a hue in [0, 360) and keeps the three reference hues exact', () => {
@@ -213,7 +212,7 @@ describe('all 27 sports', () => {
   it('paints each sport its own marker, and keeps marker and board on the sport hue', () => {
     for (const scheme of SCHEMES) {
       const themes = ALL_SPORTS.map((sport) => sportTheme(sport, scheme))
-      expect(new Set(themes.map((t) => t.marker.hex)).size).toBe(27)
+      expect(new Set(themes.map((t) => t.marker.hex)).size).toBe(ALL_SPORTS.length)
       expect(new Set(themes.map((t) => t.marker.l)).size).toBe(1)
       expect(new Set(themes.map((t) => t.boardSurface.l)).size).toBe(1)
       const offHue = themes
@@ -226,7 +225,7 @@ describe('all 27 sports', () => {
     }
   })
 
-  it('clears AA on all 216 sport pairs, and muted body text on every board', () => {
+  it('clears AA on every sport pair, and muted body text on every board', () => {
     const checked: string[] = []
     const failures = ALL_SPORTS.flatMap((sport) =>
       SCHEMES.flatMap((scheme) =>
@@ -237,8 +236,12 @@ describe('all 27 sports', () => {
       )
     ).filter((failure) => failure !== null)
     expect(failures).toEqual([])
-    expect(checked.filter((name) => !name.endsWith('muted-on-board'))).toHaveLength(216)
-    expect(checked.filter((name) => name.endsWith('muted-on-board'))).toHaveLength(54)
+    expect(checked.filter((name) => !name.endsWith('muted-on-board'))).toHaveLength(
+      ALL_SPORTS.length * SCHEMES.length * 4
+    )
+    expect(checked.filter((name) => name.endsWith('muted-on-board'))).toHaveLength(
+      ALL_SPORTS.length * SCHEMES.length
+    )
   })
 
   it('checks muted text at 0.72 alpha over the board', () => {
@@ -293,7 +296,7 @@ describe('resolveSportSlug', () => {
 describe('phaseMarker', () => {
   const PHASE_WORDS = ['Build', 'Train', 'Sharpen'] as const
 
-  it('reads at 4.5:1 on the board for all 27 sports, both schemes, all three phases', () => {
+  it('reads at 4.5:1 on the board for every sport, both schemes, all three phases', () => {
     const failures: string[] = []
     for (const sport of ALL_SPORTS) {
       for (const scheme of SCHEMES) {
