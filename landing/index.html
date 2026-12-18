@@ -1440,7 +1440,8 @@ function summary(){
  const card=(hero,eyebrow,unit)=>({hero:String(hero),eyebrow,unit})
  const deck=[card(shown.length,session.title.toUpperCase(),shown.length===1?'SET LOGGED':'SETS LOGGED'),card(total,'TOTAL REPS',total===1?'REP LOGGED':'REPS LOGGED'),card(shown.length+' / 3',session.title.toUpperCase(),'EXERCISES')]
  if(weight)deck.splice(1,0,card(+weight.toFixed(2),'TOTAL VOLUME','LB MOVED'))
- board.data(sessionSport||sampleSport,deck,theme)
+ // The board tints its seal by sport. Weightlifting's hue, 35°, is the accent's, so every sport ends on one colour.
+ board.data('Weightlifting',deck,theme)
 }
 function changeReps(delta){session.targets.set(active,Math.max(1,Math.min(30,target(active)+delta)));display()}
 $('plus').onclick=()=>changeReps(1);$('minus').onclick=()=>changeReps(-1)

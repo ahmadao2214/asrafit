@@ -177,6 +177,54 @@ test.each(['whiteboard', 'chalkboard'])(
   }
 )
 
+test.each(['whiteboard', 'chalkboard'])(
+  'the finished workout’s seal is the accent colour for every sport on the %s',
+  async (board) => {
+    if (board === 'chalkboard') await page.click('#boardSwitch')
+    // The seal is drawn on canvas: its most saturated pixel is the marker colour.
+    const seal = () =>
+      page.evaluate(() => {
+        const hue = ([r, g, b]) => {
+          const max = Math.max(r, g, b)
+          const span = max - Math.min(r, g, b)
+          const h = max === r ? (g - b) / span : max === g ? 2 + (b - r) / span : 4 + (r - g) / span
+          return (h * 60 + 360) % 360
+        }
+        let marker = [0, 0, 0]
+        let best = -1
+        for (const canvas of document.querySelectorAll('#board canvas')) {
+          const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+          for (let i = 0; i < data.length; i += 4) {
+            const rgb = [data[i], data[i + 1], data[i + 2]]
+            const chroma = Math.max(...rgb) - Math.min(...rgb)
+            if (data[i + 3] > 128 && chroma > best) [best, marker] = [chroma, rgb]
+          }
+        }
+        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent')
+        const n = parseInt(accent.trim().slice(1), 16)
+        return {
+          marker: '#' + marker.map((v) => v.toString(16).padStart(2, '0')).join(''),
+          surface: $('board').style.background,
+          hueFromAccent: Math.round(
+            Math.abs(hue(marker) - hue([n >> 16, (n >> 8) & 255, n & 255]))
+          ),
+        }
+      })
+    const colors = {}
+    for (const [sport] of SPORTS) {
+      await page.selectOption('#sport', sport)
+      await page.click('#openLift')
+      await page.click('#startWorkout')
+      await page.click('#log')
+      expect(await page.textContent('#endTitle')).toBe('Session so far')
+      colors[sport] = await seal()
+    }
+    const first = colors[SPORTS[0][0]]
+    expect(colors).toEqual(Object.fromEntries(SPORTS.map(([sport]) => [sport, first])))
+    expect(first.hueFromAccent).toBeLessThanOrEqual(6)
+  }
+)
+
 test('Soccer and Track share the approved sprint with different athletes', async () => {
   const clips = await page.evaluate(() =>
     [frames.sprint, womensFrames.sprint, skills['Track (Distance)']].map(({ light, dark, n }) => ({
