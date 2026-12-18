@@ -5,6 +5,7 @@ import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../convex/g
 import { getDoseKind } from '../convex/intensityScaling'
 import { EXERCISES } from '../convex/seedData'
 import { WARMUP_POOLS } from '../convex/warmupSequences'
+import { HOME_GEAR } from '../lib/trainingEquipment'
 import { FIGURE_CLIP_BY_SLUG } from '../lib/exerciseFigure/clips'
 
 const counts = new Map(EXERCISES.map(({ slug }) => [slug, { main: 0, warmup: 0 }]))
@@ -27,7 +28,7 @@ for (const category of [1, 2, 3, 4] as const) {
 }
 
 const pool = new Set(Object.values(WARMUP_POOLS).flatMap((day) => Object.values(day).flat()))
-const fullHome = ['dumbbell', 'band', 'bench', 'kettlebell', 'pull_up_bar']
+const fullHome = [...HOME_GEAR]
 console.log(
   [
     'Slug',
@@ -38,7 +39,7 @@ console.log(
     'Warmup pool',
     'Main dose kind',
     'Missing at Home',
-    'Still missing with all five',
+    'Still missing with every Home option',
     'Demo clip',
     'Approved targets',
   ].join('\t')

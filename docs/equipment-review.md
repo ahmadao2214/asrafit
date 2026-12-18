@@ -1,6 +1,6 @@
 # Greg’s equipment review · #276
 
-**No automatic pairings approved as of December 17, 2026.** Gym keeps the plan. Home assumes bodyweight, floor and wall. Athletes can add dumbbells (DB), kettlebells (KB), a resistance band, a bench and a pull-up bar. If gear is missing, the original stays visible with its missing items. A **gap** below means we have no proposed substitute that clearly preserves the goal. Every candidate also remains unavailable until approved.
+**No automatic pairings approved as of December 17, 2026.** Gym keeps the plan. Home assumes bodyweight, floor and wall. Athletes can add dumbbells (DB), kettlebells (KB), a resistance band, a bench, a pull-up bar, a box (step-ups and jumps), a medicine ball and suspension straps (rings or TRX). If gear is missing, the original stays visible with its missing items. A **gap** below means we have no proposed substitute that clearly preserves the goal. Every candidate also remains unavailable until approved.
 
 Greg, please start with the three max lifts, trunk work and warm-ups. Reply once per direction, including separate replies for each fallback you would allow. Use **approve**, **reject** or **revise**. Please specify any limits on the level, age, phase or equipment. If the right answer is to skip, say so.
 
@@ -123,4 +123,4 @@ These five [#56 proposals](https://github.com/ahmadao2214/asrafit/blob/8772bc16/
 
 ## Refresh the list
 
-Run `bun scripts/equipment-audit.ts` locally and paste its tab-separated output into a spreadsheet. The report reads the local seeds and templates and lists all 198 movements, slot counts, warm-up pool membership, dose kind for main work, missing items with zero and five options, demo clip and approved targets. Filter for nonzero main or warm-up slots and a nonempty missing item. At revision `11397656`, 60 of 89 distinct main movements and 5 of 36 distinct warm-ups needed extra equipment. With all five options selected, 32 and 3 respectively still needed other gear. Templates and current production assignments may differ.
+Run `bun scripts/equipment-audit.ts` locally and paste its tab-separated output into a spreadsheet. The report reads the local seeds and templates and lists all 198 movements, slot counts, warm-up pool membership, dose kind for main work, missing items with no options and with every Home option, demo clip and approved targets. Filter for nonzero main or warm-up slots and a nonempty missing item. At revision `11397656`, 60 of 89 distinct main movements and 5 of 36 distinct warm-ups needed extra equipment. With all eight options selected, 18 main movements and no warm-ups still need other gear (a barbell, rack, trap bar, cable machine, sled or incline bench). Templates and current production assignments may differ.

@@ -104,7 +104,7 @@ export function warmupStepPrescription(step: Pick<WarmupStep, 'sets' | 'reps'>):
 
 /** The warm-up as its read-only sheet shows it (Workout detail and Today). */
 export interface WarmupSheetContent {
-  /** "~8 min · 3 phases · 9 exercises" */
+  /** "~8 min · 9 exercises" */
   summary: string
   steps: LiftRow[]
 }
@@ -122,7 +122,6 @@ export function warmupSheetDataOf<TId extends string>(
   return {
     summary: warmupSummary({
       durationMin: minutes,
-      phaseCount: new Set(steps.map((step) => step.warmupPhase).filter(Boolean)).size,
       exerciseCount: steps.length,
     }),
     steps: warmupSheetRows(steps),

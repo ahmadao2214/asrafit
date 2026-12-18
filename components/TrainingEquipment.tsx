@@ -8,7 +8,6 @@ import {
   ChoiceRow,
   MAX_FONT_SCALE,
   MUTED_OPACITY,
-  Supporting,
   spaceActivates,
   useFontScale,
   useSystemRoles,
@@ -20,6 +19,9 @@ const GEAR_LABELS: Record<(typeof HOME_GEAR)[number], string> = {
   bench: 'Bench',
   kettlebell: 'Kettlebells',
   pull_up_bar: 'Pull-up bar',
+  box: 'Box',
+  medicine_ball: 'Medicine ball',
+  suspension_trainer: 'Suspension straps',
 }
 
 export interface TrainingEquipmentProps {
@@ -57,58 +59,55 @@ export function TrainingEquipment({
         ))}
       </XStack>
       {value.mode === 'home' ? (
-        <YStack gap="$1">
-          <Supporting>Bodyweight is included. Add any gear you have.</Supporting>
-          <XStack flexWrap="wrap" columnGap="$2" role="group" accessibilityLabel="Home gear">
-            {HOME_GEAR.map((item) => {
-              const checked = value.gear.includes(item)
-              const toggle = () => {
-                const gear = checked
-                  ? value.gear.filter((entry) => entry !== item)
-                  : [...value.gear, item]
-                onChange({ mode: 'home', gear })
-              }
-              return (
-                <Pressable
-                  key={item}
-                  testID={`${testID}-gear-${item}`}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={GEAR_LABELS[item]}
-                  accessibilityState={{ checked, disabled }}
-                  aria-checked={checked}
-                  disabled={disabled}
-                  onPress={disabled ? undefined : toggle}
-                  {...spaceActivates(disabled ? undefined : toggle)}
-                  style={({ pressed }) => ({
-                    flexBasis: 140 * scale,
-                    flexGrow: 1,
-                    minHeight: 44,
-                    justifyContent: 'center',
-                    opacity: pressed || disabled ? MUTED_OPACITY : 1,
-                  })}
-                >
-                  <XStack items="center" gap="$2" pointerEvents="none">
-                    <YStack
-                      width={20}
-                      height={20}
-                      rounded="$1"
-                      borderWidth={1.5}
-                      borderColor={checked ? roles.marker : roles.words}
-                      // Unchecked matches an unselected ChoiceRow's outline, so the gear stays secondary
-                      opacity={checked ? 1 : MUTED_OPACITY}
-                      items="center"
-                      justify="center"
-                      shrink={0}
-                    >
-                      {checked ? <Check size={16} color={roles.marker} /> : null}
-                    </YStack>
-                    <Body shrink={1}>{GEAR_LABELS[item]}</Body>
-                  </XStack>
-                </Pressable>
-              )
-            })}
-          </XStack>
-        </YStack>
+        <XStack flexWrap="wrap" columnGap="$2" role="group" accessibilityLabel="Home gear">
+          {HOME_GEAR.map((item) => {
+            const checked = value.gear.includes(item)
+            const toggle = () => {
+              const gear = checked
+                ? value.gear.filter((entry) => entry !== item)
+                : [...value.gear, item]
+              onChange({ mode: 'home', gear })
+            }
+            return (
+              <Pressable
+                key={item}
+                testID={`${testID}-gear-${item}`}
+                accessibilityRole="checkbox"
+                accessibilityLabel={GEAR_LABELS[item]}
+                accessibilityState={{ checked, disabled }}
+                aria-checked={checked}
+                disabled={disabled}
+                onPress={disabled ? undefined : toggle}
+                {...spaceActivates(disabled ? undefined : toggle)}
+                style={({ pressed }) => ({
+                  flexBasis: 140 * scale,
+                  flexGrow: 1,
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  opacity: pressed || disabled ? MUTED_OPACITY : 1,
+                })}
+              >
+                <XStack items="center" gap="$2" pointerEvents="none">
+                  <YStack
+                    width={20}
+                    height={20}
+                    rounded="$1"
+                    borderWidth={1.5}
+                    borderColor={checked ? roles.marker : roles.words}
+                    // Unchecked matches an unselected ChoiceRow's outline, so the gear stays secondary
+                    opacity={checked ? 1 : MUTED_OPACITY}
+                    items="center"
+                    justify="center"
+                    shrink={0}
+                  >
+                    {checked ? <Check size={16} color={roles.marker} /> : null}
+                  </YStack>
+                  <Body shrink={1}>{GEAR_LABELS[item]}</Body>
+                </XStack>
+              </Pressable>
+            )
+          })}
+        </XStack>
       ) : null}
     </YStack>
   )

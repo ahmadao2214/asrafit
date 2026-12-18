@@ -165,8 +165,8 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(isTimedReps('30s each side')).toBe(true)
   })
 
-  it('shows effort where a lift has no load and no %1RM', () => {
-    expect([carry, pallof].map(liftNote)).toEqual(['RPE 6–7', 'RPE 7'])
+  it('keeps effort off the lift row: a lift with no load and no %1RM asks for a load', () => {
+    expect([carry, pallof].map(liftNote)).toEqual(['Pick a load', 'Pick a load'])
     expect(rpeLabel({ min: 8, max: 9 })).toBe('RPE 8–9')
   })
 
@@ -373,14 +373,14 @@ describe('workoutDetailData', () => {
       ...base,
       week: 4,
       minutes: 45,
-      warmupSummary: '~8 min · 3 phases · 9 exercises',
+      warmupSummary: '~8 min · 9 exercises',
     })
     expect(data).toMatchObject({
       context: 'Build · Week 4',
       meta: '45 min · 2 exercises',
       // "bodyweight" is nothing to bring
       equipment: 'Barbell',
-      warmup: { summary: '~8 min · 3 phases · 9 exercises' },
+      warmup: { summary: '~8 min · 9 exercises' },
       notice: null,
     })
     expect(data.lifts).toEqual([

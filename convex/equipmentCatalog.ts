@@ -11,7 +11,17 @@ export const TEST_SWAPS: Readonly<Record<string, readonly string[]>> = {
   tall_kneeling_pallof_hold: ['bear_crawl_hold'],
 }
 
-const homeOptions = new Set(['dumbbell', 'band', 'bench', 'kettlebell', 'pull_up_bar'])
+// What each Home choice makes available, in the seed's own equipment tags.
+const homeOptions = new Map<string, readonly string[]>([
+  ['dumbbell', ['dumbbell']],
+  ['band', ['band', 'mini_band']],
+  ['bench', ['bench']],
+  ['kettlebell', ['kettlebell']],
+  ['pull_up_bar', ['pull_up_bar']],
+  ['box', ['box', 'plyo_box']],
+  ['medicine_ball', ['medicine_ball']],
+  ['suspension_trainer', ['trx', 'rings']],
+])
 const seedGear = new Map(EXERCISES.map((exercise) => [exercise.slug, exercise.equipment]))
 
 // A flat equipment list normally means ALL items are required, even alongside
@@ -86,9 +96,8 @@ export function missingGear(
 
   const available = new Set(['bodyweight', 'floor', 'wall'])
   for (const item of setup.gear) {
-    if (homeOptions.has(item)) available.add(item)
+    for (const tag of homeOptions.get(item) ?? []) available.add(tag)
   }
-  if (available.has('band')) available.add('mini_band')
 
   // An older row may omit support gear or name an extra prop. Apply the
   // exception only to the seed's items and keep any additional requirement.

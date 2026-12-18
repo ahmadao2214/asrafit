@@ -17,7 +17,7 @@ describe('normalizeEquipmentSetup', () => {
     }
   })
 
-  it('keeps bodyweight alone and canonicalizes the five supported gear choices', () => {
+  it('keeps bodyweight alone and canonicalizes the supported gear choices', () => {
     const home = { mode: 'home', gear: [] }
     expect(normalizeEquipmentSetup(home)).toEqual(home)
     expect(normalizeEquipmentSetup({ mode: 'home', gear: ['unknown', 0] })).toEqual(home)
@@ -27,6 +27,15 @@ describe('normalizeEquipmentSetup', () => {
       gear: ['dumbbell', 'band', 'bench', 'kettlebell', 'pull_up_bar'],
     })
     expect(gear).toHaveLength(8)
-    expect(HOME_GEAR).toHaveLength(5)
+    expect(HOME_GEAR).toEqual([
+      'dumbbell',
+      'band',
+      'bench',
+      'kettlebell',
+      'pull_up_bar',
+      'box',
+      'medicine_ball',
+      'suspension_trainer',
+    ])
   })
 })

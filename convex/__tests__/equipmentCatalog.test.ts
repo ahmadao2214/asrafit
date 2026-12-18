@@ -64,6 +64,7 @@ describe('equipment availability', () => {
     expect(atHome('weighted_pull_up', 'pull_up_bar', 'band')).toEqual(['dumbbells'])
     expect(atHome('weighted_pull_up', 'pull_up_bar', 'dumbbell')).toEqual([])
     expect(atHome('step_up', ...allGear)).toEqual(['box'])
+    expect(atHome('step_up', 'box', 'dumbbell')).toEqual([])
     expect(atHome('incline_db_press', ...allGear)).toEqual(['incline bench'])
   })
 
@@ -92,6 +93,12 @@ describe('equipment availability', () => {
     expect(atHome('foam_roll_quads', ...allGear)).toEqual(['foam roller'])
     expect(atHome('med_ball_chest_pass_warmup', ...allGear)).toEqual(['medicine ball'])
     expect(atHome('box_jump_warmup', ...allGear)).toEqual(['plyometric box'])
+    // One Box covers both of the seed's box tags, and straps cover rings and TRX
+    expect(atHome('box_jump_warmup', 'box')).toEqual([])
+    expect(atHome('med_ball_chest_pass_warmup', 'medicine_ball')).toEqual([])
+    expect(atHome('inverted_row', 'suspension_trainer')).toEqual([])
+    expect(atHome('assisted_pistol_squat', 'suspension_trainer')).toEqual([])
+    expect(atHome('trx_row', 'suspension_trainer')).toEqual([])
   })
 
   it('respects setup requirements omitted or mislabeled in the seed', () => {

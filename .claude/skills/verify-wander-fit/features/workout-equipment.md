@@ -4,7 +4,7 @@ The equipment persona uses the generated Moderate Football workout in GPP week 1
 
 ## Sub-features
 
-- `workout-equipment` opens the inline Gym and Home choices. Home includes bodyweight. Gear is optional.
+- `workout-equipment` opens the inline Gym and Home choices. Home with nothing checked is bodyweight only. The eight gear checkboxes (dumbbells, bands, bench, kettlebells, pull-up bar, box, medicine ball, suspension straps) are optional and decide which lifts are flagged.
 - `equipment-swap-back_squat` identifies the original lift. `equipment-restore-back_squat` restores it and offers the substitute again.
 - `equipment-gap-trap_bar_deadlift` explains that a trap bar is missing and no substitute is available. `equipment-skip-trap_bar_deadlift` skips this exercise for today.
 - `workout-equipment-locked` shows Home during execution and after resume. The first logged set stays with Bodyweight Squat.

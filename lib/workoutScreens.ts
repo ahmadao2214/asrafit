@@ -336,15 +336,15 @@ export function prescriptionWithLoad(exercise: PrescribedExercise): string {
 }
 
 /**
- * The line under a lift's name: its load, "Bodyweight", the share of the max
- * to work at (main barbell lifts only), or the effort to work at.
+ * The line under a lift's name: its load, "Bodyweight", or the share of the
+ * max to work at (main barbell lifts only). The effort target stays in
+ * Exercise detail.
  */
 export function liftNote(exercise: PrescribedExercise): string {
   const load = formatLoad(exercise.targetWeight)
   if (load) return load
   if (exercise.isBodyweight) return 'Bodyweight'
   if (exercise.percentOf1RM) return `${exercise.percentOf1RM}% of 1RM`
-  if (exercise.rpeTarget) return rpeLabel(exercise.rpeTarget)
   return 'Pick a load'
 }
 
@@ -409,7 +409,7 @@ export function workoutDetailData(input: {
   minutes?: number
   /** Main exercises, in the athlete's order. */
   exercises: readonly PrescribedExercise[]
-  /** "~8 min · 3 phases · 9 exercises", or null with no warm-up. */
+  /** "~8 min · 9 exercises", or null with no warm-up. */
   warmupSummary: string | null
   notice?: WorkoutNotice | null
   primaryLabel: string | null

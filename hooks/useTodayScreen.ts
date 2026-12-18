@@ -210,7 +210,7 @@ export function useTodayScreen(): TodayScreenModel {
     if (!resolvedTodayWorkout || base.workout?.done) return null
     const { steps, minutes } = warmupStepsOf(templateExercises)
     return steps.length > 0
-      ? warmupSummary({ durationMin: minutes, phaseCount: 0, exerciseCount: steps.length })
+      ? warmupSummary({ durationMin: minutes, exerciseCount: steps.length })
       : null
   })()
   const warmupSheetData = warmup ? warmupSheetDataOf(templateExercises) : null

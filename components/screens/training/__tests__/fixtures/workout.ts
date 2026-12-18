@@ -442,7 +442,7 @@ export const WORKOUT_DETAIL_LOCKED: WorkoutDetailData = workoutDetailData({
   week: 2,
   minutes: 35,
   exercises: WORST_EXERCISES,
-  warmupSummary: '~8 min · 3 phases · 9 exercises',
+  warmupSummary: '~8 min · 9 exercises',
   notice: {
     text: 'Complete your check-in to unlock Sharpen workouts.',
     actionLabel: 'Take check-in',
