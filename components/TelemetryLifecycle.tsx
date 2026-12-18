@@ -3,10 +3,19 @@ import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { useSegments } from 'expo-router'
 import { Observe } from 'expo-observe'
+import { useQuery } from 'convex/react'
+import { api } from '../convex/_generated/api'
 import { useAuth } from '../hooks/useAuth'
 import { useAnalytics, type TelemetryPlatform } from '../lib/analytics'
 import { normalizeRouteSegments } from '../lib/analyticsRoutes'
 import { OBSERVE_ENABLED, observeConsent, type ObserveConsentValue } from '../lib/observe'
+import {
+  activeReplayProvider,
+  replayBuildEnabled,
+  replayProviderFor,
+  type AthleteAgeGroup,
+} from '../lib/sessionReplayGate'
+import { syncSessionReplay } from '../lib/sessionReplay'
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
@@ -25,11 +34,21 @@ function currentPlatform(): TelemetryPlatform {
  * 3. Resets PostHog on sign-out while preserving opt-out state.
  * 4. Tracks normalized route-pattern screen views via `useSegments()` (never raw IDs).
  * 5. Gives Expo Observe the same consent (lib/observe.ts).
+ * 6. Starts and stops this platform's session recorder (lib/sessionReplay.ts)
+ *    from the gate in lib/sessionReplayGate.ts, before paint on web, so an
+ *    excluded route or a withdrawn consent stops it at once.
  */
 export function TelemetryLifecycle() {
   const analytics = useAnalytics()
   const segments = useSegments()
-  const { user, clerkUser, isAuthenticated, isLoading, needsSetup } = useAuth()
+  const { user, clerkUser, isAuthenticated, isLoading, needsSetup, hasCompletedIntake } = useAuth()
+  const platform = currentPlatform()
+  const replayBuild = replayBuildEnabled(replayProviderFor(platform))
+  // Only a replay build needs the age group, so every other build asks nothing new
+  const program = useQuery(
+    api.userPrograms.getCurrentProgramState,
+    user && replayBuild ? {} : 'skip'
+  )
 
   // Require a local account boundary even while a new athlete has no Convex row.
   const accountId = isAuthenticated ? (clerkUser?.id ?? null) : null
@@ -62,6 +81,28 @@ export function TelemetryLifecycle() {
       accountId
     )
   }, [analytics, authResolved, isAuthenticated, accountId, user?._id, analyticsOptOut])
+
+  const replayProvider = authResolved
+    ? activeReplayProvider({
+        platform,
+        envEnabled: replayBuild,
+        isAuthenticated: Boolean(isAuthenticated && user?._id),
+        hasCompletedIntake: hasCompletedIntake === true,
+        ageGroup: (program?.ageGroup ?? undefined) as AthleteAgeGroup | undefined,
+        analyticsOptOut,
+        consents: {
+          sentry: user?.sentryReplayOptIn === true,
+          posthog: user?.sessionReplayOptIn === true,
+        },
+        normalizedRoute,
+      })
+    : null
+  const replayAccount = user?._id ?? null
+
+  useIsomorphicLayoutEffect(() => {
+    syncSessionReplay(replayProvider, replayAccount)
+  }, [replayProvider, replayAccount])
+  useIsomorphicLayoutEffect(() => () => syncSessionReplay(null, null), [])
 
   const optedOut = isAuthenticated ? analyticsOptOut : analytics.isOptedOut()
   const consent = observeConsent({

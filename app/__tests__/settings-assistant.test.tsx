@@ -59,6 +59,13 @@ async function press(screen: ReturnType<typeof render>, testID: string) {
   })
 }
 
+/** The assistant setup sits behind one row that starts closed (#267): open it first. */
+function openAssistant(screen: ReturnType<typeof render>) {
+  const row = screen.queryByTestId('settings-assistant-row')
+  if (row) fireEvent.press(row)
+  return screen
+}
+
 describe('App settings: assistant access', () => {
   const savedUrl = process.env.EXPO_PUBLIC_CONVEX_URL
   beforeEach(() => {
@@ -78,15 +85,56 @@ describe('App settings: assistant access', () => {
   const checked = (screen: ReturnType<typeof render>) =>
     screen.getByTestId('settings-assistant-access').props.accessibilityState.checked
 
-  it('is off until the athlete allows it, with no address or setup steps', () => {
+  it('starts as one closed row that opens and closes the setup in place (#267)', () => {
+    mockGranted = true
+    mockUser = {
+      _id: 'user_1',
+      assistantAccess: { version: ASSISTANT_ACCESS_VERSION, allowedAt: 1 },
+    }
     const screen = render(ui)
+    const row = screen.getByTestId('settings-assistant-row')
+    expect(row.props.accessibilityRole).toBe('button')
+    expect(row.props.accessibilityState).toMatchObject({ expanded: false })
+    expect(screen.getByTestId('settings-assistant-row-value')).toHaveTextContent('On')
+    expect(screen.queryByTestId('settings-assistant-access')).toBeNull()
+    expect(screen.queryByTestId('settings-copy-prompt')).toBeNull()
+
+    fireEvent.press(row)
+    expect(screen.getByTestId('settings-assistant-row').props.accessibilityState).toMatchObject({
+      expanded: true,
+    })
+    expect(screen.getByTestId('settings-assistant-access')).toBeTruthy()
+    expect(screen.getByTestId('settings-copy-prompt')).toBeTruthy()
+    // Open, the switch alone says whether access is on
+    expect(screen.queryByTestId('settings-assistant-row-value')).toBeNull()
+
+    fireEvent.press(screen.getByTestId('settings-assistant-row'))
+    expect(screen.queryByTestId('settings-assistant-access')).toBeNull()
+  })
+
+  it('leads with the setup prompt; the address and manual steps come after it', () => {
+    mockGranted = true
+    mockUser = {
+      _id: 'user_1',
+      assistantAccess: { version: ASSISTANT_ACCESS_VERSION, allowedAt: 1 },
+    }
+    const screen = openAssistant(render(ui))
+    const order = ['settings-copy-prompt', 'settings-address', 'settings-step-1'].map((id) =>
+      JSON.stringify(screen.toJSON()).indexOf(`"testID":"${id}"`)
+    )
+    expect(order.every((at) => at >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+
+  it('is off until the athlete allows it, with no address or setup steps', () => {
+    const screen = openAssistant(render(ui))
     expect(checked(screen)).toBe(false)
     expect(screen.queryByTestId('settings-address')).toBeNull()
     expect(screen.queryByTestId('settings-copy-prompt')).toBeNull()
   })
 
   it('shows what is shared, with whom and how to stop, before saving a yes', async () => {
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     await press(screen, 'settings-assistant-access')
     for (const { heading, body } of ASSISTANT_DISCLOSURE) {
       expect(screen.getByText(heading)).toBeTruthy()
@@ -112,7 +160,7 @@ describe('App settings: assistant access', () => {
   })
 
   it('saves nothing on Not now', async () => {
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     await press(screen, 'settings-assistant-access')
     await press(screen, 'assistant-access-decline')
     expect(mockAllow).not.toHaveBeenCalled()
@@ -123,7 +171,7 @@ describe('App settings: assistant access', () => {
   it('turns off in one press', async () => {
     mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     await press(screen, 'settings-assistant-access')
     expect(mockRevoke).toHaveBeenCalledWith({})
     expect(mockAllow).not.toHaveBeenCalled()
@@ -132,7 +180,7 @@ describe('App settings: assistant access', () => {
   it('lets an older build revoke permission granted on a newer build', async () => {
     mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: { version: 'newer', allowedAt: 1 } }
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     expect(checked(screen)).toBe(true)
     await press(screen, 'settings-assistant-access')
     expect(mockRevoke).toHaveBeenCalledWith({})
@@ -144,7 +192,7 @@ describe('App settings: assistant access', () => {
     async (answer) => {
       mockEligible = answer
       mockUser = { _id: 'user_1', assistantAccess: { version: 'newer', allowedAt: 1 } }
-      const screen = render(ui)
+      const screen = openAssistant(render(ui))
       expect(checked(screen)).toBe(true)
       expect(screen.queryByTestId('settings-address')).toBeNull()
       expect(screen.queryByTestId('settings-copy-prompt')).toBeNull()
@@ -156,7 +204,7 @@ describe('App settings: assistant access', () => {
 
   it('asks again after the disclosure changed', () => {
     mockUser = { _id: 'user_1', assistantAccess: { version: 'old', allowedAt: 1 } }
-    expect(checked(render(ui))).toBe(false)
+    expect(checked(openAssistant(render(ui)))).toBe(false)
   })
 
   it.each([true, undefined, new Error('unavailable')])(
@@ -167,7 +215,7 @@ describe('App settings: assistant access', () => {
       mockRevoke.mockRejectedValue(new Error('network'))
       mockGranted = true
       mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
-      const screen = render(ui)
+      const screen = openAssistant(render(ui))
       await press(screen, 'settings-assistant-access')
       expect(screen.getByTestId('settings-assistant-error')).toHaveTextContent(
         /couldn’t confirm that permission was withdrawn/
@@ -183,7 +231,7 @@ describe('App settings: assistant access', () => {
   ])('keeps the sheet open and says why when allowing fails', async (failure, words) => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     mockAllow.mockRejectedValue(failure)
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     await press(screen, 'settings-assistant-access')
     await press(screen, 'assistant-access-allow')
     expect(screen.getByTestId('assistant-access-error')).toHaveTextContent(words)
@@ -196,14 +244,14 @@ describe('App settings: assistant access', () => {
     ['cannot be checked by an older server', new Error('Could not find public function')],
   ])('offers nothing when the athlete %s', (_, eligible) => {
     mockEligible = eligible
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     expect(screen.getByTestId('settings-delete-account')).toBeTruthy()
     expect(screen.queryByTestId('settings-assistant')).toBeNull()
     expect(screen.queryByTestId('settings-address')).toBeNull()
   })
 
   it('closes the open sheet when the athlete stops being eligible', async () => {
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     await press(screen, 'settings-assistant-access')
     expect(screen.getByTestId('assistant-access-allow')).toBeTruthy()
     mockEligible = false
@@ -220,7 +268,7 @@ describe('App settings: assistant access', () => {
     mockEligible = false
     mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     expect(screen.getByText(/withdraw permission for all connected assistants/)).toBeTruthy()
     expect(screen.queryByTestId('settings-address')).toBeNull()
     expect(screen.queryByTestId('settings-copy-prompt')).toBeNull()
@@ -233,7 +281,7 @@ describe('App settings: assistant access', () => {
     delete process.env.EXPO_PUBLIC_CONVEX_URL
     mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
-    const screen = render(ui)
+    const screen = openAssistant(render(ui))
     expect(screen.getByTestId('settings-no-address')).toBeTruthy()
     await press(screen, 'settings-assistant-access')
     expect(mockRevoke).toHaveBeenCalledTimes(1)
