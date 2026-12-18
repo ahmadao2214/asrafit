@@ -1659,14 +1659,15 @@ Object.keys(sports).forEach(s=>selector.add(new Option(s,s)))
 const illustration=$('skillScene')
 const skills={"Basketball":{"light":"/assets/exercises/408cf612244645b5.mp4","dark":"/assets/exercises/67d17653ec346809.mp4","poster":"/assets/exercises/fc8c507e7b2bf450.webp","darkPoster":"/assets/exercises/feff545a349830fa.webp","n":184,"dur":3.066666666666667},"Football":{"light":"/assets/exercises/375217d90e9e3f69.mp4","dark":"/assets/exercises/67d9f8b412017929.mp4","poster":"/assets/exercises/64101e9b9fa67010.webp","darkPoster":"/assets/exercises/899ad2f512e47084.webp","n":168,"dur":2.8},"Baseball":{"light":"/assets/exercises/2fe94a173539d289.mp4","dark":"/assets/exercises/f0bff88886c45720.mp4","poster":"/assets/exercises/eef62ff6cfbb842c.webp","darkPoster":"/assets/exercises/11657b94d6631874.webp","n":168,"dur":2.8},"Soccer":{"light":"/assets/exercises/a2ae531c152dfeed.mp4","dark":"/assets/exercises/6c6fdbe339a48074.mp4","poster":"/assets/exercises/6d6e227ecad0aad4.webp","darkPoster":"/assets/exercises/58e9220f291b715e.webp","n":192,"dur":3.2},"Track (Distance)":{"light":"/assets/exercises/611266b7934baf47.mp4","dark":"/assets/exercises/06a86c672be29ac1.mp4","poster":"/assets/exercises/ff5eb9ca3a6816b9.webp","darkPoster":"/assets/exercises/549ace5db65df522.webp","n":180,"dur":3.0},"Volleyball":{"light":"/assets/exercises/eac5236c182dd662.mp4","dark":"/assets/exercises/36b2b01abc13cd14.mp4","poster":"/assets/exercises/a10b13563611c1c8.webp","darkPoster":"/assets/exercises/7a8442233706fab1.webp","n":192,"dur":3.2},"Tennis":{"light":"/assets/exercises/7bf48d744d9e6640.mp4","dark":"/assets/exercises/0b593e6d13875de2.mp4","poster":"/assets/exercises/5c8aead13969e82f.webp","darkPoster":"/assets/exercises/20461678d30290ca.webp","n":180,"dur":3.0},"Badminton":{"light":"/assets/exercises/10bebf3daed9eec3.mp4","dark":"/assets/exercises/2cac6c17e6dee16a.mp4","poster":"/assets/exercises/6baf28c48918659c.webp","darkPoster":"/assets/exercises/49f92965f22b03e1.webp","n":192,"dur":3.2},"Pickleball":{"light":"/assets/exercises/a1c1e3c5d2672b8d.mp4","dark":"/assets/exercises/3f5996e83c822026.mp4","poster":"/assets/exercises/f31baf5cadefb968.webp","darkPoster":"/assets/exercises/8331093c0fab9358.webp","n":186,"dur":3.1},"Softball":{"light":"/assets/exercises/2fb6827544d62a67.mp4","dark":"/assets/exercises/61925a865d57b231.mp4","poster":"/assets/exercises/0c4aaed116f3dc82.webp","darkPoster":"/assets/exercises/006dae013a1239b8.webp","n":162,"dur":2.7}}
 let showing=''
-let inView=false,pausedByUser=reduce.matches,warm=false
+// near: the clips are within a screen of view. blocked: the browser refused autoplay, not the person.
+let inView=false,pausedByUser=reduce.matches,warm=false,near=false,stale=false,blocked=false
 function syncMotion(){
  const run=inView&&!document.hidden&&!pausedByUser&&!document.querySelector('dialog[open]')
  for(const v of [...drills,illustration]){
   if(!run){v.pause();continue}
   if(!v.paused)continue
   v.play().catch(e=>{
-   if(e.name==='NotAllowedError'&&!pausedByUser){pausedByUser=true;syncMotion()}
+   if(e.name==='NotAllowedError'&&!pausedByUser){pausedByUser=blocked=true;syncMotion()}
   })
  }
  const label=pausedByUser?'Play animations':'Pause animations'
@@ -1675,6 +1676,8 @@ function syncMotion(){
  motionSwitch.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+(pausedByUser?'<path fill="currentColor" d="M6 4v16l13-8Z"/>':'<path stroke-width="4" d="M8 5v14m8-14v14"/>')+'</svg>'
 }
 function showPath(){
+ // Choosing a sport is a tap, so a browser that blocked autoplay (Brave can) lets the clips play now.
+ if(blocked&&navigator.userActivation?.isActive)pausedByUser=blocked=false
  const name=$('sport').value||sampleSport
  const [slugs,skill,connection]=pathways[name]
  selector.value=name
@@ -1682,6 +1685,9 @@ function showPath(){
  $('skill').textContent=skill
  $('connection').textContent=connection
  illustration.setAttribute('aria-label',name+' · '+skill+'. '+connection)
+ // Far from the screen, the clips swap when they come near: a phone has few video decoders, so don't reload four clips nobody sees.
+ if(showing&&!near){stale=true;return}
+ stale=false
  if(showing!==name||illustration.dataset.theme!==theme){
   const asset=skills[name],dark=theme==='chalkboard'
   const time=showing===name&&!pausedByUser?illustration.currentTime:0
@@ -1713,8 +1719,8 @@ selector.onchange=()=>{
 }
 $('sport').addEventListener('change',showPath)
 $('boardSwitch').addEventListener('click',showPath)
-motionSwitch.onclick=()=>{pausedByUser=!pausedByUser;syncMotion()}
-reduce.addEventListener('change',()=>{pausedByUser=reduce.matches;if(pausedByUser){showing='';showPath()}else syncMotion()})
+motionSwitch.onclick=()=>{pausedByUser=!pausedByUser;blocked=false;syncMotion()}
+reduce.addEventListener('change',()=>{pausedByUser=reduce.matches;blocked=false;if(pausedByUser){showing='';showPath()}else syncMotion()})
 document.addEventListener('visibilitychange',syncMotion)
 const modalObserver=new MutationObserver(syncMotion)
 all('dialog').forEach(el=>modalObserver.observe(el,{attributes:true,attributeFilter:['open']}))
@@ -1723,6 +1729,7 @@ new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;syncMotion()}).
 // or a second after the page has loaded unless the phone is saving data.
 function warmClips(){if(warm)return;warm=true;if(!reduce.matches)for(const v of [...drills,illustration])v.preload='auto'}
 new IntersectionObserver(([entry],seen)=>{if(entry.isIntersecting){seen.disconnect();warmClips()}},{rootMargin:'100% 0px'}).observe(document.querySelector('.progression'))
+new IntersectionObserver(([entry])=>{near=entry.isIntersecting;if(near&&stale)showPath()},{rootMargin:'100% 0px'}).observe(document.querySelector('.progression'))
 addEventListener('load',()=>{if(!navigator.connection?.saveData)setTimeout(warmClips,1000)})
 showPath()
 function visit(target){

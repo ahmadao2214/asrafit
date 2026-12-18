@@ -40,6 +40,14 @@ beforeEach(async () => {
 afterEach(async () => {
   await page?.close()
 })
+
+// The drills swap only once their section is near the screen, as when a visitor scrolls to it.
+async function showDrills() {
+  await page.locator('.progression').scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => near)
+}
+const drillSources = () =>
+  page.evaluate(() => [...drills, illustration].map((v) => v.getAttribute('src')))
 afterAll(async () => {
   await browser?.close()
 })
@@ -124,6 +132,7 @@ test.each(['whiteboard', 'chalkboard'])(
   'one athlete stays with each sport through its workout, drills and finish on the %s',
   async (board) => {
     if (board === 'chalkboard') await page.click('#boardSwitch')
+    await showDrills()
     const finishes = new Set()
     for (const [sport, , athlete, finish] of SPORTS) {
       await page.selectOption('#exampleSport', sport)
@@ -256,6 +265,7 @@ test('Soccer and Track share the approved sprint with different athletes', async
       n: 180,
     },
   ])
+  await showDrills()
   for (const [sport, sprint] of [
     ['Soccer', clips[0]],
     ['Track (Distance)', clips[1]],
@@ -263,6 +273,26 @@ test('Soccer and Track share the approved sprint with different athletes', async
     await page.selectOption('#exampleSport', sport)
     expect(await page.evaluate(() => drills[2].getAttribute('src'))).toBe(sprint.light)
   }
+})
+
+test('a sport picked far from the drills reloads none of their clips until they come near', async () => {
+  // A phone has few video decoders, and the plan sits screens above the drills.
+  expect(
+    await page.evaluate(
+      () => document.querySelector('.progression').getBoundingClientRect().top > 2 * innerHeight
+    )
+  ).toBe(true)
+  const before = await drillSources()
+  await page.selectOption('#sport', 'Soccer')
+  expect(await page.textContent('#picked')).toBe('Soccer')
+  expect(await drillSources()).toEqual(before)
+  await showDrills()
+  expect(await drillSources()).toEqual(
+    await page.evaluate(() => [
+      ...pathways.Soccer[0].map((slug) => footage(slug, 'Soccer').light),
+      skills.Soccer.light,
+    ])
+  )
 })
 
 test('shared lifts keep their timing, and every clip and poster is in the release', async () => {
@@ -449,4 +479,63 @@ describe('the scroll cue', () => {
     // No fade under reduced motion: it is gone on the next frame.
     await gone(page)
   })
+})
+
+// Sport switching on a phone. The shared page above runs with reduced motion, where no clip
+// loads or plays, so these open one with motion on and record the clip requests it makes.
+async function phoneWithMotion(init) {
+  const tab = await browser.newPage({
+    viewport: { width: 412, height: 915 },
+    reducedMotion: 'no-preference',
+  })
+  tab.setDefaultTimeout(10000)
+  const clips = []
+  await tab.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (route.request().url() === 'https://landing.test/?preview=1')
+      return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (/^\/fonts\/\w+\.[0-9a-f]{16}\.woff2$/.test(pathname))
+      return route.fulfill({ path: join(__dirname, pathname) })
+    if (pathname.endsWith('.mp4')) clips.push(pathname)
+    return route.abort()
+  })
+  if (init) await tab.addInitScript(init)
+  await tab.goto('https://landing.test/?preview=1')
+  // Playwright's evaluate counts as a tap; this one doesn't, so it can't unlock autoplay.
+  const cdp = await tab.context().newCDPSession(tab)
+  const quietly = (expression) =>
+    cdp.send('Runtime.evaluate', { expression, userGesture: false, awaitPromise: true })
+  return { tab, clips, quietly }
+}
+
+test('when the browser blocks autoplay, picking a sport starts the clips', async () => {
+  // Brave can block even muted autoplay until the person taps the page. Count the plays it lets through.
+  const { tab, quietly } = await phoneWithMotion(() => {
+    const play = HTMLMediaElement.prototype.play
+    window.played = []
+    HTMLMediaElement.prototype.play = function () {
+      if (!navigator.userActivation.hasBeenActive)
+        return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+      if (this.closest('.progression')) window.played.push(this.getAttribute('src'))
+      return play.call(this).catch(() => {})
+    }
+  })
+  await quietly("document.querySelector('.progression').scrollIntoView({ block: 'center' })")
+  await tab.waitForFunction(() => pausedByUser)
+  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
+  await quietly("document.getElementById('exampleSport').focus()")
+  await tab.keyboard.press('V')
+  expect(await tab.inputValue('#exampleSport')).toBe('Volleyball')
+  const volleyball = await tab.evaluate(() =>
+    [...drills, illustration].map((v) => v.getAttribute('src'))
+  )
+  expect(await tab.evaluate(() => played)).toEqual(volleyball)
+  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Pause animations')
+  // A pause the person chose still holds through the next switch.
+  await tab.click('#motionSwitch')
+  await tab.evaluate(() => (played.length = 0))
+  await tab.selectOption('#exampleSport', 'Soccer')
+  expect(await tab.evaluate(() => played)).toEqual([])
+  expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
+  await tab.close()
 })
