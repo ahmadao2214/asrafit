@@ -33,14 +33,15 @@ describe('public AsraFit site', () => {
     }
   })
 
-  it('embeds the same policies as the standalone pages and retains the operator', () => {
+  it('embeds the same policies as the standalone pages and names AsraFit as the operator', () => {
     const docs = JSON.parse(home.match(/^const docs=(.*);$/m)[1])
     for (const page of ['privacy', 'terms', 'refunds', 'delete-account']) {
       const body = html(page).match(/<main[^>]*>([\s\S]*?)<\/main>/)[1]
       expect(docs[page].replace(/ data-doc="[^"]+"/g, '')).toBe(body)
     }
     for (const page of ['privacy', 'terms']) {
-      expect(docs[page]).toContain('WanderFit ("we", "us")')
+      expect(docs[page]).toContain('AsraFit ("we", "us")')
+      expect(docs[page]).not.toMatch(/wander[ _-]?fit/i)
       expect(docs[page]).toContain(`Pilot version ${TERMS_VERSION}`)
     }
     expect(docs.terms).toContain('data-doc="privacy"')
@@ -77,7 +78,12 @@ describe('policy and support pages', () => {
   })
 
   it.each(['terms', 'privacy'])('still serves every %s revision an athlete accepted', (page) => {
-    expect(standalone(`${page}/2026-12-16.1`)).toContain('Pilot version 2026-12-16.1. This')
+    for (const version of ['2026-12-16.1', '2026-12-17']) {
+      const accepted = standalone(`${page}/${version}`)
+      expect(accepted).toContain(`Pilot version ${version}. This`)
+      // An accepted revision keeps its text, including the operator it named.
+      expect(accepted).toContain('WanderFit ("we", "us")')
+    }
   })
 
   it('discloses the optional gender answer, its use and its removal', () => {

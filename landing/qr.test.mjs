@@ -64,7 +64,7 @@ test('one desktop QR opens the mobile choices and preserves the three direct lin
   const expected = {
     web: ACCESS_CONFIG.channels.web.url,
     ios: 'https://testflight.apple.com/join/S2DahGvr',
-    android: 'https://expo.dev/artifacts/eas/cqHwNxYbh3F75mEGxjFcihrRyGuuOCdYb44OX9eLNTY.apk',
+    android: 'https://expo.dev/artifacts/eas/Cs0K1bAIfP-QviDR5IPXP1wPgTxsEnA81H7ouvACF0o.apk',
   }
   for (const [channel, url] of Object.entries(expected)) {
     assert.equal(ACCESS_CONFIG.channels[channel].url, url)
