@@ -1,0 +1,19 @@
+# Build one Android preview APK for internal testers (channel `preview`).
+#
+# Started ONE way only: the release pipeline (.github/workflows/release-on-main.yml)
+# pushes an `android-preview-*` tag after Azhar approves the build. Each started run
+# costs $1 of the Starter plan's monthly credit; see docs/BUILDS.md. Don't also run
+# `eas workflow:run`: that starts a second build of the same commit.
+name: Release → Android preview
+
+on:
+  push:
+    tags: ['android-preview-*']
+
+jobs:
+  build_android:
+    name: Build Android (preview APK)
+    type: build
+    params:
+      platform: android
+      profile: preview
