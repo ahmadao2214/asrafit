@@ -102,12 +102,13 @@ const SPORTS = [
   ['Tennis', 3, 'woman', 'Forehand winner'],
   ['Football', 4, 'man', 'Touchdown catch'],
   ['Badminton', 3, 'woman', 'Jump smash'],
+  ['Pickleball', 3, 'man', 'Third-shot drop'],
   ['Track (Distance)', 1, 'woman', 'Final straight'],
   ['Baseball', 3, 'man', 'Home run'],
   ['Softball', 3, 'woman', 'Home run'],
 ]
 
-test('both selectors list the nine sports in order and stay in step', async () => {
+test('both selectors list the ten sports in order and stay in step', async () => {
   const names = SPORTS.map(([name]) => name)
   const picked = () => page.evaluate(() => [$('sport').value, $('exampleSport').value])
   for (const id of ['#sport', '#exampleSport']) {
@@ -119,7 +120,7 @@ test('both selectors list the nine sports in order and stay in step', async () =
   expect(await picked()).toEqual(['Softball', 'Softball'])
   await page.selectOption('#exampleSport', 'Volleyball')
   expect(await picked()).toEqual(['Volleyball', 'Volleyball'])
-  expect(await page.textContent('#supported-sports p')).toContain('You can try nine sports here.')
+  expect(await page.textContent('#supported-sports p')).toContain('You can try ten sports here.')
 })
 
 test('each demo category matches the one the app seeds', async () => {
@@ -316,13 +317,13 @@ test('shared lifts keep their timing, and every clip and poster is in the releas
   expect(media.files.filter((src) => !existsSync(join(__dirname, src)))).toEqual([])
 })
 
-test('Pickleball stays hidden with its demo ready to switch on', async () => {
+test('Pickleball is selectable with its drills and finishing clip', async () => {
   const demo = await page.evaluate(() => ({
     selectable: 'Pickleball' in sports,
     ready: pathways.Pickleball[0].every((slug) => footage(slug, 'Pickleball') && drillNames[slug]),
     clip: !!skills.Pickleball.light && !!skills.Pickleball.dark,
   }))
-  expect(demo).toEqual({ selectable: false, ready: true, clip: true })
+  expect(demo).toEqual({ selectable: true, ready: true, clip: true })
 })
 
 test('switching sports keeps each sport’s plan and logged sets', async () => {
