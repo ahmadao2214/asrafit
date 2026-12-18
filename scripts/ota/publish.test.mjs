@@ -10,6 +10,7 @@ import {
   launchBundle,
   parseArgs,
   profileForChannel,
+  updateEnvProblems,
 } from './publish.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -38,6 +39,23 @@ describe('ota:publish env', () => {
     const { name, env } = profileForChannel(easJson, 'production')
     expect(name).toBe('production')
     expect(env).toEqual(easJson.build.production.env)
+  })
+
+  it('reads TestFlight env from the production EAS environment, outside the production gate', () => {
+    const found = profileForChannel(easJson, 'testflight')
+    expect(found).toMatchObject({ name: 'testflight', environment: 'production', store: true })
+    expect(found.env.EXPO_PUBLIC_CONVEX_URL).toBe(
+      easJson.build.production.env.EXPO_PUBLIC_CONVEX_URL
+    )
+    expect(updateEnvProblems('testflight', found.env)).toEqual([])
+  })
+
+  it('treats only internal profiles as non-store channels', () => {
+    expect(profileForChannel(easJson, 'production')).toMatchObject({ store: true })
+    expect(profileForChannel(easJson, 'preview')).toMatchObject({
+      environment: 'preview',
+      store: false,
+    })
   })
 
   it('refuses a channel with no builds or no backend address', () => {

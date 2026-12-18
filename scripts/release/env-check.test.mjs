@@ -217,8 +217,8 @@ describe('sharedBackendProblems', () => {
 })
 
 describe('runCheck as the EAS build hook', () => {
-  it('leaves development, preview and E2E builds alone', () => {
-    for (const profile of [undefined, 'development', 'preview']) {
+  it('leaves development, preview, TestFlight and E2E builds alone', () => {
+    for (const profile of [undefined, 'development', 'preview', 'testflight']) {
       const result = runCheck({
         argv: ['--eas-hook'],
         env: { EAS_BUILD_PROFILE: profile },
@@ -277,7 +277,9 @@ describe('runCheck against eas.json', () => {
     expect(result.code).toBe(1)
     expect(result.lines[0]).toBe('Release env: eas.json profile "production" is not ready.')
     const text = result.lines.join('\n')
-    expect(text).toContain('preview and production share a Convex deployment')
+    expect(text).toContain(
+      'profiles preview and testflight and production share a Convex deployment'
+    )
     expect(text.includes(LIVE_KEY) || text.includes('convex.cloud')).toBe(false)
   })
 

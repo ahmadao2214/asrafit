@@ -16,23 +16,28 @@ on:
     tags: ['testflight-*']
   workflow_dispatch: {}
 
+# The `testflight` profile, not `production`: until the production sign-in
+# cutover (docs/PRODUCTION_AUTH_CUTOVER.md) the production profile is blocked
+# by scripts/release/env-check.mjs. `testflight` keeps the development sign-in
+# for internal testers and listens on its own update channel, `testflight`.
+# Switch both jobs back to `production` for the App Store release.
 jobs:
   build_ios:
-    name: Build iOS (production)
+    name: Build iOS (TestFlight)
     type: build
     params:
       platform: ios
-      profile: production
+      profile: testflight
 
   # `submit` rather than `testflight`: the testflight job needs a paid EAS
   # plan to upload an EAS build. No `groups`: "Offseason Asrafit Testers" has
   # automatic distribution on, and Apple rejects adding such a group by hand.
   # If only this job fails, resubmit the same build instead of rerunning the
-  # workflow: `npx eas-cli submit -p ios --id <build id> --profile production`.
+  # workflow: `npx eas-cli submit -p ios --id <build id> --profile testflight`.
   submit_ios:
     name: Upload to TestFlight
     needs: [build_ios]
     type: submit
     params:
       build_id: ${{ needs.build_ios.outputs.build_id }}
-      profile: production
+      profile: testflight

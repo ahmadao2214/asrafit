@@ -25,7 +25,7 @@ deliberate.
 5. **Never rebuild to fix an upload.** When the build succeeds and only the
    TestFlight upload fails (Apple agreements, certificates, App Store Connect
    outages), resubmit the same build:
-   `npx eas-cli submit -p ios --id <build id> --profile production`.
+   `npx eas-cli submit -p ios --id <build id> --profile testflight`.
 6. **A PR build is the exception.** Build a PR branch only when the co-founder
    has to hold it on a phone before merge, and say so in the PR. It counts
    against the same 15.
@@ -57,8 +57,8 @@ git push origin testflight-2026-11-20
 npx eas-cli workflow:run .eas/workflows/release-testflight.yml --ref main
 ```
 
-Both run `.eas/workflows/release-testflight.yml`: a production iOS build, then
-a TestFlight upload. Testers in "Offseason Asrafit Testers" get it
+Both run `.eas/workflows/release-testflight.yml`: an iOS build with the
+`testflight` profile, then a TestFlight upload. Testers in "Offseason Asrafit Testers" get it
 automatically.
 
 To build a PR branch instead: `--ref <branch>`.
@@ -70,6 +70,22 @@ npx eas-cli build:list --platform ios --limit 30
 ```
 
 or the usage page at https://expo.dev/accounts/amazinaz/settings/usage.
+
+### The `testflight` profile
+
+TestFlight builds use the `testflight` profile, not `production`. The
+production profile is blocked by `scripts/release/env-check.mjs` until the
+production sign-in cutover (`docs/PRODUCTION_AUTH_CUTOVER.md`) gives it a
+`pk_live_` key and Sign in with Apple. `testflight` has the same backend and
+the development sign-in, reads its stored variables from the `production` EAS
+environment, and listens on its own update channel:
+
+```sh
+bun run ota:publish -- --channel testflight --message "..."
+```
+
+An update to `testflight` needs a clean, current main, like production. The
+App Store release goes back to the `production` profile after the cutover.
 
 ## Before a release
 

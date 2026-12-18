@@ -102,7 +102,7 @@ describe('EAS build env (eas.json)', () => {
   })
 
   it('uses only Clerk publishable keys, never a secret key', () => {
-    for (const profile of ['preview', 'production']) {
+    for (const profile of ['preview', 'testflight', 'production']) {
       const env = build[profile].env as Record<string, string>
       expect(env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY).toMatch(/^pk_(test|live)_/)
       const secrets = Object.values(env).filter((value) => /^sk_|^whsec_/.test(value))
