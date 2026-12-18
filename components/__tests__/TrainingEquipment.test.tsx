@@ -1,24 +1,35 @@
 import React from 'react'
+import { StyleSheet } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { TrainingEquipment } from '../TrainingEquipment'
+import { TextScalePreview } from '../system'
 import { BODYWEIGHT_SETUP, GYM_SETUP, type EquipmentSetup } from '../../lib/trainingEquipment'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-function show(value: EquipmentSetup, gear?: readonly string[], collapseGear = false) {
+function show(
+  value: EquipmentSetup,
+  gear?: readonly string[],
+  collapseGear = false,
+  /** The phone's text size; Jest's window otherwise reports 2 */
+  textScale?: number
+) {
   const onChange = jest.fn()
-  const view = render(
+  const element = (
     <TrainingEquipment
       value={value}
       onChange={onChange}
       gear={gear}
       collapseGear={collapseGear}
       testID="eq"
-    />,
+    />
+  )
+  const view = render(
+    textScale ? <TextScalePreview scale={textScale}>{element}</TextScalePreview> : element,
     { wrapper: AllTheProviders }
   )
   return { ...view, onChange }
@@ -103,6 +114,60 @@ describe('TrainingEquipment', () => {
     // Still Home while the athlete ticks, though nothing is ticked yet
     expect(selected(view, 'home')).toBe(true)
     expect(view.getAllByRole('checkbox')).toHaveLength(8)
+  })
+
+  it('closes to Bodyweight when the list folds with nothing ticked', () => {
+    const view = show(GYM_SETUP, undefined, true)
+    fireEvent.press(view.getByTestId('eq-home'))
+    view.rerender(
+      <TrainingEquipment
+        value={BODYWEIGHT_SETUP}
+        onChange={view.onChange}
+        collapseGear
+        testID="eq"
+      />
+    )
+    fireEvent.press(view.getByRole('button', { name: 'Home gear' }))
+    // Never "Home gear: None": that is Bodyweight, so the switch says Bodyweight
+    expect(selected(view, 'bodyweight')).toBe(true)
+    expect(view.queryByTestId('eq-gear')).toBeNull()
+    expect(view.queryAllByRole('checkbox')).toHaveLength(0)
+    expect(view.queryByText(/None/)).toBeNull()
+  })
+
+  it('keeps Home while the list folds with gear ticked', () => {
+    const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, true)
+    fireEvent.press(view.getByRole('button', { name: 'Home gear: Dumbbells' }))
+    fireEvent.press(view.getByRole('button', { name: 'Home gear' }))
+    expect(selected(view, 'home')).toBe(true)
+    expect(view.getByRole('button', { name: 'Home gear: Dumbbells' })).toBeTruthy()
+  })
+
+  it('splits the switch in equal thirds so Home sits in the middle', () => {
+    const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, false, 1)
+    for (const preset of ['gym', 'home', 'bodyweight']) {
+      const flex = StyleSheet.flatten(view.getByTestId(`eq-${preset}`).props.style).flex
+      expect({ preset, flex }).toEqual({ preset, flex: 1 })
+    }
+  })
+
+  it('sizes each segment to its word at a large text size', () => {
+    const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, false, 1.3)
+    const style = StyleSheet.flatten(view.getByTestId('eq-bodyweight').props.style)
+    expect(style.flex).toBeUndefined()
+    expect(style.flexShrink).toBe(0)
+  })
+
+  it('moves no label when the choice changes', () => {
+    const view = show({ mode: 'home', gear: ['dumbbell'] })
+    const weight = (preset: string) =>
+      StyleSheet.flatten(view.getByTestId(`eq-${preset}-label`).props.style).fontWeight
+    // One weight for chosen and unchosen, so a label never widens and pushes its neighbours
+    expect(weight('home')).toBe(weight('gym'))
+    // The stroke is drawn over the chosen segment, not around it
+    expect(view.getByTestId('eq-home-stroke')).toBeTruthy()
+    expect(view.queryByTestId('eq-gym-stroke')).toBeNull()
+    expect(StyleSheet.flatten(view.getByTestId('eq-home').props.style).borderWidth).toBeUndefined()
   })
 
   it('folds the gear behind a row naming what is ticked', () => {

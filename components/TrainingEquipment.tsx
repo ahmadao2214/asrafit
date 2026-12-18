@@ -65,7 +65,8 @@ export function TrainingEquipment({
   testID,
 }: TrainingEquipmentProps) {
   const roles = useSystemRoles()
-  const scale = Math.min(useFontScale(), MAX_FONT_SCALE.running)
+  const fontScale = useFontScale()
+  const scale = Math.min(fontScale, MAX_FONT_SCALE.running)
   const options = gear ? HOME_GEAR.filter((item) => gear.includes(item)) : HOME_GEAR
   const [homeGear, setHomeGear] = useState(value.mode === 'home' ? value.gear : [])
   // Home picked with nothing ticked yet stays Home on screen while the athlete ticks
@@ -98,14 +99,17 @@ export function TrainingEquipment({
     if (value.mode !== 'home') onChange(BODYWEIGHT_SETUP)
   }
 
+  const toggleOpen = () => {
+    // Home with nothing ticked is Bodyweight: say so once the list closes
+    if (open && value.gear.length === 0) setChoosingHome(false)
+    setOpen(!open)
+  }
+
   const ticked = options.filter((item) => value.gear.includes(item))
+  // Nothing ticked at all closes to Bodyweight, so an empty summary means
+  // the saved gear is for other workouts
   const summary =
-    ticked.length > 0
-      ? ticked.map((item) => GEAR_LABELS[item]).join(', ')
-      : // Gear saved for other workouts may be ticked; none of it is used here
-        value.gear.length > 0
-        ? 'None for this workout'
-        : 'None'
+    ticked.length > 0 ? ticked.map((item) => GEAR_LABELS[item]).join(', ') : 'None for this workout'
   const Chevron = open ? ChevronUp : ChevronDown
 
   return (
@@ -115,8 +119,8 @@ export function TrainingEquipment({
         value={shown}
         onChange={pick}
         label="Training equipment"
-        // Equal thirds cut "Bodyweight" short on a phone; size each to its word
-        fitContent
+        // Equal thirds keep Home centred; large text sizes each segment to its word
+        fitContent={fontScale > 1}
         disabled={disabled}
         testID={testID}
       />
@@ -126,10 +130,11 @@ export function TrainingEquipment({
             <Pressable
               testID={`${testID}-gear`}
               accessibilityRole="button"
-              accessibilityLabel={`Home gear: ${summary}`}
+              // Open, the row names no summary: the checkboxes below say it
+              accessibilityLabel={open ? 'Home gear' : `Home gear: ${summary}`}
               accessibilityState={{ expanded: open, disabled }}
               disabled={disabled}
-              onPress={() => setOpen((value) => !value)}
+              onPress={toggleOpen}
               style={({ pressed }) => ({ opacity: pressed || disabled ? MUTED_OPACITY : 1 })}
             >
               <XStack minH={MIN_TOUCH} items="center" gap="$2">

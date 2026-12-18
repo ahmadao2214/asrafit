@@ -25,6 +25,13 @@ url: ${VERIFY_URL}
     id: "workout-equipment-home|Home"
 - assertVisible:
     id: "workout-equipment-gear-dumbbell|Dumbbells"
+# Folding the list with nothing ticked is Bodyweight, so the Home gear row goes.
+- tapOn:
+    id: "workout-equipment-gear|Home gear"
+- assertNotVisible:
+    id: workout-equipment-gear
+- assertNotVisible:
+    id: workout-equipment-gear-dumbbell
 - tapOn:
     id: "workout-equipment-gym|Gym"
 - assertNotVisible:
