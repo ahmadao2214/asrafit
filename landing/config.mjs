@@ -19,7 +19,7 @@ export const ACCESS_CONFIG = {
     android: {
       icon: 'android',
       name: 'Download for Android',
-      hint: 'Preview APK · 109 MB',
+      hint: 'Preview APK · 244 MB',
       // EAS preview build 12 (main 7bc5bb36, 2026-12-18, AsraFit label). Replace it after each new Android preview build.
       url: 'https://expo.dev/artifacts/eas/Cs0K1bAIfP-QviDR5IPXP1wPgTxsEnA81H7ouvACF0o.apk',
     },
