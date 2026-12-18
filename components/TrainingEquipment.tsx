@@ -108,6 +108,8 @@ export function TrainingEquipment({
         value={shown}
         onChange={pick}
         label="Training equipment"
+        // Equal thirds cut "Bodyweight" short on a phone; size each to its word
+        fitContent
         disabled={disabled}
         testID={testID}
       />

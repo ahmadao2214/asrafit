@@ -1,5 +1,5 @@
 import { workoutEquipmentArgs } from './equipmentValidators'
-import { workoutEquipment } from './workoutEquipment'
+import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { slotKey } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
@@ -394,7 +394,10 @@ export const getById = query({
         exercises: normalizedSessionExercises,
         template: {
           ...template,
-          exercises: scaledExercises,
+          exercises: scaledExercises.map((row) => ({
+            ...row,
+            equipmentNeeds: equipmentNeeds(row.exercise),
+          })),
           // The length of the dose this session shows, as Today and the preview give it
           estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
           // Category-specific context

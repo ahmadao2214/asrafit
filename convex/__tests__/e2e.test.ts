@@ -572,12 +572,17 @@ describe('equipment fixture', () => {
     expect(rows[squat].equipmentNeeds).toEqual([])
     expect(rows[gap].equipmentNeeds).toContain('trap bar')
     const previewExerciseIds = rows.map((row) => row.exerciseId)
-    await athlete.mutation(api.gppWorkoutSessions.startSession, {
+    const started = await athlete.mutation(api.gppWorkoutSessions.startSession, {
       templateId,
       equipmentSetup,
       previewExerciseIds,
       skipEquipmentIndices: [gap],
     })
+    // The open workout's rows keep their gear line (the page reads them from getById)
+    const open = await athlete.query(api.gppWorkoutSessions.getById, {
+      sessionId: started.sessionId,
+    })
+    expect(open?.template?.exercises[gap].equipmentNeeds).toContain('trap bar')
     const inspected = await t.query(internal.e2e.inspect, { email })
     expect(inspected).toMatchObject({
       equipmentSetup: { mode: 'gym', gear: [] },

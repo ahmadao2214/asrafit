@@ -206,7 +206,7 @@ function WorkoutDetailInner({
         />
         <Display testID={`${testID}-title`}>{data.name}</Display>
         {data.meta ? (
-          <XStack items="center" columnGap="$1.5" flexWrap="wrap">
+          <XStack items="center" columnGap="$1" flexWrap="wrap">
             <Body numeric testID={`${testID}-meta`}>
               {data.meta}
             </Body>

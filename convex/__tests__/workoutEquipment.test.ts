@@ -3,7 +3,7 @@ import { dosedRows, sessionDosedRows } from '../doses'
 import { TEST_SWAPS } from '../equipmentCatalog'
 import { CURRENT_DOSE_VERSION } from '../intensityScaling'
 import { EXERCISES } from '../seedData'
-import type { WorkoutEquipment } from '../workoutEquipment'
+import { equipmentNeeds, type WorkoutEquipment } from '../workoutEquipment'
 
 const profile = {
   categoryId: 2,
@@ -113,5 +113,15 @@ describe('equipment and the training prescription', () => {
     expect(rows[1].equipmentChange?.replacementName).toBeUndefined()
     expect(rows[1].exerciseId).toBe('back_squat')
     expect(rows[2].exerciseId).toBe('bench_press')
+  })
+})
+
+describe('equipmentNeeds', () => {
+  it('names what a lift needs beyond bodyweight, with alternatives as one entry', () => {
+    expect(equipmentNeeds({ slug: 'goblet_squat', equipment: ['dumbbell', 'kettlebell'] })).toEqual(
+      ['dumbbells or kettlebell']
+    )
+    expect(equipmentNeeds({ slug: 'bodyweight_squat', equipment: ['bodyweight'] })).toEqual([])
+    expect(equipmentNeeds(null)).toEqual([])
   })
 })

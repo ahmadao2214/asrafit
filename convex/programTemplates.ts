@@ -1,7 +1,6 @@
 import { workoutEquipmentArgs } from './equipmentValidators'
-import { missingGear, relevantHomeGear } from './equipmentCatalog'
-import { BODYWEIGHT_SETUP } from '../lib/trainingEquipment'
-import { workoutEquipment } from './workoutEquipment'
+import { relevantHomeGear } from './equipmentCatalog'
+import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { query, internalMutation } from './_generated/server'
 import { v } from 'convex/values'
 import {
@@ -614,10 +613,9 @@ export const getWorkoutWithScaling = query({
 
     return {
       ...template,
-      // What each lift needs beyond bodyweight, so a row can say "Needs dumbbells"
       exercises: scaledExercises.map((row) => ({
         ...row,
-        equipmentNeeds: row.exercise ? missingGear(row.exercise, BODYWEIGHT_SETUP) : [],
+        equipmentNeeds: equipmentNeeds(row.exercise),
       })),
       equipmentSetup: equipment.setup,
       // Only the Home options this workout's lifts or their replacements can use

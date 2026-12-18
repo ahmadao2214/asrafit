@@ -2,7 +2,11 @@ import { restricted } from './exerciseSelection'
 import type { Doc } from './_generated/dataModel'
 import { HOME_SWAPS, TEST_SWAPS, missingGear } from './equipmentCatalog'
 import { isEquipmentFixture } from './equipmentFixture'
-import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
+import {
+  BODYWEIGHT_SETUP,
+  normalizeEquipmentSetup,
+  type EquipmentSetup,
+} from '../lib/trainingEquipment'
 
 export function workoutEquipment(
   user: Doc<'users'>,
@@ -17,6 +21,16 @@ export function workoutEquipment(
 }
 
 export type WorkoutEquipment = ReturnType<typeof workoutEquipment>
+
+/**
+ * What an exercise needs beyond bodyweight, readable ("dumbbells"), so the
+ * workout page can say "Needs dumbbells" whether the workout is new or open.
+ */
+export function equipmentNeeds(
+  exercise: { slug: string; equipment?: string[] } | null | undefined
+): string[] {
+  return exercise ? missingGear(exercise, BODYWEIGHT_SETUP) : []
+}
 type Exercise = Doc<'exercises'>
 
 /** The starting point is the athlete's eligible exercise, even when they restore it. */
