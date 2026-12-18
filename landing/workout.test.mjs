@@ -15,6 +15,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   page = await browser.newPage({ reducedMotion: 'reduce' })
+  // A stuck step fails with Playwright's reason (hidden, covered, moving) before Jest's 30-second limit.
+  page.setDefaultTimeout(10000)
   // Run the actual inline planner and workout scripts without fetching clips or contacting the API.
   const preview = 'https://landing.test/?preview=1'
   await page.route('**/*', (route) =>
