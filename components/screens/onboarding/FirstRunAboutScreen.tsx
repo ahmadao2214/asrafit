@@ -1,7 +1,7 @@
 import React from 'react'
 import { APP_NAME } from '../../../lib/appName'
-import { Platform, Pressable } from 'react-native'
-import { Input, Text, XStack, YStack } from 'tamagui'
+import { Platform } from 'react-native'
+import { Input, XStack, YStack } from 'tamagui'
 import {
   DEFAULT_TRAINING_DAYS,
   YEARS_CHOICES,
@@ -18,26 +18,10 @@ import {
   SectionTitle,
   Supporting,
   hexWithAlpha,
-  spaceActivates,
   useSystemRoles,
 } from '../../system'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
-
-export const BIRTH_MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const
 
 export interface FirstRunAboutScreenProps {
   sport: Sport | string
@@ -48,11 +32,11 @@ export interface FirstRunAboutScreenProps {
   years?: YearsChoice
   /** Days already chosen, so their marks stay on the play. */
   trainingDays?: readonly number[]
-  /** Birth month, 1–12. Held in memory only, never saved. */
-  birthMonth: number | null
+  /** Birth month as typed, 1–12. Held in memory only, never saved. */
+  birthMonth: string
   /** Birth year as typed. Held in memory only, never saved. */
   birthYear: string
-  onSelectBirthMonth: (month: number) => void
+  onChangeBirthMonth: (text: string) => void
   onChangeBirthYear: (text: string) => void
   /** A birth month or year that can't be real. */
   birthError?: string
@@ -65,47 +49,6 @@ export interface FirstRunAboutScreenProps {
   onContactSupport: () => void
   onBack?: () => void
   testID?: string
-}
-
-/** A month in the birth question's grid: "Jan" on screen, "January" read aloud. */
-function MonthChip({
-  name,
-  selected,
-  onPress,
-  testID,
-}: {
-  name: string
-  selected: boolean
-  onPress: () => void
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  return (
-    <Pressable
-      onPress={onPress}
-      {...spaceActivates(onPress)}
-      role="radio"
-      accessibilityState={{ selected, checked: selected }}
-      accessibilityLabel={name}
-      testID={testID}
-      style={({ pressed }) => ({
-        flexGrow: 1,
-        flexBasis: '22%',
-        minHeight: 44,
-        borderRadius: 10,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: selected ? 2 : 1,
-        borderColor: selected ? roles.marker : hexWithAlpha(roles.words, MUTED_OPACITY),
-        backgroundColor: roles.instrumentBackground,
-        transform: [{ scale: pressed ? 0.97 : 1 }],
-      })}
-    >
-      <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} color={roles.words}>
-        {name.slice(0, 3)}
-      </Text>
-    </Pressable>
-  )
 }
 
 function formatDay(ms: number): string {
@@ -132,7 +75,7 @@ export function FirstRunAboutScreen({
   trainingDays = DEFAULT_TRAINING_DAYS,
   birthMonth,
   birthYear,
-  onSelectBirthMonth,
+  onChangeBirthMonth,
   onChangeBirthYear,
   birthError,
   ageAnswered,
@@ -143,10 +86,23 @@ export function FirstRunAboutScreen({
   onBack,
   testID = 'first-run-about-screen',
 }: FirstRunAboutScreenProps) {
-  const [editingYear, setEditingYear] = React.useState(false)
+  const [editingBirth, setEditingBirth] = React.useState(false)
   const slug = resolveSportSlug(sport)
   const roles = useSystemRoles({ sport: slug, scheme })
   const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
+  const fieldStyle = {
+    minH: 48,
+    px: '$3',
+    rounded: RADIUS_ROLES.control,
+    borderWidth: 1,
+    borderColor: hairlineColor,
+    bg: roles.instrumentBackground,
+    color: roles.words,
+    placeholderTextColor: hairlineColor,
+    fontFamily: '$body',
+    fontSize: TYPE_SCALE.body.size,
+    focusStyle: { borderColor: roles.marker, borderWidth: 2 },
+  } as const
 
   if (restrictedUntil) {
     return (
@@ -171,8 +127,8 @@ export function FirstRunAboutScreen({
     )
   }
 
-  const birthStarted = birthMonth !== null || birthYear.trim() !== ''
-  const birthReady = birthMonth !== null && /^\d{4}$/.test(birthYear.trim())
+  const birthStarted = birthMonth.trim() !== '' || birthYear.trim() !== ''
+  const birthReady = /^\d{1,2}$/.test(birthMonth.trim()) && /^\d{4}$/.test(birthYear.trim())
   const ageReady = birthStarted ? birthReady : ageAnswered
 
   return (
@@ -184,7 +140,7 @@ export function FirstRunAboutScreen({
       boardVariant="stage4"
       dayMarks={trainingDays}
       rings={intakeRings(ageAnswered ? ageGroup : null, years)}
-      hideBoard={editingYear}
+      hideBoard={editingBirth}
       title="Tell us about your training"
       supporting="Sets your starting intensity and volume."
       primaryLabel="See your play"
@@ -194,58 +150,52 @@ export function FirstRunAboutScreen({
       testID={testID}
     >
       <YStack gap="$5">
-        <YStack gap="$2.5">
-          <SectionTitle>Birth month</SectionTitle>
-          <XStack
-            flexWrap="wrap"
-            gap="$2"
-            role="radiogroup"
-            accessibilityLabel="Birth month"
-            testID="about-birth-month"
-          >
-            {BIRTH_MONTHS.map((name, i) => (
-              <MonthChip
-                key={name}
-                name={name}
-                selected={birthMonth === i + 1}
-                onPress={() => onSelectBirthMonth(i + 1)}
-                testID={`birth-month-${i + 1}`}
+        {/* A date people know by heart: two short number fields, no picker (GOV.UK date input) */}
+        <YStack gap="$2.5" testID="about-birth">
+          <SectionTitle>Birth month and year</SectionTitle>
+          <XStack gap="$2">
+            <YStack flex={2} gap="$1">
+              <Supporting fontWeight="500">Month</Supporting>
+              <Input
+                testID="birth-month-input"
+                nativeID="birth-month-input"
+                value={birthMonth}
+                onFocus={() => setEditingBirth(Platform.OS !== 'web')}
+                onBlur={() => setEditingBirth(false)}
+                onChangeText={onChangeBirthMonth}
+                keyboardType="number-pad"
+                inputMode="numeric"
+                maxLength={2}
+                placeholder="MM"
+                autoComplete="off"
+                accessibilityLabel="Birth month"
+                {...fieldStyle}
               />
-            ))}
+            </YStack>
+            <YStack flex={3} gap="$1">
+              <Supporting fontWeight="500">Year</Supporting>
+              <Input
+                testID="birth-year-input"
+                nativeID="birth-year-input"
+                value={birthYear}
+                onFocus={() => setEditingBirth(Platform.OS !== 'web')}
+                onBlur={() => setEditingBirth(false)}
+                onChangeText={onChangeBirthYear}
+                keyboardType="number-pad"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="YYYY"
+                autoComplete="off"
+                accessibilityLabel="Birth year"
+                {...fieldStyle}
+              />
+            </YStack>
           </XStack>
-          <YStack gap="$2">
-            <Supporting fontWeight="500">Birth year</Supporting>
-            <Input
-              testID="birth-year-input"
-              nativeID="birth-year-input"
-              value={birthYear}
-              onFocus={() => setEditingYear(Platform.OS !== 'web')}
-              onBlur={() => setEditingYear(false)}
-              onChangeText={onChangeBirthYear}
-              keyboardType="number-pad"
-              inputMode="numeric"
-              maxLength={4}
-              placeholder="YYYY"
-              autoComplete="off"
-              minH={48}
-              px="$3"
-              rounded={RADIUS_ROLES.control}
-              borderWidth={1}
-              borderColor={hairlineColor}
-              bg={roles.instrumentBackground}
-              color={roles.words}
-              placeholderTextColor={hairlineColor}
-              accessibilityLabel="Birth year"
-              fontFamily="$body"
-              fontSize={TYPE_SCALE.body.size}
-              focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
-            />
-            {birthError ? (
-              <Supporting testID="birth-error" opacity={1} color="words" role="alert">
-                {birthError}
-              </Supporting>
-            ) : null}
-          </YStack>
+          {birthError ? (
+            <Supporting testID="birth-error" opacity={1} color="words" role="alert">
+              {birthError}
+            </Supporting>
+          ) : null}
         </YStack>
 
         <YStack gap="$2.5">

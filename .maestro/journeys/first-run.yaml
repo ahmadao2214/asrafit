@@ -123,7 +123,8 @@ url: ${VERIFY_URL}
     end: 50%, 55%
     duration: 800
 - tapOn:
-    id: "birth-month-1|January"
+    id: "birth-month-input|Birth month"
+- inputText: "1"
 - tapOn:
     id: "birth-year-input|Birth year"
 - inputText: "1995"
