@@ -9,9 +9,9 @@ Status: draft, waiting for Azhar's OK. Written 2026-12-18 on branch `t3/update-f
 
 What did cost money today is starting each release **twice**. A tag push and a manual run are two separate builds, and the tag's run doesn't appear for about a minute, so it looked like nothing had started:
 
-| Attempt | From the tag | From the manual run |
-|---|---|---|
-| 1 (commit 1e50781c) | build 79, errored | build 80, errored |
+| Attempt             | From the tag                    | From the manual run                      |
+| ------------------- | ------------------------------- | ---------------------------------------- |
+| 1 (commit 1e50781c) | build 79, errored               | build 80, errored                        |
 | 2 (commit 9764a4e6) | build 82, cancelled after 6 min | build 81, **finished and on TestFlight** |
 
 Two things the docs had wrong:
@@ -40,7 +40,7 @@ One GitHub Actions workflow, `release-on-main.yml`. It costs nothing because the
    - Ask for **one** iOS build by pushing a `testflight-<date>-<sha>` tag, the same single trigger as a manual release.
    - Android gets a notice only, unless you want it built too (question 3).
 
-**Approvals.** Each step waits for you in a GitHub *environment* with you as the required reviewer. It's one "Approve" button, and it works from the GitHub app on your phone:
+**Approvals.** Each step waits for you in a GitHub _environment_ with you as the required reviewer. It's one "Approve" button, and it works from the GitHub app on your phone:
 
 - `app-update`: the phone updates
 - `web`: the web deploy
@@ -50,14 +50,14 @@ A JS merge shows one prompt with two boxes. A native merge adds the build box. I
 
 ## Pieces
 
-| Piece | What it does | Tests |
-|---|---|---|
-| `scripts/release/plan.mjs` | Takes the changed files, the head and base fingerprints, the matching builds and the backend check, and decides update / web / build / nothing, with a reason for each | Unit tests for each case: JS-only, native, docs-only, backend missing, superseded by a newer main |
-| `scripts/release/deploy-web.mjs` | The recipe used by hand today: build with the Clerk key from eas.json, smoke-test the export locally (the page renders and the bundle names the right Convex and Clerk), deploy, promote, promote the new production deployment again, check app.asrafit.app serves it, print the rollback command | Unit tests for the env assembly and the "which deployment holds the domain" logic. `--dry-run` stops before deploy. |
-| `scripts/release/backend-check.mjs` | Lists the `api.*` functions the app calls, compares them with production's function list, and names what's missing | Unit tests on fixtures |
-| `scripts/ota/publish.mjs` | Small changes: a CI mode where "main moved on" is a skip, not a failure | Existing tests plus the new mode |
-| `.github/workflows/release-on-main.yml` | Plan, then three gated jobs. A PR that touches release files runs the plan in dry-run mode, with no secrets. | `scripts/ci/ci.test.mjs` checks the workflow wiring |
-| `docs/BUILDS.md` | How a merge ships, how to approve, how to roll back each piece | — |
+| Piece                                   | What it does                                                                                                                                                                                                                                                                                       | Tests                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `scripts/release/plan.mjs`              | Takes the changed files, the head and base fingerprints, the matching builds and the backend check, and decides update / web / build / nothing, with a reason for each                                                                                                                             | Unit tests for each case: JS-only, native, docs-only, backend missing, superseded by a newer main                   |
+| `scripts/release/deploy-web.mjs`        | The recipe used by hand today: build with the Clerk key from eas.json, smoke-test the export locally (the page renders and the bundle names the right Convex and Clerk), deploy, promote, promote the new production deployment again, check app.asrafit.app serves it, print the rollback command | Unit tests for the env assembly and the "which deployment holds the domain" logic. `--dry-run` stops before deploy. |
+| `scripts/release/backend-check.mjs`     | Lists the `api.*` functions the app calls, compares them with production's function list, and names what's missing                                                                                                                                                                                 | Unit tests on fixtures                                                                                              |
+| `scripts/ota/publish.mjs`               | Small changes: a CI mode where "main moved on" is a skip, not a failure                                                                                                                                                                                                                            | Existing tests plus the new mode                                                                                    |
+| `.github/workflows/release-on-main.yml` | Plan, then three gated jobs. A PR that touches release files runs the plan in dry-run mode, with no secrets.                                                                                                                                                                                       | `scripts/ci/ci.test.mjs` checks the workflow wiring                                                                 |
+| `docs/BUILDS.md`                        | How a merge ships, how to approve, how to roll back each piece                                                                                                                                                                                                                                     | —                                                                                                                   |
 
 **Proof for the PR.** A terminal recording of `bun run release:plan -- --dry-run` on two real merges:
 
@@ -74,6 +74,7 @@ The recording also shows the `deploy-web --dry-run` smoke test passing, and the 
    - A Vercel token: https://vercel.com/account/settings/tokens
 
    I can't create either of these for you.
+
 3. **For the backend check:** a production Convex deploy key, readable only by the approved release jobs. Without it, the pipeline can't see what production has, and a merge that needs a Convex deploy would break the app for testers.
 
 ## Questions for you
