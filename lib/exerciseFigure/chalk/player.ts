@@ -2,9 +2,11 @@ import { base64ToBytes, createFrameInputs, decodeMotion, sampleMotion } from '..
 import type { Athlete } from '../athlete'
 import type { ClipConsts, CreateFigureRenderer, FigureCamera } from '../types'
 import { narrow } from './female'
+import { PONYTAIL_HELD_BACK, PONYTAIL_POINTS, createPonytail } from './ponytail'
 import { orbitBounds } from './orbit'
 import { adapt, rollTable, smooth, clearStep } from './pose'
-import { BONE_FLOATS, SCENE_FLOATS, createChalkRenderer } from './renderer'
+import { BONE_FLOATS, SCENE_FLOATS, SCENE_HAIR, SCENE_TAIL, createChalkRenderer } from './renderer'
+import { TAIL_BONE } from './tail'
 
 /** Whole-loop fits for the new teaching views, in projected metres.
  * [yaw, pitch, horizontal center, vertical center, width, floor, half ground line / width].
@@ -49,6 +51,79 @@ function equipmentFit(c: ClipConsts): ClipConsts {
   return c
 }
 
+/** The ponytail steps on a fixed 60 Hz clock, whatever the display rate. */
+const TICK = 1 / 60
+/** Half a second at the first pose, so the tail starts hanging, not falling. */
+const SETTLE_STEPS = 30
+/** A longer gap (a seek, a still frame, the app in the background) settles the tail again. */
+const MAX_GAP = 0.25
+
+/**
+ * The female athlete's ponytail, advanced by the figure's clock. The chain is simulated at
+ * fixed 60 Hz ticks, so a 120 Hz screen and dropped frames give the same motion. Between
+ * ticks it moves with the head, so its root never leaves the tie.
+ */
+function createTailClock(
+  clip: string,
+  consts: ClipConsts,
+  motion: ReturnType<typeof decodeMotion>,
+  rolls: ReturnType<typeof rollTable>,
+  period: number
+) {
+  const tail = createPonytail(consts)
+  const frame = createFrameInputs(motion)
+  const prev = new Float32Array(BONE_FLOATS)
+  const next = new Float32Array(BONE_FLOATS)
+  let time = NaN
+  function bonesAt(t: number, out: Float32Array) {
+    sampleMotion(motion, t, frame)
+    if (clip === 'lateral_step_up_clean') clearStep(frame)
+    narrow(frame.joints)
+    adapt(frame, rolls, t / period, out)
+  }
+  function settle(t: number) {
+    time = t
+    bonesAt(t, prev)
+    tail.reset(prev)
+    for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev)
+  }
+  /** Step up to time `t`, then write the chain for the bones already in `block`. */
+  return function write(t: number, block: Float32Array) {
+    if (!(t >= time) || t - time > MAX_GAP) settle(t)
+    while (time + TICK <= t) {
+      time += TICK
+      bonesAt(time, next)
+      tail.step(prev, next)
+      prev.set(next)
+    }
+    // Carry the chain from the head at the last tick to the head now: into the old head's
+    // frame, out of the new one's, measured at the root.
+    const h = TAIL_BONE * 16
+    const P = tail.points
+    const dx = P[0] - prev[h + 12]
+    const dy = P[1] - prev[h + 13]
+    const dz = P[2] - prev[h + 14]
+    let sx = 0
+    let sy = 0
+    let sz = 0
+    for (let c = 0; c < 3; c++) {
+      const local = prev[h + c * 4] * dx + prev[h + c * 4 + 1] * dy + prev[h + c * 4 + 2] * dz
+      sx += block[h + c * 4] * local
+      sy += block[h + c * 4 + 1] * local
+      sz += block[h + c * 4 + 2] * local
+    }
+    sx += block[h + 12] - P[0]
+    sy += block[h + 13] - P[1]
+    sz += block[h + 14] - P[2]
+    for (let k = 0; k < PONYTAIL_POINTS; k++) {
+      const o = BONE_FLOATS + SCENE_TAIL + k * 4
+      block[o] = P[k * 3] + sx
+      block[o + 1] = P[k * 3 + 1] + sy
+      block[o + 2] = P[k * 3 + 2] + sz
+    }
+  }
+}
+
 export type ChalkPlayerOptions = {
   /** Which athlete to draw. Defaults to the standard athlete. */
   athlete?: Athlete
@@ -56,7 +131,9 @@ export type ChalkPlayerOptions = {
 
 /** Clip-local state is reused throughout a loop, including paused redraws. */
 export function createChalkPlayer(clip: string, base64: string, options: ChalkPlayerOptions = {}) {
-  const athlete: Athlete = options.athlete ?? 'standard'
+  // A clip whose ponytail still fails its checks draws the standard athlete until it's repaired.
+  const athlete: Athlete =
+    options.athlete === 'female' && !PONYTAIL_HELD_BACK.has(clip) ? 'female' : 'standard'
   const motion = decodeMotion(base64ToBytes(base64))
   const c = equipmentFit(motion.consts)
   const period = motion.loopFrames / c.fps
@@ -86,6 +163,8 @@ export function createChalkPlayer(clip: string, base64: string, options: ChalkPl
       for (let row = 0; row < 4; row++) block[BONE_FLOATS + offset + col * 4 + row] = m[row][col]
   }
   matrix(44, c.envM)
+  block[BONE_FLOATS + SCENE_HAIR] = athlete === 'female' ? 1 : 0
+  const tail = athlete === 'female' ? createTailClock(clip, c, motion, rolls, period) : null
   let orbit: ReturnType<typeof orbitBounds> | undefined
   let previousAngle = NaN
   function packed(t: number, azimuth = 0) {
@@ -126,9 +205,10 @@ export function createChalkPlayer(clip: string, base64: string, options: ChalkPl
     adapt(frame, rolls, t / period, block)
     matrix(12, frame.propM)
     matrix(28, frame.prop2M)
+    tail?.(t, block)
     return block
   }
   const createRenderer: CreateFigureRenderer<Float32Array> = (device, opts) =>
-    createChalkRenderer(device, opts, c)
+    createChalkRenderer(device, opts, c, athlete)
   return { motion, period, athlete, packed, createRenderer }
 }

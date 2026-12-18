@@ -2,6 +2,7 @@
 // the shoulders brought in. Hands, feet, hips and equipment stay where the recording put them, so
 // every grip and landing carries over. Ported unchanged from the landing page (#340,
 // gallery/asrafit-33/source/female.ts) so the app and the landing page draw the same woman.
+import { base64ToBytes } from '../motion'
 import type { Vec3 } from '../types'
 
 type P = [number, number, number]
@@ -229,4 +230,23 @@ export function narrow(joints: Record<string, Vec3>) {
     E[1] = ny + uy * al * f + (by / l) * ac
     E[2] = nz + uz * al * f + (bz / l) * ac
   }
+}
+
+/**
+ * Positions and normals (6 floats per vertex) of the female body, from the standard body's
+ * baked buffers. Shared by the bake script and the test that checks the bake is current.
+ */
+export function femaleBodyShape({ data, vertexBytes }: { data: string; vertexBytes: number }) {
+  const bytes = base64ToBytes(data)
+  const standard = new Float32Array(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + vertexBytes)
+  )
+  const female = femaleBody(standard)
+  const n = female.length / 13
+  const shape = new Float32Array(n * 6)
+  for (let i = 0; i < n; i++) {
+    shape.set(female.subarray(i * 13, i * 13 + 3), i * 6)
+    shape.set(female.subarray(i * 13 + 4, i * 13 + 7), i * 6 + 3)
+  }
+  return shape
 }

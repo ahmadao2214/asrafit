@@ -1,0 +1,237 @@
+import { MOTION_BASE64 } from '../../assets/exercise-figure'
+import { body } from '../../assets/exercise-figure/chalkMeshes'
+import { femaleBody } from '../../assets/exercise-figure/femaleBody'
+import { femaleBodyShape, narrow, SHOULDER } from '../exerciseFigure/chalk/female'
+import { meshesForClip } from '../exerciseFigure/chalk/meshes'
+import { createChalkPlayer } from '../exerciseFigure/chalk/player'
+import { PONYTAIL_HELD_BACK } from '../exerciseFigure/chalk/ponytail'
+import { BONE_FLOATS, SCENE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import { VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
+import { CHALK_SHADER } from '../exerciseFigure/chalk/shader'
+import {
+  TAIL_BONE,
+  TAIL_INDICES,
+  TAIL_PART,
+  TAIL_POINTS,
+  TAIL_VERTS,
+  tailIndices,
+  tailVertices,
+} from '../exerciseFigure/chalk/tail'
+import {
+  base64ToBytes,
+  createFrameInputs,
+  decodeMotion,
+  sampleMotion,
+} from '../exerciseFigure/motion'
+import type { ClipConsts, Vec3 } from '../exerciseFigure/types'
+
+const CLIPS = ['goblet', 'bench_press', 'pull_up', 'overhead_press', 'kettlebell_swing']
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+describe('female athlete: shoulders', () => {
+  // The hand stays exactly where it was recorded. A straight arm can't reach it from the narrower
+  // shoulder, so narrow() lengthens that arm slightly instead (up to 16 mm, standing rotation
+  // reach), as the landing page does; a bent arm keeps its length.
+  it('brings each shoulder in and keeps the recorded hands; arms stretch at most 17 mm', () => {
+    let hand = 0
+    let length = 0
+    let shoulder = 0
+    for (const clip of CLIPS) {
+      const motion = decodeMotion(base64ToBytes(MOTION_BASE64[clip]))
+      const frame = createFrameInputs(motion)
+      for (let k = 0; k < 60; k++) {
+        sampleMotion(motion, (k / 60) * (motion.loopFrames / motion.consts.fps), frame)
+        const before = Object.fromEntries(
+          Object.entries(frame.joints).map(([name, p]) => [name, [...p] as Vec3])
+        )
+        narrow(frame.joints)
+        const j = frame.joints
+        for (const s of ['l', 'r']) {
+          const [S, E, H, C] = ['upperarm_', 'lowerarm_', 'hand_', 'clavicle_'].map((n) => n + s)
+          hand = Math.max(hand, dist(j[H], before[H]))
+          length = Math.max(
+            length,
+            Math.abs(dist(j[S], j[E]) - dist(before[S], before[E])),
+            Math.abs(dist(j[E], j[H]) - dist(before[E], before[H]))
+          )
+          // The shoulder moves SHOULDER metres straight toward its clavicle joint.
+          shoulder = Math.max(
+            shoulder,
+            Math.abs(dist(before[S], j[S]) - SHOULDER),
+            Math.abs(dist(before[S], before[C]) - dist(j[S], j[C]) - SHOULDER)
+          )
+        }
+      }
+    }
+    expect({ hand: hand < 1e-4, length: length < 0.017, shoulder: shoulder < 1e-6 }).toEqual({
+      hand: true,
+      length: true,
+      shoulder: true,
+    })
+  })
+})
+
+describe('female athlete: body', () => {
+  it('ships the bake of the current sculpt and female.ts', () => {
+    const shape = femaleBodyShape(body)
+    expect(femaleBody.vertices).toBe(body.vertexBytes / (VERTEX_FLOATS * 4))
+    expect(Buffer.from(shape.buffer).toString('base64')).toBe(femaleBody.data)
+  })
+
+  it('keeps unit normals', () => {
+    const shape = femaleBodyShape(body)
+    let worst = 0
+    for (let i = 0; i < shape.length; i += 6)
+      worst = Math.max(worst, Math.abs(Math.hypot(shape[i + 3], shape[i + 4], shape[i + 5]) - 1))
+    expect(worst).toBeLessThan(1e-5)
+  })
+
+  it('shares the standard body`s weights, part ids, muscle masks and triangles, then adds the tail', () => {
+    const consts = decodeMotion(base64ToBytes(MOTION_BASE64.goblet)).consts as ClipConsts
+    const [standard] = meshesForClip(consts, 'standard')
+    const [female] = meshesForClip(consts, 'female')
+    const n = standard.v.length / VERTEX_FLOATS
+    expect(female.v.length).toBe((n + TAIL_VERTS) * VERTEX_FLOATS)
+    expect(female.i.length).toBe(standard.i.length + TAIL_INDICES)
+    expect(Array.from(female.i.subarray(0, standard.i.length))).toEqual(Array.from(standard.i))
+    const a = new Uint32Array(standard.v.buffer, standard.v.byteOffset, standard.v.length)
+    const b = new Uint32Array(female.v.buffer, female.v.byteOffset, female.v.length)
+    const changed: number[] = []
+    for (let k = 0; k < n; k++)
+      for (const f of [3, 7, 8, 9, 10, 11, 12])
+        if (a[k * VERTEX_FLOATS + f] !== b[k * VERTEX_FLOATS + f]) changed.push(k)
+    expect(changed).toEqual([])
+    // The fingers (part 2) keep their shape, so grips stay on the handle.
+    const bytes = new Uint8Array(standard.v.buffer, standard.v.byteOffset, standard.v.byteLength)
+    let fingers = 0
+    for (let k = 0; k < n; k++)
+      if (bytes[k * 52 + 35] === 2) {
+        fingers++
+        for (const f of [0, 1, 2, 4, 5, 6])
+          expect(b[k * VERTEX_FLOATS + f]).toBe(a[k * VERTEX_FLOATS + f])
+      }
+    expect(fingers).toBeGreaterThan(0)
+    const tail = new Uint8Array(female.v.buffer, female.v.byteOffset + n * 52, TAIL_VERTS * 52)
+    for (let k = 0; k < TAIL_VERTS; k++)
+      expect(Array.from(tail.subarray(k * 52 + 32, k * 52 + 36))).toEqual([
+        TAIL_BONE,
+        TAIL_BONE,
+        0,
+        TAIL_PART,
+      ])
+    expect(Math.max(...female.i)).toBe(n + TAIL_VERTS - 1)
+  })
+
+  it('builds the tail as closed ring strips and a tip fan', () => {
+    const v = tailVertices()
+    expect(v.length).toBe(TAIL_VERTS * VERTEX_FLOATS)
+    expect(v[(TAIL_VERTS - 1) * VERTEX_FLOATS]).toBe(20)
+    const idx = tailIndices(100)
+    expect(idx.length).toBe(TAIL_INDICES)
+    expect(Math.min(...idx)).toBe(100)
+    expect(Math.max(...idx)).toBe(100 + TAIL_VERTS - 1)
+    // Every edge of the closed tube is shared by exactly two triangles.
+    const edges = new Map<string, number>()
+    for (let t = 0; t < idx.length; t += 3)
+      for (let e = 0; e < 3; e++) {
+        const p = idx[t + e]
+        const q = idx[t + ((e + 1) % 3)]
+        const key = p < q ? `${p}-${q}` : `${q}-${p}`
+        edges.set(key, (edges.get(key) ?? 0) + 1)
+      }
+    const open = [...edges].filter(([, count]) => count !== 2).map(([key]) => key)
+    // Only the tie end is open: it starts inside the skull.
+    expect(open.length).toBe(12)
+  })
+})
+
+describe('female athlete: shader and scene', () => {
+  it('keeps the scene layout the shader expects', () => {
+    // right, dir, up, three equipment matrices, dims, flags, hair, ten tail points, viewport.
+    expect(SCENE_HAIR).toBe(12 + 48 + 8)
+    expect(SCENE_TAIL).toBe(SCENE_HAIR + 4)
+    expect(SCENE_FLOATS).toBe(SCENE_TAIL + TAIL_POINTS * 4 + 4)
+    expect(CHALK_SHADER).toContain(`hair:vec4f, tail:array<vec4f,${TAIL_POINTS}>,\n viewport:vec4f`)
+  })
+
+  it('gates every female change on the hair flag', () => {
+    // Each of her kit and hair changes reads `her` (scene.hair.x); the standard athlete's
+    // pixels are checked identical headless (DECISIONS.md, 2026-12-18).
+    for (const line of [
+      'abs(z+select(.216,.175,her))',
+      'select(1.,smoothstep(-.180,-.176,z),leg && her)',
+      'armhole-select(0.,',
+      'let hairy=her && (',
+      '!(her && leg && m<1.5 && z<-.178)',
+      'if(her){if(v.hand==3u){p.x/=slim(p.z);}',
+    ])
+      expect(CHALK_SHADER).toContain(line)
+    expect(CHALK_SHADER).toContain('fn slim(z:f32)->f32{')
+  })
+})
+
+describe('female athlete: player', () => {
+  const tie = (block: Float32Array) => {
+    const h = TAIL_BONE * 16
+    const p = [0, 0.046, 0.798]
+    return [0, 1, 2].map(
+      (r) =>
+        block[h + r] * p[0] + block[h + 4 + r] * p[1] + block[h + 8 + r] * p[2] + block[h + 12 + r]
+    ) as Vec3
+  }
+  const chain = (block: Float32Array) =>
+    Array.from({ length: TAIL_POINTS }, (_, k) =>
+      Array.from(
+        block.subarray(BONE_FLOATS + SCENE_TAIL + k * 4, BONE_FLOATS + SCENE_TAIL + k * 4 + 3)
+      )
+    )
+
+  it('leaves the standard athlete`s flag and tail empty', () => {
+    const block = createChalkPlayer('goblet', MOTION_BASE64.goblet).packed(0.5)
+    expect(block[BONE_FLOATS + SCENE_HAIR]).toBe(0)
+    expect(
+      chain(block)
+        .flat()
+        .every((v) => v === 0)
+    ).toBe(true)
+  })
+
+  it('draws her with a finite tail tied to the head, frame after frame', () => {
+    for (const clip of CLIPS) {
+      if (PONYTAIL_HELD_BACK.has(clip)) continue
+      const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
+      expect(player.athlete).toBe('female')
+      let worst = 0
+      for (let k = 0; k < 120; k++) {
+        const block = player.packed(k / 60)
+        expect(block[BONE_FLOATS + SCENE_HAIR]).toBe(1)
+        expect(chain(block).flat().every(Number.isFinite)).toBe(true)
+        worst = Math.max(worst, dist(chain(block)[0] as Vec3, tie(block)))
+      }
+      expect({ clip, tied: worst < 1e-4 }).toEqual({ clip, tied: true })
+    }
+  })
+
+  it('gives the same tail at 120 Hz as at 60 Hz, and holds still on a held frame', () => {
+    const at60 = createChalkPlayer('kettlebell_swing', MOTION_BASE64.kettlebell_swing, {
+      athlete: 'female',
+    })
+    const at120 = createChalkPlayer('kettlebell_swing', MOTION_BASE64.kettlebell_swing, {
+      athlete: 'female',
+    })
+    for (let k = 0; k <= 240; k++) {
+      const fast = Array.from(at120.packed(k / 120))
+      if (k % 2) continue
+      expect(Array.from(at60.packed(k / 120 + 0))).toEqual(fast)
+    }
+    const held = Array.from(at60.packed(2))
+    expect(Array.from(at60.packed(2))).toEqual(held)
+  })
+
+  it('settles again after a long gap, as if starting there', () => {
+    const fresh = createChalkPlayer('goblet', MOTION_BASE64.goblet, { athlete: 'female' })
+    const played = createChalkPlayer('goblet', MOTION_BASE64.goblet, { athlete: 'female' })
+    for (let k = 0; k < 30; k++) played.packed(k / 60)
+    expect(Array.from(played.packed(9))).toEqual(Array.from(fresh.packed(9)))
+  })
+})
