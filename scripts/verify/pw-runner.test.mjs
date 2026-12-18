@@ -34,13 +34,14 @@ import {
   swipePoints,
 } from './pw-runner.mjs'
 
-function el(pathId, { ids = [], texts = [], visible = true, hittable = true, rect } = {}) {
+function el(pathId, { ids = [], texts = [], visible = true, hittable = true, enabled, rect } = {}) {
   return {
     path: pathId,
     ids,
     texts,
     visible,
     hittable,
+    ...(enabled === undefined ? {} : { enabled }),
     rect: rect || { x: 0, y: 0, width: 10, height: 10 },
   }
 }
@@ -152,6 +153,19 @@ describe('Maestro matching', () => {
     expect(elementMatches(title, { id: 'execute-title', text: 'Back Squat' })).toBe(true)
     expect(elementMatches(title, { id: 'execute-title', text: 'Bench Press' })).toBe(false)
     expect(elementMatches(title, {})).toBe(false)
+  })
+
+  it('honours enabled, so a flow can wait for a control a request disabled', () => {
+    const busy = el('/0', { ids: ['workout-equipment-gear'], enabled: false })
+    const ready = el('/0', { ids: ['workout-equipment-gear'], enabled: true })
+    expect(elementMatches(busy, { id: 'workout-equipment-gear', enabled: true })).toBe(false)
+    expect(elementMatches(ready, { id: 'workout-equipment-gear', enabled: true })).toBe(true)
+    expect(elementMatches(busy, { id: 'workout-equipment-gear', enabled: false })).toBe(true)
+    expect(elementMatches(busy, { id: 'workout-equipment-gear' })).toBe(true)
+    // Interpolated selectors can carry the flag as text; no state reads as enabled
+    expect(elementMatches(ready, { id: 'workout-equipment-gear', enabled: 'true' })).toBe(true)
+    expect(elementMatches(el('/1', { ids: ['x'] }), { id: 'x', enabled: true })).toBe(true)
+    expect(normalizeSelector({ id: 'x', enabled: true })).toEqual({ id: 'x', enabled: true })
   })
 
   it('matches text with regex characters literally when it is not a valid regex', () => {
@@ -663,6 +677,9 @@ describe('Chromium layout clipping and redaction', () => {
             <div role="radio" tabindex="-1" data-testid="season-choice-none" style="width:160px;height:40px" onclick="document.getElementById('status').textContent='RadioClicked'">
               <span style="pointer-events:none">No set season</span>
             </div>
+            <button data-testid="load" onclick="setTimeout(() => document.getElementById('gear').setAttribute('aria-disabled', 'false'), 400)">Load</button>
+            <div id="gear" role="button" tabindex="0" aria-disabled="true" data-testid="gear" style="width:160px;height:40px"
+              onclick="if (this.getAttribute('aria-disabled') !== 'true') document.getElementById('status').textContent = 'Folded'">Home gear</div>
             <button aria-label="Start Workout" style="position:fixed;left:10px;top:520px;width:160px;height:40px;z-index:1" onclick="document.getElementById('status').textContent='BgStart'">Start Workout</button>
             <button data-testid="workout-detail-primary" aria-label="Start Workout" style="position:fixed;left:10px;top:520px;width:160px;height:40px;z-index:2" onclick="document.getElementById('status').textContent='FgStart'">Start Workout</button>
           </body>
@@ -782,6 +799,41 @@ describe('Chromium layout clipping and redaction', () => {
         fs.readFileSync(path.join(dir, 'out-opt-no-span-tap/commands.json'), 'utf8')
       )
       expect(optCommands.find((entry) => entry.command?.tapOn)?.status).toBe('skipped')
+
+      // A control disabled while a request runs (a Pressable writes
+      // aria-disabled): the flow waits for it to be enabled before tapping
+      const flowEnabled = path.join(dir, 'enabled.yaml')
+      fs.writeFileSync(
+        flowEnabled,
+        `url: ${url}
+---
+- launchApp
+- assertVisible:
+    id: gear
+    enabled: false
+- assertNotVisible:
+    id: gear
+    enabled: true
+- tapOn: "Load"
+- extendedWaitUntil:
+    visible:
+      id: gear
+      enabled: true
+    timeout: 5000
+- tapOn:
+    id: gear
+- assertVisible: "Folded"
+`
+      )
+      const resEnabled = await runFlowFile({
+        browser,
+        file: flowEnabled,
+        outDir: path.join(dir, 'out-enabled'),
+        env: { VERIFY_URL: url },
+        echo: () => {},
+        timeouts: { lookup: 250, optionalLookup: 150 },
+      })
+      expect(resEnabled.status).toBe('passed')
 
       const flowBlocked = path.join(dir, 'blocked-secret.yaml')
       fs.writeFileSync(
