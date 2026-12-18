@@ -31,6 +31,18 @@ describe('release-on-main workflow', () => {
     expect([deploy.env.SENTRY_ORG, deploy.env.SENTRY_PROJECT]).toEqual(['asrafit', 'wander-fit'])
   })
 
+  it('checks the pause again in every shipping job, since a queued job starts late', () => {
+    for (const job of ['update', 'web', 'build']) {
+      const { steps } = workflow.jobs[job]
+      expect({ job, first: steps[0].id }).toEqual({ job, first: 'pause' })
+      const shipping = steps.filter((step) =>
+        /ota:publish|deploy-web\.mjs|trigger-build\.mjs/.test(step.run ?? '')
+      )
+      const unguarded = shipping.filter((step) => !String(step.if).includes('steps.pause.outputs'))
+      expect({ job, unguarded: unguarded.map((step) => step.run) }).toEqual({ job, unguarded: [] })
+    }
+  })
+
   it('keeps keys away from pull requests', () => {
     const { plan } = workflow.jobs
     // Every keyed job depends on plan, which never runs for a pull request

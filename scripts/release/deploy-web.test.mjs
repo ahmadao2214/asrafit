@@ -10,6 +10,7 @@ import {
   entryScript,
   pageProblems,
   parseArgs,
+  redact,
   stagePrebuilt,
   webBundleFiles,
   webEnv,
@@ -96,5 +97,15 @@ describe('deploy-web', () => {
   it('has only a dry-run option', () => {
     expect(parseArgs(['--dry-run'])).toEqual({ dryRun: true })
     expect(() => parseArgs(['--prod'])).toThrow('Unknown option')
+  })
+})
+
+describe('redact', () => {
+  it('never prints the Vercel token in a failed command', () => {
+    const line = 'npx vercel deploy --prebuilt --token tok_abc123 failed:\nbad tok_abc123'
+    const safe = redact(line, ['tok_abc123'])
+    expect(safe).not.toContain('tok_abc123')
+    expect(safe).toContain('--token <redacted>')
+    expect(redact('vercel --token=xyz', [])).toBe('vercel --token=<redacted>')
   })
 })

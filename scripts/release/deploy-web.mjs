@@ -140,6 +140,13 @@ async function smokeTest(outputDir) {
   }
 }
 
+/** A command line safe to print: the value after --token, and any known secret, become <redacted>. */
+export function redact(text, secrets = [process.env.VERCEL_TOKEN]) {
+  let safe = text.replace(/(--token[ =])\S+/g, '$1<redacted>')
+  for (const secret of secrets) if (secret) safe = safe.split(secret).join('<redacted>')
+  return safe
+}
+
 function run(command, args, { env = process.env, cwd = ROOT, quiet = false } = {}) {
   const result = spawnSync(command, args, {
     cwd,
@@ -150,7 +157,9 @@ function run(command, args, { env = process.env, cwd = ROOT, quiet = false } = {
   })
   if (result.error) throw result.error
   if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} failed${quiet ? `:\n${result.stderr}` : ''}`)
+    throw new Error(
+      redact(`${command} ${args.join(' ')} failed${quiet ? `:\n${result.stderr}` : ''}`)
+    )
   }
   return result.stdout
 }

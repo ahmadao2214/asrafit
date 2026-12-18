@@ -82,6 +82,18 @@ jobs:
       group: release-update
       cancel-in-progress: false
     steps:
+      # Checked again here, not only in the plan: a job queued behind another run starts late
+      - name: Stop if releases are paused
+        id: pause
+        env:
+          PAUSED: ${{ vars.RELEASE_PAUSED }}
+        run: |
+          if [ "$PAUSED" = "true" ]; then
+            echo "::notice::RELEASE_PAUSED is true, so this job ships nothing."
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "paused=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -97,13 +109,13 @@ jobs:
           title=$(git log -1 --format=%B | grep -v '^Merge pull request' | grep -v '^$' | head -1)
           echo "text=main $(git rev-parse --short HEAD): $title" >> "$GITHUB_OUTPUT"
       - name: Update iOS (testflight)
-        if: needs.plan.outputs.update_ios == 'true'
+        if: needs.plan.outputs.update_ios == 'true' && steps.pause.outputs.paused != 'true'
         run: bun run ota:publish --channel testflight --platform ios --message "$MESSAGE" --skip-if-superseded
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           MESSAGE: ${{ steps.message.outputs.text }}
       - name: Update Android (preview)
-        if: ${{ !cancelled() && needs.plan.outputs.update_android == 'true' }}
+        if: ${{ !cancelled() && needs.plan.outputs.update_android == 'true' && steps.pause.outputs.paused != 'true' }}
         run: bun run ota:publish --channel preview --platform android --message "$MESSAGE" --skip-if-superseded
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -121,6 +133,18 @@ jobs:
       group: release-web
       cancel-in-progress: false
     steps:
+      # Checked again here, not only in the plan: a job queued behind another run starts late
+      - name: Stop if releases are paused
+        id: pause
+        env:
+          PAUSED: ${{ vars.RELEASE_PAUSED }}
+        run: |
+          if [ "$PAUSED" = "true" ]; then
+            echo "::notice::RELEASE_PAUSED is true, so this job ships nothing."
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "paused=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -136,7 +160,7 @@ jobs:
         run: |
           git fetch --quiet origin main
           echo "current=$([ "$(git rev-parse origin/main)" = "$GITHUB_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - if: steps.latest.outputs.current == 'true'
+      - if: steps.latest.outputs.current == 'true' && steps.pause.outputs.paused != 'true'
         run: node scripts/release/deploy-web.mjs
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -176,6 +200,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Checked again here, not only in the plan: a job queued behind another run starts late
+      - name: Stop if releases are paused
+        id: pause
+        env:
+          PAUSED: ${{ vars.RELEASE_PAUSED }}
+        run: |
+          if [ "$PAUSED" = "true" ]; then
+            echo "::notice::RELEASE_PAUSED is true, so this job ships nothing."
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "paused=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -185,12 +221,12 @@ jobs:
           bun-version: 1.3.5
       - run: bun install --frozen-lockfile
       - name: Build iOS (tag → TestFlight)
-        if: needs.plan.outputs.build_ios == 'true'
+        if: needs.plan.outputs.build_ios == 'true' && steps.pause.outputs.paused != 'true'
         run: node scripts/release/trigger-build.mjs --platform ios --sha "$GITHUB_SHA"
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       - name: Build Android (tag → preview APK)
-        if: ${{ !cancelled() && needs.plan.outputs.build_android == 'true' }}
+        if: ${{ !cancelled() && needs.plan.outputs.build_android == 'true' && steps.pause.outputs.paused != 'true' }}
         run: node scripts/release/trigger-build.mjs --platform android --sha "$GITHUB_SHA"
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}

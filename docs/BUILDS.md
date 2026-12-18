@@ -70,7 +70,10 @@ so each one waits for his tap.
 **Rolling back.** Pause first, or the hourly run ships main again within the
 hour: set the repository variable `RELEASE_PAUSED` to `true`
 (`gh variable set RELEASE_PAUSED --body true`). While it's set, every run plans
-nothing. Fix main, then delete it (`gh variable delete RELEASE_PAUSED`).
+nothing, and a job already queued checks it again before it ships. A job that is
+already shipping finishes, so also cancel any run still going
+(`gh run list --workflow release-on-main.yml --status in_progress`, then
+`gh run cancel <id>`). Fix main, then delete it (`gh variable delete RELEASE_PAUSED`).
 
 - Update: `npx eas-cli update:rollback`
 - Web: the run's summary prints `npx vercel@latest promote <previous deployment> --yes`
