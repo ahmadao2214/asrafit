@@ -79,7 +79,7 @@ function clip(name: string, laps = 2): Clip {
 
 type Stepper = {
   reset(bones: Float32Array): void
-  step(prev: Float32Array, next: Float32Array): void
+  step(prev: Float32Array, next: Float32Array, settling?: boolean): void
 }
 
 /** Reset at the first pose, settle there for half a second, then play `frames` frames. */
@@ -91,7 +91,7 @@ function play(
   each: (frame: number, P: Float64Array) => void
 ) {
   tail.reset(bones[0])
-  for (let s = 0; s < SETTLE_STEPS; s++) tail.step(bones[0], bones[0])
+  for (let s = 0; s < SETTLE_STEPS; s++) tail.step(bones[0], bones[0], true)
   for (let f = 1; f <= frames; f++) {
     tail.step(bones[f - 1], bones[f])
     each(f, points())
@@ -206,7 +206,8 @@ describe('createPonytail', () => {
       // 16-byte object a step would reserve 160 KB.
       expect({ name, steps, under: steps <= 32_768 }).toEqual({ name, steps, under: true })
     }
-  })
+    // A child process stepping every clip 30,000 times: 4.5 s on an idle Mac, more under load.
+  }, 60_000)
 
   it('keeps the tail out of the bench and the box', () => {
     // Recorded motion: the tail clears the bench on bench_press and the box on box_jump. On

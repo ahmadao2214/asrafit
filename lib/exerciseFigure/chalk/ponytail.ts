@@ -27,8 +27,12 @@ export type Ponytail = {
   readonly points: Float64Array
   /** Settle at a pose: place the chain at rest for these bones. */
   reset(bones: Float32Array): void
-  /** Advance exactly one 1/60 s frame from bones `prev` to bones `next`. Allocates nothing. */
-  step(prev: Float32Array, next: Float32Array): void
+  /**
+   * Advance exactly one 1/60 s frame from bones `prev` to bones `next`. Allocates nothing.
+   * `settling` lifts the still-head cap, for the steps at one pose that let the tail fall into
+   * place.
+   */
+  step(prev: Float32Array, next: Float32Array, settling?: boolean): void
 }
 
 /**
@@ -72,13 +76,16 @@ const SPEED_MEMORY = 0.3
 const MAX_DRAG = 0.5 / DT
 const SPEED_FADE = Math.exp(-1 / 60 / SPEED_MEMORY)
 /**
- * Furthest a point may move in one substep beyond where the head carries it, metres. It holds
- * while the head moves faster than `CAP_SPEED` (m/s, the same fading level as the drag). With
- * the head still or nearly so, as in the settle at the first pose or a plank hold, the tail
- * falls into place unhindered.
+ * Furthest a point may move in one substep beyond where the head carries it, metres, while the
+ * head moves faster than `CAP_SPEED` (m/s, the same fading level as the drag). With the head
+ * still or nearly so, as in a plank hold, the looser `CAP_STILL` holds instead: 60 mm a frame,
+ * faster than the tail ever swings (from level, about 2.8 m/s), so it only stops a pop, such as
+ * a tail sliding off a bench edge. The settle at the first pose has no cap, so the tail falls
+ * into place unhindered.
  */
 const CAP = 0.013
 const CAP_SPEED = 0.1
+const CAP_STILL = 0.015
 
 /** Tie point and outward direction in the head's bind space. */
 const TIE: Vec3 = [0, 0.046, 0.798]
@@ -707,10 +714,10 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
   }
 
   /**
-   * Hold point k to within `CAP` of where the head carries its substep start. The carry is the
+   * Hold point k to within `cap` of where the head carries its substep start. The carry is the
    * head's per-substep change applied to the point in the head's frame at `prev`.
    */
-  function capMove(k: number): boolean {
+  function capMove(k: number, cap: number): boolean {
     const i = k * 3
     const sx = S[i]
     const sy = S[i + 1]
@@ -728,15 +735,15 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
     const dy = P[i + 1] - ty
     const dz = P[i + 2] - tz
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz)
-    if (d <= CAP) return false
-    const g = CAP / d
+    if (d <= cap) return false
+    const g = cap / d
     P[i] = tx + dx * g
     P[i + 1] = ty + dy * g
     P[i + 2] = tz + dz * g
     return true
   }
 
-  function step(B0: Float32Array, B1: Float32Array) {
+  function step(B0: Float32Array, B1: Float32Array, settling = false) {
     if (!started) reset(B0)
     tieFrame(B0, R0, O0)
     tieFrame(B1, R1, O1)
@@ -757,7 +764,7 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
       }
     else speed = Math.max(moved * 60, speed * SPEED_FADE)
     const inner = Math.min(MAX_DRAG, INNER_DRAG + SPEED_DRAG * Math.max(0, speed - CALM_SPEED)) * DT
-    const capping = !jumped && speed > CAP_SPEED
+    const cap = jumped ? 0 : speed > CAP_SPEED ? CAP : settling ? 0 : CAP_STILL
     bodyColliders(B0, C0)
     bodyColliders(B1, C1)
     headMotion(B0, B1)
@@ -879,7 +886,7 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
           collide(k)
         }
       // Collisions win over the cap: a capped point is pushed out again.
-      if (capping) for (let k = 2; k < N; k++) if (capMove(k)) collide(k)
+      if (cap) for (let k = 2; k < N; k++) if (capMove(k, cap)) collide(k)
     }
   }
 

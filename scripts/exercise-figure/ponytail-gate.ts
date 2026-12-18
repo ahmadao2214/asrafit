@@ -15,16 +15,21 @@
  *   and rotation) would have carried it;
  * - floor: a point below z = 0;
  * - equipment: the tail's contact sphere more than 5 mm inside a piece of equipment;
- * - stable: every coordinate finite and no link stretched more than 50%.
+ * - stable: every coordinate finite and no link stretched more than 50%;
+ * - frame: a point more than 0.95 half-widths from the centre of the clip's crop, near the edge
+ *   of the canvas or past it.
+ *
+ * It plays what the app draws: `player.packed` from the clip's key phase in continuous time, at
+ * 60 Hz, 120 Hz and 60 Hz with jittered timestamps (see PASSES).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { createChalkPlayer, equipmentFit } from '../../lib/exerciseFigure/chalk/player'
+import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import {
   colliderDistance,
-  createPonytail,
   PONYTAIL_EQUIPMENT_RADIUS,
   PONYTAIL_HELD_BACK,
   PONYTAIL_HELD_BACK_REASONS,
@@ -32,16 +37,17 @@ import {
   ponytailEquipment,
   type PonytailCollider,
 } from '../../lib/exerciseFigure/chalk/ponytail'
-import { BONE_FLOATS } from '../../lib/exerciseFigure/chalk/renderer'
+import { BONE_FLOATS, SCENE_TAIL } from '../../lib/exerciseFigure/chalk/renderer'
 import type { ClipConsts, Vec3 } from '../../lib/exerciseFigure/types'
 
 const LAPS = 6
-const SETTLE_STEPS = 30
 const HEAD = 10
 const SEG = 0.041
 const WHIP_LIMIT = 0.06
 const PENETRATION_LIMIT = 0.005
 const STRETCH_LIMIT = 0.5
+/** Furthest a tail point may sit from the crop's centre, in half-widths (the edge is 1). */
+const EDGE_LIMIT = 0.95
 const N = PONYTAIL_POINTS
 
 function argument(name: string): string | undefined {
@@ -56,12 +62,16 @@ type ClipResult = {
   whipMm: number
   whipFrame: number
   whipPoint: number
+  /** The display rate the worst whip was seen at. */
+  whipHz: number
   /** Lowest free point, mm above the floor. */
   lowestMm: number
   /** Deepest overlap of a contact sphere with equipment, mm (0 when clear). */
   penetrationMm: number
   /** Longest link, as a fraction over its rest length. */
   stretch: number
+  /** Furthest point from the crop's centre, half-widths across the canvas. */
+  edge: number
   finite: boolean
   failures: string[]
   heldBack: boolean
@@ -75,91 +85,123 @@ type Trace = {
   camera: ClipConsts['camera']
 }
 
+/**
+ * The display rates the gate plays at. Each pass drives `player.packed`, the path the app
+ * draws: continuous time from the clip's key phase, the tail clock's ticks and its carry
+ * between them. Whip is measured over 1/60 s whatever the rate. `jitter` moves each frame
+ * time up to that many seconds either way, as display timestamps do.
+ */
+const PASSES = [
+  { hz: 60, jitter: 0 },
+  { hz: 120, jitter: 0 },
+  { hz: 60, jitter: 0.002 },
+] as const
+
 function run(clip: string): { result: ClipResult; trace: Trace } {
   const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
   const consts = equipmentFit(player.motion.consts)
   const colliders = ponytailEquipment(consts)
-  const tail = createPonytail(consts)
-  const lap = Math.round(player.period * 60)
-  const total = lap * LAPS
-  const prev = new Float32Array(BONE_FLOATS)
-  const next = new Float32Array(BONE_FLOATS)
-  const last = new Float64Array(N * 3)
-  prev.set(player.packed(0).subarray(0, BONE_FLOATS))
-  tail.reset(prev)
-  for (let s = 0; s < SETTLE_STEPS; s++) tail.step(prev, prev)
-  const P = tail.points
+  const start = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
   const result: ClipResult = {
     clip,
     env: consts.env ?? null,
     whipMm: 0,
     whipFrame: -1,
     whipPoint: -1,
+    whipHz: 60,
     lowestMm: Infinity,
     penetrationMm: 0,
     stretch: 0,
+    edge: 0,
     finite: true,
     failures: [],
     heldBack: PONYTAIL_HELD_BACK.has(clip),
   }
   const trace: Trace = { head: [], chains: [], bad: [], colliders, camera: consts.camera }
   const h = HEAD * 16
-  for (let f = 1; f <= total; f++) {
-    last.set(P)
-    next.set(player.packed((f / 60) % player.period).subarray(0, BONE_FLOATS))
-    tail.step(prev, next)
-    let frameBad = false
-    for (let k = 0; k < N; k++) {
-      const i = k * 3
-      if (!Number.isFinite(P[i]) || !Number.isFinite(P[i + 1]) || !Number.isFinite(P[i + 2]))
-        result.finite = false
-      if (k >= 1) {
-        const l = Math.hypot(P[i] - P[i - 3], P[i + 1] - P[i - 2], P[i + 2] - P[i - 1])
-        result.stretch = Math.max(result.stretch, l / SEG - 1)
+  for (const [p, pass] of PASSES.entries()) {
+    // Frames per 1/60 s, and a ring holding the bones and the drawn chain that far back.
+    const span = Math.round(pass.hz / 60)
+    const bones = Array.from({ length: span + 1 }, () => new Float32Array(BONE_FLOATS))
+    const chains = Array.from({ length: span + 1 }, () => new Float64Array(N * 3))
+    const lap = Math.round(player.period * pass.hz)
+    const total = lap * LAPS
+    let seed = 1
+    const jitter = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
+    for (let f = 0; f <= total; f++) {
+      const t = start + f / pass.hz + (f > 0 ? jitter() * pass.jitter : 0)
+      // The first frame is earlier than the clock's last tick, so each pass settles afresh.
+      const block = player.packed(t)
+      const next = bones[f % (span + 1)]
+      const P = chains[f % (span + 1)]
+      next.set(block.subarray(0, BONE_FLOATS))
+      // The camera's right axis, the crop's centre on it and its scale, as the shader reads them.
+      const rx = block[BONE_FLOATS]
+      const ry = block[BONE_FLOATS + 1]
+      const cu = block[BONE_FLOATS + 3]
+      const scale = block[BONE_FLOATS + 11]
+      for (let k = 0; k < N; k++)
+        for (let a = 0; a < 3; a++) P[k * 3 + a] = block[BONE_FLOATS + SCENE_TAIL + k * 4 + a]
+      if (f < span) continue
+      const prev = bones[(f - span) % (span + 1)]
+      const last = chains[(f - span) % (span + 1)]
+      let frameBad = false
+      for (let k = 0; k < N; k++) {
+        const i = k * 3
+        if (!Number.isFinite(P[i]) || !Number.isFinite(P[i + 1]) || !Number.isFinite(P[i + 2]))
+          result.finite = false
+        if (k >= 1) {
+          const l = Math.hypot(P[i] - P[i - 3], P[i + 1] - P[i - 2], P[i + 2] - P[i - 1])
+          result.stretch = Math.max(result.stretch, l / SEG - 1)
+        }
+        if (k < 2) continue
+        // Where the head would have carried the point: into the head's frame at prev (its
+        // rotation is orthonormal, so the transpose inverts it), then out at next.
+        const wx = last[i] - prev[h + 12]
+        const wy = last[i + 1] - prev[h + 13]
+        const wz = last[i + 2] - prev[h + 14]
+        const lx = wx * prev[h] + wy * prev[h + 1] + wz * prev[h + 2]
+        const ly = wx * prev[h + 4] + wy * prev[h + 5] + wz * prev[h + 6]
+        const lz = wx * prev[h + 8] + wy * prev[h + 9] + wz * prev[h + 10]
+        const cx = next[h] * lx + next[h + 4] * ly + next[h + 8] * lz + next[h + 12]
+        const cy = next[h + 1] * lx + next[h + 5] * ly + next[h + 9] * lz + next[h + 13]
+        const cz = next[h + 2] * lx + next[h + 6] * ly + next[h + 10] * lz + next[h + 14]
+        const whip = Math.hypot(P[i] - cx, P[i + 1] - cy, P[i + 2] - cz)
+        if (whip > result.whipMm / 1000) {
+          result.whipMm = whip * 1000
+          result.whipFrame = f
+          result.whipPoint = k
+          result.whipHz = pass.hz
+        }
+        if (whip > WHIP_LIMIT) frameBad = true
+        result.lowestMm = Math.min(result.lowestMm, P[i + 2] * 1000)
+        const edge = Math.abs((P[i] * rx + P[i + 1] * ry - cu) * scale)
+        result.edge = Math.max(result.edge, edge)
+        if (edge > EDGE_LIMIT) frameBad = true
+        if (P[i + 2] < 0) frameBad = true
+        for (const c of colliders) {
+          const depth = PONYTAIL_EQUIPMENT_RADIUS[k] - colliderDistance(c, P[i], P[i + 1], P[i + 2])
+          if (depth > result.penetrationMm / 1000) result.penetrationMm = depth * 1000
+          if (depth > PENETRATION_LIMIT) frameBad = true
+        }
       }
-      if (k < 2) continue
-      // Where the head would have carried the point: into the head's frame at prev (its
-      // rotation is orthonormal, so the transpose inverts it), then out at next.
-      const wx = last[i] - prev[h + 12]
-      const wy = last[i + 1] - prev[h + 13]
-      const wz = last[i + 2] - prev[h + 14]
-      const lx = wx * prev[h] + wy * prev[h + 1] + wz * prev[h + 2]
-      const ly = wx * prev[h + 4] + wy * prev[h + 5] + wz * prev[h + 6]
-      const lz = wx * prev[h + 8] + wy * prev[h + 9] + wz * prev[h + 10]
-      const cx = next[h] * lx + next[h + 4] * ly + next[h + 8] * lz + next[h + 12]
-      const cy = next[h + 1] * lx + next[h + 5] * ly + next[h + 9] * lz + next[h + 13]
-      const cz = next[h + 2] * lx + next[h + 6] * ly + next[h + 10] * lz + next[h + 14]
-      const whip = Math.hypot(P[i] - cx, P[i + 1] - cy, P[i + 2] - cz)
-      if (whip > result.whipMm / 1000) {
-        result.whipMm = whip * 1000
-        result.whipFrame = f
-        result.whipPoint = k
-      }
-      if (whip > WHIP_LIMIT) frameBad = true
-      result.lowestMm = Math.min(result.lowestMm, P[i + 2] * 1000)
-      if (P[i + 2] < 0) frameBad = true
-      for (const c of colliders) {
-        const depth = PONYTAIL_EQUIPMENT_RADIUS[k] - colliderDistance(c, P[i], P[i + 1], P[i + 2])
-        if (depth > result.penetrationMm / 1000) result.penetrationMm = depth * 1000
-        if (depth > PENETRATION_LIMIT) frameBad = true
+      if (p === 0 && f > total - lap) {
+        // The centre of the head's collider sphere, [0, -0.012, 0.735] in the head's frame.
+        trace.head.push(
+          [0, 1, 2].map(
+            (r) => next[h + 4 + r] * -0.012 + next[h + 8 + r] * 0.735 + next[h + 12 + r]
+          ) as Vec3
+        )
+        trace.chains.push(P.slice())
+        trace.bad.push(frameBad)
       }
     }
-    if (f > total - lap) {
-      // The centre of the head's collider sphere, [0, -0.012, 0.735] in the head's frame.
-      trace.head.push(
-        [0, 1, 2].map(
-          (r) => next[h + 4 + r] * -0.012 + next[h + 8 + r] * 0.735 + next[h + 12 + r]
-        ) as Vec3
-      )
-      trace.chains.push(P.slice())
-      trace.bad.push(frameBad)
-    }
-    prev.set(next)
   }
   if (result.whipMm > WHIP_LIMIT * 1000) result.failures.push('whip')
   if (result.lowestMm < 0) result.failures.push('floor')
   if (result.penetrationMm > PENETRATION_LIMIT * 1000) result.failures.push('equipment')
   if (!result.finite || result.stretch > STRETCH_LIMIT) result.failures.push('unstable')
+  if (result.edge > EDGE_LIMIT) result.failures.push('frame')
   return { result, trace }
 }
 
@@ -479,8 +521,10 @@ function main() {
       penetrationMm: PENETRATION_LIMIT * 1000,
       floorMm: 0,
       stretch: STRETCH_LIMIT,
+      edge: EDGE_LIMIT,
     },
     laps: LAPS,
+    passes: PASSES,
     heldBack: PONYTAIL_HELD_BACK_REASONS,
     failing: failing.map((r) => ({ clip: r.clip, failures: r.failures, heldBack: r.heldBack })),
     unlisted: unlisted.map((r) => r.clip),
@@ -493,7 +537,7 @@ function main() {
   writeFileSync(out, JSON.stringify(report, null, 2))
   mkdirSync(dirname(sheet), { recursive: true })
   writeFileSync(sheet, canvas.png())
-  const worst = (key: 'whipMm' | 'penetrationMm' | 'stretch') =>
+  const worst = (key: 'whipMm' | 'penetrationMm' | 'stretch' | 'edge') =>
     results.reduce((a, b) => (b[key] > a[key] ? b : a))
   const lowest = results.reduce((a, b) => (b.lowestMm < a.lowestMm ? b : a))
   console.log(
@@ -504,7 +548,8 @@ function main() {
     `  worst whip ${worst('whipMm').whipMm.toFixed(1)} mm (${worst('whipMm').clip}), ` +
       `deepest in equipment ${worst('penetrationMm').penetrationMm.toFixed(1)} mm ` +
       `(${worst('penetrationMm').clip}), lowest ${lowest.lowestMm.toFixed(1)} mm (${lowest.clip}), ` +
-      `most stretch ${(worst('stretch').stretch * 100).toFixed(1)}% (${worst('stretch').clip})`
+      `most stretch ${(worst('stretch').stretch * 100).toFixed(1)}% (${worst('stretch').clip}), ` +
+      `nearest the edge ${worst('edge').edge.toFixed(2)} (${worst('edge').clip})`
   )
   for (const r of failing)
     console.log(

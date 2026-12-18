@@ -24,6 +24,19 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   plank: [64, 7, -0.146388, 0.166582, 1.920222, -0.076812, 0.46],
 }
 
+/**
+ * Her ponytail reaches past the crop fitted to the standard athlete in these clips, lying on
+ * her back or folded over. [sideways shift in half-widths, zoom-out factor] keeps the tail and
+ * the shoes in the frame. `ponytail-gate.ts` checks every clip's tail is inside.
+ */
+const FEMALE_CROP: Record<string, readonly [number, number]> = {
+  glute_bridge: [0.17, 1.1],
+  single_leg_glute_bridge: [0.11, 1.04],
+  wgs: [-0.05, 1.08],
+  plank: [-0.03, 1.05],
+  plank_shoulder_taps: [-0.02, 1.03],
+}
+
 function viewFor(clip: string, camera: FigureCamera) {
   const [yaw, pitch, uc, zc, width, floor, line] = VIEWS[clip] ?? [
     (Math.atan2(camera.right[1], camera.right[0]) * 180) / Math.PI,
@@ -82,10 +95,13 @@ function createTailClock(
     adapt(frame, rolls, t / period, out)
   }
   function settle(t: number) {
-    time = t
-    bonesAt(t, prev)
+    // Start the tick grid a quarter tick back, so 60 Hz and 120 Hz frames land a quarter tick
+    // (4 ms) from every tick. A frame right on a tick gets 0 or 2 ticks by timestamp jitter
+    // alone, and the tail stutters and breaks its whip and equipment limits.
+    time = t - TICK / 4
+    bonesAt(time, prev)
     tail.reset(prev)
-    for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev)
+    for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
   }
   /** Step up to time `t`, then write the chain for the bones already in `block`. */
   return function write(t: number, block: Float32Array) {
@@ -141,6 +157,11 @@ export function createChalkPlayer(clip: string, base64: string, options: ChalkPl
   const rolls = rollTable(motion)
   const block = new Float32Array(BONE_FLOATS + SCENE_FLOATS)
   const view = viewFor(clip, c.camera)
+  const crop = athlete === 'female' ? FEMALE_CROP[clip] : undefined
+  if (crop) {
+    view.width *= crop[1]
+    view.uc += (crop[0] * view.width) / 2
+  }
   const pitch = (view.pitch * Math.PI) / 180
   const slope = Math.sin(pitch),
     vertical = Math.cos(pitch)
