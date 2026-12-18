@@ -8,7 +8,10 @@
  * Kept free of React Native imports so it runs under `bun test`.
  */
 
-const OAUTH_RETURN = /^wanderfit:\/\/\/?oauth(?:[/?#]|$)/i
+// The URL scheme, as `OAUTH_SCHEME` in `lib/oauthRedirect.ts` (that file
+// imports React Native, so it can't be shared here).
+const SCHEME = 'wanderfit'
+const OAUTH_RETURN = new RegExp(`^${SCHEME}:///?oauth(?:[/?#]|$)`, 'i')
 
 /** True for the link Clerk returns to after Apple or Google sign-in. */
 export function isOAuthReturn(path: string | null | undefined): boolean {
