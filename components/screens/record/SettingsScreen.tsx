@@ -171,7 +171,12 @@ export function SettingsScreen({
       testID={testID}
     >
       {equipmentMode ? (
-        <SurfaceCard sport={sport} scheme={scheme} padded={false}>
+        <RecordGroup
+          sport={sport}
+          scheme={scheme}
+          label="Training"
+          testID={`${testID}-training-group`}
+        >
           <RecordRow
             icon={Dumbbell}
             label="Training equipment"
@@ -179,7 +184,7 @@ export function SettingsScreen({
             onPress={open('equipment')}
             testID={`${testID}-equipment`}
           />
-        </SurfaceCard>
+        </RecordGroup>
       ) : null}
       {showPrivacy ? (
         <YStack gap="$2" testID={assistantChecked ? `${testID}-access-checked` : undefined}>

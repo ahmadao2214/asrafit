@@ -65,11 +65,7 @@ export function TrainingEquipmentSheet({
       snapPoints={[68]}
       testID="settings-equipment-sheet"
       headerAction={
-        <TextAction
-          label={saving ? 'Close' : 'Cancel'}
-          onPress={close}
-          testID="settings-equipment-cancel"
-        />
+        <TextAction label="Cancel" onPress={close} testID="settings-equipment-cancel" />
       }
     >
       <ReplayExcludedSurface>

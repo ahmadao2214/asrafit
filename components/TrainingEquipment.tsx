@@ -59,7 +59,7 @@ export function TrainingEquipment({
       {value.mode === 'home' ? (
         <YStack gap="$1">
           <Supporting>Bodyweight is included. Add any gear you have.</Supporting>
-          <XStack flexWrap="wrap" columnGap="$2">
+          <XStack flexWrap="wrap" columnGap="$2" role="group" accessibilityLabel="Home gear">
             {HOME_GEAR.map((item) => {
               const checked = value.gear.includes(item)
               const toggle = () => {
@@ -94,6 +94,8 @@ export function TrainingEquipment({
                       rounded="$1"
                       borderWidth={1.5}
                       borderColor={checked ? roles.marker : roles.words}
+                      // Unchecked matches an unselected ChoiceRow's outline, so the gear stays secondary
+                      opacity={checked ? 1 : MUTED_OPACITY}
                       items="center"
                       justify="center"
                       shrink={0}

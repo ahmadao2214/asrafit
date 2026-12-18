@@ -3,7 +3,7 @@ import { Pressable } from 'react-native'
 import { ChevronDown, ChevronUp } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { EquipmentSetup } from '../../../lib/trainingEquipment'
-import { Body, Supporting, TextAction, useSystemRoles } from '../../system'
+import { Body, MUTED_OPACITY, Supporting, TextAction, useSystemRoles } from '../../system'
 import { TrainingEquipment } from '../../TrainingEquipment'
 import { MIN_TOUCH } from './TrainingParts'
 
@@ -49,6 +49,7 @@ export function WorkoutEquipment({
         accessibilityState={{ expanded, disabled }}
         disabled={disabled}
         onPress={() => setExpanded((value) => !value)}
+        style={({ pressed }) => ({ opacity: pressed || disabled ? MUTED_OPACITY : 1 })}
       >
         <XStack minH={MIN_TOUCH} items="center" gap="$2">
           {/* text="left": RNW renders role="button" with the UA's centred text. */}
