@@ -1,20 +1,27 @@
+import type { Athlete } from '../athlete'
 import type { ClipConsts, FigureRenderer, FigureRendererOptions } from '../types'
 import { meshesForClip } from './meshes'
 import { CHALK_PALETTE_FLOATS } from './palette'
 import { BONE_FLOATS } from './pose'
 import { VERTEX_BYTES } from './sculpt'
+import { TAIL_POINTS } from './tail'
 import { CHALK_SHADER } from './shader'
 
 export { BONE_FLOATS }
-// Camera axes, three equipment transforms, dimensions, flags and viewport.
-export const SCENE_FLOATS = 12 + 3 * 16 + 12
+// Camera axes, three equipment transforms, dimensions, flags, the athlete (`hair`), the
+// ponytail's chain points and the viewport. The player writes all but the viewport.
+export const SCENE_FLOATS = 12 + 3 * 16 + 12 + 4 + TAIL_POINTS * 4
+/** Scene offsets the player writes for the female athlete. */
+export const SCENE_HAIR = 68
+export const SCENE_TAIL = 72
 
 /** First pass skins the mesh. The second resolves its color, material and
  * depth samples together, keeping fine outlines at phone scale. */
 export function createChalkRenderer(
   device: GPUDevice,
   { format, width, height, palette, propSdf, timing }: FigureRendererOptions<Float32Array>,
-  clip: ClipConsts
+  clip: ClipConsts,
+  athlete: Athlete = 'standard'
 ): FigureRenderer<Float32Array> {
   if (!palette) throw new Error('Chalk-Cel needs a palette')
   const queue = device.queue
@@ -70,7 +77,7 @@ export function createChalkRenderer(
     queue.writeBuffer(ib, 0, i.buffer, i.byteOffset, i.byteLength)
     return { vb, ib, count: i.length }
   }
-  const meshes = meshesForClip(clip).map(mesh)
+  const meshes = meshesForClip(clip, athlete).map(mesh)
 
   const module = device.createShaderModule({ code: CHALK_SHADER })
   const attributes: GPUVertexFormat[] = [

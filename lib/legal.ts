@@ -23,7 +23,7 @@ export function siteUrl(raw: string | undefined): string {
  * record can tell which text the athlete agreed to.
  */
 export const LEGAL_VERSIONS = {
-  termsVersion: '2026-12-18',
+  termsVersion: '2026-12-19',
   disclaimerVersion: '2026-12-15',
 } as const
 
