@@ -161,7 +161,9 @@ export const updateTelemetryPreferences = mutation({
     const user = await requireCurrentUser(ctx)
 
     if (args.sessionReplayOptIn === true || args.sentryReplayOptIn === true) {
-      if (args.analyticsOptOut === true) {
+      // A stale second device can't save a yes that waits for analytics to return
+      const optedOut = args.analyticsOptOut ?? user.analyticsOptOut === true
+      if (optedOut) {
         throw new Error('Cannot enable session replays while opted out of analytics.')
       }
 

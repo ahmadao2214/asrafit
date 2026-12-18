@@ -29,6 +29,13 @@ interface ActiveRecording {
 
 let active: ActiveRecording | null = null
 
+/**
+ * Withdrawals waiting for the server. While a provider is held nothing starts
+ * it, even if the gate's inputs still show the old consent (a slow or queued
+ * save, then a tap away from the excluded Settings screen).
+ */
+const holds: Record<ReplayProvider, number> = { sentry: 0, posthog: 0 }
+
 function stopActive() {
   if (!active) return
   const { provider } = active
@@ -42,7 +49,7 @@ function stopActive() {
  * null. A different account stops the old recording before any new one starts.
  */
 export function syncSessionReplay(provider: ReplayProvider | null, accountId: string | null): void {
-  const next = provider && accountId ? { provider, accountId } : null
+  const next = provider && accountId && holds[provider] === 0 ? { provider, accountId } : null
   if (active && next && active.provider === next.provider && active.accountId === next.accountId) {
     return
   }
@@ -53,12 +60,22 @@ export function syncSessionReplay(provider: ReplayProvider | null, accountId: st
 }
 
 /**
- * Stops at once, before a saved change reaches the gate: turning replay or
- * analytics off must not wait for the server. The gate starts nothing again
- * until its inputs change.
+ * Turning replay or analytics off: stops these providers now and keeps them
+ * stopped until the returned release runs, once the save settles. Recording
+ * resumes only when the gate's inputs next change, so a failed save never
+ * restarts it by itself.
  */
-export function stopSessionReplay(): void {
-  stopActive()
+export function holdSessionReplay(
+  providers: readonly ReplayProvider[] = ['sentry', 'posthog']
+): () => void {
+  for (const provider of providers) holds[provider] += 1
+  if (active && holds[active.provider] > 0) stopActive()
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    for (const provider of providers) holds[provider] -= 1
+  }
 }
 
 /** The provider recording right now, if any. */
@@ -89,6 +106,8 @@ export function registerReplayRecorder(
 /** Test-only reset. */
 export function __resetSessionReplayForTests(): void {
   active = null
+  holds.sentry = 0
+  holds.posthog = 0
   recorders.sentry = NOOP_RECORDER
   recorders.posthog = NOOP_RECORDER
 }

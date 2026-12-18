@@ -144,6 +144,9 @@ describe('sessionReplayGate', () => {
 })
 
 describe('release builds', () => {
+  // This covers eas.json only. EAS dashboard variables override it, and the web
+  // deploy has its own env, so neither is checked here: keep both flags out of
+  // the dashboard and the web project until the privacy page names replay (#309).
   it('never switch replay on in the TestFlight or production profiles', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const eas = require('../../eas.json') as {

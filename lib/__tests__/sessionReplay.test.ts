@@ -2,7 +2,7 @@ import {
   __resetSessionReplayForTests,
   activeSessionReplay,
   registerReplayRecorder,
-  stopSessionReplay,
+  holdSessionReplay,
   syncSessionReplay,
 } from '../sessionReplay'
 
@@ -66,13 +66,51 @@ describe('sessionReplay controller', () => {
     expect(posthog.calls).toEqual(['start'])
   })
 
-  it('stops at once on request, and the next sync with the same inputs restarts nothing it did not mean to', () => {
+  it('a withdrawal stops at once and nothing restarts it before the save settles', () => {
     const sentry = recorder()
     registerReplayRecorder('sentry', sentry)
     syncSessionReplay('sentry', 'user_a')
-    stopSessionReplay()
+    // Settings is excluded, so the gate says null there
+    syncSessionReplay(null, 'user_a')
+    const release = holdSessionReplay(['sentry'])
+    // The athlete leaves Settings while the old consent still reads true
+    syncSessionReplay('sentry', 'user_a')
     expect(sentry.calls).toEqual(['start', 'stop'])
     expect(activeSessionReplay()).toBe(null)
+    release()
+    // The saved answer reaches the gate: no consent, nothing starts
+    syncSessionReplay(null, 'user_a')
+    expect(sentry.calls).toEqual(['start', 'stop'])
+  })
+
+  it('a withdrawal stops a recording already running', () => {
+    const sentry = recorder()
+    registerReplayRecorder('sentry', sentry)
+    syncSessionReplay('sentry', 'user_a')
+    const release = holdSessionReplay()
+    expect(sentry.calls).toEqual(['start', 'stop'])
+    expect(activeSessionReplay()).toBe(null)
+    release()
+  })
+
+  it('holds only the providers named, and a second release changes nothing', () => {
+    const posthog = recorder()
+    registerReplayRecorder('posthog', posthog)
+    const release = holdSessionReplay(['sentry'])
+    syncSessionReplay('posthog', 'user_a')
+    expect(posthog.calls).toEqual(['start'])
+    syncSessionReplay(null, 'user_a')
+    const releasePosthog = holdSessionReplay(['posthog'])
+    const releaseAll = holdSessionReplay()
+    releasePosthog()
+    releasePosthog()
+    // Still held by the second withdrawal
+    syncSessionReplay('posthog', 'user_a')
+    expect(posthog.calls).toEqual(['start', 'stop'])
+    releaseAll()
+    release()
+    syncSessionReplay('posthog', 'user_a')
+    expect(posthog.calls).toEqual(['start', 'stop', 'start'])
   })
 
   it('swaps a recorder in place without leaving the old one running', () => {

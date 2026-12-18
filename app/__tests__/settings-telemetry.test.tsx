@@ -75,6 +75,8 @@ describe('SettingsScreen', () => {
     mockPosthogReplayOptIn = false
     mockSentryReplayOptIn = false
     mockUpdatePreferences.mockResolvedValue({})
+    // A save left pending by an earlier test must not hold replay here
+    __resetSessionReplayForTests()
   })
 
   it('renders App settings with Privacy and Connect your AI assistant sections, and routes back explicitly to Profile (S9)', () => {
@@ -211,6 +213,7 @@ describe('SettingsScreen', () => {
         else process.env[flag] = saved[i]
       })
       __resetSessionReplayForTests()
+      jest.restoreAllMocks()
     })
 
     it('is hidden in every build that does not switch replay on, including the retired flag', () => {
@@ -272,35 +275,82 @@ describe('SettingsScreen', () => {
       ).toBeNull()
     })
 
-    it('stops recording at once when turned off, before the save finishes', async () => {
+    // Settings is an excluded route, so nothing records here. What matters is
+    // leaving Settings before the save lands: TelemetryLifecycle then syncs
+    // with the old consent, and the withdrawal must still win.
+    function pendingSave() {
+      let finish!: () => void
+      let fail!: (error: Error) => void
+      mockUpdatePreferences.mockReturnValueOnce(
+        new Promise<void>((resolve, reject) => {
+          finish = resolve
+          fail = reject
+        })
+      )
+      return { finish: () => finish(), fail: (error: Error) => fail(error) }
+    }
+
+    function sentryRecorder() {
+      const recorder = { start: jest.fn(), stop: jest.fn() }
+      registerReplayRecorder('sentry', recorder)
+      return recorder
+    }
+
+    it('turning the switch off keeps recording stopped after leaving Settings, until the save lands', async () => {
       Platform.OS = 'ios'
       process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
       mockSentryReplayOptIn = true
-      const stop = jest.fn()
-      registerReplayRecorder('sentry', { start: () => {}, stop })
-      syncSessionReplay('sentry', 'user_123')
-      let finish!: () => void
-      mockUpdatePreferences.mockReturnValueOnce(
-        new Promise<void>((resolve) => {
-          finish = resolve
-        })
-      )
+      const recorder = sentryRecorder()
+      const save = pendingSave()
       const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
       fireEvent.press(getByTestId('settings-replay'))
-      expect(stop).toHaveBeenCalledTimes(1)
-      expect(activeSessionReplay()).toBe(null)
       expect(mockUpdatePreferences).toHaveBeenCalledWith({ sentryReplayOptIn: false })
-      await act(async () => finish())
+      // Back to Program while the gate still reads the old yes
+      syncSessionReplay('sentry', 'user_123')
+      expect(recorder.start).not.toHaveBeenCalled()
+      expect(activeSessionReplay()).toBe(null)
+      await act(async () => save.finish())
+      // The saved no reaches the gate
+      syncSessionReplay(null, 'user_123')
+      expect(recorder.start).not.toHaveBeenCalled()
     })
 
-    it('stops recording at once when analytics is turned off', () => {
+    it('turning analytics off keeps recording stopped after leaving Settings, until the save lands', async () => {
       Platform.OS = 'ios'
-      const stop = jest.fn()
-      registerReplayRecorder('sentry', { start: () => {}, stop })
+      const recorder = sentryRecorder()
+      const save = pendingSave()
+      const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      fireEvent.press(getByTestId('settings-analytics'))
+      syncSessionReplay('sentry', 'user_123')
+      expect(recorder.start).not.toHaveBeenCalled()
+      await act(async () => save.finish())
+    })
+
+    it('stops a recording already running when analytics is turned off', () => {
+      Platform.OS = 'ios'
+      const recorder = sentryRecorder()
       syncSessionReplay('sentry', 'user_123')
       const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
       fireEvent.press(getByTestId('settings-analytics'))
-      expect(stop).toHaveBeenCalledTimes(1)
+      expect(recorder.stop).toHaveBeenCalledTimes(1)
+      expect(activeSessionReplay()).toBe(null)
+    })
+
+    it('a failed save releases the hold, since the consent never changed', async () => {
+      Platform.OS = 'ios'
+      process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
+      mockSentryReplayOptIn = true
+      jest.spyOn(console, 'error').mockImplementation(() => {})
+      const recorder = sentryRecorder()
+      const save = pendingSave()
+      const { getByTestId, findByText } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      fireEvent.press(getByTestId('settings-replay'))
+      syncSessionReplay('sentry', 'user_123')
+      expect(recorder.start).not.toHaveBeenCalled()
+      await act(async () => save.fail(new Error('offline')))
+      await findByText("Couldn't save your preference. Try again.")
+      syncSessionReplay('sentry', 'user_123')
+      expect(recorder.start).toHaveBeenCalledTimes(1)
     })
   })
 })

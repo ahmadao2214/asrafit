@@ -58,9 +58,12 @@ jest.mock('../../hooks/useAuth', () => ({
 }))
 
 let mockAgeGroup: string | undefined = '18-35'
+const mockQueryArgs: unknown[] = []
 jest.mock('convex/react', () => ({
-  useQuery: (_query: unknown, args: unknown) =>
-    args === 'skip' ? undefined : { ageGroup: mockAgeGroup },
+  useQuery: (_query: unknown, args: unknown) => {
+    mockQueryArgs.push(args)
+    return args === 'skip' ? undefined : { ageGroup: mockAgeGroup }
+  },
 }))
 
 const mockSetConsent = jest.fn((_consent: string) => Promise.resolve())
@@ -299,6 +302,16 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
         if (savedFlags[i] === undefined) delete process.env[flag]
         else process.env[flag] = savedFlags[i]
       })
+    })
+
+    it('asks for nothing new in a build without a replay flag', () => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+      for (const flag of FLAGS) delete process.env[flag]
+      mockQueryArgs.length = 0
+      mockAuthState = signedIn('syntheticA', false, true, true)
+      render(<TelemetryLifecycle />)
+      expect(mockQueryArgs.length > 0 && mockQueryArgs.every((args) => args === 'skip')).toBe(true)
+      expect(events).toEqual([])
     })
 
     it('records with Sentry on a phone, only after a Sentry yes', () => {

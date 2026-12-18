@@ -157,4 +157,21 @@ describe('users.updateTelemetryPreferences', () => {
       })
     ).rejects.toThrow('opted out of analytics')
   })
+
+  it('refuses a replay yes while the saved account is opted out, unless the same call opts back in', async () => {
+    const { asAthlete } = await seedAthlete('18-35')
+    await asAthlete.mutation(api.users.updateTelemetryPreferences, { analyticsOptOut: true })
+    for (const consent of ['sentryReplayOptIn', 'sessionReplayOptIn'] as const) {
+      await expect(
+        asAthlete.mutation(api.users.updateTelemetryPreferences, { [consent]: true })
+      ).rejects.toThrow('opted out of analytics')
+    }
+
+    const back = await asAthlete.mutation(api.users.updateTelemetryPreferences, {
+      analyticsOptOut: false,
+      sentryReplayOptIn: true,
+    })
+    expect(back?.analyticsOptOut).toBe(false)
+    expect(back?.sentryReplayOptIn).toBe(true)
+  })
 })

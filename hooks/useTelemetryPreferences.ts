@@ -3,7 +3,7 @@ import { Platform } from 'react-native'
 import { useConvex, useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import { analytics } from '../lib/analytics'
-import { stopSessionReplay } from '../lib/sessionReplay'
+import { holdSessionReplay } from '../lib/sessionReplay'
 import {
   canShowSessionReplayOptIn,
   replayBuildEnabled,
@@ -66,7 +66,9 @@ export function useTelemetryPreferences({
     setSaving(true)
     setError(null)
     const nextOptOut = !on
-    if (nextOptOut) stopSessionReplay()
+    // Stops recording now and keeps it stopped until the save settles, even if
+    // the athlete leaves Settings first
+    const release = nextOptOut ? holdSessionReplay() : undefined
     const settle = nextOptOut ? analytics.pauseForOptOut() : undefined
     try {
       const saved = await updateTelemetryPreferences({ analyticsOptOut: nextOptOut })
@@ -91,6 +93,7 @@ export function useTelemetryPreferences({
       console.error('Failed to update analytics preference:', err)
       setError("Couldn't save your preference. Try again.")
     } finally {
+      release?.()
       setSaving(false)
     }
   }
@@ -99,14 +102,15 @@ export function useTelemetryPreferences({
     if (saving) return
     setSaving(true)
     setError(null)
-    // Turning off stops recording now; the saved answer follows
-    if (!on) stopSessionReplay()
+    // Turning off stops recording now and holds it until the save settles
+    const release = on ? undefined : holdSessionReplay([provider])
     try {
       await updateTelemetryPreferences({ [CONSENT_FIELD[provider]]: on })
     } catch (err) {
       console.error('Failed to update session replay preference:', err)
       setError("Couldn't save your preference. Try again.")
     } finally {
+      release?.()
       setSaving(false)
     }
   }

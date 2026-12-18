@@ -42,7 +42,13 @@ export function TelemetryLifecycle() {
   const analytics = useAnalytics()
   const segments = useSegments()
   const { user, clerkUser, isAuthenticated, isLoading, needsSetup, hasCompletedIntake } = useAuth()
-  const program = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
+  const platform = currentPlatform()
+  const replayBuild = replayBuildEnabled(replayProviderFor(platform))
+  // Only a replay build needs the age group, so every other build asks nothing new
+  const program = useQuery(
+    api.userPrograms.getCurrentProgramState,
+    user && replayBuild ? {} : 'skip'
+  )
 
   // Require a local account boundary even while a new athlete has no Convex row.
   const accountId = isAuthenticated ? (clerkUser?.id ?? null) : null
@@ -76,11 +82,10 @@ export function TelemetryLifecycle() {
     )
   }, [analytics, authResolved, isAuthenticated, accountId, user?._id, analyticsOptOut])
 
-  const platform = currentPlatform()
   const replayProvider = authResolved
     ? activeReplayProvider({
         platform,
-        envEnabled: replayBuildEnabled(replayProviderFor(platform)),
+        envEnabled: replayBuild,
         isAuthenticated: Boolean(isAuthenticated && user?._id),
         hasCompletedIntake: hasCompletedIntake === true,
         ageGroup: (program?.ageGroup ?? undefined) as AthleteAgeGroup | undefined,
