@@ -1,6 +1,17 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { isOAuthReturn, redirectOAuthReturn } from '../oauthReturn'
 
+// The scheme the app registers, which Clerk's redirect uses (lib/oauthRedirect.ts).
+const appScheme: string = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, '../../app.json'), 'utf8')
+).expo.scheme
+
 describe('isOAuthReturn', () => {
+  it("follows the app's URL scheme in app.json", () => {
+    expect(isOAuthReturn(`${appScheme}://oauth?rotating_token_nonce=abc`)).toBe(true)
+  })
+
   it('matches the link Clerk returns to, with or without its query', () => {
     const links = [
       'wanderfit://oauth',

@@ -26,6 +26,12 @@ Preconditions: local Release build built with Xcode 27.2 / SDK 58 installed on a
 - After First Run appears, the launch overlay must be gone. On a signed-in cold launch with a slow Today query, watch the upper copper edge rise and the lower one reach Start Workout. The button can be tapped immediately. A fast Today load can skip the whole gesture.
 - Open a workout link directly and return from the background. Neither should replay the drawing or divert to Today.
 
+### Sign-in return link (Android)
+
+- `oauth-return-running`: with First Run open, `wanderfit://oauth?…` (where Clerk returns after Google or Apple sign-in) opens no screen. `not-found` must not appear.
+- `oauth-return-cold-start`: starting the app from that link lands on the First Run, not `not-found`.
+- Run `.maestro/native/oauth-return.yaml`. On Android it is in the nightly runner (`scripts/verify/android.mjs`, `ANDROID_FLOWS`). iOS's auth sheet catches the link itself, so iOS never showed the bug, but the flow passes there too.
+
 ## Gotchas
 
 - SDK 54's generated AppDelegate created `UIWindow` without a scene delegate and exited with `UIScene life cycle is required for apps built with this SDK` under Xcode 27.2. SDK 58 generates a `SceneDelegate` by default.

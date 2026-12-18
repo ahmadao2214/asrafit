@@ -33,7 +33,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Feedback](./feedback.md) covers opening Rate AsraFit, Report a bug, and Request a feature from Profile.
 - [First Run](./first-run.md) covers a signed-out athlete answering the intake with the persistent Broadcast Scorebug, seeing the reveal, creating the account with the program, and landing on the Program tab, checked with `persona inspect`.
 - [History](./history.md) covers a persona with completed GPP sessions seeing them listed on the History tab with progress stats.
-- [Native launch](./native-launch.md) covers the iOS 27 Release launch/relaunch regression on a dedicated simulator.
+- [Native launch](./native-launch.md) covers the iOS 27 Release launch/relaunch regression on a dedicated simulator, and the Android sign-in return link (`oauth-return`).
 - [Native workout reorder](./workout-reorder.md) covers drag-to-reorder on Workout detail and the Execute queue drawer, plus persistence across pause/resume.
 - [Profile](./profile.md) covers the redesign Profile: the name, core maxes, Max sheet, Training Science, App settings, and Feedback sheets.
 - [Reassessment](./reassessment.md) covers the three-step check-in, max updates, and automatic advancement to the next phase on Today.

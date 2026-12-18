@@ -1,0 +1,33 @@
+appId: com.offseason.asrafit
+---
+# Regression (#355). Clerk returns from Google or Apple sign-in to
+# wanderfit://oauth. On Android that link also reached Expo Router, which has
+# no /oauth route, so "Page not found" showed until the sign-in finished.
+# app/+native-intent.ts drops it while the app runs and opens the root on a
+# cold start. Screen only: no account, nothing submitted.
+- launchApp:
+    clearState: true
+- runFlow: subflows/_dismiss-anr.yaml
+- extendedWaitUntil:
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
+    timeout: 90000
+- openLink: wanderfit://oauth?rotating_token_nonce=regression
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible:
+    id: not-found
+- assertVisible:
+    id: first-run-start
+- takeScreenshot: oauth-return-running
+# Android can kill the app while the browser is open, then start it from the link.
+- stopApp
+- openLink: wanderfit://oauth?rotating_token_nonce=regression
+- runFlow: subflows/_dismiss-anr.yaml
+- extendedWaitUntil:
+    visible:
+      id: "first-run-promise-tagline|Earn your spot. Keep getting better."
+    timeout: 90000
+- assertNotVisible:
+    id: not-found
+- takeScreenshot: oauth-return-cold-start

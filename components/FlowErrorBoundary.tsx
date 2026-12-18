@@ -98,7 +98,7 @@ function ErrorFallbackBody({
       )}
 
       <ActionButton label="Try again" onPress={onRetry} />
-      <YStack items="center">
+      <YStack>
         <TextAction label="Go home" onPress={handleGoHome} />
         <BugAction control="error" testID="error-boundary-report-bug" />
       </YStack>
