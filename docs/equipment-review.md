@@ -1,6 +1,12 @@
 # Greg’s equipment review · #276
 
-**No automatic pairings approved as of December 17, 2026.** Gym keeps the plan. Home assumes bodyweight, floor and wall. Athletes can add dumbbells (DB), kettlebells (KB), a resistance band, a bench, a pull-up bar, a box (step-ups and jumps), a medicine ball and suspension straps (rings or TRX). If gear is missing, the original stays visible with its missing items. A **gap** below means we have no proposed substitute that clearly preserves the goal. Every candidate also remains unavailable until approved.
+**Live on a best guess since December 17, 2026, at Azhar’s request. Not yet reviewed by Greg.** The pairs are `HOME_SWAPS` in [the catalog](../convex/equipmentCatalog.ts); run `bun scripts/equipment-audit.ts` for the full ordered list with slot counts. Where this sheet and the catalog differ, the catalog is what athletes get.
+
+How it works: Gym keeps the plan. Home assumes bodyweight, floor and wall. Athletes can add dumbbells (DB), kettlebells (KB), a resistance band, a bench, a pull-up bar, a box (step-ups and jumps), a medicine ball and suspension straps (rings or TRX). A lift or warm-up that needs something else is replaced by the first movement on its list the athlete has the gear for and the workout doesn’t already use. The athlete sees “Replaces …” and can restore the original. The replacement takes its own sets, reps and load from the usual dose rules.
+
+Rules the catalog’s tests hold: no replacement is advanced or harder than its source, every list ends in a movement that needs no gear, and every generated lift and warm-up that needs gear has a list. With nothing checked, 5,256 of the 5,348 gear-dependent slots across 1,008 generated workouts are replaced; the other 92 (face pulls and a few carries and rows whose fallbacks the workout already uses) stay visible with a Skip.
+
+**Weakest guesses, review these first:** rows and pull-ups with no band, bar or straps fall back to reverse plank, then reverse bear crawl, because the library has no bodyweight pull. Deadlifts with no weights fall back to glute bridges. Medicine ball throws fall back to push-ups, squat thrusts and skater jumps. The tables below are the original questions; a “gap” there may now have a live best guess.
 
 Greg, please start with the three max lifts, trunk work and warm-ups. Reply once per direction, including separate replies for each fallback you would allow. Use **approve**, **reject** or **revise**. Please specify any limits on the level, age, phase or equipment. If the right answer is to skip, say so.
 
@@ -8,7 +14,7 @@ Greg, please start with the three max lifts, trunk work and warm-ups. Reply once
 |---|---|---|---|---|---|
 | | | | | | |
 
-Review the actual movement and both demos. A shared motion can hide a different grip, load or anchor. A yes to one direction grants no reverse pairing. Engineering must separately implement and test every approved condition before adding a pair to [the catalog](../convex/equipmentCatalog.ts). Editing this sheet activates nothing.
+Review the actual movement and both demos. A shared motion can hide a different grip, load or anchor. A yes to one direction grants no reverse pairing. Editing this sheet changes nothing; a decision becomes real when the catalog changes.
 
 ## First decisions
 

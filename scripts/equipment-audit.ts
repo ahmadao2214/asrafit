@@ -1,6 +1,6 @@
 // Run `bun scripts/equipment-audit.ts` and paste the tab-separated output into a spreadsheet.
 // Reads local seed data only. Count template slots before individual progressions.
-import { APPROVED_SWAPS, missingGear } from '../convex/equipmentCatalog'
+import { HOME_SWAPS, missingGear } from '../convex/equipmentCatalog'
 import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../convex/generateTemplates'
 import { getDoseKind } from '../convex/intensityScaling'
 import { EXERCISES } from '../convex/seedData'
@@ -41,7 +41,7 @@ console.log(
     'Missing at Home',
     'Still missing with every Home option',
     'Demo clip',
-    'Approved targets',
+    'Home replacements, in order',
   ].join('\t')
 )
 for (const exercise of EXERCISES) {
@@ -59,7 +59,7 @@ for (const exercise of EXERCISES) {
       missingGear(exercise, { mode: 'home', gear: [] }).join(' + '),
       missingGear(exercise, { mode: 'home', gear: fullHome }).join(' + '),
       FIGURE_CLIP_BY_SLUG[slug] ?? 'MISSING',
-      APPROVED_SWAPS[slug]?.join(' > ') ?? '',
+      HOME_SWAPS[slug]?.join(' > ') ?? '',
     ].join('\t')
   )
 }

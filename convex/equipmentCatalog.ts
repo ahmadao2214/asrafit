@@ -1,10 +1,104 @@
 import { EXERCISES } from './seedData'
 
-// Ordered, directional pairs only. A progression, a similar tag or a test
-// fixture is not coaching approval. See docs/equipment-review.md.
-export const APPROVED_SWAPS: Readonly<Record<string, readonly string[]>> = {}
+// Ordered, directional pairs: the first target the athlete has the gear for,
+// and that the workout doesn't already use, replaces the source. Every list
+// ends in movements that need no gear, so Home with nothing checked is a
+// bodyweight workout.
+//
+// PROVISIONAL (#276, 2026-12-17): these are engineering's best guess, live at
+// the owner's request and not yet reviewed by the coach. The seed has no
+// bodyweight pull, so the last resort for a row or pull-up (reverse plank,
+// reverse bear crawl) is the weakest guess here. See docs/equipment-review.md.
+const noGearPull = ['reverse_plank', 'reverse_bear_crawl']
+const rows = ['trx_row', 'band_row', ...noGearPull]
+const bridges = ['single_leg_glute_bridge', 'glute_bridge', 'reverse_plank']
+const rotation = ['bicycle_crunch', 'ab_bicycle']
+const crawls = ['bear_crawl', 'reverse_bear_crawl', 'plank']
 
-/** For the E2E persona only. Never merge these into APPROVED_SWAPS. */
+export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
+  // Squat and single-leg
+  back_squat: ['goblet_squat', 'bulgarian_split_squat', 'bodyweight_squat', 'reverse_lunge'],
+  front_squat: ['goblet_squat', 'bulgarian_split_squat', 'bodyweight_squat', 'reverse_lunge'],
+  goblet_squat: ['bodyweight_squat', 'reverse_lunge', 'walking_lunge'],
+  bulgarian_split_squat: ['single_leg_squat_box', 'reverse_lunge', 'walking_lunge'],
+  assisted_pistol_squat: ['single_leg_squat_box', 'reverse_lunge', 'cossack_squat'],
+  deficit_reverse_lunge: ['reverse_lunge', 'walking_lunge', 'lateral_lunge'],
+  step_up: ['low_box_step_up', 'reverse_lunge', 'walking_lunge'],
+  lateral_step_up: ['low_box_step_up', 'lateral_lunge', 'reverse_lunge'],
+
+  // Hinge
+  trap_bar_deadlift: ['romanian_deadlift', 'goblet_squat', ...bridges],
+  conventional_deadlift: ['romanian_deadlift', 'kettlebell_swing', ...bridges],
+  romanian_deadlift: ['single_leg_rdl', ...bridges],
+  single_leg_rdl: bridges,
+  kickstand_rdl: bridges,
+  single_leg_deadlift: bridges,
+  hip_thrust: bridges,
+  single_leg_hip_thrust: bridges,
+  nordic_curl: bridges,
+  kettlebell_swing: ['broad_jump', 'standing_long_jump', 'jump_squat'],
+
+  // Push
+  bench_press: ['db_bench_press', 'sa_db_floor_press', 'push_up', 'diamond_pushup'],
+  db_bench_press: ['sa_db_floor_press', 'push_up', 'incline_push_up', 'wall_push_up'],
+  incline_db_press: ['db_bench_press', 'sa_db_floor_press', 'push_up', 'wall_push_up'],
+  sa_db_bench_press: ['sa_db_floor_press', 'push_up', 'diamond_pushup'],
+  sa_rotational_bench_press: ['sa_db_floor_press', 'push_up', 'plank_shoulder_taps'],
+  overhead_press: ['half_kneeling_press', 'pike_pushup', 'push_up'],
+  push_press: ['half_kneeling_press', 'pike_pushup', 'explosive_pushup'],
+
+  // Pull
+  pull_up: ['inverted_row', ...rows],
+  weighted_pull_up: ['pull_up', 'inverted_row', ...rows],
+  assisted_pull_up: ['negative_pull_up', 'inverted_row', ...rows],
+  lat_pulldown: ['assisted_pull_up', 'negative_pull_up', 'inverted_row', ...rows],
+  inverted_row: rows,
+  elevated_inverted_row: ['inverted_row', ...rows],
+  feet_elevated_inverted_row: ['inverted_row', 'trx_row', 'kroc_row', 'band_row', ...noGearPull],
+  db_row: rows,
+  kroc_row: rows,
+  chest_supported_row: ['db_row', ...rows],
+  face_pull: ['trx_row', ...noGearPull],
+
+  // Trunk
+  pallof_press: ['bird_dog', 'side_plank', 'dead_bug'],
+  pallof_press_march: ['plank_shoulder_taps', 'bird_dog', 'side_plank'],
+  cable_woodchop: ['band_woodchop', ...rotation],
+  low_high_woodchop: ['band_woodchop', ...rotation],
+  band_woodchop: rotation,
+  kneeling_med_ball_rotation: ['band_woodchop', ...rotation],
+  hanging_leg_raise: ['lying_leg_raise', 'hollow_body_hold', 'dead_bug'],
+  toes_to_bar: ['lying_leg_raise', 'hollow_body_hold', 'mountain_climbers'],
+
+  // Jumps and throws. A replacement is never harder than its source.
+  box_jump: ['jump_squat', 'broad_jump', 'standing_long_jump'],
+  depth_jump: ['pogo_hops', 'jump_squat', 'consecutive_broad_jumps'],
+  drop_jump: ['pogo_hops', 'consecutive_broad_jumps', 'jump_squat'],
+  drop_landing: ['pogo_hops', 'bodyweight_squat'],
+  med_ball_slam: ['squat_thrust', 'mountain_climbers'],
+  rotational_med_ball_slam: ['skater_jump', 'skater_hops', 'bicycle_crunch'],
+  med_ball_rotational_throw: ['band_woodchop', 'skater_jump', 'bicycle_crunch'],
+  med_ball_chest_pass: ['push_up', 'wall_push_up'],
+
+  // Carries and sleds
+  trap_bar_carry: ['farmers_carry', 'suitcase_carry', ...crawls],
+  front_rack_carry: ['goblet_carry', 'farmers_carry', ...crawls],
+  zercher_carry: ['goblet_carry', 'front_rack_carry', ...crawls],
+  goblet_carry: crawls,
+  farmers_carry: crawls,
+  suitcase_carry: ['bear_crawl', 'side_plank'],
+  sled_push: ['bear_crawl', 'mountain_climbers'],
+  sled_pull: crawls,
+
+  // Warm-ups: the replacement keeps the phase, dose and rest
+  med_ball_chest_pass_warmup: ['explosive_pushup_warmup', 'vertical_jump_warmup'],
+  med_ball_overhead_throw_warmup: ['vertical_jump_warmup', 'broad_jump_warmup'],
+  box_jump_warmup: ['vertical_jump_warmup', 'broad_jump_warmup'],
+  shoulder_pass_through: ['arm_circles', 'arm_cross_body_stretch'],
+  tall_kneeling_pallof_hold: ['bear_crawl_hold', 'hollow_body_hold', 'quadruped_belly_lift'],
+}
+
+/** For the E2E persona only, so its journey doesn't move when HOME_SWAPS does. */
 export const TEST_SWAPS: Readonly<Record<string, readonly string[]>> = {
   bench_press: ['push_up'],
   back_squat: ['bodyweight_squat'],

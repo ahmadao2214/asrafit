@@ -1,6 +1,6 @@
 import { restricted } from './exerciseSelection'
 import type { Doc } from './_generated/dataModel'
-import { APPROVED_SWAPS, TEST_SWAPS, missingGear } from './equipmentCatalog'
+import { HOME_SWAPS, TEST_SWAPS, missingGear } from './equipmentCatalog'
 import { isEquipmentFixture } from './equipmentFixture'
 import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
 
@@ -11,7 +11,7 @@ export function workoutEquipment(
 ) {
   return {
     setup: normalizeEquipmentSetup(setup),
-    swaps: isEquipmentFixture(user) ? TEST_SWAPS : APPROVED_SWAPS,
+    swaps: isEquipmentFixture(user) ? TEST_SWAPS : HOME_SWAPS,
     restored: new Set(restoreIndices),
   }
 }

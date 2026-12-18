@@ -302,3 +302,5 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-15 · Lead · `bun run ota:publish` wraps `eas update`, which ignores eas.json's env and would ship an app with no backend address.
 - 2026-12-16 · Azhar · Keep bug reporting in Profile, workout detail, active exercise, completed review and blocking errors. Loading and intake screens stay free of report icons.
 - 2026-12-17 · Azhar · #276 keeps a Gym or Home default in First Run and App settings. Workout edits apply once, lock at Start and include warm-ups. Show unavailable movements and allow explicit skips. Greg approves substitutions before activation. Power Day programming stays separate.
+- 2026-12-17 · Azhar · #276 Home replacements go live on engineering's best guess (`HOME_SWAPS`), replacing the earlier rule that Greg approves each one first; Greg reviews after it is running. Home gear grows to eight options, and nothing checked means bodyweight only.
+- 2026-12-17 · Lead · A Home replacement is never advanced or harder than its source, and every list ends in a no-gear movement. The seed has no bodyweight pull, so rows and pull-ups fall back to reverse plank or reverse bear crawl.

@@ -1,4 +1,5 @@
-import { APPROVED_SWAPS, missingGear, TEST_SWAPS } from '../equipmentCatalog'
+import { HOME_SWAPS, missingGear, TEST_SWAPS } from '../equipmentCatalog'
+import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../generateTemplates'
 import { EXERCISES } from '../seedData'
 import { generateWarmupPrescriptions } from '../warmupSequences'
 import { FIGURE_CLIP_BY_SLUG } from '../../lib/exerciseFigure/clips'
@@ -114,9 +115,70 @@ describe('equipment availability', () => {
   })
 })
 
-describe('coaching review', () => {
-  it('keeps production empty pending explicit review, with deterministic E2E examples only', () => {
-    expect(APPROVED_SWAPS).toEqual({})
+describe('Home replacements', () => {
+  const rank = { beginner: 0, intermediate: 1, advanced: 2 }
+  const bare = { mode: 'home' as const, gear: [] }
+  const needsGear = (slug: string) => missingGear(bySlug.get(slug)!, bare).length > 0
+
+  it('lists real, demoed movements that are never advanced or harder than the source', () => {
+    const problems: string[] = []
+    for (const [source, targets] of Object.entries(HOME_SWAPS)) {
+      const from = bySlug.get(source)
+      if (!from || !needsGear(source)) problems.push(`${source}: needs no replacement`)
+      if (new Set(targets).size !== targets.length) problems.push(`${source}: repeats a target`)
+      for (const target of targets) {
+        const to = bySlug.get(target)
+        if (!to || !from) problems.push(`${source} > ${target}: unknown`)
+        else if (to.difficulty === 'advanced' || rank[to.difficulty] > rank[from.difficulty])
+          problems.push(`${source} > ${target}: harder`)
+        if (target === source) problems.push(`${source}: replaces itself`)
+        if (!FIGURE_CLIP_BY_SLUG[target]) problems.push(`${source} > ${target}: no demo`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('ends every list in a movement that needs no gear, so bare Home is bodyweight', () => {
+    const loaded = Object.entries(HOME_SWAPS)
+      .filter(([, targets]) => needsGear(targets[targets.length - 1]))
+      .map(([source]) => source)
+    expect(loaded).toEqual([])
+  })
+
+  it('covers every generated lift and warm-up that needs gear', () => {
+    const generated = new Set<string>()
+    for (const category of [1, 2, 3, 4] as const) {
+      for (const phase of PHASES) {
+        for (const skill of SKILL_LEVELS) {
+          for (const week of WEEKS) {
+            for (const day of DAYS) {
+              for (const row of generateTemplate(category, phase, skill, week, day).exercises) {
+                generated.add(row.exerciseSlug)
+              }
+            }
+          }
+        }
+      }
+    }
+    const uncovered = [...generated].filter((slug) => needsGear(slug) && !HOME_SWAPS[slug])
+    expect(uncovered).toEqual([])
+  })
+
+  it('prefers the loaded version when the athlete has the gear', () => {
+    const first = (slug: string, ...gear: string[]) =>
+      HOME_SWAPS[slug].find((target) => atHome(target, ...gear).length === 0)
+    expect(first('back_squat')).toBe('bodyweight_squat')
+    expect(first('back_squat', 'kettlebell')).toBe('goblet_squat')
+    expect(first('bench_press')).toBe('push_up')
+    expect(first('bench_press', 'dumbbell', 'bench')).toBe('db_bench_press')
+    expect(first('bench_press', 'dumbbell')).toBe('sa_db_floor_press')
+    expect(first('pull_up')).toBe('reverse_plank')
+    expect(first('pull_up', 'band')).toBe('band_row')
+    expect(first('pull_up', 'suspension_trainer')).toBe('inverted_row')
+    expect(first('box_jump_warmup')).toBe('vertical_jump_warmup')
+  })
+
+  it('keeps the E2E examples apart from the live list', () => {
     expect(TEST_SWAPS).toEqual({
       bench_press: ['push_up'],
       back_squat: ['bodyweight_squat'],
