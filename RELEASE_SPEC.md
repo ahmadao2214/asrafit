@@ -1,7 +1,17 @@
 # Release on merge: update, web, and a build only when needed
 
-Status: draft, waiting for Azhar's OK. Written 2026-12-18 on branch `t3/update-first-release`.
+Status: approved by Azhar on 2026-12-18 with the decisions below. Written 2026-12-18 on branch `t3/update-first-release`.
 (The root `SPEC.md` is the redesign spec, and code still points at it, so this lives beside it.)
+
+## Decisions (2026-12-18)
+
+1. **Merging is the yes** for the phone update and the web deploy. Neither waits for a tap. Only builds wait.
+2. **After the tap, the pipeline pushes the build tag itself.** The tag stays the only way a build starts. If Expo's run doesn't show up within a few minutes, the job fails and prints the one command to run. It never also starts a manual run.
+3. **A native change builds Android too, under the same tap** ($1). Android is Azhar's own test phone, so without a build its updates would stay held for good.
+4. **The Vercel Git link on `wanderfit-web-beta` is disconnected** (done 2026-12-18). The pipeline is now the only thing that deploys app.asrafit.app.
+5. **Budget: stay inside the $45 credit.** That is 15 iOS ($30) plus 15 Android ($15) builds a cycle. The build prompt shows what the cycle has spent so far. Friday-only releases end, because builds now happen only when native code changes.
+
+GitHub environments: `release` (main only, no reviewer) holds the Expo, Vercel and Convex keys, and `ios-build` (main only, Azhar reviews) gates both builds.
 
 ## The answer first: do merges spend builds today?
 
@@ -40,13 +50,7 @@ One GitHub Actions workflow, `release-on-main.yml`. It costs nothing because the
    - Ask for **one** iOS build by pushing a `testflight-<date>-<sha>` tag, the same single trigger as a manual release.
    - Android gets a notice only, unless you want it built too (question 3).
 
-**Approvals.** Each step waits for you in a GitHub _environment_ with you as the required reviewer. It's one "Approve" button, and it works from the GitHub app on your phone:
-
-- `app-update`: the phone updates
-- `web`: the web deploy
-- `ios-build`: a build, which costs $2
-
-A JS merge shows one prompt with two boxes. A native merge adds the build box. If several merges queue up, only the newest waits for you and older pending runs are dropped, so you never approve stale code. Nothing goes to the `production` channel: it stays blocked until the sign-in cutover.
+**Approvals.** See Decisions: merging is the yes for the update and the web deploy. A build waits for Azhar's tap in the `ios-build` environment, which works from the GitHub app on his phone. If several merges queue up, only the newest waits and older pending runs are dropped. Nothing goes to the `production` channel: it stays blocked until the sign-in cutover.
 
 ## Pieces
 
@@ -66,24 +70,9 @@ A JS merge shows one prompt with two boxes. A native merge adds the build box. I
 
 The recording also shows the `deploy-web --dry-run` smoke test passing, and the workflow's dry-run job green on the PR.
 
-## What I need from you
+## Keys
 
-1. **OK on this spec**, plus answers to the questions below.
-2. **Two keys**, added as GitHub secrets on the release environments:
-   - An Expo robot token: https://expo.dev/accounts/amazinaz/settings/access-tokens
-   - A Vercel token: https://vercel.com/account/settings/tokens
-
-   I can't create either of these for you.
-
-3. **For the backend check:** a production Convex deploy key, readable only by the approved release jobs. Without it, the pipeline can't see what production has, and a merge that needs a Convex deploy would break the app for testers.
-
-## Questions for you
-
-1. **Approvals:** is one tap per merge right? The alternative: merging itself is your yes for the update and the web deploy, and only builds wait for a tap. I recommend the tap for now, and dropping it once it has run cleanly for a couple of weeks.
-2. **Should the pipeline push the build tag itself after your tap?** Recommended: yes. Risk: Expo doesn't document whether a tag pushed from GitHub Actions starts its workflow. We'd find out on the first real build. If it doesn't, the job prints the one command to run instead.
-3. **Android:** does a native change also build Android ($1), or only post a notice? Android build 12 is already behind main since #358, so Android updates are held until a new Android build either way.
-4. **The Vercel Git link** on `wanderfit-web-beta` deployed the raw template this morning. Should I disconnect it, so this pipeline is the only thing that deploys the web app?
-5. **Budget:** keep our own limit at 15 iOS builds a cycle, or change it now that the real limit is money ($2 a build past $45)?
+Three keys go in the `release` environment's secrets, so only jobs on main can read them: `EXPO_TOKEN` (an Expo robot token), `VERCEL_TOKEN`, and `CONVEX_DEPLOY_KEY_PROD`. The Convex key is for the backend check, which reads production's function list.
 
 ## Out of scope
 
