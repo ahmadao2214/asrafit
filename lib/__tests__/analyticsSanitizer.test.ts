@@ -89,6 +89,32 @@ describe('analyticsSanitizer', () => {
     }
   )
 
+  it.each(Object.keys(EVENT_PROPERTY_ALLOWLIST) as CanonicalAnalyticsEvent[])(
+    'never sends the gender or the exercise figure athlete drawn from it on %s',
+    (event) => {
+      const sanitized = sanitizeEventProperties(
+        event,
+        { gender: 'female', Gender: 'female', athlete: 'female', Athlete: 'female' },
+        { athlete: 'female', gender: 'female', platform: 'ios' }
+      )
+      expect(sanitized).toEqual({ platform: 'ios' })
+    }
+  )
+
+  it('keeps the figure athlete out even if an allowlist ever names it', () => {
+    const allowed = EVENT_PROPERTY_ALLOWLIST.workout_started as Set<string>
+    allowed.add('athlete')
+    try {
+      const sanitized = sanitizeEventProperties('workout_started', {
+        trigger: 'first_set_logged',
+        athlete: 'female',
+      })
+      expect(sanitized).toEqual({ trigger: 'first_set_logged' })
+    } finally {
+      allowed.delete('athlete')
+    }
+  })
+
   it('strips all PII and free-text keys regardless of casing or punctuation', () => {
     const sanitized = sanitizeEventProperties(
       'feedback_submitted',

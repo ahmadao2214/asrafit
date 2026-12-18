@@ -82,6 +82,8 @@ describe('PII string and URL scrubbing', () => {
 
   it('identifies youth-sensitive and credential keys', () => {
     expect(isSensitiveKey('gender')).toBe(true)
+    expect(isSensitiveKey('athlete')).toBe(true)
+    expect(isSensitiveKey('Athlete')).toBe(true)
     expect(isSensitiveKey('email')).toBe(true)
     expect(isSensitiveKey('primaryEmailAddress')).toBe(true)
     expect(isSensitiveKey('dateOfBirth')).toBe(true)
@@ -97,21 +99,24 @@ describe('PII string and URL scrubbing', () => {
     const cleaned = scrubValue({
       phase: 'GPP',
       week: 2,
-      athlete: {
+      profile: {
         name: 'Jordan',
         email: 'jordan@example.com',
         dateOfBirth: '2010-05-14',
         notes: 'Knee felt tight after practice',
       },
+      // an `athlete` key is redacted whole: the exercise figure's athlete reveals gender
+      athlete: { name: 'Jordan', kind: 'female' },
       redirectUrl: 'https://wanderfit.app/ready?code=1234',
     }) as Record<string, any>
 
     expect(cleaned.phase).toBe('GPP')
     expect(cleaned.week).toBe(2)
-    expect(cleaned.athlete.name).toBe(REDACTED)
-    expect(cleaned.athlete.email).toBe(REDACTED)
-    expect(cleaned.athlete.dateOfBirth).toBe(REDACTED)
-    expect(cleaned.athlete.notes).toBe(REDACTED)
+    expect(cleaned.profile.name).toBe(REDACTED)
+    expect(cleaned.profile.email).toBe(REDACTED)
+    expect(cleaned.profile.dateOfBirth).toBe(REDACTED)
+    expect(cleaned.profile.notes).toBe(REDACTED)
+    expect(cleaned.athlete).toBe(REDACTED)
     expect(cleaned.redirectUrl).toBe('https://wanderfit.app/ready')
   })
 })
@@ -192,6 +197,37 @@ describe('scrubSentryBreadcrumb', () => {
       body: REDACTED,
       authorization: REDACTED,
     })
+  })
+})
+
+describe('the exercise figure athlete (drawn from gender)', () => {
+  it('never leaves in tags, extras, contexts or breadcrumbs', () => {
+    const event: ErrorEvent = {
+      type: undefined,
+      tags: { athlete: 'female', gender: 'female', error_boundary: 'execute' },
+      extra: { athlete: 'female', figure: { clip: 'goblet', athlete: 'female' } },
+      contexts: {
+        figure: { clip: 'goblet', athlete: 'female', gender: 'female' },
+        app: { name: 'AsraFit', athlete: 'female' },
+      },
+      breadcrumbs: [
+        { category: 'navigation', data: { to: '/(athlete)/workout/execute/1', athlete: 'female' } },
+        { category: 'figure', data: { athlete: 'female', gender: 'female' } },
+      ],
+    }
+    const cleaned = scrubSentryEvent(event)
+    expect(JSON.stringify(cleaned)).not.toContain('female')
+    // the technical fields beside it stay
+    expect(cleaned.tags?.error_boundary).toBe('execute')
+    expect(cleaned.contexts?.figure).toMatchObject({ clip: 'goblet', athlete: REDACTED })
+  })
+
+  it('is redacted from a breadcrumb added on its own', () => {
+    const crumb = scrubSentryBreadcrumb({
+      category: 'figure',
+      data: { athlete: 'female', gender: 'female', clip: 'goblet' },
+    })
+    expect(crumb?.data).toEqual({ athlete: REDACTED, gender: REDACTED, clip: 'goblet' })
   })
 })
 

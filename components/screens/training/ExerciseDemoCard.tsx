@@ -1,6 +1,7 @@
 import React, { useState, type ReactNode } from 'react'
 import { View, type LayoutChangeEvent } from 'react-native'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { ExerciseDemoFigure } from '../../exercise-figure/ExerciseDemoFigure'
@@ -49,6 +50,7 @@ function DemoFigureTile({
   slug,
   sport,
   scheme,
+  athlete,
   maxWidth,
   onUnavailable,
   testID,
@@ -56,6 +58,7 @@ function DemoFigureTile({
   slug: string | null | undefined
   sport: Sport | string
   scheme: Scheme
+  athlete?: Athlete
   maxWidth: number
   onUnavailable: () => void
   testID: string
@@ -78,6 +81,7 @@ function DemoFigureTile({
             slug={slug}
             sport={sport}
             scheme={scheme}
+            athlete={athlete}
             width={Math.min(maxWidth, room)}
             fallback={null}
             onUnavailable={onUnavailable}
@@ -94,6 +98,8 @@ export interface ExerciseDemoCardProps {
   slug: string | null | undefined
   sport: Sport | string
   scheme: Scheme
+  /** Which athlete the figure draws (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
   testID?: string
 }
 
@@ -107,6 +113,7 @@ export function ExerciseDemoCard({
   slug,
   sport,
   scheme,
+  athlete,
   testID = 'exercise-demo',
   onUnavailable,
 }: ExerciseDemoCardProps) {
@@ -124,6 +131,7 @@ export function ExerciseDemoCard({
             slug={slug}
             sport={sport}
             scheme={scheme}
+            athlete={athlete}
             maxWidth={CARD_FIGURE_WIDTH}
             onUnavailable={onUnavailable ?? fail}
             testID={testID}
@@ -145,6 +153,7 @@ export function ExecuteDemoFigure({
   slug,
   sport,
   scheme,
+  athlete,
   testID = 'execute-demo',
   onUnavailable,
 }: ExerciseDemoCardProps) {
@@ -168,6 +177,7 @@ export function ExecuteDemoFigure({
           slug={slug}
           sport={sport}
           scheme={scheme}
+          athlete={athlete}
           width={room}
           maxHeight={EXECUTE_STAGE_HEIGHT}
           hideCanvasFromAccessibility
@@ -188,9 +198,16 @@ export function useExecuteDemoFigure(
   slug: string | null | undefined,
   sport: Sport | string,
   scheme: Scheme,
-  onUnavailable?: () => void
+  onUnavailable?: () => void,
+  athlete?: Athlete
 ): ReactNode | undefined {
   return useLiveDemo(slug) ? (
-    <ExecuteDemoFigure slug={slug} sport={sport} scheme={scheme} onUnavailable={onUnavailable} />
+    <ExecuteDemoFigure
+      slug={slug}
+      sport={sport}
+      scheme={scheme}
+      athlete={athlete}
+      onUnavailable={onUnavailable}
+    />
   ) : undefined
 }
