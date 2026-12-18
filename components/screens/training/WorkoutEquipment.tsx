@@ -40,23 +40,8 @@ export function WorkoutEquipment({
   const roles = useSystemRoles()
   const { setup, locked } = equipment
   const label = setup.mode === 'gym' ? 'Gym' : 'Home'
-  if (locked)
-    return (
-      // The lock takes the chevron's place: the same row, no longer a control
-      <XStack
-        minH={MIN_TOUCH}
-        items="center"
-        gap="$2"
-        accessible
-        accessibilityRole="text"
-        accessibilityLabel={`Training at ${label}, locked for this workout`}
-        testID="workout-equipment-locked-detail"
-      >
-        <Body flex={1}>Training at</Body>
-        <Body fontWeight="600">{label}</Body>
-        <Lock size={16} color={roles.words} />
-      </XStack>
-    )
+  // A started workout shows its setup on the meta line instead (LockedSetup)
+  if (locked) return null
   const Chevron = expanded ? ChevronUp : ChevronDown
   return (
     <YStack>
@@ -88,6 +73,25 @@ export function WorkoutEquipment({
         />
       ) : null}
     </YStack>
+  )
+}
+
+/** A started workout's setup, read-only, set beside the time and exercise count. */
+export function LockedSetup({ setup }: { setup: EquipmentSetup }) {
+  const roles = useSystemRoles()
+  const label = setup.mode === 'gym' ? 'Gym' : 'Home'
+  return (
+    <XStack
+      items="center"
+      gap="$1.5"
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={`Training at ${label}, locked for this workout`}
+      testID="workout-equipment-locked-detail"
+    >
+      <Body aria-hidden>· {label}</Body>
+      <Lock size={14} color={roles.words} />
+    </XStack>
   )
 }
 

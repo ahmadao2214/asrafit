@@ -2,7 +2,12 @@ import React from 'react'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { EquipmentNote, WorkoutEquipment, type WorkoutEquipmentProps } from '../WorkoutEquipment'
+import {
+  EquipmentNote,
+  LockedSetup,
+  WorkoutEquipment,
+  type WorkoutEquipmentProps,
+} from '../WorkoutEquipment'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -37,11 +42,17 @@ describe('WorkoutEquipment', () => {
     expect(getByTestId('workout-equipment-home')).toBeTruthy()
   })
 
+  it("leaves a started workout's setup to the meta line", () => {
+    const { toJSON } = render(<WorkoutEquipment equipment={equipment(true)} disabled={false} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(toJSON()).toBeNull()
+  })
+
   it('shows a locked setup as text, not a control', () => {
-    const { getByTestId, queryByRole } = render(
-      <WorkoutEquipment equipment={equipment(true)} disabled={false} />,
-      { wrapper: AllTheProviders }
-    )
+    const { getByTestId, queryByRole } = render(<LockedSetup setup={home} />, {
+      wrapper: AllTheProviders,
+    })
     const row = getByTestId('workout-equipment-locked-detail')
     expect(row.props.accessibilityLabel).toBe('Training at Home, locked for this workout')
     expect(row.props.accessibilityRole).toBe('text')

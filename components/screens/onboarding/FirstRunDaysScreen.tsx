@@ -140,7 +140,10 @@ export function FirstRunDaysScreen({
       </YStack>
 
       <YStack gap="$2">
-        <Body fontWeight="600">Training equipment</Body>
+        <YStack gap="$0.5">
+          <Body fontWeight="600">Where do you usually train?</Body>
+          <Supporting>You can change it for any workout.</Supporting>
+        </YStack>
         <TrainingEquipment
           value={equipmentSetup}
           onChange={onChangeEquipmentSetup}

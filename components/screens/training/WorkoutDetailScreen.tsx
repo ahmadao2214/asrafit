@@ -14,7 +14,12 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
-import { EquipmentNote, WorkoutEquipment, type WorkoutEquipmentProps } from './WorkoutEquipment'
+import {
+  EquipmentNote,
+  LockedSetup,
+  WorkoutEquipment,
+  type WorkoutEquipmentProps,
+} from './WorkoutEquipment'
 import { ReorderableList } from './ReorderableList'
 import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 import { DetailTopBar, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
@@ -197,9 +202,12 @@ function WorkoutDetailInner({
         />
         <Display testID={`${testID}-title`}>{data.name}</Display>
         {data.meta ? (
-          <Body numeric testID={`${testID}-meta`}>
-            {data.meta}
-          </Body>
+          <XStack items="center" columnGap="$1.5" flexWrap="wrap">
+            <Body numeric testID={`${testID}-meta`}>
+              {data.meta}
+            </Body>
+            {equipment?.locked ? <LockedSetup setup={equipment.setup} /> : null}
+          </XStack>
         ) : null}
         {equipment ? <WorkoutEquipment equipment={equipment} disabled={starting} /> : null}
         {data.equipment && equipment?.setup.mode !== 'home' ? (

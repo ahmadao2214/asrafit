@@ -17,7 +17,7 @@ Check email and Google on every platform. Preview and production iOS builds with
 
 ## How to get to it (user POV)
 
-Open the app while signed out. Tap `Choose your sport`, pick a sport, choose a first-game date or `No set season`, pick training days, choose Home under Training equipment, pick a birth month, type a birth year and pick training experience, tap `See your play`, then tap `Save my plan`, read the agreement and check the box before continuing. The box starts unchecked. Ages 14–17 must confirm guardian permission. Opening a legal link leaves the box unchanged. Email, Google, Apple and saving to a signed-in account require acceptance.
+Open the app while signed out. Tap `Choose your sport`, pick a sport, choose a first-game date or `No set season`, pick training days, choose Home under "Where do you usually train?" (its note says it can change for any workout), pick a birth month, type a birth year and pick training experience, tap `See your play`, then tap `Save my plan`, read the agreement and check the box before continuing. The box starts unchecked. Ages 14–17 must confirm guardian permission. Opening a legal link leaves the box unchanged. Email, Google, Apple and saving to a signed-in account require acceptance.
 
 ## Driving it with Maestro
 
