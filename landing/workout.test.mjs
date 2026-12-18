@@ -338,10 +338,11 @@ test('after one visit the homepage opens from the phone, even with no connection
     const urls = async (name) => (await (await caches.open(name)).keys()).map((r) => r.url)
     return [...(await urls('asrafit-pages-1')), ...(await urls('asrafit-files-1'))]
   })
-  expect(saved.map((url) => url.replace(/\.[0-9a-f]{16}\./, '.#.'))).toEqual([
+  // The fonts download together, so either can finish and be cached first.
+  expect(saved.map((url) => url.replace(/\.[0-9a-f]{16}\./, '.#.')).sort()).toEqual([
     'https://landing.test/',
-    'https://landing.test/fonts/BarlowCondensed.#.woff2',
     'https://landing.test/fonts/Archivo.#.woff2',
+    'https://landing.test/fonts/BarlowCondensed.#.woff2',
   ])
   online = false
   await tab.reload()
