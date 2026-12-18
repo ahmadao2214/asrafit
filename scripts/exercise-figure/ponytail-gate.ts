@@ -17,7 +17,11 @@
  * - equipment: the tail's contact sphere more than 5 mm inside a piece of equipment;
  * - stable: every coordinate finite and no link stretched more than 50%;
  * - frame: a point more than 0.95 of the way from the centre of the clip's crop to its side,
- *   top or bottom edge, near the edge of the canvas or past it.
+ *   top or bottom edge, near the edge of the canvas or past it;
+ * - restless: the pose held still at the key phase and four points of the loop, the tail is
+ *   still moving after four seconds (its tip more than 5 mm a frame on average over the last). Nothing moves it
+ *   then, so it is feeding itself energy; held at the still-head move cap, such a flail
+ *   passes the whip check.
  *
  * It plays what the app draws: `player.packed` from the clip's key phase in continuous time, at
  * 60, 90, 120 and 144 Hz, with and without jittered timestamps (see PASSES).
@@ -30,6 +34,7 @@ import { createChalkPlayer, equipmentFit } from '../../lib/exerciseFigure/chalk/
 import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import {
   colliderDistance,
+  createPonytail,
   PONYTAIL_EQUIPMENT_RADIUS,
   PONYTAIL_HELD_BACK,
   PONYTAIL_HELD_BACK_REASONS,
@@ -48,6 +53,20 @@ const PENETRATION_LIMIT = 0.005
 const STRETCH_LIMIT = 0.5
 /** Furthest a tail point may sit from the crop's centre, in half-widths (the edge is 1). */
 const EDGE_LIMIT = 0.95
+/**
+ * Most the tip may still move a frame, on average, after four seconds at a still pose. Where
+ * the tail rests on her body a little jiggle stays (under 4 mm); a flail feeding itself runs
+ * at 20–60 mm.
+ */
+const RESTLESS_LIMIT = 0.005
+/**
+ * Points of the loop the still-pose check holds (plus the clip's key phase, where the app
+ * starts), and its 60 Hz steps: settle, wait, measure.
+ */
+const STILL_PHASES = [0, 0.25, 0.5, 0.75]
+const STILL_SETTLE = 30
+const STILL_WAIT = 180
+const STILL_MEASURE = 60
 const N = PONYTAIL_POINTS
 
 function argument(name: string): string | undefined {
@@ -72,6 +91,8 @@ type ClipResult = {
   stretch: number
   /** Furthest point from the crop's centre, half-widths across the canvas. */
   edge: number
+  /** The tip's average move a frame after four seconds at a still pose, worst phase, mm. */
+  restlessMm: number
   finite: boolean
   failures: string[]
   heldBack: boolean
@@ -101,6 +122,29 @@ const PASSES = [
   { hz: 144, jitter: 0.001, phase: 0 },
 ] as const
 
+/** The tip's average move a frame after four seconds at a still pose, worst phase, metres. */
+function restless(clip: string, player: ReturnType<typeof createChalkPlayer>): number {
+  const tail = createPonytail(player.motion.consts)
+  let worst = 0
+  for (const phase of [...STILL_PHASES, FIGURE_KEY_PHASE[clip] ?? 0]) {
+    const B = player.packed(phase * player.period).slice(0, BONE_FLOATS)
+    tail.reset(B)
+    for (let i = 0; i < STILL_SETTLE; i++) tail.step(B, B, true)
+    for (let i = 0; i < STILL_WAIT; i++) tail.step(B, B)
+    const P = tail.points
+    let moved = 0
+    for (let i = 0; i < STILL_MEASURE; i++) {
+      const x = P[27]
+      const y = P[28]
+      const z = P[29]
+      tail.step(B, B)
+      moved += Math.hypot(P[27] - x, P[28] - y, P[29] - z)
+    }
+    worst = Math.max(worst, moved / STILL_MEASURE)
+  }
+  return worst
+}
+
 function run(clip: string): { result: ClipResult; trace: Trace } {
   const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
   const consts = equipmentFit(player.motion.consts)
@@ -117,6 +161,7 @@ function run(clip: string): { result: ClipResult; trace: Trace } {
     penetrationMm: 0,
     stretch: 0,
     edge: 0,
+    restlessMm: 0,
     finite: true,
     failures: [],
     heldBack: PONYTAIL_HELD_BACK.has(clip),
@@ -219,6 +264,8 @@ function run(clip: string): { result: ClipResult; trace: Trace } {
   if (result.penetrationMm > PENETRATION_LIMIT * 1000) result.failures.push('equipment')
   if (!result.finite || result.stretch > STRETCH_LIMIT) result.failures.push('unstable')
   if (result.edge > EDGE_LIMIT) result.failures.push('frame')
+  result.restlessMm = restless(clip, player) * 1000
+  if (result.restlessMm > RESTLESS_LIMIT * 1000) result.failures.push('restless')
   return { result, trace }
 }
 
@@ -539,6 +586,7 @@ function main() {
       floorMm: 0,
       stretch: STRETCH_LIMIT,
       edge: EDGE_LIMIT,
+      restlessMm: RESTLESS_LIMIT * 1000,
     },
     laps: LAPS,
     passes: PASSES,
@@ -554,7 +602,7 @@ function main() {
   writeFileSync(out, JSON.stringify(report, null, 2))
   mkdirSync(dirname(sheet), { recursive: true })
   writeFileSync(sheet, canvas.png())
-  const worst = (key: 'whipMm' | 'penetrationMm' | 'stretch' | 'edge') =>
+  const worst = (key: 'whipMm' | 'penetrationMm' | 'stretch' | 'edge' | 'restlessMm') =>
     results.reduce((a, b) => (b[key] > a[key] ? b : a))
   const lowest = results.reduce((a, b) => (b.lowestMm < a.lowestMm ? b : a))
   console.log(
@@ -566,7 +614,8 @@ function main() {
       `deepest in equipment ${worst('penetrationMm').penetrationMm.toFixed(1)} mm ` +
       `(${worst('penetrationMm').clip}), lowest ${lowest.lowestMm.toFixed(1)} mm (${lowest.clip}), ` +
       `most stretch ${(worst('stretch').stretch * 100).toFixed(1)}% (${worst('stretch').clip}), ` +
-      `nearest the edge ${worst('edge').edge.toFixed(2)} (${worst('edge').clip})`
+      `nearest the edge ${worst('edge').edge.toFixed(2)} (${worst('edge').clip}), ` +
+      `most restless ${worst('restlessMm').restlessMm.toFixed(1)} mm (${worst('restlessMm').clip})`
   )
   for (const r of failing)
     console.log(

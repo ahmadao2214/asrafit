@@ -146,7 +146,11 @@ describe('createPonytail', () => {
     expect(readFileSync(FIXTURE).byteLength).toBeLessThan(20_000)
   })
 
-  it('stays within 2 mm of the landing-page port on calm clips', () => {
+  it('stays within 6 mm of the landing-page port on calm clips, after the first lap', () => {
+    // The port lets a point keep the velocity that carried it into her body or the floor, so
+    // with her head still the tail slid round her or bounced for ever (glute_bridge_march).
+    // Ours drops it once the head is calm. The tail falls from its first shape a little
+    // differently (up to 15 cm apart in the first frames); from the second lap they match.
     for (const name of ['goblet', 'lunge', 'plank']) {
       const { consts, bones, lap } = clip(name)
       const tail = createPonytail(consts)
@@ -166,6 +170,7 @@ describe('createPonytail', () => {
         bones,
         lap * 2,
         (f, P) => {
+          if (f <= lap) return
           for (let i = 0; i < P.length; i += 3)
             worst = Math.max(
               worst,
@@ -177,7 +182,7 @@ describe('createPonytail', () => {
             )
         }
       )
-      expect({ name, within2mm: worst < 0.002 }).toEqual({ name, within2mm: true })
+      expect({ name, within6mm: worst < 0.006 }).toEqual({ name, within6mm: true })
     }
   })
 
@@ -279,6 +284,32 @@ describe('createPonytail', () => {
         ours: true,
         without: true,
       })
+    }
+  })
+
+  it('comes to rest at a still pose instead of feeding itself', () => {
+    // Held still, these flailed at 20–60 mm a frame for ever: on the floor (glute_bridge_march,
+    // where the app starts it) and against her body (walking_rdl_reach, jump_squat).
+    for (const [name, phase] of [
+      ['glute_bridge_march', 0.35],
+      ['walking_rdl_reach', 0.25],
+      ['jump_squat', 0],
+      ['trap_bar_deadlift', 0.25],
+    ] as const) {
+      const player = createChalkPlayer(name, MOTION_BASE64[name], { athlete: 'female' })
+      const B = player.packed(phase * player.period).slice(0, BONE_FLOATS)
+      const tail = createPonytail(player.motion.consts)
+      tail.reset(B)
+      for (let s = 0; s < SETTLE_STEPS; s++) tail.step(B, B, true)
+      for (let s = 0; s < 180; s++) tail.step(B, B)
+      const P = tail.points
+      let moved = 0
+      for (let s = 0; s < 60; s++) {
+        const before = [P[27], P[28], P[29]]
+        tail.step(B, B)
+        moved += Math.hypot(P[27] - before[0], P[28] - before[1], P[29] - before[2])
+      }
+      expect({ name, still: moved / 60 < 0.001 }).toEqual({ name, still: true })
     }
   })
 

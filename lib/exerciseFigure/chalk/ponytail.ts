@@ -391,6 +391,8 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
   let started = false
   /** Fastest recent head speed, m/s, fading. */
   let speed = 0
+  /** The head has been slow for a while: contacts drop the velocity heading back in. */
+  let calm = false
 
   function bodyColliders(B: Float32Array, out: Float64Array) {
     for (let c = 0; c < BODY_COUNT; c++) {
@@ -502,17 +504,32 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
     started = true
   }
 
-  /** Move point k to `(x, y, z)` and take the same move off its velocity: no bounce. */
+  /**
+   * Move point k to `(x, y, z)`, out of something it went into, and take the same move off its
+   * velocity: no bounce. What velocity is left heading back in is dropped too, so the point
+   * stops against the surface instead of sliding round it for ever.
+   */
   function moveTo(k: number, x: number, y: number, z: number) {
     const i = k * 3
-    Q[i] += x - P[i]
-    Q[i + 1] += y - P[i + 1]
-    Q[i + 2] += z - P[i + 2]
+    const nx = x - P[i]
+    const ny = y - P[i + 1]
+    const nz = z - P[i + 2]
+    Q[i] += nx
+    Q[i + 1] += ny
+    Q[i + 2] += nz
     P[i] = x
     P[i + 1] = y
     P[i + 2] = z
+    if (!calm) return
+    const n2 = nx * nx + ny * ny + nz * nz
+    if (n2 < 1e-18) return
+    const inward =
+      ((P[i] - Q[i]) * nx + (P[i + 1] - Q[i + 1]) * ny + (P[i + 2] - Q[i + 2]) * nz) / n2
+    if (inward >= 0) return
+    Q[i] += nx * inward
+    Q[i + 1] += ny * inward
+    Q[i + 2] += nz * inward
   }
-
   /** Push point k out of the body, then the equipment, then the floor. */
   function collide(k: number) {
     const pad = PONYTAIL_RADIUS[k]
@@ -550,7 +567,10 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
       if (equipment[o] === KIND_BOX) pushOutOfBox(k, o + 5, contact)
       else pushOutOfCapsule(k, o + 5, contact)
     }
-    if (P[i + 2] < FLOOR) P[i + 2] = FLOOR
+    // Like the other pushes, the floor takes its push off the velocity: kept, it bounced the
+    // tail off the floor on every touch, and lying with her head still (glute_bridge_march)
+    // that fed a flail that never stopped.
+    if (P[i + 2] < FLOOR) moveTo(k, P[i], P[i + 1], FLOOR)
   }
 
   function pushOutOfCapsule(k: number, o: number, pad: number) {
@@ -773,6 +793,7 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
     else speed = Math.max(moved * 60, speed * SPEED_FADE)
     const inner = Math.min(MAX_DRAG, INNER_DRAG + SPEED_DRAG * Math.max(0, speed - CALM_SPEED)) * DT
     const cap = jumped ? 0 : speed > CAP_SPEED ? CAP : settling ? 0 : CAP_STILL
+    calm = speed <= CAP_SPEED
     bodyColliders(B0, C0)
     bodyColliders(B1, C1)
     headMotion(B0, B1)

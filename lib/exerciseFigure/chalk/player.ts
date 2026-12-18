@@ -26,7 +26,7 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
 
 /**
  * Her ponytail reaches past the crop fitted to the standard athlete in these clips, lying on
- * her back or folded over. [sideways shift in half-widths, zoom-out factor] keeps the tail and
+ * her back, folded over or face down. [sideways shift in half-widths, zoom-out factor] keeps the tail and
  * the shoes in the frame. `ponytail-gate.ts` checks every clip's tail is inside.
  */
 const FEMALE_CROP: Record<string, readonly [number, number]> = {
@@ -35,6 +35,7 @@ const FEMALE_CROP: Record<string, readonly [number, number]> = {
   wgs: [-0.05, 1.08],
   plank: [-0.03, 1.05],
   plank_shoulder_taps: [-0.02, 1.03],
+  push_up: [-0.03, 1.04],
   stability_ball_plank: [0, 1.08],
 }
 
@@ -104,7 +105,7 @@ function createTailClock(
   }
   function tick() {
     before.set(tail.points)
-    beforeHead.set(prev.subarray(TAIL_BONE * 16, TAIL_BONE * 16 + 16))
+    for (let i = 0; i < 16; i++) beforeHead[i] = prev[TAIL_BONE * 16 + i]
     time += TICK
     bonesAt(time, next)
     tail.step(prev, next)
@@ -116,7 +117,7 @@ function createTailClock(
     tail.reset(prev)
     for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
     before.set(tail.points)
-    beforeHead.set(prev.subarray(TAIL_BONE * 16, TAIL_BONE * 16 + 16))
+    for (let i = 0; i < 16; i++) beforeHead[i] = prev[TAIL_BONE * 16 + i]
   }
   /**
    * Step up to time `t`, then write the chain for the bones already in `block`.
