@@ -93,7 +93,8 @@ export function dosedRows(
       ? profile.skillLevel
       : template.skillLevel
   const selected = selectExercises(template.exercises, exercises, profile, level)
-  return equipmentChoices(selected, exercises, equipment).map(
+  const warmup = template.exercises.map(isWarmupRow)
+  return equipmentChoices(selected, exercises, equipment, warmup).map(
     ({ exercise, equipmentChange }, i) => ({
       ...prescribedRow(template.exercises[i], exercise, profile, maxes[exercise._id]),
       ...(equipmentChange && { equipmentChange }),

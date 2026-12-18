@@ -165,8 +165,18 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(isTimedReps('30s each side')).toBe(true)
   })
 
-  it('keeps effort off the lift row: a lift with no load and no %1RM asks for a load', () => {
+  it('keeps effort off the lift row and says what a lift with no number is done with', () => {
+    const withGear = (exercise: PrescribedExercise, ...equipment: string[]) =>
+      liftNote({ ...exercise, exercise: { ...exercise.exercise, equipment } })
+    // Unknown gear (an older row) still asks for a load
     expect([carry, pallof].map(liftNote)).toEqual(['Pick a load', 'Pick a load'])
+    expect(withGear(carry, 'dumbbell', 'kettlebell')).toBe('Pick a load')
+    expect(withGear(pallof, 'band', 'cable_machine')).toBe('Pick a load')
+    expect(withGear(pallof, 'band')).toBe('Band')
+    // A jump has nothing to load, with or without its box
+    expect(withGear(carry, 'plyo_box')).toBe('Bodyweight')
+    expect(withGear(carry, 'bodyweight')).toBe('Bodyweight')
+    expect(withGear(carry, 'bodyweight', 'dumbbell')).toBe('Pick a load')
     expect(rpeLabel({ min: 8, max: 9 })).toBe('RPE 8–9')
   })
 

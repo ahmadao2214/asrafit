@@ -23,10 +23,15 @@ type Exercise = Doc<'exercises'>
 export function equipmentChoices(
   selected: Exercise[],
   exercises: ReadonlyMap<string, Exercise>,
-  plan?: WorkoutEquipment
+  plan?: WorkoutEquipment,
+  warmup: readonly boolean[] = []
 ) {
-  const used = new Set(selected.map((exercise) => exercise._id))
+  // The warm-up and the lifts each avoid their own repeats, as selection does
+  const inUse = (isWarmup: boolean) =>
+    new Set(selected.filter((_, i) => !!warmup[i] === isWarmup).map((exercise) => exercise._id))
+  const usedBy = { warmup: inUse(true), main: inUse(false) }
   return selected.map((source, index) => {
+    const used = warmup[index] ? usedBy.warmup : usedBy.main
     if (!plan || plan.setup.mode === 'gym') return { exercise: source }
     const missing = missingGear(source, plan.setup)
     if (!missing.length) return { exercise: source }

@@ -3,7 +3,8 @@ import { EXERCISES } from './seedData'
 // Ordered, directional pairs: the first target the athlete has the gear for,
 // and that the workout doesn't already use, replaces the source. Every list
 // ends in movements that need no gear, so Home with nothing checked is a
-// bodyweight workout.
+// bodyweight workout wherever the workout hasn't already used them all. A lift
+// left with none stays visible with its missing gear and a Skip.
 //
 // PROVISIONAL (#276, 2026-12-17): these are engineering's best guess, live at
 // the owner's request and not yet reviewed by the coach. The seed has no
@@ -13,7 +14,7 @@ const noGearPull = ['reverse_plank', 'reverse_bear_crawl']
 const rows = ['trx_row', 'band_row', ...noGearPull]
 const bridges = ['single_leg_glute_bridge', 'glute_bridge', 'reverse_plank']
 const rotation = ['bicycle_crunch', 'ab_bicycle']
-const crawls = ['bear_crawl', 'reverse_bear_crawl', 'plank']
+const crawls = ['bear_crawl', 'reverse_bear_crawl', 'plank', 'side_plank', 'hollow_body_hold']
 
 export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   // Squat and single-leg
@@ -22,6 +23,8 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   goblet_squat: ['bodyweight_squat', 'reverse_lunge', 'walking_lunge'],
   bulgarian_split_squat: ['single_leg_squat_box', 'reverse_lunge', 'walking_lunge'],
   assisted_pistol_squat: ['single_leg_squat_box', 'reverse_lunge', 'cossack_squat'],
+  single_leg_squat_box: ['reverse_lunge', 'walking_lunge', 'bodyweight_squat'],
+  low_box_step_up: ['reverse_lunge', 'walking_lunge', 'bodyweight_squat'],
   deficit_reverse_lunge: ['reverse_lunge', 'walking_lunge', 'lateral_lunge'],
   step_up: ['low_box_step_up', 'reverse_lunge', 'walking_lunge'],
   lateral_step_up: ['low_box_step_up', 'lateral_lunge', 'reverse_lunge'],
@@ -33,10 +36,13 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   single_leg_rdl: bridges,
   kickstand_rdl: bridges,
   single_leg_deadlift: bridges,
-  hip_thrust: bridges,
+  hip_thrust: ['glute_bridge', 'single_leg_glute_bridge', 'reverse_plank'],
   single_leg_hip_thrust: bridges,
   nordic_curl: bridges,
-  kettlebell_swing: ['broad_jump', 'standing_long_jump', 'jump_squat'],
+  // No jump here: a swing has no landing
+  kettlebell_swing: bridges,
+  band_assisted_nordic_curl: bridges,
+  hamstring_curl: bridges,
 
   // Push
   bench_press: ['db_bench_press', 'sa_db_floor_press', 'push_up', 'diamond_pushup'],
@@ -44,6 +50,12 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   incline_db_press: ['db_bench_press', 'sa_db_floor_press', 'push_up', 'wall_push_up'],
   sa_db_bench_press: ['sa_db_floor_press', 'push_up', 'diamond_pushup'],
   sa_rotational_bench_press: ['sa_db_floor_press', 'push_up', 'plank_shoulder_taps'],
+  incline_bench_press: ['db_bench_press', 'sa_db_floor_press', 'decline_push_up', 'push_up'],
+  sa_db_floor_press: ['push_up', 'wall_push_up'],
+  incline_push_up: ['wall_push_up', 'push_up'],
+  decline_push_up: ['push_up', 'diamond_pushup'],
+  db_shoulder_press: ['half_kneeling_press', 'push_up', 'wall_push_up'],
+  half_kneeling_press: ['push_up', 'wall_push_up'],
   overhead_press: ['half_kneeling_press', 'pike_pushup', 'push_up'],
   push_press: ['half_kneeling_press', 'pike_pushup', 'explosive_pushup'],
 
@@ -52,6 +64,8 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   weighted_pull_up: ['pull_up', 'inverted_row', ...rows],
   assisted_pull_up: ['negative_pull_up', 'inverted_row', ...rows],
   lat_pulldown: ['assisted_pull_up', 'negative_pull_up', 'inverted_row', ...rows],
+  negative_pull_up: rows,
+  scapular_pull_up: rows,
   inverted_row: rows,
   elevated_inverted_row: ['inverted_row', ...rows],
   feet_elevated_inverted_row: ['inverted_row', 'trx_row', 'kroc_row', 'band_row', ...noGearPull],
@@ -67,6 +81,7 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   low_high_woodchop: ['band_woodchop', ...rotation],
   band_woodchop: rotation,
   kneeling_med_ball_rotation: ['band_woodchop', ...rotation],
+  bird_dog_band: ['bird_dog', 'dead_bug', 'plank_shoulder_taps'],
   hanging_leg_raise: ['lying_leg_raise', 'hollow_body_hold', 'dead_bug'],
   toes_to_bar: ['lying_leg_raise', 'hollow_body_hold', 'mountain_climbers'],
 
@@ -74,8 +89,8 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   box_jump: ['jump_squat', 'broad_jump', 'standing_long_jump'],
   depth_jump: ['pogo_hops', 'jump_squat', 'consecutive_broad_jumps'],
   drop_jump: ['pogo_hops', 'consecutive_broad_jumps', 'jump_squat'],
-  drop_landing: ['pogo_hops', 'bodyweight_squat'],
-  med_ball_slam: ['squat_thrust', 'mountain_climbers'],
+  drop_landing: ['bodyweight_squat', 'pogo_hops'],
+  med_ball_slam: ['mountain_climbers', 'squat_thrust'],
   rotational_med_ball_slam: ['skater_jump', 'skater_hops', 'bicycle_crunch'],
   med_ball_rotational_throw: ['band_woodchop', 'skater_jump', 'bicycle_crunch'],
   med_ball_chest_pass: ['push_up', 'wall_push_up'],
@@ -89,6 +104,7 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   suitcase_carry: ['bear_crawl', 'side_plank'],
   sled_push: ['bear_crawl', 'mountain_climbers'],
   sled_pull: crawls,
+  single_arm_overhead_carry: crawls,
 
   // Warm-ups: the replacement keeps the phase, dose and rest
   med_ball_chest_pass_warmup: ['explosive_pushup_warmup', 'vertical_jump_warmup'],

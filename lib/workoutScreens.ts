@@ -337,15 +337,32 @@ export function prescriptionWithLoad(exercise: PrescribedExercise): string {
 
 /**
  * The line under a lift's name: its load, "Bodyweight", or the share of the
- * max to work at (main barbell lifts only). The effort target stays in
- * Exercise detail.
+ * max to work at (main barbell lifts only). A lift with no number says what
+ * it is done with: a load to pick, a band, or bodyweight (a jump has nothing
+ * to load). The effort target stays in Exercise detail.
  */
+const LOADS = new Set([
+  'dumbbell',
+  'kettlebell',
+  'barbell',
+  'trap_bar',
+  'weight_plate',
+  'cable_machine',
+  'sled',
+  'tank',
+  'ez_bar',
+  'leg_curl_machine',
+  'medicine_ball',
+])
+
 export function liftNote(exercise: PrescribedExercise): string {
   const load = formatLoad(exercise.targetWeight)
   if (load) return load
   if (exercise.isBodyweight) return 'Bodyweight'
   if (exercise.percentOf1RM) return `${exercise.percentOf1RM}% of 1RM`
-  return 'Pick a load'
+  const gear = exercise.exercise?.equipment
+  if (!gear || gear.some((item) => LOADS.has(item))) return 'Pick a load'
+  return gear.some((item) => item === 'band' || item === 'mini_band') ? 'Band' : 'Bodyweight'
 }
 
 /** "single_leg" → "Single leg". */
