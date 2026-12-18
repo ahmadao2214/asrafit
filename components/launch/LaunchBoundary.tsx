@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, Dimensions, Image, StyleSheet, View, type HostInstance } from 'react-native'
 import { useSegments } from 'expo-router'
+import { Observe } from 'expo-observe'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { sportTheme } from '../../lib/sportTokens'
 import { LaunchArt, type ExitTarget } from './LaunchArt'
@@ -80,6 +81,17 @@ export function LaunchBoundary({
   }, [eligible, welcome, welcomeReady, reduced, moving])
 
   const screensMounted = children != null
+  // Observe's Time to Interactive: the first screen's content is ready (Today
+  // calls finish once its data loads) or the overlay is gone. Only the first
+  // call in a session counts. A launch sent to the background records none.
+  const entry = path || 'index'
+  const markInteractive = useCallback(() => {
+    if (AppState.currentState === 'active') Observe.markInteractive({ params: { entry } })
+  }, [entry])
+  useEffect(() => {
+    if (done && screensMounted) markInteractive()
+  }, [done, screensMounted, markInteractive])
+
   useEffect(() => {
     if (!visible || !laidOut) return
     // A route can arrive just before the loading deadline. Let its exit finish.
@@ -97,13 +109,14 @@ export function LaunchBoundary({
 
   const finish = useCallback(
     (start?: HostInstance | null) => {
+      markInteractive()
       if (start === undefined || !drawn || !moving) {
         setDone(true)
         return
       }
       setExitTo(visibleTarget(start))
     },
-    [drawn, moving]
+    [drawn, moving, markInteractive]
   )
 
   return (

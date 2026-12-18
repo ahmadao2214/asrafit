@@ -17,6 +17,10 @@ let mockSegments: string[] = []
 let mockReduced: boolean | null = false
 jest.mock('expo-router', () => ({ useSegments: () => mockSegments }))
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced }))
+const mockMarkInteractive = jest.fn()
+jest.mock('expo-observe', () => ({
+  Observe: { markInteractive: (...args: unknown[]) => mockMarkInteractive(...args) },
+}))
 
 function Destination({ status }: { status: 'loading' | 'today' | 'paused' | 'signed-out' }) {
   useTodayLaunch(status)
@@ -45,12 +49,20 @@ function completeExit(view: ReturnType<typeof render>) {
   act(() => view.UNSAFE_getByType(LaunchArt).props.onExited())
 }
 
+// Jest's AppState mock has no current state; the app reads it as a string.
+const appState = Object.getOwnPropertyDescriptor(AppState, 'currentState')!
+const setAppState = (value: string) =>
+  Object.defineProperty(AppState, 'currentState', { value, configurable: true, writable: true })
+
 beforeEach(() => {
   mockSegments = []
   mockReduced = false
+  mockMarkInteractive.mockClear()
+  setAppState('active')
   jest.useFakeTimers()
 })
 afterEach(() => {
+  Object.defineProperty(AppState, 'currentState', appState)
   jest.restoreAllMocks()
   jest.useRealTimers()
 })
@@ -457,4 +469,33 @@ it('uncovers a ready Today immediately on layout', () => {
   )
   expect(hideNative).toHaveBeenCalledTimes(1)
   expect(view.queryByTestId('launch-overlay', overlay)).toBeNull()
+})
+
+describe('Observe Time to Interactive', () => {
+  it('marks Today interactive once its content is ready, before the overlay finishes', () => {
+    const view = render(screen())
+    advance(660)
+    completeDrawing(view)
+    expect(mockMarkInteractive).not.toHaveBeenCalled()
+    mockSegments = ['(athlete)', 'index']
+    view.rerender(screen('loading'))
+    expect(mockMarkInteractive).not.toHaveBeenCalled()
+    view.rerender(screen('today'))
+    expect(mockMarkInteractive).toHaveBeenCalledWith({ params: { entry: '(athlete)' } })
+  })
+
+  it('marks a route without the launch art interactive once its screens mount', () => {
+    mockSegments = ['(athlete)', 'workout', '[id]']
+    render(screen())
+    expect(mockMarkInteractive).toHaveBeenCalledWith({
+      params: { entry: '(athlete)/workout/[id]' },
+    })
+  })
+
+  it('records nothing for a launch that went to the background', () => {
+    setAppState('background')
+    mockSegments = ['(athlete)', 'workout', '[id]']
+    render(screen())
+    expect(mockMarkInteractive).not.toHaveBeenCalled()
+  })
 })
