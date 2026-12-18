@@ -1,20 +1,72 @@
 import { useState } from 'react'
+import { Platform } from 'react-native'
 import { useConvex, useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import { analytics } from '../lib/analytics'
+import { stopSessionReplay } from '../lib/sessionReplay'
+import {
+  canShowSessionReplayOptIn,
+  replayBuildEnabled,
+  replayProviderFor,
+  type AthleteAgeGroup,
+  type ReplayConsents,
+  type ReplayProvider,
+  type TelemetryPlatform,
+} from '../lib/sessionReplayGate'
 
-/** Pilot clients cannot record sessions, even with an older replay flag set. */
-export function useTelemetryPreferences({ analyticsOptOut }: { analyticsOptOut: boolean }) {
+function currentPlatform(): TelemetryPlatform {
+  if (Platform.OS === 'ios' || Platform.OS === 'android') return Platform.OS
+  return 'web'
+}
+
+const CONSENT_FIELD = {
+  sentry: 'sentryReplayOptIn',
+  posthog: 'sessionReplayOptIn',
+} as const satisfies Record<ReplayProvider, string>
+
+export interface TelemetryPreferencesInput {
+  analyticsOptOut: boolean
+  /** The saved replay consents. Only this platform's provider is offered. */
+  replayConsents?: ReplayConsents
+  hasCompletedIntake?: boolean
+  ageGroup?: AthleteAgeGroup
+}
+
+/**
+ * The athlete's privacy preferences for App settings (ADR 0005): usage
+ * analytics for everyone signed in, and the session replay switch for this
+ * platform's provider (Sentry on iOS and Android, PostHog on web), offered
+ * only to adults who finished intake, in a build with replay switched on,
+ * while analytics is on.
+ */
+export function useTelemetryPreferences({
+  analyticsOptOut,
+  replayConsents = { sentry: false, posthog: false },
+  hasCompletedIntake = false,
+  ageGroup,
+}: TelemetryPreferencesInput) {
   const convex = useConvex()
   const updateTelemetryPreferences = useMutation(api.users.updateTelemetryPreferences)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const platform = currentPlatform()
+  const provider = replayProviderFor(platform)
+  const showReplay = canShowSessionReplayOptIn({
+    platform,
+    envEnabled: replayBuildEnabled(provider),
+    isAuthenticated: true,
+    hasCompletedIntake,
+    ageGroup,
+    analyticsOptOut,
+  })
 
   const setAnalytics = async (on: boolean) => {
     if (saving) return
     setSaving(true)
     setError(null)
     const nextOptOut = !on
+    if (nextOptOut) stopSessionReplay()
     const settle = nextOptOut ? analytics.pauseForOptOut() : undefined
     try {
       const saved = await updateTelemetryPreferences({ analyticsOptOut: nextOptOut })
@@ -43,5 +95,27 @@ export function useTelemetryPreferences({ analyticsOptOut }: { analyticsOptOut: 
     }
   }
 
-  return { analyticsOn: !analyticsOptOut, setAnalytics, saving, error }
+  const setReplay = async (on: boolean) => {
+    if (saving) return
+    setSaving(true)
+    setError(null)
+    // Turning off stops recording now; the saved answer follows
+    if (!on) stopSessionReplay()
+    try {
+      await updateTelemetryPreferences({ [CONSENT_FIELD[provider]]: on })
+    } catch (err) {
+      console.error('Failed to update session replay preference:', err)
+      setError("Couldn't save your preference. Try again.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return {
+    analyticsOn: !analyticsOptOut,
+    setAnalytics,
+    replay: showReplay ? { provider, on: replayConsents[provider], onToggle: setReplay } : null,
+    saving,
+    error,
+  }
 }

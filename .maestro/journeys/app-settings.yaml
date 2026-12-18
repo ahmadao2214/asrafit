@@ -133,20 +133,26 @@ url: ${VERIFY_URL}
     when:
       true: ${VERIFY_ASSISTANT_ACCESS == 'enabled'}
     commands:
-      # Access is off for a new athlete: no address, no setup steps. The section
-      # appears once the server has confirmed the athlete is an adult.
+      # The section appears once the server has confirmed the athlete is an
+      # adult, as one closed row (#267). Open it: access is off for a new
+      # athlete, so there is no address and no setup prompt.
       - repeat:
           while:
             notVisible:
-              id: "settings-assistant-access|Assistant access"
+              id: "settings-assistant-row.*"
           times: 3
           commands:
             - swipe:
                 start: 50%, 75%
                 end: 50%, 48%
                 duration: 500
+      - assertNotVisible:
+          id: "settings-assistant-access|Assistant access"
+      - tapOn:
+          id: "settings-assistant-row.*"
       - extendedWaitUntil:
-          visible: "Connect your AI assistant"
+          visible:
+            id: "settings-assistant-access|Assistant access"
           timeout: 15000
       - assertVisible: ".*No assistant can read or change your program.*"
       - assertNotVisible:
@@ -192,7 +198,7 @@ url: ${VERIFY_URL}
           visible:
             id: settings-address
           timeout: 15000
-      - assertVisible: "Connector address"
+      - assertVisible: "Or add it yourself"
       # The address comes from this build's Convex deployment. It is selectable
       # text with no action of its own; the one copy action is the setup prompt.
       - assertVisible:

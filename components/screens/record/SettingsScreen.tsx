@@ -19,15 +19,7 @@ import { APP_NAME } from '../../../lib/appName'
 import { CONNECTOR_NAME } from '../../../lib/connectorPrompt'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { setupLabel, type EquipmentSetup } from '../../../lib/trainingEquipment'
-import {
-  Body,
-  Divider,
-  Overline,
-  SectionTitle,
-  Supporting,
-  SurfaceCard,
-  TextAction,
-} from '../../system'
+import { Body, Divider, Overline, Supporting, TextAction } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
@@ -61,12 +53,27 @@ export const ASSISTANT_ON_COPY =
   'Assistants you’ve signed in can read your program. Turn off to stop them.'
 export const ASSISTANT_OFF_COPY = 'Off. No assistant can read or change your program.'
 export const ASSISTANT_ADULTS_COPY = 'Turn off to withdraw permission for all connected assistants.'
-const REPLAY_COPY =
-  'Records masked layout interactions on web to spot UI bugs. All text and inputs are masked, and Profile, Settings, and Intake are never recorded.'
+/**
+ * The replay switch names its provider and what the replay is for. Each
+ * platform has one recorder (lib/sessionReplayGate.ts): Sentry on iOS and
+ * Android, PostHog on web.
+ */
+export const REPLAY_ROW_COPY = {
+  sentry: {
+    label: 'Send masked screen replays when something breaks',
+    supporting:
+      'Sentry gets a masked replay of the moments before an error, to help fix it. Sign-in, intake, Profile and Settings are never recorded.',
+  },
+  posthog: {
+    label: 'Help test with masked screen replays',
+    supporting:
+      'PostHog gets a masked replay of your visit, to find what’s confusing. Sign-in, intake, Profile and Settings are never recorded.',
+  },
+} as const
 
 export interface SettingsReplayRow {
+  provider: keyof typeof REPLAY_ROW_COPY
   on: boolean
-  disabled?: boolean
   onToggle: (next: boolean) => void
 }
 
@@ -81,6 +88,9 @@ export interface SettingsScreenProps {
   connectorAddress?: string | null
   /** Hides the AI assistant section (no signed-in adult athlete to ask). */
   showAssistant?: boolean
+  /** The assistant section is open. It starts closed (#267). */
+  assistantExpanded?: boolean
+  onToggleAssistantExpanded?: () => void
   assistantChecked?: boolean
   /** The athlete's saved permission. Off hides the address and setup steps. */
   assistantOn?: boolean
@@ -103,7 +113,7 @@ export interface SettingsScreenProps {
   analyticsOn?: boolean
   /** Flips analytics. Without it, the row calls `onOpenRow('analytics')`. */
   onToggleAnalytics?: (next: boolean) => void
-  /** The adult web replay switch, shown only when the gate allows it. */
+  /** This platform's replay switch, shown only when the gate allows it. */
   replay?: SettingsReplayRow | null
   /** A preference is saving: the switches wait. */
   privacySaving?: boolean
@@ -130,6 +140,8 @@ export function SettingsScreen({
   equipmentSetup,
   connectorAddress = 'https://example.convex.site/mcp',
   showAssistant = true,
+  assistantExpanded = false,
+  onToggleAssistantExpanded,
   assistantChecked = false,
   assistantOn = true,
   assistantRestricted = false,
@@ -203,13 +215,13 @@ export function SettingsScreen({
               onPress={toggleAnalytics}
               testID={`${testID}-analytics`}
             />
-            {replay ? (
+            {replay && analyticsOn ? (
               <RecordRow
                 icon={ScanEye}
-                label="Help test with masked screen replays"
-                supporting={REPLAY_COPY}
+                label={REPLAY_ROW_COPY[replay.provider].label}
+                supporting={REPLAY_ROW_COPY[replay.provider].supporting}
                 checked={replay.on}
-                disabled={privacySaving || replay.disabled}
+                disabled={privacySaving}
                 onPress={() => replay.onToggle(!replay.on)}
                 testID={`${testID}-replay`}
               />
@@ -224,110 +236,110 @@ export function SettingsScreen({
       ) : null}
 
       {showAssistant ? (
-        <YStack gap="$3" testID={`${testID}-assistant`}>
-          <YStack gap="$1">
-            <SectionTitle>Connect your AI assistant</SectionTitle>
-            <Supporting>
-              Works with any assistant that takes an MCP connector, like Claude, ChatGPT or Cursor.
-              Logging sets stays in this app.
+        <YStack gap="$2" testID={`${testID}-assistant`}>
+          {/* One row that opens in place (#267): most athletes never need the setup */}
+          <RecordGroup sport={sport} scheme={scheme} testID={`${testID}-assistant-group`}>
+            <RecordRow
+              icon={Bot}
+              label="Connect your AI assistant"
+              value={assistantOn ? 'On' : 'Off'}
+              expanded={assistantExpanded}
+              onPress={onToggleAssistantExpanded}
+              testID={`${testID}-assistant-row`}
+            />
+            {assistantExpanded ? (
+              <Supporting px="$4" py="$3" testID={`${testID}-assistant-intro`}>
+                Works with any assistant that takes an MCP connector, like Claude, ChatGPT or
+                Cursor. Logging sets stays in this app.
+              </Supporting>
+            ) : null}
+            {assistantExpanded && showSwitch ? (
+              <RecordRow
+                label="Assistant access"
+                supporting={
+                  assistantRestricted
+                    ? ASSISTANT_ADULTS_COPY
+                    : assistantOn
+                      ? ASSISTANT_ON_COPY
+                      : ASSISTANT_OFF_COPY
+                }
+                checked={assistantOn}
+                disabled={assistantSaving}
+                onPress={() => onToggleAssistant?.(!assistantOn)}
+                testID={`${testID}-assistant-access`}
+              />
+            ) : null}
+            {/* The prompt and steps wait for the athlete's yes */}
+            {assistantExpanded && !assistantRestricted && (assistantOn || !connectorAddress) ? (
+              <YStack px="$4" py="$3" testID={`${testID}-connector`}>
+                {connectorAddress ? (
+                  <YStack gap="$4">
+                    <YStack gap="$1">
+                      <Supporting>
+                        Paste this prompt into your assistant. It has your address and tells the
+                        assistant how to add it.
+                      </Supporting>
+                      <TextAction
+                        icon={promptCopied ? ClipboardCheck : Clipboard}
+                        label={promptLabel}
+                        accessibilityLabel={promptAccessibilityLabel}
+                        onPress={onCopyPrompt}
+                        testID={`${testID}-copy-prompt`}
+                      />
+                      {promptStatus !== undefined ? (
+                        // Mounted before the copy so screen readers pick up the change
+                        <Text role="status" testID={`${testID}-copy-prompt-status`} style={SR_ONLY}>
+                          {promptStatus}
+                        </Text>
+                      ) : null}
+                    </YStack>
+
+                    <Divider sport={sport} scheme={scheme} />
+
+                    <YStack gap="$3">
+                      <Overline>Or add it yourself</Overline>
+                      <YStack gap="$1">
+                        {/*
+                          Selectable, so the steps can copy it by hand. The one
+                          share action is the setup prompt above, which has the address in it.
+                        */}
+                        <Body
+                          fontWeight="600"
+                          style={SELECTABLE}
+                          // Touch-and-hold isn't the gesture with a screen reader on
+                          accessibilityHint="To send it somewhere, use Share setup prompt above."
+                          testID={`${testID}-address`}
+                        >
+                          {connectorAddress}
+                        </Body>
+                        <Supporting testID={`${testID}-address-hint`}>{ADDRESS_HINT}</Supporting>
+                      </YStack>
+                      {CONNECTOR_STEPS.map((step, index) => (
+                        <XStack
+                          key={step}
+                          gap="$3"
+                          items="flex-start"
+                          testID={`${testID}-step-${index + 1}`}
+                        >
+                          {/* Body's line height, so the number sits on the step's first line at any text size */}
+                          <Supporting numeric shrink={0} lineHeight={TYPE_SCALE.body.lineHeight}>
+                            {String(index + 1)}
+                          </Supporting>
+                          <Body flex={1}>{step}</Body>
+                        </XStack>
+                      ))}
+                    </YStack>
+                  </YStack>
+                ) : (
+                  <Body testID={`${testID}-no-address`}>This build has no connector address.</Body>
+                )}
+              </YStack>
+            ) : null}
+          </RecordGroup>
+          {assistantError ? (
+            <Supporting role="alert" testID={`${testID}-assistant-error`}>
+              {assistantError}
             </Supporting>
-          </YStack>
-          {showSwitch ? (
-            <YStack gap="$2">
-              <SurfaceCard sport={sport} scheme={scheme} padded={false}>
-                <RecordRow
-                  icon={Bot}
-                  label="Assistant access"
-                  supporting={
-                    assistantRestricted
-                      ? ASSISTANT_ADULTS_COPY
-                      : assistantOn
-                        ? ASSISTANT_ON_COPY
-                        : ASSISTANT_OFF_COPY
-                  }
-                  checked={assistantOn}
-                  disabled={assistantSaving}
-                  onPress={() => onToggleAssistant?.(!assistantOn)}
-                  testID={`${testID}-assistant-access`}
-                />
-              </SurfaceCard>
-              {assistantError ? (
-                <Supporting role="alert" testID={`${testID}-assistant-error`}>
-                  {assistantError}
-                </Supporting>
-              ) : null}
-            </YStack>
-          ) : null}
-          {/* The address and steps wait for the athlete's yes */}
-          {!assistantRestricted && (assistantOn || !connectorAddress) ? (
-            <SurfaceCard sport={sport} scheme={scheme} testID={`${testID}-connector`}>
-              {connectorAddress ? (
-                <YStack gap="$4">
-                  <YStack gap="$1">
-                    <Overline>Connector address</Overline>
-                    {/*
-                  Selectable, so the manual steps can copy it by hand. The one
-                  share action is the setup prompt below, which has the address in it.
-                */}
-                    <Body
-                      fontWeight="600"
-                      style={SELECTABLE}
-                      // Touch-and-hold isn't the gesture with a screen reader on
-                      accessibilityHint="To send it somewhere, use Share setup prompt below."
-                      testID={`${testID}-address`}
-                    >
-                      {connectorAddress}
-                    </Body>
-                    <Supporting testID={`${testID}-address-hint`}>{ADDRESS_HINT}</Supporting>
-                  </YStack>
-
-                  <Divider sport={sport} scheme={scheme} />
-
-                  <YStack gap="$1">
-                    <Overline>Set it up for you</Overline>
-                    <Supporting>
-                      Paste this prompt into your assistant. It has your address and tells the
-                      assistant how to add it.
-                    </Supporting>
-                    <TextAction
-                      icon={promptCopied ? ClipboardCheck : Clipboard}
-                      label={promptLabel}
-                      accessibilityLabel={promptAccessibilityLabel}
-                      onPress={onCopyPrompt}
-                      testID={`${testID}-copy-prompt`}
-                    />
-                    {promptStatus !== undefined ? (
-                      // Mounted before the copy so screen readers pick up the change
-                      <Text role="status" testID={`${testID}-copy-prompt-status`} style={SR_ONLY}>
-                        {promptStatus}
-                      </Text>
-                    ) : null}
-                  </YStack>
-
-                  <Divider sport={sport} scheme={scheme} />
-
-                  <YStack gap="$3">
-                    <Overline>Or add it yourself</Overline>
-                    {CONNECTOR_STEPS.map((step, index) => (
-                      <XStack
-                        key={step}
-                        gap="$3"
-                        items="flex-start"
-                        testID={`${testID}-step-${index + 1}`}
-                      >
-                        {/* Body's line height, so the number sits on the step's first line at any text size */}
-                        <Supporting numeric shrink={0} lineHeight={TYPE_SCALE.body.lineHeight}>
-                          {String(index + 1)}
-                        </Supporting>
-                        <Body flex={1}>{step}</Body>
-                      </XStack>
-                    ))}
-                  </YStack>
-                </YStack>
-              ) : (
-                <Body testID={`${testID}-no-address`}>This build has no connector address.</Body>
-              )}
-            </SurfaceCard>
           ) : null}
         </YStack>
       ) : null}

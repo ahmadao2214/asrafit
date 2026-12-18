@@ -4,6 +4,12 @@ import { act, render, fireEvent, waitFor } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import SettingsScreen from '../(athlete)/settings'
+import {
+  __resetSessionReplayForTests,
+  activeSessionReplay,
+  registerReplayRecorder,
+  syncSessionReplay,
+} from '../../lib/sessionReplay'
 
 const mockNavigate = jest.fn()
 const mockUpdatePreferences = jest.fn()
@@ -13,6 +19,8 @@ const mockPauseForOptOut = jest.fn(() => mockSettle)
 let mockAgeGroup: string = '18-35'
 let mockAnalyticsOptOut = false
 let mockUserId = 'user_123'
+let mockPosthogReplayOptIn = false
+let mockSentryReplayOptIn = false
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), navigate: mockNavigate }),
@@ -46,7 +54,8 @@ jest.mock('../../hooks/useAuth', () => ({
       name: 'Alex',
       email: 'alex@example.com',
       analyticsOptOut: mockAnalyticsOptOut,
-      sessionReplayOptIn: false,
+      sessionReplayOptIn: mockPosthogReplayOptIn,
+      sentryReplayOptIn: mockSentryReplayOptIn,
     },
     isLoading: false,
     hasCompletedIntake: true,
@@ -57,26 +66,14 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-/** Renders on web with the replay env flag on, the only place the replay row may appear. */
-function renderOnWeb() {
-  const os = Platform.OS
-  const env = process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED
-  Platform.OS = 'web'
-  process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = '1'
-  try {
-    return render(<SettingsScreen />, { wrapper: AllTheProviders })
-  } finally {
-    Platform.OS = os
-    process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = env
-  }
-}
-
 describe('SettingsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockAgeGroup = '18-35'
     mockUserId = 'user_123'
     mockAnalyticsOptOut = false
+    mockPosthogReplayOptIn = false
+    mockSentryReplayOptIn = false
     mockUpdatePreferences.mockResolvedValue({})
   })
 
@@ -199,35 +196,111 @@ describe('SettingsScreen', () => {
     })
   })
 
-  it('keeps replay unavailable on adult web even when the old flag is set', () => {
-    expect(renderOnWeb().queryByTestId('settings-replay')).toBeNull()
-  })
-
-  it('never shows the replay opt-in to a 14-17 athlete', () => {
-    mockAgeGroup = '14-17'
-    const { queryByTestId } = renderOnWeb()
-    expect(queryByTestId('settings-replay')).toBeNull()
-  })
-
-  it('hides the replay opt-in on native, even for 18+ athletes', () => {
-    const env = process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED
-    process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = '1'
-    try {
-      const { queryByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
-      expect(queryByTestId('settings-replay')).toBeNull()
-    } finally {
-      process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = env
-    }
-  })
-
-  it('hides the replay opt-in when EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED is off', () => {
+  describe('session replay switch', () => {
+    const FLAGS = [
+      'EXPO_PUBLIC_POSTHOG_WEB_REPLAY',
+      'EXPO_PUBLIC_SENTRY_MOBILE_REPLAY',
+      'EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED',
+    ] as const
+    const saved = FLAGS.map((flag) => process.env[flag])
     const os = Platform.OS
-    Platform.OS = 'web'
-    try {
-      const { queryByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
-      expect(queryByTestId('settings-replay')).toBeNull()
-    } finally {
+    afterEach(() => {
       Platform.OS = os
-    }
+      FLAGS.forEach((flag, i) => {
+        if (saved[i] === undefined) delete process.env[flag]
+        else process.env[flag] = saved[i]
+      })
+      __resetSessionReplayForTests()
+    })
+
+    it('is hidden in every build that does not switch replay on, including the retired flag', () => {
+      Platform.OS = 'web'
+      process.env.EXPO_PUBLIC_POSTHOG_REPLAY_ENABLED = '1'
+      expect(
+        render(<SettingsScreen />, { wrapper: AllTheProviders }).queryByTestId('settings-replay')
+      ).toBeNull()
+      Platform.OS = 'ios'
+      expect(
+        render(<SettingsScreen />, { wrapper: AllTheProviders }).queryByTestId('settings-replay')
+      ).toBeNull()
+    })
+
+    it('on web names PostHog and saves only the PostHog consent', async () => {
+      Platform.OS = 'web'
+      process.env.EXPO_PUBLIC_POSTHOG_WEB_REPLAY = '1'
+      process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
+      const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      const row = getByTestId('settings-replay')
+      expect(row.props.accessibilityLabel).toBe('Help test with masked screen replays')
+      expect(getByTestId('settings-replay-supporting').props.children).toMatch(/^PostHog/)
+      await act(async () => {
+        fireEvent.press(row)
+      })
+      expect(mockUpdatePreferences).toHaveBeenCalledWith({ sessionReplayOptIn: true })
+      expect(mockUpdatePreferences).not.toHaveBeenCalledWith(
+        expect.objectContaining({ sentryReplayOptIn: expect.anything() })
+      )
+    })
+
+    it('on a phone names Sentry and saves only the Sentry consent', async () => {
+      Platform.OS = 'android'
+      process.env.EXPO_PUBLIC_POSTHOG_WEB_REPLAY = '1'
+      process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
+      mockPosthogReplayOptIn = true // a web yes does not turn the phone's switch on
+      const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      const row = getByTestId('settings-replay')
+      expect(row.props.accessibilityLabel).toBe('Send masked screen replays when something breaks')
+      expect(row.props.accessibilityState).toMatchObject({ checked: false })
+      expect(getByTestId('settings-replay-supporting').props.children).toMatch(/^Sentry/)
+      await act(async () => {
+        fireEvent.press(row)
+      })
+      expect(mockUpdatePreferences).toHaveBeenCalledWith({ sentryReplayOptIn: true })
+    })
+
+    it('is never offered to a 14-17 athlete, or while analytics is off', () => {
+      Platform.OS = 'ios'
+      process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
+      mockAgeGroup = '14-17'
+      expect(
+        render(<SettingsScreen />, { wrapper: AllTheProviders }).queryByTestId('settings-replay')
+      ).toBeNull()
+      mockAgeGroup = '18-35'
+      mockAnalyticsOptOut = true
+      expect(
+        render(<SettingsScreen />, { wrapper: AllTheProviders }).queryByTestId('settings-replay')
+      ).toBeNull()
+    })
+
+    it('stops recording at once when turned off, before the save finishes', async () => {
+      Platform.OS = 'ios'
+      process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
+      mockSentryReplayOptIn = true
+      const stop = jest.fn()
+      registerReplayRecorder('sentry', { start: () => {}, stop })
+      syncSessionReplay('sentry', 'user_123')
+      let finish!: () => void
+      mockUpdatePreferences.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finish = resolve
+        })
+      )
+      const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      fireEvent.press(getByTestId('settings-replay'))
+      expect(stop).toHaveBeenCalledTimes(1)
+      expect(activeSessionReplay()).toBe(null)
+      expect(mockUpdatePreferences).toHaveBeenCalledWith({ sentryReplayOptIn: false })
+      await act(async () => finish())
+    })
+
+    it('stops recording at once when analytics is turned off', () => {
+      Platform.OS = 'ios'
+      const stop = jest.fn()
+      registerReplayRecorder('sentry', { start: () => {}, stop })
+      syncSessionReplay('sentry', 'user_123')
+      const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+      fireEvent.press(getByTestId('settings-analytics'))
+      expect(stop).toHaveBeenCalledTimes(1)
+    })
   })
 })
