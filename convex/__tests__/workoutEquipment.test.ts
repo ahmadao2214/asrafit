@@ -66,6 +66,26 @@ describe('equipment and the training prescription', () => {
     expect(resumed[0].scaledReps).toBe('20s')
     expect(resumed[2]).not.toHaveProperty('targetWeight', expect.any(Number))
   })
+  it('reads an optional-load lunge as Bodyweight from preview through resume, unless there are dumbbells', () => {
+    const lunge = {
+      skillLevel: 'Moderate' as const,
+      exercises: [{ ...template.exercises[1], exerciseId: id('reverse_lunge') }],
+    }
+    const session = (gear: string[]) => ({
+      equipmentSetup: { mode: 'home' as const, gear },
+      scalingSnapshot: {
+        ...profile,
+        prescriptions: [{ sourceId: id('reverse_lunge'), exerciseId: id('reverse_lunge') }],
+      },
+    })
+    const label = (rows: { isBodyweight?: boolean }[]) => rows[0].isBodyweight
+    expect(label(dosedRows(lunge, exercises, profile, {}, home))).toBe(true)
+    expect(label(sessionDosedRows(session([]), lunge.exercises, exercises))).toBe(true)
+    const dumbbells = { ...home, setup: { mode: 'home' as const, gear: ['dumbbell'] } }
+    expect(label(dosedRows(lunge, exercises, profile, {}, dumbbells))).toBe(false)
+    expect(label(sessionDosedRows(session(['dumbbell']), lunge.exercises, exercises))).toBe(false)
+    expect(label(dosedRows(lunge, exercises, profile, {}))).toBe(false)
+  })
   it('can restore one original without changing the rest, or revert to Gym', () => {
     const restored = dosedRows(template, exercises, profile, maxes, {
       ...home,

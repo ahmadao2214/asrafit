@@ -211,7 +211,8 @@ export function legacyIntensityConfig(intensity: Intensity) {
  * this, never the dose a fresh start would get today.
  */
 export function sessionDosedRows<Row extends TemplateRow>(
-  session: Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot' | 'targetIntensity'>,
+  session: Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot' | 'targetIntensity'> &
+    Partial<Pick<Doc<'gpp_workout_sessions'>, 'equipmentSetup'>>,
   rows: readonly Row[],
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   maxes: Readonly<Record<string, number>> = {}
@@ -226,6 +227,10 @@ export function sessionDosedRows<Row extends TemplateRow>(
     return {
       ...prescribedRow(row, exercise, snapshot, max, saved?.exerciseId),
       ...(saved?.equipmentSkipped && { equipmentSkipped: true }),
+      // The label the preview showed stays through Start, pause and review
+      ...(exercise &&
+        session.equipmentSetup &&
+        unloadedAtHome(exercise.slug, session.equipmentSetup) && { isBodyweight: true }),
     }
   })
 }
