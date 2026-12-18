@@ -24,6 +24,33 @@ jest.mock('convex/react', () => ({
   },
 }))
 jest.mock('expo-router', () => jest.requireActual('../../jest/firstRunRouteMocks').expoRouterMock())
+// Signed out unless a test signs in. The opener reads Clerk's user.
+const mockAuth = {
+  clerkUser: null as { id: string } | null,
+  listeners: new Set<() => void>(),
+  set(next: { clerkUser?: { id: string } | null }) {
+    Object.assign(mockAuth, next)
+    for (const listener of mockAuth.listeners) listener()
+  },
+}
+const mockUseAuthState = () =>
+  jest.requireActual('react').useSyncExternalStore(
+    (listener: () => void) => {
+      mockAuth.listeners.add(listener)
+      return () => mockAuth.listeners.delete(listener)
+    },
+    () => mockAuth.clerkUser?.id ?? ''
+  )
+const mockSignOut = jest.fn(async () => {
+  mockAuth.set({ clerkUser: null })
+})
+jest.mock('@clerk/clerk-expo', () => ({
+  useUser: () => {
+    mockUseAuthState()
+    return { isLoaded: true, user: mockAuth.clerkUser }
+  },
+  useClerk: () => ({ signOut: mockSignOut }),
+}))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }))
@@ -125,6 +152,59 @@ describe('First Run opening', () => {
     await press('first-run-sign-in')
     expect(router.push).toHaveBeenLastCalledWith('/(auth)/sign-in')
     expect(testDraft.current.current()?.lastStep).toBe('promise')
+    expect(screen.queryByTestId('first-run-switch-account')).toBeNull()
+  })
+
+  // #352: sign-in sends a signed-in account back here, so the opener offers
+  // a different account, not "I have an account".
+  it('offers a different account when already signed in, then signs out in place', async () => {
+    mockAuth.set({ clerkUser: { id: 'user_1' } })
+    try {
+      await show(<FirstRunOpening />)
+      expect(screen.queryByTestId('first-run-sign-in')).toBeNull()
+      expect(screen.queryByText('I have an account')).toBeNull()
+      expect(screen.getByText('Use a different account')).toBeTruthy()
+      await press('first-run-switch-account')
+      expect(mockSignOut).toHaveBeenCalledTimes(1)
+      // Signing out never navigates: the root redirects here as the session
+      // ends, and the signed-out opener offers sign-in.
+      expect(router.push).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('first-run-switch-account')).toBeNull()
+      await press('first-run-sign-in')
+      expect(router.push).toHaveBeenLastCalledWith('/(auth)/sign-in')
+    } finally {
+      mockAuth.set({ clerkUser: null })
+      mockSignOut.mockClear()
+    }
+  })
+
+  it('still builds a plan for the signed-in account', async () => {
+    mockAuth.set({ clerkUser: { id: 'user_1' } })
+    try {
+      await show(<FirstRunOpening />)
+      await press('first-run-start')
+      expect(router.push).toHaveBeenLastCalledWith('/(first-run)/sport')
+      expect(mockSignOut).not.toHaveBeenCalled()
+    } finally {
+      mockAuth.set({ clerkUser: null })
+    }
+  })
+
+  it('stays put when signing out fails', async () => {
+    mockAuth.set({ clerkUser: { id: 'user_1' } })
+    mockSignOut.mockRejectedValueOnce(new Error('offline'))
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await show(<FirstRunOpening />)
+      await press('first-run-switch-account')
+      expect(router.push).not.toHaveBeenCalled()
+      expect(error).toHaveBeenCalled()
+      expect(screen.getByText('Use a different account')).toBeTruthy()
+    } finally {
+      error.mockRestore()
+      mockAuth.set({ clerkUser: null })
+      mockSignOut.mockClear()
+    }
   })
 })
 

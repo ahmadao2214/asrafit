@@ -63,6 +63,8 @@ const flowPersonaModes = {
   history: 'with-history',
   reassessment: 'phase-end',
   'repeated-week': 'repeated-week',
+  // #352: an account with no program yet, signed in on the First Run opener.
+  'signed-in-no-plan': 'new',
 }
 
 // Estimated run times (seconds) per flow under the Playwright runner on
@@ -84,6 +86,7 @@ export const FLOW_DURATION_SECONDS = {
   'settings-telemetry': 33,
   profile: 30,
   'sign-in': 28,
+  'signed-in-no-plan': 25,
   history: 24,
   'repeated-week': 21,
 }
@@ -161,6 +164,11 @@ const ROUTE_FLOW_RULES = [
     flows: (file) => [path.basename(file, '.yaml')],
   },
   {
+    // The opener's secondary action depends on whether the athlete is signed in.
+    match: /^app\/\(first-run\)\/index\.tsx$/,
+    flows: ['signed-in-no-plan'],
+  },
+  {
     match:
       /^(app\/\(first-run\)\/|components\/first-run\/|lib\/sportFields\.ts$|assets\/lottie\/sports\/)/,
     flows: ['first-run'],
@@ -202,7 +210,7 @@ const ROUTE_FLOW_RULES = [
   },
   {
     match: /^app\/\(auth\)\//,
-    flows: ['sign-in'],
+    flows: ['sign-in', 'signed-in-no-plan'],
   },
 ]
 
