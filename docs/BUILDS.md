@@ -58,7 +58,8 @@ so each one waits for his tap.
   merges queue up, only the newest approval waits; older ones are cancelled.
 - **Superseded runs.** If main moves on while a run is going, its update and web
   steps skip; the newer run compares with what is live and ships everything.
-- **Keys.** `EXPO_TOKEN`, `VERCEL_TOKEN` and `CONVEX_DEPLOY_KEY_PROD` live in the
+- **Keys.** `EXPO_TOKEN`, `VERCEL_TOKEN`, `CONVEX_DEPLOY_KEY_PROD` and
+  `SENTRY_AUTH_TOKEN` (web source maps; the deploy still runs without it) live in the
   `release` environment; `native-build` has Azhar as the required reviewer.
   Both only accept main.
 - **Dry run.** `node scripts/release/plan.mjs --base <sha> --fingerprints base --dry-run`

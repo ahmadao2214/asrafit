@@ -141,6 +141,11 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # Source maps for web errors. EAS keeps its copy of the token secret, so CI has its own;
+          # without it build-web skips the upload and the deploy goes ahead
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: asrafit
+          SENTRY_PROJECT: wander-fit
 
   # Builds cost money, so each waits for Azhar's tap here. Only the newest waiting one is kept:
   # a newer merge cancels an older gate that is still waiting (or idle after approval).

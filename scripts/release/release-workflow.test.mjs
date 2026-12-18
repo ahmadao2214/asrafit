@@ -25,6 +25,12 @@ describe('release-on-main workflow', () => {
     expect(plan.env.RELEASE_PAUSED).toBe('${{ vars.RELEASE_PAUSED }}')
   })
 
+  it('uploads web source maps to Sentry when the release environment has a token', () => {
+    const deploy = workflow.jobs.web.steps.find((step) => step.run?.includes('deploy-web.mjs'))
+    expect(deploy.env.SENTRY_AUTH_TOKEN).toBe('${{ secrets.SENTRY_AUTH_TOKEN }}')
+    expect([deploy.env.SENTRY_ORG, deploy.env.SENTRY_PROJECT]).toEqual(['asrafit', 'wander-fit'])
+  })
+
   it('keeps keys away from pull requests', () => {
     const { plan } = workflow.jobs
     // Every keyed job depends on plan, which never runs for a pull request
