@@ -128,6 +128,9 @@ const feedbackContextValidator = v.object({
 //
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/** Matches `Gender` in lib/gender.ts. Declining is not a value: it clears the field. */
+export const genderValidator = v.union(v.literal('male'), v.literal('female'))
+
 export default defineSchema({
   ...feedbackNotificationTables,
   // ─────────────────────────────────────────────────────────────────────────────
@@ -328,6 +331,10 @@ export default defineSchema({
     termsVersion: v.optional(v.string()), // lib/legal.ts TERMS_VERSION
     // Set only for 14-17: the athlete confirmed a parent or legal guardian's permission.
     guardianConsentAcknowledgedAt: v.optional(v.number()),
+
+    // Optional, added by the athlete for their own Profile (lib/gender.ts).
+    // Missing covers both "never answered" and "prefers not to say".
+    gender: v.optional(genderValidator),
 
     // Permission for an outside AI assistant to use the MCP connector. Missing
     // means never allowed. Only the latest answer is kept (lib/assistantAccess.ts).

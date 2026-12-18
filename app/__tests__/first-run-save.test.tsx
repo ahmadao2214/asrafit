@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { resetRouter, router } from '../../jest/firstRunRouteMocks'
 import { checkMonth, dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { GENDER_REASON } from '../../lib/gender'
 import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import * as appleSignIn from '../../lib/appleSignIn'
@@ -25,7 +26,7 @@ const mockClerk: {
   signOut: jest.Mock
 } = { user: null, signOut: jest.fn(async () => {}) }
 // The signed-in user the sheet sees through useUser
-let mockSignedIn: null | { primaryEmailAddress: { emailAddress: string } } = null
+let mockSignedIn: null | { id?: string; primaryEmailAddress: { emailAddress: string } } = null
 const mockSignUp = {
   create: jest.fn(async (_args: unknown) => ({})),
   prepareEmailAddressVerification: jest.fn(async (_args: unknown) => ({})),
@@ -55,6 +56,7 @@ jest.mock('expo-auth-session', () => ({ makeRedirectUri: jest.fn(() => 'wanderfi
 
 const mockCreateUser = jest.fn(async (_args: unknown) => 'u1')
 const mockRecordTerms = jest.fn(async (_args: unknown) => ({ ok: true }))
+const mockSetGender = jest.fn(async (_args: unknown) => null)
 const mockCompleteIntake = jest.fn(async (_args: unknown) => ({ keptExistingProgram: false }))
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: async () => null }),
@@ -69,6 +71,7 @@ jest.mock('convex/react', () => ({
     const name = jest.requireActual('convex/server').getFunctionName(fn)
     if (name === 'users:createUser') return mockCreateUser
     if (name === 'users:recordTermsAcceptance') return mockRecordTerms
+    if (name === 'users:setGender') return mockSetGender
     return mockCompleteIntake
   },
 }))
@@ -297,6 +300,107 @@ describe('Save your plan', () => {
     expect(track.mock.invocationCallOrder[2]).toBeLessThan(
       router.replace.mock.invocationCallOrder[0]
     )
+  })
+
+  it('saves no gender when the athlete skips it', async () => {
+    await show()
+    // Waits for the agreement, so a 14-17 athlete confirms permission first.
+    expect(screen.getByTestId('save-plan-gender')).toBeDisabled()
+    await signUpWithEmailCode()
+    expect(router.replace).toHaveBeenCalled()
+    expect(mockSetGender).not.toHaveBeenCalled()
+  })
+
+  it('saves a chosen gender after the plan, outside the draft and analytics', async () => {
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    expect(screen.getByText(GENDER_REASON)).toBeTruthy()
+    await press('save-plan-gender-female')
+    expect(JSON.stringify(testDraft.current.current())).not.toMatch(/gender|female/)
+    await signUpWithEmailCode()
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female' }]])
+    expect(mockSetGender.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockCompleteIntake.mock.invocationCallOrder[0]
+    )
+    expect(JSON.stringify([mockCreateUser.mock.calls, mockCompleteIntake.mock.calls])).not.toMatch(
+      /gender|female/
+    )
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/gender|female/)
+  })
+
+  it('clears a value saved earlier when the athlete picks Prefer not to say', async () => {
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-prefer_not_to_say')
+    await signUpWithEmailCode()
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: null }]])
+  })
+
+  it('finishes the plan when the server refuses or never answers the gender save', async () => {
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockSetGender.mockRejectedValueOnce(new Error('Could not find public function: female'))
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-female')
+    await signUpWithEmailCode()
+    expect(router.replace).toHaveBeenCalled()
+    expect(completed()).toHaveLength(1)
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(/female/)
+    errors.mockRestore()
+  })
+
+  it('drops the answer when the athlete switches to a different account', async () => {
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-male')
+    await press('save-plan-gender')
+    expect(screen.getByTestId('save-plan-gender-value')).toHaveTextContent('Male')
+    await press('save-plan-switch-account')
+    expect(mockClerk.signOut).toHaveBeenCalled()
+    // Clerk then tells the sheet that nobody is signed in.
+    mockSignedIn = null
+    screen.rerender(<FirstRunReveal />)
+    await act(async () => {})
+    expect(screen.queryByTestId('save-plan-gender-value')).toBeNull()
+  })
+
+  it('never saves the answer to an account switched in from another tab', async () => {
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    signIn()
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-male')
+    mockSignedIn = { id: 'user_2', primaryEmailAddress: { emailAddress: 'c@d.co' } }
+    mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
+    screen.rerender(<FirstRunReveal />)
+    await act(async () => {})
+    // The next account accepts the agreement for itself.
+    await press('save-plan-accept')
+    await press('save-plan-signed-in')
+    expect(router.replace).toHaveBeenCalled()
+    expect(mockSetGender).not.toHaveBeenCalled()
+  })
+
+  it('never saves the answer when the account changes during the save', async () => {
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    signIn()
+    mockCompleteIntake.mockImplementationOnce(async () => {
+      mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
+      return { keptExistingProgram: false }
+    })
+    await show()
+    await press('save-plan-accept')
+    await press('save-plan-gender')
+    await press('save-plan-gender-male')
+    await press('save-plan-signed-in')
+    expect(mockCompleteIntake).toHaveBeenCalled()
+    expect(mockSetGender).not.toHaveBeenCalled()
   })
 
   it('tells the Program tab when an existing program was kept', async () => {

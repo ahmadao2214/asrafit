@@ -7,6 +7,10 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-17 · Azhar · Show nine sports on the landing page, Basketball first and Softball last, with women in Volleyball, Tennis, Badminton, Track and Softball. Keep Cheerleading in the FAQ only and Pickleball hidden until the app offers it (#335).
 - 2026-12-17 · Lead · Women share the men's lift timing and camera so switching sports keeps the moment. Their clips light up the muscles the app lists for each exercise. Their posters load as files to keep the page from growing.
 - 2026-12-17 · Azhar · Give the female athlete a ponytail so she reads as a woman at a glance. One solid shape that swings with her, with a softer head, a racerback top and shorter shorts. Still no eyes or face.
+- 2026-12-17 · Lead · Choice chips keep one text weight when picked, so a pick no longer nudges the next chip. This also applies to the bug and feature request sheets (#293).
+- 2026-12-17 · Azhar · Offer Male, Female and Prefer not to say for the optional gender. Keep it simple, and offer no choice without an animated figure (#293).
+- 2026-12-17 · Azhar · Ask for an optional gender in one closed row on Save your plan and let athletes change or clear it in Profile. It is shown on Profile only and never changes training. Declining stores nothing (#293).
+- 2026-12-17 · Lead · Save gender in its own call after the plan so an older server or a dropped connection can't block sign-up. Publish the privacy change as revision 2026-12-17 and keep 2026-12-16.1 for athletes who accepted it (#293).
 - 2026-12-17 · Astra · Keep the local checkout paths and Expo slug stable across the AsraFit repository rename so existing worktrees, signing and updates continue to work.
 - 2026-12-17 · Azhar · Keep only what the landing page uses in `landing/`, with the live finishing-move clips and the newer policy pages. Keep the printed flyer files.
 - 2026-12-17 · Astra · Use the verified AsraFit domains and the approved #253 artwork. Preserve app IDs, update channels, storage and callbacks. Hide the drawing immediately if it overlaps Start so the button stays visible throughout the transition.

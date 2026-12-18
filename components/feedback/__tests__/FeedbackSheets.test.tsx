@@ -57,6 +57,7 @@ import { RatingFeedbackSheet } from '../RatingFeedbackSheet'
 import { BugReporter } from '../BugAction'
 import { BugReportSheet } from '../BugReportSheet'
 import { FeatureRequestSheet } from '../FeatureRequestSheet'
+import { FeedbackChoices } from '../FeedbackParts'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -69,6 +70,36 @@ function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle 
 
 // Sheet mount + Tamagui animations take ~5s on a cold CI runner.
 jest.setTimeout(20000)
+
+describe('FeedbackChoices', () => {
+  it('keeps one text weight when a choice is picked, so its neighbours stay put', () => {
+    const { getByText } = render(
+      <FeedbackChoices
+        label="Size"
+        options={[
+          { value: 'a', label: 'Small' },
+          { value: 'b', label: 'Large' },
+        ]}
+        value="a"
+        onChange={jest.fn()}
+        testIDPrefix="size"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    // Everything that sets the label's size, on whichever node carries it.
+    const style = (label: string) => {
+      let node: ReturnType<typeof getByText> | null = getByText(label)
+      const found: Record<string, unknown> = {}
+      for (let depth = 0; node && depth < 3; depth++, node = node.parent) {
+        const { fontWeight, fontFamily, fontSize } = { ...node.props, ...flatStyle(node) }
+        Object.assign(found, JSON.parse(JSON.stringify({ fontWeight, fontFamily, fontSize })))
+      }
+      return found
+    }
+    expect(style('Small').fontWeight).toBeDefined()
+    expect(style('Small')).toEqual(style('Large'))
+  })
+})
 
 describe('Feedback sheets', () => {
   beforeEach(() => {
