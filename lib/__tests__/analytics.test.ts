@@ -374,4 +374,99 @@ describe('AnalyticsService', () => {
       },
     ])
   })
+
+  describe('first_run_completed across sign-in (#287)', () => {
+    const props = { auth_method: 'email' as const, kept_existing_program: false }
+    const completions = (calls: ReturnType<typeof createMockTransport>['calls']) =>
+      calls.capture.filter(({ event }) => event === 'first_run_completed')
+    function signingUp() {
+      const order: string[] = []
+      const mock = createMockTransport({
+        capture: (event) => {
+          order.push(event)
+          mock.calls.capture.push({ event })
+        },
+        identify: (id) => {
+          order.push('$identify')
+          mock.calls.identify.push(id)
+        },
+      })
+      const svc = new AnalyticsService({
+        transportFactory: () => mock.transport,
+        getApiKey: () => 'test',
+      })
+      // Anonymous First Run, then the new session: auth loads and capture pauses.
+      svc.syncIdentity(null, false, null)
+      const period = svc.consentPeriod
+      svc.setCaptureReady(false)
+      return { svc, period, order, ...mock }
+    }
+
+    it('keeps the anonymous period readable while capture waits for the account', () => {
+      const { svc, period } = signingUp()
+      expect(svc.capturePeriod).toBeNull()
+      expect(period).not.toBeNull()
+      expect(svc.consentPeriod).toBe(period)
+    })
+
+    it('sends a save that finished during the pause once, when capture resumes', () => {
+      const { svc, period, calls, order } = signingUp()
+      svc.trackFirstRunCompleted(props, period)
+      expect(completions(calls)).toEqual([])
+      // needsSetup: the Clerk account is known, the Convex row is not made yet.
+      svc.syncIdentity(null, false, 'clerk-new')
+      svc.syncIdentity('athlete-new', false, 'clerk-new')
+      svc.setCaptureReady(false)
+      svc.setCaptureReady(true)
+      // Sent once, on the anonymous First Run ID that $identify then merges.
+      expect(order).toEqual(['first_run_completed', '$identify'])
+      expect(calls.reset).toBe(0)
+    })
+
+    it('sends straight away when capture is already ready', () => {
+      const { transport, calls } = createMockTransport()
+      const svc = new AnalyticsService({
+        transportFactory: () => transport,
+        getApiKey: () => 'test',
+      })
+      svc.syncIdentity('A', false, 'clerk-A')
+      svc.trackFirstRunCompleted({ ...props, auth_method: 'existing_session' }, svc.consentPeriod)
+      expect(completions(calls)).toHaveLength(1)
+    })
+
+    it('drops it when the account loads opted out', () => {
+      const { svc, period, calls } = signingUp()
+      svc.trackFirstRunCompleted(props, period)
+      svc.syncIdentity('athlete-new', true, 'clerk-new')
+      svc.setOptOut(false)
+      svc.setCaptureReady(true)
+      expect(completions(calls)).toEqual([])
+    })
+
+    it('drops it after a switch to another account', () => {
+      const { svc, period, calls } = signingUp()
+      svc.syncIdentity(null, false, 'clerk-new')
+      const switched = svc.consentPeriod
+      svc.setCaptureReady(false)
+      svc.trackFirstRunCompleted(props, switched)
+      svc.syncIdentity('other', false, 'clerk-other')
+      expect(completions(calls)).toEqual([])
+      svc.trackFirstRunCompleted(props, period)
+      expect(completions(calls)).toEqual([])
+    })
+
+    it('never sends for a save that started opted out', () => {
+      const { transport, calls } = createMockTransport()
+      const svc = new AnalyticsService({
+        transportFactory: () => transport,
+        getApiKey: () => 'test',
+      })
+      svc.syncIdentity(null, true, null)
+      const period = svc.consentPeriod
+      expect(period).toBeNull()
+      svc.setOptOut(false)
+      svc.trackFirstRunCompleted(props, period)
+      expect(completions(calls)).toEqual([])
+    })
+  })
 })

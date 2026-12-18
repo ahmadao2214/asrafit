@@ -94,6 +94,16 @@ export class AnalyticsService {
     return this.captureReady && !this.optedOut ? this.period : null
   }
 
+  /**
+   * Like `capturePeriod`, but still readable while capture waits for a new
+   * sign-in to load the account's consent. A First Run sign-up keeps its
+   * anonymous period through that wait; opt-out, sign-out and account
+   * switches end it.
+   */
+  get consentPeriod() {
+    return this.optedOut ? null : this.period
+  }
+
   private pendingOptOut: {
     accountId: string
     athleteId: string
@@ -320,8 +330,30 @@ export class AnalyticsService {
     this.track('first_run_save_sheet_opened', { ...props })
   }
 
-  trackFirstRunCompleted(props: FirstRunCompletedProps): void {
-    this.track('first_run_completed', { ...props })
+  /**
+   * Sends once capture is ready, if `period` (from `consentPeriod`) is still
+   * current. A new sign-up's save starts while capture waits for the account
+   * to load, so a capture-ready check alone would drop it. It goes on the
+   * same anonymous First Run ID, which the account's `$identify` merges.
+   */
+  trackFirstRunCompleted(props: FirstRunCompletedProps, period: symbol | null): void {
+    if (period === null) return
+    const send = () => {
+      if (this.period === period && !this.optedOut) this.track('first_run_completed', { ...props })
+    }
+    if (this.captureReady) {
+      send()
+      return
+    }
+    const unsubscribe = this.subscribeCaptureReady(() => {
+      if (this.period !== period || this.optedOut) {
+        unsubscribe()
+        return
+      }
+      if (!this.captureReady) return
+      unsubscribe()
+      send()
+    })
   }
 
   trackWorkoutOpened(props: WorkoutOpenedProps): void {

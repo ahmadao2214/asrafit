@@ -20,6 +20,7 @@ import {
   type BugSource,
 } from '../../lib/feedbackValidation'
 import { selectionFeedback } from '../../lib/haptics'
+import { analytics } from '../../lib/analytics'
 
 export type BugWorkoutContextProp = WorkoutReportContext
 
@@ -118,6 +119,7 @@ export function BugReportSheet({
     }
 
     const session = sheetSession.current
+    const period = analytics.capturePeriod
     setIsSubmitting(true)
     setError(null)
     try {
@@ -133,6 +135,11 @@ export function BugReportSheet({
           ...(isProfile ? { subjectScreen: subject } : {}),
           ...(workout ? { workoutContext: workout } : {}),
         })
+      }
+
+      // Only the kind, severity and source: never the text, screen or workout.
+      if (period !== null && period === analytics.capturePeriod) {
+        analytics.trackFeedbackSubmitted({ kind: 'bug_report', severity, source })
       }
 
       toast.show('Bug report sent', 'Thanks for helping us catch this.')
