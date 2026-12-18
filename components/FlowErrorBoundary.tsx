@@ -1,10 +1,20 @@
 import React, { Component, ReactNode } from 'react'
-import { YStack, Text, Button, XStack } from 'tamagui'
-import { AlertTriangle, RefreshCw, Home } from '@tamagui/lucide-icons'
+import { YStack } from 'tamagui'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
+import { useSportScheme } from '../hooks/useSportScheme'
 import { captureBoundaryError } from '../lib/sentry'
+import { DEFAULT_SPORT } from '../lib/sportTokens'
 import { BugAction } from './feedback/BugAction'
+import {
+  ActionButton,
+  Caption,
+  Display,
+  Supporting,
+  SystemThemeProvider,
+  TextAction,
+  useSystemRoles,
+} from './system'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -12,7 +22,7 @@ import { BugAction } from './feedback/BugAction'
 
 interface FlowErrorBoundaryProps {
   children: ReactNode
-  /** Where to redirect when the athlete taps "Go Home" */
+  /** Where to redirect when the athlete taps "Go home" */
   fallbackRoute?: string
   /** Custom error message */
   errorMessage?: string
@@ -36,9 +46,25 @@ interface ErrorFallbackProps {
   errorMessage?: string
 }
 
-function ErrorFallback({ error, onRetry, fallbackRoute = '/', errorMessage }: ErrorFallbackProps) {
+function ErrorFallback(props: ErrorFallbackProps) {
+  // An instrument screen (DESIGN.md) on the device scheme, like sign-in.
+  const scheme = useSportScheme()
+  return (
+    <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>
+      <ErrorFallbackBody {...props} />
+    </SystemThemeProvider>
+  )
+}
+
+function ErrorFallbackBody({
+  error,
+  onRetry,
+  fallbackRoute = '/',
+  errorMessage,
+}: ErrorFallbackProps) {
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const roles = useSystemRoles()
 
   const handleGoHome = () => {
     router.replace(fallbackRoute as any)
@@ -50,56 +76,32 @@ function ErrorFallback({ error, onRetry, fallbackRoute = '/', errorMessage }: Er
   return (
     <YStack
       flex={1}
-      bg="$background"
-      items="center"
+      bg={roles.instrumentBackground}
       justify="center"
-      gap="$6"
-      px="$6"
-      pt={insets.top}
-      pb={insets.bottom}
+      gap="$5"
+      px="$4"
+      pt={insets.top + 16}
+      pb={insets.bottom + 16}
     >
-      {/* Error Icon */}
-      <YStack bg="$red3" p="$4" rounded="$6" items="center" justify="center">
-        <AlertTriangle size={48} color="$red10" />
-      </YStack>
-
-      {/* Error Message */}
-      <YStack gap="$2" items="center">
-        <Text fontSize="$7" fontWeight="700" color="$color12" text="center">
-          Something went wrong
-        </Text>
-        <Text fontSize="$4" color="$color10" text="center" maxW={300}>
+      <YStack gap="$2">
+        <Display>Something went wrong</Display>
+        <Supporting>
           {errorMessage || "We hit a snag. Don't worry, your progress is saved."}
-        </Text>
+        </Supporting>
       </YStack>
 
-      {/* Debug info in development */}
       {__DEV__ && error && (
-        <YStack bg="$gray3" p="$3" rounded="$3" maxW={320} maxH={120}>
-          <Text fontSize="$2" color="$gray11">
-            {error.message.slice(0, 200)}
-            {error.message.length > 200 ? '...' : ''}
-          </Text>
-        </YStack>
+        <Caption>
+          {error.message.slice(0, 200)}
+          {error.message.length > 200 ? '...' : ''}
+        </Caption>
       )}
 
-      {/* Action Buttons */}
-      <XStack gap="$3" mt="$2">
-        <Button size="$4" variant="outlined" icon={<Home size={18} />} onPress={handleGoHome}>
-          Go Home
-        </Button>
-        <Button
-          size="$4"
-          bg="$primary"
-          color="$background"
-          icon={<RefreshCw size={18} />}
-          onPress={onRetry}
-        >
-          Try Again
-        </Button>
-      </XStack>
-
-      <BugAction control="error" testID="error-boundary-report-bug" />
+      <ActionButton label="Try again" onPress={onRetry} />
+      <YStack items="center">
+        <TextAction label="Go home" onPress={handleGoHome} />
+        <BugAction control="error" testID="error-boundary-report-bug" />
+      </YStack>
     </YStack>
   )
 }

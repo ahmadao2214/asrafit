@@ -1,6 +1,6 @@
 import React from 'react'
 import { Redirect, type Href } from 'expo-router'
-import { YStack, Text, Spinner } from 'tamagui'
+import { LoadingGround } from './launch/LoadingGround'
 import { useAuth } from '../hooks/useAuth'
 
 interface AuthGuardProps {
@@ -28,12 +28,7 @@ export function AuthGuard({
 
   // Show loading spinner while determining auth state
   if (isLoading) {
-    return (
-      <YStack flex={1} items="center" justify="center" gap="$4" bg="$background">
-        <Spinner size="large" color="$primaryText" />
-        <Text color="$gray11">Loading...</Text>
-      </YStack>
-    )
+    return <LoadingGround />
   }
 
   // If auth is required but user is not authenticated
@@ -64,12 +59,7 @@ export function AthleteOnlyRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth()
 
   if (isLoading) {
-    return (
-      <YStack flex={1} items="center" justify="center" gap="$4" bg="$background">
-        <Spinner size="large" color="$primaryText" />
-        <Text color="$gray11">Loading...</Text>
-      </YStack>
-    )
+    return <LoadingGround />
   }
 
   if (!isAuthenticated || !user?.intakeCompletedAt) {
@@ -101,12 +91,7 @@ export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth()
 
   if (isLoading) {
-    return (
-      <YStack flex={1} items="center" justify="center" gap="$4" bg="$background">
-        <Spinner size="large" color="$primaryText" />
-        <Text color="$gray11">Loading...</Text>
-      </YStack>
-    )
+    return <LoadingGround />
   }
 
   if (isAuthenticated && user?.intakeCompletedAt) {

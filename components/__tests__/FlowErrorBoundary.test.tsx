@@ -71,11 +71,11 @@ describe('FlowErrorBoundary', () => {
     )
 
     shouldThrow = false
-    fireEvent.press(getByText('Try Again'))
+    fireEvent.press(getByText('Try again'))
     expect(getByText('Recovered screen')).toBeTruthy()
   })
 
-  it('navigates to fallbackRoute when Go Home is pressed', () => {
+  it('navigates to fallbackRoute when Go home is pressed', () => {
     const { getByText } = render(
       <FlowErrorBoundary fallbackRoute="/(first-run)">
         <FlakyChild />
@@ -83,11 +83,11 @@ describe('FlowErrorBoundary', () => {
       { wrapper: AllTheProviders }
     )
 
-    fireEvent.press(getByText('Go Home'))
+    fireEvent.press(getByText('Go home'))
     expect(mockReplace).toHaveBeenCalledWith('/(first-run)')
   })
 
-  it('leaves the error screen when Go Home lands inside the same flow (regression)', () => {
+  it('leaves the error screen when Go home lands inside the same flow (regression)', () => {
     // The First Run's fallback is its own first screen, so the boundary stays
     // mounted after the navigation and has to drop the error itself.
     mockReplace.mockImplementationOnce(() => {
@@ -100,7 +100,7 @@ describe('FlowErrorBoundary', () => {
       { wrapper: AllTheProviders }
     )
 
-    fireEvent.press(getByText('Go Home'))
+    fireEvent.press(getByText('Go home'))
     expect(queryByText('Something went wrong')).toBeNull()
     expect(getByText('Recovered screen')).toBeTruthy()
   })
