@@ -305,3 +305,6 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-15 · Lead · `bun run ota:publish` wraps `eas update`, which ignores eas.json's env and would ship an app with no backend address.
 - 2026-12-16 · Azhar · Keep bug reporting in Profile, workout detail, active exercise, completed review and blocking errors. Loading and intake screens stay free of report icons.
 - 2026-12-17 · Lead · The landing service worker shows the saved homepage first and refreshes it in the background, so a release appears on the second visit after it goes live. Waiting for the network on every visit would cost a round trip on mobile data. Policy pages and clips skip the worker.
+- 2026-12-17 · Lead · On the landing page, a sport switch far from the drills leaves their clips alone until the section comes within a screen of view. Both sport-switch investigations found each switch was reloading four off-screen clips: about 0.8 MB and five decoder restarts on a phone.
+- 2026-12-17 · Lead · Kept the board library unchanged for sport switching. Arm A's canvas-reuse edit saved no measurable time, and the medallion fix already stops the board's colour changing between sports.
+- 2026-12-17 · Lead · Ran the landing polish swarm and its review on Opus, on Azhar's word. ChatGPT usage limits stopped the Astra and Sol seats.

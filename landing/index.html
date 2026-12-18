@@ -661,6 +661,14 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 .studyJump svg{transform:rotate(90deg);width:18px;height:18px}
 .choices{display:flex;align-items:center;gap:28px}
 .choices .join{margin-inline:0}
+/* Tells a visitor who lingers at the top that scrolling plays the phone. Fixed on desktop so it shows even when the stage is taller than the screen. */
+.scrollCue{position:fixed;left:max(var(--gap),50% - 620px);bottom:42px;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:590;color:var(--faint);pointer-events:none;user-select:none;opacity:0;transition:opacity .18s ease-out}
+.scrollCue.on{opacity:1;transition-duration:.4s;transition-timing-function:cubic-bezier(.23,1,.32,1)}
+.scrollCue i{width:2px;height:14px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
+.scrollCue i:after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--accent);transform:translateY(-101%)}
+.scrollCue.on i:after{animation:cueRun 2.2s cubic-bezier(.65,0,.35,1) .5s 3}
+@keyframes cueRun{0%{transform:translateY(-101%)}55%,100%{transform:translateY(101%)}}
+@media(prefers-reduced-motion:reduce){.scrollCue i:after{transform:translateY(-50%)}}
 .research{background:var(--paper);scroll-margin-top:0}
 .research .inside{display:grid;grid-template-columns:1fr 1fr;gap:8%;align-items:center;padding-block:clamp(48px,6vw,94px);border-bottom:1px solid var(--line)}
 .research h2,.faq .final{font-size:clamp(52px,5.5vw,82px);line-height:.98;text-transform:uppercase;letter-spacing:-.034em;text-wrap:balance}
@@ -677,6 +685,8 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
  [data-study="plan"] .copy>p,[data-study="power"] .copy>p{max-width:min(92%,23em);margin-inline:auto}
  .choices{justify-content:center;gap:20px}
  .studyJump{font-size:15px}
+ .copy{position:relative}
+ .scrollCue{position:absolute;top:calc(100% + 11px);bottom:auto;left:0;right:0;justify-content:center;font-size:13px}
  .result{width:min(100% - 40px,440px);margin:32px auto 0;gap:17px;padding-block:18px 12px}
  .result b{font-size:clamp(42px,13vw,62px)}
  .copy .result p{font-size:15px}
@@ -755,7 +765,8 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 <h1><span>Earn your spot.</span><span>Keep getting <em>better.</em></span></h1>
 <p>Strength training for your sport, from your first lift to game day.</p><div class="choices">
 <button class="join" data-access>Get beta access <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
-<a class="studyJump" href="#evidence">Why lift? <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></a></div></div>
+<a class="studyJump" href="#evidence">Why lift? <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></a></div>
+<div class="scrollCue" id="scrollCue" aria-hidden="true"><i></i>Scroll to try a workout</div></div>
 <div class="rail">
 <div class="phone">
 <div class="glass">
@@ -1440,7 +1451,8 @@ function summary(){
  const card=(hero,eyebrow,unit)=>({hero:String(hero),eyebrow,unit})
  const deck=[card(shown.length,session.title.toUpperCase(),shown.length===1?'SET LOGGED':'SETS LOGGED'),card(total,'TOTAL REPS',total===1?'REP LOGGED':'REPS LOGGED'),card(shown.length+' / 3',session.title.toUpperCase(),'EXERCISES')]
  if(weight)deck.splice(1,0,card(+weight.toFixed(2),'TOTAL VOLUME','LB MOVED'))
- board.data(sessionSport||sampleSport,deck,theme)
+ // The board tints its seal by sport. Weightlifting's hue, 35°, is the accent's, so every sport ends on one colour.
+ board.data('Weightlifting',deck,theme)
 }
 function changeReps(delta){session.targets.set(active,Math.max(1,Math.min(30,target(active)+delta)));display()}
 $('plus').onclick=()=>changeReps(1);$('minus').onclick=()=>changeReps(-1)
@@ -1620,6 +1632,23 @@ function paint(){
 function queue(){if(!queued){queued=true;requestAnimationFrame(paint)}}
 for(const key of ['pointerdown','wheel','touchstart','keydown'])addEventListener(key,()=>traveling=null,{passive:true})
 addEventListener('scroll',queue,{passive:true})
+{
+ // The first scroll ends the cue for the rest of the visit, even back at the top.
+ const cue=$('scrollCue'),key='asrafit-scrolled',moved=()=>scrollY>8
+ let done=moved()
+ try{done||=sessionStorage.getItem(key)==='1'}catch{}
+ const leave=()=>{
+  if(done||!moved())return
+  done=true
+  cue.classList.remove('on');removeEventListener('scroll',leave)
+  try{sessionStorage.setItem(key,'1')}catch{}
+ }
+ if(!done){
+  addEventListener('scroll',leave,{passive:true})
+  // A scroll down and back before the delay has already ended the cue.
+  setTimeout(()=>{if(done)return;if(!moved())cue.classList.add('on');else leave()},reduce.matches?0:1200)
+ }
+}
 addEventListener('resize',measure)
 reduce.addEventListener('change',()=>{manual=null;playback(false);summary();measure()})
 document.addEventListener('visibilitychange',queue)
@@ -1632,14 +1661,15 @@ Object.keys(sports).forEach(s=>selector.add(new Option(s,s)))
 const illustration=$('skillScene')
 const skills={"Basketball":{"light":"/assets/exercises/408cf612244645b5.mp4","dark":"/assets/exercises/67d17653ec346809.mp4","poster":"/assets/exercises/fc8c507e7b2bf450.webp","darkPoster":"/assets/exercises/feff545a349830fa.webp","n":184,"dur":3.066666666666667},"Football":{"light":"/assets/exercises/375217d90e9e3f69.mp4","dark":"/assets/exercises/67d9f8b412017929.mp4","poster":"/assets/exercises/64101e9b9fa67010.webp","darkPoster":"/assets/exercises/899ad2f512e47084.webp","n":168,"dur":2.8},"Baseball":{"light":"/assets/exercises/2fe94a173539d289.mp4","dark":"/assets/exercises/f0bff88886c45720.mp4","poster":"/assets/exercises/eef62ff6cfbb842c.webp","darkPoster":"/assets/exercises/11657b94d6631874.webp","n":168,"dur":2.8},"Soccer":{"light":"/assets/exercises/a2ae531c152dfeed.mp4","dark":"/assets/exercises/6c6fdbe339a48074.mp4","poster":"/assets/exercises/6d6e227ecad0aad4.webp","darkPoster":"/assets/exercises/58e9220f291b715e.webp","n":192,"dur":3.2},"Track (Distance)":{"light":"/assets/exercises/611266b7934baf47.mp4","dark":"/assets/exercises/06a86c672be29ac1.mp4","poster":"/assets/exercises/ff5eb9ca3a6816b9.webp","darkPoster":"/assets/exercises/549ace5db65df522.webp","n":180,"dur":3.0},"Volleyball":{"light":"/assets/exercises/eac5236c182dd662.mp4","dark":"/assets/exercises/36b2b01abc13cd14.mp4","poster":"/assets/exercises/a10b13563611c1c8.webp","darkPoster":"/assets/exercises/7a8442233706fab1.webp","n":192,"dur":3.2},"Tennis":{"light":"/assets/exercises/7bf48d744d9e6640.mp4","dark":"/assets/exercises/0b593e6d13875de2.mp4","poster":"/assets/exercises/5c8aead13969e82f.webp","darkPoster":"/assets/exercises/20461678d30290ca.webp","n":180,"dur":3.0},"Badminton":{"light":"/assets/exercises/10bebf3daed9eec3.mp4","dark":"/assets/exercises/2cac6c17e6dee16a.mp4","poster":"/assets/exercises/6baf28c48918659c.webp","darkPoster":"/assets/exercises/49f92965f22b03e1.webp","n":192,"dur":3.2},"Pickleball":{"light":"/assets/exercises/a1c1e3c5d2672b8d.mp4","dark":"/assets/exercises/3f5996e83c822026.mp4","poster":"/assets/exercises/f31baf5cadefb968.webp","darkPoster":"/assets/exercises/8331093c0fab9358.webp","n":186,"dur":3.1},"Softball":{"light":"/assets/exercises/2fb6827544d62a67.mp4","dark":"/assets/exercises/61925a865d57b231.mp4","poster":"/assets/exercises/0c4aaed116f3dc82.webp","darkPoster":"/assets/exercises/006dae013a1239b8.webp","n":162,"dur":2.7}}
 let showing=''
-let inView=false,pausedByUser=reduce.matches,warm=false
+// near: the clips are within a screen of view. blocked: the browser refused autoplay, not the person.
+let inView=false,pausedByUser=reduce.matches,warm=false,near=false,stale=false,blocked=false
 function syncMotion(){
  const run=inView&&!document.hidden&&!pausedByUser&&!document.querySelector('dialog[open]')
  for(const v of [...drills,illustration]){
   if(!run){v.pause();continue}
   if(!v.paused)continue
   v.play().catch(e=>{
-   if(e.name==='NotAllowedError'&&!pausedByUser){pausedByUser=true;syncMotion()}
+   if(e.name==='NotAllowedError'&&!pausedByUser){pausedByUser=blocked=true;syncMotion()}
   })
  }
  const label=pausedByUser?'Play animations':'Pause animations'
@@ -1648,6 +1678,8 @@ function syncMotion(){
  motionSwitch.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+(pausedByUser?'<path fill="currentColor" d="M6 4v16l13-8Z"/>':'<path stroke-width="4" d="M8 5v14m8-14v14"/>')+'</svg>'
 }
 function showPath(){
+ // Choosing a sport is a tap, so a browser that blocked autoplay (Brave can) lets the clips play now.
+ if(blocked&&navigator.userActivation?.isActive)pausedByUser=blocked=false
  const name=$('sport').value||sampleSport
  const [slugs,skill,connection]=pathways[name]
  selector.value=name
@@ -1655,6 +1687,9 @@ function showPath(){
  $('skill').textContent=skill
  $('connection').textContent=connection
  illustration.setAttribute('aria-label',name+' · '+skill+'. '+connection)
+ // Far from the screen, the clips swap when they come near: a phone has few video decoders, so don't reload four clips nobody sees.
+ if(showing&&!near){stale=true;syncMotion();return}
+ stale=false
  if(showing!==name||illustration.dataset.theme!==theme){
   const asset=skills[name],dark=theme==='chalkboard'
   const time=showing===name&&!pausedByUser?illustration.currentTime:0
@@ -1686,11 +1721,13 @@ selector.onchange=()=>{
 }
 $('sport').addEventListener('change',showPath)
 $('boardSwitch').addEventListener('click',showPath)
-motionSwitch.onclick=()=>{pausedByUser=!pausedByUser;syncMotion()}
-reduce.addEventListener('change',()=>{pausedByUser=reduce.matches;if(pausedByUser){showing='';showPath()}else syncMotion()})
+motionSwitch.onclick=()=>{pausedByUser=!pausedByUser;blocked=false;syncMotion()}
+reduce.addEventListener('change',()=>{pausedByUser=reduce.matches;blocked=false;if(pausedByUser){showing='';showPath()}else syncMotion()})
 document.addEventListener('visibilitychange',syncMotion)
 const modalObserver=new MutationObserver(syncMotion)
 all('dialog').forEach(el=>modalObserver.observe(el,{attributes:true,attributeFilter:['open']}))
+// Swap stale clips before the in-view observer plays them, so a jump to the drills never starts the old sport.
+new IntersectionObserver(([entry])=>{near=entry.isIntersecting;if(near&&stale)showPath()},{rootMargin:'100% 0px'}).observe(document.querySelector('.progression'))
 new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;syncMotion()}).observe(document.querySelector('.progression'))
 // These clips load after the page, not with it: a screen before they scroll into view,
 // or a second after the page has loaded unless the phone is saving data.
