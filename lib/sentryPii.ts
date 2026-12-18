@@ -93,6 +93,7 @@ const SENSITIVE_KEYS = new Set([
   'birthday',
   'birthdate',
   'age',
+  'gender',
   // Free-text athlete fields
   'notes',
   'note',

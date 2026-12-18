@@ -12,6 +12,7 @@ import {
   toProfileMaxes,
   type ProfileMaxWithDate,
 } from '../lib/profileScreen'
+import { genderToSave, type Gender, type GenderAnswer } from '../lib/gender'
 import { programFeedbackContext } from '../lib/feedbackReportContext'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
@@ -58,10 +59,11 @@ export function useProfileScreen() {
         : toProfileFacts({
             name: user?.name,
             email: user?.email,
+            gender: user?.gender,
             program,
             intake: intakeHistory?.[0] ?? null,
           }),
-    [loading, user?.name, user?.email, program, intakeHistory]
+    [loading, user?.name, user?.email, user?.gender, program, intakeHistory]
   )
   const maxes: ProfileMaxWithDate[] = useMemo(() => toProfileMaxes(coreLifts ?? []), [coreLifts])
 
@@ -132,6 +134,8 @@ export function useProfileScreen() {
     [editing, sheetLifts, setMaxBySlug, setMultipleMaxes]
   )
 
+  const gender = useGenderSheet(user?._id, user?.gender ?? null)
+
   const single = sheetLifts.length === 1 ? sheetLifts[0] : null
   const sheet: MaxSheetState | null = sheetLifts.length
     ? {
@@ -154,9 +158,55 @@ export function useProfileScreen() {
     profile,
     maxes,
     sheet,
+    gender,
     editMax,
     addMaxes,
     closeSheet,
     saveMaxes,
+  }
+}
+
+/** The gender sheet: what it opened on, and the save. A failed save keeps the answer for a retry. */
+function useGenderSheet(userId: string | undefined, current: Gender | null) {
+  const setGender = useMutation(api.users.setGender)
+  const [open, setOpen] = useState(false)
+  // The value as the sheet opened, kept through the exit animation.
+  const [saved, setSaved] = useState<Gender | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submitting = useRef(false)
+
+  // Another account signing in closes the last athlete's sheet.
+  useEffect(() => setOpen(false), [userId])
+
+  return {
+    open,
+    saved,
+    saving,
+    error,
+    edit: () => {
+      if (submitting.current) return
+      setSaved(current)
+      setError(null)
+      setOpen(true)
+    },
+    close: () => {
+      if (!submitting.current) setOpen(false)
+    },
+    save: async (answer: GenderAnswer) => {
+      if (submitting.current) return
+      submitting.current = true
+      setSaving(true)
+      setError(null)
+      try {
+        await setGender({ gender: genderToSave(answer) })
+        setOpen(false)
+      } catch {
+        setError('Could not save. Check your connection and try again.')
+      } finally {
+        submitting.current = false
+        setSaving(false)
+      }
+    },
   }
 }

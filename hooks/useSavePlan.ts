@@ -6,6 +6,7 @@ import type { Id } from '../convex/_generated/dataModel'
 import { useAuth } from './useAuth'
 import { useFirstRunDraft } from './useFirstRunDraft'
 import { intakeArgs, isComplete } from '../lib/firstRun'
+import { genderToSave, type GenderAnswer } from '../lib/gender'
 import { TERMS_VERSION } from '../lib/legal'
 import { waitFor } from '../lib/waitFor'
 import { localDayArgs } from '../lib/weeksOnPlan'
@@ -32,6 +33,7 @@ export function useSavePlan() {
   const createUser = useMutation(api.users.createUser)
   const recordTermsAcceptance = useMutation(api.users.recordTermsAcceptance)
   const completeIntake = useMutation(api.userPrograms.completeIntake)
+  const setGender = useMutation(api.users.setGender)
 
   // Convex checks the caller's identity, so wait for the new session's token.
   const { isAuthenticated } = useConvexAuth()
@@ -41,7 +43,12 @@ export function useSavePlan() {
   }, [isAuthenticated])
 
   return useCallback(
-    async (account: { email?: string; name?: string }): Promise<SavePlanResult> => {
+    async (account: {
+      email?: string
+      name?: string
+      /** Left out when the athlete skipped the question, so a saved value stays. */
+      gender?: GenderAnswer
+    }): Promise<SavePlanResult> => {
       if (!draft || !isComplete(draft.answers)) throw new Error('Your answers are incomplete.')
       if (!(await waitFor(() => authed.current)))
         throw new Error('Sign-in is taking too long. Try again.')
@@ -108,9 +115,27 @@ export function useSavePlan() {
           }
         }
       }
+      // The plan is saved. The optional gender never holds it up or fails it,
+      // even on a server without setGender; Profile can set it later.
+      // An account that changed during the save gets no one else's answer.
+      if (account.gender && clerk.user?.id === clerkUser.id && ageCheckMatches(draft)) {
+        setGender({ gender: genderToSave(account.gender) }).catch(() =>
+          console.error('Saving the optional profile answer failed')
+        )
+      }
       return { keptExistingProgram: result.keptExistingProgram }
     },
-    [draft, ageCheckMatches, user, clerk, convex, createUser, recordTermsAcceptance, completeIntake]
+    [
+      draft,
+      ageCheckMatches,
+      user,
+      clerk,
+      convex,
+      createUser,
+      recordTermsAcceptance,
+      completeIntake,
+      setGender,
+    ]
   )
 }
 
