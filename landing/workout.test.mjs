@@ -262,3 +262,31 @@ test('switching sports keeps each sport’s plan and logged sets', async () => {
   expect(back.lineup).toContain('Logged · 10 reps')
   expect(back.video).not.toBe(basketball.video)
 })
+
+test('a paused demo plays once to load a frame before scrolling scrubs it', async () => {
+  // iOS Safari loads only the metadata of a clip that has not played, so a seek there shows nothing.
+  const calls = await page.evaluate(async () => {
+    const log = []
+    let ready = 1
+    let time = 0
+    Object.defineProperty(video, 'readyState', { get: () => ready })
+    Object.defineProperty(video, 'currentTime', {
+      get: () => time,
+      set: (t) => {
+        log.push('seek ' + t.toFixed(2))
+        time = t
+      },
+    })
+    video.play = () => {
+      log.push('play')
+      return Promise.resolve().then(() => (ready = 4))
+    }
+    video.pause = () => log.push('pause')
+    setFrame(0.5)
+    setFrame(0.6)
+    await new Promise((resolve) => setTimeout(resolve))
+    return log
+  })
+  const goblet = await page.evaluate(() => clip(active).n)
+  expect(calls).toEqual(['play', 'pause', 'seek ' + (Math.round(0.6 * goblet) / 60).toFixed(2)])
+})

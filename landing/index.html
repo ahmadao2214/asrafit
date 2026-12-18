@@ -1496,15 +1496,22 @@ function startVideo(){
  video.play().catch(e=>{if(e.name!=='AbortError'&&key===mediaKey){manual=false;playback(false)}})
 }
 function applySeek(){
- if(playing||video.seeking||video.readyState<1||seekGoal===null)return
+ if(playing||video.seeking||video.readyState<2||seekGoal===null)return
  const target=seekGoal;seekGoal=null
  if(Math.abs(video.currentTime-target)>.007)video.currentTime=target
 }
-video.onseeked=video.onloadedmetadata=applySeek
+video.onseeked=video.onloadeddata=applySeek
+// iOS Safari loads only a paused clip's metadata, so scrolling had no frame to show. Playing it once, muted, loads one.
+let primed=''
+function prime(){
+ if(playing||video.readyState>=2||primed===mediaKey)return
+ const key=primed=mediaKey
+ video.play().then(()=>{if(!playing&&key===mediaKey){video.pause();seekGoal=frame/60;applySeek()}}).catch(e=>{if(e.name==='AbortError'&&key===mediaKey)primed=''})
+}
 function setFrame(phase){
  const x=clip(active)
  frame=Math.min(x.n-1,Math.round(phase*x.n))
- seekGoal=frame/60;applySeek()
+ seekGoal=frame/60;prime();applySeek()
 }
 function playback(on){
  if(on===playing&&$('pause').innerHTML)return
