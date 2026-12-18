@@ -568,6 +568,9 @@ describe('equipment fixture', () => {
     const rows = preview!.exercises
     expect(rows[squat].exercise?.slug).toBe('bodyweight_squat')
     expect(rows[gap].exercise?.slug).toBe('trap_bar_deadlift')
+    // Each row names what it needs beyond bodyweight, for "Needs trap bar" on the row
+    expect(rows[squat].equipmentNeeds).toEqual([])
+    expect(rows[gap].equipmentNeeds).toContain('trap bar')
     const previewExerciseIds = rows.map((row) => row.exerciseId)
     await athlete.mutation(api.gppWorkoutSessions.startSession, {
       templateId,

@@ -146,7 +146,7 @@ export default function AthleteSettingsScreen() {
       <SettingsScreen
         sport={sport}
         scheme={scheme}
-        equipmentMode={equipmentSetup?.mode}
+        equipmentSetup={equipmentSetup ?? undefined}
         connectorAddress={address}
         showAssistant={Boolean(user) && (assistant.eligible === true || assistantRestricted)}
         assistantChecked={assistant.eligible !== undefined}

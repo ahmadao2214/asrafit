@@ -50,6 +50,11 @@ describe('equipment flow', () => {
     const journey = loadFlow(path.join(root, '.maestro/journeys/workout-equipment.yaml'))
     const ids = journey.commands.map((step) => step.tapOn?.id?.split('|')[0]).filter(Boolean)
     expect(ids).toContain('workout-equipment-home')
+    // The session the inspect expects (Home with no gear) is the Bodyweight preset
+    expect(ids).toContain('workout-equipment-bodyweight')
+    expect(ids.indexOf('workout-equipment-bodyweight')).toBeLessThan(
+      ids.indexOf('workout-detail-primary')
+    )
     expect(ids.filter((id) => id === 'equipment-restore-back_squat')).toHaveLength(2)
     expect(ids.indexOf('equipment-skip-trap_bar_deadlift')).toBeGreaterThan(0)
     expect(ids.indexOf('workout-detail-primary')).toBeGreaterThan(

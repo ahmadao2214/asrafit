@@ -143,6 +143,7 @@ describe('Workout detail', () => {
     }
     const gap = {
       ...template.exercises[2],
+      equipmentNeeds: ['barbell'],
       equipmentChange: {
         sourceSlug: 'romanian_deadlift',
         sourceName: 'Romanian Deadlift',
@@ -170,8 +171,9 @@ describe('Workout detail', () => {
       ],
     }
     const view = renderRoute()
-    fireEvent.press(view.getByTestId('workout-equipment'))
+    // Home with no gear saved yet: the lifts preview as bodyweight while the list opens
     fireEvent.press(view.getByTestId('workout-equipment-home'))
+    expect(view.getByTestId('workout-equipment-home').props.accessibilityState.selected).toBe(true)
     expect(view.getByText('Bodyweight Squat')).toBeTruthy()
     // One control per swap, no caption: the Home setting already says why
     expect(view.queryByTestId('equipment-swap-goblet_squat')).toBeNull()
@@ -182,12 +184,15 @@ describe('Workout detail', () => {
       'Use Bodyweight Squat'
     )
     expect(view.queryByText(/Requires/)).toBeNull()
-    expect(view.getByTestId('equipment-gap-romanian_deadlift')).toHaveTextContent('Needs Barbell')
+    // The row names the gear; the note under it is only the Skip
+    expect(view.getByTestId('workout-detail-lift-romanian_deadlift-supporting')).toHaveTextContent(
+      'Needs barbell'
+    )
+    expect(view.queryByTestId('equipment-gap-romanian_deadlift')).toBeNull()
     fireEvent.press(view.getByTestId('equipment-skip-romanian_deadlift'))
     expect(view.getByTestId('equipment-skip-romanian_deadlift')).toHaveTextContent('Undo skip')
     // The row itself says so before Start saves the skip
     expect(view.getByRole('button', { name: /^Romanian Deadlift, .*Skipped$/ })).toBeTruthy()
-    expect(view.queryByTestId('equipment-gap-romanian_deadlift')).toBeNull()
     await act(async () => {
       fireEvent.press(view.getByTestId('workout-detail-primary'))
     })

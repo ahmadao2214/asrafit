@@ -100,7 +100,11 @@ export function SessionRow({
           >
             <YStack flex={1} gap="$0.5">
               <Body fontWeight="600">{title}</Body>
-              {supporting ? <Supporting numeric>{supporting}</Supporting> : null}
+              {supporting ? (
+                <Supporting numeric testID={`${testID}-supporting`}>
+                  {supporting}
+                </Supporting>
+              ) : null}
             </YStack>
             {value ? (
               <SectionTitle
@@ -210,9 +214,10 @@ function WorkoutDetailInner({
           </XStack>
         ) : null}
         {equipment ? <WorkoutEquipment equipment={equipment} disabled={starting} /> : null}
-        {data.equipment && equipment?.setup.mode !== 'home' ? (
+        {/* With a setup to pick, each lift row names its own gear */}
+        {data.equipment && !equipment ? (
           <XStack gap="$2" items="baseline" flexWrap="wrap">
-            <Supporting>{equipment ? 'Needed' : 'Equipment'}</Supporting>
+            <Supporting>Equipment</Supporting>
             <Supporting opacity={1} fontWeight="600" flex={1}>
               {data.equipment}
             </Supporting>

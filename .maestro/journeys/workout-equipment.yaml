@@ -12,14 +12,15 @@ url: ${VERIFY_URL}
     visible:
       id: workout-detail-title
     timeout: 30000
+# Gym, Home and Bodyweight sit on the page; one tap changes the lifts.
 - assertVisible:
-    id: "workout-equipment|Training at Gym"
-- assertVisible: "(?i)(Training at )?Gym"
+    id: "workout-equipment-gym|Gym"
+- assertVisible:
+    id: "workout-equipment-bodyweight|Bodyweight"
 - assertNotVisible:
     id: equipment-restore-back_squat
 - takeScreenshot: 01-gym
-- tapOn:
-    id: "workout-equipment|Training at Gym"
+# No Home gear saved yet, so Home opens its gear list.
 - tapOn:
     id: "workout-equipment-home|Home"
 - assertVisible:
@@ -29,13 +30,10 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: workout-equipment-gear-dumbbell
 - tapOn:
-    id: "workout-equipment-home|Home"
-- assertVisible:
-    id: "workout-equipment-gear-dumbbell|Dumbbells"
-- takeScreenshot: 02-home
-# Collapse the picker so the first two lifts fit on short screens.
-- tapOn:
-    id: "workout-equipment|Training at Home"
+    id: "workout-equipment-bodyweight|Bodyweight"
+- assertNotVisible:
+    id: workout-equipment-gear-dumbbell
+- takeScreenshot: 02-bodyweight
 - repeat:
     while:
       notVisible:
@@ -59,16 +57,15 @@ url: ${VERIFY_URL}
 - repeat:
     while:
       notVisible:
-        id: equipment-gap-trap_bar_deadlift
+        id: equipment-skip-trap_bar_deadlift
     times: 3
     commands:
       - swipe:
           start: 50%, 70%
           end: 50%, 45%
           duration: 500
-- assertVisible:
-    id: equipment-gap-trap_bar_deadlift
-    text: "Needs trap bar.*"
+# The lift row names its gear; the note under it is only the Skip.
+- assertVisible: "Needs trap bar.*"
 - takeScreenshot: 05-no-substitute
 - tapOn:
     id: "equipment-skip-trap_bar_deadlift|Skip, Trap Bar Deadlift"
@@ -88,8 +85,8 @@ url: ${VERIFY_URL}
       text: "(?i)Bodyweight Squat"
     timeout: 30000
 - assertVisible:
-    id: "workout-equipment-locked|Home equipment locked for this workout"
-    text: "Home.*"
+    id: "workout-equipment-locked|Bodyweight equipment locked for this workout"
+    text: "Bodyweight.*"
 - assertNotVisible:
     id: workout-equipment-home
 # Native can expose the accessible set button instead of the nested load.
@@ -115,8 +112,8 @@ url: ${VERIFY_URL}
       text: "(?i)Bodyweight Squat"
     timeout: 30000
 - assertVisible:
-    id: "workout-equipment-locked|Home equipment locked for this workout"
-    text: "Home.*"
+    id: "workout-equipment-locked|Bodyweight equipment locked for this workout"
+    text: "Bodyweight.*"
 - assertVisible:
     id: execute-set-1-done
 - takeScreenshot: 08-resumed

@@ -4,14 +4,14 @@ The equipment persona uses the generated Moderate Football workout in GPP week 1
 
 ## Sub-features
 
-- `workout-equipment` ("Training at Gym" or "Training at Home") opens the inline Gym and Home choices. Home with nothing checked is bodyweight only. The gear checkboxes are optional and list only the gear this workout's lifts or their replacements can use (of dumbbells, bands, bench, kettlebells, pull-up bar, box, medicine ball, suspension straps). They decide which replacement each gear-dependent lift gets (`HOME_SWAPS`, best guess pending Greg's review). The equipment persona uses the fixed `TEST_SWAPS` instead, so this journey doesn't move when the live list does.
+- `workout-equipment` is a segmented choice right under the meta line: `workout-equipment-gym`, `-home` and `-bodyweight`. Bodyweight is stored as Home with nothing checked. Home folds its gear behind a "Home gear" row (`workout-equipment-gear`) that names what is ticked; with nothing saved yet, tapping Home opens the list. Leaving Home and coming back restores the ticks. The checkboxes list only the gear this workout's lifts or their replacements can use (of dumbbells, bands, bench, kettlebells, pull-up bar, box, medicine ball, suspension straps). They decide which replacement each gear-dependent lift gets (`HOME_SWAPS`, best guess pending Greg's review). The equipment persona uses the fixed `TEST_SWAPS` instead, so this journey doesn't move when the live list does.
 - A swapped lift has one control and no caption. `equipment-restore-back_squat` reads "Use Back Squat" on the replacement and "Use Bodyweight Squat" on the restored original.
-- `equipment-gap-trap_bar_deadlift` reads "Needs trap bar". `equipment-skip-trap_bar_deadlift` skips this exercise for today and then reads "Undo skip"; the row's note reads Skipped before Start.
-- `workout-equipment-locked` shows Home during execution and after resume. Back on the workout page a started workout ends its meta line with "· Home" and a lock, and the picker is gone (`workout-equipment-locked-detail`); a unit test covers it, since this journey resumes straight into the workout. The first logged set stays with Bodyweight Squat.
+- Every lift row's line names the gear it needs beyond bodyweight ("Needs trap bar", "50 lb · Needs dumbbells"), or reads Bodyweight; the row's `-supporting` testID carries it. The Needed line under the title is gone. `equipment-skip-trap_bar_deadlift` skips this exercise for today and then reads "Undo skip"; the row's note reads Skipped before Start.
+- `workout-equipment-locked` shows Bodyweight (or Home) during execution and after resume. Back on the workout page a started workout ends its meta line with "· Bodyweight" (or Gym or Home) and a lock, and the picker is gone (`workout-equipment-locked-detail`); a unit test covers it, since this journey resumes straight into the workout. The first logged set stays with Bodyweight Squat.
 
 ## How to get to it (user POV)
 
-On Today, tap the workout title. Open Training at Gym, try Home, switch back to Gym, then choose Home again. Collapse the picker, restore Back Squat, then choose Bodyweight Squat again. Skip Trap Bar Deadlift. Start Workout, skip warm-up, log a set, pause and exit, then resume from Today.
+On Today, tap the workout title. Tap Home (its gear list opens), switch back to Gym, then choose Bodyweight. Restore Back Squat, then choose Bodyweight Squat again. Skip Trap Bar Deadlift. Start Workout, skip warm-up, log a set, pause and exit, then resume from Today.
 
 Use [First Run](./first-run.md) or [App settings](./app-settings.md) to change the default for future workouts.
 
@@ -23,7 +23,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passes. The E2E deployment h
 - Android uses the E2E release APK and `node scripts/verify/android.mjs run workout-equipment`. The native entry signs in with the runner's fresh persona. Evidence goes to `e2e-artifacts/android/workout-equipment/`.
 - On a dedicated iOS simulator with an E2E build, create a persona with `node scripts/verify/persona.mjs create --state equipment --json` and sign in with its email and Clerk test code. Start on Today and run `maestro test -e VERIFY_URL=native .maestro/native/workout-equipment.yaml`. Inspect with `node scripts/verify/persona.mjs inspect <email> --json` before `node scripts/verify/run.mjs teardown`.
 - Web and Android inspect before cleanup. Require one in-progress Home session with empty gear and an unchanged Gym program. Check each main prescription's source ID against the template and the chosen ID against the saved exercise. The first main lift must change from Back Squat to Bodyweight Squat and have a logged set. The second stays Trap Bar Deadlift with every set skipped.
-- Review `01-gym` through `08-resumed` in both appearances. With VoiceOver or TalkBack, verify the selected setup, original and replacement names, missing gear, skip action, and Home lock announcement. Check that the current set reads Bodyweight and keeps its logged state after resume.
+- Review `01-gym` through `08-resumed` in both appearances. With VoiceOver or TalkBack, verify the selected setup, original and replacement names, missing gear, skip action, and Bodyweight lock announcement. Check that the current set reads Bodyweight and keeps its logged state after resume.
 
 ## Gotchas
 

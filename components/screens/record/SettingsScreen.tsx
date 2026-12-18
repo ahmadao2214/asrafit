@@ -18,7 +18,7 @@ import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
 import { CONNECTOR_NAME } from '../../../lib/connectorPrompt'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import type { EquipmentSetup } from '../../../lib/trainingEquipment'
+import { setupLabel, type EquipmentSetup } from '../../../lib/trainingEquipment'
 import {
   Body,
   Divider,
@@ -73,7 +73,7 @@ export interface SettingsReplayRow {
 export interface SettingsScreenProps {
   sport: Sport | string
   scheme: Scheme
-  equipmentMode?: EquipmentSetup['mode']
+  equipmentSetup?: EquipmentSetup
   /**
    * The MCP connector address. A real build derives it from its Convex
    * URL; `null` says the build has none. Defaults to a sample for stories.
@@ -127,7 +127,7 @@ export interface SettingsScreenProps {
 export function SettingsScreen({
   sport,
   scheme,
-  equipmentMode,
+  equipmentSetup,
   connectorAddress = 'https://example.convex.site/mcp',
   showAssistant = true,
   assistantChecked = false,
@@ -170,7 +170,7 @@ export function SettingsScreen({
       overlay={overlay}
       testID={testID}
     >
-      {equipmentMode ? (
+      {equipmentSetup ? (
         <RecordGroup
           sport={sport}
           scheme={scheme}
@@ -180,7 +180,7 @@ export function SettingsScreen({
           <RecordRow
             icon={Dumbbell}
             label="Training equipment"
-            value={equipmentMode === 'gym' ? 'Gym' : 'Home'}
+            value={setupLabel(equipmentSetup)}
             onPress={open('equipment')}
             testID={`${testID}-equipment`}
           />

@@ -13,7 +13,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-const home = { mode: 'home' as const, gear: [] }
+const home = { mode: 'home' as const, gear: ['dumbbell'] }
 
 function equipment(locked: boolean): WorkoutEquipmentProps {
   return { setup: home, locked, changes: [], onChange: jest.fn() }
@@ -33,13 +33,17 @@ const swap = {
 }
 
 describe('WorkoutEquipment', () => {
-  it('names where the athlete trains and opens the picker', () => {
-    const { getByRole, getByTestId } = render(
-      <WorkoutEquipment equipment={equipment(false)} disabled={false} />,
+  it('shows Gym, Home and Bodyweight with the Home gear folded', () => {
+    const onChange = jest.fn()
+    const { getByTestId, getByRole, queryAllByRole } = render(
+      <WorkoutEquipment equipment={{ ...equipment(false), onChange }} disabled={false} />,
       { wrapper: AllTheProviders }
     )
-    fireEvent.press(getByRole('button', { name: 'Training at Home' }))
-    expect(getByTestId('workout-equipment-home')).toBeTruthy()
+    expect(getByTestId('workout-equipment-home').props.accessibilityState.selected).toBe(true)
+    expect(getByRole('button', { name: 'Home gear: Dumbbells' })).toBeTruthy()
+    expect(queryAllByRole('checkbox')).toHaveLength(0)
+    fireEvent.press(getByTestId('workout-equipment-gym'))
+    expect(onChange).toHaveBeenCalledWith({ mode: 'gym', gear: [] })
   })
 
   it("leaves a started workout's setup to the meta line", () => {
@@ -82,7 +86,7 @@ describe('EquipmentNote', () => {
     ).toBeTruthy()
   })
 
-  it('names the missing gear when nothing can replace a lift', () => {
+  it('offers Skip for a lift nothing can replace, leaving the gear to the row', () => {
     const gap = {
       ...swap,
       name: 'Trap Bar Deadlift',
@@ -94,9 +98,25 @@ describe('EquipmentNote', () => {
     const view = render(<EquipmentNote change={gap} disabled={false} />, {
       wrapper: AllTheProviders,
     })
-    expect(view.getByText('Needs trap bar')).toBeTruthy()
-    view.rerender(<EquipmentNote change={{ ...gap, skipped: true }} disabled={false} />)
     expect(view.queryByText('Needs trap bar')).toBeNull()
+    expect(view.getByRole('button', { name: 'Skip, Trap Bar Deadlift' })).toBeTruthy()
+    view.rerender(<EquipmentNote change={{ ...gap, skipped: true }} disabled={false} />)
     expect(view.getByRole('button', { name: 'Undo skip, Trap Bar Deadlift' })).toBeTruthy()
+  })
+
+  it('names the drill and its missing gear inside the Warm-up row', () => {
+    const gap = {
+      ...swap,
+      name: 'Box Jump',
+      sourceName: 'Box Jump',
+      sourceSlug: 'box_jump',
+      replacementName: undefined,
+      missing: ['box'],
+      warmup: true,
+    }
+    const view = render(<EquipmentNote change={gap} disabled={false} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(view.getByText('Box Jump · Needs box')).toBeTruthy()
   })
 })

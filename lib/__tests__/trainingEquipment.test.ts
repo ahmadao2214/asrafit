@@ -1,4 +1,22 @@
-import { GYM_SETUP, HOME_GEAR, normalizeEquipmentSetup } from '../trainingEquipment'
+import {
+  BODYWEIGHT_SETUP,
+  GYM_SETUP,
+  HOME_GEAR,
+  normalizeEquipmentSetup,
+  presetOf,
+  setupLabel,
+} from '../trainingEquipment'
+
+describe('presetOf', () => {
+  it('reads Home with nothing ticked as Bodyweight', () => {
+    expect(presetOf(GYM_SETUP)).toBe('gym')
+    expect(presetOf({ mode: 'home', gear: ['dumbbell'] })).toBe('home')
+    expect(presetOf(BODYWEIGHT_SETUP)).toBe('bodyweight')
+    expect(
+      [GYM_SETUP, { mode: 'home' as const, gear: ['band'] }, BODYWEIGHT_SETUP].map(setupLabel)
+    ).toEqual(['Gym', 'Home', 'Bodyweight'])
+  })
+})
 
 describe('normalizeEquipmentSetup', () => {
   it('uses an empty gym for legacy, malformed and gym setups', () => {

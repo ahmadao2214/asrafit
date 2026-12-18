@@ -246,6 +246,7 @@ export interface SegmentedProps<T extends string> {
    * segments beside other controls (Week | Month). Labels never wrap.
    */
   fitContent?: boolean
+  disabled?: boolean
   testID: string
 }
 
@@ -262,8 +263,10 @@ export function Segmented<T extends string>({
   onChange,
   label,
   fitContent = false,
+  disabled = false,
   testID,
 }: SegmentedProps<T>) {
+  const pick = disabled || !onChange ? undefined : onChange
   const roles = useSystemRoles()
   const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
   return (
@@ -287,10 +290,11 @@ export function Segmented<T extends string>({
             testID={`${testID}-${option.value}`}
             role="radio"
             accessibilityRole="radio"
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, disabled }}
             aria-checked={selected}
-            onPress={() => onChange?.(option.value)}
-            {...spaceActivates(onChange ? () => onChange(option.value) : undefined)}
+            disabled={disabled}
+            onPress={() => pick?.(option.value)}
+            {...spaceActivates(pick ? () => pick(option.value) : undefined)}
             style={({ pressed }): ViewStyle => ({
               ...(fitContent ? { flexGrow: 1, flexShrink: 0 } : { flex: 1 }),
               minHeight: MIN_TOUCH,
@@ -301,7 +305,7 @@ export function Segmented<T extends string>({
               backgroundColor: 'transparent',
               alignItems: 'center',
               justifyContent: 'center',
-              opacity: pressed ? MUTED_OPACITY : 1,
+              opacity: pressed || disabled ? MUTED_OPACITY : 1,
               cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
             })}
           >

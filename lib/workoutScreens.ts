@@ -37,7 +37,7 @@ export interface LiftRow {
   name: string
   /** "4 × 6", or "3 × 30s". Tabular. */
   prescription: string
-  /** "135 lb", "Bodyweight", or empty. */
+  /** "135 lb", "Needs dumbbells", "Bodyweight", or empty. */
   note: string
 }
 
@@ -237,6 +237,8 @@ export interface FinishData {
 /** A template exercise as the scaled Convex queries return it. */
 export interface PrescribedExercise {
   equipmentSkipped?: boolean
+  /** What the lift needs beyond bodyweight, readable: ["dumbbells", "bench"]. */
+  equipmentNeeds?: readonly string[]
   exerciseId: string
   sets: number
   reps: string
@@ -336,14 +338,15 @@ export function prescriptionWithLoad(exercise: PrescribedExercise): string {
 }
 
 /**
- * The line under a lift's name: its load when there is one, or "Bodyweight".
- * Otherwise nothing: the list is for reading, and the load is chosen in the
- * workout, so the row doesn't ask for one or show the share of the max.
+ * The line under a lift's name: its load when there is one, then the gear it
+ * needs ("Needs dumbbells, bench"), or "Bodyweight" when it needs none. The
+ * row never asks for a load or shows the share of the max: the load is chosen
+ * in the workout.
  */
 export function liftNote(exercise: PrescribedExercise): string {
-  const load = formatLoad(exercise.targetWeight)
-  if (load) return load
-  return exercise.isBodyweight ? 'Bodyweight' : ''
+  const needs = exercise.equipmentNeeds?.length ? `Needs ${exercise.equipmentNeeds.join(', ')}` : ''
+  const note = [formatLoad(exercise.targetWeight), needs].filter(Boolean).join(' · ')
+  return note || (exercise.isBodyweight ? 'Bodyweight' : '')
 }
 
 /** "single_leg" → "Single leg". */

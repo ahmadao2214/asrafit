@@ -170,6 +170,25 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(rpeLabel({ min: 8, max: 9 })).toBe('RPE 8–9')
   })
 
+  it('names the gear a lift needs, after its load and in place of Bodyweight', () => {
+    expect(liftNote({ ...pallof, equipmentNeeds: ['cable machine'] })).toBe('Needs cable machine')
+    expect(liftNote({ ...carry, targetWeight: 50, equipmentNeeds: ['dumbbells'] })).toBe(
+      '50 lb · Needs dumbbells'
+    )
+    expect(
+      liftNote({
+        exerciseId: 'pull',
+        sets: 3,
+        reps: '5',
+        isBodyweight: true,
+        equipmentNeeds: ['pull-up bar'],
+      })
+    ).toBe('Needs pull-up bar')
+    expect(
+      liftNote({ exerciseId: 'x', sets: 1, reps: '5', isBodyweight: true, equipmentNeeds: [] })
+    ).toBe('Bodyweight')
+  })
+
   it("labels the set rows in the prescription's unit", () => {
     const rows = (exercise: PrescribedExercise, sets: SetData[]) =>
       executeData({ exercises: [exercise], position: 0, sets, rest: null }).sets.map(
