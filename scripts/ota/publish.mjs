@@ -4,6 +4,7 @@
  *
  *   bun run ota:publish --message "What changed" --dry-run
  *   bun run ota:publish --message "What changed"
+ *   bun run ota:publish --message "..." --skip-if-superseded   # CI: main moved on, so exit quietly
  *
  * Why not plain `eas update`:
  * - It doesn't read eas.json's `env`, so the app would ship with no backend address.
@@ -23,11 +24,19 @@ const PLATFORMS = ['ios', 'android']
 const CONVEX_EXAMPLE_HOST = 'happy-otter-123.convex.cloud'
 
 export function parseArgs(argv) {
-  const options = { message: '', channel: 'production', platform: 'ios', dryRun: false }
+  const options = {
+    message: '',
+    channel: 'production',
+    platform: 'ios',
+    dryRun: false,
+    skipIfSuperseded: false,
+  }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--dry-run') {
       options.dryRun = true
+    } else if (arg === '--skip-if-superseded') {
+      options.skipIfSuperseded = true
     } else if (['--message', '--channel', '--platform'].includes(arg)) {
       const value = argv[i + 1]
       if (!value || value.startsWith('--')) throw new Error(`${arg} needs a value`)
@@ -134,13 +143,23 @@ export function updateEnvProblems(
   ]
 }
 
+export const NOT_LATEST = "this is not origin/main's latest commit"
+
 /** Why this checkout can't ship to production, or an empty list. */
 export function checkoutProblems({ status, head, main }) {
   const problems = []
   if (status.trim()) problems.push('there are uncommitted changes')
   // An older commit of main would put testers back on old code
-  if (head !== main) problems.push("this is not origin/main's latest commit")
+  if (head !== main) problems.push(NOT_LATEST)
   return problems
+}
+
+/**
+ * In CI a newer merge can land while this one runs. Its own run ships the newer
+ * code, so this one stops without failing. Uncommitted changes still fail.
+ */
+export function supersededOnly(problems) {
+  return problems.length === 1 && problems[0] === NOT_LATEST
 }
 
 function run(command, args, { env, quiet = false } = {}) {
@@ -169,7 +188,7 @@ function output(command, args) {
 const eas = (flags, ...rest) => ['--yes', 'eas-cli@latest', ...flags.split(' '), ...rest]
 
 function main() {
-  const { message, channel, platform, dryRun } = parseArgs(process.argv.slice(2))
+  const { message, channel, platform, dryRun, skipIfSuperseded } = parseArgs(process.argv.slice(2))
   const easJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'eas.json'), 'utf8'))
   const { name: profile, env, environment, store } = profileForChannel(easJson, channel)
 
@@ -181,6 +200,10 @@ function main() {
       head: output('git', ['rev-parse', 'HEAD']).trim(),
       main: output('git', ['rev-parse', 'origin/main']).trim(),
     })
+    if (skipIfSuperseded && supersededOnly(problems)) {
+      console.log(`Main has moved past this commit: its own run updates "${channel}". Skipping.`)
+      return
+    }
     if (problems.length > 0) {
       const text = `${channel} updates ship from a clean main: ${problems.join(' and ')}.`
       if (!dryRun) throw new Error(text)

@@ -1,0 +1,172 @@
+# Ships every merge to main. See docs/BUILDS.md, "What a merge ships".
+#
+# - JavaScript only: an over-the-air update (iOS `testflight`, Android `preview`) and a
+#   web deploy to app.asrafit.app. The merge is Azhar's yes for both (2026-12-18).
+# - Native code changed (no build has this fingerprint): the web deploy, and one build per
+#   platform, which waits for Azhar's tap in the `native-build` environment.
+# - Nothing ships if production Convex lacks a function the app calls. Convex deploys stay
+#   manual; after one, re-run this workflow.
+#
+# Keys live in the `release` and `native-build` environments, which only main can use.
+# A pull request that touches the pipeline gets a dry-run plan with no keys.
+name: Release on main
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/release-on-main.yml'
+      - '.eas/workflows/**'
+      - 'scripts/release/**'
+      - 'scripts/ota/**'
+      - 'fingerprint.config.js'
+
+permissions:
+  contents: read
+
+jobs:
+  # What this merge needs: update, web, build or nothing.
+  plan:
+    name: Plan
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    outputs:
+      update_ios: ${{ steps.plan.outputs.update_ios }}
+      update_android: ${{ steps.plan.outputs.update_android }}
+      build: ${{ steps.plan.outputs.build }}
+      build_ios: ${{ steps.plan.outputs.build_ios }}
+      build_android: ${{ steps.plan.outputs.build_android }}
+      web: ${{ steps.plan.outputs.web }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - run: bun install --frozen-lockfile
+      - id: plan
+        run: node scripts/release/plan.mjs
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY_PROD }}
+
+  # Phone updates. Runs one at a time; a newer merge replaces a waiting older one.
+  update:
+    name: Update phones
+    needs: plan
+    if: needs.plan.outputs.update_ios == 'true' || needs.plan.outputs.update_android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    concurrency:
+      group: release-update
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - run: bun install --frozen-lockfile
+      - name: Update iOS (testflight)
+        if: needs.plan.outputs.update_ios == 'true'
+        run: bun run ota:publish --channel testflight --platform ios --message "$(git log -1 --format='%s (%h)')" --skip-if-superseded
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Update Android (preview)
+        if: needs.plan.outputs.update_android == 'true'
+        run: bun run ota:publish --channel preview --platform android --message "$(git log -1 --format='%s (%h)')" --skip-if-superseded
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+  # app.asrafit.app. Runs one at a time; a newer merge replaces a waiting older one.
+  web:
+    name: Deploy web app
+    needs: plan
+    if: needs.plan.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    concurrency:
+      group: release-web
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - run: bun install --frozen-lockfile
+      - name: Install Chromium for the smoke test
+        run: ./node_modules/.bin/playwright-core install --with-deps chromium-headless-shell
+      - name: Skip if main moved on
+        id: latest
+        run: |
+          git fetch --quiet origin main
+          echo "current=$([ "$(git rev-parse origin/main)" = "$GITHUB_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.latest.outputs.current == 'true'
+        run: node scripts/release/deploy-web.mjs
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+  # Builds cost money, so each waits for Azhar's tap. Only the newest waiting one is kept.
+  build:
+    name: Build (waits for Azhar)
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: native-build
+    concurrency:
+      group: release-build
+      cancel-in-progress: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build iOS (tag → TestFlight)
+        if: needs.plan.outputs.build_ios == 'true'
+        run: node scripts/release/trigger-build.mjs --platform ios --sha "$GITHUB_SHA"
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Build Android (tag → preview APK)
+        if: needs.plan.outputs.build_android == 'true'
+        run: node scripts/release/trigger-build.mjs --platform android --sha "$GITHUB_SHA"
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+  # Pull requests that change the pipeline: plan the PR against its base, ship nothing.
+  plan-dry-run:
+    name: Plan (dry run)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - run: bun install --frozen-lockfile
+      - run: node scripts/release/plan.mjs --base "${{ github.event.pull_request.base.sha }}" --fingerprints base --dry-run
+      - run: node scripts/release/trigger-build.mjs --platform ios --sha "$(git rev-parse HEAD)" --dry-run

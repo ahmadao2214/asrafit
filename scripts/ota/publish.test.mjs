@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import {
   bundleProblems,
   checkoutProblems,
+  supersededOnly,
   exportEnv,
   launchBundle,
   parseArgs,
@@ -24,7 +25,9 @@ describe('ota:publish options', () => {
       channel: 'production',
       platform: 'ios',
       dryRun: false,
+      skipIfSuperseded: false,
     })
+    expect(parseArgs(['--message', 'x', '--skip-if-superseded']).skipIfSuperseded).toBe(true)
     expect(() => parseArgs([])).toThrow('--message')
     expect(() => parseArgs(['--message', '--dry-run'])).toThrow('needs a value')
     expect(() => parseArgs(['--message', 'x', '--platform', 'web'])).toThrow('--platform')
@@ -127,6 +130,10 @@ describe('ota:publish checkout', () => {
   it("ships production only from a clean copy of main's latest commit", () => {
     expect(checkoutProblems({ status: '', head: 'b', main: 'b' })).toEqual([])
     expect(checkoutProblems({ status: '', head: 'a', main: 'b' })).toHaveLength(1)
+    // CI skips quietly when only a newer merge is in the way, never over uncommitted changes
+    expect(supersededOnly(checkoutProblems({ status: '', head: 'a', main: 'b' }))).toBe(true)
+    expect(supersededOnly(checkoutProblems({ status: ' M x', head: 'a', main: 'b' }))).toBe(false)
+    expect(supersededOnly(checkoutProblems({ status: ' M x', head: 'b', main: 'b' }))).toBe(false)
     expect(checkoutProblems({ status: ' M app.json\n', head: 'b', main: 'b' })).toHaveLength(1)
   })
 })

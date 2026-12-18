@@ -11,7 +11,7 @@ Status: approved by Azhar on 2026-12-18 with the decisions below. Written 2026-1
 4. **The Vercel Git link on `wanderfit-web-beta` is disconnected** (done 2026-12-18). The pipeline is now the only thing that deploys app.asrafit.app.
 5. **Budget: stay inside the $45 credit.** That is 15 iOS ($30) plus 15 Android ($15) builds a cycle. The build prompt shows what the cycle has spent so far. Friday-only releases end, because builds now happen only when native code changes.
 
-GitHub environments: `release` (main only, no reviewer) holds the Expo, Vercel and Convex keys, and `ios-build` (main only, Azhar reviews) gates both builds.
+GitHub environments: `release` (main only, no reviewer) holds the Expo, Vercel and Convex keys, and `native-build` (main only, Azhar reviews) gates both builds.
 
 ## The answer first: do merges spend builds today?
 
@@ -50,7 +50,7 @@ One GitHub Actions workflow, `release-on-main.yml`. It costs nothing because the
    - Ask for **one** iOS build by pushing a `testflight-<date>-<sha>` tag, the same single trigger as a manual release.
    - Android gets a notice only, unless you want it built too (question 3).
 
-**Approvals.** See Decisions: merging is the yes for the update and the web deploy. A build waits for Azhar's tap in the `ios-build` environment, which works from the GitHub app on his phone. If several merges queue up, only the newest waits and older pending runs are dropped. Nothing goes to the `production` channel: it stays blocked until the sign-in cutover.
+**Approvals.** See Decisions: merging is the yes for the update and the web deploy. A build waits for Azhar's tap in the `native-build` environment, which works from the GitHub app on his phone. If several merges queue up, only the newest waits and older pending runs are dropped. Nothing goes to the `production` channel: it stays blocked until the sign-in cutover.
 
 ## Pieces
 
