@@ -145,7 +145,7 @@ export function sharedBackendProblems(easJson, { profile, env } = {}) {
     problems.push(
       `profiles ${group.map((p) => p.name).join(' and ')} share a Convex deployment but sign in ` +
         'with different Clerk instances; Convex trusts one issuer, so give each Clerk instance ' +
-        'its own Convex deployment (move preview off the production deployment)'
+        'its own Convex deployment (move the development-instance profiles off the production deployment)'
     )
   }
   return problems

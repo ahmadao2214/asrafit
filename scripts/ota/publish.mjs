@@ -44,7 +44,12 @@ export function parseArgs(argv) {
   return options
 }
 
-/** The build profile that listens on a channel, with the env its builds were made with. */
+/**
+ * The build profile that listens on a channel, with the env its builds were
+ * made with, the EAS environment its stored variables come from (a profile
+ * not named after one, like testflight, says so with `environment`), and
+ * whether its builds go to the App Store side (TestFlight), not internal.
+ */
 export function profileForChannel(easJson, channel) {
   const found = Object.entries(easJson.build).find(([, profile]) => profile.channel === channel)
   if (!found) throw new Error(`No eas.json build profile uses the channel "${channel}"`)
@@ -52,7 +57,12 @@ export function profileForChannel(easJson, channel) {
   if (!profile.env?.EXPO_PUBLIC_CONVEX_URL) {
     throw new Error(`eas.json profile "${name}" has no EXPO_PUBLIC_CONVEX_URL`)
   }
-  return { name, env: profile.env }
+  return {
+    name,
+    env: profile.env,
+    environment: profile.environment ?? name,
+    store: profile.distribution !== 'internal',
+  }
 }
 
 const ENV_MARK = 'OTA_ENV:'
@@ -161,9 +171,10 @@ const eas = (flags, ...rest) => ['--yes', 'eas-cli@latest', ...flags.split(' '),
 function main() {
   const { message, channel, platform, dryRun } = parseArgs(process.argv.slice(2))
   const easJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'eas.json'), 'utf8'))
-  const { name: profile, env } = profileForChannel(easJson, channel)
+  const { name: profile, env, environment, store } = profileForChannel(easJson, channel)
 
-  if (channel === 'production') {
+  // Store channels (production, testflight) reach testers' phones at once
+  if (store) {
     output('git', ['fetch', '--quiet', 'origin', 'main'])
     const problems = checkoutProblems({
       status: output('git', ['status', '--porcelain']),
@@ -171,7 +182,7 @@ function main() {
       main: output('git', ['rev-parse', 'origin/main']).trim(),
     })
     if (problems.length > 0) {
-      const text = `Production updates ship from a clean main: ${problems.join(' and ')}.`
+      const text = `${channel} updates ship from a clean main: ${problems.join(' and ')}.`
       if (!dryRun) throw new Error(text)
       console.warn(`Dry run only. ${text}`)
     }
@@ -203,7 +214,7 @@ function main() {
     output(
       'npx',
       eas(
-        `env:exec ${profile} --non-interactive`,
+        `env:exec ${environment} --non-interactive`,
         `node -e "console.log('\\n${ENV_MARK}' + JSON.stringify(process.env))"`
       )
     ),
@@ -237,7 +248,7 @@ function main() {
       console.log('Dry run: nothing was published.')
       return
     }
-    const flags = `--channel ${channel} --environment ${profile} --platform ${platform}`
+    const flags = `--channel ${channel} --environment ${environment} --platform ${platform}`
     const published = run(
       'npx',
       eas(

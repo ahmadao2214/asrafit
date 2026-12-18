@@ -24,6 +24,17 @@
       },
       "channel": "preview"
     },
+    "testflight": {
+      "autoIncrement": true,
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_CONVEX_URL": "https://fleet-mallard-22.convex.cloud",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZWxlY3RyaWMtbGVvcGFyZC03NS5jbGVyay5hY2NvdW50cy5kZXYk",
+        "EXPO_PUBLIC_SENTRY_ENVIRONMENT": "testflight",
+        "EXPO_PUBLIC_APPLE_SIGN_IN": "0"
+      },
+      "channel": "testflight"
+    },
     "production": {
       "autoIncrement": true,
       "env": {
@@ -36,6 +47,11 @@
     }
   },
   "submit": {
+    "testflight": {
+      "ios": {
+        "ascAppId": "6755451914"
+      }
+    },
     "production": {
       "ios": {
         "ascAppId": "6755451914"
