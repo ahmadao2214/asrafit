@@ -15,14 +15,21 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   page = await browser.newPage({ reducedMotion: 'reduce' })
+  // A stuck step fails with Playwright's reason (hidden, covered, moving) before Jest's 30-second limit.
+  page.setDefaultTimeout(10000)
   // Run the actual inline planner and workout scripts without fetching clips or contacting the API.
+  // Serve the fonts: without them a wide fallback headline covers the workout's buttons on Linux.
   const preview = 'https://landing.test/?preview=1'
-  await page.route('**/*', (route) =>
-    route.request().url() === preview
-      ? route.fulfill({ path: join(__dirname, 'index.html') })
-      : route.abort()
-  )
+  await page.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (route.request().url() === preview)
+      return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (/^\/fonts\/\w+\.[0-9a-f]{16}\.woff2$/.test(pathname))
+      return route.fulfill({ path: join(__dirname, pathname) })
+    return route.abort()
+  })
   await page.goto(preview)
+  await page.evaluate(() => document.fonts.ready)
 })
 
 afterEach(async () => {
@@ -289,4 +296,50 @@ test('a paused demo plays once to load a frame before scrolling scrubs it', asyn
   })
   const goblet = await page.evaluate(() => clip(active).n)
   expect(calls).toEqual(['play', 'pause', 'seek ' + (Math.round(0.6 * goblet) / 60).toFixed(2)])
+})
+
+test('scrolling before the page has loaded does not start the demo clip download', async () => {
+  const plays = await page.evaluate(async () => {
+    let count = 0
+    Object.defineProperty(video, 'readyState', { get: () => 1 })
+    video.play = () => (count++, Promise.resolve())
+    video.preload = 'none'
+    setFrame(0.5)
+    const before = count
+    video.preload = 'auto'
+    setFrame(0.6)
+    return [before, count]
+  })
+  expect(plays).toEqual([0, 1])
+})
+
+test('after one visit the homepage opens from the phone, even with no connection', async () => {
+  const context = await browser.newContext()
+  let online = true
+  await context.route('**/*', (route) => {
+    const url = new URL(route.request().url())
+    if (!online || url.origin !== 'https://landing.test') return route.abort()
+    if (url.pathname === '/') return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (url.pathname === '/sw.js')
+      return route.fulfill({ path: join(__dirname, 'sw.js'), contentType: 'text/javascript' })
+    if (url.pathname.startsWith('/fonts/'))
+      return route.fulfill({ path: join(__dirname, url.pathname) })
+    return route.abort()
+  })
+  const tab = await context.newPage()
+  await tab.goto('https://landing.test/?preview=1')
+  const saved = await tab.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    const urls = async (name) => (await (await caches.open(name)).keys()).map((r) => r.url)
+    return [...(await urls('asrafit-pages-1')), ...(await urls('asrafit-files-1'))]
+  })
+  expect(saved.map((url) => url.replace(/\.[0-9a-f]{16}\./, '.#.'))).toEqual([
+    'https://landing.test/',
+    'https://landing.test/fonts/BarlowCondensed.#.woff2',
+    'https://landing.test/fonts/Archivo.#.woff2',
+  ])
+  online = false
+  await tab.reload()
+  expect(await tab.textContent('h1')).toContain('Earn your spot')
+  await context.close()
 })
