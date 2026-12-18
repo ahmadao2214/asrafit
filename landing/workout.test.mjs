@@ -13,14 +13,14 @@ beforeAll(async () => {
   browser = await launchBrowser()
 })
 
-beforeEach(async () => {
-  page = await browser.newPage({ reducedMotion: 'reduce' })
+async function openLanding(options) {
+  const tab = await browser.newPage(options)
   // A stuck step fails with Playwright's reason (hidden, covered, moving) before Jest's 30-second limit.
-  page.setDefaultTimeout(10000)
+  tab.setDefaultTimeout(10000)
   // Run the actual inline planner and workout scripts without fetching clips or contacting the API.
   // Serve the fonts: without them a wide fallback headline covers the workout's buttons on Linux.
   const preview = 'https://landing.test/?preview=1'
-  await page.route('**/*', (route) => {
+  await tab.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url())
     if (route.request().url() === preview)
       return route.fulfill({ path: join(__dirname, 'index.html') })
@@ -28,8 +28,13 @@ beforeEach(async () => {
       return route.fulfill({ path: join(__dirname, pathname) })
     return route.abort()
   })
-  await page.goto(preview)
-  await page.evaluate(() => document.fonts.ready)
+  await tab.goto(preview)
+  await tab.evaluate(() => document.fonts.ready)
+  return tab
+}
+
+beforeEach(async () => {
+  page = await openLanding({ reducedMotion: 'reduce' })
 })
 
 afterEach(async () => {
@@ -342,4 +347,57 @@ test('after one visit the homepage opens from the phone, even with no connection
   await tab.reload()
   expect(await tab.textContent('h1')).toContain('Earn your spot')
   await context.close()
+})
+
+describe('the scroll cue', () => {
+  const cue = (tab) =>
+    tab.evaluate(() => {
+      const el = document.getElementById('scrollCue')
+      const rail = getComputedStyle(el.querySelector('i'), '::after')
+      return {
+        shown: el.classList.contains('on'),
+        opacity: getComputedStyle(el).opacity,
+        animation: rail.animationName,
+        transform: rail.transform,
+      }
+    })
+  const scrollTo = (tab, y) => tab.evaluate((top) => scrollTo(0, top), y)
+  const shown = (tab) =>
+    tab.waitForFunction(() => document.getElementById('scrollCue').classList.contains('on'))
+  // The class goes first: the fade-in also starts at opacity 0.
+  const gone = (tab) =>
+    tab.waitForFunction(() => {
+      const el = document.getElementById('scrollCue')
+      return !el.classList.contains('on') && getComputedStyle(el).opacity === '0'
+    })
+
+  test('appears, leaves on the first scroll and stays gone for the visit', async () => {
+    const tab = await openLanding({ reducedMotion: 'no-preference' })
+    try {
+      await shown(tab)
+      expect((await cue(tab)).animation).toBe('cueRun')
+      await scrollTo(tab, 600)
+      await gone(tab)
+      await scrollTo(tab, 0)
+      // Past the 1.2-second delay that first showed it.
+      await tab.waitForTimeout(1500)
+      expect((await cue(tab)).shown).toBe(false)
+      await tab.reload()
+      await tab.waitForTimeout(1500)
+      expect(await cue(tab)).toMatchObject({ shown: false, opacity: '0' })
+    } finally {
+      await tab.close()
+    }
+  })
+
+  test('is static with reduced motion and still leaves on scroll', async () => {
+    await shown(page)
+    const first = await cue(page)
+    expect(first).toMatchObject({ opacity: '1', animation: 'none' })
+    await page.waitForTimeout(400)
+    expect((await cue(page)).transform).toBe(first.transform)
+    await scrollTo(page, 600)
+    // No fade under reduced motion: it is gone on the next frame.
+    await gone(page)
+  })
 })
