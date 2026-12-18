@@ -16,8 +16,10 @@ import { sportTheme } from '../lib/sportTokens'
 initSentry()
 
 // Expo Observe: per-route render timings. It sends nothing until consent is
-// granted (lib/observe.ts). Must run before any screen mounts.
+// granted (lib/observe.ts). Must run before any screen mounts. Sentry owns
+// errors: it scrubs them first (lib/sentry.ts), and Observe would not.
 Observe.configure({
+  errorHandlingEnabled: false,
   integrations: { 'expo-router': { filteredParams: OBSERVE_FILTERED_PARAMS } },
 })
 

@@ -85,8 +85,11 @@ export function LaunchBoundary({
   // calls finish once its data loads) or the overlay is gone. Only the first
   // call in a session counts. A launch sent to the background records none.
   const entry = path || 'index'
+  const marked = useRef(false)
   const markInteractive = useCallback(() => {
-    if (AppState.currentState === 'active') Observe.markInteractive({ params: { entry } })
+    if (marked.current || AppState.currentState !== 'active') return
+    marked.current = true
+    Observe.markInteractive({ params: { entry } })
   }, [entry])
   useEffect(() => {
     if (done && screensMounted) markInteractive()

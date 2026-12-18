@@ -482,6 +482,9 @@ describe('Observe Time to Interactive', () => {
     expect(mockMarkInteractive).not.toHaveBeenCalled()
     view.rerender(screen('today'))
     expect(mockMarkInteractive).toHaveBeenCalledWith({ params: { entry: '(athlete)' } })
+    mockSegments = ['(athlete)', 'program']
+    view.rerender(screen('today'))
+    expect(mockMarkInteractive).toHaveBeenCalledTimes(1)
   })
 
   it('marks a route without the launch art interactive once its screens mount', () => {
