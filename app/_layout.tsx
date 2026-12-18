@@ -1,6 +1,6 @@
 import '../tamagui-web.css'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useColorScheme, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
@@ -88,10 +88,29 @@ function RootLayoutNav() {
   const { TelemetryLifecycle } =
     require('../components/TelemetryLifecycle') as typeof import('../components/TelemetryLifecycle')
   const colorScheme = useColorScheme()
+  const navigationTheme = useMemo(() => {
+    // React Navigation paints the ground behind every screen and transition.
+    // Its stock white and black were the old theme showing between screens.
+    const dark = colorScheme === 'dark'
+    const base = dark ? DarkTheme : DefaultTheme
+    const theme = sportTheme('basketball', dark ? 'chalkboard' : 'whiteboard')
+    const words = dark ? theme.chalk.hex : theme.ink.hex
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: theme.marker.hex,
+        background: theme.instrumentBackground.hex,
+        card: theme.instrumentBackground.hex,
+        text: words,
+        border: theme.instrumentBackground.hex,
+      },
+    }
+  }, [colorScheme])
   return (
     <Provider>
       <BugReportProvider>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <ThemeProvider value={navigationTheme}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <TelemetryLifecycle />
           <Stack>

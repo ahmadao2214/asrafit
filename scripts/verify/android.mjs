@@ -35,6 +35,7 @@ const nativeFlowDir = path.join(root, '.maestro/native')
 // runner. The other native flows join once their setup is automated.
 export const ANDROID_FLOWS = {
   'native-launch': null,
+  'oauth-return': null,
   'sign-in': 'onboarded',
   'workout-equipment': 'equipment',
 }

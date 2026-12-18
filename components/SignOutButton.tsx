@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router'
 import { Button } from 'tamagui'
 import { LogOut } from '@tamagui/lucide-icons'
 import { createSignOutFollow, type SignOutNode } from '../lib/signOutScroll'
+import { useSystemRoles } from './system'
 
 function toSignOutNode(element: HTMLElement): SignOutNode {
   return {
@@ -74,7 +75,10 @@ export function useSignOutFollow(find: () => HTMLElement | null) {
     }
     follow.arm()
     window.addEventListener('hashchange', follow.arm)
-    window.addEventListener('wheel', onUserScroll, { capture: true, passive: true })
+    window.addEventListener('wheel', onUserScroll, {
+      capture: true,
+      passive: true,
+    })
     window.addEventListener('touchstart', onUserScroll, { capture: true })
     window.addEventListener('keydown', onKeyScroll)
     return () => {
@@ -109,6 +113,7 @@ export function useSignOut() {
 
 export const SignOutButton = () => {
   const handleSignOut = useSignOut()
+  const roles = useSystemRoles()
   useSignOutFollow(() => document.getElementById('sign-out'))
 
   return (
@@ -118,7 +123,7 @@ export const SignOutButton = () => {
       size="$4"
       // A second action stays text: only the main action is a filled button
       chromeless
-      color="$color12"
+      color={roles.words}
       icon={LogOut}
       fontFamily="$body"
       fontWeight="600"

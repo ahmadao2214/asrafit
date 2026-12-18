@@ -15,6 +15,8 @@ import { BUG_CONTROLS, BUG_SCREENS } from '../lib/bugScreens'
 import { bugContext, createAnonymousBugSender } from '../lib/feedbackContext'
 import { FEEDBACK_DETAILS_MAX, FEEDBACK_TITLE_MAX } from '../lib/feedbackValidation'
 import { captureBoundaryError } from '../lib/sentry'
+import { sportSchemeFor } from '../lib/sportScreen'
+import { DEFAULT_SPORT, MUTED_ALPHA, sportTheme } from '../lib/sportTokens'
 
 export interface RootErrorBoundaryProps extends ErrorBoundaryProps {
   /** Test-only override for rendering the production fallback in dev/Jest */
@@ -75,13 +77,16 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
       setMode('failed')
     }
   }
-  const isDark = useColorScheme() === 'dark'
-
-  const bg = isDark ? '#0B0F17' : '#F8FAFC'
-  const surface = isDark ? '#141B29' : '#FFFFFF'
-  const border = isDark ? '#232F46' : '#E2E8F0'
-  const titleColor = isDark ? '#F8FAFC' : '#0F172A'
-  const bodyColor = isDark ? '#94A3B8' : '#475569'
+  // An instrument screen (DESIGN.md) in plain React Native colours: this
+  // screen may show before Tamagui or the fonts are ready.
+  const scheme = sportSchemeFor(useColorScheme())
+  const theme = sportTheme(DEFAULT_SPORT, scheme)
+  const chalkboard = scheme === 'chalkboard'
+  const bg = theme.instrumentBackground.hex
+  const titleColor = chalkboard ? theme.chalk.hex : theme.ink.hex
+  const bodyColor = titleColor
+  const buttonFace = theme.button.hex
+  const buttonLabel = chalkboard ? theme.ink.hex : theme.chalk.hex
 
   return (
     <KeyboardAvoidingView
@@ -95,16 +100,16 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
         testID="root-error-fallback"
         {...(Platform.OS === 'web' ? { dataSet: { phNoCapture: 'true' } } : {})}
       >
-        <View style={[styles.card, { backgroundColor: surface, borderColor: border }]}>
+        <View style={styles.card}>
           {writing ? (
             <>
               <Text accessibilityRole="header" style={[styles.heading, { color: titleColor }]}>
                 Report a bug
               </Text>
               <Text
-                style={[styles.body, { color: bodyColor }]}
+                style={[styles.body, { color: bodyColor, opacity: MUTED_ALPHA }]}
               >{`${BUG_SCREENS.root_error} · ${BUG_CONTROLS.error} · Blocking · App ${context.appVersion} · ${context.platform}`}</Text>
-              <Text style={[styles.body, { color: bodyColor }]}>
+              <Text style={[styles.body, { color: bodyColor, opacity: MUTED_ALPHA }]}>
                 Text only. Leave out names, sign-in details and health information.
               </Text>
               <Text style={{ color: titleColor }}>Short summary</Text>
@@ -114,7 +119,7 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
                 value={title}
                 onChangeText={setTitle}
                 maxLength={FEEDBACK_TITLE_MAX}
-                style={[styles.input, { color: titleColor, borderColor: bodyColor }]}
+                style={[styles.input, { color: titleColor, borderColor: titleColor }]}
               />
               <Text style={{ color: titleColor }}>What happened?</Text>
               <TextInput
@@ -124,10 +129,13 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
                 onChangeText={setDetails}
                 maxLength={FEEDBACK_DETAILS_MAX}
                 multiline
-                style={[styles.input, { color: titleColor, borderColor: bodyColor, minHeight: 96 }]}
+                style={[
+                  styles.input,
+                  { color: titleColor, borderColor: titleColor, minHeight: 96 },
+                ]}
               />
               {mode === 'failed' ? (
-                <Text role="alert" style={{ color: bodyColor }}>
+                <Text role="alert" style={{ color: bodyColor, opacity: MUTED_ALPHA }}>
                   Could not send your report. Try again.
                 </Text>
               ) : null}
@@ -138,10 +146,11 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
                 onPress={send}
                 style={({ pressed }) => [
                   styles.button,
+                  { backgroundColor: buttonFace },
                   (pressed || !canSend) && styles.buttonPressed,
                 ]}
               >
-                <Text style={styles.buttonText}>
+                <Text style={[styles.buttonText, { color: buttonLabel }]}>
                   {mode === 'sending' ? 'Sending…' : 'Send bug report'}
                 </Text>
               </Pressable>
@@ -157,7 +166,7 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
           ) : (
             <>
               <Text style={[styles.heading, { color: titleColor }]}>Something went wrong</Text>
-              <Text style={[styles.body, { color: bodyColor }]}>
+              <Text style={[styles.body, { color: bodyColor, opacity: MUTED_ALPHA }]}>
                 We hit an unexpected snag. Your training progress is safe — try reloading to pick up
                 where you left off.
               </Text>
@@ -167,12 +176,16 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
                 onPress={() => {
                   void onRetry()
                 }}
-                style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [
+                  styles.button,
+                  { backgroundColor: buttonFace },
+                  pressed && styles.buttonPressed,
+                ]}
               >
-                <Text style={styles.buttonText}>Try again</Text>
+                <Text style={[styles.buttonText, { color: buttonLabel }]}>Try again</Text>
               </Pressable>
               {mode === 'sent' ? (
-                <Text role="alert" style={{ color: bodyColor }}>
+                <Text role="alert" style={{ color: bodyColor, opacity: MUTED_ALPHA }}>
                   Bug report sent
                 </Text>
               ) : (
@@ -202,7 +215,12 @@ const styles = StyleSheet.create({
     padding: 10,
     width: '100%',
   },
-  link: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  link: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   container: {
     flexGrow: 1,
     alignItems: 'center',
@@ -213,9 +231,6 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 360,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 24,
     alignItems: 'center',
     gap: 12,
   },
@@ -231,7 +246,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   button: {
-    backgroundColor: '#2563EB',
     borderRadius: 12,
     minHeight: 48,
     minWidth: 160,
@@ -244,7 +258,6 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   buttonText: {
-    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
   },

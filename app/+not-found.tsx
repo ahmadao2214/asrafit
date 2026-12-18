@@ -1,53 +1,58 @@
-import { BugAction } from '../components/feedback/BugAction'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { YStack, Text, Button } from 'tamagui'
+import { YStack } from 'tamagui'
+import { BugAction } from '../components/feedback/BugAction'
+import {
+  ActionButton,
+  Display,
+  Supporting,
+  SystemThemeProvider,
+  useSystemRoles,
+} from '../components/system'
+import { useSportScheme } from '../hooks/useSportScheme'
+import { DEFAULT_SPORT } from '../lib/sportTokens'
 
 /**
- * Unknown route. The native header is hidden (its back button showed a
- * route-group name like "(reassessment)" and its content sat under the
- * status bar), so the screen lays itself out inside the safe area.
+ * Unknown route, an instrument screen (DESIGN.md). The native header is
+ * hidden (its back button showed a route-group name like "(reassessment)" and
+ * its content sat under the status bar), so the screen lays itself out inside
+ * the safe area.
  */
 export default function NotFoundScreen() {
-  const router = useRouter()
-  const insets = useSafeAreaInsets()
+  const scheme = useSportScheme()
 
   return (
-    <>
+    <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>
       <Stack.Screen options={{ headerShown: false }} />
-      <YStack
-        testID="not-found"
-        flex={1}
-        bg="$background"
-        items="center"
-        justify="center"
-        gap="$4"
-        px="$5"
-        pt={insets.top + 16}
-        pb={insets.bottom + 16}
-      >
-        <YStack items="center" gap="$2" maxW={320}>
-          <Text fontFamily="$heading" fontSize={28} lineHeight={32} color="$color12" text="center">
-            PAGE NOT FOUND
-          </Text>
-          <Text fontFamily="$body" fontSize={16} lineHeight={24} color="$color11" text="center">
-            This link doesn't lead anywhere in the app.
-          </Text>
-        </YStack>
-        <Button
-          size="$5"
-          bg="$primary"
-          color="$background"
-          fontFamily="$body"
-          fontWeight="700"
-          rounded="$4"
-          pressStyle={{ scale: 0.97, bg: '$primaryPress' }}
-          onPress={() => router.replace('/')}
-        >
-          Go to the app
-        </Button>
+      <NotFoundBody />
+    </SystemThemeProvider>
+  )
+}
+
+function NotFoundBody() {
+  const router = useRouter()
+  const insets = useSafeAreaInsets()
+  const roles = useSystemRoles()
+
+  return (
+    <YStack
+      testID="not-found"
+      flex={1}
+      bg={roles.instrumentBackground}
+      justify="center"
+      gap="$5"
+      px="$4"
+      pt={insets.top + 16}
+      pb={insets.bottom + 16}
+    >
+      <YStack gap="$2">
+        <Display>Page not found</Display>
+        <Supporting>This link doesn't lead anywhere in the app.</Supporting>
+      </YStack>
+      <ActionButton label="Go to the app" onPress={() => router.replace('/')} />
+      <YStack items="center">
         <BugAction screen="not_found" />
       </YStack>
-    </>
+    </YStack>
   )
 }
