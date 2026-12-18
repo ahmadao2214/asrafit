@@ -515,6 +515,7 @@ describe('SettingsScreen', () => {
       <SettingsScreen
         sport="soccer"
         scheme={scheme}
+        assistantExpanded
         onOpenRow={onOpenRow}
         onDeleteAccount={onDeleteAccount}
       />,
@@ -546,7 +547,15 @@ describe('SettingsScreen', () => {
       'Privacy Policy, opens in browser'
     )
     // Every Settings row carries an icon, the switch rows included
-    for (const id of ['analytics', 'support', 'privacy', 'terms', 'disclaimer', 'delete-account']) {
+    for (const id of [
+      'analytics',
+      'assistant-row',
+      'support',
+      'privacy',
+      'terms',
+      'disclaimer',
+      'delete-account',
+    ]) {
       expect(rendered.getByTestId(`settings-${id}-icon`, { hidden: true })).toBeTruthy()
     }
     const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
@@ -636,6 +645,7 @@ describe('SettingsScreen', () => {
         sport="basketball"
         scheme="chalkboard"
         connectorAddress="https://happy-otter-123.convex.site/mcp"
+        assistantExpanded
         onCopyPrompt={onCopyPrompt}
         promptStatus=""
       />,
@@ -660,6 +670,7 @@ describe('SettingsScreen', () => {
         sport="basketball"
         scheme="chalkboard"
         connectorAddress="https://happy-otter-123.convex.site/mcp"
+        assistantExpanded
       />,
       { wrapper: AllTheProviders }
     )
@@ -677,7 +688,12 @@ describe('SettingsScreen', () => {
 
   it('says the build has no address, and offers nothing to copy, when there is none', () => {
     const rendered = render(
-      <SettingsScreen sport="basketball" scheme="whiteboard" connectorAddress={null} />,
+      <SettingsScreen
+        sport="basketball"
+        scheme="whiteboard"
+        connectorAddress={null}
+        assistantExpanded
+      />,
       {
         wrapper: AllTheProviders,
       }
@@ -685,5 +701,25 @@ describe('SettingsScreen', () => {
     expect(rendered.getByTestId('settings-no-address')).toBeTruthy()
     expect(rendered.queryByTestId('settings-copy-prompt')).toBeNull()
     expect(rendered.queryByTestId('settings-copy')).toBeNull()
+  })
+
+  it('shows the replay switch only while analytics is on, named for its provider', () => {
+    const replay = { provider: 'sentry' as const, on: false, onToggle: jest.fn() }
+    const on = render(
+      <SettingsScreen sport="soccer" scheme="chalkboard" analyticsOn replay={replay} />,
+      { wrapper: AllTheProviders }
+    )
+    const row = on.getByTestId('settings-replay')
+    expect(row.props.accessibilityRole).toBe('switch')
+    expect(row.props.accessibilityLabel).toBe('Send masked screen replays when something breaks')
+    fireEvent.press(row)
+    expect(replay.onToggle).toHaveBeenCalledWith(true)
+    on.unmount()
+
+    const off = render(
+      <SettingsScreen sport="soccer" scheme="chalkboard" analyticsOn={false} replay={replay} />,
+      { wrapper: AllTheProviders }
+    )
+    expect(off.queryByTestId('settings-replay')).toBeNull()
   })
 })

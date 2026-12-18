@@ -104,4 +104,74 @@ describe('users.updateTelemetryPreferences', () => {
       })
     ).rejects.toThrow('adult athletes (18+)')
   })
+
+  it('keeps the Sentry and PostHog replay consents separate', async () => {
+    const { asAthlete } = await seedAthlete('36+')
+
+    const sentryOn = await asAthlete.mutation(api.users.updateTelemetryPreferences, {
+      sentryReplayOptIn: true,
+    })
+    expect(sentryOn?.sentryReplayOptIn).toBe(true)
+    expect(sentryOn?.sessionReplayOptIn).toBeUndefined()
+
+    const posthogOn = await asAthlete.mutation(api.users.updateTelemetryPreferences, {
+      sessionReplayOptIn: true,
+    })
+    expect(posthogOn?.sessionReplayOptIn).toBe(true)
+    expect(posthogOn?.sentryReplayOptIn).toBe(true)
+
+    const sentryOff = await asAthlete.mutation(api.users.updateTelemetryPreferences, {
+      sentryReplayOptIn: false,
+    })
+    expect(sentryOff?.sentryReplayOptIn).toBe(false)
+    expect(sentryOff?.sessionReplayOptIn).toBe(true)
+  })
+
+  it('turns both replay consents off when the athlete opts out of analytics', async () => {
+    const { asAthlete } = await seedAthlete('18-35')
+    await asAthlete.mutation(api.users.updateTelemetryPreferences, {
+      sentryReplayOptIn: true,
+      sessionReplayOptIn: true,
+    })
+
+    const optedOut = await asAthlete.mutation(api.users.updateTelemetryPreferences, {
+      analyticsOptOut: true,
+    })
+    expect(optedOut?.sentryReplayOptIn).toBe(false)
+    expect(optedOut?.sessionReplayOptIn).toBe(false)
+  })
+
+  it('refuses sentryReplayOptIn: true for 14-17, unknown ages, and while opting out', async () => {
+    for (const ageGroup of ['14-17', undefined] as const) {
+      const { asAthlete } = await seedAthlete(ageGroup)
+      await expect(
+        asAthlete.mutation(api.users.updateTelemetryPreferences, { sentryReplayOptIn: true })
+      ).rejects.toThrow('adult athletes (18+)')
+    }
+
+    const { asAthlete } = await seedAthlete('18-35')
+    await expect(
+      asAthlete.mutation(api.users.updateTelemetryPreferences, {
+        sentryReplayOptIn: true,
+        analyticsOptOut: true,
+      })
+    ).rejects.toThrow('opted out of analytics')
+  })
+
+  it('refuses a replay yes while the saved account is opted out, unless the same call opts back in', async () => {
+    const { asAthlete } = await seedAthlete('18-35')
+    await asAthlete.mutation(api.users.updateTelemetryPreferences, { analyticsOptOut: true })
+    for (const consent of ['sentryReplayOptIn', 'sessionReplayOptIn'] as const) {
+      await expect(
+        asAthlete.mutation(api.users.updateTelemetryPreferences, { [consent]: true })
+      ).rejects.toThrow('opted out of analytics')
+    }
+
+    const back = await asAthlete.mutation(api.users.updateTelemetryPreferences, {
+      analyticsOptOut: false,
+      sentryReplayOptIn: true,
+    })
+    expect(back?.analyticsOptOut).toBe(false)
+    expect(back?.sentryReplayOptIn).toBe(true)
+  })
 })

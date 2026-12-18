@@ -149,17 +149,21 @@ export const setGender = mutation({
 
 // Update the authenticated athlete's telemetry & replay privacy preferences.
 // Server-side guard prevents youth (14-17) or athletes without a verified adult
-// age group from enabling session replay opt-in.
+// age group from turning on either session replay consent. Opting out of
+// analytics turns both off.
 export const updateTelemetryPreferences = mutation({
   args: {
     analyticsOptOut: v.optional(v.boolean()),
     sessionReplayOptIn: v.optional(v.boolean()),
+    sentryReplayOptIn: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
 
-    if (args.sessionReplayOptIn === true) {
-      if (args.analyticsOptOut === true) {
+    if (args.sessionReplayOptIn === true || args.sentryReplayOptIn === true) {
+      // A stale second device can't save a yes that waits for analytics to return
+      const optedOut = args.analyticsOptOut ?? user.analyticsOptOut === true
+      if (optedOut) {
         throw new Error('Cannot enable session replays while opted out of analytics.')
       }
 
@@ -185,11 +189,15 @@ export const updateTelemetryPreferences = mutation({
       patch.analyticsOptOut = args.analyticsOptOut
       if (args.analyticsOptOut === true) {
         patch.sessionReplayOptIn = false
+        patch.sentryReplayOptIn = false
       }
     }
 
     if (args.sessionReplayOptIn !== undefined && patch.sessionReplayOptIn === undefined) {
       patch.sessionReplayOptIn = args.sessionReplayOptIn
+    }
+    if (args.sentryReplayOptIn !== undefined && patch.sentryReplayOptIn === undefined) {
+      patch.sentryReplayOptIn = args.sentryReplayOptIn
     }
 
     if (Object.keys(patch).length > 0) {

@@ -326,7 +326,10 @@ export default defineSchema({
 
     // Telemetry & privacy preferences (Thread B2)
     analyticsOptOut: v.optional(v.boolean()), // Default false (undefined = opted in to zero-PII events)
-    sessionReplayOptIn: v.optional(v.boolean()), // Default false (explicit adult 18+ opt-in only)
+    // Session replay consents, one per recorder so a yes to one never turns on
+    // the other (#288, #289). Both default false and are adult (18+) only.
+    sessionReplayOptIn: v.optional(v.boolean()), // PostHog, on web
+    sentryReplayOptIn: v.optional(v.boolean()), // Sentry, on iOS and Android
 
     // Terms acceptance, from the First Run's checkbox. No date of birth is kept.
     termsAcceptedAt: v.optional(v.number()),

@@ -133,8 +133,25 @@ url: ${VERIFY_URL}
     when:
       true: ${VERIFY_ASSISTANT_ACCESS == 'enabled'}
     commands:
-      # Access is off for a new athlete: no address, no setup steps. The section
-      # appears once the server has confirmed the athlete is an adult.
+      # The section appears once the server has confirmed the athlete is an
+      # adult, as one closed row (#267). Open it: access is off for a new
+      # athlete, so there is no address and no setup prompt.
+      - repeat:
+          while:
+            notVisible:
+              id: "settings-assistant-row.*"
+          times: 3
+          commands:
+            - swipe:
+                start: 50%, 75%
+                end: 50%, 48%
+                duration: 500
+      - assertNotVisible:
+          id: "settings-assistant-access|Assistant access"
+      - tapOn:
+          id: "settings-assistant-row.*"
+      # The switch opens below the row's intro and can sit under the 625px
+      # viewport, which Maestro web leaves out of the tree (.maestro/flow-layout.md).
       - repeat:
           while:
             notVisible:
@@ -143,11 +160,10 @@ url: ${VERIFY_URL}
           commands:
             - swipe:
                 start: 50%, 75%
-                end: 50%, 48%
+                end: 50%, 50%
                 duration: 500
-      - extendedWaitUntil:
-          visible: "Connect your AI assistant"
-          timeout: 15000
+      - assertVisible:
+          id: "settings-assistant-access|Assistant access"
       - assertVisible: ".*No assistant can read or change your program.*"
       - assertNotVisible:
           id: settings-address
@@ -189,10 +205,34 @@ url: ${VERIFY_URL}
       - tapOn:
           id: "assistant-access-allow|Allow access"
       - extendedWaitUntil:
-          visible:
-            id: settings-address
+          notVisible: "Who receives it"
           timeout: 15000
-      - assertVisible: "Connector address"
+      # Access on: the setup prompt comes first, then the address and steps,
+      # which sit below the viewport inside the ScrollView. Scroll down to each
+      # in page order (.maestro/flow-layout.md).
+      - repeat:
+          while:
+            notVisible:
+              id: "settings-copy-prompt|Copy setup prompt"
+          times: 4
+          commands:
+            - swipe:
+                start: 50%, 75%
+                end: 50%, 50%
+                duration: 600
+      - assertVisible:
+          id: "settings-copy-prompt|Copy setup prompt"
+      - repeat:
+          while:
+            notVisible:
+              id: settings-address
+          times: 4
+          commands:
+            - swipe:
+                start: 50%, 75%
+                end: 50%, 50%
+                duration: 600
+      - assertVisible: "Or add it yourself"
       # The address comes from this build's Convex deployment. It is selectable
       # text with no action of its own; the one copy action is the setup prompt.
       - assertVisible:
@@ -202,21 +242,6 @@ url: ${VERIFY_URL}
       - assertNotVisible:
           id: settings-copy
       - takeScreenshot: 02-app-settings
-      # The prompt and steps can sit below the 625px viewport, inside the ScrollView
-      # (.maestro/flow-layout.md): touch swipes bring them up, and swipes back down
-      # return the switch and Back to view.
-      - repeat:
-          while:
-            notVisible:
-              id: "settings-copy-prompt|Copy setup prompt"
-          times: 3
-          commands:
-            - swipe:
-                start: 50%, 75%
-                end: 50%, 45%
-                duration: 600
-      - assertVisible:
-          id: "settings-copy-prompt|Copy setup prompt"
       - repeat:
           while:
             notVisible: ".*add a custom connector.*"
