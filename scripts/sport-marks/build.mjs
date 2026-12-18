@@ -1,4 +1,4 @@
-// Draws the 27 sport marks and writes lib/sportMarks.ts.
+// Draws the sport marks and writes lib/sportMarks.ts.
 //
 //   node scripts/sport-marks/build.mjs            write lib/sportMarks.ts
 //   node scripts/sport-marks/build.mjs --check    fail if the file is out of date
@@ -143,7 +143,24 @@ function ball({ tip = 0, turn = 0, spin = 0, cx = 50, cy = 50, r = 38 } = {}) {
     }
     return d
   }
-  return { outline: ring(cx, cy, r), line, area, dots, ticks }
+  /** Round holes of angular radius `deg` on the facing side, foreshortened toward the rim. */
+  const holes = (points, deg) => {
+    const a = (deg * Math.PI) / 180
+    return points
+      .map(rotate)
+      .filter((p) => p[2] > Math.sin(a) + 0.06)
+      .map((p) => {
+        const [x, y] = flat(mul(p, Math.cos(a)))
+        const long = r * Math.sin(a)
+        const across = Math.hypot(p[0], p[1]) || 1
+        const [dx, dy] = [(-p[1] / across) * long, (-p[0] / across) * long]
+        const radii = `${f(long)} ${f(long * p[2])} ${f((Math.atan2(dy, dx) * 180) / Math.PI)}`
+        const [from, to] = [`${f(x - dx)} ${f(y - dy)}`, `${f(x + dx)} ${f(y + dy)}`]
+        return `M${from}A${radii} 1 0 ${to}A${radii} 1 0 ${from}Z`
+      })
+      .join('')
+  }
+  return { outline: ring(cx, cy, r), line, area, dots, holes, ticks }
 }
 
 /** A circle on the ball: where the plane `normal · p = offset` cuts it. */
@@ -411,6 +428,25 @@ function racquetball() {
     ),
     body(ring(82, 24, 6)),
   ]
+}
+
+/** A perforated ball: rings of round holes about one axis, as they are moulded. */
+function pickleball() {
+  const b = ball({ tip: 24, turn: 12, spin: -18 })
+  const rings = [
+    [0, 1],
+    [38, 6],
+    [74, 10],
+    [110, 10],
+  ]
+  const centres = rings.flatMap(([from, count], k) =>
+    Array.from({ length: count }, (_, i) => {
+      const a = (from * Math.PI) / 180
+      const t = ((i + (k % 2) / 2) / count) * Math.PI * 2
+      return [Math.sin(a) * Math.cos(t), Math.sin(a) * Math.sin(t), Math.cos(a)]
+    })
+  )
+  return [body(b.outline), patch(b.holes(centres, 9.5))]
 }
 
 function lacrosse() {
@@ -1001,6 +1037,7 @@ export const MARKS = {
   tennis: stitched({ tip: 30, turn: 90, spin: 20 }, 0),
   badminton: badminton(),
   racquetball: racquetball(),
+  pickleball: pickleball(),
   lacrosse: lacrosse(),
   'field-hockey': fieldHockey(),
   rugby: oval({ tip: 0.74, full: 25, lift: 7, secondLift: -4, tilt: -30 }),
@@ -1051,6 +1088,7 @@ export const BALLS = {
   tennis: MARKS.tennis,
   badminton: MARKS.badminton,
   racquetball: plainBall(),
+  pickleball: MARKS.pickleball,
   lacrosse: plainBall(),
   'field-hockey': golfBall(),
   rugby: MARKS.rugby,

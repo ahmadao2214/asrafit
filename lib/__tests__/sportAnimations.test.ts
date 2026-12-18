@@ -39,7 +39,7 @@ describe('getSportAnimation', () => {
   })
 
   it('has an animation for every seeded sport', () => {
-    expect(SPORTS).toHaveLength(27)
+    expect(Object.keys(SPORT_ANIMATIONS)).toHaveLength(SPORTS.length)
     for (const sport of SPORTS) expect(getSportAnimation(sport.name)).toBeDefined()
   })
 

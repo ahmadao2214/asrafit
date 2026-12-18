@@ -22,8 +22,16 @@ url: ${VERIFY_URL}
     visible: "What sport are you training for?"
     timeout: 30000
 - assertVisible: "1/5"
-- tapOn:
+- assertVisible:
     id: "Basketball"
+# Pickleball is the last of the eight popular tiles. Its row sits below the
+# fixed footer on the 625px web viewport, so swipe the page first.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 50%
+    duration: 800
+- tapOn:
+    id: "Pickleball"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 02-sport
@@ -141,7 +149,7 @@ url: ${VERIFY_URL}
 - tapOn: "See your play"
 # The reveal: the play, the phases in words, and the plan's facts.
 - extendedWaitUntil:
-    visible: "Basketball plan"
+    visible: "Pickleball plan"
     timeout: 60000
 - assertVisible: "FINAL"
 - assertVisible: "Open season"

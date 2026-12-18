@@ -41,6 +41,12 @@ export function draftSportSlug(
   return sport ? slugForSportName(sport.name) : null
 }
 
+/** The sports both this app can draw and this deployment can save, so no tile ignores its tap. */
+export function availableSportSlugs(sports: readonly SeededSport[] | undefined): SportSlug[] {
+  const slugs = (sports ?? []).map((s) => slugForSportName(s.name))
+  return [...new Set(slugs.filter((slug) => slug !== null))]
+}
+
 /** The Convex id for a tapped slug, or null when that sport isn't seeded in this deployment. */
 export function sportIdForSlug(
   sports: readonly SeededSport[] | undefined,

@@ -11,7 +11,12 @@ import { hexWithAlpha } from '../../../system'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
 import { FirstRunSeasonScreen } from '../FirstRunSeasonScreen'
-import { FirstRunSportScreen, SPORT_DISPLAY_NAMES } from '../FirstRunSportScreen'
+import {
+  FirstRunSportScreen,
+  PINNED_SPORTS,
+  SPORT_DISPLAY_NAMES,
+  popularColumns,
+} from '../FirstRunSportScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
@@ -219,7 +224,7 @@ describe('First Run Intake (Steps 1–4)', () => {
       ).toEqual([])
     })
 
-    it('renders all 27 sports inside a radiogroup, styles selected row with marker border/label (never filled), and fires onSelectSport', () => {
+    it('renders every sport inside a radiogroup, styles selected row with marker border/label (never filled), and fires onSelectSport', () => {
       const onSelectSport = jest.fn()
       const onContinue = jest.fn()
       const theme = sportTheme('basketball', 'chalkboard')
@@ -245,7 +250,9 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(getByTestId('sport-all-label').props.children).toBe('All sports')
       for (const slug of ALL_SPORTS) {
         expect(getByTestId(`sport-row-${slug}`)).toBeTruthy()
-        expect(getByTestId(`sport-row-${slug}-label`).props.children).toBe(
+        const label = String(getByTestId(`sport-row-${slug}-label`).props.children)
+        expect(label).toBe(SPORT_DISPLAY_NAMES[slug])
+        expect(getByTestId(`sport-row-${slug}`).props.accessibilityLabel).toBe(
           SPORT_DISPLAY_NAMES[slug]
         )
       }
@@ -284,15 +291,82 @@ describe('First Run Intake (Steps 1–4)', () => {
       fireEvent.changeText(searchInput, 'swim')
       expect(getByTestId('sport-row-swimming')).toBeTruthy()
       expect(getByTestId('sport-row-basketball')).toBeTruthy()
-      expect(queryByTestId('sport-row-tennis')).toBeNull()
+      expect(queryByTestId('sport-row-golf')).toBeNull()
 
       fireEvent.changeText(searchInput, 'no-such-sport-xyz')
       expect(getByTestId('sport-row-basketball')).toBeTruthy()
-      expect(queryByTestId('sport-row-tennis')).toBeNull()
+      expect(queryByTestId('sport-row-golf')).toBeNull()
       expect(getByText('No sports match that search.')).toBeTruthy()
 
       fireEvent.changeText(searchInput, '')
       expect(getByTestId('sport-row-basketball')).toBeTruthy()
+    })
+
+    it('pins the eight popular sports in order, shows each sport once, and lists the rest A to Z', () => {
+      const { getAllByRole } = render(
+        <FirstRunSportScreen
+          sport="basketball"
+          scheme="chalkboard"
+          onSelectSport={jest.fn()}
+          onContinue={jest.fn()}
+        />,
+        { wrapper: AllTheProviders }
+      )
+      const names = getAllByRole('radio').map((tile) => tile.props.accessibilityLabel)
+      expect(names.slice(0, 8)).toEqual([
+        'Basketball',
+        'Soccer',
+        'Volleyball',
+        'Track',
+        'Football',
+        'Baseball',
+        'Tennis',
+        'Pickleball',
+      ])
+      expect(new Set(names).size).toBe(ALL_SPORTS.length)
+      expect(names).toHaveLength(ALL_SPORTS.length)
+      expect(names.slice(8)).toEqual(names.slice(8).sort((a, b) => a.localeCompare(b)))
+    })
+
+    it('points a search for a popular sport at its tile instead of saying nothing matches', () => {
+      const { getByTestId, getByText, queryByText } = render(
+        <FirstRunSportScreen
+          sport="basketball"
+          scheme="chalkboard"
+          onSelectSport={jest.fn()}
+          onContinue={jest.fn()}
+        />,
+        { wrapper: AllTheProviders }
+      )
+      fireEvent.changeText(getByTestId('sport-search-input'), 'Pickle')
+      expect(getByText('In Popular, above: Pickleball.')).toBeTruthy()
+      expect(queryByText('No sports match that search.')).toBeNull()
+    })
+
+    it('leaves out a sport the backend cannot save, from the tiles and from search', () => {
+      const { getByTestId, queryByTestId, getByText } = render(
+        <FirstRunSportScreen
+          sport="basketball"
+          scheme="chalkboard"
+          availableSports={ALL_SPORTS.filter((slug) => slug !== 'pickleball')}
+          onSelectSport={jest.fn()}
+          onContinue={jest.fn()}
+        />,
+        { wrapper: AllTheProviders }
+      )
+      expect(PINNED_SPORTS.filter((slug) => queryByTestId(`sport-row-${slug}`) === null)).toEqual([
+        'pickleball',
+      ])
+      fireEvent.changeText(getByTestId('sport-search-input'), 'pickle')
+      expect(getByText('No sports match that search.')).toBeTruthy()
+    })
+
+    it('puts four popular sports across a phone, and two when the screen is narrow or the text is large', () => {
+      expect(popularColumns(375, 1)).toBe(4)
+      expect(popularColumns(360, 1)).toBe(4)
+      expect(popularColumns(320, 1)).toBe(2)
+      expect(popularColumns(393, 1.35)).toBe(2)
+      expect(popularColumns(393, 0.85)).toBe(4)
     })
   })
 

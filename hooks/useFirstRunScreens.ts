@@ -25,6 +25,7 @@ import {
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
+  availableSportSlugs,
   draftSportSlug,
   firstUnanswered,
   seasonScreenState,
@@ -119,6 +120,7 @@ function useFirstRunBase() {
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
   const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo } = useFirstRunBase()
   const advance = useReachStep('sport', ready)
+  const availableSports = useMemo(() => availableSportSlugs(sports), [sports])
   if (!ready || !draft) return { ready: false, props: null }
 
   return {
@@ -127,9 +129,9 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
       sport,
       scheme,
       scorebug,
+      availableSports,
       onSelectSport: (slug: SportSlug) => {
         const id = sportIdForSlug(sports, slug)
-        // A sport this deployment hasn't seeded can't be saved; the tap does nothing.
         if (!id) return
         selectionFeedback()
         void save({ sportId: id })

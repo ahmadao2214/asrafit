@@ -6,10 +6,10 @@ const basketball = boards.BOARD_SPECS.basketball
 const swimming = boards.BOARD_SPECS.swimming
 
 describe('boards check', () => {
-  it('passes every registered board across all 27 seeded sports', () => {
+  it('passes every registered board across every seeded sport', () => {
     const { specs, variants, problems } = runChecks(boards, slots, boardSourceFiles())
     expect(problems).toEqual([])
-    expect([specs, variants]).toEqual([27, 9])
+    expect([specs, variants]).toEqual([Object.keys(slots.SPORT_BOARDS).length, 9])
   })
 
   it('catches a line off the 340×700 board', () => {

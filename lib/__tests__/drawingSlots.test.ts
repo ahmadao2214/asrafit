@@ -14,7 +14,7 @@ import {
 const rowOf = (slot: string) => SLOT_TABLE.find((item) => item.slot === slot)
 
 describe('drawing slots', () => {
-  it('gives all 27 sports the same four shared slots', () => {
+  it('gives every sport the same four shared slots', () => {
     expect(SLOT_TABLE.map((row) => row.slot)).toEqual([...SHARED_SLOTS, 'ball'])
     const gaps = ALL_SPORTS.flatMap((sport) =>
       SHARED_SLOTS.filter(

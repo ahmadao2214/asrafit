@@ -103,7 +103,7 @@ export type AllSportTamaguiThemes<BaseDark, BaseLight> = {
 
 /**
  * The full chalkboard and whiteboard themes (basketball by default), plus
- * `chalkboard_<key>` and `whiteboard_<key>` for all 27 sports.
+ * `chalkboard_<key>` and `whiteboard_<key>` for every sport.
  */
 export function buildAllSportTamaguiThemes<
   BaseDark extends Record<string, string>,

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, Pressable, TextInput, View as RNView } from 'react-native'
+import { Platform, Pressable, TextInput, useWindowDimensions, View as RNView } from 'react-native'
 import { Text, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import {
@@ -15,23 +15,33 @@ import { MUTED_OPACITY, Overline, Supporting, hexWithAlpha, systemRoles } from '
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
-/** The six sports the First Run pins above the rest, in that order. */
+/** The eight sports the First Run pins above the rest, in two rows of four. */
 export const PINNED_SPORTS = [
   'basketball',
   'soccer',
-  'football',
-  'baseball',
   'volleyball',
   'track-sprints-jumps',
+  'football',
+  'baseball',
+  'tennis',
+  'pickleball',
 ] as const satisfies readonly SportSlug[]
 
 const PINNED = new Set<string>(PINNED_SPORTS)
 
-/** Clean display names for all 27 seeded sports in `ALL_SPORTS`. */
+/** Below this width, in points at the default text size, four labels don't fit in a row. */
+const FOUR_ACROSS_MIN_WIDTH = 350
+
+/** Two rows of four, or two across on a narrow phone or at larger text sizes. */
+export function popularColumns(width: number, fontScale: number): 2 | 4 {
+  return width / Math.max(1, fontScale) >= FOUR_ACROSS_MIN_WIDTH ? 4 : 2
+}
+
+/** Clean display names for every seeded sport in `ALL_SPORTS`. */
 export const SPORT_DISPLAY_NAMES: Readonly<Record<SportSlug, string>> = {
   basketball: 'Basketball',
   soccer: 'Soccer',
-  'track-sprints-jumps': 'Track (Sprints/Jumps)',
+  'track-sprints-jumps': 'Track',
   football: 'Football',
   baseball: 'Baseball',
   softball: 'Softball',
@@ -39,6 +49,7 @@ export const SPORT_DISPLAY_NAMES: Readonly<Record<SportSlug, string>> = {
   tennis: 'Tennis',
   badminton: 'Badminton',
   racquetball: 'Racquetball',
+  pickleball: 'Pickleball',
   lacrosse: 'Lacrosse',
   'field-hockey': 'Field Hockey',
   rugby: 'Rugby',
@@ -62,6 +73,8 @@ export interface FirstRunSportScreenProps {
   sport: Sport | string
   scheme: Scheme
   scorebug?: FirstRunScorebugSummary
+  /** The sports this backend can save. A sport outside it gets no tile. Defaults to all of them. */
+  availableSports?: readonly SportSlug[]
   onSelectSport: (sport: SportSlug) => void
   onContinue: () => void
   onBack?: () => void
@@ -69,12 +82,15 @@ export interface FirstRunSportScreenProps {
   testID?: string
 }
 
+type TileWidth = '23.5%' | '31.5%' | '48.5%'
+
 interface SportTileProps {
   slug: SportSlug
   displayName: string
   selected: boolean
   isTabStop: boolean
   size: 'large' | 'small'
+  width: TileWidth
   markerColor: ColorTokens
   wordsColor: ColorTokens
   mutedColor: ColorTokens
@@ -89,6 +105,7 @@ function SportTile({
   selected,
   isTabStop,
   size,
+  width,
   markerColor,
   wordsColor,
   mutedColor,
@@ -159,8 +176,8 @@ function SportTile({
       {...webProps}
       onPress={onSelect}
       style={({ pressed }) => ({
-        width: '31.5%',
-        minHeight: size === 'large' ? 128 : 96,
+        width,
+        minHeight: size === 'large' ? 104 : 96,
         paddingHorizontal: SPACE[1],
         paddingVertical: SPACE[2],
         borderRadius: size === 'large' ? 16 : 12,
@@ -178,7 +195,7 @@ function SportTile({
         {/* Line in the words colour; the picked sport is solid in the marker. */}
         <SportMark
           sport={slug}
-          size={size === 'large' ? 72 : 48}
+          size={size === 'large' ? 52 : 48}
           finish={selected ? 'solid' : 'line'}
           color={String(selected ? markerColor : wordsColor)}
           ground={String(groundColor)}
@@ -211,13 +228,21 @@ function SportGrid({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Empty cells that keep a short last row on the grid's columns. */
+function GridPad({ count, columns, width }: { count: number; columns: number; width: TileWidth }) {
+  return Array.from({ length: (columns - (count % columns)) % columns }, (_, i) => (
+    <RNView key={`pad-${i}`} style={{ width }} />
+  ))
+}
+
 /**
- * First Run Step 1 of 5: sport selection across all 27 seeded sports with search.
+ * First Run Step 1 of 5: sport selection with search, across every sport the backend has.
  */
 export function FirstRunSportScreen({
   sport,
   scheme,
   scorebug,
+  availableSports = ALL_SPORTS,
   onSelectSport,
   onContinue,
   onBack,
@@ -228,22 +253,38 @@ export function FirstRunSportScreen({
   const roles = systemRoles(selectedSlug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const [query, setQuery] = useState(initialQuery)
+  const { width, fontScale } = useWindowDimensions()
+  const columns = popularColumns(width, fontScale)
+  const popularWidth: TileWidth = columns === 4 ? '23.5%' : '48.5%'
 
   const matches = (slug: SportSlug, trimmed: string) => {
     const name = SPORT_DISPLAY_NAMES[slug].toLowerCase()
     return name.includes(trimmed) || slug.includes(trimmed)
   }
 
+  const pinnedSports = useMemo(
+    () => PINNED_SPORTS.filter((slug) => availableSports.includes(slug)),
+    [availableSports]
+  )
+
   const restSports = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
-    const rest = ALL_SPORTS.filter((slug) => !PINNED.has(slug)).sort((a, b) =>
-      SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b])
-    )
+    const rest = availableSports
+      .filter((slug) => !PINNED.has(slug))
+      .sort((a, b) => SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b]))
     if (!trimmed) return rest
     return rest.filter((slug) => matches(slug, trimmed))
-  }, [query])
+  }, [availableSports, query])
 
-  const visibleSports = useMemo(() => [...PINNED_SPORTS, ...restSports], [restSports])
+  // A search for a pinned sport points up to its tile instead of listing it twice.
+  const searchEmpty = useMemo(() => {
+    const trimmed = query.trim().toLowerCase()
+    const pinned = pinnedSports.filter((slug) => matches(slug, trimmed))
+    if (pinned.length === 0) return 'No sports match that search.'
+    return `In Popular, above: ${pinned.map((slug) => SPORT_DISPLAY_NAMES[slug]).join(', ')}.`
+  }, [pinnedSports, query])
+
+  const visibleSports = useMemo(() => [...pinnedSports, ...restSports], [pinnedSports, restSports])
 
   const tabStopSlug = useMemo(() => {
     return visibleSports.find((s) => s === selectedSlug) ?? visibleSports[0]
@@ -266,7 +307,7 @@ export function FirstRunSportScreen({
       <YStack gap="$3" role="radiogroup" accessibilityLabel="Sports" testID="sport-radio-group">
         <Overline testID="sport-popular-label">Popular</Overline>
         <SportGrid>
-          {PINNED_SPORTS.map((slug) => (
+          {pinnedSports.map((slug) => (
             <SportTile
               key={slug}
               slug={slug}
@@ -274,6 +315,7 @@ export function FirstRunSportScreen({
               selected={slug === selectedSlug}
               isTabStop={slug === tabStopSlug}
               size="large"
+              width={popularWidth}
               markerColor={roles.marker}
               wordsColor={roles.words}
               mutedColor={mutedColor}
@@ -281,6 +323,7 @@ export function FirstRunSportScreen({
               onSelect={() => onSelectSport(slug)}
             />
           ))}
+          <GridPad count={pinnedSports.length} columns={columns} width={popularWidth} />
         </SportGrid>
 
         <Overline testID="sport-all-label">All sports</Overline>
@@ -310,7 +353,7 @@ export function FirstRunSportScreen({
           }}
         />
         {restSports.length === 0 ? (
-          <Supporting testID="sport-search-empty">No sports match that search.</Supporting>
+          <Supporting testID="sport-search-empty">{searchEmpty}</Supporting>
         ) : (
           <SportGrid>
             {restSports.map((slug) => (
@@ -321,6 +364,7 @@ export function FirstRunSportScreen({
                 selected={slug === selectedSlug}
                 isTabStop={slug === tabStopSlug}
                 size="small"
+                width="31.5%"
                 markerColor={roles.marker}
                 wordsColor={roles.words}
                 mutedColor={mutedColor}
@@ -328,9 +372,7 @@ export function FirstRunSportScreen({
                 onSelect={() => onSelectSport(slug)}
               />
             ))}
-            {Array.from({ length: (3 - (restSports.length % 3)) % 3 }, (_, i) => (
-              <RNView key={`pad-${i}`} style={{ width: '31.5%' }} />
-            ))}
+            <GridPad count={restSports.length} columns={3} width="31.5%" />
           </SportGrid>
         )}
       </YStack>

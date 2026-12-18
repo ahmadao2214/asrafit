@@ -26,7 +26,7 @@ export type SurfaceArchetype = (typeof SURFACE_ARCHETYPES)[number]
 
 export type SportBoard = { surface: SurfaceArchetype; finish: Finish; ball: Ball }
 
-/** How each of the 27 boards finishes, and whether it carries a ball. */
+/** How each of the boards finishes, and whether it carries a ball. */
 export const SPORT_BOARDS: Readonly<Record<SportSlug, SportBoard>> = {
   basketball: { surface: 'court', finish: 'scoring', ball: 'ball' },
   soccer: { surface: 'pitch', finish: 'scoring', ball: 'ball' },
@@ -38,6 +38,7 @@ export const SPORT_BOARDS: Readonly<Record<SportSlug, SportBoard>> = {
   tennis: { surface: 'court', finish: 'scoring', ball: 'ball' },
   badminton: { surface: 'court', finish: 'scoring', ball: 'ball' },
   racquetball: { surface: 'court', finish: 'scoring', ball: 'ball' },
+  pickleball: { surface: 'court', finish: 'scoring', ball: 'ball' },
   lacrosse: { surface: 'pitch', finish: 'scoring', ball: 'ball' },
   'field-hockey': { surface: 'pitch', finish: 'scoring', ball: 'ball' },
   rugby: { surface: 'pitch', finish: 'scoring', ball: 'ball' },
