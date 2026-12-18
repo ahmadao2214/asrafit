@@ -4,13 +4,16 @@ import { Input, Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
-import { Check } from '@tamagui/lucide-icons'
+import { Check, ChevronDown, ChevronUp } from '@tamagui/lucide-icons'
 import * as WebBrowser from 'expo-web-browser'
+import { GENDER_CHOICES, GENDER_REASON, genderLabel, type GenderAnswer } from '../../../lib/gender'
 import { acceptanceParts, acceptanceText, LEGAL_URLS, HEALTH_DISCLAIMER } from '../../../lib/legal'
 import type { AgeGroup } from '../../../types'
+import { FeedbackChoices } from '../../feedback/FeedbackParts'
 import { GoogleIcon } from '../../GoogleIcon'
 import {
   ActionButton,
+  Body,
   Divider,
   MUTED_OPACITY,
   Supporting,
@@ -78,6 +81,10 @@ export interface SavePlanSheetProps {
   fieldErrors?: SavePlanFieldErrors
   /** The email already has an account: offer sign-in. */
   accountExists?: boolean
+  /** The optional gender answer; unset means the athlete skipped it. */
+  gender?: GenderAnswer
+  /** The gender row shows only when this is wired. */
+  onSelectGender?: (gender: GenderAnswer) => void
   onContinueWithGoogle?: () => void
   onContinueWithApple?: () => void
   onSubmitEmail?: (email: string) => void
@@ -275,6 +282,75 @@ function PlanAcceptance({
   )
 }
 
+/**
+ * The optional gender question: one closed row, so an athlete who skips it
+ * taps nothing. It opens in place, after the agreement is accepted.
+ */
+function GenderField({
+  value,
+  onSelect,
+  disabled,
+  testID,
+}: {
+  value?: GenderAnswer
+  onSelect: (gender: GenderAnswer) => void
+  disabled: boolean
+  testID: string
+}) {
+  const roles = useSystemRoles()
+  const [expanded, setExpanded] = useState(false)
+  const open = expanded && !disabled
+  const Chevron = open ? ChevronUp : ChevronDown
+  const label = 'Gender (optional)'
+  return (
+    <YStack gap="$2">
+      <Pressable
+        testID={testID}
+        onPress={() => setExpanded(!open)}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={value ? `${label}, ${genderLabel(value)}` : label}
+        accessibilityState={{ expanded: open, disabled }}
+        aria-expanded={open}
+        aria-disabled={disabled}
+        style={({ pressed }) => ({
+          minHeight: 44,
+          justifyContent: 'center',
+          opacity: disabled ? 0.5 : pressed ? MUTED_OPACITY : 1,
+          cursor: Platform.OS === 'web' && !disabled ? 'pointer' : 'auto',
+        })}
+      >
+        <XStack items="center" gap="$2" pointerEvents="none">
+          <XStack flex={1} flexWrap="wrap" columnGap="$3" items="center">
+            <Body grow={1} text="left">
+              {label}
+            </Body>
+            {value && !open ? (
+              <Body opacity={MUTED_OPACITY} testID={`${testID}-value`}>
+                {genderLabel(value)}
+              </Body>
+            ) : null}
+          </XStack>
+          <Chevron size={18} color={roles.words} />
+        </XStack>
+      </Pressable>
+      {open ? (
+        <YStack gap="$3">
+          <Supporting>{GENDER_REASON}</Supporting>
+          <FeedbackChoices
+            label="Gender"
+            hideLabel
+            options={GENDER_CHOICES}
+            value={value}
+            onChange={onSelect}
+            testIDPrefix={testID}
+          />
+        </YStack>
+      ) : null}
+    </YStack>
+  )
+}
+
 function SavePlanSheetInner({
   ageGroup,
   open,
@@ -290,6 +366,8 @@ function SavePlanSheetInner({
   codeSentTo,
   fieldErrors = {},
   accountExists = false,
+  gender,
+  onSelectGender,
   onContinueWithGoogle,
   onContinueWithApple,
   onSubmitEmail,
@@ -381,7 +459,7 @@ function SavePlanSheetInner({
       sport={sport}
       scheme={scheme}
       title={step === 'code' ? 'Check your email' : 'Save your plan'}
-      snapPoints={step === 'choose' && signedInAs ? [65] : [88]}
+      snapPoints={step === 'choose' && signedInAs ? [75] : [88]}
       keyboardSnapPoints={[88]}
       dismissOnSnapToBottom={step !== 'saving'}
       testID={testID}
@@ -434,6 +512,14 @@ function SavePlanSheetInner({
               if (!isSubmitting) setAccepted((value) => !value)
             }}
             onDisclaimer={() => setDisclaimer(true)}
+          />
+        ) : null}
+        {step === 'choose' && onSelectGender ? (
+          <GenderField
+            value={gender}
+            onSelect={onSelectGender}
+            disabled={!accepted || isSubmitting}
+            testID={`${testID}-gender`}
           />
         ) : null}
         {step === 'choose' && signedInAs ? (

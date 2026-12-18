@@ -4,6 +4,7 @@ import { type Href, useRouter } from 'expo-router'
 import { BugReportSheet, FeatureRequestSheet, RatingFeedbackSheet } from '../../components/feedback'
 import { useAppTour } from '../../components/tour/targets'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
+import { GenderSheet } from '../../components/screens/record/GenderSheet'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
 import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
@@ -35,7 +36,7 @@ export default function ProfilePage() {
     )
   }
 
-  const { sheet } = screen
+  const { sheet, gender } = screen
 
   return (
     <ReplayExcludedSurface>
@@ -47,6 +48,7 @@ export default function ProfilePage() {
         maxes={screen.maxes}
         onEditMax={screen.editMax}
         onAddMaxes={screen.addMaxes}
+        onEditGender={gender.edit}
         onOpenTrainingScience={() => router.push('/(athlete)/training-science')}
         onOpenFeedback={(which) => setFeedbackOpen(which)}
         onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
@@ -70,6 +72,18 @@ export default function ProfilePage() {
                 error={sheet.error}
               />
             ) : null}
+            <GenderSheet
+              open={gender.open}
+              onOpenChange={(open) => {
+                if (!open) gender.close()
+              }}
+              sport={screen.sport}
+              scheme={screen.scheme}
+              saved={gender.saved}
+              onSave={gender.save}
+              saving={gender.saving}
+              error={gender.error}
+            />
             {feedbackOpen === 'rate' ? (
               <RatingFeedbackSheet
                 open

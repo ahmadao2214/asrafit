@@ -200,6 +200,7 @@ const FORBIDDEN_PII_KEYS = new Set<string>([
   'dateofbirth',
   'dob',
   'birthdate',
+  'gender',
   'phone',
   'phonenumber',
   'notes',

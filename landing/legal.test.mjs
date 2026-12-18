@@ -49,14 +49,14 @@ describe('public AsraFit site', () => {
   })
 
   it('includes both exercise themes and the deployed identity assets', () => {
-    const clips = new Set(
-      [...home.matchAll(/\/assets\/exercises\/[a-f0-9]+\.mp4/g)].map((m) => m[0])
+    const media = new Set(
+      [...home.matchAll(/\/assets\/exercises\/[a-f0-9]+\.(?:mp4|webp)/g)].map((m) => m[0])
     )
-    expect(clips.size).toBe(42)
-    // No leftovers: every stored clip is on the page.
-    expect(readdirSync(join(__dirname, 'assets/exercises')).length).toBe(clips.size)
+    expect([...media].filter((path) => path.endsWith('.mp4')).length).toBe(86)
+    // No leftovers: every stored clip and poster is on the page.
+    expect(readdirSync(join(__dirname, 'assets/exercises')).length).toBe(media.size)
     for (const path of [
-      ...clips,
+      ...media,
       '/assets/af.svg',
       '/assets/af.png',
       '/assets/asrafit.png',
@@ -74,6 +74,18 @@ describe('policy and support pages', () => {
     expect(original).toContain(`href="/${currentPath(page)}"`)
     expect(html(page)).toContain(`Pilot version ${TERMS_VERSION}.`)
     expect(html(page)).not.toMatch(/href="\/(terms|privacy)"/)
+  })
+
+  it.each(['terms', 'privacy'])('still serves every %s revision an athlete accepted', (page) => {
+    expect(standalone(`${page}/2026-12-16.1`)).toContain('Pilot version 2026-12-16.1. This')
+  })
+
+  it('discloses the optional gender answer, its use and its removal', () => {
+    const privacy = html('privacy')
+    expect(privacy).toContain('Gender (optional)')
+    expect(privacy).toContain('It does not change your training plan')
+    expect(privacy).toContain('we keep no record that you declined')
+    expect(html('delete-account')).toContain('including gender if you added it')
   })
 
   it('offers the optional four free weeks through support in the sign-up FAQ', () => {

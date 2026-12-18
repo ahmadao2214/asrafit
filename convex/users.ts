@@ -5,6 +5,7 @@ import { internal } from './_generated/api'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
 import { getCurrentUser as getCurrentUserDoc, requireCurrentUser } from './authHelpers'
 import { endAccessUnlessEligible } from './assistantAccess'
+import { genderValidator } from './schema'
 
 /**
  * What the athlete agreed to in the First Run's checkbox: the terms version,
@@ -132,6 +133,17 @@ export const updateUser = mutation({
 
     await ctx.db.patch(userId, updateData)
     return await ctx.db.get(userId)
+  },
+})
+
+// Set or clear (null) the signed-in athlete's own optional gender. Profile shows
+// it to them; nothing else reads it.
+export const setGender = mutation({
+  args: { gender: v.union(genderValidator, v.null()) },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    await ctx.db.patch(user._id, { gender: args.gender ?? undefined })
+    return null
   },
 })
 

@@ -9,6 +9,7 @@ let mockIntakes: any[] | undefined = []
 let mockCoreLifts: any[] | undefined = []
 const mockSetMax = jest.fn()
 const mockSetMultiple = jest.fn()
+const mockSetGender = jest.fn()
 const mockPush = jest.fn()
 const mockSignOut = jest.fn()
 
@@ -20,11 +21,17 @@ jest.mock('convex/react', () => ({
     if (name === 'getCoreLiftExercises') return mockCoreLifts
     return undefined
   },
-  useMutation: (name: string) => (name === 'setMultipleMaxes' ? mockSetMultiple : mockSetMax),
+  useMutation: (name: string) =>
+    name === 'setMultipleMaxes'
+      ? mockSetMultiple
+      : name === 'setGender'
+        ? mockSetGender
+        : mockSetMax,
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    users: { setGender: 'setGender' },
     userPrograms: {
       getCurrentProgramState: 'getCurrentProgramState',
       getProgressSummary: 'getProgressSummary',
@@ -140,6 +147,7 @@ describe('Profile', () => {
     mockSetMultiple.mockReset().mockResolvedValue({ summary: { created: 3, updated: 0 } })
     mockSetMax.mockReset()
     mockSetMax.mockResolvedValue(null)
+    mockSetGender.mockReset().mockResolvedValue(null)
     mockPush.mockReset()
     mockSignOut.mockReset()
   })
@@ -155,6 +163,41 @@ describe('Profile', () => {
     mockUser = null
     const { getByTestId } = renderProfile()
     expect(getByTestId('profile-loading')).toBeTruthy()
+  })
+
+  it('leaves gender unset until the athlete adds it, with nothing preselected', async () => {
+    const view = renderProfile()
+    expect(view.getByTestId('profile-gender-value')).toHaveTextContent('Not set')
+    fireEvent.press(view.getByTestId('profile-gender'))
+    expect(view.queryAllByRole('radio', { selected: true })).toHaveLength(0)
+    expect(view.getByTestId('gender-sheet-save')).toBeDisabled()
+    fireEvent.press(view.getByTestId('gender-sheet-female'))
+    await act(async () => fireEvent.press(view.getByTestId('gender-sheet-save')))
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female' }]])
+    expect(view.queryByTestId('gender-sheet-save')).toBeNull()
+  })
+
+  it('clears a saved gender, keeping the answer for a retry when the save fails', async () => {
+    mockUser = { ...mockUser, gender: 'male' }
+    mockSetGender.mockRejectedValueOnce(new Error('offline'))
+    const view = renderProfile()
+    expect(view.getByTestId('profile-gender-value')).toHaveTextContent('Male')
+    fireEvent.press(view.getByTestId('profile-gender'))
+    fireEvent.press(view.getByTestId('gender-sheet-prefer_not_to_say'))
+    await act(async () => fireEvent.press(view.getByTestId('gender-sheet-save')))
+    expect(view.getByTestId('gender-sheet-error')).toBeTruthy()
+    await act(async () => fireEvent.press(view.getByTestId('gender-sheet-save')))
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: null }], [{ gender: null }]])
+    expect(view.queryByTestId('gender-sheet-save')).toBeNull()
+  })
+
+  it('closes the gender sheet when another account signs in', () => {
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-gender'))
+    expect(view.getByTestId('gender-sheet-save')).toBeTruthy()
+    mockUser = { _id: 'user_2', name: 'Other', email: 'o@example.com' }
+    view.rerender(<ProfilePage />)
+    expect(view.queryByTestId('gender-sheet-save')).toBeNull()
   })
 
   it('leads with the name, then skill and sport, then the phase word and week', () => {

@@ -17,6 +17,7 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    users: { setGender: 'setGender' },
     userPrograms: {
       getCurrentProgramState: 'getCurrentProgramState',
       getIntakeHistory: 'getIntakeHistory',
