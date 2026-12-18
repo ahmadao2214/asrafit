@@ -4,8 +4,11 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import {
+  alreadyLive,
   bundleProblems,
   checkoutProblems,
+  shouldSkip,
+  supersededOnly,
   exportEnv,
   launchBundle,
   parseArgs,
@@ -24,7 +27,9 @@ describe('ota:publish options', () => {
       channel: 'production',
       platform: 'ios',
       dryRun: false,
+      skipIfSuperseded: false,
     })
+    expect(parseArgs(['--message', 'x', '--skip-if-superseded']).skipIfSuperseded).toBe(true)
     expect(() => parseArgs([])).toThrow('--message')
     expect(() => parseArgs(['--message', '--dry-run'])).toThrow('needs a value')
     expect(() => parseArgs(['--message', 'x', '--platform', 'web'])).toThrow('--platform')
@@ -127,7 +132,26 @@ describe('ota:publish checkout', () => {
   it("ships production only from a clean copy of main's latest commit", () => {
     expect(checkoutProblems({ status: '', head: 'b', main: 'b' })).toEqual([])
     expect(checkoutProblems({ status: '', head: 'a', main: 'b' })).toHaveLength(1)
+    // CI skips quietly when only a newer merge is in the way, never over uncommitted changes
+    expect(supersededOnly(checkoutProblems({ status: '', head: 'a', main: 'b' }))).toBe(true)
+    expect(supersededOnly(checkoutProblems({ status: ' M x', head: 'a', main: 'b' }))).toBe(false)
+    expect(supersededOnly(checkoutProblems({ status: ' M x', head: 'b', main: 'b' }))).toBe(false)
+    // Android preview (internal) also skips once main moved on, so a re-run can't ship older code
+    const stale = checkoutProblems({ status: ' M x', head: 'a', main: 'b' })
+    expect(shouldSkip(stale, { store: false })).toBe(true)
+    expect(shouldSkip(stale, { store: true })).toBe(false)
+    expect(
+      shouldSkip(checkoutProblems({ status: '', head: 'b', main: 'b' }), { store: false })
+    ).toBe(false)
     expect(checkoutProblems({ status: ' M app.json\n', head: 'b', main: 'b' })).toHaveLength(1)
+  })
+
+  it('publishes a commit once: skips when the channel already has it', () => {
+    expect(alreadyLive({ gitCommitHash: 'abc' }, 'abc')).toBe(true)
+    expect(alreadyLive({ gitCommitHash: 'old' }, 'abc')).toBe(false)
+    expect(alreadyLive(null, 'abc')).toBe(false)
+    // A rollback to the build's own code is not this commit's update
+    expect(alreadyLive({ gitCommitHash: 'abc', isRollBackToEmbedded: true }, 'abc')).toBe(false)
   })
 })
 
