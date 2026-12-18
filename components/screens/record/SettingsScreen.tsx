@@ -238,11 +238,17 @@ export function SettingsScreen({
       {showAssistant ? (
         <YStack gap="$2" testID={`${testID}-assistant`}>
           {/* One row that opens in place (#267): most athletes never need the setup */}
-          <RecordGroup sport={sport} scheme={scheme} testID={`${testID}-assistant-group`}>
+          <RecordGroup
+            sport={sport}
+            scheme={scheme}
+            label="Assistant"
+            testID={`${testID}-assistant-group`}
+          >
             <RecordRow
               icon={Bot}
               label="Connect your AI assistant"
-              value={assistantOn ? 'On' : 'Off'}
+              // Closed, the row says whether access is on; open, the switch says it
+              value={assistantExpanded ? undefined : assistantOn ? 'On' : 'Off'}
               expanded={assistantExpanded}
               onPress={onToggleAssistantExpanded}
               testID={`${testID}-assistant-row`}

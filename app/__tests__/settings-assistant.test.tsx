@@ -105,6 +105,8 @@ describe('App settings: assistant access', () => {
     })
     expect(screen.getByTestId('settings-assistant-access')).toBeTruthy()
     expect(screen.getByTestId('settings-copy-prompt')).toBeTruthy()
+    // Open, the switch alone says whether access is on
+    expect(screen.queryByTestId('settings-assistant-row-value')).toBeNull()
 
     fireEvent.press(screen.getByTestId('settings-assistant-row'))
     expect(screen.queryByTestId('settings-assistant-access')).toBeNull()
