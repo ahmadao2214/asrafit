@@ -40,4 +40,34 @@ url: ${LANDING_URL}/?preview=1
 - tapOn: 'Back to plan'
 - assertVisible:
     id: 'openLift'
+# Try one of the newer sports through the same journey.
+- tapOn:
+    id: 'sport'
+# Options in a native menu have no tappable position. T jumps to Tennis.
+- inputText: 'T'
+- pressKey: Enter
+- assertVisible: 'Lower body'
+- tapOn:
+    id: 'openLift'
+- tapOn: 'Start workout'
+- assertVisible: '0 / 3'
+- tapOn: 'Log set'
+- tapOn:
+    id: 'log'
+- tapOn: 'Log set'
+- tapOn:
+    id: 'log'
+- assertVisible: 'Romanian deadlift'
+- tapOn: 'Log set'
+- tapOn: 'Finish workout'
+- assertVisible: 'Session complete'
+- assertVisible: 'Every planned set logged.'
+- takeScreenshot: workout-demo-tennis-summary
+- tapOn: 'Back to plan'
+- assertVisible:
+    id: 'openLift'
+# The example below follows the planner's sport.
+- scrollUntilVisible:
+    element: 'Forehand winner'
+- takeScreenshot: workout-demo-tennis-example
 - stopRecording

@@ -4,6 +4,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-17 · Azhar · Show nine sports on the landing page, Basketball first and Softball last, with women in Volleyball, Tennis, Badminton, Track and Softball. Keep Cheerleading in the FAQ only and Pickleball hidden until the app offers it (#335).
+- 2026-12-17 · Lead · Women share the men's lift timing and camera so switching sports keeps the moment. Their clips light up the muscles the app lists for each exercise. Their posters load as files to keep the page from growing.
+- 2026-12-17 · Azhar · Give the female athlete a ponytail so she reads as a woman at a glance. One solid shape that swings with her, with a softer head, a racerback top and shorter shorts. Still no eyes or face.
 - 2026-12-17 · Lead · Choice chips keep one text weight when picked, so a pick no longer nudges the next chip. This also applies to the bug and feature request sheets (#293).
 - 2026-12-17 · Azhar · Offer Male, Female and Prefer not to say for the optional gender. Keep it simple, and offer no choice without an animated figure (#293).
 - 2026-12-17 · Azhar · Ask for an optional gender in one closed row on Save your plan and let athletes change or clear it in Profile. It is shown on Profile only and never changes training. Declining stores nothing (#293).
@@ -304,3 +307,4 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-17 · Azhar · #276 keeps a Gym or Home default in First Run and App settings. Workout edits apply once, lock at Start and include warm-ups. Show unavailable movements and allow explicit skips. Greg approves substitutions before activation. Power Day programming stays separate.
 - 2026-12-17 · Azhar · #276 Home replacements go live on engineering's best guess (`HOME_SWAPS`), replacing the earlier rule that Greg approves each one first; Greg reviews after it is running. Home gear grows to eight options, and nothing checked means bodyweight only.
 - 2026-12-17 · Lead · A Home replacement is never advanced or harder than its source, and every list ends in a no-gear movement. The seed has no bodyweight pull, so rows and pull-ups fall back to reverse plank or reverse bear crawl.
+- 2026-12-17 · Lead · The landing service worker shows the saved homepage first and refreshes it in the background, so a release appears on the second visit after it goes live. Waiting for the network on every visit would cost a round trip on mobile data. Policy pages and clips skip the worker.
