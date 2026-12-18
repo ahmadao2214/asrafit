@@ -13,13 +13,13 @@ url: ${VERIFY_URL}
       id: workout-detail-title
     timeout: 30000
 - assertVisible:
-    id: "workout-equipment|Equipment for this workout, Gym"
-- assertVisible: "(?i)(Equipment for this workout, )?Gym"
+    id: "workout-equipment|Training at Gym"
+- assertVisible: "(?i)(Training at )?Gym"
 - assertNotVisible:
-    id: equipment-swap-back_squat
+    id: equipment-restore-back_squat
 - takeScreenshot: 01-gym
 - tapOn:
-    id: "workout-equipment|Equipment for this workout, Gym"
+    id: "workout-equipment|Training at Gym"
 - tapOn:
     id: "workout-equipment-home|Home"
 - assertVisible:
@@ -35,11 +35,11 @@ url: ${VERIFY_URL}
 - takeScreenshot: 02-home
 # Collapse the picker so the first two lifts fit on short screens.
 - tapOn:
-    id: "workout-equipment|Equipment for this workout, Home"
+    id: "workout-equipment|Training at Home"
 - repeat:
     while:
       notVisible:
-        id: equipment-swap-back_squat
+        id: equipment-restore-back_squat
     times: 3
     commands:
       - swipe:
@@ -47,20 +47,20 @@ url: ${VERIFY_URL}
           end: 50%, 45%
           duration: 500
 - assertVisible:
-    id: equipment-swap-back_squat
-    text: "Replaces Back Squat"
+    id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
+    text: "Use Back Squat.*"
 - takeScreenshot: 03-swap
 - tapOn:
-    id: "equipment-restore-back_squat|Restore original, Back Squat"
+    id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
 - assertVisible:
-    id: equipment-swap-back_squat
-    text: "Requires .*barbell.*"
+    id: "equipment-restore-back_squat|Use Bodyweight Squat instead of Back Squat"
+    text: "Use Bodyweight Squat.*"
 - takeScreenshot: 04-restored
 - tapOn:
-    id: "equipment-restore-back_squat|Use Bodyweight Squat, Back Squat"
+    id: "equipment-restore-back_squat|Use Bodyweight Squat instead of Back Squat"
 - assertVisible:
-    id: equipment-swap-back_squat
-    text: "Replaces Back Squat"
+    id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
+    text: "Use Back Squat.*"
 - repeat:
     while:
       notVisible:
@@ -73,13 +73,13 @@ url: ${VERIFY_URL}
           duration: 500
 - assertVisible:
     id: equipment-gap-trap_bar_deadlift
-    text: "Requires trap bar.*No substitute available.*"
+    text: "Needs trap bar.*"
 - takeScreenshot: 05-no-substitute
 - tapOn:
     id: "equipment-skip-trap_bar_deadlift|Skip, Trap Bar Deadlift"
 - assertVisible:
-    id: equipment-gap-trap_bar_deadlift
-    text: "Skipped for this workout"
+    id: "equipment-skip-trap_bar_deadlift|Undo skip, Trap Bar Deadlift"
+    text: "Undo skip.*"
 - takeScreenshot: 06-skipped
 - tapOn:
     id: "workout-detail-primary|Start Workout"

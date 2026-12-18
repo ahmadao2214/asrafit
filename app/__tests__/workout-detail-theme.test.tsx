@@ -106,9 +106,7 @@ describe('Workout detail on the sport theme', () => {
       expect(getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
       expect(paint(getByTestId('workout-detail-primary')).backgroundColor).toBe(colors.button)
       expect(getByTestId('workout-detail-context')).toHaveTextContent('Train · Week 1')
-      expect(getByTestId('workout-detail-meta')).toHaveTextContent(
-        '40 min · 2 exercises · Hold grip to reorder'
-      )
+      expect(getByTestId('workout-detail-meta')).toHaveTextContent('40 min · 2 exercises')
       expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
       // The old phase fills (light and dark), deleted in issue #210
       const fills = ['#3B82F6', '#1D4ED8', '#1E3A8A', '#BFDBFE', '#60A5FA']

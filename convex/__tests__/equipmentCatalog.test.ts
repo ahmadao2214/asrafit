@@ -103,6 +103,8 @@ describe('equipment availability', () => {
     // One Box covers both of the seed's box tags, and straps cover rings and TRX
     expect(atHome('box_jump_warmup', 'box')).toEqual([])
     expect(atHome('med_ball_chest_pass_warmup', 'medicine_ball')).toEqual([])
+    // Ticking the ball brings the chest pass back instead of Push-Up
+    expect(atHome('med_ball_chest_pass', 'medicine_ball')).toEqual([])
     expect(atHome('inverted_row', 'suspension_trainer')).toEqual([])
     expect(atHome('assisted_pistol_squat', 'suspension_trainer')).toEqual([])
     expect(atHome('trx_row', 'suspension_trainer')).toEqual([])

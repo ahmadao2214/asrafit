@@ -167,8 +167,6 @@ function WorkoutDetailInner({
   Omit<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet'> & {
     hiddenFromAccessibility?: boolean
   }) {
-  const meta =
-    reorderable && data.lifts.length > 1 ? `${data.meta} · Hold grip to reorder` : data.meta
   return (
     <TrainingScreen
       sport={sport}
@@ -198,9 +196,9 @@ function WorkoutDetailInner({
           testID={testID}
         />
         <Display testID={`${testID}-title`}>{data.name}</Display>
-        {meta ? (
+        {data.meta ? (
           <Body numeric testID={`${testID}-meta`}>
-            {meta}
+            {data.meta}
           </Body>
         ) : null}
         {equipment ? <WorkoutEquipment equipment={equipment} disabled={starting} /> : null}
@@ -267,7 +265,14 @@ function WorkoutDetailInner({
                 onPress={() => onOpenLift?.(lift)}
                 testID={`${testID}-lift-${lift.id}`}
               >
-                {change ? <EquipmentNote change={change} disabled={starting} /> : null}
+                {change ? (
+                  <EquipmentNote
+                    change={change}
+                    disabled={starting}
+                    // Grip (40) plus the title's $2 inset
+                    indent={reorderable ? 48 : 16}
+                  />
+                ) : null}
               </SessionRow>
             )
           }}

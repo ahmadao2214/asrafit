@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable } from 'react-native'
-import { ChevronDown, ChevronUp } from '@tamagui/lucide-icons'
+import { ChevronDown, ChevronUp, Lock } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { EquipmentSetup } from '../../../lib/trainingEquipment'
 import { Body, MUTED_OPACITY, Supporting, TextAction, useSystemRoles } from '../../system'
@@ -40,14 +40,29 @@ export function WorkoutEquipment({
   const roles = useSystemRoles()
   const { setup, locked } = equipment
   const label = setup.mode === 'gym' ? 'Gym' : 'Home'
-  if (locked) return <Supporting>{label} equipment · Locked for this workout</Supporting>
+  if (locked)
+    return (
+      // The lock takes the chevron's place: the same row, no longer a control
+      <XStack
+        minH={MIN_TOUCH}
+        items="center"
+        gap="$2"
+        accessible
+        accessibilityLabel={`Training at ${label}, locked for this workout`}
+        testID="workout-equipment-locked-detail"
+      >
+        <Body flex={1}>Training at</Body>
+        <Body fontWeight="600">{label}</Body>
+        <Lock size={16} color={roles.words} />
+      </XStack>
+    )
   const Chevron = expanded ? ChevronUp : ChevronDown
   return (
     <YStack>
       <Pressable
         testID="workout-equipment"
         accessibilityRole="button"
-        accessibilityLabel={`Equipment for this workout, ${label}`}
+        accessibilityLabel={`Training at ${label}`}
         accessibilityState={{ expanded, disabled }}
         disabled={disabled}
         onPress={() => setExpanded((value) => !value)}
@@ -56,7 +71,7 @@ export function WorkoutEquipment({
         <XStack minH={MIN_TOUCH} items="center" gap="$2">
           {/* text="left": RNW renders role="button" with the UA's centred text. */}
           <Body flex={1} text="left">
-            Equipment for this workout
+            Training at
           </Body>
           {!expanded ? <Body fontWeight="600">{label}</Body> : null}
           <Chevron size={18} color={roles.words} />
@@ -75,39 +90,47 @@ export function WorkoutEquipment({
   )
 }
 
-export function EquipmentNote({ change, disabled }: { change: Change; disabled: boolean }) {
-  const { sourceName, sourceSlug, replacementName, restored, skipped, warmup } = change
-  const info = skipped
-    ? 'Skipped for this workout'
-    : restored
-      ? `Requires ${change.missing.join(', ')}`
-      : replacementName
-        ? `Replaces ${sourceName}`
-        : `Requires ${change.missing.join(', ')}. No substitute available.`
-  const action = restored
-    ? `Use ${replacementName}`
-    : replacementName
-      ? 'Restore original'
-      : skipped
-        ? 'Undo skip'
-        : 'Skip'
+/**
+ * One control per change. A swap offers the other exercise both ways; the
+ * Home setting already says why, so the row adds no caption. A lift with no
+ * substitute names the missing gear and can be skipped.
+ */
+export function EquipmentNote({
+  change,
+  disabled,
+  indent = 16,
+}: {
+  change: Change
+  disabled: boolean
+  /** Lines the action up with the row's title. */
+  indent?: number
+}) {
+  const { name, sourceName, sourceSlug, replacementName, restored, skipped, warmup } = change
+  const other = restored ? replacementName : sourceName
+  const action = replacementName ? `Use ${other}` : skipped ? 'Undo skip' : 'Skip'
   const kind = replacementName ? 'swap' : 'gap'
+  // Inside the Warm-up row the drill needs its name; a lift row already shows it
+  const info = [
+    warmup ? name : '',
+    !replacementName && !skipped ? `Needs ${change.missing.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
-    <XStack px="$4" pb="$2" gap="$2" items="center">
-      <Supporting
-        flex={1}
-        testID={`equipment-${kind}-${sourceSlug}`}
-        accessibilityLiveRegion="polite"
-      >
-        {warmup ? `${change.name} · ` : ''}
-        {info}
-      </Supporting>
+    <XStack pl={indent} pr="$4" pb="$2" columnGap="$2" items="center" flexWrap="wrap">
+      {info ? (
+        <Supporting testID={`equipment-${kind}-${sourceSlug}`} accessibilityLiveRegion="polite">
+          {info}
+        </Supporting>
+      ) : null}
       <TextAction
         testID={`equipment-${replacementName ? 'restore' : 'skip'}-${sourceSlug}`}
         disabled={disabled}
         onPress={change.onToggle}
         label={action}
-        accessibilityLabel={`${action}, ${sourceName}`}
+        accessibilityLabel={
+          replacementName ? `${action} instead of ${name}` : `${action}, ${sourceName}`
+        }
       />
     </XStack>
   )

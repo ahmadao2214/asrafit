@@ -173,16 +173,19 @@ describe('Workout detail', () => {
     fireEvent.press(view.getByTestId('workout-equipment'))
     fireEvent.press(view.getByTestId('workout-equipment-home'))
     expect(view.getByText('Bodyweight Squat')).toBeTruthy()
-    expect(view.getByTestId('equipment-swap-goblet_squat')).toHaveTextContent(
-      'Replaces Goblet Squat'
-    )
+    // One control per swap, no caption: the Home setting already says why
+    expect(view.queryByTestId('equipment-swap-goblet_squat')).toBeNull()
+    expect(view.getByTestId('equipment-restore-goblet_squat')).toHaveTextContent('Use Goblet Squat')
     fireEvent.press(view.getByTestId('equipment-restore-goblet_squat'))
     expect(view.getByText('Goblet Squat')).toBeTruthy()
-    expect(view.getByTestId('equipment-gap-romanian_deadlift')).toHaveTextContent(
-      'Requires Barbell. No substitute available.'
+    expect(view.getByTestId('equipment-restore-goblet_squat')).toHaveTextContent(
+      'Use Bodyweight Squat'
     )
+    expect(view.queryByText(/Requires/)).toBeNull()
+    expect(view.getByTestId('equipment-gap-romanian_deadlift')).toHaveTextContent('Needs Barbell')
     fireEvent.press(view.getByTestId('equipment-skip-romanian_deadlift'))
-    expect(view.getByText('Skipped for this workout')).toBeTruthy()
+    expect(view.getByTestId('equipment-skip-romanian_deadlift')).toHaveTextContent('Undo skip')
+    expect(view.queryByTestId('equipment-gap-romanian_deadlift')).toBeNull()
     await act(async () => {
       fireEvent.press(view.getByTestId('workout-detail-primary'))
     })

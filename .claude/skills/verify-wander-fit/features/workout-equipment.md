@@ -4,14 +4,14 @@ The equipment persona uses the generated Moderate Football workout in GPP week 1
 
 ## Sub-features
 
-- `workout-equipment` opens the inline Gym and Home choices. Home with nothing checked is bodyweight only. The eight gear checkboxes (dumbbells, bands, bench, kettlebells, pull-up bar, box, medicine ball, suspension straps) are optional and decide which replacement each gear-dependent lift gets (`HOME_SWAPS`, best guess pending Greg's review). The equipment persona uses the fixed `TEST_SWAPS` instead, so this journey doesn't move when the live list does.
-- `equipment-swap-back_squat` identifies the original lift. `equipment-restore-back_squat` restores it and offers the substitute again.
-- `equipment-gap-trap_bar_deadlift` explains that a trap bar is missing and no substitute is available. `equipment-skip-trap_bar_deadlift` skips this exercise for today.
-- `workout-equipment-locked` shows Home during execution and after resume. The first logged set stays with Bodyweight Squat.
+- `workout-equipment` ("Training at Gym" or "Training at Home") opens the inline Gym and Home choices. Home with nothing checked is bodyweight only. The gear checkboxes are optional and list only the gear this workout's lifts or their replacements can use (of dumbbells, bands, bench, kettlebells, pull-up bar, box, medicine ball, suspension straps). They decide which replacement each gear-dependent lift gets (`HOME_SWAPS`, best guess pending Greg's review). The equipment persona uses the fixed `TEST_SWAPS` instead, so this journey doesn't move when the live list does.
+- A swapped lift has one control and no caption. `equipment-restore-back_squat` reads "Use Back Squat" on the replacement and "Use Bodyweight Squat" on the restored original.
+- `equipment-gap-trap_bar_deadlift` reads "Needs trap bar". `equipment-skip-trap_bar_deadlift` skips this exercise for today and then reads "Undo skip"; the row's note reads Skipped.
+- `workout-equipment-locked` shows Home during execution and after resume. Back on the workout page a started workout reads "Training at Home" with a lock in place of the chevron (`workout-equipment-locked-detail`). The first logged set stays with Bodyweight Squat.
 
 ## How to get to it (user POV)
 
-On Today, tap the workout title. Open Equipment for this workout, try Home, switch back to Gym, then choose Home again. Collapse the picker, restore Back Squat, then choose Bodyweight Squat again. Skip Trap Bar Deadlift. Start Workout, skip warm-up, log a set, pause and exit, then resume from Today.
+On Today, tap the workout title. Open Training at Gym, try Home, switch back to Gym, then choose Home again. Collapse the picker, restore Back Squat, then choose Bodyweight Squat again. Skip Trap Bar Deadlift. Start Workout, skip warm-up, log a set, pause and exit, then resume from Today.
 
 Use [First Run](./first-run.md) or [App settings](./app-settings.md) to change the default for future workouts.
 
