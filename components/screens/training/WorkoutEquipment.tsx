@@ -24,6 +24,8 @@ export interface WorkoutEquipmentProps {
   setup: EquipmentSetup
   locked: boolean
   changes: Change[]
+  /** The Home options this workout can use; all of them when unknown. */
+  gear?: readonly string[]
   onChange: (setup: EquipmentSetup) => void
 }
 
@@ -64,6 +66,7 @@ export function WorkoutEquipment({
         <TrainingEquipment
           testID="workout-equipment"
           value={setup}
+          gear={equipment.gear}
           disabled={disabled}
           onChange={equipment.onChange}
         />

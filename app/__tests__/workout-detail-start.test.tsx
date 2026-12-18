@@ -209,7 +209,7 @@ describe('Workout detail', () => {
     expect(getByTestId('workout-detail-lift-goblet_squat-value')).toHaveTextContent('4 × 8')
     expect(getByText('35 lb')).toBeTruthy()
     expect(getByTestId('workout-detail-lift-romanian_deadlift-value')).toHaveTextContent('3 × 10')
-    expect(getByText('Pick a load')).toBeTruthy()
+    expect(queryByText('Pick a load')).toBeNull()
     expect(getByTestId('workout-detail-warmup')).toBeTruthy()
     expect(getByText('Dumbbell')).toBeTruthy()
     // The warm-up step is not a lift

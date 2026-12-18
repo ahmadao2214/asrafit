@@ -213,6 +213,31 @@ export function unloadedAtHome(slug: string, setup: { mode: 'gym' | 'home'; gear
   return !options.some((item) => item !== 'bodyweight' && available.has(item))
 }
 
+/** The seed tags a movement is done with, whether all are needed or any one. */
+function gearTags(slug: string) {
+  return requirements.get(slug) ?? alternatives.get(slug) ?? seedGear.get(slug) ?? []
+}
+
+/**
+ * The Home options worth offering for one workout: those a lift in it needs,
+ * or that one of its replacements needs. An option no row can use is left out.
+ */
+export function relevantHomeGear(
+  sourceSlugs: readonly string[],
+  swaps: Readonly<Record<string, readonly string[]>>
+): string[] {
+  const tags = new Set<string>()
+  for (const slug of sourceSlugs) {
+    const source = gearTags(slug)
+    if (source.every((tag) => tag === 'bodyweight' || tag === 'floor' || tag === 'wall')) continue
+    for (const tag of source) tags.add(tag)
+    for (const target of swaps[slug] ?? []) for (const tag of gearTags(target)) tags.add(tag)
+  }
+  return [...homeOptions]
+    .filter(([, granted]) => granted.some((tag) => tags.has(tag)))
+    .map(([option]) => option)
+}
+
 /** One readable entry per missing requirement. Alternatives share one entry. */
 export function missingGear(
   exercise: { slug: string; equipment?: string[] },

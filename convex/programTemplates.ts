@@ -1,4 +1,5 @@
 import { workoutEquipmentArgs } from './equipmentValidators'
+import { relevantHomeGear } from './equipmentCatalog'
 import { workoutEquipment } from './workoutEquipment'
 import { query, internalMutation } from './_generated/server'
 import { v } from 'convex/values'
@@ -614,6 +615,15 @@ export const getWorkoutWithScaling = query({
       ...template,
       exercises: scaledExercises,
       equipmentSetup: equipment.setup,
+      // Only the Home options this workout's lifts or their replacements can use
+      equipmentGear: relevantHomeGear(
+        scaledExercises.map((row) =>
+          'equipmentChange' in row && row.equipmentChange
+            ? row.equipmentChange.sourceSlug
+            : (row.exercise?.slug ?? '')
+        ),
+        equipment.swaps
+      ),
       // The plan week the workout is scheduled in (user week), for headings
       scheduledWeek: slot?.week ?? template.week,
       // The length of the dose shown, not of the template's own numbers

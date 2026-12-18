@@ -114,7 +114,7 @@ export const EXERCISE_DETAIL: ExerciseDetailData = {
   demo: { caption: 'Form demo · 0:24', view: 'Side view' },
   prescription: '4 × 6 @ 135 lb',
   prescriptionLabel: '4 sets of 6 reps at 135 lb',
-  detail: 'Rest 2:00 · Tempo 3-1-1-0 · 75% of 180 lb 1RM',
+  detail: 'Rest 2:00',
   cues: ['Brace core before descending', 'Knees track over toes', 'Drive through mid-foot'],
   primaryLabel: 'Start Back Squat',
 }

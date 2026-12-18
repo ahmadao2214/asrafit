@@ -82,9 +82,7 @@ export function SessionRow({
         <Pressable
           onPress={onPress}
           accessibilityRole="button"
-          accessibilityLabel={
-            value ? `${title}, ${value}, ${supporting}` : `${title}, ${supporting}`
-          }
+          accessibilityLabel={[title, value, supporting].filter(Boolean).join(', ')}
           style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
         >
           <XStack

@@ -59,7 +59,7 @@ function renderWarmup(props: Partial<React.ComponentProps<typeof WarmupScreen>> 
 
 describe('WarmupScreen', () => {
   it.each(['chalkboard', 'whiteboard'] as const)(
-    'paints on instrumentBackground with phases, steps, Skip and Start Workout on %s',
+    'paints on instrumentBackground with phases, steps, Skip and Continue Workout on %s',
     (scheme) => {
       const { getByTestId, getByText, queryByText, onComplete, onBack } = renderWarmup({ scheme })
 
@@ -140,7 +140,7 @@ describe('WarmupScreen', () => {
     expect(getByText('0 of 2 done')).toBeTruthy()
   })
 
-  it('hides Skip once every phase is ticked and reports them all on Start Workout', () => {
+  it('hides Skip once every phase is ticked and reports them all on Continue Workout', () => {
     const { getByTestId, queryByTestId, getByText, onComplete } = renderWarmup()
 
     fireEvent.press(getByTestId('warmup-screen-phase-0-toggle'))
@@ -150,7 +150,7 @@ describe('WarmupScreen', () => {
     expect(queryByTestId('warmup-skip')).toBeNull()
     expect(getByText('2 of 2 done')).toBeTruthy()
     expect(getByTestId('warmup-complete').props.accessibilityLabel).toBe(
-      'Start Workout, warm-up 2 of 2 done'
+      'Continue Workout, warm-up 2 of 2 done'
     )
 
     fireEvent.press(getByTestId('warmup-complete'))

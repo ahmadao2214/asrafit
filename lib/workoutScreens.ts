@@ -37,7 +37,7 @@ export interface LiftRow {
   name: string
   /** "4 × 6", or "3 × 30s". Tabular. */
   prescription: string
-  /** "135 lb", "Bodyweight", "75% of 1RM". */
+  /** "135 lb", "Bodyweight", or empty. */
   note: string
 }
 
@@ -99,7 +99,7 @@ export interface ExerciseDetailData {
   /** Read aloud for the prescription. */
   prescriptionLabel: string
   /**
-   * "Rest 2:00 · Tempo 3-1-1-0", or null. No share of the max: the reps and
+   * "Rest 2:00", or null. No share of the max: the reps and
    * the load are the prescription.
    */
   detail: string | null
@@ -336,33 +336,14 @@ export function prescriptionWithLoad(exercise: PrescribedExercise): string {
 }
 
 /**
- * The line under a lift's name: its load, "Bodyweight", or the share of the
- * max to work at (main barbell lifts only). A lift with no number says what
- * it is done with: a load to pick, a band, or bodyweight (a jump has nothing
- * to load). The effort target stays in Exercise detail.
+ * The line under a lift's name: its load when there is one, or "Bodyweight".
+ * Otherwise nothing: the list is for reading, and the load is chosen in the
+ * workout, so the row doesn't ask for one or show the share of the max.
  */
-const LOADS = new Set([
-  'dumbbell',
-  'kettlebell',
-  'barbell',
-  'trap_bar',
-  'weight_plate',
-  'cable_machine',
-  'sled',
-  'tank',
-  'ez_bar',
-  'leg_curl_machine',
-  'medicine_ball',
-])
-
 export function liftNote(exercise: PrescribedExercise): string {
   const load = formatLoad(exercise.targetWeight)
   if (load) return load
-  if (exercise.isBodyweight) return 'Bodyweight'
-  if (exercise.percentOf1RM) return `${exercise.percentOf1RM}% of 1RM`
-  const gear = exercise.exercise?.equipment
-  if (!gear || gear.some((item) => LOADS.has(item))) return 'Pick a load'
-  return gear.some((item) => item === 'band' || item === 'mini_band') ? 'Band' : 'Bodyweight'
+  return exercise.isBodyweight ? 'Bodyweight' : ''
 }
 
 /** "single_leg" → "Single leg". */
@@ -590,11 +571,7 @@ export function exerciseDetailData(input: {
   // With no load and no %1RM to work at, the effort is the target
   const effort =
     !load && !exercise.percentOf1RM && exercise.rpeTarget ? rpeLabel(exercise.rpeTarget) : null
-  const detail = [
-    effort,
-    rest && rest > 0 ? `Rest ${formatClock(rest)}` : null,
-    exercise.tempo ? `Tempo ${exercise.tempo}` : null,
-  ].filter(Boolean)
+  const detail = [effort, rest && rest > 0 ? `Rest ${formatClock(rest)}` : null].filter(Boolean)
 
   return {
     context: input.workoutName,

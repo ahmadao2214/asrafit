@@ -86,6 +86,8 @@ export function useWorkoutEquipment(
       setup,
       locked,
       changes,
+      // An older backend sends no list: offer every option
+      gear: 'equipmentGear' in template ? template.equipmentGear : undefined,
       onChange: (next: EquipmentSetup) => setDraft({ id, setup: next, restore: [], skip: [] }),
     },
     startArgs: locked

@@ -27,6 +27,8 @@ const GEAR_LABELS: Record<(typeof HOME_GEAR)[number], string> = {
 export interface TrainingEquipmentProps {
   value: EquipmentSetup
   onChange: (next: EquipmentSetup) => void
+  /** Limits the Home checkboxes to these options (a single workout's). Default: all. */
+  gear?: readonly string[]
   disabled?: boolean
   testID: string
 }
@@ -34,11 +36,13 @@ export interface TrainingEquipmentProps {
 export function TrainingEquipment({
   value,
   onChange,
+  gear,
   disabled = false,
   testID,
 }: TrainingEquipmentProps) {
   const roles = useSystemRoles()
   const scale = Math.min(useFontScale(), MAX_FONT_SCALE.running)
+  const options = gear ? HOME_GEAR.filter((item) => gear.includes(item)) : HOME_GEAR
   return (
     <YStack gap="$3" testID={`${testID}-selector`}>
       <XStack role="radiogroup" accessibilityLabel="Training equipment" gap="$2" flexWrap="wrap">
@@ -58,9 +62,9 @@ export function TrainingEquipment({
           </YStack>
         ))}
       </XStack>
-      {value.mode === 'home' ? (
+      {value.mode === 'home' && options.length > 0 ? (
         <XStack flexWrap="wrap" columnGap="$2" role="group" accessibilityLabel="Home gear">
-          {HOME_GEAR.map((item) => {
+          {options.map((item) => {
             const checked = value.gear.includes(item)
             const toggle = () => {
               const gear = checked

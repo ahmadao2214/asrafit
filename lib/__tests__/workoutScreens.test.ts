@@ -86,12 +86,12 @@ describe('prescriptions and loads', () => {
     expect(prescriptionWithLoad(plank)).toBe('3 × 30s')
   })
 
-  it('names the load, bodyweight, the share of the max, or nothing known', () => {
+  it('names the load or bodyweight, and nothing where there is no number to give', () => {
     expect([squat, plank, lunge, { exerciseId: 'x', sets: 1, reps: '5' }].map(liftNote)).toEqual([
       '135 lb',
       'Bodyweight',
-      '60% of 1RM',
-      'Pick a load',
+      '',
+      '',
     ])
   })
 
@@ -165,18 +165,8 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(isTimedReps('30s each side')).toBe(true)
   })
 
-  it('keeps effort off the lift row and says what a lift with no number is done with', () => {
-    const withGear = (exercise: PrescribedExercise, ...equipment: string[]) =>
-      liftNote({ ...exercise, exercise: { ...exercise.exercise, equipment } })
-    // Unknown gear (an older row) still asks for a load
-    expect([carry, pallof].map(liftNote)).toEqual(['Pick a load', 'Pick a load'])
-    expect(withGear(carry, 'dumbbell', 'kettlebell')).toBe('Pick a load')
-    expect(withGear(pallof, 'band', 'cable_machine')).toBe('Pick a load')
-    expect(withGear(pallof, 'band')).toBe('Band')
-    // A jump has nothing to load, with or without its box
-    expect(withGear(carry, 'plyo_box')).toBe('Bodyweight')
-    expect(withGear(carry, 'bodyweight')).toBe('Bodyweight')
-    expect(withGear(carry, 'bodyweight', 'dumbbell')).toBe('Pick a load')
+  it('keeps effort and "Pick a load" off the lift row', () => {
+    expect([carry, pallof].map(liftNote)).toEqual(['', ''])
     expect(rpeLabel({ min: 8, max: 9 })).toBe('RPE 8–9')
   })
 
@@ -340,7 +330,7 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
       )
     expect(rows(oldCarry)).toEqual(['6 reps'])
     expect(rows(oldLunge)).toEqual(['6 steps'])
-    expect(liftNote(oldCarry)).toBe('35% of 1RM')
+    expect(liftNote(oldCarry)).toBe('')
     expect(
       exerciseDetailData({ workoutName: 'W', exercise: oldCarry, primaryLabel: null })
     ).toMatchObject({ prescriptionLabel: '3 sets of 6 reps', detail: null })
@@ -592,7 +582,7 @@ describe('exerciseDetailData', () => {
       demo: null,
       prescription: '4 × 6 @ 135 lb',
       prescriptionLabel: '4 sets of 6 reps at 135 lb',
-      detail: 'Rest 2:00 · Tempo 3-1-1-0',
+      detail: 'Rest 2:00',
       cues: ['Brace your core', 'Knees track over toes', 'Drive through mid-foot'],
       primaryLabel: 'Start Back Squat',
     })

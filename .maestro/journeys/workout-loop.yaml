@@ -18,16 +18,16 @@ url: ${VERIFY_URL}
 # Start Workout on Today starts the session and opens it, warm-up first.
 # It stays disabled until Today knows whether the workout is done.
 - tapOn:
-    id: "today-primary|Start Workout"
+    id: 'today-primary|Start Workout'
 - extendedWaitUntil:
     visible:
-      id: "warmup-skip|Skip warm-up"
+      id: 'warmup-skip|Skip warm-up'
     timeout: 30000
     optional: true
 - runFlow:
     when:
       visible:
-        id: "warmup-skip|Skip warm-up"
+        id: 'warmup-skip|Skip warm-up'
     commands:
       # Tapping a phase ticks it off; the count above the phases follows.
       # The tick is a checkbox labelled "<phase>, <n> exercises. Mark done."
@@ -37,22 +37,22 @@ url: ${VERIFY_URL}
       - assertVisible:
           id: warmup-screen-progress
           text: "1 of \\d+ done"
-      # A one-phase warm-up is now fully ticked and hides Skip: Start Workout
+      # A one-phase warm-up is now fully ticked and hides Skip: Continue Workout
       # goes on. Otherwise Skip skips the rest.
       - runFlow:
           when:
             notVisible:
-              id: "warmup-skip|Skip warm-up"
+              id: 'warmup-skip|Skip warm-up'
           commands:
             - tapOn:
-                id: "warmup-complete|Start Workout, warm-up .*"
+                id: 'warmup-complete|Continue Workout, warm-up .*'
       - runFlow:
           when:
             visible:
-              id: "warmup-skip|Skip warm-up"
+              id: 'warmup-skip|Skip warm-up'
           commands:
             - tapOn:
-                id: "warmup-skip|Skip warm-up"
+                id: 'warmup-skip|Skip warm-up'
 - extendedWaitUntil:
     visible:
       id: execute-title
@@ -68,53 +68,53 @@ url: ${VERIFY_URL}
     while:
       notVisible:
         id: execute-title
-        text: "(?i)knee plank"
+        text: '(?i)knee plank'
     commands:
       - tapOn:
-          id: "execute-primary|Log Set|Next Exercise"
+          id: 'execute-primary|Log Set|Next Exercise'
 - assertVisible:
     id: execute-title
-    text: "(?i)knee plank"
+    text: '(?i)knee plank'
 - takeScreenshot: 02b-knee-plank
 - repeat:
     times: 80
     while:
       notVisible:
-        id: "Finish Workout"
+        id: 'Finish Workout'
     commands:
       - tapOn:
-          id: "execute-primary|Log Set|Next Exercise"
+          id: 'execute-primary|Log Set|Next Exercise'
 - tapOn:
-    id: "Finish Workout"
+    id: 'Finish Workout'
 
 # The finish summary, then Done back to Today
 - extendedWaitUntil:
-    visible: "Session complete"
+    visible: 'Session complete'
     timeout: 30000
-- assertVisible: "Every planned set logged."
+- assertVisible: 'Every planned set logged.'
 - takeScreenshot: 03-complete
 - tapOn:
-    id: "finish-primary|Done"
+    id: 'finish-primary|Done'
 
 # Back on Today: the finished workout no longer offers Start or Resume
 - extendedWaitUntil:
     visible:
       id: "today-heading|.*, week \\d+"
     timeout: 30000
-- assertVisible: "(?i)pre-game"
-- assertNotVisible: "Resume Workout"
+- assertVisible: '(?i)pre-game'
+- assertNotVisible: 'Resume Workout'
 - takeScreenshot: 04-today-after
 
 # History lists the finished session as done
-- tapOn: "History"
+- tapOn: 'History'
 - extendedWaitUntil:
     visible:
       id: history-supporting
     timeout: 30000
 - extendedWaitUntil:
-    visible: "Done"
+    visible: 'Done'
     timeout: 30000
-- assertNotVisible: "Not finished"
-- assertVisible: "1 workout done.*"
+- assertNotVisible: 'Not finished'
+- assertVisible: '1 workout done.*'
 - takeScreenshot: 05-history
 - runFlow: ../subflows/_evidence-stop.yaml
