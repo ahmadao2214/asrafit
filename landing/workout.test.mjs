@@ -35,6 +35,14 @@ beforeEach(async () => {
 afterEach(async () => {
   await page?.close()
 })
+
+// The drills swap only once their section is near the screen, as when a visitor scrolls to it.
+async function showDrills() {
+  await page.locator('.progression').scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => near)
+}
+const drillSources = () =>
+  page.evaluate(() => [...drills, illustration].map((v) => v.getAttribute('src')))
 afterAll(async () => {
   await browser?.close()
 })
@@ -119,6 +127,7 @@ test.each(['whiteboard', 'chalkboard'])(
   'one athlete stays with each sport through its workout, drills and finish on the %s',
   async (board) => {
     if (board === 'chalkboard') await page.click('#boardSwitch')
+    await showDrills()
     const finishes = new Set()
     for (const [sport, , athlete, finish] of SPORTS) {
       await page.selectOption('#exampleSport', sport)
@@ -203,6 +212,7 @@ test('Soccer and Track share the approved sprint with different athletes', async
       n: 180,
     },
   ])
+  await showDrills()
   for (const [sport, sprint] of [
     ['Soccer', clips[0]],
     ['Track (Distance)', clips[1]],
@@ -210,6 +220,58 @@ test('Soccer and Track share the approved sprint with different athletes', async
     await page.selectOption('#exampleSport', sport)
     expect(await page.evaluate(() => drills[2].getAttribute('src'))).toBe(sprint.light)
   }
+})
+
+test('a sport picked far from the drills reloads none of their clips until they come near', async () => {
+  // A phone has few video decoders, and the plan sits screens above the drills.
+  expect(
+    await page.evaluate(
+      () => document.querySelector('.progression').getBoundingClientRect().top > 2 * innerHeight
+    )
+  ).toBe(true)
+  const before = await drillSources()
+  await page.selectOption('#sport', 'Soccer')
+  expect(await page.textContent('#picked')).toBe('Soccer')
+  expect(await drillSources()).toEqual(before)
+  await showDrills()
+  expect(await drillSources()).toEqual(
+    await page.evaluate(() => [
+      ...pathways.Soccer[0].map((slug) => footage(slug, 'Soccer').light),
+      skills.Soccer.light,
+    ])
+  )
+})
+
+test('a new sport recolors the summary board without reallocating its canvases', async () => {
+  const sizes = () =>
+    page.evaluate(() => [...document.querySelectorAll('#board canvas')].map((c) => c.width))
+  const switched = await page.evaluate(() => {
+    let resized = 0
+    for (const key of ['width', 'height']) {
+      const { get, set } = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, key)
+      Object.defineProperty(HTMLCanvasElement.prototype, key, {
+        configurable: true,
+        get,
+        set(value) {
+          if (this.closest('#board')) resized++
+          set.call(this, value)
+        },
+      })
+    }
+    const before = $('board').style.background
+    $('sport').value = 'Soccer'
+    $('sport').dispatchEvent(new Event('change'))
+    return { resized, recolored: $('board').style.background !== before }
+  })
+  expect(switched).toEqual({ resized: 0, recolored: true })
+  // A new board size still redraws at the new size.
+  const wide = await sizes()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForFunction((was) => {
+    const now = [...document.querySelectorAll('#board canvas')].map((c) => c.width)
+    return now.every((w, i) => w > 0 && w !== was[i])
+  }, wide)
+  expect(new Set(await sizes()).size).toBe(1)
 })
 
 test('shared lifts keep their timing, and every clip and poster is in the release', async () => {
