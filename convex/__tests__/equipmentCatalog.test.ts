@@ -1,4 +1,4 @@
-import { HOME_SWAPS, missingGear, TEST_SWAPS } from '../equipmentCatalog'
+import { HOME_SWAPS, missingGear, TEST_SWAPS, unloadedAtHome } from '../equipmentCatalog'
 import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../generateTemplates'
 import { EXERCISES } from '../seedData'
 import { generateWarmupPrescriptions } from '../warmupSequences'
@@ -176,6 +176,15 @@ describe('Home replacements', () => {
     expect(first('pull_up', 'band')).toBe('band_row')
     expect(first('pull_up', 'suspension_trainer')).toBe('inverted_row')
     expect(first('box_jump_warmup')).toBe('vertical_jump_warmup')
+  })
+
+  it('treats an optional load as bodyweight only when the athlete has no dumbbells at Home', () => {
+    const home = (...gear: string[]) => ({ mode: 'home' as const, gear })
+    expect(unloadedAtHome('reverse_lunge', home())).toBe(true)
+    expect(unloadedAtHome('reverse_lunge', home('band'))).toBe(true)
+    expect(unloadedAtHome('reverse_lunge', home('dumbbell'))).toBe(false)
+    expect(unloadedAtHome('reverse_lunge', { mode: 'gym', gear: [] })).toBe(false)
+    expect(unloadedAtHome('goblet_squat', home())).toBe(false)
   })
 
   it('keeps the E2E examples apart from the live list', () => {

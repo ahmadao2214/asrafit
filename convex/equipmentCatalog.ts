@@ -181,6 +181,22 @@ function gearName(item: string) {
   return names.get(item) ?? item.replaceAll('_', ' ')
 }
 
+function availableAt(setup: { gear: string[] }) {
+  const available = new Set(['bodyweight', 'floor', 'wall'])
+  for (const item of setup.gear) {
+    for (const tag of homeOptions.get(item) ?? []) available.add(tag)
+  }
+  return available
+}
+
+/** A lift whose load is optional, done at Home without that load. */
+export function unloadedAtHome(slug: string, setup: { mode: 'gym' | 'home'; gear: string[] }) {
+  const options = alternatives.get(slug)
+  if (setup.mode !== 'home' || !options?.includes('bodyweight')) return false
+  const available = availableAt(setup)
+  return !options.some((item) => item !== 'bodyweight' && available.has(item))
+}
+
 /** One readable entry per missing requirement. Alternatives share one entry. */
 export function missingGear(
   exercise: { slug: string; equipment?: string[] },
@@ -188,10 +204,7 @@ export function missingGear(
 ): string[] {
   if (setup.mode === 'gym') return []
 
-  const available = new Set(['bodyweight', 'floor', 'wall'])
-  for (const item of setup.gear) {
-    for (const tag of homeOptions.get(item) ?? []) available.add(tag)
-  }
+  const available = availableAt(setup)
 
   // An older row may omit support gear or name an extra prop. Apply the
   // exception only to the seed's items and keep any additional requirement.

@@ -22,6 +22,7 @@ import {
   type DoseProfile,
   type Intensity,
 } from './intensityScaling'
+import { unloadedAtHome } from './equipmentCatalog'
 import { equipmentChoices, type WorkoutEquipment } from './workoutEquipment'
 import { selectExercises, ExerciseUnavailable } from './exerciseSelection'
 import { isAboveLevel } from './programShape'
@@ -96,6 +97,8 @@ export function dosedRows(
     ({ exercise, equipmentChange }, i) => ({
       ...prescribedRow(template.exercises[i], exercise, profile, maxes[exercise._id]),
       ...(equipmentChange && { equipmentChange }),
+      // No dumbbells at Home: the lunge is done unloaded, so there is no load to pick
+      ...(equipment && unloadedAtHome(exercise.slug, equipment.setup) && { isBodyweight: true }),
     })
   )
 }
