@@ -14,7 +14,7 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
-- tapOn: 'Profile'
+- tapOn: "Profile"
 - extendedWaitUntil:
     visible:
       id: profile-title
@@ -26,42 +26,42 @@ url: ${VERIFY_URL}
     id: profile-week
 # A fresh athlete opens the combined editor. Closing restores keyboard focus.
 - tapOn:
-    id: 'profile-add-maxes|Add your maxes.*'
+    id: "profile-add-maxes|Add your maxes.*"
 - extendedWaitUntil:
     visible:
-      id: 'max-sheet-back_squat-weight|Back squat weight in pounds'
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 - takeScreenshot: 00-max-sheet
 - tapOn:
-    id: 'max-sheet-close|Close'
+    id: "max-sheet-close|Close"
 - extendedWaitUntil:
     notVisible:
-      id: 'max-sheet-back_squat-weight|Back squat weight in pounds'
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 # Keyboard (#181): closing the sheet returns focus to the maxes row, so Enter
 # and then Space (inputText: both engines send a real key press) each open it again.
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: 'max-sheet-back_squat-weight|Back squat weight in pounds'
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 - tapOn:
-    id: 'max-sheet-close|Close'
+    id: "max-sheet-close|Close"
 - extendedWaitUntil:
     notVisible:
-      id: 'max-sheet-back_squat-weight|Back squat weight in pounds'
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
-- inputText: ' '
+- inputText: " "
 - extendedWaitUntil:
     visible:
-      id: 'max-sheet-back_squat-weight|Back squat weight in pounds'
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 - takeScreenshot: 00b-max-sheet-from-keyboard
 - tapOn:
-    id: 'max-sheet-close|Close'
+    id: "max-sheet-close|Close"
 - extendedWaitUntil:
     notVisible:
-      id: 'max-sheet-back_squat-weight|Back squat weight in pounds'
+      id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
 # The App settings row sits just above Sign Out, below the 625px viewport.
 # Profile scrolls inside the page, so follow the same #sign-out link the
@@ -70,11 +70,11 @@ url: ${VERIFY_URL}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
     visible:
-      id: 'profile-app-settings|App settings'
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - takeScreenshot: 01-profile
 - tapOn:
-    id: 'profile-app-settings|App settings'
+    id: "profile-app-settings|App settings"
 - extendedWaitUntil:
     visible:
       id: settings-title
@@ -82,23 +82,23 @@ url: ${VERIFY_URL}
 # Profile stays mounted behind Settings. Its labeled row shares the accessible
 # name, so check the screen icon's own testID here.
 - assertNotVisible:
-    id: 'report-bug'
+    id: "report-bug"
 # An older program has no preference and opens as Gym. Save an explicit
 # Home default with one item, then check the saved row and inspect the program.
 - extendedWaitUntil:
     visible:
-      id: 'Training equipment, Gym'
+      id: "Training equipment, Gym"
     timeout: 30000
 - tapOn:
-    id: 'settings-equipment|Training equipment, Gym'
+    id: "settings-equipment|Training equipment, Gym"
 - tapOn:
-    id: 'settings-equipment-home|Home'
+    id: "settings-equipment-home|Home"
 - tapOn:
-    id: 'settings-equipment-gear-dumbbell|Dumbbells'
+    id: "settings-equipment-gear-dumbbell|Dumbbells"
 - repeat:
     while:
       notVisible:
-        id: 'settings-equipment-save|Save changes'
+        id: "settings-equipment-save|Save changes"
     times: 3
     commands:
       - swipe:
@@ -107,10 +107,10 @@ url: ${VERIFY_URL}
           duration: 500
 - takeScreenshot: 01a-equipment
 - tapOn:
-    id: 'settings-equipment-save|Save changes'
+    id: "settings-equipment-save|Save changes"
 - extendedWaitUntil:
     visible:
-      id: 'Training equipment, Home'
+      id: "Training equipment, Home"
     timeout: 30000
 - takeScreenshot: 01b-equipment-saved
 # The pilot deployment starts with OAuth closed. On an approved adult
@@ -127,7 +127,7 @@ url: ${VERIFY_URL}
     commands:
       - assertNotVisible: 'Connect your AI assistant'
       - assertNotVisible:
-          id: 'settings-assistant-access|Assistant access'
+          id: "settings-assistant-access|Assistant access"
       - takeScreenshot: 02-assistant-unavailable
 - runFlow:
     when:
@@ -139,7 +139,7 @@ url: ${VERIFY_URL}
       - repeat:
           while:
             notVisible:
-              id: 'settings-assistant-row.*'
+              id: "settings-assistant-row.*"
           times: 3
           commands:
             - swipe:
@@ -147,15 +147,15 @@ url: ${VERIFY_URL}
                 end: 50%, 48%
                 duration: 500
       - assertNotVisible:
-          id: 'settings-assistant-access|Assistant access'
+          id: "settings-assistant-access|Assistant access"
       - tapOn:
-          id: 'settings-assistant-row.*'
+          id: "settings-assistant-row.*"
       # The switch opens below the row's intro and can sit under the 625px
       # viewport, which Maestro web leaves out of the tree (.maestro/flow-layout.md).
       - repeat:
           while:
             notVisible:
-              id: 'settings-assistant-access|Assistant access'
+              id: "settings-assistant-access|Assistant access"
           times: 3
           commands:
             - swipe:
@@ -163,39 +163,39 @@ url: ${VERIFY_URL}
                 end: 50%, 50%
                 duration: 500
       - assertVisible:
-          id: 'settings-assistant-access|Assistant access'
-      - assertVisible: '.*No assistant can read or change your program.*'
+          id: "settings-assistant-access|Assistant access"
+      - assertVisible: ".*No assistant can read or change your program.*"
       - assertNotVisible:
           id: settings-address
       - takeScreenshot: 02a-assistant-off
       # Not now: nothing is saved. A closed sheet's title still counts as visible
       # (see settings-legal.yaml), so wait for a heading halfway down it to go.
       - tapOn:
-          id: 'settings-assistant-access|Assistant access'
+          id: "settings-assistant-access|Assistant access"
       - extendedWaitUntil:
-          visible: 'Who receives it'
+          visible: "Who receives it"
           timeout: 15000
-      - assertVisible: 'What it can read'
-      - assertVisible: 'What it can change'
+      - assertVisible: "What it can read"
+      - assertVisible: "What it can change"
       - takeScreenshot: 02b-assistant-disclosure
       - tapOn:
-          id: 'assistant-access-decline|Not now'
+          id: "assistant-access-decline|Not now"
       - extendedWaitUntil:
-          notVisible: 'Who receives it'
+          notVisible: "Who receives it"
           timeout: 15000
-      - assertVisible: '.*No assistant can read or change your program.*'
+      - assertVisible: ".*No assistant can read or change your program.*"
       - assertNotVisible:
           id: settings-address
       # Allow access sits at the end of the sheet, which scrolls inside itself.
       - tapOn:
-          id: 'settings-assistant-access|Assistant access'
+          id: "settings-assistant-access|Assistant access"
       - extendedWaitUntil:
-          visible: 'Who receives it'
+          visible: "Who receives it"
           timeout: 15000
       - repeat:
           while:
             notVisible:
-              id: 'assistant-access-allow|Allow access'
+              id: "assistant-access-allow|Allow access"
           times: 4
           commands:
             - swipe:
@@ -203,9 +203,9 @@ url: ${VERIFY_URL}
                 end: 50%, 45%
                 duration: 400
       - tapOn:
-          id: 'assistant-access-allow|Allow access'
+          id: "assistant-access-allow|Allow access"
       - extendedWaitUntil:
-          notVisible: 'Who receives it'
+          notVisible: "Who receives it"
           timeout: 15000
       # Access on: the setup prompt comes first, then the address and steps,
       # which sit below the viewport inside the ScrollView. Scroll down to each
@@ -213,7 +213,7 @@ url: ${VERIFY_URL}
       - repeat:
           while:
             notVisible:
-              id: 'settings-copy-prompt|Copy setup prompt'
+              id: "settings-copy-prompt|Copy setup prompt"
           times: 4
           commands:
             - swipe:
@@ -221,7 +221,7 @@ url: ${VERIFY_URL}
                 end: 50%, 50%
                 duration: 600
       - assertVisible:
-          id: 'settings-copy-prompt|Copy setup prompt'
+          id: "settings-copy-prompt|Copy setup prompt"
       - repeat:
           while:
             notVisible:
@@ -232,7 +232,7 @@ url: ${VERIFY_URL}
                 start: 50%, 75%
                 end: 50%, 50%
                 duration: 600
-      - assertVisible: 'Or add it yourself'
+      - assertVisible: "Or add it yourself"
       # The address comes from this build's Convex deployment. It is selectable
       # text with no action of its own; the one copy action is the setup prompt.
       - assertVisible:
@@ -244,28 +244,28 @@ url: ${VERIFY_URL}
       - takeScreenshot: 02-app-settings
       - repeat:
           while:
-            notVisible: '.*add a custom connector.*'
+            notVisible: ".*add a custom connector.*"
           times: 3
           commands:
             - swipe:
                 start: 50%, 75%
                 end: 50%, 45%
                 duration: 600
-      - assertVisible: '.*add a custom connector.*'
+      - assertVisible: ".*add a custom connector.*"
       - repeat:
           while:
-            notVisible: '.*waits for you to accept it.*'
+            notVisible: ".*waits for you to accept it.*"
           times: 4
           commands:
             - swipe:
                 start: 50%, 80%
                 end: 50%, 20%
                 duration: 800
-      - assertVisible: '.*waits for you to accept it.*'
+      - assertVisible: ".*waits for you to accept it.*"
       - repeat:
           while:
             notVisible:
-              id: 'settings-assistant-access|Assistant access'
+              id: "settings-assistant-access|Assistant access"
           times: 5
           commands:
             - swipe:
@@ -274,9 +274,9 @@ url: ${VERIFY_URL}
                 duration: 800
       # Turning access off takes one tap and hides the connector.
       - tapOn:
-          id: 'settings-assistant-access|Assistant access'
+          id: "settings-assistant-access|Assistant access"
       - extendedWaitUntil:
-          visible: '.*No assistant can read or change your program.*'
+          visible: ".*No assistant can read or change your program.*"
           timeout: 15000
       - assertNotVisible:
           id: settings-address
@@ -284,7 +284,7 @@ url: ${VERIFY_URL}
 - repeat:
     while:
       notVisible:
-        id: 'settings-back|Back'
+        id: "settings-back|Back"
     times: 3
     commands:
       - swipe:
@@ -292,12 +292,12 @@ url: ${VERIFY_URL}
           end: 50%, 80%
           duration: 800
 - tapOn:
-    id: 'settings-back|Back'
+    id: "settings-back|Back"
 # Back lands on /profile#sign-out, scrolled to the bottom of the list, so
 # check the row near Sign out rather than the maxes at the top.
 - extendedWaitUntil:
     visible:
-      id: 'profile-app-settings|App settings'
+      id: "profile-app-settings|App settings"
     timeout: 30000
 - takeScreenshot: 03-back-to-profile
 - runFlow: ../subflows/_evidence-stop.yaml

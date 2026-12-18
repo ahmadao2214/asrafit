@@ -69,8 +69,10 @@ export function useTelemetryPreferences({
     // Stops recording now and keeps it stopped until the save settles, even if
     // the athlete leaves Settings first
     const release = nextOptOut ? holdSessionReplay() : undefined
-    const settle = nextOptOut ? analytics.pauseForOptOut() : undefined
+    let settle: ReturnType<typeof analytics.pauseForOptOut> | undefined
     try {
+      // Inside the try, so a throw here still releases the hold
+      settle = nextOptOut ? analytics.pauseForOptOut() : undefined
       const saved = await updateTelemetryPreferences({ analyticsOptOut: nextOptOut })
       if (settle) {
         // Convex refreshes subscriptions before resolving the mutation. On reconnect
