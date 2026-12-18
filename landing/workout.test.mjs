@@ -102,12 +102,13 @@ const SPORTS = [
   ['Tennis', 3, 'woman', 'Forehand winner'],
   ['Football', 4, 'man', 'Touchdown catch'],
   ['Badminton', 3, 'woman', 'Jump smash'],
+  ['Pickleball', 3, 'man', 'Third-shot drop'],
   ['Track (Distance)', 1, 'woman', 'Final straight'],
   ['Baseball', 3, 'man', 'Home run'],
   ['Softball', 3, 'woman', 'Home run'],
 ]
 
-test('both selectors list the nine sports in order and stay in step', async () => {
+test('both selectors list the ten sports in order and stay in step', async () => {
   const names = SPORTS.map(([name]) => name)
   const picked = () => page.evaluate(() => [$('sport').value, $('exampleSport').value])
   for (const id of ['#sport', '#exampleSport']) {
@@ -119,7 +120,7 @@ test('both selectors list the nine sports in order and stay in step', async () =
   expect(await picked()).toEqual(['Softball', 'Softball'])
   await page.selectOption('#exampleSport', 'Volleyball')
   expect(await picked()).toEqual(['Volleyball', 'Volleyball'])
-  expect(await page.textContent('#supported-sports p')).toContain('You can try nine sports here.')
+  expect(await page.textContent('#supported-sports p')).toContain('You can try ten sports here.')
 })
 
 test('each demo category matches the one the app seeds', async () => {
@@ -316,13 +317,13 @@ test('shared lifts keep their timing, and every clip and poster is in the releas
   expect(media.files.filter((src) => !existsSync(join(__dirname, src)))).toEqual([])
 })
 
-test('Pickleball stays hidden with its demo ready to switch on', async () => {
+test('Pickleball is selectable with its drills and finishing clip', async () => {
   const demo = await page.evaluate(() => ({
     selectable: 'Pickleball' in sports,
     ready: pathways.Pickleball[0].every((slug) => footage(slug, 'Pickleball') && drillNames[slug]),
     clip: !!skills.Pickleball.light && !!skills.Pickleball.dark,
   }))
-  expect(demo).toEqual({ selectable: false, ready: true, clip: true })
+  expect(demo).toEqual({ selectable: true, ready: true, clip: true })
 })
 
 test('switching sports keeps each sport’s plan and logged sets', async () => {
@@ -545,12 +546,20 @@ async function phoneWithMotion(init) {
   const cdp = await tab.context().newCDPSession(tab)
   const quietly = (expression) =>
     cdp.send('Runtime.evaluate', { expression, userGesture: false, awaitPromise: true })
-  return { tab, clips, quietly }
+  // Polls without a gesture: waitForFunction's polls would unlock autoplay before the page tries it.
+  const until = async (expression) => {
+    for (const end = Date.now() + 10000; Date.now() < end;) {
+      if ((await quietly(expression)).result.value) return
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    throw new Error(`Still false after 10 s: ${expression}`)
+  }
+  return { tab, clips, quietly, until }
 }
 
 test('when the browser blocks autoplay, picking a sport starts the clips', async () => {
   // Brave can block even muted autoplay until the person taps the page. Count the plays it lets through.
-  const { tab, quietly } = await phoneWithMotion(() => {
+  const { tab, quietly, until } = await phoneWithMotion(() => {
     const play = HTMLMediaElement.prototype.play
     window.played = []
     HTMLMediaElement.prototype.play = function () {
@@ -562,7 +571,7 @@ test('when the browser blocks autoplay, picking a sport starts the clips', async
   })
   try {
     await quietly("document.querySelector('.progression').scrollIntoView({ block: 'center' })")
-    await tab.waitForFunction(() => pausedByUser)
+    await until('pausedByUser')
     expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
     await quietly("document.getElementById('exampleSport').focus()")
     await tab.keyboard.press('V')
