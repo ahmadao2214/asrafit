@@ -57,7 +57,7 @@ const NOT_APP = [
 ]
 
 // Scripts that shape what ships, despite living under scripts/
-const SHIPPED_SCRIPTS = ['scripts/build-web.mjs', 'scripts/ci/android-preview.gradle']
+const SHIPPED_SCRIPTS = ['scripts/build-web.mjs']
 
 export function reachesApp(file) {
   return SHIPPED_SCRIPTS.includes(file) || !NOT_APP.some((pattern) => pattern.test(file))
@@ -74,6 +74,7 @@ export function reachesApp(file) {
  * @param {string[] | null} input.missingFunctions  what production Convex lacks; null when not checked
  * @param {boolean} [input.superseded]  main has moved past this commit
  * @param {boolean} [input.allowBuild]  false for scheduled runs: only a merge asks for a build
+ * @param {boolean} [input.paused]  RELEASE_PAUSED is set: ship nothing (a rollback is live)
  */
 export function planRelease({
   platforms,
@@ -81,12 +82,20 @@ export function planRelease({
   missingFunctions,
   superseded = false,
   allowBuild = true,
+  paused = false,
 }) {
   const plan = {
     update: Object.fromEntries(PLATFORMS.map((p) => [p, false])),
     build: Object.fromEntries(PLATFORMS.map((p) => [p, false])),
     web: false,
     reasons: [],
+  }
+  if (paused) {
+    plan.reasons.push(
+      'Paused (repo variable RELEASE_PAUSED is true), e.g. while a rollback is live. ' +
+        'Nothing ships until it is cleared.'
+    )
+    return plan
   }
   if (superseded) {
     plan.reasons.push('Main has moved past this commit; the run for the newer commit ships it.')
@@ -290,11 +299,11 @@ function buildsFor(platform, runtime) {
   )
 }
 
-/** The newest update on a platform's channel for this native code, with its commit. */
-function latestUpdate(platform, runtime) {
+/** The newest update on a channel for this native code, with its commit. */
+export function latestUpdate(platform, runtime, channel = CHANNELS[platform]) {
   const listed = spawnSync(
     'npx',
-    eas(`update:list --branch ${CHANNELS[platform]} --limit 25 --json --non-interactive`),
+    eas(`update:list --branch ${channel} --limit 25 --json --non-interactive`),
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }
   )
   if (listed.status !== 0) {
@@ -355,7 +364,15 @@ async function main() {
       console.log(`${p} fingerprint ${headRuntime[p]}: build ready, live commit ${short(live)}`)
     }
     const { liveWebCommit } = await import('./deploy-web.mjs')
-    const webCommit = process.env.VERCEL_TOKEN ? await liveWebCommit() : null
+    let webCommit = null
+    try {
+      webCommit = process.env.VERCEL_TOKEN ? await liveWebCommit() : null
+    } catch (error) {
+      // A Vercel outage fails only the web job, never the phone updates
+      console.warn(
+        `Couldn't read the live web deployment (${error.message}); treating web as behind.`
+      )
+    }
     web = { changed: appChangedSince(webCommit) }
     console.log(`web live commit ${short(webCommit)}`)
   }
@@ -378,9 +395,10 @@ async function main() {
     }
   }
 
-  // A scheduled run catches up after a build or a Convex deploy; only a merge asks for a build
+  // A scheduled run catches up after a build or a Convex deploy; merges and manual runs ask for builds
   const allowBuild = process.env.GITHUB_EVENT_NAME !== 'schedule'
-  const plan = planRelease({ platforms, web, missingFunctions, superseded, allowBuild })
+  const paused = process.env.RELEASE_PAUSED === 'true'
+  const plan = planRelease({ platforms, web, missingFunctions, superseded, allowBuild, paused })
   let spend
   if (fingerprints === 'builds' && (plan.build.ios || plan.build.android)) {
     const recent = PLATFORMS.flatMap((p) =>

@@ -40,7 +40,9 @@ so each one waits for his tap.
   is queued or running, nothing more is asked for.
 - **Hourly catch-up.** A scheduled run every hour ships anything that's behind:
   JavaScript merged while a build was running, once the build is done, or what
-  was held for a Convex deploy. It never asks for a build; only a merge does.
+  was held for a Convex deploy. It never asks for a build; a merge does, and so
+  does **Run workflow** on the workflow's GitHub page (the way to ask again).
+  A commit that is already live is never published or deployed twice.
 - **Backend first.** The plan reads production Convex's function list. If the
   app calls something production doesn't have, nothing ships and the run says
   what's missing. Deploy Convex (Azhar's yes each time); the next run ships it,
@@ -50,6 +52,8 @@ so each one waits for his tap.
   push the tags (`testflight-…` and/or `android-preview-…`); the Expo GitHub app
   builds from them. That job refuses if a build of the same native code is
   already starting, running or finished, so two approvals can't build twice.
+  If another run of the same EAS workflow is still going, the job fails red
+  instead: re-run it once that run ends.
   The run's summary shows the plan and what the cycle has spent. If several
   merges queue up, only the newest approval waits; older ones are cancelled.
 - **Superseded runs.** If main moves on while a run is going, its update and web
@@ -62,7 +66,10 @@ so each one waits for his tap.
   builds the web app, checks the backend in the bundle and opens it in Chromium,
   then stops. A pull request that changes the pipeline runs the plan dry.
 
-**Rolling back.**
+**Rolling back.** Pause first, or the hourly run ships main again within the
+hour: set the repository variable `RELEASE_PAUSED` to `true`
+(`gh variable set RELEASE_PAUSED --body true`). While it's set, every run plans
+nothing. Fix main, then delete it (`gh variable delete RELEASE_PAUSED`).
 
 - Update: `npx eas-cli update:rollback`
 - Web: the run's summary prints `npx vercel@latest promote <previous deployment> --yes`

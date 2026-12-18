@@ -162,6 +162,11 @@ export function supersededOnly(problems) {
   return problems.length === 1 && problems[0] === NOT_LATEST
 }
 
+/** The channel's newest update for this native code came from this commit. */
+export function alreadyLive(update, head) {
+  return Boolean(update && !update.isRollBackToEmbedded && update.gitCommitHash === head)
+}
+
 /** CI skip: a store channel only when nothing else is wrong; an internal one whenever main moved on. */
 export function shouldSkip(problems, { store }) {
   return store ? supersededOnly(problems) : problems.includes(NOT_LATEST)
@@ -192,12 +197,11 @@ function output(command, args) {
 /** `npx` arguments for eas-cli: plain flags as one string, then values that can hold spaces. */
 const eas = (flags, ...rest) => ['--yes', 'eas-cli@latest', ...flags.split(' '), ...rest]
 
-function main() {
+async function main() {
   const { message, channel, platform, dryRun, skipIfSuperseded } = parseArgs(process.argv.slice(2))
   const easJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'eas.json'), 'utf8'))
   const { name: profile, env, environment, store } = profileForChannel(easJson, channel)
 
-  // Store channels (production, testflight) reach testers' phones at once
   // Store channels (production, testflight) need a clean, current main. In CI every channel
   // skips once main has moved on, so a re-run can't put older code over newer (preview too).
   if (store || skipIfSuperseded) {
@@ -221,6 +225,16 @@ function main() {
   const { runtimeVersion } = JSON.parse(
     output('npx', ['expo-updates', 'runtimeversion:resolve', '--platform', platform])
   )
+  // CI: a merge run and an hourly run can plan the same commit; publish it once
+  if (skipIfSuperseded) {
+    const { latestUpdate } = await import('../release/plan.mjs')
+    const live = latestUpdate(platform, runtimeVersion, channel)
+    const head = output('git', ['rev-parse', 'HEAD']).trim()
+    if (alreadyLive(live, head)) {
+      console.log(`"${channel}" already has ${head.slice(0, 8)} for ${platform}. Skipping.`)
+      return
+    }
+  }
   const builds = JSON.parse(
     output(
       'npx',
@@ -297,7 +311,7 @@ function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    main()
+    await main()
   } catch (error) {
     console.error(error.message)
     process.exit(1)

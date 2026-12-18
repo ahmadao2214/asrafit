@@ -67,6 +67,8 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY_PROD }}
+          # 'true' while a rollback is live, so the hourly run doesn't undo it
+          RELEASE_PAUSED: ${{ vars.RELEASE_PAUSED }}
 
   # Phone updates. Runs one at a time; a newer merge replaces a waiting older one.
   update:

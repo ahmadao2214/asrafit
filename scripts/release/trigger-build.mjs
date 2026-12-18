@@ -67,13 +67,21 @@ export function existingTag(lsRemote, platform, sha) {
  * push and EAS listing its run, and a plan made before an earlier build showed up.
  */
 export function underway({ runs, builds }) {
-  const running = runs.find((run) => ['NEW', 'IN_PROGRESS'].includes(run.status))
-  if (running) return `EAS run ${running.id} of this workflow is still going`
+  // Anything not finished counts, including WAITING and ACTION_REQUIRED
+  const running = runs.find((run) => !['SUCCESS', 'FAILURE', 'CANCELED'].includes(run.status))
+  if (running) {
+    return {
+      retry: true,
+      text: `EAS run ${running.id} of this workflow is still ${running.status}`,
+    }
+  }
   const built = builds.find((build) =>
     ['NEW', 'IN_QUEUE', 'IN_PROGRESS', 'FINISHED'].includes(build.status)
   )
-  if (built)
-    return `build ${built.appBuildVersion ?? built.id} already has this native code (${built.status})`
+  if (built) {
+    const name = built.appBuildVersion ?? built.id
+    return { retry: false, text: `build ${name} already has this native code (${built.status})` }
+  }
   return null
 }
 
@@ -96,7 +104,9 @@ function npxJson(args) {
     encoding: 'utf8',
     maxBuffer: 64 << 20,
   })
-  if (result.status !== 0) throw new Error(`npx ${args.join(' ')} failed:\n${result.stderr}`)
+  if (result.status !== 0) {
+    throw new Error(`npx ${args.join(' ')} failed:\n${result.stderr}${result.stdout}`.trim())
+  }
   return JSON.parse(result.stdout)
 }
 
@@ -144,8 +154,12 @@ async function main() {
     if (!dryRun) throw error
     console.warn(`Dry run: couldn't read EAS (${error.message.split('\n')[0]}).`)
   }
+  if (reason && reason.retry && !dryRun) {
+    // Red, so the approval isn't silently used up: re-run this job once the other run ends
+    throw new Error(`Not building ${platform} yet: ${reason.text}. Re-run this job when it ends.`)
+  }
   if (reason) {
-    console.log(`Not building ${platform}: ${reason}.`)
+    console.log(`Not building ${platform}: ${reason.text}.`)
     return
   }
   const tag = tagName(platform, sha, new Date())

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import {
+  alreadyLive,
   bundleProblems,
   checkoutProblems,
   shouldSkip,
@@ -143,6 +144,14 @@ describe('ota:publish checkout', () => {
       shouldSkip(checkoutProblems({ status: '', head: 'b', main: 'b' }), { store: false })
     ).toBe(false)
     expect(checkoutProblems({ status: ' M app.json\n', head: 'b', main: 'b' })).toHaveLength(1)
+  })
+
+  it('publishes a commit once: skips when the channel already has it', () => {
+    expect(alreadyLive({ gitCommitHash: 'abc' }, 'abc')).toBe(true)
+    expect(alreadyLive({ gitCommitHash: 'old' }, 'abc')).toBe(false)
+    expect(alreadyLive(null, 'abc')).toBe(false)
+    // A rollback to the build's own code is not this commit's update
+    expect(alreadyLive({ gitCommitHash: 'abc', isRollBackToEmbedded: true }, 'abc')).toBe(false)
   })
 })
 

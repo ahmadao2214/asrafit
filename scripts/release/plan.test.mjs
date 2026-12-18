@@ -113,6 +113,22 @@ describe('release plan', () => {
     expect(plan.reasons.join(' ')).toContain('next merge asks')
   })
 
+  it('ships nothing while paused, even with changes and builds allowed', () => {
+    const plan = planRelease({
+      platforms: {
+        ios: { native: false, changed: true },
+        android: { native: true, changed: true },
+      },
+      web: webChanged,
+      missingFunctions: [],
+      paused: true,
+    })
+    expect(plan.update).toEqual({ ios: false, android: false })
+    expect(plan.build).toEqual({ ios: false, android: false })
+    expect(plan.web).toBe(false)
+    expect(plan.reasons[0]).toContain('RELEASE_PAUSED')
+  })
+
   it('counts only app code as reaching the app', () => {
     const notApp = [
       'docs/BUILDS.md',
@@ -123,6 +139,8 @@ describe('release plan', () => {
       'components/__tests__/Today.test.tsx',
       'lib/plan.test.ts',
       'scripts/ota/publish.mjs',
+      // Outside the fingerprint, so it can't move a build; counting it would publish no-op updates
+      'scripts/ci/android-preview.gradle',
     ]
     expect(notApp.filter(reachesApp)).toEqual([])
   })

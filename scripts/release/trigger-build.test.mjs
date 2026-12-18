@@ -47,15 +47,30 @@ describe('trigger-build', () => {
     expect(underway({ runs: [], builds: [] })).toBe(null)
     expect(
       underway({
-        runs: [{ id: 'r', status: 'SUCCESS' }],
+        runs: [
+          { id: 'r', status: 'SUCCESS' },
+          { id: 'f', status: 'FAILURE' },
+          { id: 'c', status: 'CANCELED' },
+        ],
         builds: [{ status: 'ERRORED' }, { status: 'CANCELED' }],
       })
     ).toBe(null)
-    expect(underway({ runs: [{ id: 'r1', status: 'IN_PROGRESS' }], builds: [] })).toContain('r1')
-    expect(
-      underway({ runs: [], builds: [{ appBuildVersion: '81', status: 'FINISHED' }] })
-    ).toContain('81')
-    expect(underway({ runs: [], builds: [{ id: 'b', status: 'IN_QUEUE' }] })).toContain('IN_QUEUE')
+    // A run still going: worth re-running the job later
+    for (const status of ['NEW', 'IN_PROGRESS', 'WAITING', 'ACTION_REQUIRED']) {
+      const reason = underway({ runs: [{ id: 'r1', status }], builds: [] })
+      expect({ status, retry: reason?.retry, text: reason?.text }).toEqual({
+        status,
+        retry: true,
+        text: `EAS run r1 of this workflow is still ${status}`,
+      })
+    }
+    // This native code is already built or building: nothing to re-run
+    const built = underway({ runs: [], builds: [{ appBuildVersion: '81', status: 'FINISHED' }] })
+    expect(built.retry).toBe(false)
+    expect(built.text).toContain('81')
+    expect(underway({ runs: [], builds: [{ id: 'b', status: 'IN_QUEUE' }] }).text).toContain(
+      'IN_QUEUE'
+    )
   })
 
   it('covers both platforms', () => {

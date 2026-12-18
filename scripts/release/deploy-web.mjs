@@ -226,14 +226,19 @@ async function main() {
       return
     }
 
+    // A merge run and an hourly run can plan the same commit; deploy it once
+    const head = run('git', ['rev-parse', 'HEAD'], { quiet: true }).trim()
+    if ((await liveWebCommit()) === head) {
+      console.log(`${DOMAIN} already serves ${head.slice(0, 8)}. Skipping.`)
+      return
+    }
     const previous = await liveDeployment()
     const stageDir = path.join(work, 'stage')
     stagePrebuilt(outputDir, stageDir)
     const vercel = ['--yes', 'vercel@latest']
     const token = ['--token', process.env.VERCEL_TOKEN]
     // The plan reads this back to see which commit the web app is on
-    const gitSha = run('git', ['rev-parse', 'HEAD'], { quiet: true }).trim()
-    const meta = ['--meta', `gitSha=${gitSha}`]
+    const meta = ['--meta', `gitSha=${head}`]
     const url = run(
       'npx',
       [...vercel, 'deploy', '--prebuilt', '--prod', '--yes', ...meta, ...token],

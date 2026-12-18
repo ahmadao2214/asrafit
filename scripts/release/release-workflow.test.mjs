@@ -20,6 +20,11 @@ describe('release-on-main workflow', () => {
     expect(workflow.permissions).toEqual({ contents: 'read' })
   })
 
+  it('lets a repository variable pause every run during a rollback', () => {
+    const plan = workflow.jobs.plan.steps.find((step) => step.id === 'plan')
+    expect(plan.env.RELEASE_PAUSED).toBe('${{ vars.RELEASE_PAUSED }}')
+  })
+
   it('keeps keys away from pull requests', () => {
     const { plan } = workflow.jobs
     // Every keyed job depends on plan, which never runs for a pull request
