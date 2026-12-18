@@ -257,7 +257,8 @@ function WorkoutDetailInner({
             return (
               <SessionRow
                 title={lift.name}
-                supporting={lift.note}
+                // A skip stays in the draft until Start; say so on the row now
+                supporting={change?.skipped ? 'Skipped' : lift.note}
                 value={lift.prescription}
                 grip={reorderable}
                 selected={isDragging || isDropTarget}

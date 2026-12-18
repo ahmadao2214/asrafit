@@ -48,6 +48,7 @@ export function WorkoutEquipment({
         items="center"
         gap="$2"
         accessible
+        accessibilityRole="text"
         accessibilityLabel={`Training at ${label}, locked for this workout`}
         testID="workout-equipment-locked-detail"
       >

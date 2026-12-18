@@ -185,6 +185,8 @@ describe('Workout detail', () => {
     expect(view.getByTestId('equipment-gap-romanian_deadlift')).toHaveTextContent('Needs Barbell')
     fireEvent.press(view.getByTestId('equipment-skip-romanian_deadlift'))
     expect(view.getByTestId('equipment-skip-romanian_deadlift')).toHaveTextContent('Undo skip')
+    // The row itself says so before Start saves the skip
+    expect(view.getByRole('button', { name: /^Romanian Deadlift, .*Skipped$/ })).toBeTruthy()
     expect(view.queryByTestId('equipment-gap-romanian_deadlift')).toBeNull()
     await act(async () => {
       fireEvent.press(view.getByTestId('workout-detail-primary'))

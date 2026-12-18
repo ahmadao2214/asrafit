@@ -197,18 +197,23 @@ describe('Home replacements', () => {
 
   it('offers only the Home options a workout or its replacements can use', () => {
     // Back squat: goblet squat (DB or KB) and split squat (DB + bench) can replace it
-    expect(relevantHomeGear(['back_squat'], HOME_SWAPS)).toEqual([
+    const rows = (...slugs: string[]) => slugs.map((slug) => ({ slug }))
+    expect(relevantHomeGear(rows('back_squat'), HOME_SWAPS)).toEqual([
       'dumbbell',
       'bench',
       'kettlebell',
     ])
-    expect(relevantHomeGear(['med_ball_chest_pass'], HOME_SWAPS)).toEqual(['medicine_ball'])
+    expect(relevantHomeGear(rows('med_ball_chest_pass'), HOME_SWAPS)).toEqual(['medicine_ball'])
     // A bodyweight workout offers nothing
-    expect(relevantHomeGear(['push_up', 'plank', 'bodyweight_squat'], HOME_SWAPS)).toEqual([])
+    expect(relevantHomeGear(rows('push_up', 'plank', 'bodyweight_squat'), HOME_SWAPS)).toEqual([])
     // An optional load still counts
-    expect(relevantHomeGear(['reverse_lunge'], HOME_SWAPS)).toEqual(['dumbbell'])
+    expect(relevantHomeGear(rows('reverse_lunge'), HOME_SWAPS)).toEqual(['dumbbell'])
     // A source with no replacement list still offers its own gear
-    expect(relevantHomeGear(['pull_up'], {})).toEqual(['pull_up_bar'])
+    expect(relevantHomeGear(rows('pull_up'), {})).toEqual(['pull_up_bar'])
+    // A stored row's extra prop is offered, so its "Needs" can be met
+    expect(relevantHomeGear([{ slug: 'push_up', equipment: ['bench'] }], HOME_SWAPS)).toEqual([
+      'bench',
+    ])
   })
 
   it('keeps the E2E examples apart from the live list', () => {

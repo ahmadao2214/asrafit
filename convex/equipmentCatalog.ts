@@ -221,14 +221,16 @@ function gearTags(slug: string) {
 /**
  * The Home options worth offering for one workout: those a lift in it needs,
  * or that one of its replacements needs. An option no row can use is left out.
+ * Each row gives its original slug and the stored gear of the exercise it
+ * shows, which can name a prop the seed doesn't (see `missingGear`).
  */
 export function relevantHomeGear(
-  sourceSlugs: readonly string[],
+  rows: readonly { slug: string; equipment?: readonly string[] }[],
   swaps: Readonly<Record<string, readonly string[]>>
 ): string[] {
   const tags = new Set<string>()
-  for (const slug of sourceSlugs) {
-    const source = gearTags(slug)
+  for (const { slug, equipment = [] } of rows) {
+    const source = [...gearTags(slug), ...equipment]
     if (source.every((tag) => tag === 'bodyweight' || tag === 'floor' || tag === 'wall')) continue
     for (const tag of source) tags.add(tag)
     for (const target of swaps[slug] ?? []) for (const tag of gearTags(target)) tags.add(tag)

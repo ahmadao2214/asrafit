@@ -46,21 +46,16 @@ url: ${VERIFY_URL}
           start: 50%, 70%
           end: 50%, 45%
           duration: 500
-- assertVisible:
-    id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
-    text: "Use Back Squat.*"
+# The control's text sits in a child Text, so match it as text, not with its id.
+- assertVisible: "Use Back Squat.*"
 - takeScreenshot: 03-swap
 - tapOn:
     id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
-- assertVisible:
-    id: "equipment-restore-back_squat|Use Bodyweight Squat instead of Back Squat"
-    text: "Use Bodyweight Squat.*"
+- assertVisible: "Use Bodyweight Squat.*"
 - takeScreenshot: 04-restored
 - tapOn:
     id: "equipment-restore-back_squat|Use Bodyweight Squat instead of Back Squat"
-- assertVisible:
-    id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
-    text: "Use Back Squat.*"
+- assertVisible: "Use Back Squat.*"
 - repeat:
     while:
       notVisible:
@@ -77,9 +72,7 @@ url: ${VERIFY_URL}
 - takeScreenshot: 05-no-substitute
 - tapOn:
     id: "equipment-skip-trap_bar_deadlift|Skip, Trap Bar Deadlift"
-- assertVisible:
-    id: "equipment-skip-trap_bar_deadlift|Undo skip, Trap Bar Deadlift"
-    text: "Undo skip.*"
+- assertVisible: "Undo skip.*"
 - takeScreenshot: 06-skipped
 - tapOn:
     id: "workout-detail-primary|Start Workout"

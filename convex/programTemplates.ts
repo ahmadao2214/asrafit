@@ -617,11 +617,13 @@ export const getWorkoutWithScaling = query({
       equipmentSetup: equipment.setup,
       // Only the Home options this workout's lifts or their replacements can use
       equipmentGear: relevantHomeGear(
-        scaledExercises.map((row) =>
-          'equipmentChange' in row && row.equipmentChange
-            ? row.equipmentChange.sourceSlug
-            : (row.exercise?.slug ?? '')
-        ),
+        scaledExercises.map((row) => ({
+          slug:
+            'equipmentChange' in row && row.equipmentChange
+              ? row.equipmentChange.sourceSlug
+              : (row.exercise?.slug ?? ''),
+          equipment: row.exercise?.equipment,
+        })),
         equipment.swaps
       ),
       // The plan week the workout is scheduled in (user week), for headings
