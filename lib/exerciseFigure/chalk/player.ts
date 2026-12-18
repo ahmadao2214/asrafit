@@ -38,7 +38,7 @@ function viewFor(clip: string, camera: FigureCamera) {
 }
 
 /** Adjust only the rendered platform. Keep the recording and its joint tracks intact. */
-function equipmentFit(c: ClipConsts): ClipConsts {
+export function equipmentFit(c: ClipConsts): ClipConsts {
   if (!c.envDims || !c.envM) return c
   const [x, y, z, r] = c.envDims
   if (c.clip === 'feet_elevated_inverted_row') return { ...c, envDims: [x, y, 0.425, r] } // measured heel height
