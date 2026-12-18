@@ -25,6 +25,13 @@ url: ${VERIFY_URL}
     id: "workout-equipment-home|Home"
 - assertVisible:
     id: "workout-equipment-gear-dumbbell|Dumbbells"
+# Each choice loads a new preview, and the control takes no tap until it
+# arrives (it is disabled while the preview loads). Wait for it, not a time.
+- extendedWaitUntil:
+    visible:
+      id: workout-equipment-gear
+      enabled: true
+    timeout: 30000
 # Folding the list with nothing ticked is Bodyweight, so the Home gear row goes.
 - tapOn:
     id: "workout-equipment-gear|Home gear"
@@ -36,10 +43,21 @@ url: ${VERIFY_URL}
     id: "workout-equipment-gym|Gym"
 - assertNotVisible:
     id: workout-equipment-gear-dumbbell
+- extendedWaitUntil:
+    visible:
+      id: workout-equipment-bodyweight
+      enabled: true
+    timeout: 30000
 - tapOn:
     id: "workout-equipment-bodyweight|Bodyweight"
 - assertNotVisible:
     id: workout-equipment-gear-dumbbell
+# The Bodyweight lifts are on the page before the list is scrolled to them
+- extendedWaitUntil:
+    visible:
+      id: workout-equipment-bodyweight
+      enabled: true
+    timeout: 30000
 - takeScreenshot: 02-bodyweight
 - repeat:
     while:
