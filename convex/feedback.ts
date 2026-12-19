@@ -20,11 +20,11 @@ import {
 import {
   FEEDBACK_DETAILS_MAX,
   FEEDBACK_ERROR_CODE_MAX,
-  FEEDBACK_RATE_LIMIT_MAX,
   FEEDBACK_RATE_LIMIT_WINDOW_MS,
   FEEDBACK_RATING_NOTE_MAX,
   FEEDBACK_TITLE_MAX,
   feedbackRateLimitMessage,
+  feedbackRateLimitPerHour,
   minutesUntilFeedbackAllowed,
   normalizeOptionalText,
   normalizeRequiredText,
@@ -148,13 +148,17 @@ function sanitizeContext(context: {
 
 /**
  * Enforces a shared per-athlete rolling 1-hour rate limit across ratings,
- * bug reports, and feature requests.
+ * bug reports, and feature requests. FEEDBACK_RATE_LIMIT_PER_HOUR sets the
+ * limit (unset → 20, `off` or `0` → none); internal testers are never limited.
  */
 async function enforceFeedbackRateLimit(
   ctx: MutationCtx,
   userId: Id<'users'>,
   now: number
 ): Promise<void> {
+  const limit = feedbackRateLimitPerHour(process.env.FEEDBACK_RATE_LIMIT_PER_HOUR)
+  if (limit === null || (await isInternalTester(ctx))) return
+
   const since = now - FEEDBACK_RATE_LIMIT_WINDOW_MS
 
   const [recentRatings, recentBugs, recentFeatures] = await Promise.all([
@@ -173,8 +177,8 @@ async function enforceFeedbackRateLimit(
   ])
 
   const recent = [...recentRatings, ...recentBugs, ...recentFeatures].map((row) => row.createdAt)
-  if (recent.length >= FEEDBACK_RATE_LIMIT_MAX) {
-    throw new ConvexError(feedbackRateLimitMessage(minutesUntilFeedbackAllowed(recent, now)))
+  if (recent.length >= limit) {
+    throw new ConvexError(feedbackRateLimitMessage(minutesUntilFeedbackAllowed(recent, now, limit)))
   }
 }
 

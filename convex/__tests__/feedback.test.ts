@@ -417,8 +417,92 @@ describe('convex/feedback', () => {
   })
 
   describe('Rate limiting', () => {
+    const originalLimit = process.env.FEEDBACK_RATE_LIMIT_PER_HOUR
+
+    beforeEach(() => {
+      delete process.env.FEEDBACK_RATE_LIMIT_PER_HOUR
+    })
+
     afterEach(() => {
       jest.restoreAllMocks()
+      if (originalLimit === undefined) delete process.env.FEEDBACK_RATE_LIMIT_PER_HOUR
+      else process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = originalLimit
+    })
+
+    const idea = (as: { mutation: ReturnType<typeof convexTest>['mutation'] }, title: string) =>
+      as.mutation(api.feedback.submitFeatureRequest, {
+        category: 'other',
+        title,
+        details: 'Idea details',
+        context: baseContext,
+      })
+
+    /** Sends `count` ideas and returns what each did. */
+    async function sendIdeas(
+      as: { mutation: ReturnType<typeof convexTest>['mutation'] },
+      count: number
+    ) {
+      const results: unknown[] = []
+      for (let i = 0; i < count; i++) {
+        results.push(
+          await refusal(idea(as, `Idea ${i}`)).then((r) => (r === 'allowed' ? r : 'refused'))
+        )
+      }
+      return results
+    }
+
+    it('sets no limit when FEEDBACK_RATE_LIMIT_PER_HOUR is off or 0 (the beta setting)', async () => {
+      for (const value of ['off', 'OFF', '0']) {
+        process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = value
+        const { asAthlete } = await setup()
+        expect({ value, results: await sendIdeas(asAthlete, FEEDBACK_RATE_LIMIT_MAX + 5) }).toEqual(
+          {
+            value,
+            results: Array(FEEDBACK_RATE_LIMIT_MAX + 5).fill('allowed'),
+          }
+        )
+      }
+    })
+
+    it('uses a custom limit from FEEDBACK_RATE_LIMIT_PER_HOUR and counts the wait from it', async () => {
+      process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = '3'
+      const { asAthlete } = await setup()
+      const start = Date.UTC(2026, 11, 19, 15, 0, 0)
+      const clock = jest.spyOn(Date, 'now')
+      for (let i = 0; i < 3; i++) {
+        clock.mockReturnValue(start + i * 60_000)
+        await idea(asAthlete, `Idea ${i}`)
+      }
+      clock.mockReturnValue(start + 10 * 60_000)
+      expect(await refusal(idea(asAthlete, 'Fourth'))).toEqual({
+        isConvexError: true,
+        shown: feedbackRateLimitMessage(50),
+      })
+    })
+
+    it('falls back to 20 when FEEDBACK_RATE_LIMIT_PER_HOUR is unreadable', async () => {
+      process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = 'abc'
+      const { asAthlete } = await setup()
+      const results = await sendIdeas(asAthlete, FEEDBACK_RATE_LIMIT_MAX + 1)
+      expect(results.at(-1)).toBe('refused')
+      expect(results.filter((r) => r === 'allowed')).toHaveLength(FEEDBACK_RATE_LIMIT_MAX)
+    })
+
+    it('never limits an internal tester, whatever the setting', async () => {
+      for (const value of [undefined, '1']) {
+        if (value === undefined) delete process.env.FEEDBACK_RATE_LIMIT_PER_HOUR
+        else process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = value
+        const { asFounder, asUnverifiedFounder } = await setup()
+        const count = value === undefined ? FEEDBACK_RATE_LIMIT_MAX + 2 : 3
+        expect({ value, results: await sendIdeas(asFounder, count) }).toEqual({
+          value,
+          results: Array(count).fill('allowed'),
+        })
+        // An unverified claim to the same address is an ordinary athlete
+        if (value === '1') {
+          expect(await sendIdeas(asUnverifiedFounder, 1)).toEqual(['refused'])
+        }
+      }
     })
 
     it(`allows ${FEEDBACK_RATE_LIMIT_MAX} submissions per hour across feedback types and rejects the next`, async () => {

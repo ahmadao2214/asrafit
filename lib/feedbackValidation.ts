@@ -15,8 +15,22 @@ export const FEEDBACK_RATING_NOTE_MAX = 1000
 export const FEEDBACK_ERROR_CODE_MAX = 64
 export const FEEDBACK_POSTHOG_SESSION_MAX = 128
 
+/** The hourly limit when FEEDBACK_RATE_LIMIT_PER_HOUR is unset or unreadable. */
 export const FEEDBACK_RATE_LIMIT_MAX = 20
 export const FEEDBACK_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000 // 1 hour
+
+/**
+ * The hourly feedback limit from the Convex env var FEEDBACK_RATE_LIMIT_PER_HOUR,
+ * or null for no limit. Unset → 20; a positive whole number → that; `off` or
+ * `0` → no limit; anything else → 20, so a typo never turns the limit off.
+ */
+export function feedbackRateLimitPerHour(raw: string | undefined): number | null {
+  const value = (raw ?? '').trim().toLowerCase()
+  if (value === 'off' || value === '0') return null
+  if (!/^\d+$/.test(value)) return FEEDBACK_RATE_LIMIT_MAX
+  const limit = Number(value)
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : FEEDBACK_RATE_LIMIT_MAX
+}
 
 export type BugSeverity = 'blocking' | 'annoying' | 'minor'
 export type BugSource =
@@ -107,9 +121,13 @@ export function truncateOptionalText(
  * their submissions inside the current window (at least 1). A slot opens when
  * enough of the oldest ones leave the window to bring the count under the max.
  */
-export function minutesUntilFeedbackAllowed(recentCreatedAts: number[], now: number): number {
+export function minutesUntilFeedbackAllowed(
+  recentCreatedAts: number[],
+  now: number,
+  limit: number = FEEDBACK_RATE_LIMIT_MAX
+): number {
   const sorted = [...recentCreatedAts].sort((a, b) => a - b)
-  const freeing = sorted[Math.max(0, sorted.length - FEEDBACK_RATE_LIMIT_MAX)] ?? now
+  const freeing = sorted[Math.max(0, sorted.length - limit)] ?? now
   const waitMs = freeing + FEEDBACK_RATE_LIMIT_WINDOW_MS - now
   return Math.max(1, Math.ceil(waitMs / 60_000))
 }

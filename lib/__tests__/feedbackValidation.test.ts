@@ -7,6 +7,7 @@ import {
   FEEDBACK_RATE_LIMIT_WINDOW_MS,
   FEEDBACK_TITLE_MAX,
   feedbackRateLimitMessage,
+  feedbackRateLimitPerHour,
   minutesUntilFeedbackAllowed,
   normalizeOptionalText,
   normalizeRequiredText,
@@ -110,6 +111,12 @@ describe('feedback rate limit', () => {
     expect(minutesUntilFeedbackAllowed([now - 60 * minute + 61_000], now)).toBe(2)
   })
 
+  it('counts against a custom limit', () => {
+    // Limit 2, three in the window: the 2nd oldest (sent 40 minutes ago) must leave
+    const sent = [now - 50 * minute, now - 40 * minute, now - 5 * minute]
+    expect(minutesUntilFeedbackAllowed(sent, now, 2)).toBe(20)
+  })
+
   it('says when the athlete can send again', () => {
     expect(feedbackRateLimitMessage(1)).toBe(
       "You've sent a lot of feedback this hour. Thanks! You can send more in about a minute."
@@ -135,5 +142,43 @@ describe('athlete-facing refusals', () => {
       }
     })
     expect(refusals).toEqual([true, true, true])
+  })
+})
+
+describe('feedbackRateLimitPerHour', () => {
+  it('reads FEEDBACK_RATE_LIMIT_PER_HOUR: unset is 20, off or 0 is no limit, a number is that limit', () => {
+    const cases: Array<[string | undefined, number | null]> = [
+      [undefined, 20],
+      ['', 20],
+      ['   ', 20],
+      ['off', null],
+      [' OFF ', null],
+      ['Off', null],
+      ['0', null],
+      ['1', 1],
+      ['2', 2],
+      [' 50 ', 50],
+      ['200', 200],
+    ]
+    expect(cases.map(([raw]) => [raw, feedbackRateLimitPerHour(raw)])).toEqual(cases)
+  })
+
+  it('falls back to 20 for anything unreadable, so a typo never turns the limit off', () => {
+    const bad = [
+      'abc',
+      '-3',
+      '2.5',
+      '1e3',
+      '0x10',
+      'false',
+      'none',
+      'no',
+      '00',
+      '10 per hour',
+      '99999999999999999999',
+    ]
+    expect(bad.map((raw) => [raw, feedbackRateLimitPerHour(raw)])).toEqual(
+      bad.map((raw) => [raw, 20])
+    )
   })
 })
