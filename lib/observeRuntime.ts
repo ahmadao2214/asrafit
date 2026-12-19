@@ -1,9 +1,9 @@
-import type { ComponentType } from "react";
-import { Platform, requireOptionalNativeModule } from "expo";
-import type { ObserveConfig } from "expo-observe";
-import type { ObserveConsentValue } from "./observe";
+import type { ComponentType } from 'react'
+import { Platform, requireOptionalNativeModule } from 'expo'
+import type { ObserveConfig } from 'expo-observe'
+import type { ObserveConsentValue } from './observe'
 
-type ObservePackage = typeof import("expo-observe");
+type ObservePackage = typeof import('expo-observe')
 
 /**
  * Loads `expo-observe` only where its native code exists.
@@ -19,40 +19,39 @@ type ObservePackage = typeof import("expo-observe");
  */
 function loadObserve(): ObservePackage | null {
   if (
-    Platform.OS !== "web" &&
-    (!requireOptionalNativeModule("ExpoObserve") ||
-      !requireOptionalNativeModule("ExpoAppMetrics"))
+    Platform.OS !== 'web' &&
+    (!requireOptionalNativeModule('ExpoObserve') || !requireOptionalNativeModule('ExpoAppMetrics'))
   ) {
-    return null;
+    return null
   }
-  return require("expo-observe") as ObservePackage;
+  return require('expo-observe') as ObservePackage
 }
 
-const observe = loadObserve();
+const observe = loadObserve()
 
 /** Whether this binary has Observe. False in Expo Go and builds from before #360. */
-export const observeAvailable = observe !== null;
+export const observeAvailable = observe !== null
 
 /** `Observe.configure`, where Observe exists. */
 export function configureObserve(config: ObserveConfig): void {
-  observe?.Observe.configure(config);
+  observe?.Observe.configure(config)
 }
 
 /** `Observe.markInteractive`, where Observe exists. */
 export function markObserveInteractive(
-  options?: Parameters<ObservePackage["Observe"]["markInteractive"]>[0],
+  options?: Parameters<ObservePackage['Observe']['markInteractive']>[0]
 ): void {
-  observe?.Observe.markInteractive(options);
+  observe?.Observe.markInteractive(options)
 }
 
 /** `Observe.setConsent`, where Observe exists; resolves at once otherwise. */
 export function setObserveConsent(consent: ObserveConsentValue): Promise<void> {
-  return observe ? observe.Observe.setConsent(consent) : Promise.resolve();
+  return observe ? observe.Observe.setConsent(consent) : Promise.resolve()
 }
 
 /** `ObserveRoot.wrap` (Time to First Render), or the component as it is without Observe. */
 export function wrapObserveRoot<P extends Record<string, unknown>>(
-  Component: ComponentType<P>,
+  Component: ComponentType<P>
 ): ComponentType<P> {
-  return observe ? observe.ObserveRoot.wrap(Component) : Component;
+  return observe ? observe.ObserveRoot.wrap(Component) : Component
 }
