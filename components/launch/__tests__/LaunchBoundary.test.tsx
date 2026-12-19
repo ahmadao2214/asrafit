@@ -18,8 +18,8 @@ let mockReduced: boolean | null = false
 jest.mock('expo-router', () => ({ useSegments: () => mockSegments }))
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced }))
 const mockMarkInteractive = jest.fn()
-jest.mock('expo-observe', () => ({
-  Observe: { markInteractive: (...args: unknown[]) => mockMarkInteractive(...args) },
+jest.mock('../../../lib/observeRuntime', () => ({
+  markObserveInteractive: (...args: unknown[]) => mockMarkInteractive(...args),
 }))
 
 function Destination({ status }: { status: 'loading' | 'today' | 'paused' | 'signed-out' }) {
