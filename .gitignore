@@ -58,3 +58,6 @@ e2e-artifacts/
 sentry.options.json
 .jest-cache/
 
+
+# Instruments traces from scripts/perf/baseline.mjs (large; results JSON is committed)
+perf/runs/
