@@ -67,8 +67,8 @@ jest.mock('convex/react', () => ({
 }))
 
 const mockSetConsent = jest.fn((_consent: string) => Promise.resolve())
-jest.mock('expo-observe', () => ({
-  Observe: { setConsent: (consent: string) => mockSetConsent(consent) },
+jest.mock('../../lib/observeRuntime', () => ({
+  setObserveConsent: (consent: string) => mockSetConsent(consent),
 }))
 let mockObserveEnabled = true
 // A defined getter: an object-literal getter beside a spread is read once, at mock time.

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, Dimensions, Image, StyleSheet, View, type HostInstance } from 'react-native'
 import { useSegments } from 'expo-router'
-import { Observe } from 'expo-observe'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { markObserveInteractive } from '../../lib/observeRuntime'
 import { sportTheme } from '../../lib/sportTokens'
 import { LaunchArt, type ExitTarget } from './LaunchArt'
 import { enclosingScroll } from '../tour/placement'
@@ -89,7 +89,7 @@ export function LaunchBoundary({
   const markInteractive = useCallback(() => {
     if (marked.current || AppState.currentState !== 'active') return
     marked.current = true
-    Observe.markInteractive({ params: { entry } })
+    markObserveInteractive({ params: { entry } })
   }, [entry])
   useEffect(() => {
     if (done && screensMounted) markInteractive()
