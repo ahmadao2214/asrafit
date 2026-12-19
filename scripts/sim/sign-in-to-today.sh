@@ -15,7 +15,7 @@ shot() { "$A" screenshot "$SHOTS/$1.png" --platform ios >/dev/null 2>&1 && ts "s
 fail() { ts "FAIL: $*"; shot fail; exit 1; }
 
 # Attach without relaunching: open relaunches only with --relaunch. The state path must be under /Users/expo (the remote VM), not your Mac.
-"$A" open host.exp.Exponent --platform ios 2>&1 | grep -o 'Session state: /Users/[a-z]*'
+"$A" open host.exp.Exponent --no-snapshot --platform ios 2>&1 | grep -o 'Session state: /Users/[a-z]*'
 
 # A freshly installed Expo Go drops the launch URL. Type it into "Enter URL manually" instead.
 # That cell is merged in the accessibility tree, so these are coordinates (iPhone 17, 402x874 points).

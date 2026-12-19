@@ -24,7 +24,13 @@ function loadObserve(): ObservePackage | null {
   ) {
     return null
   }
-  return require('expo-observe') as ObservePackage
+  try {
+    return require('expo-observe') as ObservePackage
+  } catch (error) {
+    // A native piece this check doesn't know about: run without Observe rather than crash.
+    if (__DEV__) console.warn('Expo Observe failed to load; running without it.', error)
+    return null
+  }
 }
 
 const observe = loadObserve()

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'fs'
+import { join, relative } from 'path'
 import type { ComponentType } from 'react'
 
 // #366: Expo Go and builds from before #360 have no ExpoObserve native module.
@@ -5,10 +7,15 @@ import type { ComponentType } from 'react'
 // load it unless the binary has it, and must still use it when it does.
 
 let mockNativeModules: Record<string, object | undefined> = {}
-jest.mock('expo', () => ({
-  ...jest.requireActual('expo'),
-  requireOptionalNativeModule: (name: string) => mockNativeModules[name] ?? null,
-}))
+let mockPlatformOS = 'ios'
+jest.mock('expo', () => {
+  const actual = jest.requireActual('expo')
+  return {
+    ...actual,
+    Platform: Object.defineProperty({ ...actual.Platform }, 'OS', { get: () => mockPlatformOS }),
+    requireOptionalNativeModule: (name: string) => mockNativeModules[name] ?? null,
+  }
+})
 
 const mockObservePackageLoads = jest.fn()
 const mockConfigure = jest.fn()
@@ -75,6 +82,7 @@ describe('root layout and Expo Observe (#366)', () => {
     mockWrap.mockClear()
     mockSetConsent.mockClear()
     mockMarkInteractive.mockClear()
+    mockPlatformOS = 'ios'
   })
 
   it('never loads expo-observe when the binary has no ExpoObserve module (Expo Go)', () => {
@@ -146,5 +154,50 @@ describe('root layout and Expo Observe (#366)', () => {
     expect(mockMarkInteractive).toHaveBeenCalledWith({
       params: { entry: 'index' },
     })
+  })
+
+  it('loads expo-observe on web, which has no native modules', () => {
+    mockPlatformOS = 'web'
+    mockNativeModules = {}
+    loadRootLayout()
+
+    expect(mockObservePackageLoads).toHaveBeenCalledTimes(1)
+    expect(mockConfigure).toHaveBeenCalledTimes(1)
+    expect(mockWrap).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('expo-observe imports (#366)', () => {
+  // Jest mocks the package, so a new static import elsewhere would pass every
+  // other test and still crash Expo Go at launch. Only lib/observeRuntime.ts
+  // may load it; type-only imports are erased and are fine.
+  it('loads expo-observe and expo-app-metrics only from lib/observeRuntime.ts', () => {
+    const root = join(__dirname, '..', '..')
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (entry.name !== '__tests__' && entry.name !== 'node_modules') walk(path)
+        } else if (/\.(ts|tsx|js|jsx)$/.test(entry.name)) {
+          files.push(path)
+        }
+      }
+    }
+    for (const dir of ['app', 'components', 'hooks', 'lib']) walk(join(root, dir))
+
+    const runtimeLoad =
+      /(from\s+|require\(\s*|import\(\s*)['"]expo-(observe|app-metrics)(\/[^'"]*)?['"]/
+    const offenders = files
+      .map((file) => relative(root, file))
+      .filter((file) => file !== join('lib', 'observeRuntime.ts'))
+      .flatMap((file) =>
+        readFileSync(join(root, file), 'utf8')
+          .split('\n')
+          .map((line, i) => ({ line: line.trim(), at: `${file}:${i + 1}` }))
+          .filter(({ line }) => runtimeLoad.test(line) && !/^(import|export)\s+type\b/.test(line))
+          .map(({ at, line }) => `${at}: ${line}`)
+      )
+    expect(offenders).toEqual([])
   })
 })

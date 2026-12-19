@@ -16,7 +16,7 @@ fail() { ts "FAIL: $*"; shot fail; exit 1; }
 tap() { ad press "$1" || fail "tap $1"; ad wait "${2:-1200}"; }
 
 # Attach without relaunching: open relaunches only with --relaunch. The state path must be under /Users/expo (the remote VM), not your Mac.
-"$A" open "$APP_ID" --platform ios 2>&1 | grep -o 'Session state: /Users/[a-z]*'
+"$A" open "$APP_ID" --no-snapshot --platform ios 2>&1 | grep -o 'Session state: /Users/[a-z]*'
 
 # A freshly installed Expo Go drops the launch URL; type it into "Enter URL manually" (see sign-in-to-today.sh).
 if ad wait 'id=first-run-start' 8000; then
