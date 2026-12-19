@@ -195,7 +195,7 @@ describe('Program route', () => {
     )
     mockCalendar = undefined
     const { getByText, queryByRole, rerender } = render(route(), { wrapper })
-    expect(getByText('Loading...')).toBeTruthy()
+    expect(getByText('Loading…')).toBeTruthy()
     expect(queryByRole('button', { name: /report/i })).toBeNull()
     mockCalendar = null
     rerender(route())

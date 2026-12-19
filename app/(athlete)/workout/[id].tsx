@@ -84,7 +84,7 @@ function WorkoutDetailContent() {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         loading
-        message="Loading workout..."
+        message="Loading workout…"
         testID="workout-loading"
       />
     )

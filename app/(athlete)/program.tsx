@@ -1,6 +1,7 @@
 import { useBugSubview } from '../../components/feedback/BugAction'
 import { useCallback, useEffect } from 'react'
-import { Spinner, YStack } from 'tamagui'
+import { YStack } from 'tamagui'
+import { LoadingScreen } from '../../components/loading'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import {
@@ -16,6 +17,9 @@ import { DEFAULT_SPORT } from '../../lib/sportTokens'
 /** Loading, signed-out, and no-program states, on the board ground. */
 function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-program' }) {
   const roles = useSystemRoles()
+  if (status === 'loading') {
+    return <LoadingScreen scheme={roles.scheme} ground="board" testID="program-status" />
+  }
   return (
     <YStack
       flex={1}
@@ -26,12 +30,7 @@ function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-prog
       px="$4"
       testID="program-status"
     >
-      {status === 'loading' ? (
-        <>
-          <Spinner size="large" color={roles.words} />
-          <Supporting>Loading...</Supporting>
-        </>
-      ) : status === 'signed-out' ? (
+      {status === 'signed-out' ? (
         <Body>Please sign in to view your program.</Body>
       ) : (
         <>

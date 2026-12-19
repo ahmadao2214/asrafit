@@ -1,0 +1,306 @@
+import { useEffect, useMemo } from 'react'
+import { View } from 'react-native'
+import Svg, { Circle, Path } from 'react-native-svg'
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
+import {
+  LOADING_LOOP_MS,
+  drawProgress,
+  drawWindow,
+  hopFamily,
+  hopPose,
+  lapAngle,
+  loadingMarkLayers,
+  markFootroom,
+  pathLength,
+  type HopFamily,
+  type LoadingMarkVariant,
+} from '../../lib/loadingMark'
+import { SPORT_MARK_GRID, type SportMarkLayer } from '../../lib/sportMarks'
+import type { SportSlug } from '../../lib/sportTokens'
+import { SportMark, sportMarkWeights } from '../sport-icon/SportMark'
+
+const AnimatedPath = Animated.createAnimatedComponent(Path)
+
+export interface SportLoadingMarkProps {
+  /** A known sport, or null for the neutral ball. */
+  sport: SportSlug | null
+  variant: LoadingMarkVariant
+  /** The mark's width and height, points. */
+  size?: number
+  /** The pen: the sport's marker, or the words for the neutral ball. */
+  color: string
+  /** The words, for the lap's quiet mark and the hop's ground line. */
+  words: string
+  /** The screen's ground. */
+  ground: string
+  /** Reduce Motion: draw the finished mark and move nothing. */
+  still: boolean
+  testID?: string
+}
+
+/** One shared clock per mark: 0 → 1 over a loop, repeating until unmount. */
+function useLoop(variant: LoadingMarkVariant, still: boolean): SharedValue<number> {
+  const t = useSharedValue(0)
+  useEffect(() => {
+    if (still) {
+      cancelAnimation(t)
+      t.value = 0
+      return
+    }
+    t.value = 0
+    t.value = withRepeat(
+      withTiming(1, { duration: LOADING_LOOP_MS[variant], easing: Easing.linear }),
+      -1,
+      false
+    )
+    // the wait is over: stop the clock with the screen
+    return () => cancelAnimation(t)
+  }, [variant, still, t])
+  return t
+}
+
+/**
+ * The full-screen loading mark (#238): the sport's own picker mark, moving.
+ * Decoration only: the words under it carry the status.
+ */
+export function SportLoadingMark({
+  sport,
+  variant,
+  size = 72,
+  color,
+  words,
+  ground,
+  still,
+  testID = 'loading-mark',
+}: SportLoadingMarkProps) {
+  const t = useLoop(variant, still)
+  const layers = loadingMarkLayers(sport)
+  const box =
+    variant === 'hop'
+      ? { width: size * 1.25, height: size * 1.6 }
+      : { width: size * 1.25, height: size * 1.25 }
+  return (
+    <View
+      testID={testID}
+      aria-hidden
+      style={{ ...box, alignItems: 'center', justifyContent: 'flex-end', pointerEvents: 'none' }}
+    >
+      {variant === 'hop' ? (
+        <HopMark
+          t={t}
+          family={hopFamily(sport)}
+          layers={layers}
+          size={size}
+          color={color}
+          words={words}
+          ground={ground}
+        />
+      ) : variant === 'draw' ? (
+        <DrawMark t={t} layers={layers} size={size * 1.1} color={color} still={still} />
+      ) : (
+        <LapMark
+          t={t}
+          layers={layers}
+          size={size * 1.25}
+          color={color}
+          words={words}
+          ground={ground}
+          still={still}
+        />
+      )}
+    </View>
+  )
+}
+
+interface PartProps {
+  t: SharedValue<number>
+  layers: readonly SportMarkLayer[]
+  size: number
+  color: string
+}
+
+/** Hop: three hops that get lower on a short ground line, then a rest. */
+function HopMark({
+  t,
+  family,
+  layers,
+  size,
+  color,
+  words,
+  ground,
+}: PartProps & { family: HopFamily; words: string; ground: string }) {
+  // set the drawing itself, not its grid square, down on the line
+  const rest = useMemo(() => markFootroom(layers) * size, [layers, size])
+  const body = useAnimatedStyle(() => {
+    const pose = hopPose(t.value, family)
+    // squash around the bottom edge, not the centre
+    const sink = ((1 - pose.scaleY) * size) / 2
+    return {
+      transform: [
+        { translateY: rest - pose.lift * size + sink },
+        { scaleX: pose.scaleX },
+        { scaleY: pose.scaleY },
+      ],
+    }
+  })
+  const spin = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${hopPose(t.value, family).rotate}deg` }],
+  }))
+  // the ground line tightens under the mark as it leaves, like a shadow
+  const shadow = useAnimatedStyle(() => {
+    const { lift } = hopPose(t.value, family)
+    return { transform: [{ scaleX: 1 - lift * 1.1 }], opacity: 1 - lift }
+  })
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Animated.View style={[{ width: size, height: size }, body]}>
+        <Animated.View style={[{ width: size, height: size }, spin]}>
+          <SportMark
+            sport="basketball"
+            layers={layers}
+            size={size}
+            finish="tint"
+            color={color}
+            ground={ground}
+          />
+        </Animated.View>
+      </Animated.View>
+      <Animated.View
+        style={[
+          {
+            width: size * 0.56,
+            height: 2,
+            borderRadius: 1,
+            marginTop: 4,
+            backgroundColor: words,
+            opacity: 0.4,
+          },
+          shadow,
+        ]}
+      />
+    </View>
+  )
+}
+
+/** Draw: the outline writes in like chalk, the seams follow, it holds, then wipes. */
+function DrawMark({ t, layers, size, color, still }: PartProps & { still: boolean }) {
+  // a chalk line, a little heavier than the picker's, so the stroke reads as it moves
+  const base = sportMarkWeights(size)
+  const weights = { outline: base.outline * 1.5, seam: base.seam * 1.4, fine: base.fine * 1.4 }
+  return (
+    <Svg width={size} height={size} viewBox={`0 0 ${SPORT_MARK_GRID} ${SPORT_MARK_GRID}`}>
+      {layers.map((layer, index) => (
+        <DrawLayer
+          key={`${index}-${layer.d.length}`}
+          t={t}
+          layer={layer}
+          window={drawWindow(index, layers.length)}
+          color={color}
+          width={
+            layer.kind === 'seam' ? (layer.fine ? weights.fine : weights.seam) : weights.outline
+          }
+          still={still}
+        />
+      ))}
+    </Svg>
+  )
+}
+
+function DrawLayer({
+  t,
+  layer,
+  window: [start, end],
+  color,
+  width,
+  still,
+}: {
+  t: SharedValue<number>
+  layer: SportMarkLayer
+  window: [number, number]
+  color: string
+  width: number
+  still: boolean
+}) {
+  const length = useMemo(() => pathLength(layer.d), [layer.d])
+  const patch = layer.kind === 'patch'
+  const props = useAnimatedProps(() => {
+    if (still) return { strokeDashoffset: 0, strokeOpacity: 1, fillOpacity: patch ? 1 : 0 }
+    const [head, tail] = drawProgress(t.value, start, end)
+    const shown = head > 0 && tail < 1
+    return {
+      // draw: the dash grows from the start; wipe: it leaves from the start
+      strokeDashoffset: tail > 0 ? -tail * length : length * (1 - head),
+      strokeOpacity: shown ? 1 : 0,
+      fillOpacity: patch ? head * (1 - tail) : 0,
+    }
+  })
+  return (
+    <AnimatedPath
+      d={layer.d}
+      stroke={patch ? 'none' : color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeDasharray={[length, length]}
+      fill={patch ? color : 'none'}
+      fillRule={layer.evenOdd ? 'evenodd' : 'nonzero'}
+      animatedProps={props}
+    />
+  )
+}
+
+/** Lap: the mark holds still in the words while the sport's pen runs laps around it. */
+function LapMark({
+  t,
+  layers,
+  size,
+  color,
+  words,
+  ground,
+  still,
+}: PartProps & { words: string; ground: string; still: boolean }) {
+  const ring = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${lapAngle(t.value)}deg` }],
+  }))
+  const r = 46
+  const circumference = 2 * Math.PI * r
+  const inner = size * 0.6
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      {still ? null : (
+        <Animated.View style={[{ position: 'absolute', width: size, height: size }, ring]}>
+          <Svg width={size} height={size} viewBox="0 0 100 100">
+            <Circle
+              cx={50}
+              cy={50}
+              r={r}
+              stroke={color}
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeDasharray={[circumference * 0.22, circumference]}
+              fill="none"
+              // start the lap at 12 o'clock
+              transform="rotate(-90 50 50)"
+            />
+          </Svg>
+        </Animated.View>
+      )}
+      <SportMark
+        sport="basketball"
+        layers={layers}
+        size={inner}
+        color={still ? color : words}
+        ground={ground}
+      />
+    </View>
+  )
+}

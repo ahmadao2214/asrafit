@@ -4,6 +4,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { api } from '../convex/_generated/api'
 import { useAuth } from './useAuth'
+import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useCurrentDate } from './useCurrentDate'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
 import {
@@ -152,6 +153,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
 
   const signedIn = user ? {} : 'skip'
   const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
+  useRememberAthleteSport(Boolean(user), programState)
   // The athlete's day, so the calendar's today and the move's "past" are theirs, not the server's.
   const athleteDay = athleteDayOf(now)
   const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, user ? athleteDay : 'skip')

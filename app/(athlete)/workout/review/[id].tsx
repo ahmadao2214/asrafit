@@ -69,7 +69,7 @@ function SessionReviewContent() {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         loading
-        message="Loading workout..."
+        message="Loading workout…"
         testID="session-review-loading"
       />
     )

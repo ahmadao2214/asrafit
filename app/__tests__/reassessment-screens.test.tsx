@@ -148,7 +148,7 @@ describe('celebration route → CheckInScreen', () => {
     setData({ loading: true })
     const { getByText, getByTestId } = render(<CheckInRoute />, { wrapper: AllTheProviders })
     expect(getByTestId('reassessment-loading')).toBeTruthy()
-    expect(getByText('Loading...')).toBeTruthy()
+    expect(getByText('Loading…')).toBeTruthy()
   })
 
   it('does not redirect to Today while unfocused in the stack behind Step 3', () => {
