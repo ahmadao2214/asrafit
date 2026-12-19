@@ -710,6 +710,27 @@ describe('a refused submit', () => {
     expect(mockToastShow).not.toHaveBeenCalled()
   })
 
+  it('tells the athlete when they can send another rating', async () => {
+    mockSubmitRating.mockRejectedValueOnce(limited())
+    const { getByTestId, getByText, queryByText } = render(
+      <RatingFeedbackSheet
+        open
+        onOpenChange={jest.fn()}
+        trigger="profile_manual"
+        screenRoute="/(athlete)/profile"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    await act(async () => {})
+    fireEvent.press(getByTestId('rating-star-4'))
+    await act(async () => {
+      fireEvent.press(getByTestId('rating-submit-button'))
+    })
+    expect(getByText(LIMIT)).toBeTruthy()
+    expect(queryByText(/Server Error/)).toBeNull()
+    expect(mockToastShow).not.toHaveBeenCalled()
+  })
+
   it('shows the sheet’s own words, never raw Convex text, for any other failure', async () => {
     mockSubmitBugReport.mockRejectedValueOnce(serverError())
     const bug = await sendBug()

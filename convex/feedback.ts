@@ -447,7 +447,7 @@ export const submitBugReport = mutation({
         setNumber !== undefined &&
         (!Number.isInteger(setNumber) || setNumber < 1 || setNumber > 100)
       ) {
-        throw new Error('Invalid set number')
+        throw new ConvexError(INVALID_REPORT_CONTEXT_MESSAGE)
       }
       const workoutName = truncateOptionalText(args.workoutContext.workoutName, 120)
       let resolvedExerciseName = truncateOptionalText(exerciseName, 120)

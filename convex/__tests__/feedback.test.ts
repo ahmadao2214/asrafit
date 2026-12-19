@@ -2,6 +2,7 @@ import { convexTest } from 'convex-test'
 import { ConvexError } from 'convex/values'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
+import { INVALID_REPORT_CONTEXT_MESSAGE } from '../feedback'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { FEEDBACK_RATE_LIMIT_MAX, feedbackRateLimitMessage } from '../../lib/feedbackValidation'
@@ -161,6 +162,16 @@ async function addCompletedWorkouts(
     }
   })
 }
+
+/** How a call was refused, and what the app shows: production only passes a ConvexError's data. */
+const refusal = (call: Promise<unknown>) =>
+  call.then(
+    () => 'allowed',
+    (error: unknown) => ({
+      isConvexError: error instanceof ConvexError,
+      shown: feedbackErrorMessage(error, 'fallback'),
+    })
+  )
 
 describe('convex/feedback', () => {
   const originalInternalEmails = process.env.INTERNAL_EMAILS
@@ -351,16 +362,20 @@ describe('convex/feedback', () => {
       }
       const { bugReportId } = await asAthlete.mutation(api.feedback.submitBugReport, report)
       expect(await t.run((ctx) => ctx.db.get(bugReportId))).toMatchObject(report)
+      const refusals: unknown[] = []
       for (const fields of [
         { subjectScreen: 'private?token=sample' },
         { control: 'custom user text' },
         { context: { ...baseContext, screenRoute: 'https://example.com' } },
         ...[0, 1.5, 101].map((setNumber) => ({ workoutContext: { setNumber } })),
       ]) {
-        await expect(
-          asAthlete.mutation(api.feedback.submitBugReport, { ...report, ...fields })
-        ).rejects.toThrow(/Invalid|couldn't attach/)
+        refusals.push(
+          await refusal(asAthlete.mutation(api.feedback.submitBugReport, { ...report, ...fields }))
+        )
       }
+      expect(refusals).toEqual(
+        refusals.map(() => ({ isConvexError: true, shown: INVALID_REPORT_CONTEXT_MESSAGE }))
+      )
       expect(await t.run((ctx) => ctx.db.query('bug_reports').collect())).toHaveLength(1)
     })
 
@@ -402,16 +417,6 @@ describe('convex/feedback', () => {
   })
 
   describe('Rate limiting', () => {
-    /** How a call was refused, and what the app shows: production only passes a ConvexError's data. */
-    const refusal = (call: Promise<unknown>) =>
-      call.then(
-        () => 'allowed',
-        (error: unknown) => ({
-          isConvexError: error instanceof ConvexError,
-          shown: feedbackErrorMessage(error, 'fallback'),
-        })
-      )
-
     afterEach(() => {
       jest.restoreAllMocks()
     })
