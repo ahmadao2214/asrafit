@@ -171,6 +171,27 @@ export function BugReportSheet({
         <Supporting opacity={1} fontWeight="600">
           Included with your report
         </Supporting>
+        {/* From Profile the chosen screen is sent too, so it belongs in this list. */}
+        {isProfile ? (
+          choosing ? (
+            <FeedbackChoices
+              label="Which screen is this about?"
+              options={subjects}
+              value={subject}
+              onChange={(value) => {
+                setSubject(value)
+                setChoosing(false)
+              }}
+              testIDPrefix="bug-subject"
+            />
+          ) : (
+            <TextAction
+              label={`About ${BUG_SCREENS[subject]} · Change`}
+              testID="bug-change-subject"
+              onPress={() => setChoosing(true)}
+            />
+          )
+        ) : null}
         <Supporting>{`${BUG_SCREENS[context.screenRoute]} · ${BUG_CONTROLS[control]}`}</Supporting>
         {workout?.workoutName ? <Supporting>{workout.workoutName}</Supporting> : null}
         {workout?.exerciseName ? (
@@ -180,27 +201,6 @@ export function BugReportSheet({
         <Caption>{`App ${context.appVersion} · ${context.platform}`}</Caption>
         {!anonymous ? <Caption>Linked to your account</Caption> : null}
       </YStack>
-
-      {isProfile ? (
-        choosing ? (
-          <FeedbackChoices
-            label="Which screen is this about?"
-            options={subjects}
-            value={subject}
-            onChange={(value) => {
-              setSubject(value)
-              setChoosing(false)
-            }}
-            testIDPrefix="bug-subject"
-          />
-        ) : (
-          <TextAction
-            label={`About ${BUG_SCREENS[subject]} · Change`}
-            testID="bug-change-subject"
-            onPress={() => setChoosing(true)}
-          />
-        )
-      ) : null}
 
       <FeedbackField
         label="Short summary"
