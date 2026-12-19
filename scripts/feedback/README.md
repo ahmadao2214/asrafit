@@ -30,12 +30,12 @@ Keep this disabled for development, previews, E2E and CI. Enabling it lets futur
 
 Ratings, bug reports and feature requests from a signed-in athlete share one rolling hourly limit. When it refuses a submission, the sheet tells the athlete how many minutes until they can send more. Internal testers (verified addresses in `INTERNAL_EMAILS`) are never limited. The Convex server environment variable `FEEDBACK_RATE_LIMIT_PER_HOUR` sets the limit:
 
-| `FEEDBACK_RATE_LIMIT_PER_HOUR` | Limit                                           |
-| ------------------------------ | ----------------------------------------------- |
-| unset                          | 20 an hour (the default for the public release) |
-| a positive whole number        | that many an hour                               |
-| `off` or `0`                   | no limit                                        |
-| anything else (`abc`, `-3`)    | 20 an hour, so a typo never turns the limit off |
+| `FEEDBACK_RATE_LIMIT_PER_HOUR`  | Limit                                           |
+| ------------------------------- | ----------------------------------------------- |
+| unset                           | 20 an hour (the default for the public release) |
+| a positive whole number         | that many an hour                               |
+| `off` (any case) or exactly `0` | no limit (`00` counts as unreadable)            |
+| anything else (`abc`, `-3`)     | 20 an hour, so a typo never turns the limit off |
 
 During the beta, production is set to `off`. Remove the variable before the public release so the default of 20 applies. Changing it takes effect on the next submission, with no deploy.
 

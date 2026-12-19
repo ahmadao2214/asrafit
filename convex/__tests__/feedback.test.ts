@@ -498,7 +498,8 @@ describe('convex/feedback', () => {
           value,
           results: Array(count).fill('allowed'),
         })
-        // An unverified claim to the same address is an ordinary athlete
+        // An unverified claim to the same address is an ordinary athlete: it shares
+        // clerk_founder's rows just sent above, so a limit of 1 refuses it
         if (value === '1') {
           expect(await sendIdeas(asUnverifiedFounder, 1)).toEqual(['refused'])
         }
