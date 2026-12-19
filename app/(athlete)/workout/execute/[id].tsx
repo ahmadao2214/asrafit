@@ -116,7 +116,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         loading
-        message="Loading workout..."
+        message="Loading workout…"
         testID="execute-loading"
       />
     )

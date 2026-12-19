@@ -1,7 +1,6 @@
 import React from 'react'
-import { Spinner, YStack } from 'tamagui'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import { Supporting, SystemThemeProvider, useSystemRoles } from '../../system'
+import { LoadingScreen } from '../../loading'
 
 export interface FirstRunLoadingProps {
   sport?: Sport | string
@@ -10,33 +9,25 @@ export interface FirstRunLoadingProps {
   testID?: string
 }
 
-function FirstRunLoadingInner({ label, testID }: { label: string; testID: string }) {
-  const roles = useSystemRoles()
-  return (
-    <YStack
-      flex={1}
-      bg={roles.instrumentBackground}
-      items="center"
-      justify="center"
-      gap="$4"
-      testID={testID}
-    >
-      <Spinner size="large" color={roles.words} />
-      <Supporting>{label}</Supporting>
-    </YStack>
-  )
-}
-
-/** The First Run's wait while the draft and the sports list load. Instrument ground, no play. */
+/**
+ * The First Run's wait while the draft and the sports list load: the shared
+ * sport loading mark (#238) on the instrument ground, no play. There is no
+ * saved program here, so the mark is the sport given, or the neutral ball;
+ * never a sport remembered from an account that signed out.
+ */
 export function FirstRunLoading({
-  sport = DEFAULT_SPORT,
+  sport,
   scheme = 'chalkboard',
-  label = 'Loading...',
+  label = 'Loading…',
   testID = 'first-run-loading',
 }: FirstRunLoadingProps) {
   return (
-    <SystemThemeProvider sport={sport} scheme={scheme}>
-      <FirstRunLoadingInner label={label} testID={testID} />
-    </SystemThemeProvider>
+    <LoadingScreen
+      sport={sport ?? DEFAULT_SPORT}
+      markSport={sport ?? null}
+      scheme={scheme}
+      message={label}
+      testID={testID}
+    />
   )
 }

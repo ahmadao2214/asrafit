@@ -2,6 +2,7 @@ import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import { resolveSportSlug, type Scheme, type SportSlug } from '../lib/sportTokens'
 import { useAuth } from './useAuth'
+import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useSportScheme } from './useSportScheme'
 
 /**
@@ -13,6 +14,7 @@ import { useSportScheme } from './useSportScheme'
 export function useAthleteTheme() {
   const { user } = useAuth()
   const program = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
+  useRememberAthleteSport(Boolean(user), program)
   const scheme: Scheme = useSportScheme()
   const sport: SportSlug = resolveSportSlug(program?.sportName)
   return { sport, scheme, program }

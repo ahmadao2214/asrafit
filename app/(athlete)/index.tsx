@@ -3,11 +3,12 @@ import { BugAction } from '../../components/feedback/BugAction'
 import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
 import { useIsFocused } from 'expo-router'
-import { Spinner, YStack } from 'tamagui'
+import { YStack } from 'tamagui'
+import { LoadingScreen } from '../../components/loading'
 import { useAppTour } from '../../components/tour/targets'
 import { RatingFeedbackSheet } from '../../components/feedback'
 import { SignOutButton } from '../../components/SignOutButton'
-import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
+import { Body, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
 import { useAuth } from '../../hooks/useAuth'
 import { useFeedbackPrompts } from '../../hooks/useFeedbackPrompts'
@@ -19,6 +20,11 @@ import type { Phase } from '../../types'
 /** Loading and signed-out states, on the instrument ground. */
 function TodayStatus({ signedOut }: { signedOut: boolean }) {
   const roles = useSystemRoles()
+  if (!signedOut) {
+    return (
+      <LoadingScreen scheme={roles.scheme} message="Loading your program…" testID="today-status" />
+    )
+  }
   return (
     <YStack
       flex={1}
@@ -29,18 +35,9 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
       px="$4"
       testID="today-status"
     >
-      {signedOut ? (
-        <>
-          <Body>Error loading user data</Body>
-          <SignOutButton />
-          <BugAction />
-        </>
-      ) : (
-        <>
-          <Spinner size="large" color={roles.words} />
-          <Supporting>Loading your program...</Supporting>
-        </>
-      )}
+      <Body>Error loading user data</Body>
+      <SignOutButton />
+      <BugAction />
     </YStack>
   )
 }
