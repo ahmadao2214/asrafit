@@ -228,7 +228,7 @@ describe('Today route', () => {
     const { getByText, queryByRole, getByRole, rerender } = render(route(), {
       wrapper: AllTheProviders,
     })
-    expect(getByText('Loading your program…')).toBeTruthy()
+    expect(getByText('Loading your program…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
     expect(queryByRole('button', { name: /report/i })).toBeNull()
     mockAccount = 'failed'
     rerender(route())

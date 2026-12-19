@@ -115,7 +115,7 @@ describe('History tab', () => {
       wrapper: AllTheProviders,
     })
     expect(getByTestId('history-loading')).toBeTruthy()
-    expect(getByText('Loading…')).toBeTruthy()
+    expect(getByText('Loading…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
     expect(queryByTestId('history')).toBeNull()
     expect(queryByTestId('history-empty')).toBeNull()
   })

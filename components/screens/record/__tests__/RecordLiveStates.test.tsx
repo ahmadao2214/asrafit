@@ -227,7 +227,7 @@ describe('RecordLoadingScreen', () => {
     const { getByTestId, getByText } = renderIt(
       <RecordLoadingScreen sport="soccer" scheme="whiteboard" testID="x" />
     )
-    expect(getByText('Loading…')).toBeTruthy()
+    expect(getByText('Loading…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
     const style = Array.isArray(getByTestId('x').props.style)
       ? Object.assign({}, ...getByTestId('x').props.style)
       : getByTestId('x').props.style

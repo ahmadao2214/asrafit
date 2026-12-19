@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { AccessibilityInfo, Platform } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -20,7 +21,7 @@ import { Body, SystemThemeProvider, useSystemRoles } from '../system'
 import { SportLoadingMark } from './SportLoadingMark'
 
 export interface LoadingScreenProps {
-  /** What the athlete is waiting for. The one status a screen reader hears. */
+  /** What the athlete is waiting for. The one status a screen reader hears, once it shows. */
   message?: string
   scheme: Scheme
   /** The screen's theme sport, for its ground. Defaults to basketball, as the screens it replaces do. */
@@ -40,6 +41,8 @@ export interface LoadingScreenProps {
   /** Something to keep beside the status, such as a way out. Rare. */
   children?: ReactNode
 }
+
+const WEB = Platform.OS === 'web'
 
 // The design system's strong ease-out (DESIGN.md, Program's Week Ruler)
 const FADE_EASE = Easing.bezier(0.23, 1, 0.32, 1)
@@ -76,6 +79,11 @@ function LoadingInner({
       : withTiming(to, { duration: LOADING_MARK_FADE_MS, easing: FADE_EASE })
   }, [shown, still, opacity])
   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
+  // Native screen readers skip a view at opacity 0 and iOS has no live
+  // regions, so the status is announced once, when it shows.
+  useEffect(() => {
+    if (shown && !WEB) AccessibilityInfo.announceForAccessibility(message)
+  }, [shown, message])
 
   return (
     <YStack
@@ -86,15 +94,16 @@ function LoadingInner({
       justify="center"
       gap="$4"
       px="$4"
-      aria-live="polite"
+      aria-live={WEB ? 'polite' : undefined}
       aria-busy
     >
       {/*
-        The words are there from the first frame, so a screen reader hears the
-        status at once; they and the mark only become visible after the delay,
-        so a fast load never flashes them.
+        The mark and words show together after the delay, so a fast load
+        flashes neither. Until then the words are hidden from screen readers
+        too: on web the live region is empty and gets them when they show; on
+        native they are announced once (above).
       */}
-      <Animated.View style={[{ alignItems: 'center', gap: 16 }, fade]}>
+      <Animated.View style={[{ alignItems: 'center', gap: 16 }, fade]} aria-hidden={!shown}>
         {shown ? (
           <SportLoadingMark
             sport={sport}
@@ -105,7 +114,7 @@ function LoadingInner({
             still={still}
           />
         ) : null}
-        <Body text="center">{message}</Body>
+        <Body text="center">{WEB && !shown ? '' : message}</Body>
       </Animated.View>
       {children}
     </YStack>

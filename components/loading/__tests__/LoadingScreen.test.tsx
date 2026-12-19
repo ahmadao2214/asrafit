@@ -1,5 +1,6 @@
 import React from 'react'
 import { act, render, screen } from '@testing-library/react-native'
+import { AccessibilityInfo } from 'react-native'
 import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -12,6 +13,7 @@ import {
 import { SPORT_MARKS } from '../../../lib/sportMarks'
 import { sportTheme } from '../../../lib/sportTokens'
 import { LoadingScreen } from '../LoadingScreen'
+import { FirstRunLoading } from '../../screens/onboarding/FirstRunLoading'
 
 // the mark is hidden from screen readers, so queries must ask for hidden elements
 const HIDDEN = { includeHiddenElements: true }
@@ -80,19 +82,31 @@ describe('LoadingScreen', () => {
     expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
   })
 
-  it('gives a screen reader one status from the first frame, and hides the mark from it', () => {
-    renderIt(<LoadingScreen scheme="chalkboard" message="Loading workout…" testID="wait" />)
-    expect(screen.getByText('Loading workout…')).toBeTruthy()
-    expect(screen.getByTestId('wait').props['aria-live']).toBe('polite')
-    act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
-    const mark = screen.getByTestId('loading-mark', HIDDEN)
-    expect(mark.props['aria-hidden']).toBe(true)
-    expect(screen.getAllByText(/Loading/)).toHaveLength(1)
+  it('gives a screen reader one status once it shows, and hides the mark from it', () => {
+    // jest-expo already mocks this as a jest.fn: clear what earlier tests said.
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {})
+    announce.mockClear()
+    try {
+      renderIt(<LoadingScreen scheme="chalkboard" message="Loading workout…" testID="wait" />)
+      // Before the delay a screen reader hears nothing, as a sighted athlete sees nothing.
+      expect(screen.queryByText('Loading workout…')).toBeNull()
+      expect(announce).not.toHaveBeenCalled()
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      expect(screen.getByText('Loading workout…')).toBeTruthy()
+      expect(announce.mock.calls).toEqual([['Loading workout…']])
+      const mark = screen.getByTestId('loading-mark', HIDDEN)
+      expect(mark.props['aria-hidden']).toBe(true)
+      expect(screen.getAllByText(/Loading/)).toHaveLength(1)
+    } finally {
+      announce.mockRestore()
+    }
   })
 
   it('says Loading… when the caller names nothing', () => {
     renderIt(<LoadingScreen scheme="whiteboard" />)
-    expect(screen.getByText('Loading…')).toBeTruthy()
+    expect(screen.getByText('Loading…', HIDDEN)).toBeTruthy()
   })
 
   it('stands on the instrument ground, or the board ground when asked', () => {
@@ -123,6 +137,19 @@ describe('LoadingScreen', () => {
     const drawn = paths()
     expect(drawn.map((p) => p.d)).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
     expect(drawn[0].stroke).toBe(sportTheme('soccer', 'chalkboard').marker.hex)
+  })
+
+  it('never shows the First Run a sport remembered from an account that signed out', () => {
+    rememberAthleteSport('Soccer')
+    const { rerender } = renderIt(<FirstRunLoading scheme="chalkboard" />)
+    act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+    expect(paths().map((p) => p.d)).toEqual([NEUTRAL_MARK[0].d])
+    rerender(
+      <TamaguiProvider config={config}>
+        <FirstRunLoading scheme="chalkboard" sport="football" />
+      </TamaguiProvider>
+    )
+    expect(paths().map((p) => p.d)).toEqual(SPORT_MARKS.football.map((layer) => layer.d))
   })
 
   it('falls back to the neutral ball for a sport the app does not know, or none at all', () => {

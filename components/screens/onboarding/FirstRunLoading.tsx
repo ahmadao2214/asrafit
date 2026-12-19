@@ -11,14 +11,23 @@ export interface FirstRunLoadingProps {
 
 /**
  * The First Run's wait while the draft and the sports list load: the shared
- * sport loading mark (#238) on the instrument ground, no play. No program is
- * saved yet, so the mark is usually the neutral ball.
+ * sport loading mark (#238) on the instrument ground, no play. There is no
+ * saved program here, so the mark is the sport given, or the neutral ball;
+ * never a sport remembered from an account that signed out.
  */
 export function FirstRunLoading({
-  sport = DEFAULT_SPORT,
+  sport,
   scheme = 'chalkboard',
   label = 'Loading…',
   testID = 'first-run-loading',
 }: FirstRunLoadingProps) {
-  return <LoadingScreen sport={sport} scheme={scheme} message={label} testID={testID} />
+  return (
+    <LoadingScreen
+      sport={sport ?? DEFAULT_SPORT}
+      markSport={sport ?? null}
+      scheme={scheme}
+      message={label}
+      testID={testID}
+    />
+  )
 }
