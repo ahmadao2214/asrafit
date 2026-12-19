@@ -79,6 +79,7 @@ export const MOTION_BASE64: Record<string, string> = {
   inchworm: require('./inchworm.wfm.ts').default,
   jumping_jacks: require('./jumping_jacks.wfm.ts').default,
   knee_plank: require('./knee_plank.wfm.ts').default,
+  snap_down: require('./snap_down.wfm.ts').default,
   knee_side_plank: require('./knee_side_plank.wfm.ts').default,
   lying_leg_raise: require('./lying_leg_raise.wfm.ts').default,
   mountain_climbers: require('./mountain_climbers.wfm.ts').default,

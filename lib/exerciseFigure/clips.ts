@@ -58,7 +58,7 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   skater_jump: 'skater_jump',
   split_squat_jump: 'split_squat_jump',
   vertical_jump_warmup: 'vertical_jump_warmup',
-  // Lower & Plyo (Custom) (16)
+  // Lower & Plyo (Custom) (17)
   alternating_lunge_jump: 'alternating_lunge_jump',
   assisted_squat: 'assisted_squat',
   broad_jump: 'broad_jump',
@@ -75,6 +75,7 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   single_leg_squat_box: 'single_leg_squat_box_clean',
   standing_long_jump: 'broad_jump',
   walking_lunge: 'walking_lunge',
+  snap_down: 'snap_down',
   // Warmups & Core (28)
   ab_bicycle: 'bicycle_crunch',
   bear_crawl_hold: 'bear_crawl_hold',
@@ -211,11 +212,13 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
 }
 
 /**
- * Exercises that ship without a motion until one is recorded. No existing motion shows them
- * truthfully (the depth jump clip rebounds; a snap down never leaves the ground), so they get
- * no demo and the screen keeps its plain layout rather than teach the wrong movement.
+ * Exercises that ship without a motion until one is made. No existing motion shows them
+ * truthfully (the depth jump clip rebounds off the box; a drop landing steps off and sticks), so
+ * they get no demo and the screen keeps its plain layout rather than teach the wrong movement.
+ * `lib/__tests__/exerciseFigureCoverage.test.ts` fails when a workout meets a slug with no
+ * figure that is not listed here.
  */
-export const FIGURE_MOTION_PENDING: readonly string[] = ['snap_down', 'drop_landing']
+export const FIGURE_MOTION_PENDING: readonly string[] = ['drop_landing']
 
 /** The motion for an exercise, or null when it has none. */
 export function figureClipForSlug(slug: string | null | undefined): string | null {
@@ -294,6 +297,8 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   single_leg_hip_thrust: 0.35,
   single_leg_squat_box_clean: 0.35,
   walking_lunge: 0.35,
+  // The stick: quarter squat, feet flat, arms down and back.
+  snap_down: 0.37,
   // Warmups & Core
   bicycle_crunch: 0.492,
   bear_crawl_hold: 0.35,
