@@ -1,6 +1,6 @@
 import React from 'react'
 import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { sportTheme } from '../../../lib/sportTokens'
@@ -235,7 +235,10 @@ describe('Feedback sheets', () => {
         { wrapper: AllTheProviders }
       )
       expect(getByText('About Program · Change')).toBeTruthy()
+      // The chosen screen is sent, so the preview of what's sent lists it.
+      expect(within(getByTestId('bug-preview')).getByTestId('bug-change-subject')).toBeTruthy()
       fireEvent.press(getByTestId('bug-change-subject'))
+      expect(within(getByTestId('bug-preview')).getByTestId('bug-subject-history')).toBeTruthy()
       fireEvent.press(getByTestId('bug-subject-history'))
       expect(getByText('About History · Change')).toBeTruthy()
       fireEvent.changeText(getByTestId('bug-title-input'), 'Summary')
