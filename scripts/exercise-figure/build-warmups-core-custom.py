@@ -235,7 +235,7 @@ def build_full(rig, k):
     return p
 
 
-SNAP_SECONDS = 3.0
+SNAP_SECONDS = 3.6
 
 
 def snap_down(rig, slug, theta):
@@ -259,9 +259,10 @@ def snap_down(rig, slug, theta):
                 return mix(start, end, ease((time - a) / (b - a)))
         return keys[-1][1]
 
-    # 0-.35 top hold, .35-.60 snap (fast, settling into the catch), .60-1.75 stick,
-    # 1.75-2.30 stand up, 2.30-2.80 rise to the toes as the arms sweep back up, 2.80-3.0 hold.
-    top, snap, stick, stand, rise = .35, .60, 1.75, 2.30, 2.80
+    # 0-.35 top hold, .35-.60 snap (fast, settling into the catch), .60-2.35 stick (the seed cue
+    # is "Stick it for 2 seconds"), 2.35-2.90 stand up, 2.90-3.40 rise to the toes as the arms
+    # sweep back up, 3.40-3.60 hold.
+    top, snap, stick, stand, rise = .35, .60, 2.35, 2.90, 3.40
     knee = channel((0, 176), (top, 176), (snap, 131, ease_out), (stick, 131), (stand, 176), (rise, 176),
                    (SNAP_SECONDS, 176))
     lean = channel((0, .02), (top, .02), (snap, .52, ease_out), (stick, .52), (stand, .03), (rise, .02),
@@ -270,8 +271,10 @@ def snap_down(rig, slug, theta):
                         (SNAP_SECONDS, 0))
     heel = channel((0, .62), (top, .62), (top + .12, 0), (stick, 0), (stand, 0), (rise, .62),
                    (SNAP_SECONDS, .62))
-    # Arm angle from straight up, through the front, to down and a little behind the hips.
-    swing = channel((0, .08), (top, .08), (snap, math.pi + .42, ease_out), (stick, math.pi + .42),
+    # Arm angle from straight up, through the front, to down and a little behind the hips. The arms
+    # lead the drop and finish just after the catch, eased both ways, so the hands peak near 5 m/s
+    # (a quarter of the cubic ease-out's speed) and don't jump across frames at 30 fps.
+    swing = channel((0, .08), (top - .05, .08), (snap + .10, math.pi + .42), (stick, math.pi + .42),
                     (stand, math.pi + .05), (rise, .08), (SNAP_SECONDS, .08))
 
     thigh, shin = rig.length['calf_l'], rig.length['foot_l']

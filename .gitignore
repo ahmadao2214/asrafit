@@ -58,3 +58,6 @@ e2e-artifacts/
 sentry.options.json
 .jest-cache/
 
+
+# Python bytecode from scripts/exercise-figure
+__pycache__/

@@ -75,7 +75,7 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   single_leg_squat_box: 'single_leg_squat_box_clean',
   standing_long_jump: 'broad_jump',
   walking_lunge: 'walking_lunge',
-  snap_down: 'snap_down',
+  snap_down: 'snap_down', // built by build-warmups-core-custom.py (no TricksUp capture yet)
   // Warmups & Core (28)
   ab_bicycle: 'bicycle_crunch',
   bear_crawl_hold: 'bear_crawl_hold',

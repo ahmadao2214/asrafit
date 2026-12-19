@@ -1,5 +1,6 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
-import { HOME_SWAPS } from '../../convex/equipmentCatalog'
+import { HOME_SWAPS, TEST_SWAPS } from '../../convex/equipmentCatalog'
+import { alternatives } from '../../convex/exerciseSelection'
 import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../../convex/generateTemplates'
 import { EXERCISES } from '../../convex/seedData'
 import { FIGURE_MOTION_PENDING, figureClipForSlug } from '../exerciseFigure/clips'
@@ -8,9 +9,10 @@ const CATEGORIES = [1, 2, 3, 4] as const
 const bySlug = new Map(EXERCISES.map((e) => [e.slug, e]))
 
 /**
- * Every exercise an athlete can meet in a workout player: each row of every generated
- * template (warm-up to cool-down), the easier or harder version a Low or High intensity day
- * puts in its place, and the no-gear Home swaps.
+ * Every exercise an athlete can meet in a workout player, in the order the app picks them:
+ * each row of every generated template (warm-up to cool-down); then what `selectExercises`
+ * can put in its place (the easier or harder version, or a listed alternative); then the
+ * no-gear Home swap (or the test athlete's swap) of whichever exercise was picked.
  */
 function workoutSlugs(): string[] {
   const generated = new Set<string>()
@@ -21,13 +23,16 @@ function workoutSlugs(): string[] {
           for (const day of DAYS)
             for (const row of generateTemplate(categoryId, phase, skillLevel, week, day).exercises)
               generated.add(row.exerciseSlug)
-  const all = new Set(generated)
+  const selected = new Set(generated)
   for (const slug of generated) {
     const progressions = bySlug.get(slug)?.progressions
-    if (progressions?.easier) all.add(progressions.easier)
-    if (progressions?.harder) all.add(progressions.harder)
-    for (const swap of HOME_SWAPS[slug] ?? []) all.add(swap)
+    if (progressions?.easier) selected.add(progressions.easier)
+    if (progressions?.harder) selected.add(progressions.harder)
+    for (const alternative of alternatives[slug] ?? []) selected.add(alternative)
   }
+  const all = new Set(selected)
+  for (const slug of selected)
+    for (const swap of [...(HOME_SWAPS[slug] ?? []), ...(TEST_SWAPS[slug] ?? [])]) all.add(swap)
   return [...all].sort()
 }
 

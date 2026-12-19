@@ -29,7 +29,7 @@ describe('exercise figure clips', () => {
       (slug) => !slugs.has(slug) || figureClipForSlug(slug) !== null
     )
     expect(stale).toEqual([])
-    expect(FIGURE_MOTION_PENDING.length).toBeLessThanOrEqual(2)
+    expect(FIGURE_MOTION_PENDING.length).toBeLessThanOrEqual(1)
   })
 
   it('uses every shipped motion at least once', () => {

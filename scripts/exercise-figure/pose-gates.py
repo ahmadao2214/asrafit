@@ -73,9 +73,12 @@ def snap_down(clip):
         rows.append(dict(
             t=i / fps,
             knee_flex_deg=angle(hip, knee, ank),
+            # Each gate takes the worse hand or foot, so one limb out of place fails it.
             wrist_over_head_cm=100 * (min(j['hand_l'].z, j['hand_r'].z) - j['head'].z),
-            sole_min_z_cm=100 * min(j['ball_l'].z, j['ball_r'].z),
-            heel_z_cm=100 * min(j['foot_l'].z, j['foot_r'].z),
+            wrist_high_over_head_cm=100 * (max(j['hand_l'].z, j['hand_r'].z) - j['head'].z),
+            sole_max_z_cm=100 * max(j['ball_l'].z, j['ball_r'].z),
+            ankle_low_z_cm=100 * min(j['foot_l'].z, j['foot_r'].z),
+            ankle_high_z_cm=100 * max(j['foot_l'].z, j['foot_r'].z),
             knee_over_toe_cm=100 * (j['ball_l'].y - j['calf_l'].y),
             knee_width_cm=100 * (j['calf_l'].x - j['calf_r'].x),
             feet_width_cm=100 * (j['ball_l'].x - j['ball_r'].x),
@@ -110,14 +113,14 @@ if __name__ == '__main__':
                 print(k, {a: round(b, 3) for a, b in summary[k].items()})
             print('stick seconds', round(summary['stick_seconds'], 2))
             gates = [
-                ('top: up on the toes (ankles 5 cm above flat-foot height)', summary['top']['heel_z_cm'] > 13),
+                ('top: up on the toes (both ankles 5 cm above flat-foot height)', summary['top']['ankle_low_z_cm'] > 13),
                 ('top: hands above the head', summary['top']['wrist_over_head_cm'] > 5),
                 ('low: quarter squat, knee 115-145 deg', 115 <= summary['low']['knee_flex_deg'] <= 145),
-                ('low: feet flat (ankles within 1 cm of flat-foot height)', summary['low']['heel_z_cm'] < 9.2),
-                ('low: hands below the shoulders (arms snapped down)', summary['low']['wrist_over_head_cm'] < -45),
+                ('low: feet flat (both ankles within 1 cm of flat-foot height)', summary['low']['ankle_high_z_cm'] < 9.2),
+                ('low: hands below the shoulders (arms snapped down)', summary['low']['wrist_high_over_head_cm'] < -45),
                 ('low: knees no narrower than feet', summary['low']['knee_width_cm'] >= summary['low']['feet_width_cm'] - 2),
-                ('never leaves the floor (soles < 6 cm)', all(r['sole_min_z_cm'] < 6 for r in rows)),
-                ('sticks the landing for at least 0.6 s', summary['stick_seconds'] >= .6),
+                ('never leaves the floor (both soles < 6 cm)', all(r['sole_max_z_cm'] < 6 for r in rows)),
+                ('sticks the landing for about 2 s, as the seed cue says (>= 1.8 s)', summary['stick_seconds'] >= 1.8),
             ]
             for label, ok in gates:
                 failed |= not ok
