@@ -191,8 +191,20 @@ const CATEGORY_NAMES: Record<GppCategoryId, string> = {
  */
 
 // Warmup exercises by day type
-// Cooldown exercises
-const COOLDOWN_EXERCISES = ['90_90_hip_stretch', 'hip_flexor_stretch']
+/**
+ * The one cooldown stretch that ends each day, by body region: the hips after
+ * lower body, power and full body days, the chest and upper back after upper
+ * body days (the hip flexor stretch fits nothing an upper day trained, #395).
+ * Recovery days are all mobility and add no cooldown.
+ */
+export const COOLDOWN_BY_DAY_TYPE: Record<Exclude<DayType, 'recovery'>, string> = {
+  lower_a: '90_90_hip_stretch',
+  lower_b: '90_90_hip_stretch',
+  upper_a: 'thoracic_rotation',
+  upper_b: 'thoracic_rotation',
+  power: 'hip_flexor_stretch',
+  full_body: 'hip_flexor_stretch',
+}
 
 // Exercise pool type for each day type
 type ExerciseComplexityPool = { basic: string[]; moderate: string[]; advanced: string[] }
@@ -1398,8 +1410,7 @@ function generateExercisePrescriptions(
   // Intentionally section: "main" so cooldown appears in the trackable exercise
   // list. If finer-grained categorization is needed later, add "cooldown" to
   // the ExerciseSection type.
-  const cooldownIndex = dayType.includes('lower') ? 0 : 1
-  const cooldownSlug = COOLDOWN_EXERCISES[cooldownIndex]
+  const cooldownSlug = COOLDOWN_BY_DAY_TYPE[dayType]
   exercises.push({
     exerciseSlug: cooldownSlug,
     sets: 1,
