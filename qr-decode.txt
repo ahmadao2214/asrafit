@@ -1,0 +1,4 @@
+flyer.png -> https://asrafit.app/?ref=gym-flyer
+flyer-grayscale.png -> https://asrafit.app/?ref=gym-flyer
+pages 1 [ "612x792pt = 8.5x11in" ]
+curl https://asrafit.app/?ref=gym-flyer -> HTTP 200
