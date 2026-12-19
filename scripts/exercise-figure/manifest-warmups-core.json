@@ -1,5 +1,5 @@
 {
-  "_doc": "Warmup drills & core (28 slugs). TricksUp FBX -> extract-fbx.py (deterministic Blender only; never fed to AI/ML, Fab EULA). Clips not listed here are synthesized by build-warmups-core-custom.py. Custom (build-warmups-core-custom.py): knee_plank, single_arm_plank, stability_ball_plank, hollow_body_hold, reverse_plank, glute_bridge_march, bear_crawl_hold, knee_side_plank, side_plank (forearm; also elbow_side_plank), squat_thrust, inchworm, walking_spiderman, burpee, walking_knee_hug.",
+  "_doc": "Warmup drills & core (28 slugs). TricksUp FBX -> extract-fbx.py (deterministic Blender only; never fed to AI/ML, Fab EULA). Clips not listed here are synthesized by build-warmups-core-custom.py. Custom (build-warmups-core-custom.py): knee_plank, single_arm_plank, stability_ball_plank, hollow_body_hold, reverse_plank, glute_bridge_march, bear_crawl_hold, knee_side_plank, side_plank (forearm; also elbow_side_plank), squat_thrust, inchworm, walking_spiderman, burpee, walking_knee_hug, and snap_down (a lower-body plyo slug with no TricksUp match; built here for the shared keyed-pose helpers). Check the poses with pose-gates.py before encoding.",
   "equipmentMeshes": {},
   "clips": [
     {

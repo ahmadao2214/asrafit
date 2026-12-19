@@ -29,7 +29,7 @@ describe('exercise figure clips', () => {
       (slug) => !slugs.has(slug) || figureClipForSlug(slug) !== null
     )
     expect(stale).toEqual([])
-    expect(FIGURE_MOTION_PENDING.length).toBeLessThanOrEqual(2)
+    expect(FIGURE_MOTION_PENDING.length).toBeLessThanOrEqual(1)
   })
 
   it('uses every shipped motion at least once', () => {
@@ -45,7 +45,8 @@ describe('exercise figure clips', () => {
     expect(figureClipForSlug('pull_up')).toBe('pull_up')
     expect(figureClipForSlug('nordic_curl')).toBe('nordic_curl')
     expect(figureClipForSlug('band_assisted_nordic_curl')).toBe('nordic_curl')
-    expect(figureClipForSlug('snap_down')).toBeNull()
+    expect(figureClipForSlug('snap_down')).toBe('snap_down')
+    expect(figureClipForSlug('drop_landing')).toBeNull()
     expect(figureClipForSlug('db_bench_press')).toBe('adapt_db_bench_press')
     expect(figureClipForSlug('foam_roll_quads')).toBe('foam_roll_quads')
     expect(figureClipForSlug('wall_push_up')).toBe('wall_push_up')

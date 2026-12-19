@@ -6,8 +6,8 @@ All three use the bundled motion files offline.
 
 ## Pipeline
 
-- `lib/exerciseFigure/clips.ts` maps 196 of the 198 exercise slugs to 175 motion
-  files; `FIGURE_MOTION_PENDING` lists the two without one. The original box
+- `lib/exerciseFigure/clips.ts` maps 197 of the 198 exercise slugs to 176 motion
+  files; `FIGURE_MOTION_PENDING` lists the one without a motion (`drop_landing`). The original box
   jump remains in the developer viewer for clip repair. Both box jumps use the warm-up recording with a clear landing
   and step down because the original recording intersects the box.
 - `chalk/player.ts` decodes one motion and samples its 55 recorded joints. The camera stays fixed
@@ -74,7 +74,7 @@ Their six-pass timings and silhouette comparisons do not measure the current cha
 | `goblet.wfm`, `lunge.wfm`, `rdl.wfm`, `plank.wfm`, `wgs.wfm` | 1225, 1137, 1568, 570, 1847 B | Motion files. Format: `motion-format.md`. |
 | `kettlebell.sdf.ts` | 40,920 B (55 KB as base64) | The kettlebell's distance grid, 7 mm voxels. Shipped once per prop. |
 
-Make a motion file with `node scripts/exercise-figure/encode-motion.mjs`, and a prop grid with
+Synthesized clips (`build-warmups-core-custom.py` and its siblings) are checked as code before anyone looks at a render: `python3 scripts/exercise-figure/pose-gates.py knee_plank snap_down` measures the coaching points (joint angles, contacts, alignment) on every frame and exits non-zero on a miss. Make a motion file with `node scripts/exercise-figure/encode-motion.mjs`, and a prop grid with
 `node scripts/exercise-figure/encode-prop.mjs`.
 
 ## Historical gates for the signed-distance renderer
