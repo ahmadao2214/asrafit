@@ -1,8 +1,13 @@
+import { ConvexError } from 'convex/values'
 import {
   BUG_SEVERITY_OPTIONS,
   FEATURE_CATEGORY_OPTIONS,
   FEEDBACK_DETAILS_MAX,
+  FEEDBACK_RATE_LIMIT_MAX,
+  FEEDBACK_RATE_LIMIT_WINDOW_MS,
   FEEDBACK_TITLE_MAX,
+  feedbackRateLimitMessage,
+  minutesUntilFeedbackAllowed,
   normalizeOptionalText,
   normalizeRequiredText,
   truncateOptionalText,
@@ -76,5 +81,59 @@ describe('feedbackValidation', () => {
         'other',
       ])
     })
+  })
+})
+
+describe('feedback rate limit', () => {
+  const minute = 60_000
+  const now = Date.UTC(2026, 11, 19, 15, 0, 0)
+
+  it('allows 20 an hour', () => {
+    expect(FEEDBACK_RATE_LIMIT_MAX).toBe(20)
+    expect(FEEDBACK_RATE_LIMIT_WINDOW_MS).toBe(60 * minute)
+  })
+
+  it('counts from the oldest submission still in the window', () => {
+    // Oldest sent 50 minutes ago: it leaves the window in 10
+    const sent = Array.from({ length: 20 }, (_, i) => now - 50 * minute + i * minute)
+    expect(minutesUntilFeedbackAllowed(sent, now)).toBe(10)
+  })
+
+  it('waits for enough of the oldest to leave when more than the max are in the window', () => {
+    // 22 in the window: the 3rd oldest must leave before there is room
+    const sent = Array.from({ length: 22 }, (_, i) => now - 59 * minute + i * minute)
+    expect(minutesUntilFeedbackAllowed(sent, now)).toBe(3)
+  })
+
+  it('rounds up and never says less than a minute', () => {
+    expect(minutesUntilFeedbackAllowed([now - 60 * minute + 30_000], now)).toBe(1)
+    expect(minutesUntilFeedbackAllowed([now - 60 * minute + 61_000], now)).toBe(2)
+  })
+
+  it('says when the athlete can send again', () => {
+    expect(feedbackRateLimitMessage(1)).toBe(
+      "You've sent a lot of feedback this hour. Thanks! You can send more in about a minute."
+    )
+    expect(feedbackRateLimitMessage(25)).toBe(
+      "You've sent a lot of feedback this hour. Thanks! You can send more in about 25 minutes."
+    )
+  })
+})
+
+describe('athlete-facing refusals', () => {
+  it('are ConvexErrors, so production shows the app their text', () => {
+    const refusals = [
+      () => validateStars(0),
+      () => normalizeRequiredText(' ', 'Summary', FEEDBACK_TITLE_MAX),
+      () => normalizeOptionalText('x'.repeat(11), 'Note', 10),
+    ].map((call) => {
+      try {
+        call()
+        return 'allowed'
+      } catch (error) {
+        return error instanceof ConvexError
+      }
+    })
+    expect(refusals).toEqual([true, true, true])
   })
 })
