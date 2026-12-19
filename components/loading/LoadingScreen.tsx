@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AccessibilityInfo, Platform } from 'react-native'
 import Animated, {
   Easing,
@@ -14,6 +14,7 @@ import {
   LOADING_MARK_FADE_MS,
   loadingSport,
   rememberedAthleteSport,
+  subscribeRememberedSport,
   type LoadingMarkVariant,
 } from '../../lib/loadingMark'
 import { DEFAULT_SPORT, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
@@ -66,7 +67,12 @@ function LoadingInner({
     return () => clearTimeout(timer)
   }, [delayMs])
 
-  const sport = markSport === undefined ? rememberedAthleteSport() : loadingSport(markSport)
+  const remembered = useSyncExternalStore(
+    subscribeRememberedSport,
+    rememberedAthleteSport,
+    rememberedAthleteSport
+  )
+  const sport = markSport === undefined ? remembered : loadingSport(markSport)
   const color = sport ? sportTheme(sport, roles.scheme).marker.hex : roles.words
   const groundColor = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   // Unknown Reduce Motion (native's first tick) counts as reduced: nothing starts moving.

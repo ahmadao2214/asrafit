@@ -139,6 +139,14 @@ describe('LoadingScreen', () => {
     expect(drawn[0].stroke).toBe(sportTheme('soccer', 'chalkboard').marker.hex)
   })
 
+  it('redraws in the athlete sport when their program arrives during a long wait', () => {
+    renderIt(<LoadingScreen scheme="chalkboard" />)
+    act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+    expect(paths().map((p) => p.d)).toEqual([NEUTRAL_MARK[0].d])
+    act(() => rememberAthleteSport('Soccer'))
+    expect(paths().map((p) => p.d)).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
+  })
+
   it('never shows the First Run a sport remembered from an account that signed out', () => {
     rememberAthleteSport('Soccer')
     const { rerender } = renderIt(<FirstRunLoading scheme="chalkboard" />)

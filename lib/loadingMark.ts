@@ -57,9 +57,21 @@ export function loadingSport(input: string | null | undefined): SportSlug | null
  * program has loaded, shows the neutral ball. Signing out forgets it.
  */
 let rememberedSport: SportSlug | null = null
+const rememberedListeners = new Set<() => void>()
 
 export function rememberAthleteSport(sportName: string | null | undefined): void {
-  rememberedSport = loadingSport(sportName)
+  const next = loadingSport(sportName)
+  if (next === rememberedSport) return
+  rememberedSport = next
+  rememberedListeners.forEach((listener) => listener())
+}
+
+/** For useSyncExternalStore: a loading screen already showing redraws when the sport becomes known. */
+export function subscribeRememberedSport(listener: () => void): () => void {
+  rememberedListeners.add(listener)
+  return () => {
+    rememberedListeners.delete(listener)
+  }
 }
 
 export function rememberedAthleteSport(): SportSlug | null {

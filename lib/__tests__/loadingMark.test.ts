@@ -12,6 +12,9 @@ import {
   loadingSport,
   markFootroom,
   pathLength,
+  rememberAthleteSport,
+  rememberedAthleteSport,
+  subscribeRememberedSport,
 } from '../loadingMark'
 import { SPORT_MARKS } from '../sportMarks'
 import { ALL_SPORTS, MUTED_ALPHA, SCHEMES, sportTheme } from '../sportTokens'
@@ -34,6 +37,21 @@ describe('loadingSport', () => {
   it('draws the neutral ball for an unknown sport', () => {
     expect(loadingMarkLayers(null)).toBe(NEUTRAL_MARK)
     expect(loadingMarkLayers('soccer')).toBe(SPORT_MARKS.soccer)
+  })
+})
+
+describe('remembered sport', () => {
+  afterEach(() => rememberAthleteSport(null))
+
+  it('tells subscribers when the sport changes, once per change, until they leave', () => {
+    const heard: (string | null)[] = []
+    const leave = subscribeRememberedSport(() => heard.push(rememberedAthleteSport()))
+    rememberAthleteSport('Soccer')
+    rememberAthleteSport('soccer')
+    rememberAthleteSport(null)
+    leave()
+    rememberAthleteSport('Football')
+    expect(heard).toEqual(['soccer', null])
   })
 })
 
