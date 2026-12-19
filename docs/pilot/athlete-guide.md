@@ -47,7 +47,7 @@ This takes about two minutes. Some answers start filled in (a sport, a game date
 
 Already have a plan on another phone? Tap **I have an account** on the first screen and sign in the same way.
 
-**About the age check.** Your phone works out your age group from your birth month and year. We only save the group (14–17, 18–35 or 36+), never your birth date. If the app says it can't set you up, you're too young for the beta. If you typed your birth month or year wrong, tap **Contact support**.
+**About the age check.** Your phone works out your age group from your birth month and year. We only save the group (14–17, 18–35 or 36+), never your full birth date. If the app says it can't set you up, you're too young for the beta. If you typed your birth month or year wrong, tap **Contact support**.
 
 ## 3. Read your program
 
