@@ -8,12 +8,16 @@ import { getSportSlug } from './intakeUI'
 import { SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from './sportMarks'
 import { isSportSlug, type SportSlug } from './sportTokens'
 
-/** The three marks Azhar is choosing between. */
-export const LOADING_MARK_VARIANTS = ['hop', 'draw', 'lap'] as const
+/**
+ * The marks on the comparison page, and Azhar's pick: `draw-hop` draws the
+ * mark in once, then hops it in a loop ("I like the draw into the bounce").
+ * The lab route keeps the other three for side-by-side recordings.
+ */
+export const LOADING_MARK_VARIANTS = ['draw-hop', 'hop', 'draw', 'lap'] as const
 export type LoadingMarkVariant = (typeof LOADING_MARK_VARIANTS)[number]
 
-/** The variant the app ships until the pick lands. */
-export const DEFAULT_LOADING_MARK: LoadingMarkVariant = 'hop'
+/** The variant the app ships. */
+export const DEFAULT_LOADING_MARK: LoadingMarkVariant = 'draw-hop'
 
 /**
  * How long a wait runs before anything shows. Measured on web (#238): opening
@@ -26,8 +30,9 @@ export const LOADING_MARK_DELAY_MS = 450
 /** The mark and its words fade in together, as a control already on screen. */
 export const LOADING_MARK_FADE_MS = 180
 
-/** One loop of each variant, in milliseconds. */
+/** One loop of each variant, in milliseconds. Draw → Hop loops the hop after its draw-in. */
 export const LOADING_LOOP_MS: Readonly<Record<LoadingMarkVariant, number>> = {
+  'draw-hop': 1600,
   hop: 1600,
   draw: 2200,
   lap: 1300,
@@ -244,6 +249,76 @@ export function drawProgress(t: number, start: number, end: number): [number, nu
       ? 0
       : easeInOut(clamp01((t - DRAW_HOLD_UNTIL) / (DRAW_WIPE_UNTIL - DRAW_HOLD_UNTIL)))
   return [head, tail]
+}
+
+// ---------------------------------------------------------------------------
+// Draw → Hop: the mark draws itself in once, in the same place and at the same
+// size and line weight as the hop's resting mark, then the hop loop starts.
+// The last drawn frame is the resting mark (hopPose(0) is the rest pose), so
+// the hand-off has no jump in position, scale or weight.
+
+/**
+ * The draw-in, in milliseconds: the outline writes in at the app's draw-on
+ * speed (MOTION.drawOnMs, 480 ms), the seams follow on the pen's stagger and
+ * the tint fills in over an instrument beat (180 ms) as the outline closes.
+ * Under a second, so a wait long enough to show the mark sees it bounce.
+ */
+export const DRAW_IN_MS = 840
+const DRAW_IN_OUTLINE_MS = 480
+const DRAW_IN_SEAM_FROM_MS = 240
+const DRAW_IN_SEAM_MS = 360
+const DRAW_IN_FILL: readonly [number, number] = [360, 540]
+
+/**
+ * A layer's draw-in window, as shares of DRAW_IN_MS. The first layer is the
+ * outline; the rest start one after another and all finish by the end.
+ */
+export function drawInWindow(index: number, layers: number): [number, number] {
+  if (index === 0 || layers <= 1) return [0, DRAW_IN_OUTLINE_MS / DRAW_IN_MS]
+  const span = DRAW_IN_MS - DRAW_IN_SEAM_MS - DRAW_IN_SEAM_FROM_MS
+  const start = DRAW_IN_SEAM_FROM_MS + (span * (index - 1)) / Math.max(1, layers - 2)
+  return [start / DRAW_IN_MS, (start + DRAW_IN_SEAM_MS) / DRAW_IN_MS]
+}
+
+/** The body tint's fade-in window, as shares of DRAW_IN_MS. */
+export function drawInFillWindow(): [number, number] {
+  return [DRAW_IN_FILL[0] / DRAW_IN_MS, DRAW_IN_FILL[1] / DRAW_IN_MS]
+}
+
+/** The ground line draws out from the centre with the outline. */
+export function drawInGroundWindow(): [number, number] {
+  return [0, DRAW_IN_OUTLINE_MS / DRAW_IN_MS]
+}
+
+/**
+ * The app's pen curve, cubic-bezier(0.45, 0, 0.25, 1) (MOTION.easeOut,
+ * decision 21: draw-on eases out), solved for y at x.
+ */
+function penCurve(x: number): number {
+  'worklet'
+  const x1 = 0.45
+  const y1 = 0
+  const x2 = 0.25
+  const y2 = 1
+  const bx = (s: number) => 3 * (1 - s) * (1 - s) * s * x1 + 3 * (1 - s) * s * s * x2 + s * s * s
+  const by = (s: number) => 3 * (1 - s) * (1 - s) * s * y1 + 3 * (1 - s) * s * s * y2 + s * s * s
+  // x(s) is increasing on [0, 1]: bisect to well under a pixel
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2
+    if (bx(mid) < x) lo = mid
+    else hi = mid
+  }
+  return by((lo + hi) / 2)
+}
+
+/** How much of something whose window is [start, end] is in at intro share `k`, on the pen curve. */
+export function drawInProgress(k: number, start: number, end: number): number {
+  'worklet'
+  if (k <= start) return 0
+  if (k >= end) return 1
+  return penCurve((k - start) / (end - start))
 }
 
 /** The lap: one turn per loop, easing in and out like a lap of a track. */

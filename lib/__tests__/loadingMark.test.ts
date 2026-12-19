@@ -1,8 +1,14 @@
 import {
+  DEFAULT_LOADING_MARK,
   DRAW_HOLD_UNTIL,
+  DRAW_IN_MS,
   DRAW_WIPE_UNTIL,
   LOADING_MARK_VARIANTS,
   NEUTRAL_MARK,
+  drawInFillWindow,
+  drawInGroundWindow,
+  drawInProgress,
+  drawInWindow,
   drawProgress,
   drawWindow,
   hopFamily,
@@ -211,6 +217,68 @@ describe('colour', () => {
   })
 })
 
-it('offers three variants', () => {
-  expect(LOADING_MARK_VARIANTS).toEqual(['hop', 'draw', 'lap'])
+describe('draw into hop', () => {
+  const samples = Array.from({ length: 401 }, (_, i) => i / 400)
+
+  it('ships as the app mark', () => {
+    expect(DEFAULT_LOADING_MARK).toBe('draw-hop')
+  })
+
+  it('writes the outline in at the app draw-on speed (480 ms), then the seams, all by the end', () => {
+    const [outlineFrom, outlineTo] = drawInWindow(0, 4)
+    expect(outlineFrom).toBe(0)
+    expect(outlineTo * DRAW_IN_MS).toBeCloseTo(480)
+    for (const layers of [2, 3, 6]) {
+      const windows = Array.from({ length: layers - 1 }, (_, i) => drawInWindow(i + 1, layers))
+      const bad = windows.filter(([from, to]) => !(from > 0 && from < to && to <= 1))
+      expect({ layers, bad }).toEqual({ layers, bad: [] })
+      // the seams follow one another; with more than one, the last finishes the draw-in
+      expect(windows.map(([from]) => from)).toEqual([...windows.map(([from]) => from)].sort())
+      if (layers > 2) expect(windows[windows.length - 1][1]).toBeCloseTo(1)
+    }
+  })
+
+  it('fills the tint as the outline closes, over an instrument beat (180 ms)', () => {
+    const [from, to] = drawInFillWindow()
+    expect((to - from) * DRAW_IN_MS).toBeCloseTo(180)
+    expect(to).toBeLessThanOrEqual(1)
+    expect(drawInGroundWindow()).toEqual(drawInWindow(0, 2))
+  })
+
+  it('moves the pen forward only, from nothing to all of it, with no jumps', () => {
+    const [from, to] = drawInWindow(0, 3)
+    const drawn = samples.map((k) => drawInProgress(k, from, to))
+    expect(drawn[0]).toBe(0)
+    expect(drawn[drawn.length - 1]).toBe(1)
+    const backwards = drawn.slice(1).filter((value, i) => value < drawn[i])
+    expect(backwards).toEqual([])
+    const jumps = drawn.slice(1).filter((value, i) => value - drawn[i] > 0.05)
+    expect(jumps).toEqual([])
+  })
+
+  it('eases out: the pen is past halfway at the middle of its window', () => {
+    expect(drawInProgress(0.5, 0, 1)).toBeGreaterThan(0.5)
+  })
+
+  it('hands over to the hop at rest: every layer drawn, the tint and the line in, the hop at its rest pose', () => {
+    const unfinished = ALL_SPORTS.flatMap((sport) =>
+      SPORT_MARKS[sport]
+        .map((_, index, layers) => ({
+          sport,
+          index,
+          drawn: drawInProgress(1, ...drawInWindow(index, layers.length)),
+        }))
+        .filter(({ drawn }) => drawn !== 1)
+    )
+    expect(unfinished).toEqual([])
+    expect(drawInProgress(1, ...drawInFillWindow())).toBe(1)
+    expect(drawInProgress(1, ...drawInGroundWindow())).toBe(1)
+    for (const family of ['spin', 'tumble', 'tilt'] as const) {
+      expect(hopPose(0, family)).toEqual({ lift: 0, scaleX: 1, scaleY: 1, rotate: 0 })
+    }
+  })
+})
+
+it('offers Draw → Hop and the three marks it was picked from', () => {
+  expect(LOADING_MARK_VARIANTS).toEqual(['draw-hop', 'hop', 'draw', 'lap'])
 })

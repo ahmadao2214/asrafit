@@ -7,12 +7,18 @@ import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
 import {
+  DRAW_IN_MS,
   LOADING_LOOP_MS,
+  drawInFillWindow,
+  drawInGroundWindow,
+  drawInProgress,
+  drawInWindow,
   drawProgress,
   drawWindow,
   hopFamily,
@@ -47,25 +53,49 @@ export interface SportLoadingMarkProps {
   testID?: string
 }
 
-/** One shared clock per mark: 0 → 1 over a loop, repeating until unmount. */
-function useLoop(variant: LoadingMarkVariant, still: boolean): SharedValue<number> {
+interface Clocks {
+  /** The loop: 0 → 1 over one loop, repeating until unmount. */
+  t: SharedValue<number>
+  /** Draw → Hop's draw-in: 0 → 1 once, then the loop starts. 1 when there is none. */
+  intro: SharedValue<number>
+}
+
+/** One shared clock per mark, and Draw → Hop's one-off draw-in before it. */
+function useClocks(variant: LoadingMarkVariant, still: boolean): Clocks {
+  const drawsIn = variant === 'draw-hop'
   const t = useSharedValue(0)
+  const intro = useSharedValue(drawsIn && !still ? 0 : 1)
   useEffect(() => {
     if (still) {
       cancelAnimation(t)
+      cancelAnimation(intro)
       t.value = 0
+      intro.value = 1
       return
     }
-    t.value = 0
-    t.value = withRepeat(
+    const loop = withRepeat(
       withTiming(1, { duration: LOADING_LOOP_MS[variant], easing: Easing.linear }),
       -1,
       false
     )
-    // the wait is over: stop the clock with the screen
-    return () => cancelAnimation(t)
-  }, [variant, still, t])
-  return t
+    t.value = 0
+    if (drawsIn) {
+      // the pen's easing is per layer (drawInProgress), so the clock itself is linear
+      intro.value = 0
+      intro.value = withTiming(1, { duration: DRAW_IN_MS, easing: Easing.linear })
+      // the hop waits at rest, where the draw-in leaves the mark, then loops
+      t.value = withDelay(DRAW_IN_MS, loop)
+    } else {
+      intro.value = 1
+      t.value = loop
+    }
+    // the wait is over: stop the clocks with the screen
+    return () => {
+      cancelAnimation(t)
+      cancelAnimation(intro)
+    }
+  }, [variant, still, drawsIn, t, intro])
+  return { t, intro }
 }
 
 /**
@@ -82,10 +112,11 @@ export function SportLoadingMark({
   still,
   testID = 'loading-mark',
 }: SportLoadingMarkProps) {
-  const t = useLoop(variant, still)
+  const { t, intro } = useClocks(variant, still)
   const layers = loadingMarkLayers(sport)
+  const hops = variant === 'hop' || variant === 'draw-hop'
   const box =
-    variant === 'hop'
+    hops
       ? { width: size * 1.25, height: size * 1.6 }
       : { width: size * 1.25, height: size * 1.25 }
   return (
@@ -94,9 +125,10 @@ export function SportLoadingMark({
       aria-hidden
       style={{ ...box, alignItems: 'center', justifyContent: 'flex-end', pointerEvents: 'none' }}
     >
-      {variant === 'hop' ? (
+      {hops ? (
         <HopMark
           t={t}
+          intro={variant === 'draw-hop' && !still ? intro : null}
           family={hopFamily(sport)}
           layers={layers}
           size={size}
@@ -128,16 +160,26 @@ interface PartProps {
   color: string
 }
 
-/** Hop: three hops that get lower on a short ground line, then a rest. */
+/**
+ * Hop: three hops that get lower on a short ground line, then a rest. With
+ * an `intro` clock (Draw → Hop), the mark and its line first draw in where
+ * the hop rests, so the first hop leaves from the finished drawing.
+ */
 function HopMark({
   t,
+  intro,
   family,
   layers,
   size,
   color,
   words,
   ground,
-}: PartProps & { family: HopFamily; words: string; ground: string }) {
+}: PartProps & {
+  intro: SharedValue<number> | null
+  family: HopFamily
+  words: string
+  ground: string
+}) {
   // set the drawing itself, not its grid square, down on the line
   const rest = useMemo(() => markFootroom(layers) * size, [layers, size])
   const body = useAnimatedStyle(() => {
@@ -156,22 +198,29 @@ function HopMark({
     transform: [{ rotate: `${hopPose(t.value, family).rotate}deg` }],
   }))
   // the ground line tightens under the mark as it leaves, like a shadow
+  const [groundFrom, groundTo] = drawInGroundWindow()
   const shadow = useAnimatedStyle(() => {
     const { lift } = hopPose(t.value, family)
-    return { transform: [{ scaleX: 1 - lift * 1.1 }], opacity: 1 - lift }
+    // Draw → Hop: the line draws out from the centre with the outline
+    const drawn = intro ? drawInProgress(intro.value, groundFrom, groundTo) : 1
+    return { transform: [{ scaleX: (1 - lift * 1.1) * drawn }], opacity: 1 - lift }
   })
   return (
     <View style={{ alignItems: 'center' }}>
       <Animated.View style={[{ width: size, height: size }, body]}>
         <Animated.View style={[{ width: size, height: size }, spin]}>
-          <SportMark
-            sport="basketball"
-            layers={layers}
-            size={size}
-            finish="tint"
-            color={color}
-            ground={ground}
-          />
+          {intro ? (
+            <DrawInMark intro={intro} layers={layers} size={size} color={color} />
+          ) : (
+            <SportMark
+              sport="basketball"
+              layers={layers}
+              size={size}
+              finish="tint"
+              color={color}
+              ground={ground}
+            />
+          )}
         </Animated.View>
       </Animated.View>
       <Animated.View
@@ -188,6 +237,108 @@ function HopMark({
         ]}
       />
     </View>
+  )
+}
+
+/**
+ * Draw → Hop's draw-in: SportMark's tint finish, written in by the pen. Same
+ * grid, size, line weights and fills, so its last frame is the resting mark.
+ */
+function DrawInMark({
+  intro,
+  layers,
+  size,
+  color,
+}: {
+  intro: SharedValue<number>
+  layers: readonly SportMarkLayer[]
+  size: number
+  color: string
+}) {
+  const weights = sportMarkWeights(size)
+  return (
+    <Svg width={size} height={size} viewBox={`0 0 ${SPORT_MARK_GRID} ${SPORT_MARK_GRID}`}>
+      {layers.map((layer, index) => (
+        <DrawInLayer
+          key={`${index}-${layer.d.length}`}
+          intro={intro}
+          layer={layer}
+          window={drawInWindow(index, layers.length)}
+          color={color}
+          width={
+            layer.kind === 'seam' ? (layer.fine ? weights.fine : weights.seam) : weights.outline
+          }
+        />
+      ))}
+    </Svg>
+  )
+}
+
+function DrawInLayer({
+  intro,
+  layer,
+  window: [start, end],
+  color,
+  width,
+}: {
+  intro: SharedValue<number>
+  layer: SportMarkLayer
+  window: [number, number]
+  color: string
+  width: number
+}) {
+  // A little longer than the measured length (arcs are measured as chords),
+  // so the finished dash covers the whole path and the gap hides all of it.
+  const dash = useMemo(() => pathLength(layer.d) * 1.05 + 1, [layer.d])
+  const [fillFrom, fillTo] = drawInFillWindow()
+  const patch = layer.kind === 'patch'
+  // A dashed seam keeps its own dash, so it fades in over its window instead.
+  const dashed = layer.kind === 'seam' && !!layer.dash
+  const props = useAnimatedProps((): {
+    strokeDashoffset?: number
+    strokeOpacity?: number
+    fillOpacity?: number
+  } => {
+    const head = drawInProgress(intro.value, start, end)
+    if (patch) return { fillOpacity: head }
+    if (dashed) return { strokeOpacity: head }
+    return {
+      strokeDashoffset: dash * (1 - head),
+      // a round cap would leave a dot at the pen's start before it moves
+      strokeOpacity: head > 0 ? 1 : 0,
+      fillOpacity:
+        layer.kind === 'body' ? 0.18 * drawInProgress(intro.value, fillFrom, fillTo) : 0,
+    }
+  })
+  if (patch) {
+    return <AnimatedPath d={layer.d} fill={color} animatedProps={props} />
+  }
+  if (layer.kind === 'seam') {
+    return (
+      <AnimatedPath
+        d={layer.d}
+        stroke={color}
+        strokeWidth={width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray={layer.dash ? layer.dash.join(' ') : [dash, dash]}
+        fill="none"
+        animatedProps={props}
+      />
+    )
+  }
+  return (
+    <AnimatedPath
+      d={layer.d}
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeDasharray={[dash, dash]}
+      fill={layer.kind === 'body' ? color : 'none'}
+      fillRule={layer.evenOdd ? 'evenodd' : 'nonzero'}
+      animatedProps={props}
+    />
   )
 }
 

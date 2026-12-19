@@ -14,7 +14,7 @@ import type { Scheme } from '../../lib/sportTokens'
 
 /**
  * Development only: the loading mark variants (#238) for the comparison
- * recordings. `?variant=hop|draw|lap&sport=soccer&scheme=whiteboard`. With
+ * recordings. `?variant=draw-hop|hop|draw|lap&sport=soccer&scheme=whiteboard`. With
  * `&wait=3000` the wait ends after that long and a stand-in screen arrives,
  * then it starts again, so the delay, the loop and the stop all show. Lists
  * (`sport=soccer,football,none&scheme=chalkboard,whiteboard`) step one item

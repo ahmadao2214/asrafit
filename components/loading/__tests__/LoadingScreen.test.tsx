@@ -5,6 +5,7 @@ import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import {
+  DRAW_IN_MS,
   LOADING_MARK_DELAY_MS,
   LOADING_MARK_VARIANTS,
   NEUTRAL_MARK,
@@ -21,6 +22,7 @@ const HIDDEN = { includeHiddenElements: true }
 const mockAnimation = {
   repeats: 0,
   cancels: 0,
+  delays: [] as number[],
 }
 
 jest.mock('react-native-reanimated', () => {
@@ -35,6 +37,10 @@ jest.mock('react-native-reanimated', () => {
     cancelAnimation: () => {
       mockAnimation.cancels += 1
     },
+    withDelay: <T,>(ms: number, to: T) => {
+      mockAnimation.delays.push(ms)
+      return to
+    },
   }
 })
 
@@ -47,10 +53,35 @@ function renderIt(ui: React.ReactElement) {
   return render(<TamaguiProvider config={config}>{ui}</TamaguiProvider>)
 }
 
+interface PathProps {
+  d: string
+  stroke?: string
+  strokeWidth?: number
+  strokeDasharray?: unknown
+  strokeDashoffset?: number
+  strokeOpacity?: number
+  fill?: string
+  fillOpacity?: number
+  fillRule?: string
+}
+
 function paths() {
-  return screen
-    .UNSAFE_queryAllByType(Path)
-    .map((node) => node.props as { d: string; stroke?: string })
+  return screen.UNSAFE_queryAllByType(Path).map((node) => node.props as PathProps)
+}
+
+/** What a path looks like on screen: a fully offered dash of 0 offset is a solid line. */
+function looks(path: PathProps) {
+  const dashed = typeof path.strokeDasharray === 'string' ? path.strokeDasharray : undefined
+  return {
+    d: path.d,
+    stroke: path.stroke ?? 'none',
+    strokeWidth: path.stroke && path.stroke !== 'none' ? path.strokeWidth : undefined,
+    dash: dashed,
+    strokeOpacity: path.strokeOpacity ?? 1,
+    fill: path.fill ?? 'none',
+    fillOpacity: path.fill && path.fill !== 'none' ? (path.fillOpacity ?? 1) : undefined,
+    fillRule: path.fill && path.fill !== 'none' ? (path.fillRule ?? 'nonzero') : undefined,
+  }
 }
 
 function flatStyle(style: unknown): Record<string, unknown> {
@@ -64,6 +95,7 @@ beforeEach(() => {
   mockReduced = false
   mockAnimation.repeats = 0
   mockAnimation.cancels = 0
+  mockAnimation.delays = []
   rememberAthleteSport(null)
 })
 
@@ -205,6 +237,49 @@ describe('LoadingScreen', () => {
     renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
     expect(mockAnimation.repeats).toBe(0)
   })
+
+  it('ships Draw → Hop: draws the mark in once, then loops the hop after it', () => {
+    rememberAthleteSport('Soccer')
+    renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
+    expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+    expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
+    expect(mockAnimation.repeats).toBe(1)
+  })
+
+  it.each(['soccer', 'cricket', 'weightlifting', 'track-sprints-jumps'])(
+    "ends the %s draw-in on the hop's resting mark: same paths, colours, weights and fills",
+    (sport) => {
+      rememberAthleteSport(sport)
+      // a fresh element each time, so React renders it again rather than bailing out
+      const drawHop = () => (
+        <TamaguiProvider config={config}>
+          <LoadingScreen scheme="whiteboard" variant="draw-hop" delayMs={0} />
+        </TamaguiProvider>
+      )
+      const { rerender } = render(drawHop())
+      // The stand-in reads animated props at render. The first render is the
+      // draw-in's first frame: nothing on the page yet.
+      const first = paths().map(looks)
+      const visible = first.filter(
+        (p) =>
+          (p.stroke !== 'none' && p.strokeOpacity > 0) ||
+          (p.fill !== 'none' && (p.fillOpacity ?? 0) > 0)
+      )
+      expect(visible).toEqual([])
+      // The effect has run the clocks to their end: the next render is the last draw-in frame.
+      rerender(drawHop())
+      const drawnIn = paths().map(looks)
+      // every pen stroke is all the way in: its dash starts where the path does
+      const offset = paths().filter((p) => (p.strokeDashoffset ?? 0) !== 0)
+      expect(offset).toEqual([])
+      rerender(
+        <TamaguiProvider config={config}>
+          <LoadingScreen scheme="whiteboard" variant="hop" delayMs={0} />
+        </TamaguiProvider>
+      )
+      expect(drawnIn).toEqual(paths().map(looks))
+    }
+  )
 
   it('never shows the mark if the content arrives inside the delay', () => {
     const view = renderIt(<LoadingScreen scheme="chalkboard" />)
