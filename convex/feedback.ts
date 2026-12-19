@@ -9,7 +9,7 @@ import { recordFeedbackNotification } from './feedbackNotifications'
 import { isBugScreen } from '../lib/bugScreens'
 import { admitSignedOutBug, isBugControl } from './bugIntake'
 import type { Id } from './_generated/dataModel'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { getCurrentUser, isInternalTester, requireCurrentUser } from './authHelpers'
 import {
   evaluateFeedbackPrompts,
@@ -20,15 +20,21 @@ import {
 import {
   FEEDBACK_DETAILS_MAX,
   FEEDBACK_ERROR_CODE_MAX,
-  FEEDBACK_RATE_LIMIT_MAX,
   FEEDBACK_RATE_LIMIT_WINDOW_MS,
   FEEDBACK_RATING_NOTE_MAX,
   FEEDBACK_TITLE_MAX,
+  feedbackRateLimitMessage,
+  feedbackRateLimitPerHour,
+  minutesUntilFeedbackAllowed,
   normalizeOptionalText,
   normalizeRequiredText,
   truncateOptionalText,
   validateStars,
 } from '../lib/feedbackValidation'
+
+/** A bug report whose screen or control the app should never have sent. */
+export const INVALID_REPORT_CONTEXT_MESSAGE =
+  "We couldn't attach this report to the screen you were on. Close it and try again."
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SHARED VALIDATORS
@@ -142,13 +148,17 @@ function sanitizeContext(context: {
 
 /**
  * Enforces a shared per-athlete rolling 1-hour rate limit across ratings,
- * bug reports, and feature requests.
+ * bug reports, and feature requests. FEEDBACK_RATE_LIMIT_PER_HOUR sets the
+ * limit (unset → 20, `off` or `0` → none); internal testers are never limited.
  */
 async function enforceFeedbackRateLimit(
   ctx: MutationCtx,
   userId: Id<'users'>,
   now: number
 ): Promise<void> {
+  const limit = feedbackRateLimitPerHour(process.env.FEEDBACK_RATE_LIMIT_PER_HOUR)
+  if (limit === null || (await isInternalTester(ctx))) return
+
   const since = now - FEEDBACK_RATE_LIMIT_WINDOW_MS
 
   const [recentRatings, recentBugs, recentFeatures] = await Promise.all([
@@ -166,9 +176,9 @@ async function enforceFeedbackRateLimit(
       .collect(),
   ])
 
-  const totalRecent = recentRatings.length + recentBugs.length + recentFeatures.length
-  if (totalRecent >= FEEDBACK_RATE_LIMIT_MAX) {
-    throw new Error("You've sent several submissions recently. Please try again in a bit.")
+  const recent = [...recentRatings, ...recentBugs, ...recentFeatures].map((row) => row.createdAt)
+  if (recent.length >= limit) {
+    throw new ConvexError(feedbackRateLimitMessage(minutesUntilFeedbackAllowed(recent, now, limit)))
   }
 }
 
@@ -418,7 +428,7 @@ export const submitBugReport = mutation({
       ((args.source === 'screen' || args.control !== undefined) &&
         !isBugScreen(args.context.screenRoute))
     ) {
-      throw new Error('Invalid report context')
+      throw new ConvexError(INVALID_REPORT_CONTEXT_MESSAGE)
     }
 
     await enforceFeedbackRateLimit(ctx, user._id, now)
@@ -441,7 +451,7 @@ export const submitBugReport = mutation({
         setNumber !== undefined &&
         (!Number.isInteger(setNumber) || setNumber < 1 || setNumber > 100)
       ) {
-        throw new Error('Invalid set number')
+        throw new ConvexError(INVALID_REPORT_CONTEXT_MESSAGE)
       }
       const workoutName = truncateOptionalText(args.workoutContext.workoutName, 120)
       let resolvedExerciseName = truncateOptionalText(exerciseName, 120)
