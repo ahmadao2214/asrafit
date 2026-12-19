@@ -67,7 +67,7 @@ describe('Chalk-Cel exercise muscles', () => {
   })
 
   it('maps every figure slug, and only figure slugs', () => {
-    expect(figureSlugs).toHaveLength(196)
+    expect(figureSlugs).toHaveLength(197)
     expect(Object.keys(MUSCLE_PROFILE_BY_SLUG).sort()).toEqual([...figureSlugs].sort())
   })
 

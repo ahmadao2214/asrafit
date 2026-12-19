@@ -21,7 +21,7 @@ const advanced = new Set<string>(
 
 // Older catalog rows can lack difficulty or progressions. Use the same alternatives
 // as the current Novice/Moderate pools, allowing for another slot already using one.
-const alternatives: Record<string, string[]> = {
+export const alternatives: Readonly<Record<string, readonly string[]>> = {
   front_squat: ['back_squat', 'bulgarian_split_squat', 'lateral_step_up'],
   weighted_pull_up: ['pull_up', 'assisted_pull_up'],
   depth_jump: ['box_jump', 'standing_long_jump'],
