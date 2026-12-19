@@ -10,25 +10,25 @@ Attachments need native modules (one paid build), Convex file storage and a sche
 - The sheet says: "Text only. Leave out names, email addresses, sign-in codes and health information."
 - Reports live only in Convex `bug_reports`. Feedback alerts by email carry counts only. The `feedback-to-issues` triage never copies athlete text to GitHub.
 - Deleting an account deletes its reports (`convex/users.ts`, `ATHLETE_TABLES`). Signed-out reports are deleted 90 days after they're sent.
-- Sentry is set up with no screenshots and no view hierarchy, because some athletes are 14–17 (`lib/sentry.ts`).
+- Sentry error reports carry no screenshots and no view hierarchy (`lib/sentry.ts`). Sentry session replay (#362) does record the screen, but only for signed-in adults who opt in. The gate is `isAdultAgeGroup` in `lib/sessionReplayGate.ts`, so 14–17 and unknown ages never record. The privacy page still says "we do not record your screen during the pilot". That line is being revised under #309.
 
 ## Recommendation
 
-Ship in two steps, both opt-in for each report, with the same rules for every age.
+Ship in two steps, both opt-in for each report, and only for verified adults (18–35, 36+). This follows the gate session replay already uses: `users.ageGroup` through `isAdultAgeGroup`, checked on the server, with an unknown age group counting as no. Athletes aged 14–17 keep text-only reports until a later review.
 
-1. **Next build: a screenshot the app takes of its own screen.** It captures only AsraFit's view (no status bar, notifications or other apps), at the moment the report opens and before the sheet covers it. The sheet shows a thumbnail with **Attach** off by default. The athlete taps it on, can view it full size, and can remove it. Nothing is attached unless they turn it on.
+1. **Next build: a screenshot the app takes of its own screen**, only for reports opened from the bug icon on an allowed screen. Reports opened from Profile stay text-only, because the screen behind the sheet is Profile, not the screen the report is about. It captures only AsraFit's view (no status bar, notifications or other apps), at the moment the report opens and before the sheet covers it. The sheet shows a thumbnail with **Attach** off by default. The athlete taps it on, can view it full size, and can remove it. Nothing is attached unless they turn it on.
 2. **Later: upload a screen recording the phone made.** A video-only picker, at most 30 seconds and 25 MB, shown before sending. Uploading is far smaller than building our own recorder: in-app recording needs ReplayKit / MediaProjection, an extra system permission prompt on Android, and more native code to maintain.
 
-Hold back for now: the screenshot-taken offer (iOS only tells the app that a screenshot happened, not what's in it, and Android 14+ is similar), and picking images from the camera roll. A gallery upload can contain anything on the phone, which is the biggest risk with 14–17s.
+Hold back for now: the screenshot-taken offer (iOS only tells the app that a screenshot happened, not what's in it, and Android 14+ is similar), and picking images from the camera roll. A gallery upload can contain anything on the phone.
 
 ## Rules
 
 | Question | Proposal |
 |---|---|
-| **Never captured** | Sign in, sign-in code, Google sign-in, Save your plan and its verify step, About you (age group), Profile (name, email), App settings, Delete account, check-in answers and results (free-text notes), and any error screen while signed out. On these screens the sheet offers no screenshot. The list lives in `lib/bugScreens.ts` beside `BUG_SCREENS`, with a test that every new screen is classified. |
+| **Where a screenshot is offered** | An allow list, so a new screen starts out blocked: Today, Program (including week, month and locked week), History, Training science, Understanding your numbers, and the workout screens (details, completed, in progress, session complete, warm-up and its preview, exercise details, exercise list, pause, discard), plus Page not found and Screen error. Everything else in `BUG_SCREENS` is never captured. That covers sign-in and its codes, the First Run (including About you), Save your plan, Profile (name and email), App settings, Delete account, the check-in screens and their notes, maxes and Edit max, Edit set, Rate the app and Request a feature (free text), Health disclaimer, App startup and App error. The list lives in `lib/bugScreens.ts` beside `BUG_SCREENS`, with a test that every key is classified. It should match what session replay masks, so there is one story about what's never captured. |
 | **Signed out** | No attachments at all. The signed-out endpoint stays text-only. |
 | **Who sees them** | Only the founders with Convex dashboard access. Files are served through an internal query that returns a short-lived URL. They never go to GitHub, PostHog, Sentry or email alerts. The `feedback-to-issues` skill links to the report ID, never to the file. |
-| **Retention** | Deleted 90 days after the report is closed, and never kept longer than 180 days, by a daily cleanup like the signed-out one. |
+| **Retention** | Deleted 90 days after upload by a daily cleanup. `bug_reports` has no "closed" timestamp, and `updatedAt` moves with every triage edit, so the attachment records its own `createdAt` with an index. If Azhar wants "90 days after closing" instead, the schema change also needs a `closedAt`. |
 | **Account deletion** | Deleting the account deletes the files from Convex storage as well as the rows. It's tested with `convex-test`. |
 | **Limits** | Screenshot: JPEG, longest side at most 1280 px, at most 1 MB. Recording: at most 30 s and 25 MB. |
 | **Failed upload** | The text is sent first and the file attached afterwards, so a failed upload never loses the report. The sheet says the screenshot didn't attach and offers a retry. |
@@ -36,12 +36,12 @@ Hold back for now: the screenshot-taken offer (iOS only tells the app that a scr
 ## Copy that would change
 
 - Sheet subtitle, from "Text only. Leave out names, email addresses, sign-in codes and health information." to something like: "You can attach a screenshot of this screen. Check it first, and leave out names, email addresses, sign-in codes and health information."
-- Privacy policy, the Feedback line: add "a screenshot or screen recording you choose to attach", who sees it, the 90/180-day retention and deletion with the account. Per the policy's own promise, publish the new version before the build that collects attachments.
+- Privacy policy, the Feedback line: add "adults can attach a screenshot or screen recording they choose", who sees it, the 90-day retention and deletion with the account. Revise the "we do not record your screen" line together with #309. Per the policy's own promise, publish the new version before the build that collects attachments.
 - App Store and Play data answers: "Photos or videos" and "Other user content", collected, linked to the account, not used for tracking.
 
 ## Decisions for Azhar
 
 1. Screenshot first, with recordings by upload later: yes or no?
-2. The same rules for 14–17s (opt-in per report, blocked screens, no gallery), or no attachments for 14–17 until a later review?
-3. Retention of 90 days after closing, 180 days at most: OK?
+2. Adults only, gated like replay (recommended), or the same rules for 14–17s too?
+3. Retention of 90 days after upload: OK?
 4. The schema change (an optional `attachments` field on `bug_reports`) and the native build that adds a view-capture module (`react-native-view-shot`) and later `expo-image-picker`.
