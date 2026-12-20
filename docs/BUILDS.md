@@ -236,8 +236,8 @@ while updated clients remain in use.
 
 Each step needs production approval, in this order:
 
-1. Publish the landing site and check `/privacy/2026-12-17` and
-   `/terms/2026-12-17`. The app links to and records that revision.
+1. Publish the landing site and check `/privacy/2026-12-19` and
+   `/terms/2026-12-19`. The app links to and records that revision.
 2. Deploy Convex. It adds one optional field and `users.setGender`, with no
    data change. On an older server the plan still saves, but the gender answer
    is dropped and Profile shows a save error.

@@ -25,6 +25,12 @@ import {
   TRAPBAR_PLATE_R,
   TRAPBAR_PLATE_TO,
   TRAPBAR_SLEEVE_TO,
+  CABLE_BAR_BEND,
+  CABLE_BAR_DROP,
+  CABLE_BAR_HALF_LEN,
+  CABLE_BAR_RADIUS,
+  CABLE_RADIUS,
+  LAT_MACHINE,
 } from '../rig/constants'
 import type { ClipConsts, EnvKind, PropKind, Vec3 } from '../types'
 import { add, cross, len, mul, sub, unit } from './pose'
@@ -270,6 +276,21 @@ function trapbar(m: Geometry, bone: number): void {
   }
 }
 
+/** Lat bar with angled ends, a clamp (rig/constants.ts). */
+function cableBar(m: Geometry, bone: number): void {
+  const r = CABLE_BAR_RADIUS
+  rod(m, bone, [0, 0, 0], [1, 0, 0], -CABLE_BAR_BEND, CABLE_BAR_BEND, r, 0.003, MAT_STEEL, 16)
+  for (const s of [-1, 1]) {
+    const from: Vec3 = [s * CABLE_BAR_BEND, 0, 0]
+    const to: Vec3 = [s * CABLE_BAR_HALF_LEN, 0, -CABLE_BAR_DROP]
+    capsule(m, bone, from, to, r, MAT_STEEL, 16)
+    // Rubber grips on the angled ends.
+    const d = unit(sub(to, from))
+    rod(m, bone, from, d, 0.03, len(sub(to, from)) - 0.005, r + 0.005, 0.004, MAT_PAD, 16)
+  }
+  rod(m, bone, [0, 0, 0], [0, 0, 1], -0.012, 0.034, 0.023, 0.004, MAT_FRAME, 16)
+}
+
 function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
   if (kind === 'kettlebell') bell(m, bone)
   else if (kind === 'barbell' || kind === 'dumbbell') barOrDumbbell(m, bone, kind === 'dumbbell')
@@ -288,6 +309,7 @@ function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
       MAT_STEEL,
       16
     )
+  else if (kind === 'cable_bar') cableBar(m, bone)
 }
 
 function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void {
@@ -350,7 +372,44 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void
     sphere(m, E, [0, 0, d[0]], d[0], MAT_PAD, 40, 24)
   } else if (kind === 'wall') {
     box(m, [0, 0, d[2] * 0.5], [d[0], d[1], d[2] * 0.5], 0.01, MAT_PAD)
+  } else if (kind === 'lat_machine') {
+    latMachine(m, d)
   }
+}
+
+function latMachine(m: Geometry, [seatZ, padZ, pulleyZ, padOffset]: readonly number[]): void {
+  const E = BONE_ENV
+  const padY = -padOffset
+  const { seatY, seatHalf, padHalfLen, padR, towerY, pulleyR } = LAT_MACHINE
+  const topZ = pulleyZ + 0.1
+  // Base rail from behind the seat to the tower, with cross feet at both ends.
+  const back = seatY + 0.2
+  box(m, [0, (back + towerY) * 0.5, 0.025], [0.045, (back - towerY) * 0.5, 0.025], 0.006, MAT_IRON)
+  for (const y of [back, towerY]) box(m, [0, y, 0.018], [0.3, 0.04, 0.018], 0.006, MAT_IRON)
+  // Seat on its post.
+  box(m, [0, seatY, (seatZ - 0.06) * 0.5], [0.035, 0.035, (seatZ - 0.06) * 0.5], 0.006, MAT_FRAME)
+  box(m, [0, seatY, seatZ - seatHalf[2]], [...seatHalf], 0.014, MAT_PAD)
+  // Tower and the arm that carries the pulley out over the athlete.
+  box(m, [0, towerY, topZ * 0.5], [0.045, 0.055, topZ * 0.5], 0.006, MAT_FRAME)
+  box(m, [0, towerY * 0.5, topZ], [0.04, -towerY * 0.5 + 0.04, 0.04], 0.006, MAT_FRAME)
+  box(
+    m,
+    [0, 0, (pulleyZ + topZ) * 0.5],
+    [0.03, 0.03, (topZ - pulleyZ) * 0.5 + 0.02],
+    0.005,
+    MAT_FRAME
+  )
+  rod(m, E, [0, 0, pulleyZ], [1, 0, 0], -0.018, 0.018, pulleyR, 0.006, MAT_STEEL, 28)
+  // Skin one end to the moving clamp and the other to the fixed pulley. A single
+  // span stays taut at every interpolated height without crossing either end.
+  m.loft('cable', 12, [BONE_PROP, E], (bone, x, y) => ({
+    p: mul([x * CABLE_RADIUS, y * CABLE_RADIUS, bone === E ? pulleyZ : 0.025], 1000),
+    b: [bone, bone, 0],
+    mat: MAT_STEEL,
+  }))
+  // Thigh pad: an arm from the tower between the knees, and a roller across both thighs.
+  box(m, [0, (towerY + padY) * 0.5, padZ], [0.025, (padY - towerY) * 0.5, 0.025], 0.006, MAT_FRAME)
+  rod(m, E, [0, padY, padZ], [1, 0, 0], -padHalfLen, padHalfLen, padR, 0.02, MAT_PAD, 28)
 }
 
 /**

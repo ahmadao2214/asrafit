@@ -130,6 +130,7 @@ export async function fixture() {
   })
 
   const asAthlete = t.withIdentity({
+    issuer: process.env.CLERK_JWT_ISSUER_DOMAIN,
     subject: 'clerk_athlete',
     email: 'athlete@example.com',
   })

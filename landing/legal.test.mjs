@@ -91,7 +91,16 @@ describe('policy and support pages', () => {
     expect(privacy).toContain('Gender (optional)')
     expect(privacy).toContain('It does not change your training plan')
     expect(privacy).toContain('we keep no record that you declined')
+    expect(privacy).toContain(
+      'Show the optional gender you add on your private profile, and choose the athlete drawn in your exercise demos.'
+    )
     expect(html('delete-account')).toContain('including gender if you added it')
+  })
+
+  it('keeps the 2026-12-18 privacy text as accepted, without the exercise-demo line', () => {
+    const accepted = standalone('privacy/2026-12-18')
+    expect(accepted).toContain('<li>Show the optional gender you add on your private profile.</li>')
+    expect(accepted).not.toContain('exercise demos')
   })
 
   it('offers the optional four free weeks through support in the sign-up FAQ', () => {

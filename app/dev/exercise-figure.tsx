@@ -16,6 +16,7 @@ import {
 } from '../../components/exercise-figure/figureSwitch'
 import { figureBoardHex } from '../../components/screens/training/ExerciseDemoCard'
 import { Body, Caption, numeric } from '../../components/Typography'
+import type { Athlete } from '../../lib/exerciseFigure/athlete'
 import { FIGURE_CLIP_BY_SLUG, FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import { createChalkPlayer } from '../../lib/exerciseFigure/chalk/player'
 import { base64ToBytes } from '../../lib/exerciseFigure/motion'
@@ -54,6 +55,8 @@ function ExerciseFigureDevScreen() {
   const [clip, setClip] = useState<ClipId>('goblet')
   const [sport, setSport] = useState<SportSlug>('basketball')
   const [scheme, setScheme] = useState<Scheme>('chalkboard')
+  // the app picks this from the athlete's gender; here it is a switch, to compare the two
+  const [athlete, setAthlete] = useState<Athlete>('standard')
   const [targetHz, setTargetHz] = useState<'auto' | 60 | 120>('auto')
   const inWorkout = useFigureInWorkout()
   useEffect(() => {
@@ -63,7 +66,10 @@ function ExerciseFigureDevScreen() {
     Object.keys(FIGURE_CLIP_BY_SLUG).find((key) => FIGURE_CLIP_BY_SLUG[key] === clip) ?? clip
   const palette = useMemo(() => chalkPalette(slug, sport, scheme), [slug, sport, scheme])
 
-  const player = useMemo(() => createChalkPlayer(clip, MOTION_BASE64[clip]), [clip])
+  const player = useMemo(
+    () => createChalkPlayer(clip, MOTION_BASE64[clip], { athlete }),
+    [clip, athlete]
+  )
   const propSdf = useMemo(
     () => loadPropSdf(player.motion.consts.prop) ?? loadPropSdf(player.motion.consts.prop2 ?? null),
     [player]
@@ -184,6 +190,13 @@ function ExerciseFigureDevScreen() {
               testID="exercise-figure-scheme"
             >
               {scheme === 'chalkboard' ? 'Chalkboard' : 'Whiteboard'}
+            </Button>
+            <Button
+              size="$3"
+              onPress={() => setAthlete(athlete === 'standard' ? 'female' : 'standard')}
+              testID="exercise-figure-athlete"
+            >
+              {`Athlete: ${athlete}`}
             </Button>
             <Button
               size="$3"
