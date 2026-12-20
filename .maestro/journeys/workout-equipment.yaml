@@ -126,8 +126,14 @@ url: ${VERIFY_URL}
     visible:
       id: execute-set-edit-reps-value
     timeout: 10000
+- copyTextFrom:
+    id: execute-set-edit-reps-value
+- evalScript: ${output.loggedReps = Number(maestro.copiedText) + 1}
 - tapOn:
     id: "execute-set-edit-reps-increment|More reps"
+- assertVisible:
+    id: execute-set-edit-reps-value
+    text: "${output.loggedReps}"
 - runFlow:
     when:
       notVisible:
@@ -165,6 +171,6 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: execute-set-1-done
 - assertVisible:
-    id: "execute-set-1-load|Set 1, [0-9]+ reps, Bodyweight, Done.*"
+    id: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
 - takeScreenshot: 08-resumed
 - runFlow: ../subflows/_evidence-stop.yaml
