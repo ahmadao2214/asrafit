@@ -84,6 +84,28 @@ describe('keyboard avoidance', () => {
     expect(findKeyboardGaps(files, withoutShell)).toEqual(files)
   })
 
+  it('ignores unused local wrappers and sibling exports even in the same file', () => {
+    const files = ['app/form.tsx']
+    const read = readTree({
+      'app/form.tsx': [
+        'const Unused = () => <KeyboardAvoidingView />',
+        'export const Other = () => <KeyboardAvoidingView />',
+        'export default function Form() { return <TextInput /> }',
+      ].join('\n'),
+    })
+    expect(findKeyboardGaps(files, read)).toEqual(files)
+  })
+
+  it('checks local named exports and flags an input with no traceable root', () => {
+    const files = ['components/Form.tsx', 'components/Other.tsx']
+    const read = readTree({
+      'components/Form.tsx':
+        'const Form = () => <KeyboardAvoidingView><TextInput /></KeyboardAvoidingView>; export { Form as DefaultForm }',
+      'components/Other.tsx': 'const Other = () => <TextInput />',
+    })
+    expect(findKeyboardGaps(files, read)).toEqual(['components/Other.tsx'])
+  })
+
   it('ignores files without a text input, and honours a stated exemption', () => {
     const read = readTree({
       'components/Form.tsx': '<TextInput value={value} />',
@@ -124,6 +146,20 @@ describe('safe areas', () => {
     expect(findSafeAreaGaps(files, readTree(tree))).toEqual([])
     tree['components/Layout.tsx'] = tree['components/Layout.tsx'].replace('<SafeAreaView />', '')
     expect(findSafeAreaGaps(files, readTree(tree))).toEqual(files)
+  })
+
+  it('only credits the imported export and the local components it renders', () => {
+    const files = ['app/home.tsx']
+    const tree = {
+      'app/home.tsx': "import { Screen } from '../Screen'\nexport default () => <Screen />",
+      'Screen.tsx': [
+        'export const Padded = () => <SafeAreaView />',
+        'export function Screen() { return <View /> }',
+      ].join('\n'),
+    }
+    expect(findSafeAreaGaps(files, readTree(tree))).toEqual(files)
+    tree['Screen.tsx'] = tree['Screen.tsx'].replace('<View />', '<Padded />')
+    expect(findSafeAreaGaps(files, readTree(tree))).toEqual([])
   })
 
   it('fails those same routes once the insets are removed from components/', () => {

@@ -50,15 +50,62 @@ function jsxTags(tree) {
   return tags
 }
 
-// Follow components used as JSX tags and resolve only their named re-exports.
-function reachesRenderedComponent(file, source, pattern, read, exportName = '', seen = new Set()) {
+// Index top-level component bodies separately. A sibling can only contribute
+// handling if this component renders it.
+function componentBodies(tree) {
+  const locals = new Map()
+  const roots = new Map()
+  for (const statement of tree.statements) {
+    const has = (kind) => statement.modifiers?.some((m) => m.kind === kind)
+    const add = (name, node) => {
+      if (name) locals.set(name, node)
+      if (has(ts.SyntaxKind.ExportKeyword))
+        roots.set(has(ts.SyntaxKind.DefaultKeyword) ? 'default' : name, node)
+    }
+    if (ts.isFunctionDeclaration(statement)) add(statement.name?.text, statement)
+    if (ts.isVariableStatement(statement)) {
+      for (const decl of statement.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.initializer) add(decl.name.text, decl.initializer)
+      }
+    }
+    if (
+      ts.isExportDeclaration(statement) &&
+      !statement.moduleSpecifier &&
+      !statement.isTypeOnly &&
+      statement.exportClause &&
+      ts.isNamedExports(statement.exportClause)
+    ) {
+      for (const binding of statement.exportClause.elements) {
+        if (!binding.isTypeOnly) roots.set(binding.name.text, binding.propertyName ?? binding.name)
+      }
+    }
+    if (ts.isExportAssignment(statement)) roots.set('default', statement.expression)
+    if (ts.isExpressionStatement(statement)) roots.set(statement.pos, statement)
+  }
+
+  return [...roots].map(([name, root]) => {
+    const tags = new Set()
+    const bodies = new Set([root])
+    for (const body of bodies) {
+      const names = ts.isIdentifier(body) ? [body.text] : jsxTags(body)
+      for (const tag of names) {
+        if (locals.has(tag)) bodies.add(locals.get(tag))
+        else tags.add(tag)
+      }
+    }
+    return { name, tags, text: [...bodies].map((body) => body.getText(tree)).join('\n') }
+  })
+}
+
+// Follow only JSX references from the selected export and named re-exports.
+function reachesRenderedComponent(file, source, pattern, read, exportName, seen = new Set()) {
   const key = `${file}:${exportName}`
   if (source === null || seen.has(key)) return false
   seen.add(key)
-  if (pattern.test(source)) return true
-
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
-  const tags = jsxTags(tree)
+  const component = componentBodies(tree).find((body) => body.name === exportName)
+  if (component && pattern.test(component.text)) return true
+  const tags = component?.tags ?? new Set()
   function follow(specifier, name) {
     if (!/^\.{1,2}\//.test(specifier)) return false
     const next = resolveImport(file, specifier, read)
@@ -106,7 +153,16 @@ export function findKeyboardGaps(files, read, exempt = {}) {
   return files.filter((file) => {
     const source = read(file)
     if (source === null || !TEXT_INPUT.test(source)) return false
-    return !(file in exempt) && !reachesRenderedComponent(file, source, KEYBOARD_HANDLING, read)
+    if (file in exempt) return false
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
+    const inputs = componentBodies(tree).filter(({ text }) => TEXT_INPUT.test(text))
+    // Flag inputs we could not trace to a component, too.
+    return (
+      inputs.length === 0 ||
+      inputs.some(
+        ({ name }) => !reachesRenderedComponent(file, source, KEYBOARD_HANDLING, read, name)
+      )
+    )
   })
 }
 
