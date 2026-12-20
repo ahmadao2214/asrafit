@@ -356,6 +356,14 @@ describe('gppWorkoutSessions.getById set normalization', () => {
       baseExercises: resumed.exercises,
       exercises: replacement,
     })
+    // A stale add must not adopt the other device's replacement as its own.
+    await expect(
+      asAthlete.mutation(updateProgress, {
+        ...args,
+        baseExercises: before,
+        exercises: [{ ...before[0], sets: [...before[0].sets, set(true)] }],
+      })
+    ).rejects.toThrow('WORKOUT_SET_CONFLICT')
     const saved = await asAthlete.mutation(completeSession, {
       ...args,
       baseExercises: before,

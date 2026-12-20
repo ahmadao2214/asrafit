@@ -55,6 +55,17 @@ export function mergeSessionLog<T extends string>(
         submitted = current.sets
       }
     }
+    // A device still showing a removed extra can assign its next add to
+    // another device's replacement. Even matching reps cannot prove ownership.
+    const staleExtras =
+      count !== undefined &&
+      [...protectedSets].some(
+        (i) =>
+          i >= count &&
+          base?.sets[i]?.completed &&
+          submitted[i]?.completed &&
+          !current?.sets[i]?.completed
+      )
     const sets: (SetData | undefined)[] = []
     const size = Math.max(submitted.length, current?.sets.length ?? 0, base?.sets.length ?? 0)
     for (let index = 0; index < size; index++) {
@@ -63,6 +74,7 @@ export function mergeSessionLog<T extends string>(
       const previous = base?.sets[index]
       // An omitted entry is not an edit. Clearing requires an explicit empty set.
       if (!next || sameSet(next, saved)) {
+        if (staleExtras && index >= count && next?.completed && !previous?.completed) return null
         sets.push(saved ?? next)
       } else if (sameSet(next, baseline ? previous : undefined)) {
         sets.push(saved)
