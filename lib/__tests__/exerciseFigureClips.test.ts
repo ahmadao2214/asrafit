@@ -5,6 +5,7 @@ import {
   FIGURE_KEY_PHASE,
   FIGURE_MOTION_PENDING,
   figureClipForSlug,
+  teachingClipForSlug,
 } from '../exerciseFigure/clips'
 import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
 import { base64ToBytes } from '../exerciseFigure/motion'
@@ -29,10 +30,55 @@ describe('exercise figure clips', () => {
       (slug) => !slugs.has(slug) || figureClipForSlug(slug) !== null
     )
     expect(stale).toEqual([])
-    const pendingMachines = ['air_bike', 'rower', 'ski_erg']
-    expect(FIGURE_MOTION_PENDING.filter((slug) => !pendingMachines.includes(slug))).toEqual([
-      'drop_landing',
-    ])
+    expect(FIGURE_MOTION_PENDING).toEqual(['air_bike', 'rower', 'ski_erg'])
+  })
+
+  it('teaches the named movement unless a shared clip or historical filename is explicit', () => {
+    // Compare independently of the registry. Merely checking that every file exists
+    // misses swaps between two otherwise valid clips.
+    const exceptions: Record<string, string> = {
+      goblet_squat: 'goblet',
+      reverse_lunge: 'lunge',
+      romanian_deadlift: 'rdl',
+      worlds_greatest_stretch: 'wgs',
+      '90_90_hip_stretch': 'hip_90_90',
+      lateral_step_up: 'lateral_step_up_clean',
+      single_leg_squat_box: 'single_leg_squat_box_clean',
+      // Intentional shared motions
+      weighted_pull_up: 'pull_up',
+      single_leg_deadlift: 'single_leg_rdl',
+      cable_woodchop: 'woodchop',
+      low_high_woodchop: 'woodchop',
+      band_woodchop: 'woodchop',
+      elevated_inverted_row: 'inverted_row',
+      ascending_skater_jumps: 'skater_jump',
+      lateral_single_leg_bounds: 'skater_jump',
+      skater_hops: 'skater_jump',
+      broad_jump_warmup: 'broad_jump',
+      drop_jump: 'depth_jump',
+      standing_long_jump: 'broad_jump',
+      ab_bicycle: 'bicycle_crunch',
+      core_bicycle: 'bicycle_crunch',
+      elbow_side_plank: 'side_plank',
+      high_knees_drill: 'high_knees',
+      explosive_pushup_warmup: 'explosive_pushup',
+      med_ball_chest_pass_warmup: 'med_ball_chest_pass',
+      med_ball_rotational_pass: 'med_ball_rotational_throw',
+      plyo_push_up: 'explosive_pushup',
+      waiter_carry: 'single_arm_overhead_carry',
+      band_assisted_nordic_curl: 'nordic_curl',
+    }
+    for (const { slug } of EXERCISES) {
+      if (FIGURE_MOTION_PENDING.includes(slug)) {
+        expect(teachingClipForSlug(slug)).toBeNull()
+        continue
+      }
+      const expected =
+        exceptions[slug] ?? (Object.hasOwn(MOTION_BASE64, 'adapt_' + slug) ? 'adapt_' + slug : slug)
+      expect({ slug, clip: figureClipForSlug(slug) }).toEqual({ slug, clip: expected })
+      // The raw box jump stays available in the dev viewer for diagnosis.
+      expect(teachingClipForSlug(slug)).toBe(slug === 'box_jump' ? 'box_jump_warmup' : expected)
+    }
   })
 
   it('uses every shipped motion at least once', () => {
@@ -49,7 +95,7 @@ describe('exercise figure clips', () => {
     expect(figureClipForSlug('nordic_curl')).toBe('nordic_curl')
     expect(figureClipForSlug('band_assisted_nordic_curl')).toBe('nordic_curl')
     expect(figureClipForSlug('snap_down')).toBe('snap_down')
-    expect(figureClipForSlug('drop_landing')).toBeNull()
+    expect(figureClipForSlug('drop_landing')).toBe('drop_landing')
     expect(figureClipForSlug('db_bench_press')).toBe('adapt_db_bench_press')
     expect(figureClipForSlug('foam_roll_quads')).toBe('foam_roll_quads')
     expect(figureClipForSlug('wall_push_up')).toBe('wall_push_up')

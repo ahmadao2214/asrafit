@@ -1,3 +1,4 @@
+import { getActiveIdentity } from './authHelpers'
 import { mutation, query } from './_generated/server'
 import { v } from 'convex/values'
 import { countsLiftedReps } from './intensityScaling'
@@ -36,7 +37,7 @@ const oneRepMaxSourceValidator = v.union(
 export const getUserMaxes = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return []
     }
@@ -77,7 +78,7 @@ export const getUserMaxes = query({
 export const getMaxForExercise = query({
   args: { exerciseId: v.id('exercises') },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return null
     }
@@ -108,7 +109,7 @@ export const getMaxForExercise = query({
 export const getMaxForExerciseBySlug = query({
   args: { exerciseSlug: v.string() },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return null
     }
@@ -154,7 +155,7 @@ export const CORE_LIFT_SLUGS = ['back_squat', 'bench_press', 'trap_bar_deadlift'
 export const getCoreLiftExercises = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
 
     // Fetch exercises by slug
     const exercises = await Promise.all(
@@ -225,7 +226,7 @@ export const getCoreLiftExercises = query({
 export const getMaxesForExercises = query({
   args: { exerciseIds: v.array(v.id('exercises')) },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return {}
     }
@@ -272,7 +273,7 @@ export const setMax = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -340,7 +341,7 @@ export const setMaxBySlug = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -415,7 +416,7 @@ export const calculateAndSaveMax = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -520,7 +521,7 @@ export const setMultipleMaxes = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -615,7 +616,7 @@ export const setMultipleMaxes = mutation({
 export const deleteMax = mutation({
   args: { maxId: v.id('user_maxes') },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -649,7 +650,7 @@ export const deleteMax = mutation({
 export const deleteAllMaxes = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }

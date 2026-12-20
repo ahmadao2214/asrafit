@@ -67,6 +67,7 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   deceleration_skater_jump: 'deceleration_skater_jump',
   depth_jump: 'depth_jump',
   drop_jump: 'depth_jump',
+  drop_landing: 'drop_landing', // steps off and sticks; depth_jump rebounds
   lateral_lunge: 'lateral_lunge',
   lateral_shuffle: 'lateral_shuffle',
   lateral_step_up: 'lateral_step_up_clean',
@@ -212,19 +213,10 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
 }
 
 /**
- * Exercises that ship without a motion until one is made. No existing motion shows them
- * truthfully (the depth jump clip rebounds off the box; a drop landing steps off and sticks), so
- * they get no demo and the screen keeps its plain layout rather than teach the wrong movement.
- * No recorded clip demonstrates the three new conditioning machines (#394).
- * `lib/__tests__/exerciseFigureCoverage.test.ts` fails when a workout meets a slug with no
- * figure that is not listed here.
+ * No recorded motion demonstrates these three conditioning machines (#394).
+ * Leave the demo hidden until an accurate clip ships. See exerciseFigureCoverage.test.ts.
  */
-export const FIGURE_MOTION_PENDING: readonly string[] = [
-  'drop_landing',
-  'air_bike',
-  'rower',
-  'ski_erg',
-]
+export const FIGURE_MOTION_PENDING: readonly string[] = ['air_bike', 'rower', 'ski_erg']
 
 /** The motion for an exercise, or null when it has none. */
 export function figureClipForSlug(slug: string | null | undefined): string | null {
@@ -296,6 +288,7 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   consecutive_broad_jumps: 0.35,
   deceleration_skater_jump: 0.35,
   depth_jump: 0.35,
+  drop_landing: 0.35,
   lateral_lunge: 0.35,
   lateral_shuffle: 0.35,
   lateral_step_up_clean: 0.35,
@@ -371,7 +364,7 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   adapt_band_row: 0.444,
   adapt_cable_row: 0.444,
   adapt_chest_supported_row: 0.444,
-  adapt_close_grip_lat_pulldown: 0.444,
+  adapt_close_grip_lat_pulldown: 0.5,
   adapt_db_bench_press: 0.444,
   adapt_db_row: 0.444,
   adapt_face_pull: 0.444,
@@ -379,7 +372,7 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   adapt_hip_flexor_stretch: 0.444,
   adapt_incline_bench_press: 0.444,
   adapt_incline_db_press: 0.444,
-  adapt_lat_pulldown: 0.444,
+  adapt_lat_pulldown: 0.5,
   adapt_sa_db_bench_press: 0.444,
   adapt_sa_rotational_bench_press: 0.444,
   adapt_single_arm_cable_row: 0.444,

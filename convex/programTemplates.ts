@@ -1,3 +1,4 @@
+import { getActiveIdentity } from './authHelpers'
 import { workoutEquipmentArgs } from './equipmentValidators'
 import { relevantHomeGear, swapsForTemplate } from './equipmentCatalog'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
@@ -384,7 +385,7 @@ export const getWorkoutWithIntensity = query({
     intensity: intensityValidator,
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
 
     // Get the template
     const template = await ctx.db.get(args.templateId)
@@ -533,7 +534,7 @@ export const getWorkoutWithScaling = query({
     ...athleteDayArgs,
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return null
     }

@@ -6,7 +6,7 @@ import { loadProgramCompletion } from './programCompletion'
 import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
-import { getCurrentUser } from './authHelpers'
+import { getActiveIdentity, getCurrentUser } from './authHelpers'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import type { Doc, Id } from './_generated/dataModel'
@@ -218,7 +218,7 @@ export const getCurrentSession = query({
   args: {},
   handler: async (ctx) => {
     try {
-      const identity = await ctx.auth.getUserIdentity()
+      const identity = await getActiveIdentity(ctx)
       if (!identity) {
         return null
       }
@@ -275,7 +275,7 @@ export const getSessionForTemplate = query({
         return null
       }
 
-      const identity = await ctx.auth.getUserIdentity()
+      const identity = await getActiveIdentity(ctx)
       if (!identity) {
         return null
       }
@@ -450,7 +450,7 @@ export const getById = query({
  */
 /** The caller's GPP sessions, newest first, with their template's name and position. */
 export async function loadHistory(ctx: QueryCtx, limit = 20) {
-  const identity = await ctx.auth.getUserIdentity()
+  const identity = await getActiveIdentity(ctx)
   if (!identity) {
     return []
   }
@@ -634,7 +634,7 @@ async function reviewedLifts(
 export const getLastCompletedSessionForTemplate = query({
   args: { templateId: v.id('program_templates') },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return null
     }
@@ -757,7 +757,7 @@ export const startSession = mutation({
     ...athleteDayArgs,
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -1007,7 +1007,7 @@ export const updateProgress = mutation({
     exerciseOrder: v.optional(v.array(v.number())), // For reordering (indices into template.exercises)
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -1095,7 +1095,7 @@ export const completeSession = mutation({
     exerciseOrder: v.optional(v.array(v.number())), // Persist exercise order on complete
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -1329,7 +1329,7 @@ export const abandonSession = mutation({
     exerciseOrder: v.optional(v.array(v.number())), // Persist exercise order on abandon
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }

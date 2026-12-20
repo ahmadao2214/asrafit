@@ -201,6 +201,8 @@ const FORBIDDEN_PII_KEYS = new Set<string>([
   'dob',
   'birthdate',
   'gender',
+  // the exercise figure's athlete (lib/exerciseFigure/athlete.ts) is drawn from gender
+  'athlete',
   'phone',
   'phonenumber',
   'notes',

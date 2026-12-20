@@ -94,6 +94,8 @@ const SENSITIVE_KEYS = new Set([
   'birthdate',
   'age',
   'gender',
+  // the exercise figure's athlete (lib/exerciseFigure/athlete.ts) is drawn from gender
+  'athlete',
   // Free-text athlete fields
   'notes',
   'note',

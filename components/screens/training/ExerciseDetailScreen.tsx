@@ -1,5 +1,6 @@
 import React from 'react'
 import { XStack, YStack } from 'tamagui'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { ExerciseDetailData } from '../../../lib/workoutScreens'
 import {
@@ -23,6 +24,8 @@ export interface ExerciseDetailScreenProps {
   data: ExerciseDetailData
   /** The exercise's slug, for the live form demo (shown where the device can draw it). */
   demoSlug?: string | null
+  /** Which athlete the live form demo draws (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
   onDemoUnavailable?: () => void
   /**
    * The prescription card. Default true (Workout detail). Off when opened from
@@ -91,6 +94,7 @@ function ExerciseDetailInner({
   scheme,
   data,
   demoSlug,
+  athlete,
   onDemoUnavailable,
   showPrescription = true,
   starting = false,
@@ -129,6 +133,7 @@ function ExerciseDetailInner({
         slug={demoSlug}
         sport={sport}
         scheme={scheme}
+        athlete={athlete}
         onUnavailable={onDemoUnavailable}
         testID={`${testID}-figure`}
       />

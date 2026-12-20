@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Athlete } from '../../lib/exerciseFigure/athlete'
 import { teachingClipForSlug } from '../../lib/exerciseFigure/clips'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { useFigureInWorkout } from './figureSwitch'
@@ -10,6 +11,11 @@ export interface ExerciseDemoFigureProps {
   sport: Sport | string
   /** The board the figure is drawn on (its background, chalk or ink). */
   scheme: Scheme
+  /**
+   * Which athlete is drawn: `athleteForGender` of the athlete's gender. Default `standard`.
+   * It reveals gender, so it goes to the figure and nowhere else.
+   */
+  athlete?: Athlete
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
@@ -34,6 +40,7 @@ export function ExerciseDemoFigure({
   slug,
   sport,
   scheme,
+  athlete = 'standard',
   width,
   maxHeight,
   fallback,
@@ -51,6 +58,7 @@ export function ExerciseDemoFigure({
       clip={clip}
       sport={sport}
       scheme={scheme}
+      athlete={athlete}
       width={width}
       maxHeight={maxHeight}
       fallback={fallback}

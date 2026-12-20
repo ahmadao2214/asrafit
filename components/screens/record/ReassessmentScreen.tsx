@@ -1,5 +1,5 @@
 import React from 'react'
-import { Spinner, YStack } from 'tamagui'
+import { YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
@@ -13,16 +13,9 @@ import {
 } from '../../../lib/reassessmentFlow'
 import type { PhaseName } from '../../../lib/todayScorebug'
 import { SportBoard } from '../../board/SportBoard'
-import {
-  ActionButton,
-  Body,
-  Overline,
-  Supporting,
-  SurfaceCard,
-  Title,
-  systemRoles,
-} from '../../system'
+import { ActionButton, Body, Overline, Supporting, SurfaceCard, Title } from '../../system'
 import { RecordShell } from './RecordShell'
+import { LoadingScreen } from '../../loading'
 
 export { reassessmentSummary }
 
@@ -162,7 +155,7 @@ export function ReassessmentScreen({
   )
 }
 
-/** The check-in steps while their data loads: the instrument ground and a spinner in the words. */
+/** The check-in steps while their data loads: the shared sport loading mark (#238). */
 export function ReassessmentLoading({
   sport,
   scheme,
@@ -172,20 +165,5 @@ export function ReassessmentLoading({
   scheme: Scheme
   testID?: string
 }) {
-  const roles = systemRoles(sport, scheme)
-  return (
-    <YStack
-      flex={1}
-      bg={roles.instrumentBackground}
-      items="center"
-      justify="center"
-      gap="$4"
-      testID={testID}
-    >
-      <Spinner size="large" color={roles.words} />
-      <Supporting sport={sport} scheme={scheme}>
-        Loading...
-      </Supporting>
-    </YStack>
-  )
+  return <LoadingScreen sport={sport} scheme={scheme} testID={testID} />
 }

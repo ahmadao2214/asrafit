@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import type { Athlete } from '../../lib/exerciseFigure/athlete'
 import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import { createChalkPlayer } from '../../lib/exerciseFigure/chalk/player'
 import { chalkPalette } from '../../lib/exerciseFigure/chalk/palette'
@@ -17,6 +18,8 @@ export interface LiveExerciseFigureProps {
   sport: Sport | string
   /** The board: the figure is drawn on its background, in its chalk or ink. */
   scheme: Scheme
+  /** Which athlete is drawn. A change builds a new player and renderer, as a change of clip does. */
+  athlete?: Athlete
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
@@ -38,13 +41,17 @@ export function LiveExerciseFigure({
   clip,
   sport,
   scheme,
+  athlete = 'standard',
   width: room,
   maxHeight,
   fallback,
   hideCanvasFromAccessibility,
   onUnavailable,
 }: LiveExerciseFigureProps) {
-  const player = useMemo(() => createChalkPlayer(clip, MOTION_BASE64[clip]), [clip])
+  const player = useMemo(
+    () => createChalkPlayer(clip, MOTION_BASE64[clip], { athlete }),
+    [clip, athlete]
+  )
   const propSdf = useMemo(
     () => loadPropSdf(player.motion.consts.prop) ?? loadPropSdf(player.motion.consts.prop2 ?? null),
     [player]
