@@ -139,13 +139,21 @@ Plan (needs approval: it is a data migration):
    the Apple note in "Production Clerk instance". Treat every Apple athlete as
    unlinked until the rehearsal proves otherwise, and plan a by-hand path for
    them.
-3. Rewrite Convex `users.clerkId` from old to new ID with a one-off internal
-   mutation that reads an explicit `{oldId → newId}` mapping file. Only exact
-   ID pairs move; nothing is matched by email or name. It writes the old ID to
-   a backup field (or an exported snapshot) so it can be reversed. A
-   `users.clerkId` that has no pair stays as is and is reported. This mutation
-   isn't written yet: it's a follow-up for the parent thread, with its own
-   tests and approval.
+3. Keep a recoverable, private Convex snapshot and the verified import mapping.
+   Prepare `pairs` of `{userId, oldId, newId}` from them. Pin each exact Clerk
+   ID pair to the original Convex `users._id` as `userId`. Never match by email
+   or name. Confirm ownership in Clerk separately. Convex cannot verify that a
+   destination belongs to the same person.
+4. Run the internal query `migrations:dryRunIdentityMapping` with `{pairs}`.
+   It returns `ready` and counts for `matched` and `unmatched`. Investigate
+   every omission against the snapshot. Only intentionally excluded rows may
+   appear in the optional `unmatchedUserIds` array of Convex IDs. Repeat with
+   the reviewed file. Stop on errors, unexpected counts or `ready: false`.
+5. Only with migration approval, pass the same arguments to the internal
+   mutation `migrations:applyIdentityMapping`. It repeats all checks and
+   patches only `users.clerkId` in one transaction. Excluded rows stay
+   unchanged. Stop if the full table exceeds 8,192 users or any transaction
+   limit. Never split the file. Keep arguments out of shell history and logs.
 
 Duplicate accounts: if an athlete already made a second production account
 before their import, stop and handle it by hand. Never merge two rows
@@ -208,10 +216,10 @@ deployment.
 ## Corrections from the local rehearsal
 
 `convex/__tests__/identityTransition.test.ts` replays the ID change against
-in-memory Convex fixtures (no Clerk, no deployment, no migration run). It reads
+in-memory Convex fixtures (no Clerk or deployment). It reads
 through the real `getCurrentUser`, `getCurrentUserProgram`, `getHistory` and
-`/clerk-webhook`. The mapping in it is a test-only model of the rules the real
-mutation must keep. What it shows, against the plan above:
+`/clerk-webhook`. Run `bun run test -- identityTransition.test.ts` to exercise
+the internal query and mutation in memory, including rollback.
 
 1. **Old installs lose their data once the mapping runs.** Convex looks users
    up by `subject` only and ignores the issuer. If the deployment trusted the
@@ -221,15 +229,14 @@ mutation must keep. What it shows, against the plan above:
    dual-issuer path was removed. Retire older builds before mapping.
 
 2. **That empty row blocks the rollback.** The reverse mapping finds a row
-   already on the dev ID and must refuse. Remedy: the real mutation refuses the
-   whole run on any collision (as modelled), and the rollback runbook includes
-   a by-hand step for rows made after the mapping.
+   already on the dev ID and refuses the entire operation. Resolve rows
+   created after the mapping by hand before rollback.
 3. **Without the mapping, a returning athlete starts over.** Confirmed: new ID,
    no row, `createUser` makes a second empty account and the opt-out and terms
    don't carry over. The production key must not reach athletes before the
    mapping (or the `external_id` lookup) is live.
 4. **Duplicate accounts.** `users.by_clerk` is not unique and every lookup uses
-   `.first()`. The modelled mutation refuses, for the whole file, when: the new
+   `.first()`. The mutation refuses the whole file if the new
    ID already has a row, two old IDs map to one new ID, one old ID appears
    twice, pairs chain through each other, an old ID has no row or has two rows.
    Re-running a finished mapping is refused too, so it is safe to retry.
@@ -258,20 +265,27 @@ mutation must keep. What it shows, against the plan above:
    opt-out and History. Include Apple relay users.
 3. Require the update. Confirm adoption and block obsolete clients, including
    cached web sessions. Pause account creation, deletion, writes and webhook
-   processing for the switch. Take a recoverable snapshot and check the
-   mapping for missing and duplicate IDs. Stop on any mismatch.
+   processing for the switch. Drain scheduled `purgeAthleteRecords` retries
+   first. They look up the old Clerk ID on each batch and could leave a
+   partially deleted account after a move. Take a recoverable snapshot and
+   check the mapping for missing and duplicate IDs. Stop on any mismatch.
 4. Only with migration approval, import the verified users, apply the exact
    mapping and change issuer, webhook secret and deletion credentials together.
    Do not admit new signups while the app and backend disagree.
 5. Run `bun run release:check-env` with `CONVEX_CLERK_ISSUER`. Verify a fresh
    sign-in, original History and account isolation on the selected build
-   (#305). Confirm old sign-ins fail. Reconcile buffered webhook events by
-   issuer and ID before resuming traffic. Keep invitations on hold through #189.
+   (#305). Confirm old sign-ins fail, including MCP OAuth tokens. Assistant
+   consent stays on the row. Keep MCP disabled until the new issuer passes
+   the adult check for `MCP_ADULT_VERIFIED_ISSUER`. Reconcile buffered webhook
+   events by issuer and ID before resuming traffic. Keep invitations on hold
+   through #189.
 
 ## Rollback
 
 Pause traffic first. Check for newly created rows, conflicting IDs and pending
-deletions. Resolve exceptions before applying the reverse mapping from the
-snapshot. Restore the previous issuer, webhook, deletion key and matching
-client configuration. Verify the recovery build and original accounts before
-resuming writes. Keep both provider accounts intact throughout recovery.
+deletions. Resolve exceptions and drain purge retries. From the saved file,
+swap `oldId` and `newId` for every pair, keeping each `userId`. Repeat the dry
+run and approval checks before applying the reverse mapping. Restore the
+previous issuer, webhook, deletion key and matching client configuration.
+Verify the recovery build and original accounts before resuming writes.
+Keep both provider accounts intact throughout recovery.

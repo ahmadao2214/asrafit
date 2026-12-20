@@ -1,6 +1,71 @@
-import { internalMutation, internalQuery } from './_generated/server'
+import { type Infer, v } from 'convex/values'
+import { internalMutation, internalQuery, type QueryCtx } from './_generated/server'
 
-// Every function here is internal: run it from the Convex dashboard or `npx convex run`, never from the app.
+// Internal maintenance only. See docs/PRODUCTION_AUTH_CUTOVER.md before handling identity data.
+
+// #303: use the private snapshot for both directions. The row ID pins each
+// pair to the original account even if a Clerk subject has since been reused.
+const identityMapping = v.object({
+  pairs: v.array(v.object({ userId: v.id('users'), oldId: v.string(), newId: v.string() })),
+  unmatchedUserIds: v.optional(v.array(v.id('users'))),
+})
+const mappingSummary = v.object({ ready: v.boolean(), matched: v.number(), unmatched: v.number() })
+const clerkUserId = /^user_[A-Za-z0-9]+$/
+
+async function checkIdentityMapping(
+  ctx: QueryCtx,
+  { pairs, unmatchedUserIds = [] }: Infer<typeof identityMapping>
+) {
+  if (!pairs.length) throw new Error('Empty identity mapping')
+  // All endpoints must be disjoint, including across columns (chains and swaps).
+  const endpoints = new Set<string>()
+  for (const [index, { oldId, newId }] of pairs.entries()) {
+    for (const id of [oldId, newId]) {
+      if (!clerkUserId.test(id)) throw new Error(`Invalid Clerk ID at pair ${index + 1}`)
+      if (endpoints.has(id)) throw new Error(`Repeated Clerk ID at pair ${index + 1}`)
+      endpoints.add(id)
+    }
+  }
+
+  // Check the whole population in one transaction, including unexpected rows.
+  // Bound the scan to one Convex array's worth of users. Never apply in chunks.
+  const limit = 8192
+  const users = await ctx.db.query('users').take(limit + 1)
+  if (users.length > limit) throw new Error('Too many users for a single identity mapping')
+  const byClerk = new Map(users.map((user) => [user.clerkId, user._id]))
+  if (byClerk.size !== users.length) throw new Error('Ambiguous Clerk ID in users')
+  for (const [index, { oldId, newId, userId }] of pairs.entries()) {
+    if (byClerk.has(newId)) throw new Error(`Destination occupied at pair ${index + 1}`)
+    if (byClerk.get(oldId) !== userId) throw new Error(`Source mismatch at pair ${index + 1}`)
+    byClerk.delete(oldId)
+  }
+
+  const exceptions = new Set(unmatchedUserIds)
+  const ready =
+    exceptions.size === unmatchedUserIds.length &&
+    exceptions.size === byClerk.size &&
+    [...byClerk.values()].every((id) => exceptions.has(id))
+  return { ready, matched: pairs.length, unmatched: byClerk.size }
+}
+
+export const dryRunIdentityMapping = internalQuery({
+  args: identityMapping,
+  returns: mappingSummary,
+  handler: checkIdentityMapping,
+})
+
+export const applyIdentityMapping = internalMutation({
+  args: identityMapping,
+  returns: mappingSummary,
+  handler: async (ctx, args) => {
+    const summary = await checkIdentityMapping(ctx, args)
+    if (!summary.ready) throw new Error('Unmatched users differ from the reviewed exceptions')
+    for (const { userId, newId } of args.pairs) {
+      await ctx.db.patch(userId, { clerkId: newId })
+    }
+    return summary
+  },
+})
 
 const VALID_AGE_GROUPS = ['14-17', '18-35', '36+']
 
