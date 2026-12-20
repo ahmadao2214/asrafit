@@ -73,18 +73,22 @@
       "slugs": ["lat_pulldown"],
       "lift": "lat_pulldown",
       "frames": 90,
-      "prop": "barbell",
-      "env": "bench",
-      "env_preset": "bench_x"
+      "prop": "cable_bar",
+      "env": "lat_machine",
+      "env_preset": "lat_machine",
+      "az": 50,
+      "key_phase": 0.5
     },
     {
       "clip": "adapt_close_grip_lat_pulldown",
       "slugs": ["close_grip_lat_pulldown"],
       "lift": "close_grip_lat_pulldown",
       "frames": 90,
-      "prop": "barbell",
-      "env": "bench",
-      "env_preset": "bench_x"
+      "prop": "cable_bar",
+      "env": "lat_machine",
+      "env_preset": "lat_machine",
+      "az": 50,
+      "key_phase": 0.5
     },
     {
       "clip": "adapt_straight_arm_pulldown",

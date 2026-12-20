@@ -59,6 +59,7 @@ export const MOTION_BASE64: Record<string, string> = {
   consecutive_broad_jumps: require('./consecutive_broad_jumps.wfm.ts').default,
   deceleration_skater_jump: require('./deceleration_skater_jump.wfm.ts').default,
   depth_jump: require('./depth_jump.wfm.ts').default,
+  drop_landing: require('./drop_landing.wfm.ts').default,
   lateral_lunge: require('./lateral_lunge.wfm.ts').default,
   lateral_shuffle: require('./lateral_shuffle.wfm.ts').default,
   lateral_step_up_clean: require('./lateral_step_up_clean.wfm.ts').default,

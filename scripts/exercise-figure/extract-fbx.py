@@ -57,6 +57,7 @@ PROP_EXTENTS = {
         (np.array([0.0, 0.0, 0.083]), 0.115),
         (np.array([0.0, 0.0, 0.215]), 0.115),
     ],
+    'cable_bar': [(np.array([x, 0., -.07]), .02) for x in (-.6, .6)],
     'barbell': [
         (np.array([-0.812, 0.0, 0.202]), 0.155),
         (np.array([0.812, 0.0, 0.202]), 0.155),
@@ -282,7 +283,13 @@ def env_extents(env_kind, env_M, env_dims):
     if not env_kind or env_M is None or env_dims is None:
         return []
     pts = []
-    if env_kind == 'bench':
+    if env_kind == 'lat_machine':
+        for y in (-.82, .33):
+            for x in (-.30, .30):
+                pts.append((np.array([x, y, .02]), .04))
+        for y in (-.82, 0.):
+            pts.append((np.array([0., y, env_dims[2] + .10]), .05))
+    elif env_kind == 'bench':
         hx, hy, hz, _ = env_dims
         for sx in (-1, 1):
             for sy in (-1, 1):

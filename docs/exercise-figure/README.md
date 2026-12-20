@@ -6,8 +6,8 @@ All three use the bundled motion files offline.
 
 ## Pipeline
 
-- `lib/exerciseFigure/clips.ts` maps 197 of the 198 exercise slugs to 176 motion
-  files; `FIGURE_MOTION_PENDING` lists the one without a motion (`drop_landing`). The original box
+- `lib/exerciseFigure/clips.ts` maps all 198 exercise slugs to 177 motion
+  files. The original box
   jump remains in the developer viewer for clip repair. Both box jumps use the warm-up recording with a clear landing
   and step down because the original recording intersects the box.
 - `chalk/player.ts` decodes one motion and samples its 55 recorded joints. The camera stays fixed
@@ -76,6 +76,33 @@ Their six-pass timings and silhouette comparisons do not measure the current cha
 
 Synthesized clips (`build-warmups-core-custom.py` and its siblings) are checked as code before anyone looks at a render: `python3 scripts/exercise-figure/pose-gates.py knee_plank snap_down` measures the coaching points (joint angles, contacts, alignment) on every frame and exits non-zero on a miss. Make a motion file with `node scripts/exercise-figure/encode-motion.mjs`, and a prop grid with
 `node scripts/exercise-figure/encode-prop.mjs`.
+
+### Lat Pulldown and Drop Landing
+
+Both lat pulldown grips use a `cable_bar` (prop 7) and `lat_machine` (environment 10).
+The machine dimensions are seat height, pad height, pulley height and the pad’s horizontal
+distance forward of the pulley, in metres. The lower ring of the cable moves with the clamp.
+Its upper ring stays on the pulley. The wide grip sits on the angled ends and the close
+grip sits on the straight section.
+
+To regenerate, set `TEMPLATE` to the extracted bench press dump directory from
+`batch-encode.mjs` and `OUT` to a scratch directory. The adapted motions need Python with
+NumPy. The landing generator only needs Python and Bun.
+
+```sh
+python3 scripts/exercise-figure/adapt-fbx.py "$TEMPLATE" scripts/exercise-figure/manifest-adapt.json "$OUT" adapt_lat_pulldown,adapt_close_grip_lat_pulldown
+for clip in adapt_lat_pulldown adapt_close_grip_lat_pulldown; do
+  bun scripts/exercise-figure/encode-motion.mjs "$OUT/$clip" assets/exercise-figure --split-hands
+done
+python3 scripts/exercise-figure/pose-gates.py drop_landing
+python3 scripts/exercise-figure/build-lower-plyo-custom.py --only drop_landing --out "$OUT"
+cp "$OUT"/assets/drop_landing.wfm* assets/exercise-figure/
+bun test lib/__tests__/exerciseFigureTeaching.test.ts lib/__tests__/exerciseFigureClips.test.ts
+```
+
+The teaching tests sample the bundled motions, including the two-second hold after
+stepping off the 30 cm box. The clip tests list intended aliases and check the motion
+the athlete sees for each seeded exercise.
 
 ## Historical gates for the signed-distance renderer
 

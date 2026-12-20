@@ -41,7 +41,7 @@ const out = process.argv[1]
 const clips = JSON.parse(await Bun.stdin.text())
 const pending = []
 const core = JOINT_ORDER.filter(j => PARENT[j])
-const rigidTrunks = ['broad_jump', 'consecutive_broad_jumps', 'depth_jump', 'deceleration_skater_jump', 'squat_thrust']
+const rigidTrunks = ['broad_jump', 'consecutive_broad_jumps', 'depth_jump', 'drop_landing', 'deceleration_skater_jump', 'squat_thrust']
 const trunk = [
   'spine_01', 'spine_02', 'spine_03', 'spine_04', 'spine_05', 'neck_01',
   'thigh_l', 'thigh_r', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r',
@@ -683,6 +683,89 @@ def depth_jump(rig, t):
     return p, box(0, .17, .62, .56, height)
 
 
+DROP_HEIGHT = .30
+DROP_STEP, DROP_ABSORB, DROP_STICK, DROP_STAND, DROP_RESET = .38, .22, 2.0, .45, 1.72
+DROP_FALL = math.sqrt(2 * DROP_HEIGHT / GRAVITY)
+DROP_SECONDS = DROP_STEP + DROP_FALL + DROP_ABSORB + DROP_STICK + DROP_STAND + DROP_RESET
+# Quarter-squat stick (seedData: "land on both feet at once in a quarter squat. Stick it for 2 seconds").
+DROP_STICK_Z, DROP_STICK_Y, DROP_STICK_TILT, DROP_STICK_ARMS = .875, -.38, .36, .62
+
+
+def drop_landing(rig, t):
+    """Step off a 30 cm box (the top of the seed's 15-30 cm range), land on both feet at once in a
+    quarter squat, stick it for 2 s with no rebound, stand, and step back up onto the box.
+
+    The step-off and the backward step-up reuse depth_jump's contacts (the same box, edge and
+    floor marks); only the rebound is replaced by the stick.
+    """
+    height = DROP_HEIGHT
+    stand_z = .937
+    fall = DROP_FALL
+    contact = DROP_STEP + fall
+    settled = contact + DROP_ABSORB
+    stuck = settled + DROP_STICK
+    up = stuck + DROP_STAND
+    time = t * DROP_SECONDS
+    top = V(.145, .082, height + .006)
+    floor = V(.145, -.45, .006)
+    arm_bend = .48
+    if time < DROP_STEP:
+        # Step to the edge on one leg, then let both feet clear the lip before the drop.
+        left = step(time, .04, .27, top, V(top.x, -.154, top.z), .049)
+        right = step(time, .14, DROP_STEP, top, V(top.x, -.145, top.z), .068)
+        y = track(time, (0, .09), (.14, .072), (DROP_STEP, -.174))
+        z = track(time, (0, stand_z + height), (.15, stand_z + height - .037),
+                  (DROP_STEP, stand_z + height - .039))
+        tilt, swing, toes = .09 + .08 * time / DROP_STEP, .10 - .40 * smooth(time / DROP_STEP), 0
+    elif time < contact:
+        # Both feet fall together: a step, not a jump, so no rise and no tuck.
+        a = time - DROP_STEP
+        u = a / fall
+        left = V(top.x, mix(-.154, floor.y, smooth(u)), top.z - .5 * GRAVITY * a * a)
+        right = V(top.x, mix(-.145, floor.y, smooth(u)), left.z)
+        y = mix(-.174, -.404, smooth(u))
+        z = stand_z + height - .039 - .5 * GRAVITY * a * a
+        tilt, swing, toes = mix(.17, .24, u), mix(-.30, -.10, u), 0
+    elif time < stuck:
+        # Absorb through hips, knees and ankles in about 0.2 s, then hold still: no rebound.
+        q = clamp((time - contact) / DROP_ABSORB, 0, 1)
+        e = 1 - (1 - q) ** 2
+        left = right = floor
+        y = mix(-.404, DROP_STICK_Y, e)
+        z = mix(stand_z - .039, DROP_STICK_Z, e)
+        tilt = mix(.24, DROP_STICK_TILT, e)
+        swing = mix(-.10, DROP_STICK_ARMS, e)
+        toes = 0
+    elif time < up:
+        q = (time - stuck) / DROP_STAND
+        left = right = floor
+        y = track(q, (0, DROP_STICK_Y), (1, -.43))
+        z = track(q, (0, DROP_STICK_Z), (1, stand_z))
+        tilt = track(q, (0, DROP_STICK_TILT), (1, .12))
+        swing = track(q, (0, DROP_STICK_ARMS), (1, .12))
+        toes = 0
+    else:
+        # Walk back to the box and step up backwards, as depth_jump does after its landing.
+        a = time - up
+        left = step(a, .15, .37, floor, V(top.x, -.275, floor.z), .047)
+        right = step(a, .33, .56, floor, V(top.x, -.276, floor.z), .052)
+        left = platform_step(clamp((a - .62) / .46, 0, 1), left, top)
+        right = platform_step(clamp((a - 1.03) / .53, 0, 1), right, top)
+        y = track(a, (0, -.43), (.50, -.256), (1.02, -.225), (1.40, .05), (DROP_RESET, .09))
+        z = track(a, (0, stand_z), (.25, stand_z - .012), (.97, stand_z - .010),
+                  (1.40, stand_z + height - .012), (DROP_RESET, stand_z + height))
+        tilt = track(a, (0, .12), (.30, .14), (1.06, .25), (DROP_RESET, .09))
+        swing = track(a, (0, .12), (.40, .14), (DROP_RESET, .10))
+        toes = 0
+    p = Pose(rig, V(0, y, z), tilt, look=.075 + .36 * tilt)
+    for side, sign in SIDES:
+        foot = left if sign > 0 else right
+        jump_sole(p, side, V(sign * foot.x, foot.y, foot.z), toes)
+        arm(p, side, swing + sign * .45 * (left.z - right.z), arm_bend + .25 * max(0, swing),
+            spread=.30, wrist_in=-.10)
+    return p, box(0, .17, .62, .56, height)
+
+
 def deceleration_skater_jump(rig, t):
     direction = 1 if t < .5 else -1
     time = (2 * t % 1) * 1.4
@@ -882,7 +965,7 @@ MAKERS = {
     maker.__name__: maker for maker in (
         walking_lunge, lateral_lunge, alternating_lunge_jump, assisted_squat,
         single_leg_hip_thrust, pogo_hops, broad_jump, consecutive_broad_jumps,
-        depth_jump, deceleration_skater_jump, lateral_shuffle, lateral_step_up_clean,
+        depth_jump, drop_landing, deceleration_skater_jump, lateral_shuffle, lateral_step_up_clean,
         single_leg_squat_box_clean, assisted_pistol_squat, step_up, low_box_step_up,
         deficit_reverse_lunge, box_jump_warmup,
     )
@@ -939,11 +1022,11 @@ def main():
     seed = (ROOT / 'convex/seedData.ts').read_text()
     mapping = {}
     for name, settings in specs.items():
-        assert 2 <= settings['frames'] <= 90, name
+        assert 2 <= settings['frames'] <= 110, name
         for slug in settings['slugs']:
             assert f"slug: '{slug}'" in seed and slug not in mapping, slug
             mapping[slug] = dict(clip=name, keyPhase=KEY)
-    assert len(mapping) == 21
+    assert len(mapping) == 22
     sample = subprocess.check_output(['bun', '-e', DECODE_REFERENCE, manifest['reference']], cwd=ROOT)
     rig = Manny(json.loads(sample))
     clips = [make_clip(rig, n, s) for n, s in specs.items() if not args.only or n in args.only]

@@ -23,6 +23,7 @@ const PROP_KINDS: PropKind[] = [
   'medball',
   'trapbar',
   'dowel',
+  'cable_bar',
 ]
 const ENV_KINDS: EnvKind[] = [
   null,
@@ -35,6 +36,7 @@ const ENV_KINDS: EnvKind[] = [
   'foam_roller',
   'stability_ball',
   'wall',
+  'lat_machine',
 ]
 
 export const MODE_POS = 0
@@ -276,7 +278,9 @@ export function decodeMotion(bytes: Uint8Array): Motion {
                 ? d0 > 0 && d1 > 0
                 : env === 'stability_ball'
                   ? d0 > 0
-                  : true
+                  : env === 'lat_machine'
+                    ? d0 > 0 && d1 > d0 && d2 > d1 && d3 > 0
+                    : true
       if (!dimsOk) throw new Error('wfm: bad env dims')
     }
   }
