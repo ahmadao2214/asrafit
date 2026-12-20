@@ -1,0 +1,66 @@
+# Start on Execute with two prescribed sets logged on the first lift.
+# Save the extra by exiting. Resume before clearing it to exercise a real write.
+appId: com.offseason.asrafit
+---
+- copyTextFrom:
+    id: execute-title
+- assertVisible:
+    id: execute-set-2-done
+- assertNotVisible:
+    id: execute-set-3
+- tapOn:
+    id: execute-add-set
+- tapOn:
+    id: execute-primary
+- assertVisible:
+    id: execute-set-3-done
+- evalScript: ${output.savedExtra = false}
+- repeat:
+    times: 2
+    commands:
+      - tapOn:
+          id: execute-exit
+      - tapOn:
+          id: execute-pause-primary
+      - extendedWaitUntil:
+          visible:
+            id: today-paused
+          timeout: 30000
+      - tapOn: "Resume Workout"
+      - extendedWaitUntil:
+          visible:
+            id: execute-title
+          timeout: 30000
+      - runFlow:
+          when:
+            notVisible:
+              id: execute-title
+              text: ${maestro.copiedText}
+          commands:
+            - tapOn:
+                id: execute-queue-tab
+            - tapOn: ${maestro.copiedText}
+      - assertVisible:
+          id: execute-title
+          text: ${maestro.copiedText}
+      - assertVisible:
+          id: execute-set-2-done
+      - runFlow:
+          when:
+            true: ${!output.savedExtra}
+          commands:
+            - evalScript: ${output.savedExtra = true}
+            - assertVisible:
+                id: execute-set-3-done
+            - tapOn:
+                id: execute-set-3-edit
+            - scrollUntilVisible:
+                element:
+                  id: execute-set-edit-unlog
+            - tapOn:
+                id: execute-set-edit-unlog
+            - assertNotVisible:
+                id: execute-set-3-done
+- assertNotVisible:
+    id: execute-set-3
+- takeScreenshot: native-extra-removed

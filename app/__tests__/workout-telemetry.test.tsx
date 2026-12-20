@@ -32,7 +32,6 @@ const mockPause = jest.fn()
 const mockResume = jest.fn()
 const mockUpdate = jest.fn()
 const mockMarkStarted = jest.fn()
-const mockAdvance = jest.fn()
 const mockReplace = jest.fn()
 
 let mockSession: any
@@ -46,7 +45,6 @@ jest.mock('convex/react', () => ({
       resumeSession: mockResume,
       updateProgress: mockUpdate,
       markWorkoutStarted: mockMarkStarted,
-      advanceToNextDay: mockAdvance,
     })[name] ?? jest.fn().mockResolvedValue(undefined),
 }))
 
@@ -63,7 +61,6 @@ jest.mock('../../convex/_generated/api', () => ({
       pauseSession: 'pauseSession',
       resumeSession: 'resumeSession',
     },
-    userPrograms: { advanceToNextDay: 'advanceToNextDay' },
   },
 }))
 
@@ -191,7 +188,6 @@ describe('Workout execution telemetry', () => {
     mockResume.mockResolvedValue({ success: true })
     mockUpdate.mockResolvedValue({ success: true })
     mockMarkStarted.mockResolvedValue({ marked: true, alreadyStarted: false })
-    mockAdvance.mockResolvedValue({ triggerReassessment: false })
   })
   afterEach(() => {
     jest.useRealTimers()
@@ -554,7 +550,7 @@ describe('Workout execution telemetry', () => {
       )
     })
 
-    it('still advances a saved workout if reporting the start throws', async () => {
+    it('still reports a saved workout if reporting the start throws', async () => {
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
       mockTrackWorkoutStarted.mockImplementationOnce(() => {
         throw new Error('analytics unavailable')
@@ -568,7 +564,6 @@ describe('Workout execution telemetry', () => {
         await result.current.complete()
       })
       expect(mockTrackWorkoutStarted).toHaveBeenCalledTimes(1)
-      expect(mockAdvance).toHaveBeenCalledTimes(1)
       expect(mockTrackWorkoutCompleted).toHaveBeenCalledTimes(1)
       errorSpy.mockRestore()
     })
@@ -614,7 +609,11 @@ describe('Workout execution telemetry', () => {
     })
 
     it('says when finishing ends the block and offers the check-in', async () => {
-      mockAdvance.mockResolvedValue({ triggerReassessment: true, completedPhase: 'GPP' })
+      mockComplete.mockResolvedValue({
+        success: true,
+        triggerReassessment: true,
+        completedPhase: 'GPP',
+      })
       const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
 
       await finishWorkout(getByTestId, findByTestId)

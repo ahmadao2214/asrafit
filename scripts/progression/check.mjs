@@ -7,7 +7,7 @@ assert.equal(new URL(url).hostname, '127.0.0.1')
 const admin = new ConvexHttpClient(url)
 admin.setAdminAuth(key)
 
-async function setup(subject, week, day, days, weeks, redo) {
+async function setup(subject, week, day, days, weeks, redo, fresh) {
   const ids = await admin.mutation(api.progressionFixture.seed, {
     subject,
     week,
@@ -15,6 +15,7 @@ async function setup(subject, week, day, days, weeks, redo) {
     days,
     weeks,
     redo,
+    ...(fresh && { fresh }),
   })
   const athlete = new ConvexHttpClient(url)
   athlete.setAdminAuth(key, {
@@ -97,14 +98,31 @@ const boundaries = [
   [4, 3, 4, 4, 4, 4, false],
 ]
 for (const [index, [week, day, days, weeks, nextWeek, nextDay, final]] of boundaries.entries()) {
-  const { athlete, programId } = await setup(`boundary${index}`, week, day, days, weeks, false)
-  const result = await athlete.mutation(api.userPrograms.advanceToNextDay, { programId })
+  const { athlete, templates, programId } = await setup(
+    `boundary${index}`,
+    week,
+    day,
+    days,
+    weeks,
+    false,
+    true
+  )
+  const { sessionId } = await athlete.mutation(api.gppWorkoutSessions.startSession, {
+    templateId: templates.W1D1,
+    skipCascade: true,
+  })
+  const { exercises } = await athlete.query(api.gppWorkoutSessions.getById, { sessionId })
+  const result = await athlete.mutation(api.gppWorkoutSessions.completeSession, {
+    sessionId,
+    exercises,
+  })
+  const legacy = await athlete.mutation(api.userPrograms.advanceToNextDay, { programId })
   const stored = await athlete.query(api.userPrograms.getCurrentUserProgram, {})
   const label = `W${week}D${day} of ${weeks} weeks × ${days} days`
   assert.deepEqual(cursor(stored), ['GPP', nextWeek, nextDay], label)
-  assert.deepEqual(cursor(result), cursor(stored), label)
-  assert.equal(result.advanced, true, label)
-  assert.equal(result.phaseComplete, final, label)
+  assert.deepEqual(cursor(legacy), cursor(stored), label)
+  assert.equal(legacy.advanced, false, label)
+  assert.equal(legacy.phaseComplete, final, label)
   assert.equal(result.triggerReassessment, final || undefined, label)
   assert.equal(stored.reassessmentPendingForPhase, final ? 'GPP' : undefined, label)
 }

@@ -6,7 +6,7 @@ import { shouldRestAfter } from '../lib/restTimer'
 import { nextSetIndex } from '../lib/workout'
 import { PHASES } from '../lib/phase'
 import { phaseWord } from '../lib/sportScreen'
-import { withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
+import { completionSlotAt, withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
 import {
   WARMUP_QUEUE_ID,
   addedSet,
@@ -159,17 +159,42 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     }))
   }
 
+  const { savedCompletions, setConflictCount } = execution
   const summary = useMemo<FinishData | null>(
     () =>
       frozen
         ? finishData({
             ...frozen,
+            completions: savedCompletions
+              ? frozen.exercises.map((_, position) => {
+                  const slot = completionSlotAt(queue.order, template?.exercises ?? [], position)
+                  return slot === undefined ? undefined : savedCompletions[slot]
+                })
+              : frozen.completions,
             weekProgress: finishContext.weekProgress ?? undefined,
             maxes: finishContext.maxes,
           })
         : null,
-    [frozen, finishContext]
+    [frozen, finishContext, queue.order, savedCompletions, template?.exercises]
   )
+
+  const shownConflict = useRef(0)
+  useEffect(() => {
+    if (shownConflict.current === setConflictCount) return
+    shownConflict.current = setConflictCount
+    const title = 'Workout changed on another device'
+    const message =
+      'Return to Today and resume to load the saved sets. Unsaved edits on this device will be discarded.'
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`))
+        navigation.toToday()
+    } else {
+      Alert.alert(title, message, [
+        { text: 'Stay here', style: 'cancel' },
+        { text: 'Go to Today', onPress: navigation.toToday },
+      ])
+    }
+  }, [setConflictCount, navigation])
 
   const { next } = execution
   const goNext = useCallback(async () => {
@@ -321,15 +346,16 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
    * The pause didn't save, so leaving would lose the sets not yet saved. Stay
    * on the workout and say so; saving has started again.
    */
-  const stayAfterFailedPause = useCallback(() => {
+  const stayAfterFailedPause = useCallback((outcome: 'failed' | 'conflict') => {
     setPausing(false)
     setOverlay(null)
-    alertPauseFailed()
+    if (outcome === 'failed') alertPauseFailed()
   }, [])
   const onPauseAndExit = useCallback(async () => {
     if (pausing) return
     setPausing(true)
-    if (!(await pauseAndExit())) return stayAfterFailedPause()
+    const outcome = await pauseAndExit()
+    if (outcome !== 'paused') return stayAfterFailedPause(outcome)
     navigation.toToday()
   }, [pausing, pauseAndExit, navigation, stayAfterFailedPause])
 
@@ -343,7 +369,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const onLeaveToWorkout = useCallback(async () => {
     if (pausing) return
     setPausing(true)
-    if (!(await pauseAndExit({ track: false }))) return stayAfterFailedPause()
+    const outcome = await pauseAndExit({ track: false })
+    if (outcome !== 'paused') return stayAfterFailedPause(outcome)
     if (templateId) navigation.toWorkout(String(templateId))
     else navigation.toToday()
   }, [pausing, pauseAndExit, templateId, navigation, stayAfterFailedPause])

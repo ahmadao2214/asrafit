@@ -1,11 +1,9 @@
 /**
- * What two devices do to one open workout, as the backend behaves today.
+ * What two devices do to one open workout.
  *
  * `sessions.mjs` replays every schedule here against the real mutations and
  * compares the database with this model after each step, so the model can't
- * drift from the code. The rules an athlete relies on are in `violations`,
- * kept apart from the model: a schedule can match the model and break a rule.
- * That is a confirmed counterexample.
+ * drift from the code. Each step also asserts the athlete-facing rules.
  *
  * Mutations are atomic, so a schedule is one serial order of them.
  */
@@ -58,7 +56,7 @@ export function initial() {
   }
 }
 
-const union = (list, item) => [...new Set([...list, item])].sort()
+const union = (list, ...items) => [...new Set([...list, ...items])].sort()
 
 /**
  * One step. `outcome` is `ok`, `rejected`, or `not sent`: the app only sends
@@ -82,20 +80,19 @@ export function step(state, action) {
       if (!me.opened) return { state: next, outcome: 'not sent' }
       me.log = union(me.log, SET_OF[name])
       if (!open) return { state: next, outcome: 'rejected' }
-      // The save replaces the whole log
-      next.sets = me.log
+      next.sets = union(next.sets, ...me.log)
       next.acknowledged = union(next.acknowledged, SET_OF[name])
       return { state: next, outcome: 'ok' }
     case 'finish':
       if (!me.opened) return { state: next, outcome: 'not sent' }
       if (!open) return { state: next, outcome: 'rejected' }
-      next.sets = me.log
+      next.sets = union(next.sets, ...me.log)
       next.status = 'completed'
+      next.moved = 1
       me.finished = true
       return { state: next, outcome: 'ok' }
     case 'advance':
       if (!me.finished) return { state: next, outcome: 'not sent' }
-      next.moved++
       return { state: next, outcome: 'ok' }
     default:
       throw new Error(`Unknown action ${action}`)
@@ -123,20 +120,4 @@ export function run(schedule) {
     state = result.state
     return { action, ...result }
   })
-}
-
-/** The shortest start of any trace that breaks `rule`; unsent actions are left out. */
-export function shortest(traces, rule) {
-  return traces
-    .flatMap((trace) => {
-      const at = trace.findIndex(({ broken }) => broken.includes(rule))
-      if (at < 0) return []
-      return [
-        trace
-          .slice(0, at + 1)
-          .filter(({ outcome }) => outcome !== 'not sent')
-          .map(({ action }) => action),
-      ]
-    })
-    .sort((a, b) => a.length - b.length)[0]
 }

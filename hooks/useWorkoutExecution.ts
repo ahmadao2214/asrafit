@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
+import { ConvexError } from 'convex/values'
+import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
@@ -140,7 +142,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const completeSession = useMutation(api.gppWorkoutSessions.completeSession)
   const pauseSession = useMutation(api.gppWorkoutSessions.pauseSession)
   const resumeSession = useMutation(api.gppWorkoutSessions.resumeSession)
-  const advanceToNextDay = useMutation(api.userPrograms.advanceToNextDay)
   const markWorkoutStarted = useMutation(api.gppWorkoutSessions.markWorkoutStarted)
 
   const template = session?.template
@@ -178,14 +179,54 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [template, session]
   )
 
+  const baseExercisesRef = useRef<ExerciseCompletion<ExerciseId>[] | undefined>(undefined)
+  const writesRef = useRef<Promise<void> | null>(null)
+  const conflictsRef = useRef(0)
+  const [setConflictCount, setSetConflictCount] = useState(0)
+  // Submit each snapshot against the last one this screen successfully wrote.
+  // Keep other devices' sets out of that baseline: this screen didn't edit them.
+  const writeLog = useCallback(
+    <T extends { exercises?: ExerciseCompletion<ExerciseId>[] }, R extends { success: boolean }>(
+      write: (args: T & { baseExercises?: ExerciseCompletion<ExerciseId>[] }) => Promise<R>,
+      args: T
+    ): Promise<R> => {
+      const send = async () => {
+        try {
+          const result = await write({ ...args, baseExercises: baseExercisesRef.current })
+          if (result?.success && args.exercises) baseExercisesRef.current = args.exercises
+          return result
+        } catch (error) {
+          if (error instanceof ConvexError && error.data?.code === WORKOUT_SET_CONFLICT) {
+            setSetConflictCount(++conflictsRef.current)
+          }
+          throw error
+        }
+      }
+      const pending = writesRef.current ? writesRef.current.then(send) : send()
+      const settled = pending.then(
+        () => {},
+        () => {}
+      )
+      writesRef.current = settled
+      void settled.then(() => {
+        if (writesRef.current === settled) writesRef.current = null
+      })
+      return pending
+    },
+    []
+  )
+
   const saveProgress = useCallback(
     async (progress: { exercises: ExerciseCompletion<ExerciseId>[]; exerciseOrder?: number[] }) => {
       if (!sessionId) return
       const firstPeriod = firstSetPeriod(progress.exercises)
-      const saved = await updateProgress({ sessionId: sessionId as SessionId, ...progress })
+      const saved = await writeLog(updateProgress, {
+        sessionId: sessionId as SessionId,
+        ...progress,
+      })
       if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
     },
-    [sessionId, updateProgress, trackStart, firstSetPeriod]
+    [sessionId, updateProgress, trackStart, firstSetPeriod, writeLog]
   )
 
   const setLog = useSetLog<ExerciseId>({
@@ -212,7 +253,12 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       session.exerciseOrder as number[] | undefined,
       session.workoutStartedAt !== undefined
     )
-    loadSetLog(start.completions, start.warmup)
+    baseExercisesRef.current = session.exercises
+    loadSetLog(
+      start.completions,
+      start.warmup,
+      'reservedSetCounts' in session ? session.reservedSetCounts : undefined
+    )
     loadQueue(start.order, start.position)
     serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
     resumedRef.current = start.warmupDone
@@ -251,11 +297,11 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const savePause = useCallback(
     async (progress: Parameters<typeof pauseSession>[0]) => {
       const firstPeriod = firstSetPeriod(progress.exercises)
-      const saved = await pauseSession(progress)
+      const saved = await writeLog(pauseSession, progress)
       if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
       return saved
     },
-    [pauseSession, trackStart, firstSetPeriod]
+    [pauseSession, trackStart, firstSetPeriod, writeLog]
   )
 
   const {
@@ -427,42 +473,33 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   ])
 
   const { completions } = setLog
-  const [localSave, setLocalSave] = useState<'saving' | 'advancing' | 'saved' | 'failed'>('saving')
+  const [localSave, setLocalSave] = useState<'saving' | 'saved' | 'failed'>('saving')
+  const [savedCompletions, setSavedCompletions] = useState<ExerciseCompletion<ExerciseId>[]>()
   const runCompletion = useCallback(async (): Promise<CompleteOutcome> => {
     cancelPendingSave()
     const durationSeconds = elapsedSecondsNow()
-    const counts = setCounts(completions)
     let outcome: CompleteOutcome = { kind: 'failed' }
     try {
       const period = analytics.capturePeriod
       const exercises = currentPayload()
       const firstPeriod = firstSetPeriod(exercises)
-      const saved = await completeSession({
+      const saved = await writeLog(completeSession, {
         sessionId: sessionId as SessionId,
         exercises,
         exerciseOrder,
       })
       if (!saved?.success) return outcome
-      // Once committed, a later program or analytics error must never replay this write.
-      outcome = { kind: 'finished' }
+      outcome = saved.triggerReassessment
+        ? { kind: 'reassessment', phase: saved.completedPhase ?? null }
+        : { kind: 'finished' }
       if (saved.claimedStart) trackStart('first_set_logged', firstPeriod)
-
-      if (session?.userProgramId) {
-        setLocalSave('advancing')
-        try {
-          // The session just completed: a redo of a done workout doesn't advance
-          const result = await advanceToNextDay({
-            programId: session.userProgramId,
-            sessionId: sessionId as SessionId,
-          })
-          if (result?.triggerReassessment) {
-            outcome = { kind: 'reassessment', phase: result.completedPhase ?? null }
-          }
-        } catch {
-          // The workout is already completed; don't block on this
-          console.error('Failed to advance program')
-        }
-      }
+      const savedLog = startExecution(
+        sessionExercises,
+        saved.exercises ?? exercises,
+        undefined
+      ).completions
+      setSavedCompletions(savedLog)
+      const counts = setCounts(savedLog)
 
       if (template && session && period !== null && period === analytics.capturePeriod) {
         analytics.trackWorkoutCompleted({
@@ -483,7 +520,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   }, [
     cancelPendingSave,
     elapsedSecondsNow,
-    completions,
     completeSession,
     firstSetPeriod,
     trackStart,
@@ -492,7 +528,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     exerciseOrder,
     session,
     template,
-    advanceToNextDay,
+    sessionExercises,
+    writeLog,
   ])
 
   // The summary and Done share one save, including its check-in result. Keep
@@ -500,11 +537,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const completionRef = useRef<Promise<CompleteOutcome> | 'retry' | null>(null)
   const sessionCompleted = session?.status === 'completed'
   const saveState: FinishSaveState =
-    localSave === 'advancing'
-      ? 'saving'
-      : localSave === 'failed' && sessionCompleted
-        ? 'alreadyCompleted'
-        : localSave
+    localSave === 'failed' && sessionCompleted ? 'alreadyCompleted' : localSave
   const complete = useCallback((): Promise<CompleteOutcome> => {
     const previous = completionRef.current
     // The subscription can confirm our own write before the program returns
@@ -534,7 +567,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
    * has no matching workout_started.
    */
   const pauseAndExit = useCallback(
-    async ({ track = true }: { track?: boolean } = {}): Promise<boolean> => {
+    async ({ track = true }: { track?: boolean } = {}) => {
+      const conflictsBeforePause = conflictsRef.current
       const elapsedSeconds = elapsedSecondsNow()
       const setsCompleted = setCounts(completions).completed
       const period = analytics.capturePeriod
@@ -559,7 +593,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
           sets_completed: setsCompleted,
         })
       }
-      return paused
+      if (paused) return 'paused'
+      return conflictsRef.current === conflictsBeforePause ? 'failed' : 'conflict'
     },
     [pause, elapsedSecondsNow, completions, sessionId, currentPayload, exerciseOrder, template]
   )
@@ -573,7 +608,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // A redo repeats a workout already done: it adds nothing to any week, so it
   // never gets a week card (its template may also sit in a later week's slot)
   const isRedo = Boolean(session?.redo)
-  const completionConfirmed = sessionCompleted || localSave === 'advancing' || localSave === 'saved'
+  const completionConfirmed = sessionCompleted || completionRef.current !== null
   const weekProgress = useMemo(
     () =>
       isRedo
@@ -599,6 +634,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     queue,
     /** One completion per main exercise, in template order. */
     completions: setLog.completions,
+    savedCompletions,
+    setConflictCount,
     completionAt,
     currentExercise,
     currentCompletion: completionAt(queue.position),

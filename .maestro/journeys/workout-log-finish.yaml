@@ -264,8 +264,8 @@ url: ${VERIFY_URL}
 - assertVisible: "Session complete"
 - takeScreenshot: 04-finish-summary
 # Leave the summary without Done: open the app again, as closing it or a
-# reload does (#373). The summary saved the session complete as it showed,
-# so Today offers no Resume and History lists it done. workout-loop covers Done.
+# reload does (#373, #408). The finish write saved the session and advanced
+# the program together. Today offers no Resume and History opens the saved log.
 - evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.appHomeUrl = base + '/'}
 - openLink: ${output.appHomeUrl}
 - extendedWaitUntil:
@@ -287,4 +287,16 @@ url: ${VERIFY_URL}
 - assertNotVisible: "Not finished"
 - assertVisible: "1 workout done.*"
 - takeScreenshot: 06-history
+- tapOn:
+    text: "Done"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: workout-review-title
+    timeout: 30000
+- assertVisible: ".* · Done"
+- assertVisible: ".*sets? logged"
+- assertVisible:
+    id: "workout-review-lift-.*-done|.*, Done, Plan .*"
+- takeScreenshot: 07-saved-log
 - runFlow: ../subflows/_evidence-stop.yaml
