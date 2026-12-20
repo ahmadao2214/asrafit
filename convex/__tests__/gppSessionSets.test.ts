@@ -165,6 +165,39 @@ describe('gppWorkoutSessions.getById set normalization', () => {
     expect(review?.exercises[0].sets[2]).toMatchObject({ completed: true, repsCompleted: 12 })
   })
 
+  it('removes an explicitly cleared extra from autosave and Finish and rejects stale restores', async () => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+      saved: ({ goblet }) => [
+        {
+          exerciseId: goblet,
+          completed: true,
+          skipped: false,
+          sets: [set(true), set(true), set(true)],
+        },
+      ],
+    })
+    const args = { sessionId: ids.sessionId }
+    const { getById, updateProgress, completeSession, getCompletedSessionReview } =
+      api.gppWorkoutSessions
+    const before = (await asAthlete.query(getById, args))!.exercises
+    const clear = [{ ...before[0], sets: [set(true), set(true), set(false)] }]
+    await asAthlete.mutation(updateProgress, { ...args, baseExercises: before, exercises: clear })
+    const saved = (await asAthlete.query(getById, args))!.exercises
+    expect(saved[0]).toMatchObject({ completed: true, sets: [set(true), set(true)] })
+    await expect(
+      asAthlete.mutation(updateProgress, { ...args, exercises: before })
+    ).rejects.toThrow('WORKOUT_SET_CONFLICT')
+    const finish = await asAthlete.mutation(completeSession, {
+      ...args,
+      baseExercises: clear,
+      exercises: clear,
+    })
+    expect(finish.exercises[0]).toMatchObject({ completed: true, sets: [set(true), set(true)] })
+    const review = await asAthlete.query(getCompletedSessionReview, args)
+    expect(review?.exercises[0]).toMatchObject({ completed: true, sets: [set(true), set(true)] })
+  })
+
   it('trims old placeholders by exercise after a legacy reorder', async () => {
     const { asAthlete, ids } = await setupSession({
       templateExercises: ({ goblet, rdl }) => [

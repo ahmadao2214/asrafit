@@ -1067,12 +1067,18 @@ async function setLogPatch(
       if (baseExercises) baseExercises = align(baseExercises)
     }
   }
-  // A short snapshot cannot remove a prescribed slot. Only discard empty
-  // trailing placeholders when the same dose used by Execute confirms it.
+  const merged = mergeSessionLog(stored, incoming, baseExercises, protectedByRow)
+  if (!merged) throw new ConvexError({ code: WORKOUT_SET_CONFLICT })
+
+  // Merge before trimming: an explicit blank clears a logged extra, while
+  // omission must preserve it. Keep cleared indices protected from legacy saves.
   if (
     stored.some(
       (row, i) =>
-        row.exerciseId !== incoming[i]?.exerciseId || row.sets.length > incoming[i].sets.length
+        row.exerciseId !== incoming[i]?.exerciseId || row.sets.length !== incoming[i].sets.length
+    ) ||
+    merged.setLogProtectedSets?.some((indices, i) =>
+      indices.includes(merged.exercises[i].sets.length - 1)
     )
   ) {
     const template = await ctx.db.get(session.templateId)
@@ -1081,26 +1087,15 @@ async function setLogPatch(
       const dose = session.scalingSnapshot
         ? sessionDosedRows(session, template.exercises, exercises, {})
         : legacyIntensityRows(template.exercises, exercises, sessionIntensity(session), {})
-      const savedBySlot = alignCompletionsToTemplate(dose, stored)
-      const submittedBySlot = alignCompletionsToTemplate(dose, incoming)
-      const resized = new Map<SessionCompletion, SessionCompletion>()
-      savedBySlot.forEach((row, i) => {
-        const submitted = submittedBySlot[i]
-        if (!row || !submitted || row.sets.length <= submitted.sets.length) return
-        const slot = dose[i]
-        const trimmed = {
-          ...row,
-          sets: normalizeSetCompletions(row.sets, slot.scaledSets ?? slot.sets),
-        }
-        const indices = protectedByRow.get(row)
-        if (indices) protectedByRow.set(trimmed, indices)
-        resized.set(row, trimmed)
+      alignCompletionsToTemplate(dose, merged.exercises).forEach((row, i) => {
+        if (!row || row.skipped) return
+        const count = dose[i].scaledSets ?? dose[i].sets
+        if (row.sets.length <= count) return
+        row.sets = normalizeSetCompletions(row.sets, count)
+        row.completed = row.sets.every((set) => set.completed || set.skipped)
       })
-      stored = stored.map((row) => resized.get(row) ?? row)
     }
   }
-  const merged = mergeSessionLog(stored, incoming, baseExercises, protectedByRow)
-  if (!merged) throw new ConvexError({ code: WORKOUT_SET_CONFLICT })
   return merged
 }
 

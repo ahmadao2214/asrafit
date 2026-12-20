@@ -53,12 +53,14 @@ export function useSetLog<TId extends string>({
 }) {
   const [completions, setCompletions] = useState<ExerciseCompletion<TId>[]>([])
   const warmupRef = useRef<WarmupRecords<TId> | null>(null)
+  const clearedThrough = useRef(new Map<number, number>())
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   /** Seed the log from a saved session. */
   const load = useCallback(
     (saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null) => {
       warmupRef.current = warmup
+      clearedThrough.current.clear()
       setCompletions(saved)
     },
     []
@@ -76,13 +78,20 @@ export function useSetLog<TId extends string>({
     [templateExercises]
   )
 
-  /**
-   * The full exercises array (warmup + main) a save sends. Extra sets the
-   * athlete added and didn't log are left out (see `dropUnloggedExtras`).
-   */
+  // A missing set means "no edit" to the server. Keep explicit blanks for
+  // extras the athlete unlogged, even after leaving the lift compacts the UI.
   const payload = useCallback(
-    (main: readonly ExerciseCompletion<TId>[]) =>
-      withWarmupRecords(templateExercises, warmupRef.current, dropUnloggedExtras(main, prescribed)),
+    (main: readonly ExerciseCompletion<TId>[]) => {
+      const compact = dropUnloggedExtras(main, prescribed)
+      const rows = compact.map((row, slot) => {
+        const end = clearedThrough.current.get(slot)
+        if (!end || row.sets.length >= end) return row
+        const sets = [...row.sets]
+        while (sets.length < end) sets.push({ completed: false, skipped: false })
+        return { ...row, sets }
+      })
+      return withWarmupRecords(templateExercises, warmupRef.current, rows)
+    },
     [templateExercises, prescribed]
   )
 
@@ -163,9 +172,22 @@ export function useSetLog<TId extends string>({
   )
 
   /** Write one set of the exercise in `slot` (see `completionSlotAt`). */
-  const logSet = useCallback((slot: number | undefined, setIndex: number, data: SetData) => {
-    setCompletions((prev) => writeSet(prev, slot, setIndex, data) as ExerciseCompletion<TId>[])
-  }, [])
+  const logSet = useCallback(
+    (slot: number | undefined, setIndex: number, data: SetData) => {
+      if (slot !== undefined && setIndex >= (prescribed[slot] ?? 1) && !data.completed) {
+        const sets = completions[slot]?.sets
+        if (sets?.[setIndex]?.completed) {
+          // Removing a middle extra shifts the later extras down one slot.
+          clearedThrough.current.set(
+            slot,
+            Math.max(clearedThrough.current.get(slot) ?? 0, sets.length)
+          )
+        }
+      }
+      setCompletions((prev) => writeSet(prev, slot, setIndex, data) as ExerciseCompletion<TId>[])
+    },
+    [completions, prescribed]
+  )
 
   /** "+ Add set": one open set on the exercise in `slot`, up to the cap. */
   const addSet = useCallback(

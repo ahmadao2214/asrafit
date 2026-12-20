@@ -90,7 +90,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 /** Goblet Squat (2 sets) both logged at 35 lb; Romanian Deadlift (1 set) to go. */
-function renderAllLogged() {
+function seedSession() {
   mockSession = {
     _id: 'session_1',
     userProgramId: 'program_1',
@@ -104,6 +104,10 @@ function renderAllLogged() {
     ],
     exerciseOrder: [0, 1],
   }
+}
+
+function renderAllLogged() {
+  seedSession()
   const screen = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
   // Log set 2 of Goblet Squat: every prescribed set is logged
   fireEvent.press(screen.getByTestId('execute-primary'))
@@ -210,6 +214,32 @@ describe('+ Add set', () => {
     const saved = mockPause.mock.calls.at(-1)?.[0]
     expect(saved.exercises[0].sets).toHaveLength(2)
     expect(saved.exercises[0].completed).toBe(true)
+  })
+
+  it('sends an explicit clear on Exit after unlogging a saved extra set', async () => {
+    seedSession()
+    mockSession.exercises[0] = {
+      ...mockSession.exercises[0],
+      sets: [logged, logged, logged],
+      completed: true,
+    }
+    mockSession.exercises[1] = {
+      ...mockSession.exercises[1],
+      sets: [logged],
+      completed: true,
+    }
+    const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    fireEvent.press(getByTestId('execute-set-3-edit'))
+    fireEvent.press(getByTestId('execute-set-edit-unlog'))
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-exit'))
+    })
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-pause-primary'))
+    })
+    const saved = mockPause.mock.calls.at(-1)?.[0]
+    expect(saved.baseExercises[0].sets[2]).toEqual(logged)
+    expect(saved.exercises[0].sets).toEqual([logged, logged, open])
   })
 
   it('stops offering the row at four extra sets', () => {
