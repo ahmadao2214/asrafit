@@ -11,6 +11,7 @@ import { SAMPLE_MAXES, parsePounds } from '../maxes'
 import { ReassessmentMaxesScreen } from '../ReassessmentMaxesScreen'
 import { ReassessmentScreen, reassessmentSummary, type NextStepChoice } from '../ReassessmentScreen'
 
+jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
 jest.mock('react-native-safe-area-context', () => ({

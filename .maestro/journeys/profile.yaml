@@ -11,64 +11,65 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
-- tapOn: "Profile"
+- tapOn: 'Profile'
 - extendedWaitUntil:
     visible:
       id: profile-title
     timeout: 30000
 # With no max set, Profile shows one "Add your maxes" row naming the three
 # lifts. The fresh onboarded persona has no maxes.
-- assertVisible: "Back squat.*"
-- assertVisible: ".*Bench press.*"
-- assertVisible: ".*Trap bar deadlift"
+- assertVisible: 'Back squat.*'
+- assertVisible: '.*Bench press.*'
+- assertVisible: '.*Trap bar deadlift'
 # Section labels are uppercase on screen, so match either case.
-- assertVisible: "(?i)training info"
+- assertVisible: '(?i)training info'
 - takeScreenshot: 01-profile
 - tapOn:
     id: profile-add-maxes
 - extendedWaitUntil:
-    visible: "Add your maxes"
+    visible: 'Add your maxes'
     timeout: 15000
 - tapOn:
-    id: "max-sheet-back_squat-weight|Back squat weight in pounds"
-- inputText: "100"
+    id: 'max-sheet-back_squat-weight|Back squat weight in pounds'
+- inputText: '100'
 - tapOn:
-    id: "max-sheet-back_squat-reps|Back squat reps, 1 to 10"
-- inputText: "5"
-- assertVisible: "Estimated max 117 lb"
-- assertVisible: "Save max"
+    id: 'max-sheet-back_squat-reps|Back squat reps, 1 to 10'
+- inputText: '5'
+- assertVisible: 'Estimated max 117 lb'
+- assertVisible: 'Save max'
 - takeScreenshot: 02-add-maxes
-- tapOn: "Close"
+- tapOn: 'Close'
 - extendedWaitUntil:
     visible:
       id: profile-add-maxes
     timeout: 15000
-# Gender starts unset, saves, and clears with Prefer not to say (#293).
+# Gender starts unset, saves, and clears with Prefer not to say (#293). The
+# reason says the answer picks the athlete in the exercise demos.
 - tapOn:
-    id: "profile-gender|Gender, Not set"
+    id: 'profile-gender|Gender, Not set'
 - extendedWaitUntil:
-    visible: "You can add your gender to your private profile.*"
+    visible: 'You can add your gender to your private profile. It picks the athlete in your exercise demos.*'
     timeout: 15000
 - takeScreenshot: 02b-gender-unset
-- tapOn: "Female"
+- tapOn: 'Female'
 - tapOn:
-    id: "gender-sheet-save|Save"
+    id: 'gender-sheet-save|Save'
 - extendedWaitUntil:
     visible:
-      id: "profile-gender|Gender, Female"
+      id: 'profile-gender|Gender, Female'
     timeout: 30000
 - takeScreenshot: 02c-gender-set
 - tapOn:
-    id: "profile-gender|Gender, Female"
+    id: 'profile-gender|Gender, Female'
 - extendedWaitUntil:
-    visible: "Prefer not to say"
+    visible: 'Prefer not to say'
     timeout: 15000
-- tapOn: "Prefer not to say"
+- tapOn: 'Prefer not to say'
 - tapOn:
-    id: "gender-sheet-save|Save"
+    id: 'gender-sheet-save|Save'
 - extendedWaitUntil:
     visible:
-      id: "profile-gender|Gender, Not set"
+      id: 'profile-gender|Gender, Not set'
     timeout: 30000
 # Training Science sits below the 625px viewport, inside the screen's
 # ScrollView. Maestro web only scrolls the window, so swipe the inner view.
@@ -76,12 +77,12 @@ url: ${VERIFY_URL}
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
-- tapOn: "Training Science"
+- tapOn: 'Training Science'
 - extendedWaitUntil:
     visible:
       id: training-science-title
     timeout: 30000
-- assertVisible: "The three phases"
+- assertVisible: 'The three phases'
 # The section rows sit under the three phase cards; swipe them into view.
 - swipe:
     start: 50%, 80%
@@ -91,15 +92,15 @@ url: ${VERIFY_URL}
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
-- tapOn: "Understanding your numbers"
+- tapOn: 'Understanding your numbers'
 - extendedWaitUntil:
     visible:
       id: understanding-numbers-title
     timeout: 15000
-- assertVisible: "(?i)1RM · One-rep max"
+- assertVisible: '(?i)1RM · One-rep max'
 - takeScreenshot: 03-understanding-numbers
-- tapOn: "Back"
+- tapOn: 'Back'
 - extendedWaitUntil:
-    visible: "The three phases"
+    visible: 'The three phases'
     timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml

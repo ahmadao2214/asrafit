@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { SPORT_MARKS, SPORT_MARK_GRID } from '../../lib/sportMarks'
 import { resolveSportSlug } from '../../lib/sportTokens'
@@ -37,6 +38,13 @@ export function sportMarkWeights(size: number) {
   }
 }
 
+// Hidden from screen readers. On web the native props would reach the DOM as
+// unknown attributes, so the web gets aria-hidden instead.
+const HIDDEN =
+  Platform.OS === 'web'
+    ? ({ 'aria-hidden': true } as const)
+    : ({ accessible: false, importantForAccessibility: 'no-hide-descendants' } as const)
+
 /** A sport's mark, drawn in one colour. It is decoration: the sport's name sits beside it. */
 export function SportMark({
   sport,
@@ -55,8 +63,7 @@ export function SportMark({
       height={size}
       viewBox={`0 0 ${SPORT_MARK_GRID} ${SPORT_MARK_GRID}`}
       testID={testID}
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
+      {...HIDDEN}
     >
       {SPORT_MARKS[resolveSportSlug(sport)].map((layer, index) => {
         if (layer.kind === 'patch') return <Path key={index} d={layer.d} fill={detail} />

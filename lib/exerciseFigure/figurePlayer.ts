@@ -9,11 +9,14 @@ import {
   BARBELL_AXIS,
   BARBELL_CENTRE,
   BARBELL_PARTS,
+  CABLE_BAR_DROP,
+  CABLE_BAR_HALF_LEN,
   DUMBBELL_CENTRE,
   DUMBBELL_PARTS,
   KETTLEBELL_BELL_R,
   KETTLEBELL_BELL_Z,
   KIND,
+  LAT_MACHINE,
   MEDBALL_CENTRE,
   MEDBALL_RADIUS,
   N_FCONE,
@@ -210,6 +213,8 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       } else if (kind === 'trapbar') {
         for (const s of [-1, 1]) xf(s * 0.42, 0, 0, TRAPBAR_PLATE_R)
         for (const s of [-1, 1]) xf(s * TRAPBAR_SLEEVE_TO, 0, 0, 0.03)
+      } else if (kind === 'cable_bar') {
+        for (const s of [-1, 1]) xf(s * CABLE_BAR_HALF_LEN, 0, -CABLE_BAR_DROP, 0.03)
       }
     }
     addPropSpheres(clip.prop, inputs.propM)
@@ -243,6 +248,9 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       xf(0, 0, d[0], d[0])
     } else if (clip.env === 'wall') {
       for (const sx of [-1, 1]) xf(sx * d[0], 0, 0.02, d[1] + 0.02)
+    } else if (clip.env === 'lat_machine') {
+      // The base rail runs from behind the seat to the tower.
+      for (const y of [LAT_MACHINE.seatY + 0.2, LAT_MACHINE.towerY]) xf(0, y, 0.02, 0.06)
     }
   }
   return { spheres: Float32Array.from(out), pivot }

@@ -1,6 +1,6 @@
 import { query, mutation } from './_generated/server'
 import { v } from 'convex/values'
-import { requireCurrentUser } from './authHelpers'
+import { getActiveIdentity, requireCurrentUser } from './authHelpers'
 
 /** Only one device can claim the automatic offer. A paused session takes precedence. */
 export const claimAppTour = mutation({
@@ -63,7 +63,7 @@ export const TOTAL_ONBOARDING_SCREENS = 10
 export const getOnboardingState = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return null
     }
@@ -103,7 +103,7 @@ export const getOnboardingState = query({
 export const shouldShowOnboarding = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return false
     }
@@ -132,7 +132,7 @@ export const shouldShowOnboarding = query({
 export const startOnboarding = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -168,7 +168,7 @@ export const advanceOnboarding = mutation({
     screenIndex: v.number(),
   },
   handler: async (ctx, { screenIndex }) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -207,7 +207,7 @@ export const advanceOnboarding = mutation({
 export const skipOnboarding = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -241,7 +241,7 @@ export const skipOnboarding = mutation({
 export const completeOnboarding = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -278,7 +278,7 @@ export const completeOnboarding = mutation({
 export const resetOnboardingForRevisit = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -312,7 +312,7 @@ export const resetOnboardingForRevisit = mutation({
 export const getOnboardingData = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return null
     }

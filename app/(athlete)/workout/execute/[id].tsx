@@ -51,8 +51,8 @@ export default function WorkoutExecutionScreen() {
 function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   const router = useRouter()
   // the athlete's sport colours the exercise figure and its detail card; the rest of Execute
-  // keeps the default sport
-  const { sport, scheme } = useAthleteTheme()
+  // keeps the default sport. `athlete` follows the gender on Profile and goes to the figure only.
+  const { sport, scheme, athlete } = useAthleteTheme()
   // `from` is set when the workout detail opened this session (its origin
   // tab), and the detail sits under this screen. `entry=direct` marks a start
   // from Today's card: nothing of this workout sits under it. Today's Resume
@@ -97,7 +97,8 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     screen.info?.demoSlug,
     sport,
     scheme,
-    screen.info?.onDemoUnavailable
+    screen.info?.onDemoUnavailable,
+    athlete
   )
 
   // Catch Android hardware Back so overlays dismiss cleanly and Execute never leaves without pausing.
@@ -116,7 +117,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
         sport={DEFAULT_SPORT}
         scheme={scheme}
         loading
-        message="Loading workout..."
+        message="Loading workout…"
         testID="execute-loading"
       />
     )
@@ -146,6 +147,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
       <ExerciseDetailScreen
         sport={sport}
         scheme={scheme}
+        athlete={athlete}
         testID="execute-exercise-info"
         {...screen.info}
       />

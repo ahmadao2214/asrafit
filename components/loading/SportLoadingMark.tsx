@@ -1,0 +1,463 @@
+import { useEffect, useMemo } from 'react'
+import { View } from 'react-native'
+import Svg, { Circle, Path } from 'react-native-svg'
+import Animated, {
+  Easing,
+  ReduceMotion,
+  cancelAnimation,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
+import {
+  DRAW_IN_MS,
+  LOADING_LOOP_MS,
+  drawInFillWindow,
+  drawInGroundWindow,
+  drawInProgress,
+  drawInWindow,
+  drawProgress,
+  drawWindow,
+  hopFamily,
+  hopPose,
+  lapAngle,
+  markFootroom,
+  pathLength,
+  type HopFamily,
+  type LoadingMarkVariant,
+} from '../../lib/loadingMark'
+import { SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from '../../lib/sportMarks'
+import type { SportSlug } from '../../lib/sportTokens'
+import { SportMark, sportMarkWeights } from '../sport-icon/SportMark'
+
+const AnimatedPath = Animated.createAnimatedComponent(Path)
+
+const DEFAULT_MARK_SIZE = 72
+export function hopHeight(size = DEFAULT_MARK_SIZE) {
+  return size * 1.6
+}
+
+export interface SportLoadingMarkProps {
+  sport: SportSlug
+  variant: LoadingMarkVariant
+  /** The mark's width and height, points. */
+  size?: number
+  /** The sport's marker colour. */
+  color: string
+  /** The words, for the lap's quiet mark and the hop's ground line. */
+  words: string
+  /** The screen's ground. */
+  ground: string
+  /** Reduce Motion: draw the finished mark and move nothing. */
+  still: boolean
+  testID?: string
+}
+
+/**
+ * Reanimated reads Reduce Motion once, at startup, so an athlete who turns it
+ * off later would still have every clock skipped. The clocks start only when
+ * `still` is false, which the caller takes from the current setting.
+ */
+const reduceMotion = ReduceMotion.Never
+
+interface Clocks {
+  /** The loop: 0 → 1 over one loop, repeating until unmount. */
+  t: SharedValue<number>
+  /** Draw → Hop's draw-in: 0 → 1 once, then the loop starts. 1 when there is none. */
+  intro: SharedValue<number>
+}
+
+/** One shared clock per mark, and Draw → Hop's one-off draw-in before it. */
+function useClocks(variant: LoadingMarkVariant, still: boolean): Clocks {
+  const drawsIn = variant === 'draw-hop'
+  const t = useSharedValue(0)
+  const intro = useSharedValue(drawsIn && !still ? 0 : 1)
+  useEffect(() => {
+    if (still) {
+      cancelAnimation(t)
+      cancelAnimation(intro)
+      t.value = 0
+      intro.value = 1
+      return
+    }
+    const loop = withRepeat(
+      withTiming(1, { duration: LOADING_LOOP_MS[variant], easing: Easing.linear, reduceMotion }),
+      -1,
+      false,
+      undefined,
+      reduceMotion
+    )
+    t.value = 0
+    if (drawsIn) {
+      // the pen's easing is per layer (drawInProgress), so the clock itself is linear
+      intro.value = 0
+      intro.value = withTiming(1, { duration: DRAW_IN_MS, easing: Easing.linear, reduceMotion })
+      // the hop waits at rest, where the draw-in leaves the mark, then loops
+      t.value = withDelay(DRAW_IN_MS, loop, reduceMotion)
+    } else {
+      intro.value = 1
+      t.value = loop
+    }
+    // the wait is over: stop the clocks with the screen
+    return () => {
+      cancelAnimation(t)
+      cancelAnimation(intro)
+    }
+  }, [variant, still, drawsIn, t, intro])
+  return { t, intro }
+}
+
+/**
+ * The full-screen loading mark (#238): the sport's own picker mark, moving.
+ * Decoration only: the words under it carry the status.
+ */
+export function SportLoadingMark({
+  sport,
+  variant,
+  size = DEFAULT_MARK_SIZE,
+  color,
+  words,
+  ground,
+  still,
+  testID = 'loading-mark',
+}: SportLoadingMarkProps) {
+  const { t, intro } = useClocks(variant, still)
+  const hops = variant === 'hop' || variant === 'draw-hop'
+  const box = hops
+    ? { width: size * 1.25, height: hopHeight(size) }
+    : { width: size * 1.25, height: size * 1.25 }
+  return (
+    <View
+      testID={testID}
+      aria-hidden
+      style={{ ...box, alignItems: 'center', justifyContent: 'flex-end', pointerEvents: 'none' }}
+    >
+      {hops ? (
+        <HopMark
+          sport={sport}
+          t={t}
+          intro={variant === 'draw-hop' && !still ? intro : null}
+          family={hopFamily(sport)}
+          size={size}
+          color={color}
+          words={words}
+          ground={ground}
+        />
+      ) : variant === 'draw' ? (
+        <DrawMark t={t} sport={sport} size={size * 1.1} color={color} still={still} />
+      ) : (
+        <LapMark
+          sport={sport}
+          t={t}
+          size={size * 1.25}
+          color={color}
+          words={words}
+          ground={ground}
+          still={still}
+        />
+      )}
+    </View>
+  )
+}
+
+interface PartProps {
+  t: SharedValue<number>
+  sport: SportSlug
+  size: number
+  color: string
+}
+
+/**
+ * Hop: three hops that get lower on a short ground line, then a rest. With
+ * an `intro` clock (Draw → Hop), the mark and its line first draw in where
+ * the hop rests, so the first hop leaves from the finished drawing.
+ */
+function HopMark({
+  sport,
+  t,
+  intro,
+  family,
+  size,
+  color,
+  words,
+  ground,
+}: PartProps & {
+  intro: SharedValue<number> | null
+  family: HopFamily
+  words: string
+  ground: string
+}) {
+  const layers = SPORT_MARKS[sport]
+  // set the drawing itself, not its grid square, down on the line
+  const rest = useMemo(() => markFootroom(layers) * size, [layers, size])
+  const body = useAnimatedStyle(() => {
+    const pose = hopPose(t.value, family)
+    // squash around the bottom edge, not the centre
+    const sink = ((1 - pose.scaleY) * size) / 2
+    return {
+      transform: [
+        { translateY: rest - pose.lift * size + sink },
+        { scaleX: pose.scaleX },
+        { scaleY: pose.scaleY },
+      ],
+    }
+  })
+  const spin = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${hopPose(t.value, family).rotate}deg` }],
+  }))
+  // the ground line tightens under the mark as it leaves, like a shadow
+  const [groundFrom, groundTo] = drawInGroundWindow()
+  const shadow = useAnimatedStyle(() => {
+    const { lift } = hopPose(t.value, family)
+    // Draw → Hop: the line draws out from the centre with the outline
+    const drawn = intro ? drawInProgress(intro.value, groundFrom, groundTo) : 1
+    return { transform: [{ scaleX: (1 - lift * 1.1) * drawn }], opacity: 0.4 * (1 - lift) }
+  })
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Animated.View style={[{ width: size, height: size }, body]}>
+        <Animated.View style={[{ width: size, height: size }, spin]}>
+          {intro ? (
+            <DrawInMark intro={intro} layers={layers} size={size} color={color} />
+          ) : (
+            <SportMark sport={sport} size={size} finish="tint" color={color} ground={ground} />
+          )}
+        </Animated.View>
+      </Animated.View>
+      <Animated.View
+        testID="loading-mark-ground"
+        style={[
+          {
+            width: size * 0.56,
+            height: 2,
+            borderRadius: 1,
+            marginTop: 4,
+            backgroundColor: words,
+          },
+          shadow,
+        ]}
+      />
+    </View>
+  )
+}
+
+/**
+ * Draw → Hop's draw-in: SportMark's tint finish, written in by the pen. Same
+ * grid, size, line weights and fills, so its last frame is the resting mark.
+ */
+function DrawInMark({
+  intro,
+  layers,
+  size,
+  color,
+}: {
+  intro: SharedValue<number>
+  layers: readonly SportMarkLayer[]
+  size: number
+  color: string
+}) {
+  const weights = sportMarkWeights(size)
+  return (
+    <Svg width={size} height={size} viewBox={`0 0 ${SPORT_MARK_GRID} ${SPORT_MARK_GRID}`}>
+      {layers.map((layer, index) => (
+        <DrawInLayer
+          key={`${index}-${layer.d.length}`}
+          intro={intro}
+          layer={layer}
+          window={drawInWindow(index, layers.length)}
+          color={color}
+          width={
+            layer.kind === 'seam' ? (layer.fine ? weights.fine : weights.seam) : weights.outline
+          }
+        />
+      ))}
+    </Svg>
+  )
+}
+
+function DrawInLayer({
+  intro,
+  layer,
+  window: [start, end],
+  color,
+  width,
+}: {
+  intro: SharedValue<number>
+  layer: SportMarkLayer
+  window: [number, number]
+  color: string
+  width: number
+}) {
+  // A little longer than the measured length (arcs are measured as chords),
+  // so the finished dash covers the whole path and the gap hides all of it.
+  const dash = useMemo(() => pathLength(layer.d) * 1.05 + 1, [layer.d])
+  const [fillFrom, fillTo] = drawInFillWindow()
+  const patch = layer.kind === 'patch'
+  // A dashed seam keeps its own dash, so it fades in over its window instead.
+  const dashed = layer.kind === 'seam' && !!layer.dash
+  const props = useAnimatedProps(
+    (): {
+      strokeDashoffset?: number
+      strokeOpacity?: number
+      fillOpacity?: number
+    } => {
+      const head = drawInProgress(intro.value, start, end)
+      if (patch) return { fillOpacity: head }
+      if (dashed) return { strokeOpacity: head }
+      return {
+        strokeDashoffset: dash * (1 - head),
+        // a round cap would leave a dot at the pen's start before it moves
+        strokeOpacity: head > 0 ? 1 : 0,
+        fillOpacity:
+          layer.kind === 'body' ? 0.18 * drawInProgress(intro.value, fillFrom, fillTo) : 0,
+      }
+    }
+  )
+  if (patch) {
+    return <AnimatedPath d={layer.d} fill={color} animatedProps={props} />
+  }
+  if (layer.kind === 'seam') {
+    return (
+      <AnimatedPath
+        d={layer.d}
+        stroke={color}
+        strokeWidth={width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray={layer.dash ? layer.dash.join(' ') : [dash, dash]}
+        fill="none"
+        animatedProps={props}
+      />
+    )
+  }
+  return (
+    <AnimatedPath
+      d={layer.d}
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeDasharray={[dash, dash]}
+      fill={layer.kind === 'body' ? color : 'none'}
+      fillRule={layer.evenOdd ? 'evenodd' : 'nonzero'}
+      animatedProps={props}
+    />
+  )
+}
+
+/** Draw: the outline writes in like chalk, the seams follow, it holds, then wipes. */
+function DrawMark({ t, sport, size, color, still }: PartProps & { still: boolean }) {
+  const layers = SPORT_MARKS[sport]
+  // a chalk line, a little heavier than the picker's, so the stroke reads as it moves
+  const base = sportMarkWeights(size)
+  const weights = { outline: base.outline * 1.5, seam: base.seam * 1.4, fine: base.fine * 1.4 }
+  return (
+    <Svg width={size} height={size} viewBox={`0 0 ${SPORT_MARK_GRID} ${SPORT_MARK_GRID}`}>
+      {layers.map((layer, index) => (
+        <DrawLayer
+          key={`${index}-${layer.d.length}`}
+          t={t}
+          layer={layer}
+          window={drawWindow(index, layers.length)}
+          color={color}
+          width={
+            layer.kind === 'seam' ? (layer.fine ? weights.fine : weights.seam) : weights.outline
+          }
+          still={still}
+        />
+      ))}
+    </Svg>
+  )
+}
+
+function DrawLayer({
+  t,
+  layer,
+  window: [start, end],
+  color,
+  width,
+  still,
+}: {
+  t: SharedValue<number>
+  layer: SportMarkLayer
+  window: [number, number]
+  color: string
+  width: number
+  still: boolean
+}) {
+  const length = useMemo(() => pathLength(layer.d), [layer.d])
+  const patch = layer.kind === 'patch'
+  const props = useAnimatedProps(() => {
+    if (still) return { strokeDashoffset: 0, strokeOpacity: 1, fillOpacity: patch ? 1 : 0 }
+    const [head, tail] = drawProgress(t.value, start, end)
+    const shown = head > 0 && tail < 1
+    return {
+      // draw: the dash grows from the start; wipe: it leaves from the start
+      strokeDashoffset: tail > 0 ? -tail * length : length * (1 - head),
+      strokeOpacity: shown ? 1 : 0,
+      fillOpacity: patch ? head * (1 - tail) : 0,
+    }
+  })
+  return (
+    <AnimatedPath
+      d={layer.d}
+      stroke={patch ? 'none' : color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeDasharray={[length, length]}
+      fill={patch ? color : 'none'}
+      fillRule={layer.evenOdd ? 'evenodd' : 'nonzero'}
+      animatedProps={props}
+    />
+  )
+}
+
+/** Lap: the mark holds still in the words while the sport's pen runs laps around it. */
+function LapMark({
+  t,
+  sport,
+  size,
+  color,
+  words,
+  ground,
+  still,
+}: PartProps & {
+  words: string
+  ground: string
+  still: boolean
+}) {
+  const ring = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${lapAngle(t.value)}deg` }],
+  }))
+  const r = 46
+  const circumference = 2 * Math.PI * r
+  const inner = size * 0.6
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      {still ? null : (
+        <Animated.View style={[{ position: 'absolute', width: size, height: size }, ring]}>
+          <Svg width={size} height={size} viewBox="0 0 100 100">
+            <Circle
+              cx={50}
+              cy={50}
+              r={r}
+              stroke={color}
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeDasharray={[circumference * 0.22, circumference]}
+              fill="none"
+              // start the lap at 12 o'clock
+              transform="rotate(-90 50 50)"
+            />
+          </Svg>
+        </Animated.View>
+      )}
+      <SportMark sport={sport} size={inner} color={still ? color : words} ground={ground} />
+    </View>
+  )
+}

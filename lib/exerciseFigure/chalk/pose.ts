@@ -214,6 +214,8 @@ export function rollTable(motion: Motion): RollTable {
 export const BONE_COUNT = JOINT_NAMES.length
 /** Floats in adapt()'s output: one column-major mat4 per joint, in JOINT_NAMES order. */
 export const BONE_FLOATS = BONE_COUNT * 16
+/** The first prop transform follows the bones and three camera vectors in the draw block. */
+export const PROP_MATRIX = BONE_FLOATS + 12
 
 /**
  * The skinning matrices for one frame: bind space to world, one column-major mat4 per joint in

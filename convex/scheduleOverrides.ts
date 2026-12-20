@@ -1,3 +1,4 @@
+import { getActiveIdentity } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
@@ -41,7 +42,7 @@ const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SS
 export const getScheduleOverride = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) return null
 
     const user = await ctx.db
@@ -75,7 +76,7 @@ export const getWeekSchedule = query({
     week: v.number(),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) return null
 
     const user = await ctx.db
@@ -165,7 +166,7 @@ export const getWeekSchedule = query({
 export const getTodayWorkout = query({
   args: athleteDayArgs,
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) return null
     return await todayWorkoutFor(ctx, identity.subject, args)
   },
@@ -358,7 +359,7 @@ export const getPhaseOverviewWithOverrides = query({
     phase: phaseValidator,
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) return null
 
     const user = await ctx.db
@@ -476,7 +477,7 @@ export const setTodayFocus = mutation({
     templateId: v.id('program_templates'),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -561,7 +562,7 @@ export const setTodayFocus = mutation({
 export const clearTodayFocus = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }

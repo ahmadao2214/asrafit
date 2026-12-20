@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, PixelRatio, View } from 'react-native'
-import { useIsFocused } from 'expo-router'
 import type { CanvasRef, RNCanvasContext } from 'react-native-webgpu'
+import { useScreenFocused } from '../../hooks/useScreenFocused'
 import type { FigurePalette } from '../../lib/exerciseFigure/palette'
 import type {
   CreateFigureRenderer,
@@ -105,19 +105,6 @@ function FigureFallback({
       style={{ width, height, borderRadius: 12, backgroundColor: 'rgba(127,127,127,0.12)' }}
     />
   )
-}
-
-/**
- * True while the enclosing screen is focused; true outside a route tree.
- * Expo Router ships its own copy of React Navigation, so this must be its
- * `useIsFocused`: the context of `@react-navigation/native` is never set.
- */
-function useScreenFocused(): boolean {
-  try {
-    return useIsFocused()
-  } catch {
-    return true
-  }
 }
 
 function useAppActive(): boolean {
@@ -326,9 +313,9 @@ function FigureCanvas<P>({
     palette: P
   } | null>(null)
   useEffect(() => {
-    // Holding a still frame shows the teaching pose: entering it (Reduce Motion turned on
-    // mid-loop), or a new exercise while holding, puts the clock back on that pose.
-    if (still && (!prevStill.current || prevSource.current !== getPacked)) {
+    // Every new source starts at its teaching pose, including a switch during playback.
+    // Entering Reduce Motion mid-loop returns the current source to that pose too.
+    if (prevSource.current !== getPacked || (still && !prevStill.current)) {
       clock.current = initialTime ?? 0
     }
     prevStill.current = still
@@ -436,7 +423,7 @@ function FigureCanvas<P>({
       wgpu.cancelAnimationFrame(handle)
     }
     // a still frame follows the exercise and the colours: redraw it when either changes
-  }, [running, still, configured, wgpu, still ? getPacked : null, still ? palette : null])
+  }, [running, still, configured, wgpu, getPacked, still ? palette : null])
 
   return (
     <View style={{ width, height }} testID={testID ?? 'exercise-figure'}>
