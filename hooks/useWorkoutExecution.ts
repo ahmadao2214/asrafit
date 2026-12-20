@@ -6,7 +6,7 @@ import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { activeSeconds } from '../lib/sessionTiming'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { athleteDayOf } from '../lib/trainingScreens'
-import { finishWeekProgress } from '../lib/workoutScreens'
+import { finishWeekProgress, type FinishSaveState } from '../lib/workoutScreens'
 import {
   completionSlotAt,
   previousSetsFor,
@@ -57,9 +57,7 @@ export interface SessionExercise {
 /** How finishing a workout came out. */
 export type CompleteOutcome =
   /** The block's time is up: offer the check-in. `phase` is the block that ended. */
-  | { kind: 'reassessment'; phase: string | null }
-  /** Saved, or failed to save; either way the athlete goes back to Today. */
-  | { kind: 'finished' }
+  { kind: 'reassessment'; phase: string | null } | { kind: 'failed' } | { kind: 'finished' }
 
 const NO_EXERCISES: SessionExercise[] = []
 
@@ -428,19 +426,13 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     claimPause,
   ])
 
-  /**
-   * Complete the session and advance the program. workout_completed goes
-   * out once the session is saved complete, with the active time the server
-   * saved as its duration.
-   */
   const { completions } = setLog
-  const complete = useCallback(async (): Promise<CompleteOutcome> => {
-    if (endedRef.current) return { kind: 'finished' }
-    endedRef.current = true
+  const [localSave, setLocalSave] = useState<'saving' | 'advancing' | 'saved' | 'failed'>('saving')
+  const runCompletion = useCallback(async (): Promise<CompleteOutcome> => {
     cancelPendingSave()
     const durationSeconds = elapsedSecondsNow()
     const counts = setCounts(completions)
-    let outcome: CompleteOutcome = { kind: 'finished' }
+    let outcome: CompleteOutcome = { kind: 'failed' }
     try {
       const period = analytics.capturePeriod
       const exercises = currentPayload()
@@ -450,10 +442,13 @@ export function useWorkoutExecution(sessionId: string | undefined) {
         exercises,
         exerciseOrder,
       })
-
-      if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
+      if (!saved?.success) return outcome
+      // Once committed, a later program or analytics error must never replay this write.
+      outcome = { kind: 'finished' }
+      if (saved.claimedStart) trackStart('first_set_logged', firstPeriod)
 
       if (session?.userProgramId) {
+        setLocalSave('advancing')
         try {
           // The session just completed: a redo of a done workout doesn't advance
           const result = await advanceToNextDay({
@@ -469,13 +464,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
         }
       }
 
-      if (
-        saved?.success &&
-        template &&
-        session &&
-        period !== null &&
-        period === analytics.capturePeriod
-      ) {
+      if (template && session && period !== null && period === analytics.capturePeriod) {
         analytics.trackWorkoutCompleted({
           phase: template.phase,
           week: template.week,
@@ -505,6 +494,37 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     template,
     advanceToNextDay,
   ])
+
+  // The summary and Done share one save, including its check-in result. Keep
+  // autosaves stopped even if the athlete needs to retry on the summary.
+  const completionRef = useRef<Promise<CompleteOutcome> | 'retry' | null>(null)
+  const sessionCompleted = session?.status === 'completed'
+  const saveState: FinishSaveState =
+    localSave === 'advancing'
+      ? 'saving'
+      : localSave === 'failed' && sessionCompleted
+        ? 'alreadyCompleted'
+        : localSave
+  const complete = useCallback((): Promise<CompleteOutcome> => {
+    const previous = completionRef.current
+    // The subscription can confirm our own write before the program returns
+    // its check-in result. Always join that attempt first.
+    if (previous && previous !== 'retry') return previous
+    if (sessionCompleted || (!previous && endedRef.current)) {
+      return Promise.resolve({ kind: 'finished' })
+    }
+
+    claimPause()
+    endedRef.current = true
+    setLocalSave('saving')
+    const attempt = runCompletion().then((outcome) => {
+      if (outcome.kind === 'failed') completionRef.current = 'retry'
+      setLocalSave(outcome.kind === 'failed' ? 'failed' : 'saved')
+      return outcome
+    })
+    completionRef.current = attempt
+    return attempt
+  }, [runCompletion, claimPause, sessionCompleted])
 
   /**
    * Exit: pause the session with what is logged. The caller navigates after.
@@ -553,15 +573,18 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // A redo repeats a workout already done: it adds nothing to any week, so it
   // never gets a week card (its template may also sit in a later week's slot)
   const isRedo = Boolean(session?.redo)
+  const completionConfirmed = sessionCompleted || localSave === 'advancing' || localSave === 'saved'
   const weekProgress = useMemo(
     () =>
       isRedo
         ? undefined
         : finishWeekProgress({
             templateId: session?.templateId ? String(session.templateId) : undefined,
+            slotKey: session?.scalingSnapshot?.slotKey,
+            completionConfirmed,
             calendar,
           }),
-    [isRedo, session?.templateId, calendar]
+    [isRedo, session?.templateId, session?.scalingSnapshot?.slotKey, completionConfirmed, calendar]
   )
 
   return {
@@ -572,7 +595,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     isInitialized,
     /** Compute active workout seconds on demand (for summary; no live Execute clock). */
     elapsedSecondsNow,
-    cancelPendingSave,
     warmup: { ...warmup, finish: finishWarmup },
     queue,
     /** One completion per main exercise, in template order. */
@@ -590,6 +612,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     addSet,
     next,
     complete,
+    saveState,
     pauseAndExit,
   }
 }

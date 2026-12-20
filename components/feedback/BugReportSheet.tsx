@@ -19,6 +19,7 @@ import {
   type BugSeverity,
   type BugSource,
 } from '../../lib/feedbackValidation'
+import { feedbackErrorMessage } from '../../lib/feedbackErrors'
 import { selectionFeedback } from '../../lib/haptics'
 import { analytics } from '../../lib/analytics'
 
@@ -146,8 +147,9 @@ export function BugReportSheet({
       onSubmitted?.()
       // The athlete may have closed (and reopened) the sheet while this was sending.
       if (sheetSession.current === session) onOpenChange(false)
-    } catch {
-      if (sheetSession.current === session) setError('Could not send your report. Try again.')
+    } catch (err) {
+      if (sheetSession.current === session)
+        setError(feedbackErrorMessage(err, 'Could not send your report. Try again.'))
     } finally {
       if (sheetSession.current === session) setIsSubmitting(false)
     }

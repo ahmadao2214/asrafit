@@ -4,6 +4,7 @@ import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { sportTheme } from '../../../lib/sportTokens'
+import { ConvexError } from 'convex/values'
 
 const mockSubmitRating = jest.fn().mockResolvedValue({ ratingId: 'rating_1' })
 const mockSubmitBugReport = jest.fn().mockResolvedValue({ bugReportId: 'bug_1' })
@@ -584,7 +585,7 @@ describe('Feedback sheets', () => {
     )
 
     it('keeps send disabled until both fields have words, and reads a failed send as an alert', async () => {
-      mockSubmitFeatureRequest.mockRejectedValueOnce(new Error('Too many submissions'))
+      mockSubmitFeatureRequest.mockRejectedValueOnce(new ConvexError('Too many submissions'))
       const { getByTestId } = render(
         <FeatureRequestSheet open onOpenChange={jest.fn()} screenRoute="/(athlete)/profile" />,
         { wrapper: AllTheProviders }
@@ -640,5 +641,106 @@ describe('Feedback sheets', () => {
         UNSAFE_root.findAll((node) => String(node.props.fill ?? '').toUpperCase() === '#F59E0B')
       ).toHaveLength(0)
     })
+  })
+})
+
+describe('a refused submit', () => {
+  const LIMIT =
+    "You've sent a lot of feedback this hour. Thanks! You can send more in about 40 minutes."
+  // What a production app receives: the message hidden, the ConvexError's data kept
+  const limited = () => {
+    const error = new ConvexError(LIMIT)
+    error.message = '[CONVEX M(feedback:submitBugReport)] [Request ID: abc] Server Error'
+    return error
+  }
+  const serverError = () =>
+    new Error('[CONVEX M(feedback:submitFeatureRequest)] [Request ID: abc] Server Error')
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockPeriod = Symbol()
+  })
+
+  async function sendBug() {
+    const screen = render(
+      <BugReportSheet
+        open
+        onOpenChange={jest.fn()}
+        source="workout_execute"
+        screenRoute="workout_execute"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    await act(async () => {})
+    fireEvent.changeText(screen.getByTestId('bug-title-input'), 'Timer froze')
+    fireEvent.changeText(screen.getByTestId('bug-details-input'), 'It stopped at 0:42')
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('bug-submit-button'))
+    })
+    return screen
+  }
+
+  async function sendIdea() {
+    const screen = render(
+      <FeatureRequestSheet open onOpenChange={jest.fn()} screenRoute="/(athlete)/profile" />,
+      { wrapper: AllTheProviders }
+    )
+    await act(async () => {})
+    fireEvent.changeText(screen.getByTestId('feature-title-input'), 'Home mode')
+    fireEvent.changeText(screen.getByTestId('feature-details-input'), 'Dumbbells only')
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('feature-submit-button'))
+    })
+    return screen
+  }
+
+  it('tells the athlete when they can send another bug report', async () => {
+    mockSubmitBugReport.mockRejectedValueOnce(limited())
+    const { getByText, queryByText } = await sendBug()
+    expect(getByText(LIMIT)).toBeTruthy()
+    expect(queryByText(/Server Error/)).toBeNull()
+    expect(mockToastShow).not.toHaveBeenCalled()
+  })
+
+  it('tells the athlete when they can send another idea', async () => {
+    mockSubmitFeatureRequest.mockRejectedValueOnce(limited())
+    const { getByText, queryByText } = await sendIdea()
+    expect(getByText(LIMIT)).toBeTruthy()
+    expect(queryByText(/Server Error/)).toBeNull()
+    expect(mockToastShow).not.toHaveBeenCalled()
+  })
+
+  it('tells the athlete when they can send another rating', async () => {
+    mockSubmitRating.mockRejectedValueOnce(limited())
+    const { getByTestId, getByText, queryByText } = render(
+      <RatingFeedbackSheet
+        open
+        onOpenChange={jest.fn()}
+        trigger="profile_manual"
+        screenRoute="/(athlete)/profile"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    await act(async () => {})
+    fireEvent.press(getByTestId('rating-star-4'))
+    await act(async () => {
+      fireEvent.press(getByTestId('rating-submit-button'))
+    })
+    expect(getByText(LIMIT)).toBeTruthy()
+    expect(queryByText(/Server Error/)).toBeNull()
+    expect(mockToastShow).not.toHaveBeenCalled()
+  })
+
+  it('shows the sheet’s own words, never raw Convex text, for any other failure', async () => {
+    mockSubmitBugReport.mockRejectedValueOnce(serverError())
+    const bug = await sendBug()
+    expect(bug.getByText('Could not send your report. Try again.')).toBeTruthy()
+    expect(bug.queryByText(/CONVEX/)).toBeNull()
+    bug.unmount()
+
+    mockSubmitFeatureRequest.mockRejectedValueOnce(serverError())
+    const idea = await sendIdea()
+    expect(idea.getByText('Could not send idea. Please try again.')).toBeTruthy()
+    expect(idea.queryByText(/CONVEX/)).toBeNull()
   })
 })

@@ -573,7 +573,7 @@ describe('Workout execution telemetry', () => {
       errorSpy.mockRestore()
     })
 
-    /** Log every set, open the summary, and press Done. */
+    /** Log every set, open the summary (which completes the session), and press Done. */
     async function finishWorkout(getByTestId: (id: string) => any, findByTestId: any) {
       await press(getByTestId('execute-primary')) // squat set 1
       await press(getByTestId('execute-primary')) // squat set 2
@@ -626,7 +626,9 @@ describe('Workout execution telemetry', () => {
     })
 
     it('requires a confirmed save before counting a completion', async () => {
-      mockComplete.mockResolvedValueOnce({ success: false })
+      mockComplete
+        .mockResolvedValueOnce({ success: false })
+        .mockResolvedValueOnce({ success: false })
       const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
       await finishWorkout(getByTestId, findByTestId)
       expect(mockTrackWorkoutCompleted).not.toHaveBeenCalled()
@@ -634,12 +636,15 @@ describe('Workout execution telemetry', () => {
 
     it("doesn't fire when the session fails to save complete", async () => {
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
-      mockComplete.mockRejectedValueOnce(new Error('offline'))
+      // The save as the summary shows, and Done's retry, both fail
+      mockComplete
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockRejectedValueOnce(new Error('offline'))
       const { getByTestId, findByTestId } = renderSession({ workoutStartedAt: NOW - 60_000 })
 
       await finishWorkout(getByTestId, findByTestId)
 
-      expect(mockComplete).toHaveBeenCalledTimes(1)
+      expect(mockComplete).toHaveBeenCalledTimes(2)
       expect(mockTrackWorkoutCompleted).not.toHaveBeenCalled()
       errorSpy.mockRestore()
     })

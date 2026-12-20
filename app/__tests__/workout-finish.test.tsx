@@ -1,10 +1,13 @@
 import React from 'react'
+import { BackHandler } from 'react-native'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 
-// Finishing a workout: the last lift leads to the finish summary, and Done on
-// the summary completes the session.
+// Finishing a workout: the last lift leads to the finish summary, which
+// completes the session as it shows (#373). Done only waits for that save and
+// navigates, so leaving the summary any other way keeps the workout.
 
 const exercise = (id: string, name: string, sets: number) => ({
   exerciseId: id,
@@ -114,6 +117,8 @@ function renderLastLift(overrides: Record<string, unknown> = {}) {
 describe('Finishing a workout', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockCalendar = null
+    mockComplete.mockResolvedValue({ success: true })
     mockAdvance.mockResolvedValue({})
   })
 
@@ -128,9 +133,12 @@ describe('Finishing a workout', () => {
     expect(mockComplete).not.toHaveBeenCalled()
   })
 
-  it('shows the summary with the strip, and completes the session on Done', async () => {
+  it('shows the summary with the strip, and Done goes to Today', async () => {
     const { getByTestId, getByText, queryAllByRole, findByTestId } = renderLastLift()
     fireEvent.press(getByTestId('execute-primary'))
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    fireEvent.press(getByTestId('execute-set-edit-reps-decrement'))
+    fireEvent.press(getByTestId('execute-set-edit-primary'))
     await act(async () => {
       fireEvent.press(getByTestId('execute-primary'))
     })
@@ -144,18 +152,52 @@ describe('Finishing a workout', () => {
     expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(
       /^Total volume, [\d,]+ lb moved\.$/
     )
-    // Nothing is completed until Done
-    expect(mockComplete).not.toHaveBeenCalled()
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    const saved = mockComplete.mock.calls[0][0]
+    expect(saved.sessionId).toBe('session_1')
+    expect(saved.exercises[1].sets[0]).toMatchObject({ completed: true, repsCompleted: 9 })
 
     await act(async () => {
       fireEvent.press(getByTestId('finish-primary'))
     })
-    const saved = mockComplete.mock.calls[0][0]
-    expect(saved.sessionId).toBe('session_1')
-    expect(saved.exercises[1].sets[0]).toMatchObject({ completed: true, repsCompleted: 10 })
+    // Done completes nothing more
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    expect(mockAdvance).toHaveBeenCalledTimes(1)
     // With the session just completed, so a redo of a done workout doesn't move the program on
     expect(mockAdvance).toHaveBeenCalledWith({ programId: 'program_1', sessionId: 'session_1' })
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
+
+  it('freezes the latest correction and submits it even when an earlier autosave is pending', async () => {
+    jest.useFakeTimers()
+    try {
+      let acknowledge!: () => void
+      mockUpdateProgress.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            acknowledge = resolve
+          })
+      )
+      const { getByTestId, queryByTestId } = renderLastLift()
+      fireEvent.press(getByTestId('execute-primary'))
+      act(() => jest.advanceTimersByTime(AUTOSAVE_DELAY_MS))
+      expect(mockUpdateProgress.mock.calls[0][0].exercises[1].sets[0].repsCompleted).toBe(10)
+
+      fireEvent.press(getByTestId('execute-set-1-edit'))
+      fireEvent.press(getByTestId('execute-set-edit-reps-decrement'))
+      fireEvent.press(getByTestId('execute-set-edit-primary'))
+      fireEvent.press(getByTestId('execute-primary'))
+      // No second progress round-trip with the set editor still available.
+      expect(queryByTestId('execute-set-1-edit')).toBeNull()
+      expect(mockUpdateProgress).toHaveBeenCalledTimes(1)
+      expect(getByTestId('finish-logged')).toHaveTextContent(/Romanian Deadlift\s*9/)
+      expect(mockComplete.mock.calls[0][0].exercises[1].sets[0].repsCompleted).toBe(9)
+      await act(async () => acknowledge())
+      expect(getByTestId('finish-logged')).toHaveTextContent(/Romanian Deadlift\s*9/)
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('can finish with sets left, and the summary says so', async () => {
@@ -202,7 +244,201 @@ describe('Finishing a workout', () => {
     expect(queryByText("Check in to choose what's next.")).toBeNull()
   })
 
-  it('goes back to Today when completing fails', async () => {
+  // #373: closing the app, a reload or Back on the summary used to leave the
+  // session in progress, with its clock running and nothing in History
+  it('completes the session and moves the program on as the summary shows, without Done', async () => {
+    const { getByTestId, findByTestId, unmount } = renderLastLift()
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-next'))
+    })
+    expect(await findByTestId('finish-title')).toHaveTextContent('Session complete')
+
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    expect(mockComplete.mock.calls[0][0]).toMatchObject({ sessionId: 'session_1' })
+    expect(mockAdvance).toHaveBeenCalledTimes(1)
+    expect(mockAdvance).toHaveBeenCalledWith({ programId: 'program_1', sessionId: 'session_1' })
+    // The athlete leaves without Done (the app closes)
+    unmount()
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    expect(mockAdvance).toHaveBeenCalledTimes(1)
+  })
+
+  it('Done while the save is still on its way waits for it and completes only once', async () => {
+    let finishSave: (value: unknown) => void = () => {}
+    mockComplete.mockImplementationOnce(() => new Promise((resolve) => (finishSave = resolve)))
+    const { getByTestId, findByTestId } = renderLastLift()
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-next'))
+    })
+    // The summary started the save; it hasn't landed yet
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+    const done = await findByTestId('finish-primary')
+    await act(async () => {
+      fireEvent.press(done)
+      fireEvent.press(done)
+    })
+    expect(mockReplace).not.toHaveBeenCalled()
+    expect(mockAdvance).not.toHaveBeenCalled()
+    await act(async () => {
+      finishSave({ success: true })
+    })
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    expect(mockAdvance).toHaveBeenCalledTimes(1)
+    expect(mockReplace).toHaveBeenCalledTimes(1)
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
+
+  it('Android Back on the summary goes to Today and keeps the one completion', async () => {
+    const listener = jest.spyOn(BackHandler, 'addEventListener')
+    try {
+      const { getByTestId, findByTestId } = renderLastLift()
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-next'))
+      })
+      await findByTestId('finish-title')
+      expect(mockReplace).not.toHaveBeenCalled()
+      await act(async () => {
+        expect(
+          listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
+        ).toBe(true)
+      })
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      expect(mockAdvance).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    } finally {
+      listener.mockRestore()
+    }
+  })
+
+  it('keeps the summary up when the session reads completed under it', async () => {
+    const { getByTestId, findByTestId, rerender } = renderLastLift()
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-next'))
+    })
+    await findByTestId('finish-title')
+    // The live query lands the completion this summary saved
+    mockSession = { ...mockSession, status: 'completed', completedAt: Date.now() }
+    await act(async () => {
+      rerender(<WorkoutExecutionScreen />)
+    })
+    expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
+    expect(mockReplace).not.toHaveBeenCalled()
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Done', 'Android Back'])(
+    '%s leaves without retrying when the subscription confirms a failed local save',
+    async (action) => {
+      const listener = jest.spyOn(BackHandler, 'addEventListener')
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        mockComplete.mockRejectedValueOnce(new Error('Session is not in progress'))
+        const { getByTestId, queryByTestId, getByText, rerender } = renderLastLift()
+        fireEvent.press(getByTestId('execute-primary'))
+        await act(async () => {
+          fireEvent.press(getByTestId('execute-primary'))
+        })
+        expect(getByTestId('finish-primary')).toHaveTextContent('Try again')
+        mockSession = { ...mockSession, status: 'completed' }
+        rerender(<WorkoutExecutionScreen />)
+
+        expect(getByTestId('finish-title')).toHaveTextContent('Workout already complete')
+        expect(getByText(/Check History/)).toBeOnTheScreen()
+        expect(queryByTestId('finish-logged')).not.toBeOnTheScreen()
+        expect(queryByTestId('finish-strip')).not.toBeOnTheScreen()
+        expect(getByTestId('finish-primary')).toHaveTextContent('Done')
+        await act(async () => {
+          if (action === 'Done') fireEvent.press(getByTestId('finish-primary'))
+          else {
+            expect(
+              listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
+            ).toBe(true)
+          }
+        })
+        expect(mockReplace).toHaveBeenCalledTimes(1)
+        expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+        expect(mockComplete).toHaveBeenCalledTimes(1)
+        expect(mockAdvance).not.toHaveBeenCalled()
+      } finally {
+        error.mockRestore()
+        listener.mockRestore()
+      }
+    }
+  )
+
+  it('waits for a pending save and keeps its check-in when live confirmation arrives first', async () => {
+    let settle!: (value: unknown) => void
+    mockComplete.mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)))
+    mockAdvance.mockResolvedValue({ triggerReassessment: true, completedPhase: 'GPP' })
+    const { getByTestId, getByText, rerender } = renderLastLift()
+    fireEvent.press(getByTestId('execute-next'))
+    mockSession = { ...mockSession, status: 'completed' }
+    rerender(<WorkoutExecutionScreen />)
+    expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+    await act(async () => {
+      fireEvent.press(getByTestId('finish-primary'))
+    })
+    expect(mockReplace).not.toHaveBeenCalled()
+    expect(mockAdvance).not.toHaveBeenCalled()
+    await act(async () => settle({ success: true }))
+    expect(getByText('Your Build phase is over')).toBeOnTheScreen()
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    expect(mockAdvance).toHaveBeenCalledTimes(1)
+    expect(mockReplace).not.toHaveBeenCalled()
+  })
+
+  it('stops retrying if completion arrives during a retry that then fails', async () => {
+    let settle!: (value: unknown) => void
+    mockComplete
+      .mockResolvedValueOnce({ success: false })
+      .mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)))
+    const { getByTestId, rerender } = renderLastLift()
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-next'))
+    })
+    expect(getByTestId('finish-primary')).toHaveTextContent('Try again')
+    fireEvent.press(getByTestId('finish-primary'))
+    mockSession = { ...mockSession, status: 'completed' }
+    rerender(<WorkoutExecutionScreen />)
+    expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+    await act(async () => settle({ success: false }))
+    expect(getByTestId('finish-primary')).toHaveTextContent('Done')
+    await act(async () => {
+      fireEvent.press(getByTestId('finish-primary'))
+    })
+    expect(mockComplete).toHaveBeenCalledTimes(2)
+    expect(mockAdvance).not.toHaveBeenCalled()
+    expect(mockReplace).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not replay a committed session when program advancement fails', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mockAdvance.mockRejectedValueOnce(new Error('program paused'))
+      const { getByTestId } = renderLastLift()
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-next'))
+      })
+      expect(mockAdvance).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        fireEvent.press(getByTestId('finish-primary'))
+      })
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      expect(mockAdvance).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledTimes(1)
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('a session completed before this visit (a reload on the summary) goes to Today', () => {
+    renderLastLift({ status: 'completed', completedAt: Date.now() })
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    expect(mockComplete).not.toHaveBeenCalled()
+  })
+
+  it('tries the save again on Done when it failed as the summary showed', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     try {
       mockComplete.mockRejectedValueOnce(new Error('offline'))
@@ -210,10 +446,64 @@ describe('Finishing a workout', () => {
       await act(async () => {
         fireEvent.press(getByTestId('execute-next'))
       })
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      // Not saved, so the program didn't move on
+      expect(mockAdvance).not.toHaveBeenCalled()
       await act(async () => {
         fireEvent.press(await findByTestId('finish-primary'))
       })
+      expect(mockComplete).toHaveBeenCalledTimes(2)
+      expect(mockAdvance).toHaveBeenCalledTimes(1)
       expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('tries again on Done when the save threw before it was sent', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mockComplete.mockImplementationOnce(() => {
+        throw new Error('bad arguments')
+      })
+      const { getByTestId, findByTestId } = renderLastLift()
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-next'))
+      })
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        fireEvent.press(await findByTestId('finish-primary'))
+      })
+      expect(mockComplete).toHaveBeenCalledTimes(2)
+      expect(mockAdvance).toHaveBeenCalledTimes(1)
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('keeps the summary open and retryable after two failures', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mockComplete
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockRejectedValueOnce(new Error('offline'))
+      const { getByTestId, findByTestId } = renderLastLift()
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-next'))
+      })
+      await act(async () => {
+        fireEvent.press(await findByTestId('finish-primary'))
+      })
+      expect(mockReplace).not.toHaveBeenCalled()
+      expect(mockAdvance).not.toHaveBeenCalled()
+      expect(getByTestId('finish-title')).toHaveTextContent('Session not saved')
+      expect(getByTestId('finish-primary')).toHaveTextContent('Try again')
+      await act(async () => {
+        fireEvent.press(getByTestId('finish-primary'))
+      })
+      expect(mockComplete).toHaveBeenCalledTimes(3)
+      expect(mockAdvance).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledTimes(1)
     } finally {
       error.mockRestore()
     }
@@ -232,6 +522,91 @@ describe('Finishing a workout', () => {
     const { getByText } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
     expect(getByText('Loading workout...')).toBeTruthy()
   })
+
+  it('uses the just-completed slot when a late calendar also has a later repeat', async () => {
+    mockCalendar = undefined
+    const { getByTestId, rerender } = renderLastLift({
+      templateId: 'template_1',
+      scalingSnapshot: { slotKey: 'GPP-3-3' },
+    })
+    fireEvent.press(getByTestId('execute-primary'))
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-primary'))
+    })
+    expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(/^Total volume/)
+    mockSession = { ...mockSession, status: 'completed', completedAt: Date.now() }
+    const slot = { templateId: 'template_1', phase: 'GPP', week: 3, day: 3, isCompleted: true }
+    mockCalendar = {
+      calendarData: {
+        '2026-11-23': {
+          workouts: [
+            { ...slot, day: 1, templateId: 'a' },
+            { ...slot, day: 2, templateId: 'b' },
+          ],
+        },
+        '2026-11-27': { workouts: [slot] },
+        '2026-11-30': { workouts: [{ ...slot, week: 4, day: 1, isCompleted: false }] },
+      },
+      trainingDays: [1, 3, 5],
+      currentPhase: 'GPP',
+      currentWeek: 4,
+      currentDay: 1,
+    }
+    rerender(<WorkoutExecutionScreen />)
+    expect(getByTestId('finish-strip').props.accessibilityLabel).toBe(
+      'Week 3 complete, 3 of 3 sessions.'
+    )
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    mockCalendar = null
+  })
+
+  it.each(['late', 'known', 'during advance'])(
+    'does not credit week 4 for a legacy session (calendar %s)',
+    async (timing) => {
+      const slot = { templateId: 'template_1', phase: 'GPP', week: 3, day: 3, isCompleted: true }
+      const calendar = (advanced: boolean) => ({
+        calendarData: {
+          '2026-11-23': {
+            workouts: [
+              { ...slot, day: 1, templateId: 'a' },
+              { ...slot, day: 2, templateId: 'b' },
+              { ...slot, isCompleted: advanced },
+            ],
+          },
+          '2026-11-30': {
+            workouts: [
+              { ...slot, week: 4, day: 1, isCompleted: false },
+              { ...slot, week: 4, day: 2, templateId: 'c' },
+              { ...slot, week: 4, day: 3, templateId: 'd' },
+            ],
+          },
+        },
+        trainingDays: [1, 3, 5],
+        currentPhase: 'GPP',
+        currentWeek: advanced ? 4 : 3,
+        currentDay: advanced ? 1 : 3,
+      })
+      mockCalendar = timing === 'known' ? calendar(false) : undefined
+      let advance!: (value: unknown) => void
+      if (timing === 'during advance') {
+        mockAdvance.mockImplementationOnce(() => new Promise((resolve) => (advance = resolve)))
+      }
+      const { getByTestId, rerender } = renderLastLift({ templateId: 'template_1' })
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-next'))
+      })
+      if (timing !== 'during advance') mockSession = { ...mockSession, status: 'completed' }
+      mockCalendar = calendar(true)
+      rerender(<WorkoutExecutionScreen />)
+      if (timing === 'during advance') {
+        expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+        await act(async () => advance({}))
+      }
+      expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(
+        timing === 'known' ? /^Week 3 complete/ : /^Total volume/
+      )
+    }
+  )
 
   it('fills in the week when the calendar lands just after the summary froze', async () => {
     mockCalendar = undefined

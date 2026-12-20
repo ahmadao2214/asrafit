@@ -5,10 +5,10 @@ import { useColorScheme, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
 import { DarkTheme, DefaultTheme, ThemeProvider, SplashScreen, Stack } from 'expo-router'
-import { Observe, ObserveRoot } from 'expo-observe'
 import { LaunchBoundary } from '../components/launch/LaunchBoundary'
 import { initSentry } from '../lib/sentry'
 import { OBSERVE_FILTERED_PARAMS } from '../lib/observe'
+import { configureObserve, wrapObserveRoot } from '../lib/observeRuntime'
 import { primeReducedMotion } from '../hooks/useReducedMotion'
 import { sportTheme } from '../lib/sportTokens'
 
@@ -17,8 +17,9 @@ initSentry()
 
 // Expo Observe: per-route render timings. It sends nothing until consent is
 // granted (lib/observe.ts). Must run before any screen mounts. Sentry owns
-// errors: it scrubs them first (lib/sentry.ts), and Observe would not.
-Observe.configure({
+// errors: it scrubs them first (lib/sentry.ts), and Observe would not. A no-op
+// in Expo Go and older builds, which lack Observe (lib/observeRuntime.ts).
+configureObserve({
   errorHandlingEnabled: false,
   integrations: { 'expo-router': { filteredParams: OBSERVE_FILTERED_PARAMS } },
 })
@@ -89,7 +90,7 @@ function RootLayout() {
 }
 
 // Measures Time to First Render. Time to Interactive is marked in LaunchBoundary.
-export default ObserveRoot.wrap(RootLayout)
+export default wrapObserveRoot(RootLayout)
 
 function RootLayoutNav() {
   // Evaluate the screen dependencies after the launch surface has mounted.

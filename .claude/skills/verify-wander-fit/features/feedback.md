@@ -9,7 +9,7 @@ An athlete rates the app privately, reports a bug, or requests a feature from in
 - `store-review-split`: the native store review (`expo-store-review`) never depends on the private rating. It asks on objective milestones (5th completed workout or 1st completed phase check-in, 90-day cooldown, no wait after a private rating) and only when `EXPO_PUBLIC_ENABLE_STORE_REVIEW` is set.
 - `bug-report` saves the title, details and severity in `bug_reports`. Preview the screen, control, platform, app version and, when signed in, relevant workout, exercise and set. Exclude URLs, replay IDs, credentials and attachments. Profile lets the athlete change the affected screen.
 - `feature-request`: one of six categories, a title and details write to `feature_requests`.
-- `guards`: `isInternal` is set server-side from verified Clerk emails in Convex `INTERNAL_EMAILS`; 10 submissions an hour; `gppSessionId` must belong to the athlete; triage functions are `internal*` only; `e2e.remove` deletes all four feedback tables for a persona.
+- `guards`: `isInternal` is set server-side from verified Clerk emails in Convex `INTERNAL_EMAILS`; 20 submissions a rolling hour by default (`FEEDBACK_RATE_LIMIT_PER_HOUR`: a number, or `off`/`0` for none; internal testers exempt), refused with a ConvexError that says how many minutes to wait; `gppSessionId` must belong to the athlete; triage functions are `internal*` only; `e2e.remove` deletes all four feedback tables for a persona.
 
 ## How to get to it (user POV)
 

@@ -73,6 +73,14 @@
       "azimuth": 59,
       "aspect": 1
     },
+    "drop_landing": {
+      "slugs": ["drop_landing"],
+      "frames": 101,
+      "fps": 20,
+      "pose_phase": 0.35,
+      "azimuth": 59,
+      "aspect": 1
+    },
     "deceleration_skater_jump": {
       "slugs": ["deceleration_skater_jump"],
       "frames": 71,
