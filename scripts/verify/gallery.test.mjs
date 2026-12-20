@@ -125,7 +125,6 @@ describe('buildGallery', () => {
   it('shows missing platforms as not run, with the issue that adds them', () => {
     const model = buildGallery({ flows: ['sign-in'], entries: [] })
     const html = renderGallery(model)
-    expect(html).toContain('Not run yet (#83)')
     expect(html).toContain('Not run yet (#84)')
     expect(html).toContain('No evidence yet')
     const repo = process.env.GITHUB_REPOSITORY || 'ahmadao2214/asrafit'
@@ -162,6 +161,41 @@ describe('buildGallery', () => {
     expect(cellOf(model, 'workout-loop', 'web').stale).toBe(false)
     expect(renderGallery(model)).toContain('uploaded no evidence for this flow')
     expect(renderGallery(model)).not.toContain('older evidence')
+  })
+
+  it('says why an Android cell is empty instead of showing a broken image', () => {
+    const latest = { runId: 20, runUrl: 'https://github.com/o/r/actions/runs/20' }
+    const flowsByPlatform = { web: ['sign-in', 'history'], android: ['sign-in', 'native-launch'] }
+    const flows = ['sign-in', 'history', 'native-launch']
+    const textOf = (android, flow, platform) =>
+      cellOf(buildGallery({ flows, entries: [], android, flowsByPlatform }), flow, platform).notRun
+    expect(textOf({ latest }, 'sign-in', 'android')).toBe(
+      'No evidence from the latest Android nightly run'
+    )
+    expect(textOf({ latest: null, unreadable: true }, 'sign-in', 'android')).toBe(
+      'Android evidence could not be read for this build'
+    )
+    expect(textOf({ latest: null }, 'sign-in', 'android')).toBe('No evidence yet')
+    expect(textOf({ latest }, 'history', 'android')).toBe('Not run on Android')
+    expect(textOf({ latest }, 'native-launch', 'web')).toBe('Not run on Web')
+    const html = renderGallery(buildGallery({ flows, entries: [], android: { latest } }))
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<video')
+  })
+
+  it('flags Android evidence from before the latest nightly, and links that nightly', () => {
+    const android = { latest: { runId: 20, runUrl: 'https://github.com/o/r/actions/runs/20' } }
+    const page = (runId) =>
+      renderGallery(
+        buildGallery({
+          flows: ['sign-in'],
+          entries: [entry({ platform: 'android', runId })],
+          android,
+        })
+      )
+    expect(page(19)).toContain('This evidence is from an earlier one')
+    expect(page(19)).toContain('href="https://github.com/o/r/actions/runs/20"')
+    expect(page(20)).not.toContain('This evidence is from an earlier one')
   })
 
   it('flags nothing when the run did not record what it uploaded', () => {

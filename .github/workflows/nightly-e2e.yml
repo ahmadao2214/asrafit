@@ -2,8 +2,8 @@
 # sweep of leaked test athletes, then the evidence gallery on GitHub Pages
 # (#85). The repo's Pages source must be set to "GitHub Actions" once, or the
 # deploy job fails.
-# Android (#83) and iOS (#84) runs will add jobs here; the gallery already
-# has their columns.
+# Android runs in its own workflow (android-e2e.yml), and the gallery shows its
+# latest finished nightly. iOS (#84) will add its evidence to the column it has.
 name: Nightly E2E
 
 on:
@@ -282,8 +282,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # Newest e2e-<platform>-<flow> artifact from main for every flow,
-      # whichever workflow uploaded it.
+      # Newest e2e-web-<flow> and e2e-ios-<flow> artifact from main, whichever
+      # workflow uploaded it, and e2e-android from the latest finished Android
+      # nightly. That one starts 30 minutes after this workflow, so it is
+      # usually last night's. Only scrubbed runs, and never their logs.
       - name: Collect newest evidence
         env:
           GH_TOKEN: ${{ github.token }}
