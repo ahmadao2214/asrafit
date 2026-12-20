@@ -458,6 +458,9 @@ export function loggedSummary(
   const parsed = parseDose(prescribedReps)
   const unit = parsed?.unit ?? 'reps'
   const count = (set: SetData) => {
+    if (loggedInSeconds && set.repsCompleted == null && set.durationSeconds == null) {
+      return 'Duration unavailable'
+    }
     if (unit !== 'seconds' && set.repsCompleted == null && set.durationSeconds != null) {
       return `${set.durationSeconds}s`
     }

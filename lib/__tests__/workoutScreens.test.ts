@@ -448,6 +448,10 @@ describe('loggedSummary', () => {
   it('uses saved seconds when no timed prescription is available', () => {
     const timed = { completed: true, skipped: false, durationSeconds: 27 }
     expect(loggedSummary([timed], '?')).toBe('27s')
+    const unknown = { completed: true, skipped: false }
+    expect(loggedSummary([logged(30), timed, unknown], '?', true)).toBe(
+      '30s, 27s, Duration unavailable'
+    )
     expect(loggedSummary([timed], '30s each side')).toBe('27s each side')
   })
 
