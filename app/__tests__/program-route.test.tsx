@@ -195,7 +195,7 @@ describe('Program route', () => {
     )
     mockCalendar = undefined
     const { getByText, queryByRole, rerender } = render(route(), { wrapper })
-    expect(getByText('Loading...')).toBeTruthy()
+    expect(getByText('Loading…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
     expect(queryByRole('button', { name: /report/i })).toBeNull()
     mockCalendar = null
     rerender(route())

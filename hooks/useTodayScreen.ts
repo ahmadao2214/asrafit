@@ -3,6 +3,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
 import { api } from '../convex/_generated/api'
 import { useAuth } from './useAuth'
+import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useCurrentDate } from './useCurrentDate'
 import { usePauseAbandonedSession } from './usePauseAbandonedSession'
 import { useStartWorkout } from './useStartWorkout'
@@ -107,6 +108,7 @@ export function useTodayScreen(): TodayScreenModel {
   // today follow their clock, not the server's UTC day
   const athleteDay = user ? athleteDayOf(now) : 'skip'
   const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
+  useRememberAthleteSport(Boolean(user), programState)
   const todayWorkout = useQuery(api.scheduleOverrides.getTodayWorkout, athleteDay)
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)

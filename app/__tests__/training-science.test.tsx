@@ -11,6 +11,8 @@ const mockNavigate = jest.fn()
 const mockDismiss = jest.fn()
 let mockCanDismiss = false
 
+// The loading screens' mark runs on reanimated, whose worklets runtime doesn't load under Jest
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => {
     if (name === 'getCurrentProgramState') return mockProgram

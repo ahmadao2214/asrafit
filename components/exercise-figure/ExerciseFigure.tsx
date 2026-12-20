@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, PixelRatio, View } from 'react-native'
-import { useIsFocused } from 'expo-router'
 import type { CanvasRef, RNCanvasContext } from 'react-native-webgpu'
+import { useScreenFocused } from '../../hooks/useScreenFocused'
 import type { FigurePalette } from '../../lib/exerciseFigure/palette'
 import type {
   CreateFigureRenderer,
@@ -105,19 +105,6 @@ function FigureFallback({
       style={{ width, height, borderRadius: 12, backgroundColor: 'rgba(127,127,127,0.12)' }}
     />
   )
-}
-
-/**
- * True while the enclosing screen is focused; true outside a route tree.
- * Expo Router ships its own copy of React Navigation, so this must be its
- * `useIsFocused`: the context of `@react-navigation/native` is never set.
- */
-function useScreenFocused(): boolean {
-  try {
-    return useIsFocused()
-  } catch {
-    return true
-  }
 }
 
 function useAppActive(): boolean {

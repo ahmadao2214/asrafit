@@ -1,6 +1,7 @@
 import { BugAction } from '../../feedback/BugAction'
 import React from 'react'
-import { Spinner, YStack } from 'tamagui'
+import { YStack } from 'tamagui'
+import { LoadingScreen } from '../../loading'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { Body, SystemThemeProvider, TextAction, useSystemRoles } from '../../system'
 
@@ -9,7 +10,7 @@ export interface WorkoutStatusScreenProps {
   scheme?: Scheme
   /** What the athlete is waiting for, or what went wrong. */
   message: string
-  /** Show a spinner above the message. */
+  /** A wait: the shared sport loading mark over the message (#238). */
   loading?: boolean
   /** Only for a missing workout or an empty exercise list. */
   reportable?: boolean
@@ -21,12 +22,11 @@ export interface WorkoutStatusScreenProps {
 
 function WorkoutStatusInner({
   message,
-  loading = false,
   reportable,
   actionLabel,
   onAction,
   testID,
-}: Omit<WorkoutStatusScreenProps, 'sport' | 'scheme'>) {
+}: Omit<WorkoutStatusScreenProps, 'sport' | 'scheme' | 'loading'>) {
   const roles = useSystemRoles()
   return (
     <YStack
@@ -38,7 +38,6 @@ function WorkoutStatusInner({
       gap="$3"
       px="$4"
     >
-      {loading ? <Spinner size="large" color={roles.words} /> : null}
       <Body text="center">{message}</Body>
       {actionLabel ? (
         <TextAction label={actionLabel} onPress={onAction} testID={`${testID}-action`} />
@@ -50,15 +49,19 @@ function WorkoutStatusInner({
 
 /**
  * A workout route with nothing to show yet, or nothing to show at all:
- * loading, not found, or no exercises. Instrument ground, words, and at most
- * one text action.
+ * loading (the shared sport loading mark), not found, or no exercises.
+ * Instrument ground, words, and at most one text action.
  */
 export function WorkoutStatusScreen({
   sport = DEFAULT_SPORT,
   scheme = 'chalkboard',
   testID = 'workout-status',
+  loading = false,
   ...rest
 }: WorkoutStatusScreenProps) {
+  if (loading) {
+    return <LoadingScreen sport={sport} scheme={scheme} message={rest.message} testID={testID} />
+  }
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
       <WorkoutStatusInner testID={testID} {...rest} />

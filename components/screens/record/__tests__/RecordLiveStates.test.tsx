@@ -17,6 +17,7 @@ import { RecordLoadingScreen } from '../RecordLoadingScreen'
 import { TrainingScienceScreen } from '../TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../UnderstandingNumbersScreen'
 
+jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -223,11 +224,11 @@ describe('Training Science, with real-data states', () => {
 })
 
 describe('RecordLoadingScreen', () => {
-  it('shows a spinner and Loading... on the instrument ground', () => {
+  it('shows the loading mark and Loading… on the instrument ground', () => {
     const { getByTestId, getByText } = renderIt(
       <RecordLoadingScreen sport="soccer" scheme="whiteboard" testID="x" />
     )
-    expect(getByText('Loading...')).toBeTruthy()
+    expect(getByText('Loading…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
     const style = Array.isArray(getByTestId('x').props.style)
       ? Object.assign({}, ...getByTestId('x').props.style)
       : getByTestId('x').props.style

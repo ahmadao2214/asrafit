@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Redirect, type Href } from 'expo-router'
 import { LoadingGround } from './launch/LoadingGround'
 import { useAuth } from '../hooks/useAuth'
+import { rememberAthleteSport } from '../lib/loadingMark'
 
 interface AuthGuardProps {
   children: React.ReactNode
@@ -57,6 +58,12 @@ export function AuthGuard({
  */
 export function AthleteOnlyRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth()
+  const signedOut = !isLoading && !isAuthenticated
+  // The athlete's screens unmount the moment the session ends, before their own
+  // hooks can forget the sport. This guard stays, so it forgets it (also on expiry).
+  useEffect(() => {
+    if (signedOut) rememberAthleteSport(null)
+  }, [signedOut])
 
   if (isLoading) {
     return <LoadingGround />

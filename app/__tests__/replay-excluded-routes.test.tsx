@@ -5,6 +5,8 @@ import config from '../../tamagui.config'
 
 // The stack's screens stand in as one marker, so a test can see whether they
 // are drawn inside the replay-excluded surface
+// The loading screens' mark runs on reanimated, whose worklets runtime doesn't load under Jest
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('expo-router', () => {
   const { createElement } = jest.requireActual('react')
   const { Text: RNText } = jest.requireActual('react-native')

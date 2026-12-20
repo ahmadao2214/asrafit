@@ -520,7 +520,7 @@ describe('Finishing a workout', () => {
   it('waits on the instrument ground while the session loads', () => {
     mockSession = undefined
     const { getByText } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
-    expect(getByText('Loading workout...')).toBeTruthy()
+    expect(getByText('Loading workout…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
   })
 
   it('uses the just-completed slot when a late calendar also has a later repeat', async () => {
