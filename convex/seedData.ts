@@ -966,7 +966,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Lie on your side with hips and knees bent to 90 degrees and both arms straight out in front at shoulder height, palms together. Keep your knees stacked and pressed together. Open the top arm up and over toward the floor behind you, turning your chest and head with it. Feel the stretch across your chest and through your upper back. Turn only as far as your knees stay together; the common fault is the top knee lifting so the low back twists instead. Breathe out as you open, return, and repeat before you switch sides.',
+      'Start on hands and knees with your knees under your hips. Keep your left hand on the floor and rest your right hand behind your head. Bring your right elbow toward your left wrist. Breathe out as you turn your chest and lift your elbow toward the ceiling. Keep your hips still and let the movement come from your upper back. Return slowly, then repeat on the other side.',
   },
 
   // ─────────────────────────────────────────────────────────────────────────────

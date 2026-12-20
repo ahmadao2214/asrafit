@@ -53,6 +53,13 @@ describe('exercise descriptions in the plans', () => {
     }
   })
 
+  it('cues the hands-and-knees Thoracic Rotation shown in the demo', () => {
+    const cues = bySlug.get('thoracic_rotation')?.instructions ?? ''
+    expect(cues).toMatch(/hands and knees/i)
+    expect(cues).toMatch(/hand behind your head/i)
+    expect(cues).toMatch(/elbow toward the ceiling/i)
+  })
+
   it('states box heights in both inches and centimeters, like Drop Landing', () => {
     const oneSystem = ['box_jump', 'depth_jump', 'drop_landing'].filter(
       (slug) => !/\d+-\d+ in \(\d+-\d+ cm\)/.test(bySlug.get(slug)?.instructions ?? '')
