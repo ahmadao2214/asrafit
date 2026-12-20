@@ -36,7 +36,7 @@ Hold back for now: the screenshot-taken offer (iOS only tells the app that a scr
 ## Copy that would change
 
 - Sheet subtitle, from "Text only. Leave out names, email addresses, sign-in codes and health information." to something like: "You can attach a screenshot of this screen. Check it first, and leave out names, email addresses, sign-in codes and health information."
-- Privacy policy, the Feedback line: add "adults can attach a screenshot or screen recording they choose", who sees it, the 90-day retention and deletion with the account. Revise the "we do not record your screen" line together with #309. Per the policy's own promise, publish the new version before the build that collects attachments.
+- Privacy policy, the Feedback line: add "adults can attach a screenshot or screen recording they choose", who sees it, the 90-day retention and deletion with the account. If the current notice still rules out screen recording, update that language as part of #309. Per the policy's own promise, publish the new version before the build that collects attachments.
 - App Store and Play data answers: "Photos or videos" and "Other user content", collected, linked to the account, not used for tracking.
 
 ## Decisions for Azhar
