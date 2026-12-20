@@ -1,4 +1,4 @@
-import { internalMutation } from './_generated/server'
+import { internalMutation, internalQuery } from './_generated/server'
 import { v } from 'convex/values'
 
 export const seed = internalMutation({
@@ -9,8 +9,10 @@ export const seed = internalMutation({
     days: v.number(),
     weeks: v.number(),
     redo: v.boolean(),
+    /** Templates for every phase, and no finished workouts. */
+    fresh: v.optional(v.boolean()),
   },
-  handler: async ({ db }, { subject, week, day, days, weeks, redo }) => {
+  handler: async ({ db }, { subject, week, day, days, weeks, redo, fresh }) => {
     const now = Date.now()
     const dayMs = 86400000
     const userId = await db.insert('users', {
@@ -46,7 +48,7 @@ export const seed = internalMutation({
       updatedAt: now,
     })
     const templates = {}
-    if (redo) {
+    if (redo || fresh) {
       let catalog = await db.query('program_templates').collect()
       if (!catalog.length) {
         const exerciseId = await db.insert('exercises', {
@@ -54,34 +56,36 @@ export const seed = internalMutation({
           slug: 'goblet_squat',
           tags: ['squat'],
         })
-        for (let week = 1; week <= 4; week++) {
-          for (let day = 1; day <= 2; day++) {
-            await db.insert('program_templates', {
-              gppCategoryId: 2,
-              phase: 'GPP',
-              skillLevel: 'Moderate',
-              week,
-              day,
-              name: `W${week}D${day}`,
-              estimatedDurationMinutes: 30,
-              exercises: [
-                {
-                  exerciseId,
-                  sets: 1,
-                  reps: '10',
-                  restSeconds: 60,
-                  orderIndex: 0,
-                  section: 'main',
-                },
-              ],
-            })
+        for (const phase of ['GPP', 'SPP', 'SSP']) {
+          for (let week = 1; week <= 4; week++) {
+            for (let day = 1; day <= 2; day++) {
+              await db.insert('program_templates', {
+                gppCategoryId: 2,
+                phase,
+                skillLevel: 'Moderate',
+                week,
+                day,
+                name: `${phase === 'GPP' ? '' : `${phase} `}W${week}D${day}`,
+                estimatedDurationMinutes: 30,
+                exercises: [
+                  {
+                    exerciseId,
+                    sets: 3,
+                    reps: '10',
+                    restSeconds: 60,
+                    orderIndex: 0,
+                    section: 'main',
+                  },
+                ],
+              })
+            }
           }
         }
         catalog = await db.query('program_templates').collect()
       }
       for (const { name, phase, week, day, _id: templateId, exercises } of catalog) {
         templates[name] = templateId
-        if (week > 2) continue
+        if (fresh || phase !== 'GPP' || week > 2) continue
         const completedAt = now - (10 - week * 2 - day) * dayMs
         await db.insert('gpp_workout_sessions', {
           userId,
@@ -103,5 +107,31 @@ export const seed = internalMutation({
       }
     }
     return { programId, templates }
+  },
+})
+
+/** The stored program and its sessions, oldest first. */
+export const inspect = internalQuery({
+  args: { programId: v.id('user_programs') },
+  handler: async ({ db }, { programId }) => ({
+    program: await db.get(programId),
+    sessions: await db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_program', (q) => q.eq('userProgramId', programId))
+      .collect(),
+  }),
+})
+
+/** Moves a session's clock back, as if `minutes` had passed with no save or heartbeat. */
+export const age = internalMutation({
+  args: { sessionId: v.id('gpp_workout_sessions'), minutes: v.number() },
+  handler: async ({ db }, { sessionId, minutes }) => {
+    const session = await db.get(sessionId)
+    const back = (time) => (time === undefined ? undefined : time - minutes * 60000)
+    await db.patch(sessionId, {
+      startedAt: back(session.startedAt),
+      lastActiveAt: back(session.lastActiveAt),
+      pausedAt: back(session.pausedAt),
+    })
   },
 })
