@@ -5,7 +5,7 @@
  * (scripts/lottie/motion.mjs): a squash, three hops that get lower, a rest.
  */
 import { getSportSlug } from './intakeUI'
-import { SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from './sportMarks'
+import { SPORT_MARK_GRID, type SportMarkLayer } from './sportMarks'
 import { isSportSlug, type SportSlug } from './sportTokens'
 
 /**
@@ -38,15 +38,9 @@ export const LOADING_LOOP_MS: Readonly<Record<LoadingMarkVariant, number>> = {
   lap: 1300,
 }
 
-/** The neutral fallback: a plain ball, for a sport the app does not know yet. */
-export const NEUTRAL_MARK: readonly SportMarkLayer[] = [
-  { kind: 'body', d: 'M12 50A38 38 0 1 0 88 50A38 38 0 1 0 12 50Z' },
-]
-
 /**
- * A known sport's slug, or null. Unlike resolveSportSlug, an unknown or
- * missing sport is not basketball here: the loading mark falls back to the
- * neutral ball instead of guessing.
+ * A known sport's slug, or null for the AsraFit logo. The default theme
+ * may use basketball before the athlete chooses a sport.
  */
 export function loadingSport(input: string | null | undefined): SportSlug | null {
   if (!input) return null
@@ -59,7 +53,7 @@ export function loadingSport(input: string | null | undefined): SportSlug | null
  * The athlete's sport, as the last screen that read their program saw it. A
  * loading screen reads it without a query of its own, so a wait after Today
  * or Program shows the athlete's sport, and a cold deep link, before any
- * program has loaded, shows the neutral ball. Signing out forgets it.
+ * program has loaded, shows the AsraFit logo. Signing out forgets it.
  */
 let rememberedSport: SportSlug | null = null
 const rememberedListeners = new Set<() => void>()
@@ -83,10 +77,6 @@ export function rememberedAthleteSport(): SportSlug | null {
   return rememberedSport
 }
 
-export function loadingMarkLayers(sport: SportSlug | null): readonly SportMarkLayer[] {
-  return sport ? SPORT_MARKS[sport] : NEUTRAL_MARK
-}
-
 /**
  * How the mark turns while it hops, after the First Run families: a ball
  * spins its seams, an oval flips end over end, anything else rocks.
@@ -105,8 +95,8 @@ const ROUND: ReadonlySet<SportSlug> = new Set([
 ])
 const OVAL: ReadonlySet<SportSlug> = new Set(['football', 'rugby'])
 
-export function hopFamily(sport: SportSlug | null): HopFamily {
-  if (!sport || ROUND.has(sport)) return 'spin'
+export function hopFamily(sport: SportSlug): HopFamily {
+  if (ROUND.has(sport)) return 'spin'
   if (OVAL.has(sport)) return 'tumble'
   return 'tilt'
 }

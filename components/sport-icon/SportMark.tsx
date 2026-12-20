@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from '../../lib/sportMarks'
+import { SPORT_MARKS, SPORT_MARK_GRID } from '../../lib/sportMarks'
 import { resolveSportSlug } from '../../lib/sportTokens'
 
 /**
@@ -21,8 +21,6 @@ export interface SportMarkProps {
   color: string
   /** The surface behind the mark. A solid mark cuts its seams out in this colour. */
   ground: string
-  /** Draw these layers instead of the sport's, such as the loading mark's neutral ball. */
-  layers?: readonly SportMarkLayer[]
   testID?: string
 }
 
@@ -54,7 +52,6 @@ export function SportMark({
   finish = 'line',
   color,
   ground,
-  layers,
   testID,
 }: SportMarkProps) {
   const weights = sportMarkWeights(size)
@@ -68,7 +65,7 @@ export function SportMark({
       testID={testID}
       {...HIDDEN}
     >
-      {(layers ?? SPORT_MARKS[resolveSportSlug(sport)]).map((layer, index) => {
+      {SPORT_MARKS[resolveSportSlug(sport)].map((layer, index) => {
         if (layer.kind === 'patch') return <Path key={index} d={layer.d} fill={detail} />
         if (layer.kind === 'seam') {
           return (

@@ -18,7 +18,7 @@ import type { Scheme } from '../../lib/sportTokens'
  * `&wait=3000` the wait ends after that long and a stand-in screen arrives,
  * then it starts again, so the delay, the loop and the stop all show. Lists
  * (`sport=soccer,football,none&scheme=chalkboard,whiteboard`) step one item
- * per round; `none` is the neutral ball. It sits
+ * per round; `none` is the AsraFit logo. It sits
  * outside the route groups, so no auth guard applies; release builds send it
  * to the root.
  */

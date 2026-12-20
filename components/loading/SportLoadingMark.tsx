@@ -24,25 +24,28 @@ import {
   hopFamily,
   hopPose,
   lapAngle,
-  loadingMarkLayers,
   markFootroom,
   pathLength,
   type HopFamily,
   type LoadingMarkVariant,
 } from '../../lib/loadingMark'
-import { SPORT_MARK_GRID, type SportMarkLayer } from '../../lib/sportMarks'
+import { SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from '../../lib/sportMarks'
 import type { SportSlug } from '../../lib/sportTokens'
 import { SportMark, sportMarkWeights } from '../sport-icon/SportMark'
 
 const AnimatedPath = Animated.createAnimatedComponent(Path)
 
+const DEFAULT_MARK_SIZE = 72
+export function hopHeight(size = DEFAULT_MARK_SIZE) {
+  return size * 1.6
+}
+
 export interface SportLoadingMarkProps {
-  /** A known sport, or null for the neutral ball. */
-  sport: SportSlug | null
+  sport: SportSlug
   variant: LoadingMarkVariant
   /** The mark's width and height, points. */
   size?: number
-  /** The pen: the sport's marker, or the words for the neutral ball. */
+  /** The sport's marker colour. */
   color: string
   /** The words, for the lap's quiet mark and the hop's ground line. */
   words: string
@@ -105,7 +108,7 @@ function useClocks(variant: LoadingMarkVariant, still: boolean): Clocks {
 export function SportLoadingMark({
   sport,
   variant,
-  size = 72,
+  size = DEFAULT_MARK_SIZE,
   color,
   words,
   ground,
@@ -113,10 +116,9 @@ export function SportLoadingMark({
   testID = 'loading-mark',
 }: SportLoadingMarkProps) {
   const { t, intro } = useClocks(variant, still)
-  const layers = loadingMarkLayers(sport)
   const hops = variant === 'hop' || variant === 'draw-hop'
   const box = hops
-    ? { width: size * 1.25, height: size * 1.6 }
+    ? { width: size * 1.25, height: hopHeight(size) }
     : { width: size * 1.25, height: size * 1.25 }
   return (
     <View
@@ -126,21 +128,21 @@ export function SportLoadingMark({
     >
       {hops ? (
         <HopMark
+          sport={sport}
           t={t}
           intro={variant === 'draw-hop' && !still ? intro : null}
           family={hopFamily(sport)}
-          layers={layers}
           size={size}
           color={color}
           words={words}
           ground={ground}
         />
       ) : variant === 'draw' ? (
-        <DrawMark t={t} layers={layers} size={size * 1.1} color={color} still={still} />
+        <DrawMark t={t} sport={sport} size={size * 1.1} color={color} still={still} />
       ) : (
         <LapMark
+          sport={sport}
           t={t}
-          layers={layers}
           size={size * 1.25}
           color={color}
           words={words}
@@ -154,7 +156,7 @@ export function SportLoadingMark({
 
 interface PartProps {
   t: SharedValue<number>
-  layers: readonly SportMarkLayer[]
+  sport: SportSlug
   size: number
   color: string
 }
@@ -165,10 +167,10 @@ interface PartProps {
  * the hop rests, so the first hop leaves from the finished drawing.
  */
 function HopMark({
+  sport,
   t,
   intro,
   family,
-  layers,
   size,
   color,
   words,
@@ -179,6 +181,7 @@ function HopMark({
   words: string
   ground: string
 }) {
+  const layers = SPORT_MARKS[sport]
   // set the drawing itself, not its grid square, down on the line
   const rest = useMemo(() => markFootroom(layers) * size, [layers, size])
   const body = useAnimatedStyle(() => {
@@ -211,14 +214,7 @@ function HopMark({
           {intro ? (
             <DrawInMark intro={intro} layers={layers} size={size} color={color} />
           ) : (
-            <SportMark
-              sport="basketball"
-              layers={layers}
-              size={size}
-              finish="tint"
-              color={color}
-              ground={ground}
-            />
+            <SportMark sport={sport} size={size} finish="tint" color={color} ground={ground} />
           )}
         </Animated.View>
       </Animated.View>
@@ -344,7 +340,8 @@ function DrawInLayer({
 }
 
 /** Draw: the outline writes in like chalk, the seams follow, it holds, then wipes. */
-function DrawMark({ t, layers, size, color, still }: PartProps & { still: boolean }) {
+function DrawMark({ t, sport, size, color, still }: PartProps & { still: boolean }) {
+  const layers = SPORT_MARKS[sport]
   // a chalk line, a little heavier than the picker's, so the stroke reads as it moves
   const base = sportMarkWeights(size)
   const weights = { outline: base.outline * 1.5, seam: base.seam * 1.4, fine: base.fine * 1.4 }
@@ -413,13 +410,17 @@ function DrawLayer({
 /** Lap: the mark holds still in the words while the sport's pen runs laps around it. */
 function LapMark({
   t,
-  layers,
+  sport,
   size,
   color,
   words,
   ground,
   still,
-}: PartProps & { words: string; ground: string; still: boolean }) {
+}: PartProps & {
+  words: string
+  ground: string
+  still: boolean
+}) {
   const ring = useAnimatedStyle(() => ({
     transform: [{ rotate: `${lapAngle(t.value)}deg` }],
   }))
@@ -446,13 +447,7 @@ function LapMark({
           </Svg>
         </Animated.View>
       )}
-      <SportMark
-        sport="basketball"
-        layers={layers}
-        size={inner}
-        color={still ? color : words}
-        ground={ground}
-      />
+      <SportMark sport={sport} size={inner} color={still ? color : words} ground={ground} />
     </View>
   )
 }

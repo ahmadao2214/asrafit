@@ -12,7 +12,7 @@ export interface FirstRunLoadingProps {
 /**
  * The First Run's wait while the draft and the sports list load: the shared
  * sport loading mark (#238) on the instrument ground, no play. There is no
- * saved program here, so the mark is the sport given, or the neutral ball;
+ * saved program here, so the mark is the sport given, or the AsraFit logo;
  * never a sport remembered from an account that signed out.
  */
 export function FirstRunLoading({

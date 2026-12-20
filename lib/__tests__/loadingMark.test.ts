@@ -4,7 +4,6 @@ import {
   DRAW_IN_MS,
   DRAW_WIPE_UNTIL,
   LOADING_MARK_VARIANTS,
-  NEUTRAL_MARK,
   drawInFillWindow,
   drawInGroundWindow,
   drawInProgress,
@@ -14,7 +13,6 @@ import {
   hopFamily,
   hopPose,
   lapAngle,
-  loadingMarkLayers,
   loadingSport,
   markFootroom,
   pathLength,
@@ -39,11 +37,6 @@ describe('loadingSport', () => {
     expect(loadingSport('')).toBeNull()
     expect(loadingSport('Quidditch')).toBeNull()
   })
-
-  it('draws the neutral ball for an unknown sport', () => {
-    expect(loadingMarkLayers(null)).toBe(NEUTRAL_MARK)
-    expect(loadingMarkLayers('soccer')).toBe(SPORT_MARKS.soccer)
-  })
 })
 
 describe('remembered sport', () => {
@@ -64,7 +57,6 @@ describe('remembered sport', () => {
 describe('hopFamily', () => {
   it('spins balls, tumbles ovals and rocks everything else', () => {
     expect(hopFamily('basketball')).toBe('spin')
-    expect(hopFamily(null)).toBe('spin')
     expect(hopFamily('football')).toBe('tumble')
     expect(hopFamily('rugby')).toBe('tumble')
     expect(hopFamily('weightlifting')).toBe('tilt')
@@ -149,8 +141,8 @@ describe('pathLength', () => {
     expect(pathLength('M0 0H10V10Z')).toBeCloseTo(20 + Math.hypot(10, 10))
   })
 
-  it('measures the neutral ball as a circle of radius 38', () => {
-    expect(pathLength(NEUTRAL_MARK[0].d)).toBeCloseTo(2 * Math.PI * 38, 0)
+  it('measures the basketball outline as a circle of radius 38', () => {
+    expect(pathLength(SPORT_MARKS.basketball[0].d)).toBeCloseTo(2 * Math.PI * 38, 0)
   })
 
   it('measures a quadratic curve between its chord and its control polygon', () => {
@@ -171,7 +163,7 @@ describe('pathLength', () => {
 
 describe('markFootroom', () => {
   it('sets a ball on its line and lifts a mark drawn high on the grid down to it', () => {
-    expect(markFootroom(NEUTRAL_MARK)).toBeCloseTo(0.12, 2)
+    expect(markFootroom(SPORT_MARKS.basketball)).toBeCloseTo(0.12, 2)
     expect(markFootroom(SPORT_MARKS.weightlifting)).toBeGreaterThan(
       markFootroom(SPORT_MARKS.basketball)
     )

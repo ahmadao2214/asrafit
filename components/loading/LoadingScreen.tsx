@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { AccessibilityInfo, Platform } from 'react-native'
+import { AccessibilityInfo, Image, Platform, View } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -19,7 +19,8 @@ import {
 } from '../../lib/loadingMark'
 import { DEFAULT_SPORT, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
 import { Body, SystemThemeProvider, useSystemRoles } from '../system'
-import { SportLoadingMark } from './SportLoadingMark'
+import { SplashMark, splashSource, useSplashDraw } from '../launch/SplashMark'
+import { hopHeight, SportLoadingMark } from './SportLoadingMark'
 
 export interface LoadingScreenProps {
   /** What the athlete is waiting for. The one status a screen reader hears, once it shows. */
@@ -29,7 +30,7 @@ export interface LoadingScreenProps {
   sport?: Sport | string
   /**
    * The sport the mark draws. Leave it out to use the athlete's remembered
-   * sport; null, or a sport the app does not know, draws the neutral ball.
+   * sport; null, or a sport the app does not know, draws the AsraFit logo.
    */
   markSport?: string | null
   /** For the comparison lab only; the app uses DEFAULT_LOADING_MARK. */
@@ -45,6 +46,28 @@ export interface LoadingScreenProps {
 
 // The design system's strong ease-out (DESIGN.md, Program's Week Ruler)
 const FADE_EASE = Easing.bezier(0.23, 1, 0.32, 1)
+
+function AnimatedLogo({ scheme }: { scheme: Scheme }) {
+  const { ms, inkReady } = useSplashDraw(true)
+  return <SplashMark size={112} scheme={scheme} ms={ms} onLoad={inkReady} />
+}
+
+function LoadingLogo({ scheme, still }: { scheme: Scheme; still: boolean }) {
+  // Match the height of Draw into Hop so a late sport never moves the status.
+  return (
+    <View
+      testID="loading-mark"
+      aria-hidden
+      style={{ height: hopHeight(), justifyContent: 'center', pointerEvents: 'none' }}
+    >
+      {still ? (
+        <Image source={splashSource(scheme)} fadeDuration={0} style={{ width: 112, height: 112 }} />
+      ) : (
+        <AnimatedLogo scheme={scheme} />
+      )}
+    </View>
+  )
+}
 
 function LoadingInner({
   message,
@@ -72,7 +95,6 @@ function LoadingInner({
     rememberedAthleteSport
   )
   const sport = markSport === undefined ? remembered : loadingSport(markSport)
-  const color = sport ? sportTheme(sport, roles.scheme).marker.hex : roles.words
   const groundColor = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   // Unknown Reduce Motion (native's first tick) counts as reduced: nothing starts moving.
   const still = reduced !== false
@@ -109,16 +131,19 @@ function LoadingInner({
         native they are announced once (above).
       */}
       <Animated.View style={[{ alignItems: 'center', gap: 16 }, fade]} aria-hidden={!shown}>
-        {shown ? (
-          <SportLoadingMark
-            sport={sport}
-            variant={variant}
-            color={color}
-            words={roles.words}
-            ground={groundColor}
-            still={still}
-          />
-        ) : null}
+        {shown &&
+          (sport ? (
+            <SportLoadingMark
+              sport={sport}
+              variant={variant}
+              color={sportTheme(sport, roles.scheme).marker.hex}
+              words={roles.words}
+              ground={groundColor}
+              still={still}
+            />
+          ) : (
+            <LoadingLogo scheme={roles.scheme} still={still} />
+          ))}
         <Body text="center">{web && !shown ? '' : message}</Body>
       </Animated.View>
       {children}
