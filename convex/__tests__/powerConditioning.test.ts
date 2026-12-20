@@ -179,6 +179,7 @@ describe('Power & Conditioning', () => {
       expect(setEditData({ exercise: shown, sets: [], setIndex: 0 })).toMatchObject({
         countLabel: 'seconds',
         reps: 15,
+        usesConditioningRpe: true,
       })
       if (slug === 'mountain_climbers') {
         const otherDay = prescribeTemplateExercise({

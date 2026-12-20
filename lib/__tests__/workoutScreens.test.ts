@@ -445,6 +445,12 @@ describe('loggedSummary', () => {
     expect(loggedSummary([logged(12)], '12')).toBe('12')
   })
 
+  it('uses saved seconds when no timed prescription is available', () => {
+    const timed = { completed: true, skipped: false, durationSeconds: 27 }
+    expect(loggedSummary([timed], '?')).toBe('27s')
+    expect(loggedSummary([timed], '30s each side')).toBe('27s each side')
+  })
+
   it('leaves skipped sets out, and says when nothing was logged', () => {
     expect(loggedSummary([logged(6, 135), { completed: false, skipped: true }], '6')).toBe(
       '135 lb × 6'
@@ -914,10 +920,9 @@ describe('setEditData and editedSet', () => {
   })
 
   it('opens a set with no weight at 0', () => {
-    expect(setEditData({ exercise: plank, sets: [open], setIndex: 0 })).toMatchObject({
-      reps: 30,
-      load: 0,
-    })
+    const data = setEditData({ exercise: plank, sets: [open], setIndex: 0 })
+    expect(data).toMatchObject({ reps: 30, load: 0 })
+    expect(data.usesConditioningRpe).toBeUndefined()
   })
 
   it('saves the edit as a logged set, and a load of 0 as no load', () => {

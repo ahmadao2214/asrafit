@@ -22,6 +22,7 @@ import {
   type CategoryId,
   type AgeGroup,
   type Phase,
+  getDoseKind,
   getExperienceBucket,
   normalizeAgeGroup,
   prescribeTemplateExercise,
@@ -615,6 +616,10 @@ async function reviewedLifts(
         exerciseSlug: exercise?.slug || 'unknown',
         prescribedSets: allocatedSets(record, () => prescription?.sets ?? slot?.sets),
         prescribedReps: prescription?.reps ?? slot?.reps ?? '?',
+        // Legacy holds can store seconds in repsCompleted. The catalogue still
+        // identifies a hold after its slot disappears, even without its dose.
+        loggedInSeconds:
+          (!prescription && exercise !== null && getDoseKind(exercise) === 'hold') || undefined,
         completed: record.completed,
         skipped: record.skipped,
         sets: record.sets.map((set, setIdx) => ({

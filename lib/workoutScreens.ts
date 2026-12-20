@@ -23,7 +23,7 @@ import {
   type ExerciseCompletion,
   type SetData,
 } from './workoutExecution'
-import { countsLiftedReps } from '../convex/intensityScaling'
+import { countsLiftedReps, getDoseKind } from '../convex/intensityScaling'
 import type { RestReading } from './restTimer'
 import { phaseWord } from './sportScreen'
 
@@ -166,6 +166,8 @@ export interface SetEditData {
   loadUnit: string
   /** 1 to 10, or null to leave the RPE row out. */
   rpe: number | null
+  /** True when RPE describes breathing during timed conditioning. */
+  usesConditioningRpe?: boolean
   /** True when the set is currently logged as done. */
   isLogged?: boolean
   /** True when the set is currently marked skipped. */
@@ -444,7 +446,11 @@ export function workoutDetailData(input: {
  * What was logged for one exercise, in one line: "135 lb × 6, 6, 6, 6 · RPE 7".
  * Sets at different loads are listed each with its own; skipped sets are left out.
  */
-export function loggedSummary(sets: readonly SetData[], prescribedReps: string): string {
+export function loggedSummary(
+  sets: readonly SetData[],
+  prescribedReps: string,
+  loggedInSeconds = false
+): string {
   const done = sets.filter((set) => set.completed && !set.skipped)
   if (done.length === 0) return 'Not logged'
 
@@ -452,11 +458,12 @@ export function loggedSummary(sets: readonly SetData[], prescribedReps: string):
   const parsed = parseDose(prescribedReps)
   const unit = parsed?.unit ?? 'reps'
   const count = (set: SetData) => {
-    const value =
-      set.repsCompleted ??
-      (unit === 'seconds' ? set.durationSeconds : undefined) ??
-      prescribedCount(prescribedReps)
-    return unit === 'reps' ? String(value) : formatSetCount(value, prescribedReps, false)
+    if (unit !== 'seconds' && set.repsCompleted == null && set.durationSeconds != null) {
+      return `${set.durationSeconds}s`
+    }
+    const value = set.repsCompleted ?? set.durationSeconds ?? prescribedCount(prescribedReps)
+    if (unit !== 'reps') return formatSetCount(value, prescribedReps, false)
+    return loggedInSeconds ? `${value}s` : String(value)
   }
   const side = parsed?.perSide ? ' each side' : ''
 
@@ -477,6 +484,8 @@ export interface CompletedExercise {
   exerciseName: string
   prescribedSets: number
   prescribedReps: string
+  /** A timed log whose original prescription is unavailable. */
+  loggedInSeconds?: boolean
   sets?: readonly SetData[]
 }
 
@@ -518,7 +527,11 @@ export function workoutReviewData(input: {
       name: exercise.exerciseName,
       // In the unit the session showed while it was logged, the plan line's own:
       // an older backend reports the template's reps here, as it is today
-      logged: loggedSummary(sets, prescribed?.scaledReps ?? exercise.prescribedReps),
+      logged: loggedSummary(
+        sets,
+        prescribed?.scaledReps ?? exercise.prescribedReps,
+        exercise.loggedInSeconds
+      ),
       status,
       shortfall: status === 'Partial' ? `${done} of ${planned} sets` : null,
       plan: prescribed ? `Plan ${prescriptionWithLoad(prescribed)}` : null,
@@ -805,6 +818,8 @@ export function setEditData(input: {
     load: (logged ? set?.weight : setPlannedLoad(sets, setIndex, exercise.targetWeight)) ?? 0,
     loadUnit: LOAD_UNIT,
     rpe: set?.rpe ?? SET_EDIT_DEFAULT_RPE,
+    ...(isTimedReps(reps) &&
+      getDoseKind(exercise.exercise ?? {}) === 'conditioning' && { usesConditioningRpe: true }),
     isLogged: logged,
     isSkipped: skipped,
     primaryLabel: logs ? 'Log Set' : 'Save',
