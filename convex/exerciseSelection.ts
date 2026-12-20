@@ -1,3 +1,4 @@
+import { swapsForTemplate } from './equipmentCatalog'
 import type { WorkoutEquipment } from './workoutEquipment'
 import { ConvexError } from 'convex/values'
 import type { QueryCtx } from './_generated/server'
@@ -67,14 +68,20 @@ export async function loadTemplateExercises(
   }
   const docs = await Promise.all([...ids].map((id) => ctx.db.get(id)))
   docs.forEach(add)
+  // A calendar read can batch power and strength days with different Home swaps.
+  const swapTables = new Set(
+    equipment?.setup.mode === 'home'
+      ? templates.map((template) => swapsForTemplate(template.exercises, equipment.swaps))
+      : []
+  )
   const missing = new Set<string>()
   for (const doc of docs) {
     if (!doc) continue
     for (const slug of [doc.slug, ...candidateSlugs(doc)]) {
       if (!slug) continue
       if (!map.has(slug)) missing.add(slug)
-      if (equipment?.setup.mode === 'home') {
-        for (const target of equipment.swaps[slug] ?? []) if (!map.has(target)) missing.add(target)
+      for (const swaps of swapTables) {
+        for (const target of swaps[slug] ?? []) if (!map.has(target)) missing.add(target)
       }
     }
   }
