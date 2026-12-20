@@ -26,7 +26,8 @@ export interface FinishStripScreenProps {
   scheme?: Scheme
   data: FinishData
   onDone?: () => void
-  /** Done is being saved. */
+  saveState?: 'saving' | 'saved' | 'failed'
+  /** Done is waiting for the save. */
   finishing?: boolean
   /** A dialog over the summary, such as the check-in a finished block calls for. */
   prompt?: Omit<ExecuteDialogProps, 'testID'> | null
@@ -38,6 +39,7 @@ function FinishStripInner({
   scheme,
   data,
   onDone,
+  saveState = 'saved',
   finishing = false,
   prompt,
   testID,
@@ -58,7 +60,7 @@ function FinishStripInner({
       overlay={prompt ? <ExecuteDialog {...prompt} testID={`${testID}-prompt`} /> : undefined}
       footer={
         <ActionButton
-          label="Done"
+          label={saveState === 'failed' ? 'Try again' : 'Done'}
           onPress={onDone}
           loading={finishing}
           sport={sport}
@@ -68,7 +70,13 @@ function FinishStripInner({
       }
     >
       <YStack gap="$0.5">
-        <Display testID={`${testID}-title`}>Session complete</Display>
+        <Display testID={`${testID}-title`}>
+          {saveState === 'saving'
+            ? 'Saving session…'
+            : saveState === 'failed'
+              ? 'Session not saved'
+              : 'Session complete'}
+        </Display>
         <Supporting>{data.subtitle}</Supporting>
       </YStack>
 

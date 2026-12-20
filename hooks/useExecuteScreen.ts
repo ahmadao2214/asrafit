@@ -99,7 +99,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   const [pausing, setPausing] = useState(false)
   // The finish summary: the sets and the time are frozen at the moment the
   // athlete finished; the week and the stored maxes are taken as soon as they
-  // load (at that moment, or just after), then held, so Done's own writes
+  // load (at that moment, or just after), then held, so completion writes
   // don't change the summary under the athlete
   const [frozen, setFrozen] = useState<FrozenFinish | null>(null)
   const [finishContext, setFinishContext] = useState<FinishContext>({})
@@ -128,8 +128,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     [exercise, startRest, endRest]
   )
 
-  const showSummary = useCallback(() => {
-    if (!template) return
+  const showSummary = useCallback((): boolean => {
+    if (!template) return false
     cancelPendingSave()
     setFrozen({
       workoutName: template.name,
@@ -143,6 +143,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       }),
     })
     setFinishContext({ weekProgress, maxes: storedMaxes })
+    return true
   }, [
     template,
     cancelPendingSave,
@@ -177,21 +178,26 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     [frozen, finishContext]
   )
 
-  /** Save and move on; past the last exercise, show the summary. */
-  const { next } = execution
+  /**
+   * Save and move on. Past the last exercise, show the summary and complete
+   * the session there and then: the summary says "Session complete", so the
+   * workout is saved however the athlete leaves it (Done, Back, closing the
+   * app). Done only waits for that save and navigates.
+   */
+  const { next, complete } = execution
   const goNext = useCallback(async () => {
     if (moving) return
     setMoving(true)
     endRest()
     try {
       const moved = await next()
-      if (!moved) showSummary()
+      if (!moved && showSummary()) void complete()
     } catch (error) {
       console.error('Failed to save progress:', error)
     } finally {
       setMoving(false)
     }
-  }, [moving, endRest, next, showSummary])
+  }, [moving, endRest, next, showSummary, complete])
 
   /** The filled button: log the set in hand, or move on once every set is logged. */
   const onPrimary = useCallback(() => {
@@ -352,15 +358,18 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     else navigation.toToday()
   }, [pausing, pauseAndExit, templateId, navigation, stayAfterFailedPause])
 
-  /** Done on the summary completes the session. */
-  const { complete } = execution
+  /**
+   * Done on the summary: wait for the completion the summary started (or
+   * try it again if that save failed), then go to Today, or offer the
+   * check-in when the block's time is up.
+   */
   const onDone = useCallback(async () => {
     if (completing || completingRef.current) return
     completingRef.current = true
     setCompleting(true)
     const outcome = await complete()
-    if (outcome.kind === 'reassessment') {
-      setCheckInPhase(outcome.phase)
+    if (outcome.kind !== 'finished') {
+      if (outcome.kind === 'reassessment') setCheckInPhase(outcome.phase)
       setCompleting(false)
       completingRef.current = false
       return
@@ -368,8 +377,15 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     navigation.toToday()
   }, [completing, complete, navigation])
 
+  // The session was completed before this visit (a reload on the summary, or
+  // finished on another device): nothing is left to log here, so go to Today
+  const completedBefore = session?.status === 'completed' && !summary
+  useEffect(() => {
+    if (completedBefore) navigation.toToday()
+  }, [completedBefore, navigation])
+
   const status: 'loading' | 'warmup' | 'empty' | 'finished' | 'info' | 'execute' =
-    !session || !template
+    !session || !template || completedBefore
       ? 'loading'
       : summary
         ? 'finished'
@@ -423,7 +439,9 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   /**
    * Android hardware Back: dismiss overlays/sheets first; on Execute open
    * Pause, and before the first lift pause and go back to the workout, so the
-   * route is never left with the clock running. The summary stays until Done.
+   * route is never left with the clock running. On the summary Back does
+   * what Done does (the session is already completed); with the check-in
+   * offered, what "I'll do it later" does.
    */
   const handleHardwareBack = useCallback((): boolean => {
     if (editingSet !== null) {
@@ -442,9 +460,13 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       void onLeaveToWorkout()
       return true
     }
-    if (status === 'finished') return true
+    if (status === 'finished') {
+      if (checkInPhase !== undefined) navigation.toToday()
+      else void onDone()
+      return true
+    }
     return false
-  }, [editingSet, overlay, status, onLeaveToWorkout])
+  }, [editingSet, overlay, status, onLeaveToWorkout, checkInPhase, navigation, onDone])
 
   // The editor may be correcting a different set from the one due next.
   const setIndex = editingSet ?? nextSetIndex(sets)
@@ -542,6 +564,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       ? {
           data: summary,
           finishing: completing,
+          saveState: execution.saveState,
           onDone,
           // The block's time is up, which is not the same as every session
           // done; the check-in tells which it was

@@ -239,8 +239,7 @@ url: ${VERIFY_URL}
     id: "Finish Workout"
 
 # The finish summary: the Pure Board (the Coach Seal, a hand-drawn seal
-# closing around the day's best number) in place of the old court strip,
-# then Done back to Today.
+# closing around the day's best number) in place of the old court strip.
 # The board is a button named for its card; web matches a control by its
 # label before its testID, so the id takes either.
 - extendedWaitUntil:
@@ -260,13 +259,28 @@ url: ${VERIFY_URL}
     id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
 - assertVisible: "Session complete"
 - takeScreenshot: 04-finish-summary
-- tapOn:
-    id: "finish-primary|Done"
+# Leave the summary without Done: open the app again, as closing it or a
+# reload does (#373). The summary saved the session complete as it showed,
+# so Today offers no Resume and History lists it done. workout-loop covers Done.
+- evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.appHomeUrl = base + '/'}
+- openLink: ${output.appHomeUrl}
 - extendedWaitUntil:
     visible:
       id: "today-heading|.*, week \\d+"
     timeout: 30000
+- assertNotVisible: "Session complete"
 - assertVisible: "(?i)pre-game"
 - assertNotVisible: "Resume Workout"
 - takeScreenshot: 05-back-on-today
+- tapOn: "History"
+- extendedWaitUntil:
+    visible:
+      id: history-supporting
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 30000
+- assertNotVisible: "Not finished"
+- assertVisible: "1 workout done.*"
+- takeScreenshot: 06-history
 - runFlow: ../subflows/_evidence-stop.yaml
