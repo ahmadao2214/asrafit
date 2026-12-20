@@ -1090,7 +1090,14 @@ async function setLogPatch(
     const exercises = await loadTemplateExercises(ctx, [template], [session])
     return sessionDosedRows(session, template.exercises, exercises)
   }
-  const savedDose = protectedByRow.size ? await loadDose() : undefined
+  // A planned value can occupy an extra slot that Execute hides. Look up
+  // the prescription when a previously unlogged position is now logged.
+  const newlyLogged = baseExercises?.some(
+    (row, i) =>
+      row.exerciseId !== stored[i]?.exerciseId ||
+      row.sets.some((set, j) => (!set.completed || set.skipped) && stored[i].sets[j]?.completed)
+  )
+  const savedDose = protectedByRow.size || newlyLogged ? await loadDose() : undefined
   const prescribed = new Map<SessionCompletion, number>()
   if (savedDose) {
     alignCompletionsToTemplate(savedDose, stored).forEach((row, i) => {

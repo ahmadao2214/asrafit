@@ -323,6 +323,57 @@ describe('gppWorkoutSessions.getById set normalization', () => {
     expect(finish.exercises[0].sets).toEqual(legacy[0].sets)
   })
 
+  for (const prescribed of [2, 3]) {
+    const scenario = prescribed === 2 ? 'protects a hidden extra' : 'allows a prescribed retry'
+    it(`${scenario} when a legacy plan includes a trailing weight`, async () => {
+      const { asAthlete, ids } = await setupSession({
+        templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: prescribed }],
+        saved: ({ goblet }) => [
+          { exerciseId: goblet, completed: true, skipped: false, sets: [set(true), set(true)] },
+        ],
+      })
+      const args = { sessionId: ids.sessionId }
+      const { getById, updateProgress, completeSession, getCompletedSessionReview } =
+        api.gppWorkoutSessions
+      const plan = { ...set(false), weight: 30 }
+      const row = { exerciseId: ids.goblet, completed: true, skipped: false }
+      await asAthlete.mutation(updateProgress, {
+        ...args,
+        exercises: [{ ...row, sets: [set(true), set(true), plan] }],
+      })
+      const baseExercises = (await asAthlete.query(getById, args))!.exercises
+      expect(baseExercises[0].sets[2]).toEqual(plan)
+      const logged = { ...set(true), repsCompleted: 17 }
+      const exercises = [{ ...row, sets: [set(true), set(true), logged] }]
+      const add = { ...args, baseExercises, exercises }
+      await asAthlete.mutation(updateProgress, add)
+      if (prescribed === 2) {
+        await expect(asAthlete.mutation(updateProgress, add)).rejects.toThrow(
+          'WORKOUT_SET_CONFLICT'
+        )
+        await expect(asAthlete.mutation(completeSession, add)).rejects.toThrow(
+          'WORKOUT_SET_CONFLICT'
+        )
+        const undo = [{ ...row, sets: [set(true), set(true), set(false)] }]
+        await expect(
+          asAthlete.mutation(completeSession, { ...add, exercises: undo })
+        ).rejects.toThrow('WORKOUT_SET_CONFLICT')
+        const fresh = (await asAthlete.query(getById, args))!.exercises
+        expect(fresh[0].sets[2]).toEqual(logged)
+        await asAthlete.mutation(completeSession, {
+          ...args,
+          baseExercises: fresh,
+          exercises: fresh,
+        })
+      } else {
+        await asAthlete.mutation(updateProgress, add)
+        await asAthlete.mutation(completeSession, add)
+      }
+      const history = await asAthlete.query(getCompletedSessionReview, args)
+      expect(history?.exercises[0].sets[2]).toMatchObject(logged)
+    })
+  }
+
   for (const afterClear of [false, true]) {
     const scenario = afterClear ? 'after reopening a cleared log' : 'on the first extra'
     it(`rejects a second identical add from the same snapshot ${scenario}`, async () => {

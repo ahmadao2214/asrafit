@@ -63,9 +63,16 @@ export function mergeSessionLog<T extends string>(
       const previous = base?.sets[index]
       // An omitted entry is not an edit. Clearing requires an explicit empty set.
       if (!next || sameSet(next, saved)) {
-        // Matching reps do not identify who added a new slot. Only adopt an
-        // existing set if the position was already in this device's snapshot.
-        if (baseline && next?.completed && !previous) return null
+        // A prescribed set has a shared position. For an extra, matching reps
+        // alone cannot tell whether this device saw the other device's log.
+        if (
+          baseline &&
+          next?.completed &&
+          !next.skipped &&
+          (!previous?.completed || previous.skipped)
+        ) {
+          if (count === undefined || index >= count) return null
+        }
         sets.push(saved ?? next)
       } else if (sameSet(next, baseline ? previous : undefined)) {
         sets.push(saved)
