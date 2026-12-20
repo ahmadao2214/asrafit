@@ -441,6 +441,16 @@ async function setupReview(
       hip9090: await exercise('90/90 Hip Stretch', 'hip_90_90', ['mobility']),
       goblet: await exercise('Goblet Squat', 'goblet_squat', ['squat'], ['barbell']),
       rdl: await exercise('Romanian Deadlift', 'romanian_deadlift', ['hinge']),
+      plank: await exercise('Plank', 'plank', ['core', 'isometric'], ['bodyweight']),
+      carry: await exercise('Goblet Carry', 'goblet_carry', ['carry'], ['kettlebell']),
+      rower: await exercise('Rower', 'rower', ['conditioning'], ['rower']),
+      slam: await exercise('Medicine Ball Slam', 'med_ball_slam', ['power'], ['medicine_ball']),
+      climbers: await exercise(
+        'Mountain Climbers',
+        'mountain_climbers',
+        ['conditioning'],
+        ['bodyweight']
+      ),
     }
     const templateId = await ctx.db.insert('program_templates', {
       gppCategoryId: 2,
@@ -590,6 +600,84 @@ describe('review rows: sets the session allocated', () => {
 })
 
 describe('review rows: classified from the session, not the template now', () => {
+  it('keeps the logged seconds after a regenerated power day drops a legacy Plank', async () => {
+    const { ids, completed, setTemplate, asMe } = await setupReview((ex) => [
+      { ...slot(ex.plank, 'main', 0, 2), reps: '30s' },
+    ])
+    const sets = [
+      { completed: true, skipped: false, repsCompleted: 30 },
+      { completed: true, skipped: false, durationSeconds: 27 },
+    ]
+    const sessionId = await completed([{ ...loggedRecord(ids.plank), sets }])
+    const before = await bothReviews(asMe, { sessionId, templateId: ids.templateId })
+    expect(before.history[0].prescribedReps).toBe('30s')
+
+    await setTemplate([slot(ids.rower, 'main', 0)])
+    const { history, detail } = await bothReviews(asMe, { sessionId, templateId: ids.templateId })
+    for (const exercises of [history, detail]) {
+      const review = workoutReviewData({ name: 'Power & Conditioning', exercises, plan: [] })
+      expect(review.lifts).toEqual([
+        expect.objectContaining({ name: 'Plank', logged: '30s, 27s', status: 'Done' }),
+      ])
+    }
+  })
+
+  it('keeps carry logs and meters when a power day replaces a carry with a machine', async () => {
+    const { ids, completed, setTemplate, asMe } = await setupReview((ex) => [
+      slot(ex.carry, 'main', 0),
+    ])
+    const record = loggedRecord(ids.carry, 2)
+    const sessionId = await completed([record], {
+      scalingSnapshot: {
+        categoryId: 1,
+        phase: 'GPP',
+        ageGroup: '18-35',
+        yearsOfExperience: 2,
+        doseVersion: 2,
+        prescriptions: [{ sourceId: ids.carry, exerciseId: ids.carry }],
+      },
+    })
+    await setTemplate([slot(ids.rower, 'main', 0)])
+    const { history, detail } = await bothReviews(asMe, { sessionId, templateId: ids.templateId })
+    expect(detail).toEqual(history)
+    expect(history).toHaveLength(1)
+    expect(history[0]).toMatchObject({
+      exerciseId: ids.carry,
+      prescribedSets: 2,
+      prescribedReps: '20 m',
+      sets: record.sets,
+    })
+  })
+
+  for (const [source, seconds] of [
+    ['rower', 20],
+    ['slam', 30],
+  ] as const) {
+    it(`keeps Mountain Climbers at ${seconds}s after the template drops the ${source}`, async () => {
+      const { ids, completed, setTemplate, asMe } = await setupReview((ex) => [
+        slot(ex[source], 'main', 0),
+      ])
+      const record = {
+        ...loggedRecord(ids.climbers, 1),
+        sets: [{ completed: true, skipped: false, repsCompleted: seconds }],
+      }
+      const sessionId = await completed([record], {
+        scalingSnapshot: {
+          categoryId: 1,
+          phase: 'SPP',
+          ageGroup: '18-35',
+          yearsOfExperience: 2,
+          doseVersion: 2,
+          prescriptions: [{ sourceId: ids[source], exerciseId: ids.climbers }],
+        },
+      })
+      await setTemplate([slot(ids.goblet, 'main', 0)])
+      const { history, detail } = await bothReviews(asMe, { sessionId, templateId: ids.templateId })
+      expect(detail).toEqual(history)
+      expect(history[0]).toMatchObject({ exerciseId: ids.climbers, prescribedReps: `${seconds}s` })
+    })
+  }
+
   it('keeps a skipped lift of a main-only session after the template made it a warm-up', async () => {
     const { ids, completed, setTemplate, asMe } = await setupReview((ex) => [
       slot(ex.hipCircle, 'warmup', 0),

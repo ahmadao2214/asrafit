@@ -183,13 +183,13 @@ describe('landing drills in the plans', () => {
   it('open the Novice GPP power day with the snap down, same size as before', () => {
     expect(PHASE_EXERCISE_POOLS.GPP[1].power.basic[0]).toBe('snap_down')
     expect(PHASE_EXERCISE_POOLS.GPP[2].power.basic[0]).toBe('snap_down')
-    // Main work, then core, then the cooldown stretch.
+    // Power work, then conditioning, then the cooldown stretch.
     // The chest pass is the week's second push (three-day balance, slice 4).
     expect(powerDay(1, 'Novice')).toEqual([
       'snap_down',
       'med_ball_chest_pass',
       'kettlebell_swing',
-      'plank',
+      'rower',
       'hip_flexor_stretch',
     ])
     // Category 2 lands first, then still jumps.
@@ -197,7 +197,7 @@ describe('landing drills in the plans', () => {
       'snap_down',
       'pogo_hops',
       'med_ball_chest_pass',
-      'plank',
+      'air_bike',
       'hip_flexor_stretch',
     ])
   })
@@ -208,8 +208,8 @@ describe('landing drills in the plans', () => {
       'box_jump',
       'med_ball_slam',
       'deceleration_skater_jump',
-      'pallof_press',
-      'plank_shoulder_taps',
+      'air_bike',
+      'rower',
       'hip_flexor_stretch',
     ])
   })

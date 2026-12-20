@@ -10,6 +10,7 @@ import schema from '../schema'
 import { api } from '../_generated/api'
 import { convexModules } from '../../jest/convexModules'
 import type { Id } from '../_generated/dataModel'
+import { generateTemplate } from '../generateTemplates'
 import { EXERCISES } from '../seedData'
 import { BODYWEIGHT_SETUP } from '../../lib/trainingEquipment'
 import { mainTemplateIndices } from '../../lib/executionOrder'
@@ -21,7 +22,7 @@ import {
   type ExecutionExercise,
   type ExerciseCompletion,
 } from '../../lib/workoutExecution'
-import { workoutReviewData, type CompletedExercise } from '../../lib/workoutScreens'
+import { setEditData, workoutReviewData, type CompletedExercise } from '../../lib/workoutScreens'
 
 const WARMUP = 'dead_bug'
 const LIFTS = ['back_squat', 'bench_press', 'trap_bar_deadlift', 'plank']
@@ -105,8 +106,11 @@ type Me = Awaited<ReturnType<typeof athleteWithLowerBody>>['asMe']
  * Preview at Bodyweight with the bench press restored, start, log every set of
  * every lift as Execute does, finish. Returns the preview and the session.
  */
-async function doWorkoutAtBodyweight(asMe: Me, ids: Ids) {
-  const restoreIndices = [1 + LIFTS.indexOf('bench_press')]
+async function doWorkoutAtBodyweight(
+  asMe: Me,
+  ids: Ids,
+  restoreIndices = [1 + LIFTS.indexOf('bench_press')]
+) {
   const preview = await asMe.query(api.programTemplates.getWorkoutWithScaling, {
     templateId: ids.templateId,
     equipmentSetup: BODYWEIGHT_SETUP,
@@ -130,12 +134,16 @@ async function doWorkoutAtBodyweight(asMe: Me, ids: Ids) {
     false
   )
   let completions: readonly ExerciseCompletion[] = start.completions
+  const main = orderedMainExercises(
+    execute!.template!.exercises,
+    mainTemplateIndices(templateExercises)
+  )
   completions.forEach((completion, slot) => {
     completion.sets.forEach((_, setIndex) => {
       completions = logSet(completions, slot, setIndex, {
         completed: true,
         skipped: false,
-        repsCompleted: 8,
+        repsCompleted: setEditData({ exercise: main[slot], sets: completion.sets, setIndex }).reps,
       })
     })
   })
@@ -242,5 +250,43 @@ describe('a workout done with swapped equipment', () => {
     // A plan line on each: the swapped lift's own prescription matched it by exercise
     const missingPlan = data.lifts.filter((lift) => !lift.plan).map((lift) => lift.name)
     expect(missingPlan).toEqual([])
+  })
+})
+
+describe('timed conditioning at Bodyweight', () => {
+  it('keeps the selected interval and logged seconds from preview through History', async () => {
+    const { t, ids, asMe } = await athleteWithLowerBody()
+    const day = generateTemplate(2, 'GPP', 'Novice', 1, 3)
+    await t.run((ctx) =>
+      ctx.db.patch(ids.templateId, {
+        name: day.name,
+        day: day.day,
+        exercises: day.exercises.map(({ exerciseSlug, ...row }) => ({
+          ...row,
+          exerciseId: ids.exerciseIds[exerciseSlug],
+        })),
+      })
+    )
+    const { preview, sessionId } = await doWorkoutAtBodyweight(asMe, ids, [])
+    expect(preview.exercises.at(-2)).toMatchObject({
+      equipmentChange: { sourceSlug: 'air_bike' },
+      exerciseId: ids.exerciseIds.high_knees,
+      scaledReps: '30s',
+      scaledSets: 2,
+    })
+    const session = await asMe.query(api.gppWorkoutSessions.getById, { sessionId })
+    const review = await asMe.query(api.gppWorkoutSessions.getCompletedSessionReview, { sessionId })
+    const rows = session!.template!.exercises
+    expect(rows.at(-2)?.exerciseId).toBe(ids.exerciseIds.high_knees)
+    const data = workoutReviewData({
+      name: review!.name,
+      exercises: review!.exercises as unknown as CompletedExercise[],
+      plan: orderedMainExercises(rows, mainTemplateIndices(rows)),
+    })
+    expect(data.lifts.at(-2)).toMatchObject({
+      name: 'High Knees',
+      status: 'Done',
+      logged: '30s, 30s',
+    })
   })
 })
