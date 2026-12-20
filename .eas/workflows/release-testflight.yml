@@ -1,44 +1,13 @@
-# Build one iOS release and send it to TestFlight internal testers.
-#
-# Builds are deliberate: merging to main does NOT build. Each started run
-# costs one iOS build ($2 of the Starter plan's monthly credit; our own limit
-# is 15 a cycle, resetting on the 13th), so releases are batched; see
-# docs/BUILDS.md.
-#
-# Start a release ONE way only: push a tag for the exact commit.
-#   git fetch origin main
-#   git tag testflight-2026-11-20 origin/main && git push origin testflight-2026-11-20
-# The run shows up about a minute later. Don't also run `eas workflow:run`:
-# that starts a second build of the same commit. A PR build tags the PR's
-# head commit the same way (testflight-pr-<number>-<sha>).
-name: Release → TestFlight
+name: Build iOS for TestFlight
 
 on:
   push:
     tags: ['testflight-*']
 
-# The `testflight` profile, not `production`: until the production sign-in
-# cutover (docs/PRODUCTION_AUTH_CUTOVER.md) the production profile is blocked
-# by scripts/release/env-check.mjs. `testflight` keeps the development sign-in
-# for internal testers and listens on its own update channel, `testflight`.
-# Switch both jobs back to `production` for the App Store release.
 jobs:
   build_ios:
     name: Build iOS (TestFlight)
     type: build
     params:
       platform: ios
-      profile: testflight
-
-  # `submit` rather than `testflight`: the testflight job needs a paid EAS
-  # plan to upload an EAS build. No `groups`: "Offseason Asrafit Testers" has
-  # automatic distribution on, and Apple rejects adding such a group by hand.
-  # If only this job fails, resubmit the same build instead of rerunning the
-  # workflow: `npx eas-cli submit -p ios --id <build id> --profile testflight`.
-  submit_ios:
-    name: Upload to TestFlight
-    needs: [build_ios]
-    type: submit
-    params:
-      build_id: ${{ needs.build_ios.outputs.build_id }}
       profile: testflight
