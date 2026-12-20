@@ -182,6 +182,15 @@ export function createChalkPlayer(clip: string, base64: string, options: ChalkPl
   // A clip whose ponytail still fails its checks draws the standard athlete until it's repaired.
   const athlete: Athlete =
     options.athlete === 'female' && !PONYTAIL_HELD_BACK.has(clip) ? 'female' : 'standard'
+  return createPlayer(clip, base64, athlete)
+}
+
+/** Measure the female tail even on clips that still fall back in the app. */
+export function createPonytailGatePlayer(clip: string, base64: string) {
+  return createPlayer(clip, base64, 'female')
+}
+
+function createPlayer(clip: string, base64: string, athlete: Athlete) {
   const motion = decodeMotion(base64ToBytes(base64))
   const c = equipmentFit(motion.consts)
   const period = motion.loopFrames / c.fps

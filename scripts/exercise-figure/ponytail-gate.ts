@@ -30,7 +30,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
-import { createChalkPlayer, equipmentFit } from '../../lib/exerciseFigure/chalk/player'
+import { createPonytailGatePlayer, equipmentFit } from '../../lib/exerciseFigure/chalk/player'
 import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import {
   colliderDistance,
@@ -123,8 +123,12 @@ const PASSES = [
 ] as const
 
 /** The tip's average move a frame after four seconds at a still pose, worst phase, metres. */
-function restless(clip: string, player: ReturnType<typeof createChalkPlayer>): number {
-  const tail = createPonytail(player.motion.consts)
+function restless(
+  clip: string,
+  player: ReturnType<typeof createPonytailGatePlayer>,
+  consts: ClipConsts
+): number {
+  const tail = createPonytail(consts)
   let worst = 0
   for (const phase of [...STILL_PHASES, FIGURE_KEY_PHASE[clip] ?? 0]) {
     const B = player.packed(phase * player.period).slice(0, BONE_FLOATS)
@@ -145,8 +149,8 @@ function restless(clip: string, player: ReturnType<typeof createChalkPlayer>): n
   return worst
 }
 
-function run(clip: string): { result: ClipResult; trace: Trace } {
-  const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
+export function run(clip: string): { result: ClipResult; trace: Trace } {
+  const player = createPonytailGatePlayer(clip, MOTION_BASE64[clip])
   const consts = equipmentFit(player.motion.consts)
   const colliders = ponytailEquipment(consts)
   const start = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
@@ -264,7 +268,7 @@ function run(clip: string): { result: ClipResult; trace: Trace } {
   if (result.penetrationMm > PENETRATION_LIMIT * 1000) result.failures.push('equipment')
   if (!result.finite || result.stretch > STRETCH_LIMIT) result.failures.push('unstable')
   if (result.edge > EDGE_LIMIT) result.failures.push('frame')
-  result.restlessMm = restless(clip, player) * 1000
+  result.restlessMm = restless(clip, player, consts) * 1000
   if (result.restlessMm > RESTLESS_LIMIT * 1000) result.failures.push('restless')
   return { result, trace }
 }
@@ -628,4 +632,4 @@ function main() {
   if (unlisted.length) process.exit(1)
 }
 
-main()
+if (require.main === module) main()
