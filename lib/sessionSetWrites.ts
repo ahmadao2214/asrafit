@@ -41,11 +41,23 @@ export function mergeSessionLog<T extends string>(
     const current = currentRows.get(proposed.exerciseId)?.shift()
     const base = baseRows.get(proposed.exerciseId)?.shift()
     const protectedSets = new Set(current && protectedByRow.get(current))
+    // Installed clients compact cleared extras before saving. An exact replay
+    // of the remaining sets changes nothing, so retain the original positions.
+    let submitted = proposed.sets
+    if (!baseline && current && protectedSets.size && submitted.length < current.sets.length) {
+      const compact = current.sets.filter((set, i) => !protectedSets.has(i) || !sameSet(set))
+      if (
+        compact.length === submitted.length &&
+        compact.every((set, i) => sameSet(set, submitted[i]))
+      ) {
+        submitted = current.sets
+      }
+    }
     const sets: (SetData | undefined)[] = []
-    const size = Math.max(proposed.sets.length, current?.sets.length ?? 0, base?.sets.length ?? 0)
+    const size = Math.max(submitted.length, current?.sets.length ?? 0, base?.sets.length ?? 0)
     for (let index = 0; index < size; index++) {
       const saved = current?.sets[index]
-      const next = proposed.sets[index]
+      const next = submitted[index]
       const previous = base?.sets[index]
       // An omitted entry is not an edit. Clearing requires an explicit empty set.
       if (!next || sameSet(next, saved)) {

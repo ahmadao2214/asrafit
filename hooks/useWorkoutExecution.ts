@@ -254,7 +254,11 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       session.workoutStartedAt !== undefined
     )
     baseExercisesRef.current = session.exercises
-    loadSetLog(start.completions, start.warmup)
+    loadSetLog(
+      start.completions,
+      start.warmup,
+      'reservedSetCounts' in session ? session.reservedSetCounts : undefined
+    )
     loadQueue(start.order, start.position)
     serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
     resumedRef.current = start.warmupDone

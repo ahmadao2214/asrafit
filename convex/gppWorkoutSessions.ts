@@ -376,6 +376,19 @@ export const getById = query({
       return { ...sessionForClient(session), template: null, exerciseDetails: [] }
     }
 
+    // Trailing blanks are hidden from Execute. Preserve their positions on
+    // reopen so a stale edit cannot target an identical replacement set.
+    const reservedSetCounts = session.setLogProtectedSets
+      ? alignCompletionsToTemplate(
+          template.exercises,
+          session.exercises.map((row, index) => ({
+            exerciseId: row.exerciseId,
+            count: Math.max(-1, ...(session.setLogProtectedSets?.[index] ?? [])) + 1,
+          }))
+        )
+          .filter((_, index) => !isWarmupExercise(template.exercises[index]))
+          .map((row) => row?.count ?? 0)
+      : undefined
     const exerciseMap = await loadTemplateExercises(ctx, [template], [session])
     const userMaxMap = session.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
 
@@ -406,6 +419,7 @@ export const getById = query({
       return {
         ...sessionForClient(session),
         exercises: normalizedSessionExercises,
+        reservedSetCounts,
         template: {
           ...template,
           exercises: scaledExercises.map((row) => ({
@@ -448,6 +462,7 @@ export const getById = query({
     return {
       ...sessionForClient(session),
       exercises: normalizedSessionExercises,
+      reservedSetCounts,
       template: {
         ...template,
         exercises: scaledExercises,

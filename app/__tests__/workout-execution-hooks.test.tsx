@@ -229,6 +229,27 @@ describe('useSetLog', () => {
     expect(result.current.currentPayload()[1].sets).toEqual([logged, logged, clear, edit])
   })
 
+  it('does not recycle a cleared extra slot when the same set is logged again', () => {
+    const { result } = setup()
+    const logged = { completed: true, skipped: false, repsCompleted: 10 }
+    const clear = { completed: false, skipped: false }
+    const start = startExecution(template, [], undefined)
+    start.completions[0] = {
+      ...start.completions[0],
+      completed: true,
+      sets: [logged, logged, logged],
+    }
+    act(() => result.current.load(start.completions, start.warmup))
+    act(() => result.current.logSet(0, 2, clear))
+    expect(result.current.currentPayload()[1].sets).toEqual([logged, logged, clear])
+    act(() => result.current.logSet(0, 2, logged))
+    expect(result.current.currentPayload()[1].sets).toEqual([logged, logged, clear, logged])
+    start.completions[0].sets = [logged, logged]
+    act(() => result.current.load(start.completions, start.warmup, [3]))
+    act(() => result.current.addSet(0, logged))
+    expect(result.current.currentPayload()[1].sets).toEqual([logged, logged, clear, logged])
+  })
+
   it('saves two seconds after the last change, warm-up included, in template order', async () => {
     const { result, save } = setup({ order: [3, 1, 2] })
     act(() => result.current.logSet(2, 0, { completed: true, skipped: false }))

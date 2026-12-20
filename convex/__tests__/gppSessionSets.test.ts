@@ -237,6 +237,72 @@ describe('gppWorkoutSessions.getById set normalization', () => {
     }
   )
 
+  it('lets a legacy client finish the exact compact log after a middle clear', async () => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+      saved: ({ goblet }) => [
+        {
+          exerciseId: goblet,
+          completed: true,
+          skipped: false,
+          sets: [set(true), set(true), set(true), set(true)],
+        },
+      ],
+    })
+    const args = { sessionId: ids.sessionId }
+    const { getById, updateProgress, completeSession } = api.gppWorkoutSessions
+    const baseExercises = (await asAthlete.query(getById, args))!.exercises
+    await asAthlete.mutation(updateProgress, {
+      ...args,
+      baseExercises,
+      exercises: [{ ...baseExercises[0], sets: [set(true), set(true), set(false), set(true)] }],
+    })
+    const legacy = [{ ...baseExercises[0], sets: [set(true), set(true), set(true)] }]
+    await expect(
+      asAthlete.mutation(updateProgress, {
+        ...args,
+        exercises: [
+          { ...legacy[0], sets: [set(true), set(true), { ...set(true), repsCompleted: 13 }] },
+        ],
+      })
+    ).rejects.toThrow('WORKOUT_SET_CONFLICT')
+    const finish = await asAthlete.mutation(completeSession, { ...args, exercises: legacy })
+    expect(finish.exercises[0].sets).toEqual(legacy[0].sets)
+  })
+
+  it('reserves a cleared slot through reopen so a stale clear cannot erase an identical replacement', async () => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+      saved: ({ goblet }) => [
+        {
+          exerciseId: goblet,
+          completed: true,
+          skipped: false,
+          sets: [set(true), set(true), set(true)],
+        },
+      ],
+    })
+    const args = { sessionId: ids.sessionId }
+    const { getById, updateProgress, completeSession } = api.gppWorkoutSessions
+    const before = (await asAthlete.query(getById, args))!.exercises
+    const clear = [{ ...before[0], sets: [set(true), set(true), set(false)] }]
+    await asAthlete.mutation(updateProgress, { ...args, baseExercises: before, exercises: clear })
+    const resumed = (await asAthlete.query(getById, args))!
+    expect('reservedSetCounts' in resumed && resumed.reservedSetCounts).toEqual([3])
+    const replacement = [{ ...before[0], sets: [set(true), set(true), set(false), set(true)] }]
+    await asAthlete.mutation(updateProgress, {
+      ...args,
+      baseExercises: resumed.exercises,
+      exercises: replacement,
+    })
+    const saved = await asAthlete.mutation(completeSession, {
+      ...args,
+      baseExercises: before,
+      exercises: clear,
+    })
+    expect(saved.exercises[0].sets).toEqual(before[0].sets)
+  })
+
   it('trims old placeholders by exercise after a legacy reorder', async () => {
     const { asAthlete, ids } = await setupSession({
       templateExercises: ({ goblet, rdl }) => [

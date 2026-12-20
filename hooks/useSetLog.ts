@@ -71,12 +71,16 @@ export function useSetLog<TId extends string>({
   )
 
   const load = useCallback(
-    (saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null) => {
+    (saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null, reserved?: number[]) => {
       warmupRef.current = warmup
       extraSlots.current = saved.map((row, slot) => {
         const count = prescribed[slot] ?? row.sets.length
         let visible = count
-        return row.sets.slice(count).map((set) => (set.completed && !set.skipped ? visible++ : -1))
+        const positions = row.sets
+          .slice(count)
+          .map((set) => (set.completed && !set.skipped ? visible++ : -1))
+        while (positions.length + count < (reserved?.[slot] ?? 0)) positions.push(-1)
+        return positions
       })
       setCompletions(dropUnloggedExtras(saved, prescribed) as ExerciseCompletion<TId>[])
     },
@@ -92,15 +96,18 @@ export function useSetLog<TId extends string>({
         // Only a logged extra needs a slot. Undo before the first save sends nothing.
         for (let i = count; i < row.sets.length; i++) {
           if (!row.sets[i].completed || row.sets[i].skipped || positions.includes(i)) continue
-          const free = positions.indexOf(-1)
-          if (free === -1) positions.push(i)
-          else positions[free] = i
+          positions.push(i)
         }
         const sets = row.sets.slice(0, count)
-        for (const index of positions) {
+        positions.forEach((index, i) => {
           const set = row.sets[index]
-          sets.push(set?.completed && !set.skipped ? set : { completed: false, skipped: false })
-        }
+          if (set?.completed && !set.skipped) sets.push(set)
+          else {
+            // A stale client can still clear this position. Never assign it to a new log.
+            positions[i] = -1
+            sets.push({ completed: false, skipped: false })
+          }
+        })
         return {
           ...row,
           sets,
