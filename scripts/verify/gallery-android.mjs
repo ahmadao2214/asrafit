@@ -11,6 +11,7 @@
 //   - The artifact is unpacked in a temp folder. Only step screenshots and the
 //     recording of known flows are copied out of it, never a log.
 //   - results.json is reduced to flow, status, seconds and a fixed error text.
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -20,7 +21,6 @@ export const androidWorkflow = '.github/workflows/android-e2e.yml'
 export const androidArtifact = 'e2e-android'
 export const androidFlows = Object.keys(ANDROID_FLOWS)
 
-const scrubGate = "hashFiles('e2e-artifacts/android/.scrubbed') != ''"
 const finished = ['success', 'failure', 'timed_out']
 
 // Finished scheduled runs of the Android workflow on main, newest first. A
@@ -40,23 +40,16 @@ export function finishedAndroidRuns(runs) {
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
 }
 
-// True only when every step that uploads e2e-android requires the marker. The
-// gallery job installs no packages, so this reads the YAML as text; anything
-// it doesn't recognise counts as ungated.
+// Pin the reviewed Android workflow from bd15837d. Before updating this value,
+// check every upload of e2e-android requires the successful scrub marker.
+// Unknown revisions fail closed, even if a comment quotes the condition.
+const reviewedWorkflow = 'e6d1288d867d3c53505a859bddaa5a5b9491956991a692e7e8b4380a6bea53dc'
+
 export function uploadNeedsScrubMarker(workflowText) {
-  const uploads = String(workflowText ?? '')
-    .split('\n')
-    .filter((line) => !/^\s*#/.test(line))
-    .join('\n')
-    .split(/^(?=\s*- (?:name|id|if|uses|run|env|with):)/m)
-    .filter((step) => /actions\/upload-artifact@/.test(step))
-    .filter((step) => /^\s*name:\s*['"]?e2e-android['"]?\s*$/m.test(step))
   return (
-    uploads.length > 0 &&
-    uploads.every((step) => {
-      const condition = step.match(/^\s*(?:- )?if:\s*(.+)$/m)?.[1] || ''
-      return condition.includes(scrubGate) && !condition.includes('||')
-    })
+    createHash('sha256')
+      .update(workflowText ?? '')
+      .digest('hex') === reviewedWorkflow
   )
 }
 
@@ -166,7 +159,7 @@ function collectRuns({ evidenceDir, repo, server, gh }) {
       `repos/${repo}/contents/${androidWorkflow}?ref=${run.head_sha}`,
     ])
     if (!uploadNeedsScrubMarker(source)) {
-      console.log(`${androidArtifact}: run ${run.id} refused, its upload has no .scrubbed gate`)
+      console.log(`${androidArtifact}: run ${run.id} refused, its upload workflow is not approved`)
       continue
     }
     const download = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-android-'))

@@ -115,6 +115,7 @@ describe('the scrub gate', () => {
       [
         change('if: always()'),
         change(`# ${gate}`),
+        change(`if: always() # ${gate}`),
         change(`${gate} || failure()`),
         workflowText.replaceAll('name: e2e-android', 'name: other'),
         // A second, ungated upload of the same artifact
@@ -122,7 +123,7 @@ describe('the scrub gate', () => {
         '',
         undefined,
       ].map(uploadNeedsScrubMarker)
-    ).toEqual([false, false, false, false, false, false, false])
+    ).toEqual([false, false, false, false, false, false, false, false])
   })
 })
 
