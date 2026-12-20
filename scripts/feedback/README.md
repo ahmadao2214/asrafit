@@ -26,6 +26,19 @@ Keep this disabled for development, previews, E2E and CI. Enabling it lets futur
    | `FEEDBACK_RELAY_SECRET`         | The same signing secret as in Script Properties                                                              |
    | `FEEDBACK_RELAY_DEPLOYMENT_URL` | The exact built-in `CONVEX_CLOUD_URL` of the approved deployment, including `https://` and no trailing slash |
 
+## Signed-in feedback limit
+
+Ratings, bug reports and feature requests from a signed-in athlete share one rolling hourly limit. When it refuses a submission, the sheet tells the athlete how many minutes until they can send more. Internal testers (verified addresses in `INTERNAL_EMAILS`) are never limited. The Convex server environment variable `FEEDBACK_RATE_LIMIT_PER_HOUR` sets the limit:
+
+| `FEEDBACK_RATE_LIMIT_PER_HOUR`  | Limit                                           |
+| ------------------------------- | ----------------------------------------------- |
+| unset                           | 20 an hour (the default for the public release) |
+| a positive whole number         | that many an hour                               |
+| `off` (any case) or exactly `0` | no limit (`00` counts as unreadable)            |
+| anything else (`abc`, `-3`)     | 20 an hour, so a typo never turns the limit off |
+
+During the beta, production is set to `off`. Remove the variable before the public release so the default of 20 applies. Changing it takes effect on the next submission, with no deploy.
+
 Set a separate random `BUG_REPORT_RATE_LIMIT_SECRET` in Convex to rate-limit signed-out reports by a keyed address hash. Without it, signed-out reports share a limit of five per 15 minutes. An additional limit of 100 accepted signed-out reports per 15 minutes applies across all sources. A retry with the same random key and report within 15 minutes returns success without a second report, notification or charge against either limit. The existing rate-limit cleanup expires these receipts.
 
 Convex checks for expired signed-out reports every minute and deletes up to 100 per pass. Expiry is 90 days after submission, regardless of triage status or later edits. Account-linked reports remain subject to account deletion.

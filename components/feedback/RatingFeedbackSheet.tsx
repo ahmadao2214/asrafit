@@ -21,6 +21,7 @@ import { useSheetSession } from './useSheetSession'
 import { useFeedbackToast } from './useFeedbackToast'
 import { buildFeedbackContext, type FeedbackProgramContext } from '../../lib/feedbackContext'
 import { FEEDBACK_RATING_NOTE_MAX, type RatingTrigger } from '../../lib/feedbackValidation'
+import { feedbackErrorMessage } from '../../lib/feedbackErrors'
 import { selectionFeedback } from '../../lib/haptics'
 import { analytics } from '../../lib/analytics'
 
@@ -128,9 +129,7 @@ export function RatingFeedbackSheet({
       // The athlete may have closed (and reopened) the sheet while this was sending.
       if (sheetSession.current === session) onOpenChange(false)
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Could not send rating. Please try again.'
-      setError(message)
+      setError(feedbackErrorMessage(err, 'Could not send rating. Please try again.'))
     } finally {
       setIsSubmitting(false)
     }

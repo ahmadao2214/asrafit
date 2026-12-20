@@ -16,6 +16,7 @@ import {
   FEEDBACK_TITLE_MAX,
   type FeatureCategory,
 } from '../../lib/feedbackValidation'
+import { feedbackErrorMessage } from '../../lib/feedbackErrors'
 import { selectionFeedback } from '../../lib/haptics'
 import { analytics } from '../../lib/analytics'
 
@@ -105,8 +106,7 @@ export function FeatureRequestSheet({
       // The athlete may have closed (and reopened) the sheet while this was sending.
       if (sheetSession.current === session) onOpenChange(false)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not send idea. Please try again.'
-      setError(message)
+      setError(feedbackErrorMessage(err, 'Could not send idea. Please try again.'))
     } finally {
       setIsSubmitting(false)
     }
