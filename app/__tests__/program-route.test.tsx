@@ -321,21 +321,15 @@ describe('Program route', () => {
     expect(getByTestId('program-week-day-25')).toHaveTextContent(/Rest/)
     expect(queryByTestId('program-week-cancel-move')).toBeNull()
     expect(AccessibilityInfo.announceForAccessibility).not.toHaveBeenCalled()
-    // The refreshed calendar also carries a server-side title change.
-    const calendarData = {
-      ...BASE_CALENDAR.calendarData,
-      '2026-11-25': { workouts: [] },
-      '2026-11-26': { workouts: [entry('t5', 'Updated upper body', 2, 2)] },
-    }
-    mockCalendar = { ...BASE_CALENDAR, calendarData }
     await act(async () => {
       answer({ success: true })
     })
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
       'Moved Upper Push/Pull to Thu, Nov 26.'
     )
-    expect(getByTestId('program-week-day-26')).toHaveTextContent(/Updated upper body/)
-    expect(getByTestId('program-week-day-25')).toHaveTextContent(/Rest/)
+    // The server calendar still says Wednesday. A stale optimistic move would show Thursday.
+    expect(getByTestId('program-week-day-25')).toHaveTextContent(/Upper Push\/Pull/)
+    expect(getByTestId('program-week-day-26')).toHaveTextContent(/Rest/)
   })
 
   it('makes a second move wait while the first saves, then takes it', async () => {
