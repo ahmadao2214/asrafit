@@ -21,7 +21,11 @@ import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMappin
  * calendar, the detail screen, swaps, moves and the chat connector all read
  * completion through this, so they agree on which workouts are done.
  */
-export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_programs'>) {
+export async function loadProgramCompletion(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  currentBlockAfter?: number
+) {
   const [templates, override, sessions] = await Promise.all([
     ctx.db
       .query('program_templates')
@@ -80,7 +84,15 @@ export async function loadProgramCompletion(ctx: QueryCtx, program: Doc<'user_pr
       }
     }
   }
-  const counted = sessions.filter((s) => countsAsDone(s, program))
+  // Reconciliation must exclude older blocks before matching unkeyed workouts.
+  const counted = sessions.filter(
+    (s) =>
+      countsAsDone(s, program) &&
+      (currentBlockAfter === undefined ||
+        (s._creationTime > currentBlockAfter &&
+          s.startedAt >= program.phaseStartDate &&
+          (!s.templateSnapshot || s.templateSnapshot.phase === program.currentPhase)))
+  )
   type Session = (typeof counted)[number]
   const recorded = new Map<string, Session>()
   for (const session of counted) {

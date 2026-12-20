@@ -48,8 +48,7 @@ export function mergeSessionLog<T extends string>(
       const next = proposed.sets[index]
       const previous = base?.sets[index]
       if (sameSet(next, saved)) {
-        // An omitted empty slot may have been trimmed from the session on read.
-        sets.push(next && (saved ?? next))
+        sets.push(saved ?? next)
       } else if (sameSet(next, baseline ? previous : undefined)) {
         sets.push(saved)
       } else if (baseline) {

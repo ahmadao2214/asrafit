@@ -1061,22 +1061,13 @@ async function completedBlockSlots(
   weeks: number,
   checkIn: number
 ) {
-  const { sessionFor } = await loadProgramCompletion(ctx, program)
+  const { sessionFor } = await loadProgramCompletion(ctx, program, checkIn)
   const completed: Doc<'gpp_workout_sessions'>[] = []
   const recordedSlots = new Set<string>()
   for (let week = 1; week <= weeks; week++) {
     for (let day = 1; day <= days; day++) {
       const session = sessionFor({ phase: program.currentPhase, week, day })
-      if (
-        !session ||
-        session.startedAt < program.phaseStartDate ||
-        session._creationTime <= checkIn
-      ) {
-        continue
-      }
-      if (session.templateSnapshot && session.templateSnapshot.phase !== program.currentPhase) {
-        continue
-      }
+      if (!session) continue
       const key = session.scalingSnapshot?.slotKey
       if (key && recordedSlots.has(key)) continue
       if (key) recordedSlots.add(key)
@@ -1100,7 +1091,23 @@ async function checkInCount(
     .query('gpp_workout_sessions')
     .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
     .collect()
-  return Math.min(expected, completedInBlock(sessions, phase, program.phaseStartDate, weeks))
+  const count = completedInBlock(sessions, phase, program.phaseStartDate, weeks)
+  if (
+    count < expected &&
+    sessions.some(
+      (s) =>
+        !s.templateSnapshot &&
+        !s.redo &&
+        s.status === 'completed' &&
+        s.startedAt >= program.phaseStartDate
+    )
+  ) {
+    const intake = await ctx.db.get(program.intakeResponseId)
+    const after = blockCheckInCreationTime(program, intake)
+    const earned = await completedBlockSlots(ctx, program, expected / weeks, weeks, after)
+    return Math.max(count, earned.length)
+  }
+  return Math.min(expected, count)
 }
 
 /**

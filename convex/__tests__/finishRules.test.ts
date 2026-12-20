@@ -69,7 +69,7 @@ async function setup() {
         )
       }
     }
-    return { programId, templates }
+    return { userId, programId, templates }
   })
   const athlete = t.withIdentity({ subject: 'clerk_a', email: 'a@example.com' })
   const program = async () => (await t.run((ctx) => ctx.db.get(ids.programId)))!
@@ -285,6 +285,29 @@ describe('finish interruptions and retries', () => {
     }
   })
 
+  it('matches the current unsnapshotted completion before a previous block can claim its slot', async () => {
+    const { t, athlete, userId, programId, templates, program } = await setup()
+    const { phaseStartDate } = await program()
+    await t.run(async (ctx) => {
+      for (const [i, templateId] of [templates[0], ...templates].entries()) {
+        const startedAt = phaseStartDate + (i === 0 ? -100 : 100)
+        await ctx.db.insert('gpp_workout_sessions', {
+          userId,
+          userProgramId: programId,
+          templateId,
+          startedAt,
+          completedAt: startedAt,
+          status: 'completed',
+          exercises: [],
+        })
+      }
+    })
+    expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
+      reassessmentPending: true,
+      completionStats: { completed: 8 },
+    })
+  })
+
   it('recovers a stranded historical block with a missing snapshot without touching its history', async () => {
     const { athlete, t, program, programId, templates, finish } = await setup()
     const finished: Id<'gpp_workout_sessions'>[] = []
@@ -299,6 +322,11 @@ describe('finish interruptions and retries', () => {
     expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
       reassessmentPending: true,
       pendingForPhase: 'GPP',
+      completionStats: { expected: 8, completed: 8, completionRate: 1 },
+    })
+    await athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId: finished[7] })
+    expect((await program()).reassessmentPendingForPhase).toBe('GPP')
+    expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
       completionStats: { expected: 8, completed: 8, completionRate: 1 },
     })
     await athlete.mutation(api.userPrograms.completeReassessment, {

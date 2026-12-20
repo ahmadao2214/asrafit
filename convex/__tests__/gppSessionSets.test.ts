@@ -142,6 +142,32 @@ function setupScrambledSession() {
 }
 
 describe('gppWorkoutSessions.getById set normalization', () => {
+  it.each([true, false])(
+    'retains the unlogged final prescribed set on a short save, baseline %s',
+    async (modern) => {
+      const { asAthlete, ids } = await setupSession({
+        templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 3 }],
+        saved: ({ goblet }) => [
+          {
+            exerciseId: goblet,
+            completed: false,
+            skipped: false,
+            sets: [set(false), set(false), set(false)],
+          },
+        ],
+      })
+      const args = { sessionId: ids.sessionId }
+      const before = (await asAthlete.query(api.gppWorkoutSessions.getById, args))!.exercises
+      await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+        ...args,
+        ...(modern ? { baseExercises: before } : {}),
+        exercises: [{ ...before[0], completed: true, sets: [set(true), set(true)] }],
+      })
+      const review = await asAthlete.query(api.gppWorkoutSessions.getCompletedSessionReview, args)
+      expect(review?.exercises[0]).toMatchObject({ completed: false, prescribedSets: 3 })
+    }
+  )
+
   it.each([
     { label: 'drops an empty third placeholder', extraLogged: false, expectedSets: 2 },
     { label: 'keeps a third set logged by another device', extraLogged: true, expectedSets: 3 },
