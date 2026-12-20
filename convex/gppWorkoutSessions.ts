@@ -6,7 +6,7 @@ import { loadProgramCompletion } from './programCompletion'
 import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
-import { getActiveIdentity, getCurrentUser } from './authHelpers'
+import { getActiveIdentity, getContinuityUser, getCurrentUser } from './authHelpers'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import type { Doc, Id } from './_generated/dataModel'
@@ -218,16 +218,7 @@ export const getCurrentSession = query({
   args: {},
   handler: async (ctx) => {
     try {
-      const identity = await getActiveIdentity(ctx)
-      if (!identity) {
-        return null
-      }
-
-      const user = await ctx.db
-        .query('users')
-        .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-        .first()
-
+      const user = await getContinuityUser(ctx)
       if (!user) {
         return null
       }
@@ -275,16 +266,7 @@ export const getSessionForTemplate = query({
         return null
       }
 
-      const identity = await getActiveIdentity(ctx)
-      if (!identity) {
-        return null
-      }
-
-      const user = await ctx.db
-        .query('users')
-        .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-        .first()
-
+      const user = await getContinuityUser(ctx)
       if (!user) {
         return null
       }
@@ -347,7 +329,7 @@ export const getById = query({
   args: { sessionId: v.id('gpp_workout_sessions') },
   handler: async (ctx, args) => {
     // Same "not found" result for someone else's session, so IDs can't be probed
-    const user = await getCurrentUser(ctx)
+    const user = await getContinuityUser(ctx)
     if (!user) {
       return null
     }
@@ -445,21 +427,8 @@ export const getById = query({
   },
 })
 
-/**
- * Get session history for the current user
- */
-/** The caller's GPP sessions, newest first, with their template's name and position. */
-export async function loadHistory(ctx: QueryCtx, limit = 20) {
-  const identity = await getActiveIdentity(ctx)
-  if (!identity) {
-    return []
-  }
-
-  const user = await ctx.db
-    .query('users')
-    .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-    .first()
-
+/** One athlete's GPP sessions, newest first, with their template's name and position. */
+export async function loadHistory(ctx: QueryCtx, user: Doc<'users'> | null, limit = 20) {
   if (!user) {
     return []
   }
@@ -485,11 +454,14 @@ export async function loadHistory(ctx: QueryCtx, limit = 20) {
   )
 }
 
+/**
+ * Get session history for the current user
+ */
 export const getHistory = query({
   args: {
     limit: v.optional(v.number()),
   },
-  handler: async (ctx, args) => loadHistory(ctx, args.limit || 20),
+  handler: async (ctx, args) => loadHistory(ctx, await getContinuityUser(ctx), args.limit || 20),
 })
 
 /**
@@ -624,16 +596,7 @@ async function reviewedLifts(
 export const getLastCompletedSessionForTemplate = query({
   args: { templateId: v.id('program_templates') },
   handler: async (ctx, args) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) {
-      return null
-    }
-
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getContinuityUser(ctx)
     if (!user) {
       return null
     }
@@ -684,7 +647,7 @@ export const getLastCompletedSessionForTemplate = query({
 export const getCompletedSessionReview = query({
   args: { sessionId: v.id('gpp_workout_sessions') },
   handler: async (ctx, args) => {
-    const user = await getCurrentUser(ctx)
+    const user = await getContinuityUser(ctx)
     if (!user) {
       return null
     }

@@ -25,7 +25,7 @@ import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
-import { getActiveIdentity, getCurrentUser, requireCurrentUser } from './authHelpers'
+import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
 
 /**
  * User Programs - Active State Management
@@ -124,7 +124,7 @@ function programForUser(ctx: QueryCtx, userId: Id<'users'>) {
 export const getCurrentUserProgram = query({
   args: {},
   handler: async (ctx) => {
-    const user = await getCurrentUser(ctx)
+    const user = await getContinuityUser(ctx)
     return user && (await programForUser(ctx, user._id))
   },
 })
@@ -164,7 +164,7 @@ export const getByUserId = internalQuery({
 export const getCurrentProgramState = query({
   args: {},
   handler: async (ctx) => {
-    const user = await getCurrentUser(ctx)
+    const user = await getContinuityUser(ctx)
     if (!user || !user.intakeCompletedAt) return null
 
     const program = await programForUser(ctx, user._id)
@@ -254,14 +254,7 @@ export const getProgressSummary = query({
     timezoneOffsetMinutes: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) return null
-
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getContinuityUser(ctx)
     if (!user) return null
 
     const program = await ctx.db
@@ -362,14 +355,7 @@ export const getProgressSummary = query({
 export const getUnlockedPhases = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) return null
-
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getContinuityUser(ctx)
     if (!user) return null
 
     const program = await ctx.db
@@ -399,14 +385,7 @@ export const getUnlockedPhases = query({
 export const getIntakeHistory = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) return null
-
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getContinuityUser(ctx)
     if (!user) return null
 
     const intakes = await ctx.db
@@ -982,14 +961,7 @@ export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Pro
 export const getReassessmentStatus = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) return null
-
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getContinuityUser(ctx)
     if (!user) return null
 
     const program = await ctx.db

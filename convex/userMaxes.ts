@@ -1,4 +1,4 @@
-import { getActiveIdentity } from './authHelpers'
+import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { mutation, query } from './_generated/server'
 import { v } from 'convex/values'
 import { countsLiftedReps } from './intensityScaling'
@@ -155,8 +155,6 @@ export const CORE_LIFT_SLUGS = ['back_squat', 'bench_press', 'trap_bar_deadlift'
 export const getCoreLiftExercises = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await getActiveIdentity(ctx)
-
     // Fetch exercises by slug
     const exercises = await Promise.all(
       CORE_LIFT_SLUGS.map((slug) =>
@@ -177,19 +175,7 @@ export const getCoreLiftExercises = query({
     }
 
     // If not authenticated, return exercises without maxes
-    if (!identity) {
-      return foundExercises.map((exercise) => ({
-        ...exercise,
-        currentMax: null,
-        lastUpdated: null,
-      }))
-    }
-
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getContinuityUser(ctx)
     if (!user) {
       return foundExercises.map((exercise) => ({
         ...exercise,

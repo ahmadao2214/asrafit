@@ -10,17 +10,82 @@ import type { Doc } from './_generated/dataModel'
  * need these helpers.
  */
 
+/** Maintenance. Only this exact value unlocks the internal identity mapping. */
 export function identityCutoverPaused(): boolean {
   return process.env.IDENTITY_CUTOVER_PAUSED === '1'
 }
 
+type VerifierPin = { issuer: string; subject: string; userId: string }
+type CutoverAccess =
+  | { mode: 'closed' }
+  | { mode: 'open'; issuer: string }
+  | ({ mode: 'verify' } & VerifierPin)
+
+const CLOSED: CutoverAccess = { mode: 'closed' }
+
+/** The pinned verifier in an `IDENTITY_CUTOVER_ACCESS` record, or null unless it is exact. */
+function parseVerifierPin(raw: string): VerifierPin | null {
+  let record: unknown
+  try {
+    record = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (typeof record !== 'object' || record === null || Array.isArray(record)) return null
+  const { mode, issuer, subject, userId, ...extra } = record as Record<string, unknown>
+  if (mode !== 'verify' || Object.keys(extra).length > 0) return null
+  if (typeof issuer !== 'string' || typeof subject !== 'string' || typeof userId !== 'string')
+    return null
+  return issuer && subject && userId ? { issuer, subject, userId } : null
+}
+
+/**
+ * Who athlete traffic is open to (docs/controlled-verification/SPEC.md).
+ * Only an explicit pause of `0` with an exact access value grants anything: a
+ * missing or malformed setting is closed, never a way to reopen traffic.
+ */
+function cutoverAccess(): CutoverAccess {
+  const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN
+  if (!issuer || process.env.IDENTITY_CUTOVER_PAUSED !== '0') return CLOSED
+  const access = process.env.IDENTITY_CUTOVER_ACCESS
+  if (access === 'open') return { mode: 'open', issuer }
+  const pin = access ? parseVerifierPin(access) : null
+  return pin && pin.issuer === issuer ? { mode: 'verify', ...pin } : CLOSED
+}
+
+/** True only when the deployment is explicitly open to every athlete. */
+export function identityCutoverOpen(): boolean {
+  return cutoverAccess().mode === 'open'
+}
+
 // Convex can keep an authenticated WebSocket open through an issuer change.
 // Check the current deployment on every call, before trusting any claim.
+// Open mode only: the cutover verifier gets null here, so writes stay blocked.
 export async function getActiveIdentity(ctx: Pick<QueryCtx, 'auth'>) {
-  const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN
-  if (!issuer || identityCutoverPaused()) return null
+  const access = cutoverAccess()
+  if (access.mode !== 'open') return null
   const identity = await ctx.auth.getUserIdentity()
-  return identity?.issuer === issuer ? identity : null
+  return identity?.issuer === access.issuer ? identity : null
+}
+
+/**
+ * `getCurrentUser` for the reads a returning athlete's sign-in needs. While a
+ * cutover is being verified it also admits the one pinned verifier, matched on
+ * issuer, subject and original users row. Use it only in owner-scoped queries,
+ * never in a mutation, action or tester check.
+ */
+export async function getContinuityUser(ctx: QueryCtx): Promise<Doc<'users'> | null> {
+  const access = cutoverAccess()
+  if (access.mode !== 'verify') return await getCurrentUser(ctx)
+
+  const identity = await ctx.auth.getUserIdentity()
+  if (identity?.issuer !== access.issuer || identity.subject !== access.subject) return null
+  // A missing, moved or duplicate row means the mapping isn't what was reviewed
+  const rows = await ctx.db
+    .query('users')
+    .withIndex('by_clerk', (q) => q.eq('clerkId', access.subject))
+    .take(2)
+  return rows.length === 1 && rows[0]._id === access.userId ? rows[0] : null
 }
 
 /** The caller's users row, or null when unauthenticated or not yet created. */

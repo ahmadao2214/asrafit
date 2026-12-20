@@ -10,6 +10,7 @@
  */
 import { query } from './_generated/server'
 import { v } from 'convex/values'
+import { getCurrentUser } from './authHelpers'
 import { loadHistory } from './gppWorkoutSessions'
 
 export const getHistory = query({
@@ -17,7 +18,7 @@ export const getHistory = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const sessions = await loadHistory(ctx, args.limit || 20)
+    const sessions = await loadHistory(ctx, await getCurrentUser(ctx), args.limit || 20)
     return sessions.map((session) => ({
       ...session,
       totalDuration: session.totalDurationSeconds,

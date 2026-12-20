@@ -1,4 +1,4 @@
-import { identityCutoverPaused } from './authHelpers'
+import { identityCutoverOpen } from './authHelpers'
 
 /**
  * OAuth discovery for the MCP endpoint (MCP authorization spec, RFC 9728).
@@ -16,7 +16,7 @@ export const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource'
 export function assistantAuthorizationReady(): boolean {
   const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN
   return (
-    !identityCutoverPaused() &&
+    identityCutoverOpen() &&
     !!issuer &&
     issuer.startsWith('https://') &&
     process.env.MCP_ADULT_VERIFIED_ISSUER === issuer

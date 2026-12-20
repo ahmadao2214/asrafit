@@ -1,4 +1,4 @@
-import { identityCutoverPaused } from './authHelpers'
+import { identityCutoverOpen } from './authHelpers'
 import { cleanContact } from './contact'
 import { bugRateKey, parseSignedOutBug } from './bugIntake'
 import { cleanSignup } from './waitlist'
@@ -516,8 +516,9 @@ http.route({
   path: '/clerk-webhook',
   method: 'POST',
   handler: httpAction(async (ctx, request) => {
-    // Leave delivery pending for reconciliation after the switch.
-    if (identityCutoverPaused()) return new Response('Maintenance', { status: 503 })
+    // Nothing is processed until traffic is open. Deliveries refused here are
+    // reconciled by hand before reopening.
+    if (!identityCutoverOpen()) return new Response('Maintenance', { status: 503 })
     const secret = process.env.CLERK_WEBHOOK_SECRET
     if (!secret) {
       // A misconfigured deployment must not accept unverified deletions.

@@ -1,4 +1,4 @@
-import { getActiveIdentity } from './authHelpers'
+import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
@@ -673,16 +673,7 @@ export const getProgramCalendarMeta = query({
 export const getFullProgramCalendar = query({
   args: athleteDayArgs,
   handler: async (ctx, args) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) {
-      return null
-    }
-
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getContinuityUser(ctx)
     if (!user) {
       return null
     }
