@@ -9,6 +9,7 @@ scratch=$(mktemp -d)
 cleanup() {
   local status=$?
   if [[ -n ${backend_pid:-} ]]; then kill "$backend_pid" 2>/dev/null || :; wait "$backend_pid" 2>/dev/null || :; fi
+  if ((status != 0)) && [[ ${phase:-} == deploy ]]; then cat "$scratch/deploy.log" >&2 || :; fi
   if ((status != 0)) && [[ -s "$scratch/backend.log" ]]; then
     tail -n 40 "$scratch/backend.log" | INSTANCE_SECRET="$secret" ADMIN_KEY="$key" node -e '
       let log = require("node:fs").readFileSync(0, "utf8");
@@ -48,6 +49,11 @@ for ((attempt=0; attempt<100; attempt++)); do
   sleep 0.2
 done
 curl -fsS --max-time 1 "$url/version" >/dev/null
-env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex env set --env-file "$scratch/env" CLERK_JWT_ISSUER_DOMAIN https://model.invalid
-env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex dev --once --env-file "$scratch/env" --typecheck disable --codegen disable
+# Deploying lists every index; show it only when it fails
+phase=deploy
+env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex env set --env-file "$scratch/env" CLERK_JWT_ISSUER_DOMAIN https://model.invalid >"$scratch/deploy.log" 2>&1
+env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex dev --once --env-file "$scratch/env" --typecheck disable --codegen disable >>"$scratch/deploy.log" 2>&1
+phase=replay
+echo "Deployed convex/ to a disposable local backend on 127.0.0.1:$port"
 env -i HOME="$scratch" PATH="$PATH" node --env-file="$scratch/env" "$root/scripts/progression/check.mjs"
+env -i HOME="$scratch" PATH="$PATH" node --env-file="$scratch/env" "$root/scripts/progression/sessions.mjs"
