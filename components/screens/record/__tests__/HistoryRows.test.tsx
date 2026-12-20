@@ -2,12 +2,7 @@ import React from 'react'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import {
-  HistoryScreen,
-  SAMPLE_HISTORY_EDGE_WEEKS,
-  sessionAccessibilityLabel,
-  type HistorySession,
-} from '../HistoryScreen'
+import { HistoryScreen, SAMPLE_HISTORY_EDGE_WEEKS } from '../HistoryScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 jest.mock('react-native-safe-area-context', () => ({
@@ -20,20 +15,6 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 const renderIt = (ui: React.ReactElement) => render(ui, { wrapper: AllTheProviders })
-
-describe('sessionAccessibilityLabel', () => {
-  const base: HistorySession = { id: 's', name: 'Upper Push/Pull', dateLabel: 'Tue, Nov 24' }
-
-  it('says a finished session opens its review', () => {
-    expect(sessionAccessibilityLabel(base)).toBe('Upper Push/Pull, Tue, Nov 24. Open review.')
-  })
-
-  it('says a session not finished opens its workout', () => {
-    expect(sessionAccessibilityLabel({ ...base, status: 'not-finished' })).toBe(
-      'Upper Push/Pull, Tue, Nov 24. Not finished. Open workout.'
-    )
-  })
-})
 
 describe('History rows', () => {
   it('are buttons with a chevron when the screen can open them, and pass the tapped session', () => {

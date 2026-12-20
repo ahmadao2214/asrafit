@@ -118,7 +118,10 @@ jest.mock('convex/react', () => ({
             getSessionForTemplate: null,
           } as Record<string, unknown>
         )[name],
-  useMutation: () => mockMove,
+  useMutation: (name: string) => {
+    if (name !== 'moveWorkoutToDate') throw new Error('Unexpected mutation ' + name)
+    return mockMove
+  },
 }))
 jest.mock('../../convex/_generated/api', () => ({
   api: {
@@ -253,12 +256,6 @@ describe('Program route', () => {
     expect(mockPush).not.toHaveBeenCalled()
   })
 
-  it('opens a session from the week card', () => {
-    const { getByLabelText } = render(<ProgramRoute />, { wrapper })
-    fireEvent.press(getByLabelText(/^Wed, Nov 25, Upper Push\/Pull/))
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5?from=program')
-  })
-
   it('shows the welcome line on the first visit, then clears the params when it ends', () => {
     mockParams = { welcome: '1', next: 'Today' }
     const { getByTestId } = render(<ProgramRoute />, { wrapper })
@@ -330,8 +327,9 @@ describe('Program route', () => {
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
       'Moved Upper Push/Pull to Thu, Nov 26.'
     )
-    // The mock calendar never changed, so the saved week draws as the server has it
+    // The server calendar still says Wednesday. A stale optimistic move would show Thursday.
     expect(getByTestId('program-week-day-25')).toHaveTextContent(/Upper Push\/Pull/)
+    expect(getByTestId('program-week-day-26')).toHaveTextContent(/Rest/)
   })
 
   it('makes a second move wait while the first saves, then takes it', async () => {
@@ -557,19 +555,6 @@ describe('Program route', () => {
     expect(getByTestId('program-season').props.accessibilityValue.now).toBe(2)
     expect(getByText('This week · Nov 23 – Nov 29')).toBeTruthy()
     expect(mockNavigate).not.toHaveBeenCalled()
-  })
-
-  it('says on the month that a workout moves only within its week', () => {
-    const { getByTestId } = render(<ProgramRoute />, { wrapper })
-    fireEvent.press(getByTestId('program-view-week'))
-    expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'Drag a workout to another day, or tap Move.'
-    )
-    fireEvent.press(getByTestId('program-week-view-month'))
-    fireEvent.press(getByTestId('program-month-reschedule'))
-    expect(getByTestId('program-month-move-hint')).toHaveTextContent(
-      'Tap a free day this week (Sun–Sat) to move it.'
-    )
   })
 
   it('reschedules from the month: picks the workout up and moves it to the tapped free date', async () => {

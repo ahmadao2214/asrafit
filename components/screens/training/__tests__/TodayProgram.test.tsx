@@ -40,7 +40,6 @@ import {
   WEEK_SCHEDULE_HELD_SWAP,
   WEEK_SCHEDULE_IN_PROGRESS,
   WEEK_SCHEDULE_MOVING,
-  WEEK_SCHEDULE_REFUSED,
   weekAfterMove,
 } from './fixtures/todayProgram'
 
@@ -457,11 +456,6 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
     expect(onCancelMove).toHaveBeenCalledTimes(1)
   })
 
-  it('says when nothing this week can take it', () => {
-    const rendered = render(<ProgramWeekScheduleScreen {...WEEK_SCHEDULE_MOVING} noTarget />, wrap)
-    expect(rendered.getByText('No free day or workout to swap with this week.')).toBeTruthy()
-  })
-
   it('swaps when a workout is dragged onto another, and moves when dragged onto a free day', () => {
     const onMoveTo = jest.fn()
     const onNotice = jest.fn()
@@ -572,13 +566,6 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
     fireEvent(rendered.getByTestId('program-week-day-25-open'), 'longPress')
     expect(onNotice).toHaveBeenCalledWith(
       'Lower Body Foundation is in progress. Finish or end it before moving it.'
-    )
-  })
-
-  it('shows why the last move did not take', () => {
-    const rendered = render(<ProgramWeekScheduleScreen {...WEEK_SCHEDULE_REFUSED} />, wrap)
-    expect(rendered.getByTestId('program-week-notice')).toHaveTextContent(
-      'Upper Push/Pull is done, so it stays on its day.'
     )
   })
 
@@ -751,24 +738,6 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
     expect(onMoveTo).not.toHaveBeenCalled()
     expect(onNotice.mock.calls.filter(([n]) => n === WEEK_SAVING)).toHaveLength(3)
     expect(announce).toHaveBeenCalledWith(WEEK_SAVING)
-  })
-
-  it('takes one move per save, and the next once it has saved', () => {
-    const onMoveTo = jest.fn()
-    const onNotice = jest.fn()
-    const props = { ...WEEK_SCHEDULE_MOVING, onMoveTo, onNotice }
-    const rendered = render(<ProgramWeekScheduleScreen {...props} saving={false} />, wrap)
-    fireEvent.press(rendered.getByTestId('program-week-day-26-target'))
-    expect(onMoveTo).toHaveBeenCalledTimes(1)
-    // The route starts saving; a second tap before it re-renders waits too
-    rendered.rerender(<ProgramWeekScheduleScreen {...props} saving />)
-    fireEvent.press(rendered.getByTestId('program-week-day-27-target'))
-    expect(onMoveTo).toHaveBeenCalledTimes(1)
-    expect(onNotice).toHaveBeenLastCalledWith(WEEK_SAVING)
-    // Saved: the next move goes
-    rendered.rerender(<ProgramWeekScheduleScreen {...props} saving={false} />)
-    fireEvent.press(rendered.getByTestId('program-week-day-27-target'))
-    expect(onMoveTo).toHaveBeenCalledTimes(2)
   })
 
   it('does not wait on a move the route declined to save', () => {

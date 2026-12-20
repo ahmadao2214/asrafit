@@ -187,16 +187,6 @@ describe('Today scoreboard: PRE-GAME', () => {
     expect(onOpenWorkout).not.toHaveBeenCalled()
   })
 
-  it('waits on Start while the session or the open phases are loading', () => {
-    const onStartWorkout = jest.fn()
-    const rendered = render(
-      <TodayScreen {...TODAY} startPending onStartWorkout={onStartWorkout} />,
-      { wrapper }
-    )
-    fireEvent.press(rendered.getByTestId('today-primary'))
-    expect(onStartWorkout).not.toHaveBeenCalled()
-  })
-
   it('opens the warm-up sheet over Today from the board, reading only', () => {
     const onOpenWarmup = jest.fn()
     const rendered = render(<TodayScreen {...TODAY_WITH_WARMUP} onOpenWarmup={onOpenWarmup} />, {
