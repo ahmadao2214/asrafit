@@ -4,22 +4,25 @@
 //
 //   node scripts/verify/gallery.mjs collect <evidence-dir>
 //     Downloads the newest e2e-<platform>-<flow> artifact from main for every
-//     flow and platform (gh CLI, GH_TOKEN in CI). Writes meta.json beside each.
+//     web and iOS flow (gh CLI, GH_TOKEN in CI). Writes meta.json beside each.
+//     Android comes from its latest finished nightly: see gallery-android.mjs.
 //   node scripts/verify/gallery.mjs build <evidence-dir> <site-dir>
 //     Builds <site-dir>/index.html and copies only the videos and screenshots.
 //     Logs and commands.json never go on the public page.
 //
 // Collected layout: <evidence>/<platform>/<flow>/<runId>/{meta.json, result.json, ...}
-// and <evidence>/run.json for the run that is building the gallery.
+// and <evidence>/run.json for the run that is building the gallery, and
+// <evidence>/android.json for the Android nightly it shows.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { artifactName, listWebFlows, root } from './flows.mjs'
+import { androidFlows, collectAndroid } from './gallery-android.mjs'
 
 export const platforms = [
   { id: 'web', label: 'Web' },
-  { id: 'android', label: 'Android', notRun: 'Not run yet (#83)' },
+  { id: 'android', label: 'Android' },
   { id: 'ios', label: 'iOS', notRun: 'Not run yet (#84)' },
 ]
 
@@ -119,6 +122,7 @@ export function readEvidence(dir) {
     sha: meta.sha || '',
     runId: meta.runId || '',
     runUrl: meta.runUrl || '',
+    scrubbed: meta.scrubbed === true,
     dir,
     video,
     screenshots,
@@ -137,15 +141,24 @@ export function readCollected(evidenceDir) {
         const dir = path.join(flowDir, run)
         if (!fs.statSync(dir).isDirectory()) continue
         const entry = readEvidence(dir)
+        // Only gallery-android.mjs sets this, once the run's scrub is proven.
+        if (platform.id === 'android' && !entry.scrubbed) continue
         entries.push({ ...entry, flow: entry.flow || flow, platform: platform.id })
       }
     }
   }
-  let run = null
-  try {
-    run = JSON.parse(fs.readFileSync(path.join(evidenceDir, 'run.json'), 'utf8'))
-  } catch {}
-  return { entries, run }
+  const readState = (file) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(evidenceDir, file), 'utf8'))
+    } catch {
+      return null
+    }
+  }
+  return { entries, run: readState('run.json'), android: readState('android.json') }
+}
+
+function featureDoc(flow) {
+  return `.cursor/skills/verify-wander-fit/features/${encodeURIComponent(flow)}.md`
 }
 
 export function featureTitle(flow, dir = featuresDir) {
@@ -157,6 +170,18 @@ export function featureTitle(flow, dir = featuresDir) {
   return flow
 }
 
+// Why a cell has no evidence. `flowsByPlatform` lists the flows a platform
+// runs, so a flow it never runs isn't reported as missing.
+function missingText(platform, flow, flowsByPlatform, android) {
+  const runs = flowsByPlatform[platform.id]
+  if (runs && !runs.includes(flow)) return `Not run on ${platform.label}`
+  if (platform.id === 'android') {
+    if (android?.unreadable) return 'Android evidence could not be read for this build'
+    if (android?.latest) return 'No evidence from the latest Android nightly run'
+  }
+  return platform.notRun || 'No evidence yet'
+}
+
 // The page model. Every flow gets a row and every platform a cell, even with
 // no evidence, so a missing platform reads as not run instead of vanishing.
 // The newest entry per flow and platform wins, passing or not. When `run`
@@ -164,7 +189,17 @@ export function featureTitle(flow, dir = featuresDir) {
 // platform that run covers is flagged when the run uploaded nothing for that
 // flow. Its evidence may be older, or newer from a main check that ran while
 // the nightly waited; either way the nightly produced none.
-export function buildGallery({ flows, entries, run = null, titles = {} }) {
+// `android` names the latest Android nightly; evidence from an earlier one is
+// flagged the same way.
+export function buildGallery({
+  flows,
+  entries,
+  run = null,
+  android = null,
+  titles = {},
+  docs = {},
+  flowsByPlatform = {},
+}) {
   const names = [...new Set([...flows, ...entries.map((entry) => entry.flow)])].sort()
   const newest = new Map()
   for (const entry of entries) {
@@ -178,6 +213,7 @@ export function buildGallery({ flows, entries, run = null, titles = {} }) {
   const features = names.map((flow) => ({
     flow,
     title: titles[flow] || flow,
+    doc: docs[flow] || featureDoc(flow),
     cells: platforms.map((platform) => {
       const entry = newest.get(`${platform.id}\u0000${flow}`) || null
       const stale = Boolean(
@@ -186,12 +222,19 @@ export function buildGallery({ flows, entries, run = null, titles = {} }) {
         ranPlatforms.includes(platform.id) &&
         !run.uploaded.includes(artifactName(flow, platform.id))
       )
+      const superseded = Boolean(
+        entry &&
+        platform.id === 'android' &&
+        android?.latest &&
+        entry.runId !== android.latest.runId
+      )
       return {
         platform: platform.id,
         label: platform.label,
-        notRun: platform.notRun || 'No evidence yet',
+        notRun: missingText(platform, flow, flowsByPlatform, android),
         entry,
         stale,
+        latestRunUrl: superseded ? android.latest.runUrl : '',
       }
     }),
   }))
@@ -240,7 +283,9 @@ function renderCell(cell) {
   const error = failing && entry.error ? `<p class="error">${escapeHtml(entry.error)}</p>` : ''
   const stale = cell.stale
     ? `<p class="stale">The latest nightly run uploaded no evidence for this flow. This evidence is from another run.</p>`
-    : ''
+    : cell.latestRunUrl
+      ? `<p class="stale">The <a href="${escapeHtml(cell.latestRunUrl)}">latest Android nightly run</a> has no evidence to show. This evidence is from an earlier one.</p>`
+      : ''
   const poster = entry.screenshots[0]
     ? ` poster="${mediaUrl(sitePath(entry, entry.screenshots[0]))}"`
     : ''
@@ -271,7 +316,7 @@ export function renderGallery(model, { generatedAt = new Date().toISOString() } 
       return `<section id="${escapeHtml(feature.flow)}"${failing ? ' class="has-failure"' : ''}>
   <header>
     <h2>${escapeHtml(feature.title)}</h2>
-    <a class="doc" href="${escapeHtml(`${repoUrl}/blob/main/.cursor/skills/verify-wander-fit/features/${encodeURIComponent(feature.flow)}.md`)}"><code>${escapeHtml(feature.flow)}</code></a>
+    <a class="doc" href="${escapeHtml(`${repoUrl}/blob/main/${feature.doc}`)}"><code>${escapeHtml(feature.flow)}</code></a>
   </header>
   <div class="cells">
 ${feature.cells.map(renderCell).join('\n')}
@@ -355,10 +400,17 @@ export function writeSite(model, siteDir, options) {
 }
 
 export function build(evidenceDir, siteDir, flows = listWebFlows()) {
-  const { entries, run } = readCollected(evidenceDir)
-  const names = [...new Set([...flows, ...entries.map((entry) => entry.flow)])]
+  const { entries, run, android } = readCollected(evidenceDir)
+  const names = [...new Set([...flows, ...androidFlows, ...entries.map((entry) => entry.flow)])]
   const titles = Object.fromEntries(names.map((flow) => [flow, featureTitle(flow)]))
-  const model = buildGallery({ flows, entries, run, titles })
+  // An Android flow may share another feature's page: link its flow file then.
+  const docs = Object.fromEntries(
+    androidFlows
+      .filter((flow) => !fs.existsSync(path.join(featuresDir, `${flow}.md`)))
+      .map((flow) => [flow, `.maestro/native/${flow}.yaml`])
+  )
+  const flowsByPlatform = { web: flows, android: androidFlows }
+  const model = buildGallery({ flows: names, entries, run, android, titles, docs, flowsByPlatform })
   writeSite(model, siteDir)
   return model
 }
@@ -389,8 +441,9 @@ export function collect(evidenceDir, flows = listWebFlows()) {
     }
     fs.writeFileSync(path.join(evidenceDir, 'run.json'), JSON.stringify(record, null, 2))
   }
+  collectAndroid({ evidenceDir, repo, server, gh })
   for (const flow of flows) {
-    for (const platform of platforms) {
+    for (const platform of platforms.filter(({ id }) => id !== 'android')) {
       const name = artifactName(flow, platform.id)
       const listing = JSON.parse(
         gh(['api', `repos/${repo}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`])
