@@ -100,11 +100,32 @@ type SessionCompletion = Doc<'gpp_workout_sessions'>['exercises'][number]
  * workout's heartbeat rewrites it every 30 seconds; returned, every beat
  * would change these results and re-render Execute and Today.
  */
-export function sessionForClient<T extends { lastActiveAt?: number }>(
-  session: T
-): Omit<T, 'lastActiveAt'> {
-  const { lastActiveAt: _lastActiveAt, ...rest } = session
+export function sessionForClient<
+  T extends {
+    lastActiveAt?: number
+    setLogProtectedSets?: number[][]
+    setLogUsesBaseline?: boolean
+  },
+>(session: T): Omit<T, 'lastActiveAt' | 'setLogProtectedSets' | 'setLogUsesBaseline'> {
+  const {
+    lastActiveAt: _lastActiveAt,
+    setLogProtectedSets: _setLogProtectedSets,
+    setLogUsesBaseline: _setLogUsesBaseline,
+    ...rest
+  } = session
   return rest
+}
+
+function skippedWarmup(
+  exerciseId: SessionCompletion['exerciseId'],
+  sets: number
+): SessionCompletion {
+  return {
+    exerciseId,
+    completed: true,
+    skipped: true,
+    sets: Array.from({ length: Math.max(1, sets) }, () => ({ completed: true, skipped: true })),
+  }
 }
 
 /**
@@ -137,15 +158,7 @@ function alignSessionExercises(
     }
     const exerciseId = templateExercises[index].exerciseId
     if (isWarmupExercise(slots[index])) {
-      return {
-        exerciseId,
-        completed: true,
-        skipped: true,
-        sets: Array.from({ length: Math.max(1, prescribedSets) }, () => ({
-          completed: true,
-          skipped: true,
-        })),
-      }
+      return skippedWarmup(exerciseId, prescribedSets)
     }
     return {
       exerciseId,
@@ -1010,50 +1023,55 @@ async function setLogPatch(
   ctx: MutationCtx,
   session: Doc<'gpp_workout_sessions'>,
   args: { exercises?: SessionCompletion[]; baseExercises?: SessionCompletion[] }
-): Promise<{ exercises?: SessionCompletion[]; setLogUsesBaseline?: boolean }> {
+): Promise<{ exercises?: SessionCompletion[]; setLogProtectedSets?: number[][] }> {
   if (!args.exercises) return {}
   let { exercises: incoming, baseExercises } = args
   let stored = session.exercises
+  const protectedByRow = new Map<SessionCompletion, number[]>()
+  session.setLogProtectedSets?.forEach((indices, index) => {
+    if (stored[index] && indices.length) protectedByRow.set(stored[index], indices)
+  })
   // A legacy main-only log can share an exercise ID with a warm-up. Align
   // these shapes by section before matching the repeated ID by occurrence.
+  const shapes = [incoming, stored, ...(baseExercises ? [baseExercises] : [])]
   if (
-    incoming.length !== stored.length &&
-    [incoming, stored].some((rows) => new Set(rows.map((row) => row.exerciseId)).size < rows.length)
+    shapes.some((rows) => rows.length !== incoming.length) &&
+    shapes.some((rows) => new Set(rows.map((row) => row.exerciseId)).size < rows.length)
   ) {
     const template = await ctx.db.get(session.templateId)
-    const shape = baseExercises ?? (incoming.length > stored.length ? incoming : stored)
-    if (template?.exercises.length === shape.length) {
+    const shape = shapes.find((rows) => rows.length === template?.exercises.length)
+    if (template && shape) {
       const layout = template.exercises.map((slot, index) => ({
         ...slot,
         exerciseId: shape[index].exerciseId,
       }))
-      const align = (rows: SessionCompletion[]) => {
+      const align = (rows: SessionCompletion[], fillSkippedWarmups = false) => {
         const aligned = alignCompletionsToTemplate(layout, rows)
         const matched = new Set(aligned)
         return [
           ...aligned.map(
             (row, index) =>
-              row ?? {
-                exerciseId: layout[index].exerciseId,
-                completed: false,
-                skipped: false,
-                sets: [],
-              }
+              row ??
+              (fillSkippedWarmups && isWarmupExercise(layout[index])
+                ? skippedWarmup(layout[index].exerciseId, shape[index].sets.length)
+                : {
+                    exerciseId: layout[index].exerciseId,
+                    completed: false,
+                    skipped: false,
+                    sets: [],
+                  })
           ),
           ...rows.filter((row) => !matched.has(row)),
         ]
       }
       incoming = align(incoming)
-      stored = align(stored)
+      stored = align(stored, true)
       if (baseExercises) baseExercises = align(baseExercises)
     }
   }
-  const merged = mergeSessionLog(stored, incoming, baseExercises, session.setLogUsesBaseline)
+  const merged = mergeSessionLog(stored, incoming, baseExercises, protectedByRow)
   if (!merged) throw new ConvexError({ code: WORKOUT_SET_CONFLICT })
-  return {
-    exercises: merged.exercises,
-    ...(merged.wroteSetChanges ? { setLogUsesBaseline: true } : {}),
-  }
+  return merged
 }
 
 /**

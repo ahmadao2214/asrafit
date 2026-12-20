@@ -142,6 +142,63 @@ function setupScrambledSession() {
 }
 
 describe('gppWorkoutSessions.getById set normalization', () => {
+  it.each([
+    { label: 'drops an empty third placeholder', extraLogged: false, expectedSets: 2 },
+    { label: 'keeps a third set logged by another device', extraLogged: true, expectedSets: 3 },
+  ])('finishes the two prescribed sets and $label', async ({ extraLogged, expectedSets }) => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+      saved: ({ goblet }) => [
+        {
+          exerciseId: goblet,
+          completed: false,
+          skipped: false,
+          sets: [set(false), set(false), set(false)],
+        },
+      ],
+    })
+    const args = { sessionId: ids.sessionId }
+    const before = (await asAthlete.query(api.gppWorkoutSessions.getById, args))!.exercises
+    expect(before[0].sets).toHaveLength(2)
+    if (extraLogged) {
+      await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, {
+        ...args,
+        exercises: [{ ...before[0], sets: [set(false), set(false), set(true)] }],
+      })
+    }
+    await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+      ...args,
+      baseExercises: before,
+      exercises: [{ ...before[0], completed: true, sets: [set(true), set(true)] }],
+    })
+    const review = await asAthlete.query(api.gppWorkoutSessions.getCompletedSessionReview, args)
+    expect(review?.exercises[0]).toMatchObject({ completed: true, prescribedSets: expectedSets })
+    expect(review?.exercises[0].sets).toHaveLength(expectedSets)
+  })
+
+  it('keeps a missing legacy warm-up out of History after finishing a main-only log', async () => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet }) => [
+        { exerciseId: goblet, sets: 1, section: 'warmup' },
+        { exerciseId: goblet, sets: 2, section: 'main' },
+      ],
+      saved: ({ goblet }) => [
+        { exerciseId: goblet, completed: true, skipped: false, sets: [set(true), set(true)] },
+      ],
+    })
+    const args = { sessionId: ids.sessionId }
+    const before = (await asAthlete.query(api.gppWorkoutSessions.getById, args))!.exercises
+    expect(before[0]).toMatchObject({ completed: true, skipped: true })
+    await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+      ...args,
+      baseExercises: before,
+      exercises: before,
+    })
+    const review = await asAthlete.query(api.gppWorkoutSessions.getCompletedSessionReview, args)
+    expect(review?.exercises).toHaveLength(1)
+    expect(review?.exercises[0]).toMatchObject({ exerciseId: ids.goblet, completed: true })
+  })
+
   it('keeps a legacy main-only log separate from a warm-up with the same exercise ID', async () => {
     const { asAthlete, ids } = await setupSession({
       templateExercises: ({ goblet }) => [
@@ -305,5 +362,93 @@ describe('gppWorkoutSessions.getById set normalization', () => {
     })
     const goblet = session!.exercises.find((e) => e.exerciseId === ids.goblet)!
     expect(goblet.sets.filter((s) => s.completed)).toHaveLength(3)
+  })
+})
+
+describe('gppWorkoutSessions mixed-client set writes', () => {
+  function setupLift(sets: number) {
+    return setupSession({
+      templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets }],
+      saved: ({ goblet }) => [
+        {
+          exerciseId: goblet,
+          completed: false,
+          skipped: false,
+          sets: Array.from({ length: sets }, () => set(false)),
+        },
+      ],
+    })
+  }
+
+  it('lets a legacy client finish a separate set after another device saves', async () => {
+    const { asAthlete, ids } = await setupLift(2)
+    const { getById, updateProgress, completeSession } = api.gppWorkoutSessions
+    const args = { sessionId: ids.sessionId }
+    const before = (await asAthlete.query(getById, args))!.exercises
+    await asAthlete.mutation(updateProgress, {
+      ...args,
+      baseExercises: before,
+      exercises: [{ ...before[0], sets: [set(true), set(false)] }],
+    })
+    const finished = await asAthlete.mutation(completeSession, {
+      ...args,
+      exercises: [{ ...before[0], sets: [set(false), set(true)] }],
+    })
+    expect(finished.exercises[0]).toMatchObject({ completed: true, sets: [set(true), set(true)] })
+  })
+
+  it('protects a correction and a cleared set while allowing a legacy finish after reopen', async () => {
+    const { asAthlete, ids } = await setupLift(3)
+    const { getById, updateProgress, completeSession } = api.gppWorkoutSessions
+    const args = { sessionId: ids.sessionId }
+    const before = (await asAthlete.query(getById, args))!.exercises
+    const logged = [{ ...before[0], sets: [set(true), set(true), set(false)] }]
+    await asAthlete.mutation(updateProgress, { ...args, baseExercises: before, exercises: logged })
+    const corrected = { ...set(true), repsCompleted: 15 }
+    await asAthlete.mutation(updateProgress, {
+      ...args,
+      baseExercises: logged,
+      exercises: [{ ...logged[0], sets: [corrected, set(false), set(false)] }],
+    })
+    const reopened = (await asAthlete.query(getById, args))!.exercises
+    for (const sets of [
+      [set(true), set(false), set(true)],
+      [corrected, set(true), set(true)],
+    ]) {
+      await expect(
+        asAthlete.mutation(completeSession, { ...args, exercises: [{ ...logged[0], sets }] })
+      ).rejects.toThrow('WORKOUT_SET_CONFLICT')
+    }
+    const result = await asAthlete.mutation(completeSession, {
+      ...args,
+      exercises: [{ ...reopened[0], sets: [corrected, set(false), set(true)] }],
+    })
+    expect(result.exercises[0].sets).toEqual([corrected, set(false), set(true)])
+  })
+
+  it('logs a legacy saved plan and rejects a replay after a competing logged correction', async () => {
+    const { asAthlete, ids } = await setupLift(1)
+    const { getById, updateProgress, completeSession } = api.gppWorkoutSessions
+    const args = { sessionId: ids.sessionId }
+    const before = (await asAthlete.query(getById, args))!.exercises
+    const plan = { ...set(false), weight: 30, repsCompleted: 8 }
+    await asAthlete.mutation(updateProgress, {
+      ...args,
+      exercises: [{ ...before[0], sets: [plan] }],
+    })
+    const logged = [{ ...before[0], completed: true, sets: [{ ...plan, completed: true }] }]
+    await asAthlete.mutation(updateProgress, { ...args, exercises: logged })
+    const after = (await asAthlete.query(getById, args))!.exercises
+    expect(after[0].sets).toEqual(logged[0].sets)
+    const corrected = { ...logged[0].sets[0], weight: 35 }
+    await asAthlete.mutation(updateProgress, {
+      ...args,
+      baseExercises: after,
+      exercises: [{ ...after[0], sets: [corrected] }],
+    })
+    await expect(
+      asAthlete.mutation(completeSession, { ...args, exercises: logged })
+    ).rejects.toThrow('WORKOUT_SET_CONFLICT')
+    expect((await asAthlete.query(getById, args))!.exercises[0].sets).toEqual([corrected])
   })
 })
