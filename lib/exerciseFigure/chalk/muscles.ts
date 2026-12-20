@@ -269,6 +269,7 @@ export const MUSCLE_PROFILE_BY_SLUG: Readonly<Record<string, MuscleProfileName>>
   deceleration_skater_jump: 'lateralBound',
   depth_jump: 'jump',
   drop_jump: 'jump',
+  drop_landing: 'landing',
   lateral_lunge: 'lateralSquat',
   lateral_shuffle: 'lateralShuffle',
   lateral_step_up: 'stepUp',

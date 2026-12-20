@@ -84,6 +84,7 @@ export const PROP_KIND_ID = {
   medball: 4,
   trapbar: 5,
   dowel: 6,
+  cable_bar: 7,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -100,6 +101,31 @@ export const ENV_KIND_ID = {
   foam_roller: 7,
   stability_ball: 8,
   wall: 9,
+  lat_machine: 10,
+} as const
+
+/**
+ * Lat pulldown bar on its cable (metres, centred at the origin, bar along local X, cable up local
+ * Z). The straight middle ends at CABLE_BAR_BEND and the ends angle down to CABLE_BAR_HALF_LEN.
+ */
+export const CABLE_BAR_BEND = 0.42
+export const CABLE_BAR_HALF_LEN = 0.6
+export const CABLE_BAR_DROP = 0.07
+export const CABLE_BAR_RADIUS = 0.014
+export const CABLE_RADIUS = 0.0065
+
+/**
+ * Lat pulldown machine, in its own frame: origin on the floor under the pulley, athlete facing
+ * -Y. envDims = [seat top, thigh pad centre height, pulley height, roller distance forward
+ * of the pulley]. adapt-fbx.py places the athlete against this frame.
+ */
+export const LAT_MACHINE = {
+  seatY: 0.13,
+  seatHalf: [0.19, 0.19, 0.03],
+  padHalfLen: 0.24,
+  padR: 0.05,
+  towerY: -0.82,
+  pulleyR: 0.055,
 } as const
 
 /** Measured TricksUp dumbbell bind-pose parameters (metres, handle along X at z=0.0621). */
