@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { I18nManager, StyleSheet, Text, View } from 'react-native'
 import { act, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -136,7 +136,9 @@ describe('ReorderableList on native', () => {
           </View>
         )}
       />,
-      { wrapper: ({ children }) => <TamaguiProvider config={config}>{children}</TamaguiProvider> }
+      {
+        wrapper: ({ children }) => <TamaguiProvider config={config}>{children}</TamaguiProvider>,
+      }
     )
 
     act(() =>
@@ -158,35 +160,46 @@ describe('ReorderableList on native', () => {
   })
 
   // #407: on Android a pan over the whole row took every scroll from the page
-  it('leaves Workout detail rows to the page scroll, and keeps the whole grip draggable', () => {
-    const { getByTestId } = render(
-      <WorkoutDetailScreen
-        reorderable
-        data={
-          {
-            context: 'Train · Week 1',
-            name: 'Lower Body Foundation',
-            primaryLabel: 'Start Workout',
-            lifts: ['squat', 'bridge', 'plank'].map((id) => ({
-              id,
-              name: id,
-              prescription: '3 × 8',
-              note: '',
-            })),
-          } as unknown as WorkoutDetailData
+  it.each([false, true])('keeps the whole grip draggable while rows scroll (RTL %s)', (rtl) => {
+    const prev = I18nManager.isRTL
+    try {
+      Object.assign(I18nManager, { isRTL: rtl })
+      const { getByTestId } = render(
+        <WorkoutDetailScreen
+          reorderable
+          data={
+            {
+              context: 'Train · Week 1',
+              name: 'Lower Body Foundation',
+              primaryLabel: 'Start Workout',
+              lifts: ['squat', 'bridge', 'plank'].map((id) => ({
+                id,
+                name: id,
+                prescription: '3 × 8',
+                note: '',
+              })),
+            } as unknown as WorkoutDetailData
+          }
+        />,
+        {
+          wrapper: ({ children }) => <TamaguiProvider config={config}>{children}</TamaguiProvider>,
         }
-      />,
-      { wrapper: ({ children }) => <TamaguiProvider config={config}>{children}</TamaguiProvider> }
-    )
+      )
 
-    const strip = mockLastProps.dragHitSlop
-    expect(strip).toEqual({ left: 0, width: expect.any(Number) })
-    const grip = StyleSheet.flatten(getByTestId('workout-detail-lift-squat-grip').props.style)
-    const selectedBorder = 2
-    // A grip press outside the strip would pick a row up and never drop it
-    expect(strip.width).toBeGreaterThanOrEqual(grip.width + selectedBorder)
-    // Past the title's inset, the row belongs to the scroll view
-    expect(strip.width).toBeLessThanOrEqual(grip.width + 8)
+      const strip = mockLastProps.dragHitSlop
+      expect(strip).toEqual({
+        [rtl ? 'right' : 'left']: 0,
+        width: expect.any(Number),
+      })
+      const grip = StyleSheet.flatten(getByTestId('workout-detail-lift-squat-grip').props.style)
+      const selectedBorder = 2
+      // A grip press outside the strip would pick a row up and never drop it
+      expect(strip.width).toBeGreaterThanOrEqual(grip.width + selectedBorder)
+      // Past the title's inset, the row belongs to the scroll view
+      expect(strip.width).toBeLessThanOrEqual(grip.width + 8)
+    } finally {
+      Object.assign(I18nManager, { isRTL: prev })
+    }
   })
 
   it('leaves the drag area alone when no strip is given', () => {

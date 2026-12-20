@@ -13,6 +13,8 @@ appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: workout-detail-title
+- assertVisible:
+    text: "Reorder .+"
 - assertVisible: '${FIRST_LIFT}'
 - assertNotVisible: '${LAST_LIFT}'
 - takeScreenshot: native-detail-scroll-top
