@@ -190,7 +190,6 @@ const CATEGORY_NAMES: Record<GppCategoryId, string> = {
  * swapping an exercise on those days.
  */
 
-// Warmup exercises by day type
 /**
  * The one cooldown stretch that ends each day, by body region: the hips after
  * lower body, power and full body days, the chest and upper back after upper

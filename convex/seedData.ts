@@ -323,7 +323,7 @@ export const EXERCISES = [
     equipment: ['barbell', 'rack'],
     difficulty: 'advanced' as const,
     instructions:
-      'Set the bar across the front of your shoulders, high on your chest, fingertips under the bar and elbows high, then unrack it and step back. Stand with feet about shoulder-width apart, toes turned slightly out. Squat down between your heels, elbows up and torso upright, until your hip crease passes below your knees. Drive up through your whole foot. Feel it in your quads, glutes and upper back; the common fault is the elbows dropping, so the chest falls forward and the bar rolls.',
+      'Set the bar across the front of your shoulders, high on your chest, fingertips under the bar and elbows high, then unrack it and step back. Stand with feet about shoulder-width apart, toes turned slightly out. Squat down between your heels, elbows up and torso upright, as far as you can keep your heels down and back steady. Drive up through your whole foot. Feel it in your quads, glutes and upper back; the common fault is the elbows dropping, so the chest falls forward and the bar rolls.',
     progressions: {
       easier: 'back_squat',
     },
@@ -462,7 +462,7 @@ export const EXERCISES = [
     equipment: ['dumbbell', 'bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      "Stand tall with feet hip-width apart, dumbbells at your sides or hands on your hips. Step back about 2 ft (60 cm) and lower until the back knee hovers just above the floor, both knees near 90 degrees. Drive through the front heel to stand back up to the start. Feel it in the front leg's glute and quad. Keep your chest up; the common fault is the front knee caving inward.",
+      "Stand tall with feet hip-width apart, dumbbells at your sides or hands on your hips. Take a comfortable step back and lower until the back knee hovers just above the floor, both knees near 90 degrees. Drive through the front heel to stand back up to the start. Feel it in the front leg's glute and quad. Keep your chest up; the common fault is the front knee caving inward.",
     progressions: {
       harder: 'walking_lunge',
     },
@@ -642,7 +642,7 @@ export const EXERCISES = [
     equipment: ['barbell', 'rack', 'rings'],
     difficulty: 'beginner' as const,
     instructions:
-      'Set a bar in a rack at about waist height, or use rings, and hang underneath with an overhand grip a little wider than shoulder-width. Straighten your body from head to heels, heels on the floor. Pull your chest to the bar, squeezing your shoulder blades together, then lower to straight arms. Feel it in your upper back, lats and biceps. The common fault is the hips sagging or the chin reaching for the bar: keep your body in one straight line.',
+      'Secure a bar in a rack at about waist height, or use anchored rings, and hang underneath with an overhand grip a little wider than shoulder-width. Straighten your body from head to heels, heels on the floor. Pull your chest to the bar, squeezing your shoulder blades together, then lower to straight arms. Feel it in your upper back, lats and biceps. The common fault is the hips sagging or the chin reaching for the bar: keep your body in one straight line.',
     progressions: {
       easier: 'elevated_inverted_row',
       harder: 'feet_elevated_inverted_row',
@@ -664,7 +664,7 @@ export const EXERCISES = [
     equipment: ['cable_machine'],
     difficulty: 'beginner' as const,
     instructions:
-      'Sit at the pulldown machine with your thighs locked under the pad and feet flat. Take an overhand grip a little wider than shoulder-width and sit tall, leaning back only slightly. Pull the bar to your upper chest, driving your elbows down toward your back pockets and squeezing your shoulder blades down and together. Let the bar rise until your arms are straight. Feel it in your lats and upper back; the common fault is leaning far back and swinging the weight down, or pulling the bar behind your neck.',
+      'Sit at the pulldown machine with your thighs snug under the pad and feet flat. Take an overhand grip a little wider than shoulder-width and sit tall, leaning back only slightly. Pull the bar to your upper chest, driving your elbows down toward your back pockets and squeezing your shoulder blades down and together. Let the bar rise until your arms are straight. Feel it in your lats and upper back; the common fault is leaning far back and swinging the weight down, or pulling the bar behind your neck.',
   },
   {
     name: 'Face Pull',
@@ -800,7 +800,7 @@ export const EXERCISES = [
     equipment: ['plyo_box'],
     difficulty: 'intermediate' as const,
     instructions:
-      "Stand facing a sturdy box, 12-24 in (30-60 cm) high, about an arm's length away, feet hip-width apart. Swing your arms back as you dip into a quarter squat, then swing them up and jump onto the box. Land softly on both feet at once in the same quarter squat, knees pushed out over the toes, never caving in. Stand tall on the box, then step down: never jump down. Pick a height you land on quietly; the common fault is a box so high that you land in a deep squat.",
+      "Start close to a stable, non-slip box with feet hip-width apart. Try 6-12 in (15-30 cm) or lower. Swing your arms back as you dip into a quarter squat, then swing them up and jump onto the box. Land quietly with both feet fully on the box and knees tracking over your toes. Feel your hips and legs absorb the landing. Stand tall, then step down one foot at a time. Lower the box if you have to tuck your knees or land in a deep squat.",
     progressions: {
       easier: 'drop_landing',
       harder: 'depth_jump',
@@ -813,7 +813,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Stand with feet hip-width apart. Swing your arms back as you hinge and bend your knees. Swing them forward and jump forward as far as you can, extending your hips, knees and ankles. Land on both feet at once in a quarter squat, knees out over your toes, and hold the landing before you stand. Feel the power come from your hips and legs; the common fault is landing with straight legs or knees caving in, so reset fully between jumps.',
+      'Stand with feet hip-width apart. Swing your arms back as you hinge and bend your knees. Swing them forward and jump forward as far as you can land steadily, extending your hips, knees and ankles. Land on both feet at once in a quarter squat, knees out over your toes, and hold the landing before you stand. Feel the power come from your hips and legs; the common fault is landing with straight legs or knees caving in, so reset fully between jumps.',
     progressions: {
       easier: 'pogo_hops',
       harder: 'consecutive_broad_jumps',
@@ -826,7 +826,7 @@ export const EXERCISES = [
     equipment: ['plyo_box'],
     difficulty: 'advanced' as const,
     instructions:
-      'Stand on a box 12-18 in (30-45 cm) high. Step off, without jumping, and land on both feet at once. As soon as your feet touch, jump straight up as high as you can, spending as little time on the ground as possible. Land softly in a quarter squat, knees out over your toes. If you sink deep or your heels slam down on the first landing, the box is too high: lower it.',
+      'Only try this once you can land quietly from a step down. Stand on a stable, low box, 6-12 in (15-30 cm) or lower. Step off, without jumping, and land on both feet at once. As soon as your feet touch, jump straight up as high as you can, spending as little time on the ground as possible. Land softly in a quarter squat, knees out over your toes. If you sink deep or your heels slam down on the first landing, the box is too high: lower it.',
     progressions: {
       easier: 'drop_landing',
       harder: 'drop_jump',
@@ -859,7 +859,7 @@ export const EXERCISES = [
     equipment: ['medicine_ball', 'wall'],
     difficulty: 'intermediate' as const,
     instructions:
-      'Stand side-on to a solid wall, about 3-6 ft (1-2 m) away, holding the ball at hip height with both hands. Turn away from the wall, loading your back hip. Drive from your back foot and turn your hips, then your shoulders, toward the wall, releasing the ball hard into it. Catch the rebound and reset. Feel the power come from your hips and core; the common fault is throwing with the arms while the hips stay still.',
+      'Stand side-on to a wall rated for throws, about 3-6 ft (1-2 m) away, holding a light medicine ball at hip height with both hands. Turn away from the wall, loading your back hip. Drive from your back foot and turn your hips, then your shoulders, toward the wall, releasing the ball hard into it. Let the ball drop before you retrieve it and reset. Feel the power come from your hips and core; the common fault is throwing with the arms while the hips stay still.',
     progressions: {
       easier: 'kneeling_med_ball_rotation',
       harder: 'rotational_med_ball_slam',
@@ -1385,7 +1385,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'intermediate' as const,
     instructions:
-      'Start in a staggered stance, front foot just behind the line. Drive hard for the first steps with a forward lean, pushing the ground back behind you. Rise gradually to upright running, arms pumping front to back from the shoulder. Run at full effort for the whole distance and rest fully between reps. The common fault is reaching out with the foot and landing on the heel: land under your hips on the balls of your feet.',
+      'Start in a staggered stance, front foot just behind the line. Drive hard for the first steps with a forward lean, pushing the ground back behind you. Rise gradually to upright running, arms pumping front to back from the shoulder. Build speed with smooth strides, leave room to slow down past the line and rest fully between reps. The common fault is reaching out with the foot and landing on the heel: land under your hips on the balls of your feet.',
   },
 
   // Conditioning Equipment
@@ -1442,7 +1442,7 @@ export const EXERCISES = [
     equipment: ['medicine_ball'],
     difficulty: 'beginner' as const,
     instructions:
-      'Stand facing a solid wall or a partner about 10 ft (3 m) away, feet shoulder-width apart, a light medicine ball held at your chest with both hands. Dip slightly, then drive through your legs and push the ball out as fast as you can, arms finishing straight. Throw hard every rep: this is power work. Feel it in your chest, shoulders and triceps. Catch, reset your stance and repeat; the common fault is a lazy arm-only push with no leg drive.',
+      'Stand facing a wall rated for throws about 10 ft (3 m) away, feet shoulder-width apart, a light medicine ball held at your chest with both hands. Dip slightly, then drive through your legs and push the ball out as fast as you can, arms finishing straight. Feel it in your chest, shoulders and triceps. Let the ball drop, retrieve it and reset your stance. A common fault is pushing with the arms alone and losing the drive from your legs.',
   },
   {
     name: 'Medicine Ball Overhead Pass',
@@ -1574,7 +1574,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'intermediate' as const,
     instructions:
-      "Set up as for a push-up: hands slightly wider than your shoulders, body in one line from head to heels. Lower your chest toward the floor. Push the floor away as hard as you can so your hands leave the ground. Land with soft elbows and go straight into the next rep. Feel it in your chest, shoulders and triceps; the common fault is the hips sagging, so end the set when you can't keep the line.",
+      "Set up as for a push-up: hands slightly wider than your shoulders, body in one line from head to heels. Lower your chest toward the floor. Push the floor away as hard as you can so your hands leave the ground. Land with soft elbows and reset before the next rep. Feel it in your chest, shoulders and triceps; the common fault is the hips sagging, so end the set when you can't keep the line.",
     progressions: {
       easier: 'push_up',
       harder: 'plyo_push_up',
