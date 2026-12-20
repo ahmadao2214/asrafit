@@ -39,25 +39,62 @@ function resolveImport(fromFile, specifier, read) {
 function renderedNames(body, tree, handling) {
   const tags = new Set()
   const shadowed = new Set()
-  function visit(node) {
+  const values = new Map()
+  function collect(node) {
     if (
-      (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node)) &&
+      (ts.isVariableDeclaration(node) ||
+        ts.isParameter(node) ||
+        ts.isBindingElement(node) ||
+        ts.isFunctionDeclaration(node)) &&
       node.name &&
       ts.isIdentifier(node.name)
-    )
+    ) {
       shadowed.add(node.name.text)
-    if (
-      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-      ts.isIdentifier(node.tagName)
-    )
-      tags.add(node.tagName.text)
+      if (ts.isVariableDeclaration(node) && node.initializer)
+        values.set(node.name.text, node.initializer)
+    }
     if (ts.isCallExpression(node)) {
       const callee = node.expression.getText(tree)
       if (callee === 'Keyboard.addListener') handling.add(KEYBOARD_HANDLING)
       if (callee === 'useSafeAreaInsets') handling.add(SAFE_AREA)
     }
-    ts.forEachChild(node, visit)
+    ts.forEachChild(node, collect)
   }
+
+  // Only follow JSX from the render result. A value created for logging or
+  // left over from a refactor must not supply layout handling.
+  const seen = new Set()
+  function render(node) {
+    if (seen.has(node)) return
+    seen.add(node)
+    if (ts.isIdentifier(node)) {
+      if (values.has(node.text)) render(values.get(node.text))
+      return
+    }
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      if (ts.isIdentifier(node.tagName)) tags.add(node.tagName.text)
+      render(node.attributes)
+      return
+    }
+    if (ts.isJsxClosingElement(node)) return
+    if (ts.isJsxAttribute(node)) {
+      if (node.initializer) render(node.initializer)
+      return
+    }
+    if (ts.isPropertyAccessExpression(node)) return render(node.expression)
+    if (ts.isFunctionLike(node) && node.body) return render(node.body)
+    if (ts.isBlock(node)) return returns(node)
+    ts.forEachChild(node, render)
+  }
+  function returns(node) {
+    if (ts.isFunctionLike(node)) return
+    if (ts.isReturnStatement(node)) {
+      if (node.expression) render(node.expression)
+      return
+    }
+    ts.forEachChild(node, returns)
+  }
+
   while (
     ts.isParenthesizedExpression(body) ||
     (ts.isCallExpression(body) &&
@@ -69,7 +106,10 @@ function renderedNames(body, tree, handling) {
     body = ts.isParenthesizedExpression(body) ? body.expression : body.arguments[0]
   }
   if (ts.isIdentifier(body)) tags.add(body.text)
-  else visit(body)
+  else {
+    collect(body)
+    render(body)
+  }
   for (const name of shadowed) tags.delete(name)
   return tags
 }

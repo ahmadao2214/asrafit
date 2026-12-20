@@ -124,6 +124,44 @@ describe('keyboard avoidance', () => {
     }
   })
 
+  const home = ['app/home.tsx']
+  function withFrame(component) {
+    return readTree({
+      'app/home.tsx':
+        'const Frame = () => <SafeAreaView><KeyboardAvoidingView /></SafeAreaView>\n' +
+        'export default ' +
+        component,
+    })
+  }
+
+  it('ignores unused JSX even when the value is logged', () => {
+    const read = withFrame(
+      'function Home() { const unused = <Frame />; console.log(unused); return <TextInput /> }'
+    )
+    expect(findKeyboardGaps(home, read)).toEqual(home)
+    expect(findSafeAreaGaps(home, read)).toEqual(home)
+  })
+
+  it('ignores a top-level frame shadowed by a destructured prop or local', () => {
+    for (const component of [
+      'function Home({ Frame }) { return <Frame><TextInput /></Frame> }',
+      '({ layout: Frame }) => <Frame><TextInput /></Frame>',
+      'function Home(props) { const { Frame } = props; return <Frame><TextInput /></Frame> }',
+    ]) {
+      const read = withFrame(component)
+      expect(findKeyboardGaps(home, read)).toEqual(home)
+      expect(findSafeAreaGaps(home, read)).toEqual(home)
+    }
+  })
+
+  it('follows JSX values used by the returned layout', () => {
+    const read = withFrame(
+      'function Home() { const panel = <Frame><TextInput /></Frame>; const content = panel; return <View>{content}</View> }'
+    )
+    expect(findKeyboardGaps(home, read)).toEqual([])
+    expect(findSafeAreaGaps(home, read)).toEqual([])
+  })
+
   it('follows a component in a parenthesized or memoized default export', () => {
     const files = ['app/home.tsx']
     for (const value of ['(Form)', 'memo(Form)', 'React.memo((Form))']) {
