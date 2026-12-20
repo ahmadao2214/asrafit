@@ -290,6 +290,52 @@ export const EQUIPMENT_GLOSSARY = [
 // Equipment should use values from EQUIPMENT_GLOSSARY above.
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// Limit the one-time instruction backfill (#393, #394) to the existing rows
+// reviewed for dose neutrality. Future library additions do not expand it.
+export const INSTRUCTION_BACKFILL_SLUGS = [
+  '90_90_hip_stretch',
+  'bird_dog',
+  'box_jump',
+  'broad_jump',
+  'cable_woodchop',
+  'cat_cow',
+  'db_bench_press',
+  'db_row',
+  'dead_bug',
+  'depth_jump',
+  'explosive_pushup',
+  'face_pull',
+  'front_squat',
+  'hanging_leg_raise',
+  'high_knees',
+  'hip_flexor_stretch',
+  'hip_thrust',
+  'incline_db_press',
+  'inverted_row',
+  'kettlebell_swing',
+  'lat_pulldown',
+  'lateral_lunge',
+  'med_ball_chest_pass',
+  'med_ball_rotational_throw',
+  'med_ball_slam',
+  'mountain_climbers',
+  'overhead_press',
+  'pallof_press',
+  'plank',
+  'pull_up',
+  'push_up',
+  'reverse_lunge',
+  'single_leg_rdl',
+  'skater_jump',
+  'sled_pull',
+  'sled_push',
+  'sprint',
+  'thoracic_rotation',
+  'trap_bar_deadlift',
+  'walking_lunge',
+  'worlds_greatest_stretch',
+]
+
 const INTERVAL_CUE =
   ' Log the seconds you work each set, then rest. At RPE 6-7 you can say a short phrase. At 8 you can say only a few words.'
 

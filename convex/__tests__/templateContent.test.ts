@@ -1,4 +1,9 @@
-import { EXERCISES } from '../seedData'
+import { convexTest } from 'convex-test'
+import { convexModules } from '../../jest/convexModules'
+import { internal } from '../_generated/api'
+import schema from '../schema'
+import { getExerciseDose } from '../intensityScaling'
+import { EXERCISES, INSTRUCTION_BACKFILL_SLUGS } from '../seedData'
 import {
   COOLDOWN_BY_DAY_TYPE,
   DAYS,
@@ -35,8 +40,7 @@ describe('exercise descriptions in the plans', () => {
     const missing = new Set<string>()
     for (const template of everyTemplate())
       for (const row of template.exercises) {
-        const text = (bySlug.get(row.exerciseSlug) as { instructions?: string } | undefined)
-          ?.instructions
+        const text = bySlug.get(row.exerciseSlug)?.instructions
         if (!text?.trim()) missing.add(row.exerciseSlug)
       }
     expect([...missing].sort()).toEqual([])
@@ -44,22 +48,15 @@ describe('exercise descriptions in the plans', () => {
 
   it('names Box Jump and Lat Pulldown, the two Greg found blank', () => {
     for (const slug of ['box_jump', 'lat_pulldown']) {
-      const text = (bySlug.get(slug) as { instructions?: string } | undefined)?.instructions ?? ''
+      const text = bySlug.get(slug)?.instructions ?? ''
       expect({ slug, long: text.length > 100 }).toEqual({ slug, long: true })
     }
   })
 
   it('states box heights in both inches and centimeters, like Drop Landing', () => {
-    const plyoBoxes = EXERCISES.filter(
-      (e) =>
-        (e as { instructions?: string }).instructions &&
-        ['box_jump', 'depth_jump', 'drop_landing'].includes(e.slug)
+    const oneSystem = ['box_jump', 'depth_jump', 'drop_landing'].filter(
+      (slug) => !/\d+-\d+ in \(\d+-\d+ cm\)/.test(bySlug.get(slug)?.instructions ?? '')
     )
-    const oneSystem = plyoBoxes
-      .filter(
-        (e) => !/\d+-\d+ in \(\d+-\d+ cm\)/.test((e as { instructions?: string }).instructions!)
-      )
-      .map((e) => e.slug)
     expect(oneSystem).toEqual([])
   })
 })
@@ -121,5 +118,48 @@ describe('cooldown by body region', () => {
   it('picks every cooldown from the exercise library', () => {
     const unknown = Object.values(COOLDOWN_BY_DAY_TYPE).filter((slug) => !bySlug.has(slug))
     expect(unknown).toEqual([])
+  })
+})
+
+describe('instructions for existing exercise rows', () => {
+  it('preserves the dose, including tempo and per-side timing, across every profile', () => {
+    for (const slug of INSTRUCTION_BACKFILL_SLUGS) {
+      const exercise = bySlug.get(slug)!
+      expect(exercise.instructions?.trim()).toBeTruthy()
+      for (const categoryId of CATEGORIES)
+        for (const phase of PHASES)
+          for (const ageGroup of ['14-17', '18-35', '36+'] as const)
+            for (const yearsOfExperience of [0, 1, 2, 6]) {
+              const profile = { categoryId, phase, ageGroup, yearsOfExperience }
+              const before = getExerciseDose({
+                ...profile,
+                exercise: { ...exercise, instructions: undefined },
+              })
+              const after = getExerciseDose({ ...profile, exercise })
+              expect({ slug, ...after }).toEqual({ slug, ...before })
+            }
+    }
+  })
+
+  it('previews by default, fills blanks once and preserves coach edits and unrelated rows', async () => {
+    const t = convexTest(schema, convexModules())
+    const ids = await t.run(async (ctx) => {
+      const box = { name: 'Box Jump', slug: 'box_jump', tags: ['power'] }
+      return [
+        await ctx.db.insert('exercises', box),
+        await ctx.db.insert('exercises', { ...box, instructions: '  ' }),
+        await ctx.db.insert('exercises', { ...box, instructions: 'Coach notes' }),
+        await ctx.db.insert('exercises', { name: 'Bench Press', slug: 'bench_press', tags: [] }),
+      ]
+    })
+    const read = () => t.run((ctx) => Promise.all(ids.map((id) => ctx.db.get(id))))
+    const before = await read()
+    const fill = internal.seed.fillExerciseInstructions
+    expect(await t.mutation(fill, {})).toEqual({ dryRun: true, changed: ['box_jump', 'box_jump'] })
+    expect(await read()).toEqual(before)
+    await t.mutation(fill, { dryRun: false })
+    const instructions = bySlug.get('box_jump')!.instructions
+    expect(await read()).toEqual(before.map((row, i) => (i < 2 ? { ...row, instructions } : row)))
+    expect((await t.mutation(fill, { dryRun: false })).changed).toEqual([])
   })
 })

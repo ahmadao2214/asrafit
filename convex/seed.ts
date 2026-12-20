@@ -1,6 +1,13 @@
 import { internalMutation, internalQuery } from './_generated/server'
 import { v } from 'convex/values'
-import { GPP_CATEGORIES, SPORTS, EXERCISES, SAMPLE_TEMPLATE, EXAMPLE_INTAKE } from './seedData'
+import {
+  GPP_CATEGORIES,
+  SPORTS,
+  EXERCISES,
+  INSTRUCTION_BACKFILL_SLUGS,
+  SAMPLE_TEMPLATE,
+  EXAMPLE_INTAKE,
+} from './seedData'
 import { Id } from './_generated/dataModel'
 
 /**
@@ -162,6 +169,32 @@ export const seedExercises = internalMutation({
     }
 
     return { created, skipped, total: EXERCISES.length }
+  },
+})
+
+/**
+ * Normal seeding skips existing exercises. Preview by default and fill only
+ * blank descriptions, including duplicate imports. Keep coach edits intact.
+ */
+export const fillExerciseInstructions = internalMutation({
+  args: { dryRun: v.optional(v.boolean()) },
+  handler: async (ctx, { dryRun = true }) => {
+    const changed: string[] = []
+    const instructionsBySlug = new Map(EXERCISES.map((e) => [e.slug, e.instructions]))
+    for (const slug of INSTRUCTION_BACKFILL_SLUGS) {
+      const instructions = instructionsBySlug.get(slug)
+      if (!instructions?.trim()) throw new Error(`No seed instructions for ${slug}`)
+      const rows = await ctx.db
+        .query('exercises')
+        .withIndex('by_slug', (q) => q.eq('slug', slug))
+        .collect()
+      for (const row of rows) {
+        if (row.instructions?.trim()) continue
+        changed.push(slug)
+        if (!dryRun) await ctx.db.patch(row._id, { instructions })
+      }
+    }
+    return { dryRun, changed }
   },
 })
 
