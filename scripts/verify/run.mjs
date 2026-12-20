@@ -2031,9 +2031,21 @@ function deployPreview(key) {
   } catch (error) {
     fail(error.message)
   }
+  if (/^pr-[1-9][0-9]*$/.test(name)) {
+    const access = convexOutput(previewAccessArgs(key, name), env)
+    if (access.status !== 0) fail('Cannot initialize preview access. Check for a cutover freeze.')
+  }
   ensureSeeded({ env, host, previewName: name })
   console.log(`deployed ${host}`)
   publishConvexUrl(url)
+}
+
+// Only a disposable PR preview can receive these defaults. Convex refuses
+// the batch on a conflicting value, so an existing freeze stays in place.
+export function previewAccessArgs(key, name) {
+  assertPreviewKey(key)
+  if (!/^pr-[1-9][0-9]*$/.test(name)) throw new Error('Expected a numbered PR preview')
+  return ['env', 'set', '--preview-name', name, '--from-file', 'scripts/verify/preview-access.env']
 }
 
 // The dev deploy records a fingerprint of the backend code it pushed, so a

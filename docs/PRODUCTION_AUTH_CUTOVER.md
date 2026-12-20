@@ -176,6 +176,9 @@ traffic. Include development, test, preview defaults and production. Check the
 active issuer. Missing settings deny private reads and writes, MCP access and
 webhook processing. Never override an existing freeze or automatically set
 these values from a release workflow. Test on an isolated deployment first.
+The verification runner initializes only disposable numbered PR previews in
+the E2E project. Its batch refuses conflicting values. Stage shared E2E
+and serving deployments separately before merging or deploying this code.
 
 1. Install the approved guard with the current issuer. Confirm normal access
    with a returning fixture before scheduling the move. Block external traffic and
