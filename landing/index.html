@@ -40,6 +40,8 @@ button:active{opacity:.76}
 .pin .stage{position:sticky;top:0;padding-block:0;height:100svh}
 .pin .scene{height:245svh}
 .copy{z-index:1}
+/* In the unpinned layout, the phone stacks every demo screen in one column. */
+@media(min-width:841px){html:not(.pin) .copy{align-self:start}}
 .rail{position:relative;display:flex;align-items:center;justify-content:center}
 .phone{width:min(100%,398px);position:relative;border-radius:52px;background:linear-gradient(120deg,#b7b4ad,#4b4945 14%,#dddcd4 33%,#88847c 48%,#45443f 84%,#bab8af);padding:4px;box-shadow:0 1px 0 1px #22221f,0 17px 24px -12px #30291430,0 48px 54px -26px #332b1836;isolation:isolate}
 .glass{border-radius:49px;border:7px solid #171715;background:var(--paper);overflow:hidden;position:relative}
