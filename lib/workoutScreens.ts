@@ -197,6 +197,8 @@ export interface FinishClapCard {
   accessibilityLabel: string
 }
 
+export type FinishSaveState = 'saving' | 'saved' | 'failed' | 'alreadyCompleted'
+
 /** The week the finished session belongs to, counting the session itself. */
 export interface FinishWeekProgress {
   completed: number
@@ -1138,15 +1140,18 @@ export interface FinishCalendar {
  * same slots Program shows, overrides and moved dates included), counting the
  * session itself.
  *
- * The session's slot is the program's current slot when it holds this
- * workout, else the slot whose workout is in progress. Several weeks of a
- * phase can share a workout, so the template's own week is never used.
+ * Use the slot captured at Start, even if the first calendar response comes
+ * after the program has advanced to another occurrence of this template.
+ * Older sessions without a slot use the open current or in-progress workout
+ * only while it can still identify the occurrence that was just logged.
  *
  * `undefined` while the calendar loads; null when the slot can't be told (a
  * redo of a finished workout, or no program).
  */
 export function finishWeekProgress(input: {
   templateId: string | undefined
+  slotKey?: string
+  completionConfirmed?: boolean
   calendar: FinishCalendar | null | undefined
 }): FinishWeekProgress | null | undefined {
   const { calendar, templateId } = input
@@ -1161,9 +1166,16 @@ export function finishWeekProgress(input: {
     week: calendar.currentWeek,
     day: calendar.currentDay,
   })
-  const slot =
-    workouts.find((w) => w.templateId === templateId && key(w) === current && !w.isCompleted) ??
-    workouts.find((w) => w.templateId === templateId && w.isInProgress && !w.isCompleted)
+  const occurrences = workouts.filter((workout) => workout.templateId === templateId)
+  // After completion the current slot can be the next repeat, and the
+  // calendar marks every repeat of an open template as in progress.
+  if (!input.slotKey && input.completionConfirmed && new Set(occurrences.map(key)).size > 1) {
+    return null
+  }
+  const slot = input.slotKey
+    ? occurrences.find((w) => key(w) === input.slotKey)
+    : (occurrences.find((w) => key(w) === current && !w.isCompleted) ??
+      occurrences.find((w) => w.isInProgress && !w.isCompleted))
   if (!slot) return null
   const days = new Set<number>([slot.day])
   // A slot is done only when every row with its key is: the calendar also adds
