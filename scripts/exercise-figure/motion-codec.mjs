@@ -92,6 +92,7 @@ export const PROP_KINDS = {
   medball: 4,
   trapbar: 5,
   dowel: 6,
+  cable_bar: 7,
 }
 export const ENV_KINDS = {
   none: 0,
@@ -104,6 +105,7 @@ export const ENV_KINDS = {
   foam_roller: 7,
   stability_ball: 8,
   wall: 9,
+  lat_machine: 10,
 }
 export const MODE = { POS: 0, DIR: 1, RIGID: 2 }
 
@@ -835,7 +837,9 @@ export function encodeMotion(clip, opts = {}) {
               ? d0 > 0 && d1 > 0
               : env === 'stability_ball'
                 ? d0 > 0
-                : true
+                : env === 'lat_machine'
+                  ? d0 > 0 && d1 > d0 && d2 > d1 && d3 > 0
+                  : true
     if (!dimsOk) {
       throw new Error(`env "${consts.env}" has out-of-range envDims`)
     }
