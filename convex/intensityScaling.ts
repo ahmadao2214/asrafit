@@ -1474,7 +1474,8 @@ export const CONDITIONING_INTERVALS: Readonly<
 
 // Mountain climbers and squat thrusts also replace lifts on other days.
 // Those rows keep the fixed 30s above, even in a session already in progress.
-const INTERVAL_CONDITIONING = new Set(['air_bike', 'rower', 'ski_erg', 'high_knees'])
+export const CONDITIONING_MACHINES: ReadonlySet<string> = new Set(['air_bike', 'rower', 'ski_erg'])
+const INTERVAL_CONDITIONING = new Set([...CONDITIONING_MACHINES, 'high_knees'])
 
 /** Distance per set for carries and sprints. */
 const CARRY_DISTANCE = '20 m'
