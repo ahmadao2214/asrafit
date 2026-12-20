@@ -300,7 +300,8 @@ const checkIn = (client, decision) =>
     const after = PHASES[(PHASES.indexOf(name) + 1) % 3]
     if (after !== 'GPP' && !repeated) {
       await assert.rejects(
-        client.mutation(startSession, { templateId: user.templates[`${after} W1D1`] })
+        client.mutation(startSession, { templateId: user.templates[`${after} W1D1`] }),
+        /This phase is locked\./
       )
     }
   }
@@ -345,7 +346,10 @@ await mapLimit(slots, async (_, missed) => {
     (await reopened.query(api.userPrograms.getReassessmentStatus, {})).pendingForPhase,
     'GPP'
   )
-  await assert.rejects(reopened.mutation(startSession, { templateId: user.templates['SPP W1D1'] }))
+  await assert.rejects(
+    reopened.mutation(startSession, { templateId: user.templates['SPP W1D1'] }),
+    /This phase is locked\./
+  )
   await checkIn(reopened, 'move_on')
   const next = await reopened.mutation(startSession, { templateId: user.templates['SPP W1D1'] })
   assert.ok(next.sessionId)
