@@ -1375,7 +1375,8 @@ export const PERCENT_1RM_LIFTS: ReadonlySet<string> = new Set([
  * - explosive: jumps, throws, ballistic lifts. Reps, explosive tempo, rest ≥ 2 min.
  * - sprint: meters, rest ≥ 2 min.
  * - carry: meters, short rest.
- * - conditioning: meters or seconds (see CONDITIONING_UNITS), short rest.
+ * - conditioning: meters or seconds (see CONDITIONING_UNITS), short rest; the
+ *   machines and their Home stand-ins are timed intervals (CONDITIONING_INTERVALS).
  * - hold: seconds.
  * - per_side: reps each side (anti-rotation and coordination core work).
  * - walking: steps.
@@ -1435,6 +1436,8 @@ export const DOSE_KIND_BY_SLUG: Readonly<Record<string, DoseKind>> = {
   walking_lunge: 'walking',
   // Conditioning tagged explosive
   burpee: 'conditioning',
+  // A warm-up drill that stands in for a conditioning machine at Home
+  high_knees: 'conditioning',
   // Plyometrics without a power tag
   deceleration_skater_jump: 'explosive',
   // Ballistic hinge tagged conditioning
@@ -1458,6 +1461,21 @@ const CONDITIONING_UNITS: Readonly<Record<string, string>> = {
   bicycle_crunch: '30s',
   aggressive_dribble: '30s',
 }
+
+/** Day 3 uses the existing set logger. One set is one timed effort. */
+export const CONDITIONING_NOTE = 'Conditioning'
+export const CONDITIONING_INTERVALS: Readonly<
+  Record<Phase, { workSeconds: number; rpe: ParameterRange }>
+> = {
+  GPP: { workSeconds: 30, rpe: { min: 6, max: 7 } },
+  SPP: { workSeconds: 20, rpe: { min: 7, max: 7 } },
+  SSP: { workSeconds: 15, rpe: { min: 7, max: 8 } },
+}
+
+// Mountain climbers and squat thrusts also replace lifts on other days.
+// Those rows keep the fixed 30s above, even in a session already in progress.
+export const CONDITIONING_MACHINES: ReadonlySet<string> = new Set(['air_bike', 'rower', 'ski_erg'])
+const INTERVAL_CONDITIONING = new Set([...CONDITIONING_MACHINES, 'high_knees'])
 
 /** Distance per set for carries and sprints. */
 const CARRY_DISTANCE = '20 m'
@@ -1547,7 +1565,8 @@ export function countsLiftedReps(exercise: {
   equipment?: string[]
 }): boolean {
   const kind = getDoseKind(exercise)
-  if (kind === 'conditioning') return !(exercise.slug in CONDITIONING_UNITS)
+  if (kind === 'conditioning')
+    return !(exercise.slug in CONDITIONING_UNITS) && !INTERVAL_CONDITIONING.has(exercise.slug)
   return !(
     kind === 'carry' ||
     kind === 'sprint' ||
@@ -1596,7 +1615,7 @@ const isSideExercise = (slug: string, tags: readonly string[]) =>
  * - holds stay in seconds, carries and sprints in meters, walking drills in steps;
  * - explosive work carries an explosive tempo.
  */
-/** Mobility drills done one side at a time that carry no instructions to say so. */
+/** These drills stay one-sided even on older rows with no instructions. */
 const ONE_SIDED_MOBILITY: ReadonlySet<string> = new Set([
   'worlds_greatest_stretch',
   '90_90_hip_stretch',
@@ -1650,6 +1669,7 @@ export function instructionsTimeTheMovement(
 }
 
 export function getExerciseDose(input: {
+  conditioningBlock?: boolean
   categoryId: CategoryId
   phase: Phase
   ageGroup: AgeGroup
@@ -1693,6 +1713,12 @@ export function getExerciseDose(input: {
     case 'conditioning': {
       base = getPowerConditioningParameters(ageGroup, phase, bucket, config)
       reps = CONDITIONING_UNITS[slug] ?? String(base.reps)
+      if (input.conditioningBlock || INTERVAL_CONDITIONING.has(slug)) {
+        const interval = CONDITIONING_INTERVALS[phase]
+        // Keep the existing set caps, weekly deload and category-specific rest.
+        base = { ...base, rpe: bucket === '0-1' ? { min: 6, max: 7 } : interval.rpe }
+        reps = `${interval.workSeconds}s`
+      }
       tempo = null
       break
     }
@@ -1933,6 +1959,7 @@ export function prescribeTemplateExercise(input: {
     ageGroup,
     yearsOfExperience: profile.yearsOfExperience,
     exercise: exercise ?? {},
+    conditioningBlock: row.notes === CONDITIONING_NOTE,
   })
   const percent = dose.oneRepMaxPercent
   return {

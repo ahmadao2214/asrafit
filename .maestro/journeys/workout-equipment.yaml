@@ -118,9 +118,37 @@ url: ${VERIFY_URL}
 # Native can expose the accessible set button instead of the nested load.
 - assertVisible: "(?i)Bodyweight|Set 1, .*, Bodyweight, Current.*"
 - takeScreenshot: 07-locked
-# A real log and round trip through Today force the session to be saved.
+# Log only reps from the editor (#390), leaving load untouched. The pinned
+# Log Set behind the sheet has no rep count in its accessibility label.
 - tapOn:
-    id: "execute-primary|Log Set"
+    id: "execute-set-1-edit|Set 1, .*, Bodyweight, Current.*"
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- copyTextFrom:
+    id: execute-set-edit-reps-value
+- evalScript: ${output.loggedReps = Number(maestro.copiedText) + 1}
+- tapOn:
+    id: "execute-set-edit-reps-increment|More reps"
+- assertVisible:
+    id: execute-set-edit-reps-value
+    text: "${output.loggedReps}"
+- runFlow:
+    when:
+      notVisible:
+        id: "execute-set-edit-primary|Log Set, [0-9]+ reps"
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 57%
+          duration: 500
+- tapOn:
+    id: "execute-set-edit-primary|Log Set, [0-9]+ reps"
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
 - assertVisible:
     id: execute-set-1-done
 - tapOn:
@@ -142,5 +170,22 @@ url: ${VERIFY_URL}
     text: "Bodyweight.*"
 - assertVisible:
     id: execute-set-1-done
+# The web runner indexes aria-label as an id. Native Maestro uses text.
+- runFlow:
+    when:
+      platform: Web
+    commands:
+      - assertVisible:
+          id: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
 - takeScreenshot: 08-resumed
 - runFlow: ../subflows/_evidence-stop.yaml

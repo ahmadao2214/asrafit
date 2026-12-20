@@ -132,6 +132,48 @@ describe('A partly done workout logs every set the athlete entered', () => {
     mockAdvance.mockResolvedValue({})
   })
 
+  it('logs a Box Jump from the editor with the load cleared and another with Log Set', async () => {
+    const jump = {
+      ...exercise('box_jump', 'Box Jump', 2),
+      scaledReps: '6',
+      exercise: {
+        name: 'Box Jump',
+        slug: 'box_jump',
+        equipment: ['plyo_box'],
+        tags: ['plyometric'],
+      },
+    }
+    mockSession = {
+      _id: 'session_1',
+      userProgramId: 'program_1',
+      startedAt: Date.now(),
+      status: 'in_progress',
+      template: { ...template, name: 'Power & Conditioning', exercises: [jump] },
+      exercises: [{ exerciseId: 'box_jump', ...open, sets: [open, open] }],
+      exerciseOrder: [0],
+    }
+    const { getByTestId, findByTestId } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    fireEvent.changeText(getByTestId('execute-set-edit-load-value'), '')
+    fireEvent.press(getByTestId('execute-set-edit-reps-decrement'))
+    fireEvent.press(getByTestId('execute-set-edit-primary'))
+    expect(getByTestId('execute-set-1-done')).toBeOnTheScreen()
+    fireEvent.press(getByTestId('execute-primary'))
+    expect(getByTestId('execute-set-2-done')).toBeOnTheScreen()
+    fireEvent.press(getByTestId('execute-primary'))
+    expect(await findByTestId('finish-logged')).toHaveTextContent(/Box Jump\s*5, 6/)
+    await act(async () => {
+      fireEvent.press(getByTestId('finish-primary'))
+    })
+    const sets = mockComplete.mock.calls[0][0].exercises[0].sets
+    expect(sets).toEqual([
+      { ...open, completed: true, repsCompleted: 5 },
+      { ...open, completed: true, repsCompleted: 6 },
+    ])
+  })
+
   it('logs the set in hand from Set edit, and finishes with it logged', async () => {
     const { getByTestId, getByText, queryByTestId, findByTestId } = renderFresh()
 
