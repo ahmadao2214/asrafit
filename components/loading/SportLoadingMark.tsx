@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import Animated, {
   Easing,
+  ReduceMotion,
   cancelAnimation,
   useAnimatedProps,
   useAnimatedStyle,
@@ -56,6 +57,13 @@ export interface SportLoadingMarkProps {
   testID?: string
 }
 
+/**
+ * Reanimated reads Reduce Motion once, at startup, so an athlete who turns it
+ * off later would still have every clock skipped. The clocks start only when
+ * `still` is false, which the caller takes from the current setting.
+ */
+const reduceMotion = ReduceMotion.Never
+
 interface Clocks {
   /** The loop: 0 → 1 over one loop, repeating until unmount. */
   t: SharedValue<number>
@@ -77,17 +85,19 @@ function useClocks(variant: LoadingMarkVariant, still: boolean): Clocks {
       return
     }
     const loop = withRepeat(
-      withTiming(1, { duration: LOADING_LOOP_MS[variant], easing: Easing.linear }),
+      withTiming(1, { duration: LOADING_LOOP_MS[variant], easing: Easing.linear, reduceMotion }),
       -1,
-      false
+      false,
+      undefined,
+      reduceMotion
     )
     t.value = 0
     if (drawsIn) {
       // the pen's easing is per layer (drawInProgress), so the clock itself is linear
       intro.value = 0
-      intro.value = withTiming(1, { duration: DRAW_IN_MS, easing: Easing.linear })
+      intro.value = withTiming(1, { duration: DRAW_IN_MS, easing: Easing.linear, reduceMotion })
       // the hop waits at rest, where the draw-in leaves the mark, then loops
-      t.value = withDelay(DRAW_IN_MS, loop)
+      t.value = withDelay(DRAW_IN_MS, loop, reduceMotion)
     } else {
       intro.value = 1
       t.value = loop

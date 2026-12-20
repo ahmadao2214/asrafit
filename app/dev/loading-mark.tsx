@@ -44,17 +44,25 @@ function ArrivedInner() {
   )
 }
 
+/** A query param as a list: commas and repeats (`sport=soccer&sport=football`) read the same. */
+function listParam(value: string | string[] | undefined): string[] {
+  return [value ?? []]
+    .flat()
+    .flatMap((item) => item.split(','))
+    .filter(Boolean)
+}
+
 function LoadingMarkDevScreen() {
   const params = useLocalSearchParams<{
-    variant?: string
-    sport?: string
-    scheme?: string
-    wait?: string
+    variant?: string | string[]
+    sport?: string | string[]
+    scheme?: string | string[]
+    wait?: string | string[]
   }>()
   const deviceScheme = useSportScheme()
   const [round, setRound] = useState(0)
-  const pick = (list: string | undefined) => {
-    const items = (list ?? '').split(',').filter(Boolean)
+  const pick = (value: string | string[] | undefined) => {
+    const items = listParam(value)
     return items.length ? items[round % items.length] : undefined
   }
   const schemeParam = pick(params.scheme)
@@ -62,12 +70,10 @@ function LoadingMarkDevScreen() {
     schemeParam === 'whiteboard' || schemeParam === 'chalkboard' ? schemeParam : deviceScheme
   const sportParam = pick(params.sport)
   const sport = !sportParam || sportParam === 'none' ? null : sportParam
-  const variant: LoadingMarkVariant = (LOADING_MARK_VARIANTS as readonly string[]).includes(
-    params.variant ?? ''
-  )
-    ? (params.variant as LoadingMarkVariant)
-    : DEFAULT_LOADING_MARK
-  const wait = Number(params.wait) || 0
+  const [variantParam] = listParam(params.variant)
+  const variant: LoadingMarkVariant =
+    LOADING_MARK_VARIANTS.find((known) => known === variantParam) ?? DEFAULT_LOADING_MARK
+  const wait = Number(listParam(params.wait)[0]) || 0
   const [arrived, setArrived] = useState(false)
   useEffect(() => {
     if (!wait) return

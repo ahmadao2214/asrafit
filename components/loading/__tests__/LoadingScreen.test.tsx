@@ -23,25 +23,39 @@ const mockAnimation = {
   repeats: 0,
   cancels: 0,
   delays: [] as number[],
+  /** Animations Reanimated would skip if Reduce Motion was on when the app started. */
+  followsStartup: 0,
 }
 
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('../../../jest/reanimatedMock')
+  const follow = (reduceMotion?: string) => {
+    if (reduceMotion !== actual.ReduceMotion.Never) mockAnimation.followsStartup += 1
+  }
   return {
     __esModule: true,
     ...actual,
-    withTiming: (to: number, config: { duration: number }) => {
+    withTiming: (to: number, config: { duration: number; reduceMotion?: string }) => {
+      follow(config.reduceMotion)
       if (to === 660 && config.duration === 660) mockAnimation.drawings += 1
       return to
     },
-    withRepeat: <T,>(to: T) => {
+    withRepeat: <T,>(
+      to: T,
+      _reps?: number,
+      _reverse?: boolean,
+      _callback?: unknown,
+      reduceMotion?: string
+    ) => {
+      follow(reduceMotion)
       mockAnimation.repeats += 1
       return to
     },
     cancelAnimation: () => {
       mockAnimation.cancels += 1
     },
-    withDelay: <T,>(ms: number, to: T) => {
+    withDelay: <T,>(ms: number, to: T, reduceMotion?: string) => {
+      follow(reduceMotion)
       mockAnimation.delays.push(ms)
       return to
     },
@@ -51,6 +65,15 @@ jest.mock('react-native-reanimated', () => {
 let mockReduced: boolean | null = false
 jest.mock('../../../hooks/useReducedMotion', () => ({
   useReducedMotion: () => mockReduced,
+}))
+
+// undefined: the component is outside a route tree, where the real hook throws
+let mockFocused: boolean | undefined
+jest.mock('expo-router', () => ({
+  useIsFocused: () => {
+    if (mockFocused === undefined) throw new Error("Couldn't find a focus context.")
+    return mockFocused
+  },
 }))
 
 function renderIt(ui: React.ReactElement) {
@@ -97,6 +120,8 @@ function flatStyle(style: unknown): Record<string, unknown> {
 beforeEach(() => {
   jest.useFakeTimers()
   mockReduced = false
+  mockFocused = undefined
+  mockAnimation.followsStartup = 0
   mockAnimation.drawings = 0
   mockAnimation.repeats = 0
   mockAnimation.cancels = 0
@@ -353,6 +378,131 @@ describe('LoadingScreen', () => {
       expect(drawnIn).toEqual(paths().map(looks))
     }
   )
+
+  describe('in a tab that stays mounted behind the focused one', () => {
+    const wait = (delayMs?: number) => (
+      <TamaguiProvider config={config}>
+        <LoadingScreen scheme="chalkboard" message="Loading…" testID="wait" delayMs={delayMs} />
+      </TamaguiProvider>
+    )
+    let announce: jest.SpyInstance
+    beforeEach(() => {
+      rememberAthleteSport('Soccer')
+      announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => {})
+      announce.mockClear()
+    })
+    afterEach(() => announce.mockRestore())
+
+    it('says and moves nothing until focused, then waits out the delay', () => {
+      mockFocused = false
+      const { rerender } = render(wait())
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS * 10))
+      expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
+      expect(announce).not.toHaveBeenCalled()
+      expect(mockAnimation.repeats).toBe(0)
+
+      mockFocused = true
+      rerender(wait())
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS - 1))
+      expect(announce).not.toHaveBeenCalled()
+      act(() => jest.advanceTimersByTime(1))
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      expect(announce.mock.calls).toEqual([['Loading…']])
+      expect(mockAnimation.repeats).toBe(1)
+    })
+
+    it('drops the wait when focus leaves inside the delay', () => {
+      mockFocused = true
+      const { rerender } = render(wait())
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS / 2))
+      mockFocused = false
+      rerender(wait())
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      expect(announce).not.toHaveBeenCalled()
+      expect(mockAnimation.repeats).toBe(0)
+    })
+
+    it('stops the clocks when focus leaves, and moves and speaks again on return', () => {
+      mockFocused = true
+      const { rerender } = render(wait())
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      expect(mockAnimation.repeats).toBe(1)
+      const before = mockAnimation.cancels
+      mockFocused = false
+      rerender(wait())
+      expect(mockAnimation.cancels).toBeGreaterThan(before)
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS * 10))
+      expect(mockAnimation.repeats).toBe(1)
+      expect(announce).toHaveBeenCalledTimes(1)
+      mockFocused = true
+      rerender(wait())
+      expect(mockAnimation.repeats).toBe(2)
+      expect(announce).toHaveBeenCalledTimes(2)
+    })
+
+    it('stays quiet and still with no delay too', () => {
+      mockFocused = false
+      render(wait(0))
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      expect(announce).not.toHaveBeenCalled()
+      expect(mockAnimation.repeats).toBe(0)
+    })
+
+    it('leaves the web live region empty', () => {
+      const os = jest.replaceProperty(Platform, 'OS', 'web')
+      try {
+        mockFocused = false
+        const { rerender } = render(wait(0))
+        expect(screen.queryByText('Loading…', HIDDEN)).toBeNull()
+        mockFocused = true
+        rerender(wait(0))
+        expect(screen.getByText('Loading…')).toBeTruthy()
+      } finally {
+        os.restore()
+      }
+    })
+  })
+
+  // Reanimated reads Reduce Motion once, at startup. An animation that follows
+  // that answer is skipped for an athlete who turned the setting off since.
+  it.each(LOADING_MARK_VARIANTS)(
+    'starts the %s clocks when Reduce Motion turns off after startup',
+    (variant) => {
+      rememberAthleteSport('Soccer')
+      const wait = () => (
+        <TamaguiProvider config={config}>
+          <LoadingScreen scheme="chalkboard" variant={variant} />
+        </TamaguiProvider>
+      )
+      mockReduced = true
+      const { rerender } = render(wait())
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      expect(mockAnimation.repeats).toBe(0)
+      mockReduced = false
+      rerender(wait())
+      expect(mockAnimation.repeats).toBe(1)
+      expect(mockAnimation.followsStartup).toBe(0)
+      mockReduced = true
+      rerender(wait())
+      expect(mockAnimation.repeats).toBe(1)
+    }
+  )
+
+  it('draws the logo when Reduce Motion turns off after startup', () => {
+    mockReduced = true
+    const { rerender } = renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
+    mockReduced = false
+    rerender(
+      <TamaguiProvider config={config}>
+        <LoadingScreen scheme="chalkboard" delayMs={0} />
+      </TamaguiProvider>
+    )
+    act(() => screen.UNSAFE_getByType(SvgImage).props.onLoad())
+    expect(mockAnimation.drawings).toBe(1)
+    expect(mockAnimation.followsStartup).toBe(0)
+  })
 
   it('never shows the mark if the content arrives inside the delay', () => {
     const view = renderIt(<LoadingScreen scheme="chalkboard" />)

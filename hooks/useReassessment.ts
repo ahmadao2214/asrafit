@@ -25,6 +25,7 @@ import {
 } from '../lib/reassessmentFlow'
 import { resolveSportSlug, type Scheme, type SportSlug } from '../lib/sportTokens'
 import { useAuth } from './useAuth'
+import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useSportScheme } from './useSportScheme'
 
 /**
@@ -64,6 +65,9 @@ function useCheckInContext(hold: () => boolean) {
   const scheme = useSportScheme()
   const status = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
   const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
+  // The check-in can be the first screen of a cold start, so it tells the loading
+  // mark the athlete's own sport. `sport` below falls back to basketball, for the theme only.
+  useRememberAthleteSport(Boolean(user), programState)
   const pending = pendingCheckInFrom(status)
 
   // The last pending check-in seen, so a step that has just saved keeps its words.

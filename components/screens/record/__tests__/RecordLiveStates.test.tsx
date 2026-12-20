@@ -17,6 +17,7 @@ import { RecordLoadingScreen } from '../RecordLoadingScreen'
 import { TrainingScienceScreen } from '../TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../UnderstandingNumbersScreen'
 
+jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
 jest.mock('react-native-safe-area-context', () => ({

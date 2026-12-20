@@ -2,12 +2,14 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { AccessibilityInfo, Image, Platform, View } from 'react-native'
 import Animated, {
   Easing,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
 import { YStack } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useScreenFocused } from '../../hooks/useScreenFocused'
 import {
   DEFAULT_LOADING_MARK,
   LOADING_MARK_DELAY_MS,
@@ -82,12 +84,15 @@ function LoadingInner({
   const roles = useSystemRoles()
   const web = Platform.OS === 'web'
   const reduced = useReducedMotion()
+  // Tabs and earlier stack screens stay mounted behind the focused one. A wait
+  // back there neither counts down, moves nor speaks until its screen is focused.
+  const focused = useScreenFocused()
   const [shown, setShown] = useState(delayMs <= 0)
   useEffect(() => {
-    if (delayMs <= 0) return
+    if (!focused || delayMs <= 0) return
     const timer = setTimeout(() => setShown(true), delayMs)
     return () => clearTimeout(timer)
-  }, [delayMs])
+  }, [delayMs, focused])
 
   const remembered = useSyncExternalStore(
     subscribeRememberedSport,
@@ -97,20 +102,27 @@ function LoadingInner({
   const sport = markSport === undefined ? remembered : loadingSport(markSport)
   const groundColor = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   // Unknown Reduce Motion (native's first tick) counts as reduced: nothing starts moving.
-  const still = reduced !== false
+  const still = !focused || reduced !== false
   const opacity = useSharedValue(shown ? 1 : 0)
   useEffect(() => {
     const to = shown ? 1 : 0
     opacity.value = still
       ? to
-      : withTiming(to, { duration: LOADING_MARK_FADE_MS, easing: FADE_EASE })
+      : withTiming(to, {
+          duration: LOADING_MARK_FADE_MS,
+          easing: FADE_EASE,
+          // Reanimated keeps the setting it read at startup; `still` is the current one.
+          reduceMotion: ReduceMotion.Never,
+        })
   }, [shown, still, opacity])
   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
   // Native screen readers skip a view at opacity 0 and iOS has no live
-  // regions, so the status is announced once, when it shows.
+  // regions, so the status is announced when it shows on the focused screen,
+  // and again if the athlete comes back to a wait that is still going.
+  const heard = shown && focused
   useEffect(() => {
-    if (shown && !web) AccessibilityInfo.announceForAccessibility(message)
-  }, [shown, message, web])
+    if (heard && !web) AccessibilityInfo.announceForAccessibility(message)
+  }, [heard, message, web])
 
   return (
     <YStack
@@ -128,7 +140,7 @@ function LoadingInner({
         The mark and words show together after the delay, so a fast load
         flashes neither. Until then the words are hidden from screen readers
         too: on web the live region is empty and gets them when they show; on
-        native they are announced once (above).
+        native they are announced (above).
       */}
       <Animated.View style={[{ alignItems: 'center', gap: 16 }, fade]} aria-hidden={!shown}>
         {shown &&
@@ -144,7 +156,7 @@ function LoadingInner({
           ) : (
             <LoadingLogo scheme={roles.scheme} still={still} />
           ))}
-        <Body text="center">{web && !shown ? '' : message}</Body>
+        <Body text="center">{web && !heard ? '' : message}</Body>
       </Animated.View>
       {children}
     </YStack>

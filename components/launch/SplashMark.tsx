@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 import Svg, { Defs, Mask, Image as SvgImage, Path } from 'react-native-svg'
 import Animated, {
   Easing,
+  ReduceMotion,
   cancelAnimation,
   useAnimatedProps,
   useSharedValue,
@@ -51,6 +52,10 @@ export function drawnFraction(p: number): number {
   return Math.min(1, Math.max(0, u))
 }
 
+/**
+ * Draws the mark once. Callers mount it only when `useReducedMotion` says motion
+ * is allowed, so Reanimated's own answer, read once at startup, is not used.
+ */
 export function useSplashDraw(presented: boolean, onDrawn?: (finished?: boolean) => void) {
   const ms = useSharedValue(0)
   // Fresco draws memory-cached Android bitmaps without emitting SVG onLoad.
@@ -62,7 +67,7 @@ export function useSplashDraw(presented: boolean, onDrawn?: (finished?: boolean)
     if (!presented || !loaded) return
     ms.value = withTiming(
       LAUNCH_DRAW_MS,
-      { duration: LAUNCH_DRAW_MS, easing: Easing.linear },
+      { duration: LAUNCH_DRAW_MS, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
       onDrawn
     )
     return () => cancelAnimation(ms)
