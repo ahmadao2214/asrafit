@@ -42,8 +42,10 @@ const render = async (url, { width, height, scale, png, pdf }) => {
     }
     const sheet = document.querySelector('.sheet')
     const footer = document.querySelector('.cta').getBoundingClientRect()
-    const bottom = sheet.getBoundingClientRect().bottom - parseFloat(getComputedStyle(sheet).paddingBottom)
-    if (footer.bottom > bottom + 0.5) throw new Error(`Footer crosses the bottom margin: ${location.href}`)
+    const bottom =
+      sheet.getBoundingClientRect().bottom - parseFloat(getComputedStyle(sheet).paddingBottom)
+    if (footer.bottom > bottom + 0.5)
+      throw new Error(`Footer crosses the bottom margin: ${location.href}`)
     for (const chip of document.querySelectorAll('.groups i')) {
       const bounds = chip.getBoundingClientRect()
       const column = chip.closest('li, .who').getBoundingClientRect()
@@ -60,7 +62,10 @@ const render = async (url, { width, height, scale, png, pdf }) => {
 // Two versions of each: with the "Free for up to six weeks" line, and without it (?free=0).
 const letter = { width: 816, height: 1056, scale: 2.5 }
 const square = { width: 540, height: 540, scale: 2 }
-for (const [suffix, query] of [['', ''], ['-no-free', '?free=0']]) {
+for (const [suffix, query] of [
+  ['', ''],
+  ['-no-free', '?free=0'],
+]) {
   await render(at('flyer.html') + query, {
     ...letter,
     png: dir + `flyer${suffix}.png`,
@@ -74,10 +79,21 @@ if (proofDir) {
   mkdirSync(proofDir, { recursive: true })
   const preview = { ...letter, scale: 1.25 }
   for (const n of [1, 2, 3]) {
-    await render(at('flyer.html') + `?body=${n}`, { ...preview, png: `${proofDir}/flyer-body-${n}.png` })
-    await render(at('flyer.html') + `?age=${n}`, { ...preview, png: `${proofDir}/flyer-age-${n}.png` })
-    await render(at('social.html') + `?age=${n}`, { ...square, png: `${proofDir}/social-age-${n}.png` })
+    await render(at('flyer.html') + `?body=${n}`, {
+      ...preview,
+      png: `${proofDir}/flyer-body-${n}.png`,
+    })
+    await render(at('flyer.html') + `?age=${n}`, {
+      ...preview,
+      png: `${proofDir}/flyer-age-${n}.png`,
+    })
+    await render(at('social.html') + `?age=${n}`, {
+      ...square,
+      png: `${proofDir}/social-age-${n}.png`,
+    })
   }
 }
 await browser.close()
-console.log(`Rendered flyer(.pdf/.png), flyer-no-free(.pdf/.png), social-square(-no-free).png. QR -> ${QR_TARGET}`)
+console.log(
+  `Rendered flyer(.pdf/.png), flyer-no-free(.pdf/.png), social-square(-no-free).png. QR -> ${QR_TARGET}`
+)
