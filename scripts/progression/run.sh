@@ -9,6 +9,7 @@ scratch=$(mktemp -d)
 cleanup() {
   local status=$?
   if [[ -n ${backend_pid:-} ]]; then kill "$backend_pid" 2>/dev/null || :; wait "$backend_pid" 2>/dev/null || :; fi
+  if ((status != 0)) && [[ ${phase:-} == deploy ]]; then cat "$scratch/deploy.log" >&2 || :; fi
   if ((status != 0)) && [[ -s "$scratch/backend.log" ]]; then
     tail -n 40 "$scratch/backend.log" | INSTANCE_SECRET="$secret" ADMIN_KEY="$key" node -e '
       let log = require("node:fs").readFileSync(0, "utf8");
@@ -53,8 +54,12 @@ if [[ ${1:-} == --cutover ]]; then
   env -i HOME="$scratch" PATH="$PATH" CI=1 SITE_PORT="$site_port" node --env-file="$scratch/env" "$root/scripts/cutover/check.mjs"
   exit 0
 fi
+phase=deploy
 for setting in CLERK_JWT_ISSUER_DOMAIN=https://model.invalid IDENTITY_CUTOVER_PAUSED=0 IDENTITY_CUTOVER_ACCESS=open; do
-  env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex env set --env-file "$scratch/env" "${setting%%=*}" "${setting#*=}"
+  env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex env set --env-file "$scratch/env" "${setting%%=*}" "${setting#*=}" >>"$scratch/deploy.log" 2>&1
 done
-env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex dev --once --env-file "$scratch/env" --typecheck disable --codegen disable
+env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex dev --once --env-file "$scratch/env" --typecheck disable --codegen disable >>"$scratch/deploy.log" 2>&1
+phase=replay
+echo "Deployed convex/ to a disposable local backend on 127.0.0.1:$port"
 env -i HOME="$scratch" PATH="$PATH" node --env-file="$scratch/env" "$root/scripts/progression/check.mjs"
+env -i HOME="$scratch" PATH="$PATH" node --env-file="$scratch/env" "$root/scripts/progression/sessions.mjs"
