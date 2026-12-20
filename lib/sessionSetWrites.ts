@@ -30,39 +30,37 @@ export function mergeSessionLog<T extends string>(
   stored: ExerciseCompletion<T>[],
   incoming: ExerciseCompletion<T>[],
   baseline?: ExerciseCompletion<T>[],
-  requiresBaseline = false
-): { exercises: ExerciseCompletion<T>[]; wroteSetChanges: boolean } | null {
+  protectedByRow: ReadonlyMap<ExerciseCompletion<T>, number[]> = new Map()
+): { exercises: ExerciseCompletion<T>[]; setLogProtectedSets?: number[][] } | null {
   const currentRows = occurrences(stored)
   const baseRows = occurrences(baseline ?? [])
-  const merged: ExerciseCompletion<T>[] = []
-  let wroteSetChanges = false
+  const exercises: ExerciseCompletion<T>[] = []
+  const setLogProtectedSets: number[][] = []
 
   for (const proposed of incoming) {
     const current = currentRows.get(proposed.exerciseId)?.shift()
     const base = baseRows.get(proposed.exerciseId)?.shift()
+    const protectedSets = new Set(current && protectedByRow.get(current))
     const sets: (SetData | undefined)[] = []
     const size = Math.max(proposed.sets.length, current?.sets.length ?? 0, base?.sets.length ?? 0)
     for (let index = 0; index < size; index++) {
       const saved = current?.sets[index]
       const next = proposed.sets[index]
       const previous = base?.sets[index]
-      if (baseline) {
-        if (sameSet(next, previous)) {
-          sets.push(saved ?? (sameSet(next) ? next : undefined))
-        } else if (sameSet(next, saved)) {
-          sets.push(saved ?? next)
-        } else if (sameSet(saved, previous)) {
-          sets.push(next)
-          wroteSetChanges = true
-        } else {
-          return null
-        }
-      } else if (sameSet(next) || sameSet(next, saved)) {
-        // Whole-log clients can leave placeholders behind a newer log.
-        sets.push(saved ?? next)
-      } else if (requiresBaseline || !sameSet(saved)) {
-        return null
+      if (sameSet(next, saved)) {
+        // An omitted empty slot may have been trimmed from the session on read.
+        sets.push(next && (saved ?? next))
+      } else if (sameSet(next, baseline ? previous : undefined)) {
+        sets.push(saved)
+      } else if (baseline) {
+        if (!sameSet(saved, previous)) return null
+        sets.push(next)
+        if (!sameSet(saved) && !next?.completed && !next?.skipped) protectedSets.add(index)
       } else {
+        // A whole-log client can log a planned set or fill a new slot. An
+        // un-logged set requires a baseline to distinguish a new log from a replay.
+        if (protectedSets.has(index) || saved?.completed || saved?.skipped) return null
+        if (!sameSet(saved) && !next?.completed && !next?.skipped) return null
         sets.push(next)
       }
     }
@@ -76,10 +74,10 @@ export function mergeSessionLog<T extends string>(
     if (baseline && proposed.notes !== base?.notes) {
       if (notes !== base?.notes && notes !== proposed.notes) return null
       notes = proposed.notes
-    } else if (!baseline && !requiresBaseline) {
+    } else if (!baseline) {
       notes ??= proposed.notes
     }
-    merged.push({
+    exercises.push({
       exerciseId: proposed.exerciseId,
       completed: skipped
         ? proposed.completed || Boolean(current?.completed)
@@ -88,7 +86,18 @@ export function mergeSessionLog<T extends string>(
       notes,
       sets: savedSets,
     })
+    setLogProtectedSets.push([...protectedSets])
   }
-  for (const rows of currentRows.values()) merged.push(...rows)
-  return { exercises: merged, wroteSetChanges }
+  for (const rows of currentRows.values()) {
+    for (const row of rows) {
+      exercises.push(row)
+      setLogProtectedSets.push(protectedByRow.get(row) ?? [])
+    }
+  }
+  return {
+    exercises,
+    setLogProtectedSets: setLogProtectedSets.some((indices) => indices.length)
+      ? setLogProtectedSets
+      : undefined,
+  }
 }

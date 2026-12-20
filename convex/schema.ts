@@ -526,9 +526,11 @@ export default defineSchema({
     // Defaults to "Moderate" if not specified
     targetIntensity: v.optional(intensityValidator),
 
-    // A baseline-aware client has written this log. Whole snapshots from
-    // installed clients may no longer add data to it.
+    // Retained for sessions saved before per-set protection.
     setLogUsesBaseline: v.optional(v.boolean()),
+    // Set indices that need a baseline to distinguish logging from restoring
+    // an older value. Each list belongs to the exercise in the same position.
+    setLogProtectedSets: v.optional(v.array(v.array(v.number()))),
 
     // Exercise completion tracking
     exercises: v.array(

@@ -62,7 +62,7 @@ const withSets = (exercises, sets) =>
   }))
 
 /** Runs a schedule on the database, checking it against the model after every step. */
-async function replay(schedule, withBaseline = false) {
+async function replay(schedule, baselineDevices = []) {
   const { programId, templates, device, read } = await athlete()
   const devices = { A: device(), B: device() }
   const logs = {}
@@ -83,7 +83,7 @@ async function replay(schedule, withBaseline = false) {
       const log = {
         sessionId,
         exercises,
-        ...(withBaseline && { baseExercises: baselines[name] }),
+        ...(baselineDevices.includes(name) && { baseExercises: baselines[name] }),
       }
       const send = {
         open: () => client.mutation(startSession, { templateId: templates.W1D1 }),
@@ -142,9 +142,10 @@ const started = performance.now()
 // ── 1. Two devices, one workout ────────────────────────────────────────────
 const schedules = deviceSchedules()
 await mapLimit(schedules, (schedule) => replay(schedule))
-await mapLimit(schedules, (schedule) => replay(schedule, true))
+await mapLimit(schedules, (schedule) => replay(schedule, ['A', 'B']))
+await mapLimit(schedules, (schedule) => replay(schedule, ['A']))
 console.log(
-  `\nTwo devices save and finish one workout: ${schedules.length} orders for each client API`
+  `\nTwo devices save and finish one workout: ${schedules.length} orders each for legacy, baseline, and mixed clients`
 )
 pass(RULES.movedTwice)
 pass(RULES.lostSet)
@@ -152,7 +153,7 @@ pass(RULES.lostSet)
 // ── 2. The same request delivered twice ────────────────────────────────────
 const retries = retrySchedules()
 await mapLimit(retries, (schedule) => replay(schedule))
-await mapLimit(retries, (schedule) => replay(schedule, true))
+await mapLimit(retries, (schedule) => replay(schedule, ['A', 'B']))
 console.log(
   `\nSave, finish and advance each sent once or twice: ${retries.length} orders for each client API`
 )
