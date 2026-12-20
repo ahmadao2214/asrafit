@@ -25,7 +25,7 @@ trap 'exit 1' INT TERM
 cd "$scratch"
 mkdir project
 cd project
-rsync -a --exclude __tests__ --exclude auth.config.ts "$root/convex" "$root/lib" .
+rsync -a --exclude __tests__ "$root/convex" "$root/lib" .
 cp "$root/package.json" .
 # convex/equipmentFixture.ts reads the E2E host list from here
 mkdir -p scripts/verify
@@ -48,5 +48,6 @@ for ((attempt=0; attempt<100; attempt++)); do
   sleep 0.2
 done
 curl -fsS --max-time 1 "$url/version" >/dev/null
+env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex env set --env-file "$scratch/env" CLERK_JWT_ISSUER_DOMAIN https://model.invalid
 env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex dev --once --env-file "$scratch/env" --typecheck disable --codegen disable
 env -i HOME="$scratch" PATH="$PATH" node --env-file="$scratch/env" "$root/scripts/progression/check.mjs"
