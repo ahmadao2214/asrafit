@@ -779,13 +779,6 @@ describe('Today route', () => {
       expect(mockPauseAbandoned).toHaveBeenCalledTimes(1)
     })
 
-    it("doesn't ask to pause a workout the athlete already paused", async () => {
-      mockCurrentSession = paused('template_1', 'Upper Push/Pull')
-      render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      await act(async () => {})
-      expect(mockPauseAbandoned).not.toHaveBeenCalled()
-    })
-
     it('brings back a workout paused on an earlier day instead of starting a new one', () => {
       mockCurrentSession = paused('template_0', 'Lower Body Foundation')
       const { getByText, queryByText } = render(<AthleteDashboard />, { wrapper: AllTheProviders })

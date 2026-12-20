@@ -32,7 +32,8 @@ import { KeyboardAvoidingView, Platform } from 'react-native'
 
 - `behavior="padding"` on iOS only.
 - `keyboardShouldPersistTaps="handled"` on the ScrollView, so a tap outside an input dismisses the keyboard.
-- Reference implementation: `/app/(auth)/sign-in.tsx`
+- Reference implementation: `/components/screens/onboarding/SignInScreen.tsx` (the route file `/app/(auth)/sign-in.tsx` only renders it)
+- Route files in `app/` are thin. The screen component or shell they render owns the keyboard and safe-area handling: `FirstRunShell`, `RecordShell` and `SystemSheet` already do it for the screens built on them.
 
 ### Sheet Components with Inputs
 
@@ -81,8 +82,8 @@ pb={insets.bottom + 16}  // 16px additional padding above home indicator
 ```
 
 **Reference implementations:**
-- Header with safe area: `/app/(athlete)/workout/[id].tsx`
-- Execution screen: `/app/(athlete)/workout/execute/[id].tsx`
+- Header and footer with safe area: `/components/screens/record/RecordShell.tsx`
+- Execution screen: `/components/screens/training/ExecuteQueueScreen.tsx`
 
 ## 1RM Core Lifts
 
@@ -173,6 +174,8 @@ const handleAction = async () => {
 - If the per-PR web suite goes over 10 minutes, the slowest flows move to nightly.
 
 The flow layout and the Maestro findings for this suite are in `.maestro/flow-layout.md`.
+
+`scripts/ci/guidance-checks.test.mjs` checks the keyboard, safe-area, test-location and feature-map rules on every run of `bun run test:unit`. It can't tell whether a screen looks right or whether a change is a new journey, so those stay with you and the reviewer. What it covers and misses: `docs/CI_GUIDANCE_CHECKS.md`.
 
 ### Verifying UI changes
 

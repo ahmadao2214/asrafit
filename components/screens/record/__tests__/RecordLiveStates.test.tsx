@@ -4,7 +4,7 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme } from '../../../../lib/sportTokens'
 import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
-import { HistoryScreen, SAMPLE_HISTORY_EDGE_WEEKS, sessionMeta } from '../HistoryScreen'
+import { HistoryScreen, sessionMeta } from '../HistoryScreen'
 import { MaxSheet } from '../MaxSheet'
 import { SAMPLE_MAXES } from '../maxes'
 import {
@@ -55,15 +55,6 @@ describe('History, with real-data states', () => {
       }),
       sessionMeta({ id: 'c', name: 'C', dateLabel: 'Tue, Nov 24' }),
     ]).toEqual(['Tue, Nov 24 · Train', 'Tue, Nov 24 · 40 min', 'Tue, Nov 24'])
-  })
-
-  it('says Not finished in words, with no check, and Done with one', () => {
-    const { getByTestId } = renderIt(
-      <HistoryScreen sport="basketball" scheme="chalkboard" weeks={SAMPLE_HISTORY_EDGE_WEEKS} />
-    )
-    expect(getByTestId('history-session-e1-status')).toHaveTextContent('Not finished')
-    expect(getByTestId('history-session-e3-status')).toHaveTextContent('Done')
-    expect(getByTestId('history-session-e3-name')).toHaveTextContent(/Landing Mechanics$/)
   })
 
   it('shows the summary it is given in place of the row count', () => {
@@ -190,19 +181,6 @@ describe('Max sheet, with real-data states', () => {
 })
 
 describe('Training Science, with real-data states', () => {
-  it('leaves the category section and Current off before there is a program', () => {
-    const { queryByTestId, queryByText } = renderIt(
-      <TrainingScienceScreen
-        sport="basketball"
-        scheme="chalkboard"
-        currentPhase={null}
-        categoryName={null}
-      />
-    )
-    expect(queryByTestId('training-science-category-row')).toBeNull()
-    expect(queryByText('Current')).toBeNull()
-  })
-
   it('calls onOpenNumbers when the section opens, not when it closes', () => {
     const onOpenNumbers = jest.fn()
     const { getByTestId } = renderIt(

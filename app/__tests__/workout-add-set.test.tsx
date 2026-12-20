@@ -2,6 +2,7 @@ import React from 'react'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 
 // "+ Add set": an opt-in extra set is logged like any other; one left
 // unlogged is dropped when the athlete moves on, finishes or pauses.
@@ -30,7 +31,6 @@ const open = { completed: false, skipped: false }
 
 let mockSession: any
 const mockComplete = jest.fn().mockResolvedValue({ success: true })
-const mockAdvance = jest.fn().mockResolvedValue({})
 const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 const mockPause = jest.fn().mockResolvedValue({ success: true })
@@ -40,7 +40,6 @@ jest.mock('convex/react', () => ({
   useMutation: (name: string) =>
     ({
       completeSession: mockComplete,
-      advanceToNextDay: mockAdvance,
       updateProgress: mockUpdateProgress,
       pauseSession: mockPause,
     })[name] ?? jest.fn().mockResolvedValue(undefined),
@@ -58,7 +57,6 @@ jest.mock('../../convex/_generated/api', () => ({
       pauseSession: 'pauseSession',
       resumeSession: 'resumeSession',
     },
-    userPrograms: { advanceToNextDay: 'advanceToNextDay' },
   },
 }))
 
@@ -93,7 +91,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 )
 
 /** Goblet Squat (2 sets) both logged at 35 lb; Romanian Deadlift (1 set) to go. */
-function renderAllLogged() {
+function seedSession() {
   mockSession = {
     _id: 'session_1',
     userProgramId: 'program_1',
@@ -107,6 +105,10 @@ function renderAllLogged() {
     ],
     exerciseOrder: [0, 1],
   }
+}
+
+function renderAllLogged() {
+  seedSession()
   const screen = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
   // Log set 2 of Goblet Squat: every prescribed set is logged
   fireEvent.press(screen.getByTestId('execute-primary'))
@@ -116,7 +118,6 @@ function renderAllLogged() {
 describe('+ Add set', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    mockAdvance.mockResolvedValue({})
   })
 
   it('adds a set after every set is logged; Log Set logs it and it counts at the finish', async () => {
@@ -215,6 +216,64 @@ describe('+ Add set', () => {
     expect(saved.exercises[0].sets).toHaveLength(2)
     expect(saved.exercises[0].completed).toBe(true)
   })
+
+  it('clears an extra logged and autosaved on this screen', async () => {
+    jest.useFakeTimers()
+    try {
+      const { getByTestId } = renderAllLogged()
+      fireEvent.press(getByTestId('execute-add-set'))
+      fireEvent.press(getByTestId('execute-primary'))
+      await act(async () => {
+        jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+      })
+      expect(mockUpdateProgress.mock.calls.at(-1)?.[0].exercises[0].sets[2]).toMatchObject({
+        completed: true,
+      })
+      fireEvent.press(getByTestId('execute-set-3-edit'))
+      fireEvent.press(getByTestId('execute-set-edit-unlog'))
+      await act(async () => {
+        jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+      })
+      const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
+      expect(saved.baseExercises[0].sets[2]).toMatchObject({ completed: true })
+      expect(saved.exercises[0].sets[2]).toEqual(open)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it.each([
+    { removed: 3, extras: [logged], expected: [open] },
+    { removed: 3, extras: [logged, logged], expected: [open, logged] },
+    { removed: 4, extras: [logged, logged], expected: [logged, open] },
+  ])(
+    'sends the clear for saved set $removed in its original slot on Exit',
+    async ({ removed, extras, expected }) => {
+      seedSession()
+      mockSession.exercises[0] = {
+        ...mockSession.exercises[0],
+        sets: [logged, logged, ...extras],
+        completed: true,
+      }
+      mockSession.exercises[1] = {
+        ...mockSession.exercises[1],
+        sets: [logged],
+        completed: true,
+      }
+      const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+      fireEvent.press(getByTestId(`execute-set-${removed}-edit`))
+      fireEvent.press(getByTestId('execute-set-edit-unlog'))
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-exit'))
+      })
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-pause-primary'))
+      })
+      const saved = mockPause.mock.calls.at(-1)?.[0]
+      expect(saved.baseExercises[0].sets[2]).toEqual(logged)
+      expect(saved.exercises[0].sets).toEqual([logged, logged, ...expected])
+    }
+  )
 
   it('stops offering the row at four extra sets', () => {
     const { getByTestId, queryByTestId } = renderAllLogged()

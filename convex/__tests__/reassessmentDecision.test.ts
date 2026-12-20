@@ -137,6 +137,29 @@ describe('first game after a check-in', () => {
 })
 
 describe('end-of-block check-in', () => {
+  it('starts a fresh GPP cycle and clears both unlocks after SSP', async () => {
+    const { t, ids, asAthlete } = await setup({ completedInBlock: 0 })
+    await t.run((ctx) =>
+      ctx.db.patch(ids.programId, {
+        currentPhase: 'SSP',
+        reassessmentPendingForPhase: 'SSP',
+        currentWeek: 4,
+        weeksPerPhase: 4,
+        sppUnlockedAt: 1,
+        sspUnlockedAt: 2,
+      })
+    )
+    const result = await asAthlete.mutation(api.userPrograms.completeReassessment, {
+      ...checkIn,
+      decision: 'move_on',
+    })
+    expect(result.isFullCycleComplete).toBe(true)
+    const program = await t.run((ctx) => ctx.db.get(ids.programId))
+    expect(program).toMatchObject({ currentPhase: 'GPP', currentWeek: 1, currentDay: 1 })
+    expect(program?.sppUnlockedAt).toBeUndefined()
+    expect(program?.sspUnlockedAt).toBeUndefined()
+  })
+
   it('counts only the sessions in the block that just ended', async () => {
     const { asAthlete } = await setup({ completedInBlock: 1, completedBeforeBlock: 3 })
     const status = await asAthlete.query(api.userPrograms.getReassessmentStatus, {})

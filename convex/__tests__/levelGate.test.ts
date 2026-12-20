@@ -284,7 +284,12 @@ describe('a workout above the athlete’s level', () => {
       expect(chat.main[0].exerciseId).toBe(substitute)
       const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
       expect(today?._id).toBe(first)
-      expect(today?._isFirstIncomplete).toBe(completedDay === 1)
+      // Finish advances the cursor to day 2 even if day 3 was done first.
+      // Today offers the earliest remaining slot, which may differ from that cursor.
+      const program = await t.run((ctx) => ctx.db.get(ids.programId))
+      expect(program?.currentDay).toBe(2)
+      const firstRemainingDay = completedDay === 1 ? 2 : 1
+      expect(today?._isFirstIncomplete).toBe(firstRemainingDay !== program?.currentDay)
     }
   )
 

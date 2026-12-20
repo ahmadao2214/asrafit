@@ -19,6 +19,7 @@ import {
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { isWarmupExercise } from '../lib/executionOrder'
 import { anchorsAfterCheckIn } from './blockCompletion'
+import { loadProgramCompletion } from './programCompletion'
 import { endAccessUnlessEligible } from './assistantAccess'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
@@ -684,122 +685,171 @@ export const completeIntake = mutation({
   },
 })
 
+/**
+ * Convex commits cursor advancement together with the finished log.
+ * Legacy clients can reconcile logs saved before those writes were atomic.
+ */
+export async function advanceFinishedWorkout(
+  ctx: MutationCtx,
+  session: Doc<'gpp_workout_sessions'>,
+  now: number
+) {
+  const program = await ctx.db.get(session.userProgramId)
+  if (!program || program.pausedAt !== undefined) return {}
+  const intake = await ctx.db.get(program.intakeResponseId)
+  const checkIn = blockCheckInCreationTime(program, intake)
+  const activity = { lastWorkoutDate: now, updatedAt: now }
+  if (
+    session.redo ||
+    program.reassessmentPendingForPhase ||
+    session.startedAt < program.phaseStartDate ||
+    session._creationTime <= checkIn ||
+    (session.templateSnapshot?.phase ?? (await ctx.db.get(session.templateId))?.phase) !==
+      program.currentPhase
+  ) {
+    await ctx.db.patch(program._id, activity)
+    return {}
+  }
+
+  const days = intake?.preferredTrainingDaysPerWeek ?? 4
+  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  const finished =
+    program.currentWeek >= weeks &&
+    (program.currentDay >= days || (await pendingCheckIn(ctx, program)) !== undefined)
+  if (finished) {
+    await ctx.db.patch(program._id, {
+      ...activity,
+      currentWeek: weeks,
+      currentDay: days,
+      reassessmentPendingForPhase: program.currentPhase,
+    })
+    return { triggerReassessment: true, completedPhase: program.currentPhase }
+  }
+  await ctx.db.patch(program._id, {
+    ...activity,
+    currentWeek: program.currentWeek + (program.currentDay >= days ? 1 : 0),
+    currentDay: program.currentDay >= days ? 1 : program.currentDay + 1,
+  })
+  return {}
+}
+
+/** Compatibility for installed clients that send a second request after Finish. */
 export const advanceToNextDay = mutation({
   args: {
     programId: v.id('user_programs'),
-    /** The session just completed. Builds before the Redo flag don't send it. */
     sessionId: v.optional(v.id('gpp_workout_sessions')),
   },
   handler: async (ctx, args) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) {
-      throw new Error('Not authenticated')
-    }
-
+    const user = await requireCurrentUser(ctx)
     const program = await ctx.db.get(args.programId)
-    if (!program) {
-      throw new Error('Program not found')
-    }
+    if (!program) throw new Error('Program not found')
+    if (program.userId !== user._id) throw new Error('Not authorized')
 
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
-    if (!user || program.userId !== user._id) {
-      throw new Error('Not authorized')
-    }
-
-    if (program.pausedAt) {
-      throw new Error('Program is paused. Resume before continuing.')
-    }
-
-    const latest = args.sessionId
-      ? await ctx.db.get(args.sessionId)
-      : (
-          await ctx.db
-            .query('gpp_workout_sessions')
-            .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-            .filter((q) => q.eq(q.field('status'), 'completed'))
-            .collect()
-        ).reduce<Doc<'gpp_workout_sessions'> | null>(
-          (last, s) => (!last || (s.completedAt ?? 0) > (last.completedAt ?? 0) ? s : last),
-          null
-        )
-    if (latest && latest.userProgramId !== program._id) {
+    const requested = args.sessionId ? await ctx.db.get(args.sessionId) : null
+    if (args.sessionId && requested?.userProgramId !== program._id) {
       throw new Error('Session is not from this program')
     }
-    if (latest?.status === 'completed' && latest.redo) {
-      return {
-        advanced: false,
-        currentPhase: program.currentPhase,
-        currentWeek: program.currentWeek,
-        currentDay: program.currentDay,
-        phaseComplete: false,
-        programComplete: false,
-      }
-    }
+    if (program.pausedAt !== undefined) return legacyAdvanceResult(program, false)
 
+    const intake = await ctx.db.get(program.intakeResponseId)
+    const checkIn = blockCheckInCreationTime(program, intake)
+    const sessions = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_program', (q) =>
+        q
+          .eq('userProgramId', program._id)
+          .gte('_creationTime', Math.max(program.phaseStartDate, checkIn))
+      )
+      .order('desc')
+      .filter((q) =>
+        q.and(
+          q.eq(q.field('status'), 'completed'),
+          q.gte(q.field('startedAt'), program.phaseStartDate),
+          q.gt(q.field('_creationTime'), checkIn)
+        )
+      )
+      .collect()
+    const latest = sessions.reduce<Doc<'gpp_workout_sessions'> | undefined>((last, session) => {
+      const completedAt = session.completedAt ?? session.startedAt
+      return !last || completedAt > (last.completedAt ?? last.startedAt) ? session : last
+    }, undefined)
+    const session = requested ?? latest
+    if (
+      !session ||
+      session.status !== 'completed' ||
+      session.redo ||
+      session.startedAt < program.phaseStartDate ||
+      session._creationTime <= checkIn ||
+      (session.templateSnapshot?.phase ?? (await ctx.db.get(session.templateId))?.phase) !==
+        program.currentPhase
+    ) {
+      return legacyAdvanceResult(program, false)
+    }
+    if (program.reassessmentPendingForPhase) {
+      return legacyAdvanceResult(program, false, program.reassessmentPendingForPhase)
+    }
+    if (session._id !== latest?._id) return legacyAdvanceResult(program, false)
+
+    const days = intake?.preferredTrainingDaysPerWeek ?? 4
+    const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+    const advancedSlots = (program.currentWeek - 1) * days + program.currentDay - 1
+    if (sessions.length <= advancedSlots) return legacyAdvanceResult(program, false)
+
+    // The cursor counts workouts even when athletes complete them out of order.
+    // Reconcile to the number of distinct earned slots so retries converge.
+    const completed = await completedBlockSlots(ctx, program, days, weeks, checkIn)
+    if (completed.length <= advancedSlots || !completed.some((s) => s._id === session._id)) {
+      return legacyAdvanceResult(program, false)
+    }
+    const pending = completed.length === days * weeks ? program.currentPhase : undefined
+    const next = Math.min(completed.length, days * weeks - 1)
+    const cursor = {
+      currentPhase: program.currentPhase,
+      currentWeek: Math.floor(next / days) + 1,
+      currentDay: (next % days) + 1,
+    }
     const now = Date.now()
-    let { currentDay, currentWeek, currentPhase } = program
-
-    currentDay++
-
-    const intake = program.intakeResponseId ? await ctx.db.get(program.intakeResponseId) : null
-    const preferredDays = intake?.preferredTrainingDaysPerWeek ?? 4
-
-    if (currentDay > preferredDays) {
-      currentDay = 1
-      currentWeek++
-    }
-
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    if (currentWeek > weeksPerPhase) {
-      if (program.reassessmentPendingForPhase) {
-        throw new Error('Reassessment already pending. Complete it before advancing.')
-      }
-
-      await ctx.db.patch(args.programId, {
-        currentWeek: weeksPerPhase,
-        currentDay: preferredDays,
-        reassessmentPendingForPhase: currentPhase,
-        lastWorkoutDate: now,
-        updatedAt: now,
-      })
-
-      const phaseOrder: ('GPP' | 'SPP' | 'SSP')[] = ['GPP', 'SPP', 'SSP']
-      const currentPhaseIndex = phaseOrder.indexOf(currentPhase)
-      const isFullCycleComplete = currentPhaseIndex === phaseOrder.length - 1
-
-      return {
-        advanced: true,
-        currentPhase,
-        currentWeek: weeksPerPhase,
-        currentDay: preferredDays,
-        phaseComplete: true,
-        triggerReassessment: true,
-        completedPhase: currentPhase,
-        programComplete: isFullCycleComplete,
-      }
-    }
-
-    await ctx.db.patch(args.programId, {
-      currentDay,
-      currentWeek,
-      lastWorkoutDate: now,
+    await ctx.db.patch(program._id, {
+      currentWeek: cursor.currentWeek,
+      currentDay: cursor.currentDay,
+      reassessmentPendingForPhase: pending,
+      lastWorkoutDate: Math.max(
+        program.lastWorkoutDate ?? 0,
+        session.completedAt ?? session.startedAt
+      ),
       updatedAt: now,
     })
-
-    return {
-      advanced: true,
-      currentPhase,
-      currentDay,
-      currentWeek,
-      phaseComplete: false,
-      programComplete: false,
-    }
+    return legacyAdvanceResult(cursor, true, pending)
   },
 })
+
+function legacyAdvanceResult(
+  cursor: Pick<Doc<'user_programs'>, 'currentPhase' | 'currentWeek' | 'currentDay'>,
+  advanced: boolean,
+  pending?: Doc<'user_programs'>['currentPhase']
+) {
+  return {
+    advanced,
+    currentPhase: cursor.currentPhase,
+    currentWeek: cursor.currentWeek,
+    currentDay: cursor.currentDay,
+    phaseComplete: Boolean(pending),
+    triggerReassessment: pending ? true : undefined,
+    completedPhase: pending,
+    programComplete: pending === 'SSP',
+  }
+}
+
+function blockCheckInCreationTime(
+  program: Doc<'user_programs'>,
+  intake: Doc<'intake_responses'> | null
+) {
+  // A workout and the check-in that starts a repeat can share a millisecond.
+  // The intake was inserted after the previous block's sessions.
+  return intake?.intakeType === 'reassessment' && intake.completedAt === program.phaseStartDate
+    ? intake._creationTime
+    : -1
+}
 
 /**
  * Delete user program (for re-doing intake completely)
@@ -954,6 +1004,91 @@ export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Pro
   return trainingYears(records, Date.now())
 }
 
+async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
+  if (program.reassessmentPendingForPhase) return program.reassessmentPendingForPhase
+  const intake = await ctx.db.get(program.intakeResponseId)
+  const checkIn = blockCheckInCreationTime(program, intake)
+  const days = intake?.preferredTrainingDaysPerWeek ?? 4
+  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  const expected = days * weeks
+  const sessions = await ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_program', (q) =>
+      q
+        .eq('userProgramId', program._id)
+        .gte('_creationTime', Math.max(program.phaseStartDate, checkIn))
+    )
+    .filter((q) =>
+      q.and(
+        q.eq(q.field('status'), 'completed'),
+        q.gte(q.field('startedAt'), program.phaseStartDate),
+        q.gt(q.field('_creationTime'), checkIn),
+        q.neq(q.field('redo'), true)
+      )
+    )
+    .take(expected)
+  if (sessions.length < expected) return undefined
+
+  const completed = await completedBlockSlots(ctx, program, days, weeks, checkIn)
+  return completed.length === expected ? program.currentPhase : undefined
+}
+
+async function completedBlockSlots(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  days: number,
+  weeks: number,
+  checkIn: number
+) {
+  const { sessionFor } = await loadProgramCompletion(ctx, program, checkIn)
+  const completed: Doc<'gpp_workout_sessions'>[] = []
+  const recordedSlots = new Set<string>()
+  for (let week = 1; week <= weeks; week++) {
+    for (let day = 1; day <= days; day++) {
+      const session = sessionFor({ phase: program.currentPhase, week, day })
+      if (!session) continue
+      const key = session.scalingSnapshot?.slotKey
+      if (key && recordedSlots.has(key)) continue
+      if (key) recordedSlots.add(key)
+      completed.push(session)
+    }
+  }
+  return completed
+}
+
+async function checkInCount(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  phase: Doc<'user_programs'>['currentPhase'],
+  weeks: number,
+  expected: number
+) {
+  // Without a marker, pendingCheckIn already verified every scheduled slot.
+  // Recounting snapshots would drop older completions with no snapshot.
+  if (!program.reassessmentPendingForPhase) return expected
+  const sessions = await ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
+    .collect()
+  const count = completedInBlock(sessions, phase, program.phaseStartDate, weeks)
+  if (
+    count < expected &&
+    sessions.some(
+      (s) =>
+        !s.templateSnapshot &&
+        !s.redo &&
+        s.status === 'completed' &&
+        s.startedAt >= program.phaseStartDate
+    )
+  ) {
+    const intake = await ctx.db.get(program.intakeResponseId)
+    const after = blockCheckInCreationTime(program, intake)
+    const earned = await completedBlockSlots(ctx, program, expected / weeks, weeks, after)
+    return Math.max(count, earned.length)
+  }
+  return Math.min(expected, count)
+}
+
 /**
  * Get reassessment status for the current user
  * Returns whether a reassessment is pending, stats, and upgrade eligibility
@@ -971,7 +1106,8 @@ export const getReassessmentStatus = query({
 
     if (!program) return null
 
-    if (!program.reassessmentPendingForPhase) {
+    const pendingPhase = await pendingCheckIn(ctx, program)
+    if (!pendingPhase) {
       return {
         reassessmentPending: false,
         pendingForPhase: null,
@@ -984,7 +1120,6 @@ export const getReassessmentStatus = query({
       }
     }
 
-    const pendingPhase = program.reassessmentPendingForPhase
     const nextPhase = getNextPhase(pendingPhase)
     const isFullCycleComplete = pendingPhase === 'SSP'
 
@@ -994,16 +1129,11 @@ export const getReassessmentStatus = query({
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
     const expectedWorkouts = weeksPerPhase * preferredDays
 
-    // Count completed sessions for this phase
-    const sessions = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-      .collect()
-
-    // Capped at the plan: some plans hold more distinct workouts in a phase
-    // than weeks × days, and the check-in showed "15 of 12"
-    const completedCount = Math.min(
-      completedInBlock(sessions, pendingPhase, program.phaseStartDate, weeksPerPhase),
+    const completedCount = await checkInCount(
+      ctx,
+      program,
+      pendingPhase,
+      weeksPerPhase,
       expectedWorkouts
     )
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
@@ -1081,11 +1211,8 @@ export const completeReassessment = mutation({
       throw new Error('Program not found')
     }
 
-    if (!program.reassessmentPendingForPhase) {
-      throw new Error('No reassessment pending')
-    }
-
-    const completedPhase = program.reassessmentPendingForPhase
+    const completedPhase = await pendingCheckIn(ctx, program)
+    if (!completedPhase) throw new Error('No reassessment pending')
     const decision = args.decision ?? 'move_on'
     const repeat = decision === 'repeat'
     const nextPhase = repeat ? completedPhase : getNextPhase(completedPhase)
@@ -1098,18 +1225,13 @@ export const completeReassessment = mutation({
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
     const expectedWorkouts = weeksPerPhase * preferredDays
 
-    const sessions = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-      .collect()
-
-    const completedCount = completedInBlock(
-      sessions,
+    const completedCount = await checkInCount(
+      ctx,
+      program,
       completedPhase,
-      program.phaseStartDate,
-      weeksPerPhase
+      weeksPerPhase,
+      expectedWorkouts
     )
-
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
 
     // Count already-completed reassessments

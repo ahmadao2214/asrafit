@@ -82,7 +82,6 @@ const mockComplete = jest.fn(async (args: any) => {
   mockBackend.set({ ...mockBackend.session, exercises: args.exercises, status: 'completed' })
   return { success: true }
 })
-const mockAdvance = jest.fn().mockResolvedValue({})
 const mockMarkStarted = jest.fn(async () => {
   if (mockBackend.session.workoutStartedAt !== undefined)
     return { marked: false, alreadyStarted: true }
@@ -106,7 +105,6 @@ jest.mock('convex/react', () => {
         pauseSession: mockPause,
         resumeSession: mockResume,
         completeSession: mockComplete,
-        advanceToNextDay: mockAdvance,
         markWorkoutStarted: mockMarkStarted,
       })[name] ?? jest.fn().mockResolvedValue(undefined),
   }
@@ -125,7 +123,6 @@ jest.mock('../../convex/_generated/api', () => ({
       resumeSession: 'resumeSession',
       markWorkoutStarted: 'markWorkoutStarted',
     },
-    userPrograms: { advanceToNextDay: 'advanceToNextDay' },
   },
 }))
 
@@ -329,7 +326,6 @@ describe('Resume after Back', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockFocus.clear()
-    mockAdvance.mockResolvedValue({})
   })
 
   afterEach(() => {
@@ -385,7 +381,6 @@ describe('Resume after Back', () => {
     expect(saved.exercises.map((e: any) => e.sets.filter((s: any) => s.completed).length)).toEqual([
       2, 1,
     ])
-    expect(mockAdvance).toHaveBeenCalledWith({ programId: 'program_1', sessionId: 'session_1' })
     expect(mockBackend.session.status).toBe('completed')
     // Only one pause was ever sent
     expect(mockPause).toHaveBeenCalledTimes(1)

@@ -82,6 +82,11 @@ describe('nightly E2E workflow', () => {
     expect(runs.some((run) => run.includes('gallery.mjs collect'))).toBe(true)
     expect(runs.some((run) => run.includes('gallery.mjs build'))).toBe(true)
     expect(runs.some((run) => run.startsWith('actions/upload-pages-artifact@'))).toBe(true)
+    // Reads the Android nightly's artifact and workflow file; no packages, no
+    // secrets, and nothing it could write to.
+    expect(gallery.permissions).toEqual({ contents: 'read', actions: 'read' })
+    expect(JSON.stringify(gallery)).not.toContain('secrets.')
+    expect(runs.some((run) => run.includes('bun install'))).toBe(false)
     const deploy = nightly.jobs.deploy
     expect(deploy.environment.name).toBe('github-pages')
     expect(deploy.permissions).toEqual({ pages: 'write', 'id-token': 'write' })

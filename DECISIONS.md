@@ -5,6 +5,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-20 · Azhar · During the #303 verification window one returning founder can read the original plan and History. Athlete writes stay blocked through verification and the rollback check.
+- 2026-12-20 · #282 · Keep one test for each distinct failure. Prefer a real screen or Convex operation over a test that copies its logic.
 - 2026-12-19 · Builder · Both pulldown grips use a cable attached to the moving clamp and fixed pulley. Drop Landing has its own clip so it can hold the squat without a rebound (#391, #392).
 - 2026-12-19 · Azhar · The signed-in feedback limit is switched by the Convex env var `FEEDBACK_RATE_LIMIT_PER_HOUR` (unset → 20, a positive number → that, `off`/`0` → none, unreadable → 20) and never applies to internal testers. Production runs with `off` during the beta, and the variable is removed before the public release · beta testers should never be stopped from reporting, and the default protects the public app (scripts/feedback/README.md).
 - 2026-12-19 · Builder · The in-app feedback limit goes from 10 to 20 a rolling hour (ratings, bugs and ideas together), and a refusal tells the athlete how many minutes until they can send more · the limit only guards against abuse, and a keen tester sent 10 in nine minutes on 2026-12-19 and then got Convex's raw "Server Error".
@@ -370,3 +371,4 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-19 · #367 · The ponytail gate shares fitted equipment between playback and still poses and measures every female tail, including clips where the app uses the standard figure until a repair passes.
 - 2026-12-19 · #367 · Back Squat keeps the female figure. The solver and gate follow the moving barbell shaft using its render transform, and exercise switches restart from the teaching pose the gate checks.
 - 2026-12-19 · #367 · The solver adds 12 mm around the barbell shaft to clear the wide side and bend of the hair between links. The gate checks all 241 drawn vertices against the unpadded shaft capsule.
+- 2026-12-20 · Builder · #408/#409 commits Finish and advancement together. A blocked historical check-in can recover from earned slots. Set writes merge against the client’s prior values, and conflicting edits require reopening the saved workout. Whole-log clients keep saved sets and can still report the result of Finish through the old advance endpoint.

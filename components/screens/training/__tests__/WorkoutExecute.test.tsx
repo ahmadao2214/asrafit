@@ -406,21 +406,6 @@ describe('SetEditScreen', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
-  it('has only Save on a later set: no Save without logging', () => {
-    const rendered = render(
-      <SetEditScreen
-        sport="basketball"
-        scheme="chalkboard"
-        execute={workout.EXECUTE}
-        data={{ ...workout.SET_EDIT, primaryLabel: 'Save', canSaveWithoutLogging: false }}
-        onSaveWithoutLogging={jest.fn()}
-      />,
-      { wrapper: AllTheProviders }
-    )
-    expect(rendered.getByTestId('set-edit-primary')).toHaveTextContent('Save')
-    expect(rendered.queryByTestId('set-edit-save-without-logging')).toBeNull()
-  })
-
   it('accepts direct decimal weights, clears non-multiples of 5 to 0, and supports Un-log and Skip set', () => {
     const onSave = jest.fn()
     const onUnlog = jest.fn()
