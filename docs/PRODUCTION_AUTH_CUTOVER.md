@@ -147,7 +147,8 @@ Plan (needs approval: it is a data migration):
 4. Run the internal query `migrations:dryRunIdentityMapping` with `{pairs}`.
    It returns `ready` and counts for `matched` and `unmatched`. Investigate
    every omission against the snapshot. Only intentionally excluded rows may
-   appear in the optional `unmatchedUserIds` array of Convex IDs. Repeat with
+   appear in the optional `unmatchedUsers` array. Pin each exclusion to its
+   snapshot pair of `{userId, clerkId}` through rollback. Repeat with
    the reviewed file. Stop on errors, unexpected counts or `ready: false`.
 5. Only with migration approval, pass the same arguments to the internal
    mutation `migrations:applyIdentityMapping`. It repeats all checks and

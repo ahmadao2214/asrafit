@@ -289,10 +289,13 @@ describe('identity transition: exact trusted pairs', () => {
     })
     await expect(t.mutation(applyIdentityMapping, { pairs })).rejects.toThrow('Unmatched users')
     await expect(
-      t.mutation(applyIdentityMapping, { pairs, unmatchedUserIds: [a.userId] })
+      t.mutation(applyIdentityMapping, {
+        pairs,
+        unmatchedUsers: [{ userId: a.userId, clerkId: 'user_DevA' }],
+      })
     ).rejects.toThrow('Unmatched users')
 
-    const args = { pairs, unmatchedUserIds: [b.userId] }
+    const args = { pairs, unmatchedUsers: [{ userId: b.userId, clerkId: 'user_DevB' }] }
     const summary = { ready: true, matched: 1, unmatched: 1 }
     expect(await t.query(dryRunIdentityMapping, args)).toEqual(summary)
     expect(await allUsers(t)).toEqual(before)
@@ -302,6 +305,39 @@ describe('identity transition: exact trusted pairs', () => {
     )
     expect((await seenBy(t, 'user_DevB', DEV_ISSUER)).historyIds).toEqual([b.sessionId])
     expect((await seenBy(t, 'user_ProdB')).historyIds).toEqual([])
+  })
+
+  it('rejects a stale exclusion during cutover and rollback even if the Convex row is unchanged', async () => {
+    const t = setup()
+    const a = await seedAthlete(t, 'user_DevA', 1)
+    const b = await seedAthlete(t, 'user_DevB', 2)
+    const argsA = {
+      pairs: [pairA(a.userId)],
+      unmatchedUsers: [{ userId: b.userId, clerkId: 'user_DevB' }],
+    }
+    const argsB = {
+      pairs: [pairB(b.userId)],
+      unmatchedUsers: [{ userId: a.userId, clerkId: 'user_DevA' }],
+    }
+    expect((await t.query(dryRunIdentityMapping, argsA)).ready).toBe(true)
+    await t.mutation(applyIdentityMapping, argsB)
+    const before = await allUsers(t)
+    expect((await t.query(dryRunIdentityMapping, argsA)).ready).toBe(false)
+    await expect(t.mutation(applyIdentityMapping, argsA)).rejects.toThrow('Unmatched users')
+    expect(await allUsers(t)).toEqual(before)
+
+    await t.mutation(applyIdentityMapping, {
+      ...argsA,
+      unmatchedUsers: [{ userId: b.userId, clerkId: 'user_ProdB' }],
+    })
+    const rollback = {
+      ...argsA,
+      pairs: [{ userId: a.userId, oldId: 'user_ProdA', newId: 'user_DevA' }],
+    }
+    expect((await t.query(dryRunIdentityMapping, rollback)).ready).toBe(false)
+    await expect(t.mutation(applyIdentityMapping, rollback)).rejects.toThrow('Unmatched users')
+    expect((await seenBy(t, 'user_ProdA')).historyIds).toEqual([a.sessionId])
+    expect((await seenBy(t, 'user_ProdB')).historyIds).toEqual([b.sessionId])
   })
 
   it('two returning athletes keep separate History, plans and settings through cutover and rollback', async () => {
@@ -436,7 +472,10 @@ describe('identity transition: collisions and duplicate accounts', () => {
     const a = await seedAthlete(t, 'user_DevA', 1)
     const duplicate = await seedAthlete(t, 'user_DevA', 2)
     const before = await allUsers(t)
-    const args = { pairs: [pairA(a.userId)], unmatchedUserIds: [duplicate.userId] }
+    const args = {
+      pairs: [pairA(a.userId)],
+      unmatchedUsers: [{ userId: duplicate.userId, clerkId: 'user_DevA' }],
+    }
     await expect(t.query(dryRunIdentityMapping, args)).rejects.toThrow('Ambiguous Clerk ID')
     await expect(t.mutation(applyIdentityMapping, args)).rejects.toThrow('Ambiguous Clerk ID')
     expect(await allUsers(t)).toEqual(before)

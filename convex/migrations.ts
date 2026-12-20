@@ -7,14 +7,14 @@ import { internalMutation, internalQuery, type QueryCtx } from './_generated/ser
 // pair to the original account even if a Clerk subject has since been reused.
 const identityMapping = v.object({
   pairs: v.array(v.object({ userId: v.id('users'), oldId: v.string(), newId: v.string() })),
-  unmatchedUserIds: v.optional(v.array(v.id('users'))),
+  unmatchedUsers: v.optional(v.array(v.object({ userId: v.id('users'), clerkId: v.string() }))),
 })
 const mappingSummary = v.object({ ready: v.boolean(), matched: v.number(), unmatched: v.number() })
 const clerkUserId = /^user_[A-Za-z0-9]+$/
 
 async function checkIdentityMapping(
   ctx: QueryCtx,
-  { pairs, unmatchedUserIds = [] }: Infer<typeof identityMapping>
+  { pairs, unmatchedUsers = [] }: Infer<typeof identityMapping>
 ) {
   if (!pairs.length) throw new Error('Empty identity mapping')
   // All endpoints must be disjoint, including across columns (chains and swaps).
@@ -40,11 +40,11 @@ async function checkIdentityMapping(
     byClerk.delete(oldId)
   }
 
-  const exceptions = new Set(unmatchedUserIds)
+  const exceptions = new Map(unmatchedUsers.map(({ clerkId, userId }) => [clerkId, userId]))
   const ready =
-    exceptions.size === unmatchedUserIds.length &&
+    exceptions.size === unmatchedUsers.length &&
     exceptions.size === byClerk.size &&
-    [...byClerk.values()].every((id) => exceptions.has(id))
+    [...byClerk].every(([clerkId, id]) => exceptions.get(clerkId) === id)
   return { ready, matched: pairs.length, unmatched: byClerk.size }
 }
 
