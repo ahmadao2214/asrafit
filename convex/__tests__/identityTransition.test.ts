@@ -1219,6 +1219,8 @@ describe('controlled verification: settings', () => {
         '[]',
         `[${valid}]`,
         '{"mode":"open"}',
+        `{"subject":"user_Other",${valid.slice(1)}`,
+        `{"user\\u0049d":null,${valid.slice(1)}`,
         JSON.stringify({ issuer, subject, userId }),
         JSON.stringify({ mode: 'open', ...pin }),
         JSON.stringify({ mode: 'verify', issuer, subject }),

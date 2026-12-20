@@ -36,6 +36,10 @@ function parseVerifierPin(raw: string): VerifierPin | null {
   if (mode !== 'verify' || Object.keys(extra).length > 0) return null
   if (typeof issuer !== 'string' || typeof subject !== 'string' || typeof userId !== 'string')
     return null
+  // JSON.parse keeps only the last duplicate. The four required string fields
+  // must have exactly four separators outside quoted keys and values.
+  const structure = raw.replace(/"(?:[^"\\]|\\.)*"/g, '')
+  if (structure.match(/:/g)?.length !== 4) return null
   return issuer && subject && userId ? { issuer, subject, userId } : null
 }
 

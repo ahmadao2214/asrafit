@@ -2040,8 +2040,8 @@ function deployPreview(key) {
   publishConvexUrl(url)
 }
 
-// Only a disposable PR preview can receive these defaults. Convex refuses
-// the batch on a conflicting value, so an existing freeze stays in place.
+// The batch checks for conflicts on the newly created PR preview only.
+// Use a separate, non-numbered deployment for cutover rehearsals.
 export function previewAccessArgs(key, name) {
   assertPreviewKey(key)
   if (!/^pr-[1-9][0-9]*$/.test(name)) throw new Error('Expected a numbered PR preview')
