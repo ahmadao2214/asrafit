@@ -14,11 +14,10 @@ import { build } from './gallery.mjs'
 import { root } from './flows.mjs'
 
 const workflowText = fs.readFileSync(path.join(root, androidWorkflow), 'utf8')
-const png = Buffer.concat([
-  Buffer.from('89504e470d0a1a0a', 'hex'),
-  Buffer.from('IEND'),
-  Buffer.from('ae426082', 'hex'),
-])
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC',
+  'base64'
+)
 
 function mp4Box(type, ...contents) {
   const header = Buffer.alloc(8)
@@ -27,27 +26,49 @@ function mp4Box(type, ...contents) {
   return Buffer.concat([header, ...contents])
 }
 
-// One black 16×16 H.264 frame, generated with FFmpeg.
+// Two black 16×16 H.264 frames with different sample sizes, generated with FFmpeg.
 const mp4 = Buffer.from(
-  `AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAABxtZGF0AAAAEGWIhAAV//73ye/Apuvb34EAAAMU
-bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAA
-AAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAj90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAAB
-AAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAk
-ZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAG3bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAA
-AAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABYm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAA
-AAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAASJzdGJsAAAAvnN0c2QAAAAAAAAAAQAAAK5hdmMxAAAA
-AAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2Mi4xMS4xMDAgbGlieDI2NAAAAAAAAAAAAAAA
-GP//AAAANGF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADAAg8SJZYAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEA
-AAAUYnRydAAAAAAAAACgAAAAAAAAABhzdHRzAAAAAAAAAAEAAAABAABAAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEA
-AAAUc3RzegAAAAAAAAAUAAAAAQAAABRzdGNvAAAAAAAAAAEAAAAwAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAA
-AAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2Mi4zLjEwMA==`,
+  `AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAACFtZGF0AAAAC2WIhAU8mKAAP7+AAAAABkGaOAl6
+gAAAAyptb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAD6AABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEA
+AAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACVXRyYWsAAABcdGtoZAAAAAMAAAAAAAAA
+AAAAAAEAAAAAAAAD6AAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAEAAAABAA
+AAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAA+gAAAAAAAEAAAAAAc1tZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAEAAAABA
+AFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAF4bWluZgAAABR2bWhkAAAAAQAA
+AAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABOHN0YmwAAAC4c3RzZAAAAAAAAAABAAAAqGF2
+YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAEAAQAEgAAABIAAAAAAAAAAEVTGF2YzYyLjExLjEwMCBsaWJ4MjY0AAAAAAAA
+AAAAAAAY//8AAAAuYXZjQwFCwAr/4QAWZ0LACtkewEQAAAMABAAAAwAQPEiZIAEABWjLg8sgAAAAEHBhc3AAAAABAAAAAQAA
+ABRidHJ0AAAAAAAAAMgAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAIAACAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAA
+AAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAAAPAAAACgAAABRzdGNvAAAAAAAAAAEAAAAwAAAAYXVk
+dGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEA
+AAABAAAAAExhdmY2Mi4zLjEwMA==`,
   'base64'
 )
 
 // Top-level boxes in the fixture, with an eight-byte free box before mdat.
 const format = mp4.subarray(0, 32)
-const media = mp4.subarray(40, 68)
-const movie = mp4.subarray(68)
+const mediaStart = 40
+const movieStart = 73
+const media = mp4.subarray(mediaStart, movieStart)
+const movie = mp4.subarray(movieStart)
+
+function withMp4Field(bytes, type, offset, value) {
+  const copy = Buffer.from(bytes)
+  copy.writeUInt32BE(value, copy.indexOf(type) + 4 + offset)
+  return copy
+}
+
+const extendedMovieHeader = Buffer.alloc(16)
+extendedMovieHeader.writeUInt32BE(1)
+extendedMovieHeader.write('moov', 4)
+extendedMovieHeader.writeBigUInt64BE(BigInt(movie.length + 8), 8)
+const relocatedMovie = withMp4Field(
+  movie.subarray(8),
+  'stco',
+  8,
+  format.length + extendedMovieHeader.length + movie.length
+)
+const mediaToEnd = Buffer.from(media)
+mediaToEnd.writeUInt32BE(0)
 
 function run(id, overrides = {}) {
   return {
@@ -117,7 +138,7 @@ describe('MP4 recording structure', () => {
   const recording = 'sign-in/debug/sign-in/startRecording/recording.mp4'
 
   it.each([
-    ['a cut-off moov payload', mp4.subarray(0, 68 + 8)],
+    ['a cut-off moov payload', mp4.subarray(0, movieStart + 8)],
     ['a moov box inside media data', Buffer.concat([format, mp4Box('mdat', movie)])],
     ['missing media data', Buffer.concat([format, movie])],
     ['an empty mdat box', Buffer.concat([format, mp4Box('mdat'), movie])],
@@ -130,22 +151,39 @@ describe('MP4 recording structure', () => {
       Buffer.concat([format, media, mp4Box('moov', movie.subarray(8, -1))]),
     ],
     ['a cut-off final box header', Buffer.concat([mp4, Buffer.alloc(4)])],
+    ['an offset into the mdat header', withMp4Field(mp4, 'stco', 8, mediaStart + 7)],
+    ['a sample spilling past mdat into moov', withMp4Field(mp4, 'stsz', 16, 11)],
+    ['a sample omitted from the chunk mapping', withMp4Field(mp4, 'stsc', 12, 1)],
+    [
+      'media moved without updating the chunk offset',
+      Buffer.concat([format, extendedMovieHeader, movie.subarray(8), mediaToEnd]),
+    ],
+    [
+      'a cut-off mdat extending to EOF',
+      Buffer.concat([format, extendedMovieHeader, relocatedMovie, mediaToEnd.subarray(0, 9)]),
+    ],
   ])('leaves out recordings with %s', (_case, bytes) => {
     put(dir, recording, bytes)
     expect(publicFiles(dir, 'sign-in')).toEqual([])
   })
 
   it('accepts an extended box size and media data that extends to the end of the file', () => {
-    const extendedHeader = Buffer.alloc(16)
-    extendedHeader.writeUInt32BE(1)
-    extendedHeader.write('moov', 4)
-    extendedHeader.writeBigUInt64BE(BigInt(movie.length + 8), 8)
-    const mediaToEnd = Buffer.from(media)
-    mediaToEnd.writeUInt32BE(0)
-    put(dir, recording, Buffer.concat([format, extendedHeader, movie.subarray(8), mediaToEnd]))
+    put(dir, recording, Buffer.concat([format, extendedMovieHeader, relocatedMovie, mediaToEnd]))
     expect(publicFiles(dir, 'sign-in')).toEqual([
       { from: path.join(dir, recording), to: 'startRecording/recording.mp4' },
     ])
+  })
+})
+
+describe('PNG screenshot structure', () => {
+  it.each([
+    ['a signature and incomplete IEND', Buffer.concat([png.subarray(0, 8), png.subarray(-8)])],
+    ['missing image data', Buffer.concat([png.subarray(0, 33), png.subarray(-12)])],
+    ['a cut-off IDAT chunk', Buffer.concat([png.subarray(0, 45), png.subarray(-12)])],
+    ['a bad IEND checksum', Buffer.concat([png.subarray(0, -1), Buffer.from([0])])],
+  ])('leaves out screenshots with %s', (_case, bytes) => {
+    put(dir, 'sign-in/debug/sign-in/takeScreenshot/01-open.png', bytes)
+    expect(publicFiles(dir, 'sign-in')).toEqual([])
   })
 })
 

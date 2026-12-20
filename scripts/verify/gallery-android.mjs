@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { crc32 } from 'node:zlib'
 import { ANDROID_FLOWS, evidenceScrubbed } from './android.mjs'
 
 export const androidWorkflow = '.github/workflows/android-e2e.yml'
@@ -61,15 +62,32 @@ export function publicError(result) {
 }
 
 // A cut-off file would show as a broken image or a dead player.
+const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex')
+
 function isWholePng(file) {
   const bytes = fs.readFileSync(file)
-  return (
-    bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) &&
-    bytes.subarray(-8, -4).toString('latin1') === 'IEND'
-  )
+  if (!bytes.subarray(0, 8).equals(pngSignature)) return false
+  let hasImageData = false
+  for (let offset = 8; offset + 12 <= bytes.length;) {
+    const length = bytes.readUInt32BE(offset)
+    const type = bytes.toString('latin1', offset + 4, offset + 8)
+    const checksum = offset + 8 + length
+    const next = checksum + 4
+    if (
+      next > bytes.length ||
+      crc32(bytes.subarray(offset + 4, checksum)) !== bytes.readUInt32BE(checksum)
+    )
+      return false
+    if (offset === 8 && (type !== 'IHDR' || length !== 13)) return false
+    if (type === 'IDAT' && length > 0) hasImageData = true
+    if (type === 'IEND') return length === 0 && next === bytes.length && hasImageData
+    offset = next
+  }
+  return false
 }
 
 function mp4Boxes(bytes, allowEndOfFile = false) {
+  if (!bytes) return null
   const boxes = []
   for (let offset = 0; offset < bytes.length;) {
     const remaining = bytes.length - offset
@@ -86,37 +104,100 @@ function mp4Boxes(bytes, allowEndOfFile = false) {
     }
     if (type === 'uuid') header += 16
     if (size < header || size > remaining) return null
-    boxes.push({ type, payload: bytes.subarray(offset + header, offset + size) })
+    const start = offset + header
+    const end = offset + size
+    boxes.push({ type, start, end, payload: bytes.subarray(start, end) })
     offset += size
   }
   return boxes
 }
 
-function hasMp4Box(boxes, type, minimumPayload) {
-  return boxes?.some((box) => box.type === type && box.payload.length >= minimumPayload)
+function mp4Payload(boxes, type) {
+  const matches = boxes?.filter((box) => box.type === type)
+  return matches?.length === 1 ? matches[0].payload : undefined
 }
 
-function isPlayableMp4(file) {
+// Android screenrecord writes ordinary MP4 sample tables. stsc maps runs of
+// chunks to their sample counts. stsz gives the byte sizes, and stco/co64 give
+// the absolute chunk offsets. Every chunk must fit in one mdat payload.
+function samplesFit(sampleTable, mediaData) {
+  const sizes = mp4Payload(sampleTable, 'stsz')
+  const mapping = mp4Payload(sampleTable, 'stsc')
+  const offsets = sampleTable?.filter(({ type }) => type === 'stco' || type === 'co64')
+  if (!sizes || sizes.length < 12 || !mapping || mapping.length < 20 || offsets?.length !== 1)
+    return false
+  const [{ type: offsetType, payload: chunks }] = offsets
+  if (chunks.length < 8) return false
+  const bytesPerOffset = offsetType === 'stco' ? 4 : 8
+  const fixedSize = sizes.readUInt32BE(4)
+  const sampleCount = sizes.readUInt32BE(8)
+  const mappingCount = mapping.readUInt32BE(4)
+  const chunkCount = chunks.readUInt32BE(4)
+  if (
+    !sampleCount ||
+    !chunkCount ||
+    sizes.length !== 12 + (fixedSize ? 0 : sampleCount * 4) ||
+    mapping.length !== 8 + mappingCount * 12 ||
+    chunks.length !== 8 + chunkCount * bytesPerOffset ||
+    mapping.readUInt32BE(8) !== 1
+  )
+    return false
+
+  let sample = 0
+  for (let entry = 8; entry < mapping.length; entry += 12) {
+    const firstChunk = mapping.readUInt32BE(entry)
+    const samplesPerChunk = mapping.readUInt32BE(entry + 4)
+    const nextChunk =
+      entry + 12 === mapping.length ? chunkCount + 1 : mapping.readUInt32BE(entry + 12)
+    if (!samplesPerChunk || nextChunk <= firstChunk || nextChunk > chunkCount + 1) return false
+
+    for (let chunk = firstChunk; chunk < nextChunk; chunk++) {
+      if (sample + samplesPerChunk > sampleCount) return false
+      const entryOffset = 8 + (chunk - 1) * bytesPerOffset
+      const offset =
+        offsetType === 'stco'
+          ? chunks.readUInt32BE(entryOffset)
+          : Number(chunks.readBigUInt64BE(entryOffset))
+      let size = fixedSize * samplesPerChunk
+      if (!fixedSize) {
+        for (let i = sample; i < sample + samplesPerChunk; i++) {
+          const sampleSize = sizes.readUInt32BE(12 + i * 4)
+          if (!sampleSize) return false
+          size += sampleSize
+        }
+      }
+      if (!mediaData.some(({ start, end }) => offset >= start && size <= end - offset)) return false
+      sample += samplesPerChunk
+    }
+  }
+  return sample === sampleCount
+}
+
+function isWholeMp4(file) {
   const boxes = mp4Boxes(fs.readFileSync(file), true)
   const format = boxes?.[0]
   if (format?.type !== 'ftyp' || format.payload.length < 8 || format.payload.length % 4 !== 0)
     return false
-  if (!hasMp4Box(boxes, 'mdat', 1)) return false
+  const mediaData = boxes.filter(({ type, start, end }) => type === 'mdat' && start < end)
+  if (!mediaData.length) return false
 
-  // Require a movie header and track metadata in bounded boxes.
-  const movieBox = boxes.find((box) => box.type === 'moov')
-  if (!movieBox) return false
-  const movie = mp4Boxes(movieBox.payload)
-  if (!hasMp4Box(movie, 'mvhd', 100)) return false
-  return movie.some(({ type, payload }) => {
-    if (type !== 'trak') return false
+  const movie = mp4Boxes(mp4Payload(boxes, 'moov'))
+  if ((mp4Payload(movie, 'mvhd')?.length ?? 0) < 100) return false
+  let hasVideo = false
+  for (const { type, payload } of movie) {
+    if (type !== 'trak') continue
     const track = mp4Boxes(payload)
-    if (!hasMp4Box(track, 'tkhd', 84)) return false
-    const mediaBox = track.find((box) => box.type === 'mdia')
-    if (!mediaBox) return false
-    const media = mp4Boxes(mediaBox.payload)
-    return hasMp4Box(media, 'mdhd', 24) && hasMp4Box(media, 'hdlr', 24)
-  })
+    if ((mp4Payload(track, 'tkhd')?.length ?? 0) < 84) return false
+    const media = mp4Boxes(mp4Payload(track, 'mdia'))
+    const handler = mp4Payload(media, 'hdlr')
+    if ((mp4Payload(media, 'mdhd')?.length ?? 0) < 24 || !handler || handler.length < 24)
+      return false
+    const info = mp4Boxes(mp4Payload(media, 'minf'))
+    const sampleTable = mp4Boxes(mp4Payload(info, 'stbl'))
+    if (!samplesFit(sampleTable, mediaData)) return false
+    hasVideo ||= handler.toString('latin1', 8, 12) === 'vide'
+  }
+  return hasVideo
 }
 
 // The allowlist: <flow>/debug/<flow>/takeScreenshot/<name>.png and
@@ -137,7 +218,7 @@ export function publicFiles(artifactDir, flow) {
   }
   return [
     ...list('takeScreenshot', /^[a-z0-9][\w-]*\.png$/i, isWholePng),
-    ...list('startRecording', /^recording\.mp4$/, isPlayableMp4),
+    ...list('startRecording', /^recording\.mp4$/, isWholeMp4),
   ]
 }
 
