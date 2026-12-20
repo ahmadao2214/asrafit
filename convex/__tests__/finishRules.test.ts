@@ -87,7 +87,18 @@ async function setup() {
     await athlete.mutation(api.gppWorkoutSessions.completeSession, { sessionId, exercises: sets })
     return sessionId
   }
-  return { ...ids, t, athlete, program, start, finish }
+  const saveWithoutAdvance = async (index: number) => {
+    const { sessionId, exercises } = await start(index)
+    await t.run((ctx) =>
+      ctx.db.patch(sessionId, {
+        status: 'completed',
+        completedAt: Date.now(),
+        exercises: withSets(exercises, [0]),
+      })
+    )
+    return sessionId
+  }
+  return { ...ids, t, athlete, program, start, finish, saveWithoutAdvance }
 }
 
 type Exercises = Doc<'gpp_workout_sessions'>['exercises']
@@ -127,6 +138,75 @@ describe('finishing a workout', () => {
 })
 
 describe('finish interruptions and retries', () => {
+  it.each([true, false])(
+    'reconciles a workout saved by the old backend once (session ID %s)',
+    async (sendId) => {
+      const { athlete, t, program, programId, saveWithoutAdvance } = await setup()
+      const sessionId = await saveWithoutAdvance(0)
+      const before = await t.run((ctx) => ctx.db.get(sessionId))
+      const args = { programId, ...(sendId && { sessionId }) }
+      expect(await program()).toMatchObject({ currentWeek: 1, currentDay: 1 })
+      const results = await Promise.all([
+        athlete.mutation(api.userPrograms.advanceToNextDay, args),
+        athlete.mutation(api.userPrograms.advanceToNextDay, args),
+      ])
+      expect(results.map((result) => result.advanced).sort()).toEqual([false, true])
+      expect(await program()).toMatchObject({ currentWeek: 1, currentDay: 2 })
+      expect(await t.run((ctx) => ctx.db.get(sessionId))).toEqual(before)
+    }
+  )
+
+  it('reconciles distinct out-of-order saves through the latest completion', async () => {
+    const { athlete, program, programId, saveWithoutAdvance } = await setup()
+    const older = await saveWithoutAdvance(1)
+    const latest = await saveWithoutAdvance(0)
+    const advance = (sessionId: Id<'gpp_workout_sessions'>) =>
+      athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId })
+
+    expect(await advance(older)).toMatchObject({ advanced: false, currentWeek: 1, currentDay: 1 })
+    expect(await advance(latest)).toMatchObject({ advanced: true, currentWeek: 2, currentDay: 1 })
+    expect(await advance(latest)).toMatchObject({ advanced: false })
+    expect(await program()).toMatchObject({ currentWeek: 2, currentDay: 1 })
+  })
+
+  it('does not advance through a Redo or a second completion for the same slot', async () => {
+    const { athlete, t, program, programId, finish, saveWithoutAdvance } = await setup()
+    await saveWithoutAdvance(0)
+    const redo = await finish(0)
+    const advance = (sessionId?: Id<'gpp_workout_sessions'>) =>
+      athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId })
+    expect(await advance(redo)).toMatchObject({ advanced: false })
+    expect(await advance()).toMatchObject({ advanced: false })
+    expect(await program()).toMatchObject({ currentWeek: 1, currentDay: 1 })
+
+    // Old clients could also save a duplicate session without the Redo flag.
+    await t.run((ctx) => ctx.db.patch(redo, { redo: undefined }))
+    await t.run((ctx) => ctx.db.patch(programId, { currentDay: 2 }))
+    expect(await advance(redo)).toMatchObject({ advanced: false })
+    expect(await advance()).toMatchObject({ advanced: false })
+    expect(await program()).toMatchObject({ currentWeek: 1, currentDay: 2 })
+  })
+
+  it('saves the log while a program is paused and defers advancement until resume', async () => {
+    const { athlete, t, program, programId, start } = await setup()
+    const { sessionId, exercises, read } = await start(0)
+    await t.run((ctx) => ctx.db.patch(programId, { pausedAt: Date.now() }))
+    const before = await program()
+    await athlete.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId,
+      exercises: withSets(exercises, [0]),
+    })
+    const advance = () =>
+      athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId })
+    expect(await read()).toMatchObject({ status: 'completed' })
+    expect(logged(await read())).toEqual([0])
+    expect(await advance()).toMatchObject({ advanced: false, phaseComplete: false })
+    expect(await program()).toEqual(before)
+    await t.run((ctx) => ctx.db.patch(programId, { pausedAt: undefined }))
+    expect(await advance()).toMatchObject({ advanced: true, currentWeek: 1, currentDay: 2 })
+    expect(await advance()).toMatchObject({ advanced: false })
+  })
+
   it('a repeated advance for one workout moves the program once', async () => {
     const { athlete, program, programId, finish } = await setup()
     const sessionId = await finish(0)
@@ -173,14 +253,49 @@ describe('finish interruptions and retries', () => {
     expect((await program()).reassessmentPendingForPhase).toBe('GPP')
   })
 
-  it('recovers a stranded historical block without touching its history', async () => {
+  it('reconciles the last legacy save once and ignores it after repeating the phase', async () => {
+    const { athlete, program, programId, finish, saveWithoutAdvance } = await setup()
+    for (let index = 0; index < 7; index++) await finish(index)
+    const advance = (id?: Id<'gpp_workout_sessions'>) =>
+      athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId: id })
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1)
+    try {
+      const sessionId = await saveWithoutAdvance(7)
+      expect(await advance(sessionId)).toMatchObject({
+        advanced: true,
+        currentWeek: 4,
+        currentDay: 2,
+        phaseComplete: true,
+      })
+      expect(await advance()).toMatchObject({ advanced: false, phaseComplete: true })
+
+      await athlete.mutation(api.userPrograms.completeReassessment, {
+        decision: 'repeat',
+        phaseDifficulty: 'challenging',
+        maxesUpdated: false,
+      })
+      for (const id of [sessionId, undefined]) {
+        expect(await advance(id)).toMatchObject({ advanced: false, phaseComplete: false })
+      }
+      expect(await program()).toMatchObject({ currentPhase: 'GPP', currentWeek: 1, currentDay: 1 })
+      const repeatSession = await saveWithoutAdvance(0)
+      expect(await advance(repeatSession)).toMatchObject({ advanced: true, currentDay: 2 })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('recovers a stranded historical block with a missing snapshot without touching its history', async () => {
     const { athlete, t, program, programId, templates, finish } = await setup()
     const finished: Id<'gpp_workout_sessions'>[] = []
     for (const index of templates.keys()) finished.push(await finish(index))
     const history = () => t.run((ctx) => Promise.all(finished.map((id) => ctx.db.get(id))))
-    const before = await history()
     // A block from before atomic Finish, with the cursor left one workout behind.
-    await t.run((ctx) => ctx.db.patch(programId, { reassessmentPendingForPhase: undefined }))
+    await t.run(async (ctx) => {
+      await ctx.db.patch(programId, { currentDay: 1, reassessmentPendingForPhase: undefined })
+      await ctx.db.patch(finished[0], { templateSnapshot: undefined, scalingSnapshot: undefined })
+    })
+    const before = await history()
     expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
       reassessmentPending: true,
       pendingForPhase: 'GPP',
