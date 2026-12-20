@@ -323,6 +323,49 @@ describe('gppWorkoutSessions.getById set normalization', () => {
     expect(finish.exercises[0].sets).toEqual(legacy[0].sets)
   })
 
+  for (const afterClear of [false, true]) {
+    const scenario = afterClear ? 'after reopening a cleared log' : 'on the first extra'
+    it(`rejects a second identical add from the same snapshot ${scenario}`, async () => {
+      const { asAthlete, ids } = await setupSession({
+        templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+        saved: ({ goblet }) => [
+          {
+            exerciseId: goblet,
+            completed: true,
+            skipped: false,
+            sets: afterClear ? [set(true), set(true), set(true)] : [set(true), set(true)],
+          },
+        ],
+      })
+      const args = { sessionId: ids.sessionId }
+      const { getById, updateProgress, completeSession } = api.gppWorkoutSessions
+      if (afterClear) {
+        const original = (await asAthlete.query(getById, args))!.exercises
+        await asAthlete.mutation(updateProgress, {
+          ...args,
+          baseExercises: original,
+          exercises: [{ ...original[0], sets: [set(true), set(true), set(false)] }],
+        })
+      }
+      const baseExercises = (await asAthlete.query(getById, args))!.exercises
+      const prefix = afterClear ? [set(true), set(true), set(false)] : [set(true), set(true)]
+      const exercises = [{ ...baseExercises[0], sets: [...prefix, set(true)] }]
+      const add = { ...args, baseExercises, exercises }
+      await asAthlete.mutation(updateProgress, add)
+      // The first screen can save again after its own write was acknowledged.
+      await asAthlete.mutation(updateProgress, { ...add, baseExercises: exercises })
+      await expect(asAthlete.mutation(updateProgress, add)).rejects.toThrow('WORKOUT_SET_CONFLICT')
+      await expect(asAthlete.mutation(completeSession, add)).rejects.toThrow('WORKOUT_SET_CONFLICT')
+      // The rejected screen retains its earlier baseline. Undo cannot clear the other log.
+      const saved = await asAthlete.mutation(completeSession, {
+        ...args,
+        baseExercises,
+        exercises: [{ ...exercises[0], sets: [...prefix, set(false)] }],
+      })
+      expect(saved.exercises[0].sets).toEqual([set(true), set(true), set(true)])
+    })
+  }
+
   it('reserves a cleared slot through reopen so a stale clear cannot erase an identical replacement', async () => {
     const { asAthlete, ids } = await setupSession({
       templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
