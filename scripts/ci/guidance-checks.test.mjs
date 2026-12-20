@@ -12,9 +12,7 @@ import {
   findOrphanTests,
   findSafeAreaGaps,
   findUnmappedFlows,
-  reaches,
   readRepoFile,
-  relativeImports,
   root,
 } from './guidance-checks.mjs'
 import { bunTestFiles, discoverJestTests } from './run-bun-tests.mjs'
@@ -42,30 +40,6 @@ function readWithout(pattern, only, replacement = 'removed(') {
 function readTree(tree) {
   return (file) => tree[file] ?? null
 }
-
-describe('import following', () => {
-  it('reads value imports and re-exports, across lines, and skips type imports', () => {
-    const source = [
-      "import React from 'react'",
-      "import { Shell } from './Shell'",
-      'import {\n  Sheet,\n  Field,\n} from "../system"',
-      "import type { Scheme } from '../lib/sportTokens'",
-      "export { Part } from './Part'",
-    ].join('\n')
-    expect(relativeImports(source)).toEqual(['./Shell', '../system', './Part'])
-  })
-
-  it('finds a pattern two imports away and stops on an import cycle', () => {
-    const read = readTree({
-      'app/a.tsx': "import { B } from '../components/B'",
-      'components/B.tsx': "import { C } from './c'\nimport { A } from '../app/a'",
-      'components/c/index.ts': "export { C } from './C'",
-      'components/c/C.tsx': 'const insets = useSafeAreaInsets()',
-    })
-    expect(reaches('app/a.tsx', SAFE_AREA, read)).toBe(true)
-    expect(reaches('app/a.tsx', KEYBOARD_HANDLING, read)).toBe(false)
-  })
-})
 
 describe('keyboard avoidance', () => {
   const signIn = 'components/screens/onboarding/SignInScreen.tsx'
@@ -130,6 +104,26 @@ describe('safe areas', () => {
 
   it('passes real route files whose screen component applies the insets', () => {
     expect(findSafeAreaGaps(routes, readRepoFile)).toEqual([])
+  })
+
+  it('reports sign-in when only SignInScreen loses its insets', () => {
+    const read = readWithout(SAFE_AREA, /\/SignInScreen\.tsx$/)
+    expect(findSafeAreaGaps(routes, read)).toEqual(['app/(auth)/sign-in.tsx'])
+  })
+
+  it('follows a rendered re-export through an import cycle', () => {
+    const files = ['app/screen.tsx']
+    const tree = {
+      'app/screen.tsx': "import { Layout } from '../components'\nexport default () => <Layout />",
+      'components/index.ts': "export { default as Layout } from './Layout'",
+      'components/Layout.tsx':
+        "import Route from '../app/screen'\n" +
+        "import { SafeAreaView } from 'react-native-safe-area-context'\n" +
+        'export default () => <><Route /><SafeAreaView /></>',
+    }
+    expect(findSafeAreaGaps(files, readTree(tree))).toEqual([])
+    tree['components/Layout.tsx'] = tree['components/Layout.tsx'].replace('<SafeAreaView />', '')
+    expect(findSafeAreaGaps(files, readTree(tree))).toEqual(files)
   })
 
   it('fails those same routes once the insets are removed from components/', () => {

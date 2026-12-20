@@ -27,36 +27,12 @@ export function readRepoFile(file) {
   }
 }
 
-// Relative import and re-export specifiers, type-only ones excluded: a type
-// import renders nothing, so it can't carry the keyboard or safe-area handling.
-export function relativeImports(source) {
-  const specifiers = []
-  const pattern = /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"](\.{1,2}\/[^'"]+)['"]/gm
-  for (const match of source.matchAll(pattern)) specifiers.push(match[1])
-  return specifiers
-}
-
-export function resolveImport(fromFile, specifier, read) {
+function resolveImport(fromFile, specifier, read) {
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier))
   for (const candidate of [base, ...SOURCE_EXTENSIONS.map((ext) => base + ext)]) {
     if (/\.tsx?$/.test(candidate) && read(candidate) !== null) return candidate
   }
   return null
-}
-
-// True when `file`, or a module it imports (transitively, relative imports
-// only), matches `pattern`. Route files in app/ are thin: the screen component
-// they import owns the layout, so a check on the route file alone finds nothing.
-export function reaches(file, pattern, read, seen = new Set()) {
-  if (seen.has(file)) return false
-  seen.add(file)
-  const source = read(file)
-  if (source === null) return false
-  if (pattern.test(source)) return true
-  return relativeImports(source).some((specifier) => {
-    const next = resolveImport(file, specifier, read)
-    return next !== null && reaches(next, pattern, read, seen)
-  })
 }
 
 function jsxTags(tree) {
@@ -75,19 +51,18 @@ function jsxTags(tree) {
 }
 
 // Follow components used as JSX tags and resolve only their named re-exports.
-// Importing a button from a barrel must not give the caller its sheet's handling.
-function reachesKeyboardHandling(file, source, read, exportName = '', seen = new Set()) {
+function reachesRenderedComponent(file, source, pattern, read, exportName = '', seen = new Set()) {
   const key = `${file}:${exportName}`
-  if (seen.has(key)) return false
+  if (source === null || seen.has(key)) return false
   seen.add(key)
-  if (KEYBOARD_HANDLING.test(source)) return true
+  if (pattern.test(source)) return true
 
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
   const tags = jsxTags(tree)
   function follow(specifier, name) {
     if (!/^\.{1,2}\//.test(specifier)) return false
     const next = resolveImport(file, specifier, read)
-    return next !== null && reachesKeyboardHandling(next, read(next), read, name, seen)
+    return next !== null && reachesRenderedComponent(next, read(next), pattern, read, name, seen)
   }
 
   return tree.statements.some((statement) => {
@@ -131,7 +106,7 @@ export function findKeyboardGaps(files, read, exempt = {}) {
   return files.filter((file) => {
     const source = read(file)
     if (source === null || !TEXT_INPUT.test(source)) return false
-    return !(file in exempt) && !reachesKeyboardHandling(file, source, read)
+    return !(file in exempt) && !reachesRenderedComponent(file, source, KEYBOARD_HANDLING, read)
   })
 }
 
@@ -149,7 +124,10 @@ export function isRouteScreen(file) {
 // Route screens with no safe-area handling in reach.
 export function findSafeAreaGaps(files, read, exempt = {}) {
   return files.filter(
-    (file) => isRouteScreen(file) && !(file in exempt) && !reaches(file, SAFE_AREA, read)
+    (file) =>
+      isRouteScreen(file) &&
+      !(file in exempt) &&
+      !reachesRenderedComponent(file, read(file), SAFE_AREA, read, 'default')
   )
 }
 
@@ -192,6 +170,7 @@ export const KEYBOARD_EXEMPT = {
 // Route files with nothing to inset.
 export const SAFE_AREA_EXEMPT = {
   'app/(auth)/google-save-callback.tsx': 'renders only <Redirect>',
+  'app/dev/loading-mark.tsx': 'dev-only full-bleed loading mark preview with centered content',
   'app/index.tsx': 'renders only <Redirect> or the full-bleed LoadingGround',
 }
 
