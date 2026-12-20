@@ -7,6 +7,7 @@ import {
   finishedAndroidRuns,
   importAndroidArtifact,
   publicError,
+  publicFiles,
   uploadNeedsScrubMarker,
 } from './gallery-android.mjs'
 import { build } from './gallery.mjs'
@@ -18,7 +19,35 @@ const png = Buffer.concat([
   Buffer.from('IEND'),
   Buffer.from('ae426082', 'hex'),
 ])
-const mp4 = Buffer.from('\0\0\0\x18ftypmp42....moov....', 'latin1')
+
+function mp4Box(type, ...contents) {
+  const header = Buffer.alloc(8)
+  header.writeUInt32BE(header.length + contents.reduce((size, part) => size + part.length, 0))
+  header.write(type, 4)
+  return Buffer.concat([header, ...contents])
+}
+
+// One black 16×16 H.264 frame, generated with FFmpeg.
+const mp4 = Buffer.from(
+  `AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAABxtZGF0AAAAEGWIhAAV//73ye/Apuvb34EAAAMU
+bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAA
+AAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAj90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAAB
+AAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAk
+ZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAG3bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAA
+AAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABYm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAA
+AAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAASJzdGJsAAAAvnN0c2QAAAAAAAAAAQAAAK5hdmMxAAAA
+AAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2Mi4xMS4xMDAgbGlieDI2NAAAAAAAAAAAAAAA
+GP//AAAANGF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADAAg8SJZYAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEA
+AAAUYnRydAAAAAAAAACgAAAAAAAAABhzdHRzAAAAAAAAAAEAAAABAABAAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEA
+AAAUc3RzegAAAAAAAAAUAAAAAQAAABRzdGNvAAAAAAAAAAEAAAAwAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAA
+AAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2Mi4zLjEwMA==`,
+  'base64'
+)
+
+// Top-level boxes in the fixture, with an eight-byte free box before mdat.
+const format = mp4.subarray(0, 32)
+const media = mp4.subarray(40, 68)
+const movie = mp4.subarray(68)
 
 function run(id, overrides = {}) {
   return {
@@ -83,6 +112,42 @@ function listFiles(base) {
 }
 
 const meta = { runId: 20, runUrl: 'https://github.com/o/r/actions/runs/20', sha: 'sha20' }
+
+describe('MP4 recording structure', () => {
+  const recording = 'sign-in/debug/sign-in/startRecording/recording.mp4'
+
+  it.each([
+    ['a cut-off moov payload', mp4.subarray(0, 68 + 8)],
+    ['a moov box inside media data', Buffer.concat([format, mp4Box('mdat', movie)])],
+    ['missing media data', Buffer.concat([format, movie])],
+    ['an empty mdat box', Buffer.concat([format, mp4Box('mdat'), movie])],
+    [
+      'a movie missing its track',
+      Buffer.concat([format, media, mp4Box('moov', mp4Box('mvhd', Buffer.alloc(100)))]),
+    ],
+    [
+      'a cut-off movie child',
+      Buffer.concat([format, media, mp4Box('moov', movie.subarray(8, -1))]),
+    ],
+    ['a cut-off final box header', Buffer.concat([mp4, Buffer.alloc(4)])],
+  ])('leaves out recordings with %s', (_case, bytes) => {
+    put(dir, recording, bytes)
+    expect(publicFiles(dir, 'sign-in')).toEqual([])
+  })
+
+  it('accepts an extended box size and media data that extends to the end of the file', () => {
+    const extendedHeader = Buffer.alloc(16)
+    extendedHeader.writeUInt32BE(1)
+    extendedHeader.write('moov', 4)
+    extendedHeader.writeBigUInt64BE(BigInt(movie.length + 8), 8)
+    const mediaToEnd = Buffer.from(media)
+    mediaToEnd.writeUInt32BE(0)
+    put(dir, recording, Buffer.concat([format, extendedHeader, movie.subarray(8), mediaToEnd]))
+    expect(publicFiles(dir, 'sign-in')).toEqual([
+      { from: path.join(dir, recording), to: 'startRecording/recording.mp4' },
+    ])
+  })
+})
 
 describe('which Android run the gallery shows', () => {
   it('takes finished scheduled runs on main, newest first', () => {

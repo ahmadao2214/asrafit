@@ -69,9 +69,54 @@ function isWholePng(file) {
   )
 }
 
+function mp4Boxes(bytes, allowEndOfFile = false) {
+  const boxes = []
+  for (let offset = 0; offset < bytes.length;) {
+    const remaining = bytes.length - offset
+    if (remaining < 8) return null
+    const type = bytes.toString('latin1', offset + 4, offset + 8)
+    let size = bytes.readUInt32BE(offset)
+    let header = 8
+    if (size === 1) {
+      header = 16
+      if (remaining < header) return null
+      size = Number(bytes.readBigUInt64BE(offset + 8))
+    } else if (size === 0 && allowEndOfFile) {
+      size = remaining
+    }
+    if (type === 'uuid') header += 16
+    if (size < header || size > remaining) return null
+    boxes.push({ type, payload: bytes.subarray(offset + header, offset + size) })
+    offset += size
+  }
+  return boxes
+}
+
+function hasMp4Box(boxes, type, minimumPayload) {
+  return boxes?.some((box) => box.type === type && box.payload.length >= minimumPayload)
+}
+
 function isPlayableMp4(file) {
-  const bytes = fs.readFileSync(file)
-  return bytes.subarray(4, 8).toString('latin1') === 'ftyp' && bytes.includes('moov')
+  const boxes = mp4Boxes(fs.readFileSync(file), true)
+  const format = boxes?.[0]
+  if (format?.type !== 'ftyp' || format.payload.length < 8 || format.payload.length % 4 !== 0)
+    return false
+  if (!hasMp4Box(boxes, 'mdat', 1)) return false
+
+  // Require a movie header and track metadata in bounded boxes.
+  const movieBox = boxes.find((box) => box.type === 'moov')
+  if (!movieBox) return false
+  const movie = mp4Boxes(movieBox.payload)
+  if (!hasMp4Box(movie, 'mvhd', 100)) return false
+  return movie.some(({ type, payload }) => {
+    if (type !== 'trak') return false
+    const track = mp4Boxes(payload)
+    if (!hasMp4Box(track, 'tkhd', 84)) return false
+    const mediaBox = track.find((box) => box.type === 'mdia')
+    if (!mediaBox) return false
+    const media = mp4Boxes(mediaBox.payload)
+    return hasMp4Box(media, 'mdhd', 24) && hasMp4Box(media, 'hdlr', 24)
+  })
 }
 
 // The allowlist: <flow>/debug/<flow>/takeScreenshot/<name>.png and
