@@ -10,7 +10,7 @@
  * Template Structure:
  * - Day 1: Lower Body A (Squat dominant)
  * - Day 2: Upper Body A (Presses first, pulls to balance them)
- * - Day 3: Power/Conditioning
+ * - Day 3: Power/Conditioning (3-5 power exercises, then a conditioning block)
  * - Day 4: Lower Body B (Hinge dominant)
  * - Day 5: Upper Body B (Pull emphasis)
  * - Day 6: Full Body / Athletic
@@ -36,7 +36,12 @@ import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { generateWarmupPrescriptions } from './warmupSequences'
 import { isWarmupExercise } from '../lib/executionOrder'
-import { estimateSessionMinutes } from './intensityScaling'
+import {
+  CONDITIONING_INTERVALS,
+  estimateSessionMinutes,
+  CATEGORY_PHASE_CONFIG,
+  CONDITIONING_NOTE,
+} from './intensityScaling'
 import { WEEK_VOLUME_MULTIPLIERS } from './weekMapping'
 import type { WarmupPhase, ExerciseSection } from '../types'
 
@@ -190,9 +195,20 @@ const CATEGORY_NAMES: Record<GppCategoryId, string> = {
  * swapping an exercise on those days.
  */
 
-// Warmup exercises by day type
-// Cooldown exercises
-const COOLDOWN_EXERCISES = ['90_90_hip_stretch', 'hip_flexor_stretch']
+/**
+ * The one cooldown stretch that ends each day, by body region: the hips after
+ * lower body, power and full body days, the chest and upper back after upper
+ * body days (the hip flexor stretch fits nothing an upper day trained, #395).
+ * Recovery days are all mobility and add no cooldown.
+ */
+export const COOLDOWN_BY_DAY_TYPE: Record<Exclude<DayType, 'recovery'>, string> = {
+  lower_a: '90_90_hip_stretch',
+  lower_b: '90_90_hip_stretch',
+  upper_a: 'thoracic_rotation',
+  upper_b: 'thoracic_rotation',
+  power: 'hip_flexor_stretch',
+  full_body: 'hip_flexor_stretch',
+}
 
 // Exercise pool type for each day type
 type ExerciseComplexityPool = { basic: string[]; moderate: string[]; advanced: string[] }
@@ -266,20 +282,14 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
         'kettlebell_swing',
         'med_ball_slam',
         'ascending_skater_jumps',
-        'goblet_carry',
       ],
       moderate: [
         'broad_jump',
         'med_ball_rotational_throw',
         'deceleration_skater_jump',
-        'farmers_carry',
+        'med_ball_slam',
       ],
-      advanced: [
-        'consecutive_broad_jumps',
-        'box_jump',
-        'lateral_single_leg_bounds',
-        'suitcase_carry',
-      ],
+      advanced: ['consecutive_broad_jumps', 'box_jump', 'lateral_single_leg_bounds', 'sprint'],
     },
     full_body: {
       basic: ['goblet_squat', 'push_up', 'romanian_deadlift', 'inverted_row', 'kettlebell_swing'],
@@ -446,7 +456,7 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
     },
     power: {
       basic: [
-        'kneeling_med_ball_rotation',
+        'med_ball_rotational_throw',
         'med_ball_chest_pass',
         'kettlebell_swing',
         'med_ball_slam',
@@ -454,13 +464,13 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
       moderate: [
         'med_ball_rotational_throw',
-        'cable_woodchop',
+        'rotational_med_ball_slam',
         'broad_jump',
         'deceleration_skater_jump',
       ],
       advanced: [
         'rotational_med_ball_slam',
-        'low_high_woodchop',
+        'med_ball_rotational_throw',
         'box_jump',
         'lateral_single_leg_bounds',
       ],
@@ -542,15 +552,14 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
       advanced: ['weighted_pull_up', 'incline_db_press', 'db_row', 'overhead_press', 'face_pull'],
     },
     power: {
-      basic: [
-        'kettlebell_swing',
-        'med_ball_chest_pass',
-        'goblet_carry',
+      basic: ['kettlebell_swing', 'med_ball_chest_pass', 'med_ball_slam', 'broad_jump'],
+      moderate: ['kettlebell_swing', 'med_ball_slam', 'broad_jump', 'box_jump'],
+      advanced: [
+        'box_jump',
         'med_ball_slam',
-        'farmers_carry',
+        'consecutive_broad_jumps',
+        'med_ball_rotational_throw',
       ],
-      moderate: ['kettlebell_swing', 'sled_push', 'farmers_carry', 'suitcase_carry'],
-      advanced: ['sled_push', 'sled_pull', 'trap_bar_carry', 'zercher_carry'],
     },
     full_body: {
       basic: ['goblet_squat', 'push_up', 'romanian_deadlift', 'inverted_row', 'kettlebell_swing'],
@@ -624,20 +633,19 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
       advanced: ['weighted_pull_up', 'db_bench_press', 'kroc_row', 'push_press', 'face_pull'],
     },
     power: {
-      basic: [
-        'deceleration_skater_jump',
-        'med_ball_chest_pass',
-        'kettlebell_swing',
-        'broad_jump',
-        'farmers_carry',
-      ],
+      basic: ['deceleration_skater_jump', 'med_ball_chest_pass', 'kettlebell_swing', 'broad_jump'],
       moderate: [
         'box_jump',
         'deceleration_skater_jump',
         'med_ball_rotational_throw',
-        'suitcase_carry',
+        'shuttle_sprint',
       ],
-      advanced: ['depth_jump', 'consecutive_broad_jumps', 'shuttle_sprint', 'trap_bar_carry'],
+      advanced: [
+        'depth_jump',
+        'consecutive_broad_jumps',
+        'shuttle_sprint',
+        'med_ball_rotational_throw',
+      ],
     },
     full_body: {
       basic: ['goblet_squat', 'push_up', 'single_leg_rdl', 'inverted_row', 'broad_jump'],
@@ -805,7 +813,7 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
       advanced: [
         'rotational_med_ball_slam',
-        'low_high_woodchop',
+        'med_ball_rotational_throw',
         'depth_jump',
         'deceleration_skater_jump',
       ],
@@ -893,21 +901,14 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
     },
     power: {
-      basic: [
-        'kettlebell_swing',
-        'med_ball_chest_pass',
-        'farmers_carry',
-        'sled_push',
+      basic: ['kettlebell_swing', 'med_ball_chest_pass', 'med_ball_slam', 'broad_jump'],
+      moderate: ['med_ball_slam', 'box_jump', 'broad_jump', 'med_ball_rotational_throw'],
+      advanced: [
+        'box_jump',
         'med_ball_slam',
+        'consecutive_broad_jumps',
+        'rotational_med_ball_slam',
       ],
-      moderate: [
-        'sled_push',
-        'sled_pull',
-        'trap_bar_carry',
-        'med_ball_slam',
-        'med_ball_chest_pass',
-      ],
-      advanced: ['sled_push', 'sled_pull', 'zercher_carry', 'front_rack_carry'],
     },
     full_body: {
       basic: ['back_squat', 'db_bench_press', 'romanian_deadlift', 'pull_up', 'kettlebell_swing'],
@@ -975,9 +976,9 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       advanced: ['weighted_pull_up', 'bench_press', 'kroc_row', 'push_press', 'face_pull'],
     },
     power: {
-      basic: ['box_jump', 'med_ball_chest_pass', 'shuttle_sprint', 'skater_jump', 'suitcase_carry'],
-      moderate: ['box_jump', 'consecutive_broad_jumps', 'sprint', 'trap_bar_carry'],
-      advanced: ['drop_jump', 'lateral_single_leg_bounds', 'sprint', 'trap_bar_carry'],
+      basic: ['box_jump', 'med_ball_chest_pass', 'shuttle_sprint', 'skater_jump'],
+      moderate: ['box_jump', 'consecutive_broad_jumps', 'sprint', 'deceleration_skater_jump'],
+      advanced: ['drop_jump', 'lateral_single_leg_bounds', 'sprint', 'consecutive_broad_jumps'],
     },
     full_body: {
       basic: ['back_squat', 'db_bench_press', 'single_leg_rdl', 'pull_up', 'box_jump'],
@@ -1142,7 +1143,7 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       ],
       advanced: [
         'rotational_med_ball_slam',
-        'low_high_woodchop',
+        'med_ball_rotational_throw',
         'drop_jump',
         'lateral_single_leg_bounds',
       ],
@@ -1228,9 +1229,9 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
       advanced: ['weighted_pull_up', 'bench_press', 'kroc_row', 'push_press', 'face_pull'],
     },
     power: {
-      basic: ['sled_push', 'med_ball_chest_pass', 'trap_bar_carry', 'sled_pull'],
-      moderate: ['sled_push', 'sled_pull', 'trap_bar_carry', 'med_ball_chest_pass'],
-      advanced: ['sled_push', 'sled_pull', 'zercher_carry', 'front_rack_carry'],
+      basic: ['box_jump', 'med_ball_chest_pass', 'med_ball_slam', 'broad_jump'],
+      moderate: ['box_jump', 'med_ball_slam', 'broad_jump', 'med_ball_chest_pass'],
+      advanced: ['sprint', 'box_jump', 'med_ball_slam', 'consecutive_broad_jumps'],
     },
     full_body: {
       basic: ['back_squat', 'bench_press', 'trap_bar_deadlift', 'assisted_pull_up', 'sled_push'],
@@ -1276,6 +1277,43 @@ export const PHASE_EXERCISE_POOLS: Record<Phase, CategoryExercisePools> = {
   GPP: GPP_EXERCISE_POOLS,
   SPP: SPP_EXERCISE_POOLS,
   SSP: SSP_EXERCISE_POOLS,
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONDITIONING BLOCK (power day, #394)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * The power day is 3-5 power exercises (the `power` pool: jumps, throws,
+ * slams, swings, sprints), then this conditioning block, then the cooldown.
+ * Novices do the first exercise, everyone else the first two.
+ *
+ * - Endurance: the rower and the air bike, aerobic work for running sports.
+ * - Power: the air bike first, so jumping athletes condition without more landings.
+ * - Rotation: the ski erg and the rower, trunk and hips driving every stroke.
+ * - Strength: combine leg drive with upper-body work without further loaded carries.
+ *
+ * One clock-based format works with the set logger on all three equipment presets.
+ */
+const CONDITIONING_POOLS: Record<Phase, Record<GppCategoryId, [string, string]>> = {
+  GPP: {
+    1: ['rower', 'air_bike'],
+    2: ['air_bike', 'rower'],
+    3: ['rower', 'ski_erg'],
+    4: ['air_bike', 'ski_erg'],
+  },
+  SPP: {
+    1: ['rower', 'ski_erg'],
+    2: ['air_bike', 'ski_erg'],
+    3: ['ski_erg', 'rower'],
+    4: ['rower', 'air_bike'],
+  },
+  SSP: {
+    1: ['air_bike', 'rower'],
+    2: ['air_bike', 'ski_erg'],
+    3: ['ski_erg', 'air_bike'],
+    4: ['ski_erg', 'air_bike'],
+  },
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1376,8 +1414,24 @@ function generateExercisePrescriptions(
     })
   }
 
-  // 3. Core exercise (1-2) - skip for full body to keep workout manageable
-  if (dayType !== 'full_body') {
+  // 3. Power day: the conditioning block takes the core slot (#394), so the
+  // power work leads straight into conditioning and the session keeps its size
+  if (dayType === 'power') {
+    const block = CONDITIONING_POOLS[phase][categoryId].slice(0, skillLevel === 'Novice' ? 1 : 2)
+    for (const slug of block) {
+      // Stored fallback values only: the runtime scaler doses every main row
+      exercises.push({
+        exerciseSlug: slug,
+        sets: Math.max(2, adjustedSets - 1),
+        reps: `${CONDITIONING_INTERVALS[phase].workSeconds}s`,
+        restSeconds: CATEGORY_PHASE_CONFIG[categoryId][phase].restSeconds.power,
+        notes: CONDITIONING_NOTE,
+        orderIndex: orderIndex++,
+        section: 'main',
+      })
+    }
+  } else if (dayType !== 'full_body') {
+    // 4. Core exercises (1-2) on lower and upper days.
     const coreCount = skillLevel === 'Novice' ? 1 : 2
     const selectedCore = corePool.slice(0, coreCount)
 
@@ -1394,12 +1448,11 @@ function generateExercisePrescriptions(
     }
   }
 
-  // 4. Cooldown (1 exercise)
+  // 5. Cooldown (1 exercise)
   // Intentionally section: "main" so cooldown appears in the trackable exercise
   // list. If finer-grained categorization is needed later, add "cooldown" to
   // the ExerciseSection type.
-  const cooldownIndex = dayType.includes('lower') ? 0 : 1
-  const cooldownSlug = COOLDOWN_EXERCISES[cooldownIndex]
+  const cooldownSlug = COOLDOWN_BY_DAY_TYPE[dayType]
   exercises.push({
     exerciseSlug: cooldownSlug,
     sets: 1,

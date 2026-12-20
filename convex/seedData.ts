@@ -257,6 +257,9 @@ export const EQUIPMENT_GLOSSARY = [
 
   // Machines & Cables
   'cable_machine',
+  'rower', // Rowing machine (erg)
+  'ski_erg', // Standing ski machine
+  'air_bike', // Fan bike: arms and legs together
 
   // Accessories
   'band',
@@ -286,6 +289,55 @@ export const EQUIPMENT_GLOSSARY = [
 // Tags should use values from TAGS_GLOSSARY above.
 // Equipment should use values from EQUIPMENT_GLOSSARY above.
 // ═══════════════════════════════════════════════════════════════════════════════
+
+// Limit the one-time instruction backfill (#393, #394) to the existing rows
+// reviewed for dose neutrality. Future library additions do not expand it.
+export const INSTRUCTION_BACKFILL_SLUGS = [
+  '90_90_hip_stretch',
+  'bird_dog',
+  'box_jump',
+  'broad_jump',
+  'cable_woodchop',
+  'cat_cow',
+  'db_bench_press',
+  'db_row',
+  'dead_bug',
+  'depth_jump',
+  'explosive_pushup',
+  'face_pull',
+  'front_squat',
+  'hanging_leg_raise',
+  'high_knees',
+  'hip_flexor_stretch',
+  'hip_thrust',
+  'incline_db_press',
+  'inverted_row',
+  'kettlebell_swing',
+  'lat_pulldown',
+  'lateral_lunge',
+  'med_ball_chest_pass',
+  'med_ball_rotational_throw',
+  'med_ball_slam',
+  'mountain_climbers',
+  'overhead_press',
+  'pallof_press',
+  'plank',
+  'pull_up',
+  'push_up',
+  'reverse_lunge',
+  'single_leg_rdl',
+  'skater_jump',
+  'sled_pull',
+  'sled_push',
+  'sprint',
+  'thoracic_rotation',
+  'trap_bar_deadlift',
+  'walking_lunge',
+  'worlds_greatest_stretch',
+]
+
+const INTERVAL_CUE =
+  ' Log the seconds you work each set, then rest. At RPE 6-7 you can say a short phrase. At 8 you can say only a few words.'
 
 export const EXERCISES = [
   // ─────────────────────────────────────────────────────────────────────────────
@@ -322,6 +374,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'squat', 'bilateral', 'strength', 'quad_dominant'],
     equipment: ['barbell', 'rack'],
     difficulty: 'advanced' as const,
+    instructions:
+      'Set the bar across the front of your shoulders, high on your chest, fingertips under the bar and elbows high, then unrack it and step back. Stand with feet about shoulder-width apart, toes turned slightly out. Squat down between your heels, elbows up and torso upright, as far as you can keep your heels down and back steady. Drive up through your whole foot. Feel it in your quads, glutes and upper back; the common fault is the elbows dropping, so the chest falls forward and the bar rolls.',
     progressions: {
       easier: 'back_squat',
     },
@@ -371,6 +425,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'hinge', 'unilateral', 'strength', 'balance', 'hamstring'],
     equipment: ['dumbbell', 'kettlebell'],
     difficulty: 'intermediate' as const,
+    instructions:
+      "Stand on one leg with a soft knee, holding a dumbbell or kettlebell in the opposite hand. Hinge at the hip and reach the weight toward the floor as your free leg extends straight behind you, until your torso is close to parallel with the floor. Keep your back flat and your hips square to the floor. Drive the hip forward to stand. Feel it in the standing leg's hamstring and glute; the common fault is the free leg's hip turning open toward the ceiling.",
     progressions: {
       easier: 'kickstand_rdl',
       harder: 'single_leg_deadlift',
@@ -382,6 +438,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'hinge', 'bilateral', 'strength', 'compound', 'power'],
     equipment: ['trap_bar'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Stand in the middle of the trap bar, feet hip-width apart. Hinge and bend your knees to grip the handles, arms straight, chest up and back flat. Breathe in, brace your abs and push the floor away until you stand tall with hips and knees locked out. Lower the bar by sending your hips back and bending your knees, back still flat. Feel it in your glutes, quads and hamstrings; the common fault is rounding the back or letting the hips rise before the chest.',
     progressions: {
       easier: 'romanian_deadlift',
       harder: 'conventional_deadlift',
@@ -393,6 +451,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'hinge', 'bilateral', 'strength', 'glute'],
     equipment: ['barbell', 'bench'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Sit on the floor with your upper back against the edge of a bench, a padded barbell across your hip crease, feet flat and hip-width apart. Tuck your chin and keep your ribs down. Drive through your heels to lift your hips until your torso and thighs form a straight line, shins vertical at the top. Squeeze your glutes hard at the top, then lower. Feel it in your glutes; the common fault is arching the low back to finish instead of squeezing the glutes.',
     progressions: {
       easier: 'glute_bridge',
       harder: 'single_leg_hip_thrust',
@@ -404,6 +464,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'hinge', 'bilateral', 'power', 'conditioning'],
     equipment: ['kettlebell'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Set the kettlebell about 1 ft (30 cm) in front of you, feet a little wider than shoulder-width. Hinge at the hips with a flat back, grip the handle and hike the bell back between your thighs. Snap your hips forward and squeeze your glutes to float the bell to chest height, arms straight and relaxed. Let it swing back between your legs as you hinge into the next rep. Feel it in your glutes and hamstrings; the common fault is squatting the bell or lifting it with your arms instead of driving with the hips.',
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -451,6 +513,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'lunge', 'unilateral', 'strength', 'single_leg'],
     equipment: ['dumbbell', 'bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      "Stand tall with feet hip-width apart, dumbbells at your sides or hands on your hips. Take a comfortable step back and lower until the back knee hovers just above the floor, both knees near 90 degrees. Drive through the front heel to stand back up to the start. Feel it in the front leg's glute and quad. Keep your chest up; the common fault is the front knee caving inward.",
     progressions: {
       harder: 'walking_lunge',
     },
@@ -461,6 +525,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'lunge', 'unilateral', 'strength', 'conditioning'],
     equipment: ['dumbbell', 'bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand tall with dumbbells at your sides or hands on your hips. Step forward into a lunge and lower until the back knee hovers just above the floor, both knees near 90 degrees. Drive through the front heel and bring the back foot through into the next step. Feel it in your glutes and quads. Keep your torso upright; the common fault is the front knee caving inward or the chest folding forward.',
     progressions: {
       easier: 'reverse_lunge',
       harder: 'deficit_reverse_lunge',
@@ -472,6 +538,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'lunge', 'unilateral', 'mobility', 'frontal'],
     equipment: ['dumbbell', 'bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand with feet together, holding a dumbbell at your chest or with hands clasped. Take a wide step out to the side and sit your hips back over that foot, the other leg straight, both feet flat and pointing forward. Push off the bent leg to return to the start. Feel it in the glute and inner thigh of the bent leg, and a stretch along the inner thigh of the straight leg. Keep your chest up; the common fault is the bent knee caving inward or the heel lifting.',
     progressions: {
       easier: 'lateral_step_up',
       harder: 'cossack_squat',
@@ -500,6 +568,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'push', 'horizontal', 'strength', 'chest', 'bodyweight'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      "Place your hands on the floor slightly wider than your shoulders, legs straight behind you, body in one line from head to heels. Lower your chest to about a fist's height from the floor, elbows angled about 45 degrees from your body. Press the floor away to straight arms. Feel it in your chest, shoulders and triceps, with your abs holding the line. The common fault is the hips sagging or the elbows flaring straight out to the sides.",
     progressions: {
       easier: 'incline_push_up',
       harder: 'decline_push_up',
@@ -523,6 +593,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'push', 'horizontal', 'strength', 'chest', 'bilateral'],
     equipment: ['dumbbell', 'bench'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Lie on a flat bench with a dumbbell in each hand, feet flat on the floor and shoulder blades pulled back and down. Start with the dumbbells over your chest, arms straight. Lower them to the sides of your chest, elbows about 45 degrees from your body. Press back up until your arms are straight. Feel it in your chest, shoulders and triceps; the common fault is flaring the elbows out wide or bouncing the dumbbells at the bottom.',
     progressions: {
       harder: 'bench_press',
     },
@@ -546,6 +618,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'push', 'incline', 'strength', 'chest'],
     equipment: ['dumbbell', 'incline_bench'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Set a bench to 30-45 degrees and lie back with a dumbbell in each hand at your shoulders, feet flat and shoulder blades pulled back and down. Press the dumbbells up over your upper chest until your arms are straight. Lower them to the sides of your upper chest, elbows about 45 degrees from your body. Feel it in your upper chest and the front of your shoulders. The common fault is arching your back off the bench or flaring the elbows straight out.',
   },
   {
     name: 'Overhead Press',
@@ -553,6 +627,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'push', 'vertical', 'strength', 'shoulder'],
     equipment: ['barbell', 'dumbbell'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Stand with feet hip-width apart, the bar (or a dumbbell in each hand) at the front of your shoulders, hands just wider than shoulder-width. Squeeze your glutes and brace your abs. Press straight up, moving your head back to clear the bar, then bring your head through once the bar passes your forehead. Finish with arms locked out over the middle of your foot, then lower back to your shoulders. Feel it in your shoulders and triceps; the common fault is leaning back and arching the low back to finish the press.',
     progressions: {
       easier: 'db_shoulder_press',
       harder: 'push_press',
@@ -592,6 +668,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'pull', 'vertical', 'strength', 'back', 'bodyweight'],
     equipment: ['pull_up_bar'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Hang from a bar with an overhand grip a little wider than shoulder-width, arms straight. Pull your shoulder blades down and back. Then pull your chest toward the bar until your chin clears it. Lower all the way to straight arms. Feel it in your lats, upper back and biceps; the common fault is kicking, swinging or cutting the range short, so start every rep from a dead hang.',
     progressions: {
       easier: 'assisted_pull_up',
       harder: 'weighted_pull_up',
@@ -615,6 +693,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'pull', 'horizontal', 'strength', 'back', 'bodyweight'],
     equipment: ['barbell', 'rack', 'rings'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Secure a bar in a rack at about waist height, or use anchored rings, and hang underneath with an overhand grip a little wider than shoulder-width. Straighten your body from head to heels, heels on the floor. Pull your chest to the bar, squeezing your shoulder blades together, then lower to straight arms. Feel it in your upper back, lats and biceps. The common fault is the hips sagging or the chin reaching for the bar: keep your body in one straight line.',
     progressions: {
       easier: 'elevated_inverted_row',
       harder: 'feet_elevated_inverted_row',
@@ -626,6 +706,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'pull', 'horizontal', 'strength', 'back', 'unilateral'],
     equipment: ['dumbbell', 'bench'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Place one knee and the same-side hand on a bench, back flat and parallel to the floor, the other foot on the floor and a dumbbell in your free hand. Let the dumbbell hang straight down. Pull it toward your hip, driving the elbow back close to your side, then lower to a straight arm. Feel it in your lat and upper back. The common fault is twisting your torso to swing the weight up: keep your shoulders square to the floor.',
   },
   {
     name: 'Lat Pulldown',
@@ -633,6 +715,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'pull', 'vertical', 'strength', 'back'],
     equipment: ['cable_machine'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Sit at the pulldown machine with your thighs snug under the pad and feet flat. Take an overhand grip a little wider than shoulder-width and sit tall, leaning back only slightly. Pull the bar to your upper chest, driving your elbows down toward your back pockets and squeezing your shoulder blades down and together. Let the bar rise until your arms are straight. Feel it in your lats and upper back; the common fault is leaning far back and swinging the weight down, or pulling the bar behind your neck.',
   },
   {
     name: 'Face Pull',
@@ -640,6 +724,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'pull', 'horizontal', 'shoulder_health', 'rear_delt'],
     equipment: ['cable_machine', 'band'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Set a cable rope or band at face height. Hold the ends with an overhand grip, step back until there is tension, and stand tall. Pull the rope toward your face, separating your hands and driving your elbows high and wide, until your fists finish beside your ears. Feel it in the back of your shoulders and between your shoulder blades. Use a light load; the common fault is leaning back and yanking with the low back instead of the shoulders.',
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -662,6 +748,8 @@ export const EXERCISES = [
     tags: ['core', 'anti_extension', 'stability', 'isometric'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Set your forearms on the floor, elbows under your shoulders, legs straight behind you and up on your toes. Squeeze your glutes and brace your abs so your body forms one straight line from head to heels. Hold that line and breathe steadily. Feel it across your abs and the front of your hips. The common fault is the hips sagging or piking up: end the set when you can no longer hold the line.',
     progressions: {
       easier: 'knee_plank',
       harder: 'plank_shoulder_taps',
@@ -685,6 +773,8 @@ export const EXERCISES = [
     tags: ['core', 'anti_extension', 'stability', 'coordination', 'warmup'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Lie on your back with arms straight up over your shoulders and hips and knees bent to 90 degrees. Press your low back gently into the floor and brace your abs. Reach an arm overhead as you straighten the opposite leg toward the floor, both hovering just above it. Return to the start and alternate sides. Feel it in your abs; the common fault is the low back arching off the floor, so reach only as far as you can keep it down.',
     progressions: {
       harder: 'pallof_press',
     },
@@ -695,6 +785,8 @@ export const EXERCISES = [
     tags: ['core', 'anti_rotation', 'stability'],
     equipment: ['cable_machine', 'band'],
     difficulty: 'beginner' as const,
+    instructions:
+      "Set a cable or band at chest height and stand side-on to the anchor, feet shoulder-width apart, holding the handle at your chest with both hands. Step out until there is tension and brace your abs. Press the handle straight out from your chest, then bring it back in. Your hips and shoulders stay square the whole time; don't let the pull turn you toward the anchor. Feel it in your abs and obliques; the common fault is twisting or leaning away to fight the pull. Finish your reps, then turn to face the other way.",
     progressions: {
       easier: 'dead_bug',
       harder: 'pallof_press_march',
@@ -706,6 +798,8 @@ export const EXERCISES = [
     tags: ['core', 'anti_rotation', 'stability', 'coordination', 'warmup'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Start on hands and knees, hands under your shoulders and knees under your hips, back flat. Brace your abs, then reach an arm forward and the opposite leg back until both are in line with your body. Hold briefly without your hips tilting, return and alternate sides. Feel it in your abs, glutes and back. The common fault is the low back arching or the hips rotating as the leg rises: reach only as far as you can stay level.',
     progressions: {
       harder: 'bird_dog_band',
     },
@@ -716,6 +810,8 @@ export const EXERCISES = [
     tags: ['core', 'rotation', 'power', 'functional'],
     equipment: ['cable_machine'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Set a cable handle high and stand side-on to the machine, feet wider than shoulder-width, both hands on the handle above your near shoulder. Pull the handle down and across your body to the outside of your far knee, turning your hips and pivoting on your back foot. Keep your arms long and let your trunk and hips drive the movement. Return along the same path. Feel it in your obliques and abs; the common fault is pulling with the arms or rounding the back at the bottom.',
     progressions: {
       easier: 'band_woodchop',
       harder: 'low_high_woodchop',
@@ -727,6 +823,8 @@ export const EXERCISES = [
     tags: ['core', 'anti_extension', 'strength', 'hip_flexor'],
     equipment: ['pull_up_bar'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Hang from a pull-up bar with an overhand grip, arms straight and shoulders pulled down away from your ears. Brace your abs and raise your legs in front of you, straight or bent, to hip height or higher, curling your pelvis up at the top. Lower without swinging. Feel it in your abs and hip flexors. The common fault is swinging to raise the legs: if you swing, pause at the bottom before the next rep.',
     progressions: {
       easier: 'lying_leg_raise',
       harder: 'toes_to_bar',
@@ -753,6 +851,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'plyometric', 'power', 'explosive'],
     equipment: ['plyo_box'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Stand close to a stable, non-slip box, 6-12 in (15-30 cm) or lower. Swing your arms back as you dip into a quarter squat, then swing them up and jump. Land quietly with both feet fully on the box and knees tracking over your toes. Feel your hips and legs absorb the landing. Stand tall, then step down one foot at a time. Lower the box if you have to tuck your knees or land in a deep squat.',
     progressions: {
       easier: 'drop_landing',
       harder: 'depth_jump',
@@ -764,6 +864,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'plyometric', 'power', 'horizontal', 'explosive'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand with feet hip-width apart. Swing your arms back as you hinge and bend your knees. Swing them forward and jump forward as far as you can land steadily, extending your hips, knees and ankles. Land on both feet at once in a quarter squat, knees out over your toes, and hold the landing before you stand. Feel the power come from your hips and legs; the common fault is landing with straight legs or knees caving in, so reset fully between jumps.',
     progressions: {
       easier: 'pogo_hops',
       harder: 'consecutive_broad_jumps',
@@ -775,6 +877,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'plyometric', 'power', 'reactive'],
     equipment: ['plyo_box'],
     difficulty: 'advanced' as const,
+    instructions:
+      'Only try this once you can land quietly from a step down. Stand on a stable, low box, 6-12 in (15-30 cm) or lower. Step off, without jumping, and land on both feet at once. As soon as your feet touch, jump straight up as high as you can, spending as little time on the ground as possible. Land softly in a quarter squat, knees out over your toes. If you sink deep or your heels slam down on the first landing, the box is too high: lower it.',
     progressions: {
       easier: 'drop_landing',
       harder: 'drop_jump',
@@ -786,6 +890,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'plyometric', 'power', 'frontal', 'single_leg'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Start on one leg with your hip and knee slightly bent. Bound a short distance sideways and land softly on the other foot, keeping the knee in line with the toes. Feel the outside of your hip steady you before returning. Shorten the jump if your knee turns inward.',
     progressions: {
       easier: 'lateral_lunge',
       harder: 'skater_hops',
@@ -797,6 +903,8 @@ export const EXERCISES = [
     tags: ['full_body', 'power', 'upper_body', 'core', 'conditioning'],
     equipment: ['medicine_ball'],
     difficulty: 'beginner' as const,
+    instructions:
+      "Stand with feet shoulder-width apart, holding a slam ball (one that doesn't bounce) at your waist. Reach it overhead, rising onto your toes. Slam it into the floor just in front of your feet as hard as you can, hinging at the hips and following through with your whole body. Squat down to pick it up with a flat back, and repeat. Feel the power come from your abs, lats and hips; the common fault is rounding the back to pick the ball up.",
   },
   {
     name: 'Medicine Ball Rotational Throw',
@@ -804,6 +912,8 @@ export const EXERCISES = [
     tags: ['core', 'power', 'rotation', 'explosive'],
     equipment: ['medicine_ball', 'wall'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Stand side-on to a wall rated for throws, about 3-6 ft (1-2 m) away, holding a light medicine ball at hip height with both hands. Turn away from the wall, loading your back hip. Drive from your back foot and turn your hips, then your shoulders, toward the wall, releasing the ball hard into it. Let the ball drop before you retrieve it and reset. Feel the power come from your hips and core; the common fault is throwing with the arms while the hips stay still.',
     progressions: {
       easier: 'kneeling_med_ball_rotation',
       harder: 'rotational_med_ball_slam',
@@ -819,6 +929,8 @@ export const EXERCISES = [
     tags: ['mobility', 'warmup', 'hip', 'thoracic', 'dynamic'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Step into a long lunge and place both hands on the floor inside your front foot, back leg straight and back knee off the floor. Drop your inside elbow toward the front instep. Then turn your chest and reach that arm to the ceiling, eyes following your hand. Feel the stretch at the front of the back hip, in the groin and through your upper back. The common fault is the front knee caving inward: keep it over the middle of the foot, then repeat on the other side.',
   },
   {
     name: '90/90 Hip Stretch',
@@ -826,6 +938,8 @@ export const EXERCISES = [
     tags: ['mobility', 'hip', 'rotation', 'cooldown'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Sit on the floor with both knees bent to 90 degrees: front shin across your body, back shin out to the side behind you. Sit tall with your hands on the floor beside you. Hinge from the hips and lean your chest forward over the front shin. Feel it deep in the outside of the front hip and glute. Keep your spine long; the common fault is rounding the back to get lower, which takes the stretch away from the hip. Breathe and hold, then turn your knees to face the other side.',
   },
   {
     name: 'Cat-Cow',
@@ -833,6 +947,8 @@ export const EXERCISES = [
     tags: ['mobility', 'warmup', 'spine', 'dynamic'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Start on hands and knees, hands under your shoulders and knees under your hips. Breathe in as you let your belly drop and lift your chest and tailbone (cow). Breathe out as you round your back toward the ceiling, tuck your tailbone and let your head drop (cat). Move at an easy pace with your breath. Feel your whole spine loosen; the common fault is moving only at the low back or neck instead of through the whole back.',
   },
   {
     name: 'Hip Flexor Stretch',
@@ -840,6 +956,8 @@ export const EXERCISES = [
     tags: ['mobility', 'hip', 'cooldown'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Kneel on one knee with the other foot flat in front, both knees at 90 degrees; put a pad under the back knee if needed. Squeeze the glute of the back leg to tuck your pelvis under. Then shift your hips forward 2-3 in (5-8 cm). Feel the stretch at the front of the back hip and thigh. Keep your torso upright and ribs down; the common fault is arching the low back to go further, which takes the stretch away. Hold, breathe, then switch sides.',
   },
   {
     name: 'Thoracic Rotation',
@@ -847,6 +965,8 @@ export const EXERCISES = [
     tags: ['mobility', 'thoracic', 'rotation', 'warmup'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Start on hands and knees with your knees under your hips. Keep your left hand on the floor and rest your right hand behind your head. Bring your right elbow toward your left wrist. Breathe out as you turn your chest and lift your elbow toward the ceiling. Keep your hips still and let the movement come from your upper back. Return slowly, then repeat on the other side.',
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -1318,6 +1438,8 @@ export const EXERCISES = [
     tags: ['full_body', 'conditioning', 'explosive', 'power'],
     equipment: ['bodyweight'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Start in a staggered stance, front foot just behind the line. Drive hard for the first steps with a forward lean, pushing the ground back behind you. Rise gradually to upright running, arms pumping front to back from the shoulder. Build speed with smooth strides, leave room to slow down past the line and rest fully between reps. The common fault is reaching out with the foot and landing on the heel: land under your hips on the balls of your feet.',
   },
 
   // Conditioning Equipment
@@ -1327,6 +1449,8 @@ export const EXERCISES = [
     tags: ['full_body', 'conditioning', 'strength', 'posterior_chain'],
     equipment: ['sled'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Load the sled and grip the poles with arms straight or slightly bent, hands at chest to shoulder height. Lean in so your body forms a straight line from head to back foot, at about 45 degrees. Drive the sled forward with short, powerful steps, pushing through the balls of your feet. Keep a steady pace for the whole distance. Feel it in your quads, glutes and calves; the common fault is standing too upright or letting the hips sag.',
     progressions: {
       easier: 'bear_crawl',
     },
@@ -1337,6 +1461,8 @@ export const EXERCISES = [
     tags: ['full_body', 'conditioning', 'pull', 'posterior_chain'],
     equipment: ['sled'],
     difficulty: 'intermediate' as const,
+    instructions:
+      'Attach a strap or rope to the sled, face it and hold the handles with straight arms. Sit into a quarter squat, chest up and back flat. Walk backward with short steps, pushing through the front of each foot to keep tension on the strap. Keep your arms straight: the pull comes from your legs, not your back. Feel it in your quads; the common fault is rounding the back or rocking onto your heels.',
     progressions: {
       easier: 'reverse_bear_crawl',
     },
@@ -1362,6 +1488,53 @@ export const EXERCISES = [
     },
   },
 
+  // Conditioning machines (#394): done as timed intervals in the power day's
+  // conditioning block. The interval (work seconds and RPE) comes from
+  // CONDITIONING_INTERVALS in intensityScaling.ts; Home swaps them for
+  // bodyweight intervals (HOME_SWAPS in equipmentCatalog.ts).
+  {
+    name: 'Air Bike',
+    slug: 'air_bike',
+    tags: ['full_body', 'conditioning', 'dynamic'],
+    equipment: ['air_bike'],
+    difficulty: 'beginner' as const,
+    instructions:
+      'Set the seat so your knee stays slightly bent at the bottom of the stroke. Push and pull the handles while you pedal, sharing the work between your arms and legs. Build to a steady pace without rocking your hips.' +
+      INTERVAL_CUE,
+    progressions: {
+      easier: 'high_knees',
+      harder: 'rower',
+    },
+  },
+  {
+    name: 'Rower',
+    slug: 'rower',
+    tags: ['full_body', 'conditioning', 'posterior_chain', 'dynamic'],
+    equipment: ['rower'],
+    difficulty: 'beginner' as const,
+    instructions:
+      'Strap in across the widest part of each foot and keep your back long. Drive with your legs, open your hips, then draw the handle to your lower ribs. Reach your arms forward, hinge at the hips and bend your knees to return without rushing.' +
+      INTERVAL_CUE,
+    progressions: {
+      easier: 'air_bike',
+      harder: 'ski_erg',
+    },
+  },
+  {
+    name: 'Ski Erg',
+    slug: 'ski_erg',
+    tags: ['full_body', 'conditioning', 'posterior_chain', 'dynamic'],
+    equipment: ['ski_erg'],
+    difficulty: 'beginner' as const,
+    instructions:
+      'Face the machine with feet hip-width apart and both handles overhead. Hinge at the hips with soft knees and pull the handles past your thighs, feeling your trunk and lats work together. Stand tall as the handles rise and avoid pulling with your arms alone.' +
+      INTERVAL_CUE,
+    progressions: {
+      easier: 'rower',
+      harder: 'mountain_climbers',
+    },
+  },
+
   // Upper Body - Power
   {
     name: 'Medicine Ball Chest Pass',
@@ -1369,6 +1542,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'power', 'push', 'explosive', 'chest'],
     equipment: ['medicine_ball'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand facing a wall rated for throws about 10 ft (3 m) away, feet shoulder-width apart, a light medicine ball held at your chest with both hands. Dip slightly, then drive through your legs and push the ball out as fast as you can, arms finishing straight. Feel it in your chest, shoulders and triceps. Let the ball drop, retrieve it and reset your stance. A common fault is pushing with the arms alone and losing the drive from your legs.',
   },
   {
     name: 'Medicine Ball Overhead Pass',
@@ -1451,6 +1626,13 @@ export const EXERCISES = [
     tags: ['core', 'conditioning', 'dynamic', 'full_body'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Start in a high plank with your hands under your shoulders. Bring one knee toward your chest, step back and alternate legs. Brace your abs and ease the pace if your hips start to sag.' +
+      INTERVAL_CUE,
+    progressions: {
+      easier: 'high_knees',
+      harder: 'squat_thrust',
+    },
   },
   {
     name: 'Ab Bicycle',
@@ -1499,6 +1681,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'power', 'push', 'explosive', 'chest', 'plyometric'],
     equipment: ['bodyweight'],
     difficulty: 'intermediate' as const,
+    instructions:
+      "Set up as for a push-up: hands slightly wider than your shoulders, body in one line from head to heels. Lower your chest toward the floor. Push the floor away as hard as you can so your hands leave the ground. Land with soft elbows and reset before the next rep. Feel it in your chest, shoulders and triceps; the common fault is the hips sagging, so end the set when you can't keep the line.",
     progressions: {
       easier: 'push_up',
       harder: 'plyo_push_up',
@@ -1538,6 +1722,12 @@ export const EXERCISES = [
     tags: ['full_body', 'conditioning', 'warmup', 'dynamic', 'agility'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand tall with your feet under your hips. March briskly in place, lifting one knee at a time and swinging the opposite arm. Keep your steps quiet and avoid leaning back to raise the knee.' +
+      INTERVAL_CUE,
+    progressions: {
+      harder: 'mountain_climbers',
+    },
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -2471,6 +2661,7 @@ export const EXERCISES = [
     instructions:
       'From standing, squat down, place hands on floor, jump feet back to plank, jump feet forward, stand. Burpee without the jump and push-up.',
     progressions: {
+      easier: 'mountain_climbers',
       harder: 'burpee',
     },
   },

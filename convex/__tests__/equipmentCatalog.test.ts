@@ -1,5 +1,6 @@
 import {
   HOME_SWAPS,
+  POWER_DAY_SWAPS,
   missingGear,
   relevantHomeGear,
   TEST_SWAPS,
@@ -130,7 +131,10 @@ describe('Home replacements', () => {
 
   it('lists real, demoed movements that are never advanced or harder than the source', () => {
     const problems: string[] = []
-    for (const [source, targets] of Object.entries(HOME_SWAPS)) {
+    for (const [source, targets] of [
+      ...Object.entries(HOME_SWAPS),
+      ...Object.entries(POWER_DAY_SWAPS),
+    ]) {
       const from = bySlug.get(source)
       if (!from || !needsGear(source)) problems.push(`${source}: needs no replacement`)
       if (new Set(targets).size !== targets.length) problems.push(`${source}: repeats a target`)

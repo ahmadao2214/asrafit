@@ -1,6 +1,6 @@
 import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipmentArgs } from './equipmentValidators'
-import { relevantHomeGear } from './equipmentCatalog'
+import { relevantHomeGear, swapsForTemplate } from './equipmentCatalog'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { query, internalMutation } from './_generated/server'
 import { v } from 'convex/values'
@@ -618,7 +618,7 @@ export const getWorkoutWithScaling = query({
               : (row.exercise?.slug ?? ''),
           equipment: row.exercise?.equipment,
         })),
-        equipment.swaps
+        swapsForTemplate(template.exercises, equipment.swaps)
       ),
       // The plan week the workout is scheduled in (user week), for headings
       scheduledWeek: slot?.week ?? template.week,

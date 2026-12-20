@@ -9,7 +9,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import * as Haptics from 'expo-haptics'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -1371,6 +1371,7 @@ describe('Workout screens with real-shaped data', () => {
       />
     )
     expect(rendered.getByText('1 rep left')).toBeTruthy()
+    expect(rendered.getByRole('radio', { name: 'RPE 9, 1 rep left' })).toBeSelected()
     fireEvent.press(rendered.getByTestId('set-edit-rpe-10'))
     expect(rendered.getByTestId('set-edit-rpe-value')).toHaveTextContent('10')
     expect(rendered.getByText('0 reps left')).toBeTruthy()
@@ -1378,6 +1379,25 @@ describe('Workout screens with real-shaped data', () => {
     expect(rendered.getByTestId('set-edit-rpe-value')).toHaveTextContent('6')
     fireEvent.press(rendered.getByTestId('set-edit-primary'))
     expect(onSave).toHaveBeenCalledWith({ reps: 6, load: 135, rpe: 6 })
+  })
+
+  it('uses speech cues for conditioning RPE on screen and in radio labels', async () => {
+    const user = userEvent.setup()
+    render(
+      <SetEditScreen
+        execute={workout.EXECUTE_TIMED}
+        data={{ ...workout.SET_EDIT_NO_WEIGHT, usesConditioningRpe: true }}
+      />,
+      { wrapper: AllTheProviders }
+    )
+
+    expect(screen.getByText('Can say a short phrase')).toBeVisible()
+    expect(screen.getByRole('radio', { name: 'RPE 7, Can say a short phrase' })).toBeSelected()
+    const eight = screen.getByRole('radio', { name: 'RPE 8, Can say only a few words' })
+    await user.press(eight)
+    expect(eight).toBeSelected()
+    expect(screen.getByText('Can say only a few words')).toBeVisible()
+    expect(screen.queryByText(/reps? left/)).not.toBeOnTheScreen()
   })
 
   it('says what was left unlogged on the finish summary, and can ask for the check-in', () => {
