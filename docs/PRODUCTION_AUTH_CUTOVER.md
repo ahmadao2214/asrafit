@@ -148,8 +148,12 @@ Plan (needs approval: it is a data migration):
    It returns `ready` and counts for `matched` and `unmatched`. Investigate
    every omission against the snapshot. Only intentionally excluded rows may
    appear in the optional `unmatchedUsers` array. Pin each exclusion to its
-   snapshot pair of `{userId, clerkId}` through rollback. Repeat with
-   the reviewed file. Stop on errors, unexpected counts or `ready: false`.
+   snapshot pair of `{userId, clerkId}` through rollback. Before each switch,
+   compare every excluded Clerk ID against the complete incoming Clerk user
+   directory while writes are paused. Stop if any ID exists there or if the
+   comparison is incomplete. Convex checks only the subject, so a reused
+   ID could expose another athlete’s History. Repeat the dry run with the
+   reviewed file. Stop on errors, unexpected counts or `ready: false`.
 5. Only with migration approval, pass the same arguments to the internal
    mutation `migrations:applyIdentityMapping`. It repeats all checks and
    patches only `users.clerkId` in one transaction. Excluded rows stay
