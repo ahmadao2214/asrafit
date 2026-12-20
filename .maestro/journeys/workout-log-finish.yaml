@@ -247,6 +247,10 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertNotVisible:
     id: "report-bug|Report a bug"
+# Confirmation of our own save keeps the log and the normal Done action.
+- assertNotVisible: "Workout already complete"
+- assertVisible:
+    id: "finish-primary|Done"
 - assertVisible: "Every planned set logged."
 - assertVisible:
     id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"

@@ -18,7 +18,11 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ListCard, TrainingScreen } from './TrainingParts'
-import { finishClapDeckOf, type FinishData } from '../../../lib/workoutScreens'
+import {
+  finishClapDeckOf,
+  type FinishData,
+  type FinishSaveState,
+} from '../../../lib/workoutScreens'
 import { ExecuteDialog, type ExecuteDialogProps } from './ExecutePauseScreen'
 
 export interface FinishStripScreenProps {
@@ -26,7 +30,7 @@ export interface FinishStripScreenProps {
   scheme?: Scheme
   data: FinishData
   onDone?: () => void
-  saveState?: 'saving' | 'saved' | 'failed'
+  saveState?: FinishSaveState
   /** Done is waiting for the save. */
   finishing?: boolean
   /** A dialog over the summary, such as the check-in a finished block calls for. */
@@ -49,6 +53,32 @@ function FinishStripInner({
   const deck = finishClapDeckOf(data)
   // A finger on the board turns the seal: the summary doesn't scroll under it
   const [boardHeld, setBoardHeld] = useState(false)
+  const footer = (
+    <ActionButton
+      label={saveState === 'failed' ? 'Try again' : 'Done'}
+      onPress={onDone}
+      loading={finishing}
+      sport={sport}
+      scheme={scheme}
+      testID={`${testID}-primary`}
+    />
+  )
+  // The frozen sets belong to this device. Only History can show which
+  // edits made it into a session that was already complete when we saved.
+  if (saveState === 'alreadyCompleted') {
+    return (
+      <TrainingScreen
+        sport={sport}
+        scheme={scheme}
+        ground="instrument"
+        testID={testID}
+        footer={footer}
+      >
+        <Display testID={`${testID}-title`}>Workout already complete</Display>
+        <Body>This device couldn’t save your changes. Check History to see the saved sets.</Body>
+      </TrainingScreen>
+    )
+  }
   return (
     <TrainingScreen
       sport={sport}
@@ -58,16 +88,7 @@ function FinishStripInner({
       testID={testID}
       hiddenFromAccessibility={Boolean(prompt)}
       overlay={prompt ? <ExecuteDialog {...prompt} testID={`${testID}-prompt`} /> : undefined}
-      footer={
-        <ActionButton
-          label={saveState === 'failed' ? 'Try again' : 'Done'}
-          onPress={onDone}
-          loading={finishing}
-          sport={sport}
-          scheme={scheme}
-          testID={`${testID}-primary`}
-        />
-      }
+      footer={footer}
     >
       <YStack gap="$0.5">
         <Display testID={`${testID}-title`}>

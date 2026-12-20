@@ -117,6 +117,7 @@ function renderLastLift(overrides: Record<string, unknown> = {}) {
 describe('Finishing a workout', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockCalendar = null
     mockComplete.mockResolvedValue({ success: true })
     mockAdvance.mockResolvedValue({})
   })
@@ -326,6 +327,91 @@ describe('Finishing a workout', () => {
     expect(mockComplete).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['Done', 'Android Back'])(
+    '%s leaves without retrying when the subscription confirms a failed local save',
+    async (action) => {
+      const listener = jest.spyOn(BackHandler, 'addEventListener')
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        mockComplete.mockRejectedValueOnce(new Error('Session is not in progress'))
+        const { getByTestId, queryByTestId, getByText, rerender } = renderLastLift()
+        fireEvent.press(getByTestId('execute-primary'))
+        await act(async () => {
+          fireEvent.press(getByTestId('execute-primary'))
+        })
+        expect(getByTestId('finish-primary')).toHaveTextContent('Try again')
+        mockSession = { ...mockSession, status: 'completed' }
+        rerender(<WorkoutExecutionScreen />)
+
+        expect(getByTestId('finish-title')).toHaveTextContent('Workout already complete')
+        expect(getByText(/Check History/)).toBeOnTheScreen()
+        expect(queryByTestId('finish-logged')).not.toBeOnTheScreen()
+        expect(queryByTestId('finish-strip')).not.toBeOnTheScreen()
+        expect(getByTestId('finish-primary')).toHaveTextContent('Done')
+        await act(async () => {
+          if (action === 'Done') fireEvent.press(getByTestId('finish-primary'))
+          else {
+            expect(
+              listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
+            ).toBe(true)
+          }
+        })
+        expect(mockReplace).toHaveBeenCalledTimes(1)
+        expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+        expect(mockComplete).toHaveBeenCalledTimes(1)
+        expect(mockAdvance).not.toHaveBeenCalled()
+      } finally {
+        error.mockRestore()
+        listener.mockRestore()
+      }
+    }
+  )
+
+  it('waits for a pending save and keeps its check-in when live confirmation arrives first', async () => {
+    let settle!: (value: unknown) => void
+    mockComplete.mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)))
+    mockAdvance.mockResolvedValue({ triggerReassessment: true, completedPhase: 'GPP' })
+    const { getByTestId, getByText, rerender } = renderLastLift()
+    fireEvent.press(getByTestId('execute-next'))
+    mockSession = { ...mockSession, status: 'completed' }
+    rerender(<WorkoutExecutionScreen />)
+    expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+    await act(async () => {
+      fireEvent.press(getByTestId('finish-primary'))
+    })
+    expect(mockReplace).not.toHaveBeenCalled()
+    expect(mockAdvance).not.toHaveBeenCalled()
+    await act(async () => settle({ success: true }))
+    expect(getByText('Your Build phase is over')).toBeOnTheScreen()
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    expect(mockAdvance).toHaveBeenCalledTimes(1)
+    expect(mockReplace).not.toHaveBeenCalled()
+  })
+
+  it('stops retrying if completion arrives during a retry that then fails', async () => {
+    let settle!: (value: unknown) => void
+    mockComplete
+      .mockResolvedValueOnce({ success: false })
+      .mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)))
+    const { getByTestId, rerender } = renderLastLift()
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-next'))
+    })
+    expect(getByTestId('finish-primary')).toHaveTextContent('Try again')
+    fireEvent.press(getByTestId('finish-primary'))
+    mockSession = { ...mockSession, status: 'completed' }
+    rerender(<WorkoutExecutionScreen />)
+    expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+    await act(async () => settle({ success: false }))
+    expect(getByTestId('finish-primary')).toHaveTextContent('Done')
+    await act(async () => {
+      fireEvent.press(getByTestId('finish-primary'))
+    })
+    expect(mockComplete).toHaveBeenCalledTimes(2)
+    expect(mockAdvance).not.toHaveBeenCalled()
+    expect(mockReplace).toHaveBeenCalledTimes(1)
+  })
+
   it('does not replay a committed session when program advancement fails', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -473,6 +559,54 @@ describe('Finishing a workout', () => {
     expect(mockComplete).toHaveBeenCalledTimes(1)
     mockCalendar = null
   })
+
+  it.each(['late', 'known', 'during advance'])(
+    'does not credit week 4 for a legacy session (calendar %s)',
+    async (timing) => {
+      const slot = { templateId: 'template_1', phase: 'GPP', week: 3, day: 3, isCompleted: true }
+      const calendar = (advanced: boolean) => ({
+        calendarData: {
+          '2026-11-23': {
+            workouts: [
+              { ...slot, day: 1, templateId: 'a' },
+              { ...slot, day: 2, templateId: 'b' },
+              { ...slot, isCompleted: advanced },
+            ],
+          },
+          '2026-11-30': {
+            workouts: [
+              { ...slot, week: 4, day: 1, isCompleted: false },
+              { ...slot, week: 4, day: 2, templateId: 'c' },
+              { ...slot, week: 4, day: 3, templateId: 'd' },
+            ],
+          },
+        },
+        trainingDays: [1, 3, 5],
+        currentPhase: 'GPP',
+        currentWeek: advanced ? 4 : 3,
+        currentDay: advanced ? 1 : 3,
+      })
+      mockCalendar = timing === 'known' ? calendar(false) : undefined
+      let advance!: (value: unknown) => void
+      if (timing === 'during advance') {
+        mockAdvance.mockImplementationOnce(() => new Promise((resolve) => (advance = resolve)))
+      }
+      const { getByTestId, rerender } = renderLastLift({ templateId: 'template_1' })
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-next'))
+      })
+      if (timing !== 'during advance') mockSession = { ...mockSession, status: 'completed' }
+      mockCalendar = calendar(true)
+      rerender(<WorkoutExecutionScreen />)
+      if (timing === 'during advance') {
+        expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+        await act(async () => advance({}))
+      }
+      expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(
+        timing === 'known' ? /^Week 3 complete/ : /^Total volume/
+      )
+    }
+  )
 
   it('fills in the week when the calendar lands just after the summary froze', async () => {
     mockCalendar = undefined

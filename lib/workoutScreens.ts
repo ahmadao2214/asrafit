@@ -197,6 +197,8 @@ export interface FinishClapCard {
   accessibilityLabel: string
 }
 
+export type FinishSaveState = 'saving' | 'saved' | 'failed' | 'alreadyCompleted'
+
 /** The week the finished session belongs to, counting the session itself. */
 export interface FinishWeekProgress {
   completed: number
@@ -1140,7 +1142,8 @@ export interface FinishCalendar {
  *
  * Use the slot captured at Start, even if the first calendar response comes
  * after the program has advanced to another occurrence of this template.
- * Older sessions without a slot use the open current or in-progress workout.
+ * Older sessions without a slot use the open current or in-progress workout
+ * only while it can still identify the occurrence that was just logged.
  *
  * `undefined` while the calendar loads; null when the slot can't be told (a
  * redo of a finished workout, or no program).
@@ -1148,6 +1151,7 @@ export interface FinishCalendar {
 export function finishWeekProgress(input: {
   templateId: string | undefined
   slotKey?: string
+  completionConfirmed?: boolean
   calendar: FinishCalendar | null | undefined
 }): FinishWeekProgress | null | undefined {
   const { calendar, templateId } = input
@@ -1163,6 +1167,11 @@ export function finishWeekProgress(input: {
     day: calendar.currentDay,
   })
   const occurrences = workouts.filter((workout) => workout.templateId === templateId)
+  // After completion the current slot can be the next repeat, and the
+  // calendar marks every repeat of an open template as in progress.
+  if (!input.slotKey && input.completionConfirmed && new Set(occurrences.map(key)).size > 1) {
+    return null
+  }
   const slot = input.slotKey
     ? occurrences.find((w) => key(w) === input.slotKey)
     : (occurrences.find((w) => key(w) === current && !w.isCompleted) ??

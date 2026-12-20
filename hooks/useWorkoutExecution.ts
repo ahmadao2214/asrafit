@@ -6,7 +6,7 @@ import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { activeSeconds } from '../lib/sessionTiming'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { athleteDayOf } from '../lib/trainingScreens'
-import { finishWeekProgress } from '../lib/workoutScreens'
+import { finishWeekProgress, type FinishSaveState } from '../lib/workoutScreens'
 import {
   completionSlotAt,
   previousSetsFor,
@@ -427,6 +427,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   ])
 
   const { completions } = setLog
+  const [localSave, setLocalSave] = useState<'saving' | 'advancing' | 'saved' | 'failed'>('saving')
   const runCompletion = useCallback(async (): Promise<CompleteOutcome> => {
     cancelPendingSave()
     const durationSeconds = elapsedSecondsNow()
@@ -447,6 +448,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       if (saved.claimedStart) trackStart('first_set_logged', firstPeriod)
 
       if (session?.userProgramId) {
+        setLocalSave('advancing')
         try {
           // The session just completed: a redo of a done workout doesn't advance
           const result = await advanceToNextDay({
@@ -496,23 +498,33 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // The summary and Done share one save, including its check-in result. Keep
   // autosaves stopped even if the athlete needs to retry on the summary.
   const completionRef = useRef<Promise<CompleteOutcome> | 'retry' | null>(null)
-  const [saveState, setSaveState] = useState<'saving' | 'saved' | 'failed'>('saving')
+  const sessionCompleted = session?.status === 'completed'
+  const saveState: FinishSaveState =
+    localSave === 'advancing'
+      ? 'saving'
+      : localSave === 'failed' && sessionCompleted
+        ? 'alreadyCompleted'
+        : localSave
   const complete = useCallback((): Promise<CompleteOutcome> => {
     const previous = completionRef.current
+    // The subscription can confirm our own write before the program returns
+    // its check-in result. Always join that attempt first.
     if (previous && previous !== 'retry') return previous
-    if (!previous && endedRef.current) return Promise.resolve({ kind: 'finished' })
+    if (sessionCompleted || (!previous && endedRef.current)) {
+      return Promise.resolve({ kind: 'finished' })
+    }
 
     claimPause()
     endedRef.current = true
-    setSaveState('saving')
+    setLocalSave('saving')
     const attempt = runCompletion().then((outcome) => {
       if (outcome.kind === 'failed') completionRef.current = 'retry'
-      setSaveState(outcome.kind === 'failed' ? 'failed' : 'saved')
+      setLocalSave(outcome.kind === 'failed' ? 'failed' : 'saved')
       return outcome
     })
     completionRef.current = attempt
     return attempt
-  }, [runCompletion, claimPause])
+  }, [runCompletion, claimPause, sessionCompleted])
 
   /**
    * Exit: pause the session with what is logged. The caller navigates after.
@@ -561,6 +573,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // A redo repeats a workout already done: it adds nothing to any week, so it
   // never gets a week card (its template may also sit in a later week's slot)
   const isRedo = Boolean(session?.redo)
+  const completionConfirmed = sessionCompleted || localSave === 'advancing' || localSave === 'saved'
   const weekProgress = useMemo(
     () =>
       isRedo
@@ -568,9 +581,10 @@ export function useWorkoutExecution(sessionId: string | undefined) {
         : finishWeekProgress({
             templateId: session?.templateId ? String(session.templateId) : undefined,
             slotKey: session?.scalingSnapshot?.slotKey,
+            completionConfirmed,
             calendar,
           }),
-    [isRedo, session?.templateId, session?.scalingSnapshot?.slotKey, calendar]
+    [isRedo, session?.templateId, session?.scalingSnapshot?.slotKey, completionConfirmed, calendar]
   )
 
   return {
