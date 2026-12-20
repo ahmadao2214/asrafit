@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Pressable } from 'react-native'
+import { Platform, Pressable } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import {
@@ -133,6 +133,8 @@ export function TrainingEquipment({
               // Open, the row names no summary: the checkboxes below say it
               accessibilityLabel={open ? 'Home gear' : `Home gear: ${summary}`}
               accessibilityState={{ expanded: open, disabled }}
+              // React Native's iOS renderer only speaks the expanded state when true.
+              accessibilityValue={Platform.OS === 'ios' && !open ? { text: 'collapsed' } : undefined}
               disabled={disabled}
               onPress={toggleOpen}
               style={({ pressed }) => ({ opacity: pressed || disabled ? MUTED_OPACITY : 1 })}
