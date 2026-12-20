@@ -1246,6 +1246,16 @@ describe('controlled verification: settings', () => {
         'cutover pause'
       )
     }
+    for (const malformed of [
+      '   ',
+      'not-a-url',
+      'http://clerk.example.com',
+      PROD_ISSUER + '/path',
+    ]) {
+      process.env.CLERK_JWT_ISSUER_DOMAIN = malformed
+      setCutover('0', 'open')
+      expect((await webhookDelete(t, subject)).status).toBe(503)
+    }
     // No issuer, no access, in either mode
     delete process.env.CLERK_JWT_ISSUER_DOMAIN
     for (const access of ['open', valid]) {

@@ -150,8 +150,12 @@ Plan (needs approval: it is a data migration):
    appear in the optional `unmatchedUsers` array. Pin each exclusion to its
    snapshot pair of `{userId, clerkId}` through rollback. Before each switch,
    compare every excluded Clerk ID against the complete incoming Clerk user
-   directory while writes are paused. Stop if any ID exists there or if the
-   comparison is incomplete. Once the issuer passes, the lookup uses only the
+   directory while writes are paused. On the forward switch stop on any match.
+   On rollback require the original directory state for every exclusion.
+   Verify the original issuer, subject and owner against the private pre-switch
+   snapshot and confirm the same Convex row. An originally absent subject must
+   still be absent. Stop on incomplete comparisons, disputed ownership or any
+   unexpected change. Once the issuer passes, the lookup uses only the
    subject. A reused ID could expose another athlete's History. Repeat the dry
    run with the reviewed file. Stop on errors, unexpected counts or `ready: false`.
 5. Only with migration approval and the server pause below in effect, pass the

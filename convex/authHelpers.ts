@@ -47,6 +47,15 @@ function parseVerifierPin(raw: string): VerifierPin | null {
 function cutoverAccess(): CutoverAccess {
   const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN
   if (!issuer || process.env.IDENTITY_CUTOVER_PAUSED !== '0') return CLOSED
+  // Clerk uses an HTTPS origin. The disposable rehearsal serves OIDC on loopback.
+  try {
+    const url = new URL(issuer)
+    if (url.origin !== issuer) return CLOSED
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1'))
+      return CLOSED
+  } catch {
+    return CLOSED
+  }
   const access = process.env.IDENTITY_CUTOVER_ACCESS
   if (access === 'open') return { mode: 'open', issuer }
   const pin = access ? parseVerifierPin(access) : null
