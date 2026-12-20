@@ -349,6 +349,23 @@ describe('MCP assistant access', () => {
     expect(calls(await fixture()).map(([name]) => name)).toEqual(TOOLS.map((tool) => tool.name))
   })
 
+  it("never tells an assistant the athlete's gender, or the figure athlete drawn from it", async () => {
+    const f = await fixture()
+    await f.t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!
+      await ctx.db.patch(user._id, { gender: 'female' })
+    })
+    const token = await sign(key)
+    const said = [
+      (await rpc(f.t, token, 'initialize')).body,
+      (await rpc(f.t, token, 'tools/list')).body,
+    ]
+    for (const [name, args] of calls(f)) said.push(await callTool(f.t, token, name, args))
+    // the reads answered, so there was something to leak
+    expect(said.filter((body) => body?.isError === false).length).toBeGreaterThan(0)
+    expect(JSON.stringify(said)).not.toMatch(/gender|female|"athlete"\s*:/i)
+  })
+
   it.each([
     ['never allowed', undefined],
     ['turned off', { ...ALLOWED, revokedAt: 2 }],

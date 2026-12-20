@@ -24,18 +24,30 @@ beforeEach(() => {
   mockGpu.available = true
 })
 // The live figure stands in for the GPU here: it draws a line of text, or stops on a GPU error
-const mockFigure = { fails: false }
+const mockFigure = { fails: false, athlete: undefined as string | undefined }
 jest.mock('../../../exercise-figure/LiveExerciseFigure', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react')
   const { Text: MockText } = jest.requireActual<typeof import('react-native')>('react-native')
   return {
-    LiveExerciseFigure: ({ clip, onUnavailable }: { clip: string; onUnavailable?: () => void }) => {
+    LiveExerciseFigure: ({
+      clip,
+      athlete,
+      onUnavailable,
+    }: {
+      clip: string
+      athlete?: string
+      onUnavailable?: () => void
+    }) => {
+      mockFigure.athlete = athlete
       ReactActual.useEffect(() => {
         if (mockFigure.fails) onUnavailable?.()
       }, [onUnavailable])
       return ReactActual.createElement(MockText, null, `live ${clip}`)
     },
   }
+})
+beforeEach(() => {
+  mockFigure.athlete = undefined
 })
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
@@ -239,5 +251,47 @@ describe('the live demo on Execute', () => {
     // by default, a lift with a motion gets the figure's room
     act(() => setFigureInWorkout(true))
     expect(tree(<Screen slug="goblet_squat" />)).not.toBe(untouched)
+  })
+})
+
+describe('the athlete the live demo draws', () => {
+  it('reaches the figure on Exercise detail, and defaults to the standard athlete', () => {
+    const view = render(
+      <ExerciseDetailScreen
+        sport="basketball"
+        scheme="chalkboard"
+        data={workout.EXERCISE_DETAIL}
+        demoSlug="goblet_squat"
+        athlete="female"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    layOut(view, 'exercise-detail-figure', 326)
+    expect(view.getByText('live goblet')).toBeTruthy()
+    expect(mockFigure.athlete).toBe('female')
+
+    view.rerender(
+      <ExerciseDetailScreen
+        sport="basketball"
+        scheme="chalkboard"
+        data={workout.EXERCISE_DETAIL}
+        demoSlug="goblet_squat"
+      />
+    )
+    expect(mockFigure.athlete).toBe('standard')
+  })
+
+  it('reaches the figure on Execute through the hook the route uses', () => {
+    function Stage({ athlete }: { athlete?: 'standard' | 'female' }) {
+      return (
+        <>{useExecuteDemoFigure('goblet_squat', 'basketball', 'chalkboard', undefined, athlete)}</>
+      )
+    }
+    const view = render(<Stage athlete="female" />, { wrapper: AllTheProviders })
+    layOut(view, 'execute-demo', 326)
+    expect(view.getByText('live goblet')).toBeTruthy()
+    expect(mockFigure.athlete).toBe('female')
+    view.rerender(<Stage athlete="standard" />)
+    expect(mockFigure.athlete).toBe('standard')
   })
 })
