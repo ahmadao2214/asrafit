@@ -18,10 +18,11 @@ import {
   pausedSecondsAfterResume,
 } from '../lib/sessionTiming'
 import {
-  // Category-specific intensity imports
+  CONDITIONING_MACHINES,
   type CategoryId,
   type AgeGroup,
   type Phase,
+  getDoseKind,
   getExperienceBucket,
   normalizeAgeGroup,
   prescribeTemplateExercise,
@@ -596,8 +597,18 @@ async function reviewedLifts(
       if (!isMainRecord(session, index)) return null
       const exercise = await ctx.db.get(record.exerciseId)
       const slot = slotOf.get(index)
+      // Mountain Climbers can be a fixed 30s lift replacement or a timed
+      // station. Only the source saved at Start tells us which after refresh.
+      const sourceId =
+        exercise?.slug === 'mountain_climbers'
+          ? session.scalingSnapshot?.prescriptions?.find((p) => p.exerciseId === record.exerciseId)
+              ?.sourceId
+          : undefined
+      const source = sourceId && sourceId !== record.exerciseId ? await ctx.db.get(sourceId) : null
+      const doseExercise = source && CONDITIONING_MACHINES.has(source.slug) ? source : exercise
       const prescription =
-        sessionPrescription(session, exercise) ?? legacySessionPrescription(session, slot, exercise)
+        sessionPrescription(session, doseExercise) ??
+        legacySessionPrescription(session, slot, exercise)
 
       return {
         exerciseId: record.exerciseId,
@@ -605,6 +616,10 @@ async function reviewedLifts(
         exerciseSlug: exercise?.slug || 'unknown',
         prescribedSets: allocatedSets(record, () => prescription?.sets ?? slot?.sets),
         prescribedReps: prescription?.reps ?? slot?.reps ?? '?',
+        // Legacy holds can store seconds in repsCompleted. The catalogue still
+        // identifies a hold after its slot disappears, even without its dose.
+        loggedInSeconds:
+          (!prescription && exercise !== null && getDoseKind(exercise) === 'hold') || undefined,
         completed: record.completed,
         skipped: record.skipped,
         sets: record.sets.map((set, setIdx) => ({
