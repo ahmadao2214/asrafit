@@ -293,27 +293,31 @@ async function run() {
   )
   // Each additional sign-in method gets its own pin, with a full pause
   // between fixtures. Never widen the admission rule to a list of accounts.
-  let active = candidate
-  for (const { pair, expected } of alternates) {
-    await maintenance(active)
-    await access(
-      JSON.stringify({
-        mode: 'verify',
-        issuer: next.issuer,
-        subject: pair.newId,
-        userId: pair.userId,
-      })
-    )
-    const current = fresh(next, pair.newId)
-    assert.deepEqual(await see(current), empty)
-    await pause('0')
-    await active.expectUser(null)
-    assert.deepEqual(await see(fresh(next, active.subject)), empty)
-    await deniedWrite(active.client)
-    assert.deepEqual(await see(current), expected)
-    active = await subscribe(next, pair.newId, pair.userId)
-    await deniedWrite(active.client)
+  async function rotatePins(provider, subjectKey, initial) {
+    let active = initial
+    for (const { pair, expected } of alternates) {
+      await maintenance(active)
+      await access(
+        JSON.stringify({
+          mode: 'verify',
+          issuer: provider.issuer,
+          subject: pair[subjectKey],
+          userId: pair.userId,
+        })
+      )
+      const current = fresh(provider, pair[subjectKey])
+      assert.deepEqual(await see(current), empty)
+      await pause('0')
+      await active.expectUser(null)
+      assert.deepEqual(await see(fresh(provider, active.subject)), empty)
+      await deniedWrite(active.client)
+      assert.deepEqual(await see(current), expected)
+      active = await subscribe(provider, pair[subjectKey], pair.userId)
+      await deniedWrite(active.client)
+    }
+    return active
   }
+  const active = await rotatePins(next, 'newId', candidate)
   console.log(
     'PASS repin • four separate fixture accounts, one at a time with maintenance between them'
   )
@@ -325,10 +329,11 @@ async function run() {
   await maintenance(active)
   await map(reverse)
   const recovery = await verify(old, first.oldId, active)
+  const lastRecovery = await rotatePins(old, 'oldId', recovery)
   console.log(
-    'PASS recovery • reverse mapping and original History verified, candidate connection denied'
+    'PASS recovery • all four original accounts verified after rollback, candidate connection denied'
   )
-  await maintenance(recovery)
+  await maintenance(lastRecovery)
   await access('open')
   await pause('0')
   assert.deepEqual(await see(original), baseline)
