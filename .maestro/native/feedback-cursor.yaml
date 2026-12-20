@@ -1,0 +1,112 @@
+# Regression for #387 (Android): deleting text in a feedback sheet keeps the
+# cursor where the athlete put it, from the end and from the middle, in every
+# field of the rating, bug and idea sheets. Nothing is submitted.
+# The runner passes PERSONA_EMAIL for an onboarded persona and VERIFY_URL=native
+# (see sign-in.yaml).
+appId: com.offseason.asrafit
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/_dismiss-anr.yaml
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- tapOn:
+    id: sign-in-email-input
+- inputText: ${PERSONA_EMAIL}
+- hideKeyboard
+- tapOn:
+    id: sign-in-send-code
+- extendedWaitUntil:
+    visible:
+      id: sign-in-code-input-digit-0
+    timeout: 30000
+- tapOn:
+    id: sign-in-code-input-digit-0
+- inputText: "424242"
+- hideKeyboard
+- tapOn:
+    id: sign-in-verify-code
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-rate
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: profile-feedback-rate
+- extendedWaitUntil:
+    visible:
+      id: rating-note-input
+    timeout: 15000
+- runFlow:
+    file: subflows/_edit-keeps-cursor.yaml
+    env:
+      FIELD: rating-note-input
+- takeScreenshot: 01-rating-edited
+- tapOn:
+    id: rating-feedback-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: rating-note-input
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-bug
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: profile-feedback-bug
+- extendedWaitUntil:
+    visible:
+      id: bug-title-input
+    timeout: 15000
+- runFlow:
+    file: subflows/_edit-keeps-cursor.yaml
+    env:
+      FIELD: bug-title-input
+- runFlow:
+    file: subflows/_edit-keeps-cursor.yaml
+    env:
+      FIELD: bug-details-input
+- takeScreenshot: 02-bug-edited
+- tapOn:
+    id: bug-report-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: bug-title-input
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-feature
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: profile-feedback-feature
+- extendedWaitUntil:
+    visible:
+      id: feature-title-input
+    timeout: 15000
+- runFlow:
+    file: subflows/_edit-keeps-cursor.yaml
+    env:
+      FIELD: feature-title-input
+- runFlow:
+    file: subflows/_edit-keeps-cursor.yaml
+    env:
+      FIELD: feature-details-input
+- takeScreenshot: 03-idea-edited
+- tapOn:
+    id: feature-request-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: feature-title-input
+    timeout: 15000
+- runFlow: ../subflows/_evidence-stop.yaml
