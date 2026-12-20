@@ -53,20 +53,10 @@ export function useSetLog<TId extends string>({
 }) {
   const [completions, setCompletions] = useState<ExerciseCompletion<TId>[]>([])
   const warmupRef = useRef<WarmupRecords<TId> | null>(null)
-  const submittedLengths = useRef<number[]>([])
+  // Per lift, each saved extra points to its current on-screen index.
+  // A removed extra keeps its server position until Finish.
+  const extraSlots = useRef<number[][]>([])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  /** Seed the log from a saved session. */
-  const load = useCallback(
-    (saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null) => {
-      warmupRef.current = warmup
-      submittedLengths.current = saved.map((row) =>
-        row.sets.reduce((end, set, i) => (set.completed && !set.skipped ? i + 1 : end), 0)
-      )
-      setCompletions(saved)
-    },
-    []
-  )
 
   /** Sets prescribed for each main exercise, in template order (the slots). */
   const prescribed = useMemo(
@@ -80,21 +70,42 @@ export function useSetLog<TId extends string>({
     [templateExercises]
   )
 
-  // A missing set means "no edit" to the server. Keep explicit blanks for
-  // previously logged extras, even after leaving the lift compacts the UI.
-  // Count only loaded or submitted sets so undo before autosave sends nothing.
+  const load = useCallback(
+    (saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null) => {
+      warmupRef.current = warmup
+      extraSlots.current = saved.map((row, slot) => {
+        const count = prescribed[slot] ?? row.sets.length
+        let visible = count
+        return row.sets.slice(count).map((set) => (set.completed && !set.skipped ? visible++ : -1))
+      })
+      setCompletions(dropUnloggedExtras(saved, prescribed) as ExerciseCompletion<TId>[])
+    },
+    [prescribed]
+  )
+
   const payload = useCallback(
     (main: readonly ExerciseCompletion<TId>[]) => {
-      const compact = dropUnloggedExtras(main, prescribed)
-      const rows = compact.map((row, slot) => {
-        const end = submittedLengths.current[slot] ?? 0
-        if (row.sets.length >= end) {
-          submittedLengths.current[slot] = row.sets.length
-          return row
+      const rows = main.map((row, slot) => {
+        const count = prescribed[slot] ?? row.sets.length
+        const positions = extraSlots.current[slot]
+        if (!positions || (!positions.length && row.sets.length <= count)) return row
+        // Only a logged extra needs a slot. Undo before the first save sends nothing.
+        for (let i = count; i < row.sets.length; i++) {
+          if (!row.sets[i].completed || row.sets[i].skipped || positions.includes(i)) continue
+          const free = positions.indexOf(-1)
+          if (free === -1) positions.push(i)
+          else positions[free] = i
         }
-        const sets = [...row.sets]
-        while (sets.length < end) sets.push({ completed: false, skipped: false })
-        return { ...row, sets }
+        const sets = row.sets.slice(0, count)
+        for (const index of positions) {
+          const set = row.sets[index]
+          sets.push(set?.completed && !set.skipped ? set : { completed: false, skipped: false })
+        }
+        return {
+          ...row,
+          sets,
+          completed: sets.slice(0, count).every((set) => set.completed || set.skipped),
+        }
       })
       return withWarmupRecords(templateExercises, warmupRef.current, rows)
     },
@@ -196,11 +207,20 @@ export function useSetLog<TId extends string>({
   /** Drop the added sets left unlogged, on every exercise but the one in `keepSlot`. */
   const dropExtras = useCallback(
     (keepSlot?: number) => {
-      setCompletions(
-        (prev) => dropUnloggedExtras(prev, prescribed, keepSlot) as ExerciseCompletion<TId>[]
-      )
+      const compact = dropUnloggedExtras(completions, prescribed, keepSlot)
+      if (compact === completions) return
+      completions.forEach((row, slot) => {
+        if (row === compact[slot]) return
+        const count = prescribed[slot]
+        let visible = count
+        const next = row.sets.map((set, i) =>
+          i >= count && set.completed && !set.skipped ? visible++ : -1
+        )
+        extraSlots.current[slot] = extraSlots.current[slot].map((index) => next[index] ?? -1)
+      })
+      setCompletions(compact as ExerciseCompletion<TId>[])
     },
-    [prescribed]
+    [completions, prescribed]
   )
 
   return {

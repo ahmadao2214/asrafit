@@ -205,6 +205,30 @@ describe('useSetLog', () => {
     expect(result.current.completions[0].completed).toBe(true)
   })
 
+  it('keeps a surviving extra in its original slot after leaving the lift and reloading', () => {
+    const { result } = setup()
+    const logged = { completed: true, skipped: false, repsCompleted: 10 }
+    const clear = { completed: false, skipped: false }
+    const start = startExecution(template, [], undefined)
+    start.completions[0] = {
+      ...start.completions[0],
+      completed: true,
+      sets: [logged, logged, logged, logged],
+    }
+    act(() => result.current.load(start.completions, start.warmup))
+    act(() => result.current.logSet(0, 2, clear))
+    act(() => result.current.dropExtras(1))
+    const payload = result.current.currentPayload()
+    expect(result.current.completions[0].sets).toHaveLength(3)
+    expect(payload[1].sets).toEqual([logged, logged, clear, logged])
+    const resume = startExecution(template, payload, undefined)
+    act(() => result.current.load(resume.completions, resume.warmup))
+    expect(result.current.completions[0].sets).toHaveLength(3)
+    const edit = { ...logged, repsCompleted: 15 }
+    act(() => result.current.logSet(0, 2, edit))
+    expect(result.current.currentPayload()[1].sets).toEqual([logged, logged, clear, edit])
+  })
+
   it('saves two seconds after the last change, warm-up included, in template order', async () => {
     const { result, save } = setup({ order: [3, 1, 2] })
     act(() => result.current.logSet(2, 0, { completed: true, skipped: false }))

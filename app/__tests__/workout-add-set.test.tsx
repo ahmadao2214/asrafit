@@ -242,31 +242,38 @@ describe('+ Add set', () => {
     }
   })
 
-  it('sends an explicit clear on Exit after unlogging a saved extra set', async () => {
-    seedSession()
-    mockSession.exercises[0] = {
-      ...mockSession.exercises[0],
-      sets: [logged, logged, logged],
-      completed: true,
+  it.each([
+    { removed: 3, extras: [logged], expected: [open] },
+    { removed: 3, extras: [logged, logged], expected: [open, logged] },
+    { removed: 4, extras: [logged, logged], expected: [logged, open] },
+  ])(
+    'sends the clear for saved set $removed in its original slot on Exit',
+    async ({ removed, extras, expected }) => {
+      seedSession()
+      mockSession.exercises[0] = {
+        ...mockSession.exercises[0],
+        sets: [logged, logged, ...extras],
+        completed: true,
+      }
+      mockSession.exercises[1] = {
+        ...mockSession.exercises[1],
+        sets: [logged],
+        completed: true,
+      }
+      const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+      fireEvent.press(getByTestId(`execute-set-${removed}-edit`))
+      fireEvent.press(getByTestId('execute-set-edit-unlog'))
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-exit'))
+      })
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-pause-primary'))
+      })
+      const saved = mockPause.mock.calls.at(-1)?.[0]
+      expect(saved.baseExercises[0].sets[2]).toEqual(logged)
+      expect(saved.exercises[0].sets).toEqual([logged, logged, ...expected])
     }
-    mockSession.exercises[1] = {
-      ...mockSession.exercises[1],
-      sets: [logged],
-      completed: true,
-    }
-    const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
-    fireEvent.press(getByTestId('execute-set-3-edit'))
-    fireEvent.press(getByTestId('execute-set-edit-unlog'))
-    await act(async () => {
-      fireEvent.press(getByTestId('execute-exit'))
-    })
-    await act(async () => {
-      fireEvent.press(getByTestId('execute-pause-primary'))
-    })
-    const saved = mockPause.mock.calls.at(-1)?.[0]
-    expect(saved.baseExercises[0].sets[2]).toEqual(logged)
-    expect(saved.exercises[0].sets).toEqual([logged, logged, open])
-  })
+  )
 
   it('stops offering the row at four extra sets', () => {
     const { getByTestId, queryByTestId } = renderAllLogged()

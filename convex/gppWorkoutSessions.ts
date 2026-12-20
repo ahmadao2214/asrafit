@@ -1020,7 +1020,8 @@ const baselineArg = { baseExercises: v.optional(v.array(exerciseCompletionValida
 async function setLogPatch(
   ctx: MutationCtx,
   session: Doc<'gpp_workout_sessions'>,
-  args: { exercises?: SessionCompletion[]; baseExercises?: SessionCompletion[] }
+  args: { exercises?: SessionCompletion[]; baseExercises?: SessionCompletion[] },
+  finishing = false
 ): Promise<{ exercises?: SessionCompletion[]; setLogProtectedSets?: number[][] }> {
   if (!args.exercises) return {}
   let { exercises: incoming, baseExercises } = args
@@ -1078,7 +1079,7 @@ async function setLogPatch(
         row.exerciseId !== incoming[i]?.exerciseId || row.sets.length !== incoming[i].sets.length
     ) ||
     merged.setLogProtectedSets?.some((indices, i) =>
-      indices.includes(merged.exercises[i].sets.length - 1)
+      indices.some((index) => merged.exercises[i].sets[index]?.completed === false)
     )
   ) {
     const template = await ctx.db.get(session.templateId)
@@ -1092,7 +1093,11 @@ async function setLogPatch(
         const count = dose[i].scaledSets ?? dose[i].sets
         if (row.sets.length <= count) return
         row.sets = normalizeSetCompletions(row.sets, count)
-        row.completed = row.sets.every((set) => set.completed || set.skipped)
+        // An active session needs stable indices for the next device's edit.
+        // Once finished, only logged extras belong in the summary and History.
+        if (finishing)
+          row.sets = row.sets.filter((set, index) => index < count || set.completed || set.skipped)
+        row.completed = row.sets.slice(0, count).every((set) => set.completed || set.skipped)
       })
     }
   }
@@ -1229,7 +1234,7 @@ export const completeSession = mutation({
 
     const now = Date.now()
     const totalDurationSeconds = activeSeconds(session, now)
-    const log = await setLogPatch(ctx, session, args)
+    const log = await setLogPatch(ctx, session, args, true)
     const start = firstSetStart(session, log.exercises, now)
 
     await ctx.db.patch(args.sessionId, {

@@ -198,6 +198,45 @@ describe('gppWorkoutSessions.getById set normalization', () => {
     expect(review?.exercises[0]).toMatchObject({ completed: true, sets: [set(true), set(true)] })
   })
 
+  it.each([2, 3])(
+    'merges separate clears of identical extras, starting with index %i',
+    async (first) => {
+      const { asAthlete, ids } = await setupSession({
+        templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+        saved: ({ goblet }) => [
+          {
+            exerciseId: goblet,
+            completed: true,
+            skipped: false,
+            sets: [set(true), set(true), set(true), set(true)],
+          },
+        ],
+      })
+      const args = { sessionId: ids.sessionId }
+      const { getById, updateProgress, completeSession, getCompletedSessionReview } =
+        api.gppWorkoutSessions
+      const baseExercises = (await asAthlete.query(getById, args))!.exercises
+      const clear = (index: number) => ({
+        ...args,
+        baseExercises,
+        exercises: [
+          {
+            ...baseExercises[0],
+            sets: baseExercises[0].sets.map((entry, i) => (i === index ? set(false) : entry)),
+          },
+        ],
+      })
+      await asAthlete.mutation(updateProgress, clear(first))
+      const resumed = (await asAthlete.query(getById, args))!.exercises[0]
+      expect(resumed.completed).toBe(true)
+      expect(resumed.sets[5 - first]?.completed).toBe(true)
+      const saved = await asAthlete.mutation(completeSession, clear(5 - first))
+      expect(saved.exercises[0].sets).toEqual([set(true), set(true)])
+      const review = await asAthlete.query(getCompletedSessionReview, args)
+      expect(review?.exercises[0]).toMatchObject({ completed: true, sets: [set(true), set(true)] })
+    }
+  )
+
   it('trims old placeholders by exercise after a legacy reorder', async () => {
     const { asAthlete, ids } = await setupSession({
       templateExercises: ({ goblet, rdl }) => [
