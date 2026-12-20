@@ -358,3 +358,4 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-19 · Builder · #373 trusts a completed session after a failed local save and directs the athlete to History for the saved sets. A pending save keeps its check-in result. The summary omits an ambiguous week when a legacy session has no saved slot and the first calendar arrives after completion.
 - 2026-12-19 · #367 · The ponytail gate shares fitted equipment between playback and still poses and measures every female tail, including clips where the app uses the standard figure until a repair passes.
 - 2026-12-19 · #367 · Back Squat keeps the female figure. The solver and gate follow the moving barbell shaft using its render transform, and exercise switches restart from the teaching pose the gate checks.
+- 2026-12-19 · #367 · The solver adds 12 mm around the barbell shaft to clear the wide side and bend of the hair between links. The gate checks all 241 drawn vertices against the unpadded shaft capsule.

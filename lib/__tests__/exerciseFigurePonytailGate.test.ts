@@ -38,6 +38,8 @@ describe('ponytail gate', () => {
     expect(
       trace.colliders.some((c) => c.kind === 'capsule' && c.radius === BARBELL_PARTS.shaft.r)
     ).toBe(true)
+    // At 3.7995 s the old solver cleared every point, but ring 14 penetrated the shaft by 9.66 mm.
+    expect(result.barClearanceMm).toBeGreaterThan(0)
     expect(result.failures).toEqual([])
   })
 

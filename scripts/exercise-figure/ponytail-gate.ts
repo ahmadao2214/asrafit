@@ -14,7 +14,8 @@
  * - whip: a point ends a frame more than 60 mm from where the head's own motion (translation
  *   and rotation) would have carried it;
  * - floor: a point below z = 0;
- * - equipment: the tail's contact sphere more than 5 mm inside a piece of equipment;
+ * - equipment: a contact sphere more than 5 mm inside equipment, or a vertex of the
+ *   rendered tube more than 5 mm inside a moving barbell shaft;
  * - stable: every coordinate finite and no link stretched more than 50%;
  * - frame: a point more than 0.95 of the way from the centre of the clip's crop to its side,
  *   top or bottom edge, near the edge of the canvas or past it;
@@ -31,6 +32,8 @@ import { dirname } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { createPonytailGatePlayer, equipmentFit } from '../../lib/exerciseFigure/chalk/player'
+import { cross, proj, sub, unit } from '../../lib/exerciseFigure/chalk/pose'
+import { girth, TAIL_RINGS, TAIL_SIDES } from '../../lib/exerciseFigure/chalk/tail'
 import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import {
   colliderDistance,
@@ -86,8 +89,10 @@ type ClipResult = {
   whipHz: number
   /** Lowest free point, mm above the floor. */
   lowestMm: number
-  /** Deepest overlap of a contact sphere with equipment, mm (0 when clear). */
+  /** Deepest equipment overlap, mm (0 when clear). */
   penetrationMm: number
+  /** Smallest gap from a drawn hair vertex to the bar shaft, mm. Negative inside. */
+  barClearanceMm: number | null
   /** Longest link, as a fraction over its rest length. */
   stretch: number
   /** Furthest point from the crop's centre, half-widths across the canvas. */
@@ -150,6 +155,54 @@ function restless(
   return worst
 }
 
+/**
+ * Rebuild the shader's tailVertex rings from the drawn chain. A ring can cut into the
+ * shaft between two clear simulation points. The round capsule encloses the bar's 16 faces.
+ */
+function barClearance(bar: PonytailCollider, chain: Float64Array, bones: Float32Array): number {
+  function centre(t: number): Vec3 {
+    const s = t * (N - 1)
+    const i = Math.min(N - 2, Math.floor(s))
+    const u = s - i
+    const p: Vec3 = [0, 0, 0]
+    for (let j = 0; j < 3; j++) {
+      const a = chain[Math.max(0, i - 1) * 3 + j]
+      const b = chain[i * 3 + j]
+      const c = chain[(i + 1) * 3 + j]
+      const d = chain[Math.min(N - 1, i + 2) * 3 + j]
+      p[j] = b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * b - 3 * c + d - a)))
+    }
+    return p
+  }
+
+  const head = HEAD * 16
+  let x: Vec3 = [bones[head], bones[head + 1], bones[head + 2]]
+  let gap = colliderDistance(bar, ...centre(1))
+  for (let ring = 0; ring < TAIL_RINGS; ring++) {
+    const t = (ring / (TAIL_RINGS - 1)) * 0.985
+    const z = unit(sub(centre(Math.min(1, t + 0.02)), centre(Math.max(0, t - 0.02))))
+    x = unit(proj(x, z))
+    const y = cross(z, x)
+    const p = centre(t)
+    const radius = girth(t)
+    for (let side = 0; side < TAIL_SIDES; side++) {
+      const angle = (2 * Math.PI * side) / TAIL_SIDES
+      const w = radius * Math.cos(angle)
+      const h = radius * Math.sin(angle) * 0.82
+      gap = Math.min(
+        gap,
+        colliderDistance(
+          bar,
+          p[0] + w * x[0] + h * y[0],
+          p[1] + w * x[1] + h * y[1],
+          p[2] + w * x[2] + h * y[2]
+        )
+      )
+    }
+  }
+  return gap
+}
+
 export function run(clip: string): { result: ClipResult; trace: Trace } {
   const player = createPonytailGatePlayer(clip, MOTION_BASE64[clip])
   const consts = equipmentFit(player.motion.consts)
@@ -166,6 +219,7 @@ export function run(clip: string): { result: ClipResult; trace: Trace } {
     whipHz: 60,
     lowestMm: Infinity,
     penetrationMm: 0,
+    barClearanceMm: null,
     stretch: 0,
     edge: 0,
     restlessMm: 0,
@@ -215,6 +269,13 @@ export function run(clip: string): { result: ClipResult; trace: Trace } {
       // span exists to measure whip.
       const per60 = f < span ? 0 : 1 / 60 / (t - times[previous])
       let frameBad = false
+      if (bar) {
+        const gap = barClearance(bar.shape, P, next)
+        result.barClearanceMm = Math.min(result.barClearanceMm ?? Infinity, gap * 1000)
+        if (!Number.isFinite(gap)) result.finite = false
+        result.penetrationMm = Math.max(result.penetrationMm, -gap * 1000)
+        if (gap < -PENETRATION_LIMIT) frameBad = true
+      }
       for (let k = 0; k < N; k++) {
         const i = k * 3
         if (!Number.isFinite(P[i]) || !Number.isFinite(P[i + 1]) || !Number.isFinite(P[i + 2]))

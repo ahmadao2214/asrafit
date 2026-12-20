@@ -407,7 +407,13 @@ export function createPonytail(
   const shapes = ponytailEquipment(consts)
   const bar = consts.prop === 'barbell' ? createBarbellCollider() : null
   const staticCount = shapes.length
-  if (bar) shapes.push(bar.shape)
+  if (bar) {
+    // The shaft can meet the wide side of the hair (up to 6 mm beyond the flat contact
+    // radius) and pass between links. Reserve another 6 mm for the curve between points.
+    // Only the solver uses this margin. The gate measures the drawn tube against the real shaft.
+    bar.shape.radius += 0.012
+    shapes.push(bar.shape)
+  }
   const equipment = packColliders(shapes)
   // Interpolate the moving shaft between ticks alongside the body capsules.
   const barStart = new Float64Array(6)
