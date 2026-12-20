@@ -69,6 +69,10 @@ describe('exercise figure clips', () => {
       band_assisted_nordic_curl: 'nordic_curl',
     }
     for (const { slug } of EXERCISES) {
+      if (FIGURE_MOTION_PENDING.includes(slug)) {
+        expect(teachingClipForSlug(slug)).toBeNull()
+        continue
+      }
       const expected =
         exceptions[slug] ?? (Object.hasOwn(MOTION_BASE64, 'adapt_' + slug) ? 'adapt_' + slug : slug)
       expect({ slug, clip: figureClipForSlug(slug) }).toEqual({ slug, clip: expected })

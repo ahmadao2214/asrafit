@@ -104,11 +104,6 @@ it('steps off a low box and sticks a two-foot quarter squat for two seconds with
   expect(start.ball_r[2]).toBeCloseTo(height + 0.01, 2)
   const stick = at(key).joints
   const pelvis = [...stick.pelvis] as Vec3
-  for (const side of ['l', 'r']) {
-    const knee = angle(stick['thigh_' + side], stick['calf_' + side], stick['foot_' + side])
-    expect(knee).toBeGreaterThan(115)
-    expect(knee).toBeLessThan(150)
-  }
   const contacts = ['l', 'r'].map((side) => {
     for (let i = 0; i < 100; i++) if (at(i / 100).joints['ball_' + side][2] < 0.02) return i / 100
     throw Error('Missing foot contact')
@@ -117,6 +112,12 @@ it('steps off a low box and sticks a two-foot quarter squat for two seconds with
   for (let i = 0; i <= 230; i++) {
     const j = at(Math.max(...contacts) + i / 100).joints
     expect(Math.max(j.ball_l[2], j.ball_r[2])).toBeLessThan(0.02)
-    if (i >= 25 && i <= 225) expect(len(sub(j.pelvis, pelvis))).toBeLessThan(0.01)
+    if (i < 25 || i > 225) continue
+    expect(len(sub(j.pelvis, pelvis))).toBeLessThan(0.01)
+    for (const side of ['l', 'r']) {
+      const knee = angle(j['thigh_' + side], j['calf_' + side], j['foot_' + side])
+      expect(knee).toBeGreaterThanOrEqual(115)
+      expect(knee).toBeLessThanOrEqual(150)
+    }
   }
 })

@@ -95,6 +95,18 @@ def snap_down(clip):
     return rows, summary
 
 
+def quarter_squat_held(knees):
+    """Check both knee angles throughout the hold, including the limits.
+
+    >>> quarter_squat_held([(115, 150), (130, 130)])
+    True
+    >>> [quarter_squat_held([(130, 130), bad, (130, 130)])
+    ...  for bad in [(100, 130), (130, 100), (160, 130), (130, 160)]]
+    [False, False, False, False]
+    """
+    return all(115 <= left <= 150 and 115 <= right <= 150 for left, right in knees)
+
+
 def drop_landing(rig):
     """Sample the rep in time order (frame 0 = standing on the box) at 20 fps."""
     fps = 20
@@ -112,7 +124,8 @@ def drop_landing(rig):
         trunk = mid(j, 'upperarm') - j['pelvis']
         rows.append(dict(
             t=t * lower.DROP_SECONDS,
-            knee_flex_deg=max(angle(j['thigh_' + s], j['calf_' + s], j['foot_' + s]) for s in 'lr'),
+            knees_deg=(angle(j['thigh_l'], j['calf_l'], j['foot_l']),
+                       angle(j['thigh_r'], j['calf_r'], j['foot_r'])),
             sole_l_z_cm=100 * j['ball_l'].z, sole_r_z_cm=100 * j['ball_r'].z,
             ankle_high_z_cm=100 * max(j['foot_l'].z, j['foot_r'].z),
             # Lowest point of any shoe that is over the box top (inf when none is).
@@ -126,6 +139,8 @@ def drop_landing(rig):
         ))
     land = lambda key: next(r['t'] for r in rows if r['t'] > lower.DROP_STEP and r[key] < 1.5)
     stick = [r for r in rows if contact + lower.DROP_ABSORB <= r['t'] <= stuck]
+    knees = [r['knees_deg'] for r in stick]
+    left, right = zip(*knees)
     planted = [r for r in rows if contact + .05 <= r['t'] <= stuck + lower.DROP_STAND]
     drift = max((a['pelvis'] - b['pelvis']).length() for a in stick for b in stick)
     still = [r for r in rows if (r['pelvis'] - stick[len(stick) // 2]['pelvis']).length() < .01]
@@ -134,7 +149,7 @@ def drop_landing(rig):
         ('starts standing on the box (both soles at box height)',
          abs(rows[0]['sole_l_z_cm'] - 100 * height) < 1.5 and abs(rows[0]['sole_r_z_cm'] - 100 * height) < 1.5),
         ('lands on both feet at once (within one frame)', abs(land('sole_l_z_cm') - land('sole_r_z_cm')) <= 1 / fps + 1e-9),
-        ('stick: quarter squat, knee 115-150 deg', all(115 <= r['knee_flex_deg'] <= 150 for r in stick)),
+        ('stick: quarter squat, both knees 115-150 deg', quarter_squat_held(knees)),
         ('stick: feet flat (both ankles within 1.5 cm of flat-foot height)', all(r['ankle_high_z_cm'] < 9.6 for r in stick)),
         ('stick: knees no narrower than feet', all(r['knee_width_cm'] >= r['feet_width_cm'] - 2 for r in stick)),
         ('stick: hips back behind the heels', all(r['hips_behind_heels_cm'] > 3 for r in stick)),
@@ -142,7 +157,9 @@ def drop_landing(rig):
         ('stick: held still for about 2 s (pelvis within 1 cm, >= 1.9 s)', drift < .01 and len(still) / fps >= 1.9),
         ('no rebound: feet stay on the floor from landing until the walk back', all(max(r['sole_l_z_cm'], r['sole_r_z_cm']) < 1.5 for r in planted)),
         ('feet never inside the box', all(r['min_sole_over_box_cm'] >= 100 * height - 1.5 for r in rows)),
-    ], dict(knee=round(s0['knee_flex_deg'], 1), hips_back_cm=round(s0['hips_behind_heels_cm'], 1),
+    ], dict(left_knee_deg=(round(min(left), 1), round(max(left), 1)),
+            right_knee_deg=(round(min(right), 1), round(max(right), 1)),
+            hips_back_cm=round(s0['hips_behind_heels_cm'], 1),
             trunk_deg=round(s0['trunk_lean_deg'], 1), still_s=round(len(still) / fps, 2),
             land_l=land('sole_l_z_cm'), land_r=land('sole_r_z_cm'))
 
