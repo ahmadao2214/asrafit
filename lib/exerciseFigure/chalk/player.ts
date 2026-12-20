@@ -4,7 +4,7 @@ import type { ClipConsts, CreateFigureRenderer, FigureCamera } from '../types'
 import { narrow } from './female'
 import { PONYTAIL_HELD_BACK, PONYTAIL_POINTS, createPonytail } from './ponytail'
 import { orbitBounds } from './orbit'
-import { adapt, rollTable, smooth, clearStep } from './pose'
+import { adapt, rollTable, smooth, clearStep, PROP_MATRIX } from './pose'
 import { BONE_FLOATS, SCENE_FLOATS, SCENE_HAIR, SCENE_TAIL, createChalkRenderer } from './renderer'
 import { TAIL_BONE } from './tail'
 
@@ -66,6 +66,12 @@ export function equipmentFit(c: ClipConsts): ClipConsts {
   return c
 }
 
+function matrix(block: Float32Array, offset: number, m: number[][] | null | undefined) {
+  if (!m) return
+  for (let col = 0; col < 4; col++)
+    for (let row = 0; row < 4; row++) block[offset + col * 4 + row] = m[row][col]
+}
+
 /** The ponytail steps on a fixed 60 Hz clock, whatever the display rate. */
 const TICK = 1 / 60
 /** Half a second at the first pose, so the tail starts hanging, not falling. */
@@ -87,8 +93,8 @@ function createTailClock(
 ) {
   const tail = createPonytail(consts)
   const frame = createFrameInputs(motion)
-  const prev = new Float32Array(BONE_FLOATS)
-  const next = new Float32Array(BONE_FLOATS)
+  const prev = new Float32Array(PROP_MATRIX + 16)
+  const next = new Float32Array(prev.length)
   /** The chain at the tick before the last, and the chain drawn this frame. */
   const before = new Float64Array(PONYTAIL_POINTS * 3)
   const drawn = new Float64Array(PONYTAIL_POINTS * 3)
@@ -102,6 +108,7 @@ function createTailClock(
     if (clip === 'lateral_step_up_clean') clearStep(frame)
     narrow(frame.joints)
     adapt(frame, rolls, t / period, out)
+    if (consts.prop === 'barbell') matrix(out, PROP_MATRIX, frame.propM)
   }
   function tick() {
     before.set(tail.points)
@@ -162,7 +169,7 @@ function createTailClock(
       drawn[i + 1] = y
       drawn[i + 2] = z
     }
-    tail.clearEquipment(drawn)
+    tail.clearEquipment(drawn, block)
     for (let k = 0; k < PONYTAIL_POINTS; k++) {
       const o = BONE_FLOATS + SCENE_TAIL + k * 4
       block[o] = drawn[k * 3]
@@ -219,12 +226,7 @@ function createPlayer(clip: string, base64: string, athlete: Athlete) {
   const env = c.env === 'bench' ? 1 : c.env === 'box' ? 2 : 0
   block.set(c.envDims ?? [0, 0, 0, 0], BONE_FLOATS + 60)
   block.set([env, grip, view.floor + view.width * 0.004, view.width * view.line], BONE_FLOATS + 64)
-  function matrix(offset: number, m: number[][] | null | undefined) {
-    if (!m) return
-    for (let col = 0; col < 4; col++)
-      for (let row = 0; row < 4; row++) block[BONE_FLOATS + offset + col * 4 + row] = m[row][col]
-  }
-  matrix(44, c.envM)
+  matrix(block, BONE_FLOATS + 44, c.envM)
   block[BONE_FLOATS + SCENE_HAIR] = athlete === 'female' ? 1 : 0
   const tail = athlete === 'female' ? createTailClock(clip, c, motion, rolls, period) : null
   let orbit: ReturnType<typeof orbitBounds> | undefined
@@ -265,8 +267,8 @@ function createPlayer(clip: string, base64: string, athlete: Athlete) {
     if (clip === 'lateral_step_up_clean') clearStep(frame)
     if (athlete === 'female') narrow(frame.joints)
     adapt(frame, rolls, t / period, block)
-    matrix(12, frame.propM)
-    matrix(28, frame.prop2M)
+    matrix(block, PROP_MATRIX, frame.propM)
+    matrix(block, BONE_FLOATS + 28, frame.prop2M)
     tail?.(t, block)
     return block
   }

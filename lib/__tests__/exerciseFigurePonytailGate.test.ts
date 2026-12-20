@@ -2,9 +2,45 @@ import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { run } from '../../scripts/exercise-figure/ponytail-gate'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import * as ponytail from '../exerciseFigure/chalk/ponytail'
-import { BONE_FLOATS, SCENE_HAIR } from '../exerciseFigure/chalk/renderer'
+import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import { FIGURE_KEY_PHASE } from '../exerciseFigure/clips'
+import { BARBELL_CENTRE, BARBELL_AXIS, BARBELL_PARTS } from '../exerciseFigure/rig/constants'
 
 describe('ponytail gate', () => {
+  it('keeps the drawn tail clear of the moving Back Squat bar at and between ticks', () => {
+    const player = createChalkPlayer('back_squat', MOTION_BASE64.back_squat, { athlete: 'female' })
+    expect(player.athlete).toBe('female')
+    const start = FIGURE_KEY_PHASE.back_squat * player.period
+    let deepest = 0
+    for (let f = 0; f < player.period * 120; f++) {
+      const block = player.packed(start + f / 120)
+      // Transform the rendered points back to the bar's own space, independently of the solver.
+      const m = BONE_FLOATS + 12
+      for (let k = 2; k < ponytail.PONYTAIL_POINTS; k++) {
+        const o = BONE_FLOATS + SCENE_TAIL + k * 4
+        const x = block[o] - block[m + 12]
+        const y = block[o + 1] - block[m + 13]
+        const z = block[o + 2] - block[m + 14]
+        const local = BARBELL_CENTRE.map((v, i) => {
+          const a = m + 4 * i
+          return block[a] * x + block[a + 1] * y + block[a + 2] * z - v
+        })
+        const along = local[0] * BARBELL_AXIS[0] + local[2] * BARBELL_AXIS[2]
+        const distance = Math.hypot(...local.map((v, i) => v - along * BARBELL_AXIS[i]))
+        deepest = Math.max(
+          deepest,
+          BARBELL_PARTS.shaft.r + ponytail.PONYTAIL_EQUIPMENT_RADIUS[k] - distance
+        )
+      }
+    }
+    expect(deepest).toBeLessThan(0.005)
+    const { result, trace } = run('back_squat')
+    expect(
+      trace.colliders.some((c) => c.kind === 'capsule' && c.radius === BARBELL_PARTS.shaft.r)
+    ).toBe(true)
+    expect(result.failures).toEqual([])
+  })
+
   it('uses the fitted row platform for both the moving and still tails', () => {
     const create = jest.spyOn(ponytail, 'createPonytail')
     try {

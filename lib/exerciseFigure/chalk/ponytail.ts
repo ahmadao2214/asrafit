@@ -18,6 +18,8 @@
  * `scripts/exercise-figure/ponytail-gate.ts` checks every clip against these promises.
  */
 import { JOINT_NAMES } from '../motion'
+import { BARBELL_AXIS, BARBELL_CENTRE, BARBELL_PARTS } from '../rig/constants'
+import { PROP_MATRIX } from './pose'
 import type { ClipConsts, Vec3 } from '../types'
 
 export const PONYTAIL_POINTS = 10
@@ -25,7 +27,7 @@ export const PONYTAIL_POINTS = 10
 export type Ponytail = {
   /** PONYTAIL_POINTS * 3 world-space metres, root first. Read after each step. */
   readonly points: Float64Array
-  /** Settle at a pose: place the chain at rest for these bones. */
+  /** Poses include the bones and, for barbell clips, the packed prop matrix. */
   reset(bones: Float32Array): void
   /**
    * Advance exactly one 1/60 s frame from bones `prev` to bones `next`. Allocates nothing.
@@ -37,7 +39,7 @@ export type Ponytail = {
    * Push the points of a chain (PONYTAIL_POINTS * 3, root first) out of the equipment and
    * the floor, in place: for a chain blended between two steps. Allocates nothing.
    */
-  clearEquipment(points: Float64Array): void
+  clearEquipment(points: Float64Array, pose: Float32Array): void
 }
 
 /**
@@ -178,6 +180,24 @@ export type PonytailCollider =
       half: Vec3
     }
   | { kind: 'capsule'; a: Vec3; b: Vec3; radius: number }
+
+/** The shaft drawn by barOrDumbbell, placed from the same column-major matrix as the GPU. */
+export function createBarbellCollider() {
+  const a: Vec3 = [0, 0, 0]
+  const b: Vec3 = [0, 0, 0]
+  const shape: PonytailCollider = { kind: 'capsule', a, b, radius: BARBELL_PARTS.shaft.r }
+  function update(pose: Float32Array) {
+    for (let i = 0; i < 3; i++) {
+      const m = PROP_MATRIX + i
+      const centre = pose[m + 12] + pose[m] * BARBELL_CENTRE[0] + pose[m + 8] * BARBELL_CENTRE[2]
+      const half =
+        (pose[m] * BARBELL_AXIS[0] + pose[m + 8] * BARBELL_AXIS[2]) * BARBELL_PARTS.shaft.to
+      a[i] = centre - half
+      b[i] = centre + half
+    }
+  }
+  return { shape, update }
+}
 
 const IDENTITY = [
   [1, 0, 0, 0],
@@ -359,7 +379,9 @@ function packColliders(list: readonly PonytailCollider[]): Float64Array {
  * A live ponytail for one clip. The caller owns the clock: it calls `reset` at the first pose,
  * settles there for half a second, then calls `step` once per 60 Hz tick.
  */
-export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'envM'>): Ponytail {
+export function createPonytail(
+  consts: Pick<ClipConsts, 'env' | 'envDims' | 'envM' | 'prop'>
+): Ponytail {
   /** Points now and one substep ago (the velocity is their difference). */
   const P = new Float64Array(N * 3)
   const Q = new Float64Array(N * 3)
@@ -383,7 +405,20 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
   const H0 = new Float64Array(12)
   const HD = new Float64Array(12)
   const shapes = ponytailEquipment(consts)
+  const bar = consts.prop === 'barbell' ? createBarbellCollider() : null
+  const staticCount = shapes.length
+  if (bar) shapes.push(bar.shape)
   const equipment = packColliders(shapes)
+  // Interpolate the moving shaft between ticks alongside the body capsules.
+  const barStart = new Float64Array(6)
+  function placeBar(u: number) {
+    if (!bar) return
+    const offset = staticCount * STRIDE + 5
+    for (let i = 0; i < 3; i++) {
+      equipment[offset + i] = barStart[i] + (bar.shape.a[i] - barStart[i]) * u
+      equipment[offset + i + 3] = barStart[i + 3] + (bar.shape.b[i] - barStart[i + 3]) * u
+    }
+  }
   const equipmentCount = equipment.length / STRIDE
   /** Indices of the equipment near the tail this frame. */
   const near = new Int32Array(equipmentCount)
@@ -470,6 +505,7 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
    * tail starts on top of the bench and never threaded under it.
    */
   function reset(B: Float32Array) {
+    bar?.update(B)
     tieFrame(B, R1, O1)
     tieDirection(R1[2], O1[0], O1[1], O1[2])
     for (let k = 0; k < 2; k++) for (let i = 0; i < 3; i++) P[k * 3 + i] = R1[i] + D[i] * SEG * k
@@ -717,7 +753,7 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
   function findNear(moved: number) {
     nearCount = 0
     const margin = NEAR + moved
-    for (let c = 0; c < equipmentCount; c++) {
+    for (let c = 0; c < staticCount; c++) {
       const o = c * STRIDE
       const dx = equipment[o + 1] - R1[0]
       const dy = equipment[o + 2] - R1[1]
@@ -798,8 +834,17 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
     bodyColliders(B1, C1)
     headMotion(B0, B1)
     findNear(jumped ? 0 : moved)
+    if (bar) {
+      // A moving prop can approach even a still head. Never cull it as static equipment.
+      near[nearCount++] = staticCount
+      bar.update(B0)
+      barStart.set(bar.shape.a)
+      barStart.set(bar.shape.b, 3)
+      bar.update(B1)
+    }
     for (let s = 1; s <= SUBSTEPS; s++) {
       const u = jumped ? 1 : s / SUBSTEPS
+      placeBar(u)
       for (let c = 0; c < BODY_COUNT; c++) {
         const o = c * 7
         for (let i = 0; i < 6; i++) C[o + i] = C0[o + i] + (C1[o + i] - C0[o + i]) * u
@@ -919,7 +964,11 @@ export function createPonytail(consts: Pick<ClipConsts, 'env' | 'envDims' | 'env
     }
   }
 
-  function clearEquipment(points: Float64Array) {
+  function clearEquipment(points: Float64Array, pose: Float32Array) {
+    if (bar) {
+      bar.update(pose)
+      placeBar(1)
+    }
     W.set(P)
     WQ.set(Q)
     P.set(points)

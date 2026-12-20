@@ -18,7 +18,6 @@ import {
   PONYTAIL_POINTS,
   ponytailEquipment,
 } from '../exerciseFigure/chalk/ponytail'
-import { BONE_FLOATS } from '../exerciseFigure/chalk/renderer'
 import { FIGURE_CLIP_BY_SLUG } from '../exerciseFigure/clips'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
 import type { ClipConsts } from '../exerciseFigure/types'
@@ -31,7 +30,6 @@ const ALLOCATION_PROBE = `
 const { heapStats } = require('bun:jsc')
 const { MOTION_BASE64 } = require(${JSON.stringify(join(ROOT, 'assets/exercise-figure'))})
 const { createChalkPlayer } = require(${JSON.stringify(join(ROOT, 'lib/exerciseFigure/chalk/player'))})
-const { BONE_FLOATS } = require(${JSON.stringify(join(ROOT, 'lib/exerciseFigure/chalk/renderer'))})
 const { createPonytail } = require(${JSON.stringify(join(ROOT, 'lib/exerciseFigure/chalk/ponytail'))})
 const ring = Array.from({ length: 1024 })
 function grown(fn) {
@@ -46,7 +44,7 @@ for (const name of ['kettlebell_swing', 'hip_thrust']) {
   const player = createChalkPlayer(name, MOTION_BASE64[name], { athlete: 'female' })
   const n = Math.round(player.period * 60)
   const bones = Array.from({ length: n + 1 }, (_, f) =>
-    player.packed((f / 60) % player.period).slice(0, BONE_FLOATS))
+    player.packed((f / 60) % player.period).slice())
   const tail = createPonytail(player.motion.consts)
   tail.reset(bones[0])
   const step = (i) => tail.step(bones[i % n], bones[(i % n) + 1])
@@ -70,7 +68,7 @@ function clip(name: string, laps = 2): Clip {
   const player = createChalkPlayer(name, MOTION_BASE64[name], { athlete: 'female' })
   const lap = Math.round(player.period * 60)
   const bones = Array.from({ length: lap * laps + 1 }, (_, f) =>
-    player.packed((f / 60) % player.period).slice(0, BONE_FLOATS)
+    player.packed((f / 60) % player.period).slice()
   )
   const made = { consts: player.motion.consts, bones, lap }
   clips.set(key, made)
@@ -297,7 +295,7 @@ describe('createPonytail', () => {
       ['trap_bar_deadlift', 0.25],
     ] as const) {
       const player = createChalkPlayer(name, MOTION_BASE64[name], { athlete: 'female' })
-      const B = player.packed(phase * player.period).slice(0, BONE_FLOATS)
+      const B = player.packed(phase * player.period).slice()
       const tail = createPonytail(player.motion.consts)
       tail.reset(B)
       for (let s = 0; s < SETTLE_STEPS; s++) tail.step(B, B, true)
@@ -328,7 +326,7 @@ describe('createPonytail', () => {
     const centre = pad.centre
     for (let k = 2; k < PONYTAIL_POINTS; k++) chain.set(centre, k * 3)
     expect(penetration(consts, chain)).toBeGreaterThan(0.05)
-    tail.clearEquipment(chain)
+    tail.clearEquipment(chain, bones[1])
     expect(penetration(consts, chain)).toBeLessThan(1e-9)
     expect(Array.from(tail.points)).toEqual(state)
   })

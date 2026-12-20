@@ -34,6 +34,7 @@ import { createPonytailGatePlayer, equipmentFit } from '../../lib/exerciseFigure
 import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import {
   colliderDistance,
+  createBarbellCollider,
   createPonytail,
   PONYTAIL_EQUIPMENT_RADIUS,
   PONYTAIL_HELD_BACK,
@@ -131,7 +132,7 @@ function restless(
   const tail = createPonytail(consts)
   let worst = 0
   for (const phase of [...STILL_PHASES, FIGURE_KEY_PHASE[clip] ?? 0]) {
-    const B = player.packed(phase * player.period).slice(0, BONE_FLOATS)
+    const B = player.packed(phase * player.period)
     tail.reset(B)
     for (let i = 0; i < STILL_SETTLE; i++) tail.step(B, B, true)
     for (let i = 0; i < STILL_WAIT; i++) tail.step(B, B)
@@ -153,6 +154,8 @@ export function run(clip: string): { result: ClipResult; trace: Trace } {
   const player = createPonytailGatePlayer(clip, MOTION_BASE64[clip])
   const consts = equipmentFit(player.motion.consts)
   const colliders = ponytailEquipment(consts)
+  const bar = consts.prop === 'barbell' ? createBarbellCollider() : null
+  if (bar) colliders.push(bar.shape)
   const start = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
   const result: ClipResult = {
     clip,
@@ -186,6 +189,7 @@ export function run(clip: string): { result: ClipResult; trace: Trace } {
       const t = start + (f > 0 ? pass.phase + f / pass.hz + jitter() * pass.jitter : 0)
       // The first frame is earlier than the clock's last tick, so each pass settles afresh.
       const block = player.packed(t)
+      bar?.update(block)
       const next = bones[f % (span + 1)]
       const P = chains[f % (span + 1)]
       next.set(block.subarray(0, BONE_FLOATS))
@@ -202,12 +206,14 @@ export function run(clip: string): { result: ClipResult; trace: Trace } {
       const scale = block[BONE_FLOATS + 11]
       for (let k = 0; k < N; k++)
         for (let a = 0; a < 3; a++) P[k * 3 + a] = block[BONE_FLOATS + SCENE_TAIL + k * 4 + a]
-      if (f < span) continue
-      const prev = bones[(f - span) % (span + 1)]
-      const last = chains[(f - span) % (span + 1)]
+      const previous = Math.max(0, f - span) % (span + 1)
+      const prev = bones[previous]
+      const last = chains[previous]
       // Whip over the frames' real time apart, scaled to 1/60 s: the tail, like the body, moves
       // further across a longer frame.
-      const per60 = 1 / 60 / (t - times[(f - span) % (span + 1)])
+      // The teaching pose and first frames already need clearance, even before a full
+      // span exists to measure whip.
+      const per60 = f < span ? 0 : 1 / 60 / (t - times[previous])
       let frameBad = false
       for (let k = 0; k < N; k++) {
         const i = k * 3
