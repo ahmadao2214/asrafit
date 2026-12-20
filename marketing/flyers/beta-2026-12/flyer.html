@@ -12,68 +12,81 @@
     display: flex; flex-direction: column;
   }
   .top { font-size: 22pt; }
-  .top .kicker { font-size: 19pt; }
-  h1 { font-size: 70pt; margin-top: .3in; }
-  .copy-b h1 { font-size: 64pt; }
-  .lede { font-size: 14pt; line-height: 1.38; margin-top: .14in; max-width: 6.4in; }
+  h1 { font-size: 75pt; margin-top: .22in; }
+  .sub { font-size: 25pt; margin-top: .1in; }
+  .lede { font-size: 14pt; line-height: 1.38; margin-top: .1in; max-width: 6.6in; }
 
-  .path { margin-top: .24in; padding: .16in .3in .18in; row-gap: .1in; column-gap: .1in; border-radius: .1in; }
+  .path { margin-top: .16in; padding: .12in .26in 0; column-gap: .08in; border-radius: .1in; }
   .sport { font-size: 10.5pt; padding: .05in .14in; }
-  .step { gap: .07in; }
+  .step { gap: .06in; padding-bottom: .2in; }
   .step figcaption { font-size: 10pt; }
   /* one clip pixel = --u; per-clip scale evens out the camera distance of each clip */
-  .path { --u: .0040in; }
+  .path { --u: .0029in; }
   .goblet img { height: calc(307 * var(--u)); }
   .jump img   { height: calc(293 * 1.42 * var(--u)); }
   .box img    { height: calc(407 * 1.12 * var(--u)); }
-  .arrow svg { width: .24in; height: .24in; }
-  .move { font-size: 48pt; }
+  .arrow svg { width: .2in; height: .2in; }
+  .spike { width: 4.45in; margin-top: -.3in; margin-right: -.26in; margin-left: -.75in; }
+  .spike figcaption { font-size: 34pt; left: 1.05in; bottom: .17in; }
 
-  .facts { margin-top: .22in; margin-bottom: .28in; gap: .14in .34in; font-size: 11pt; line-height: 1.36; }
-  .facts b { margin-bottom: .04in; color: var(--ink); }
+  .facts { margin-top: .2in; margin-bottom: .16in; gap: .14in .3in; font-size: 11pt; line-height: 1.36; }
+  .facts b { margin-bottom: .05in; color: var(--ink); }
+  .groups { font-size: 11pt; }
 
-  .cta { margin-top: auto; padding: .24in .24in .24in .34in; gap: .3in; border-radius: .1in; }
-  .cta h2 { font-size: 36pt; }
-  .cta .scan { font-size: 13pt; margin-top: .16in; }
-  .cta .url { font-size: 22pt; margin-top: .05in; }
+  .cta { margin-top: auto; padding: .26in .26in .26in .34in; gap: .3in; border-radius: .1in; }
+  .cta h2 { font-size: 33pt; }
+  .cta .scan { font-size: 13pt; margin-top: .14in; }
+  .no-free .cta h2 { font-size: 43pt; }
+  .no-free .cta .scan { margin-top: .12in; }
+  .cta .url { font-size: 24pt; margin-top: .05in; }
   .qr { width: 1.7in; height: 1.7in; }
+  .platforms { gap: .2in; margin-top: .13in; }
+  .platforms svg { width: .27in; height: .27in; }
 </style>
 </head>
 <body>
 <main class="sheet">
   <header class="top">
     <div class="brand"><svg viewBox="12 23 78 54" aria-hidden="true"><path fill-rule="evenodd" d="M12 77L42 23H55L60 77H46.5L45.5 65H32L25 77ZM36 54H45L44 38Z"/><path fill="#d8875b" d="M62 23H90L83 35H63ZM64 44H79L72 56H65Z"/></svg>ASRAFIT</div>
-    <div class="kicker">Beta testers wanted</div>
   </header>
 
-  <h1 data-copy="headline"><span>Strength training</span><span>for <em>your sport.</em></span></h1>
-  <p class="lede" data-copy="lede">Pick your sport and the days you can lift. ASRAFIT plans your week and guides you through the sets.</p>
+  <h1>Sign up for <em>beta.</em></h1>
+  <p class="sub">Strength training for your sport.</p>
+  <p class="lede" data-copy="lede">Start with basic lifts and work toward the moves you use in your sport, like the jump behind a volleyball spike.</p>
 
-  <section class="path" aria-label="Sample volleyball pathway">
-    <div class="sport">Example: Volleyball</div>
+  <section class="path" aria-label="Volleyball pathway: goblet squat, jump squat, box jump, spike">
+    <div class="sport">Volleyball</div>
     <figure class="step goblet"><img src="art/goblet_squat.png" alt=""><figcaption>Goblet squat</figcaption></figure>
     <div class="arrow"><svg viewBox="0 0 24 24"><path d="M3 12H21m-7-7 7 7-7 7"/></svg></div>
     <figure class="step jump"><img src="art/jump_squat.png" alt=""><figcaption>Jump squat</figcaption></figure>
     <div class="arrow"><svg viewBox="0 0 24 24"><path d="M3 12H21m-7-7 7 7-7 7"/></svg></div>
     <figure class="step box"><img src="art/box_jump.png" alt=""><figcaption>Box jump</figcaption></figure>
     <div class="arrow"><svg viewBox="0 0 24 24"><path d="M3 12H21m-7-7 7 7-7 7"/></svg></div>
-    <div class="move"><em>Spike.</em></div>
+    <figure class="spike"><img src="art/spike.png" alt=""><figcaption><em>Spike.</em></figcaption></figure>
   </section>
 
   <ul class="facts">
-    <li><b>28 training options</b><span>From badminton to wrestling, General Fitness included.</span></li>
-    <li><b>Gym, home or bodyweight</b><span>Tick the gear you own. A lift that needs gear you don’t have is swapped for the closest one you can do.</span></li>
-    <li><b>Ages 14 and up, adults included</b><span>Under 18? Get permission from a parent or guardian first.</span></li>
-    <li><b>iPhone, Android or the web</b><span>TestFlight on iPhone, the Android app, or the web app on a phone or computer.</span></li>
+    <li><b>28 training options</b><span class="details">From badminton to wrestling, General Fitness included.</span></li>
+    <li><b>Gym, home or bodyweight</b></li>
+    <li><b data-copy="age-head">Ages 14 and up</b><span class="details"><span data-copy="age-sub">Adults welcome.</span> Under 18? Get permission from a parent or guardian.</span></li>
   </ul>
 
   <footer class="cta">
     <div>
-      <h2>Two weeks <em>free.</em><br>No card required.</h2>
-      <p class="scan">Scan to get beta access</p>
+      <h2 class="free-on">Free for up to <em>six weeks.</em><br>No card required.</h2>
+      <h2 class="free-off">Get beta <em>access.</em></h2>
+      <p class="scan free-on">Scan to sign up or go to</p>
+      <p class="scan free-off">Scan the code or go to</p>
       <p class="url">asrafit.app</p>
     </div>
-    <div class="qr"><img src="qr.svg" alt="QR code to asrafit.app"></div>
+    <div class="qr-col">
+      <div class="qr"><img src="qr.svg" alt="QR code to asrafit.app"></div>
+      <div class="platforms" role="img" aria-label="On iPhone, Android and the web">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M17.1 1.1c.2 1.5-.5 3.1-1.4 4.1-.9 1.1-2.4 1.9-3.8 1.8-.2-1.5.5-3 1.4-4 1-1.1 2.5-1.8 3.8-1.9ZM20.7 8.4c-2.4 1.5-3.1 4.9-1.1 7.2.6.7 1.2 1.1 2 1.4-.4 1.2-1 2.4-1.9 3.6-1 1.4-2 2.7-3.6 2.7-1.5 0-2.1-.9-4.1-.9-1.9 0-2.7.9-4 .9-1.6 0-2.8-1.6-3.7-2.9C1.5 16.2 1 10.6 4 7.8c1.2-1.1 2.5-1.6 4.1-1.6 1.6 0 3 1 4.1 1 1 0 2.8-1.2 4.6-1.1 1.6 0 3 .7 3.9 2.3Z"/></svg>
+        <svg viewBox="0 -1 24 24" aria-hidden="true"><path stroke-width="2" d="M3 16a9 9 0 0118 0zm4-8L4.7 4m12.3 4 2.3-4M8 12h.1m7.9 0h.1"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.5" ry="9.5"/><path d="M3 9h18M3 15h18"/></svg>
+      </div>
+    </div>
   </footer>
 </main>
 <script src="copy.js"></script>
