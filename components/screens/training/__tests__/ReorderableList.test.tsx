@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { act, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -10,6 +10,7 @@ import config from '../../../../tamagui.config'
 // the row reports a new layout, which RN 0.88 doesn't reliably do). Only a
 // fresh instance draws the new order.
 const mockMounts: string[][] = []
+let mockLastProps: any = null
 let mockLastOnDragEnd: ((params: { from: number; to: number }) => void) | null = null
 
 jest.mock('react-native-draggable-flatlist', () => {
@@ -23,6 +24,9 @@ jest.mock('react-native-draggable-flatlist', () => {
     ReactActual.useEffect(() => {
       mockLastOnDragEnd = props.onDragEnd
     }, [props.onDragEnd])
+    ReactActual.useEffect(() => {
+      mockLastProps = props
+    }, [props])
     const byKey = new Map(props.data.map((item: any) => [props.keyExtractor(item), item]))
     return (
       <RNView testID="native-list">
@@ -49,8 +53,14 @@ jest.mock('react-native-draggable-flatlist', () => {
 jest.mock('react-native-gesture-handler', () => ({
   GestureHandlerRootView: ({ children }: any) => children,
 }))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
 import { ReorderableList } from '../ReorderableList'
+import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
+import type { WorkoutDetailData } from '../../../../lib/workoutScreens'
 
 function Harness() {
   const [items, setItems] = useState(['Split Squat', 'Glute Bridge', 'Dead Bug'])
@@ -82,6 +92,7 @@ describe('ReorderableList on native', () => {
   beforeEach(() => {
     mockMounts.length = 0
     mockLastOnDragEnd = null
+    mockLastProps = null
     // The list falls back to the web path under Jest; let it load the native list
     delete process.env.JEST_WORKER_ID
   })
@@ -144,5 +155,44 @@ describe('ReorderableList on native', () => {
     })
     act(() => mockLastOnDragEnd?.({ from: 1, to: 1 }))
     expect(mockMounts).toHaveLength(1)
+  })
+
+  // #407: on Android a pan over the whole row took every scroll from the page
+  it('leaves Workout detail rows to the page scroll, and keeps the whole grip draggable', () => {
+    const { getByTestId } = render(
+      <WorkoutDetailScreen
+        reorderable
+        data={
+          {
+            context: 'Train · Week 1',
+            name: 'Lower Body Foundation',
+            primaryLabel: 'Start Workout',
+            lifts: ['squat', 'bridge', 'plank'].map((id) => ({
+              id,
+              name: id,
+              prescription: '3 × 8',
+              note: '',
+            })),
+          } as unknown as WorkoutDetailData
+        }
+      />,
+      { wrapper: ({ children }) => <TamaguiProvider config={config}>{children}</TamaguiProvider> }
+    )
+
+    const strip = mockLastProps.dragHitSlop
+    expect(strip).toEqual({ left: 0, width: expect.any(Number) })
+    const grip = StyleSheet.flatten(getByTestId('workout-detail-lift-squat-grip').props.style)
+    const selectedBorder = 2
+    // A grip press outside the strip would pick a row up and never drop it
+    expect(strip.width).toBeGreaterThanOrEqual(grip.width + selectedBorder)
+    // Past the title's inset, the row belongs to the scroll view
+    expect(strip.width).toBeLessThanOrEqual(grip.width + 8)
+  })
+
+  it('leaves the drag area alone when no strip is given', () => {
+    render(<Harness />, {
+      wrapper: ({ children }) => <TamaguiProvider config={config}>{children}</TamaguiProvider>,
+    })
+    expect(mockLastProps.dragHitSlop).toBeUndefined()
   })
 })

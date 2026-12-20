@@ -1,0 +1,69 @@
+# Regression for #407: on Android, Workout details scrolled only from the area
+# above the lifts. The reorder list's pan claimed every vertical drag that
+# started on a lift row, so the page never moved.
+#
+# Starts at the top of Workout detail for an unlocked, uncompleted workout whose
+# lifts run below the fold (the grips must show; a locked workout has no reorder
+# list and can't catch this). Seeded E2E account only. See
+# .claude/skills/verify-wander-fit/features/workout-detail-scroll.md.
+#
+# FIRST_LIFT and LAST_LIFT are the first and last lift rows, as regexes that
+# cover the prescription too (e.g. "Goblet Squat.*").
+appId: com.offseason.asrafit
+---
+- assertVisible:
+    id: workout-detail-title
+- assertVisible: '${FIRST_LIFT}'
+- assertNotVisible: '${LAST_LIFT}'
+- takeScreenshot: native-detail-scroll-top
+
+# Drag up from the middle of a lift row. Before the fix nothing moved.
+- swipe:
+    from:
+      text: '${FIRST_LIFT}'
+    direction: UP
+- assertNotVisible:
+    id: workout-detail-title
+
+# The last lift is reachable with drags that start among the rows
+- repeat:
+    times: 5
+    while:
+      notVisible: '${LAST_LIFT}'
+    commands:
+      - swipe:
+          start: 60%, 65%
+          end: 60%, 25%
+- assertVisible: '${LAST_LIFT}'
+
+# The drags opened no lift and started no workout
+- assertNotVisible:
+    id: workout-detail-lift-sheet
+- assertNotVisible:
+    id: execute-title
+- assertVisible:
+    id: workout-detail-primary
+- takeScreenshot: native-detail-scroll-bottom
+
+# And back up, again from a row
+- swipe:
+    from:
+      text: '${LAST_LIFT}'
+    direction: DOWN
+- repeat:
+    times: 5
+    while:
+      notVisible:
+        id: workout-detail-title
+    commands:
+      - swipe:
+          start: 60%, 35%
+          end: 60%, 75%
+- assertVisible:
+    id: workout-detail-title
+
+# A plain tap on the same row still opens the lift
+- tapOn: '${FIRST_LIFT}'
+- assertVisible:
+    id: workout-detail-lift-sheet
+- takeScreenshot: native-detail-scroll-tap

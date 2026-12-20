@@ -519,6 +519,27 @@ describe('native queue reorder flow', () => {
   })
 })
 
+describe('native Workout detail scroll flow (#407)', () => {
+  const flowText = fs.readFileSync(
+    path.join(root, '.maestro/native/workout-detail-scroll.yaml'),
+    'utf8'
+  )
+
+  it('only uses testIDs that exist in the screens it drives', () => {
+    const sources = readNativeWorkoutSources()
+    const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
+    const missing = ids.filter((id) => !hasScreenTestId(sources, id))
+    expect(missing).toEqual([])
+  })
+
+  it('starts its first drag on a lift row and checks the page moved', () => {
+    const steps = parse(flowText.split(/^---$/m)[1])
+    const drag = steps.findIndex((s) => s.swipe)
+    expect(steps[drag].swipe).toEqual({ from: { text: '${FIRST_LIFT}' }, direction: 'UP' })
+    expect(steps[drag + 1]).toEqual({ assertNotVisible: { id: 'workout-detail-title' } })
+  })
+})
+
 describe('native no-auto-advance flow', () => {
   const flowPath = path.join(root, '.maestro/native/workout-no-auto-advance.yaml')
   const flowText = fs.readFileSync(flowPath, 'utf8')
