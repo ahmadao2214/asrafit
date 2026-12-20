@@ -166,9 +166,18 @@ automatically.
 
 ## Server pause for cutover and rollback
 
-1. Deploy the guard with the current issuer first. Block external traffic and
+**Before installing this guard**, explicitly stage `IDENTITY_CUTOVER_PAUSED=0`
+and `IDENTITY_CUTOVER_ACCESS=open` on each deployment intended to serve normal
+traffic. Include development, test, preview defaults and production. Check the
+active issuer. Missing settings deny private reads and writes, MCP access and
+webhook processing. Never override an existing freeze or automatically set
+these values from a release workflow. Test on an isolated deployment first.
+
+1. Install the approved guard with the current issuer. Confirm normal access
+   with a returning fixture before scheduling the move. Block external traffic and
    freeze account changes at both Clerk instances. Set the Convex deployment
-   variable `IDENTITY_CUTOVER_PAUSED=1` before the final snapshot. Only the
+   variable `IDENTITY_CUTOVER_PAUSED=1` before the final snapshot.
+   Confirm maintenance and set `IDENTITY_CUTOVER_ACCESS=closed`. Only the
    exact value `1` permits the internal mapping mutation in either direction.
    The read-only dry run can run at any time.
 2. Confirm a current session sees no private data, sign-up and writes fail,
@@ -183,9 +192,31 @@ automatically.
    has switched. On any mismatch keep the pause set. Reconcile pending webhook
    deliveries by source instance and subject. A 503 requests a retry but
    does not guarantee delivery.
-4. With general traffic still blocked, unset `IDENTITY_CUTOVER_PAUSED` for
-   verification on the selected build. Check fresh and retained sessions as
-   described below before reopening traffic. Reinstate the pause on failure.
+4. While paused, put the [verification record](controlled-verification/SPEC.md)
+   in `IDENTITY_CUTOVER_ACCESS` privately. Check its exact destination issuer,
+   subject and **original** Convex user ID against the reviewed pair. Set
+   `IDENTITY_CUTOVER_PAUSED=0` explicitly. Only that founder can read the
+   selected account views. Check plan, History and opt-out on the selected
+   build. Confirm that updates, sign-up, deletion, MCP and webhook processing
+   are still blocked. Test fresh and retained sessions. Reassert maintenance
+   immediately if any result is unexpected.
+5. For rollback, repeat maintenance and drain before reversing the mapping.
+   Repeat step 4 with the original issuer, original subject and same row.
+   To resume normal service in either direction, confirm the chosen issuer,
+   client and recovery path, complete private webhook reconciliation and
+   obtain sign-off. Raise and verify the pause, replace the record with
+   `IDENTITY_CUTOVER_ACCESS=open`, then set `IDENTITY_CUTOVER_PAUSED=0`.
+   Check reads and writes before lifting external restrictions.
+
+### Disposable rehearsal
+
+Run `bash scripts/progression/run.sh --cutover` with Node 22 and the local
+Convex binary used by the progression test. The launcher creates a fresh
+loopback database and two synthetic identity providers. It exercises signed
+HTTP requests and retained WebSockets across both mappings and reopening.
+It never uses a Clerk account. Real provider callbacks, the installed release
+and recovery clients, old-client retirement, backups and the complete
+directory collision check still need separate proof.
 
 ## Old installs
 

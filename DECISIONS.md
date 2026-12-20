@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-20 · Azhar · During the #303 verification window one returning founder can read the original plan and History. Athlete writes stay blocked through verification and the rollback check.
 - 2026-12-19 · Builder · Both pulldown grips use a cable attached to the moving clamp and fixed pulley. Drop Landing has its own clip so it can hold the squat without a rebound (#391, #392).
 - 2026-12-19 · Azhar · The signed-in feedback limit is switched by the Convex env var `FEEDBACK_RATE_LIMIT_PER_HOUR` (unset → 20, a positive number → that, `off`/`0` → none, unreadable → 20) and never applies to internal testers. Production runs with `off` during the beta, and the variable is removed before the public release · beta testers should never be stopped from reporting, and the default protects the public app (scripts/feedback/README.md).
 - 2026-12-19 · Builder · The in-app feedback limit goes from 10 to 20 a rolling hour (ratings, bugs and ideas together), and a refusal tells the athlete how many minutes until they can send more · the limit only guards against abuse, and a keen tester sent 10 in nine minutes on 2026-12-19 and then got Convex's raw "Server Error".

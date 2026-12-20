@@ -102,6 +102,6 @@ export const seed = internalMutation({
         })
       }
     }
-    return { programId, templates }
+    return { userId, programId, templates }
   },
 })
