@@ -2,6 +2,7 @@ import React from 'react'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 
 // "+ Add set": an opt-in extra set is logged like any other; one left
 // unlogged is dropped when the athlete moves on, finishes or pauses.
@@ -214,6 +215,31 @@ describe('+ Add set', () => {
     const saved = mockPause.mock.calls.at(-1)?.[0]
     expect(saved.exercises[0].sets).toHaveLength(2)
     expect(saved.exercises[0].completed).toBe(true)
+  })
+
+  it('clears an extra logged and autosaved on this screen', async () => {
+    jest.useFakeTimers()
+    try {
+      const { getByTestId } = renderAllLogged()
+      fireEvent.press(getByTestId('execute-add-set'))
+      fireEvent.press(getByTestId('execute-primary'))
+      await act(async () => {
+        jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+      })
+      expect(mockUpdateProgress.mock.calls.at(-1)?.[0].exercises[0].sets[2]).toMatchObject({
+        completed: true,
+      })
+      fireEvent.press(getByTestId('execute-set-3-edit'))
+      fireEvent.press(getByTestId('execute-set-edit-unlog'))
+      await act(async () => {
+        jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+      })
+      const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
+      expect(saved.baseExercises[0].sets[2]).toMatchObject({ completed: true })
+      expect(saved.exercises[0].sets[2]).toEqual(open)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('sends an explicit clear on Exit after unlogging a saved extra set', async () => {
