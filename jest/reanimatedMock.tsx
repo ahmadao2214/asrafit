@@ -20,6 +20,8 @@ export const Easing = {
   bezier: () => ({ factory: () => identity }),
 }
 
+export const ReduceMotion = { System: 'system', Always: 'always', Never: 'never' } as const
+
 export function useSharedValue<T>(initial: T) {
   const ref = useRef<{ value: T; get: () => T; set: (next: T) => void } | null>(null)
   if (!ref.current) {

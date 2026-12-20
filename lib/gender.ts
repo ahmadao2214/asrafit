@@ -1,6 +1,8 @@
 /**
  * The optional gender an athlete can add to their profile (#293). It is shown
- * on Profile and nowhere else: no prescription, eligibility check, analytics
+ * on Profile, and it has one other reader: the exercise figure, which draws
+ * the female athlete for Female (`athleteForGender` in
+ * lib/exerciseFigure/athlete.ts). No prescription, eligibility check, analytics
  * event or assistant response may read it. Pure, so the copy is testable.
  */
 export type Gender = 'male' | 'female'
@@ -15,7 +17,7 @@ export const GENDER_CHOICES: readonly { value: GenderAnswer; label: string }[] =
 ]
 
 export const GENDER_REASON =
-  "You can add your gender to your private profile. It won't change your training plan."
+  "You can add your gender to your private profile. It picks the athlete in your exercise demos and won't change your training plan."
 
 export function genderLabel(answer: GenderAnswer): string {
   return GENDER_CHOICES.find((choice) => choice.value === answer)!.label

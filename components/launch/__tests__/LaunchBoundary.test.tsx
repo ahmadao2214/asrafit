@@ -4,7 +4,8 @@ import { Image as SvgImage } from 'react-native-svg'
 import { withTiming } from 'react-native-reanimated'
 import { act, render } from '@testing-library/react-native'
 import { LaunchBoundary } from '../LaunchBoundary'
-import { LaunchArt, LAUNCH_EXIT_MS, drawnFraction, exitFrame, markCenter } from '../LaunchArt'
+import { LaunchArt, LAUNCH_EXIT_MS, exitFrame, markCenter } from '../LaunchArt'
+import { drawnFraction } from '../SplashMark'
 import { LaunchContext, useTodayLaunch, WelcomeMarkContext } from '../LaunchContext'
 
 jest.mock('react-native-worklets', () => ({ scheduleOnRN: (fn: () => void) => fn() }))
@@ -18,8 +19,8 @@ let mockReduced: boolean | null = false
 jest.mock('expo-router', () => ({ useSegments: () => mockSegments }))
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced }))
 const mockMarkInteractive = jest.fn()
-jest.mock('expo-observe', () => ({
-  Observe: { markInteractive: (...args: unknown[]) => mockMarkInteractive(...args) },
+jest.mock('../../../lib/observeRuntime', () => ({
+  markObserveInteractive: (...args: unknown[]) => mockMarkInteractive(...args),
 }))
 
 function Destination({ status }: { status: 'loading' | 'today' | 'paused' | 'signed-out' }) {

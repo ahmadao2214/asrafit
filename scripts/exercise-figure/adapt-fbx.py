@@ -375,24 +375,28 @@ SEAT_P = np.array([0.0, 0.04, 0.42 + 0.10])
 
 
 def lift_pulldown(phi, grip):
-    s = cyc(phi)  # 0 = arms up, 1 = bar at upper chest
-    lean = 0.10 + 0.10 * s
-    Rp = rot_axis([1, 0, 0], -lean * 0.4)
-    Rc = rot_axis([1, 0, 0], -lean * 0.6)
-    w = 0.40 if grip == 'wide' else 0.12
+    # Pull straight down from the pulley to the upper chest. Keep the pelvis planted
+    # and allow a little thoracic extension as the elbows drive down.
+    s = cyc(phi)
+    wide = grip == 'wide'
+    bar_z = (1.58 if wide else 1.63) * (1 - s) + 1.015 * s
+    x = .48 if wide else .115
+    drop = (x - .42) * .07 / .18 if wide else 0  # slope of the angled grips
     arms = {}
-    for sd in 'lr':
-        sgn = 1.0 if sd == 'l' else -1.0
-
-        def wrist(J, R, sgn=sgn, sd=sd):
-            sh = J[f'upperarm_{sd}']
-            top = np.array([sgn * w, sh[1] - 0.08, sh[2] + math.sqrt(max(0.53 ** 2 - (w - abs(sh[0])) ** 2 - 0.0064, 0.04))])
-            bot = np.array([sgn * w, sh[1] - 0.16, sh[2] + 0.06])
-            return lerp(top, bot, s)
-        pole = [sgn * (0.9 if grip == 'wide' else 0.15), 0.4 if grip == 'wide' else -0.2, -1.0]
-        arms[sd] = {'wrist': wrist, 'pole': pole, 'knuckle': [-sgn, 0, 0]}
-    fr, arms = pose(SEAT_P, Rp, Rc, arms, seated_legs())
-    fr['prop_M'] = barbell_M(arms)
+    legs = seated_legs()
+    for side, sign in (('l', 1), ('r', -1)):
+        target = np.array([sign * x, 0, bar_z - drop])
+        pole = [sign * (.8 if wide else .36), .20 if wide else -.30, -1]
+        # Solve to the grip first, then back up the forearm by the wrist-to-bar offset.
+        def wrist(J, R, side=side, target=target, pole=pole):
+            offset = HAND[side]['grip'][0]
+            elbow, palm = ik2(J['upperarm_' + side], target, L_UA[side], L_FA[side] + offset, pole)
+            return palm - unit(palm - elbow) * offset
+        arms[side] = {'wrist': wrist, 'pole': pole, 'knuckle': [-sign, 0, .39 if wide else 0]}
+        legs[side]['ankle'][1] = -.39
+    fr, _ = pose(np.array([0., .085, .52]), STAND, rot_axis([1, 0, 0], -.10 - .06 * s),
+                 arms, legs)
+    fr['prop_M'] = M4(STAND, [0, 0, bar_z])
     fr['prop2_M'] = None
     return fr
 
@@ -605,6 +609,8 @@ LIFTS = {
 ENVS = {
     'bench_y': BENCH_FLAT_Y,
     'bench_x': BENCH_FLAT_X,
+    # Seat top, roller centre, pulley centre, roller distance forward of pulley (metres).
+    'lat_machine': (np.eye(4), [.42, .62, 1.90, .23]),
     'incline_056': incline_env(0.56),
     'incline_070': incline_env(0.70),
 }

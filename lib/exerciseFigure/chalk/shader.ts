@@ -1,10 +1,29 @@
+import { HAIR_HIGH, HAIR_LOW, WIDTH } from './female'
+import { TAIL_POINTS, TAIL_RINGS, TAIL_SIDES } from './tail'
+
+const f = (x: number) => (Number.isInteger(x) ? `${x}.` : String(x))
+
+/** The female torso's width by height, so her kit seams sit where the standard athlete's do. */
+const SLIM = (() => {
+  let fn = 'fn slim(z:f32)->f32{let q=z*1000.;'
+  for (let i = 1; i < WIDTH.length; i++) {
+    const [z0, w0] = WIDTH[i - 1]
+    const [z1, w1] = WIDTH[i]
+    fn += `if(q<${f(z1)}){return mix(${f(w0)},${f(w1)},smoothstep(${f(z0)},${f(z1)},q));}`
+  }
+  return fn + `return ${f(WIDTH[WIDTH.length - 1][1])};}`
+})()
+
 /** Warm skin, sleeveless kit and Chalk-Cel lighting. The second pass resolves four
- * material/depth samples and draws the silhouette at a constant screen width. */
+ * material/depth samples and draws the silhouette at a constant screen width.
+ * `scene.hair.x` is 1 for the female athlete: her kit, her hair and the ponytail lofted from
+ * `scene.tail`. At 0 every value is computed exactly as before she existed. */
 export const CHALK_SHADER = /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
  equipment:array<mat4x4f,3>,
  dims:vec4f, flags:vec4f,
+ hair:vec4f, tail:array<vec4f,${TAIL_POINTS}>,
  viewport:vec4f
 }
 struct Palette {
@@ -80,6 +99,32 @@ struct Out {
  @location(1) mat:vec4f, @location(2) local:vec3f,
  @location(3) world:vec3f, @location(4) @interpolate(flat) hand:u32, @location(5) facing:f32
 }
+${SLIM}
+fn tailPoint(i:i32)->vec3f{return scene.tail[clamp(i,0,${TAIL_POINTS - 1})].xyz;}
+// Catmull-Rom through the chain, t from 0 at the tie to 1 at the tip.
+fn centre(t:f32)->vec3f{
+ let s=t*${f(TAIL_POINTS - 1)};let i=min(${TAIL_POINTS - 2},i32(floor(s)));let u=s-f32(i);
+ let a=tailPoint(i-1);let b=tailPoint(i);let c=tailPoint(i+1);let d=tailPoint(i+2);
+ return .5*(2.*b+(c-a)*u+(2.*a-5.*b+4.*c-d)*u*u+(3.*b-3.*c+d-a)*u*u*u);
+}
+fn girth(t:f32)->f32{let e=smoothstep(.5,1.,t);return .0145+.0165*smoothstep(.03,.5,t)-.021*e*sqrt(sqrt(e));}
+struct TailVertex { p:vec3f, n:vec3f }
+// One vertex of the tube: rings carried along the curve with a frame that starts at the head's
+// side axis and is kept square to the curve ring by ring, so the tube never twists.
+fn tailVertex(ring:u32,side:u32,head:mat4x4f)->TailVertex{
+ var out:TailVertex;
+ if(ring>=${TAIL_RINGS}u){let a=centre(.985);let b=centre(1.);out.p=b;out.n=normalize(b-a);return out;}
+ var x=head[0].xyz;var z=vec3f(0.,0.,1.);var t=0.;
+ for(var r=0u;r<=ring;r++){
+  t=f32(r)/${f(TAIL_RINGS - 1)}*.985;
+  z=normalize(centre(min(1.,t+.02))-centre(max(0.,t-.02)));
+  x=normalize(x-z*dot(x,z));
+ }
+ let y=cross(z,x);let a=6.2831853*f32(side)/${f(TAIL_SIDES)};
+ out.p=centre(t)+(x*cos(a)+y*(sin(a)*.82))*girth(t);
+ out.n=normalize(x*(cos(a)*.82)+y*sin(a));
+ return out;
+}
 fn matrix(j:u32)->mat4x4f {
  if(j<55u){return bone[j];}
  return scene.equipment[j-55u];
@@ -91,6 +136,11 @@ fn deform(v:In)->Out{
  let xf=a*(1.-w)+b*w;
  var p=(xf*vec4f(v.point.xyz,1.)).xyz;
  var n=(xf*vec4f(v.normal.xyz,0.)).xyz;
+ var local=v.point.xyz;
+ if(v.joints.w==8u){
+  let tv=tailVertex(u32(v.point.x),u32(v.point.y),a);p=tv.p;n=tv.n;
+  local=transpose(mat3x3f(a[0].xyz,a[1].xyz,a[2].xyz))*(p-a[3].xyz);
+ }
  if(v.joints.x<55u){
   if(v.joints.w==1u || v.joints.w==2u){
    let center=vec4f(select(v.point.x,v.m0.x*.255-.128+sign(v.point.x)*.191,v.joints.w==2u),0.,v.point.z,1.);
@@ -133,7 +183,7 @@ fn deform(v:In)->Out{
  let prim=dot(v.m0,paint.primary[0])+dot(v.m1,paint.primary[1])+dot(v.m2,paint.primary[2])+dot(v.m3,paint.primary[3]);
  let supp=dot(v.m0,paint.support[0])+dot(v.m1,paint.support[1])+dot(v.m2,paint.support[2])+dot(v.m3,paint.support[3]);
  out.mat=vec4f(v.point.w,v.normal.w,select(prim,0.,v.joints.w==2u),select(supp,0.,v.joints.w==2u));
- out.facing=dot(xf[1].xyz,scene.dir.xyz);out.local=v.point.xyz;out.world=p;out.hand=v.joints.w;
+ out.facing=dot(xf[1].xyz,scene.dir.xyz);out.local=local;out.world=p;out.hand=v.joints.w;
  return out;
 }
 @vertex fn skin(v:In)->Out{return deform(v);}
@@ -164,7 +214,10 @@ fn insideGrip(p:vec3f)->bool {
 @fragment fn chalkCel(v:Out)->@location(0) vec4f {
  let N=normalize(v.normal);
 
- let m=v.mat.x;let p=v.local;
+ let her=scene.hair.x>.5;
+ let m=v.mat.x;var p=v.local;
+ // Her torso and bridge are narrower in bind space; seams are placed in the standard build.
+ if(her){if(v.hand==3u){p.x/=slim(p.z);}if(v.hand==6u){p.x/=.80;}}
  let grain=hash(floor(v.position.xy));
  let key=dot(N,normalize(vec3f(-.58,.77,.52)));
  let hl=key*.5+.5;
@@ -182,15 +235,15 @@ fn insideGrip(p:vec3f)->bool {
  let bridge=v.hand==6u;
  let fabric=trunk || bridge;
  let belt=trunk && z>.081 && z<.114;
- let hem=leg && abs(z+.216)<.003;
+ let hem=leg && abs(z+select(.216,.175,her))<.003;
  var jerseyMask=false;
  if(m<1.5){
-  col=mix(col,kit,smoothstep(.42,.58,m));
+  col=mix(col,kit,smoothstep(.42,.58,m)*select(1.,smoothstep(-.180,-.176,z),leg && her));
   if(belt || hem){col=paint.trim.rgb;}
   if(fabric){
    let collar=.558-.096*max(0.,1.-ax*ax/.0085)*smoothstep(.0,.092,-p.y);
    let armhole=.175-.047*smoothstep(.355,.49,z)+.021*smoothstep(.44,.52,z);
-   let inside=min(collar-z,armhole-ax+.12*(1.-smoothstep(.30,.42,z)));
+   let inside=min(collar-z,armhole-select(0.,.07*smoothstep(.0,.045,p.y)*smoothstep(.33,.42,z),her)-ax+.12*(1.-smoothstep(.30,.42,z)));
    jerseyMask=inside>.012 && z>.117;
    col=mix(col,mix(paint.trim.rgb,shirt,smoothstep(.006,.012,inside)),smoothstep(-.003,.002,inside)*smoothstep(.109,.117,z));
   }
@@ -215,6 +268,9 @@ fn insideGrip(p:vec3f)->bool {
  }else{
   col=mix(paint.trim.rgb,shirt,.19+.31*shade)+.075*catchlight;
  }
+ // Hair: the ponytail, and the head behind the hairline.
+ let hairy=her && (v.hand==8u || (v.hand==5u && p.z+.92*p.y-.705+.9*abs(p.x)*max(0.,-p.y-.02)>0.));
+ if(hairy){col=mix(vec3f(${HAIR_LOW.join(',')}),vec3f(${HAIR_HIGH.join(',')}),shade)+.05*catchlight;}
  // Keep the texture centered on the pigment, independent of board color.
  col+=vec3f(.09*(.5-grain)*select(.25,.48,m<.5 && !jerseyMask));
  col*=mix(1.,v.mat.y,.35);
@@ -284,8 +340,9 @@ fn insideGrip(p:vec3f)->bool {
  // Alpha is a compact classification for the multisample resolve.
  // 1..7 = skin, jersey, shorts, shoe, load, handle, set. 8 = primary.
  var material=select(1.,2.,jerseyMask);
- if(m>.5){material=select(3.,4.,m>1.5);}
+ if(m>.5 && !(her && leg && m<1.5 && z<-.178)){material=select(3.,4.,m>1.5);}
  if(m>5.5){material=select(5.,select(6.,7.,m>7.5),m>6.5);}
+ if(hairy){material=7.;}
  if(inside>.86){material=8.;}
  if(seat && ax<.007){material=9.;}
  return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);

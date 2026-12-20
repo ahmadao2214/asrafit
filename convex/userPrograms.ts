@@ -25,7 +25,7 @@ import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
-import { getCurrentUser, requireCurrentUser } from './authHelpers'
+import { getActiveIdentity, getCurrentUser, requireCurrentUser } from './authHelpers'
 
 /**
  * User Programs - Active State Management
@@ -254,7 +254,7 @@ export const getProgressSummary = query({
     timezoneOffsetMinutes: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) return null
 
     const user = await ctx.db
@@ -362,7 +362,7 @@ export const getProgressSummary = query({
 export const getUnlockedPhases = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) return null
 
     const user = await ctx.db
@@ -399,7 +399,7 @@ export const getUnlockedPhases = query({
 export const getIntakeHistory = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) return null
 
     const user = await ctx.db
@@ -518,7 +518,7 @@ export const completeIntake = mutation({
     ...athleteDayArgs,
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -712,7 +712,7 @@ export const advanceToNextDay = mutation({
     sessionId: v.optional(v.id('gpp_workout_sessions')),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -828,7 +828,7 @@ export const advanceToNextDay = mutation({
 export const deleteProgram = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -982,7 +982,7 @@ export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Pro
 export const getReassessmentStatus = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) return null
 
     const user = await ctx.db
@@ -1086,7 +1086,7 @@ export const completeReassessment = mutation({
     decision: v.optional(v.union(v.literal('move_on'), v.literal('repeat'))),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }

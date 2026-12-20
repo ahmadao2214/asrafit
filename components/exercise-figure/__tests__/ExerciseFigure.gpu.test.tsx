@@ -1,6 +1,9 @@
 import React from 'react'
 import { PixelRatio, Text } from 'react-native'
 import { act, render } from '@testing-library/react-native'
+import { MOTION_BASE64 } from '../../../assets/exercise-figure'
+import { FIGURE_KEY_PHASE } from '../../../lib/exerciseFigure/clips'
+import { createChalkPlayer } from '../../../lib/exerciseFigure/chalk/player'
 import { deriveFigurePalette } from '../../../lib/exerciseFigure/palette'
 import type { FigureRenderer, FigureRendererOptions } from '../../../lib/exerciseFigure/types'
 import { ExerciseFigure, MAX_FIGURE_PIXEL_RATIO } from '../ExerciseFigure'
@@ -206,6 +209,38 @@ describe('ExerciseFigure on a GPU', () => {
     expect(made[1].render).toHaveBeenCalled()
     // made[0].render throws once destroyed, which would have switched to the fallback
     expect(view.queryByTestId('exercise-figure-fallback')).toBeNull()
+  })
+
+  it('starts a new exercise at its teaching pose during playback without replacing the GPU', async () => {
+    const gpu = installGpu()
+    const { createRenderer } = makeRenderers()
+    const first = jest.fn((_t: number) => packed)
+    const clip = 'single_leg_hip_thrust'
+    const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
+    const start = FIGURE_KEY_PHASE[clip] * player.period
+    const second = jest.fn((t: number) => player.packed(t))
+    const figure = (getPacked: (t: number) => Float32Array, initialTime: number) => (
+      <ExerciseFigure
+        palette={PALETTE}
+        createRenderer={createRenderer}
+        getPacked={getPacked}
+        initialTime={initialTime}
+        width={330}
+        height={330}
+      />
+    )
+    const view = render(figure(first, 9.647))
+    await flush()
+    await runFrame()
+    await act(async () => gpu.device.workDone.splice(0).forEach((done) => done()))
+    await runFrame()
+    expect(first.mock.calls.at(-1)?.[0]).toBeCloseTo(9.663)
+    await act(async () => gpu.device.workDone.splice(0).forEach((done) => done()))
+    view.rerender(figure(second, start))
+    await flush()
+    await runFrame()
+    expect(second).toHaveBeenCalledWith(start)
+    expect(gpu.device.destroy).not.toHaveBeenCalled()
   })
 
   it('holds one still frame while paused, follows the pose source, and loops again after', async () => {

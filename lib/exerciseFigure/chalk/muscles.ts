@@ -94,6 +94,8 @@ export const MUSCLE_PROFILES = {
   jump: profile(['quads', 'glutes', 'calves'], ['hamstrings', 'core']), // spec reference (box jump)
   lateralBound: profile(['glutes', 'quads'], ['calves', 'hamstrings', 'core']),
   pogo: profile(['calves'], ['quads']),
+  // Snap down: an absorbed drop into a stuck quarter squat, no take-off, so no calves.
+  landing: profile(['quads', 'glutes'], ['hamstrings', 'core']),
   lateralShuffle: profile(['quads', 'glutes'], ['calves']),
 
   // Vertical and horizontal pulls
@@ -267,10 +269,12 @@ export const MUSCLE_PROFILE_BY_SLUG: Readonly<Record<string, MuscleProfileName>>
   deceleration_skater_jump: 'lateralBound',
   depth_jump: 'jump',
   drop_jump: 'jump',
+  drop_landing: 'landing',
   lateral_lunge: 'lateralSquat',
   lateral_shuffle: 'lateralShuffle',
   lateral_step_up: 'stepUp',
   pogo_hops: 'pogo',
+  snap_down: 'landing',
   single_leg_hip_thrust: 'hipThrust',
   single_leg_squat_box: 'singleLegSquat',
   standing_long_jump: 'jump',

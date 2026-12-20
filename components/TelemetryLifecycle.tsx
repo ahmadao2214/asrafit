@@ -2,13 +2,13 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { useSegments } from 'expo-router'
-import { Observe } from 'expo-observe'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import { useAuth } from '../hooks/useAuth'
 import { useAnalytics, type TelemetryPlatform } from '../lib/analytics'
 import { normalizeRouteSegments } from '../lib/analyticsRoutes'
 import { OBSERVE_ENABLED, observeConsent, type ObserveConsentValue } from '../lib/observe'
+import { setObserveConsent } from '../lib/observeRuntime'
 import {
   activeReplayProvider,
   replayBuildEnabled,
@@ -115,7 +115,7 @@ export function TelemetryLifecycle() {
   useEffect(() => {
     if (!consent || consent === appliedConsent.current) return
     appliedConsent.current = consent
-    Observe.setConsent(consent).catch((error: unknown) => {
+    setObserveConsent(consent).catch((error: unknown) => {
       appliedConsent.current = null
       console.warn('Observe consent failed:', error)
     })

@@ -12,7 +12,7 @@ NAME="Sign-in to Today self-check"
 JOURNEY=""
 FIRST_RUN=""
 MAX_MINUTES=5
-AGENT_DEVICE_VERSION=0.21.37
+AGENT_DEVICE_VERSION=0.22.6
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --port) PORT="$2"; shift 2 ;;

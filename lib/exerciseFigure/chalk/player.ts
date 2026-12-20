@@ -1,8 +1,12 @@
 import { base64ToBytes, createFrameInputs, decodeMotion, sampleMotion } from '../motion'
+import type { Athlete } from '../athlete'
 import type { ClipConsts, CreateFigureRenderer, FigureCamera } from '../types'
+import { narrow } from './female'
+import { PONYTAIL_HELD_BACK, PONYTAIL_POINTS, createPonytail } from './ponytail'
 import { orbitBounds } from './orbit'
-import { adapt, rollTable, smooth, clearStep } from './pose'
-import { BONE_FLOATS, SCENE_FLOATS, createChalkRenderer } from './renderer'
+import { adapt, rollTable, smooth, clearStep, PROP_MATRIX } from './pose'
+import { BONE_FLOATS, SCENE_FLOATS, SCENE_HAIR, SCENE_TAIL, createChalkRenderer } from './renderer'
+import { TAIL_BONE } from './tail'
 
 /** Whole-loop fits for the new teaching views, in projected metres.
  * [yaw, pitch, horizontal center, vertical center, width, floor, half ground line / width].
@@ -20,6 +24,21 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   plank: [64, 7, -0.146388, 0.166582, 1.920222, -0.076812, 0.46],
 }
 
+/**
+ * Her ponytail reaches past the crop fitted to the standard athlete in these clips, lying on
+ * her back, folded over or face down. [sideways shift in half-widths, zoom-out factor] keeps the tail and
+ * the shoes in the frame. `ponytail-gate.ts` checks every clip's tail is inside.
+ */
+const FEMALE_CROP: Record<string, readonly [number, number]> = {
+  glute_bridge: [0.17, 1.1],
+  single_leg_glute_bridge: [0.11, 1.04],
+  wgs: [-0.05, 1.08],
+  plank: [-0.03, 1.05],
+  plank_shoulder_taps: [-0.02, 1.03],
+  push_up: [-0.03, 1.04],
+  stability_ball_plank: [0, 1.08],
+}
+
 function viewFor(clip: string, camera: FigureCamera) {
   const [yaw, pitch, uc, zc, width, floor, line] = VIEWS[clip] ?? [
     (Math.atan2(camera.right[1], camera.right[0]) * 180) / Math.PI,
@@ -34,7 +53,7 @@ function viewFor(clip: string, camera: FigureCamera) {
 }
 
 /** Adjust only the rendered platform. Keep the recording and its joint tracks intact. */
-function equipmentFit(c: ClipConsts): ClipConsts {
+export function equipmentFit(c: ClipConsts): ClipConsts {
   if (!c.envDims || !c.envM) return c
   const [x, y, z, r] = c.envDims
   if (c.clip === 'feet_elevated_inverted_row') return { ...c, envDims: [x, y, 0.425, r] } // measured heel height
@@ -47,8 +66,138 @@ function equipmentFit(c: ClipConsts): ClipConsts {
   return c
 }
 
+function matrix(block: Float32Array, offset: number, m: number[][] | null | undefined) {
+  if (!m) return
+  for (let col = 0; col < 4; col++)
+    for (let row = 0; row < 4; row++) block[offset + col * 4 + row] = m[row][col]
+}
+
+/** The ponytail steps on a fixed 60 Hz clock, whatever the display rate. */
+const TICK = 1 / 60
+/** Half a second at the first pose, so the tail starts hanging, not falling. */
+const SETTLE_STEPS = 30
+/** A longer gap (a seek, a still frame, the app in the background) settles the tail again. */
+const MAX_GAP = 0.25
+
+/**
+ * The female athlete's ponytail, advanced by the figure's clock. The chain is simulated at
+ * fixed 60 Hz ticks, so a 120 Hz screen and dropped frames give the same motion. Between
+ * ticks it moves with the head, so its root never leaves the tie.
+ */
+function createTailClock(
+  clip: string,
+  consts: ClipConsts,
+  motion: ReturnType<typeof decodeMotion>,
+  rolls: ReturnType<typeof rollTable>,
+  period: number
+) {
+  const tail = createPonytail(consts)
+  const frame = createFrameInputs(motion)
+  const prev = new Float32Array(PROP_MATRIX + 16)
+  const next = new Float32Array(prev.length)
+  /** The chain at the tick before the last, and the chain drawn this frame. */
+  const before = new Float64Array(PONYTAIL_POINTS * 3)
+  const drawn = new Float64Array(PONYTAIL_POINTS * 3)
+  /** The head bone at the tick before the last. */
+  const beforeHead = new Float32Array(16)
+  /** Clip time of the last tick, and of the last frame. */
+  let time = NaN
+  let last = NaN
+  function bonesAt(t: number, out: Float32Array) {
+    sampleMotion(motion, t, frame)
+    if (clip === 'lateral_step_up_clean') clearStep(frame)
+    narrow(frame.joints)
+    adapt(frame, rolls, t / period, out)
+    if (consts.prop === 'barbell') matrix(out, PROP_MATRIX, frame.propM)
+  }
+  function tick() {
+    before.set(tail.points)
+    for (let i = 0; i < 16; i++) beforeHead[i] = prev[TAIL_BONE * 16 + i]
+    time += TICK
+    bonesAt(time, next)
+    tail.step(prev, next)
+    prev.set(next)
+  }
+  function settle(t: number) {
+    time = t
+    bonesAt(time, prev)
+    tail.reset(prev)
+    for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
+    before.set(tail.points)
+    for (let i = 0; i < 16; i++) beforeHead[i] = prev[TAIL_BONE * 16 + i]
+  }
+  /**
+   * Step up to time `t`, then write the chain for the bones already in `block`.
+   *
+   * The chain drawn is blended between the last two ticks by how far `t` is past the last, so
+   * it moves continuously with time. Drawing the last tick as it stands would make a frame
+   * that lands where a tick falls due get 0 or 2 ticks on timestamp jitter alone, and the tail
+   * would stutter at any display rate that isn't exactly 60 Hz or 120 Hz. The blend is pushed
+   * back out of the equipment, which a straight line between two clear chains can cut into.
+   */
+  return function write(t: number, block: Float32Array) {
+    if (!(t >= last) || t - last > MAX_GAP) settle(t)
+    while (time + TICK <= t) tick()
+    last = t
+    // Each tick's chain in its own head's frame, blended by how far `t` is past the last
+    // tick, then out through the head now: the tail turns and moves with the head between
+    // ticks, so its root never leaves the tie.
+    const P = tail.points
+    const u = (t - time) / TICK
+    const h = TAIL_BONE * 16
+    for (let k = 0; k < PONYTAIL_POINTS; k++) {
+      const i = k * 3
+      const bx = before[i] - beforeHead[12]
+      const by = before[i + 1] - beforeHead[13]
+      const bz = before[i + 2] - beforeHead[14]
+      const px = P[i] - prev[h + 12]
+      const py = P[i + 1] - prev[h + 13]
+      const pz = P[i + 2] - prev[h + 14]
+      let x = block[h + 12]
+      let y = block[h + 13]
+      let z = block[h + 14]
+      for (let c = 0; c < 3; c++) {
+        const from =
+          beforeHead[c * 4] * bx + beforeHead[c * 4 + 1] * by + beforeHead[c * 4 + 2] * bz
+        const to = prev[h + c * 4] * px + prev[h + c * 4 + 1] * py + prev[h + c * 4 + 2] * pz
+        const local = from + (to - from) * u
+        x += block[h + c * 4] * local
+        y += block[h + c * 4 + 1] * local
+        z += block[h + c * 4 + 2] * local
+      }
+      drawn[i] = x
+      drawn[i + 1] = y
+      drawn[i + 2] = z
+    }
+    tail.clearEquipment(drawn, block)
+    for (let k = 0; k < PONYTAIL_POINTS; k++) {
+      const o = BONE_FLOATS + SCENE_TAIL + k * 4
+      block[o] = drawn[k * 3]
+      block[o + 1] = drawn[k * 3 + 1]
+      block[o + 2] = drawn[k * 3 + 2]
+    }
+  }
+}
+
+export type ChalkPlayerOptions = {
+  /** Which athlete to draw. Defaults to the standard athlete. */
+  athlete?: Athlete
+}
+
 /** Clip-local state is reused throughout a loop, including paused redraws. */
-export function createChalkPlayer(clip: string, base64: string) {
+export function createChalkPlayer(clip: string, base64: string, options: ChalkPlayerOptions = {}) {
+  // A clip whose ponytail still fails its checks draws the standard athlete until it's repaired.
+  const athlete: Athlete =
+    options.athlete === 'female' && !PONYTAIL_HELD_BACK.has(clip) ? 'female' : 'standard'
+  return createPlayer(clip, base64, athlete)
+}
+
+/** Measure the female tail even on clips that still fall back in the app. */
+export function createPonytailGatePlayer(clip: string, base64: string) {
+  return createPlayer(clip, base64, 'female')
+}
+
+function createPlayer(clip: string, base64: string, athlete: Athlete) {
   const motion = decodeMotion(base64ToBytes(base64))
   const c = equipmentFit(motion.consts)
   const period = motion.loopFrames / c.fps
@@ -56,6 +205,11 @@ export function createChalkPlayer(clip: string, base64: string) {
   const rolls = rollTable(motion)
   const block = new Float32Array(BONE_FLOATS + SCENE_FLOATS)
   const view = viewFor(clip, c.camera)
+  const crop = athlete === 'female' ? FEMALE_CROP[clip] : undefined
+  if (crop) {
+    view.width *= crop[1]
+    view.uc += (crop[0] * view.width) / 2
+  }
   const pitch = (view.pitch * Math.PI) / 180
   const slope = Math.sin(pitch),
     vertical = Math.cos(pitch)
@@ -72,12 +226,9 @@ export function createChalkPlayer(clip: string, base64: string) {
   const env = c.env === 'bench' ? 1 : c.env === 'box' ? 2 : 0
   block.set(c.envDims ?? [0, 0, 0, 0], BONE_FLOATS + 60)
   block.set([env, grip, view.floor + view.width * 0.004, view.width * view.line], BONE_FLOATS + 64)
-  function matrix(offset: number, m: number[][] | null | undefined) {
-    if (!m) return
-    for (let col = 0; col < 4; col++)
-      for (let row = 0; row < 4; row++) block[BONE_FLOATS + offset + col * 4 + row] = m[row][col]
-  }
-  matrix(44, c.envM)
+  matrix(block, BONE_FLOATS + 44, c.envM)
+  block[BONE_FLOATS + SCENE_HAIR] = athlete === 'female' ? 1 : 0
+  const tail = athlete === 'female' ? createTailClock(clip, c, motion, rolls, period) : null
   let orbit: ReturnType<typeof orbitBounds> | undefined
   let previousAngle = NaN
   function packed(t: number, azimuth = 0) {
@@ -114,12 +265,14 @@ export function createChalkPlayer(clip: string, base64: string) {
     }
     sampleMotion(motion, t, frame)
     if (clip === 'lateral_step_up_clean') clearStep(frame)
+    if (athlete === 'female') narrow(frame.joints)
     adapt(frame, rolls, t / period, block)
-    matrix(12, frame.propM)
-    matrix(28, frame.prop2M)
+    matrix(block, PROP_MATRIX, frame.propM)
+    matrix(block, BONE_FLOATS + 28, frame.prop2M)
+    tail?.(t, block)
     return block
   }
   const createRenderer: CreateFigureRenderer<Float32Array> = (device, opts) =>
-    createChalkRenderer(device, opts, c)
-  return { motion, period, packed, createRenderer }
+    createChalkRenderer(device, opts, c, athlete)
+  return { motion, period, athlete, packed, createRenderer }
 }

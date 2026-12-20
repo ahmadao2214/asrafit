@@ -14,6 +14,7 @@ import { SavePlanSheet } from '../SavePlanSheet'
 import { SignInScreen } from '../SignInScreen'
 import { SplashScreen } from '../SplashScreen'
 
+jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
 jest.mock('lottie-react-native', () => {

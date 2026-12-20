@@ -1493,6 +1493,21 @@ describe('finishWeekProgress', () => {
     expect(progress).toEqual({ completed: 1, total: 3, week: 3, phase: 'GPP' })
   })
 
+  it('does not claim a later repeat when confirmation precedes the first calendar', () => {
+    const input = {
+      templateId: T1,
+      completionConfirmed: true,
+      calendar: calendar({ week: 4, day: 1 }, [slot(T1, 3, 3, true), slot(T1, 4, 1, false, true)]),
+    }
+    expect(finishWeekProgress(input)).toBeNull()
+    expect(finishWeekProgress({ ...input, slotKey: 'GPP-3-3' })).toEqual({
+      completed: 1,
+      total: 3,
+      week: 3,
+      phase: 'GPP',
+    })
+  })
+
   it('completes the week on its last session', () => {
     const progress = finishWeekProgress({
       templateId: T3,

@@ -4,6 +4,7 @@ import { useClerk } from '@clerk/clerk-expo'
 import { useRouter } from 'expo-router'
 import { Button } from 'tamagui'
 import { LogOut } from '@tamagui/lucide-icons'
+import { rememberAthleteSport } from '../lib/loadingMark'
 import { createSignOutFollow, type SignOutNode } from '../lib/signOutScroll'
 import { useSystemRoles } from './system'
 
@@ -100,6 +101,8 @@ export function useSignOut() {
   return useCallback(async () => {
     try {
       await signOut()
+      // The next account, or the First Run, must not see this athlete's sport.
+      rememberAthleteSport(null)
       // Signed out means the First Run, where "I have an account" leads back
       // to sign-in. Going straight there skips the root's loading state.
       router.replace('/(first-run)')

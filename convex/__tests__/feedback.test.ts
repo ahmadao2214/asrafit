@@ -1,8 +1,12 @@
 import { convexTest } from 'convex-test'
+import { ConvexError } from 'convex/values'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
+import { INVALID_REPORT_CONTEXT_MESSAGE } from '../feedback'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
+import { FEEDBACK_RATE_LIMIT_MAX, feedbackRateLimitMessage } from '../../lib/feedbackValidation'
+import { feedbackErrorMessage } from '../../lib/feedbackErrors'
 
 const modules = convexModules()
 
@@ -158,6 +162,16 @@ async function addCompletedWorkouts(
     }
   })
 }
+
+/** How a call was refused, and what the app shows: production only passes a ConvexError's data. */
+const refusal = (call: Promise<unknown>) =>
+  call.then(
+    () => 'allowed',
+    (error: unknown) => ({
+      isConvexError: error instanceof ConvexError,
+      shown: feedbackErrorMessage(error, 'fallback'),
+    })
+  )
 
 describe('convex/feedback', () => {
   const originalInternalEmails = process.env.INTERNAL_EMAILS
@@ -348,16 +362,20 @@ describe('convex/feedback', () => {
       }
       const { bugReportId } = await asAthlete.mutation(api.feedback.submitBugReport, report)
       expect(await t.run((ctx) => ctx.db.get(bugReportId))).toMatchObject(report)
+      const refusals: unknown[] = []
       for (const fields of [
         { subjectScreen: 'private?token=sample' },
         { control: 'custom user text' },
         { context: { ...baseContext, screenRoute: 'https://example.com' } },
         ...[0, 1.5, 101].map((setNumber) => ({ workoutContext: { setNumber } })),
       ]) {
-        await expect(
-          asAthlete.mutation(api.feedback.submitBugReport, { ...report, ...fields })
-        ).rejects.toThrow('Invalid')
+        refusals.push(
+          await refusal(asAthlete.mutation(api.feedback.submitBugReport, { ...report, ...fields }))
+        )
       }
+      expect(refusals).toEqual(
+        refusals.map(() => ({ isConvexError: true, shown: INVALID_REPORT_CONTEXT_MESSAGE }))
+      )
       expect(await t.run((ctx) => ctx.db.query('bug_reports').collect())).toHaveLength(1)
     })
 
@@ -399,17 +417,107 @@ describe('convex/feedback', () => {
   })
 
   describe('Rate limiting', () => {
-    it('allows 10 submissions per hour across feedback types and rejects the 11th', async () => {
-      const { asAthlete } = await setup()
+    const originalLimit = process.env.FEEDBACK_RATE_LIMIT_PER_HOUR
 
-      for (let i = 0; i < 4; i++) {
+    beforeEach(() => {
+      delete process.env.FEEDBACK_RATE_LIMIT_PER_HOUR
+    })
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+      if (originalLimit === undefined) delete process.env.FEEDBACK_RATE_LIMIT_PER_HOUR
+      else process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = originalLimit
+    })
+
+    const idea = (as: { mutation: ReturnType<typeof convexTest>['mutation'] }, title: string) =>
+      as.mutation(api.feedback.submitFeatureRequest, {
+        category: 'other',
+        title,
+        details: 'Idea details',
+        context: baseContext,
+      })
+
+    /** Sends `count` ideas and returns what each did. */
+    async function sendIdeas(
+      as: { mutation: ReturnType<typeof convexTest>['mutation'] },
+      count: number
+    ) {
+      const results: unknown[] = []
+      for (let i = 0; i < count; i++) {
+        results.push(
+          await refusal(idea(as, `Idea ${i}`)).then((r) => (r === 'allowed' ? r : 'refused'))
+        )
+      }
+      return results
+    }
+
+    it('sets no limit when FEEDBACK_RATE_LIMIT_PER_HOUR is off or 0 (the beta setting)', async () => {
+      for (const value of ['off', 'OFF', '0']) {
+        process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = value
+        const { asAthlete } = await setup()
+        expect({ value, results: await sendIdeas(asAthlete, FEEDBACK_RATE_LIMIT_MAX + 5) }).toEqual(
+          {
+            value,
+            results: Array(FEEDBACK_RATE_LIMIT_MAX + 5).fill('allowed'),
+          }
+        )
+      }
+    })
+
+    it('uses a custom limit from FEEDBACK_RATE_LIMIT_PER_HOUR and counts the wait from it', async () => {
+      process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = '3'
+      const { asAthlete } = await setup()
+      const start = Date.UTC(2026, 11, 19, 15, 0, 0)
+      const clock = jest.spyOn(Date, 'now')
+      for (let i = 0; i < 3; i++) {
+        clock.mockReturnValue(start + i * 60_000)
+        await idea(asAthlete, `Idea ${i}`)
+      }
+      clock.mockReturnValue(start + 10 * 60_000)
+      expect(await refusal(idea(asAthlete, 'Fourth'))).toEqual({
+        isConvexError: true,
+        shown: feedbackRateLimitMessage(50),
+      })
+    })
+
+    it('falls back to 20 when FEEDBACK_RATE_LIMIT_PER_HOUR is unreadable', async () => {
+      process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = 'abc'
+      const { asAthlete } = await setup()
+      const results = await sendIdeas(asAthlete, FEEDBACK_RATE_LIMIT_MAX + 1)
+      expect(results.at(-1)).toBe('refused')
+      expect(results.filter((r) => r === 'allowed')).toHaveLength(FEEDBACK_RATE_LIMIT_MAX)
+    })
+
+    it('never limits an internal tester, whatever the setting', async () => {
+      for (const value of [undefined, '1']) {
+        if (value === undefined) delete process.env.FEEDBACK_RATE_LIMIT_PER_HOUR
+        else process.env.FEEDBACK_RATE_LIMIT_PER_HOUR = value
+        const { asFounder, asUnverifiedFounder } = await setup()
+        const count = value === undefined ? FEEDBACK_RATE_LIMIT_MAX + 2 : 3
+        expect({ value, results: await sendIdeas(asFounder, count) }).toEqual({
+          value,
+          results: Array(count).fill('allowed'),
+        })
+        // An unverified claim to the same address is an ordinary athlete: it shares
+        // clerk_founder's rows just sent above, so a limit of 1 refuses it
+        if (value === '1') {
+          expect(await sendIdeas(asUnverifiedFounder, 1)).toEqual(['refused'])
+        }
+      }
+    })
+
+    it(`allows ${FEEDBACK_RATE_LIMIT_MAX} submissions per hour across feedback types and rejects the next`, async () => {
+      const { asAthlete } = await setup()
+      expect(FEEDBACK_RATE_LIMIT_MAX).toBe(20)
+
+      for (let i = 0; i < 7; i++) {
         await asAthlete.mutation(api.feedback.submitRating, {
           stars: 5,
           trigger: 'profile_manual',
           context: baseContext,
         })
       }
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 7; i++) {
         await asAthlete.mutation(api.feedback.submitBugReport, {
           title: `Bug ${i}`,
           details: 'Details here',
@@ -418,7 +526,7 @@ describe('convex/feedback', () => {
           context: baseContext,
         })
       }
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 6; i++) {
         await asAthlete.mutation(api.feedback.submitFeatureRequest, {
           category: 'other',
           title: `Idea ${i}`,
@@ -430,11 +538,60 @@ describe('convex/feedback', () => {
       await expect(
         asAthlete.mutation(api.feedback.submitFeatureRequest, {
           category: 'other',
-          title: '11th submission',
+          title: '21st submission',
           details: 'Should be rate-limited',
           context: baseContext,
         })
-      ).rejects.toThrow('Please try again in a bit')
+      ).rejects.toThrow("You've sent a lot of feedback this hour")
+    })
+
+    it('refuses the 21st with a ConvexError saying when, and accepts one after the window passes', async () => {
+      const { t, asAthlete } = await setup()
+      const start = Date.UTC(2026, 11, 19, 15, 0, 0)
+      const clock = jest.spyOn(Date, 'now')
+      const minute = 60_000
+      const bug = (title: string) =>
+        asAthlete.mutation(api.feedback.submitBugReport, {
+          title,
+          details: 'Details here',
+          severity: 'minor',
+          source: 'profile',
+          context: baseContext,
+        })
+
+      // One a minute for 20 minutes
+      for (let i = 0; i < FEEDBACK_RATE_LIMIT_MAX; i++) {
+        clock.mockReturnValue(start + i * minute)
+        await bug(`Bug ${i}`)
+      }
+
+      // The 21st at minute 20: the first one leaves the window at minute 60
+      clock.mockReturnValue(start + 20 * minute)
+      expect(await refusal(bug('One too many'))).toEqual({
+        isConvexError: true,
+        shown: feedbackRateLimitMessage(40),
+      })
+      expect(feedbackRateLimitMessage(40)).toBe(
+        "You've sent a lot of feedback this hour. Thanks! You can send more in about 40 minutes."
+      )
+
+      // Just after the first one leaves the window, there is room for one more
+      clock.mockReturnValue(start + 60 * minute + 1)
+      await expect(bug('Back again')).resolves.toMatchObject({ bugReportId: expect.anything() })
+      expect(await t.run((ctx) => ctx.db.query('bug_reports').collect())).toHaveLength(
+        FEEDBACK_RATE_LIMIT_MAX + 1
+      )
+    })
+
+    it('refuses an empty summary with a ConvexError the app can show', async () => {
+      const { asAthlete } = await setup()
+      const call = asAthlete.mutation(api.feedback.submitFeatureRequest, {
+        category: 'other',
+        title: '   ',
+        details: 'Idea details',
+        context: baseContext,
+      })
+      expect(await refusal(call)).toEqual({ isConvexError: true, shown: 'Title is required.' })
     })
   })
 

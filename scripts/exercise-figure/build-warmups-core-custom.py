@@ -59,15 +59,51 @@ def lifted_hand(p, side, sign, lift):
     p.hand(side, wrist, pole, FRONT, palm, .03 + .25 * lift)
 
 
+SHIN_RISE = math.radians(52)
+
+
+def knee_plank_pose(rig, pitch, breathe):
+    """Forearms down with elbows under the shoulders, knees down, shins lifted behind."""
+    a = rig.length['lowerarm_l']
+    p = anchored(rig, 'shoulders', V(0, 0, .063 + .995 * a + breathe), pitch=pitch, arch=-.015,
+                 look=pitch - .12)
+    for side, sign in SIDES:
+        p.forearm_support(side, V(.06 * sign, -1, 0), forearm_yaw=-.12 * sign)
+        knee = p.knee_at_height(side, .063, V(.09 * sign, 1, 0))
+        shin = V(-.10 * sign, math.cos(SHIN_RISE), math.sin(SHIN_RISE)).unit()
+        ankle = knee + shin * rig.length['foot_' + side]
+        # Toes point back along the shin, ankle relaxed a little toward neutral.
+        p.leg_points(side, knee, ankle, -math.pi + SHIN_RISE - .30)
+    return p
+
+
+def knee_plank(rig, breathe):
+    """Hold the body pitch that puts shoulders, hips and knees on one straight line."""
+    if not hasattr(rig, 'knee_plank_pitch'):
+        rig.knee_plank_pitch = straight_board_pitch(rig)
+    return knee_plank_pose(rig, rig.knee_plank_pitch, breathe)
+
+
+def straight_board_pitch(rig):
+    def bend(pitch):
+        p = knee_plank_pose(rig, pitch, 0)
+        sh = (p.j['upperarm_l'] + p.j['upperarm_r']) * .5
+        hip = (p.j['thigh_l'] + p.j['thigh_r']) * .5
+        knee = (p.j['calf_l'] + p.j['calf_r']) * .5
+        u, v = (sh - hip).unit(), (knee - hip).unit()
+        return abs(u.dot(v) + 1)
+    lo, hi = 1.0, 1.6
+    for _ in range(40):  # golden-section search; the bend is unimodal in pitch here
+        m1, m2 = hi - (hi - lo) / 1.618, lo + (hi - lo) / 1.618
+        lo, hi = (lo, m2) if bend(m1) < bend(m2) else (m1, hi)
+    return (lo + hi) / 2
+
+
 def plank_hold(rig, slug, theta):
     breathe = .004 * math.sin(theta)
     a = rig.length['lowerarm_l']
     if slug == 'knee_plank':
-        p = anchored(rig, 'shoulders', V(0, 0, .063 + .965 * a + breathe), pitch=1.22, arch=-.02, look=1.18)
-        for side, sign in SIDES:
-            p.forearm_support(side, V(.08 * sign, -1, 0), forearm_yaw=-.10 * sign)
-            g.reach_knee_on_floor(p, side, .09 * sign, 1)
-        return p
+        return knee_plank(rig, breathe)
     # single_arm_plank: straight-arm plank, alternate one arm reaching forward.
     lift_l = smooth((math.cos(theta) - .15) / .6)
     lift_r = smooth((-math.cos(theta) - .15) / .6)
@@ -199,6 +235,76 @@ def build_full(rig, k):
     return p
 
 
+SNAP_SECONDS = 3.6
+
+
+def snap_down(rig, slug, theta):
+    """Tall on the toes, arms overhead; snap the arms down and drop into a quarter squat with the
+    feet flat; stick it; stand up and reset. The feet never leave the floor (seedData: "Don't jump").
+
+    Each frame is solved from coaching parameters (knee bend, trunk lean, hip shift, heel raise,
+    arm angle), so bone lengths stay exact and the balls of the feet stay planted.
+    """
+    time = ((theta / TAU + KEY) % 1) * SNAP_SECONDS
+
+    def ease_out(x):
+        return 1 - (1 - clamp(x, 0, 1)) ** 3
+
+    def channel(*keys):
+        """(time, value[, easing into this key]) keys; smooth easing unless one is given."""
+        for k0, k1 in zip(keys, keys[1:]):
+            a, start, b, end = k0[0], k0[1], k1[0], k1[1]
+            if time <= b:
+                ease = k1[2] if len(k1) > 2 else smooth
+                return mix(start, end, ease((time - a) / (b - a)))
+        return keys[-1][1]
+
+    # 0-.35 top hold, .35-.60 snap (fast, settling into the catch), .60-2.35 stick (the seed cue
+    # is "Stick it for 2 seconds"), 2.35-2.90 stand up, 2.90-3.40 rise to the toes as the arms
+    # sweep back up, 3.40-3.60 hold.
+    top, snap, stick, stand, rise = .35, .60, 2.35, 2.90, 3.40
+    knee = channel((0, 176), (top, 176), (snap, 131, ease_out), (stick, 131), (stand, 176), (rise, 176),
+                   (SNAP_SECONDS, 176))
+    lean = channel((0, .02), (top, .02), (snap, .52, ease_out), (stick, .52), (stand, .03), (rise, .02),
+                   (SNAP_SECONDS, .02))
+    hips_back = channel((0, 0), (top, 0), (snap, .11, ease_out), (stick, .11), (stand, .0), (rise, 0),
+                        (SNAP_SECONDS, 0))
+    heel = channel((0, .62), (top, .62), (top + .12, 0), (stick, 0), (stand, 0), (rise, .62),
+                   (SNAP_SECONDS, .62))
+    # Arm angle from straight up, through the front, to down and a little behind the hips. The arms
+    # lead the drop and finish just after the catch, eased both ways, so the hands peak near 5 m/s
+    # (a quarter of the cubic ease-out's speed) and don't jump across frames at 30 fps.
+    swing = channel((0, .08), (top - .05, .08), (snap + .10, math.pi + .42), (stick, math.pi + .42),
+                    (stand, math.pi + .05), (rise, .08), (SNAP_SECONDS, .08))
+
+    thigh, shin = rig.length['calf_l'], rig.length['foot_l']
+    reach = math.sqrt(thigh * thigh + shin * shin - 2 * thigh * shin * math.cos(math.radians(knee)))
+    ball_y, width = -.13, .15
+    p0 = Pose(rig, V(0, 0, 0), lean)
+    ankle_l = None
+    for side, sign in SIDES:
+        offset, up = p0.shoe(side, heel)
+        ankle = V(sign * width, ball_y - offset.y, .003 - offset.z + g.BALL_TO_SOLE * up.z)
+        if side == 'l':
+            ankle_l = ankle
+    hip0 = p0.j['thigh_l']
+    hip_y = hips_back
+    dx, dy = hip0.x - ankle_l.x, hip_y - ankle_l.y
+    hip_z = ankle_l.z + math.sqrt(max(.01, reach * reach - dx * dx - dy * dy))
+    root = V(0, hip_y - hip0.y, hip_z - hip0.z)
+    p = Pose(rig, root, lean, arch=-.04 * smooth(lean / .52), look=.45 * lean)
+    for side, sign in SIDES:
+        offset, _ = p.shoe(side, heel)
+        # Knees track out over the toes, never caving in.
+        p.sole(side, sign * width, ball_y - offset.y, .003, heel, pole=V(sign * .32, -1, .05))
+        shoulder = p.j['upperarm_' + side]
+        arm = rig.length['lowerarm_' + side] + rig.length['hand_' + side]
+        direction = V(sign * .10, -math.sin(swing), math.cos(swing)).unit()
+        p.hand(side, shoulder + direction * (.96 * arm), V(sign * .5, .8, 0),
+               palm=V(-sign, 0, 0), grip=.35)
+    return p
+
+
 def squat_thrust(rig, slug, theta):
     time = ((theta / TAU + KEY) % 1) * 1.8
     def channel(*keys):
@@ -287,7 +393,7 @@ def keyed(rig, slug, theta):
 
 CLIPS = {
     # clip: (maker, seconds, azimuth, aspect)
-    'knee_plank': (plank_hold, 3.0, 62, 2),
+    'knee_plank': (plank_hold, 3.0, 76, 2),
     'single_arm_plank': (plank_hold, 3.2, 58, 2),
     'stability_ball_plank': (stability_ball_plank, 3.0, 64, 2),
     'hollow_body_hold': (hollow_body_hold, 3.0, 70, 2),
@@ -299,6 +405,7 @@ CLIPS = {
     'burpee': (keyed, 2.4, 64, 1.2),
     'walking_knee_hug': (keyed, 3.2, 40, 1),
     'squat_thrust': (squat_thrust, 1.8, 64, 1.25),
+    'snap_down': (snap_down, SNAP_SECONDS, 48, 1),
     'inchworm': (keyed, 4.4, 66, 2),
     'walking_spiderman': (keyed, 3.4, 40, 2),
 }

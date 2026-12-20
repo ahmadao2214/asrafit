@@ -10,9 +10,22 @@ import type { Doc } from './_generated/dataModel'
  * need these helpers.
  */
 
+export function identityCutoverPaused(): boolean {
+  return process.env.IDENTITY_CUTOVER_PAUSED === '1'
+}
+
+// Convex can keep an authenticated WebSocket open through an issuer change.
+// Check the current deployment on every call, before trusting any claim.
+export async function getActiveIdentity(ctx: Pick<QueryCtx, 'auth'>) {
+  const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN
+  if (!issuer || identityCutoverPaused()) return null
+  const identity = await ctx.auth.getUserIdentity()
+  return identity?.issuer === issuer ? identity : null
+}
+
 /** The caller's users row, or null when unauthenticated or not yet created. */
 export async function getCurrentUser(ctx: QueryCtx): Promise<Doc<'users'> | null> {
-  const identity = await ctx.auth.getUserIdentity()
+  const identity = await getActiveIdentity(ctx)
   if (!identity) return null
 
   return await ctx.db
@@ -23,7 +36,7 @@ export async function getCurrentUser(ctx: QueryCtx): Promise<Doc<'users'> | null
 
 /** The caller's users row; throws when unauthenticated or missing. */
 export async function requireCurrentUser(ctx: QueryCtx): Promise<Doc<'users'>> {
-  const identity = await ctx.auth.getUserIdentity()
+  const identity = await getActiveIdentity(ctx)
   if (!identity) {
     throw new Error('Not authenticated')
   }
@@ -55,7 +68,7 @@ export function parseInternalEmails(raw: string | undefined): string[] {
  * cutover without redeploys and prevents spoofing via unverified email claims.
  */
 export async function isInternalTester(ctx: QueryCtx): Promise<boolean> {
-  const identity = await ctx.auth.getUserIdentity()
+  const identity = await getActiveIdentity(ctx)
   if (!identity) return false
   if (identity.emailVerified !== true || !identity.email) return false
 
