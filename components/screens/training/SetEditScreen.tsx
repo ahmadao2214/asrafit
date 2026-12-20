@@ -214,6 +214,13 @@ function SetEditFields({
   const [load, setLoad] = useState(data.load)
   const [rpe, setRpe] = useState(data.rpe)
 
+  const describeRpe = (value: number) => {
+    if (!data.usesConditioningRpe) return repsLeft(value)
+    if (value === 6 || value === 7) return 'Can say a short phrase'
+    if (value === 8) return 'Can say only a few words'
+    return 'Effort out of 10'
+  }
+
   const showUnlog = Boolean(data.isLogged && onUnlog)
   const showPlan = Boolean(!data.isLogged && data.canSaveWithoutLogging && onSaveWithoutLogging)
   const showSkip = Boolean(!data.isSkipped && onSkip)
@@ -251,7 +258,7 @@ function SetEditFields({
                   {String(rpe)}
                 </Body>
               </XStack>
-              <Supporting>{repsLeft(rpe)}</Supporting>
+              <Supporting>{describeRpe(rpe)}</Supporting>
             </XStack>
             <XStack gap="$1.5" role="radiogroup" accessibilityLabel="Rate of perceived exertion">
               {RPE_OPTIONS.map((option) => {
@@ -262,7 +269,7 @@ function SetEditFields({
                     testID={`${testID}-rpe-${option}`}
                     role="radio"
                     accessibilityRole="radio"
-                    accessibilityLabel={`RPE ${option}, ${repsLeft(option)}`}
+                    accessibilityLabel={`RPE ${option}, ${describeRpe(option)}`}
                     accessibilityState={{ selected }}
                     aria-checked={selected}
                     onPress={() => setRpe(option)}

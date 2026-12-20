@@ -22,7 +22,7 @@ import {
   type DoseProfile,
   type Intensity,
 } from './intensityScaling'
-import { unloadedAtHome } from './equipmentCatalog'
+import { swapsForTemplate, unloadedAtHome } from './equipmentCatalog'
 import { equipmentChoices, type WorkoutEquipment } from './workoutEquipment'
 import { selectExercises, ExerciseUnavailable } from './exerciseSelection'
 import { isAboveLevel } from './programShape'
@@ -94,7 +94,11 @@ export function dosedRows(
       : template.skillLevel
   const selected = selectExercises(template.exercises, exercises, profile, level)
   const warmup = template.exercises.map(isWarmupRow)
-  return equipmentChoices(selected, exercises, equipment, warmup).map(
+  const plan = equipment && {
+    ...equipment,
+    swaps: swapsForTemplate(template.exercises, equipment.swaps),
+  }
+  return equipmentChoices(selected, exercises, plan, warmup).map(
     ({ exercise, equipmentChange }, i) => ({
       ...prescribedRow(template.exercises[i], exercise, profile, maxes[exercise._id]),
       ...(equipmentChange && { equipmentChange }),
