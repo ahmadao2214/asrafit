@@ -493,8 +493,12 @@ describe('identity transition: old clients and old webhooks', () => {
   it('requires an explicit pause for writes and blocks both issuers throughout the move', async () => {
     const t = setup()
     process.env.CLERK_JWT_ISSUER_DOMAIN = DEV_ISSUER
+    process.env.CLERK_SECRET_KEY = 'sk_test_identity_transition_fake'
     process.env.MCP_ADULT_VERIFIED_ISSUER = DEV_ISSUER
     process.env.MCP_RESOURCE_URL = 'https://fixture.example.com/mcp'
+    const fetchMock = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 404 }))
     const a = await seedAthlete(t, 'user_DevA', 1)
     const args = { pairs: [pairA(a.userId)] }
     const before = await allUsers(t)
@@ -510,6 +514,7 @@ describe('identity transition: old clients and old webhooks', () => {
       old.mutation(api.users.updateUser, { userId: a.userId, name: 'Blocked' })
     ).rejects.toThrow('Not authenticated')
     await expect(old.action(api.users.deleteMyAccount, {})).rejects.toThrow('Not authenticated')
+    expect(fetchMock).not.toHaveBeenCalled()
     expect((await webhookDelete(t, 'user_DevA')).status).toBe(503)
     expect((await t.fetch('/mcp', { method: 'POST' })).status).toBe(503)
     expect(await allUsers(t)).toEqual(before)

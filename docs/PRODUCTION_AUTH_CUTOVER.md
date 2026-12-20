@@ -233,8 +233,7 @@ deployment.
 
 4. With the new instance, for every method: returning sign-in lands on the same
    program, History and settings; sign-out, relaunch and sign in again; no
-   second `users` row. Fresh sign-up saves its first workout. Two athletes
-   can't see each other's data.
+   second `users` row. Two athletes can't see each other's data.
 5. Confirm the old build cannot create an empty account, read private data,
    write or delete after the switch. Test fresh HTTP and WebSocket connections
    and the retained socket. Verify that it stayed connected, call
@@ -244,6 +243,9 @@ deployment.
    recovery build. Check that a retained new-instance socket is now refused.
 7. Cancel Apple and Google sheets and go offline mid-sign-in: the First Run
    draft is kept and nothing is created.
+8. After rollback verification, use a separate isolated Convex fixture
+   configured for the new Clerk instance. Verify that a fresh sign-up saves
+   its first workout.
 
 ## Corrections from the local rehearsal
 
