@@ -29,12 +29,12 @@ const uiFiles = tracked.filter(
   (file) => /^(?:app|components)\/.+\.tsx$/.test(file) && !file.includes('/__tests__/')
 )
 
-// The repo with `pattern` removed from every file whose path matches `only`.
-function readWithout(pattern, only = /./) {
+// Apply a fixture edit only to repo paths that match `only`.
+function readWithout(pattern, only, replacement = 'removed(') {
   const global = new RegExp(pattern.source, 'g')
   return (file) => {
     const source = readRepoFile(file)
-    return source !== null && only.test(file) ? source.replace(global, 'removed(') : source
+    return source !== null && only.test(file) ? source.replace(global, replacement) : source
   }
 }
 
@@ -75,11 +75,39 @@ describe('keyboard avoidance', () => {
     expect(findKeyboardGaps([signIn, maxSheet], readRepoFile)).toEqual([])
   })
 
-  it('fails those same files once the keyboard handling is removed', () => {
-    expect(findKeyboardGaps([signIn, maxSheet], readWithout(KEYBOARD_HANDLING))).toEqual([
-      signIn,
-      maxSheet,
-    ])
+  it('reports sign-in when only its keyboard wrapper is replaced', () => {
+    const read = readWithout(/(<\/?)KeyboardAvoidingView\b/, /\/SignInScreen\.tsx$/, '$1View')
+    expect(findKeyboardGaps([signIn, maxSheet], read)).toEqual([signIn])
+  })
+
+  it('reports MaxSheet when only SystemSheet loses its keyboard handling', () => {
+    const read = readWithout(KEYBOARD_HANDLING, /\/SystemSheet\.tsx$/)
+    expect(findKeyboardGaps([signIn, maxSheet], read)).toEqual([maxSheet])
+  })
+
+  it('follows a rendered alias through named re-exports and skips unused imports', () => {
+    const read = readTree({
+      'app/form.tsx': [
+        "import { Panel as Layout } from '../components'",
+        "import Wrapper from '../components/Wrapper'",
+        '<Layout><TextInput /></Layout>',
+      ].join('\n'),
+      'components/index.ts': [
+        "export { Shell as Panel } from './shells'",
+        "export { default as Wrapper } from './Wrapper'",
+      ].join('\n'),
+      'components/shells/index.ts': "export { default as Shell } from '../Shell'",
+      'components/Shell.tsx': 'export default function Shell() { return <KeyboardAvoidingView /> }',
+      'components/Wrapper.tsx':
+        'export default function Wrapper() { return <KeyboardAvoidingView /> }',
+    })
+    const files = ['app/form.tsx']
+    expect(findKeyboardGaps(files, read)).toEqual([])
+    const withoutShell = (file) =>
+      file === 'components/Shell.tsx'
+        ? 'export default function Shell() { return <View /> }'
+        : read(file)
+    expect(findKeyboardGaps(files, withoutShell)).toEqual(files)
   })
 
   it('ignores files without a text input, and honours a stated exemption', () => {

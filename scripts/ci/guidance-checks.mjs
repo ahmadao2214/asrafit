@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -58,13 +59,79 @@ export function reaches(file, pattern, read, seen = new Set()) {
   })
 }
 
-// Files that render a text input with no keyboard handling in reach. `exempt`
-// maps a file to the reason a person accepted it.
+function jsxTags(tree) {
+  const tags = new Set()
+  function visit(node) {
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      ts.isIdentifier(node.tagName)
+    ) {
+      tags.add(node.tagName.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  return tags
+}
+
+// Follow components used as JSX tags and resolve only their named re-exports.
+// Importing a button from a barrel must not give the caller its sheet's handling.
+function reachesKeyboardHandling(file, source, read, exportName = '', seen = new Set()) {
+  const key = `${file}:${exportName}`
+  if (seen.has(key)) return false
+  seen.add(key)
+  if (KEYBOARD_HANDLING.test(source)) return true
+
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
+  const tags = jsxTags(tree)
+  function follow(specifier, name) {
+    if (!/^\.{1,2}\//.test(specifier)) return false
+    const next = resolveImport(file, specifier, read)
+    return next !== null && reachesKeyboardHandling(next, read(next), read, name, seen)
+  }
+
+  return tree.statements.some((statement) => {
+    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+      const clause = statement.importClause
+      if (!clause || clause.isTypeOnly) return false
+      const specifier = statement.moduleSpecifier.text
+      if (clause.name && tags.has(clause.name.text) && follow(specifier, 'default')) return true
+      const named = clause.namedBindings
+      return (
+        named &&
+        ts.isNamedImports(named) &&
+        named.elements.some(
+          ({ isTypeOnly, name, propertyName }) =>
+            !isTypeOnly && tags.has(name.text) && follow(specifier, (propertyName ?? name).text)
+        )
+      )
+    }
+    if (
+      exportName &&
+      ts.isExportDeclaration(statement) &&
+      !statement.isTypeOnly &&
+      statement.moduleSpecifier &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.exportClause &&
+      ts.isNamedExports(statement.exportClause)
+    ) {
+      const specifier = statement.moduleSpecifier.text
+      return statement.exportClause.elements.some(
+        ({ isTypeOnly, name, propertyName }) =>
+          !isTypeOnly && name.text === exportName && follow(specifier, (propertyName ?? name).text)
+      )
+    }
+    return false
+  })
+}
+
+// Files that render a text input without local handling or a rendered component
+// that handles it. `exempt` maps a file to the reason a person accepted it.
 export function findKeyboardGaps(files, read, exempt = {}) {
   return files.filter((file) => {
     const source = read(file)
     if (source === null || !TEXT_INPUT.test(source)) return false
-    return !(file in exempt) && !reaches(file, KEYBOARD_HANDLING, read)
+    return !(file in exempt) && !reachesKeyboardHandling(file, source, read)
   })
 }
 
@@ -117,9 +184,12 @@ export function findMissingDocPaths(text, exists) {
   return [...missing].sort()
 }
 
-// Route files with nothing to inset. Add an entry only with a reason a reviewer
-// can check in the file; the test fails when an entry stops being needed.
-export const KEYBOARD_EXEMPT = {}
+// The test fails when an entry stops being needed.
+export const KEYBOARD_EXEMPT = {
+  'components/feedback/FeedbackParts.tsx':
+    'FeedbackField is shared by feedback sheets that wrap it in FeedbackSheetFrame',
+}
+// Route files with nothing to inset.
 export const SAFE_AREA_EXEMPT = {
   'app/(auth)/google-save-callback.tsx': 'renders only <Redirect>',
   'app/index.tsx': 'renders only <Redirect> or the full-bleed LoadingGround',
