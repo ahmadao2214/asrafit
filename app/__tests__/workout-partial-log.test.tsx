@@ -30,7 +30,6 @@ const open = { completed: false, skipped: false }
 
 let mockSession: any
 const mockComplete = jest.fn().mockResolvedValue({ success: true })
-const mockAdvance = jest.fn().mockResolvedValue({})
 const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 
@@ -39,7 +38,6 @@ jest.mock('convex/react', () => ({
   useMutation: (name: string) =>
     ({
       completeSession: mockComplete,
-      advanceToNextDay: mockAdvance,
       updateProgress: mockUpdateProgress,
     })[name] ?? jest.fn().mockResolvedValue(undefined),
 }))
@@ -56,7 +54,6 @@ jest.mock('../../convex/_generated/api', () => ({
       pauseSession: 'pauseSession',
       resumeSession: 'resumeSession',
     },
-    userPrograms: { advanceToNextDay: 'advanceToNextDay' },
   },
 }))
 
@@ -129,7 +126,6 @@ jest.setTimeout(20000)
 describe('A partly done workout logs every set the athlete entered', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    mockAdvance.mockResolvedValue({})
   })
 
   it('logs a Box Jump from the editor with the load cleared and another with Log Set', async () => {

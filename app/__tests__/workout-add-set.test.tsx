@@ -30,7 +30,6 @@ const open = { completed: false, skipped: false }
 
 let mockSession: any
 const mockComplete = jest.fn().mockResolvedValue({ success: true })
-const mockAdvance = jest.fn().mockResolvedValue({})
 const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 const mockPause = jest.fn().mockResolvedValue({ success: true })
@@ -40,7 +39,6 @@ jest.mock('convex/react', () => ({
   useMutation: (name: string) =>
     ({
       completeSession: mockComplete,
-      advanceToNextDay: mockAdvance,
       updateProgress: mockUpdateProgress,
       pauseSession: mockPause,
     })[name] ?? jest.fn().mockResolvedValue(undefined),
@@ -58,7 +56,6 @@ jest.mock('../../convex/_generated/api', () => ({
       pauseSession: 'pauseSession',
       resumeSession: 'resumeSession',
     },
-    userPrograms: { advanceToNextDay: 'advanceToNextDay' },
   },
 }))
 
@@ -116,7 +113,6 @@ function renderAllLogged() {
 describe('+ Add set', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    mockAdvance.mockResolvedValue({})
   })
 
   it('adds a set after every set is logged; Log Set logs it and it counts at the finish', async () => {

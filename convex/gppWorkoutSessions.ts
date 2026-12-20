@@ -2,6 +2,8 @@ import { workoutEquipmentArgs } from './equipmentValidators'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { slotKey } from './blockCompletion'
+import { advanceFinishedWorkout } from './userPrograms'
+import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion } from './programCompletion'
 import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
@@ -1002,11 +1004,64 @@ function firstSetStart(
   return { workoutStartedAt: now }
 }
 
+const baselineArg = { baseExercises: v.optional(v.array(exerciseCompletionValidator)) }
+
+async function setLogPatch(
+  ctx: MutationCtx,
+  session: Doc<'gpp_workout_sessions'>,
+  args: { exercises?: SessionCompletion[]; baseExercises?: SessionCompletion[] }
+): Promise<{ exercises?: SessionCompletion[]; setLogUsesBaseline?: boolean }> {
+  if (!args.exercises) return {}
+  let { exercises: incoming, baseExercises } = args
+  let stored = session.exercises
+  // A legacy main-only log can share an exercise ID with a warm-up. Align
+  // these shapes by section before matching the repeated ID by occurrence.
+  if (
+    incoming.length !== stored.length &&
+    [incoming, stored].some((rows) => new Set(rows.map((row) => row.exerciseId)).size < rows.length)
+  ) {
+    const template = await ctx.db.get(session.templateId)
+    const shape = baseExercises ?? (incoming.length > stored.length ? incoming : stored)
+    if (template?.exercises.length === shape.length) {
+      const layout = template.exercises.map((slot, index) => ({
+        ...slot,
+        exerciseId: shape[index].exerciseId,
+      }))
+      const align = (rows: SessionCompletion[]) => {
+        const aligned = alignCompletionsToTemplate(layout, rows)
+        const matched = new Set(aligned)
+        return [
+          ...aligned.map(
+            (row, index) =>
+              row ?? {
+                exerciseId: layout[index].exerciseId,
+                completed: false,
+                skipped: false,
+                sets: [],
+              }
+          ),
+          ...rows.filter((row) => !matched.has(row)),
+        ]
+      }
+      incoming = align(incoming)
+      stored = align(stored)
+      if (baseExercises) baseExercises = align(baseExercises)
+    }
+  }
+  const merged = mergeSessionLog(stored, incoming, baseExercises, session.setLogUsesBaseline)
+  if (!merged) throw new ConvexError({ code: WORKOUT_SET_CONFLICT })
+  return {
+    exercises: merged.exercises,
+    ...(merged.wroteSetChanges ? { setLogUsesBaseline: true } : {}),
+  }
+}
+
 /**
  * Update session progress (called periodically during workout)
  */
 export const updateProgress = mutation({
   args: {
+    ...baselineArg,
     sessionId: v.id('gpp_workout_sessions'),
     exercises: v.array(exerciseCompletionValidator),
     exerciseOrder: v.optional(v.array(v.number())), // For reordering (indices into template.exercises)
@@ -1040,8 +1095,9 @@ export const updateProgress = mutation({
     }
 
     const now = Date.now()
-    const start = firstSetStart(session, args.exercises, now)
-    await ctx.db.patch(args.sessionId, { exercises: args.exercises, lastActiveAt: now, ...start })
+    const log = await setLogPatch(ctx, session, args)
+    const start = firstSetStart(session, log.exercises, now)
+    await ctx.db.patch(args.sessionId, { ...log, lastActiveAt: now, ...start })
 
     if (args.exerciseOrder) {
       await writeExerciseOrder(ctx, session, args.exerciseOrder)
@@ -1095,6 +1151,7 @@ export const markWorkoutStarted = mutation({
  */
 export const completeSession = mutation({
   args: {
+    ...baselineArg,
     sessionId: v.id('gpp_workout_sessions'),
     exercises: v.array(exerciseCompletionValidator),
     exerciseOrder: v.optional(v.array(v.number())), // Persist exercise order on complete
@@ -1129,50 +1186,28 @@ export const completeSession = mutation({
 
     const now = Date.now()
     const totalDurationSeconds = activeSeconds(session, now)
-    const start = firstSetStart(session, args.exercises, now)
+    const log = await setLogPatch(ctx, session, args)
+    const start = firstSetStart(session, log.exercises, now)
 
-    const updates: {
-      exercises: typeof args.exercises
-      completedAt: number
-      totalDurationSeconds: number
-      status: 'completed'
-      pausedAt: undefined
-      pauseReason: undefined
-      exerciseOrder?: number[]
-    } = {
-      exercises: args.exercises,
+    await ctx.db.patch(args.sessionId, {
+      ...log,
+      ...start,
       completedAt: now,
       totalDurationSeconds,
       status: 'completed',
       pausedAt: undefined,
       pauseReason: undefined,
-    }
+      ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
+    })
 
-    if (args.exerciseOrder) {
-      updates.exerciseOrder = args.exerciseOrder
-    }
-
-    await ctx.db.patch(args.sessionId, { ...updates, ...start })
-
-    // Update user program's last workout date
-    const userProgram = await ctx.db.get(session.userProgramId)
-    if (userProgram) {
-      await ctx.db.patch(userProgram._id, {
-        lastWorkoutDate: now,
-        updatedAt: now,
-      })
-
-      // Note: We intentionally do NOT clear todayFocusTemplateId here.
-      // If user explicitly selected this workout as today's workout, it should
-      // remain visible on the Today's Workout card with a "Completed" badge.
-      // The focus will be cleared automatically when a new day starts or
-      // when the user selects a different workout.
-    }
+    const advancement = await advanceFinishedWorkout(ctx, session, now)
 
     return {
       success: true,
       totalDurationSeconds,
       ...(start && { claimedStart: true }),
+      ...advancement,
+      exercises: log.exercises!,
       message: 'Workout completed!',
     }
   },
@@ -1206,6 +1241,7 @@ async function getOwnInProgressSession(
  */
 export const pauseSession = mutation({
   args: {
+    ...baselineArg,
     sessionId: v.id('gpp_workout_sessions'),
     exercises: v.optional(v.array(exerciseCompletionValidator)),
     exerciseOrder: v.optional(v.array(v.number())),
@@ -1215,16 +1251,17 @@ export const pauseSession = mutation({
     const now = Date.now()
     const alreadyPaused = session.pausedAt !== undefined
     const pausedAt = alreadyPaused ? session.pausedAt! : now
-    const start = firstSetStart(session, args.exercises, now)
+    const log = await setLogPatch(ctx, session, args)
+    const start = firstSetStart(session, log.exercises, now)
     await ctx.db.patch(args.sessionId, {
       ...start,
+      ...log,
       // A second pause keeps the first pausedAt (the clock stopped then). The
       // reason is always 'exit': the athlete's own Exit outranks an earlier
       // left-open pause, so no other device un-does it.
       pausedAt,
       pauseReason: 'exit',
       lastActiveAt: now,
-      ...(args.exercises ? { exercises: args.exercises } : {}),
       ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
     })
     // The pause it wrote: a workout screen whose Exit timed out and landed
@@ -1329,6 +1366,7 @@ export const pauseAbandonedSession = mutation({
  */
 export const abandonSession = mutation({
   args: {
+    ...baselineArg,
     sessionId: v.id('gpp_workout_sessions'),
     exercises: v.optional(v.array(exerciseCompletionValidator)),
     exerciseOrder: v.optional(v.array(v.number())), // Persist exercise order on abandon
@@ -1361,23 +1399,11 @@ export const abandonSession = mutation({
       throw new Error('Session is not in progress')
     }
 
-    const updates: {
-      status: 'abandoned'
-      exercises?: typeof args.exercises
-      exerciseOrder?: number[]
-    } = {
+    await ctx.db.patch(args.sessionId, {
       status: 'abandoned',
-    }
-
-    if (args.exercises) {
-      updates.exercises = args.exercises
-    }
-
-    if (args.exerciseOrder) {
-      updates.exerciseOrder = args.exerciseOrder
-    }
-
-    await ctx.db.patch(args.sessionId, updates)
+      ...(await setLogPatch(ctx, session, args)),
+      ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
+    })
 
     return { success: true, message: 'Workout session abandoned' }
   },

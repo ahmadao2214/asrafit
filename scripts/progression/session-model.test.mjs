@@ -3,17 +3,8 @@ import {
   interleavings,
   retrySchedules,
   run,
-  shortest,
   violations,
 } from './session-model.mjs'
-
-const check = (schedule) =>
-  run(schedule).map(({ action, outcome, state }) => ({
-    action,
-    outcome,
-    broken: violations(state),
-  }))
-const breaks = (rule) => (trace) => trace.at(-1).broken.includes(rule)
 
 describe('session model schedules', () => {
   it('covers every order once and keeps each device in its own order', () => {
@@ -40,17 +31,14 @@ describe('session model schedules', () => {
 })
 
 describe('session model rules', () => {
-  it('loses an acknowledged set when both devices opened before either saved', () => {
-    const traces = deviceSchedules().map(check)
-    expect(traces.filter(breaks('lostSet')).length).toBe(30)
-    expect(shortest(traces, 'lostSet')).toEqual(['A.open', 'B.open', 'A.save', 'B.save'])
-    expect(traces.filter(breaks('movedTwice'))).toEqual([])
-  })
-
-  it('moves the program twice only when an advance is repeated', () => {
-    const traces = retrySchedules().map(check)
-    const repeated = traces.filter((trace) => trace.some(({ action }) => action === "A.advance'"))
-    expect(traces.filter(breaks('movedTwice'))).toEqual(repeated)
-    expect(traces.filter(breaks('lostSet'))).toEqual([])
+  it.each([
+    ['two devices', deviceSchedules()],
+    ['request retries', retrySchedules()],
+  ])('%s keep acknowledged sets and move the program once', (_, schedules) => {
+    for (const schedule of schedules) {
+      const steps = run(schedule)
+      expect(steps.flatMap(({ state }) => violations(state))).toEqual([])
+      expect(steps.at(-1).state.moved).toBe(1)
+    }
   })
 })

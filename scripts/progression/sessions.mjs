@@ -3,8 +3,7 @@
  * real mutations. Run by `run.sh`; the rules and evidence are in
  * docs/WORKOUT_RULES_EVIDENCE.md.
  *
- * Exits non-zero when the backend stops matching the model, when a rule that
- * holds today breaks, or when a known counterexample stops happening.
+ * Exits non-zero when any transition diverges from the model or breaks a rule.
  */
 import assert from 'node:assert/strict'
 import { ConvexHttpClient } from 'convex/browser'
@@ -15,7 +14,6 @@ import {
   retrySchedules,
   RULES,
   SET_OF,
-  shortest,
   step,
   violations,
 } from './session-model.mjs'
@@ -64,14 +62,15 @@ const withSets = (exercises, sets) =>
   }))
 
 /** Runs a schedule on the database, checking it against the model after every step. */
-async function replay(schedule) {
+async function replay(schedule, withBaseline = false) {
   const { programId, templates, device, read } = await athlete()
   const devices = { A: device(), B: device() }
   const logs = {}
+  const baselines = {}
   let model = initial()
   let sessionId
   let blank
-  const trace = []
+
   for (const action of schedule) {
     const [name, op] = action.replace("'", '').split('.')
     const { state, outcome } = step(model, action)
@@ -80,18 +79,23 @@ async function replay(schedule) {
     if (outcome !== 'not sent') {
       const client = devices[name]
       if (op === 'save') logs[name] = [...new Set([...logs[name], SET_OF[name]])].sort()
+      const exercises = blank && logs[name] ? withSets(blank, logs[name]) : undefined
+      const log = {
+        sessionId,
+        exercises,
+        ...(withBaseline && { baseExercises: baselines[name] }),
+      }
       const send = {
         open: () => client.mutation(startSession, { templateId: templates.W1D1 }),
-        save: () =>
-          client.mutation(updateProgress, { sessionId, exercises: withSets(blank, logs[name]) }),
-        finish: () =>
-          client.mutation(completeSession, { sessionId, exercises: withSets(blank, logs[name]) }),
+        save: () => client.mutation(updateProgress, log),
+        finish: () => client.mutation(completeSession, log),
         advance: () => client.mutation(advanceToNextDay, { programId, sessionId }),
       }[op]
       try {
         const result = await send()
         seen = 'ok'
         if (op === 'open') sessionId = result.sessionId
+        if (op === 'save') baselines[name] = exercises
       } catch (error) {
         assert.match(String(error), /in progress|completed or abandoned/, schedule.join(' → '))
         seen = 'rejected'
@@ -101,6 +105,7 @@ async function replay(schedule) {
     if (op === 'open' && seen === 'ok') {
       blank ??= sessions[0].exercises
       logs[name] = logged(sessions[0])
+      baselines[name] = sessions[0].exercises
     }
     const actual = {
       outcome: seen,
@@ -114,9 +119,8 @@ async function replay(schedule) {
     assert.deepEqual(actual, expected, `${schedule.join(' → ')}, after ${action}`)
     // What the devices were told comes from the model; what was kept, from the database
     const broken = violations({ ...actual, acknowledged: model.acknowledged })
-    trace.push({ action, outcome: seen, broken })
+    assert.deepEqual(broken, [], `${schedule.join(' → ')}, after ${action}`)
   }
-  return trace
 }
 
 async function mapLimit(items, work) {
@@ -132,35 +136,28 @@ async function mapLimit(items, work) {
   return results
 }
 
-const finalBreaks = (traces, rule) => traces.filter((trace) => trace.at(-1).broken.includes(rule))
 const pass = (text) => console.log(`  holds  ${text}`)
-const bug = (text, trace) => console.log(`  BUG    ${text}\n         ${trace}`)
 const started = performance.now()
 
 // ── 1. Two devices, one workout ────────────────────────────────────────────
-const raced = await mapLimit(deviceSchedules(), replay)
-console.log(`\nTwo devices save and finish one workout: ${raced.length} orders, all replayed`)
-assert.equal(raced.filter((trace) => trace.some((s) => s.broken.includes('movedTwice'))).length, 0)
-pass(`${RULES.movedTwice}: ${raced.length} of ${raced.length}`)
-const lost = finalBreaks(raced, 'lostSet')
-const lostTrace = shortest(raced, 'lostSet')
-assert.deepEqual([lost.length, lostTrace], [30, ['A.open', 'B.open', 'A.save', 'B.save']])
-bug(`${RULES.lostSet}: broken in ${lost.length} of ${raced.length}`, lostTrace.join(' → '))
+const schedules = deviceSchedules()
+await mapLimit(schedules, (schedule) => replay(schedule))
+await mapLimit(schedules, (schedule) => replay(schedule, true))
+console.log(
+  `\nTwo devices save and finish one workout: ${schedules.length} orders for each client API`
+)
+pass(RULES.movedTwice)
+pass(RULES.lostSet)
 
 // ── 2. The same request delivered twice ────────────────────────────────────
-const retried = await mapLimit(retrySchedules(), replay)
-console.log(`\nSave, finish and advance each sent once or twice: ${retried.length} orders`)
-assert.equal(finalBreaks(retried, 'lostSet').length, 0)
-pass(`${RULES.lostSet}: ${retried.length} of ${retried.length}`)
-const single = retried.filter((trace) => !trace.some(({ action }) => action === "A.advance'"))
-assert.equal(finalBreaks(single, 'movedTwice').length, 0)
-pass(`Repeated saves and finishes don't move the program: ${single.length} of ${single.length}`)
-const twice = finalBreaks(retried, 'movedTwice')
-assert.equal(twice.length, retried.length - single.length)
-bug(
-  `${RULES.movedTwice}: broken in all ${twice.length} with a repeated advance`,
-  shortest(retried, 'movedTwice').join(' → ')
+const retries = retrySchedules()
+await mapLimit(retries, (schedule) => replay(schedule))
+await mapLimit(retries, (schedule) => replay(schedule, true))
+console.log(
+  `\nSave, finish and advance each sent once or twice: ${retries.length} orders for each client API`
 )
+pass(RULES.movedTwice)
+pass(RULES.lostSet)
 
 // ── 3. Requests in flight at the same moment ───────────────────────────────
 const ROUNDS = 20
@@ -185,6 +182,56 @@ for (let round = 0; round < ROUNDS; round++) {
 }
 console.log(`\nTwo starts, then two finishes, sent together: ${ROUNDS} sampled rounds`)
 pass('One workout is created, one finish wins, and its sets are the ones stored')
+
+// A stale correction conflicts with another device's confirmed edit. A client
+// that reconnects from the saved log can intentionally correct it or un-log it.
+{
+  const { templates, device, read } = await athlete()
+  const [a, b] = [device(), device()]
+  const { sessionId } = await a.mutation(startSession, { templateId: templates.W1D1 })
+  const snapshot = (await b.query(api.gppWorkoutSessions.getById, { sessionId })).exercises
+  const edit = (exercises, repsCompleted) =>
+    exercises.map((row) => ({
+      ...row,
+      sets: [{ completed: true, skipped: false, repsCompleted }, ...row.sets.slice(1)],
+    }))
+  await a.mutation(updateProgress, {
+    sessionId,
+    exercises: edit(snapshot, 8),
+    baseExercises: snapshot,
+  })
+  await assert.rejects(
+    b.mutation(completeSession, {
+      sessionId,
+      exercises: edit(snapshot, 9),
+      baseExercises: snapshot,
+    }),
+    /WORKOUT_SET_CONFLICT/
+  )
+  assert.equal((await read()).sessions[0].status, 'in_progress')
+  const reconnected = device()
+  const previous = (await reconnected.query(api.gppWorkoutSessions.getById, { sessionId }))
+    .exercises
+  await reconnected.mutation(updateProgress, {
+    sessionId,
+    exercises: edit(previous, 9),
+    baseExercises: previous,
+  })
+  const finished = await a.mutation(completeSession, {
+    sessionId,
+    exercises: edit(snapshot, 8),
+    baseExercises: edit(snapshot, 8),
+  })
+  assert.equal(finished.exercises[0].sets[0].repsCompleted, 9)
+  const review = await reconnected.query(api.gppWorkoutSessions.getCompletedSessionReview, {
+    sessionId,
+  })
+  assert.equal(review.exercises[0].sets[0].repsCompleted, 9)
+  console.log('\nCompeting corrections and reconnect: 1 example trace')
+  pass(
+    'The conflict keeps the workout open; a fresh correction survives stale Finish and appears in History'
+  )
+}
 
 // ── 4. Pause, resume and a lost heartbeat ──────────────────────────────────
 {
@@ -272,33 +319,39 @@ const checkIn = (client, decision) =>
   pass('The next phase stays locked until that check-in, and a repeat unlocks nothing')
 }
 
-// ── 6. The app closes between finish and advance ───────────────────────────
-const stranded = await mapLimit(slots, async (_, missed) => {
+// ── 6. The app closes between finish and the old advance request ────────────
+await mapLimit(slots, async (_, missed) => {
   const user = await athlete()
   const client = user.device()
   for (const [index, slot] of slots.entries()) {
-    await workout(user, client, user.read, nameOf('GPP', slot), index !== missed)
+    // A fresh client resumes after the interruption, with no advance replay.
+    await workout(
+      user,
+      index > missed ? user.device() : client,
+      user.read,
+      nameOf('GPP', slot),
+      index !== missed
+    )
+    const next = slots[Math.min(index + 1, slots.length - 1)]
+    const { program } = await user.read()
+    assert.equal(cursor(program), `GPP W${next.week}D${next.day}`)
+    assert.equal(
+      program.reassessmentPendingForPhase,
+      index === slots.length - 1 ? 'GPP' : undefined
+    )
   }
-  const pending = async () => (await user.read()).program.reassessmentPendingForPhase
-  const before = await pending()
-  // Every workout is done, so anything the athlete starts now is a redo
-  for (const slot of slots) {
-    const session = await workout(user, client, user.read, nameOf('GPP', slot))
-    assert.equal(session.redo, true)
-  }
-  await assert.rejects(checkIn(client, 'move_on'), /No reassessment pending|Server Error/)
-  await assert.rejects(client.mutation(startSession, { templateId: user.templates['SPP W1D1'] }))
-  return before === undefined && (await pending()) === undefined
+  const reopened = user.device()
+  assert.equal(
+    (await reopened.query(api.userPrograms.getReassessmentStatus, {})).pendingForPhase,
+    'GPP'
+  )
+  await assert.rejects(reopened.mutation(startSession, { templateId: user.templates['SPP W1D1'] }))
+  await checkIn(reopened, 'move_on')
+  const next = await reopened.mutation(startSession, { templateId: user.templates['SPP W1D1'] })
+  assert.ok(next.sessionId)
 })
-console.log(`\nOne advance lost, at each of the ${slots.length} workouts of a phase`)
-assert.deepEqual(
-  stranded,
-  slots.map(() => true)
-)
-bug(
-  `Finishing every workout opens the check-in: broken in ${stranded.length} of ${stranded.length}`,
-  'finish all 8 workouts, 1 advance lost → no check-in; redoing all 8 does not open it; SPP stays locked'
-)
+console.log(`\nOne old advance omitted, at each of the ${slots.length} workouts of a phase`)
+pass('Each finish advances immediately; after relaunch the check-in opens and unlocks SPP')
 
 const seconds = ((performance.now() - started) / 1000).toFixed(1)
-console.log(`\n3 known bugs reproduced, every other check held, ${athletes} athletes, ${seconds}s`)
+console.log(`\nAll progression and set-log checks passed, ${athletes} athletes, ${seconds}s`)

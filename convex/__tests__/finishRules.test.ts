@@ -6,12 +6,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 
 const modules = convexModules()
 
-/**
- * The finish rules from #284 on a two-week phase of two workouts a week. `it.failing`
- * marks a confirmed bug: the test states the rule, and starts failing once
- * the rule holds. Then change it to `it`. Every order of these calls runs on
- * a real Convex database in scripts/progression.
- */
+/** Finish rules on a four-week, two-day phase, also replayed by scripts/progression. */
 async function setup() {
   const t = convexTest(schema, modules)
   const ids = await t.run(async (ctx) => {
@@ -45,7 +40,7 @@ async function setup() {
       currentPhase: 'GPP',
       currentWeek: 1,
       currentDay: 1,
-      weeksPerPhase: 2,
+      weeksPerPhase: 4,
       phaseStartDate: now - 1000,
       createdAt: now - 1000,
       updatedAt: now,
@@ -55,9 +50,8 @@ async function setup() {
       slug: 'goblet_squat',
       tags: ['squat'],
     })
-    // A two-week phase uses template weeks 1 and 4
     const templates: Id<'program_templates'>[] = []
-    for (const week of [1, 4]) {
+    for (const week of [1, 2, 3, 4]) {
       for (const day of [1, 2]) {
         templates.push(
           await ctx.db.insert('program_templates', {
@@ -93,7 +87,7 @@ async function setup() {
     await athlete.mutation(api.gppWorkoutSessions.completeSession, { sessionId, exercises: sets })
     return sessionId
   }
-  return { ...ids, athlete, program, start, finish }
+  return { ...ids, t, athlete, program, start, finish }
 }
 
 type Exercises = Doc<'gpp_workout_sessions'>['exercises']
@@ -132,36 +126,178 @@ describe('finishing a workout', () => {
   })
 })
 
-describe('known bugs (#284)', () => {
-  it.failing('a repeated advance for one workout moves the program once', async () => {
+describe('finish interruptions and retries', () => {
+  it('a repeated advance for one workout moves the program once', async () => {
     const { athlete, program, programId, finish } = await setup()
     const sessionId = await finish(0)
     await athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId })
+    await athlete.mutation(api.userPrograms.advanceToNextDay, { programId })
     await athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId })
     const { currentWeek, currentDay } = await program()
     expect({ currentWeek, currentDay }).toEqual({ currentWeek: 1, currentDay: 2 })
   })
 
-  it.failing('a save from a second device keeps the set the first one saved', async () => {
-    const { athlete, start } = await setup()
-    const { sessionId, exercises, read } = await start(0)
-    // Both devices loaded the empty workout before either saved
-    for (const set of [0, 1]) {
-      await athlete.mutation(api.gppWorkoutSessions.updateProgress, {
-        sessionId,
-        exercises: withSets(exercises, [set]),
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+    'opens the check-in after relaunch when the old advance at position %i never arrives',
+    async (missed) => {
+      const { athlete, program, programId, templates, finish } = await setup()
+      for (const index of templates.keys()) {
+        const sessionId = await finish(index)
+        const next = Math.min(index + 1, templates.length - 1)
+        expect(await program()).toMatchObject({
+          currentWeek: Math.floor(next / 2) + 1,
+          currentDay: (next % 2) + 1,
+        })
+        if (index !== missed) {
+          await athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId })
+        }
+      }
+      expect((await program()).reassessmentPendingForPhase).toBe('GPP')
+      expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
+        reassessmentPending: true,
+        pendingForPhase: 'GPP',
       })
     }
-    expect(logged(await read())).toEqual([0, 1])
-  })
+  )
 
-  it.failing('a finished phase opens its check-in when one advance was lost', async () => {
+  it('keeps an existing check-in pending without prompting for it after a Redo', async () => {
     const { athlete, program, programId, templates, finish } = await setup()
-    for (const index of templates.keys()) {
-      const sessionId = await finish(index)
-      if (index === 1) continue
-      await athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId })
+    for (const index of templates.keys()) await finish(index)
+    const redo = await finish(0)
+    for (const args of [{ programId }, { programId, sessionId: redo }]) {
+      expect(await athlete.mutation(api.userPrograms.advanceToNextDay, args)).toMatchObject({
+        advanced: false,
+        phaseComplete: false,
+      })
     }
     expect((await program()).reassessmentPendingForPhase).toBe('GPP')
+  })
+
+  it('recovers a stranded historical block without touching its history', async () => {
+    const { athlete, t, program, programId, templates, finish } = await setup()
+    const finished: Id<'gpp_workout_sessions'>[] = []
+    for (const index of templates.keys()) finished.push(await finish(index))
+    const history = () => t.run((ctx) => Promise.all(finished.map((id) => ctx.db.get(id))))
+    const before = await history()
+    // A block from before atomic Finish, with the cursor left one workout behind.
+    await t.run((ctx) => ctx.db.patch(programId, { reassessmentPendingForPhase: undefined }))
+    expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
+      reassessmentPending: true,
+      pendingForPhase: 'GPP',
+    })
+    await athlete.mutation(api.userPrograms.completeReassessment, {
+      phaseDifficulty: 'challenging',
+      maxesUpdated: false,
+    })
+    expect(await program()).toMatchObject({ currentPhase: 'SPP', currentWeek: 1, currentDay: 1 })
+    const legacy = await athlete.mutation(api.userPrograms.advanceToNextDay, {
+      programId,
+      sessionId: finished[7],
+    })
+    expect(legacy).toMatchObject({ advanced: false, phaseComplete: false })
+    expect(await history()).toEqual(before)
+  })
+})
+
+describe('two devices saving one workout', () => {
+  it.each([false, true])(
+    'keeps both separate sets through stale saves and finish (baseline %s)',
+    async (useBaseline) => {
+      const { athlete, start } = await setup()
+      const { sessionId, exercises, read } = await start(0)
+      const baseExercises = useBaseline ? exercises : undefined
+      const { updateProgress, completeSession, getCompletedSessionReview } = api.gppWorkoutSessions
+      const a = withSets(exercises, [0])
+      const b = withSets(exercises, [1])
+      await Promise.all(
+        [a, b].map((change) =>
+          athlete.mutation(updateProgress, { sessionId, exercises: change, baseExercises })
+        )
+      )
+      // A never received B's update. A replays its save, then finishes from that snapshot.
+      await athlete.mutation(updateProgress, { sessionId, exercises: a, baseExercises })
+      await athlete.mutation(completeSession, {
+        sessionId,
+        exercises: a,
+        baseExercises: useBaseline ? a : undefined,
+      })
+      expect(logged(await read())).toEqual([0, 1])
+      const review = await athlete.query(getCompletedSessionReview, { sessionId })
+      expect(
+        review?.exercises[0].sets.filter((set) => set.completed).map((set) => set.setNumber)
+      ).toEqual([1, 2])
+    }
+  )
+
+  it('keeps a correction and an un-log across stale pause, reconnect and legacy finish', async () => {
+    const { athlete, start } = await setup()
+    const { sessionId, exercises, read } = await start(0)
+    const { updateProgress, pauseSession, resumeSession, completeSession } = api.gppWorkoutSessions
+    const loggedBoth = withSets(exercises, [0, 1])
+    await athlete.mutation(updateProgress, { sessionId, exercises: loggedBoth })
+    const corrected = withSets(exercises, [0])
+    corrected[0].sets[0].repsCompleted = 6
+    await athlete.mutation(updateProgress, {
+      sessionId,
+      exercises: corrected,
+      baseExercises: loggedBoth,
+    })
+    await expect(
+      athlete.mutation(completeSession, { sessionId, exercises: loggedBoth })
+    ).rejects.toThrow('WORKOUT_SET_CONFLICT')
+    await athlete.mutation(pauseSession, {
+      sessionId,
+      exercises: loggedBoth,
+      baseExercises: loggedBoth,
+    })
+    await athlete.mutation(resumeSession, { sessionId })
+    expect((await read()).exercises[0].sets[0].repsCompleted).toBe(6)
+    expect(logged(await read())).toEqual([0])
+    const reconnected = (await read()).exercises
+    await athlete.mutation(completeSession, {
+      sessionId,
+      exercises: withSets(reconnected, [2]),
+      baseExercises: reconnected,
+    })
+    expect(logged(await read())).toEqual([0, 2])
+  })
+
+  it('rejects competing corrections to the same set before changing history or the cursor', async () => {
+    const { athlete, start, program } = await setup()
+    const { sessionId, exercises, read } = await start(0)
+    const original = withSets(exercises, [0])
+    const { updateProgress, completeSession } = api.gppWorkoutSessions
+    await athlete.mutation(updateProgress, {
+      sessionId,
+      exercises: original,
+      baseExercises: exercises,
+    })
+    const correction = (repsCompleted: number) =>
+      original.map((row) => ({
+        ...row,
+        sets: [{ ...row.sets[0], repsCompleted }, ...row.sets.slice(1)],
+      }))
+    await athlete.mutation(updateProgress, {
+      sessionId,
+      exercises: correction(7),
+      baseExercises: original,
+    })
+    await expect(
+      athlete.mutation(completeSession, {
+        sessionId,
+        exercises: correction(8),
+        baseExercises: original,
+      })
+    ).rejects.toThrow('WORKOUT_SET_CONFLICT')
+    expect(await read()).toMatchObject({ status: 'in_progress' })
+    expect((await read()).exercises[0].sets[0].repsCompleted).toBe(7)
+    expect((await program()).currentDay).toBe(1)
+    await athlete.mutation(completeSession, {
+      sessionId,
+      exercises: correction(8),
+      baseExercises: (await read()).exercises,
+    })
+    expect((await read()).exercises[0].sets[0].repsCompleted).toBe(8)
+    expect((await program()).currentDay).toBe(2)
   })
 })

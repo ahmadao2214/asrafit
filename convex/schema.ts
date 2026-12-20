@@ -526,6 +526,10 @@ export default defineSchema({
     // Defaults to "Moderate" if not specified
     targetIntensity: v.optional(intensityValidator),
 
+    // A baseline-aware client has written this log. Whole snapshots from
+    // installed clients may no longer add data to it.
+    setLogUsesBaseline: v.optional(v.boolean()),
+
     // Exercise completion tracking
     exercises: v.array(
       v.object({

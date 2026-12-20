@@ -142,6 +142,31 @@ function setupScrambledSession() {
 }
 
 describe('gppWorkoutSessions.getById set normalization', () => {
+  it('keeps a legacy main-only log separate from a warm-up with the same exercise ID', async () => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet }) => [
+        { exerciseId: goblet, sets: 1, section: 'warmup' },
+        { exerciseId: goblet, sets: 2, section: 'main' },
+      ],
+      saved: ({ goblet }) => [
+        { exerciseId: goblet, completed: false, skipped: false, sets: [set(true), set(false)] },
+      ],
+    })
+    const args = { sessionId: ids.sessionId }
+    const before = (await asAthlete.query(api.gppWorkoutSessions.getById, args))!.exercises
+    await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, {
+      ...args,
+      baseExercises: before,
+      exercises: [
+        before[0],
+        { ...before[1], sets: [{ ...set(true), repsCompleted: 15 }, set(false)] },
+      ],
+    })
+    const after = (await asAthlete.query(api.gppWorkoutSessions.getById, args))!.exercises
+    expect(after[0].sets.some((entry) => entry.completed && !entry.skipped)).toBe(false)
+    expect(after[1].sets[0].repsCompleted).toBe(15)
+  })
+
   it('preserves Skip across a pause and leaves the start marker for the first logged set', async () => {
     const { asAthlete, ids } = await setupSession({
       templateExercises: ({ deadBug, goblet }) => [

@@ -164,7 +164,7 @@ describe('a 5-week phase repeats the week-2 workouts', () => {
     const result = await asAthlete.mutation(api.userPrograms.advanceToNextDay, {
       programId: ids.programId,
     })
-    expect(result.advanced).toBe(true)
+    expect(result.advanced).toBe(false)
     expect(result.currentDay).toBe(2)
   })
 })
