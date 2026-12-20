@@ -1,6 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+// Match the default issuer of convex-test's withIdentity. Suites exercising
+// provider changes override these deployment settings explicitly.
+process.env.CLERK_JWT_ISSUER_DOMAIN = 'https://convex.test'
+delete process.env.IDENTITY_CUTOVER_PAUSED
+
 // convex-test loads Convex functions from a map of path -> loader. Under Vite
 // that map comes from `import.meta.glob("../**/*.ts")`; Jest has no glob
 // import, so this walks convex/ and builds the same map with require().

@@ -27,23 +27,23 @@ change, migration or production release needs separate authorization.
 
 ### Why one deployment can't trust both Clerk instances
 
-An earlier draft added a second, "transition" issuer to `convex/auth.config.ts`.
-It is removed and must not come back. `convex/__tests__/identityTransition.test.ts`
-shows why (tests named "UNSAFE (dual issuer)"):
+Clerk subjects are scoped to one instance. The database stores only the
+subject in `users.clerkId`. Accepting two issuers could give one instance's
+user access to the other instance's account, including deletion.
 
-- Convex finds users by token `subject` only, never by issuer. With two issuers
-  trusted, an old build's dev ID either reaches nothing (after the mapping) and
-  creates an empty row that blocks rollback, or reaches a rolled-back athlete's
-  data.
-- `deleteMyAccount` from an old build after the mapping calls Clerk's
-  production API for the dev ID, gets 404, treats it as already deleted, and
-  purges by the dev ID: the athlete is told their account is gone while their
-  migrated data and their production Clerk account both stay.
-- Anyone who signs up on the development instance (open sign-up) could reach
-  production data paths.
+Keep exactly one issuer in `convex/auth.config.ts`. During a local rehearsal,
+a WebSocket authenticated before the switch stayed authenticated after
+Convex began refusing the same token on fresh connections. It could call
+`users:createUser` under the old subject and block rollback. The app's First
+Run save can call this mutation when it sees no user. The rehearsal invoked
+it explicitly and did not test automatic behavior on installed clients.
 
-So `convex/auth.config.ts` trusts exactly one issuer, `CLERK_JWT_ISSUER_DOMAIN`,
-and a test fails if a second issuer variable appears there.
+Every app function that needs an identity must use `getActiveIdentity` in
+`convex/authHelpers.ts` or a helper that calls it. It checks the session's
+issuer against the current `CLERK_JWT_ISSUER_DOMAIN` on every call. If the
+issuer is missing or different, the caller has signed-out access only.
+This also prevents an old session from requesting deletion with the incoming
+instance's credentials.
 
 Keep keys, issuer URLs, user IDs and account mappings out of issues, PRs, chat
 and logs. Where this guide names a value, it names the variable, not the value.
@@ -151,18 +151,41 @@ Plan (needs approval: it is a data migration):
    snapshot pair of `{userId, clerkId}` through rollback. Before each switch,
    compare every excluded Clerk ID against the complete incoming Clerk user
    directory while writes are paused. Stop if any ID exists there or if the
-   comparison is incomplete. Convex checks only the subject, so a reused
-   ID could expose another athlete’s History. Repeat the dry run with the
-   reviewed file. Stop on errors, unexpected counts or `ready: false`.
-5. Only with migration approval, pass the same arguments to the internal
-   mutation `migrations:applyIdentityMapping`. It repeats all checks and
-   patches only `users.clerkId` in one transaction. Excluded rows stay
-   unchanged. Stop if the full table exceeds 8,192 users or any transaction
-   limit. Never split the file. Keep arguments out of shell history and logs.
+   comparison is incomplete. Once the issuer passes, the lookup uses only the
+   subject. A reused ID could expose another athlete's History. Repeat the dry
+   run with the reviewed file. Stop on errors, unexpected counts or `ready: false`.
+5. Only with migration approval and the server pause below in effect, pass the
+   same arguments to the internal mutation `migrations:applyIdentityMapping`.
+   It repeats all checks and patches only `users.clerkId` in one transaction.
+   Excluded rows stay unchanged. Stop if the full table exceeds 8,192 users or
+   any transaction limit. Never split the file. Keep arguments out of shell history and logs.
 
 Duplicate accounts: if an athlete already made a second production account
 before their import, stop and handle it by hand. Never merge two rows
 automatically.
+
+## Server pause for cutover and rollback
+
+1. Deploy the guard with the current issuer first. Block external traffic and
+   freeze account changes at both Clerk instances. Set the Convex deployment
+   variable `IDENTITY_CUTOVER_PAUSED=1` before the final snapshot. Only the
+   exact value `1` permits the internal mapping mutation in either direction.
+   The read-only dry run can run at any time.
+2. Confirm a current session sees no private data, sign-up and writes fail,
+   and MCP requests and Clerk webhooks receive HTTP 503. The pause leaves
+   public catalogs available. It does not cancel requests already running or
+   stop internal jobs. Wait for in-flight actions, including account deletion,
+   MCP and webhook processing, and scheduled `purgeAthleteRecords` retries to
+   finish before mapping. Each purge batch resolves the subject again. Stop
+   if you cannot confirm the drain.
+3. Keep the pause set while applying the mapping and switching the one issuer,
+   webhook secret and deletion key. Confirm the effective auth configuration
+   has switched. On any mismatch keep the pause set. Reconcile pending webhook
+   deliveries by source instance and subject. A 503 requests a retry but
+   does not guarantee delivery.
+4. With general traffic still blocked, unset `IDENTITY_CUTOVER_PAUSED` for
+   verification on the selected build. Check fresh and retained sessions as
+   described below before reopening traffic. Reinstate the pause on failure.
 
 ## Old installs
 
@@ -191,8 +214,9 @@ deployment.
 1. Old instance: create athletes for email code, Google, Apple, and Apple with
    Hide My Email. Each saves a First Run plan and logs one workout, so each has
    History.
-2. Export and import into the new instance with `external_id`; run the mapping
-   mutation on the fixture deployment.
+2. Keep a signed-in WebSocket subscribed to the old profile. Export and import
+   with `external_id`. Follow the server pause, mapping and issuer switch above
+   on the fixture deployment.
 3. Load the new fixture build's effective environment and set
    `CONVEX_CLERK_ISSUER` from the **fixture** deployment's `CLERK_JWT_ISSUER_DOMAIN`.
    Check the issuer privately with the command below. It exits 1 for a missing
@@ -211,10 +235,13 @@ deployment.
    program, History and settings; sign-out, relaunch and sign in again; no
    second `users` row. Fresh sign-up saves its first workout. Two athletes
    can't see each other's data.
-5. Confirm the old build cannot create an empty account, read, write or
-   delete after the switch. Confirm an old token also fails on the web.
-6. Rehearse rollback with the recovery build and restore the original IDs.
-
+5. Confirm the old build cannot create an empty account, read private data,
+   write or delete after the switch. Test fresh HTTP and WebSocket connections
+   and the retained socket. Verify that it stayed connected, call
+   `users:createUser` explicitly, and confirm no second row and a ready reverse
+   dry run. Use synthetic accounts and a stub for any deletion probes.
+6. Repeat the pause for rollback. Restore the original IDs and verify the
+   recovery build. Check that a retained new-instance socket is now refused.
 7. Cancel Apple and Google sheets and go offline mid-sign-in: the First Run
    draft is kept and nothing is created.
 
@@ -226,22 +253,20 @@ through the real `getCurrentUser`, `getCurrentUserProgram`, `getHistory` and
 `/clerk-webhook`. Run `bun run test -- identityTransition.test.ts` to exercise
 the internal query and mutation in memory, including rollback.
 
-1. **Old installs lose their data once the mapping runs.** Convex looks users
-   up by `subject` only and ignores the issuer. If the deployment trusted the
-   old issuer too, an old build's token would be accepted, but its subject is
-   still the dev ID, so it sees no account, plan or History. Its fallback
-   (`createUser`) then makes an empty row under the dev ID. This is why the
-   dual-issuer path was removed. Retire older builds before mapping.
-
-2. **That empty row blocks the rollback.** The reverse mapping finds a row
-   already on the dev ID and refuses the entire operation. Resolve rows
-   created after the mapping by hand before rollback.
+1. **Retained connections.** In the loopback rehearsal with synthetic
+   issuers, fresh requests failed with the old token while an open socket
+   could still create a second user before the guard. The reverse mapping
+   refused that occupied destination without writing. Keep the server guard
+   in place through rollback and retire obsolete clients before mapping.
+2. **The mapping window.** Until the issuer changes, a session from the old
+   issuer would still pass the issuer check. The server pause closes this
+   gap. Resolve any unexpected rows by hand before rollback.
 3. **Without the mapping, a returning athlete starts over.** Confirmed: new ID,
    no row, `createUser` makes a second empty account and the opt-out and terms
    don't carry over. The production key must not reach athletes before the
-   mapping (or the `external_id` lookup) is live.
-4. **Duplicate accounts.** `users.by_clerk` is not unique and every lookup uses
-   `.first()`. The mutation refuses the whole file if the new
+   mapping is complete.
+4. **Duplicate accounts.** `users.by_clerk` is not unique.
+   The mutation refuses the whole file if the new
    ID already has a row, two old IDs map to one new ID, one old ID appears
    twice, pairs chain through each other, an old ID has no row or has two rows.
    Re-running a finished mapping is refused too, so it is safe to retry.
@@ -254,10 +279,9 @@ the internal query and mutation in memory, including rollback.
    athlete. Keep "never delete either instance's users during the transition"
    strict, and don't run `scripts/clerk-cleanup.ts` on the dev instance until
    the transition ends.
-6. A mocked deletion through an old client left the mapped account intact
-   while telling the athlete the deletion succeeded. Verify the old token is
-   refused before any deletion request reaches Clerk. Real token handling,
-   provider import and social account linking remain unverified.
+6. The in-memory test verifies an inactive session is refused before any
+   deletion request reaches Clerk. Real Clerk tokens, provider import and
+   social account linking still need rehearsal.
 
 ## Cutover checklist
 
@@ -269,14 +293,13 @@ the internal query and mutation in memory, including rollback.
    a fresh sign-in and preserves each returning athlete's program, settings,
    opt-out and History. Include Apple relay users.
 3. Require the update. Confirm adoption and block obsolete clients, including
-   cached web sessions. Pause account creation, deletion, writes and webhook
-   processing for the switch. Drain scheduled `purgeAthleteRecords` retries
-   first. They look up the old Clerk ID on each batch and could leave a
-   partially deleted account after a move. Take a recoverable snapshot and
-   check the mapping for missing and duplicate IDs. Stop on any mismatch.
+   cached web sessions. Follow the server pause and drain above. Take a
+   recoverable snapshot and check the mapping for missing and duplicate IDs.
+   Stop on any mismatch.
 4. Only with migration approval, import the verified users, apply the exact
    mapping and change issuer, webhook secret and deletion credentials together.
-   Do not admit new signups while the app and backend disagree.
+   Keep the pause in place until the app and backend agree. Then follow the
+   controlled verification step above.
 5. Run `bun run release:check-env` with `CONVEX_CLERK_ISSUER`. Verify a fresh
    sign-in, original History and account isolation on the selected build
    (#305). Confirm old sign-ins fail, including MCP OAuth tokens. Assistant
@@ -287,10 +310,12 @@ the internal query and mutation in memory, including rollback.
 
 ## Rollback
 
-Pause traffic first. Check for newly created rows, conflicting IDs and pending
-deletions. Resolve exceptions and drain purge retries. From the saved file,
-swap `oldId` and `newId` for every pair, keeping each `userId`. Repeat the dry
-run and approval checks before applying the reverse mapping. Restore the
-previous issuer, webhook, deletion key and matching client configuration.
-Verify the recovery build and original accounts before resuming writes.
+Repeat the server pause and drain before reversing anything. Check for newly
+created rows, conflicting IDs and pending deletions. Resolve exceptions. From
+the saved file, swap `oldId` and `newId` for every pair, keeping each `userId`.
+Repeat the dry run and approval checks before applying the reverse mapping.
+Restore the previous issuer, webhook, deletion key and matching client
+configuration.
+Follow the same controlled reopening step. Verify the recovery build and
+original accounts before resuming writes.
 Keep both provider accounts intact throughout recovery.

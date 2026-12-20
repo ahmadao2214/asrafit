@@ -1,3 +1,4 @@
+import { getActiveIdentity } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
@@ -306,7 +307,7 @@ export const moveWorkoutToDate = mutation({
     ...athleteDayArgs,
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
@@ -573,7 +574,7 @@ export const moveWorkoutToDate = mutation({
 export const getProgramCalendarMeta = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return null
     }
@@ -672,7 +673,7 @@ export const getProgramCalendarMeta = query({
 export const getFullProgramCalendar = query({
   args: athleteDayArgs,
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity()
+    const identity = await getActiveIdentity(ctx)
     if (!identity) {
       return null
     }

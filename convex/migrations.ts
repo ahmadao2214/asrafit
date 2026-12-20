@@ -1,3 +1,4 @@
+import { identityCutoverPaused } from './authHelpers'
 import { type Infer, v } from 'convex/values'
 import { internalMutation, internalQuery, type QueryCtx } from './_generated/server'
 
@@ -58,6 +59,7 @@ export const applyIdentityMapping = internalMutation({
   args: identityMapping,
   returns: mappingSummary,
   handler: async (ctx, args) => {
+    if (!identityCutoverPaused()) throw new Error('Identity mapping requires a cutover pause')
     const summary = await checkIdentityMapping(ctx, args)
     if (!summary.ready) throw new Error('Unmatched users differ from the reviewed exceptions')
     for (const { userId, newId } of args.pairs) {

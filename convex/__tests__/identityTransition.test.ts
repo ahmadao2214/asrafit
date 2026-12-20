@@ -6,12 +6,8 @@
  * public account, program and History queries, and the signed webhook route.
  * No Clerk or deployment. All subjects and keys are synthetic.
  *
- * Tests named "UNSAFE (dual issuer)" model a deployment that trusts both Clerk
- * instances at once. They are the reason that path was removed:
- * convex/auth.config.ts trusts one issuer, and the cutover doc stops before
- * any live switch until old builds are retired or a separately engineered
- * compatibility path exists. `withIdentity` stands in for a token the second
- * issuer would have produced; no real deployment accepts it.
+ * withIdentity can retain a previously authenticated identity across a
+ * configuration change, as an already-open Convex socket can.
  */
 import { convexTest } from 'convex-test'
 import schema from '../schema'
@@ -37,6 +33,21 @@ let current: TestConvex | null = null
 
 const { dryRunIdentityMapping, applyIdentityMapping } = internal.migrations
 type Pair = FunctionArgs<typeof applyIdentityMapping>['pairs'][number]
+
+async function applyDuringPause(
+  t: TestConvex,
+  args: FunctionArgs<typeof applyIdentityMapping>,
+  incomingIssuer = PROD_ISSUER
+) {
+  process.env.IDENTITY_CUTOVER_PAUSED = '1'
+  try {
+    const result = await t.mutation(applyIdentityMapping, args)
+    process.env.CLERK_JWT_ISSUER_DOMAIN = incomingIssuer
+    return result
+  } finally {
+    delete process.env.IDENTITY_CUTOVER_PAUSED
+  }
+}
 
 function pairA(userId: Id<'users'>): Pair {
   return { userId, oldId: 'user_DevA', newId: 'user_ProdA' }
@@ -177,7 +188,7 @@ async function usersWithClerkId(t: TestConvex, clerkId: string) {
   )
 }
 
-/** The fallback every installed build has: no users row -> createUser. */
+/** First Run can call createUser when saving a plan without a users row. */
 async function signUpAs(t: TestConvex, subject: string, issuer = PROD_ISSUER) {
   return await t
     .withIdentity({
@@ -225,6 +236,7 @@ beforeEach(() => {
   jest.useFakeTimers({
     doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
   })
+  process.env.CLERK_JWT_ISSUER_DOMAIN = PROD_ISSUER
   process.env.CLERK_WEBHOOK_SECRET = SECRET
   delete process.env.POSTHOG_PERSONAL_API_KEY
   delete process.env.POSTHOG_PROJECT_ID
@@ -287,9 +299,9 @@ describe('identity transition: exact trusted pairs', () => {
       matched: 1,
       unmatched: 1,
     })
-    await expect(t.mutation(applyIdentityMapping, { pairs })).rejects.toThrow('Unmatched users')
+    await expect(applyDuringPause(t, { pairs })).rejects.toThrow('Unmatched users')
     await expect(
-      t.mutation(applyIdentityMapping, {
+      applyDuringPause(t, {
         pairs,
         unmatchedUsers: [{ userId: a.userId, clerkId: 'user_DevA' }],
       })
@@ -299,11 +311,11 @@ describe('identity transition: exact trusted pairs', () => {
     const summary = { ready: true, matched: 1, unmatched: 1 }
     expect(await t.query(dryRunIdentityMapping, args)).toEqual(summary)
     expect(await allUsers(t)).toEqual(before)
-    expect(await t.mutation(applyIdentityMapping, args)).toEqual(summary)
+    expect(await applyDuringPause(t, args)).toEqual(summary)
     expect(await allUsers(t)).toEqual(
       before.map((user) => (user._id === a.userId ? { ...user, clerkId: 'user_ProdA' } : user))
     )
-    expect((await seenBy(t, 'user_DevB', DEV_ISSUER)).historyIds).toEqual([b.sessionId])
+    expect((await seenBy(t, 'user_DevB', DEV_ISSUER)).historyIds).toEqual([])
     expect((await seenBy(t, 'user_ProdB')).historyIds).toEqual([])
   })
 
@@ -320,13 +332,13 @@ describe('identity transition: exact trusted pairs', () => {
       unmatchedUsers: [{ userId: a.userId, clerkId: 'user_DevA' }],
     }
     expect((await t.query(dryRunIdentityMapping, argsA)).ready).toBe(true)
-    await t.mutation(applyIdentityMapping, argsB)
+    await applyDuringPause(t, argsB)
     const before = await allUsers(t)
     expect((await t.query(dryRunIdentityMapping, argsA)).ready).toBe(false)
-    await expect(t.mutation(applyIdentityMapping, argsA)).rejects.toThrow('Unmatched users')
+    await expect(applyDuringPause(t, argsA)).rejects.toThrow('Unmatched users')
     expect(await allUsers(t)).toEqual(before)
 
-    await t.mutation(applyIdentityMapping, {
+    await applyDuringPause(t, {
       ...argsA,
       unmatchedUsers: [{ userId: b.userId, clerkId: 'user_ProdB' }],
     })
@@ -335,7 +347,7 @@ describe('identity transition: exact trusted pairs', () => {
       pairs: [{ userId: a.userId, oldId: 'user_ProdA', newId: 'user_DevA' }],
     }
     expect((await t.query(dryRunIdentityMapping, rollback)).ready).toBe(false)
-    await expect(t.mutation(applyIdentityMapping, rollback)).rejects.toThrow('Unmatched users')
+    await expect(applyDuringPause(t, rollback)).rejects.toThrow('Unmatched users')
     expect((await seenBy(t, 'user_ProdA')).historyIds).toEqual([a.sessionId])
     expect((await seenBy(t, 'user_ProdB')).historyIds).toEqual([b.sessionId])
   })
@@ -346,6 +358,7 @@ describe('identity transition: exact trusted pairs', () => {
     const b = await seedAthlete(t, 'user_DevB', 2)
     const pairs = [pairA(a.userId), pairB(b.userId)]
     const users = await allUsers(t)
+    process.env.CLERK_JWT_ISSUER_DOMAIN = DEV_ISSUER
     const beforeA = await seenBy(t, 'user_DevA', DEV_ISSUER)
     const beforeB = await seenBy(t, 'user_DevB', DEV_ISSUER)
     expect(beforeA).toMatchObject({
@@ -359,7 +372,7 @@ describe('identity transition: exact trusted pairs', () => {
 
     const summary = { ready: true, matched: 2, unmatched: 0 }
     expect(await t.query(dryRunIdentityMapping, { pairs })).toEqual(summary)
-    expect(await t.mutation(applyIdentityMapping, { pairs })).toEqual(summary)
+    expect(await applyDuringPause(t, { pairs })).toEqual(summary)
     expect(await seenBy(t, 'user_ProdA')).toEqual(beforeA)
     expect(await seenBy(t, 'user_ProdB')).toEqual(beforeB)
     await expect(signUpAs(t, 'user_ProdA')).rejects.toThrow('User already exists')
@@ -379,7 +392,7 @@ describe('identity transition: exact trusted pairs', () => {
 
     const rollback = { pairs: reverse(pairs) }
     expect(await t.query(dryRunIdentityMapping, rollback)).toEqual(summary)
-    expect(await t.mutation(applyIdentityMapping, rollback)).toEqual(summary)
+    expect(await applyDuringPause(t, rollback, DEV_ISSUER)).toEqual(summary)
     expect(await allUsers(t)).toEqual(users)
     expect(await seenBy(t, 'user_DevA', DEV_ISSUER)).toEqual(beforeA)
     expect(await seenBy(t, 'user_DevB', DEV_ISSUER)).toEqual(beforeB)
@@ -391,10 +404,8 @@ describe('identity transition: exact trusted pairs', () => {
     const t = setup()
     const a = await seedAthlete(t, 'user_DevA', 1)
     const pairs = [pairA(a.userId)]
-    await t.mutation(applyIdentityMapping, { pairs })
-    await expect(t.mutation(applyIdentityMapping, { pairs })).rejects.toThrow(
-      'Destination occupied'
-    )
+    await applyDuringPause(t, { pairs })
+    await expect(applyDuringPause(t, { pairs })).rejects.toThrow('Destination occupied')
     expect((await seenBy(t, 'user_ProdA')).historyIds).toEqual([a.sessionId])
   })
 
@@ -403,15 +414,13 @@ describe('identity transition: exact trusted pairs', () => {
     const a = await seedAthlete(t, 'user_DevA', 1)
     const b = await seedAthlete(t, 'user_DevB', 2)
     const pairs = [pairA(a.userId), pairB(b.userId)]
-    await t.mutation(applyIdentityMapping, { pairs })
+    await applyDuringPause(t, { pairs })
     await t.run(async (ctx) => {
       await ctx.db.patch(a.userId, { clerkId: 'user_ProdB' })
       await ctx.db.patch(b.userId, { clerkId: 'user_ProdA' })
     })
     const before = await allUsers(t)
-    await expect(t.mutation(applyIdentityMapping, { pairs: reverse(pairs) })).rejects.toThrow(
-      'Source mismatch'
-    )
+    await expect(applyDuringPause(t, { pairs: reverse(pairs) })).rejects.toThrow('Source mismatch')
     expect(await allUsers(t)).toEqual(before)
   })
 })
@@ -425,9 +434,7 @@ describe('identity transition: collisions and duplicate accounts', () => {
     expect((await t.query(dryRunIdentityMapping, { pairs })).ready).toBe(true)
     await signUpAs(t, 'user_ProdB')
     const before = await allUsers(t)
-    await expect(t.mutation(applyIdentityMapping, { pairs })).rejects.toThrow(
-      'Destination occupied at pair 2'
-    )
+    await expect(applyDuringPause(t, { pairs })).rejects.toThrow('Destination occupied at pair 2')
     expect(await allUsers(t)).toEqual(before)
     expect((await seenBy(t, 'user_ProdB')).historyIds).toEqual([])
   })
@@ -462,7 +469,7 @@ describe('identity transition: collisions and duplicate accounts', () => {
     ]
     for (const [pairs, reason] of cases) {
       await expect(t.query(dryRunIdentityMapping, { pairs })).rejects.toThrow(reason)
-      await expect(t.mutation(applyIdentityMapping, { pairs })).rejects.toThrow(reason)
+      await expect(applyDuringPause(t, { pairs })).rejects.toThrow(reason)
       expect(await allUsers(t)).toEqual(before)
     }
   })
@@ -477,45 +484,130 @@ describe('identity transition: collisions and duplicate accounts', () => {
       unmatchedUsers: [{ userId: duplicate.userId, clerkId: 'user_DevA' }],
     }
     await expect(t.query(dryRunIdentityMapping, args)).rejects.toThrow('Ambiguous Clerk ID')
-    await expect(t.mutation(applyIdentityMapping, args)).rejects.toThrow('Ambiguous Clerk ID')
+    await expect(applyDuringPause(t, args)).rejects.toThrow('Ambiguous Clerk ID')
     expect(await allUsers(t)).toEqual(before)
   })
 })
 
 describe('identity transition: old clients and old webhooks', () => {
-  it("UNSAFE (dual issuer): after the mapping, an old build's token no longer finds its data", async () => {
+  it('requires an explicit pause for writes and blocks both issuers throughout the move', async () => {
     const t = setup()
+    process.env.CLERK_JWT_ISSUER_DOMAIN = DEV_ISSUER
+    process.env.MCP_ADULT_VERIFIED_ISSUER = DEV_ISSUER
+    process.env.MCP_RESOURCE_URL = 'https://fixture.example.com/mcp'
     const a = await seedAthlete(t, 'user_DevA', 1)
-    await t.mutation(applyIdentityMapping, { pairs: [pairA(a.userId)] })
+    const args = { pairs: [pairA(a.userId)] }
+    const before = await allUsers(t)
+    expect((await t.query(dryRunIdentityMapping, args)).ready).toBe(true)
+    await expect(t.mutation(applyIdentityMapping, args)).rejects.toThrow('cutover pause')
+    process.env.IDENTITY_CUTOVER_PAUSED = '0'
+    await expect(t.mutation(applyIdentityMapping, args)).rejects.toThrow('cutover pause')
 
-    // If the deployment trusted the old issuer too, the old build's token would
-    // be accepted, but the lookup is by subject only, still the dev ID.
-    const oldBuild = await seenBy(t, 'user_DevA', DEV_ISSUER)
-    expect(oldBuild.userId).toBeNull()
-    expect(oldBuild.historyIds).toEqual([])
-
-    // Its fallback then creates an empty row under the old ID...
-    await signUpAs(t, 'user_DevA', DEV_ISSUER)
-    expect(await usersWithClerkId(t, 'user_DevA')).toHaveLength(1)
-    // ...which makes the documented rollback collide.
+    process.env.IDENTITY_CUTOVER_PAUSED = '1'
+    const old = t.withIdentity({ subject: 'user_DevA', issuer: DEV_ISSUER })
+    expect((await seenBy(t, 'user_DevA', DEV_ISSUER)).historyIds).toEqual([])
     await expect(
-      t.mutation(applyIdentityMapping, { pairs: reverse([pairA(a.userId)]) })
-    ).rejects.toThrow('Destination occupied')
-    // The migrated data is still intact under the new ID.
+      old.mutation(api.users.updateUser, { userId: a.userId, name: 'Blocked' })
+    ).rejects.toThrow('Not authenticated')
+    await expect(old.action(api.users.deleteMyAccount, {})).rejects.toThrow('Not authenticated')
+    expect((await webhookDelete(t, 'user_DevA')).status).toBe(503)
+    expect((await t.fetch('/mcp', { method: 'POST' })).status).toBe(503)
+    expect(await allUsers(t)).toEqual(before)
+
+    await t.mutation(applyIdentityMapping, args)
+    await expect(signUpAs(t, 'user_DevA', DEV_ISSUER)).rejects.toThrow('Not authenticated')
+    process.env.CLERK_JWT_ISSUER_DOMAIN = PROD_ISSUER
+    expect((await seenBy(t, 'user_ProdA')).userId).toBeNull()
+    await expect(signUpAs(t, 'user_Fresh')).rejects.toThrow('Not authenticated')
+    delete process.env.IDENTITY_CUTOVER_PAUSED
     expect((await seenBy(t, 'user_ProdA')).historyIds).toEqual([a.sessionId])
+    expect(await allUsers(t)).toHaveLength(1)
   })
 
-  it('UNSAFE (dual issuer): lookups ignore the issuer, so the same subject from either instance reaches the same row', async () => {
+  it('rejects stale signup and deletion on a retained session and keeps rollback available', async () => {
     const t = setup()
+    process.env.CLERK_JWT_ISSUER_DOMAIN = DEV_ISSUER
+    process.env.CLERK_SECRET_KEY = 'sk_test_identity_transition_fake'
+    const fetchMock = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 404 }))
     const a = await seedAthlete(t, 'user_DevA', 1)
-    expect((await seenBy(t, 'user_DevA', DEV_ISSUER)).userId).toBe(a.userId)
-    expect((await seenBy(t, 'user_DevA', PROD_ISSUER)).userId).toBe(a.userId)
+    const pairs = [pairA(a.userId)]
+    const before = await allUsers(t)
+    const old = t.withIdentity({ subject: 'user_DevA', issuer: DEV_ISSUER })
+    expect((await old.query(api.users.getCurrentUser, {}))?._id).toBe(a.userId)
+    await applyDuringPause(t, { pairs })
+    expect(await old.query(api.users.getCurrentUser, {})).toBeNull()
+    await expect(
+      old.mutation(api.users.createUser, {
+        clerkId: 'user_DevA',
+        email: 'shared@example.com',
+        name: 'Athlete',
+        role: 'client',
+        termsAcceptance: { ageGroup: '18-35', termsVersion: 'test-terms' },
+      })
+    ).rejects.toThrow('Not authenticated')
+    await expect(old.action(api.users.deleteMyAccount, {})).rejects.toThrow('Not authenticated')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect((await seenBy(t, 'user_ProdA')).historyIds).toEqual([a.sessionId])
+
+    const rollback = { pairs: reverse(pairs) }
+    expect((await t.query(dryRunIdentityMapping, rollback)).ready).toBe(true)
+    await expect(t.mutation(applyIdentityMapping, rollback)).rejects.toThrow('cutover pause')
+    await applyDuringPause(t, rollback, DEV_ISSUER)
+    await expect(signUpAs(t, 'user_ProdA')).rejects.toThrow('Not authenticated')
+    expect(await allUsers(t)).toEqual(before)
+    expect((await seenBy(t, 'user_DevA', DEV_ISSUER)).historyIds).toEqual([a.sessionId])
+  })
+
+  it('denies even a matching subject and verified tester email from an inactive issuer', async () => {
+    const t = setup()
+    const a = await seedAthlete(t, 'user_ProdA', 1)
+    process.env.INTERNAL_EMAILS = 'shared@example.com'
+    const stale = t.withIdentity({
+      subject: 'user_ProdA',
+      issuer: DEV_ISSUER,
+      email: 'shared@example.com',
+      emailVerified: true,
+    })
+    const seen = await seenBy(t, 'user_ProdA', DEV_ISSUER)
+    expect(seen).toMatchObject({ userId: null, programId: null, historyIds: [] })
+    expect(await stale.query(api.feedback.getAccess, {})).toEqual({ isInternal: false })
+    expect(await stale.query(api.workoutSessions.getHistory, {})).toEqual([])
+    expect(await stale.query(api.userPrograms.getIntakeHistory, {})).toBeNull()
+    expect(await stale.query(api.workoutCalendar.getFullProgramCalendar, {})).toBeNull()
+    const session = await t.run((ctx) => ctx.db.get(a.sessionId))
+    expect(
+      await stale.query(api.programTemplates.getWorkoutWithScaling, {
+        templateId: session!.templateId,
+      })
+    ).toBeNull()
+    for (const mutation of [
+      api.userPrograms.deleteProgram,
+      api.onboarding.startOnboarding,
+      api.scheduleOverrides.clearTodayFocus,
+      api.userMaxes.deleteAllMaxes,
+    ]) {
+      await expect(stale.mutation(mutation, {})).rejects.toThrow('Not authenticated')
+    }
+    await expect(
+      stale.mutation(api.users.updateUser, { userId: a.userId, name: 'Blocked' })
+    ).rejects.toThrow('Not authenticated')
+    expect((await seenBy(t, 'user_ProdA')).programId).toBe(a.userProgramId)
+  })
+
+  it('fails closed without a configured issuer', async () => {
+    const t = setup()
+    await seedAthlete(t, 'user_ProdA', 1)
+    delete process.env.CLERK_JWT_ISSUER_DOMAIN
+    expect((await seenBy(t, 'user_ProdA')).userId).toBeNull()
+    await expect(signUpAs(t, 'user_Fresh')).rejects.toThrow('Not authenticated')
   })
 
   it('old-instance user.deleted after the mapping purges nothing (the row moved)', async () => {
     const t = setup()
     const a = await seedAthlete(t, 'user_DevA', 1)
-    await t.mutation(applyIdentityMapping, { pairs: [pairA(a.userId)] })
+    await applyDuringPause(t, { pairs: [pairA(a.userId)] })
 
     const response = await webhookDelete(t, 'user_DevA')
     expect(response.status).toBe(200)
@@ -526,8 +618,8 @@ describe('identity transition: old clients and old webhooks', () => {
     const t = setup()
     const a = await seedAthlete(t, 'user_DevA', 1)
     const pairs = [pairA(a.userId)]
-    await t.mutation(applyIdentityMapping, { pairs })
-    await t.mutation(applyIdentityMapping, { pairs: reverse(pairs) }) // rollback: the row is back on user_DevA
+    await applyDuringPause(t, { pairs })
+    await applyDuringPause(t, { pairs: reverse(pairs) }, DEV_ISSUER) // rollback: the row is back on user_DevA
 
     // e.g. cleaning up the dev instance after a rollback, with the dev
     // endpoint's secret on this deployment
@@ -546,7 +638,7 @@ describe('identity transition: old clients and old webhooks', () => {
   })
 })
 
-describe('identity transition: why dual issuer cannot ship', () => {
+describe('identity transition: provider configuration', () => {
   it('convex/auth.config.ts trusts exactly one Clerk issuer', () => {
     expect(authConfig.providers).toHaveLength(1)
     expect(authConfig.providers[0].applicationID).toBe('convex')
@@ -555,47 +647,5 @@ describe('identity transition: why dual issuer cannot ship', () => {
     expect([...new Set(source.match(/process\.env\.[A-Z_]+/g))]).toEqual([
       'process.env.CLERK_JWT_ISSUER_DOMAIN',
     ])
-  })
-
-  it('UNSAFE (dual issuer): deleteMyAccount from an old build after the mapping deletes neither the data nor the new Clerk account', async () => {
-    const t = setup()
-    const a = await seedAthlete(t, 'user_DevA', 1)
-    await t.mutation(applyIdentityMapping, { pairs: [pairA(a.userId)] })
-
-    // The deployment holds the production instance's secret key. Clerk's
-    // production API has no user_DevA, so it answers 404, which deleteMyAccount
-    // reads as "already deleted".
-    const fakeSecret = 'sk_test_identity_transition_fake'
-    process.env.CLERK_SECRET_KEY = fakeSecret
-    const fetchMock = jest
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(new Response(null, { status: 404 }))
-
-    const result = await t
-      .withIdentity({
-        subject: 'user_DevA',
-        issuer: DEV_ISSUER,
-        email: 'shared@example.com',
-        emailVerified: true,
-      })
-      .action(api.users.deleteMyAccount, {})
-
-    // The athlete is told the account is gone...
-    expect(result).toEqual({ deleted: true })
-    // ...but only user_DevA was asked for, never the production account...
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    const url = String(fetchMock.mock.calls[0][0])
-    expect(url.endsWith('/users/user_DevA')).toBe(true)
-    // ...and the purge by user_DevA found nothing: the remapped data is all still here.
-    const after = await seenBy(t, 'user_ProdA')
-    expect(after.userId).toBe(a.userId)
-    expect(after.historyIds).toEqual([a.sessionId])
-    expect(after.programId).toBe(a.userProgramId)
-
-    // Nothing logged carries the key.
-    const logged = JSON.stringify(
-      (console.error as jest.Mock).mock.calls.concat((console.warn as jest.Mock).mock.calls)
-    )
-    expect(logged.includes(fakeSecret)).toBe(false)
   })
 })
