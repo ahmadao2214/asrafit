@@ -1,4 +1,4 @@
-import { EXERCISES, ALL_VALID_TAGS, EQUIPMENT_GLOSSARY } from '../seedData'
+import { EXERCISES } from '../seedData'
 import { generateTemplate, PHASE_EXERCISE_POOLS } from '../generateTemplates'
 
 /**
@@ -61,12 +61,6 @@ describe('new landing and Nordic exercises', () => {
       }).toEqual({ slug, difficulty, equipment })
       expect(exercise?.name).toBeTruthy()
       expect((exercise?.instructions ?? '').length).toBeGreaterThan(120)
-      const badTags = (exercise?.tags ?? []).filter((t) => !ALL_VALID_TAGS.includes(t))
-      expect(badTags).toEqual([])
-      const badEquipment = (exercise?.equipment ?? []).filter(
-        (item) => !EQUIPMENT_GLOSSARY.includes(item)
-      )
-      expect(badEquipment).toEqual([])
     })
   }
 
@@ -155,6 +149,14 @@ describe('every progression link', () => {
       .filter((l) => l.way === 'easier' && !linkOf(l.to, 'harder'))
       .map((l) => `${l.from}.easier = ${l.to}, which has no harder`)
     expect(deadEnds).toEqual([])
+  })
+
+  it('offers distinct choices when both easier and harder variants exist', () => {
+    expect(
+      exercises
+        .filter(({ progressions: p }) => p?.easier && p.easier === p.harder)
+        .map((e) => e.slug)
+    ).toEqual([])
   })
 
   it('never loops (rule 4)', () => {

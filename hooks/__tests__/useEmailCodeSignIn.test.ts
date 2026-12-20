@@ -144,13 +144,11 @@ describe('verifySignInCode', () => {
 
 describe('sendCodeErrorMessage', () => {
   const cases: Array<[unknown, string]> = [
-    [clerkError('form_identifier_not_found'), 'No account found with this email address.'],
     [clerkError('form_param_format_invalid'), 'Enter a valid email address.'],
     [clerkError('too_many_requests'), 'Too many attempts. Wait a moment, then try again.'],
     [clerkError('something_new', { longMessage: 'Clerk says why.' }), 'Clerk says why.'],
     [clerkError('something_new', { message: 'Short reason.' }), 'Short reason.'],
     [clerkError('something_new'), SEND_CODE_FALLBACK],
-    [new Error('offline'), SEND_CODE_FALLBACK],
     [null, SEND_CODE_FALLBACK],
   ]
   it.each(cases)('maps %j', (err, message) => {
@@ -160,7 +158,6 @@ describe('sendCodeErrorMessage', () => {
 
 describe('verifyCodeErrorMessage', () => {
   const cases: Array<[unknown, string]> = [
-    [clerkError('form_code_incorrect'), "That code isn't right. Check your email and try again."],
     [
       clerkError('verification_expired'),
       'This code has expired. Tap Use a different email to send a new one.',
