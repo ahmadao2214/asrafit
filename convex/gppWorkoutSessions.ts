@@ -104,13 +104,11 @@ export function sessionForClient<
   T extends {
     lastActiveAt?: number
     setLogProtectedSets?: number[][]
-    setLogUsesBaseline?: boolean
   },
->(session: T): Omit<T, 'lastActiveAt' | 'setLogProtectedSets' | 'setLogUsesBaseline'> {
+>(session: T): Omit<T, 'lastActiveAt' | 'setLogProtectedSets'> {
   const {
     lastActiveAt: _lastActiveAt,
     setLogProtectedSets: _setLogProtectedSets,
-    setLogUsesBaseline: _setLogUsesBaseline,
     ...rest
   } = session
   return rest

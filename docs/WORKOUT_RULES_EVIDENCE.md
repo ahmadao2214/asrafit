@@ -25,9 +25,9 @@ There are no formal proofs here.
 
 ## What changed
 
-- Finish commits the session and advances the program in one transaction. Installed clients can still send the old advance request with or without the session ID. Either form leaves the cursor where Finish put it. A full block stranded by an older client offers its check-in from the saved slot history.
+- Finish commits the session and advances the program in one transaction. Installed clients can still send the old advance request with or without the session ID. Retries leave the cursor where Finish put it. A request spanning the upgrade can recover progress from the distinct slots completed in this block. A full block stranded by an older client offers its check-in from the saved slot history.
 - Execute sends the set values it edited against. The server combines edits to separate sets and rejects competing edits to the same set. The recovery prompt sends the athlete to Today to resume with the saved log. They can then make the intended correction again. The finish summary and History use the merged log.
-- Installed clients that send whole snapshots can add sets to a session until a baseline-aware client edits it. A stale snapshot can leave saved entries intact. Replacing existing data or making new changes to a baseline-aware log requires the updated app.
+- Installed clients can add independent sets and log planned values. Changing a saved result or reusing a cleared set requires an updated client with a fresh copy of the workout. Deploy the compatible backend before releasing that client.
 
 ## The five areas
 
@@ -37,8 +37,8 @@ Source of truth: `convex/gppWorkoutSessions.ts`, `lib/sessionTiming.ts`.
 
 | Rule | Evidence |
 |------|----------|
-| One workout moves the program once | All 70 two-device orders and 37 retry orders, for both client APIs |
-| A confirmed set stays saved across stale requests | The same 70 two-device orders and 37 retry orders, for both client APIs |
+| One workout moves the program once | All 70 two-device orders for old, updated and mixed clients and 37 retry orders per API |
+| A confirmed set stays saved across stale requests | The same 70 two-device orders for old, updated and mixed clients and 37 retry orders per API |
 | Only one finish is accepted, and the log keeps sets already saved | All orders above and 20 sampled rounds with concurrent finish requests |
 | A conflicting correction is rejected and a refreshed correction can be saved | Two independent clients, then a fresh client that opens History |
 | Two devices starting the same workout share one session | Same 20 sampled rounds |

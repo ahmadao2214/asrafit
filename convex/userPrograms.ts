@@ -1086,6 +1086,23 @@ async function completedBlockSlots(
   return completed
 }
 
+async function checkInCount(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  phase: Doc<'user_programs'>['currentPhase'],
+  weeks: number,
+  expected: number
+) {
+  // Without a marker, pendingCheckIn already verified every scheduled slot.
+  // Recounting snapshots would drop older completions with no snapshot.
+  if (!program.reassessmentPendingForPhase) return expected
+  const sessions = await ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
+    .collect()
+  return Math.min(expected, completedInBlock(sessions, phase, program.phaseStartDate, weeks))
+}
+
 /**
  * Get reassessment status for the current user
  * Returns whether a reassessment is pending, stats, and upgrade eligibility
@@ -1133,16 +1150,11 @@ export const getReassessmentStatus = query({
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
     const expectedWorkouts = weeksPerPhase * preferredDays
 
-    // Count completed sessions for this phase
-    const sessions = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-      .collect()
-
-    // Capped at the plan: some plans hold more distinct workouts in a phase
-    // than weeks × days, and the check-in showed "15 of 12"
-    const completedCount = Math.min(
-      completedInBlock(sessions, pendingPhase, program.phaseStartDate, weeksPerPhase),
+    const completedCount = await checkInCount(
+      ctx,
+      program,
+      pendingPhase,
+      weeksPerPhase,
       expectedWorkouts
     )
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
@@ -1234,18 +1246,13 @@ export const completeReassessment = mutation({
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
     const expectedWorkouts = weeksPerPhase * preferredDays
 
-    const sessions = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-      .collect()
-
-    const completedCount = completedInBlock(
-      sessions,
+    const completedCount = await checkInCount(
+      ctx,
+      program,
       completedPhase,
-      program.phaseStartDate,
-      weeksPerPhase
+      weeksPerPhase,
+      expectedWorkouts
     )
-
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
 
     // Count already-completed reassessments

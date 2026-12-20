@@ -299,6 +299,7 @@ describe('finish interruptions and retries', () => {
     expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
       reassessmentPending: true,
       pendingForPhase: 'GPP',
+      completionStats: { expected: 8, completed: 8, completionRate: 1 },
     })
     await athlete.mutation(api.userPrograms.completeReassessment, {
       phaseDifficulty: 'challenging',
