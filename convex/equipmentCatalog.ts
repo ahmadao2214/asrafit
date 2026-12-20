@@ -1,3 +1,4 @@
+import { CONDITIONING_NOTE } from './intensityScaling'
 import { EXERCISES } from './seedData'
 
 // Ordered, directional pairs: the first target the athlete has the gear for,
@@ -106,12 +107,38 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   sled_pull: crawls,
   single_arm_overhead_carry: crawls,
 
+  // Conditioning machines (#394): the same timed intervals with no gear,
+  // closest movement first. Two rows of one block each get their own.
+  air_bike: ['high_knees', 'mountain_climbers'],
+  rower: ['mountain_climbers', 'high_knees'],
+  ski_erg: ['mountain_climbers', 'high_knees'],
+
   // Warm-ups: the replacement keeps the phase, dose and rest
   med_ball_chest_pass_warmup: ['explosive_pushup_warmup', 'vertical_jump_warmup'],
   med_ball_overhead_throw_warmup: ['vertical_jump_warmup', 'broad_jump_warmup'],
   box_jump_warmup: ['vertical_jump_warmup', 'broad_jump_warmup'],
   shoulder_pass_through: ['arm_circles', 'arm_cross_body_stretch'],
   tall_kneeling_pallof_hold: ['bear_crawl_hold', 'hollow_body_hold', 'quadruped_belly_lift'],
+}
+
+// The usual strength-day replacements can put conditioning (mountain
+// climbers) or slow strength work (bridges) before the power block is done.
+// Keep these alternatives local to the new power days. The push-up drill
+// includes a knees-down version and gets a main-work dose outside warm-up.
+export const POWER_DAY_SWAPS: typeof HOME_SWAPS = {
+  ...HOME_SWAPS,
+  drop_landing: ['snap_down'],
+  kettlebell_swing: ['snap_down', 'skater_jump'],
+  med_ball_chest_pass: ['explosive_pushup_warmup'],
+  med_ball_slam: ['snap_down', 'pogo_hops', 'skater_jump'],
+  med_ball_rotational_throw: ['skater_jump', 'ascending_skater_jumps'],
+  rotational_med_ball_slam: ['ascending_skater_jumps', 'skater_jump'],
+}
+
+export function swapsForTemplate(rows: readonly { notes?: string }[], swaps: typeof HOME_SWAPS) {
+  return swaps === HOME_SWAPS && rows.some((row) => row.notes === CONDITIONING_NOTE)
+    ? POWER_DAY_SWAPS
+    : swaps
 }
 
 /** For the E2E persona only, so its journey doesn't move when HOME_SWAPS does. */

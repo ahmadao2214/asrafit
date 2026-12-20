@@ -215,10 +215,16 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
  * Exercises that ship without a motion until one is made. No existing motion shows them
  * truthfully (the depth jump clip rebounds off the box; a drop landing steps off and sticks), so
  * they get no demo and the screen keeps its plain layout rather than teach the wrong movement.
+ * No recorded clip demonstrates the three new conditioning machines (#394).
  * `lib/__tests__/exerciseFigureCoverage.test.ts` fails when a workout meets a slug with no
  * figure that is not listed here.
  */
-export const FIGURE_MOTION_PENDING: readonly string[] = ['drop_landing']
+export const FIGURE_MOTION_PENDING: readonly string[] = [
+  'drop_landing',
+  'air_bike',
+  'rower',
+  'ski_erg',
+]
 
 /** The motion for an exercise, or null when it has none. */
 export function figureClipForSlug(slug: string | null | undefined): string | null {

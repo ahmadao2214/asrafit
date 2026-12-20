@@ -29,7 +29,10 @@ describe('exercise figure clips', () => {
       (slug) => !slugs.has(slug) || figureClipForSlug(slug) !== null
     )
     expect(stale).toEqual([])
-    expect(FIGURE_MOTION_PENDING.length).toBeLessThanOrEqual(1)
+    const pendingMachines = ['air_bike', 'rower', 'ski_erg']
+    expect(FIGURE_MOTION_PENDING.filter((slug) => !pendingMachines.includes(slug))).toEqual([
+      'drop_landing',
+    ])
   })
 
   it('uses every shipped motion at least once', () => {

@@ -158,11 +158,18 @@ export const MOVEMENT_PATTERNS: Readonly<Record<string, MovementPattern>> = {
   sprint: 'sprint',
   shuttle_sprint: 'sprint',
 
-  // Conditioning: sleds and crawls
+  // Conditioning: sleds, crawls, machines and their Home intervals. The rower
+  // and ski erg pull, but as conditioning: their intervals count in neither ratio.
   sled_push: 'conditioning',
   sled_pull: 'conditioning',
   bear_crawl: 'conditioning',
   reverse_bear_crawl: 'conditioning',
+  air_bike: 'conditioning',
+  rower: 'conditioning',
+  ski_erg: 'conditioning',
+  high_knees: 'conditioning',
+  mountain_climbers: 'conditioning',
+  squat_thrust: 'conditioning',
 
   // Core: anti-extension, anti-rotation, anti-lateral-flexion, rotation
   plank: 'core',

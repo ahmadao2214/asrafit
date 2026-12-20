@@ -257,6 +257,9 @@ export const EQUIPMENT_GLOSSARY = [
 
   // Machines & Cables
   'cable_machine',
+  'rower', // Rowing machine (erg)
+  'ski_erg', // Standing ski machine
+  'air_bike', // Fan bike: arms and legs together
 
   // Accessories
   'band',
@@ -286,6 +289,9 @@ export const EQUIPMENT_GLOSSARY = [
 // Tags should use values from TAGS_GLOSSARY above.
 // Equipment should use values from EQUIPMENT_GLOSSARY above.
 // ═══════════════════════════════════════════════════════════════════════════════
+
+const INTERVAL_CUE =
+  ' Log the seconds you work each set, then rest. At RPE 6-7 you can say a short phrase. At 8 you can say only a few words.'
 
 export const EXERCISES = [
   // ─────────────────────────────────────────────────────────────────────────────
@@ -800,7 +806,7 @@ export const EXERCISES = [
     equipment: ['plyo_box'],
     difficulty: 'intermediate' as const,
     instructions:
-      "Start close to a stable, non-slip box with feet hip-width apart. Try 6-12 in (15-30 cm) or lower. Swing your arms back as you dip into a quarter squat, then swing them up and jump onto the box. Land quietly with both feet fully on the box and knees tracking over your toes. Feel your hips and legs absorb the landing. Stand tall, then step down one foot at a time. Lower the box if you have to tuck your knees or land in a deep squat.",
+      'Stand close to a stable, non-slip box, 6-12 in (15-30 cm) or lower. Swing your arms back as you dip into a quarter squat, then swing them up and jump. Land quietly with both feet fully on the box and knees tracking over your toes. Feel your hips and legs absorb the landing. Stand tall, then step down one foot at a time. Lower the box if you have to tuck your knees or land in a deep squat.',
     progressions: {
       easier: 'drop_landing',
       harder: 'depth_jump',
@@ -838,6 +844,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'plyometric', 'power', 'frontal', 'single_leg'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Start on one leg with your hip and knee slightly bent. Bound a short distance sideways and land softly on the other foot, keeping the knee in line with the toes. Feel the outside of your hip steady you before returning. Shorten the jump if your knee turns inward.',
     progressions: {
       easier: 'lateral_lunge',
       harder: 'skater_hops',
@@ -1434,6 +1442,53 @@ export const EXERCISES = [
     },
   },
 
+  // Conditioning machines (#394): done as timed intervals in the power day's
+  // conditioning block. The interval (work seconds and RPE) comes from
+  // CONDITIONING_INTERVALS in intensityScaling.ts; Home swaps them for
+  // bodyweight intervals (HOME_SWAPS in equipmentCatalog.ts).
+  {
+    name: 'Air Bike',
+    slug: 'air_bike',
+    tags: ['full_body', 'conditioning', 'dynamic'],
+    equipment: ['air_bike'],
+    difficulty: 'beginner' as const,
+    instructions:
+      'Set the seat so your knee stays slightly bent at the bottom of the stroke. Push and pull the handles while you pedal, sharing the work between your arms and legs. Build to a steady pace without rocking your hips.' +
+      INTERVAL_CUE,
+    progressions: {
+      easier: 'high_knees',
+      harder: 'rower',
+    },
+  },
+  {
+    name: 'Rower',
+    slug: 'rower',
+    tags: ['full_body', 'conditioning', 'posterior_chain', 'dynamic'],
+    equipment: ['rower'],
+    difficulty: 'beginner' as const,
+    instructions:
+      'Strap in across the widest part of each foot and keep your back long. Drive with your legs, open your hips, then draw the handle to your lower ribs. Reach your arms forward, hinge at the hips and bend your knees to return without rushing.' +
+      INTERVAL_CUE,
+    progressions: {
+      easier: 'air_bike',
+      harder: 'ski_erg',
+    },
+  },
+  {
+    name: 'Ski Erg',
+    slug: 'ski_erg',
+    tags: ['full_body', 'conditioning', 'posterior_chain', 'dynamic'],
+    equipment: ['ski_erg'],
+    difficulty: 'beginner' as const,
+    instructions:
+      'Face the machine with feet hip-width apart and both handles overhead. Hinge at the hips with soft knees and pull the handles past your thighs, feeling your trunk and lats work together. Stand tall as the handles rise and avoid pulling with your arms alone.' +
+      INTERVAL_CUE,
+    progressions: {
+      easier: 'rower',
+      harder: 'mountain_climbers',
+    },
+  },
+
   // Upper Body - Power
   {
     name: 'Medicine Ball Chest Pass',
@@ -1525,6 +1580,13 @@ export const EXERCISES = [
     tags: ['core', 'conditioning', 'dynamic', 'full_body'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Start in a high plank with your hands under your shoulders. Bring one knee toward your chest, step back and alternate legs. Brace your abs and ease the pace if your hips start to sag.' +
+      INTERVAL_CUE,
+    progressions: {
+      easier: 'high_knees',
+      harder: 'squat_thrust',
+    },
   },
   {
     name: 'Ab Bicycle',
@@ -1614,6 +1676,12 @@ export const EXERCISES = [
     tags: ['full_body', 'conditioning', 'warmup', 'dynamic', 'agility'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand tall with your feet under your hips. March briskly in place, lifting one knee at a time and swinging the opposite arm. Keep your steps quiet and avoid leaning back to raise the knee.' +
+      INTERVAL_CUE,
+    progressions: {
+      harder: 'mountain_climbers',
+    },
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -2547,6 +2615,7 @@ export const EXERCISES = [
     instructions:
       'From standing, squat down, place hands on floor, jump feet back to plank, jump feet forward, stand. Burpee without the jump and push-up.',
     progressions: {
+      easier: 'mountain_climbers',
       harder: 'burpee',
     },
   },
