@@ -170,7 +170,22 @@ url: ${VERIFY_URL}
     text: "Bodyweight.*"
 - assertVisible:
     id: execute-set-1-done
-- assertVisible:
-    id: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
+# The web runner indexes aria-label as an id. Native Maestro uses text.
+- runFlow:
+    when:
+      platform: Web
+    commands:
+      - assertVisible:
+          id: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
 - takeScreenshot: 08-resumed
 - runFlow: ../subflows/_evidence-stop.yaml
