@@ -1,0 +1,312 @@
+File,Runner,Suggested owner area,Example behavior from test title,Tests,First ms,Repeat ms
+app/__tests__/athlete-day-args.test.tsx,Jest RN,App screens,"the athlete's day on Today, Workout detail and Start Start keeps a redo off the Today focus and still sends the day",4,1800,288
+app/__tests__/athlete-settings.test.tsx,Jest RN,App screens,App settings closes an edit on account change and waits for a saved setup before showing the row,10,8974,3182
+app/__tests__/athlete-tabs.test.tsx,Jest RN,App screens,"athlete tab layout declares every athlete route, with the system tab bar and no header",9,2027,498
+app/__tests__/first-run-entry-guard.test.tsx,Jest RN,App screens,useFirstRunEntryGuard decides again when history brings a First Run screen back,12,458,118
+app/__tests__/first-run-intake.test.tsx,Jest RN,Identity and onboarding,First Run about asks again when the draft group has no check behind it,28,7499,4310
+app/__tests__/first-run-reveal.test.tsx,Jest RN,App screens,First Run reveal never states a season length or a price,5,3755,1038
+app/__tests__/first-run-routing.test.tsx,Jest RN,App screens,retires the old Google callback without asking Clerk to create or transfer an account,7,2567,346
+app/__tests__/first-run-save.test.tsx,Jest RN,App screens,Save your plan allows retry after an unavailable device check without starting signup,45,69944,18553
+app/__tests__/history-session-review.test.tsx,Jest RN,Workout,A History session review asks for nothing while signed out,14,2111,832
+app/__tests__/history-sessions.test.tsx,Jest RN,Workout,History tab asks for weeks on plan by the athlete's local day,21,1725,1062
+app/__tests__/loading-mark-dev.test.tsx,Jest RN,App screens,dev loading-mark params steps through comma lists one item per round,3,1510,185
+app/__tests__/not-found.test.tsx,Jest RN,App screens,"Not found screen hides the native header, whose back button showed a route-group name",3,1713,390
+app/__tests__/profile-feedback.test.tsx,Jest RN,App screens,Profile: manual feedback and replay privacy draws Profile inside the replay-excluded surface,3,2905,879
+app/__tests__/profile-progress.test.tsx,Jest RN,App screens,Profile Add your maxes enters all three lifts in one visit,30,11525,5416
+app/__tests__/program-route.test.tsx,Jest RN,Training plan,"Program route asks for the calendar on the athlete's day, not the server's",30,48210,11191
+app/__tests__/reassessment-screens.test.tsx,Jest RN,Training plan,celebration route → CheckInScreen does not redirect to Today while unfocused in the stack behind Step 3,24,2996,1667
+app/__tests__/replay-excluded-routes.test.tsx,Jest RN,App screens,"Replay-excluded routes catches errors in First Run with a boundary tagged function FirstRunLayout() { var reduced = (0,…",5,1610,433
+app/__tests__/root-layout-observe.test.tsx,Jest RN,App screens,expo-observe imports (#366) loads expo-observe and expo-app-metrics only from lib/observeRuntime.ts,6,3057,609
+app/__tests__/scaled-workout.test.tsx,Jest RN,Workout,"useScaledWorkout is loading until the dated answer arrives, so no other dose flashes first",4,303,67
+app/__tests__/settings-assistant.test.tsx,Jest RN,App screens,App settings: assistant access asks again after the disclosure changed,22,14782,4709
+app/__tests__/settings-telemetry.test.tsx,Jest RN,App screens,"SettingsScreen analytics is a real switch named by its row label, with no chevron and no On/Off text",18,8202,3440
+app/__tests__/settings.test.tsx,Jest RN,App screens,App Settings: Delete account Back on the confirm step returns to the explanation,12,11254,2726
+app/__tests__/sign-in.test.tsx,Jest RN,Identity and onboarding,Sign in route does nothing until Clerk has loaded,21,2756,1403
+app/__tests__/today-abandoned-pause.test.tsx,Jest RN,Training plan,"pausing a workout left without Exit, from Today asks about the first session that loads after focus",16,539,144
+app/__tests__/today-card.test.tsx,Jest RN,Training plan,Today route date heading re-reads the date when the app comes back to the foreground,47,33696,6240
+app/__tests__/training-science.test.tsx,Jest RN,App screens,TrainingSciencePage goes back to Profile,12,4872,1174
+app/__tests__/workout-add-set.test.tsx,Jest RN,Workout,'+ Add set adds a set after every set is logged; Log Set logs it and it counts at the finish,4,8106,2349
+app/__tests__/workout-detail-report.test.tsx,Jest RN,Workout,"Workout detail: report and replay privacy a completed workout, opened as its review distinguishes the review from the detail without session identifiers",5,3072,833
+app/__tests__/workout-detail-start.test.tsx,Jest RN,Workout,Workout detail goes back to Program by name when the workout was opened from Program,20,4788,2398
+app/__tests__/workout-detail-theme.test.tsx,Jest RN,Workout,Workout detail on the sport theme moves a lift down from the grip without a drag,4,3467,726
+app/__tests__/workout-execute-report.test.tsx,Jest RN,Workout,Execute: report the lift in hand dismisses the report on Back before pausing the workout,7,3707,1245
+app/__tests__/workout-execute-theme.test.tsx,Jest RN,Workout,Workout execution on the sport theme hands the exercise figure the athlete's sport and the chalkboard scheme,7,5091,1430
+app/__tests__/workout-execution-hooks.test.tsx,Jest RN,Workout,useExerciseQueue jumps to an exercise picked from the queue,54,5166,268
+app/__tests__/workout-execution-order.test.tsx,Jest RN,Workout,"Workout execution after reordering adds a load to the set in hand with Save without logging, and Log Set logs at it",15,7516,4515
+app/__tests__/workout-exit-pause.test.tsx,Jest RN,Workout,Exiting a workout doesn't call resume for a session that isn't paused,6,4913,1220
+app/__tests__/workout-finish.test.tsx,Jest RN,Workout,Finishing a workout Android Back leaves without retrying when the subscription confirms a failed local save,26,9762,3551
+app/__tests__/workout-heartbeat.test.tsx,Jest RN,Workout,"the workout heartbeat a beat retries a failed left-open resume, but never the athlete's own Exit",26,699,151
+app/__tests__/workout-keep-awake.test.tsx,Jest RN,Workout,useKeepScreenAwake does nothing when there is no workout under way,6,293,59
+app/__tests__/workout-layout.test.tsx,Jest RN,Workout,workout stack keeps swipe back on the workout detail,3,700,97
+app/__tests__/workout-partial-log.test.tsx,Jest RN,Workout,A partly done workout logs every set the athlete entered logs a Box Jump from the editor with the load cleared and another with Log Set,2,5378,2008
+app/__tests__/workout-queue-reorder.test.tsx,Jest RN,Workout,Reordering upcoming lifts in the Exercises drawer mid-workout keeps the athlete's reorder over the server's until it is saved,4,7457,2073
+app/__tests__/workout-resume-after-exit.test.tsx,Jest RN,Workout,Resume after Back a warm-up already done or skipped stays behind the athlete a Back from the warm-up before finishing it opens on the warm-up again,18,36859,7305
+app/__tests__/workout-telemetry.test.tsx,Jest RN,Workout,"Workout execution telemetry the header clock shows active workout time beside Exit, without the paused minutes",32,24779,6532
+app/__tests__/workout-warmup-resume.test.tsx,Jest RN,Workout,Back from the warm-up goes back to the workout detail that opened it (detail opened from program),9,3442,1115
+babel/__tests__/lucide-direct-imports.test.mjs,Bun,Developer tools,lucide-direct-imports ignores other packages,6,116.647,73.088
+components/__tests__/FlowErrorBoundary.test.tsx,Jest RN,App UI,"FlowErrorBoundary captures thrown render errors in Sentry with flowName and componentStack, and allows retry",3,1986,543
+components/__tests__/RootErrorBoundary.test.tsx,Jest RN,App UI,RootErrorBoundary can retry a text-only report without providers or leaking the exception,3,1578,173
+components/__tests__/SentryAthleteSync.test.tsx,Jest RN,App UI,SentryAthleteSync clears Sentry athlete context when signed out,2,419,65
+components/__tests__/TelemetryLifecycle.test.tsx,Jest RN,App UI,"TelemetryLifecycle (S3, S17, S19) Expo Observe consent keeps Observe off until it is enabled",21,1189,503
+components/__tests__/TrainingEquipment.test.tsx,Jest RN,Training plan,TrainingEquipment brings the Home gear back after Bodyweight or Gym,14,2445,1037
+components/__tests__/contrast.test.tsx,Jest RN,App UI,Light theme text pairs meet WCAG AA #FFFFFF on $red11 (Exit workout button),22,737,274
+components/__tests__/haptics.test.tsx,Jest RN,App UI,selectionFeedback does nothing on web or Android,3,228,36
+components/__tests__/rememberedSportSignOut.test.tsx,Jest RN,Identity and onboarding,remembered loading sport on sign-out is forgotten by sign-out before the First Run opens,3,2010,272
+components/__tests__/telemetryTransport.native.test.ts,Jest RN,App UI,Native PostHog transport discards a late 413 before the SDK can retry an old batch after re-enabling,10,3399,690
+components/__tests__/useReducedMotion.test.tsx,Jest RN,App UI,useReducedMotion a change while no screen is mounted still reaches the next screen (regression),5,517,224
+components/board/__tests__/CoachSealBoard.web.test.tsx,Jest RN,App UI,CoachSealBoard (web) clears stale live-region text on pointer flips so returning by keyboard announces again,14,5617,2149
+components/board/__tests__/SportBoard.test.tsx,Jest RN,App UI,"SportBoard announces a marker move once on nextLeg transitions, including under Reduce Motion",23,6108,3276
+components/board/__tests__/boardFaces.test.tsx,Jest RN,App UI,useBoardFace gives two boards whose fonts land together one face that never changes,1,465,65
+components/exercise-figure/__tests__/ExerciseDemoFigure.gender.test.tsx,Jest RN,Workout,the figure follows the gender on Profile gender female draws the female athlete,4,2783,494
+components/exercise-figure/__tests__/ExerciseDemoFigure.lazy.test.tsx,Jest RN,Workout,"ExerciseDemoFigure loads the figure on first use stays unloaded while off or unsupported, then loads on the first supported figure",1,542,69
+components/exercise-figure/__tests__/ExerciseDemoFigure.test.tsx,Jest RN,Workout,ExerciseDemoFigure colours the figure from the athlete's sport and scheme and starts on the teaching pose,24,3545,1295
+components/exercise-figure/__tests__/ExerciseFigure.gpu.test.tsx,Jest RN,Workout,ExerciseFigure on a GPU builds a renderer that was waiting for layout with the latest palette,17,4654,451
+components/exercise-figure/__tests__/ExerciseFigure.test.tsx,Jest RN,Workout,ExerciseFigure without the native WebGPU module renders the fallback view at the requested size,4,1684,339
+components/exercise-figure/__tests__/frameMeter.test.ts,Jest RN,App UI,"createFrameMeter allows explicitly switching the target cadence between 60 Hz, 120 Hz and auto",11,439,48
+components/feedback/__tests__/BugReportProvider.test.tsx,Jest RN,App UI,Bug reporting entry points and privacy clears the draft on account replacement,15,2545,1185
+components/feedback/__tests__/FeedbackSheets.test.tsx,Jest RN,App UI,Feedback sheets BugReportSheet defaults to the previous screen from Profile and lets the athlete change it,23,22090,2140
+components/feedback/__tests__/useFeedbackPrompts.test.tsx,Jest RN,App UI,useFeedbackPrompts cancels native OS review if the host unmounts while availability is awaiting,7,518,90
+components/launch/__tests__/LaunchBoundary.test.tsx,Jest RN,App UI,"Observe Time to Interactive marks Today interactive once its content is ready, before the overlay finishes",29,1574,844
+components/loading/__tests__/LoadingScreen.test.tsx,Jest RN,App UI,LoadingScreen draws the athlete's remembered sport in its own marker,38,2313,1163
+components/screens/onboarding/__tests__/FirstRunIntake.test.tsx,Jest RN,Identity and onboarding,First Run Intake (Steps 1–4) Step 1: FirstRunSportScreen draws the picked sport solid in the marker and every other sport as a line in the words colour,17,8085,3832
+components/screens/onboarding/__tests__/PaywallLanding.test.tsx,Jest RN,App UI,"LandingScreen fires primary CTA, sign-in, and replay callbacks",6,2820,913
+components/screens/onboarding/__tests__/RevealAuth.test.tsx,Jest RN,Identity and onboarding,"FirstRunRevealScreen renders boardSurface ground, SportBoard reveal, plain-word phases, facts, and neutral save CTA on chalkboard",20,4337,1722
+components/screens/record/__tests__/HistoryReassessment.test.tsx,Jest RN,Training plan,CheckInScreen disables Continue until both answers are chosen,23,3982,1703
+components/screens/record/__tests__/HistoryRows.test.tsx,Jest RN,App UI,"History rows are buttons with a chevron when the screen can open them, and pass the tapped session",4,2129,554
+components/screens/record/__tests__/ProfileSettings.test.tsx,Jest RN,App UI,"MaxSheet edits a saved Back squat max in place, with one neutral Save, on chalkboard",27,28809,5138
+components/screens/record/__tests__/RecordLiveStates.test.tsx,Jest RN,App UI,"History, with real-data states draws no tab bar of its own when the host navigator draws one",14,4651,1407
+components/screens/training/__tests__/ExecuteFigureRoom.test.tsx,Jest RN,App UI,the room under the lift's name on Execute goes to the figure: it sits one gap under the name,3,2158,592
+components/screens/training/__tests__/ExerciseDemoCard.test.tsx,Jest RN,Workout,ExerciseDemoCard draws nothing for an unknown exercise or one without a motion,14,2736,1482
+components/screens/training/__tests__/ExerciseDemoCard.width.test.tsx,Jest RN,Workout,"ExerciseDemoCard width fits the figure to the card: 280 pt at most, narrower on a narrow phone",6,1032,431
+components/screens/training/__tests__/ReorderableList.test.tsx,Jest RN,App UI,ReorderableList on native doesn't mount a fresh list for a drag dropped where it started,3,956,348
+components/screens/training/__tests__/TodayProgram.test.tsx,Jest RN,Training plan,"Program worst cases brings the slider home from ""Back to this week"" and from the Program tab",59,55465,16101
+components/screens/training/__tests__/TodayScoreboard.test.tsx,Jest RN,Training plan,"Today scoreboard sizes sizes a readout to its cell, between the Display size and the board maximum",34,4631,2730
+components/screens/training/__tests__/WarmupScreen.test.tsx,Jest RN,App UI,WarmupScreen gathers steps without a phase into one Prep phase,7,1681,993
+components/screens/training/__tests__/WorkoutClock.test.tsx,Jest RN,Workout,WorkoutClock draws nothing without a start,9,1584,475
+components/screens/training/__tests__/WorkoutEquipment.test.tsx,Jest RN,Workout,EquipmentNote names the drill and its missing gear inside the Warm-up row,6,2047,507
+components/screens/training/__tests__/WorkoutExecute.test.tsx,Jest RN,Workout,ExecutePauseScreen offers Pause and exit as the filled button and Keep going as text,60,36015,7210
+components/settings/__tests__/DeleteAccountSheet.test.tsx,Jest RN,Identity and onboarding,DeleteAccountSheet allows retry after failure and discards the local queue before signing out,2,2058,700
+components/sport-icon/__tests__/SportMark.test.tsx,Jest RN,App UI,SportMark accepts the name stored in Convex,35,747,213
+components/system/__tests__/CardSheet.test.tsx,Jest RN,App UI,Card primitives ChoiceRow ignores press when disabled,12,2089,616
+components/system/__tests__/ScorebugTabBar.test.tsx,Jest RN,App UI,"Scorebug on Program (alive) colours the numeral with the phase marker, or the words at 0.72 when locked",15,1705,818
+components/system/__tests__/SystemSheetTheme.test.tsx,Jest RN,App UI,"SystemSheet theme inside the portal (#255) follows a scheme change while open, starting on chalkboard",13,6514,1810
+components/system/__tests__/TextScale.test.tsx,Jest RN,App UI,"text size policy (MAX_FONT_SCALE) Body carries its cap by default, at its own size",29,1943,632
+components/system/__tests__/TypographyButton.test.tsx,Jest RN,App UI,components/system/Button fires onPress on ActionButton and blocks onPress when disabled or loading,10,747,436
+components/system/__tests__/spaceActivates.test.ts,Jest RN,App UI,"spaceActivates adds nothing on native, so VoiceOver and TalkBack keep their behaviour",5,408,48
+components/tour/__tests__/AppTour.test.tsx,Jest RN,App UI,app tour defers an invitation behind a report and keeps the tour free of report controls,22,31877,12992
+convex/__tests__/accountDeletion.test.ts,Bun,Identity and onboarding,"users.deleteMyAccount deletes the Clerk user, then every Convex record",15,22.911,374.047
+convex/__tests__/ageIntensity.test.ts,Bun,Backend,16-year-old football player (Youth) &gt; Real World Scenarios GPP phase should allow moderate progression,71,0.429,1.736
+convex/__tests__/assistantAccess.test.ts,Bun,Backend,assistant access counts only a current yes that was not taken back,22,89.812,186.478
+convex/__tests__/athleteDay.test.ts,Bun,Backend,"a Today pick lasts for the day it was picked ends at the athlete's midnight, not the server's",13,22.408,52.466
+convex/__tests__/authGuards.test.ts,Bun,Identity and onboarding,feedback auth guards rejects unauthenticated calls on every public feedback mutation,42,12.94,6.28
+convex/__tests__/blockCompletion.test.ts,Bun,Backend,calendar anchors a late SPP keeps its dates after moving on to SSP,6,0.0,0.527
+convex/__tests__/bodyweightVariantIntegration.test.ts,Bun,Backend,BODYWEIGHT_VARIANT_MATRIX structure &gt; Bodyweight Variant Integration GPP intermediate should use base variant,26,0.384,1.397
+convex/__tests__/bugIntake.test.ts,Bun,Identity and onboarding,signed-out bug reports accepts a minimal report and returns no record identifier,5,34.259,143.029
+convex/__tests__/calendarCards.test.ts,Bun,Training plan,"calendar workout cards count main exercises, not warmup",1,1.199,1.764
+convex/__tests__/categoryIntensity.test.ts,Bun,Backend,AGE_EXPERIENCE_MATRIX 14-17 with 0-1 years should have middle positions,97,0.711,1.508
+convex/__tests__/categoryPoolCoverage.test.ts,Bun,Backend,Bodyweight alternative coverage &gt; Category Exercise Pool Coverage should have at least 15 bodyweight exercises,47,1.56,17.944
+convex/__tests__/chatHands.test.ts,Bun,Backend,"a restricted lift the app substitutes &gt; chat hands reads and reorders a started workout by the lifts it saved, in the app's template indices",16,14.252,19.022
+convex/__tests__/clerkOAuth.test.ts,Bun,Identity and onboarding,bearerToken reads only a Bearer authorization header,27,12.591,87.345
+convex/__tests__/clerkWebhook.test.ts,Bun,Identity and onboarding,POST /clerk-webhook acknowledges other event types with 200 and changes nothing,12,6.98,129.543
+convex/__tests__/contact.test.ts,Bun,Backend,POST /contact accepts a full-length message in a multi-byte script,29,31.45,353.834
+convex/__tests__/e2e.test.ts,Bun,Backend,e2e inspect: a saved log against what the session allocated catches a lift with 2 of its allocated sets logged and the rest skipped (regression),14,417.864,502.879
+convex/__tests__/equipmentCatalog.test.ts,Bun,Training plan,Home replacements covers every generated lift and warm-up that needs gear,16,6.227,9.554
+convex/__tests__/equipmentSwapReview.test.ts,Bun,Training plan,"a workout done with swapped equipment gives every swapped lift its own plan line and reads it Done, as the screen's rows do",5,39.785,229.509
+convex/__tests__/exerciseProgressions.test.ts,Bun,Workout,Carry Exercises &gt; Exercise Progression Chains double_overhead_carry should have waiter_carry as easier,80,1.574,9.318
+convex/__tests__/feedback.test.ts,Bun,Backend,E2E persona cleanup &gt; convex/feedback removes all 4 feedback tables when e2e.remove deletes a persona,21,27.733,165.455
+convex/__tests__/feedbackNotifications.test.ts,Bun,Backend,"authenticated Apps Script delivery caps retries for invalid replies, HTTP failures and unsafe redirects",16,41.101,59.031
+convex/__tests__/finishRules.test.ts,Bun,Workout,finishing a workout opens the check-in after the last workout when every advance arrives,5,9.677,82.177
+convex/__tests__/gender.test.ts,Bun,Backend,"setGender changes only the signed-in athlete, and refuses free text or no session",4,3.223,4.006
+convex/__tests__/gpp.test.ts,Bun,Training plan,Data Integrity all data arrays should not be empty,48,1.722,3.857
+convex/__tests__/gppSessionSets.test.ts,Bun,Workout,gppWorkoutSessions.getById set normalization completeSession claims the marker if it saves the first set before autosave,7,4.479,15.727
+convex/__tests__/gppWorkoutSessionsPhaseLock.test.ts,Bun,Workout,Today&apos;s focus: locked phases refuses to make a locked phase's workout today's focus,6,2.688,28.511
+convex/__tests__/historyReview.test.ts,Bun,Backend,"an extra set the athlete added (&quot;+ Add set&quot;) is saved by pause and complete, and the review counts it as logged, Done",25,13.403,36.369
+convex/__tests__/homeSwapsSweep.test.ts,Bun,Backend,"Home with nothing checked, across every generated workout leaves nothing unreplaced when the athlete has every Home option",2,414.027,2674.715
+convex/__tests__/identityTransition.test.ts,Bun,Backend,identity transition: collisions and duplicate accounts rechecks every destination after dry run and refuses a late signup without partial writes,18,14.728,212.989
+convex/__tests__/intensityScaling.test.ts,Bun,Backend,"AMRAP &gt; parseRepsString returns null for ""AMRAP"" (cannot scale)",98,2.327,1.094
+convex/__tests__/levelGate.test.ts,Bun,Backend,a workout above the athlete’s level can still be finished if it was already open,14,17.163,29.419
+convex/__tests__/longPhaseAndRedo.test.ts,Bun,Training plan,Redo a Redo doesn't fill the next slot that repeats the workout,10,11.908,69.754
+convex/__tests__/mcp.test.ts,Bun,Backend,MCP assistant access covers every tool,48,60.167,484.67
+convex/__tests__/mcpAuth.test.ts,Bun,Identity and onboarding,MCP sign-in discovery answers a browser preflight,9,2.219,60.833
+convex/__tests__/migrateTemplates.test.ts,Bun,Backend,"generateTemplate names a new template by its day alone, with no dash or week word",9,5.173,15.972
+convex/__tests__/moveWorkoutToDate.test.ts,Bun,Workout,moveWorkoutToDate moves a workout to a free day of its week,8,4.754,16.592
+convex/__tests__/movementPatterns.test.ts,Bun,Backend,movement patterns agree with the pools on what core and recovery work is,5,1.0,2.166
+convex/__tests__/newExercises.test.ts,Bun,Workout,New Exercises - Carry Pattern should have carry tag in ALL_VALID_TAGS,140,1.174,10.886
+convex/__tests__/normalizeAgeGroup.test.ts,Bun,Backend,current valid values pass through unchanged &gt; normalizeAgeGroup returns '14-17' for '14-17',9,0.0,0.183
+convex/__tests__/onboarding.test.ts,Bun,Identity and onboarding,Onboarding Screen Indices should have all section 1 screens (welcome) at indices 0-2,29,0.14,0.38
+convex/__tests__/pauseAbandonedSession.test.ts,Bun,Workout,a heartbeat doesn&apos;t change what the screens read &gt; a workout left without Exit leaves every query that returns the session deep-equal,35,15.088,131.654
+convex/__tests__/pauseSession.test.ts,Bun,Workout,pausing a workout from Exit discarding stays a separate choice and keeps the record,6,4.487,6.624
+convex/__tests__/pilotMetrics.test.ts,Bun,Backend,"pilotMetrics.getPilotScorecard includes 0-workout Pilot Athletes, computes Week 1 vs Week 2 retention, excludes INTERNAL_EMAILS, and emits zero PII",2,3.928,8.959
+convex/__tests__/planRefresh.test.ts,Bun,Backend,planRefresh preflight: Advanced programs lists the ones under the minimum years,17,362.0,440.279
+convex/__tests__/powerConditioning.test.ts,Bun,Backend,Power &amp; Conditioning keeps 3–5 power movements first and preserves interval doses after selection and swaps,4,73.855,407.148
+convex/__tests__/prescriptionInvariants.test.ts,Bun,Backend,History reviews a session at its own prescription reads a no-snapshot carry in the unit its session prescribed (regression),27,96.428,469.373
+convex/__tests__/programTemplatesDbIo.test.ts,Bun,Training plan,program_templates DB I/O optimized queries getFullProgramCalendar and getPhaseWorkoutsWithOverrides isolate templates by category and skill level via…,3,4.137,8.426
+convex/__tests__/progressSummary.test.ts,Bun,Backend,getProgressSummary weeks on plan buckets days by the athlete's offset,9,3.797,4.994
+convex/__tests__/progressionCompleteness.test.ts,Bun,Training plan,Bodyweight exercises should have progressions &gt; Progression Chain Completeness bird_dog should have at least one progression (easier or harder),415,0.596,0.45
+convex/__tests__/progressionLinks.test.ts,Bun,Training plan,every progression link comes back down from every harder link (rule 2),21,0.953,1.506
+convex/__tests__/reassessment.test.ts,Bun,Training plan,Advanced (max level) &gt; Skill upgrade criteria should stay Advanced regardless of inputs,23,0.14,0.0
+convex/__tests__/reassessmentDecision.test.ts,Bun,Training plan,"end-of-block check-in Move on starts the next phase, unlocks it, and can raise the skill level",19,17.734,17.709
+convex/__tests__/seedData.test.ts,Bun,Backend,ALL_VALID_TAGS should be a flat array of all tags,101,2.327,4.826
+convex/__tests__/seedSports.test.ts,Bun,Backend,"seedSports adds only Pickleball to an older catalog, in category 3, and nothing on a rerun",4,185.269,238.404
+convex/__tests__/sessionForTemplate.test.ts,Bun,Workout,sessions for a shared template finds the athlete's last completed session after 25 other athletes did the same workout (regression),3,4.444,21.929
+convex/__tests__/slotCompletion.test.ts,Bun,Backend,countsAsDone and Redo a Redo is not progress,10,0.193,0.32
+convex/__tests__/syncExerciseProgressions.test.ts,Bun,Workout,seed.syncExerciseProgressions previews the changes without writing them,6,58.761,285.866
+convex/__tests__/telemetryDeletion.test.ts,Bun,Backend,telemetry.deletePostHogPerson bounds stalled requests with one deadline per attempt (body),45,30.473,315.121
+convex/__tests__/telemetryPreferences.test.ts,Bun,Backend,users.updateTelemetryPreferences allows an adult (18+) athlete to opt into session replays and clears replay opt-in when opting out of analytics,8,3.639,21.477
+convex/__tests__/templateContent.test.ts,Bun,Backend,cooldown by body region adds no cooldown to the all-mobility recovery day,11,44.386,90.196
+convex/__tests__/templateDifferentiation.test.ts,Bun,Backend,"Az19 (Soccer, Moderate) vs Az20 (Basketball, Advanced) &gt; Real-World Scenarios Az19 (Soccer) should have different secondary exercises",50,0.695,1.621
+convex/__tests__/termsAcceptance.test.ts,Bun,Backend,"createUser terms acceptance accepts an older build that sends no acceptance, and stores none",6,1.713,2.722
+convex/__tests__/threeDayBalance.test.ts,Bun,Backend,"a three-day week covers every plan, age, dose bucket and week",9,479.819,737.685
+convex/__tests__/trainingSafetyGate.test.ts,Bun,Backend,"Novice and Moderate plans hold no advanced exercise, warm-up included",14,11.367,16.868
+convex/__tests__/unloadedSets.test.ts,Bun,Backend,Box Jump without a load (#390) saves a Moderate Basketball set through to History,6,669.331,3478.945
+convex/__tests__/userMaxes.test.ts,Bun,Backend,CORE_LIFT_SLUGS should be a readonly array,28,0.039,0.341
+convex/__tests__/userPrograms.test.ts,Bun,Training plan,"First Run on an account with a half-saved program links a new intake to a program whose intake is gone, keeping its progress and sessions",28,32.837,237.557
+convex/__tests__/waitlist.test.ts,Bun,Backend,POST /waitlist answers honeypot spam with 200 ok but saves nothing,30,25.207,34.029
+convex/__tests__/warmupSequences.test.ts,Bun,Backend,WARMUP_PHASES each phase should have a label,33,0.989,1.303
+convex/__tests__/weeklySets.test.ts,Bun,Training plan,"every main exercise of every plan, week by week changes sets only: week 4 below week 3 from 2 sets up, no week above week 3",13,272.683,345.769
+convex/__tests__/weeklySetsSchedule.test.ts,Bun,Training plan,"Start, preview and Today share one plan (Astra review) a Redo takes the latest week due, not a later open repeat",28,82.876,205.012
+convex/__tests__/workoutEquipment.test.ts,Bun,Workout,"equipment and the training prescription can restore one original without changing the rest, or revert to Gym",5,0.0,1.082
+hooks/__tests__/useEmailCodeSignIn.test.ts,Jest Node,Identity and onboarding,sendCodeErrorMessage maps null,24,574,64
+hooks/__tests__/useSessionClock.test.ts,Bun,Workout,formatWorkoutClock drops fractions and never reads below zero,4,0.049,0.167
+hooks/__tests__/useSwipeNavigation.test.ts,Bun,App logic,Swipe Direction Semantics &gt; Swipe Navigation Logic left swipe (negative dx) = navigating forward,41,0.675,0.321
+hooks/__tests__/useWarmupSequence.test.ts,Bun,App logic,groupWarmupPhases groups steps by phase in first-seen order and keeps each step index,9,0.0,0.446
+landing/app.test.mjs,Jest Node,Landing,a failed request keeps the email and retry token and uses utm_source without ref,11,3466,1065
+landing/brand.test.mjs,Bun,Landing,. uses the filled AF paths and links both browser icons,9,1.625,1.963
+landing/contact.test.mjs,Jest Node,Landing,?preview=1 on localhost sends nothing and says so,10,1632,383
+landing/legal.test.mjs,Bun,Landing,policy and support pages . links only to pages and files that exist,34,5.469,7.952
+landing/qr.test.mjs,Bun,Landing,encodes short and long URLs into valid ISO/IEC 18004 matrices with finder & timing patterns,5,27.217,124.242
+landing/speed.test.mjs,Bun,Landing,"homepage weight every hashed font, clip and poster is named after its contents",14,66.088,133.849
+landing/workout.test.mjs,Jest Node,Landing,Pickleball is selectable with its drills and finishing clip,22,17648,14294
+lib/__tests__/actionColor.test.ts,Bun,App logic,action color dark: $background labels pass AA on the fill and its pressed state,13,9.926,65.328
+lib/__tests__/ageCheck.test.ts,Bun,App logic,"checkAge admits a May 2012 birth month from June 1, 2026, not during May",11,0.356,0.819
+lib/__tests__/ageCheckRestriction.test.ts,Bun,App logic,ageCheckRestriction caps a future-dated record at one wait from now,11,3.728,14.161
+lib/__tests__/analytics.test.ts,Bun,App logic,AnalyticsService dedupes screen views on normalized route patterns and never leaks raw IDs,24,1.42,7.026
+lib/__tests__/analyticsRoutes.test.ts,Bun,App logic,isReplayExcludedRoute &gt; analyticsRoutes allows eligible athlete training routes when all other gates pass,8,0.849,2.405
+lib/__tests__/analyticsSanitizer.test.ts,Bun,App logic,analyticsSanitizer allows the screen source without the subject or report text,20,0.263,0.685
+lib/__tests__/appConfig.test.ts,Bun,App logic,Sign in with Apple entitlement asks for it when the build offers Apple sign-in,3,0.131,0.395
+lib/__tests__/appName.test.ts,Bun,App logic,"app display name does not bring an old name back into app, component, hook, lib or Convex source",2,69.255,248.31
+lib/__tests__/athleteTabs.test.ts,Bun,App logic,"athlete tabs has the four tabs in order, each with a route",3,0.0,0.407
+lib/__tests__/authState.test.ts,Bun,Identity and onboarding,computeAuthState - Authentication States returns isAuthenticated: false when no Clerk user,24,0.0,0.967
+lib/__tests__/bugScreens.test.ts,Bun,App logic,bug screen registry maps every production route without reading any params,2,1.914,2.933
+lib/__tests__/calculations.test.ts,Bun,App logic,Advanced level (3+ years) &gt; getSkillLevel returns 'Advanced' for 10 years of experience,29,0.006,0.574
+lib/__tests__/clerkCleanup.test.ts,Bun,Identity and onboarding,classifyUsers always keeps the shared automated-test account even though it matches every pattern,37,1.724,9.059
+lib/__tests__/coachSealEngine.test.ts,Bun,App logic,createCoachSeal cancels a drag (the system took the gesture) with no change and no lock,65,5.377,5.496
+lib/__tests__/connectorPrompt.test.ts,Bun,App logic,connectorSetupPrompt carries nothing about the athlete,4,0.0,0.264
+lib/__tests__/designDoc.test.ts,Bun,Identity and onboarding,DESIGN.md names the roles and the file they come from,4,0.169,0.485
+lib/__tests__/designSystem.test.ts,Bun,Identity and onboarding,Color relationships &gt; Brand color constants all brand colors are distinct,30,0.334,0.972
+lib/__tests__/doneChrome.test.ts,Bun,App logic,"Done chrome keeps DoneWord the word Done in the words colour, and Today's finished board without it",2,0.575,0.558
+lib/__tests__/drawingSlots.test.ts,Bun,App logic,drawing slots draws no new play,6,0.655,0.52
+lib/__tests__/executionOrder.test.ts,Bun,Workout,alignCompletionsToTemplate aligns an older save that left the warmup out,14,0.584,0.5
+lib/__tests__/exerciseFigureAthlete.test.ts,Bun,Workout,athleteForGender draws the female athlete only for Female,5,3.84,2.179
+lib/__tests__/exerciseFigureChalk.test.ts,Bun,Workout,Warm skin and Chalk-Cel keeps the approved body and navy kit on both boards for all sports,5,153.638,603.972
+lib/__tests__/exerciseFigureChalkMesh.test.ts,Bun,Workout,Chalk-Cel playback geometry box_jump: keeps both shoes clear of the platform throughout the loop,48,179.993,744.749
+lib/__tests__/exerciseFigureChalkMuscles.test.ts,Bun,Workout,Chalk-Cel exercise muscles agrees with explicit seed muscle tags,11,1.113,1.347
+lib/__tests__/exerciseFigureClips.test.ts,Bun,Workout,exercise figure clips bakes no paper colour into the shader: the board comes from the palette,8,208.923,1166.058
+lib/__tests__/exerciseFigureCoverage.test.ts,Bun,Workout,"exercise figure coverage of generated workouts gives every exercise in a workout a figure, except the ones listed as pending",4,0.0,1.635
+lib/__tests__/exerciseFigureDistance.test.ts,Bun,Workout,"passRects for the Chalk-Rub rim and the Whiteboard peel shadow holds the whole rim and the offset shadow at 200 px, supersample 1",10,23.189,39.269
+lib/__tests__/exerciseFigureFemale.test.ts,Bun,Workout,female athlete: body builds the tail as closed ring strips and a tip fan,13,689.3,2662.535
+lib/__tests__/exerciseFigureMotion.test.ts,Bun,Workout,$clip.wfm decodes the clip constants,395,411.431,549.568
+lib/__tests__/exerciseFigurePalette.test.ts,Bun,Workout,"deriveFigurePalette boosts exactly the warm and tan sports on the Chalkboard, and none on the Whiteboard",15,3.225,14.321
+lib/__tests__/exerciseFigureParity.test.ts,Bun,Workout,packFrame parity with the prototype Wedge packer goblet at loop phase 0 matches every float to 1e-5,15,5.051,17.127
+lib/__tests__/exerciseFigurePlayer.test.ts,Bun,Workout,figure player: goblet bounds the figure on screen: every main joint is inside the rectangle,36,2.21,4.112
+lib/__tests__/exerciseFigurePonytail.test.ts,Bun,Workout,"PONYTAIL_HELD_BACK names only real clips, each with a reason",8,2059.178,6968.49
+lib/__tests__/exerciseFigurePonytailGate.test.ts,Bun,Workout,ponytail gate keeps the drawn tail clear of the moving Back Squat bar at and between ticks,3,1726.605,2503.208
+lib/__tests__/exerciseFigureRenderer.test.ts,Bun,Workout,"Chalk-Cel on a recording device draws goblet in two passes, recolors in place and releases its resources",26,29.439,41.663
+lib/__tests__/exerciseFigureRig.test.ts,Bun,Workout,"packFrame (rig) against the Wedge reference draws an open hand as a Wedge mitten (radii x 1.15 x 1.18, blend 0.016)",72,28.564,94.099
+lib/__tests__/exerciseFigureTeaching.test.ts,Bun,Workout,close_grip_lat_pulldown keeps both hands on a seated cable pull,4,5.904,9.391
+lib/__tests__/feedbackEligibility.test.ts,Bun,App logic,evaluateFeedbackPrompts computes store review eligibility independently even when private rating is also eligible or just submitted,10,0.0,0.402
+lib/__tests__/feedbackErrors.test.ts,Bun,App logic,feedbackErrorMessage decodes string data that arrives JSON-encoded,4,0.205,0.509
+lib/__tests__/feedbackReportContext.test.ts,Bun,App logic,programFeedbackContext is empty without a program,2,0.0,0.152
+lib/__tests__/feedbackValidation.test.ts,Bun,App logic,"athlete-facing refusals are ConvexErrors, so production shows the app their text",18,0.592,1.1
+lib/__tests__/firstRun.test.ts,Bun,App logic,age groups offers exactly the groups completeIntake accepts,22,1.22,1.612
+lib/__tests__/firstRunDraft.test.ts,Bun,App logic,createDraftStore clear removes everything,19,3.232,3.912
+lib/__tests__/firstRunRoutes.test.ts,Bun,App logic,firstRunEntry keeps signed-out athletes and accounts without a program in the First Run,14,0.0,0.62
+lib/__tests__/firstRunScreens.test.ts,Bun,App logic,firstUnanswered sends the reveal to the first gap in the answers,12,0.421,0.896
+lib/__tests__/firstRunStory.test.ts,Bun,App logic,Program header helpers reads a phase segment aloud and sizes the band below the safe area,5,0.293,0.582
+lib/__tests__/googleDraftReturn.test.ts,Bun,App logic,does not erase a new pause from another tab during expiry without Web Locks,8,3.086,4.23
+lib/__tests__/historyScreen.test.ts,Bun,App logic,completed session duration shows the same minutes for %s seconds in History and review,29,1.928,2.024
+lib/__tests__/intakeUI.test.ts,Bun,Identity and onboarding,Complex separator combinations &gt; getSportInitials handles 'Swimming (Men/Women)',43,0.087,1.377
+lib/__tests__/legal.test.ts,Bun,App logic,acceptanceText gives 14-17 the parent or legal guardian sentence,7,0.879,0.337
+lib/__tests__/liftSwipe.test.ts,Bun,App logic,claimsLiftSwipe claims a clearly sideways drag and leaves vertical scrolls alone,4,0.0,0.0
+lib/__tests__/loadingMark.test.ts,Bun,App logic,colour draws every sport marker and the neutral words at 3:1 or more on the instrument ground,29,5.425,24.693
+lib/__tests__/mcpAddress.test.ts,Bun,App logic,mcpAddress maps the app deployment to its MCP endpoint,2,0.056,0.081
+lib/__tests__/motion.test.ts,Bun,App logic,motion scheme writes the three durations,1,0.085,7.162
+lib/__tests__/oauthRedirect.test.ts,Jest Node,Identity and onboarding,"oauthRedirectUrl keeps the web on its own origin, with no custom scheme",4,57,29
+lib/__tests__/oauthReturn.test.ts,Bun,Identity and onboarding,isOAuthReturn follows the app's URL scheme in app.json,6,0.119,0.087
+lib/__tests__/observe.test.ts,Bun,App logic,Observe defaults classifies every route param the app reads or pushes as safe or filtered,9,9.369,32.39
+lib/__tests__/originalPlay.test.ts,Bun,App logic,"original play draws that route in both schemes, and only the colours change",3,0.134,0.984
+lib/__tests__/phase.test.ts,Bun,Training plan,phase colours (issue #210) are gone: the module exports names only,4,0.0,0.221
+lib/__tests__/profile.test.ts,Bun,App logic,experienceLabel buckets older exact answers the same way,19,0.543,0.797
+lib/__tests__/profileScreen.test.ts,Bun,App logic,estimateProfileMax estimates 100 lb for 5 reps,37,0.694,1.29
+lib/__tests__/programReturn.test.ts,Bun,Training plan,"programReturn ends the trip when the workout starts, telling Program at once",3,0.219,0.0
+lib/__tests__/reassessmentFlow.test.ts,Bun,Training plan,"check-in answers maps every label to the value completeReassessment takes, and back",23,0.783,4.432
+lib/__tests__/restTimer.test.ts,Bun,App logic,restReading counts up in whole seconds,7,0.0,0.117
+lib/__tests__/seasonTimeline.test.ts,Bun,Training plan,Animation Complete State flag is hidden when animation completes with sport selected,40,0.44,0.549
+lib/__tests__/sentry.test.ts,Jest Node,App logic,lib/sentry runtime wrapper deduplicates boundary errors by Error instance and tags boundary metadata,6,399,67
+lib/__tests__/sentryPii.test.ts,Bun,App logic,PII string and URL scrubbing identifies youth-sensitive and credential keys,16,1.085,12.0
+lib/__tests__/sessionReplay.test.ts,Bun,Workout,sessionReplay controller a withdrawal stops a recording already running,9,0.264,1.123
+lib/__tests__/sessionReplayGate.test.ts,Bun,Workout,"build switches &gt; sessionReplayGate are off unless set to 1, and each turns on only its own provider",10,0.434,9.189
+lib/__tests__/sessionTiming.test.ts,Bun,Workout,abandonedPause keeps the pause between the start and now,15,0.206,0.706
+lib/__tests__/signOutScroll.test.ts,Bun,Identity and onboarding,sign-out scroll cancels the timers on dispose,6,0.877,1.0
+lib/__tests__/signUpErrors.test.ts,Bun,Identity and onboarding,getSignUpFormErrors flags an existing account so the sheet can offer sign-in,10,0.167,0.005
+lib/__tests__/spaceScale.test.ts,Bun,App logic,radius scale grows with each step,6,0.0,0.183
+lib/__tests__/sportAnimations.test.ts,Bun,App logic,checkSportLottie accepts a full turn as ending where it started,42,15.33,26.937
+lib/__tests__/sportBoards.test.ts,Bun,App logic,ball and finish grammar draws a dotted shot to the target only on the payoff of a scoring sport,32,213.675,352.662
+lib/__tests__/sportMarks.test.ts,Bun,App logic,sport marks badminton has a body to fill,88,1.793,43.432
+lib/__tests__/sportScreen.test.ts,Bun,App logic,"phase words names the phases Build, Train and Sharpen",16,0.0,1.433
+lib/__tests__/sportTamaguiTheme.test.ts,Bun,App logic,Option A2: nested sport sub-themes builds 2 full themes and one sub-theme per sport and scheme,26,1.072,14.637
+lib/__tests__/sportTokens.test.ts,Bun,App logic,every sport checks muted text at 0.72 alpha over the board,36,7.446,9.527
+lib/__tests__/startWorkout.test.ts,Bun,Workout,lockedPhaseNotice names the phase to finish first,8,1.214,0.573
+lib/__tests__/storeConfig.test.ts,Bun,App logic,EAS build env (eas.json) points preview and production at the production Convex deployment,8,0.137,0.271
+lib/__tests__/storeReview.test.ts,Jest Node,App logic,storeReview adapter invokes native requestReview when enabled and available on iOS/Android,5,74,47
+lib/__tests__/telemetryWebPayload.test.ts,Bun,App logic,"Web PostHog transport &amp; payload scrubbing (S1, S2, S4) aborts pending dispatch and ignores late failures after consent is restored",8,73.687,194.444
+lib/__tests__/today.test.ts,Bun,Training plan,countMainExercises handles a missing list,12,0.257,0.824
+lib/__tests__/trainingEquipment.test.ts,Bun,Training plan,"lockedSetupLabel names Home or Bodyweight beside Exit, and nothing at the gym",4,0.096,2.771
+lib/__tests__/trainingScience.test.ts,Bun,App logic,"currentPhaseWord turns the phase code into its word, or null with no program",4,0.072,0.346
+lib/__tests__/trainingScreens.test.ts,Bun,App logic,Program names the check-in that opens each locked phase,77,3.704,7.363
+lib/__tests__/typography.test.ts,Bun,App logic,athlete screens use the type roles has no text under 12pt,7,1.506,3.056
+lib/__tests__/waitFor.test.ts,Jest Node,App logic,waitFor resolves false after the timeout without rejecting,3,486,55
+lib/__tests__/webDistributionConfig.test.ts,Bun,App logic,web distribution and Cloudflare Pages SPA configuration declares only existing routes in the root Stack layout (no stale route warnings),5,20.262,48.518
+lib/__tests__/webKeyActivation.test.ts,Bun,App logic,"web keyboard activation (#181) every switch, checkbox, radio and tab Pressable activates on Space",4,1.605,4.307
+lib/__tests__/weeksOnPlan.test.ts,Bun,App logic,day helpers buckets a timestamp into the local day,17,0.523,25.859
+lib/__tests__/workout.test.ts,Bun,Workout,CARDIO_TAGS contains expected cardio tags,61,0.631,0.577
+lib/__tests__/workoutExecution.test.ts,Bun,Workout,adoptOrderKeepingLift keeps the lift in hand wherever the new order puts it,44,2.348,2.308
+lib/__tests__/workoutMeta.test.ts,Bun,Workout,warmupSummary is empty when there is nothing to say,5,1.126,0.638
+lib/__tests__/workoutScreens.test.ts,Bun,Workout,"&quot;+ Add set&quot; on Execute adds a set at the last set's reps and load, logged or planned",96,3.07,11.211
+lib/__tests__/workoutSession.test.ts,Bun,Workout,Auto-Advance Timer Logic does not trigger when on last exercise,54,0.505,1.855
+scripts/boards/check.test.mjs,Bun,Developer tools,"boards check allows no raw hex, in a sport file or anywhere else",10,375.444,1652.323
+scripts/brand-assets/build.test.mjs,Bun,Developer tools,brand assets Android foreground stays inside the 66dp safe circle,8,287.491,1729.849
+scripts/build-web.test.mjs,Bun,Developer tools,scripts/build-web.mjs helpers enables upload when credentials are set and prefers SENTRY_WEB_PROJECT over SENTRY_PROJECT,6,5.577,21.316
+scripts/ci/ci.test.mjs,Bun,Developer tools,CI workflow speed and budgets does not fail the advisory E2E check when the run was cancelled,16,381.454,1135.001
+scripts/ci/guidance-checks.test.mjs,Bun,Developer tools,"journeys without a feature-map entry accepts a flow with a feature file of its name, or one a feature file names",28,299.658,1756.195
+scripts/codemods/vitest-to-jest.test.mjs,Bun,Developer tools,vitest-to-jest codemod changes nothing the second time,9,527.103,708.405
+scripts/dependencies/draggable-flatlist.test.mjs,Bun,Developer tools,draggable-flatlist RN 0.88 compatibility patch defers reset after ordered keys change without the removed InteractionManager,2,0.745,0.779
+scripts/exercise-figure/motion-codec.test.mjs,Bun,Developer tools,motion encoder plan encodes v3 clips with dual props and a static environment prop cleanly,7,41.044,194.185
+scripts/lottie/build.test.mjs,Bun,Developer tools,sport icon generator generates every icon procedurally with no external art files,33,6.661,16.486
+scripts/lottie/frameChecks.test.mjs,Bun,Developer tools,checkFrames fails a loop whose last frame jumps,6,2.044,4.082
+scripts/ota/publish.test.mjs,Bun,Developer tools,ota:publish bundle check passes a bundle with the production values,13,3.451,3.293
+scripts/progression/session-model.test.mjs,Bun,Developer tools,session model rules loses an acknowledged set when both devices opened before either saved,4,2.828,11.199
+scripts/release/backend-check.test.mjs,Bun,Developer tools,backend check finds the functions this app calls today,5,67.088,163.631
+scripts/release/deploy-web.test.mjs,Bun,Developer tools,"deploy-web fails the smoke test on the error screen, a blank page or a page error",9,4.757,4.061
+scripts/release/env-check.test.mjs,Bun,Developer tools,clerkFrontendApi reads the host a publishable key points at,38,1.176,3.628
+scripts/release/plan.test.mjs,Bun,Developer tools,"release plan asks for one build per platform when native code changed, and holds the update",20,1.021,2.435
+scripts/release/release-workflow.test.mjs,Bun,Developer tools,"EAS release workflows start from a tag only, and build the profile on each platform’s update channel",8,0.959,2.083
+scripts/release/trigger-build.test.mjs,Bun,Developer tools,trigger-build covers both platforms,6,0.0,0.475
+scripts/sim/sign-in.test.mjs,Bun,Developer tools,native Maestro sign-in types no password and drives no password form,5,1.014,14.228
+scripts/sport-marks/build.test.mjs,Bun,Developer tools,sport mark generator draws every seeded sport and no other,3,0.32,3.474
+scripts/verify/android.test.mjs,Bun,Developer tools,"android-e2e workflow builds the APK, runs the flows on an emulator, and uploads evidence",17,1.736,3.79
+scripts/verify/cold-start-model.test.mjs,Bun,Developer tools,"Maestro retry, evidence [ &quot;01-sign-in.PNG&quot; ] matches the bounded launch and evidence trace",8,649.204,431.603
+scripts/verify/doctor.test.mjs,Bun,Developer tools,clerkFrontendApi decodes the Frontend API host from a publishable key,28,18.163,18.667
+scripts/verify/equipment.test.mjs,Bun,Developer tools,equipment flow permits the local E2E host and verified previews with test Clerk only,5,4.388,7.0
+scripts/verify/explore-attached.test.mjs,Bun,Developer tools,"attached Explore environment passes local login paths, but no API, backend, device or account credentials",7,0.579,197.023
+scripts/verify/explore.test.mjs,Bun,Developer tools,disposable Explore replay rejects the attached-only onboarded replay before build or account setup,30,17.269,19.156
+scripts/verify/feature-map.test.mjs,Bun,Developer tools,"verify-wander-fit feature map gives every feature file an H1 and exactly the four sections, in order",7,2.312,6.579
+scripts/verify/flows.test.mjs,Bun,Developer tools,"E2E workflow runtimes keeps Maestro, pinned and cached, for the native Android flows",35,10.609,14.297
+scripts/verify/gallery-android.test.mjs,Bun,Developer tools,MP4 recording structure accepts an extended box size and media data that extends to the end of the file,29,82.032,126.197
+scripts/verify/gallery.test.mjs,Bun,Developer tools,artifact names picks the newest unexpired artifact from main in this repo,16,11.882,14.438
+scripts/verify/nightly.test.mjs,Bun,Developer tools,"nightly E2E workflow builds the gallery even when flows fail, and deploys it to Pages",11,0.0,0.466
+scripts/verify/persona.test.mjs,Bun,Developer tools,assertSweepTarget allows the wander-fit-e2e dev deployment with a dev key and a Clerk test key,18,7.569,2.676
+scripts/verify/pw-runner.test.mjs,Jest Node,Developer tools,${...} scripts rejects an unknown standalone assistant expectation before launching Chromium,36,8749,8482
+scripts/verify/report-failures.test.mjs,Bun,Developer tools,errorBlock truncates to 500 characters and fences the text so mentions and markdown are inert,17,1.258,2.217
+scripts/verify/run.test.mjs,Bun,Developer tools,Maestro retry after a DevTools transport crash archives the crashed attempt and launches exactly once more,72,385.949,648.285
+scripts/verify/targets.test.mjs,Bun,Developer tools,app deployment guard refuses a dev key for an app deployment on its own,10,0.661,3.409
