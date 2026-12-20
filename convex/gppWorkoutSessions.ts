@@ -1069,30 +1069,34 @@ async function setLogPatch(
   }
   // A short snapshot cannot remove a prescribed slot. Only discard empty
   // trailing placeholders when the same dose used by Execute confirms it.
-  if (stored.some((row, i) => row.sets.length > (incoming[i]?.sets.length ?? row.sets.length))) {
+  if (
+    stored.some(
+      (row, i) =>
+        row.exerciseId !== incoming[i]?.exerciseId || row.sets.length > incoming[i].sets.length
+    )
+  ) {
     const template = await ctx.db.get(session.templateId)
     if (template) {
       const exercises = await loadTemplateExercises(ctx, [template], [session])
       const dose = session.scalingSnapshot
         ? sessionDosedRows(session, template.exercises, exercises, {})
         : legacyIntensityRows(template.exercises, exercises, sessionIntensity(session), {})
-      stored = stored.map((row, i) => {
+      const savedBySlot = alignCompletionsToTemplate(dose, stored)
+      const submittedBySlot = alignCompletionsToTemplate(dose, incoming)
+      const resized = new Map<SessionCompletion, SessionCompletion>()
+      savedBySlot.forEach((row, i) => {
+        const submitted = submittedBySlot[i]
+        if (!row || !submitted || row.sets.length <= submitted.sets.length) return
         const slot = dose[i]
-        if (
-          !slot ||
-          slot.exerciseId !== row.exerciseId ||
-          incoming[i]?.exerciseId !== row.exerciseId ||
-          row.sets.length <= incoming[i].sets.length
-        )
-          return row
         const trimmed = {
           ...row,
           sets: normalizeSetCompletions(row.sets, slot.scaledSets ?? slot.sets),
         }
         const indices = protectedByRow.get(row)
         if (indices) protectedByRow.set(trimmed, indices)
-        return trimmed
+        resized.set(row, trimmed)
       })
+      stored = stored.map((row) => resized.get(row) ?? row)
     }
   }
   const merged = mergeSessionLog(stored, incoming, baseExercises, protectedByRow)

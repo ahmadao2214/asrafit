@@ -142,6 +142,58 @@ function setupScrambledSession() {
 }
 
 describe('gppWorkoutSessions.getById set normalization', () => {
+  it('keeps a confirmed trailing set even if an updated client omits it at Finish', async () => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 3 }],
+      saved: ({ goblet }) => [
+        {
+          exerciseId: goblet,
+          completed: true,
+          skipped: false,
+          sets: [set(true), set(true), set(true)],
+        },
+      ],
+    })
+    const args = { sessionId: ids.sessionId }
+    const before = (await asAthlete.query(api.gppWorkoutSessions.getById, args))!.exercises
+    await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+      ...args,
+      baseExercises: before,
+      exercises: [{ ...before[0], sets: before[0].sets.slice(0, 2) }],
+    })
+    const review = await asAthlete.query(api.gppWorkoutSessions.getCompletedSessionReview, args)
+    expect(review?.exercises[0].sets[2]).toMatchObject({ completed: true, repsCompleted: 12 })
+  })
+
+  it('trims old placeholders by exercise after a legacy reorder', async () => {
+    const { asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet, rdl }) => [
+        { exerciseId: goblet, sets: 2 },
+        { exerciseId: rdl, sets: 3 },
+      ],
+      saved: ({ goblet, rdl }) =>
+        [rdl, goblet].map((exerciseId) => ({
+          exerciseId,
+          completed: false,
+          skipped: false,
+          sets: [set(false), set(false), set(false)],
+        })),
+    })
+    const args = { sessionId: ids.sessionId }
+    const before = (await asAthlete.query(api.gppWorkoutSessions.getById, args))!.exercises
+    await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+      ...args,
+      baseExercises: before,
+      exercises: before.map((row) => ({
+        ...row,
+        completed: true,
+        sets: row.sets.map(() => set(true)),
+      })),
+    })
+    const review = await asAthlete.query(api.gppWorkoutSessions.getCompletedSessionReview, args)
+    expect(review?.exercises[0]).toMatchObject({ completed: true, prescribedSets: 2 })
+  })
+
   it.each([true, false])(
     'retains the unlogged final prescribed set on a short save, baseline %s',
     async (modern) => {

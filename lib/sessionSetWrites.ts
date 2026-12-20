@@ -47,7 +47,8 @@ export function mergeSessionLog<T extends string>(
       const saved = current?.sets[index]
       const next = proposed.sets[index]
       const previous = base?.sets[index]
-      if (sameSet(next, saved)) {
+      // An omitted entry is not an edit. Clearing requires an explicit empty set.
+      if (!next || sameSet(next, saved)) {
         sets.push(saved ?? next)
       } else if (sameSet(next, baseline ? previous : undefined)) {
         sets.push(saved)
