@@ -3,6 +3,7 @@ import { BackHandler } from 'react-native'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 
 // Finishing a workout: the last lift leads to the finish summary, which
 // completes the session as it shows (#373). Done only waits for that save and
@@ -164,6 +165,38 @@ describe('Finishing a workout', () => {
     // With the session just completed, so a redo of a done workout doesn't move the program on
     expect(mockAdvance).toHaveBeenCalledWith({ programId: 'program_1', sessionId: 'session_1' })
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
+
+  it('freezes the latest correction and submits it even when an earlier autosave is pending', async () => {
+    jest.useFakeTimers()
+    try {
+      let acknowledge!: () => void
+      mockUpdateProgress.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            acknowledge = resolve
+          })
+      )
+      const { getByTestId, queryByTestId } = renderLastLift()
+      fireEvent.press(getByTestId('execute-primary'))
+      act(() => jest.advanceTimersByTime(AUTOSAVE_DELAY_MS))
+      expect(mockUpdateProgress.mock.calls[0][0].exercises[1].sets[0].repsCompleted).toBe(10)
+
+      fireEvent.press(getByTestId('execute-set-1-edit'))
+      fireEvent.press(getByTestId('execute-set-edit-reps-decrement'))
+      fireEvent.press(getByTestId('execute-set-edit-primary'))
+      fireEvent.press(getByTestId('execute-primary'))
+      // No second progress round-trip with the set editor still available.
+      expect(queryByTestId('execute-set-1-edit')).toBeNull()
+      expect(mockUpdateProgress).toHaveBeenCalledTimes(1)
+      expect(getByTestId('finish-logged')).toHaveTextContent(/Romanian Deadlift\s*9/)
+      expect(mockComplete.mock.calls[0][0].exercises[1].sets[0].repsCompleted).toBe(9)
+      await act(async () => acknowledge())
+      expect(getByTestId('finish-logged')).toHaveTextContent(/Romanian Deadlift\s*9/)
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('can finish with sets left, and the summary says so', async () => {
@@ -402,6 +435,43 @@ describe('Finishing a workout', () => {
     mockSession = undefined
     const { getByText } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
     expect(getByText('Loading workout...')).toBeTruthy()
+  })
+
+  it('uses the just-completed slot when a late calendar also has a later repeat', async () => {
+    mockCalendar = undefined
+    const { getByTestId, rerender } = renderLastLift({
+      templateId: 'template_1',
+      scalingSnapshot: { slotKey: 'GPP-3-3' },
+    })
+    fireEvent.press(getByTestId('execute-primary'))
+    await act(async () => {
+      fireEvent.press(getByTestId('execute-primary'))
+    })
+    expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(/^Total volume/)
+    mockSession = { ...mockSession, status: 'completed', completedAt: Date.now() }
+    const slot = { templateId: 'template_1', phase: 'GPP', week: 3, day: 3, isCompleted: true }
+    mockCalendar = {
+      calendarData: {
+        '2026-11-23': {
+          workouts: [
+            { ...slot, day: 1, templateId: 'a' },
+            { ...slot, day: 2, templateId: 'b' },
+          ],
+        },
+        '2026-11-27': { workouts: [slot] },
+        '2026-11-30': { workouts: [{ ...slot, week: 4, day: 1, isCompleted: false }] },
+      },
+      trainingDays: [1, 3, 5],
+      currentPhase: 'GPP',
+      currentWeek: 4,
+      currentDay: 1,
+    }
+    rerender(<WorkoutExecutionScreen />)
+    expect(getByTestId('finish-strip').props.accessibilityLabel).toBe(
+      'Week 3 complete, 3 of 3 sessions.'
+    )
+    expect(mockComplete).toHaveBeenCalledTimes(1)
+    mockCalendar = null
   })
 
   it('fills in the week when the calendar lands just after the summary froze', async () => {

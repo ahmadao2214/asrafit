@@ -84,7 +84,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     completionAt,
     updateSet,
     elapsedSecondsNow,
-    cancelPendingSave,
+    complete,
     storedMaxes,
     weekProgress,
   } = execution
@@ -128,9 +128,10 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     [exercise, startRest, endRest]
   )
 
-  const showSummary = useCallback((): boolean => {
-    if (!template) return false
-    cancelPendingSave()
+  // Completion already writes the full log and order. Freeze the same render
+  // immediately, with no progress request leaving the editor open in between.
+  const showSummary = useCallback(() => {
+    if (!template) return
     setFrozen({
       workoutName: template.name,
       now: new Date(),
@@ -143,16 +144,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
       }),
     })
     setFinishContext({ weekProgress, maxes: storedMaxes })
-    return true
-  }, [
-    template,
-    cancelPendingSave,
-    elapsedSecondsNow,
-    exercises,
-    completionAt,
-    weekProgress,
-    storedMaxes,
-  ])
+    void complete()
+  }, [template, complete, elapsedSecondsNow, exercises, completionAt, weekProgress, storedMaxes])
 
   // A query that was still loading when the summary froze fills in once it lands
   const needsWeek =
@@ -178,26 +171,23 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     [frozen, finishContext]
   )
 
-  /**
-   * Save and move on. Past the last exercise, show the summary and complete
-   * the session there and then: the summary says "Session complete", so the
-   * workout is saved however the athlete leaves it (Done, Back, closing the
-   * app). Done only waits for that save and navigates.
-   */
-  const { next, complete } = execution
+  const { next } = execution
   const goNext = useCallback(async () => {
-    if (moving) return
-    setMoving(true)
+    if (moving || pausing) return
     endRest()
+    if (queue.isLast) {
+      showSummary()
+      return
+    }
+    setMoving(true)
     try {
-      const moved = await next()
-      if (!moved && showSummary()) void complete()
+      await next()
     } catch (error) {
       console.error('Failed to save progress:', error)
     } finally {
       setMoving(false)
     }
-  }, [moving, endRest, next, showSummary, complete])
+  }, [moving, pausing, endRest, queue.isLast, showSummary, next])
 
   /** The filled button: log the set in hand, or move on once every set is logged. */
   const onPrimary = useCallback(() => {

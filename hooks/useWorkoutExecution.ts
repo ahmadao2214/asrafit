@@ -502,6 +502,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     if (previous && previous !== 'retry') return previous
     if (!previous && endedRef.current) return Promise.resolve({ kind: 'finished' })
 
+    claimPause()
     endedRef.current = true
     setSaveState('saving')
     const attempt = runCompletion().then((outcome) => {
@@ -511,7 +512,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     })
     completionRef.current = attempt
     return attempt
-  }, [runCompletion])
+  }, [runCompletion, claimPause])
 
   /**
    * Exit: pause the session with what is logged. The caller navigates after.
@@ -566,9 +567,10 @@ export function useWorkoutExecution(sessionId: string | undefined) {
         ? undefined
         : finishWeekProgress({
             templateId: session?.templateId ? String(session.templateId) : undefined,
+            slotKey: session?.scalingSnapshot?.slotKey,
             calendar,
           }),
-    [isRedo, session?.templateId, calendar]
+    [isRedo, session?.templateId, session?.scalingSnapshot?.slotKey, calendar]
   )
 
   return {
@@ -579,7 +581,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     isInitialized,
     /** Compute active workout seconds on demand (for summary; no live Execute clock). */
     elapsedSecondsNow,
-    cancelPendingSave,
     warmup: { ...warmup, finish: finishWarmup },
     queue,
     /** One completion per main exercise, in template order. */
