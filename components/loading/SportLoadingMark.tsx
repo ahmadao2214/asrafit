@@ -115,10 +115,9 @@ export function SportLoadingMark({
   const { t, intro } = useClocks(variant, still)
   const layers = loadingMarkLayers(sport)
   const hops = variant === 'hop' || variant === 'draw-hop'
-  const box =
-    hops
-      ? { width: size * 1.25, height: size * 1.6 }
-      : { width: size * 1.25, height: size * 1.25 }
+  const box = hops
+    ? { width: size * 1.25, height: size * 1.6 }
+    : { width: size * 1.25, height: size * 1.25 }
   return (
     <View
       testID={testID}
@@ -294,22 +293,24 @@ function DrawInLayer({
   const patch = layer.kind === 'patch'
   // A dashed seam keeps its own dash, so it fades in over its window instead.
   const dashed = layer.kind === 'seam' && !!layer.dash
-  const props = useAnimatedProps((): {
-    strokeDashoffset?: number
-    strokeOpacity?: number
-    fillOpacity?: number
-  } => {
-    const head = drawInProgress(intro.value, start, end)
-    if (patch) return { fillOpacity: head }
-    if (dashed) return { strokeOpacity: head }
-    return {
-      strokeDashoffset: dash * (1 - head),
-      // a round cap would leave a dot at the pen's start before it moves
-      strokeOpacity: head > 0 ? 1 : 0,
-      fillOpacity:
-        layer.kind === 'body' ? 0.18 * drawInProgress(intro.value, fillFrom, fillTo) : 0,
+  const props = useAnimatedProps(
+    (): {
+      strokeDashoffset?: number
+      strokeOpacity?: number
+      fillOpacity?: number
+    } => {
+      const head = drawInProgress(intro.value, start, end)
+      if (patch) return { fillOpacity: head }
+      if (dashed) return { strokeOpacity: head }
+      return {
+        strokeDashoffset: dash * (1 - head),
+        // a round cap would leave a dot at the pen's start before it moves
+        strokeOpacity: head > 0 ? 1 : 0,
+        fillOpacity:
+          layer.kind === 'body' ? 0.18 * drawInProgress(intro.value, fillFrom, fillTo) : 0,
+      }
     }
-  })
+  )
   if (patch) {
     return <AnimatedPath d={layer.d} fill={color} animatedProps={props} />
   }

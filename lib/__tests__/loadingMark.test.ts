@@ -233,7 +233,7 @@ describe('draw into hop', () => {
       const bad = windows.filter(([from, to]) => !(from > 0 && from < to && to <= 1))
       expect({ layers, bad }).toEqual({ layers, bad: [] })
       // the seams follow one another; with more than one, the last finishes the draw-in
-      expect(windows.map(([from]) => from)).toEqual([...windows.map(([from]) => from)].sort())
+      expect(windows.map(([from]) => from)).toEqual(windows.map(([from]) => from).sort())
       if (layers > 2) expect(windows[windows.length - 1][1]).toBeCloseTo(1)
     }
   })
