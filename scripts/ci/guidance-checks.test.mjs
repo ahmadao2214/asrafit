@@ -106,6 +106,38 @@ describe('keyboard avoidance', () => {
     expect(findKeyboardGaps(files, read)).toEqual(['components/Other.tsx'])
   })
 
+  it('ignores commented wrappers and a shadowed top-level component', () => {
+    const files = ['app/home.tsx']
+    for (const body of [
+      'return <>{/* <SafeAreaView><KeyboardAvoidingView> */}<TextInput /></>',
+      'const Frame = View; return <Frame><TextInput /></Frame>',
+    ]) {
+      const read = readTree({
+        'app/home.tsx':
+          'export const Frame = () => <SafeAreaView><KeyboardAvoidingView /></SafeAreaView>\n' +
+          'export default function Home() {' +
+          body +
+          '}',
+      })
+      expect(findKeyboardGaps(files, read)).toEqual(files)
+      expect(findSafeAreaGaps(files, read)).toEqual(files)
+    }
+  })
+
+  it('follows a component in a parenthesized or memoized default export', () => {
+    const files = ['app/home.tsx']
+    for (const value of ['(Form)', 'memo(Form)', 'React.memo((Form))']) {
+      const read = readTree({
+        'app/home.tsx':
+          'const Form = () => <SafeAreaView><KeyboardAvoidingView><TextInput /></KeyboardAvoidingView></SafeAreaView>\n' +
+          'export default ' +
+          value,
+      })
+      expect(findKeyboardGaps(files, read)).toEqual([])
+      expect(findSafeAreaGaps(files, read)).toEqual([])
+    }
+  })
+
   it('ignores files without a text input, and honours a stated exemption', () => {
     const read = readTree({
       'components/Form.tsx': '<TextInput value={value} />',

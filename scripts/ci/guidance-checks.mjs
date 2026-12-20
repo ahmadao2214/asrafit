@@ -35,18 +35,42 @@ function resolveImport(fromFile, specifier, read) {
   return null
 }
 
-function jsxTags(tree) {
+// Collect real JSX tags and calls. Comments and strings carry no layout evidence.
+function renderedNames(body, tree, handling) {
   const tags = new Set()
+  const shadowed = new Set()
   function visit(node) {
+    if (
+      (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name)
+    )
+      shadowed.add(node.name.text)
     if (
       (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
       ts.isIdentifier(node.tagName)
-    ) {
+    )
       tags.add(node.tagName.text)
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression.getText(tree)
+      if (callee === 'Keyboard.addListener') handling.add(KEYBOARD_HANDLING)
+      if (callee === 'useSafeAreaInsets') handling.add(SAFE_AREA)
     }
     ts.forEachChild(node, visit)
   }
-  visit(tree)
+  while (
+    ts.isParenthesizedExpression(body) ||
+    (ts.isCallExpression(body) &&
+      ['memo', 'React.memo', 'forwardRef', 'React.forwardRef'].includes(
+        body.expression.getText(tree)
+      ) &&
+      body.arguments.length)
+  ) {
+    body = ts.isParenthesizedExpression(body) ? body.expression : body.arguments[0]
+  }
+  if (ts.isIdentifier(body)) tags.add(body.text)
+  else visit(body)
+  for (const name of shadowed) tags.delete(name)
   return tags
 }
 
@@ -85,15 +109,17 @@ function componentBodies(tree) {
 
   return [...roots].map(([name, root]) => {
     const tags = new Set()
+    const handling = new Set()
     const bodies = new Set([root])
     for (const body of bodies) {
-      const names = ts.isIdentifier(body) ? [body.text] : jsxTags(body)
-      for (const tag of names) {
+      for (const tag of renderedNames(body, tree, handling)) {
         if (locals.has(tag)) bodies.add(locals.get(tag))
         else tags.add(tag)
       }
     }
-    return { name, tags, text: [...bodies].map((body) => body.getText(tree)).join('\n') }
+    if (tags.has('KeyboardAvoidingView')) handling.add(KEYBOARD_HANDLING)
+    if (tags.has('SafeAreaView')) handling.add(SAFE_AREA)
+    return { name, tags, handling }
   })
 }
 
@@ -104,7 +130,7 @@ function reachesRenderedComponent(file, source, pattern, read, exportName, seen 
   seen.add(key)
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
   const component = componentBodies(tree).find((body) => body.name === exportName)
-  if (component && pattern.test(component.text)) return true
+  if (component?.handling.has(pattern)) return true
   const tags = component?.tags ?? new Set()
   function follow(specifier, name) {
     if (!/^\.{1,2}\//.test(specifier)) return false
@@ -147,6 +173,16 @@ function reachesRenderedComponent(file, source, pattern, read, exportName, seen 
   })
 }
 
+function jsxInput(node) {
+  if (
+    (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+    ts.isIdentifier(node.tagName) &&
+    node.tagName.text === 'TextInput'
+  )
+    return true
+  return ts.forEachChild(node, jsxInput)
+}
+
 // Files that render a text input without local handling or a rendered component
 // that handles it. `exempt` maps a file to the reason a person accepted it.
 export function findKeyboardGaps(files, read, exempt = {}) {
@@ -155,10 +191,10 @@ export function findKeyboardGaps(files, read, exempt = {}) {
     if (source === null || !TEXT_INPUT.test(source)) return false
     if (file in exempt) return false
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
-    const inputs = componentBodies(tree).filter(({ text }) => TEXT_INPUT.test(text))
+    const inputs = componentBodies(tree).filter(({ tags }) => tags.has('TextInput'))
     // Flag inputs we could not trace to a component, too.
     return (
-      inputs.length === 0 ||
+      (!inputs.length && jsxInput(tree)) ||
       inputs.some(
         ({ name }) => !reachesRenderedComponent(file, source, KEYBOARD_HANDLING, read, name)
       )
