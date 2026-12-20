@@ -1,4 +1,4 @@
-import { getActiveIdentity } from './authHelpers'
+import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipmentArgs } from './equipmentValidators'
 import { relevantHomeGear, swapsForTemplate } from './equipmentCatalog'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
@@ -534,17 +534,7 @@ export const getWorkoutWithScaling = query({
     ...athleteDayArgs,
   },
   handler: async (ctx, args) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) {
-      return null
-    }
-
-    // Get the user
-    const user = await ctx.db
-      .query('users')
-      .withIndex('by_clerk', (q) => q.eq('clerkId', identity.subject))
-      .first()
-
+    const user = await getContinuityUser(ctx)
     if (!user) {
       return null
     }

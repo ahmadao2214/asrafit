@@ -150,8 +150,12 @@ Plan (needs approval: it is a data migration):
    appear in the optional `unmatchedUsers` array. Pin each exclusion to its
    snapshot pair of `{userId, clerkId}` through rollback. Before each switch,
    compare every excluded Clerk ID against the complete incoming Clerk user
-   directory while writes are paused. Stop if any ID exists there or if the
-   comparison is incomplete. Once the issuer passes, the lookup uses only the
+   directory while writes are paused. On the forward switch stop on any match.
+   On rollback require the original directory state for every exclusion.
+   Verify the original issuer, subject and owner against the private pre-switch
+   snapshot and confirm the same Convex row. An originally absent subject must
+   still be absent. Stop on incomplete comparisons, disputed ownership or any
+   unexpected change. Once the issuer passes, the lookup uses only the
    subject. A reused ID could expose another athlete's History. Repeat the dry
    run with the reviewed file. Stop on errors, unexpected counts or `ready: false`.
 5. Only with migration approval and the server pause below in effect, pass the
@@ -166,13 +170,26 @@ automatically.
 
 ## Server pause for cutover and rollback
 
-1. Deploy the guard with the current issuer first. Block external traffic and
+**Before installing this guard**, explicitly stage `IDENTITY_CUTOVER_PAUSED=0`
+and `IDENTITY_CUTOVER_ACCESS=open` on each deployment intended to serve normal
+traffic. Include development, test, preview defaults and production. Check the
+active issuer. Missing settings deny private reads and writes, MCP access and
+webhook processing. Never override an existing freeze or automatically set
+these values from a release workflow. Test on an isolated deployment first.
+The verification runner initializes only disposable numbered PR previews in
+the E2E project. Its batch refuses conflicting values. Stage shared E2E
+and serving deployments separately before merging or deploying this code.
+
+1. Install the approved guard with the current issuer. Confirm normal access
+   with a returning fixture before scheduling the move. Block external traffic and
    freeze account changes at both Clerk instances. Set the Convex deployment
-   variable `IDENTITY_CUTOVER_PAUSED=1` before the final snapshot. Only the
+   variable `IDENTITY_CUTOVER_PAUSED=1` before the final snapshot.
+   Confirm maintenance and set `IDENTITY_CUTOVER_ACCESS=closed`. Only the
    exact value `1` permits the internal mapping mutation in either direction.
    The read-only dry run can run at any time.
-2. Confirm a current session sees no private data, sign-up and writes fail,
-   and MCP requests and Clerk webhooks receive HTTP 503. The pause leaves
+2. Confirm a current session sees no private data. Use configuration checks,
+   read-only probes and the isolated rehearsal results to verify write denial,
+   blocked sign-up and HTTP 503 for MCP requests and Clerk webhooks. The pause leaves
    public catalogs available. It does not cancel requests already running or
    stop internal jobs. Wait for in-flight actions, including account deletion,
    MCP and webhook processing, and scheduled `purgeAthleteRecords` retries to
@@ -183,9 +200,36 @@ automatically.
    has switched. On any mismatch keep the pause set. Reconcile pending webhook
    deliveries by source instance and subject. A 503 requests a retry but
    does not guarantee delivery.
-4. With general traffic still blocked, unset `IDENTITY_CUTOVER_PAUSED` for
-   verification on the selected build. Check fresh and retained sessions as
-   described below before reopening traffic. Reinstate the pause on failure.
+4. While paused, put the [verification record](controlled-verification/SPEC.md)
+   in `IDENTITY_CUTOVER_ACCESS` privately. Check its exact destination issuer,
+   subject and **original** Convex user ID against the reviewed pair. Set
+   `IDENTITY_CUTOVER_PAUSED=0` explicitly. Only that founder can read the
+   selected account views. Check plan, History and opt-out on the selected
+   build. Use read-only checks of fresh and retained sessions, the effective
+   configuration and the isolated fixture results to confirm write, deletion,
+   MCP and webhook protections. Never attempt a live account deletion or send
+   a deletion webhook as a probe. Exercise deletion only on isolated synthetic
+   fixtures with the Clerk deletion endpoint stubbed. Reassert maintenance
+   immediately if any result is unexpected.
+5. For rollback, repeat maintenance and drain before reversing the mapping.
+   Repeat step 4 with the original issuer, original subject and same row.
+   To resume normal service in either direction, confirm the chosen issuer,
+   client and recovery path, complete private webhook reconciliation and
+   obtain sign-off. Raise and verify the pause, replace the record with
+   `IDENTITY_CUTOVER_ACCESS=open`, then set `IDENTITY_CUTOVER_PAUSED=0`.
+   Check reads and writes before lifting external restrictions.
+
+### Disposable rehearsal
+
+Run `bash scripts/progression/run.sh --cutover` with Node 22 and the local
+Convex binary used by the progression test. The launcher creates a fresh
+loopback database and two synthetic identity providers. It exercises signed
+HTTP requests and retained WebSockets across both mappings and reopening.
+Loopback uses HTTP, so MCP remains disabled even in open mode. The
+identity transition suite tests the positive MCP control with a verified
+HTTPS fixture issuer. The loopback test never uses a Clerk account. Real provider callbacks, the installed release
+and recovery clients, old-client retirement, backups and the complete
+directory collision check still need separate proof.
 
 ## Old installs
 
@@ -207,9 +251,9 @@ irreversible. Before retiring it, rehearse rollback with a supported replacement
 
 ## Rehearsal (isolated fixtures, before production)
 
-Run against a Convex deployment in the `wander-fit-e2e` project and two Clerk
-development instances standing in for "old" and "new". Never against an app
-deployment.
+Use a dedicated disposable Convex preview with two Clerk development
+instances standing in for "old" and "new". Keep branch functions off the
+shared E2E backend and live app deployments.
 
 1. Old instance: create athletes for email code, Google, Apple, and Apple with
    Hide My Email. Each saves a First Run plan and logs one workout, so each has
@@ -231,9 +275,13 @@ deployment.
    '
    ```
 
-4. With the new instance, for every method: returning sign-in lands on the same
-   program, History and settings; sign-out, relaunch and sign in again; no
-   second `users` row. Two athletes can't see each other's data.
+4. Rehearse each sign-in method separately. Raise maintenance and confirm
+   all private reads are denied. Pin just that fixture's destination issuer,
+   subject and original row, then set the pause to `0`. Sign in, check the
+   program, History and settings, sign out, relaunch and repeat. Confirm no
+   second row. Verify denial for another athlete and the previous verifier
+   on both fresh and retained sessions. Restore maintenance before changing
+   the pin. Repeat this cycle for each fixture after rollback as well.
 5. Confirm the old build cannot create an empty account, read private data,
    write or delete after the switch. Test fresh HTTP and WebSocket connections
    and the retained socket. Verify that it stayed connected, call

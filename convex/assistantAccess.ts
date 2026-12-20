@@ -3,7 +3,7 @@ import { mutation, query } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { ConvexError, v } from 'convex/values'
-import { getCurrentUser, requireCurrentUser } from './authHelpers'
+import { getContinuityUser, requireCurrentUser } from './authHelpers'
 import { APP_NAME } from '../lib/appName'
 import {
   ASSISTANT_ACCESS_VERSION,
@@ -94,7 +94,7 @@ export const status = query({
   args: {},
   returns: v.object({ eligible: v.boolean(), granted: v.boolean() }),
   handler: async (ctx) => {
-    const user = await getCurrentUser(ctx)
+    const user = await getContinuityUser(ctx)
     return {
       eligible: assistantAuthorizationReady() && user !== null && (await isEligible(ctx, user)),
       granted: assistantAccessAllowed(user?.assistantAccess),

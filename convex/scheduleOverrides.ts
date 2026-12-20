@@ -1,4 +1,4 @@
-import { getActiveIdentity } from './authHelpers'
+import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
@@ -166,9 +166,9 @@ export const getWeekSchedule = query({
 export const getTodayWorkout = query({
   args: athleteDayArgs,
   handler: async (ctx, args) => {
-    const identity = await getActiveIdentity(ctx)
-    if (!identity) return null
-    return await todayWorkoutFor(ctx, identity.subject, args)
+    const user = await getContinuityUser(ctx)
+    if (!user) return null
+    return await todayWorkoutFor(ctx, user.clerkId, args)
   },
 })
 

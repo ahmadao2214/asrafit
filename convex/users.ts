@@ -3,11 +3,7 @@ import type { MutationCtx, QueryCtx } from './_generated/server'
 import { ConvexError, v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
-import {
-  getActiveIdentity,
-  getCurrentUser as getCurrentUserDoc,
-  requireCurrentUser,
-} from './authHelpers'
+import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
 import { endAccessUnlessEligible } from './assistantAccess'
 import { genderValidator } from './schema'
 
@@ -96,7 +92,7 @@ export const recordTermsAcceptance = mutation({
 export const getCurrentUser = query({
   args: { clerkId: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const user = await getCurrentUserDoc(ctx)
+    const user = await getContinuityUser(ctx)
     if (args.clerkId !== undefined && args.clerkId !== user?.clerkId) return null
     return user
   },

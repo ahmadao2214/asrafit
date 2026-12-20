@@ -49,9 +49,15 @@ for ((attempt=0; attempt<100; attempt++)); do
   sleep 0.2
 done
 curl -fsS --max-time 1 "$url/version" >/dev/null
-# Deploying lists every index; show it only when it fails
+# Both checks need the same isolated backend and synthetic training fixture.
+if [[ ${1:-} == --cutover ]]; then
+  env -i HOME="$scratch" PATH="$PATH" CI=1 SITE_PORT="$site_port" node --env-file="$scratch/env" "$root/scripts/cutover/check.mjs"
+  exit 0
+fi
 phase=deploy
-env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex env set --env-file "$scratch/env" CLERK_JWT_ISSUER_DOMAIN https://model.invalid >"$scratch/deploy.log" 2>&1
+for setting in CLERK_JWT_ISSUER_DOMAIN=https://model.invalid IDENTITY_CUTOVER_PAUSED=0 IDENTITY_CUTOVER_ACCESS=open; do
+  env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex env set --env-file "$scratch/env" "${setting%%=*}" "${setting#*=}" >>"$scratch/deploy.log" 2>&1
+done
 env -i HOME="$scratch" PATH="$PATH" CI=1 ./node_modules/.bin/convex dev --once --env-file "$scratch/env" --typecheck disable --codegen disable >>"$scratch/deploy.log" 2>&1
 phase=replay
 echo "Deployed convex/ to a disposable local backend on 127.0.0.1:$port"

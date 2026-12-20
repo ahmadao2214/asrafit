@@ -1,4 +1,10 @@
-import { previewDeployArgs, templateSeedArgs, TEMPLATE_CATEGORIES } from './run.mjs'
+import fs from 'node:fs'
+import {
+  previewAccessArgs,
+  previewDeployArgs,
+  templateSeedArgs,
+  TEMPLATE_CATEGORIES,
+} from './run.mjs'
 import {
   BLOCKED_CONVEX_HOSTS,
   assertConvexUrlAllowed,
@@ -93,6 +99,28 @@ describe('preview deployments (pull requests)', () => {
     expect(args).not.toContain('--preview-run')
     expect(value('--cmd')).toBe('node scripts/verify/run.mjs record-url')
     expect(value('--cmd-url-env-var-name')).toBe('EXPO_PUBLIC_CONVEX_URL_E2E')
+  })
+
+  it('only stages normal access for a disposable numbered E2E preview, without force', () => {
+    const args = previewAccessArgs(previewKey, 'pr-413')
+    expect(args).toEqual([
+      'env',
+      'set',
+      '--preview-name',
+      'pr-413',
+      '--from-file',
+      'scripts/verify/preview-access.env',
+    ])
+    expect(fs.readFileSync(args[5], 'utf8').trim().split('\n')).toEqual([
+      'IDENTITY_CUTOVER_PAUSED=0',
+      'IDENTITY_CUTOVER_ACCESS=open',
+    ])
+    for (const key of [devKey, 'preview:owner:other|token', 'prod:test|token']) {
+      expect(() => previewAccessArgs(key, 'pr-413')).toThrow()
+    }
+    for (const name of ['prod', '', 'main', 'pr-1 --prod']) {
+      expect(() => previewAccessArgs(previewKey, name)).toThrow()
+    }
   })
 
   it('generates the program templates on the same preview after the deploy, one category per run', () => {
