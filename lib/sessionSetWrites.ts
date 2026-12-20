@@ -1,4 +1,4 @@
-import type { ExerciseCompletion, SetData } from './workoutExecution'
+import { withoutUnloggedExtras, type ExerciseCompletion, type SetData } from './workoutExecution'
 
 export const WORKOUT_SET_CONFLICT = 'WORKOUT_SET_CONFLICT'
 
@@ -29,8 +29,9 @@ function occurrences<T extends string>(rows: ExerciseCompletion<T>[]) {
 export function mergeSessionLog<T extends string>(
   stored: ExerciseCompletion<T>[],
   incoming: ExerciseCompletion<T>[],
-  baseline?: ExerciseCompletion<T>[],
-  protectedByRow: ReadonlyMap<ExerciseCompletion<T>, number[]> = new Map()
+  baseline: ExerciseCompletion<T>[] | undefined,
+  protectedByRow: ReadonlyMap<ExerciseCompletion<T>, number[]>,
+  prescribed: ReadonlyMap<ExerciseCompletion<T>, number>
 ): { exercises: ExerciseCompletion<T>[]; setLogProtectedSets?: number[][] } | null {
   const currentRows = occurrences(stored)
   const baseRows = occurrences(baseline ?? [])
@@ -41,11 +42,12 @@ export function mergeSessionLog<T extends string>(
     const current = currentRows.get(proposed.exerciseId)?.shift()
     const base = baseRows.get(proposed.exerciseId)?.shift()
     const protectedSets = new Set(current && protectedByRow.get(current))
+    const count = current && prescribed.get(current)
     // Installed clients compact cleared extras before saving. An exact replay
     // of the remaining sets changes nothing, so retain the original positions.
     let submitted = proposed.sets
     if (!baseline && current && protectedSets.size && submitted.length < current.sets.length) {
-      const compact = current.sets.filter((set, i) => !protectedSets.has(i) || !sameSet(set))
+      const compact = withoutUnloggedExtras(current, count).sets
       if (
         compact.length === submitted.length &&
         compact.every((set, i) => sameSet(set, submitted[i]))
@@ -66,6 +68,8 @@ export function mergeSessionLog<T extends string>(
         sets.push(saved)
       } else if (baseline) {
         if (!sameSet(saved, previous)) return null
+        // Even a device opened before the first add must append past cleared extras.
+        if (protectedSets.has(index) && (count === undefined || index >= count)) return null
         sets.push(next)
         if (!sameSet(saved) && !next?.completed && !next?.skipped) protectedSets.add(index)
       } else {

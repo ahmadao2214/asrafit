@@ -378,17 +378,18 @@ export const getById = query({
 
     // Trailing blanks are hidden from Execute. Preserve their positions on
     // reopen so a stale edit cannot target an identical replacement set.
-    const reservedSetCounts = session.setLogProtectedSets
-      ? alignCompletionsToTemplate(
-          template.exercises,
-          session.exercises.map((row, index) => ({
-            exerciseId: row.exerciseId,
-            count: Math.max(-1, ...(session.setLogProtectedSets?.[index] ?? [])) + 1,
-          }))
-        )
-          .filter((_, index) => !isWarmupExercise(template.exercises[index]))
-          .map((row) => row?.count ?? 0)
-      : undefined
+    const reservedCounts = (rows: typeof template.exercises) =>
+      session.setLogProtectedSets
+        ? alignCompletionsToTemplate(
+            rows,
+            session.exercises.map((row, index) => ({
+              exerciseId: row.exerciseId,
+              count: Math.max(-1, ...(session.setLogProtectedSets?.[index] ?? [])) + 1,
+            }))
+          )
+            .filter((_, index) => !isWarmupExercise(rows[index]))
+            .map((row) => row?.count ?? 0)
+        : undefined
     const exerciseMap = await loadTemplateExercises(ctx, [template], [session])
     const userMaxMap = session.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
 
@@ -419,7 +420,7 @@ export const getById = query({
       return {
         ...sessionForClient(session),
         exercises: normalizedSessionExercises,
-        reservedSetCounts,
+        reservedSetCounts: reservedCounts(scaledExercises),
         template: {
           ...template,
           exercises: scaledExercises.map((row) => ({
@@ -462,7 +463,7 @@ export const getById = query({
     return {
       ...sessionForClient(session),
       exercises: normalizedSessionExercises,
-      reservedSetCounts,
+      reservedSetCounts: reservedCounts(scaledExercises),
       template: {
         ...template,
         exercises: scaledExercises,
@@ -1083,7 +1084,20 @@ async function setLogPatch(
       if (baseExercises) baseExercises = align(baseExercises)
     }
   }
-  const merged = mergeSessionLog(stored, incoming, baseExercises, protectedByRow)
+  async function loadDose() {
+    const template = await ctx.db.get(session.templateId)
+    if (!template) return []
+    const exercises = await loadTemplateExercises(ctx, [template], [session])
+    return sessionDosedRows(session, template.exercises, exercises)
+  }
+  const savedDose = protectedByRow.size ? await loadDose() : undefined
+  const prescribed = new Map<SessionCompletion, number>()
+  if (savedDose) {
+    alignCompletionsToTemplate(savedDose, stored).forEach((row, i) => {
+      if (row) prescribed.set(row, savedDose[i].scaledSets ?? savedDose[i].sets)
+    })
+  }
+  const merged = mergeSessionLog(stored, incoming, baseExercises, protectedByRow, prescribed)
   if (!merged) throw new ConvexError({ code: WORKOUT_SET_CONFLICT })
 
   // Merge before trimming: an explicit blank clears a logged extra, while
@@ -1097,24 +1111,18 @@ async function setLogPatch(
       indices.some((index) => merged.exercises[i].sets[index]?.completed === false)
     )
   ) {
-    const template = await ctx.db.get(session.templateId)
-    if (template) {
-      const exercises = await loadTemplateExercises(ctx, [template], [session])
-      const dose = session.scalingSnapshot
-        ? sessionDosedRows(session, template.exercises, exercises, {})
-        : legacyIntensityRows(template.exercises, exercises, sessionIntensity(session), {})
-      alignCompletionsToTemplate(dose, merged.exercises).forEach((row, i) => {
-        if (!row || row.skipped) return
-        const count = dose[i].scaledSets ?? dose[i].sets
-        if (row.sets.length <= count) return
-        row.sets = normalizeSetCompletions(row.sets, count)
-        // An active session needs stable indices for the next device's edit.
-        // Once finished, only logged extras belong in the summary and History.
-        if (finishing)
-          row.sets = row.sets.filter((set, index) => index < count || set.completed || set.skipped)
-        row.completed = row.sets.slice(0, count).every((set) => set.completed || set.skipped)
-      })
-    }
+    const dose = savedDose ?? (await loadDose())
+    alignCompletionsToTemplate(dose, merged.exercises).forEach((row, i) => {
+      if (!row || row.skipped) return
+      const count = dose[i].scaledSets ?? dose[i].sets
+      if (row.sets.length <= count) return
+      row.sets = normalizeSetCompletions(row.sets, count)
+      // An active session needs stable indices for the next device's edit.
+      // Once finished, only logged extras belong in the summary and History.
+      if (finishing)
+        row.sets = row.sets.filter((set, index) => index < count || set.completed || set.skipped)
+      row.completed = row.sets.slice(0, count).every((set) => set.completed || set.skipped)
+    })
   }
   return merged
 }

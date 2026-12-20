@@ -237,6 +237,59 @@ describe('gppWorkoutSessions.getById set normalization', () => {
     }
   )
 
+  it('keeps cleared positions on the substitute the athlete actually performed', async () => {
+    const { t, ids, asAthlete } = await setupSession({
+      templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+      saved: ({ rdl }) => [
+        { exerciseId: rdl, completed: true, skipped: false, sets: [set(true), set(true)] },
+      ],
+    })
+    await t.run((ctx) =>
+      ctx.db.patch(ids.sessionId, {
+        setLogProtectedSets: [[4]],
+        scalingSnapshot: {
+          categoryId: 2,
+          phase: 'GPP',
+          ageGroup: '18-35',
+          yearsOfExperience: 2,
+          prescriptions: [{ sourceId: ids.goblet, exerciseId: ids.rdl }],
+        },
+      })
+    )
+    const reopened = await asAthlete.query(api.gppWorkoutSessions.getById, {
+      sessionId: ids.sessionId,
+    })
+    expect(reopened).toMatchObject({ reservedSetCounts: [5], exercises: [{ exerciseId: ids.rdl }] })
+  })
+
+  it('accepts an unchanged legacy log with both a skipped and a cleared extra', async () => {
+    const skipped = { ...set(false), skipped: true }
+    const { t, asAthlete, ids } = await setupSession({
+      templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
+      saved: ({ goblet }) => [
+        {
+          exerciseId: goblet,
+          completed: true,
+          skipped: false,
+          sets: [set(true), set(true), skipped, set(false), set(true)],
+        },
+      ],
+    })
+    await t.run((ctx) => ctx.db.patch(ids.sessionId, { setLogProtectedSets: [[3]] }))
+    const saved = await asAthlete.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId: ids.sessionId,
+      exercises: [
+        {
+          exerciseId: ids.goblet,
+          completed: true,
+          skipped: false,
+          sets: [set(true), set(true), set(true)],
+        },
+      ],
+    })
+    expect(saved.exercises[0].sets).toEqual([set(true), set(true), skipped, set(true)])
+  })
+
   it('lets a legacy client finish the exact compact log after a middle clear', async () => {
     const { asAthlete, ids } = await setupSession({
       templateExercises: ({ goblet }) => [{ exerciseId: goblet, sets: 2 }],
@@ -289,6 +342,14 @@ describe('gppWorkoutSessions.getById set normalization', () => {
     await asAthlete.mutation(updateProgress, { ...args, baseExercises: before, exercises: clear })
     const resumed = (await asAthlete.query(getById, args))!
     expect('reservedSetCounts' in resumed && resumed.reservedSetCounts).toEqual([3])
+    // A client opened before set 3 was ever logged is still using the old slot.
+    await expect(
+      asAthlete.mutation(updateProgress, {
+        ...args,
+        baseExercises: [{ ...before[0], sets: [set(true), set(true)] }],
+        exercises: before,
+      })
+    ).rejects.toThrow('WORKOUT_SET_CONFLICT')
     const replacement = [{ ...before[0], sets: [set(true), set(true), set(false), set(true)] }]
     await asAthlete.mutation(updateProgress, {
       ...args,
