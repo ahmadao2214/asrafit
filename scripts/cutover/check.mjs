@@ -202,7 +202,7 @@ async function run() {
       day: 1,
       days: 2,
       weeks: 4,
-      redo: i === 0 || i === 18,
+      redo: i < 4 || i === 18,
     })
     if (i < 18) pairs.push({ oldId, newId: 'user_Replacement' + i, userId })
     else unmatchedUsers.push({ clerkId: oldId, userId })
@@ -221,6 +221,13 @@ async function run() {
       baseline.history.length === 4
   )
   const held = await see(fresh(old, unmatchedUsers[0].clerkId))
+  const alternates = []
+  for (const pair of pairs.slice(1, 4)) {
+    const expected = await see(fresh(old, pair.oldId))
+    assert.equal(expected.user, pair.userId)
+    assert.equal(expected.history.length, 4)
+    alternates.push({ pair, expected })
+  }
   const prior = await subscribe(old, first.oldId, first.userId)
   console.log(
     'PASS baseline • signed HTTP and subscribed WebSocket, plan, preferences, four History entries'
@@ -234,7 +241,7 @@ async function run() {
     await access('closed')
   }
   await maintenance(prior)
-  console.log('PASS pause • connected session lost access, mutation blocked, webhook and MCP held')
+  console.log('PASS pause • connected session lost access, mutation blocked, webhook held')
   const reverse = pairs.map(({ oldId, newId, userId }) => ({ oldId: newId, newId: oldId, userId }))
   async function map(records) {
     const args = { pairs: records, unmatchedUsers }
@@ -284,14 +291,40 @@ async function run() {
   console.log(
     'PASS candidate • 18 mapped, 34 held, one read-only verifier, other and old sessions denied'
   )
+  // Each additional sign-in method gets its own pin, with a full pause
+  // between fixtures. Never widen the admission rule to a list of accounts.
+  let active = candidate
+  for (const { pair, expected } of alternates) {
+    await maintenance(active)
+    await access(
+      JSON.stringify({
+        mode: 'verify',
+        issuer: next.issuer,
+        subject: pair.newId,
+        userId: pair.userId,
+      })
+    )
+    const current = fresh(next, pair.newId)
+    assert.deepEqual(await see(current), empty)
+    await pause('0')
+    await active.expectUser(null)
+    assert.deepEqual(await see(fresh(next, active.subject)), empty)
+    await deniedWrite(active.client)
+    assert.deepEqual(await see(current), expected)
+    active = await subscribe(next, pair.newId, pair.userId)
+    await deniedWrite(active.client)
+  }
+  console.log(
+    'PASS repin • four separate fixture accounts, one at a time with maintenance between them'
+  )
   // Removing a required setting must revoke a live subscription even without a pause.
   await access(undefined)
-  await candidate.expectUser(null)
-  await deniedWrite(candidate.client)
-  assert.deepEqual(await see(fresh(next, first.newId)), empty)
-  await maintenance(candidate)
+  await active.expectUser(null)
+  await deniedWrite(active.client)
+  assert.deepEqual(await see(fresh(next, active.subject)), empty)
+  await maintenance(active)
   await map(reverse)
-  const recovery = await verify(old, first.oldId, candidate)
+  const recovery = await verify(old, first.oldId, active)
   console.log(
     'PASS recovery • reverse mapping and original History verified, candidate connection denied'
   )
