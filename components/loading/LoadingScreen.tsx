@@ -43,8 +43,6 @@ export interface LoadingScreenProps {
   children?: ReactNode
 }
 
-const WEB = Platform.OS === 'web'
-
 // The design system's strong ease-out (DESIGN.md, Program's Week Ruler)
 const FADE_EASE = Easing.bezier(0.23, 1, 0.32, 1)
 
@@ -59,6 +57,7 @@ function LoadingInner({
 }: Required<Pick<LoadingScreenProps, 'message' | 'variant' | 'delayMs' | 'ground' | 'testID'>> &
   Pick<LoadingScreenProps, 'markSport' | 'children'>) {
   const roles = useSystemRoles()
+  const web = Platform.OS === 'web'
   const reduced = useReducedMotion()
   const [shown, setShown] = useState(delayMs <= 0)
   useEffect(() => {
@@ -88,8 +87,8 @@ function LoadingInner({
   // Native screen readers skip a view at opacity 0 and iOS has no live
   // regions, so the status is announced once, when it shows.
   useEffect(() => {
-    if (shown && !WEB) AccessibilityInfo.announceForAccessibility(message)
-  }, [shown, message])
+    if (shown && !web) AccessibilityInfo.announceForAccessibility(message)
+  }, [shown, message, web])
 
   return (
     <YStack
@@ -100,8 +99,8 @@ function LoadingInner({
       justify="center"
       gap="$4"
       px="$4"
-      aria-live={WEB ? 'polite' : undefined}
-      aria-busy
+      aria-live={web ? 'polite' : undefined}
+      aria-busy={web ? undefined : true}
     >
       {/*
         The mark and words show together after the delay, so a fast load
@@ -120,7 +119,7 @@ function LoadingInner({
             still={still}
           />
         ) : null}
-        <Body text="center">{WEB && !shown ? '' : message}</Body>
+        <Body text="center">{web && !shown ? '' : message}</Body>
       </Animated.View>
       {children}
     </YStack>

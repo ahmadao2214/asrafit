@@ -1,6 +1,6 @@
 import React from 'react'
 import { act, render, screen } from '@testing-library/react-native'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -134,6 +134,28 @@ describe('LoadingScreen', () => {
     } finally {
       announce.mockRestore()
     }
+  })
+
+  it('lets the web live region announce the delayed message without waiting for unmount', () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web')
+    try {
+      renderIt(<LoadingScreen scheme="whiteboard" message="Loading workout…" testID="wait" />)
+      expect(screen.queryByText('Loading workout…', HIDDEN)).toBeNull()
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      const status = screen.getByTestId('wait')
+      expect(status.props['aria-live']).toBe('polite')
+      expect(status.props['aria-busy']).toBeUndefined()
+      expect(screen.getAllByText('Loading workout…')).toHaveLength(1)
+    } finally {
+      os.restore()
+    }
+  })
+
+  it('keeps the ground line at 40% opacity when the mark is at rest', () => {
+    mockReduced = true
+    renderIt(<LoadingScreen scheme="whiteboard" delayMs={0} />)
+    const line = screen.getByTestId('loading-mark-ground', HIDDEN)
+    expect(flatStyle(line.props.style).opacity).toBeCloseTo(0.4)
   })
 
   it('says Loading… when the caller names nothing', () => {

@@ -202,7 +202,7 @@ function HopMark({
     const { lift } = hopPose(t.value, family)
     // Draw → Hop: the line draws out from the centre with the outline
     const drawn = intro ? drawInProgress(intro.value, groundFrom, groundTo) : 1
-    return { transform: [{ scaleX: (1 - lift * 1.1) * drawn }], opacity: 1 - lift }
+    return { transform: [{ scaleX: (1 - lift * 1.1) * drawn }], opacity: 0.4 * (1 - lift) }
   })
   return (
     <View style={{ alignItems: 'center' }}>
@@ -223,6 +223,7 @@ function HopMark({
         </Animated.View>
       </Animated.View>
       <Animated.View
+        testID="loading-mark-ground"
         style={[
           {
             width: size * 0.56,
@@ -230,7 +231,6 @@ function HopMark({
             borderRadius: 1,
             marginTop: 4,
             backgroundColor: words,
-            opacity: 0.4,
           },
           shadow,
         ]}
