@@ -253,7 +253,8 @@ const checkIn = (client, decision) =>
     const after = PHASES[(PHASES.indexOf(name) + 1) % 3]
     if (after !== 'GPP' && !repeated) {
       await assert.rejects(
-        client.mutation(startSession, { templateId: user.templates[`${after} W1D1`] })
+        client.mutation(startSession, { templateId: user.templates[`${after} W1D1`] }),
+        /This phase is locked\./
       )
     }
   }
@@ -286,8 +287,11 @@ const stranded = await mapLimit(slots, async (_, missed) => {
     const session = await workout(user, client, user.read, nameOf('GPP', slot))
     assert.equal(session.redo, true)
   }
-  await assert.rejects(checkIn(client, 'move_on'), /No reassessment pending|Server Error/)
-  await assert.rejects(client.mutation(startSession, { templateId: user.templates['SPP W1D1'] }))
+  await assert.rejects(checkIn(client, 'move_on'), /No reassessment pending/)
+  await assert.rejects(
+    client.mutation(startSession, { templateId: user.templates['SPP W1D1'] }),
+    /This phase is locked\./
+  )
   return before === undefined && (await pending()) === undefined
 })
 console.log(`\nOne advance lost, at each of the ${slots.length} workouts of a phase`)
