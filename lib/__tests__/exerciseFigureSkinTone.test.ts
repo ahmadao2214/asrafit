@@ -201,13 +201,13 @@ describe('createSkinToneStore', () => {
 
   it('keeps the last of several rapid taps, on screen and on the device', async () => {
     const { data, storage } = memoryStorage()
-    const pending: Array<() => void> = []
+    const writes = ['a', 'd', 'e'].map(() => Promise.withResolvers<() => void>())
+    let index = 0
     const store = createSkinToneStore({
       ...storage,
-      // each write waits to be released, so later taps queue behind it
       setItem: (key, value) =>
         new Promise<void>((resolve) =>
-          pending.push(() => {
+          writes[index++].resolve(() => {
             data.set(key, value)
             resolve()
           })
@@ -218,9 +218,9 @@ describe('createSkinToneStore', () => {
     const second = store.choose('d')
     const third = store.choose('e')
     expect(store.get()).toBe('e')
-    for (let i = 0; i < 3; i++) {
-      while (pending.length === 0) await Promise.resolve()
-      pending.shift()?.()
+    for (const write of writes) {
+      const finish = await write.promise
+      finish()
     }
     expect(await Promise.all([first, second, third])).toEqual(['superseded', 'superseded', 'saved'])
     expect(store.get()).toBe('e')
@@ -287,25 +287,16 @@ describe('createSkinToneStore', () => {
   })
 
   it('only the latest choice says whether the save failed', async () => {
-    const pending: Array<{ ok: boolean; settle: () => void }> = []
+    const firstWrite = Promise.withResolvers<void>()
     const store = createSkinToneStore({
       getItem: async () => null,
-      setItem: (_key, value) =>
-        new Promise<void>((resolve, reject) =>
-          pending.push({
-            ok: value !== 'a',
-            settle: () => (value === 'a' ? reject(new Error('busy')) : resolve()),
-          })
-        ),
+      setItem: (_key, value) => (value === 'a' ? firstWrite.promise : Promise.resolve()),
       removeItem: async () => {},
     })
     await store.bind('athlete1')
     const first = store.choose('a')
     const second = store.choose('d')
-    for (let i = 0; i < 2; i++) {
-      while (pending.length === 0) await Promise.resolve()
-      pending.shift()?.settle()
-    }
+    firstWrite.reject(new Error('busy'))
     expect(await Promise.all([first, second])).toEqual(['superseded', 'saved'])
     // the earlier tap failed, but the tone on screen was kept: nothing to report
     expect(store.saveFailed()).toBe(false)

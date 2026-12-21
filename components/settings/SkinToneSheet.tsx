@@ -1,6 +1,6 @@
 import { Check } from '@tamagui/lucide-icons'
 import { useEffect, useRef } from 'react'
-import { AccessibilityInfo, Platform, Pressable, View } from 'react-native'
+import { AccessibilityInfo, Platform, Pressable, Text, View } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../lib/exerciseFigure/athlete'
 import {
@@ -132,7 +132,18 @@ export function SkinToneSheet({
           },
         } as Record<string, unknown>)
       : null
-  return (
+  // The sheet is a portal. Keep the web live region in the currently accessible view.
+  const status =
+    Platform.OS === 'web' ? (
+      <Text
+        testID="settings-skin-tone-status"
+        aria-live="polite"
+        style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
+      >
+        {saveFailed ? (open ? SKIN_TONE_SAVE_ERROR : SKIN_TONE_NOT_KEPT) : ''}
+      </Text>
+    ) : null
+  const sheet = (
     <SystemSheet
       sport={sport}
       scheme={scheme}
@@ -146,6 +157,7 @@ export function SkinToneSheet({
       headerAction={<TextAction label="Done" onPress={onClose} testID="settings-skin-tone-done" />}
     >
       <YStack gap="$4">
+        {open ? status : null}
         <View testID="settings-skin-tone-preview">
           <ExerciseDemoFigure
             slug={SKIN_TONE_PREVIEW_SLUG}
@@ -233,7 +245,7 @@ export function SkinToneSheet({
             sport={sport}
             scheme={scheme}
             text="center"
-            accessibilityLiveRegion="polite"
+            accessibilityLiveRegion={Platform.OS === 'web' ? undefined : 'polite'}
             testID="settings-skin-tone-error"
           >
             {SKIN_TONE_SAVE_ERROR}
@@ -256,5 +268,11 @@ export function SkinToneSheet({
         ) : null}
       </YStack>
     </SystemSheet>
+  )
+  return (
+    <>
+      {sheet}
+      {open ? null : status}
+    </>
   )
 }

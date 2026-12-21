@@ -185,6 +185,18 @@ describe('SkinToneSheet', () => {
       </TamaguiProvider>
     )
 
+    it.each([true, false])('updates an existing web live region when open=%s', async (open) => {
+      setOS('web')
+      const view = render(sheet(open, false))
+      await act(async () => {})
+      const status = view.getByTestId('settings-skin-tone-status')
+      expect(status.props.children).toBe('')
+      view.rerender(sheet(open, true))
+      expect(view.getByTestId('settings-skin-tone-status')).toBe(status)
+      expect(status.props.children).toBe(open ? SKIN_TONE_SAVE_ERROR : SKIN_TONE_NOT_KEPT)
+      expect(announce).not.toHaveBeenCalled()
+    })
+
     it('never says a failure that was already there when it mounted', async () => {
       setOS('ios')
       const view = render(sheet(false, true))
