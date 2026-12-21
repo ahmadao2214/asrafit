@@ -3,7 +3,7 @@ import { BackHandler } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { RecordLoadingScreen } from '../../../components/screens/record/RecordLoadingScreen'
 import {
-  isSectionId,
+  isScienceLink,
   TrainingScienceScreen,
 } from '../../../components/screens/record/TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../../../components/screens/record/UnderstandingNumbersScreen'
@@ -71,7 +71,7 @@ export default function TrainingSciencePage() {
       categoryName={screen.category?.name ?? null}
       categoryEmphasis={screen.category?.emphasis}
       categoryDescription={screen.category?.description}
-      initialSection={isSectionId(section) ? section : null}
+      initialSection={isScienceLink(section) ? section : null}
       onOpenNumbers={() => setShowNumbers(true)}
       // Tabs keep no back history, so Back names Profile
       onBack={() =>

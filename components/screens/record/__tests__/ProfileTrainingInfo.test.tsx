@@ -4,7 +4,12 @@ import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { ProfileScreen, SAMPLE_PROFILE, trainingInfoExplanation } from '../ProfileScreen'
-import { CATEGORY_WHY, EXPERIENCE_WHY, TrainingScienceScreen } from '../TrainingScienceScreen'
+import {
+  CATEGORY_WHY,
+  EXPERIENCE_WHY,
+  TrainingScienceScreen,
+  scrollTarget,
+} from '../TrainingScienceScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
@@ -49,7 +54,7 @@ const ROWS = [
     id: 'profile-experience',
     spoken: 'Experience, 1–2 years',
     says: ['Your assessment answer: 1–2 years.', EXPERIENCE_WHY],
-    section: 'factors',
+    section: 'experience',
   },
   {
     id: 'profile-assessment',
@@ -138,32 +143,66 @@ describe('TrainingScienceScreen initialSection', () => {
     })
   })
 
-  it('scrolls a linked section into view once, and leaves an unlinked visit at the top', () => {
-    const linked = renderScience({ initialSection: 'factors' })
-    const scroll = linked.UNSAFE_getByType(ScrollView).instance
-    const scrollTo = jest.spyOn(scroll, 'scrollTo').mockImplementation(() => {})
-    const anchor = linked.getByTestId('training-science-sections-anchor')
-    fireEvent(anchor, 'layout', {
-      nativeEvent: { layout: { x: 0, y: 900, width: 360, height: 300 } },
-    })
-    expect(scrollTo).toHaveBeenCalledWith({ y: 884, animated: false })
-    // A later layout (opening another section) doesn't pull the page back
-    fireEvent(anchor, 'layout', {
-      nativeEvent: { layout: { x: 0, y: 900, width: 360, height: 400 } },
-    })
-    expect(scrollTo).toHaveBeenCalledTimes(1)
-    linked.unmount()
+  // Each Profile link lands on its own explanation (Training days opens the top)
+  const LINKS = [
+    { link: 'category', open: 'category', has: CATEGORY_WHY, lacks: undefined },
+    {
+      link: 'experience',
+      open: 'factors',
+      has: EXPERIENCE_WHY,
+      // The target is the Training experience part, past Age and the intro
+      lacks: 'Younger athletes',
+    },
+    { link: 'factors', open: 'factors', has: 'Beyond your sport', lacks: undefined },
+  ] as const
 
+  for (const { link, open, has, lacks } of LINKS) {
+    it(`lands the ${link} link on its explanation and scrolls there once`, () => {
+      const rendered = renderScience({ initialSection: link })
+      expect(rendered.getByTestId(`training-science-${open}-body`)).toBeTruthy()
+      const target = rendered.getByTestId('training-science-link-target')
+      expect(target).toHaveTextContent(has, { exact: false })
+      if (lacks) expect(target).not.toHaveTextContent(lacks, { exact: false })
+
+      const scroll = rendered.UNSAFE_getByType(ScrollView).instance
+      const scrollTo = jest.spyOn(scroll, 'scrollTo').mockImplementation(() => {})
+      scrollTo.mockClear()
+      const targetHost = rendered.UNSAFE_root.findAll(
+        (node) => node.props.testID === 'training-science-link-target' && node.instance
+      )[0].instance
+      const measureLayout = jest
+        .spyOn(targetHost, 'measureLayout')
+        .mockImplementation((_anchor: unknown, onSuccess: any) => onSuccess(0, 420, 360, 200))
+      // Mocked host views share one measureLayout too
+      measureLayout.mockClear()
+      const anchor = rendered.getByTestId('training-science-sections-anchor')
+      const layout = { nativeEvent: { layout: { x: 0, y: 900, width: 360, height: 600 } } }
+      fireEvent(anchor, 'layout', layout)
+      expect(measureLayout).toHaveBeenCalledTimes(1)
+      expect(scrollTo).toHaveBeenCalledWith({ y: 900 + 420 - 16, animated: false })
+      // A later layout (the athlete opening another section) doesn't pull the page back
+      fireEvent(anchor, 'layout', layout)
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+    })
+  }
+
+  it('leaves an unlinked visit at the top', () => {
     const plain = renderScience({})
-    const plainScrollTo = jest
+    const scrollTo = jest
       .spyOn(plain.UNSAFE_getByType(ScrollView).instance, 'scrollTo')
       .mockImplementation(() => {})
-    // The mocked ScrollView shares one scrollTo, so drop the linked visit's call
-    plainScrollTo.mockClear()
+    // The mocked ScrollView shares one scrollTo, so drop earlier calls
+    scrollTo.mockClear()
     fireEvent(plain.getByTestId('training-science-sections-anchor'), 'layout', {
       nativeEvent: { layout: { x: 0, y: 900, width: 360, height: 300 } },
     })
-    expect(plainScrollTo).not.toHaveBeenCalled()
+    expect(plain.queryByTestId('training-science-link-target')).toBeNull()
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('never scrolls above the top', () => {
+    expect(scrollTarget(4, 2)).toBe(0)
+    expect(scrollTarget(900, 420)).toBe(1304)
   })
 
   it('opens the category section with the shared copy', () => {

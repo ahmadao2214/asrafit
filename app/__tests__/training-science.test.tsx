@@ -112,6 +112,16 @@ describe('TrainingSciencePage', () => {
     expect(page.queryByTestId('training-science-factors-body')).toBeNull()
   })
 
+  it('opens Your profile factors for the Experience link', () => {
+    mockParams = { section: 'experience' }
+    const page = renderPage()
+    expect(page.getByTestId('training-science-factors-body')).toBeTruthy()
+    expect(page.getByTestId('training-science-link-target')).toHaveTextContent(
+      'Your years of training experience',
+      { exact: false }
+    )
+  })
+
   it('opens the section a Profile row links to, and ignores an unknown one', () => {
     mockParams = { section: 'factors' }
     const linked = renderPage()

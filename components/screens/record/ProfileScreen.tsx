@@ -37,7 +37,7 @@ import { SAMPLE_MAXES, maxTilesFit, type CoreMax } from './maxes'
 import { TourTarget } from '../../tour/targets'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
-import { CATEGORY_WHY, EXPERIENCE_WHY, type SectionId } from './TrainingScienceScreen'
+import { CATEGORY_WHY, EXPERIENCE_WHY, type ScienceLink } from './TrainingScienceScreen'
 
 /**
  * What Profile states about the athlete. Everything past the name is optional:
@@ -103,7 +103,7 @@ export interface ProfileScreenProps {
   /** The gender row shows only when this is wired. */
   onEditGender?: () => void
   /** With a section, Training Science opens on it (a Training info row's link). */
-  onOpenTrainingScience?: (section?: SectionId) => void
+  onOpenTrainingScience?: (section?: ScienceLink) => void
   /** The Feedback & support group shows only when this is wired. */
   onOpenFeedback?: (which: ProfileFeedback) => void
   /** The Settings group shows only when this is wired. */
@@ -169,7 +169,7 @@ export type TrainingInfoRow = 'category' | 'days' | 'experience' | 'assessment'
 export function trainingInfoExplanation(
   row: TrainingInfoRow,
   profile: ProfileFacts
-): { lines: string[]; section?: SectionId } {
+): { lines: string[]; section?: ScienceLink } {
   switch (row) {
     case 'category':
       return {
@@ -187,7 +187,7 @@ export function trainingInfoExplanation(
     case 'experience':
       return {
         lines: [`Your assessment answer: ${profile.experience}.`, EXPERIENCE_WHY],
-        section: 'factors',
+        section: 'experience',
       }
     case 'assessment':
       return {
@@ -208,7 +208,7 @@ function TrainingInfoExplanation({
 }: {
   row: TrainingInfoRow
   profile: ProfileFacts
-  onOpenTrainingScience?: (section?: SectionId) => void
+  onOpenTrainingScience?: (section?: ScienceLink) => void
   testID: string
 }) {
   const { lines, section } = trainingInfoExplanation(row, profile)

@@ -46,8 +46,33 @@ url: ${VERIFY_URL}
     visible:
       id: profile-title
     timeout: 15000
+# Experience links past the Age explanation to its own part of Your profile
+# factors, so its text must be on screen with no swipe on Training Science.
+# Opening Experience closes Category; the short swipe on Profile only brings
+# the link above the tab bar.
 - tapOn:
-    id: 'profile-category|Category, .*'
+    id: 'profile-experience|Experience, .*'
+- extendedWaitUntil:
+    visible: 'Your assessment answer: .*'
+    timeout: 15000
+- swipe:
+    start: 50%, 70%
+    end: 50%, 45%
+    duration: 800
+- tapOn: 'More in Training Science'
+- extendedWaitUntil:
+    visible:
+      id: training-science-factors-body
+    timeout: 30000
+- assertVisible: 'Your years of training experience determine where you start.*'
+- takeScreenshot: 01d-experience-in-training-science
+- tapOn: 'Back'
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 15000
+- tapOn:
+    id: 'profile-experience|Experience, .*'
 - assertNotVisible: 'More in Training Science'
 - tapOn:
     id: profile-add-maxes
