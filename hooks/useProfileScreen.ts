@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
+import type { Id } from '../convex/_generated/dataModel'
 import type { CoreMax } from '../components/screens/record/maxes'
 import { isSavableMax } from '../components/screens/record/maxes'
 import type { MaxEntry } from '../components/screens/record/MaxSheet'
@@ -135,6 +136,7 @@ export function useProfileScreen() {
   )
 
   const gender = useGenderSheet(user?._id, user?.gender ?? null)
+  const name = useNameSheet(user?._id, user?.name ?? '')
 
   const single = sheetLifts.length === 1 ? sheetLifts[0] : null
   const sheet: MaxSheetState | null = sheetLifts.length
@@ -159,6 +161,7 @@ export function useProfileScreen() {
     maxes,
     sheet,
     gender,
+    name,
     editMax,
     addMaxes,
     closeSheet,
@@ -206,6 +209,80 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
       } finally {
         submitting.current = false
         setSaving(false)
+      }
+    },
+  }
+}
+
+/**
+ * The name sheet (#386). It opens on the live `users.name` and saves through
+ * `users.setName` with the account it opened for, so the server refuses a save
+ * that lands after another account signed in. A failed save keeps the draft for
+ * a retry. Its state belongs to one account: switching accounts closes the
+ * sheet and drops the lock, and a save still in flight for the last account
+ * can't close, unlock or mark the next account's sheet, even mid-save.
+ */
+function useNameSheet(userId: Id<'users'> | undefined, current: string) {
+  const setName = useMutation(api.users.setName)
+  const [openedFor, setOpenedFor] = useState<Id<'users'>>()
+  // The name as the sheet opened, kept through the exit animation.
+  const [saved, setSaved] = useState('')
+  const [submitted, setSubmitted] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // The save in flight, if any. Only that save may finish it.
+  const inFlight = useRef<{ owner: Id<'users'> } | null>(null)
+
+  useEffect(() => {
+    inFlight.current = null
+    setSubmitted(undefined)
+    setOpenedFor(undefined)
+    setSaving(false)
+    setError(null)
+  }, [userId])
+
+  return {
+    open: !!userId && openedFor === userId,
+    saved,
+    submitted,
+    saving,
+    error,
+    /** Remounts the editor per account, so a draft never carries across. */
+    key: userId ?? 'signed-out',
+    edit: () => {
+      if (!userId) return
+      if (!inFlight.current) setSaved(current)
+      setOpenedFor(userId)
+    },
+    close: () => {
+      setOpenedFor(undefined)
+      if (!inFlight.current) {
+        setError(null)
+        setSubmitted(undefined)
+      }
+    },
+    save: async (name: string) => {
+      const owner = openedFor
+      if (inFlight.current || !owner || owner !== userId) return
+      const token = { owner }
+      inFlight.current = token
+      setSubmitted(name)
+      setSaving(true)
+      setError(null)
+      try {
+        await setName({ name, expectedUserId: owner })
+        if (inFlight.current === token) {
+          setSubmitted(undefined)
+          setOpenedFor(undefined)
+        }
+      } catch {
+        if (inFlight.current === token)
+          setError('Could not save. Check your connection and try again.')
+      } finally {
+        if (inFlight.current === token) {
+          inFlight.current = null
+          setSaving(false)
+        }
       }
     },
   }
