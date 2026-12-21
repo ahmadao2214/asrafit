@@ -520,25 +520,69 @@ def lift_hip_flexor(phi):
     return fr
 
 
+# Support hand for the quadruped rotation: wrist pinned over a palm laid flat on the floor.
+THOR_WRIST = np.array([-0.17, 0.30, 0.032])
+THOR_REACH = 0.975  # shoulder-to-wrist as a share of the arm: a soft, never locked, support elbow
+
+
+def _thor_chest(P, Rp, rot):
+    """Axial rotation as authored, plus the thoracic flexion (+) or extension (-) that keeps the
+    support shoulder at THOR_REACH from the planted wrist, so the arm never has to stretch."""
+    piv = CAN['spine_02']
+    Rr = rot_axis([0, 0, 1], rot)
+    reach = THOR_REACH * (L_UA['l'] + L_FA['l'])
+
+    def gap(flex):
+        Rc = rot_axis([1, 0, 0], flex) @ Rr
+        sh = P + Rp @ (piv + Rc @ (CAN['upperarm_l'] - piv))
+        return float(np.linalg.norm(sh - THOR_WRIST)) - reach
+
+    lo, hi = -0.6, 0.9  # gap shrinks as the chest rounds toward the floor
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if gap(mid) > 0 else (lo, mid)
+    return rot_axis([1, 0, 0], 0.5 * (lo + hi)) @ Rr
+
+
+def _flat_hand(J, sd, W, fwd, out):
+    """Palm and fingers flat on the floor, fingers along `fwd`, `out` toward the pinky. Knuckles
+    keep their template spread and distance from the wrist; every finger bone keeps its length."""
+    fwd, out = unit(fwd), unit(out)
+    hz = (0.016, 0.012, 0.010)  # joint-centre heights: about one finger radius above the floor
+    for f in XF['FINGERS']:
+        o = HAND[sd]['fing'][f'{f}_01']
+        dirs = (unit(fwd * o[0] + out * o[1]), unit(fwd - out) if f == 'thumb' else fwd)
+        prev, prev_t = W, TJ[f'hand_{sd}']
+        for i in (1, 2, 3):
+            seg = float(np.linalg.norm(TJ[f'{f}_0{i}_{sd}'] - prev_t))
+            dz = hz[i - 1] - prev[2]
+            run = math.sqrt(max(seg * seg - dz * dz, 0.0))
+            prev = prev + dirs[min(i - 1, 1)] * run + Z * dz
+            prev_t = TJ[f'{f}_0{i}_{sd}']
+            J[f'{f}_0{i}_{sd}'] = prev
+
+
 def lift_thoracic(phi):
-    s = cyc(phi)  # 0 = elbow tucked under, 1 = open to ceiling
+    s = cyc(phi)  # 0 = right side open to the ceiling, 1 = right elbow tucked toward the floor
     Rp = R_face([0, 1, 0.10], [0, 0, -1])
     P = np.array([0.0, -0.18, 0.50])
-    rot = lerp(-0.35, 0.95, s)
-    Rc = rot_axis([0, 0, 1], rot)  # canonical spine axis
+    Rc = _thor_chest(P, Rp, lerp(-0.35, 0.95, s))  # canonical spine axis, as authored
     legs = {
         'l': {'ankle': [-0.11, -0.60, 0.075], 'pole': [0, 0.3, -1], 'heading': [0, -1, 0], 'up': [0, 0, -1]},
         'r': {'ankle': [0.11, -0.60, 0.075], 'pole': [0, 0.3, -1], 'heading': [0, -1, 0], 'up': [0, 0, -1]},
     }
     arms = {
-        # athlete's left (world -X) braces on the floor
-        'l': {'wrist': [-0.17, 0.30, 0.06], 'pole': [-0.3, -1, 0], 'knuckle': [0, 1, 0]},
+        # athlete's left (world -X) braces on the floor; the elbow folds back, never sideways
+        'l': {'wrist': THOR_WRIST, 'pole': [-0.3, -1, 0], 'knuckle': [-1, 0, 0]},
         # right hand behind the head, rides with the chest
         'r': {'wrist': (lambda J, R: J['head'] + R @ np.array([-0.11, 0.07, -0.02])),
               'pole': (lambda J, R: R @ np.array([-1.0, 0.3, 0.2])),
               'knuckle': (lambda J, R: R @ np.array([0, 0, 1.0]))},
     }
     fr, arms = pose(P, Rp, Rc, arms, legs)
+    J = {k: np.array(v) for k, v in fr['joints'].items()}
+    _flat_hand(J, 'l', np.array(fr['joints']['hand_l']), [0, 1, 0], [-1, 0, 0])
+    fr['joints'] = {k: [float(x) for x in J[k]] for k in ALL}
     fr['prop_M'] = None
     fr['prop2_M'] = None
     return fr

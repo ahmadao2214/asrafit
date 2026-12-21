@@ -398,8 +398,6 @@ export function CoachSealBoard({
   // The deck the seal was given, and how to lay a new one out at its size
   const deckRef = useRef(deck)
   const relayoutRef = useRef<((next: readonly FinishClapCard[]) => void) | null>(null)
-  // Bumped to rebuild the seal for a new deck before anyone has used the board
-  const [generation, setGeneration] = useState(0)
   const touchingRef = useRef(new Set<number>())
   const key = deckKey(deck)
   const palette = chalkClapPalette(sport, scheme)
@@ -511,11 +509,12 @@ export function CoachSealBoard({
     }
     // palette is read through paletteKey; the deck through deckRef and the deck effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, height, dpr, paletteKey, reduceMotion, generation])
+  }, [width, height, dpr, paletteKey, reduceMotion])
 
   // Late data (the week, a new best) changes the deck. Before the board is
-  // used, it opens on the new deck's first card; after, the card on screen and
-  // any drag in progress stay, and later flips take the new cards.
+  // used, the opening keeps its time and lands on the new deck's first card
+  // (a new best leads); after, the card on screen and any drag in progress
+  // stay, and later flips take the new cards.
   useEffect(() => {
     const previous = deckRef.current
     if (deckKey(previous) === key) return
@@ -525,7 +524,9 @@ export function CoachSealBoard({
     const engaged = engagedRef.current || Boolean(sim?.engaged())
     if (!engaged) {
       select(0)
-      if (sim) setGeneration((n) => n + 1)
+      relayoutRef.current?.(deck)
+      sim?.updateSlides(deck.length, 0)
+      wakeRef.current()
       return
     }
     const outgoing = sim?.outgoingIndex()
