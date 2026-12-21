@@ -71,6 +71,20 @@ export function exportEnv(printed, env) {
   }
 }
 
+/**
+ * `eas update` resolves the runtime version again, with the variables stored on EAS over ours. A
+ * stored Apple flag that differs from eas.json's would send the update to other builds than the
+ * ones checked here.
+ */
+export function storedFlagProblems(printed, env) {
+  const name = 'EXPO_PUBLIC_APPLE_SIGN_IN'
+  const line = printed.split('\n').find((text) => text.startsWith(ENV_MARK))
+  const stored = line && JSON.parse(line.slice(ENV_MARK.length))[name]
+  return stored === undefined || stored === env[name]
+    ? []
+    : [`the ${name} stored on EAS differs from eas.json's`]
+}
+
 /** The bundle `eas update` uploads for a platform, as metadata.json names it. */
 export function launchBundle(outputDir, platform) {
   const metadata = JSON.parse(fs.readFileSync(path.join(outputDir, 'metadata.json'), 'utf8'))
@@ -97,7 +111,7 @@ export function bundleProblems(bundle, env) {
 
 /**
  * Why the exported env can't go to a channel's builds, by name only. Only
- * production is gated; preview and development keep their dev sign-in.
+ * production is gated; the other channels skip this check.
  *
  * An update carries its EXPO_PUBLIC_ values in the bundle, so a production
  * update replaces the Clerk key of every production build on this runtime
@@ -236,16 +250,20 @@ async function main() {
     console.log(`Reaches build ${builds.map((build) => build.appBuildVersion).join(', ')}`)
   }
 
-  const publicEnv = exportEnv(
-    output(
-      'npx',
-      eas(
-        `env:exec ${environment} --non-interactive`,
-        `node -e "console.log('\\n${ENV_MARK}' + JSON.stringify(process.env))"`
-      )
-    ),
-    env
+  const printedEnv = output(
+    'npx',
+    eas(
+      `env:exec ${environment} --non-interactive`,
+      `node -e "console.log('\\n${ENV_MARK}' + JSON.stringify(process.env))"`
+    )
   )
+  const publicEnv = exportEnv(printedEnv, env)
+  const storedProblems = storedFlagProblems(printedEnv, env)
+  if (storedProblems.length > 0) {
+    const text = `Not publishing to ${channel}: ${storedProblems.join('; ')}.`
+    if (!dryRun) throw new Error(text)
+    console.warn(`Dry run only. ${text}`)
+  }
 
   // Production updates reach athletes' phones: same identity gate as a production build
   const identityProblems = updateEnvProblems(channel, publicEnv, {

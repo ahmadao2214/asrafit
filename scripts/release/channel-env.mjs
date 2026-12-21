@@ -26,7 +26,7 @@ export function profileForChannel(easJson, channel) {
 /**
  * The env a channel's builds resolve their runtime version with: their own eas.json values.
  * app.config.ts drops the Apple entitlement unless EXPO_PUBLIC_APPLE_SIGN_IN is 1, so without
- * them the fingerprint matches no build, and a merge would ask for a paid one it doesn't need.
+ * them the fingerprint is another build's: an update would go to old builds and miss the current ones.
  */
 export function runtimeEnv(easJson, channel, base = process.env) {
   return { ...base, ...profileForChannel(easJson, channel).env, EXPO_NO_DOTENV: '1' }

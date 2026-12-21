@@ -12,6 +12,7 @@ import {
   exportEnv,
   launchBundle,
   parseArgs,
+  storedFlagProblems,
   updateEnvProblems,
 } from './publish.mjs'
 import { profileForChannel, runtimeEnv } from '../release/channel-env.mjs'
@@ -99,6 +100,22 @@ describe('ota:publish export env', () => {
       EXPO_NO_DOTENV: '1',
     })
     expect(() => exportEnv('not signed in', env)).toThrow('Could not read')
+  })
+})
+
+describe('ota:publish stored Apple flag', () => {
+  const env = { EXPO_PUBLIC_APPLE_SIGN_IN: '1' }
+  const printed = (stored) => `noise\nOTA_ENV:${JSON.stringify(stored)}\n`
+
+  it('stops when a stored value would change the runtime version of the upload', () => {
+    expect(storedFlagProblems(printed({ EXPO_PUBLIC_APPLE_SIGN_IN: '0' }), env)).toEqual([
+      "the EXPO_PUBLIC_APPLE_SIGN_IN stored on EAS differs from eas.json's",
+    ])
+  })
+
+  it('passes when nothing is stored or it agrees', () => {
+    expect(storedFlagProblems(printed({}), env)).toEqual([])
+    expect(storedFlagProblems(printed(env), env)).toEqual([])
   })
 })
 

@@ -81,11 +81,12 @@ Fill this in privately (password manager or the private ops note), not here.
 - Convex production deployment: `CLERK_JWT_ISSUER_DOMAIN`,
   `CLERK_WEBHOOK_SECRET` (webhook in `convex/http.ts`), Clerk secret key used
   by account deletion and `scripts/clerk-cleanup.ts`.
-- Isolated: local `.env.local`, preview (dev Clerk), E2E (`wander-fit-e2e`
-  project, never an app deployment). Today preview and production share one
-  Convex deployment. Before production uses a new Clerk instance, preview (and
-  the web beta, if it stays on the dev instance) must move to its own Convex
-  deployment. The release checks fail until it has.
+- Isolated: local `.env.local` and E2E (`wander-fit-e2e` project, never an app
+  deployment), both on the development Clerk instance.
+- Not isolated: the Android `preview` channel. `preview`, `testflight` and
+  `production` share the production Convex deployment and Clerk instance. A
+  profile that moves to another instance needs its own deployment first; the
+  release checks fail until it has one.
 
 ## Production Clerk instance
 
