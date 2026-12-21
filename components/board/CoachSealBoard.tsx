@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   PixelRatio,
   StyleSheet,
+  Text,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
@@ -35,6 +36,9 @@ import type { FinishClapCard } from '../../lib/workoutScreens'
 import {
   ENAMEL,
   EYEBROW_BASELINE,
+  HERO_MAX_WIDTH,
+  LABEL_SIZE,
+  SEAL_INNER_RADIUS,
   EYEBROW_SPACING,
   FLIP_PERSPECTIVE,
   LANDING_MS,
@@ -46,6 +50,7 @@ import {
   createCoachSeal,
   createSealFrameLoop,
   eraserSweeps,
+  heroBaseSize,
   heroLayout,
   labelLayout,
   lcg,
@@ -538,6 +543,95 @@ function recordFace(
 }
 
 /**
+ * Under Reduce Motion, the active card's lettering in the app's own faces,
+ * where the seal will draw it, until Skia's first face lands (fonts, layout
+ * and textures take a few frames). Text only: the seal's line, understroke
+ * and wash arrive with Skia. Hidden from screen readers and touches.
+ */
+function StaticCard({
+  card,
+  width,
+  height,
+  words,
+}: {
+  card: FinishClapCard
+  width: number
+  height: number
+  words: string
+}) {
+  // Before the first layout the board is full width: its height sets the scale
+  const s = sealScale(width > 0 ? width : Number.MAX_SAFE_INTEGER, height).scale
+  const cy = height / 2
+  const hero = heroBaseSize(card.hero) * s
+  const label = LABEL_SIZE * s
+  const line = {
+    position: 'absolute' as const,
+    left: 0,
+    right: 0,
+    textAlign: 'center' as const,
+    color: words,
+    includeFontPadding: false,
+  }
+  return (
+    <>
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: height - (cy + (EYEBROW_BASELINE + 2.5) * s),
+          alignItems: 'center',
+        }}
+      >
+        <Text
+          numberOfLines={2}
+          style={{
+            width: SEAL_INNER_RADIUS * 1.7 * s,
+            textAlign: 'center',
+            color: words,
+            includeFontPadding: false,
+            fontFamily: 'PlusJakartaSansBold',
+            fontSize: label,
+            lineHeight: label * 1.3,
+            letterSpacing: EYEBROW_SPACING * s,
+          }}
+        >
+          {card.eyebrow}
+        </Text>
+      </View>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={{
+          ...line,
+          alignSelf: 'center',
+          maxWidth: HERO_MAX_WIDTH * s,
+          top: cy - hero / 2,
+          fontFamily: 'BarlowCondensedBold',
+          fontSize: hero,
+          lineHeight: hero,
+        }}
+      >
+        {card.hero}
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={{
+          ...line,
+          top: cy + UNIT_BASELINE * s - label,
+          fontFamily: 'PlusJakartaSansBold',
+          fontSize: label,
+          lineHeight: label * 1.25,
+          letterSpacing: UNIT_SPACING * s,
+        }}
+      >
+        {card.unit}
+      </Text>
+    </>
+  )
+}
+
+/**
  * The finish strip's Coach Seal on iOS and Android (Coach Seal A, the Drawn
  * Coach Seal), drawn with Skia: a hand-drawn scalloped seal around the day's
  * best number. Tap it to flip to the next card; drag to turn it either way.
@@ -565,6 +659,9 @@ export function CoachSealBoard({
   const blank = useMemo(() => emptyPicture(), [])
   const surfacePicture = useSharedValue<SkPicture>(blank)
   const facePicture = useSharedValue<SkPicture>(blank)
+  // 1 once Skia has drawn a face: the static lettering steps aside in the same frame
+  const facePainted = useSharedValue(0)
+  const staticStyle = useAnimatedStyle(() => ({ opacity: facePainted.get() ? 0 : 1 }))
   const faceShift = useSharedValue(0)
   const faceTurn = useSharedValue(0)
   const faceStyle = useAnimatedStyle(() => ({
@@ -579,8 +676,6 @@ export function CoachSealBoard({
   // The deck the seal was given, and how to lay a new one out at its size
   const deckRef = useRef(deck)
   const relayoutRef = useRef<((next: readonly FinishClapCard[]) => void) | null>(null)
-  // Bumped to rebuild the seal for a new deck before anyone has used the board
-  const [generation, setGeneration] = useState(0)
   const key = deckKey(deck)
   const palette = useMemo(() => chalkClapPalette(sport, scheme), [sport, scheme])
 
@@ -638,6 +733,7 @@ export function CoachSealBoard({
       if (face !== faceKey) {
         faceKey = face
         facePicture.value = recordFace(st, W, H, T, fit, textures, cards[st.displayIndex], type)
+        facePainted.set(1)
       }
       faceShift.set(st.translateX * fit.scale)
       faceTurn.set(st.rotation)
@@ -659,16 +755,18 @@ export function CoachSealBoard({
       // Back to the blank picture, which lives as long as the board
       surfacePicture.value = blank
       facePicture.value = blank
+      facePainted.set(0)
       faceShift.set(0)
       faceTurn.set(0)
     }
     // The deck reaches the seal through deckRef and the deck effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, height, palette, display, body, reduceMotion, generation])
+  }, [width, height, palette, display, body, reduceMotion])
 
   // Late data (the week, a new best) changes the deck. Before the board is
-  // used, it opens on the new deck's first card; after, the card on screen and
-  // any drag in progress stay, and later flips take the new cards.
+  // used, the opening keeps its time and lands on the new deck's first card
+  // (a new best leads), with one lock and one buzz; after, the card on screen
+  // and any drag in progress stay, and later flips take the new cards.
   useEffect(() => {
     const previous = deckRef.current
     if (deckKey(previous) === key) return
@@ -677,7 +775,9 @@ export function CoachSealBoard({
     const engaged = engagedRef.current || Boolean(sim?.engaged())
     if (!engaged) {
       select(0)
-      if (sim) setGeneration((n) => n + 1)
+      relayoutRef.current?.(deck)
+      sim?.updateSlides(deck.length, 0)
+      wakeRef.current()
       return
     }
     const outgoing = sim?.outgoingIndex()
@@ -821,6 +921,17 @@ export function CoachSealBoard({
       onResponderTerminate={onTerminate}
       style={{ height, width: '100%', backgroundColor: palette.surface, overflow: 'hidden' }}
     >
+      {reduceMotion === true && card ? (
+        <Animated.View
+          style={[StyleSheet.absoluteFill, staticStyle]}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID={testID ? `${testID}-static` : undefined}
+        >
+          <StaticCard card={card} width={width} height={height} words={palette.words} />
+        </Animated.View>
+      ) : null}
       <Canvas
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
