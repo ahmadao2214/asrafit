@@ -50,6 +50,16 @@ appId: com.offseason.asrafit
     from:
       text: '${LAST_LIFT}'
     direction: DOWN
+# A short list can still show the title. A long one may need more swipes
+# after the last lift disappears before the title returns.
+- repeat:
+    times: 5
+    while:
+      visible: '${LAST_LIFT}'
+    commands:
+      - swipe:
+          start: 60%, 35%
+          end: 60%, 75%
 - repeat:
     times: 5
     while:
