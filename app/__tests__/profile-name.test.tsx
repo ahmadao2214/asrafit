@@ -243,8 +243,10 @@ describe('Profile name', () => {
       expect({ value, defaultValue }).toEqual({ value: undefined, defaultValue: 'Test Athlete' })
       await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
       expect(mockSetName).toHaveBeenCalledWith({ name: 'Tst Athlete', expectedUserId: 'user_1' })
+      mockUser = { ...mockUser, name: 'Tst Athlete' }
+      view.rerender(<ProfilePage />)
       fireEvent.press(view.getByTestId('profile-title-action'))
-      expect(view.getByTestId('name-sheet-input').props.defaultValue).toBe('Test Athlete')
+      expect(view.getByTestId('name-sheet-input').props.defaultValue).toBe('Tst Athlete')
     } finally {
       os.restore()
     }
