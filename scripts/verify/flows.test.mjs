@@ -538,6 +538,10 @@ describe('native Workout detail scroll flow (#407)', () => {
     expect(steps.slice(0, drag)).toContainEqual({ assertVisible: { text: 'Reorder .+' } })
     expect(steps[drag].swipe).toEqual({ from: { text: '${FIRST_LIFT}' }, direction: 'UP' })
     expect(steps.slice(0, drag)).toContainEqual({ assertNotVisible: '${LAST_LIFT}' })
+    expect(steps[drag + 1].runFlow).toEqual({
+      when: { notVisible: '${LAST_LIFT}' },
+      commands: [{ assertNotVisible: { id: 'workout-detail-title' } }],
+    })
     expect(steps.slice(drag + 1)).toContainEqual({ assertVisible: '${LAST_LIFT}' })
     const down = steps.findIndex((s) => s.swipe?.direction === 'DOWN')
     expect(steps[down + 1].repeat.while).toEqual({ visible: '${LAST_LIFT}' })

@@ -24,8 +24,14 @@ appId: com.offseason.asrafit
     from:
       text: '${FIRST_LIFT}'
     direction: UP
-# On a short list the title can stay visible even at the very bottom.
-# The initially hidden final lift is the evidence that the page moved.
+# Prove movement before a swipe outside the row could mask the bug.
+# On a short list the final lift can appear while the title is still visible.
+- runFlow:
+    when:
+      notVisible: '${LAST_LIFT}'
+    commands:
+      - assertNotVisible:
+          id: workout-detail-title
 - repeat:
     times: 5
     while:
@@ -58,8 +64,9 @@ appId: com.offseason.asrafit
       visible: '${LAST_LIFT}'
     commands:
       - swipe:
-          start: 60%, 35%
-          end: 60%, 75%
+          from:
+            text: '${LAST_LIFT}'
+          direction: DOWN
 - repeat:
     times: 5
     while:
