@@ -1,6 +1,6 @@
 import { RegisterSheet } from '../feedback/BugAction'
 import React, { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Keyboard, Platform } from 'react-native'
+import { Keyboard, Platform, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -93,32 +93,15 @@ export function SystemSheet({
   const [keyboardHeight, setKeyboardHeight] = useState<number | null>(null)
   const isKeyboardVisible = keyboardHeight !== null
   const [viewportHeight, setViewportHeight] = useState(0)
-  const [restingViewport, setRestingViewport] = useState<{ height: number; bottom: number } | null>(
-    null
-  )
-  // Android may lay out the resized portal before keyboardDidShow. Snapshot
-  // the current pane on focus, or on a tap to reopen an already focused field.
-  // Switching fields with the keyboard up must keep the original measurement.
-  const rememberPane =
-    avoidKeyboard && !isKeyboardVisible
-      ? () => setRestingViewport({ height: viewportHeight, bottom: insets.bottom })
-      : undefined
-  useEffect(() => {
-    if (!open) setRestingViewport(null)
-    else if (avoidKeyboard && !isKeyboardVisible && viewportHeight > 0) {
-      // Keep the initial layout as a fallback for focus without a tap.
-      setRestingViewport(
-        (previous) => previous ?? { height: viewportHeight, bottom: insets.bottom }
-      )
-    }
-  }, [avoidKeyboard, open, isKeyboardVisible, viewportHeight, insets.bottom])
-
-  // Android reports the IME height without the navigation bar. Compare the
-  // portal's height before and after resize, independent of its screen origin.
-  const resizedBy = Math.max(0, (restingViewport?.height ?? 0) - viewportHeight)
+  // On Android, React Native gets the app pane from WindowMetrics. Moving
+  // the split-screen divider changes that height. Gboard can shrink the
+  // portal inside it before or after keyboardDidShow, even between taps.
+  const { height: paneHeight } = useWindowDimensions()
+  const resizedBy = viewportHeight > 0 ? Math.max(0, paneHeight - viewportHeight) : 0
+  // The reported IME height excludes the navigation bar.
   const keyboardInset =
     avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
-      ? Math.max(0, keyboardHeight + (restingViewport?.bottom ?? insets.bottom) - resizedBy)
+      ? Math.max(0, keyboardHeight + insets.bottom - resizedBy)
       : 0
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)
@@ -337,8 +320,6 @@ export function SystemSheet({
               <ScrollView
                 {...(keyboardInset > 0 ? { mb: keyboardInset + 12 } : null)}
                 testID={testID ? `${testID}-scroll` : undefined}
-                onFocus={rememberPane}
-                onTouchStart={rememberPane}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >

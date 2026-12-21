@@ -1,5 +1,5 @@
 import React from 'react'
-import { Keyboard, Platform, StyleSheet, TextInput } from 'react-native'
+import { Dimensions, Keyboard, Platform, StyleSheet, TextInput } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -53,12 +53,21 @@ function renderSheet(revealFocusedInput: boolean) {
 
 describe('SystemSheet focused-field reveal', () => {
   const originalOS = Platform.OS
+  const originalWindow = Dimensions.get('window')
+  const screen = Dimensions.get('screen')
+
+  function resizePane(height: number) {
+    act(() => Dimensions.set({ window: { ...originalWindow, height }, screen }))
+  }
+
+  beforeEach(() => resizePane(450))
 
   afterEach(() => {
     Object.defineProperty(Platform, 'OS', {
       configurable: true,
       value: originalOS,
     })
+    act(() => Dimensions.set({ window: originalWindow, screen }))
     jest.restoreAllMocks()
     jest.useRealTimers()
   })
@@ -127,6 +136,27 @@ describe('SystemSheet focused-field reveal', () => {
   })
 
   it.each([
+    [150, 0],
+    [350, 212],
+  ])('ignores a second tap while Gboard opens with %i dp left', (height, expected) => {
+    setOS('android')
+    const emit = captureKeyboard()
+    const { getByTestId } = renderSheet(true)
+    const layout = (height: number) =>
+      fireEvent(getByTestId('sheet-overlay'), 'layout', {
+        nativeEvent: { layout: { height } },
+      })
+    layout(450)
+    fireEvent(getByTestId('feedback-note'), 'touchStart', { nativeEvent: {} })
+    fireEvent(getByTestId('feedback-note'), 'focus', { nativeEvent: {} })
+    layout(height)
+    fireEvent(getByTestId('sheet-scroll'), 'touchStart', { nativeEvent: {} })
+    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 600, height: 266 } }))
+    const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
+    expect(style?.marginBottom ?? 0).toBe(expected)
+  })
+
+  it.each([
     ['focus', 'resize first', 450, 312],
     ['focus', 'resize first', 150, 0],
     ['focus', 'resize first', 350, 212],
@@ -145,6 +175,7 @@ describe('SystemSheet focused-field reveal', () => {
         StyleSheet.flatten(getByTestId('sheet-scroll').props.style)?.marginBottom ?? 0
 
       // Resize the pane before editing. Only the later resize is due to the IME.
+      resizePane(750)
       layout(750)
       if (event === 'touchStart') {
         // Back hides Gboard but leaves Android's input focused.
@@ -152,6 +183,7 @@ describe('SystemSheet focused-field reveal', () => {
         act(() => emit('keyboardDidShow', { endCoordinates: { height: 266 } }))
         act(() => emit('keyboardDidHide'))
       }
+      resizePane(450)
       layout(450)
       fireEvent(getByTestId('feedback-note'), event, { nativeEvent: {} })
       if (order === 'resize first') layout(height)
