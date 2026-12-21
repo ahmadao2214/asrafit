@@ -103,24 +103,20 @@ url: ${VERIFY_URL}
 - assertVisible: "Full gym"
 - assertNotVisible:
     id: "report-bug|Report a bug"
-# Some equipment lists the gear and holds Continue until something is ticked.
+# Some equipment opens the gear list. Saving it shows a count on the page.
 - tapOn:
     id: "first-run-equipment-home|Some equipment.*"
-- repeat:
-    while:
-      notVisible:
-        id: "first-run-equipment-gear-dumbbell|Dumbbells"
-    times: 3
-    commands:
-      - swipe:
-          start: 50%, 75%
-          end: 50%, 40%
-          duration: 500
-- assertVisible:
-    id: "first-run-equipment-gear-dumbbell|Dumbbells"
+- extendedWaitUntil:
+    visible: "What do you have?"
+    timeout: 15000
 - tapOn:
     id: "first-run-equipment-gear-dumbbell|Dumbbells"
-- takeScreenshot: 04a-equipment
+- takeScreenshot: 04a-gear
+- tapOn: "Save gear \\(1\\)"
+- extendedWaitUntil:
+    visible: "1 selected"
+    timeout: 15000
+- takeScreenshot: 04b-equipment
 # Bodyweight saves Home with no gear, which is what `persona inspect` checks.
 # The Dumbbells tick is remembered on the device and never sent.
 - repeat:
@@ -135,66 +131,63 @@ url: ${VERIFY_URL}
           duration: 500
 - tapOn:
     id: "first-run-equipment-bodyweight|Bodyweight.*"
-- assertNotVisible:
-    id: "first-run-equipment-gear-dumbbell|Dumbbells"
+- extendedWaitUntil:
+    notVisible: "1 selected"
+    timeout: 15000
 - tapOn: "Continue"
-# Birth month and year, then years training, share one screen; the years sit
-# below the fold. The birth month becomes an age group on the device only.
+# Birth month and year, then the two experience questions, share one screen;
+# the last sits below the fold. The birth month becomes an age group on the
+# device only.
 - extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
-# Scroll the month wheel above the fixed footer on the short web viewport.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 55%
-    duration: 800
-# The month wheel starts unset; January is its first option.
+# Both wheels start unset. January and this year are their first options.
 - tapOn:
     id: "birth-month-1|January"
 - tapOn:
-    id: "birth-year-input|Birth year"
+    id: "birth-year-20[0-9][0-9]|20[0-9][0-9]"
+    index: 0
+# Typing on the focused wheel jumps to that year.
 - inputText: "1995"
-- takeScreenshot: 04b-birth-check
+- extendedWaitUntil:
+    visible: "1995"
+    timeout: 15000
+- takeScreenshot: 04c-birth-check
 - swipe:
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
 - tapOn:
-    id: "years-choice-new"
+    id: "years-choice-new|Years of pickleball training, under 1 year"
+- tapOn:
+    id: "strength-years-choice-1-2|Years of strength training, 1–2 years"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 05-about
-- tapOn: "See your play"
-# The reveal: the first week beside the play, with the first workout selected
-# and named from the program's week 1.
+- tapOn: "Continue"
+# The play finishes by itself over the sport, the days and the gear.
 - extendedWaitUntil:
-    visible: "Your first week"
+    visible: "Your pickleball plan"
     timeout: 60000
 - assertVisible: "FINAL"
-- assertVisible: "Three workouts with recovery days in between."
-- assertVisible:
-    id: first-run-reveal-detail-day
-- extendedWaitUntil:
-    visible:
-      id: first-run-reveal-workout
-    timeout: 30000
+- assertVisible: "Mon / Wed / Fri"
+- assertVisible: "Bodyweight"
+- assertNotVisible: "See your play"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 06-reveal
-# Another training day names its own workout. Friday is always one of the three.
+# Edit opens that question, and Done comes straight back.
 - tapOn:
-    id: "first-run-reveal-day-5|Friday.*"
-- assertVisible:
-    id: first-run-reveal-workout
-# Save my plan sits below the 625px viewport inside the reveal's ScrollView.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- assertVisible: "No set date"
-- assertVisible: "Bodyweight"
-- assertVisible: "Change answers"
-- takeScreenshot: 06b-reveal-setup
+    id: "first-run-reveal-days|Days: .*"
+- extendedWaitUntil:
+    visible: "Which days can you train?"
+    timeout: 30000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Your pickleball plan"
+    timeout: 30000
+- assertVisible: "Mon / Wed / Fri"
+- takeScreenshot: 06b-reveal-edited
 - tapOn: "Save my plan"
 - extendedWaitUntil:
     visible:

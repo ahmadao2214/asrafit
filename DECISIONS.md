@@ -4,7 +4,8 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
-- 2026-12-21 · First Run · Show the next seven days and available week-one template names. Gear is step four and persists locally while switching presets. About and reveal move up one analytics index.
+- 2026-12-21 · First Run · One court stays up through every question and finishes by itself over a short summary (`FIRST_RUN_SPEC.md`). Edits from that summary come straight back and send no step analytics, so they don't count as a second trip through the funnel. Gear is step four; about and reveal move up one analytics index.
+- 2026-12-21 · First Run · The strength answer is saved by its own mutation after the plan, not as a `completeIntake` argument · An older backend refuses unknown arguments, which would have failed the whole save.
 - 2026-12-21 · Save plan · Keep a single accessible verification field behind six boxes so paste and AutoFill work together.
 - 2026-12-20 · #250 · Keep the figure skin tone on the device per athlete (SecureStore, localStorage on web), not in Convex · It is a display preference; on-device storage needs no schema change or migration and never leaves the phone. Tones A–E run lightest first with B second; A, C, D, E are first-pass values awaiting the on-board visual check.
 - 2026-12-20 · Azhar · During the #303 verification window one returning founder can read the original plan and History. Athlete writes stay blocked through verification and the rollback check.

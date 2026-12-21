@@ -7,7 +7,7 @@
 
 ## How to get to it (user POV)
 
-Follow [First Run](./first-run.md) through the first week preview. Tap Save my plan.
+Follow [First Run](./first-run.md) through to the finished plan. Tap Save my plan.
 
 ## Driving it with Maestro
 

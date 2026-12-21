@@ -65,12 +65,13 @@ shot 04b-equipment
 tap 'id=first-run-primary-cta'
 ad wait 'id=birth-month-1' 5000 || fail "about"
 tap 'id=birth-month-1'  # January on the wheel. Month and year stay on device.
-ad fill 'id=birth-year-input' "1995" || fail "birth year"
-tap 'id=years-choice-new'
+turn_to_adult_year
+tap 'id=years-choice-new' 500
+tap 'id=strength-years-choice-new'
 shot 05-about
-tap 'id=first-run-primary-cta'    # See your play
-ad wait 'id=first-run-reveal-title' 20000 || fail "reveal never appeared"
-ad wait 3000                      # the play draws itself
+tap 'id=first-run-primary-cta'
+ad wait 'id=first-run-reveal-save-plan' 20000 || fail "the finish never appeared"
+ad wait 3000                      # the play finishes by itself
 shot 06-reveal
 tap 'id=first-run-reveal-save-plan' 2000
 tap 'id=save-plan-accept' 500

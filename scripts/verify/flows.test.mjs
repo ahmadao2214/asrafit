@@ -157,6 +157,7 @@ describe('web flows', () => {
       read('app/(first-run)/reveal.tsx'),
       read('components/screens/onboarding/SplashScreen.tsx'),
       read('components/screens/onboarding/FirstRunShell.tsx'),
+      read('components/screens/onboarding/FirstRunStage.tsx'),
       read('components/screens/onboarding/FirstRunScorebug.tsx'),
       read('components/screens/onboarding/FirstRunSportScreen.tsx'),
       read('components/screens/onboarding/FirstRunSeasonScreen.tsx'),
@@ -206,14 +207,15 @@ describe('web flows', () => {
       }
       return true
     })
-    // The equipment step is answered by id, and so is a training day on the reveal.
-    expect(screens).toContain('testID={`first-run-equipment-${choice.value}`}')
+    // The equipment step is answered by id, and so is a row to edit on the finish.
+    expect(screens).toContain('testID={`first-run-equipment-${value}`}')
     expect(screens).toContain('testID={`first-run-equipment-gear-${item}`}')
-    expect(screens).toContain('testID={`${testID}-day-${day.weekday}`}')
-    // The about screen is answered by id: the birth month, the birth year, then the years row.
-    expect(screens).toContain('testID={`birth-month-${month}`}')
-    expect(screens).toContain('testID="birth-year-input"')
-    expect(screens).toContain('testID={`years-choice-${choice.value}`}')
+    expect(screens).toContain('testID={`${testID}-days`}')
+    // The about screen is answered by id: the two wheels, then the two years rows.
+    expect(screens).toContain('`birth-month-${index}`')
+    expect(screens).toContain('`birth-year-${options[index - 1]}`')
+    expect(screens).toContain('testID={`${idPrefix}years-choice-${choice.value}`}')
+    expect(screens).toContain('idPrefix="strength-"')
     expect(missing).toEqual([])
     const order = [
       'startRecording: recording',
@@ -229,21 +231,19 @@ describe('web flows', () => {
       'assertVisible: "4/6"',
       'id: "first-run-equipment-home|Some equipment.*"',
       'id: "first-run-equipment-gear-dumbbell|Dumbbells"',
+      'visible: "1 selected"',
       'id: "first-run-equipment-bodyweight|Bodyweight.*"',
       'visible: "Tell us about your training"',
       'id: "birth-month-1|January"',
-      'id: "birth-year-input|Birth year"',
+      'id: "birth-year-20[0-9][0-9]|20[0-9][0-9]"',
       'inputText: "1995"',
-      'id: "years-choice-new"',
-      'tapOn: "See your play"',
-      'visible: "Your first week"',
+      'id: "years-choice-new|Years of pickleball training, under 1 year"',
+      'id: "strength-years-choice-1-2|Years of strength training, 1–2 years"',
+      'visible: "Your pickleball plan"',
       'assertVisible: "FINAL"',
-      'id: first-run-reveal-detail-day',
-      'id: first-run-reveal-workout',
-      'id: "first-run-reveal-day-5|Friday.*"',
-      'assertVisible: "No set date"',
       'assertVisible: "Bodyweight"',
-      'assertVisible: "Change answers"',
+      'id: "first-run-reveal-days|Days: .*"',
+      'tapOn: "Done"',
       'tapOn: "Save my plan"',
       'id: "save-plan-email-input|Email address"',
       'assertVisible: "Save your plan"',
