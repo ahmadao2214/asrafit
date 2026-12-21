@@ -33,6 +33,7 @@ import {
   equipmentAnswer,
   equipmentPatch,
   equipmentReady,
+  type EquipmentAnswer,
   firstUnanswered,
   seasonScreenState,
   shownSport,
@@ -42,6 +43,7 @@ import {
 import { selectionFeedback } from '../lib/haptics'
 import type { SportSlug } from '../lib/sportTokens'
 import { useFirstRunDraft } from './useFirstRunDraft'
+import { useCurrentDate } from './useCurrentDate'
 import { useSportScheme } from './useSportScheme'
 
 /**
@@ -227,9 +229,20 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
 export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
   const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
   const advance = useReachStep('equipment', ready)
+  // Storage writes are serialized. Compose rapid taps against the most recent
+  // choice even before its write has notified subscribers.
+  const pending = useRef<EquipmentAnswer | null>(null)
   if (!ready || !draft) return { ready: false, props: null }
 
   const answer = equipmentAnswer(draft.answers)
+  const persist = async (next: EquipmentAnswer) => {
+    pending.current = next
+    try {
+      await save(equipmentPatch(next))
+    } finally {
+      if (pending.current === next) pending.current = null
+    }
+  }
   return {
     ready: true,
     props: {
@@ -239,22 +252,24 @@ export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
       preset: answer.preset,
       gear: answer.gear,
       onSelectPreset: (preset) => {
-        if (preset === answer.preset) return
+        const latest = pending.current ?? answer
+        if (preset === latest.preset) return
         selectionFeedback()
-        void save(equipmentPatch({ preset, gear: answer.gear }))
+        void persist({ preset, gear: latest.gear })
       },
       onToggleGear: (item) => {
         selectionFeedback()
-        const gear = answer.gear.includes(item)
-          ? answer.gear.filter((entry) => entry !== item)
-          : [...answer.gear, item]
-        void save(equipmentPatch({ preset: 'home', gear }))
+        const { gear } = pending.current ?? answer
+        void persist({
+          preset: 'home',
+          gear: gear.includes(item) ? gear.filter((entry) => entry !== item) : [...gear, item],
+        })
       },
       onContinue: async () => {
-        if (!equipmentReady(answer)) return
-        // Stores the preselected gym too, if the athlete kept it.
-        await save(equipmentPatch(answer))
-        advance('about', { equipment_preset: answer.preset })
+        const latest = pending.current ?? answer
+        if (!equipmentReady(latest)) return
+        await persist(latest)
+        advance('about', { equipment_preset: latest.preset })
       },
       onBack: backTo(STEP_ROUTES.days),
     },
@@ -416,7 +431,8 @@ export type AdaptedReveal =
  * sent to the first unanswered step. The route owns the Save plan sheet.
  */
 export function useFirstRunReveal(): AdaptedReveal {
-  const { router, scheme, draft, sports, sport, ready, now, backTo } = useFirstRunBase()
+  const { router, scheme, draft, sports, sport, ready, backTo } = useFirstRunBase()
+  const now = useCurrentDate()
   const complete = !!draft && isComplete(draft.answers)
   // Week 1 of the program these answers save: the same category, level and
   // week `completeIntake` assigns. The reveal names its workouts from it.

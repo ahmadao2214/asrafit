@@ -25,7 +25,7 @@ export interface HistoryEmptyScreenProps {
   scheme: Scheme
   /** This week of the athlete's own plan (`historyJournalFrom`). */
   journal: HistoryJournal
-  /** The one button: Today, or Program's week on a rest day (`journal.action.target`). */
+  /** Open the named workout, Program or Today (`journal.action.target`). */
   onAction?: () => void
   onSelectTab?: (tab: SystemTabId) => void
   /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */

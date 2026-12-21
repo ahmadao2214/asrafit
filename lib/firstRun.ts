@@ -107,6 +107,14 @@ export function hasCurrentAgeCheck(answers: FirstRunAnswers, now = new Date()): 
   )
 }
 
+// Legacy drafts have no preset. Only an explicit Some equipment choice needs gear.
+export function hasUnfinishedGear(answers: FirstRunAnswers): boolean {
+  return (
+    answers.equipmentPreset === 'home' &&
+    normalizeEquipmentSetup(answers.equipmentSetup).gear.length === 0
+  )
+}
+
 export function isComplete(
   answers: FirstRunAnswers,
   now = new Date()
@@ -116,6 +124,7 @@ export function isComplete(
     answers.seasonStart !== undefined &&
     !!answers.trainingDays &&
     answers.trainingDays.length > 0 &&
+    !hasUnfinishedGear(answers) &&
     hasCurrentAgeCheck(answers, now) &&
     !!answers.years
   )

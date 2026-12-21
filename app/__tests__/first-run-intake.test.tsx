@@ -364,6 +364,20 @@ describe('First Run equipment', () => {
     ])
   })
 
+  it('keeps rapid gear taps through an immediate Continue', async () => {
+    await show(<FirstRunEquipment />)
+    await press('first-run-equipment-home')
+    await press('first-run-equipment-gear-band')
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('first-run-equipment-gear-bench'))
+      fireEvent.press(screen.getByTestId('first-run-equipment-gear-dumbbell'))
+      fireEvent.press(screen.getByTestId('first-run-primary-cta'))
+    })
+    const saved = (await testDraft.reopen()).answers
+    expect(saved.equipmentSetup?.gear.slice().sort()).toEqual(['band', 'bench', 'dumbbell'])
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
+  })
+
   it('waits for gear under Some equipment, then stores what is ticked', async () => {
     await show(<FirstRunEquipment />)
     await press('first-run-equipment-home')

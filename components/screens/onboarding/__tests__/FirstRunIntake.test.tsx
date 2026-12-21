@@ -587,7 +587,10 @@ describe('First Run Intake (Steps 1–5)', () => {
       )
       const boxes = getAllByRole('checkbox')
       expect(boxes).toHaveLength(8)
+      const column = flatStyle(boxes[0]).width
+      expect(['24%', '49%', '100%']).toContain(column)
       for (const box of boxes) {
+        expect(flatStyle(box).width).toBe(column)
         expect(flatStyle(box).minHeight).toBeGreaterThanOrEqual(44)
         expect(isChecked(box)).toBe(false)
       }
@@ -602,6 +605,7 @@ describe('First Run Intake (Steps 1–5)', () => {
       rerender(<FirstRunEquipmentScreen {...base} preset="home" gear={['kettlebell']} />)
       const ticked = getByTestId('first-run-equipment-gear-kettlebell')
       expect(isChecked(ticked)).toBe(true)
+      expect(flatStyle(ticked).width).toBe(column)
       expect(flatStyle(ticked).borderColor).toBe(theme.marker.hex)
       expect(queryByTestId('first-run-equipment-feedback')).toBeNull()
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)

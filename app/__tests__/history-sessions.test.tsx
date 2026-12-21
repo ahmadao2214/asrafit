@@ -365,15 +365,26 @@ describe('History tab', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
   })
 
-  it("sends the athlete to today's workout from History empty", () => {
-    mockCalendar = plannedToday('Lower Body Foundation')
+  it('opens the exact planned workout even if an older one was missed', () => {
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+    const date = localISO(yesterday)
+    mockCalendar = {
+      calendarData: {
+        [date]: { date, workouts: [planned('Earlier workout')] },
+        ...plannedToday('Lower Body Foundation').calendarData,
+      },
+    }
     const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByTestId('history-empty-start')).toHaveTextContent('Go to today’s workout')
+    expect(getByTestId('history-empty-start')).toHaveTextContent('View workout')
     fireEvent.press(getByTestId('history-empty-start'))
-    expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(athlete)/workout/[id]',
+      params: { id: 'Lower Body Foundation', from: 'history' },
+    })
   })
 
-  it("sends the athlete to Program's week on a rest day", () => {
+  it('opens Program on a rest day', () => {
     mockCalendar = { calendarData: {} }
     const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
     expect(getByTestId('history-empty-focus-title')).toHaveTextContent('Take today to recover')

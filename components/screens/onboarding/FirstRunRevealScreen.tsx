@@ -175,10 +175,10 @@ function FirstRunRevealInner({
     [trainingDays]
   )
   const week = useMemo(() => firstWeek(normalizedDays, today), [normalizedDays, today])
-  // The first workout starts selected. A day keeps its place if the answers change under it.
+  // Keep a chosen date while it is still on the plan, even across midnight.
   const [picked, setPicked] = useState<number | null>(null)
   const selected =
-    week.find((day) => day.workoutDay !== null && day.weekday === picked) ??
+    week.find((day) => day.workoutDay !== null && day.date.getTime() === picked) ??
     week.find((day) => day.workoutDay === 1)!
   const selectedName = workouts?.find((workout) => workout.day === selected.workoutDay)?.name
 
@@ -310,7 +310,7 @@ function FirstRunRevealInner({
                 const isSelected = day.weekday === selected.weekday
                 const name = workouts?.find((workout) => workout.day === day.workoutDay)?.name
                 const ink: ColorTokens = isSelected ? onMarker : roles.marker
-                const select = () => setPicked(day.weekday)
+                const select = () => setPicked(day.date.getTime())
                 return (
                   <DayEnter
                     key={day.weekday}
@@ -425,7 +425,7 @@ function FirstRunRevealInner({
               {reducedMotion === false ? (
                 <TextAction
                   testID={`${testID}-replay`}
-                  label="Replay play"
+                  label="Replay"
                   onPress={handleReplay}
                   accessibilityLabel="Replay training play animation"
                 />

@@ -74,8 +74,9 @@ export interface HistoryJournal {
   /** Monday to Sunday. Empty when there is no plan. */
   days: readonly JournalDay[]
   focus: JournalFocus
-  /** Where the one button goes: Today for a workout or no plan, Program's week on a rest day. */
-  action: { label: string; target: 'today' | 'program' }
+  action:
+    | { label: string; target: 'today' | 'program' }
+    | { label: string; target: 'workout'; templateId: string }
 }
 
 function addDays(date: Date, days: number): Date {
@@ -200,8 +201,8 @@ export function historyJournalFrom(input: {
             }),
       },
       action: todayWorkout.isLocked
-        ? { label: 'View the week', target: 'program' }
-        : { label: 'Go to today’s workout', target: 'today' },
+        ? { label: 'View program', target: 'program' }
+        : { label: 'View workout', target: 'workout', templateId: todayWorkout.templateId },
     }
   }
 
@@ -224,6 +225,6 @@ export function historyJournalFrom(input: {
         ? `Your next workout is ${next.workout.name} on ${nextWhen}.`
         : 'No more workouts are on your calendar yet.',
     },
-    action: { label: 'View the week', target: 'program' },
+    action: { label: 'View program', target: 'program' },
   }
 }

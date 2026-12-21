@@ -152,6 +152,20 @@ describe('training days', () => {
 describe('isComplete', () => {
   it('needs every answer, with "No set season" counting as answered', () => {
     expect(isComplete(complete)).toBe(true)
+    expect(
+      isComplete({
+        ...complete,
+        equipmentPreset: 'home',
+        equipmentSetup: { mode: 'home', gear: [] },
+      })
+    ).toBe(false)
+    expect(
+      isComplete({
+        ...complete,
+        equipmentPreset: 'bodyweight',
+        equipmentSetup: { mode: 'home', gear: [] },
+      })
+    ).toBe(true)
     expect(isComplete({ ...complete, seasonStart: undefined })).toBe(false)
     expect(isComplete({ ...complete, sportId: undefined })).toBe(false)
     expect(isComplete({ ...complete, trainingDays: [] })).toBe(false)

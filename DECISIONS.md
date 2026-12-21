@@ -4,6 +4,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · First Run · Show the next seven days and available week-one template names. Gear is step four and persists locally while switching presets. About and reveal move up one analytics index.
+- 2026-12-21 · Save plan · Keep a single accessible verification field behind six boxes so paste and AutoFill work together.
+- 2026-12-21 · Empty History · Show Monday through Sunday from the calendar. Link to the named workout because Today may prioritize an earlier unfinished session.
 - 2026-12-20 · Azhar · During the #303 verification window one returning founder can read the original plan and History. Athlete writes stay blocked through verification and the rollback check.
 - 2026-12-20 · #282 · Keep one test for each distinct failure. Prefer a real screen or Convex operation over a test that copies its logic.
 - 2026-12-20 · Builder · Deceleration Skater Jump now sticks each single-leg landing still for 2 s (seedData cue): absorption and recovery finish 0.4 s after touchdown, then head, trunk and feet hold within 2 mm. The 0.25 s takeoff and 0.35 s flight are kept. The 6.13 s loop ships at 15 fps × 93 frames: at 16–18 fps the uniform-spline codec needs 3124–3334 B, past the 3072 B gate, and 14 fps bounced the landing foot; touchdown samples are phase-aligned to keep the contact clean.
@@ -380,4 +383,3 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-20 · Builder · #419 gives each Home gear checkbox one fixed, text-scaled width (capped at the row) with no grow, so wrapped rows keep the same column starts. Wide rows leave unused space at the end rather than stretching cells.
 - 2026-12-19 · Builder · #407: on Workout details, a reorder drag can begin only in a 48dp strip over the grips, so a vertical drag anywhere else on a lift scrolls the page. The strip is opt-in on `ReorderableList`; the Exercises drawer in Execute shares the list and is unchanged, because it was out of scope.
 - 2026-12-20 · #384 keeps Back visible above linked Training Science explanations and filters the section parameter from Observe. Training days links to the overview because it has no dedicated section.
-- 2026-12-21 · Lead · First Run redesign (FIRST_WEEK_SPEC.md): equipment is its own step 4 of 6 and the reveal leads with the first week. The reveal's week is the seven days from today, not a Monday-to-Sunday week, so no workout is ever shown in the past; workout names come from the program's week 1 templates and nothing else is listed. The draft gains two device-only answers (`equipmentPreset`, `homeGear`) so ticked gear survives another choice; `step_index` for about and reveal moves up one. The scorebug gains a GEAR cell (GYM / SOME / NONE).

@@ -6,6 +6,7 @@
  */
 import {
   DEFAULT_SEASON_WEEKS,
+  hasUnfinishedGear,
   DEFAULT_TRAINING_DAYS,
   normalizeTrainingDays,
   seasonStartForWeeks,
@@ -101,7 +102,8 @@ export function firstUnanswered(
   if (answers.seasonStart === undefined) return STEP_ROUTES.season
   if (!answers.trainingDays?.length) return STEP_ROUTES.days
   // A draft from before the equipment step has no answer; it meets the question on the way.
-  if (answers.equipmentSetup === undefined) return STEP_ROUTES.equipment
+  if (answers.equipmentSetup === undefined || hasUnfinishedGear(answers))
+    return STEP_ROUTES.equipment
   return STEP_ROUTES.about
 }
 
@@ -114,7 +116,13 @@ export function programWelcomeParams(kept: boolean, nextLabel?: string): Record<
 // ─── Steps ──────────────────────────────────────────────────────────────────
 
 /** The numbered questions. The reveal is the last step and reads FINAL. */
-export const FIRST_RUN_QUESTION_STEP = { sport: 1, season: 2, days: 3, equipment: 4, about: 5 } as const
+export const FIRST_RUN_QUESTION_STEP = {
+  sport: 1,
+  season: 2,
+  days: 3,
+  equipment: 4,
+  about: 5,
+} as const
 export const FIRST_RUN_TOTAL_STEPS = 6
 
 // ─── Equipment ──────────────────────────────────────────────────────────────

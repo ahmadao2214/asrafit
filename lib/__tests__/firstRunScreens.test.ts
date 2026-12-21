@@ -117,6 +117,13 @@ describe('firstUnanswered', () => {
     expect(firstUnanswered({ sportId: 's', seasonStart: null })).toBe('/(first-run)/days')
     const upToDays = { sportId: 's', seasonStart: null, trainingDays: [1] }
     expect(firstUnanswered(upToDays)).toBe('/(first-run)/equipment')
+    expect(
+      firstUnanswered({
+        ...upToDays,
+        equipmentPreset: 'home',
+        equipmentSetup: { mode: 'home', gear: [] },
+      })
+    ).toBe('/(first-run)/equipment')
     const upToEquipment = { ...upToDays, equipmentSetup: { mode: 'gym' as const, gear: [] } }
     expect(firstUnanswered(upToEquipment)).toBe('/(first-run)/about')
     expect(firstUnanswered({ ...upToEquipment, ageGroup: '18-35' })).toBe('/(first-run)/about')
@@ -137,9 +144,10 @@ describe('the equipment step', () => {
   })
 
   it('reads a draft from before the step from its saved setup', () => {
-    expect(equipmentAnswer({ equipmentSetup: { mode: 'home', gear: ['band', 'bench'] } })).toEqual(
-      { preset: 'home', gear: ['band', 'bench'] }
-    )
+    expect(equipmentAnswer({ equipmentSetup: { mode: 'home', gear: ['band', 'bench'] } })).toEqual({
+      preset: 'home',
+      gear: ['band', 'bench'],
+    })
     expect(equipmentAnswer({ equipmentSetup: { mode: 'home', gear: [] } })).toEqual({
       preset: 'bodyweight',
       gear: [],

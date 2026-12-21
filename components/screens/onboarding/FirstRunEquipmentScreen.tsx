@@ -106,7 +106,9 @@ export function FirstRunEquipmentScreen({
 }: FirstRunEquipmentScreenProps) {
   const slug = resolveSportSlug(sport)
   const roles = systemRoles(slug, scheme)
-  const { width } = useWindowDimensions()
+  const { width, fontScale } = useWindowDimensions()
+  const available = width / Math.max(1, fontScale)
+  const gearWidth = available >= 720 ? '24%' : available >= 340 ? '49%' : '100%'
   const wide = width >= WIDE_LAYOUT
   const marker = String(roles.marker)
   const words = String(roles.words)
@@ -159,7 +161,9 @@ export function FirstRunEquipmentScreen({
                 // The thicker selected border takes its extra pixel from the padding, so nothing shifts.
                 padding: selected ? 11 : 12,
                 borderColor: selected ? marker : String(muted),
-                backgroundColor: selected ? String(hexWithAlpha(roles.marker, 0.08)) : 'transparent',
+                backgroundColor: selected
+                  ? String(hexWithAlpha(roles.marker, 0.08))
+                  : 'transparent',
                 opacity: pressed ? 0.78 : 1,
                 cursor: pointer,
               })}
@@ -208,7 +212,13 @@ export function FirstRunEquipmentScreen({
       {preset === 'home' ? (
         <YStack gap="$2" testID="first-run-equipment-gear">
           <Body fontWeight="600">Which gear do you have?</Body>
-          <XStack flexWrap="wrap" gap="$2" role="group" accessibilityLabel="Your gear">
+          <XStack
+            flexWrap="wrap"
+            justify="space-between"
+            rowGap="$2"
+            role="group"
+            accessibilityLabel="Your gear"
+          >
             {HOME_GEAR.map((item) => {
               const checked = gear.includes(item)
               const toggle = () => onToggleGear(item)
@@ -223,11 +233,13 @@ export function FirstRunEquipmentScreen({
                   onPress={toggle}
                   {...spaceActivates(toggle)}
                   style={({ pressed }) => ({
+                    width: gearWidth,
                     minHeight: MIN_TOUCH,
                     justifyContent: 'center',
                     borderRadius: RADIUS_ROLES.control,
                     borderWidth: checked ? 2 : 1,
-                    paddingHorizontal: checked ? 11 : 12,
+                    paddingHorizontal: checked ? 9 : 10,
+                    paddingVertical: checked ? 5 : 6,
                     borderColor: checked ? marker : String(muted),
                     backgroundColor: checked
                       ? String(hexWithAlpha(roles.marker, 0.08))
@@ -237,8 +249,12 @@ export function FirstRunEquipmentScreen({
                   })}
                 >
                   <XStack items="center" gap="$1.5" pointerEvents="none">
-                    {checked ? <Check size={16} color={roles.marker} /> : null}
-                    <Body color={checked ? 'marker' : 'words'}>{GEAR_LABELS[item]}</Body>
+                    <YStack width={16}>
+                      {checked ? <Check size={16} color={roles.marker} /> : null}
+                    </YStack>
+                    <Body flex={1} color={checked ? 'marker' : 'words'}>
+                      {GEAR_LABELS[item]}
+                    </Body>
                   </XStack>
                 </Pressable>
               )

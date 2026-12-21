@@ -83,8 +83,9 @@ describe('historyJournalFrom', () => {
       body: '35 min · 4 exercises',
     })
     expect(journal.action).toEqual({
-      label: 'Go to today’s workout',
-      target: 'today',
+      label: 'View workout',
+      target: 'workout',
+      templateId: 'Upper Push/Pull',
     })
   })
 
@@ -115,7 +116,7 @@ describe('historyJournalFrom', () => {
       },
     })
     expect(journal.focus.title).toBe('In progress')
-    expect(journal.action.target).toBe('today')
+    expect(journal.action).toMatchObject({ target: 'workout', templateId: 'In progress' })
   })
 
   it('on a rest day names the next workout, by weekday this week and by date after it', () => {
@@ -132,7 +133,7 @@ describe('historyJournalFrom', () => {
       body: 'Your next workout is Power & Conditioning on Friday.',
     })
     expect(thisWeek.action).toEqual({
-      label: 'View the week',
+      label: 'View program',
       target: 'program',
     })
 

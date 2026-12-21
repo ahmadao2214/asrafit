@@ -90,6 +90,30 @@ beforeEach(() => {
 })
 
 describe('First Run reveal', () => {
+  it('moves the first workout to the next training date at midnight', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 21, 23, 59, 59) })
+    try {
+      await testDraft.seed({
+        answers: {
+          ...answers,
+          ageGroup: '18-35',
+          ageCheckedMonth: checkMonth(),
+          seasonStart: null,
+        },
+      })
+      await show()
+      await press('first-run-reveal-day-1')
+      const detail = () => screen.getByTestId('first-run-reveal-detail-day').props.children
+      expect(detail()).toBe('First workout · Monday, Dec 21')
+      await act(async () => {
+        jest.advanceTimersByTime(3000)
+      })
+      expect(detail()).toBe('First workout · Wednesday, Dec 23')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('sends an incomplete draft to the first unanswered step', async () => {
     const view = jest.spyOn(analytics, 'trackFirstRunStepViewed')
     await testDraft.seed({ answers: { sportId: 'basketball', seasonStart: null } })

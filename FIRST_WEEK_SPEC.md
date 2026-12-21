@@ -1,9 +1,6 @@
 # First Run: your first week
 
-Status: approved by Azhar on 2026-12-21 (iPad playtest of TestFlight 84, "Approved design direction" and "Round two").
-Sources: `iPad intake findings.md` and the `AsraFit first week.html` prototype in his research folder.
-Branch `t3/asrafit-first-run-redesign`, from origin/main 987b6775.
-The root `SPEC.md` is the redesign spec and code still points at it, so this lives beside it.
+Azhar approved this direction after testing build 84 on iPad. The design references are the first-week prototype and iPad intake findings. See `SPEC.md` for the wider redesign.
 
 ## What changes
 
@@ -14,13 +11,16 @@ The root `SPEC.md` is the redesign spec and code still points at it, so this liv
 5. **The season date stops leading the reveal.** It is one quiet row. No set season reads "No set date".
 6. **Motion.** The questions keep short, local feedback. The full play animation belongs to the reveal. Reduce Motion shows everything drawn, with no stagger.
 
+7. **About** uses a birth month wheel, a numeric year and three experience choices with plain-language descriptions. The birth date stays on the device.
+8. **Save your plan** keeps its inputs reachable with iOS keyboard insets. One accessible field supports paste and AutoFill while displaying six digit boxes.
+9. **Empty History** shows the current Monday through Sunday from the athlete’s calendar. The workout link opens the specific workout shown. Rest and locked days link to Program. Without a plan the athlete can return to Today. Saved sessions keep their existing list.
+
 ## What stays
 
 - Program and age rules: `programShape`, `completeIntake`, the birth month check, the restriction. Nothing about training calculations changes.
 - The saved equipment model (`{ mode, gear }`) and per-workout overrides.
 - Existing drafts: one saved at `about` or `reveal` resumes there. A draft with no equipment answer trains at the gym, as before.
-- Save plan sheet, sign-in, History and providers. Out of scope here.
-- About stays one step (birth month, year, experience). Its wheel and experience presentation are a separate Builder's slice inside `FirstRunAboutScreen`.
+- Account providers, verification email branding, beta invitations and tour timing.
 
 ## Truth rules for the reveal
 
@@ -33,7 +33,7 @@ The root `SPEC.md` is the redesign spec and code still points at it, so this liv
 
 Two device-only answers join the draft so the equipment step reads back as the athlete left it:
 
-- `equipmentPreset`: `gym`, `home` (some equipment) or `bodyweight`. Some equipment with nothing ticked is otherwise the same as bodyweight.
+- `equipmentPreset`: `gym`, `home` (some equipment) or `bodyweight`. A home selection with no gear sends the athlete back to Equipment before saving.
 - `homeGear`: the gear ticked under Some equipment, kept while another choice is selected.
 
 `equipmentSetup` is still what `completeIntake` receives.
@@ -43,6 +43,6 @@ Two device-only answers join the draft so the equipment step reads back as the a
 - New step name `equipment`. `step_index`: promise 0, sport 1, season 2, days 3, equipment 4, about 5, reveal 6. About and reveal each move up one, so funnels should key on `step`.
 - `first_run_step_advanced` from equipment carries `equipment_preset` (`gym`, `home`, `bodyweight`). No gear list.
 
-## Done when
+## Verification
 
-`node scripts/ci/run-bun-tests.mjs firstRun analytics flows`, `bunx jest first-run FirstRunIntake RevealAuth` and `bun run typecheck` pass, and `git diff --check` is clean. The parent thread runs the simulator, the Maestro journey, the full suite and review.
+Run `bun run test:ci`, `bun run typecheck` and the first-run, app-tour and history journeys. Check the keyboard on iPad using `.maestro/native/save-plan-keyboard.yaml`. Use a test account for all sign-up checks.

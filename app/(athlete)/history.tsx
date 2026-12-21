@@ -40,6 +40,7 @@ export default function HistoryPage() {
   }
 
   if (state.kind === 'empty') {
+    const { action } = state.journal
     return (
       <HistoryEmptyScreen
         sport={sport}
@@ -47,9 +48,9 @@ export default function HistoryPage() {
         hostTabBar
         journal={state.journal}
         onAction={() =>
-          router.navigate(
-            state.journal.action.target === 'program' ? '/(athlete)/program' : '/(athlete)'
-          )
+          action.target === 'workout'
+            ? navigation.toWorkout(action.templateId)
+            : router.navigate(action.target === 'program' ? '/(athlete)/program' : '/(athlete)')
         }
       />
     )
