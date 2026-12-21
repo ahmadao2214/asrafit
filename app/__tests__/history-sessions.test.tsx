@@ -60,6 +60,8 @@ jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
 
 import HistoryPage from '../(athlete)/history'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
+import { SportOwner } from '../../hooks/useRememberAthleteSport'
+import { rememberAthleteSport } from '../../lib/loadingMark'
 import { sportTheme } from '../../lib/sportTokens'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
@@ -118,6 +120,34 @@ describe('History tab', () => {
     expect(getByText('Loading…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
     expect(queryByTestId('history')).toBeNull()
     expect(queryByTestId('history-empty')).toBeNull()
+  })
+
+  it('waits for the sport before drawing an empty History board on a cold start', () => {
+    rememberAthleteSport(null)
+    mockProgram = undefined
+    const view = render(<HistoryPage />, { wrapper: AllTheProviders })
+    expect(view.getByTestId('history-loading')).toBeTruthy()
+    expect(view.queryByTestId('history-empty')).toBeNull()
+    mockProgram = { sportName: 'Soccer' }
+    view.rerender(<HistoryPage />)
+    expect(view.getByTestId('history-empty')).toBeTruthy()
+  })
+
+  it('ignores a previous account’s sport while a new program is pending', () => {
+    const page = (owner: string) => (
+      <SportOwner.Provider value={owner}>
+        <HistoryPage />
+      </SportOwner.Provider>
+    )
+    mockProgram = { sportName: 'Basketball' }
+    const view = render(page('first'), { wrapper: AllTheProviders })
+    expect(view.getByTestId('history-empty')).toBeTruthy()
+    mockProgram = undefined
+    view.rerender(page('second'))
+    expect(view.getByTestId('history-loading')).toBeTruthy()
+    mockProgram = { sportName: 'Soccer' }
+    view.rerender(page('second'))
+    expect(view.getByTestId('history-empty')).toBeTruthy()
   })
 
   it('stays loading while signed out (the queries skip)', () => {

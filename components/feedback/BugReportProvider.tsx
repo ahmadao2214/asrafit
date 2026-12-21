@@ -3,6 +3,7 @@ import { BackHandler, View } from 'react-native'
 import { useSegments } from 'expo-router'
 import { useAuth } from '../../hooks/useAuth'
 import { bugScreenForSegments, type BugScreen } from '../../lib/bugScreens'
+import { SportOwner, useRememberedSport } from '../../hooks/useRememberAthleteSport'
 import { BugReporter, RegisterSheet, type BugOrigin } from './BugAction'
 import { BugReportSheet } from './BugReportSheet'
 
@@ -43,6 +44,9 @@ export function BugReportProvider({ children }: { children: ReactNode }) {
   if (report && report.owner !== owner) setReport(null)
   const open = (origin: BugOrigin) => setReport({ ...origin, owner, anonymous: !user })
   const close = useCallback(() => setReport(null), [])
+  // The portal is outside the route theme. Follow its sport without running a
+  // program query here, so an error in that query cannot break bug reporting.
+  const sport = useRememberedSport(user?._id ?? null)
   const reporting = Boolean(report)
   const covered = sheetCount > 0 || reporting
   useEffect(() => {
@@ -63,7 +67,7 @@ export function BugReportProvider({ children }: { children: ReactNode }) {
           accessibilityElementsHidden={covered}
           importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         >
-          {children}
+          <SportOwner.Provider value={user?._id ?? null}>{children}</SportOwner.Provider>
         </View>
       </RegisterSheet.Provider>
       {report ? (
@@ -71,6 +75,7 @@ export function BugReportProvider({ children }: { children: ReactNode }) {
           open
           onOpenChange={close}
           anonymous={report.anonymous}
+          sport={report.anonymous ? undefined : (sport ?? undefined)}
           screenRoute={report.screen}
           control={report.control}
           source={report.control === 'error' ? 'error_boundary' : 'screen'}

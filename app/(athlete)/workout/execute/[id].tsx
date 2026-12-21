@@ -10,7 +10,6 @@ import { WarmupScreen } from '../../../../components/screens/training/WarmupScre
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
 import { useAthleteTheme } from '../../../../hooks/useAthleteTheme'
 import { useExecuteScreen } from '../../../../hooks/useExecuteScreen'
-import { DEFAULT_SPORT } from '../../../../lib/sportTokens'
 import { EXECUTE_ENTRY_DIRECT } from '../../../../lib/startWorkout'
 
 /**
@@ -50,9 +49,11 @@ export default function WorkoutExecutionScreen() {
 /** One visit to one session: everything here starts again on the next visit. */
 function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   const router = useRouter()
-  // the athlete's sport colours the exercise figure and its detail card; the rest of Execute
-  // keeps the default sport. `athlete` follows the gender on Profile and goes to the figure only.
-  const { sport, scheme, athlete } = useAthleteTheme()
+  // the athlete's sport colours every screen of the session: warm-up, logging, the figure and its
+  // detail card, the finish and the report sheet (#264). Until it is known the session shows its
+  // loading screen, never the default sport. `athlete` follows the gender on Profile and goes to
+  // the figure only.
+  const { sport, scheme, athlete, sportPending } = useAthleteTheme()
   // `from` is set when the workout detail opened this session (its origin
   // tab), and the detail sits under this screen. `entry=direct` marks a start
   // from Today's card: nothing of this workout sits under it. Today's Resume
@@ -111,10 +112,10 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     return () => sub.remove()
   }, [reportOpen, screen.handleHardwareBack])
 
-  if (screen.status === 'loading') {
+  if (screen.status === 'loading' || sportPending) {
     return (
       <WorkoutStatusScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         loading
         message="Loading workout…"
@@ -124,15 +125,13 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   }
 
   if (screen.status === 'finished' && screen.finish) {
-    return (
-      <FinishStripScreen sport={DEFAULT_SPORT} scheme={scheme} testID="finish" {...screen.finish} />
-    )
+    return <FinishStripScreen sport={sport} scheme={scheme} testID="finish" {...screen.finish} />
   }
 
   if (screen.status === 'warmup') {
     return (
       <WarmupScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         steps={screen.warmup.steps}
         minutes={screen.warmup.minutes}
@@ -157,7 +156,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   if (!screen.execute) {
     return (
       <WorkoutStatusScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         message="No exercises found in this workout"
         reportable
@@ -171,7 +170,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   return (
     <>
       <ExecuteScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         testID="execute"
         onReport={() => setReport(screen.report)}
@@ -185,7 +184,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
           source="workout_execute"
           screenRoute="workout_execute"
           workoutContext={report}
-          sport={DEFAULT_SPORT}
+          sport={sport}
           scheme={scheme}
         />
       ) : null}

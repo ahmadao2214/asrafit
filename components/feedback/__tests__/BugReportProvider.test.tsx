@@ -1,8 +1,10 @@
 import React from 'react'
-import { Text, TextInput } from 'react-native'
+import { StyleSheet, Text, TextInput } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
+import { rememberAthleteSport } from '../../../lib/loadingMark'
+import { sportTheme } from '../../../lib/sportTokens'
 import { BugReportProvider } from '../BugReportProvider'
 import { BugAction, useBugSubview } from '../BugAction'
 import { BugReportSheet } from '../BugReportSheet'
@@ -67,6 +69,24 @@ describe('Bug reporting entry points and privacy', () => {
     mockClerkUser = null
     mockUser = { _id: 'never-send', email: 'private@example.com' }
     mockSubmit.mockReset()
+  })
+
+  it('uses the current sport on a workout review report outside the route theme', async () => {
+    mockSegments = ['(athlete)', 'workout', 'review', '[id]']
+    rememberAthleteSport('Soccer', 'never-send')
+    try {
+      const view = render(<BugAction screen="workout_review" control="workout" />, {
+        wrapper: Providers,
+      })
+      fireEvent.press(view.getByTestId('report-bug'))
+      const choice = await view.findByTestId('bug-severity-annoying')
+      const color = () => StyleSheet.flatten(choice.props.style).borderColor
+      expect(color()).toBe(sportTheme('soccer', 'whiteboard').marker.hex)
+      act(() => rememberAthleteSport('Track', 'never-send'))
+      expect(color()).toBe(sportTheme('track', 'whiteboard').marker.hex)
+    } finally {
+      act(() => rememberAthleteSport(null))
+    }
   })
 
   it('keeps an anonymous error draft private through account resolution and clears it on replacement', async () => {

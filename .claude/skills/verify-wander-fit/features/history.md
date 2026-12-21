@@ -25,5 +25,6 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_
 
 ## Gotchas
 
+- The tab bar under History and Profile (`athlete-tab-bar`, drawn by `app/(athlete)/_layout.tsx`) lights the active tab in the athlete's sport marker, not basketball's (#264). It draws nothing until that sport is known. Maestro can't read colours: the guard is `app/__tests__/athlete-tabs.test.tsx`.
 - Regression for PR #105: History previously read the trainer-era `workoutSessions` table, so it was empty for every GPP athlete. It now reads `gppWorkoutSessions.getHistory`.
 - Direct cold navigation to `/history` waits for Clerk's `useUser().isLoaded` before evaluating auth redirects so authenticated sessions do not bounce to Today or blank out.
