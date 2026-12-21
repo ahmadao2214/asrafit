@@ -180,9 +180,7 @@ describe('Profile name', () => {
     const view = renderProfile()
     fireEvent.press(view.getByTestId('profile-title-action'))
     expect(view.getByTestId('name-sheet-input').props.value).toBe('Test Athlete')
-    expect(view.getByTestId('name-sheet-email')).toHaveTextContent(
-      'Emailathlete@example.comChanging your email comes later.'
-    )
+    expect(view.getByTestId('name-sheet-email')).toHaveTextContent(/^Emailathlete@example\.com$/)
     expect(view.queryByDisplayValue('athlete@example.com')).toBeNull()
     expect(view.getByTestId('name-sheet-save')).toBeDisabled()
     fireEvent.changeText(view.getByTestId('name-sheet-input'), '  Test Athlete ')

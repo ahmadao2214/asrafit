@@ -20,7 +20,6 @@ export interface NameSheetProps {
   /** The saved name as the sheet opened. */
   saved: string
   submitted?: string
-  /** Shown read-only: changing the email comes later. */
   email?: string | null
   onSave: (name: string) => void
   saving?: boolean
@@ -71,7 +70,6 @@ function NameEditor({
         <YStack gap="$1" testID={`${testID}-email`}>
           <FieldLabel>Email</FieldLabel>
           <Body>{email}</Body>
-          <Supporting>Changing your email comes later.</Supporting>
         </YStack>
       ) : null}
       {error ? <FeedbackError testID={`${testID}-error`}>{error}</FeedbackError> : null}
@@ -87,7 +85,7 @@ function NameEditor({
   )
 }
 
-/** Profile's name: edit it, then Save or Cancel. Email is shown but can't change here yet. */
+/** Edit the profile name. The email address is read-only. */
 export function NameSheet({
   open,
   onOpenChange,

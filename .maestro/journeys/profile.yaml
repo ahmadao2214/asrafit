@@ -137,13 +137,15 @@ url: ${VERIFY_URL}
 - tapOn:
     id: 'profile-title-action|Name, .*'
 - extendedWaitUntil:
-    visible: 'Changing your email comes later.'
+    visible:
+      id: name-sheet-email
     timeout: 15000
 - takeScreenshot: 02d-name-sheet
 - tapOn:
     id: 'name-sheet-cancel|Cancel'
 - extendedWaitUntil:
-    notVisible: 'Changing your email comes later.'
+    notVisible:
+      id: name-sheet-email
     timeout: 15000
 - tapOn:
     id: 'profile-title-action|Name, .*'
@@ -158,7 +160,8 @@ url: ${VERIFY_URL}
 - tapOn:
     id: 'name-sheet-save|Save'
 - extendedWaitUntil:
-    notVisible: 'Changing your email comes later.'
+    notVisible:
+      id: name-sheet-email
     timeout: 30000
 - extendedWaitUntil:
     visible:
