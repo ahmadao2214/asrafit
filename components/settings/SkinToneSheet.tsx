@@ -81,6 +81,9 @@ function PreviewUnavailable({
 export const SKIN_TONE_SAVE_ERROR =
   "Couldn't save this on your device. It shows until the app closes. Tap a tone to try again."
 
+/** Said when a choice made after the sheet closed couldn't be kept. */
+export const SKIN_TONE_NOT_KEPT = "Skin tone couldn't be saved on this device."
+
 /**
  * Settings → Exercise figure → Skin tone. A tap applies at once and the preview redraws the
  * athlete in the same pose, kit and board lighting a workout uses. B is the default and one
@@ -97,12 +100,18 @@ export function SkinToneSheet({
   saveFailed = false,
 }: SkinToneSheetProps) {
   const roles = useSystemRoles({ sport, scheme })
-  // iOS has no live regions: say the failure once when it appears
+  // Say a failure once, when it happens; never again on a remount or on reopening. While
+  // open, the sheet's message is a live region (Android, web) and iOS, which has none, is
+  // told here. While closed, the Settings row carries the note and nothing announces it, so
+  // the native screen readers are told here too.
+  const failedBefore = useRef(saveFailed)
   useEffect(() => {
-    if (saveFailed && Platform.OS === 'ios') {
-      AccessibilityInfo.announceForAccessibility(SKIN_TONE_SAVE_ERROR)
-    }
-  }, [saveFailed])
+    const appeared = saveFailed && !failedBefore.current
+    failedBefore.current = saveFailed
+    if (!appeared || Platform.OS === 'web') return
+    if (open && Platform.OS !== 'ios') return
+    AccessibilityInfo.announceForAccessibility(open ? SKIN_TONE_SAVE_ERROR : SKIN_TONE_NOT_KEPT)
+  }, [saveFailed, open])
   const swatches = useRef(new Map<SkinTone, { focus?: () => void } | null>())
   // Web: one tab stop for the group (the chosen tone); arrows move the choice and focus with it
   const radioKeys = (tone: SkinTone) =>
@@ -235,7 +244,12 @@ export function SkinToneSheet({
             <TextAction
               label="Use default"
               accessibilityLabel={`Use default skin tone, ${skinToneLabel(DEFAULT_SKIN_TONE)}`}
-              onPress={() => onChange(DEFAULT_SKIN_TONE)}
+              onPress={() => {
+                // the button goes away with the choice: on web, move focus to the tone it
+                // chose first, so it isn't dropped on the page behind the sheet
+                if (Platform.OS === 'web') swatches.current.get(DEFAULT_SKIN_TONE)?.focus?.()
+                onChange(DEFAULT_SKIN_TONE)
+              }}
               testID="settings-skin-tone-reset"
             />
           </XStack>

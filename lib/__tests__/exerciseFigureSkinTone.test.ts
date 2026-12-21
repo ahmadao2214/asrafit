@@ -245,6 +245,115 @@ describe('createSkinToneStore', () => {
     expect(store.get()).toBe('b')
   })
 
+  it('keeps a failed save on the store after the choice resolves, until a retry is kept', async () => {
+    const { data, storage } = memoryStorage()
+    let fail = true
+    const store = createSkinToneStore({
+      ...storage,
+      setItem: (key, value) =>
+        fail ? Promise.reject(new Error('quota')) : storage.setItem(key, value),
+    })
+    await store.bind('athlete1')
+    expect(store.saveFailed()).toBe(false)
+    const seen: boolean[] = []
+    store.subscribe(() => seen.push(store.saveFailed()))
+    expect(await store.choose('e')).toBe('failed')
+    // nobody has to be listening when it fails (the sheet closed, or Settings left)
+    expect(store.saveFailed()).toBe(true)
+    expect(store.get()).toBe('e')
+    // a failed retry keeps it, a kept one clears it
+    expect(await store.choose('d')).toBe('failed')
+    expect(store.saveFailed()).toBe(true)
+    fail = false
+    expect(await store.choose('e')).toBe('saved')
+    expect(store.saveFailed()).toBe(false)
+    expect(data.get(SKIN_TONE_KEY_PREFIX + 'athlete1')).toBe('e')
+    expect(seen.filter((v, i) => v !== seen[i - 1])).toEqual([false, true, false])
+  })
+
+  it('a kept reset also clears a failed save', async () => {
+    let fail = true
+    const store = createSkinToneStore({
+      getItem: async () => null,
+      setItem: () => (fail ? Promise.reject(new Error('quota')) : Promise.resolve()),
+      removeItem: async () => {},
+    })
+    await store.bind('athlete1')
+    await store.choose('c')
+    expect(store.saveFailed()).toBe(true)
+    fail = false
+    expect(await store.reset()).toBe('saved')
+    expect(store.saveFailed()).toBe(false)
+  })
+
+  it('only the latest choice says whether the save failed', async () => {
+    const pending: Array<{ ok: boolean; settle: () => void }> = []
+    const store = createSkinToneStore({
+      getItem: async () => null,
+      setItem: (_key, value) =>
+        new Promise<void>((resolve, reject) =>
+          pending.push({
+            ok: value !== 'a',
+            settle: () => (value === 'a' ? reject(new Error('busy')) : resolve()),
+          })
+        ),
+      removeItem: async () => {},
+    })
+    await store.bind('athlete1')
+    const first = store.choose('a')
+    const second = store.choose('d')
+    for (let i = 0; i < 2; i++) {
+      while (pending.length === 0) await Promise.resolve()
+      pending.shift()?.settle()
+    }
+    expect(await Promise.all([first, second])).toEqual(['superseded', 'saved'])
+    // the earlier tap failed, but the tone on screen was kept: nothing to report
+    expect(store.saveFailed()).toBe(false)
+  })
+
+  it("never shows one athlete's failed save to another", async () => {
+    let failFor: string | null = 'athlete1'
+    const { storage } = memoryStorage()
+    const store = createSkinToneStore({
+      ...storage,
+      setItem: (key, value) =>
+        key === SKIN_TONE_KEY_PREFIX + failFor
+          ? Promise.reject(new Error('quota'))
+          : storage.setItem(key, value),
+    })
+    await store.bind('athlete1')
+    await store.choose('e')
+    expect(store.saveFailed()).toBe(true)
+    await store.bind('athlete2')
+    expect(store.saveFailed()).toBe(false)
+    expect(store.get()).toBe('b')
+    await store.bind(null)
+    expect(store.saveFailed()).toBe(false)
+    // back to the first athlete: the tone on the device is what shows, so nothing failed
+    failFor = null
+    await store.bind('athlete1')
+    expect(store.saveFailed()).toBe(false)
+    expect(store.get()).toBe('b')
+  })
+
+  it('a failure that lands after a change of athlete does not flag the new one', async () => {
+    let reject: (error: Error) => void = () => {}
+    const store = createSkinToneStore({
+      getItem: async () => null,
+      setItem: () => new Promise<void>((_, fail) => (reject = fail)),
+      removeItem: async () => {},
+    })
+    await store.bind('athlete1')
+    const choice = store.choose('d')
+    await Promise.resolve()
+    await Promise.resolve()
+    const switching = store.bind('athlete2')
+    reject(new Error('locked'))
+    expect(await choice).toBe('superseded')
+    await switching
+    expect(store.saveFailed()).toBe(false)
+  })
+
   it('arrow keys move the choice to the neighbouring tone, wrapping at the ends', () => {
     expect(skinToneForKey('b', 'ArrowRight')).toBe('c')
     expect(skinToneForKey('b', 'ArrowDown')).toBe('c')

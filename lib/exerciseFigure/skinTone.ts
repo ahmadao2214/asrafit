@@ -108,10 +108,15 @@ export type SkinToneSaveResult = 'saved' | 'failed' | 'superseded'
  * athlete's figure uses. `bind` switches athletes; anyone without a saved choice gets B.
  * Writes run one at a time in the order they were chosen, so the last tap is what lands
  * on the device, and a write never rejects: its result says whether it was kept.
+ *
+ * `saveFailed` says the signed-in athlete's latest choice is on screen but not on the
+ * device. It lives here, not in a screen, so it outlasts closing the sheet and leaving
+ * Settings; a later choice that is kept clears it, and a change of athlete forgets it.
  */
 export function createSkinToneStore(storage: SkinToneStorage) {
   let athleteId: string | null = null
   let tone: SkinTone = DEFAULT_SKIN_TONE
+  let failed = false
   let loadToken = 0
   let choiceToken = 0
   let writes: Promise<unknown> = Promise.resolve()
@@ -122,6 +127,11 @@ export function createSkinToneStore(storage: SkinToneStorage) {
   const setCurrent = (next: SkinTone) => {
     if (tone === next) return
     tone = next
+    emit()
+  }
+  const setFailed = (next: boolean) => {
+    if (failed === next) return
+    failed = next
     emit()
   }
   const keyFor = (id: string) => SKIN_TONE_KEY_PREFIX + id
@@ -145,11 +155,14 @@ export function createSkinToneStore(storage: SkinToneStorage) {
       ok = false
     }
     if (token !== choiceToken || id !== athleteId) return 'superseded'
+    setFailed(!ok)
     return ok ? 'saved' : 'failed'
   }
 
   return {
     get: (): SkinTone => tone,
+    /** The signed-in athlete's latest choice is shown but couldn't be kept on the device. */
+    saveFailed: (): boolean => failed,
     athlete: (): string | null => athleteId,
     subscribe(listener: () => void): () => void {
       listeners.add(listener)
@@ -164,6 +177,7 @@ export function createSkinToneStore(storage: SkinToneStorage) {
       // an earlier athlete's pending write can no longer speak for this one
       choiceToken++
       const token = ++loadToken
+      setFailed(false)
       setCurrent(DEFAULT_SKIN_TONE)
       if (id === null) return
       let saved: string | null = null

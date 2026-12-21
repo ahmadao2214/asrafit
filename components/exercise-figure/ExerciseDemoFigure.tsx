@@ -25,7 +25,7 @@ export interface ExerciseDemoFigureProps {
   maxHeight?: number
   /** What the card shows without the figure: switch off (development), no motion, no WebGPU, or a GPU error. */
   fallback: ReactNode
-  /** Hide the decorative canvas from assistive tech. */
+  /** Hide the decorative canvas from assistive tech. The fallback stays readable. */
   hideCanvasFromAccessibility?: boolean
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void

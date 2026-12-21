@@ -1,8 +1,14 @@
 import React, { useState } from 'react'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
-import { SkinToneSheet, SKIN_TONE_PREVIEW_SLUG, SKIN_TONE_SAVE_ERROR } from '../SkinToneSheet'
+import {
+  SkinToneSheet,
+  SKIN_TONE_NOT_KEPT,
+  SKIN_TONE_PREVIEW_SLUG,
+  SKIN_TONE_SAVE_ERROR,
+} from '../SkinToneSheet'
 import type { SkinTone } from '../../../lib/exerciseFigure/skinTone'
 
 const mockFigure = jest.fn()
@@ -149,5 +155,109 @@ describe('SkinToneSheet', () => {
     expect(view.getByText(SKIN_TONE_SAVE_ERROR)).toBeTruthy()
     // the shown choice is kept
     expect(view.getByTestId('settings-skin-tone-d').props.accessibilityState.checked).toBe(true)
+  })
+
+  describe('saying a failed save', () => {
+    const os = Platform.OS
+    let announce: jest.SpyInstance
+    const setOS = (value: string) =>
+      Object.defineProperty(Platform, 'OS', { value, configurable: true })
+    beforeEach(() => {
+      announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => {})
+    })
+    afterEach(() => {
+      announce.mockRestore()
+      setOS(os)
+    })
+    const sheet = (open: boolean, saveFailed: boolean) => (
+      <TamaguiProvider config={config}>
+        <SkinToneSheet
+          open={open}
+          value="e"
+          onChange={() => {}}
+          onClose={() => {}}
+          sport="basketball"
+          scheme="chalkboard"
+          saveFailed={saveFailed}
+        />
+      </TamaguiProvider>
+    )
+
+    it('never says a failure that was already there when it mounted', async () => {
+      setOS('ios')
+      const view = render(sheet(false, true))
+      await act(async () => {})
+      view.rerender(sheet(true, true))
+      await act(async () => {})
+      expect(announce).not.toHaveBeenCalled()
+    })
+
+    it('says a new failure once: on iOS while open, where there is no live region', async () => {
+      setOS('ios')
+      const view = render(sheet(true, false))
+      await act(async () => {})
+      view.rerender(sheet(true, true))
+      await act(async () => {})
+      view.rerender(sheet(false, true))
+      await act(async () => {})
+      view.rerender(sheet(true, true))
+      await act(async () => {})
+      expect(announce.mock.calls).toEqual([[SKIN_TONE_SAVE_ERROR]])
+    })
+
+    it("leaves an open sheet's failure to its live region on Android", async () => {
+      setOS('android')
+      const view = render(sheet(true, false))
+      await act(async () => {})
+      view.rerender(sheet(true, true))
+      await act(async () => {})
+      expect(view.getByTestId('settings-skin-tone-error').props.accessibilityLiveRegion).toBe(
+        'polite'
+      )
+      expect(announce).not.toHaveBeenCalled()
+    })
+
+    it('says a failure that lands after the sheet closed, on iOS and Android', async () => {
+      for (const platform of ['ios', 'android']) {
+        setOS(platform)
+        announce.mockClear()
+        const view = render(sheet(false, false))
+        await act(async () => {})
+        view.rerender(sheet(false, true))
+        await act(async () => {})
+        expect({ platform, calls: announce.mock.calls }).toEqual({
+          platform,
+          calls: [[SKIN_TONE_NOT_KEPT]],
+        })
+        view.unmount()
+      }
+    })
+  })
+
+  it('on web, Use default moves focus to the default swatch before it goes away', async () => {
+    const os = Platform.OS
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true })
+    try {
+      const order: string[] = []
+      const onChange = jest.fn((next: SkinTone) => order.push(`choose ${next}`))
+      const view = render(<Harness initial="e" onChange={onChange} />)
+      await act(async () => {})
+      // the default swatch's node (Jest's View stand-in) records the focus it is given
+      const node = view.UNSAFE_root.findAll(
+        (n) =>
+          n.props.testID === 'settings-skin-tone-b' &&
+          typeof (n.instance as { focus?: unknown } | null)?.focus === 'function'
+      )[0]?.instance as { focus: () => void }
+      jest.spyOn(node, 'focus').mockImplementation(() => order.push('focus default'))
+      fireEvent.press(view.getByTestId('settings-skin-tone-reset'))
+      expect(order).toEqual(['focus default', 'choose b'])
+      expect(view.queryByTestId('settings-skin-tone-reset')).toBeNull()
+      // the default swatch is now the group's one tab stop
+      expect(view.getByTestId('settings-skin-tone-b').props.tabIndex).toBe(0)
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: os, configurable: true })
+    }
   })
 })

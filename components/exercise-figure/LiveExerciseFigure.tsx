@@ -30,7 +30,7 @@ export interface LiveExerciseFigureProps {
   maxHeight?: number
   /** Shown where the figure cannot be drawn (no WebGPU, or a GPU error). */
   fallback: ReactNode
-  /** Hide the decorative canvas from assistive tech. */
+  /** Hide the decorative canvas from assistive tech. The fallback stays readable. */
   hideCanvasFromAccessibility?: boolean
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void
@@ -90,24 +90,23 @@ export function LiveExerciseFigure({
   return (
     // touches pass through: the card under it owns the swipe between exercises
     <View pointerEvents="none" style={{ alignItems: 'center' }} testID="exercise-demo-figure">
-      <View aria-hidden={hideCanvasFromAccessibility || undefined} testID="exercise-demo-canvas">
-        <ExerciseFigure
-          key={attempt}
-          createRenderer={player.createRenderer}
-          getPacked={getPacked}
-          propSdf={propSdf}
-          palette={palette}
-          initialTime={initialTime}
-          width={width}
-          height={height}
-          paused={reducedMotion !== false}
-          fallback={fallback}
-          onError={() => {
-            setFailedClip(clip)
-            onUnavailable?.()
-          }}
-        />
-      </View>
+      <ExerciseFigure
+        key={attempt}
+        createRenderer={player.createRenderer}
+        getPacked={getPacked}
+        propSdf={propSdf}
+        palette={palette}
+        initialTime={initialTime}
+        width={width}
+        height={height}
+        paused={reducedMotion !== false}
+        fallback={fallback}
+        decorative={hideCanvasFromAccessibility}
+        onError={() => {
+          setFailedClip(clip)
+          onUnavailable?.()
+        }}
+      />
     </View>
   )
 }

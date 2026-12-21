@@ -61,8 +61,36 @@ url: ${VERIFY_URL}
       id: "Skin tone, Dark"
     timeout: 15000
 - takeScreenshot: 00-skin-tone-dark
-# Back to Today through the home URL: the app loads again and reads the saved
-# tone from this browser, as a relaunch would.
+# Reload: opening the URL loads the app again, as a relaunch would, so Settings
+# must read Dark back from this browser. A tone that was only held in memory
+# shows Medium light here.
+- openLink: ${output.signOutUrl}
+- extendedWaitUntil:
+    visible:
+      id: "profile-app-settings|App settings"
+    timeout: 90000
+- tapOn:
+    id: "profile-app-settings|App settings"
+- extendedWaitUntil:
+    visible:
+      id: settings-title
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        id: "Skin tone, Dark"
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 50%
+          duration: 500
+- assertVisible:
+    id: "Skin tone, Dark"
+- assertNotVisible:
+    id: "Skin tone, Medium light"
+- takeScreenshot: 00b-skin-tone-after-reload
+# Back to Today through the home URL.
 - evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.todayUrl = base + '/'}
 - openLink: ${output.todayUrl}
 - extendedWaitUntil:

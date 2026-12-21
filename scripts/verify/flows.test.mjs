@@ -662,6 +662,13 @@ describe('app settings skin tone journey (#250)', () => {
       (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-e|Dark skin tone',
       (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-done|Done',
       (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'Skin tone, Dark',
+      (s) => s.name === 'takeScreenshot' && s.value === '00-skin-tone-dark',
+      // the reload, then Settings again: the tone must come back from the device
+      (s) => s.name === 'openLink',
+      (s) => s.name === 'tapOn' && s.id === 'profile-app-settings|App settings',
+      (s) => s.name === 'assertVisible' && s.id === 'Skin tone, Dark',
+      (s) => s.name === 'assertNotVisible' && s.id === 'Skin tone, Medium light',
+      (s) => s.name === 'takeScreenshot' && s.value === '00b-skin-tone-after-reload',
       (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'today-workout-card',
       (s) => s.name === 'tapOn' && s.id?.startsWith('today-open-workout|'),
       (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'execute-title',

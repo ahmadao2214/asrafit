@@ -14,7 +14,7 @@ import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { AssistantAccessSheet } from '../../components/settings/AssistantAccessSheet'
 import { TrainingEquipmentSheet } from '../../components/settings/TrainingEquipmentSheet'
 import { SkinToneSheet } from '../../components/settings/SkinToneSheet'
-import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
+import { useActiveSkinTone, useSkinToneSaveFailed } from '../../hooks/useFigureSkinTone'
 import { athleteForGender } from '../../lib/exerciseFigure/athlete'
 import { skinToneLabel, type SkinTone } from '../../lib/exerciseFigure/skinTone'
 import { skinToneStore } from '../../lib/exerciseFigure/skinToneStorage'
@@ -146,18 +146,14 @@ export default function AthleteSettingsScreen() {
   const [disclaimerOpen, setDisclaimerOpen] = useState(false)
   // A display preference kept on this device for this athlete only, never sent anywhere
   const skinTone = useActiveSkinTone()
+  // The store keeps the latest failed save for the signed-in athlete only, so it outlasts
+  // Done and leaving Settings, and a later kept choice clears it
+  const skinToneSaveFailed = useSkinToneSaveFailed()
   const [skinToneFor, setSkinToneFor] = useState<string | null>(null)
-  // The athlete whose latest choice couldn't be kept. Only the latest write speaks (a
-  // superseded one says nothing), and another athlete never sees it.
-  const [skinToneFailedFor, setSkinToneFailedFor] = useState<string | null>(null)
-  const chooseSkinTone = async (athleteId: string, next: SkinTone) => {
+  const chooseSkinTone = (athleteId: string, next: SkinTone) => {
     // only the signed-in athlete's own store is written
     if (skinToneStore.athlete() !== athleteId) return
-    const result = await skinToneStore.choose(next)
-    if (result === 'failed') setSkinToneFailedFor(athleteId)
-    else if (result === 'saved') {
-      setSkinToneFailedFor((current) => (current === athleteId ? null : current))
-    }
+    void skinToneStore.choose(next)
   }
   const [deleteOpen, setDeleteOpen] = useState(false)
 
@@ -177,6 +173,8 @@ export default function AthleteSettingsScreen() {
         scheme={scheme}
         equipmentSetup={equipmentSetup ?? undefined}
         skinToneLabel={user ? skinToneLabel(skinTone) : undefined}
+        // the open sheet says it itself; the row says it once the sheet is closed
+        skinToneSaveFailed={skinToneSaveFailed && skinToneFor !== user?._id}
         connectorAddress={address}
         showAssistant={Boolean(user) && (assistant.eligible === true || assistantRestricted)}
         assistantExpanded={assistantExpanded}
@@ -223,8 +221,8 @@ export default function AthleteSettingsScreen() {
                 key={`skin-${user._id}`}
                 open={skinToneFor === user._id}
                 value={skinTone}
-                onChange={(next) => void chooseSkinTone(user._id, next)}
-                saveFailed={skinToneFailedFor === user._id}
+                onChange={(next) => chooseSkinTone(user._id, next)}
+                saveFailed={skinToneSaveFailed}
                 onClose={() => setSkinToneFor((current) => (current === user._id ? null : current))}
                 sport={sport}
                 scheme={scheme}
