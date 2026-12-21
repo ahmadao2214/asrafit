@@ -233,6 +233,38 @@ describe('feedback sheets with the Android keyboard open', () => {
     }
   )
 
+  // Measured in Expo Go 58 on Android 16: the safe area grows by the keyboard,
+  // and the window height leaves out the system bars while the portal does not.
+  it.each(['keyboard first', 'inset first'])(
+    'counts the keyboard once when the safe area grows to include it (%s)',
+    (order) => {
+      const inset = (bottom: number) => (mockInsets = { top: 51.81, bottom, left: 0, right: 0 })
+      inset(48)
+      const { getByTestId, layout, snap } = openWithKeyboard('Idea', 814.48, 0, 914.29)
+      emit('keyboardDidHide')
+      if (order === 'inset first') {
+        inset(336.38)
+        layout(914.28)
+      }
+      emit('keyboardDidShow', { endCoordinates: { height: 288.38 } })
+      inset(336.38)
+      // A new height re-renders the sheet, so it reads the new inset.
+      layout(914.28)
+      layout(914.29)
+      const scroll = getByTestId('feature-request-sheet-sheet-scroll')
+      expect(num(styleOf(scroll).marginBottom)).toBeCloseTo(336.38 + 12)
+      expect(within(scroll).queryByTestId('feature-request-sheet-close')).toBeNull()
+      expect(snap()).toBe(92)
+    }
+  )
+
+  it('adds a short keyboard toolbar to a navigation bar that is taller than it', () => {
+    mockInsets = { top: 24, bottom: 48, left: 0, right: 0 }
+    const { getByTestId } = openWithKeyboard('Idea', 900, 40)
+    const scroll = getByTestId('feature-request-sheet-sheet-scroll')
+    expect(num(styleOf(scroll).marginBottom)).toBe(100)
+  })
+
   it('keeps the field mounted and Close in place as the keyboard opens and hides', () => {
     const { getByTestId } = openWithKeyboard('Bug', 450, 266)
     const scroll = () => within(getByTestId('bug-report-sheet-sheet-scroll'))
