@@ -86,7 +86,14 @@ jest.mock('../../convex/_generated/api', () => ({
   },
 }))
 
+let mockBlur: () => void
 jest.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => () => void) => {
+    jest.requireActual('react').useEffect(() => {
+      mockBlur = effect()
+      return mockBlur
+    }, [effect])
+  },
   useRouter: () => ({
     back: mockBack,
     push: mockPush,
@@ -346,6 +353,16 @@ describe('Workout detail', () => {
       view.rerender(<WorkoutDetailRoute />)
       mockParams = { id: 'template_1' }
       view.rerender(<WorkoutDetailRoute />)
+      fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
+      expect(skip(view)).not.toHaveTextContent('Undo skip')
+    })
+
+    it('forgets them when Back leaves the detail mounted in another tab', () => {
+      const view = renderRoute()
+      fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
+      fireEvent.press(skip(view))
+      expect(skip(view)).toHaveTextContent('Undo skip')
+      act(() => mockBlur())
       fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
       expect(skip(view)).not.toHaveTextContent('Undo skip')
     })

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useFocusEffect } from 'expo-router'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
@@ -59,10 +60,15 @@ export function useWorkoutEquipment(
   useEffect(() => {
     if (preview) setPrevious(preview)
   }, [preview])
-  useEffect(() => {
-    setDraft(undefined)
-    setPrevious(undefined)
-  }, [id, locked])
+  // Back can switch tabs without unmounting this route. End the visit on blur.
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        setDraft(undefined)
+        setPrevious(undefined)
+      }
+    }, [id, locked])
+  )
   const updating = !!selection && !!base?.equipmentSetup && preview === undefined
   const template =
     selection && base?.equipmentSetup
