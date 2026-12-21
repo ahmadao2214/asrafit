@@ -1,4 +1,5 @@
 import React from 'react'
+import { Text } from 'react-native'
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native'
 import * as Haptics from 'expo-haptics'
 import { CoachSealBoard } from '../CoachSealBoard'
@@ -10,6 +11,7 @@ import {
   recordMockCanvasCalls,
   setMockTypeface,
 } from '../../../jest/skiaMock'
+import { sealScale } from '../../../lib/coachSealEngine'
 import { buildFinishClapDeck } from '../../../lib/workoutScreens'
 
 type Deck = ReturnType<typeof buildFinishClapDeck>
@@ -163,6 +165,47 @@ describe('CoachSealBoard (native)', () => {
       expect(r.getByText('7,485', HIDDEN)).toBeTruthy()
       expect(buzzes()).toBe(0)
       clearMockCanvasCalls()
+      r.unmount()
+    })
+
+    const heroStyle = (r: ReturnType<typeof render>, hero: string) => {
+      const text = r.getByText(hero, HIDDEN)
+      expect(text.props.allowFontScaling).toBe(false)
+      return Object.assign({}, ...[text.props.style].flat()) as { fontSize: number }
+    }
+
+    // One scale for the lettering and the seal: on a 288 pt board the seal is 0.847 of reference
+    it('scales the lettering with the seal on a narrow board, and keeps it through layout', () => {
+      const narrow = 75 * sealScale(288, 232).scale
+      const first = render(board())
+      fireEvent(first.getByTestId('board'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 288, height: 232 } },
+      })
+      expect(heroStyle(first, '7,485').fontSize).toBeCloseTo(narrow)
+      first.unmount()
+      // The next board guesses the width it will measure: no resize on its first layout
+      const r = render(board())
+      expect(heroStyle(r, '7,485').fontSize).toBeCloseTo(narrow)
+      fireEvent(r.getByTestId('board'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 288, height: 232 } },
+      })
+      expect(heroStyle(r, '7,485').fontSize).toBeCloseTo(narrow)
+      r.unmount()
+    })
+
+    it('fits a long eyebrow to the seal in fixed metrics, one line per text', () => {
+      const deck = buildFinishClapDeck({
+        ...base,
+        newPR: { load: 240, liftName: 'Trap Bar Deadlift', single: false },
+      })
+      const r = render(board(deck))
+      const lines = r
+        .UNSAFE_getAllByType(Text)
+        .filter((t) => t.props.allowFontScaling === false && t.props.numberOfLines === 1)
+        .map((t) => String(t.props.children))
+      // Eyebrow (wrapped at its dot), hero and unit: every word of the eyebrow is drawn
+      expect(lines.join(' ')).toContain(deck[0].eyebrow.replace(' · ', ' '))
+      expect(lines.length).toBeGreaterThanOrEqual(4)
       r.unmount()
     })
 

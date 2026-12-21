@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Dimensions,
   PixelRatio,
   StyleSheet,
   Text,
@@ -40,9 +41,6 @@ import type { FinishClapCard } from '../../lib/workoutScreens'
 import {
   ENAMEL,
   EYEBROW_BASELINE,
-  HERO_MAX_WIDTH,
-  LABEL_SIZE,
-  SEAL_INNER_RADIUS,
   EYEBROW_SPACING,
   FLIP_PERSPECTIVE,
   LANDING_MS,
@@ -54,7 +52,6 @@ import {
   createCoachSeal,
   createSealFrameLoop,
   eraserSweeps,
-  heroBaseSize,
   heroLayout,
   labelLayout,
   lcg,
@@ -547,101 +544,136 @@ function recordFace(
   return recorder.finishRecordingAsPicture()
 }
 
-/** Lettering scale under Reduce Motion: from the height alone, so the first layout never resizes it. */
-const letteringScale = (height: number) => sealScale(Number.MAX_SAFE_INTEGER, height).scale
+/** The last width a board measured: the next board's guess before its own layout. */
+let lastBoardWidth = 0
+
+/**
+ * Under Reduce Motion, the one scale for the lettering and the seal. Before
+ * the board is measured it guesses from the last board (else the window), so
+ * the lettering is there on the first paint; once measured both layers use
+ * the board's own fit, as Skia does.
+ */
+const boardScale = (width: number, height: number) =>
+  sealScale(
+    width > 0 ? width : lastBoardWidth > 0 ? lastBoardWidth : Dimensions.get('window').width,
+    height
+  ).scale
+
+/** Advance widths in em, a little generous: before Skia's fonts load, the lettering is laid out with these. */
+const bodyEm: Measure = (text, size) =>
+  Array.from(text).reduce(
+    (sum, ch) =>
+      sum +
+      size *
+        (/[MW]/.test(ch)
+          ? 0.92
+          : /[I1.,:·'’]/.test(ch)
+            ? 0.3
+            : ch === ' '
+              ? 0.28
+              : /[a-z]/.test(ch)
+                ? 0.6
+                : 0.72),
+    0
+  )
+const displayEm: Measure = (text, size) =>
+  Array.from(text).reduce(
+    (sum, ch) =>
+      sum + size * (/[.,]/.test(ch) ? 0.22 : ch === ' ' ? 0.2 : ch === '/' ? 0.36 : 0.52),
+    0
+  )
+
+/** A line box's top for a baseline, at `lineHeight` 1.25: the faces sit about 0.95 em down it. */
+const lineTop = (baseline: number, size: number) => baseline - size * 0.95
 
 /**
  * Under Reduce Motion, the active card's lettering in the app's own faces,
- * where the seal draws it, from the first paint and above both canvases.
- * Skia adds only the decoration (ground, seal line, understroke) once its
- * fonts and textures are ready. Hidden from screen readers and touches.
+ * laid out by the seal's own label and hero layouts at the seal's scale, from
+ * the first paint and above both canvases. It is part of the graphic, so it
+ * keeps the seal's fixed metrics (no system text scaling); the button's label
+ * carries the full text. Skia adds only the decoration (ground, seal line,
+ * understroke). Hidden from screen readers and touches.
  */
 function StaticCard({
   card,
+  scale: s,
   height,
   words,
 }: {
   card: FinishClapCard
+  scale: number
   height: number
   words: string
 }) {
-  const s = letteringScale(height)
   const cy = height / 2
-  const hero = heroBaseSize(card.hero) * s
-  const label = LABEL_SIZE * s
-  const line = {
-    position: 'absolute' as const,
-    left: 0,
-    right: 0,
-    textAlign: 'center' as const,
-    color: words,
-    includeFontPadding: false,
-  }
+  const eyebrow = labelLayout(card.eyebrow, bodyEm, {
+    baseline: EYEBROW_BASELINE,
+    spacing: EYEBROW_SPACING,
+    wrap: true,
+  })
+  const unit = labelLayout(card.unit, bodyEm, {
+    baseline: UNIT_BASELINE,
+    spacing: UNIT_SPACING,
+    wrap: false,
+  })
+  const hero = heroLayout(card.hero, displayEm)
+  const label = (layout: LabelLayout) =>
+    layout.lines.map((line) => (
+      <Text
+        key={`${line.baseline}|${line.text}`}
+        allowFontScaling={false}
+        numberOfLines={1}
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: cy + lineTop(line.baseline, layout.size) * s,
+          // RN spaces after the last letter too: pad it back to the centre
+          paddingLeft: layout.spacing * s,
+          textAlign: 'center',
+          color: words,
+          includeFontPadding: false,
+          fontFamily: 'PlusJakartaSansBold',
+          fontSize: layout.size * s,
+          lineHeight: layout.size * 1.25 * s,
+          letterSpacing: layout.spacing * s,
+          transform: [{ scaleX: layout.squeeze }],
+        }}
+      >
+        {line.text}
+      </Text>
+    ))
   return (
     <>
+      {label(eyebrow)}
+      {/* The hero, centred in the odometer's window: above the unit, below the eyebrow */}
       <View
         style={{
           position: 'absolute',
           left: 0,
           right: 0,
-          bottom: height - (cy + (EYEBROW_BASELINE + 2.5) * s),
+          top: cy + hero.clipTop * s,
+          height: hero.clipHeight * s,
           alignItems: 'center',
+          justifyContent: 'center',
         }}
       >
         <Text
-          numberOfLines={2}
-          style={{
-            width: SEAL_INNER_RADIUS * 1.7 * s,
-            textAlign: 'center',
-            color: words,
-            includeFontPadding: false,
-            fontFamily: 'PlusJakartaSansBold',
-            fontSize: label,
-            lineHeight: label * 1.3,
-            letterSpacing: EYEBROW_SPACING * s,
-          }}
-        >
-          {card.eyebrow}
-        </Text>
-      </View>
-      <View
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          top: cy - hero / 2,
-          alignItems: 'center',
-        }}
-      >
-        <Text
+          allowFontScaling={false}
           numberOfLines={1}
-          adjustsFontSizeToFit
           style={{
-            maxWidth: HERO_MAX_WIDTH * s,
-            textAlign: 'center',
             color: words,
             includeFontPadding: false,
             fontFamily: 'BarlowCondensedBold',
-            fontSize: hero,
-            lineHeight: hero,
+            fontSize: hero.size * s,
+            lineHeight: hero.size * s,
+            transform: [{ scaleX: hero.squeeze }],
           }}
         >
           {card.hero}
         </Text>
       </View>
-      <Text
-        numberOfLines={1}
-        style={{
-          ...line,
-          top: cy + UNIT_BASELINE * s - label,
-          fontFamily: 'PlusJakartaSansBold',
-          fontSize: label,
-          lineHeight: label * 1.25,
-          letterSpacing: UNIT_SPACING * s,
-        }}
-      >
-        {card.unit}
-      </Text>
+      {label(unit)}
     </>
   )
 }
@@ -677,7 +709,6 @@ export function CoachSealBoard({
   const blank = useMemo(() => emptyPicture(), [])
   const surfacePicture = useSharedValue<SkPicture>(blank)
   const facePicture = useSharedValue<SkPicture>(blank)
-  // 1 once Skia has drawn a face: the static lettering steps aside in the same frame
   const faceShift = useSharedValue(0)
   const faceTurn = useSharedValue(0)
   const faceStyle = useAnimatedStyle(() => ({
@@ -698,7 +729,9 @@ export function CoachSealBoard({
   const palette = useMemo(() => chalkClapPalette(sport, scheme), [sport, scheme])
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
-    setWidth(Math.round(event.nativeEvent.layout.width))
+    const measured = Math.round(event.nativeEvent.layout.width)
+    if (measured > 0) lastBoardWidth = measured
+    setWidth(measured)
   }, [])
 
   // Under Reduce Motion the lettering is live from the first paint, so the
@@ -710,7 +743,7 @@ export function CoachSealBoard({
       slideCount: deckRef.current.length,
       reduceMotion: true,
       startAt: engagedRef.current || activeRef.current > 0 ? activeRef.current : undefined,
-      unit: letteringScale(height),
+      unit: boardScale(0, height),
       onSlideChange: (index) => select(index, true),
     })
     simRef.current = sim
@@ -1008,7 +1041,12 @@ export function CoachSealBoard({
           importantForAccessibility="no-hide-descendants"
           testID={testID ? `${testID}-static` : undefined}
         >
-          <StaticCard card={card} height={height} words={palette.words} />
+          <StaticCard
+            card={card}
+            scale={boardScale(width, height)}
+            height={height}
+            words={palette.words}
+          />
         </View>
       ) : null}
     </View>
