@@ -790,10 +790,10 @@ def deceleration_skater_jump(rig, t):
         z = mix(.879, .832, u) + air
         hinge = mix(.26, .38, u)
     else:
-        # Absorb in about 0.4 s, then stick the single-leg landing still for 2 s before the next load.
+        # Absorb and recover in 0.4 s, then stick the single-leg landing still for 2 s before the next load.
         stun = time - takeoff - flight
-        z = track(stun, (0, .832), (.176, .647), (.408, .663), (.80, .67))
-        hinge = track(stun, (0, .38), (.176, .61), (.80, .55))
+        z = track(stun, (0, .832), (.176, .647), (.40, .67))
+        hinge = track(stun, (0, .38), (.176, .61), (.40, .55))
     p = Pose(rig, V(x, .071 + .125 * hinge, z), hinge, bank=.19 * lead, look=.18)
     for side, sign in SIDES:
         # Each landing shoe stays fixed while the free leg trails behind the body.
