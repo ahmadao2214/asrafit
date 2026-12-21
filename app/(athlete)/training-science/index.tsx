@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BackHandler } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { RecordLoadingScreen } from '../../../components/screens/record/RecordLoadingScreen'
-import { TrainingScienceScreen } from '../../../components/screens/record/TrainingScienceScreen'
+import {
+  isScienceLink,
+  TrainingScienceScreen,
+} from '../../../components/screens/record/TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../../../components/screens/record/UnderstandingNumbersScreen'
 import { useTrainingScienceScreen } from '../../../hooks/useTrainingScienceScreen'
 
@@ -13,8 +16,20 @@ import { useTrainingScienceScreen } from '../../../hooks/useTrainingScienceScree
  */
 export default function TrainingSciencePage() {
   const router = useRouter()
+  // A Profile row links here with the section it explains (?section=factors)
+  const { section } = useLocalSearchParams<{ section?: string }>()
   const screen = useTrainingScienceScreen()
   const [showNumbers, setShowNumbers] = useState(false)
+  // The tab navigator keeps this screen mounted after Back to Profile. Each
+  // arrival starts fresh, so a second link opens its own section, scrolled
+  // into view, not the one the last visit left open.
+  const [arrival, setArrival] = useState(0)
+  useFocusEffect(
+    useCallback(() => {
+      setArrival((count) => count + 1)
+      setShowNumbers(false)
+    }, [])
+  )
 
   // Android hardware Back inside Understanding your numbers returns to Training Science.
   useEffect(() => {
@@ -49,17 +64,17 @@ export default function TrainingSciencePage() {
 
   return (
     <TrainingScienceScreen
+      key={`${section ?? ''}:${arrival}`}
       sport={screen.sport}
       scheme={screen.scheme}
       currentPhase={screen.currentPhase}
       categoryName={screen.category?.name ?? null}
       categoryEmphasis={screen.category?.emphasis}
       categoryDescription={screen.category?.description}
+      initialSection={isScienceLink(section) ? section : null}
       onOpenNumbers={() => setShowNumbers(true)}
-      // Tabs keep no back history, so Back names Profile
-      onBack={() =>
-        router.canDismiss() ? router.dismiss() : router.navigate('/(athlete)/profile')
-      }
+      // Dismissing a parent stack can land on Today. Profile owns this visit.
+      onBack={() => router.navigate('/(athlete)/profile')}
     />
   )
 }

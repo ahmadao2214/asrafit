@@ -49,7 +49,13 @@ export default function ProfilePage() {
         onEditMax={screen.editMax}
         onAddMaxes={screen.addMaxes}
         onEditGender={gender.edit}
-        onOpenTrainingScience={() => router.push('/(athlete)/training-science')}
+        onOpenTrainingScience={(section) =>
+          router.push(
+            section
+              ? { pathname: '/(athlete)/training-science', params: { section } }
+              : '/(athlete)/training-science'
+          )
+        }
         onOpenFeedback={(which) => setFeedbackOpen(which)}
         onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
         onReplayTour={tour.replay}

@@ -73,6 +73,7 @@ export const OBSERVE_SAFE_PARAMS = [
  */
 export const OBSERVE_FILTERED_PARAMS = [
   'id',
+  'section',
   'difficulty',
   'energy',
   'notes',

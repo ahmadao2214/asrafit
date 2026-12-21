@@ -26,6 +26,10 @@ export interface RecordShellProps {
   /** One muted line under the title. */
   supporting?: string
   summaryRef?: React.Ref<React.ComponentRef<typeof View>>
+  /** The scroll view, for a screen that brings a linked part into view. */
+  scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
+  /** Keep navigation visible when opening the page at a linked section. */
+  pinTopRow?: boolean
   /** Renders a flush-left Back text action above the title. */
   onBack?: () => void
   backLabel?: string
@@ -55,6 +59,8 @@ function RecordShellInner({
   title,
   supporting,
   summaryRef,
+  scrollRef,
+  pinTopRow = false,
   onBack,
   backLabel = 'Back',
   contextLabel,
@@ -70,6 +76,21 @@ function RecordShellInner({
   const roles = useSystemRoles()
   const groundColor = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   const hasTopRow = Boolean(onBack || contextLabel)
+  const pinned = pinTopRow && hasTopRow
+  const topRow = hasTopRow ? (
+    <XStack minH={48} items="center" justify="space-between" gap="$3">
+      {onBack ? (
+        <TextAction label={backLabel} onPress={onBack} testID={`${testID}-back`} />
+      ) : (
+        <YStack />
+      )}
+      {contextLabel ? (
+        <Supporting numeric testID={`${testID}-context`} text="right" shrink={1}>
+          {contextLabel}
+        </Supporting>
+      ) : null}
+    </XStack>
+  ) : null
   const summary = supporting ? (
     <Supporting numeric testID={`${testID}-supporting`}>
       {supporting}
@@ -84,28 +105,21 @@ function RecordShellInner({
         style={{ flex: 1 }}
         enabled={Platform.OS === 'ios'}
       >
+        {pinned ? (
+          <YStack px="$4" pt={insets.top}>
+            {topRow}
+          </YStack>
+        ) : null}
         <ScrollView
+          ref={scrollRef}
           testID={`${testID}-scroll`}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1 }}
           showsVerticalScrollIndicator={false}
         >
-          <YStack px="$4" pt={insets.top + (hasTopRow ? 0 : 8)} pb="$4" gap="$4">
-            {hasTopRow ? (
-              <XStack minH={48} items="center" justify="space-between" gap="$3">
-                {onBack ? (
-                  <TextAction label={backLabel} onPress={onBack} testID={`${testID}-back`} />
-                ) : (
-                  <YStack />
-                )}
-                {contextLabel ? (
-                  <Supporting numeric testID={`${testID}-context`} text="right" shrink={1}>
-                    {contextLabel}
-                  </Supporting>
-                ) : null}
-              </XStack>
-            ) : null}
+          <YStack px="$4" pt={pinned ? '$4' : insets.top + (hasTopRow ? 0 : 8)} pb="$4" gap="$4">
+            {pinned ? null : topRow}
 
             {title || supporting ? (
               <YStack gap="$1">
