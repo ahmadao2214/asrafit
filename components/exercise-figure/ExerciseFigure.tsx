@@ -50,6 +50,11 @@ export interface ExerciseFigureProps<P = FigurePalette> {
   timing?: boolean
   /** Shown where the figure cannot be drawn (no WebGPU, or a GPU error). Default: a plain tile. */
   fallback?: ReactNode
+  /**
+   * The canvas is decoration: hide it, and only it, from assistive tech. The fallback, when it
+   * shows instead, stays readable.
+   */
+  decorative?: boolean
   /** Receives every presented frame and GPU timing. Read it outside React state. */
   meter?: FrameMeter
   onReady?: (info: ExerciseFigureInfo) => void
@@ -147,6 +152,7 @@ function FigureCanvas<P>({
   meter,
   onReady,
   onError,
+  decorative = false,
   testID,
 }: Omit<ExerciseFigureProps<P>, 'fallback'> & {
   wgpu: WebGPUModule
@@ -426,7 +432,13 @@ function FigureCanvas<P>({
   }, [running, still, configured, wgpu, getPacked, still ? palette : null])
 
   return (
-    <View style={{ width, height }} testID={testID ?? 'exercise-figure'}>
+    <View
+      style={{ width, height }}
+      testID={testID ?? 'exercise-figure'}
+      aria-hidden={decorative || undefined}
+      accessibilityElementsHidden={decorative || undefined}
+      importantForAccessibility={decorative ? 'no-hide-descendants' : undefined}
+    >
       <wgpu.Canvas ref={canvasRef} style={{ width, height }} />
     </View>
   )
