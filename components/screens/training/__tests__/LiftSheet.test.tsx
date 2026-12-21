@@ -80,11 +80,13 @@ describe('LiftSheet form demo', () => {
     ['back_squat', 'live back_squat'],
     ['bench_press', 'live bench_press'],
     ['trap_bar_deadlift', 'live trap_bar_deadlift'],
-  ])('shows the figure for the main lift %s, above the prescription', (slug) => {
+  ])('shows the figure for the main lift %s, above the prescription', (slug, clip) => {
     const view = render(sheet({ demoSlug: slug }), { wrapper: AllTheProviders })
     expect(view.getByTestId(`${TEST_ID}-figure`)).toBeTruthy()
     layOut(view)
-    expect(view.getByText(/^live /)).toBeTruthy()
+    // this lift's own clip, never another lift's
+    expect(view.getByText(clip)).toBeTruthy()
+    expect(view.queryAllByText(/^live /)).toHaveLength(1)
     const tree = JSON.stringify(view.toJSON())
     expect(tree.indexOf(`"${TEST_ID}-figure"`)).toBeLessThan(
       tree.indexOf(`"${TEST_ID}-prescription"`)

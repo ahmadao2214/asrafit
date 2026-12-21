@@ -372,36 +372,51 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
   })
 
   it('spells a count out in words, its own number kept (#343)', () => {
+    const cases: [written: string, words: string][] = [
+      ['6', '6 reps'],
+      ['1', '1 rep'],
+      ['8-10', '8 to 10 reps'],
+      // an en dash range is a range, never its first number (regression)
+      ['8–10', '8 to 10 reps'],
+      ['8-10 each', '8 to 10 reps each side'],
+      ['30s', '30 seconds'],
+      ['45 sec', '45 seconds'],
+      ['1 min', '1 minute'],
+      ['2 min', '2 minutes'],
+      ['20 m', '20 meters'],
+      ['20 yards', '20 yards'],
+      ['16 steps', '16 steps'],
+      ['30s each side', '30 seconds each side'],
+      ['8 each', '8 reps each side'],
+      ['8 each leg', '8 reps each leg'],
+      // the seeded "/side" forms (convex/seed.ts)
+      ['8/side', '8 reps each side'],
+      ['6/side', '6 reps each side'],
+      ['30 sec/side', '30 seconds each side'],
+    ]
+    expect(cases.map(([written]) => [written, countInWords(written)])).toEqual(cases)
+  })
+
+  it('keeps a count it cannot read as a whole exactly as written (#343 regression)', () => {
+    const kept = ['3 rounds', '12 cals', 'AMRAP', '5+', '8 reps then hold', '30s hold', '']
+    expect(kept.map((written) => [written, countInWords(written)])).toEqual(
+      kept.map((written) => [written, written])
+    )
+  })
+
+  it('never puts a misread count into the sheet or the row label (#343 regression)', () => {
+    const rounds: PrescribedExercise = { ...squat, scaledReps: '3 rounds', targetWeight: undefined }
+    const range: PrescribedExercise = { ...squat, scaledReps: '8–10', targetWeight: undefined }
+    const perSide: PrescribedExercise = { ...squat, scaledReps: '8/side', targetWeight: undefined }
     expect(
-      [
-        '6',
-        '1',
-        '8-10',
-        '30s',
-        '45 sec',
-        '1 min',
-        '2 min',
-        '20 m',
-        '20 yd',
-        '16 steps',
-        '30s each side',
-        '8 each leg',
-        'AMRAP',
-      ].map(countInWords)
+      [rounds, range, perSide].map((exercise) => [
+        liftRows([exercise])[0].prescriptionLabel,
+        exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).prescriptionLabel,
+      ])
     ).toEqual([
-      '6 reps',
-      '1 rep',
-      '8 to 10 reps',
-      '30 seconds',
-      '45 seconds',
-      '1 minute',
-      '2 minutes',
-      '20 meters',
-      '20 yards',
-      '16 steps',
-      '30 seconds each side',
-      '8 reps each leg',
-      'AMRAP',
+      ['4 sets of 3 rounds', '4 sets of 3 rounds'],
+      ['4 sets of 8 to 10 reps', '4 sets of 8 to 10 reps'],
+      ['4 sets of 8 reps each side', '4 sets of 8 reps each side'],
     ])
   })
 

@@ -11,7 +11,6 @@ import { nextSetIndex, visibleEquipment } from './workout'
 import {
   countWord,
   countsReps,
-  formatPrescribedCount,
   formatSetCount,
   parseDose,
   type DoseUnit,
@@ -374,32 +373,49 @@ function liftIds(exercises: readonly PrescribedExercise[]): string[] {
   })
 }
 
-const UNIT_WORDS: Record<DoseUnit, [one: string, many: string]> = {
-  reps: ['rep', 'reps'],
-  seconds: ['second', 'seconds'],
-  meters: ['meter', 'meters'],
-  yards: ['yard', 'yards'],
-  steps: ['step', 'steps'],
-}
+/** A unit as a prescription writes it, and its words. Order matters: longer spellings first. */
+const COUNT_UNITS: readonly [pattern: RegExp, one: string, many: string][] = [
+  [/^(minutes?|mins?)$/i, 'minute', 'minutes'],
+  [/^(seconds?|secs?|s)$/i, 'second', 'seconds'],
+  [/^(meters?|metres?|m)$/i, 'meter', 'meters'],
+  [/^(yards?|yds?)$/i, 'yard', 'yards'],
+  [/^steps?$/i, 'step', 'steps'],
+  [/^reps?$/i, 'rep', 'reps'],
+]
 
 /**
- * One set's count in plain words, its own number kept: "6 reps", "30 seconds each side",
- * "1 minute", "20 meters", "8 to 10 reps". Anything it can't read ("AMRAP") stays as written.
+ * A whole one-set count: a number or a range ("8", "8-10", "8–10", "8 to 10"), an optional
+ * unit, and an optional side ("each side", "each", "per leg", "/side"). Nothing else.
+ */
+const WHOLE_COUNT =
+  /^(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?))?\s*(?!each\b|per\b)([a-z]+)?\s*(each(?:\s+(?:side|leg|arm))?|per\s+(?:side|leg|arm)|\/\s*(?:side|leg|arm))?$/i
+
+/**
+ * One set's count in plain words, its own numbers kept: "6 reps", "8 to 10 reps",
+ * "30 seconds each side", "1 minute", "20 meters", "8 reps each side" for "8/side".
+ * Anything it can't read as a whole ("AMRAP", "3 rounds") stays exactly as written.
  */
 export function countInWords(reps: string): string {
-  const parsed = parseDose(reps)
-  const match = reps.trim().match(/^(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*(.*)$/)
-  if (!parsed || !match) return formatPrescribedCount(reps)
-  const [, low, high, after] = match
+  const written = reps.trim()
+  const match = written.match(WHOLE_COUNT)
+  if (!match) return written
+  const [, low, high, unitText, sideText] = match
+  const unit = unitText
+    ? COUNT_UNITS.find(([pattern]) => pattern.test(unitText))
+    : ([/^/, 'rep', 'reps'] as const)
+  // a word that is not a unit ("rounds", "cals"): keep the prescription as written
+  if (!unit) return written
+  const [, one, many] = unit
   const number = high ? `${low} to ${high}` : low
-  const isMinutes = /^min(ute)?s?\b/i.test(after)
-  // the unit as written ("s", "min", "m", "yd", "steps"); what follows is the side
-  const side = after
-    .replace(/^(minutes?|mins?|seconds?|secs?|s|meters?|metres?|m|yards?|yds?|steps?)\b/i, '')
-    .trim()
-  const [one, many] = isMinutes ? ['minute', 'minutes'] : UNIT_WORDS[parsed.unit]
   const word = !high && low === '1' ? one : many
-  return [number, word, parsed.perSide ? side : ''].filter(Boolean).join(' ')
+  const side = !sideText
+    ? ''
+    : sideText.startsWith('/')
+      ? `each ${sideText.slice(1).trim().toLowerCase()}`
+      : /^each$/i.test(sideText)
+        ? 'each side'
+        : sideText.toLowerCase().replace(/\s+/g, ' ')
+  return [number, word, side].filter(Boolean).join(' ')
 }
 
 /** "4 sets of 6 reps": the prescription in words, never "4 times 6". */
