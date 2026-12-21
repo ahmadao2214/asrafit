@@ -222,6 +222,7 @@ export function TrainingScienceScreen({
       title="Training Science"
       onBack={onBack}
       scrollRef={scrollRef}
+      pinTopRow={linked !== null}
       testID={testID}
     >
       <Body>

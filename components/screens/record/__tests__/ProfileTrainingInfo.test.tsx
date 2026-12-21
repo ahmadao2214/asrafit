@@ -186,6 +186,15 @@ describe('TrainingScienceScreen initialSection', () => {
     })
   }
 
+  it('keeps Back outside the scrolling content when a link opens below the fold', () => {
+    const onBack = jest.fn()
+    const page = renderScience({ initialSection: 'experience', onBack })
+    const back = page.getByTestId('training-science-back')
+    expect(page.getByTestId('training-science-scroll')).not.toContainElement(back)
+    fireEvent.press(back)
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves an unlinked visit at the top', () => {
     const plain = renderScience({})
     const scrollTo = jest
