@@ -119,16 +119,20 @@ url: ${VERIFY_URL}
 # light (B), and no "Use default". A tap applies at once; Done closes the sheet
 # and the row says the new tone. Reopened, the sheet still holds the choice, and
 # "Use default" restores Medium light. The tone stays on this device only.
+# The row's own testID never changes, so every check on its value matches the
+# label alone ("Skin tone, <tone>"): a wrong tone can't pass on the testID.
 - repeat:
     while:
       notVisible:
-        id: "settings-skin-tone|Skin tone, Medium light"
+        id: "Skin tone, Medium light"
     times: 3
     commands:
       - swipe:
           start: 50%, 75%
           end: 50%, 50%
           duration: 500
+- assertVisible:
+    id: "Skin tone, Medium light"
 - tapOn:
     id: "settings-skin-tone|Skin tone, Medium light"
 - extendedWaitUntil:
@@ -164,7 +168,7 @@ url: ${VERIFY_URL}
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      id: "settings-skin-tone|Skin tone, Medium dark"
+      id: "Skin tone, Medium dark"
     timeout: 15000
 - takeScreenshot: 01d-skin-tone-saved
 - tapOn:
@@ -197,8 +201,10 @@ url: ${VERIFY_URL}
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      id: "settings-skin-tone|Skin tone, Medium light"
+      id: "Skin tone, Medium light"
     timeout: 15000
+- assertNotVisible:
+    id: "Skin tone, Medium dark"
 - takeScreenshot: 01e-skin-tone-default
 # The pilot deployment starts with OAuth closed. On an approved adult
 # deployment exercise consent, refusal and revocation as well.

@@ -16,7 +16,7 @@ import { TrainingEquipmentSheet } from '../../components/settings/TrainingEquipm
 import { SkinToneSheet } from '../../components/settings/SkinToneSheet'
 import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
 import { athleteForGender } from '../../lib/exerciseFigure/athlete'
-import { skinToneLabel } from '../../lib/exerciseFigure/skinTone'
+import { skinToneLabel, type SkinTone } from '../../lib/exerciseFigure/skinTone'
 import { skinToneStore } from '../../lib/exerciseFigure/skinToneStorage'
 import { HealthDisclaimerSheet } from '../../components/settings/HealthDisclaimerSheet'
 import { DeleteAccountSheet } from '../../components/settings/DeleteAccountSheet'
@@ -147,6 +147,18 @@ export default function AthleteSettingsScreen() {
   // A display preference kept on this device for this athlete only, never sent anywhere
   const skinTone = useActiveSkinTone()
   const [skinToneFor, setSkinToneFor] = useState<string | null>(null)
+  // The athlete whose latest choice couldn't be kept. Only the latest write speaks (a
+  // superseded one says nothing), and another athlete never sees it.
+  const [skinToneFailedFor, setSkinToneFailedFor] = useState<string | null>(null)
+  const chooseSkinTone = async (athleteId: string, next: SkinTone) => {
+    // only the signed-in athlete's own store is written
+    if (skinToneStore.athlete() !== athleteId) return
+    const result = await skinToneStore.choose(next)
+    if (result === 'failed') setSkinToneFailedFor(athleteId)
+    else if (result === 'saved') {
+      setSkinToneFailedFor((current) => (current === athleteId ? null : current))
+    }
+  }
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const onOpenRow = (row: SettingsRowId) => {
@@ -211,10 +223,8 @@ export default function AthleteSettingsScreen() {
                 key={`skin-${user._id}`}
                 open={skinToneFor === user._id}
                 value={skinTone}
-                onChange={(next) => {
-                  // only the signed-in athlete's own store is written
-                  if (skinToneStore.athlete() === user._id) void skinToneStore.choose(next)
-                }}
+                onChange={(next) => void chooseSkinTone(user._id, next)}
+                saveFailed={skinToneFailedFor === user._id}
                 onClose={() => setSkinToneFor((current) => (current === user._id ? null : current))}
                 sport={sport}
                 scheme={scheme}

@@ -2,21 +2,23 @@ import React, { useState } from 'react'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
-import { SkinToneSheet, SKIN_TONE_PREVIEW_SLUG } from '../SkinToneSheet'
+import { SkinToneSheet, SKIN_TONE_PREVIEW_SLUG, SKIN_TONE_SAVE_ERROR } from '../SkinToneSheet'
 import type { SkinTone } from '../../../lib/exerciseFigure/skinTone'
 
 const mockFigure = jest.fn()
+// true: the figure can't draw here (Expo Go, no WebGPU), so it renders its fallback
+let mockNoFigure = false
 jest.mock('../../exercise-figure/ExerciseDemoFigure', () => ({
-  ExerciseDemoFigure: (props: unknown) => {
+  ExerciseDemoFigure: (props: { fallback?: React.ReactNode }) => {
     mockFigure(props)
-    return null
+    return mockNoFigure ? props.fallback : null
   },
 }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
-function Harness({ initial = 'b' as SkinTone, onChange = jest.fn() }) {
+function Harness({ initial = 'b' as SkinTone, onChange = jest.fn(), saveFailed = false }) {
   const [tone, setTone] = useState<SkinTone>(initial)
   return (
     <TamaguiProvider config={config}>
@@ -30,15 +32,23 @@ function Harness({ initial = 'b' as SkinTone, onChange = jest.fn() }) {
         onClose={() => {}}
         sport="basketball"
         scheme="chalkboard"
+        saveFailed={saveFailed}
       />
     </TamaguiProvider>
   )
 }
 
-const lastFigure = () => mockFigure.mock.calls.at(-1)?.[0] as { skinTone: SkinTone; slug: string }
+const lastFigure = () =>
+  mockFigure.mock.calls.at(-1)?.[0] as {
+    skinTone: SkinTone
+    slug: string
+  }
 
 describe('SkinToneSheet', () => {
-  beforeEach(() => mockFigure.mockClear())
+  beforeEach(() => {
+    mockFigure.mockClear()
+    mockNoFigure = false
+  })
 
   it('shows B selected by default and previews the real figure in it', async () => {
     const view = render(<Harness />)
@@ -98,5 +108,46 @@ describe('SkinToneSheet', () => {
     expect(onChange).toHaveBeenCalledWith('b')
     expect(view.getByTestId('settings-skin-tone-b').props.accessibilityState.checked).toBe(true)
     expect(view.queryByTestId('settings-skin-tone-reset')).toBeNull()
+  })
+
+  it('fits five 44 pt targets on a 320 pt screen inside the sheet padding', async () => {
+    const view = render(<Harness />)
+    await act(async () => {})
+    const widths = ['a', 'b', 'c', 'd', 'e'].map((t) => {
+      const node = view.getByTestId(`settings-skin-tone-${t}`)
+      const style = [node.props.style].flat().reduce((acc, s) => ({ ...acc, ...s }), {})
+      expect(style.width).toBeGreaterThanOrEqual(44)
+      return style.width as number
+    })
+    // $2 gaps (8 pt) between swatches; the sheet pads 16 pt each side
+    const row = widths.reduce((sum, w) => sum + w, 0) + 4 * 8
+    expect(row).toBeLessThanOrEqual(320 - 2 * 16)
+  })
+
+  it('without a live figure, shows the tone and says the preview is unavailable', async () => {
+    mockNoFigure = true
+    const view = render(<Harness initial="d" />)
+    await act(async () => {})
+    const hidden = { includeHiddenElements: true }
+    expect(view.getByTestId('settings-skin-tone-preview-fallback-d', hidden)).toBeTruthy()
+    expect(view.getByText("Live preview isn't available on this device.")).toBeTruthy()
+    // the swatches stay usable: a tap still chooses, and the fallback follows the tone
+    fireEvent.press(view.getByTestId('settings-skin-tone-a'))
+    expect(view.getByTestId('settings-skin-tone-preview-fallback-a', hidden)).toBeTruthy()
+    expect(view.getByTestId('settings-skin-tone-a').props.accessibilityState.checked).toBe(true)
+  })
+
+  it('says when a choice could not be kept, and stays quiet otherwise', async () => {
+    const quiet = render(<Harness />)
+    await act(async () => {})
+    expect(quiet.queryByTestId('settings-skin-tone-error')).toBeNull()
+    quiet.unmount()
+    const view = render(<Harness initial="d" saveFailed />)
+    await act(async () => {})
+    const error = view.getByTestId('settings-skin-tone-error')
+    expect(error.props.accessibilityLiveRegion).toBe('polite')
+    expect(view.getByText(SKIN_TONE_SAVE_ERROR)).toBeTruthy()
+    // the shown choice is kept
+    expect(view.getByTestId('settings-skin-tone-d').props.accessibilityState.checked).toBe(true)
   })
 })

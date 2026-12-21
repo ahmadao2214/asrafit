@@ -72,6 +72,22 @@ export function skinToneHexes(tone: SkinTone): readonly [string, string] {
   return [hex(spec.shadow), hex(spec.light)]
 }
 
+/**
+ * Radio-group keys on web: the arrows move the choice to the neighbouring tone (wrapping),
+ * as a native radio group does. Any other key returns null.
+ */
+export function skinToneForKey(current: SkinTone, key: string): SkinTone | null {
+  const step =
+    key === 'ArrowRight' || key === 'ArrowDown'
+      ? 1
+      : key === 'ArrowLeft' || key === 'ArrowUp'
+        ? -1
+        : 0
+  if (step === 0) return null
+  const index = SKIN_TONES.indexOf(current)
+  return SKIN_TONES[(index + step + SKIN_TONES.length) % SKIN_TONES.length]
+}
+
 export interface SkinToneStorage {
   getItem(key: string): Promise<string | null>
   setItem(key: string, value: string): Promise<void>
@@ -81,13 +97,24 @@ export interface SkinToneStorage {
 export const SKIN_TONE_KEY_PREFIX = 'figure-skin-tone.'
 
 /**
+ * How a choice ended. `saved`: on the device. `failed`: shown now but not kept, so it
+ * won't survive a relaunch. `superseded`: a later choice or a change of athlete took over,
+ * so this result says nothing about what is on screen.
+ */
+export type SkinToneSaveResult = 'saved' | 'failed' | 'superseded'
+
+/**
  * Keeps each athlete's tone on the device and tells listeners which tone the signed-in
  * athlete's figure uses. `bind` switches athletes; anyone without a saved choice gets B.
+ * Writes run one at a time in the order they were chosen, so the last tap is what lands
+ * on the device, and a write never rejects: its result says whether it was kept.
  */
 export function createSkinToneStore(storage: SkinToneStorage) {
   let athleteId: string | null = null
   let tone: SkinTone = DEFAULT_SKIN_TONE
   let loadToken = 0
+  let choiceToken = 0
+  let writes: Promise<unknown> = Promise.resolve()
   const listeners = new Set<() => void>()
   const emit = () => {
     for (const listener of listeners) listener()
@@ -98,12 +125,27 @@ export function createSkinToneStore(storage: SkinToneStorage) {
     emit()
   }
   const keyFor = (id: string) => SKIN_TONE_KEY_PREFIX + id
-  const choose = async (next: SkinTone): Promise<void> => {
+  const choose = async (next: SkinTone): Promise<SkinToneSaveResult> => {
     loadToken++
+    const token = ++choiceToken
     setCurrent(next)
-    if (athleteId === null) return
-    if (next === DEFAULT_SKIN_TONE) await storage.removeItem(keyFor(athleteId))
-    else await storage.setItem(keyFor(athleteId), next)
+    const id = athleteId
+    // nobody signed in: nothing to keep, and nothing was promised
+    if (id === null) return 'saved'
+    const write = writes.then(async () => {
+      if (next === DEFAULT_SKIN_TONE) await storage.removeItem(keyFor(id))
+      else await storage.setItem(keyFor(id), next)
+    })
+    // a failed write never blocks the ones queued after it
+    writes = write.catch(() => undefined)
+    let ok = true
+    try {
+      await write
+    } catch {
+      ok = false
+    }
+    if (token !== choiceToken || id !== athleteId) return 'superseded'
+    return ok ? 'saved' : 'failed'
   }
 
   return {
@@ -119,11 +161,15 @@ export function createSkinToneStore(storage: SkinToneStorage) {
     async bind(id: string | null): Promise<void> {
       if (id === athleteId) return
       athleteId = id
+      // an earlier athlete's pending write can no longer speak for this one
+      choiceToken++
       const token = ++loadToken
       setCurrent(DEFAULT_SKIN_TONE)
       if (id === null) return
       let saved: string | null = null
       try {
+        // queued after any pending write, so a quick switch back reads the last choice
+        await writes
         saved = await storage.getItem(keyFor(id))
       } catch {
         saved = null

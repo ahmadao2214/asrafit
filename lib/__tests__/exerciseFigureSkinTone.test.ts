@@ -6,6 +6,7 @@ import {
   SKIN_TONE_KEY_PREFIX,
   SKIN_TONES,
   skinToneHexes,
+  skinToneForKey,
   skinToneLabel,
   type SkinToneStorage,
 } from '../exerciseFigure/skinTone'
@@ -168,5 +169,89 @@ describe('createSkinToneStore', () => {
     off()
     await store.choose('a')
     expect(seen).toEqual(['d'])
+  })
+
+  it('reports a failed write without rejecting, and keeps the tone on screen', async () => {
+    const store = createSkinToneStore({
+      getItem: async () => null,
+      setItem: () => Promise.reject(new Error('quota')),
+      removeItem: () => Promise.reject(new Error('locked')),
+    })
+    await store.bind('athlete1')
+    await expect(store.choose('d')).resolves.toBe('failed')
+    expect(store.get()).toBe('d')
+    await expect(store.reset()).resolves.toBe('failed')
+    expect(store.get()).toBe('b')
+  })
+
+  it('a failed write does not block the next one', async () => {
+    const { data, storage } = memoryStorage()
+    let fail = true
+    const store = createSkinToneStore({
+      ...storage,
+      setItem: (key, value) =>
+        fail ? Promise.reject(new Error('busy')) : storage.setItem(key, value),
+    })
+    await store.bind('athlete1')
+    expect(await store.choose('c')).toBe('failed')
+    fail = false
+    expect(await store.choose('e')).toBe('saved')
+    expect(data.get(SKIN_TONE_KEY_PREFIX + 'athlete1')).toBe('e')
+  })
+
+  it('keeps the last of several rapid taps, on screen and on the device', async () => {
+    const { data, storage } = memoryStorage()
+    const pending: Array<() => void> = []
+    const store = createSkinToneStore({
+      ...storage,
+      // each write waits to be released, so later taps queue behind it
+      setItem: (key, value) =>
+        new Promise<void>((resolve) =>
+          pending.push(() => {
+            data.set(key, value)
+            resolve()
+          })
+        ),
+    })
+    await store.bind('athlete1')
+    const first = store.choose('a')
+    const second = store.choose('d')
+    const third = store.choose('e')
+    expect(store.get()).toBe('e')
+    for (let i = 0; i < 3; i++) {
+      while (pending.length === 0) await Promise.resolve()
+      pending.shift()?.()
+    }
+    expect(await Promise.all([first, second, third])).toEqual(['superseded', 'superseded', 'saved'])
+    expect(store.get()).toBe('e')
+    expect(data.get(SKIN_TONE_KEY_PREFIX + 'athlete1')).toBe('e')
+  })
+
+  it('a write that fails after a change of athlete never speaks for the new one', async () => {
+    let reject: (error: Error) => void = () => {}
+    const store = createSkinToneStore({
+      getItem: async () => null,
+      setItem: () => new Promise<void>((_, fail) => (reject = fail)),
+      removeItem: async () => {},
+    })
+    await store.bind('athlete1')
+    const choice = store.choose('d')
+    await Promise.resolve()
+    await Promise.resolve()
+    const switching = store.bind('athlete2')
+    reject(new Error('locked'))
+    expect(await choice).toBe('superseded')
+    await switching
+    expect(store.get()).toBe('b')
+  })
+
+  it('arrow keys move the choice to the neighbouring tone, wrapping at the ends', () => {
+    expect(skinToneForKey('b', 'ArrowRight')).toBe('c')
+    expect(skinToneForKey('b', 'ArrowDown')).toBe('c')
+    expect(skinToneForKey('b', 'ArrowLeft')).toBe('a')
+    expect(skinToneForKey('a', 'ArrowUp')).toBe('e')
+    expect(skinToneForKey('e', 'ArrowRight')).toBe('a')
+    expect(skinToneForKey('b', 'Tab')).toBeNull()
+    expect(skinToneForKey('b', ' ')).toBeNull()
   })
 })
