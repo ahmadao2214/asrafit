@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Calendar · Only the occurrence with an active session gets the optional isOpenSlot flag. This lets History mark one day Open while Program keeps every repeat locked against moves.
 - 2026-12-21 · First Run · Show the next seven days and available week-one template names. Gear is step four and persists locally while switching presets. About and reveal move up one analytics index.
 - 2026-12-21 · Save plan · Keep a single accessible verification field behind six boxes so paste and AutoFill work together.
 - 2026-12-21 · Empty History · Show Monday through Sunday from the calendar. Link to the named workout because Today may prioritize an earlier unfinished session.

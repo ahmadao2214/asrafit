@@ -104,9 +104,25 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: tour-hint-history
 - takeScreenshot: 07-journal
-- tapOn: "View workout"
-- extendedWaitUntil:
-    visible:
-      id: workout-detail-title
-    timeout: 15000
+# The fixture starts on a UTC date. A browser west of UTC can still be on
+# the previous day's recovery screen. Verify whichever link the journal offers.
+- assertVisible: "View (workout|program)"
+- runFlow:
+    when:
+      visible: "View workout"
+    commands:
+      - tapOn: "View workout"
+      - extendedWaitUntil:
+          visible:
+            id: workout-detail-title
+          timeout: 15000
+- runFlow:
+    when:
+      visible: "View program"
+    commands:
+      - tapOn: "View program"
+      - extendedWaitUntil:
+          visible:
+            id: "program-session-.*|.*Open workout."
+          timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml

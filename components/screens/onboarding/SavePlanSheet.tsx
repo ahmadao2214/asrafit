@@ -184,7 +184,7 @@ function VerificationCode({
           }}
           style={[
             StyleSheet.absoluteFill,
-            { color: 'transparent', backgroundColor: 'transparent' },
+            { width: '100%', height: '100%', color: 'transparent', backgroundColor: 'transparent' },
           ]}
         />
       </View>

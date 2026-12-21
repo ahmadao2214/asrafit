@@ -364,6 +364,29 @@ describe('First Run equipment', () => {
     ])
   })
 
+  it('stays on Days when Back wins a delayed Continue', async () => {
+    await show(<FirstRunEquipment />)
+    let finish!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const save = jest.spyOn(testDraft.current, 'save')
+    save.mockImplementationOnce(async () => {
+      await waiting
+      return testDraft.current.current()!
+    })
+    try {
+      await press('first-run-primary-cta')
+      expect(save).toHaveBeenCalled()
+      await press('first-run-back')
+      await act(async () => finish())
+      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(router.push).not.toHaveBeenCalled()
+    } finally {
+      save.mockRestore()
+    }
+  })
+
   it('keeps rapid gear taps through an immediate Continue', async () => {
     await show(<FirstRunEquipment />)
     await press('first-run-equipment-home')

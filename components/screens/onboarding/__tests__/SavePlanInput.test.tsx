@@ -32,6 +32,7 @@ describe('Save your plan inputs', () => {
       wrapper: Providers,
     })
     const field = screen.getByLabelText('Verification code')
+    expect(field).toHaveStyle({ width: '100%', height: '100%' })
     expect(field.props.textContentType).toBe('oneTimeCode')
     expect(field.props.autoComplete).toBe('one-time-code')
     const boxes = screen.getAllByTestId(/^save-plan-code-digit-/, { includeHiddenElements: true })

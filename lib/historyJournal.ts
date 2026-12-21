@@ -104,7 +104,7 @@ function longDate(date: Date): string {
 function dayStatus(workouts: readonly CalendarWorkoutInput[]): JournalDayStatus {
   if (workouts.length === 0) return 'rest'
   if (workouts.every((w) => w.isCompleted)) return 'saved'
-  if (workouts.some((w) => !w.isCompleted && w.isInProgress)) return 'started'
+  if (workouts.some((w) => !w.isCompleted && w.isOpenSlot)) return 'started'
   return 'planned'
 }
 
@@ -184,7 +184,7 @@ export function historyJournalFrom(input: {
 
   const unfinished = calendar[todayISO]?.workouts.filter((w) => !w.isCompleted) ?? []
   const todayWorkout =
-    unfinished.find((w) => w.isInProgress) ?? unfinished.find((w) => !w.isLocked) ?? unfinished[0]
+    unfinished.find((w) => w.isOpenSlot) ?? unfinished.find((w) => !w.isLocked) ?? unfinished[0]
   if (todayWorkout) {
     return {
       rangeLabel,

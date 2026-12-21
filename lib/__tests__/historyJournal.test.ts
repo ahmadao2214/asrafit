@@ -110,7 +110,7 @@ describe('historyJournalFrom', () => {
           workouts: [
             workout('Locked', { isLocked: true }),
             workout('Other'),
-            workout('In progress', { isInProgress: true }),
+            workout('In progress', { isInProgress: true, isOpenSlot: true }),
           ],
         },
       },
@@ -159,9 +159,9 @@ describe('historyJournalFrom', () => {
           workouts: [workout('Lower Body Foundation', { isCompleted: true })],
         },
         '2026-12-22': {
-          workouts: [workout('Mobility', { isInProgress: true })],
+          workouts: [workout('Mobility', { isInProgress: true, isOpenSlot: true })],
         },
-        '2026-12-23': { workouts: [workout('Upper Push/Pull')] },
+        '2026-12-23': { workouts: [workout('Upper Push/Pull', { isInProgress: true })] },
       },
     })
     expect(journal.days.slice(0, 3).map((d) => d.status)).toEqual(['saved', 'started', 'planned'])

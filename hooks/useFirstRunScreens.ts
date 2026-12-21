@@ -229,6 +229,12 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
 export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
   const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
   const advance = useReachStep('equipment', ready)
+  // Back can win while Continue is waiting for storage, including native Back.
+  const navigationAttempt = useRef(0)
+  const cancelAdvance = useCallback(() => {
+    navigationAttempt.current++
+  }, [])
+  useFocusEffect(useCallback(() => cancelAdvance, [cancelAdvance]))
   // Storage writes are serialized. Compose rapid taps against the most recent
   // choice even before its write has notified subscribers.
   const pending = useRef<EquipmentAnswer | null>(null)
@@ -268,10 +274,16 @@ export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
       onContinue: async () => {
         const latest = pending.current ?? answer
         if (!equipmentReady(latest)) return
+        const attempt = ++navigationAttempt.current
         await persist(latest)
-        advance('about', { equipment_preset: latest.preset })
+        if (attempt === navigationAttempt.current) {
+          advance('about', { equipment_preset: latest.preset })
+        }
       },
-      onBack: backTo(STEP_ROUTES.days),
+      onBack: () => {
+        cancelAdvance()
+        backTo(STEP_ROUTES.days)()
+      },
     },
   }
 }
