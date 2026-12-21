@@ -229,7 +229,7 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
 export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
   const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
   const advance = useReachStep('equipment', ready)
-  // Back can win while Continue is waiting for storage, including native Back.
+  // A new choice or Back cancels Continue while the earlier answer is saving.
   const navigationAttempt = useRef(0)
   const cancelAdvance = useCallback(() => {
     navigationAttempt.current++
@@ -260,10 +260,12 @@ export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
       onSelectPreset: (preset) => {
         const latest = pending.current ?? answer
         if (preset === latest.preset) return
+        cancelAdvance()
         selectionFeedback()
         void persist({ preset, gear: latest.gear })
       },
       onToggleGear: (item) => {
+        cancelAdvance()
         selectionFeedback()
         const { gear } = pending.current ?? answer
         void persist({

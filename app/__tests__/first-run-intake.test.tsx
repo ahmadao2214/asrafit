@@ -364,8 +364,7 @@ describe('First Run equipment', () => {
     ])
   })
 
-  it('stays on Days when Back wins a delayed Continue', async () => {
-    await show(<FirstRunEquipment />)
+  async function changeDuringContinue(action: string) {
     let finish!: () => void
     const waiting = new Promise<void>((resolve) => {
       finish = resolve
@@ -378,13 +377,40 @@ describe('First Run equipment', () => {
     try {
       await press('first-run-primary-cta')
       expect(save).toHaveBeenCalled()
-      await press('first-run-back')
+      await press(action)
       await act(async () => finish())
-      expect(router.back).toHaveBeenCalledTimes(1)
       expect(router.push).not.toHaveBeenCalled()
+      expect(track.mock.calls.some(([event]) => event === 'first_run_step_advanced')).toBe(false)
     } finally {
       save.mockRestore()
     }
+  }
+
+  it('stays on Days when Back wins a delayed Continue', async () => {
+    await show(<FirstRunEquipment />)
+    await changeDuringContinue('first-run-back')
+    expect(router.back).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a pending advance when changing from Full gym to Some equipment', async () => {
+    await show(<FirstRunEquipment />)
+    await changeDuringContinue('first-run-equipment-home')
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(true)
+    await press('first-run-equipment-gear-band')
+    await press('first-run-primary-cta')
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(track.mock.calls.at(-1)).toEqual([
+      'first_run_step_advanced',
+      { step: 'equipment', step_index: 4, equipment_preset: 'home' },
+    ])
+  })
+
+  it('cancels a pending advance when the last piece of gear is unchecked', async () => {
+    await show(<FirstRunEquipment />)
+    await press('first-run-equipment-home')
+    await press('first-run-equipment-gear-band')
+    await changeDuringContinue('first-run-equipment-gear-band')
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(true)
   })
 
   it('keeps rapid gear taps through an immediate Continue', async () => {
