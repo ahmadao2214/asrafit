@@ -44,7 +44,7 @@ export function FeatureRequestSheet({
   scheme,
 }: FeatureRequestSheetProps) {
   const colorScheme = useColorScheme()
-  const toast = useFeedbackToast()
+  const toast = useFeedbackToast({ sport, scheme })
   const submitFeatureRequest = useMutation(
     api.feedback?.submitFeatureRequest as typeof api.feedback.submitFeatureRequest
   )

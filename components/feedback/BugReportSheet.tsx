@@ -84,7 +84,7 @@ export function BugReportSheet({
             : {}),
         }
       : undefined
-  const toast = useFeedbackToast()
+  const toast = useFeedbackToast({ sport, scheme })
   const submitBugReport = useMutation(
     api.feedback?.submitBugReport as typeof api.feedback.submitBugReport
   )
