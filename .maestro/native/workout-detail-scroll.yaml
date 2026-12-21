@@ -24,10 +24,8 @@ appId: com.offseason.asrafit
     from:
       text: '${FIRST_LIFT}'
     direction: UP
-- assertNotVisible:
-    id: workout-detail-title
-
-# The last lift is reachable with drags that start among the rows
+# On a short list the title can stay visible even at the very bottom.
+# The initially hidden final lift is the evidence that the page moved.
 - repeat:
     times: 5
     while:
@@ -63,6 +61,7 @@ appId: com.offseason.asrafit
           end: 60%, 75%
 - assertVisible:
     id: workout-detail-title
+- assertNotVisible: '${LAST_LIFT}'
 
 # A plain tap on the same row still opens the lift
 - tapOn: '${FIRST_LIFT}'
