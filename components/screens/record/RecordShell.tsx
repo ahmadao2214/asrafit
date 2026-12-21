@@ -24,7 +24,7 @@ export interface RecordShellProps {
    */
   title?: string
   /**
-   * Makes the title one button (44pt minimum), e.g. Profile's name opens its
+   * Makes the title one button (44pt minimum each way, even for a short name), e.g. Profile's name opens its
    * sheet. The label is what a screen reader hears for it.
    */
   titleAction?: { onPress: () => void; accessibilityLabel: string }
@@ -138,6 +138,7 @@ function RecordShellInner({
                     style={({ pressed }) => ({
                       alignSelf: 'flex-start',
                       minHeight: 44,
+                      minWidth: 44,
                       justifyContent: 'center',
                       opacity: pressed ? 0.72 : 1,
                       cursor: Platform.OS === 'web' ? 'pointer' : 'auto',

@@ -142,6 +142,32 @@ describe('Profile name', () => {
     expect(view.getAllByRole('button', { name: /Test Athlete/ })).toHaveLength(1)
   })
 
+  it('stays a 44pt target each way for a one-letter name', () => {
+    mockUser = { ...mockUser, name: 'J' }
+    const view = renderProfile()
+    expect(view.getByTestId('profile-title-action')).toHaveStyle({
+      minWidth: 44,
+      minHeight: 44,
+    })
+  })
+
+  it('selects the prefilled name on focus, so typing replaces it', () => {
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-input').props.selectTextOnFocus).toBe(true)
+  })
+
+  it('keeps Save off for a saved name with padding when only the padding changes', () => {
+    mockUser = { ...mockUser, name: '  Test Athlete ' }
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-save')).toBeDisabled()
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Test Athlete')
+    expect(view.getByTestId('name-sheet-save')).toBeDisabled()
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Test Athletes')
+    expect(view.getByTestId('name-sheet-save')).toBeEnabled()
+  })
+
   it('opens on the saved name with the email read-only, and Save waits for a change', () => {
     const view = renderProfile()
     fireEvent.press(view.getByTestId('profile-title-action'))
@@ -161,7 +187,7 @@ describe('Profile name', () => {
     fireEvent.press(view.getByTestId('profile-title-action'))
     fireEvent.changeText(view.getByTestId('name-sheet-input'), '  Jordan Lee  ')
     await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
-    expect(mockSetName.mock.calls).toEqual([[{ name: 'Jordan Lee' }]])
+    expect(mockSetName.mock.calls).toEqual([[{ name: 'Jordan Lee', expectedUserId: 'user_1' }]])
     expect(view.queryByTestId('name-sheet-save')).toBeNull()
   })
 
@@ -197,7 +223,10 @@ describe('Profile name', () => {
     )
     expect(view.getByTestId('name-sheet-input').props.value).toBe('Jordan Lee')
     await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
-    expect(mockSetName.mock.calls).toEqual([[{ name: 'Jordan Lee' }], [{ name: 'Jordan Lee' }]])
+    expect(mockSetName.mock.calls).toEqual([
+      [{ name: 'Jordan Lee', expectedUserId: 'user_1' }],
+      [{ name: 'Jordan Lee', expectedUserId: 'user_1' }],
+    ])
     expect(view.queryByTestId('name-sheet-save')).toBeNull()
   })
 
@@ -232,5 +261,77 @@ describe('Profile name', () => {
     fireEvent.press(view.getByTestId('profile-title-action'))
     expect(view.getByTestId('name-sheet-input').props.value).toBe('Other')
     expect(view.queryByTestId('name-sheet-error')).toBeNull()
+  })
+
+  // Open and edit the next account's sheet, and start its save, while the last
+  // account's save is still pending. Then settle the old save both ways.
+  async function switchMidSave() {
+    let settleOld!: {
+      resolve: (v?: unknown) => void
+      reject: (e: Error) => void
+    }
+    let finishNew!: (v?: unknown) => void
+    mockSetName
+      .mockImplementationOnce(
+        () => new Promise((resolve, reject) => (settleOld = { resolve, reject }))
+      )
+      .mockImplementationOnce(() => new Promise((resolve) => (finishNew = resolve)))
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Jordan Lee')
+    await act(async () => {
+      fireEvent.press(view.getByTestId('name-sheet-save'))
+    })
+    mockUser = { _id: 'user_2', name: 'Other', email: 'o@example.com' }
+    view.rerender(<ProfilePage />)
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Other')
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Other Name')
+    expect(view.getByTestId('name-sheet-save')).toBeEnabled()
+    return { view, settleOld: () => settleOld, finishNew: () => finishNew }
+  }
+
+  it.each(['resolves', 'rejects'] as const)(
+    "lets the next account edit and save while the last account's save is pending, then %s",
+    async (outcome) => {
+      const { view, settleOld, finishNew } = await switchMidSave()
+      // The old save settles while the new account is still editing.
+      await act(async () =>
+        outcome === 'resolves' ? settleOld().resolve() : settleOld().reject(new Error('offline'))
+      )
+      expect(view.getByTestId('name-sheet-input').props.value).toBe('Other Name')
+      expect(view.getByTestId('name-sheet-input').props.editable).toBe(true)
+      expect(view.queryByTestId('name-sheet-error')).toBeNull()
+      expect(view.getByTestId('name-sheet-save')).toBeEnabled()
+
+      await act(async () => {
+        fireEvent.press(view.getByTestId('name-sheet-save'))
+      })
+      expect(mockSetName.mock.calls).toEqual([
+        [{ name: 'Jordan Lee', expectedUserId: 'user_1' }],
+        [{ name: 'Other Name', expectedUserId: 'user_2' }],
+      ])
+      await act(async () => finishNew()())
+      expect(view.queryByTestId('name-sheet-save')).toBeNull()
+    }
+  )
+
+  it("doesn't let the last account's pending save unlock or close the next account's save", async () => {
+    const { view, settleOld, finishNew } = await switchMidSave()
+    await act(async () => {
+      fireEvent.press(view.getByTestId('name-sheet-save'))
+    })
+    expect(view.getByTestId('name-sheet-input').props.editable).toBe(false)
+    await act(async () => settleOld().reject(new Error('offline')))
+    // Still saving for user 2: the old save neither unlocked nor marked it.
+    expect(view.getByTestId('name-sheet-input').props.editable).toBe(false)
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Other Name')
+    expect(view.queryByTestId('name-sheet-error')).toBeNull()
+    await act(async () => finishNew()())
+    expect(view.queryByTestId('name-sheet-save')).toBeNull()
+    expect(mockSetName.mock.calls.map(([args]) => args.expectedUserId)).toEqual([
+      'user_1',
+      'user_2',
+    ])
   })
 })

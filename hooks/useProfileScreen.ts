@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
+import type { Id } from '../convex/_generated/dataModel'
 import type { CoreMax } from '../components/screens/record/maxes'
 import { isSavableMax } from '../components/screens/record/maxes'
 import type { MaxEntry } from '../components/screens/record/MaxSheet'
@@ -112,10 +113,17 @@ export function useProfileScreen() {
       try {
         if (entries.length === 1) {
           const [{ slug, oneRepMax }] = entries
-          await setMaxBySlug({ exerciseSlug: slug, oneRepMax, source: 'user_input' })
+          await setMaxBySlug({
+            exerciseSlug: slug,
+            oneRepMax,
+            source: 'user_input',
+          })
         } else {
           const { summary } = await setMultipleMaxes({
-            maxes: entries.map(({ slug, oneRepMax }) => ({ exerciseSlug: slug, oneRepMax })),
+            maxes: entries.map(({ slug, oneRepMax }) => ({
+              exerciseSlug: slug,
+              oneRepMax,
+            })),
           })
           if (summary.created + summary.updated !== entries.length) {
             setError('Some lifts could not be saved. Check the values and try again.')
@@ -215,23 +223,29 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
 
 /**
  * The name sheet (#386). It opens on the live `users.name` and saves through
- * `users.setName`. A failed save keeps the draft for a retry. Another account
- * signing in closes it, and a save still in flight for the last account can't
- * close or mark the new account's sheet.
+ * `users.setName` with the account it opened for, so the server refuses a save
+ * that lands after another account signed in. A failed save keeps the draft for
+ * a retry. Its state belongs to one account: switching accounts closes the
+ * sheet and drops the lock, and a save still in flight for the last account
+ * can't close, unlock or mark the next account's sheet, even mid-save.
  */
-function useNameSheet(userId: string | undefined, current: string) {
+function useNameSheet(userId: Id<'users'> | undefined, current: string) {
   const setName = useMutation(api.users.setName)
   const [open, setOpen] = useState(false)
   // The name as the sheet opened, kept through the exit animation.
   const [saved, setSaved] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const submitting = useRef(false)
-  const account = useRef(userId)
+  // The account the open sheet edits, captured when it opened.
+  const openedFor = useRef<Id<'users'> | undefined>(undefined)
+  // The save in flight, if any. Only that save may finish it.
+  const inFlight = useRef<{ owner: Id<'users'> } | null>(null)
 
   useEffect(() => {
-    account.current = userId
+    openedFor.current = undefined
+    inFlight.current = null
     setOpen(false)
+    setSaving(false)
     setError(null)
   }, [userId])
 
@@ -243,29 +257,33 @@ function useNameSheet(userId: string | undefined, current: string) {
     /** Remounts the editor per account, so a draft never carries across. */
     key: userId ?? 'signed-out',
     edit: () => {
-      if (submitting.current || !userId) return
+      if (inFlight.current || !userId) return
+      openedFor.current = userId
       setSaved(current)
       setError(null)
       setOpen(true)
     },
     close: () => {
-      if (!submitting.current) setOpen(false)
+      if (!inFlight.current) setOpen(false)
     },
     save: async (name: string) => {
-      if (submitting.current || !userId) return
-      const owner = userId
-      submitting.current = true
+      const owner = openedFor.current
+      if (inFlight.current || !owner || owner !== userId) return
+      const token = { owner }
+      inFlight.current = token
       setSaving(true)
       setError(null)
       try {
-        await setName({ name })
-        if (account.current === owner) setOpen(false)
+        await setName({ name, expectedUserId: owner })
+        if (inFlight.current === token) setOpen(false)
       } catch {
-        if (account.current === owner)
+        if (inFlight.current === token)
           setError('Could not save. Check your connection and try again.')
       } finally {
-        submitting.current = false
-        setSaving(false)
+        if (inFlight.current === token) {
+          inFlight.current = null
+          setSaving(false)
+        }
       }
     },
   }

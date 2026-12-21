@@ -137,10 +137,15 @@ export const updateUser = mutation({
 // Rename the signed-in athlete (#386). Only their own record, only the name:
 // trimmed, not empty, at most PROFILE_NAME_MAX characters. users.name is the
 // source of truth; sign-in doesn't rewrite it once the account exists.
+// expectedUserId is the account the sheet opened for: a save that lands after
+// another account signed in is refused instead of renaming that account.
 export const setName = mutation({
-  args: { name: v.string() },
+  args: { name: v.string(), expectedUserId: v.id('users') },
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
+    if (user._id !== args.expectedUserId) {
+      throw new ConvexError('This name was for another account.')
+    }
     const name = normalizeProfileName(args.name)
     if (name === null) {
       throw new ConvexError(`Enter a name of 1 to ${PROFILE_NAME_MAX} characters.`)
@@ -425,7 +430,9 @@ export const deleteMyAccount = action({
     if (!identity) throw new Error('Not authenticated')
     const clerkId = identity.subject
 
-    const blocker = await ctx.runQuery(internal.users.accountDeletionBlocker, { clerkId })
+    const blocker = await ctx.runQuery(internal.users.accountDeletionBlocker, {
+      clerkId,
+    })
     if (blocker === 'trainer_data') throw trainerDataError()
 
     const secretKey = process.env.CLERK_SECRET_KEY

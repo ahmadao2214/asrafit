@@ -39,7 +39,8 @@ function NameEditor({
 }) {
   const [draft, setDraft] = useState(saved)
   const name = normalizeProfileName(draft)
-  const canSave = name !== null && name !== saved && !saving
+  // Compare trimmed to trimmed: padding alone, on either side, isn't a change.
+  const canSave = name !== null && name !== saved.trim() && !saving
   const save = canSave ? () => onSave(name) : undefined
   return (
     <>
@@ -54,6 +55,7 @@ function NameEditor({
           autoComplete: 'name',
           autoCorrect: false,
           editable: !saving,
+          selectTextOnFocus: true,
           returnKeyType: 'done',
           onSubmitEditing: save,
         }}

@@ -1,8 +1,9 @@
 url: ${VERIFY_URL}
 ---
 # Profile on the redesign screen (components/screens/record/ProfileScreen):
-# the name leads (and opens the Name sheet), the three core maxes sit in one card, a max opens the Max
-# sheet, and Training Science opens Understanding your numbers in place.
+# the name leads and opens the Name sheet, the three core maxes sit in one
+# card, a max opens the Max sheet, and Training Science opens Understanding
+# your numbers in place.
 # Persona state onboarded. Preview a set and close without saving it.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
@@ -150,17 +151,20 @@ url: ${VERIFY_URL}
     visible:
       id: name-sheet-input
     timeout: 15000
+# The input selects its prefilled name on focus, so typing replaces it.
 - tapOn:
     id: name-sheet-input
-- eraseText: 60
 - inputText: '  Renamed Athlete  '
 - tapOn:
     id: 'name-sheet-save|Save'
 - extendedWaitUntil:
-    visible:
-      id: 'profile-title-action|Name, Renamed Athlete. Edit'
+    notVisible: 'Changing your email comes later.'
     timeout: 30000
-- assertVisible: 'Renamed Athlete'
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+      text: 'Renamed Athlete'
+    timeout: 30000
 - takeScreenshot: 02e-name-saved
 # Training Science sits below the 625px viewport, inside the screen's
 # ScrollView. Maestro web only scrolls the window, so swipe the inner view.
