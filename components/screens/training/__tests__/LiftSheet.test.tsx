@@ -156,6 +156,7 @@ describe('LiftSheet RPE explanation', () => {
   it('is a button VoiceOver can find and activate, and says whether it is open', () => {
     const view = render(sheet({ data: withRpe }), { wrapper: AllTheProviders })
     const term = view.getByRole('button', { name: 'RPE 7 · Rest 1:30. What RPE means' })
+    expect(term).toHaveStyle({ minWidth: 44, minHeight: 44 })
     expect(term.props.accessibilityState).toEqual(expect.objectContaining({ expanded: false }))
     fireEvent.press(term)
     expect(view.getByText(RPE_EXPLANATION)).toBeTruthy()

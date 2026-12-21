@@ -70,8 +70,7 @@ function PrescriptionDetail({
         accessibilityLabel={`${detail}. What RPE means`}
         accessibilityState={{ expanded: open }}
         aria-expanded={open}
-        hitSlop={{ top: 12, bottom: 12 }}
-        style={{ alignSelf: 'flex-start' }}
+        style={{ alignSelf: 'flex-start', minWidth: 44, minHeight: 44, justifyContent: 'center' }}
         testID={`${testID}-rpe-term`}
       >
         <Supporting numeric textDecorationLine="underline" textDecorationStyle="dotted">
