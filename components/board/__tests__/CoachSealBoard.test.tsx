@@ -1,15 +1,29 @@
 import React from 'react'
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, renderHook } from '@testing-library/react-native'
 import * as Haptics from 'expo-haptics'
 import { CoachSealBoard } from '../CoachSealBoard'
 import { forgetBoardFaces } from '../boardFaces'
-import { setMockTypeface } from '../../../jest/skiaMock'
+import { useActiveCard } from '../chalkClapShared'
+import {
+  clearMockCanvasCalls,
+  mockCanvasCalls,
+  recordMockCanvasCalls,
+  setMockTypeface,
+} from '../../../jest/skiaMock'
 import { buildFinishClapDeck } from '../../../lib/workoutScreens'
+
+type Deck = ReturnType<typeof buildFinishClapDeck>
 
 // The native board with the real engine and frame loop; Skia and Reanimated
 // are the Jest stand-ins, so a test reads the board's choices, not its pixels.
 
-jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/reanimatedMock'))
+// The Reduce Motion setting the app started with (Reanimated reads it synchronously)
+const mockStartup = { value: false }
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('../../../jest/reanimatedMock'),
+  useReducedMotion: () => mockStartup.value,
+}))
 jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(),
   impactAsync: jest.fn(),
@@ -40,12 +54,14 @@ describe('CoachSealBoard (native)', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     mockReduced.value = false
+    mockStartup.value = false
     setMockTypeface({ face: true })
     jest.mocked(Haptics.notificationAsync).mockClear()
     jest.mocked(Haptics.impactAsync).mockClear()
   })
   afterEach(() => {
     jest.useRealTimers()
+    recordMockCanvasCalls(false)
     setMockTypeface(null)
     forgetBoardFaces()
   })
@@ -132,14 +148,56 @@ describe('CoachSealBoard (native)', () => {
       r.unmount()
     })
 
-    it('steps aside once Skia has drawn the face, and never buzzes', () => {
+    it('keeps the lettering above both canvases once Skia draws, and Skia draws no text', () => {
       setMockTypeface({ face: true })
+      recordMockCanvasCalls(true)
       const r = render(board())
       layout(r)
-      r.rerender(board())
-      const style = [r.getByTestId('board-static', HIDDEN).props.style].flat(Infinity)
-      expect(style.some((s: { opacity?: number } | undefined) => s?.opacity === 0)).toBe(true)
+      expect(mockCanvasCalls()).not.toContain('drawText')
+      // The lettering is the board's last child: it paints over the ground and the face
+      const children = r.getByTestId('board').props.children as React.ReactElement[]
+      const last = [children].flat(Infinity).filter(Boolean).pop() as React.ReactElement<{
+        testID?: string
+      }>
+      expect(last.props.testID).toBe('board-static')
+      expect(r.getByText('7,485', HIDDEN)).toBeTruthy()
       expect(buzzes()).toBe(0)
+      clearMockCanvasCalls()
+      r.unmount()
+    })
+
+    it('flips on a physical tap before Skia is ready', () => {
+      const r = render(board())
+      const touch = { identifier: 1, locationX: 150, locationY: 100, timestamp: 0 }
+      const event = { nativeEvent: { changedTouches: [touch], touches: [touch] } }
+      act(() => {
+        fireEvent(r.getByTestId('board'), 'responderGrant', event)
+        fireEvent(r.getByTestId('board'), 'responderRelease', {
+          nativeEvent: { changedTouches: [touch], touches: [] },
+        })
+      })
+      expect(label(r)).toBe(SETS)
+      expect(r.getByText('16', HIDDEN)).toBeTruthy()
+      // A best that lands after the tap leaves the athlete on their card
+      r.rerender(board(LATE))
+      expect(label(r)).toBe(SETS)
+      expect(r.getByText('16', HIDDEN)).toBeTruthy()
+      r.unmount()
+    })
+
+    it('uses the startup setting while the live one is unknown', () => {
+      mockReduced.value = null
+      mockStartup.value = true
+      const r = render(board())
+      expect(r.getByText('7,485', HIDDEN)).toBeTruthy()
+      r.unmount()
+    })
+
+    it('lets the live setting win once it answers', () => {
+      mockStartup.value = true
+      mockReduced.value = false
+      const r = render(board())
+      expect(r.queryByTestId('board-static', HIDDEN)).toBeNull()
       r.unmount()
     })
 
@@ -149,5 +207,29 @@ describe('CoachSealBoard (native)', () => {
       expect(r.queryByTestId('board-static', HIDDEN)).toBeNull()
       r.unmount()
     })
+  })
+})
+
+// #256: the card the board shows when a new deck arrives, before its effects catch up
+describe('useActiveCard', () => {
+  it('resolves a used board to the same kind of card in a new deck', () => {
+    const { result, rerender } = renderHook((props: { deck: Deck }) => useActiveCard(props.deck), {
+      initialProps: { deck: EARLY },
+    })
+    act(() => {
+      result.current.engagedRef.current = true
+      result.current.select(1)
+    })
+    expect(result.current.card.accessibilityLabel).toBe(SETS)
+    rerender({ deck: LATE })
+    expect(result.current.card.accessibilityLabel).toBe(SETS)
+  })
+
+  it('resolves an unused board to the new first card', () => {
+    const { result, rerender } = renderHook((props: { deck: Deck }) => useActiveCard(props.deck), {
+      initialProps: { deck: EARLY },
+    })
+    rerender({ deck: LATE })
+    expect(result.current.card.accessibilityLabel).toBe(PR)
   })
 })
