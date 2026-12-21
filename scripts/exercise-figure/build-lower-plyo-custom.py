@@ -802,7 +802,7 @@ def deceleration_skater_jump(rig, t):
     for side, sign in SIDES:
         # Fold the trailing leg behind the hips, keeping the support shoe fixed.
         support = (1 + sign * lead) / 2
-        fx = mix(direction * travel + sign * .21, sign * .57, support)
+        fx = mix(direction * travel + sign * .17, sign * .57, support)
         fy = mix(.46, -.037, support)
         fz = .004 + air + .125 * (1 - support)
         jump_sole(p, side, V(fx, fy, fz), .42 * (1 - support), toe_out=.10)

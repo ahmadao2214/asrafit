@@ -112,6 +112,9 @@ it('brakes over the planted ankle and folds the other leg behind it on both side
     // Equal time slices during knee flexion. Carry momentum into contact and slow to a stop.
     const gap = (ms: number) =>
       Math.abs(at(contact.from + Math.round((ms * HZ) / 1000)).pelvis[0] - plant[0])
+    // Contact should carry the flight speed into the first part of the bend.
+    const approach = gap(-30) - gap(0)
+    expect(gap(0) - gap(30)).toBeGreaterThan(approach * 0.65)
     const early = gap(0) - gap(60)
     const middle = gap(60) - gap(120)
     const late = gap(120) - gap(180)
