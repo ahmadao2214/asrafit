@@ -363,10 +363,16 @@ url: ${VERIFY_URL}
 - assertNotVisible: "Drag to wipe"
 - assertNotVisible: "Hold to clap"
 - assertNotVisible: "Let go to clap"
-# A tap flips the seal to the next card: the summary and Done stay put
+# The board before any touch: its opening card, never a blank seal (#256)
+- takeScreenshot: 03c-finish-board
+# A tap flips the seal to the next card: the summary, the board and Done stay put
 - tapOn:
     id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
 - assertVisible: "Session complete"
+- assertVisible:
+    id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
+- assertVisible:
+    id: "finish-primary|Done"
 - takeScreenshot: 04-finish-summary
 # Leave the summary without Done: open the app again, as closing it or a
 # reload does (#373, #408). The finish write saved the session and advanced

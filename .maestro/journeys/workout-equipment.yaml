@@ -25,6 +25,8 @@ url: ${VERIFY_URL}
     id: "workout-equipment-home|Home"
 - assertVisible:
     id: "workout-equipment-gear-dumbbell|Dumbbells"
+# Every gear row starts its columns at the same x, the short last row too (#419).
+- takeScreenshot: 01b-home-gear
 # Each choice loads a new preview, and the control takes no tap until it
 # arrives (it is disabled while the preview loads). Wait for it, not a time.
 - extendedWaitUntil:
@@ -97,6 +99,42 @@ url: ${VERIFY_URL}
     id: "equipment-skip-trap_bar_deadlift|Skip, Trap Bar Deadlift"
 - assertVisible: "Undo skip.*"
 - takeScreenshot: 06-skipped
+# Gym and back to Bodyweight keeps the Skip for this visit (#376).
+- repeat:
+    while:
+      notVisible:
+        id: workout-equipment-gym
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 70%
+          duration: 500
+- tapOn:
+    id: "workout-equipment-gym|Gym"
+- extendedWaitUntil:
+    visible:
+      id: workout-equipment-bodyweight
+      enabled: true
+    timeout: 30000
+- tapOn:
+    id: "workout-equipment-bodyweight|Bodyweight"
+- extendedWaitUntil:
+    visible:
+      id: workout-equipment-bodyweight
+      enabled: true
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        id: equipment-skip-trap_bar_deadlift
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 45%
+          duration: 500
+- assertVisible: "Undo skip.*"
 - tapOn:
     id: "workout-detail-primary|Start Workout"
 - extendedWaitUntil:

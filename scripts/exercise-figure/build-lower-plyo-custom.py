@@ -766,38 +766,55 @@ def drop_landing(rig, t):
     return p, box(0, .17, .62, .56, height)
 
 
+# One landing per half loop, timed in seconds from the manifest's frame count and rate.
+SKATER = json.loads(MANIFEST.read_text())['clips']['deceleration_skater_jump']
+SKATER_HALF = (SKATER['frames'] - 1) / SKATER['fps'] / 2
+
+
 def deceleration_skater_jump(rig, t):
     direction = 1 if t < .5 else -1
-    time = (2 * t % 1) * 1.4
+    time = (2 * t % 1) * SKATER_HALF
     takeoff, flight = .25, .35
     u = clamp((time - takeoff) / flight, 0, 1)
     a = u * flight
     air = air_height(a, flight)
     switch = smooth(u)
     lead = direction * (2 * switch - 1)
-    x = direction * mix(-.42, .42, u) - direction * .055 * math.sin(math.pi * u)
+    # Reach flight speed through the push, then brake over the planted shoe.
+    # The pelvis travels at constant lateral speed between the two contacts.
+    reach, balance = .37, .53
+    brake = (balance - reach) * flight / reach
+    travel = reach * (2 * u - 1)
     if time < takeoff:
         q = time / takeoff
-        z = track(q, (0, .67), (.39, .626), (1, .879))
-        hinge = track(q, (0, .55), (.42, .62), (1, .26))
-        x += direction * track(q, (0, 0), (.34, -.07), (1, 0))
+        z = track(q, (0, .67), (.32, .62), (1, .879))
+        hinge = track(q, (0, .55), (.39, .66), (1, .26))
+        travel = -balance + (balance - reach) * max(0, 1 - (takeoff - time) / brake) ** 2
     elif time < takeoff + flight:
         z = mix(.879, .832, u) + air
         hinge = mix(.26, .38, u)
     else:
-        stun = (time - takeoff - flight) / .80
-        z = track(stun, (0, .832), (.22, .647), (.51, .663), (1, .67))
-        hinge = track(stun, (0, .38), (.22, .61), (1, .55))
-    p = Pose(rig, V(x, .071 + .125 * hinge, z), hinge, bank=.19 * lead, look=.18)
+        stun = time - takeoff - flight
+        travel = balance - (balance - reach) * max(0, 1 - stun / brake) ** 2
+        z = track(stun, (0, .832), (.176, .647), (.40, .67))
+        hinge = track(stun, (0, .38), (.176, .61), (.40, .55))
+    # Start the arm exchange with the push. Reach furthest in flight, then
+    # lower the forward hand toward the landing knee as the hips settle.
+    drive = smooth(time / .54)
+    extension = smooth(time / .42) - smooth((time - .42) / .38)
+    sweep = direction * (2 * drive - 1)
+    p = Pose(rig, V(direction * travel, .071 + .125 * hinge, z), hinge, bank=.09 * sweep, look=.18)
     for side, sign in SIDES:
-        # Each landing shoe stays fixed while the free leg trails behind the body.
+        # Fold the trailing leg behind the hips, keeping the support shoe fixed.
         support = (1 + sign * lead) / 2
-        fx = sign * mix(.14, .57, support) - direction * .12 * math.sin(math.pi * u)
-        fy = mix(.32, -.037, support) - .07 * math.sin(math.pi * u)
-        fz = .004 + air + .175 * (1 - support) + .112 * math.sin(math.pi * u)
-        jump_sole(p, side, V(fx, fy, fz), .38 * (1 - support), toe_out=.10)
-        arm(p, side, 1.00 - 1.32 * support, 1.10 - .24 * support,
-            spread=.12 + .29 * support, wrist_in=.26 - .40 * support)
+        fx = mix(direction * travel + sign * .17, sign * .57, support)
+        fy = mix(.46 - .12 * extension, -.037, support)
+        fz = .004 + air + .125 * (1 - support)
+        jump_sole(p, side, V(fx, fy, fz), .42 * (1 - support), toe_out=.10)
+        back = (1 + sign * sweep) / 2
+        arm(p, side, .33 - 1.30 * back + .40 * extension * (1 - back),
+            .76 - .25 * back + .26 * extension,
+            spread=-.12 + .72 * back, wrist_in=.95 - 1.24 * back)
     return p
 
 
