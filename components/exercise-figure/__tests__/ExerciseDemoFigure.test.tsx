@@ -271,6 +271,31 @@ describe('ExerciseDemoFigure', () => {
     }
   })
 
+  it('compares tones on the upright first frame without restarting the workout player', () => {
+    setFigureInWorkout(true)
+    const preview = (tone: 'a' | 'e') => (
+      <ExerciseDemoFigure
+        slug="bodyweight_squat"
+        sport="soccer"
+        scheme="chalkboard"
+        skinTone={tone}
+        holdOpeningPose
+        width={220}
+        fallback={null}
+      />
+    )
+    const view = render(preview('a'), { wrapper: AllTheProviders })
+    const first = mockHost.props
+    expect(first?.initialTime).toBe(0)
+    expect(first?.paused).toBe(true)
+    view.rerender(preview('e'))
+    expect(mockHost.props?.initialTime).toBe(0)
+    expect(mockHost.props?.paused).toBe(true)
+    expect(mockHost.props?.palette).not.toEqual(first?.palette)
+    expect(mockHost.props?.getPacked).toBe(first?.getPacked)
+    expect(mockHost.mounts).toBe(1)
+  })
+
   it('a preview tone wins over the stored one', async () => {
     setFigureInWorkout(true)
     mockKeychain.clear()

@@ -24,6 +24,8 @@ export interface LiveExerciseFigureProps {
   athlete?: Athlete
   /** Skin tone to draw. Default: the signed-in athlete's choice (Warm skin B until they choose). */
   skinTone?: SkinTone
+  /** Hold the opening pose for comparing colours in Settings. */
+  holdOpeningPose?: boolean
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
@@ -47,6 +49,7 @@ export function LiveExerciseFigure({
   scheme,
   athlete = 'standard',
   skinTone,
+  holdOpeningPose = false,
   width: room,
   maxHeight,
   fallback,
@@ -68,8 +71,8 @@ export function LiveExerciseFigure({
     () => chalkPalette(slug, sport, scheme, tone),
     [slug, sport, scheme, tone]
   )
-  // the clip's clearest teaching pose: where the clock starts, and the frame Reduce Motion holds
-  const initialTime = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
+  // Workouts start on the teaching pose. Settings compares tones on the upright first frame.
+  const initialTime = holdOpeningPose ? 0 : (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
   // Reduce Motion (or not yet known): hold one frame instead of looping
   const reducedMotion = useReducedMotion()
   const aspect = player.motion.consts.camera.aspect
@@ -99,7 +102,7 @@ export function LiveExerciseFigure({
         initialTime={initialTime}
         width={width}
         height={height}
-        paused={reducedMotion !== false}
+        paused={holdOpeningPose || reducedMotion !== false}
         fallback={fallback}
         decorative={hideCanvasFromAccessibility}
         onError={() => {

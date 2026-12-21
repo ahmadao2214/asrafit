@@ -16,7 +16,7 @@ import { ExerciseDemoFigure } from '../exercise-figure/ExerciseDemoFigure'
 import { Body, Supporting, SystemSheet, TextAction } from '../system'
 import { useSystemRoles } from '../system/tokens'
 
-/** The pose the preview holds: the same one a workout shows for the squat. */
+/** Compare tones with the athlete standing at the start of the squat. */
 export const SKIN_TONE_PREVIEW_SLUG = 'bodyweight_squat'
 // 40 pt of color inside a 2 pt ring: a 48 pt target. Five with 8 pt gaps take 272 pt, which
 // fits a 320 pt screen inside the sheet's 16 pt padding.
@@ -165,6 +165,7 @@ export function SkinToneSheet({
             scheme={scheme}
             athlete={athlete}
             skinTone={value}
+            holdOpeningPose
             width={220}
             maxHeight={220}
             hideCanvasFromAccessibility
@@ -229,11 +230,13 @@ export function SkinToneSheet({
                     }}
                   />
                   {selected ? (
-                    <Check
-                      size={20}
-                      color={tone === 'd' || tone === 'e' ? '#ffffff' : '#14181f'}
-                      testID={`settings-skin-tone-${tone}-check`}
-                    />
+                    <View style={{ position: 'relative', zIndex: 1 }}>
+                      <Check
+                        size={20}
+                        color={tone === 'd' || tone === 'e' ? '#ffffff' : '#14181f'}
+                        testID={`settings-skin-tone-${tone}-check`}
+                      />
+                    </View>
                   ) : null}
                 </View>
               </Pressable>

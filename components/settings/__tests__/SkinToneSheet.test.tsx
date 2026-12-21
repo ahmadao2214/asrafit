@@ -68,7 +68,11 @@ describe('SkinToneSheet', () => {
     expect(view.getByTestId('settings-skin-tone-b-check')).toBeTruthy()
     expect(view.queryByTestId('settings-skin-tone-reset')).toBeNull()
     expect(lastFigure()).toEqual(
-      expect.objectContaining({ skinTone: 'b', slug: SKIN_TONE_PREVIEW_SLUG })
+      expect.objectContaining({
+        skinTone: 'b',
+        slug: SKIN_TONE_PREVIEW_SLUG,
+        holdOpeningPose: true,
+      })
     )
   })
 
