@@ -381,3 +381,4 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-20 · Builder · #419 gives each Home gear checkbox one fixed, text-scaled width (capped at the row) with no grow, so wrapped rows keep the same column starts. Wide rows leave unused space at the end rather than stretching cells.
 - 2026-12-19 · Builder · #407: on Workout details, a reorder drag can begin only in a 48dp strip over the grips, so a vertical drag anywhere else on a lift scrolls the page. The strip is opt-in on `ReorderableList`; the Exercises drawer in Execute shares the list and is unchanged, because it was out of scope.
 - 2026-12-20 · #384 keeps Back visible above linked Training Science explanations and filters the section parameter from Observe. Training days links to the overview because it has no dedicated section.
+- 2026-12-21 · Lead · The Android download on asrafit.app is preview build 14, the build with the production sign-in. Build 12 can no longer sign in.
