@@ -623,6 +623,170 @@ describe('First Run on an account with a half-saved program', () => {
   })
 })
 
+describe('strength training experience', () => {
+  const ANSWERS = ['new', '1-2', '3+'] as const
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it.each(ANSWERS)('stores %s apart from years of training', async (answer) => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    await t.withIdentity({ subject: clerkId }).mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      yearsOfExperience: 1,
+      strengthTrainingExperience: answer,
+    })
+    const { programs, intakes } = await rows(t, userId)
+    expect(intakes).toHaveLength(1)
+    expect(intakes[0]).toMatchObject({ yearsOfExperience: 1, strengthTrainingExperience: answer })
+    expect(programs[0]).not.toHaveProperty('strengthTrainingExperience')
+  })
+
+  it('leaves the answer off when an older build does not send it', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    await t.withIdentity({ subject: clerkId }).mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      yearsOfExperience: 3,
+    })
+    const { intakes } = await rows(t, userId)
+    expect(intakes).toHaveLength(1)
+    expect(intakes[0]).not.toHaveProperty('strengthTrainingExperience')
+  })
+
+  it('refuses an answer that is not one of the choices, and writes nothing', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    await expect(
+      t.withIdentity({ subject: clerkId }).mutation(api.userPrograms.completeIntake, {
+        ...intake(sportId),
+        strengthTrainingExperience: '5+' as '3+',
+      })
+    ).rejects.toThrow()
+    const { programs, intakes } = await rows(t, userId)
+    expect(programs).toEqual([])
+    expect(intakes).toEqual([])
+  })
+
+  it.each([undefined, ...ANSWERS])(
+    'repairs a program whose intake is gone with the answer given (%s)',
+    async (answer) => {
+      const t = newTest()
+      const { sportId, userId } = await setup(t)
+      const athlete = t.withIdentity({ subject: clerkId })
+      const first = await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+      await t.run((ctx) => ctx.db.delete(first.intakeResponseId))
+      const [before] = (await rows(t, userId)).programs
+
+      const repaired = await athlete.mutation(api.userPrograms.completeIntake, {
+        ...intake(sportId),
+        ...(answer ? { strengthTrainingExperience: answer } : {}),
+      })
+
+      expect(repaired.keptExistingProgram).toBe(true)
+      const { programs, intakes } = await rows(t, userId)
+      expect(intakes).toHaveLength(1)
+      expect(intakes[0]._id).toBe(repaired.intakeResponseId)
+      expect('strengthTrainingExperience' in intakes[0]).toBe(answer !== undefined)
+      expect(intakes[0].strengthTrainingExperience).toBe(answer)
+      expect(programs).toEqual([
+        {
+          ...before,
+          intakeResponseId: repaired.intakeResponseId,
+          updatedAt: programs[0].updatedAt,
+        },
+      ])
+    }
+  )
+
+  it('does not add the answer to the intake of a program that is kept', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
+    const before = await rows(t, userId)
+    const second = await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      strengthTrainingExperience: '3+',
+    })
+    expect(second.keptExistingProgram).toBe(true)
+    expect(await rows(t, userId)).toEqual(before)
+  })
+
+  it('does not copy the answer into a later reassessment', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    const { programId } = await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      strengthTrainingExperience: '1-2',
+    })
+    await t.run((ctx) => ctx.db.patch(programId, { reassessmentPendingForPhase: 'GPP' }))
+    await athlete.mutation(api.userPrograms.completeReassessment, {
+      phaseDifficulty: 'just_right',
+      maxesUpdated: false,
+      decision: 'repeat',
+    })
+    await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      intakeType: 'reassessment',
+    })
+    const { intakes } = await rows(t, userId)
+    const reassessments = intakes.filter((row) => row.intakeType === 'reassessment')
+    expect(reassessments).toHaveLength(2)
+    for (const row of reassessments) expect(row).not.toHaveProperty('strengthTrainingExperience')
+    expect(intakes.find((row) => row.intakeType === 'initial')?.strengthTrainingExperience).toBe(
+      '1-2'
+    )
+  })
+
+  it('changes no level, plan or dose, whatever the answer', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    jest.setSystemTime(Date.UTC(2026, 11, 21, 17, 0))
+
+    /** The saved program and today's dosed workout, without ids and creation times. */
+    async function planFor(yearsOfExperience: number, answer?: (typeof ANSWERS)[number]) {
+      const t = newTest()
+      const { sportId, userId } = await setup(t)
+      const athlete = t.withIdentity({ subject: clerkId })
+      await athlete.mutation(api.userPrograms.completeIntake, {
+        ...intake(sportId),
+        ageGroup: '18-35',
+        yearsOfExperience,
+        ...(answer ? { strengthTrainingExperience: answer } : {}),
+      })
+      const {
+        _id,
+        _creationTime,
+        userId: _user,
+        intakeResponseId,
+        ...program
+      } = (await rows(t, userId)).programs[0]
+      const today = (await athlete.query(api.scheduleOverrides.getTodayWorkout, {}))!
+      return {
+        program,
+        minutes: today.estimatedDurationMinutes,
+        doses: today.exercises.map(({ exerciseId, exercise, ...dose }) => ({
+          slug: exercise?.slug,
+          ...dose,
+        })),
+      }
+    }
+
+    const doses: string[] = []
+    for (const years of [0, 1, 3]) {
+      const legacy = await planFor(years)
+      expect(legacy.doses).toHaveLength(1)
+      doses.push(JSON.stringify(legacy))
+      for (const answer of ANSWERS) expect(await planFor(years, answer)).toEqual(legacy)
+    }
+    // yearsOfExperience still decides the plan, so the comparison can fail.
+    expect(new Set(doses).size).toBe(3)
+  })
+})
+
 describe('age group follows the intake', () => {
   it('a reassessment intake updates the program’s age group', async () => {
     const t = newTest()

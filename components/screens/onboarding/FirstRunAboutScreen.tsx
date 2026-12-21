@@ -1,6 +1,8 @@
 import React from 'react'
 import { APP_NAME } from '../../../lib/appName'
-import { Platform, useWindowDimensions } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
+import { useRadioNavigation } from '../../system/useRadioNavigation'
+import { Platform, Pressable, useWindowDimensions } from 'react-native'
 import { Input, XStack, YStack } from 'tamagui'
 import {
   DEFAULT_TRAINING_DAYS,
@@ -15,7 +17,8 @@ import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTok
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import type { AgeGroup } from '../../../types'
 import {
-  ChoiceRow,
+  Display,
+  type SystemColorRoles,
   MUTED_OPACITY,
   SectionTitle,
   Supporting,
@@ -33,6 +36,7 @@ export interface FirstRunAboutScreenProps {
   /** The age group a birth month check already produced, for the scorebug. */
   ageGroup?: AgeGroup
   years?: YearsChoice
+  strengthTrainingExperience?: YearsChoice
   /** Days already chosen, so their marks stay on the play. */
   trainingDays?: readonly number[]
   /** Birth month picked on the wheel, '1'–'12', or '' before a pick. Held in memory only, never saved. */
@@ -48,20 +52,78 @@ export interface FirstRunAboutScreenProps {
   /** Set after an underage answer: the step stays closed until this time. */
   restrictedUntil?: number | null
   onSelectYears: (years: YearsChoice) => void
+  onSelectStrengthTrainingExperience: (years: YearsChoice) => void
   onContinue: () => void
   onContactSupport: () => void
   onBack?: () => void
   testID?: string
 }
 
-/**
- * What each experience choice means, in the athlete's words. The values and
- * year ranges are `YEARS_CHOICES`; only the wording lives here.
- */
-export const YEARS_CHOICE_COPY: Record<YearsChoice, { label: string; supporting: string }> = {
-  new: { label: 'I’m getting started', supporting: 'Less than a year of training' },
-  '1-2': { label: 'I’ve trained for a year or two', supporting: '1 year or more, but under 3' },
-  '3+': { label: 'I’ve trained for several years', supporting: '3 years or more of training' },
+const SHORT_YEARS: Record<YearsChoice, string> = { new: 'Under 1', '1-2': '1–2', '3+': '3+' }
+
+function YearMark({ selected, label, value, roles, onPress, testID }: {
+  selected: boolean
+  label: string
+  value: YearsChoice
+  roles: SystemColorRoles
+  onPress: () => void
+  testID: string
+}) {
+  const { rowRef, webProps } = useRadioNavigation(selected, onPress)
+  return (
+    <Pressable
+      ref={rowRef as never}
+      testID={testID}
+      role="radio"
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
+      {...webProps}
+      onPress={onPress}
+      style={{ flex: 1, minHeight: 60, justifyContent: 'center', alignItems: 'center', paddingVertical: 10 }}
+    >
+      {selected && (
+        <Svg
+          aria-hidden
+          pointerEvents="none"
+          style={{position: 'absolute'}}
+          width="100%" height="100%" viewBox="0 0 110 62" preserveAspectRatio="none"
+          fill="none" stroke={roles.marker} strokeLinecap="round"
+        >
+          <Path d="M74 6C34 0 3 17 4 36S44 65 79 55C112 46 118 17 87 8Q65 1 39 8" strokeWidth={3}/>
+          <Path d="M82 12C62 3 28 8 13 27M34 56Q90 65 103 34" strokeWidth={1.3}/>
+        </Svg>
+      )}
+      <Display numeric accessibilityRole="text" text="center" fontSize={22} lineHeight={28} color={selected ? roles.marker : roles.words}>
+        {SHORT_YEARS[value]}
+      </Display>
+    </Pressable>
+  )
+}
+
+function YearsRow({ title, answer, onSelect, roles, strength = false }: {
+  title: string
+  answer?: YearsChoice
+  onSelect: (years: YearsChoice) => void
+  roles: SystemColorRoles
+  strength?: boolean
+}) {
+  return (
+    <YStack gap="$1">
+      <SectionTitle>{title}</SectionTitle>
+      <XStack role="radiogroup" accessibilityLabel={title} testID={strength ? 'about-strength-years-group' : 'about-years-group'}
+        bg={roles.instrumentBackground} rounded={RADIUS_ROLES.control} p="$1" items="stretch">
+        {YEARS_CHOICES.map((choice) => (
+          <YearMark key={choice.value} roles={roles} value={choice.value} selected={answer === choice.value}
+            label={`${title}, ${choice.value === 'new' ? 'under 1 year' : choice.label}`}
+            onPress={() => onSelect(choice.value)}
+            testID={strength ? `strength-years-choice-${choice.value}` : `years-choice-${choice.value}`}
+          />
+        ))}
+      </XStack>
+    </YStack>
+  )
 }
 
 /** Below this height the play board gives way so the question stays on screen. */
@@ -89,6 +151,7 @@ export function FirstRunAboutScreen({
   scorebug,
   ageGroup,
   years,
+  strengthTrainingExperience,
   trainingDays = DEFAULT_TRAINING_DAYS,
   birthMonth,
   birthYear,
@@ -98,6 +161,7 @@ export function FirstRunAboutScreen({
   ageAnswered,
   restrictedUntil,
   onSelectYears,
+  onSelectStrengthTrainingExperience,
   onContinue,
   onContactSupport,
   onBack,
@@ -166,20 +230,16 @@ export function FirstRunAboutScreen({
       rings={intakeRings(ageAnswered ? ageGroup : null, years)}
       hideBoard={editingBirth || shortScreen}
       title="Tell us about your training"
-      supporting="Sets your starting intensity and volume."
       primaryLabel="See your play"
       onPrimaryPress={onContinue}
-      primaryDisabled={scrollingMonth || !ageReady || !years}
+      primaryDisabled={scrollingMonth || !ageReady || !years || !strengthTrainingExperience}
       onBack={onBack}
       testID={testID}
     >
       <YStack gap="$5">
         {/* Month on a wheel that snaps; the year, a number people know by heart, typed. */}
         <YStack gap="$2.5" testID="about-birth">
-          <YStack gap="$1">
-            <SectionTitle>Birth month and year</SectionTitle>
-            <Supporting>We use them to find your age group. Only the group is saved.</Supporting>
-          </YStack>
+          <SectionTitle>Birth month and year</SectionTitle>
           <XStack gap="$3" items="flex-start">
             <YStack flex={3} gap="$1">
               <Supporting fontWeight="500" aria-hidden importantForAccessibility="no">
@@ -222,46 +282,19 @@ export function FirstRunAboutScreen({
           ) : null}
         </YStack>
 
-        <YStack gap="$2.5">
-          <YStack gap="$1">
-            <SectionTitle>{`How long have you trained for ${boardSpecFor(slug).name.toLowerCase()}?`}</SectionTitle>
-            <Supporting>Include time spent training outside the gym.</Supporting>
-          </YStack>
-          <YStack
-            gap="$2"
-            role="radiogroup"
-            accessibilityLabel="Training experience"
-            testID="about-years-group"
-          >
-            {YEARS_CHOICES.map((choice, level) => (
-              <ChoiceRow
-                key={choice.value}
-                sport={slug}
-                scheme={scheme}
-                label={YEARS_CHOICE_COPY[choice.value].label}
-                supporting={YEARS_CHOICE_COPY[choice.value].supporting}
-                trailing={
-                  <XStack gap={3} items="flex-end" aria-hidden>
-                    {[0, 1, 2].map((bar) => (
-                      <YStack
-                        key={bar}
-                        width={7}
-                        height={9 + bar * 7}
-                        rounded={2}
-                        borderWidth={1}
-                        borderColor={bar <= level ? roles.marker : hairlineColor}
-                        bg={bar <= level ? roles.marker : 'transparent'}
-                      />
-                    ))}
-                  </XStack>
-                }
-                selected={years === choice.value}
-                onPress={() => onSelectYears(choice.value)}
-                testID={`years-choice-${choice.value}`}
-              />
-            ))}
-          </YStack>
-        </YStack>
+        <YearsRow
+          title={slug === 'general-fitness' ? 'Years of regular exercise' : slug === 'weightlifting' ? 'Years in the sport of weightlifting' : `Years of ${boardSpecFor(slug).name.toLowerCase()} training`}
+          answer={years}
+          roles={roles}
+          onSelect={onSelectYears}
+        />
+        <YearsRow
+          strength
+          title="Years of strength training"
+          answer={strengthTrainingExperience}
+          roles={roles}
+          onSelect={onSelectStrengthTrainingExperience}
+        />
       </YStack>
     </FirstRunShell>
   )

@@ -1,4 +1,5 @@
 import { equipmentSetupValidator } from './equipmentValidators'
+import { strengthTrainingExperienceValidator } from './intakeValidators'
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { feedbackNotificationTables } from './feedbackNotificationTables'
@@ -372,6 +373,9 @@ export default defineSchema({
     // Core intake questions
     sportId: v.id('sports'),
     yearsOfExperience: v.number(), // How many years of training
+    // Stored only when the athlete answered it in this intake. Missing means
+    // not asked; never inferred from yearsOfExperience or an earlier intake.
+    strengthTrainingExperience: v.optional(strengthTrainingExperienceValidator),
     preferredTrainingDaysPerWeek: v.number(), // 1-7
     selectedTrainingDays: v.optional(v.array(v.number())), // [1, 3, 5] = Mon, Wed, Fri (0=Sun, 6=Sat)
 

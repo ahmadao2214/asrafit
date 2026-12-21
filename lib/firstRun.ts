@@ -87,12 +87,15 @@ export interface FirstRunAnswers {
   ageCheck?: number
   /** Local calendar month of a youth check. Never a birth date. */
   ageCheckedMonth?: number
+  /** Experience in the selected sport. */
   years?: YearsChoice
+  /** Required on About, absent from older drafts already past that step. */
+  strengthTrainingExperience?: YearsChoice
 }
 
 export type CompleteFirstRunAnswers = FirstRunAnswers &
   Required<
-    Omit<FirstRunAnswers, 'ageCheckedMonth' | 'equipmentSetup' | 'equipmentPreset' | 'homeGear'>
+    Omit<FirstRunAnswers, 'ageCheckedMonth' | 'equipmentSetup' | 'equipmentPreset' | 'homeGear' | 'strengthTrainingExperience'>
   >
 
 export function checkMonth(now = new Date()): number {
@@ -275,6 +278,9 @@ export function intakeArgs(answers: CompleteFirstRunAnswers, now: Date) {
   return {
     sportId: answers.sportId,
     yearsOfExperience: yearsForChoice(answers.years),
+    ...(answers.strengthTrainingExperience
+      ? { strengthTrainingExperience: answers.strengthTrainingExperience }
+      : {}),
     preferredTrainingDaysPerWeek: selectedTrainingDays.length,
     selectedTrainingDays,
     ...(answers.equipmentSetup

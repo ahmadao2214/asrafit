@@ -92,6 +92,9 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   if (typeof r.years === 'string' && YEARS.includes(r.years)) {
     answers.years = r.years as FirstRunAnswers['years']
   }
+  if (typeof r.strengthTrainingExperience === 'string' && YEARS.includes(r.strengthTrainingExperience)) {
+    answers.strengthTrainingExperience = r.strengthTrainingExperience as FirstRunAnswers['strengthTrainingExperience']
+  }
   return answers
 }
 

@@ -144,13 +144,13 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
         const id = sportIdForSlug(sports, slug)
         if (!id) return
         selectionFeedback()
-        void save({ sportId: id })
+        void save(id === draft.answers.sportId ? { sportId: id } : { sportId: id, years: undefined })
       },
       onContinue: async () => {
         // Nothing tapped yet: keep the sport shown as picked.
         const id = chosen ? draft.answers.sportId : sportIdForSlug(sports, sport)
         if (!id) return
-        if (!chosen) await save({ sportId: id })
+        if (!chosen) await save({ sportId: id, years: undefined })
         advance('season', {
           sport_category_id: sports?.find((row) => row._id === id)?.gppCategoryId,
         })
@@ -345,7 +345,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
   const advance = useReachStep('about', ready && restrictedUntil !== undefined)
   if (!ready || !draft || restrictedUntil === undefined) return { ready: false, props: null }
 
-  const { years } = draft.answers
+  const { years, strengthTrainingExperience } = draft.answers
   const checked = hasCurrentAgeCheck(draft.answers) ? draft.answers.ageGroup : undefined
   const clearBirth = () => {
     setBirthMonth('')
@@ -361,6 +361,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
       ageGroup: checked,
       ageAnswered: !!checked,
       years,
+      strengthTrainingExperience,
       trainingDays: shownTrainingDays(draft.answers.trainingDays),
       birthMonth,
       birthYear,
@@ -378,9 +379,13 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
         selectionFeedback()
         void save({ years: next })
       },
+      onSelectStrengthTrainingExperience: (next) => {
+        selectionFeedback()
+        void save({ strengthTrainingExperience: next })
+      },
       onContactSupport: () => void WebBrowser.openBrowserAsync(LEGAL_URLS.support),
       onContinue: async () => {
-        if (!years || checking.current) return
+        if (!years || !strengthTrainingExperience || checking.current) return
         checking.current = true
         try {
           const status = await ageCheckRestriction.status()

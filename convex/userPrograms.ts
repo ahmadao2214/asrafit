@@ -26,6 +26,7 @@ import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
+import { strengthTrainingExperienceValidator } from './intakeValidators'
 import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
 
 /**
@@ -485,6 +486,9 @@ export const completeIntake = mutation({
   args: {
     sportId: v.id('sports'),
     yearsOfExperience: v.number(),
+    // Recorded on the intake only; level and dose come from yearsOfExperience.
+    // Optional because older builds don't send it.
+    strengthTrainingExperience: v.optional(strengthTrainingExperienceValidator),
     preferredTrainingDaysPerWeek: v.number(), // 1-7
     selectedTrainingDays: v.optional(v.array(v.number())), // [1, 3, 5] = Mon, Wed, Fri (0=Sun, 6=Sat)
     equipmentSetup: v.optional(equipmentSetupValidator),
@@ -550,6 +554,7 @@ export const completeIntake = mutation({
           equipmentSetup,
           sportId: args.sportId,
           yearsOfExperience: args.yearsOfExperience,
+          strengthTrainingExperience: args.strengthTrainingExperience,
           preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
           selectedTrainingDays:
             args.selectedTrainingDays ?? getDefaultTrainingDays(args.preferredTrainingDaysPerWeek),
@@ -615,6 +620,7 @@ export const completeIntake = mutation({
       userId: user._id,
       sportId: args.sportId,
       yearsOfExperience: args.yearsOfExperience,
+      strengthTrainingExperience: args.strengthTrainingExperience,
       preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
       selectedTrainingDays,
       equipmentSetup,
