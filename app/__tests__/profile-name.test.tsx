@@ -1,4 +1,5 @@
 import React from 'react'
+import { Platform } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -228,6 +229,25 @@ describe('Profile name', () => {
     expect(mockSetName).not.toHaveBeenCalled()
     fireEvent.press(view.getByTestId('profile-title-action'))
     expect(view.getByTestId('name-sheet-input').props.value).toBe('Test Athlete')
+  })
+
+  // #387: a controlled value sent back mid-delete moves the cursor on Android.
+  it('leaves the text to the field while typing on Android, and still saves it', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android')
+    try {
+      const view = renderProfile()
+      fireEvent.press(view.getByTestId('profile-title-action'))
+      const input = view.getByTestId('name-sheet-input')
+      fireEvent.changeText(input, 'Tst Athlete')
+      const { value, defaultValue } = view.getByTestId('name-sheet-input').props
+      expect({ value, defaultValue }).toEqual({ value: undefined, defaultValue: 'Test Athlete' })
+      await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
+      expect(mockSetName).toHaveBeenCalledWith({ name: 'Tst Athlete', expectedUserId: 'user_1' })
+      fireEvent.press(view.getByTestId('profile-title-action'))
+      expect(view.getByTestId('name-sheet-input').props.defaultValue).toBe('Test Athlete')
+    } finally {
+      os.restore()
+    }
   })
 
   it('can close and reopen a pending rename without submitting twice', async () => {

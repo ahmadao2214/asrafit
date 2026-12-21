@@ -31,7 +31,7 @@ export interface FeedbackFieldProps {
   maxLength?: number
   placeholder?: string
   multiline?: boolean
-  /** Android feedback drafts own their text until the field is remounted. */
+  /** On Android the field owns its text until it is remounted (#387). */
   androidUncontrolled?: boolean
   /** Shows "N characters left" once fewer than this many remain. */
   countdownFrom?: number

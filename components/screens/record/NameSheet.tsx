@@ -49,6 +49,7 @@ function NameEditor({
         label="Name"
         value={draft}
         onChangeText={setDraft}
+        androidUncontrolled
         inputProps={{
           autoCapitalize: 'words',
           autoComplete: 'name',
