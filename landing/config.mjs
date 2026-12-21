@@ -20,8 +20,8 @@ export const ACCESS_CONFIG = {
       icon: 'android',
       name: 'Download for Android',
       hint: 'Preview APK · 244 MB',
-      // EAS preview build 12 (main 7bc5bb36, 2026-12-18, AsraFit label). Replace it after each new Android preview build.
-      url: 'https://expo.dev/artifacts/eas/Cs0K1bAIfP-QviDR5IPXP1wPgTxsEnA81H7ouvACF0o.apk',
+      // EAS preview build 14 (ca279f81, 2026-12-20, production sign-in). Earlier builds can't sign in. Replace it after each new Android preview build.
+      url: 'https://expo.dev/artifacts/eas/T0YsDhhUiOv3ITc8dEe20ZKhxIrdALZRlwa_1llGRu0.apk',
     },
   },
 }

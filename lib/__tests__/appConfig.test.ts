@@ -18,7 +18,7 @@ const resolve = () =>
   } as never)
 
 describe('Sign in with Apple entitlement', () => {
-  it('leaves it out when the build keeps Apple sign-in off, as the checked-in profiles do', () => {
+  it('leaves it out when the build keeps Apple sign-in off, as a local run does', () => {
     process.env.EXPO_PUBLIC_APPLE_SIGN_IN = '0'
     expect(Object.keys(resolve().ios?.entitlements ?? {})).toEqual([])
     delete process.env.EXPO_PUBLIC_APPLE_SIGN_IN

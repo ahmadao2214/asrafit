@@ -153,19 +153,17 @@ or the usage page at https://expo.dev/accounts/amazinaz/settings/usage.
 
 ### The `testflight` profile
 
-TestFlight builds use the `testflight` profile, not `production`. The
-production profile is blocked by `scripts/release/env-check.mjs` until the
-production sign-in cutover (`docs/PRODUCTION_AUTH_CUTOVER.md`) gives it a
-`pk_live_` key and Sign in with Apple. `testflight` has the same backend and
-the development sign-in, reads its stored variables from the `production` EAS
-environment, and listens on its own update channel:
+TestFlight builds use the `testflight` profile, not `production`. Both have
+the same backend, the production sign-in and Sign in with Apple. `testflight`
+reads its stored variables from the `production` EAS environment and listens
+on its own update channel:
 
 ```sh
 bun run ota:publish -- --channel testflight --message "..."
 ```
 
 An update to `testflight` needs a clean, current main, like production. The
-App Store release goes back to the `production` profile after the cutover.
+App Store release goes back to the `production` profile.
 
 ## Before a release
 
@@ -194,8 +192,7 @@ bun run ota:publish --channel testflight --platform ios --message "What changed"
 bun run ota:publish --channel testflight --platform ios --message "What changed"
 ```
 
-Without `--channel` it targets production iOS, which stays blocked until the
-sign-in cutover. The script stops when:
+Without `--channel` it targets production iOS. The script stops when:
 
 - you aren't on main's latest commit, or there are uncommitted changes
 - no finished build has the same native code, so nobody could receive it
@@ -248,8 +245,11 @@ Each step needs production approval, in this order:
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
 reaches builds with the same fingerprint, so it can't land on a build that
-lacks a module it needs. Check it with
-`npx expo-updates runtimeversion:resolve --platform ios`.
+lacks a module it needs. The fingerprint also depends on
+`EXPO_PUBLIC_APPLE_SIGN_IN`: without `1` the app drops the Apple entitlement and
+gets a different one. The release scripts take the value from the channel's
+`eas.json` profile. By hand, set it yourself:
+`EXPO_PUBLIC_APPLE_SIGN_IN=1 npx expo-updates runtimeversion:resolve --platform ios`.
 
 Crash reports from an update show minified code: its source maps aren't sent
 to Sentry, because the upload token is only readable on EAS.

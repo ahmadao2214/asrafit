@@ -825,6 +825,7 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   }),
   'users:recordTermsAcceptance': () => ({ termsAcceptance: TERMS }),
   'users:updateUser': (a) => ({ userId: a.userId, name: 'Changed' }),
+  'users:setName': (a) => ({ expectedUserId: a.userId, name: 'Changed' }),
   'users:setGender': () => ({ gender: 'female' }),
   'users:updateTelemetryPreferences': () => ({ analyticsOptOut: false }),
   'users:deleteMyAccount': () => ({}),

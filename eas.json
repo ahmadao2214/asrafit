@@ -18,9 +18,9 @@
       },
       "env": {
         "EXPO_PUBLIC_CONVEX_URL": "https://fleet-mallard-22.convex.cloud",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZWxlY3RyaWMtbGVvcGFyZC03NS5jbGVyay5hY2NvdW50cy5kZXYk",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuYXNyYWZpdC5hcHAk",
         "EXPO_PUBLIC_SENTRY_ENVIRONMENT": "preview",
-        "EXPO_PUBLIC_APPLE_SIGN_IN": "0"
+        "EXPO_PUBLIC_APPLE_SIGN_IN": "1"
       },
       "channel": "preview"
     },
@@ -29,9 +29,9 @@
       "environment": "production",
       "env": {
         "EXPO_PUBLIC_CONVEX_URL": "https://fleet-mallard-22.convex.cloud",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZWxlY3RyaWMtbGVvcGFyZC03NS5jbGVyay5hY2NvdW50cy5kZXYk",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuYXNyYWZpdC5hcHAk",
         "EXPO_PUBLIC_SENTRY_ENVIRONMENT": "testflight",
-        "EXPO_PUBLIC_APPLE_SIGN_IN": "0"
+        "EXPO_PUBLIC_APPLE_SIGN_IN": "1"
       },
       "channel": "testflight"
     },
@@ -39,9 +39,9 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_CONVEX_URL": "https://fleet-mallard-22.convex.cloud",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZWxlY3RyaWMtbGVvcGFyZC03NS5jbGVyay5hY2NvdW50cy5kZXYk",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuYXNyYWZpdC5hcHAk",
         "EXPO_PUBLIC_SENTRY_ENVIRONMENT": "production",
-        "EXPO_PUBLIC_APPLE_SIGN_IN": "0"
+        "EXPO_PUBLIC_APPLE_SIGN_IN": "1"
       },
       "channel": "production"
     }

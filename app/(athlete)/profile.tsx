@@ -6,6 +6,7 @@ import { useAppTour } from '../../components/tour/targets'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { GenderSheet } from '../../components/screens/record/GenderSheet'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
+import { NameSheet } from '../../components/screens/record/NameSheet'
 import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
 import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
 import { useSignOut, useSignOutFollow } from '../../components/SignOutButton'
@@ -36,7 +37,7 @@ export default function ProfilePage() {
     )
   }
 
-  const { sheet, gender } = screen
+  const { sheet, gender, name } = screen
 
   return (
     <ReplayExcludedSurface>
@@ -49,6 +50,7 @@ export default function ProfilePage() {
         onEditMax={screen.editMax}
         onAddMaxes={screen.addMaxes}
         onEditGender={gender.edit}
+        onEditName={name.edit}
         onOpenTrainingScience={(section) =>
           router.push(
             section
@@ -89,6 +91,21 @@ export default function ProfilePage() {
               onSave={gender.save}
               saving={gender.saving}
               error={gender.error}
+            />
+            <NameSheet
+              key={name.key}
+              open={name.open}
+              onOpenChange={(open) => {
+                if (!open) name.close()
+              }}
+              sport={screen.sport}
+              scheme={screen.scheme}
+              saved={name.saved}
+              submitted={name.submitted}
+              email={screen.profile.email}
+              onSave={name.save}
+              saving={name.saving}
+              error={name.error}
             />
             {feedbackOpen === 'rate' ? (
               <RatingFeedbackSheet

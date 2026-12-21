@@ -12,9 +12,11 @@ import {
   exportEnv,
   launchBundle,
   parseArgs,
-  profileForChannel,
+  storedEnvProbe,
+  storedFlagProblems,
   updateEnvProblems,
 } from './publish.mjs'
+import { profileForChannel, runtimeEnv } from '../release/channel-env.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
@@ -63,6 +65,19 @@ describe('ota:publish env', () => {
     })
   })
 
+  it("resolves a channel's runtime version with its builds' env, not the shell's", () => {
+    const shell = { PATH: '/bin', EXPO_PUBLIC_APPLE_SIGN_IN: '0' }
+    for (const channel of ['testflight', 'preview', 'production']) {
+      expect(runtimeEnv(easJson, channel, shell)).toEqual({
+        PATH: '/bin',
+        ...profileForChannel(easJson, channel).env,
+        EXPO_NO_DOTENV: '1',
+      })
+    }
+    // The Apple entitlement is part of the native code: 1 keeps it, as in builds 84 and 14
+    expect(runtimeEnv(easJson, 'testflight', shell).EXPO_PUBLIC_APPLE_SIGN_IN).toBe('1')
+  })
+
   it('refuses a channel with no builds or no backend address', () => {
     expect(() => profileForChannel(easJson, 'nope')).toThrow('No eas.json build profile')
     expect(() => profileForChannel(easJson, 'development')).toThrow('EXPO_PUBLIC_CONVEX_URL')
@@ -86,6 +101,28 @@ describe('ota:publish export env', () => {
       EXPO_NO_DOTENV: '1',
     })
     expect(() => exportEnv('not signed in', env)).toThrow('Could not read')
+  })
+})
+
+describe('ota:publish stored Apple flag', () => {
+  const env = { EXPO_PUBLIC_APPLE_SIGN_IN: '1' }
+  const printed = (stored) => `noise\nOTA_ENV:${JSON.stringify(stored)}\n`
+
+  it('stops when a stored value would change the runtime version of the upload', () => {
+    expect(storedFlagProblems(printed({ EXPO_PUBLIC_APPLE_SIGN_IN: '0' }), env)).toEqual([
+      "the EXPO_PUBLIC_APPLE_SIGN_IN stored on EAS differs from eas.json's",
+    ])
+  })
+
+  it("does not mistake the shell's own flag for a stored one", () => {
+    const shell = { PATH: '/bin', EXPO_PUBLIC_APPLE_SIGN_IN: '0' }
+    expect(storedEnvProbe(shell)).toEqual({ PATH: '/bin' })
+    expect(storedFlagProblems(printed(storedEnvProbe(shell)), env)).toEqual([])
+  })
+
+  it('passes when nothing is stored or it agrees', () => {
+    expect(storedFlagProblems(printed({}), env)).toEqual([])
+    expect(storedFlagProblems(printed(env), env)).toEqual([])
   })
 })
 
