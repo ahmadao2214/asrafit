@@ -59,8 +59,12 @@ url: ${VERIFY_URL}
     visible:
       id: tour-hint-history
     timeout: 15000
-- assertVisible: "No workouts logged yet"
+# History empty is the weekly journal of this persona's own plan (no sessions yet)
+- assertVisible: "Your first entry goes here"
 - assertVisible: ".*sets and loads.*"
+- assertVisible: "Your training week"
+- assertVisible: "This week · .*"
+- assertNotVisible: "(?i)no workouts logged yet"
 - takeScreenshot: 04-history
 - tapOn: "See Profile"
 - extendedWaitUntil:

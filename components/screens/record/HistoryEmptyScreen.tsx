@@ -1,43 +1,122 @@
-import React, { useMemo } from 'react'
-import { YStack } from 'tamagui'
-import { BOARD_VIEWBOX, boardGeometry } from '../../../lib/sportBoards'
+import React from 'react'
+import { NotebookPen } from '@tamagui/lucide-icons'
+import { Text, XStack, YStack } from 'tamagui'
+import type { HistoryJournal, JournalDay } from '../../../lib/historyJournal'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { SportBoard } from '../../board/SportBoard'
-import { ActionButton, SectionTitle, Supporting, type SystemTabId } from '../../system'
+import {
+  ActionButton,
+  Body,
+  DIVIDER_OPACITY,
+  Overline,
+  SectionTitle,
+  Supporting,
+  hexWithAlpha,
+  numeric,
+  useSystemRoles,
+  type SystemTabId,
+} from '../../system'
 import { TourTarget } from '../../tour/targets'
 import { RecordShell } from './RecordShell'
-
-/** Height of the already-drawn program board on History empty, in points. */
-export const HISTORY_EMPTY_BOARD_HEIGHT = 360
 
 export interface HistoryEmptyScreenProps {
   sport: Sport | string
   scheme: Scheme
-  onStartWorkout?: () => void
+  /** This week of the athlete's own plan (`historyJournalFrom`). */
+  journal: HistoryJournal
+  /** The one button: Today, or Program's week on a rest day (`journal.action.target`). */
+  onAction?: () => void
   onSelectTab?: (tab: SystemTabId) => void
   /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
   hostTabBar?: boolean
   testID?: string
 }
 
+const DAY_LABEL: Record<JournalDay['status'], string> = {
+  rest: '–',
+  planned: 'Plan',
+  started: 'Open',
+  saved: '✓',
+}
+
 /**
- * History empty (DESIGN.md: Board). The play already drawn, before the first
- * session, on `boardSurface`. The only empty state that gets the board.
- * One filled button to start. No calendar.
+ * One day of the week strip. Planned days carry a dashed marker rule on the
+ * ground; a saved day is filled with the marker, so the two never read alike.
+ * Rest days have a thin rule and a dash. Today's date is in the marker.
+ */
+function JournalDayCell({ day, testID }: { day: JournalDay; testID: string }) {
+  const roles = useSystemRoles()
+  const saved = day.status === 'saved'
+  const rest = day.status === 'rest'
+  const rule = rest
+    ? {
+        borderTopWidth: 1,
+        borderStyle: 'solid' as const,
+        borderColor: hexWithAlpha(roles.words, DIVIDER_OPACITY),
+      }
+    : {
+        borderTopWidth: 2,
+        borderStyle: saved ? ('solid' as const) : ('dashed' as const),
+        borderColor: roles.marker,
+      }
+  const ink = saved ? roles.buttonLabel : rest ? roles.words : roles.marker
+  return (
+    <YStack
+      flex={1}
+      items="center"
+      gap="$1"
+      py="$2"
+      bg={saved ? roles.marker : 'transparent'}
+      style={{ ...rule, borderBottomLeftRadius: 8, borderBottomRightRadius: 8 }}
+      accessible
+      accessibilityLabel={day.spoken}
+      testID={testID}
+    >
+      <Text
+        fontSize={12}
+        color={rest ? roles.words : ink}
+        opacity={rest ? 0.7 : 1}
+        fontWeight={day.isToday ? '700' : '500'}
+        maxFontSizeMultiplier={1.3}
+      >
+        {day.weekday}
+      </Text>
+      <Text
+        fontSize={18}
+        fontWeight={day.isToday ? '700' : '500'}
+        color={day.isToday && !saved ? roles.marker : saved ? roles.buttonLabel : roles.words}
+        style={numeric}
+        maxFontSizeMultiplier={1.3}
+      >
+        {day.date}
+      </Text>
+      <Text
+        fontSize={12}
+        color={ink}
+        opacity={rest ? 0.7 : 1}
+        maxFontSizeMultiplier={1.3}
+        testID={`${testID}-status`}
+      >
+        {DAY_LABEL[day.status]}
+      </Text>
+    </YStack>
+  )
+}
+
+/**
+ * History empty: a weekly journal (approved 2026-12-21). This Monday-to-Sunday
+ * week of the athlete's own plan, a note that the first saved workout goes
+ * here, and today's workout (or the recovery day and the next workout). One
+ * filled button. Once a workout is saved, History lists it instead.
  */
 export function HistoryEmptyScreen({
   sport,
   scheme,
-  onStartWorkout,
+  journal,
+  onAction,
   onSelectTab,
   hostTabBar = false,
   testID = 'history-empty',
 }: HistoryEmptyScreenProps) {
-  const boardWidth = useMemo(() => {
-    const frame = boardGeometry(sport, 'program').frame ?? BOARD_VIEWBOX
-    return Math.round((HISTORY_EMPTY_BOARD_HEIGHT * frame.w) / frame.h)
-  }, [sport])
-
   return (
     <RecordShell
       sport={sport}
@@ -48,30 +127,64 @@ export function HistoryEmptyScreen({
       onSelectTab={onSelectTab}
       testID={testID}
       footer={
-        <ActionButton
-          label="Go to today’s workout"
-          onPress={onStartWorkout}
-          testID={`${testID}-start`}
-        />
+        <ActionButton label={journal.action.label} onPress={onAction} testID={`${testID}-start`} />
       }
     >
-      <YStack items="center">
-        <SportBoard
-          sport={sport}
-          scheme={scheme}
-          variant="program"
-          testID={`${testID}-board`}
-          style={{ width: boardWidth, height: HISTORY_EMPTY_BOARD_HEIGHT }}
-        />
-      </YStack>
-      <YStack gap="$1.5">
-        <TourTarget id="history" hint="Your sets and loads go here.">
-          <SectionTitle testID={`${testID}-heading`}>No workouts logged yet</SectionTitle>
-        </TourTarget>
-        <Supporting testID={`${testID}-body`}>
-          Finish today’s session to strike your first mark on the board.
-        </Supporting>
-      </YStack>
+      <JournalBody journal={journal} testID={testID} />
     </RecordShell>
+  )
+}
+
+/** The journal itself, inside the shell's theme so it paints in the athlete's sport. */
+function JournalBody({ journal, testID }: { journal: HistoryJournal; testID: string }) {
+  const roles = useSystemRoles()
+  const rule = hexWithAlpha(roles.words, DIVIDER_OPACITY)
+  return (
+    <>
+      <YStack gap="$1.5">
+        <Overline testID={`${testID}-range`}>{journal.rangeLabel}</Overline>
+        <SectionTitle accessibilityRole="header" testID={`${testID}-heading`}>
+          Your training week
+        </SectionTitle>
+      </YStack>
+
+      {journal.days.length > 0 ? (
+        <XStack gap="$1.5" accessibilityRole="list" testID={`${testID}-week`}>
+          {journal.days.map((day) => (
+            <JournalDayCell key={day.key} day={day} testID={`${testID}-day-${day.key}`} />
+          ))}
+        </XStack>
+      ) : null}
+
+      <TourTarget id="history" hint="Your sets and loads go here.">
+        <XStack
+          items="center"
+          gap="$3"
+          py="$3"
+          style={{ borderTopWidth: 1, borderColor: rule }}
+          accessible
+          testID={`${testID}-note`}
+        >
+          <NotebookPen size={28} color={roles.marker} aria-hidden />
+          <YStack flex={1} gap="$1">
+            <Body fontWeight="600">Your first entry goes here</Body>
+            <Supporting>Finish a workout to see your time, sets and reps.</Supporting>
+          </YStack>
+        </XStack>
+      </TourTarget>
+
+      <YStack
+        gap="$1.5"
+        pt="$3"
+        style={{ borderTopWidth: 1, borderColor: rule }}
+        testID={`${testID}-focus`}
+      >
+        <Overline>{journal.focus.eyebrow}</Overline>
+        <SectionTitle testID={`${testID}-focus-title`}>{journal.focus.title}</SectionTitle>
+        {journal.focus.body ? (
+          <Supporting testID={`${testID}-focus-body`}>{journal.focus.body}</Supporting>
+        ) : null}
+      </YStack>
+    </>
   )
 }
