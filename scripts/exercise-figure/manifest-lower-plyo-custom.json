@@ -83,9 +83,9 @@
     },
     "deceleration_skater_jump": {
       "slugs": ["deceleration_skater_jump"],
-      "frames": 71,
-      "fps": 25,
-      "pose_phase": 0.446,
+      "frames": 93,
+      "fps": 15,
+      "pose_phase": 0.357,
       "azimuth": 26,
       "aspect": 1
     },

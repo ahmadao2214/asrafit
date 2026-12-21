@@ -766,9 +766,14 @@ def drop_landing(rig, t):
     return p, box(0, .17, .62, .56, height)
 
 
+# One landing per half loop, timed in seconds from the manifest's frame count and rate.
+SKATER = json.loads(MANIFEST.read_text())['clips']['deceleration_skater_jump']
+SKATER_HALF = (SKATER['frames'] - 1) / SKATER['fps'] / 2
+
+
 def deceleration_skater_jump(rig, t):
     direction = 1 if t < .5 else -1
-    time = (2 * t % 1) * 1.4
+    time = (2 * t % 1) * SKATER_HALF
     takeoff, flight = .25, .35
     u = clamp((time - takeoff) / flight, 0, 1)
     a = u * flight
@@ -785,9 +790,10 @@ def deceleration_skater_jump(rig, t):
         z = mix(.879, .832, u) + air
         hinge = mix(.26, .38, u)
     else:
-        stun = (time - takeoff - flight) / .80
-        z = track(stun, (0, .832), (.22, .647), (.51, .663), (1, .67))
-        hinge = track(stun, (0, .38), (.22, .61), (1, .55))
+        # Absorb in about 0.4 s, then stick the single-leg landing still for 2 s before the next load.
+        stun = time - takeoff - flight
+        z = track(stun, (0, .832), (.176, .647), (.408, .663), (.80, .67))
+        hinge = track(stun, (0, .38), (.176, .61), (.80, .55))
     p = Pose(rig, V(x, .071 + .125 * hinge, z), hinge, bank=.19 * lead, look=.18)
     for side, sign in SIDES:
         # Each landing shoe stays fixed while the free leg trails behind the body.
