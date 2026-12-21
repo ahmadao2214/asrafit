@@ -1,25 +1,9 @@
 import { RegisterSheet } from '../feedback/BugAction'
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
-import {
-  Keyboard,
-  Platform,
-  TextInput,
-  type KeyboardEvent as RNKeyboardEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native'
+import React, { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Dimensions, Keyboard, Platform, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { keyboardOverlap, revealScrollOffset } from '../../lib/keyboardReveal'
 import { RADIUS_ROLES } from '../../lib/spaceScale'
 import {
   MUTED_ALPHA,
@@ -35,30 +19,6 @@ import { SystemThemeProvider } from './tokens'
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
 const GRAB_ALPHA = 0.4
-// Long enough for the keyboard snap point to settle before measuring.
-const REVEAL_DELAY_MS = 250
-
-type Measurable = {
-  measureInWindow?: (cb: (x: number, y: number, width: number, height: number) => void) => void
-}
-type Scrollable = { scrollTo?: (options: { y: number; animated?: boolean }) => void }
-
-function measure(node: unknown): Promise<{ top: number; bottom: number } | null> {
-  const target = node as Measurable | null
-  if (!target || typeof target.measureInWindow !== 'function') return Promise.resolve(null)
-  return new Promise((resolve) => {
-    target.measureInWindow!((_x, y, _w, h) =>
-      resolve(Number.isFinite(y) && Number.isFinite(h) ? { top: y, bottom: y + h } : null)
-    )
-  })
-}
-
-/**
- * Inside a sheet that reveals focused fields (Android only), call this when a
- * field takes focus so it scrolls above the keyboard when the keyboard is
- * already open. Null everywhere else.
- */
-export const SheetFieldFocusContext = createContext<(() => void) | null>(null)
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), [role="radio"]:not([aria-disabled="true"])'
 
@@ -93,14 +53,9 @@ export interface SystemSheetProps {
   snapPoints?: number[]
   /** Snap points while the software keyboard is visible on native. Default `[85]`. */
   keyboardSnapPoints?: number[]
-  dismissOnSnapToBottom?: boolean
-  /**
-   * Android only: scroll the focused field above the software keyboard when it
-   * opens or focus moves, and pad the content by the part of the sheet the
-   * keyboard covers so the last control still scrolls into view. iOS and web
-   * ignore it.
-   */
+  /** Keep the Android scroll viewport above the keyboard for feedback inputs. */
   revealFocusedInput?: boolean
+  dismissOnSnapToBottom?: boolean
   testID?: string
   children: ReactNode
 }
@@ -122,8 +77,8 @@ export function SystemSheet({
   headerAction,
   snapPoints = DEFAULT_SNAP_POINTS,
   keyboardSnapPoints = DEFAULT_KEYBOARD_SNAP_POINTS,
-  dismissOnSnapToBottom = true,
   revealFocusedInput = false,
+  dismissOnSnapToBottom = true,
   testID,
   children,
 }: SystemSheetProps) {
@@ -134,80 +89,37 @@ export function SystemSheet({
   }, [open, registerSheet])
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false)
+  const { height: windowHeight } = useWindowDimensions()
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null)
+  const isKeyboardVisible = keyboardTop !== null
+  // The edge-to-edge sheet extends behind the system bars. Gboard reports
+  // its top in screen coordinates. A resized window already ends above it.
+  const keyboardInset =
+    revealFocusedInput &&
+    Platform.OS === 'android' &&
+    keyboardTop !== null &&
+    windowHeight > keyboardTop
+      ? Math.max(0, Dimensions.get('screen').height - keyboardTop)
+      : 0
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
-  const reveals = revealFocusedInput && Platform.OS === 'android'
-  const scrollRef = useRef<unknown>(null)
-  const scrollOffsetRef = useRef(0)
-  const keyboardTopRef = useRef<number | null>(null)
-  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [keyboardInset, setKeyboardInset] = useState(0)
-
-  // Measure after the snap point settles: pad by what the keyboard covers
-  // (zero when the window already resized), then bring the focused field into
-  // the visible part. A field already in view is left where the athlete put it.
-  const revealFocused = useCallback(() => {
-    if (!reveals) return
-    if (revealTimerRef.current) clearTimeout(revealTimerRef.current)
-    revealTimerRef.current = setTimeout(async () => {
-      revealTimerRef.current = null
-      const keyboardTop = keyboardTopRef.current
-      if (keyboardTop === null) return
-      const focused = TextInput.State.currentlyFocusedInput?.()
-      const dialog = await measure(dialogRef.current)
-      if (dialog) setKeyboardInset(keyboardOverlap(dialog.bottom, keyboardTop))
-      const [field, view] = await Promise.all([measure(focused), measure(scrollRef.current)])
-      if (!field || !view || keyboardTopRef.current === null) return
-      const next = revealScrollOffset({
-        fieldTop: field.top,
-        fieldBottom: field.bottom,
-        viewTop: view.top,
-        viewBottom: view.bottom,
-        keyboardTop: keyboardTopRef.current,
-        offset: scrollOffsetRef.current,
-      })
-      if (next !== null) (scrollRef.current as Scrollable | null)?.scrollTo?.({ y: next, animated: true })
-    }, REVEAL_DELAY_MS)
-  }, [reveals])
-
-  useEffect(
-    () => () => {
-      if (revealTimerRef.current) clearTimeout(revealTimerRef.current)
-    },
-    []
-  )
 
   useEffect(() => {
     if (Platform.OS === 'web') return
 
-    const showSub = Keyboard.addListener('keyboardDidShow', (event?: RNKeyboardEvent) => {
-      setIsKeyboardVisible(true)
-      if (!reveals) return
-      const top = event?.endCoordinates?.screenY
-      keyboardTopRef.current = typeof top === 'number' && Number.isFinite(top) ? top : null
-      revealFocused()
+    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
+      setKeyboardTop(event?.endCoordinates?.screenY ?? Number.POSITIVE_INFINITY)
     })
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      setIsKeyboardVisible(false)
-      if (!reveals) return
-      keyboardTopRef.current = null
-      setKeyboardInset(0)
+      setKeyboardTop(null)
     })
 
     return () => {
       showSub.remove()
       hideSub.remove()
     }
-  }, [reveals, revealFocused])
-
-  useEffect(() => {
-    if (open) return
-    keyboardTopRef.current = null
-    scrollOffsetRef.current = 0
-    setKeyboardInset(0)
-  }, [open])
+  }, [])
 
   // Web modal dialog focus management: move focus inside on open, contain Tab,
   // dismiss on Escape, and restore focus to the opener on close.
@@ -398,27 +310,17 @@ export function SystemSheet({
               ) : null}
 
               <ScrollView
-                ref={scrollRef as never}
+                {...(keyboardInset > 0 ? { mb: keyboardInset + 12 } : null)}
                 testID={testID ? `${testID}-scroll` : undefined}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
-                {...(reveals
-                  ? {
-                      scrollEventThrottle: 16,
-                      onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-                        scrollOffsetRef.current = event.nativeEvent.contentOffset.y
-                      },
-                    }
-                  : null)}
               >
                 <YStack
                   testID={testID ? `${testID}-content` : undefined}
-                  pb={insets.bottom + 16 + keyboardInset}
+                  pb={keyboardInset ? 16 : insets.bottom + 16}
                   gap="$4"
                 >
-                  <SheetFieldFocusContext.Provider value={reveals ? revealFocused : null}>
-                    {children}
-                  </SheetFieldFocusContext.Provider>
+                  {children}
                 </YStack>
               </ScrollView>
             </YStack>

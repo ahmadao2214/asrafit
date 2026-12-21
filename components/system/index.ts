@@ -41,4 +41,4 @@ export {
   type FactRowProps,
   type SurfaceCardProps,
 } from './Card'
-export { SheetFieldFocusContext, SystemSheet, type SystemSheetProps } from './SystemSheet'
+export { SystemSheet, type SystemSheetProps } from './SystemSheet'

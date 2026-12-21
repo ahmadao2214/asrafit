@@ -1,6 +1,6 @@
 # #388: Gboard covered the lower multiline field in the feedback sheets.
 # Android only. Signs in an onboarded persona (PERSONA_EMAIL, Clerk test code),
-# opens Report a bug and Request a feature, and moves focus between fields with
+# opens Rating, Report a bug and Request a feature, and moves focus between fields with
 # the keyboard open. A field left under the keyboard turns the next tap into a
 # keystroke, so each typed line must land in the field it was meant for.
 # Nothing is sent. See features/feedback.md.
@@ -9,6 +9,7 @@ appId: com.offseason.asrafit
 - launchApp:
     clearState: true
 - runFlow: subflows/_dismiss-anr.yaml
+- runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - tapOn:
     id: sign-in-email-input
@@ -31,6 +32,35 @@ appId: com.offseason.asrafit
       id: today-workout-card
     timeout: 60000
 - tapOn: "Profile"
+# Check the lower lines with the real keyboard visible before scrolling.
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-rate
+    direction: DOWN
+- tapOn:
+    id: profile-feedback-rate
+- extendedWaitUntil:
+    visible:
+      id: rating-note-input
+    timeout: 15000
+- tapOn:
+    id: rating-note-input
+- inputText: "The first part of the workout was clear. After the last exercise I went back to look at the workout again. This is the last line of the rating note."
+- assertVisible:
+    id: rating-note-input
+    text: ".*last line of the rating note.*"
+- takeScreenshot: native-feedback-rating-focused
+- scrollUntilVisible:
+    element:
+      id: rating-submit-button
+    direction: DOWN
+- hideKeyboard
+- tapOn:
+    id: rating-feedback-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: rating-note-input
+    timeout: 10000
 - scrollUntilVisible:
     element:
       id: profile-feedback-bug
@@ -48,20 +78,21 @@ appId: com.offseason.asrafit
 - inputText: "Keyboard title"
 - tapOn:
     id: bug-details-input
-- inputText: "Details stay above the keyboard"
+- inputText: "I opened the workout and looked at the list of exercises. I went back to look at the instructions one more time. This is the last line of the bug note."
 - takeScreenshot: native-feedback-bug-details-focused
 - assertVisible:
     id: bug-title-input
     text: "Keyboard title"
 - assertVisible:
     id: bug-details-input
-    text: "Details stay above the keyboard"
+    text: ".*last line of the bug note.*"
 - tapOn:
     id: bug-title-input
-- inputText: " again"
+- eraseText
+- inputText: "Check summary"
 - assertVisible:
     id: bug-title-input
-    text: "Keyboard title again"
+    text: "Check summary"
 - tapOn:
     id: bug-details-input
 # Send stays reachable by scrolling with the keyboard open. Not pressed.
@@ -90,16 +121,19 @@ appId: com.offseason.asrafit
 - inputText: "Keyboard idea"
 - tapOn:
     id: feature-details-input
-- inputText: "Idea details stay above the keyboard"
+- inputText: "I opened the workout and looked at the list of exercises. I went back to look at the instructions one more time. This is the last line of the idea note."
 - takeScreenshot: native-feedback-idea-details-focused
 - assertVisible:
     id: feature-title-input
     text: "Keyboard idea"
 - assertVisible:
     id: feature-details-input
-    text: "Idea details stay above the keyboard"
+    text: ".*last line of the idea note.*"
 - scrollUntilVisible:
     element:
       id: feature-submit-button
     direction: DOWN
+- takeScreenshot: native-feedback-idea-send-reachable
 - hideKeyboard
+- tapOn:
+    id: feature-request-sheet-close

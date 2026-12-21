@@ -1,14 +1,9 @@
-import React, { useContext } from 'react'
-import { Keyboard, Platform, TextInput } from 'react-native'
-import { act, fireEvent, render } from '@testing-library/react-native'
+import React from 'react'
+import { Dimensions, Keyboard, Platform, StyleSheet } from 'react-native'
+import { act, render } from '@testing-library/react-native'
 import { TamaguiProvider, Text } from 'tamagui'
 import config from '../../../tamagui.config'
-import { FeedbackField } from '../../feedback/FeedbackParts'
-import { SheetFieldFocusContext, SystemSheet } from '../SystemSheet'
-
-// #388: on Android, Gboard covered the lower multiline field in the feedback
-// sheets. Sheets that opt in scroll the focused field above the keyboard; the
-// geometry is covered in lib/__tests__/keyboardReveal.test.ts.
+import { SystemSheet } from '../SystemSheet'
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
@@ -39,11 +34,6 @@ function captureKeyboard() {
   return (name: string, event?: unknown) => (listeners[name] ?? []).forEach((cb) => cb(event))
 }
 
-function RevealProbe() {
-  const reveal = useContext(SheetFieldFocusContext)
-  return <Text testID="probe">{reveal ? 'reveals' : 'static'}</Text>
-}
-
 function renderSheet(revealFocusedInput: boolean) {
   return render(
     <SystemSheet
@@ -55,7 +45,7 @@ function renderSheet(revealFocusedInput: boolean) {
       revealFocusedInput={revealFocusedInput}
       testID="sheet"
     >
-      <RevealProbe />
+      <Text>Feedback</Text>
     </SystemSheet>,
     { wrapper: Providers }
   )
@@ -74,53 +64,35 @@ describe('SystemSheet focused-field reveal', () => {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: os })
   }
 
-  it('reveals the focused field after the keyboard opens on Android', () => {
+  it('leaves the keyboard outside the Android scroll area until it hides', () => {
     setOS('android')
-    jest.useFakeTimers()
     const emit = captureKeyboard()
-    const focused = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue(undefined)
     const { getByTestId } = renderSheet(true)
-    expect(getByTestId('probe').props.children).toBe('reveals')
-
-    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 520, height: 300 } }))
-    expect(focused).not.toHaveBeenCalled()
-    act(() => jest.advanceTimersByTime(300))
-    expect(focused).toHaveBeenCalledTimes(1)
+    const margin = () =>
+      StyleSheet.flatten(getByTestId('sheet-scroll').props.style)?.marginBottom ?? 0
+    const { height } = Dimensions.get('window')
+    const bars = Dimensions.get('screen').height - height
+    expect(margin()).toBe(0)
+    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: height - 280 } }))
+    expect(margin()).toBe(292 + bars)
+    expect(StyleSheet.flatten(getByTestId('sheet-content').props.style).paddingBottom).toBe(16)
+    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: height } }))
+    expect(margin()).toBe(0)
+    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: height - 200 } }))
+    expect(margin()).toBe(212 + bars)
+    act(() => emit('keyboardDidHide'))
+    expect(margin()).toBe(0)
   })
 
-  it('does nothing when the keyboard is closed', () => {
-    setOS('android')
-    jest.useFakeTimers()
-    captureKeyboard()
-    const focused = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue(undefined)
-    renderSheet(true)
-    act(() => jest.advanceTimersByTime(300))
-    expect(focused).not.toHaveBeenCalled()
-  })
-
-  it('stays off for sheets that do not opt in, and on iOS', () => {
-    setOS('android')
-    expect(renderSheet(false).getByTestId('probe').props.children).toBe('static')
-    setOS('ios')
-    expect(renderSheet(true).getByTestId('probe').props.children).toBe('static')
-  })
-
-  it('a feedback field asks the sheet to reveal it when it takes focus', () => {
-    const reveal = jest.fn()
-    const { getByTestId } = render(
-      <SheetFieldFocusContext.Provider value={reveal}>
-        <FeedbackField
-          label="What happened?"
-          value=""
-          onChangeText={jest.fn()}
-          maxLength={500}
-          multiline
-          testID="bug-details-input"
-        />
-      </SheetFieldFocusContext.Provider>,
-      { wrapper: Providers }
-    )
-    fireEvent(getByTestId('bug-details-input'), 'focus')
-    expect(reveal).toHaveBeenCalledTimes(1)
+  it.each([
+    ['ios', true],
+    ['android', false],
+  ] as const)('preserves the existing %s sheet with opt-in %s', (os, optIn) => {
+    setOS(os)
+    const emit = captureKeyboard()
+    const { getByTestId } = renderSheet(optIn)
+    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 400 } }))
+    const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
+    expect(style?.marginBottom ?? 0).toBe(0)
   })
 })
