@@ -30,10 +30,12 @@ export interface FeedbackFieldProps {
   maxLength: number
   placeholder?: string
   multiline?: boolean
+  /** Android feedback drafts own their text until the field is remounted. */
+  androidUncontrolled?: boolean
   /** Shows "N characters left" once fewer than this many remain. */
   countdownFrom?: number
   /** Extra TextInput props (autoCapitalize, editable, nativeID...). */
-  inputProps?: Omit<TextInputProps, 'value' | 'onChangeText' | 'style' | 'testID'>
+  inputProps?: Omit<TextInputProps, 'value' | 'defaultValue' | 'onChangeText' | 'style' | 'testID'>
   testID: string
 }
 
@@ -41,6 +43,10 @@ export interface FeedbackFieldProps {
  * A labelled text field on a sheet (DESIGN.md: no gray, no fill). A 1pt hairline
  * in the words at 0.72; focus turns the stroke to `marker` at 2pt without moving
  * the text. Body size (16) so iOS doesn't zoom on focus.
+ *
+ * Android can replace the native text when a controlled value changes and move
+ * the cursor mid-delete (#387). Feedback drafts opt out of that synchronization
+ * and change the field key when clearing the draft.
  */
 export function FeedbackField({
   label,
@@ -49,6 +55,7 @@ export function FeedbackField({
   maxLength,
   placeholder,
   multiline = false,
+  androidUncontrolled = false,
   countdownFrom,
   inputProps,
   testID,
@@ -56,6 +63,7 @@ export function FeedbackField({
   const roles = useSystemRoles()
   const type = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.running)
   const [focused, setFocused] = useState(false)
+  const [initialValue] = useState(value)
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
   const stroke = focused ? 2 : 1
   const remaining = maxLength - value.length
@@ -65,7 +73,9 @@ export function FeedbackField({
       <FieldLabel>{label}</FieldLabel>
       <TextInput
         testID={testID}
-        value={value}
+        {...(Platform.OS === 'android' && androidUncontrolled
+          ? { defaultValue: initialValue }
+          : { value })}
         onChangeText={(text) => onChangeText(text.slice(0, maxLength))}
         maxLength={maxLength}
         placeholder={placeholder}

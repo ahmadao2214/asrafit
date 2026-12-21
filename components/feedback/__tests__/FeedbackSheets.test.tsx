@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -58,7 +58,7 @@ import { RatingFeedbackSheet } from '../RatingFeedbackSheet'
 import { BugReporter } from '../BugAction'
 import { BugReportSheet } from '../BugReportSheet'
 import { FeatureRequestSheet } from '../FeatureRequestSheet'
-import { FeedbackChoices } from '../FeedbackParts'
+import { FeedbackChoices, FeedbackField } from '../FeedbackParts'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -100,6 +100,155 @@ describe('FeedbackChoices', () => {
     expect(style('Small').fontWeight).toBeDefined()
     expect(style('Small')).toEqual(style('Large'))
   })
+})
+
+// Jest has no native cursor. These tests cover the Android workaround: no text sent
+// back to the field while the athlete types (#387).
+describe('typing in a feedback field', () => {
+  const reported = jest.fn()
+
+  function Field({ initial = '', maxLength = 20 }: { initial?: string; maxLength?: number }) {
+    const [draft, set] = React.useState(initial)
+    return (
+      <FeedbackField
+        androidUncontrolled
+        label="Short summary"
+        value={draft}
+        onChangeText={(text) => {
+          reported(text)
+          set(text)
+        }}
+        maxLength={maxLength}
+        countdownFrom={maxLength}
+        testID="field"
+      />
+    )
+  }
+
+  beforeEach(() => {
+    reported.mockClear()
+    jest.replaceProperty(Platform, 'OS', 'android')
+  })
+  afterEach(() => jest.restoreAllMocks())
+
+  it('never sends typed or deleted text back to the field on Android', () => {
+    const { getByTestId, getByText } = render(<Field initial="Timer froze" />, {
+      wrapper: AllTheProviders,
+    })
+    const edits = ['Timer froz', 'Timer fro', 'Tier fro', 'Ter fro']
+    const sent = edits.map((text) => {
+      fireEvent.changeText(getByTestId('field'), text)
+      const { value, defaultValue } = getByTestId('field').props
+      return { value, defaultValue }
+    })
+    expect(sent).toEqual(edits.map(() => ({ value: undefined, defaultValue: 'Timer froze' })))
+    expect(reported.mock.calls.flat()).toEqual(edits)
+    // The countdown still follows the typing
+    expect(getByText('13 characters left')).toBeTruthy()
+  })
+
+  it('keeps the limit on Android, in the field and in what it reports', () => {
+    const { getByTestId } = render(<Field maxLength={5} />, { wrapper: AllTheProviders })
+    expect(getByTestId('field').props.maxLength).toBe(5)
+    fireEvent.changeText(getByTestId('field'), 'Timer froze')
+    expect(reported).toHaveBeenLastCalledWith('Timer')
+  })
+
+  it('keeps other Android inputs such as account deletion controlled by default', () => {
+    const { getByTestId } = render(
+      <FeedbackField
+        label="Confirm"
+        value="DELETE"
+        onChangeText={jest.fn()}
+        maxLength={32}
+        testID="confirm"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(getByTestId('confirm').props.value).toBe('DELETE')
+  })
+
+  it('stays controlled on iOS', () => {
+    jest.replaceProperty(Platform, 'OS', 'ios')
+    const { getByTestId } = render(<Field />, { wrapper: AllTheProviders })
+    fireEvent.changeText(getByTestId('field'), 'Timer froze')
+    expect(getByTestId('field').props.value).toBe('Timer froze')
+  })
+
+  const sheets = [
+    {
+      name: 'bug',
+      fields: ['bug-title-input', 'bug-details-input'],
+      submit: 'bug-submit-button',
+      sent: mockSubmitBugReport,
+      expected: { title: 'Final 0', details: 'Final 1' },
+      sheet: (open: boolean) => (
+        <BugReportSheet
+          open={open}
+          onOpenChange={jest.fn()}
+          source="profile"
+          screenRoute="profile"
+        />
+      ),
+    },
+    {
+      name: 'idea',
+      fields: ['feature-title-input', 'feature-details-input'],
+      submit: 'feature-submit-button',
+      sent: mockSubmitFeatureRequest,
+      expected: { title: 'Final 0', details: 'Final 1' },
+      sheet: (open: boolean) => (
+        <FeatureRequestSheet open={open} onOpenChange={jest.fn()} screenRoute="profile" />
+      ),
+    },
+    {
+      name: 'rating',
+      fields: ['rating-note-input'],
+      submit: 'rating-submit-button',
+      sent: mockSubmitRating,
+      expected: { note: 'Final 0' },
+      sheet: (open: boolean) => (
+        <RatingFeedbackSheet
+          open={open}
+          onOpenChange={jest.fn()}
+          trigger="profile_manual"
+          screenRoute="profile"
+        />
+      ),
+    },
+  ]
+
+  it.each(sheets)(
+    'the $name sheet on Android leaves typed text alone, clears it on reopen and sends the last edit',
+    async ({ fields, submit, sent, expected, sheet }) => {
+      sent.mockClear()
+      const { getByTestId, queryByDisplayValue, queryByTestId, rerender } = render(sheet(true), {
+        wrapper: AllTheProviders,
+      })
+      await act(async () => {})
+      for (const id of fields) {
+        fireEvent.changeText(getByTestId(id), 'Old draft')
+        const { value, defaultValue } = getByTestId(id).props
+        expect({ id, value, defaultValue }).toEqual({ id, value: undefined, defaultValue: '' })
+      }
+
+      rerender(sheet(false))
+      rerender(sheet(true))
+      await act(async () => {})
+      expect(queryByDisplayValue('Old draft')).toBeNull()
+      expect(fields.map((id) => getByTestId(id).props.defaultValue)).toEqual(fields.map(() => ''))
+
+      fields.forEach((id, i) => {
+        fireEvent.changeText(getByTestId(id), `Final ${i} x`)
+        fireEvent.changeText(getByTestId(id), `Final ${i}`)
+      })
+      if (queryByTestId('rating-star-4')) fireEvent.press(getByTestId('rating-star-4'))
+      await act(async () => {
+        fireEvent.press(getByTestId(submit))
+      })
+      expect(sent).toHaveBeenCalledWith(expect.objectContaining(expected))
+    }
+  )
 })
 
 describe('Feedback sheets', () => {

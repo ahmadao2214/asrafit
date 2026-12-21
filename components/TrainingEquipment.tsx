@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Pressable } from 'react-native'
+import { Platform, Pressable } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import {
@@ -132,7 +132,12 @@ export function TrainingEquipment({
               accessibilityRole="button"
               // Open, the row names no summary: the checkboxes below say it
               accessibilityLabel={open ? 'Home gear' : `Home gear: ${summary}`}
+              aria-expanded={open}
               accessibilityState={{ expanded: open, disabled }}
+              // React Native's iOS renderer only speaks the expanded state when true.
+              accessibilityValue={
+                Platform.OS === 'ios' && !open ? { text: 'collapsed' } : undefined
+              }
               disabled={disabled}
               onPress={toggleOpen}
               style={({ pressed }) => ({ opacity: pressed || disabled ? MUTED_OPACITY : 1 })}
@@ -171,9 +176,12 @@ export function TrainingEquipment({
                     onPress={disabled ? undefined : toggle}
                     {...spaceActivates(disabled ? undefined : toggle)}
                     style={({ pressed }) => ({
-                      flexBasis: 140 * scale,
-                      flexGrow: 1,
-                      minHeight: 44,
+                      // One fixed width, no grow: every line, the last included,
+                      // starts its columns at the same x. Large text fits fewer;
+                      // a cell never outgrows a narrow screen, and its label wraps.
+                      width: 140 * scale,
+                      maxWidth: '100%',
+                      minHeight: MIN_TOUCH,
                       justifyContent: 'center',
                       opacity: pressed || disabled ? MUTED_OPACITY : 1,
                     })}
