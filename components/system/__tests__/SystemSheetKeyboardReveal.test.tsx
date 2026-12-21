@@ -1,7 +1,7 @@
 import React from 'react'
-import { Keyboard, Platform, StyleSheet } from 'react-native'
+import { Keyboard, Platform, StyleSheet, TextInput } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
-import { TamaguiProvider, Text } from 'tamagui'
+import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { SystemSheet } from '../SystemSheet'
 
@@ -45,7 +45,7 @@ function renderSheet(revealFocusedInput: boolean) {
       revealFocusedInput={revealFocusedInput}
       testID="sheet"
     >
-      <Text>Feedback</Text>
+      <TextInput testID="feedback-note" multiline />
     </SystemSheet>,
     { wrapper: Providers }
   )
@@ -125,6 +125,45 @@ describe('SystemSheet focused-field reveal', () => {
     const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
     expect(style?.marginBottom ?? 0).toBe(0)
   })
+
+  it.each([
+    ['focus', 'resize first', 450, 312],
+    ['focus', 'resize first', 150, 0],
+    ['focus', 'resize first', 350, 212],
+    ['focus', 'show first', 350, 212],
+    ['touchStart', 'resize first', 350, 212],
+    ['touchStart', 'show first', 150, 0],
+  ] as const)(
+    'remeasures a smaller pane on %s (%s, %i dp remaining)',
+    (event, order, height, expected) => {
+      setOS('android')
+      const emit = captureKeyboard()
+      const { getByTestId } = renderSheet(true)
+      const layout = (height: number) =>
+        fireEvent(getByTestId('sheet-overlay'), 'layout', { nativeEvent: { layout: { height } } })
+      const margin = () =>
+        StyleSheet.flatten(getByTestId('sheet-scroll').props.style)?.marginBottom ?? 0
+
+      // Resize the pane before editing. Only the later resize is due to the IME.
+      layout(750)
+      if (event === 'touchStart') {
+        // Back hides Gboard but leaves Android's input focused.
+        fireEvent(getByTestId('feedback-note'), 'focus', { nativeEvent: {} })
+        act(() => emit('keyboardDidShow', { endCoordinates: { height: 266 } }))
+        act(() => emit('keyboardDidHide'))
+      }
+      layout(450)
+      fireEvent(getByTestId('feedback-note'), event, { nativeEvent: {} })
+      if (order === 'resize first') layout(height)
+      act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 600, height: 266 } }))
+      if (order === 'show first') layout(height)
+      expect(margin()).toBe(expected)
+      fireEvent(getByTestId('feedback-note'), 'focus', { nativeEvent: {} })
+      expect(margin()).toBe(expected)
+      act(() => emit('keyboardDidHide'))
+      expect(margin()).toBe(0)
+    }
+  )
 
   it.each([
     ['ios', true],

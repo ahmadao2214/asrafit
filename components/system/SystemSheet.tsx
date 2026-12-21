@@ -93,25 +93,32 @@ export function SystemSheet({
   const [keyboardHeight, setKeyboardHeight] = useState<number | null>(null)
   const isKeyboardVisible = keyboardHeight !== null
   const [viewportHeight, setViewportHeight] = useState(0)
-  const [restingViewport, setRestingViewport] = useState({ height: 0, bottom: insets.bottom })
+  const [restingViewport, setRestingViewport] = useState<{ height: number; bottom: number } | null>(
+    null
+  )
+  // Android may lay out the resized portal before keyboardDidShow. Snapshot
+  // the current pane on focus, or on a tap to reopen an already focused field.
+  // Switching fields with the keyboard up must keep the original measurement.
+  const rememberPane =
+    avoidKeyboard && !isKeyboardVisible
+      ? () => setRestingViewport({ height: viewportHeight, bottom: insets.bottom })
+      : undefined
   useEffect(() => {
-    if (!avoidKeyboard || isKeyboardVisible) return
-    // A smaller layout can arrive before keyboardDidShow. Keep the tallest
-    // layout for this opening, then forget it when the sheet closes.
-    setRestingViewport((previous) => {
-      if (open && viewportHeight < previous.height) return previous
-      const height = open ? viewportHeight : 0
-      if (height === previous.height && insets.bottom === previous.bottom) return previous
-      return { height, bottom: insets.bottom }
-    })
+    if (!open) setRestingViewport(null)
+    else if (avoidKeyboard && !isKeyboardVisible && viewportHeight > 0) {
+      // Keep the initial layout as a fallback for focus without a tap.
+      setRestingViewport(
+        (previous) => previous ?? { height: viewportHeight, bottom: insets.bottom }
+      )
+    }
   }, [avoidKeyboard, open, isKeyboardVisible, viewportHeight, insets.bottom])
 
   // Android reports the IME height without the navigation bar. Compare the
   // portal's height before and after resize, independent of its screen origin.
-  const resizedBy = Math.max(0, restingViewport.height - viewportHeight)
+  const resizedBy = Math.max(0, (restingViewport?.height ?? 0) - viewportHeight)
   const keyboardInset =
     avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
-      ? Math.max(0, keyboardHeight + restingViewport.bottom - resizedBy)
+      ? Math.max(0, keyboardHeight + (restingViewport?.bottom ?? insets.bottom) - resizedBy)
       : 0
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)
@@ -330,6 +337,8 @@ export function SystemSheet({
               <ScrollView
                 {...(keyboardInset > 0 ? { mb: keyboardInset + 12 } : null)}
                 testID={testID ? `${testID}-scroll` : undefined}
+                onFocus={rememberPane}
+                onTouchStart={rememberPane}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
