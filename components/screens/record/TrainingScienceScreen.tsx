@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import { View, type ScrollView } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
 import {
@@ -65,7 +66,37 @@ export const PHASES = [
 ] as const
 export type PhaseWord = (typeof PHASES)[number]['word']
 
-type SectionId = 'numbers' | 'intensity' | 'category' | 'factors' | 'rest'
+export type SectionId = 'numbers' | 'intensity' | 'category' | 'factors' | 'rest'
+
+/**
+ * Where a Profile link lands: a section, or `experience`, the Training
+ * experience part of Your profile factors (it opens that section and lands on
+ * the part, past the Age explanation).
+ */
+export type ScienceLink = SectionId | 'experience'
+
+/** Where the page scrolls for a link: the target's top in the page, less a 16pt margin. */
+export function scrollTarget(anchorY: number, targetY: number): number {
+  return Math.max(0, anchorY + targetY - 16)
+}
+
+/** Whether a route param names a link target, so a link can open it. */
+export function isScienceLink(value: unknown): value is ScienceLink {
+  return value === 'experience' || SECTIONS.some((section) => section.id === value)
+}
+
+/** The section a link opens. */
+export function linkSection(link: ScienceLink): SectionId {
+  return link === 'experience' ? 'factors' : link
+}
+
+/** Why the category matters. Profile's Category explanation says the same. */
+export const CATEGORY_WHY =
+  'Athletes in different sports have different training needs. Your category determines the balance of volume, intensity, rest periods, and movement types in your program.'
+
+/** Why experience matters. Profile's Experience explanation says the same. */
+export const EXPERIENCE_WHY =
+  'Your years of training experience determine where you start inside the prescribed ranges. More experienced athletes can handle higher volumes and intensities from the start.'
 
 const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: 'numbers', label: 'Understanding your numbers' },
@@ -84,6 +115,11 @@ export interface TrainingScienceScreenProps {
   categoryName?: string | null
   categoryEmphasis?: string
   categoryDescription?: string
+  /**
+   * Opens this section on arrival (a link from a Profile row) and scrolls it
+   * into view. Read on mount: the route remounts the screen on each arrival.
+   */
+  initialSection?: ScienceLink | null
   onOpenNumbers?: () => void
   onBack?: () => void
   testID?: string
@@ -139,11 +175,39 @@ export function TrainingScienceScreen({
   categoryName = 'Power',
   categoryEmphasis = 'Explosive Movements & Athleticism',
   categoryDescription = 'Your program emphasizes explosive power and vertical athleticism. Balanced strength and plyometric training develops the quick, powerful movements your sport requires.',
+  initialSection = null,
   onOpenNumbers,
   onBack,
   testID = 'training-science',
 }: TrainingScienceScreenProps) {
-  const [open, setOpen] = useState<SectionId | null>(null)
+  // Understanding your numbers is its own screen, so a link never opens it here
+  const linkedSection = initialSection ? linkSection(initialSection) : null
+  const linked =
+    linkedSection === 'numbers' || (linkedSection === 'category' && !categoryName)
+      ? null
+      : initialSection
+  const [open, setOpen] = useState<SectionId | null>(linked ? linkSection(linked) : null)
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  // The sections sit under the three phase cards, below the first screen, so
+  // the linked explanation is scrolled to once: the anchor's offset in the
+  // page plus the target's offset inside the anchor, which reaches past the
+  // rows and any explanation above it (Age, above Training experience)
+  const anchorRef = useRef<React.ComponentRef<typeof View>>(null)
+  const targetRef = useRef<React.ComponentRef<typeof View>>(null)
+  const anchorY = useRef<number | null>(null)
+  const scrollPending = useRef(linked !== null)
+  const scrollToLink = () => {
+    const anchor = anchorRef.current
+    const target = targetRef.current
+    if (!scrollPending.current || anchorY.current === null || !anchor || !target) return
+    scrollPending.current = false
+    const top = anchorY.current
+    target.measureLayout(
+      anchor,
+      (_x, y) => scrollRef.current?.scrollTo({ y: scrollTarget(top, y), animated: false }),
+      () => {}
+    )
+  }
   const toggle = (id: SectionId) => {
     const opening = open !== id
     setOpen(opening ? id : null)
@@ -157,6 +221,8 @@ export function TrainingScienceScreen({
       scheme={scheme}
       title="Training Science"
       onBack={onBack}
+      scrollRef={scrollRef}
+      pinTopRow={linked !== null}
       testID={testID}
     >
       <Body>
@@ -199,31 +265,56 @@ export function TrainingScienceScreen({
         })}
       </YStack>
 
-      <RecordGroup sport={sport} scheme={scheme} testID={`${testID}-sections`}>
-        {sections.map((section) => {
-          const expanded = open === section.id
-          return (
-            <React.Fragment key={section.id}>
-              <RecordRow
-                label={section.label}
-                expanded={expanded}
-                onPress={() => toggle(section.id)}
-                testID={`${testID}-${section.id}-row`}
-              />
-              {expanded ? (
-                <YStack px="$4" py="$3" gap="$3" testID={`${testID}-${section.id}-body`}>
-                  <SectionBody
-                    id={section.id}
-                    categoryName={categoryName ?? ''}
-                    categoryEmphasis={categoryEmphasis}
-                    categoryDescription={categoryDescription}
-                  />
-                </YStack>
-              ) : null}
-            </React.Fragment>
-          )
-        })}
-      </RecordGroup>
+      <View
+        ref={anchorRef}
+        collapsable={false}
+        onLayout={(event) => {
+          anchorY.current = event.nativeEvent.layout.y
+          scrollToLink()
+        }}
+        testID={`${testID}-sections-anchor`}
+      >
+        <RecordGroup sport={sport} scheme={scheme} testID={`${testID}-sections`}>
+          {sections.map((section) => {
+            const expanded = open === section.id
+            // A section link lands on its row, so the athlete sees the heading
+            // the explanation sits under; `experience` lands inside the body
+            const target = linked === section.id
+            const Wrap = target ? View : React.Fragment
+            const wrapProps = target
+              ? {
+                  ref: targetRef,
+                  collapsable: false,
+                  onLayout: scrollToLink,
+                  testID: `${testID}-link-target`,
+                }
+              : {}
+            return (
+              <Wrap key={section.id} {...wrapProps}>
+                <RecordRow
+                  label={section.label}
+                  expanded={expanded}
+                  onPress={() => toggle(section.id)}
+                  testID={`${testID}-${section.id}-row`}
+                />
+                {expanded ? (
+                  <YStack px="$4" py="$3" gap="$3" testID={`${testID}-${section.id}-body`}>
+                    <SectionBody
+                      id={section.id}
+                      categoryName={categoryName ?? ''}
+                      categoryEmphasis={categoryEmphasis}
+                      categoryDescription={categoryDescription}
+                      experienceRef={linked === 'experience' ? targetRef : undefined}
+                      onExperienceLayout={linked === 'experience' ? scrollToLink : undefined}
+                      testID={testID}
+                    />
+                  </YStack>
+                ) : null}
+              </Wrap>
+            )
+          })}
+        </RecordGroup>
+      </View>
 
       <Supporting testID={`${testID}-footnote`}>
         {APP_NAME} provides general athletic strength and conditioning guidance and is not medical
@@ -238,11 +329,18 @@ function SectionBody({
   categoryName,
   categoryEmphasis,
   categoryDescription,
+  experienceRef,
+  onExperienceLayout,
+  testID,
 }: {
   id: SectionId
   categoryName: string
   categoryEmphasis: string
   categoryDescription: string
+  /** Set when a link lands on Training experience. */
+  experienceRef?: React.Ref<React.ComponentRef<typeof View>>
+  onExperienceLayout?: () => void
+  testID: string
 }) {
   if (id === 'numbers') {
     return (
@@ -309,10 +407,7 @@ function SectionBody({
         <SectionTitle testID="training-science-category-name">{categoryName}</SectionTitle>
         <Supporting>{`Emphasis: ${categoryEmphasis}`}</Supporting>
         <Body>{categoryDescription}</Body>
-        <Body>
-          Athletes in different sports have different training needs. Your category determines the
-          balance of volume, intensity, rest periods, and movement types in your program.
-        </Body>
+        <Body>{CATEGORY_WHY}</Body>
       </YStack>
     )
   }
@@ -328,14 +423,17 @@ function SectionBody({
             can handle higher intensities and volumes.
           </Body>
         </YStack>
-        <YStack gap="$1">
-          <SectionTitle>Training experience</SectionTitle>
-          <Body>
-            Your years of training experience determine where you start inside the prescribed
-            ranges. More experienced athletes can handle higher volumes and intensities from the
-            start.
-          </Body>
-        </YStack>
+        <View
+          ref={experienceRef}
+          collapsable={false}
+          onLayout={onExperienceLayout}
+          testID={experienceRef ? `${testID}-link-target` : `${testID}-factors-experience`}
+        >
+          <YStack gap="$1">
+            <SectionTitle>Training experience</SectionTitle>
+            <Body>{EXPERIENCE_WHY}</Body>
+          </YStack>
+        </View>
       </YStack>
     )
   }

@@ -24,6 +24,65 @@ url: ${VERIFY_URL}
 # Section labels are uppercase on screen, so match either case.
 - assertVisible: '(?i)training info'
 - takeScreenshot: 01-profile
+# Each Training info row explains itself in place (#384): Category opens a
+# short explanation whose link opens Training Science on the matching
+# section, already scrolled into view (no swipe). Back returns to Profile,
+# and a second tap on the row closes the explanation.
+- tapOn:
+    id: 'profile-category|Category, .*'
+- extendedWaitUntil:
+    visible: ".*is your sport's training category.*"
+    timeout: 15000
+- takeScreenshot: 01b-category-explained
+- tapOn: 'More in Training Science'
+- extendedWaitUntil:
+    visible:
+      id: training-science-category-body
+    timeout: 30000
+- assertVisible: 'Athletes in different sports have different training needs.*'
+- takeScreenshot: 01c-category-in-training-science
+- tapOn: 'Back'
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 15000
+# Experience links past the Age explanation to its own part of Your profile
+# factors, so its text must be on screen with no swipe on Training Science.
+# Opening Experience closes Category; the short swipe on Profile only brings
+# the link above the tab bar.
+- tapOn:
+    id: 'profile-experience|Experience, .*'
+- extendedWaitUntil:
+    visible: 'Your assessment answer: .*'
+    timeout: 15000
+- swipe:
+    start: 50%, 70%
+    end: 50%, 45%
+    duration: 800
+- tapOn: 'More in Training Science'
+- extendedWaitUntil:
+    visible:
+      id: training-science-factors-body
+    timeout: 30000
+- assertVisible: 'Your years of training experience determine where you start.*'
+- takeScreenshot: 01d-experience-in-training-science
+- tapOn: 'Back'
+# Profile keeps the scroll from the swipe above. Check the open row first,
+# then bring the title and the maxes card back into view.
+- extendedWaitUntil:
+    visible: 'Your assessment answer: .*'
+    timeout: 15000
+- swipe:
+    start: 50%, 30%
+    end: 50%, 75%
+    duration: 800
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 15000
+- tapOn:
+    id: 'profile-experience|Experience, .*'
+- assertNotVisible: 'More in Training Science'
 - tapOn:
     id: profile-add-maxes
 - extendedWaitUntil:
