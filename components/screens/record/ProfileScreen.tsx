@@ -102,6 +102,8 @@ export interface ProfileScreenProps {
   onAddMaxes?: () => void
   /** The gender row shows only when this is wired. */
   onEditGender?: () => void
+  /** The name (the title) opens the Name sheet. */
+  onEditName?: () => void
   /** With a section, Training Science opens on it (a Training info row's link). */
   onOpenTrainingScience?: (section?: ScienceLink) => void
   /** The Feedback & support group shows only when this is wired. */
@@ -425,6 +427,7 @@ export function ProfileScreen({
   onEditMax,
   onAddMaxes,
   onEditGender,
+  onEditName,
   onOpenTrainingScience,
   onOpenFeedback,
   onOpenSettings,
@@ -467,6 +470,11 @@ export function ProfileScreen({
       sport={sport}
       scheme={scheme}
       title={profile.name}
+      titleAction={
+        onEditName
+          ? { onPress: onEditName, accessibilityLabel: `Name, ${profile.name}. Edit` }
+          : undefined
+      }
       supporting={supporting || undefined}
       activeTab="profile"
       hostTabBar={hostTabBar}

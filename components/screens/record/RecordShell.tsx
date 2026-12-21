@@ -1,7 +1,8 @@
 import React, { type ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
+import { Pencil } from '@tamagui/lucide-icons'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   Display,
@@ -23,6 +24,11 @@ export interface RecordShellProps {
    * (History) leaves it off: the tab bar already names it.
    */
   title?: string
+  /**
+   * Makes the title one button (44pt minimum each way, even for a short name), e.g. Profile's name opens its
+   * sheet. The label is what a screen reader hears for it.
+   */
+  titleAction?: { onPress: () => void; accessibilityLabel: string }
   /** One muted line under the title. */
   supporting?: string
   summaryRef?: React.Ref<React.ComponentRef<typeof View>>
@@ -57,6 +63,7 @@ function RecordShellInner({
   scheme,
   ground = 'instrument',
   title,
+  titleAction,
   supporting,
   summaryRef,
   scrollRef,
@@ -123,7 +130,34 @@ function RecordShellInner({
 
             {title || supporting ? (
               <YStack gap="$1">
-                {title ? <Display testID={`${testID}-title`}>{title}</Display> : null}
+                {title && titleAction ? (
+                  <Pressable
+                    onPress={titleAction.onPress}
+                    accessibilityRole="button"
+                    accessibilityLabel={titleAction.accessibilityLabel}
+                    testID={`${testID}-title-action`}
+                    style={({ pressed }) => ({
+                      alignSelf: 'flex-start',
+                      minHeight: 44,
+                      minWidth: 44,
+                      maxWidth: '100%',
+                      justifyContent: 'center',
+                      opacity: pressed ? 0.72 : 1,
+                      cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+                    })}
+                  >
+                    <XStack items="center" gap="$2">
+                      <Display minW={0} shrink={1} testID={`${testID}-title`}>
+                        {title}
+                      </Display>
+                      <View style={{ width: 16, flexShrink: 0 }}>
+                        <Pencil size={16} color={roles.marker} accessible={false} />
+                      </View>
+                    </XStack>
+                  </Pressable>
+                ) : title ? (
+                  <Display testID={`${testID}-title`}>{title}</Display>
+                ) : null}
                 {summaryRef ? (
                   <View ref={summaryRef} collapsable={false}>
                     {summary}
