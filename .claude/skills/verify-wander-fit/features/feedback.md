@@ -37,7 +37,7 @@ Preconditions:
 - **Side effect.** Each submission is a Convex row (`athlete_ratings`, `bug_reports`, `feature_requests`), covered by `convex/__tests__/feedback.test.ts`. The flow checks the toast that follows each successful send.
 - **Proof.** `e2e-artifacts/feedback/web/<timestamp>/feedback/` holds the four screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/feedback/web/result.json` with `"status": "passed"`.
 
-- **Android keyboard (#388).** Run the native `feedback-keyboard` journey with an onboarded test persona and Gboard visible. Inspect the long notes in Rating, Bug and Idea. The caret and lower field border should clear the keyboard, including after switching from a title. Scroll to Send with the keyboard still open. The flow never submits a report.
+- **Android keyboard (#388).** Run the native `.maestro/native/feedback-keyboard.yaml` journey with an onboarded test persona and Gboard visible. Inspect the long notes in Rating, Bug and Idea. The caret and lower field border should clear the keyboard, including after switching from a title. Scroll to Send with the keyboard still open. The flow never submits a report.
 
 ## Gotchas
 

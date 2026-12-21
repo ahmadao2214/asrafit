@@ -1,6 +1,6 @@
 import React from 'react'
-import { Dimensions, Keyboard, Platform, StyleSheet } from 'react-native'
-import { act, render } from '@testing-library/react-native'
+import { Keyboard, Platform, StyleSheet } from 'react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider, Text } from 'tamagui'
 import config from '../../../tamagui.config'
 import { SystemSheet } from '../SystemSheet'
@@ -55,7 +55,10 @@ describe('SystemSheet focused-field reveal', () => {
   const originalOS = Platform.OS
 
   afterEach(() => {
-    Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOS })
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      value: originalOS,
+    })
     jest.restoreAllMocks()
     jest.useRealTimers()
   })
@@ -70,17 +73,41 @@ describe('SystemSheet focused-field reveal', () => {
     const { getByTestId } = renderSheet(true)
     const margin = () =>
       StyleSheet.flatten(getByTestId('sheet-scroll').props.style)?.marginBottom ?? 0
-    const { height } = Dimensions.get('window')
-    const bars = Dimensions.get('screen').height - height
     expect(margin()).toBe(0)
-    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: height - 280 } }))
-    expect(margin()).toBe(292 + bars)
+    act(() => emit('keyboardDidShow', { endCoordinates: { height: 280 } }))
+    expect(margin()).toBe(326)
     expect(StyleSheet.flatten(getByTestId('sheet-content').props.style).paddingBottom).toBe(16)
-    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: height } }))
-    expect(margin()).toBe(0)
-    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: height - 200 } }))
-    expect(margin()).toBe(212 + bars)
+    act(() => emit('keyboardDidShow', { endCoordinates: { height: 200 } }))
+    expect(margin()).toBe(246)
     act(() => emit('keyboardDidHide'))
+    expect(margin()).toBe(0)
+  })
+
+  it('uses the overlap in a lower split-screen pane and discounts any portal resize', () => {
+    setOS('android')
+    const emit = captureKeyboard()
+    const { getByTestId } = renderSheet(true)
+    const layout = (height: number) =>
+      fireEvent(getByTestId('sheet-overlay'), 'layout', {
+        nativeEvent: { layout: { height } },
+      })
+    const margin = () =>
+      StyleSheet.flatten(getByTestId('sheet-scroll').props.style)?.marginBottom ?? 0
+
+    // The pane starts at y=450 and ends at y=900. The keyboard covers its bottom 300.
+    layout(450)
+    act(() =>
+      emit('keyboardDidShow', {
+        endCoordinates: { screenY: 600, height: 266 },
+      })
+    )
+    expect(margin()).toBe(312)
+    layout(350)
+    expect(margin()).toBe(212)
+    layout(150)
+    expect(margin()).toBe(0)
+    act(() => emit('keyboardDidHide'))
+    layout(450)
     expect(margin()).toBe(0)
   })
 
@@ -91,7 +118,11 @@ describe('SystemSheet focused-field reveal', () => {
     setOS(os)
     const emit = captureKeyboard()
     const { getByTestId } = renderSheet(optIn)
-    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 400 } }))
+    act(() =>
+      emit('keyboardDidShow', {
+        endCoordinates: { screenY: 400, height: 250 },
+      })
+    )
     const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
     expect(style?.marginBottom ?? 0).toBe(0)
   })

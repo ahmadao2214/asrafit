@@ -1,6 +1,6 @@
 import { RegisterSheet } from '../feedback/BugAction'
 import React, { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Dimensions, Keyboard, Platform, useWindowDimensions } from 'react-native'
+import { Keyboard, Platform } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -89,17 +89,26 @@ export function SystemSheet({
   }, [open, registerSheet])
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
-  const { height: windowHeight } = useWindowDimensions()
-  const [keyboardTop, setKeyboardTop] = useState<number | null>(null)
-  const isKeyboardVisible = keyboardTop !== null
-  // The edge-to-edge sheet extends behind the system bars. Gboard reports
-  // its top in screen coordinates. A resized window already ends above it.
+  const avoidKeyboard = revealFocusedInput && Platform.OS === 'android'
+  const [keyboardHeight, setKeyboardHeight] = useState<number | null>(null)
+  const isKeyboardVisible = keyboardHeight !== null
+  const [viewportHeight, setViewportHeight] = useState(0)
+  const restingViewport = useRef({ height: 0, bottom: 0 })
+  useEffect(() => {
+    if (!isKeyboardVisible) {
+      restingViewport.current = {
+        height: viewportHeight,
+        bottom: insets.bottom,
+      }
+    }
+  }, [isKeyboardVisible, viewportHeight, insets.bottom])
+
+  // Android reports the IME height without the navigation bar. Compare the
+  // portal's height before and after resize, independent of its screen origin.
+  const resizedBy = Math.max(0, restingViewport.current.height - viewportHeight)
   const keyboardInset =
-    revealFocusedInput &&
-    Platform.OS === 'android' &&
-    keyboardTop !== null &&
-    windowHeight > keyboardTop
-      ? Math.max(0, Dimensions.get('screen').height - keyboardTop)
+    avoidKeyboard && keyboardHeight && keyboardHeight > 0
+      ? Math.max(0, keyboardHeight + restingViewport.current.bottom - resizedBy)
       : 0
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)
@@ -109,10 +118,10 @@ export function SystemSheet({
     if (Platform.OS === 'web') return
 
     const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
-      setKeyboardTop(event?.endCoordinates?.screenY ?? Number.POSITIVE_INFINITY)
+      setKeyboardHeight(event?.endCoordinates?.height ?? 0)
     })
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboardTop(null)
+      setKeyboardHeight(null)
     })
 
     return () => {
@@ -233,7 +242,13 @@ export function SystemSheet({
       dismissOnSnapToBottom={dismissOnSnapToBottom}
       animationConfig={sheetAnimationConfig}
     >
-      <Sheet.Overlay testID={testID ? `${testID}-overlay` : undefined} bg={scrimColor} />
+      <Sheet.Overlay
+        testID={testID ? `${testID}-overlay` : undefined}
+        bg={scrimColor}
+        onLayout={
+          avoidKeyboard ? (event) => setViewportHeight(event.nativeEvent.layout.height) : undefined
+        }
+      />
       <Sheet.Frame
         {...(Platform.OS === 'web' ? { 'data-ph-no-capture': 'true' } : {})}
         testID={testID ? `${testID}-frame` : undefined}
