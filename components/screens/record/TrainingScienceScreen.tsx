@@ -65,7 +65,20 @@ export const PHASES = [
 ] as const
 export type PhaseWord = (typeof PHASES)[number]['word']
 
-type SectionId = 'numbers' | 'intensity' | 'category' | 'factors' | 'rest'
+export type SectionId = 'numbers' | 'intensity' | 'category' | 'factors' | 'rest'
+
+/** Whether a route param names a section, so a link can open it. */
+export function isSectionId(value: unknown): value is SectionId {
+  return SECTIONS.some((section) => section.id === value)
+}
+
+/** Why the category matters. Profile's Category explanation says the same. */
+export const CATEGORY_WHY =
+  'Athletes in different sports have different training needs. Your category determines the balance of volume, intensity, rest periods, and movement types in your program.'
+
+/** Why experience matters. Profile's Experience explanation says the same. */
+export const EXPERIENCE_WHY =
+  'Your years of training experience determine where you start inside the prescribed ranges. More experienced athletes can handle higher volumes and intensities from the start.'
 
 const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: 'numbers', label: 'Understanding your numbers' },
@@ -84,6 +97,8 @@ export interface TrainingScienceScreenProps {
   categoryName?: string | null
   categoryEmphasis?: string
   categoryDescription?: string
+  /** Opens this section on arrival (a link from a Profile row). */
+  initialSection?: SectionId | null
   onOpenNumbers?: () => void
   onBack?: () => void
   testID?: string
@@ -139,11 +154,17 @@ export function TrainingScienceScreen({
   categoryName = 'Power',
   categoryEmphasis = 'Explosive Movements & Athleticism',
   categoryDescription = 'Your program emphasizes explosive power and vertical athleticism. Balanced strength and plyometric training develops the quick, powerful movements your sport requires.',
+  initialSection = null,
   onOpenNumbers,
   onBack,
   testID = 'training-science',
 }: TrainingScienceScreenProps) {
-  const [open, setOpen] = useState<SectionId | null>(null)
+  // Understanding your numbers is its own screen, so a link never opens it here
+  const [open, setOpen] = useState<SectionId | null>(
+    initialSection === 'numbers' || (initialSection === 'category' && !categoryName)
+      ? null
+      : initialSection
+  )
   const toggle = (id: SectionId) => {
     const opening = open !== id
     setOpen(opening ? id : null)
@@ -309,10 +330,7 @@ function SectionBody({
         <SectionTitle testID="training-science-category-name">{categoryName}</SectionTitle>
         <Supporting>{`Emphasis: ${categoryEmphasis}`}</Supporting>
         <Body>{categoryDescription}</Body>
-        <Body>
-          Athletes in different sports have different training needs. Your category determines the
-          balance of volume, intensity, rest periods, and movement types in your program.
-        </Body>
+        <Body>{CATEGORY_WHY}</Body>
       </YStack>
     )
   }
@@ -330,11 +348,7 @@ function SectionBody({
         </YStack>
         <YStack gap="$1">
           <SectionTitle>Training experience</SectionTitle>
-          <Body>
-            Your years of training experience determine where you start inside the prescribed
-            ranges. More experienced athletes can handle higher volumes and intensities from the
-            start.
-          </Body>
+          <Body>{EXPERIENCE_WHY}</Body>
         </YStack>
       </YStack>
     )

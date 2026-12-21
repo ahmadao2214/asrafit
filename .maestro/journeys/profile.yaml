@@ -24,6 +24,19 @@ url: ${VERIFY_URL}
 # Section labels are uppercase on screen, so match either case.
 - assertVisible: '(?i)training info'
 - takeScreenshot: 01-profile
+# Each Training info row explains itself in place (#384): Category opens a
+# short explanation with a link to its Training Science section, and a
+# second tap closes it.
+- tapOn:
+    id: 'profile-category|Category, .*'
+- extendedWaitUntil:
+    visible: ".*is your sport's training category.*"
+    timeout: 15000
+- assertVisible: 'More in Training Science'
+- takeScreenshot: 01b-category-explained
+- tapOn:
+    id: 'profile-category|Category, .*'
+- assertNotVisible: 'More in Training Science'
 - tapOn:
     id: profile-add-maxes
 - extendedWaitUntil:

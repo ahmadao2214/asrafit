@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { BackHandler } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { RecordLoadingScreen } from '../../../components/screens/record/RecordLoadingScreen'
-import { TrainingScienceScreen } from '../../../components/screens/record/TrainingScienceScreen'
+import {
+  isSectionId,
+  TrainingScienceScreen,
+} from '../../../components/screens/record/TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../../../components/screens/record/UnderstandingNumbersScreen'
 import { useTrainingScienceScreen } from '../../../hooks/useTrainingScienceScreen'
 
@@ -13,6 +16,8 @@ import { useTrainingScienceScreen } from '../../../hooks/useTrainingScienceScree
  */
 export default function TrainingSciencePage() {
   const router = useRouter()
+  // A Profile row links here with the section it explains (?section=factors)
+  const { section } = useLocalSearchParams<{ section?: string }>()
   const screen = useTrainingScienceScreen()
   const [showNumbers, setShowNumbers] = useState(false)
 
@@ -55,6 +60,7 @@ export default function TrainingSciencePage() {
       categoryName={screen.category?.name ?? null}
       categoryEmphasis={screen.category?.emphasis}
       categoryDescription={screen.category?.description}
+      initialSection={isSectionId(section) ? section : null}
       onOpenNumbers={() => setShowNumbers(true)}
       // Tabs keep no back history, so Back names Profile
       onBack={() =>

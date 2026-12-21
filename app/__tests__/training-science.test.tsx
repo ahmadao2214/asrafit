@@ -10,6 +10,7 @@ const mockBack = jest.fn()
 const mockNavigate = jest.fn()
 const mockDismiss = jest.fn()
 let mockCanDismiss = false
+let mockParams: { section?: string } = {}
 
 // The loading screens' mark runs on reanimated, whose worklets runtime doesn't load under Jest
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
@@ -29,6 +30,7 @@ jest.mock('../../convex/_generated/api', () => ({
 }))
 
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParams,
   useRouter: () => ({
     back: mockBack,
     navigate: mockNavigate,
@@ -70,6 +72,17 @@ describe('TrainingSciencePage', () => {
     mockNavigate.mockReset()
     mockDismiss.mockReset()
     mockCanDismiss = false
+    mockParams = {}
+  })
+
+  it('opens the section a Profile row links to, and ignores an unknown one', () => {
+    mockParams = { section: 'factors' }
+    const linked = renderPage()
+    expect(linked.getByTestId('training-science-factors-body')).toBeTruthy()
+    linked.unmount()
+    mockParams = { section: 'nope' }
+    const unknown = renderPage()
+    expect(unknown.queryByTestId('training-science-factors-body')).toBeNull()
   })
 
   it('shows the loading state until the program arrives', () => {
