@@ -172,7 +172,6 @@ describe('Profile name', () => {
     const view = renderProfile()
     fireEvent.press(view.getByTestId('profile-title-action'))
     expect(view.getByTestId('name-sheet-input').props.value).toBe('Test Athlete')
-    expect(view.getByTestId('name-sheet-input').props.maxLength).toBe(50)
     expect(view.getByTestId('name-sheet-email')).toHaveTextContent(
       'Emailathlete@example.comChanging your email comes later.'
     )
@@ -180,6 +179,19 @@ describe('Profile name', () => {
     expect(view.getByTestId('name-sheet-save')).toBeDisabled()
     fireEvent.changeText(view.getByTestId('name-sheet-input'), '  Test Athlete ')
     expect(view.getByTestId('name-sheet-save')).toBeDisabled()
+  })
+
+  it('checks pasted names after trimming without silently cutting off the end', async () => {
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    const input = view.getByTestId('name-sheet-input')
+    const name = 'A'.repeat(49) + 'Z'
+    fireEvent.changeText(input, '  ' + name + 'X  ')
+    expect(view.getByTestId('name-sheet-save')).toBeDisabled()
+    expect(view.getByText('Use 50 characters or fewer.')).toBeTruthy()
+    fireEvent.changeText(input, '  ' + name + '  ')
+    await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
+    expect(mockSetName).toHaveBeenCalledWith({ name, expectedUserId: 'user_1' })
   })
 
   it('saves the trimmed name and closes', async () => {
@@ -281,21 +293,6 @@ describe('Profile name', () => {
     expect(view.queryByTestId('name-sheet-save')).toBeNull()
     fireEvent.press(view.getByTestId('profile-title-action'))
     expect(view.getByTestId('name-sheet-input').props.value).toBe('Other')
-  })
-
-  it("doesn't let the last account's save close the next account's sheet", async () => {
-    let finish!: () => void
-    mockSetName.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)))
-    const view = renderProfile()
-    fireEvent.press(view.getByTestId('profile-title-action'))
-    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Jordan Lee')
-    fireEvent.press(view.getByTestId('name-sheet-save'))
-    mockUser = { _id: 'user_2', name: 'Other', email: 'o@example.com' }
-    view.rerender(<ProfilePage />)
-    await act(async () => finish())
-    fireEvent.press(view.getByTestId('profile-title-action'))
-    expect(view.getByTestId('name-sheet-input').props.value).toBe('Other')
-    expect(view.queryByTestId('name-sheet-error')).toBeNull()
   })
 
   // Open and edit the next account's sheet, and start its save, while the last

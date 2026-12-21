@@ -50,8 +50,6 @@ function NameEditor({
         label="Name"
         value={draft}
         onChangeText={setDraft}
-        maxLength={PROFILE_NAME_MAX}
-        countdownFrom={10}
         inputProps={{
           autoCapitalize: 'words',
           autoComplete: 'name',
@@ -66,12 +64,13 @@ function NameEditor({
       {draft.trim() === '' ? (
         <Supporting testID={`${testID}-empty`}>Enter your name to save it.</Supporting>
       ) : null}
+      {draft.trim().length > PROFILE_NAME_MAX ? (
+        <Supporting>Use {PROFILE_NAME_MAX} characters or fewer.</Supporting>
+      ) : null}
       {email ? (
         <YStack gap="$1" testID={`${testID}-email`}>
           <FieldLabel>Email</FieldLabel>
-          <Body numberOfLines={1} ellipsizeMode="middle">
-            {email}
-          </Body>
+          <Body>{email}</Body>
           <Supporting>Changing your email comes later.</Supporting>
         </YStack>
       ) : null}

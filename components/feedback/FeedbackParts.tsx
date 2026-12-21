@@ -27,7 +27,8 @@ export interface FeedbackFieldProps {
   label: string
   value: string
   onChangeText: (text: string) => void
-  maxLength: number
+  /** Omit when the caller validates the normalized value. */
+  maxLength?: number
   placeholder?: string
   multiline?: boolean
   /** Shows "N characters left" once fewer than this many remain. */
@@ -58,7 +59,7 @@ export function FeedbackField({
   const [focused, setFocused] = useState(false)
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
   const stroke = focused ? 2 : 1
-  const remaining = maxLength - value.length
+  const remaining = maxLength === undefined ? undefined : maxLength - value.length
 
   return (
     <YStack gap="$2">
@@ -66,7 +67,9 @@ export function FeedbackField({
       <TextInput
         testID={testID}
         value={value}
-        onChangeText={(text) => onChangeText(text.slice(0, maxLength))}
+        onChangeText={
+          maxLength === undefined ? onChangeText : (text) => onChangeText(text.slice(0, maxLength))
+        }
         maxLength={maxLength}
         placeholder={placeholder}
         placeholderTextColor={String(muted)}
@@ -95,7 +98,7 @@ export function FeedbackField({
           ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
         }}
       />
-      {countdownFrom !== undefined && remaining <= countdownFrom ? (
+      {countdownFrom !== undefined && remaining !== undefined && remaining <= countdownFrom ? (
         <Caption numeric text="right" testID={`${testID}-remaining`}>
           {`${remaining} characters left`}
         </Caption>

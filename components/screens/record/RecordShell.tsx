@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
+import { Pencil } from '@tamagui/lucide-icons'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   Display,
@@ -144,7 +145,12 @@ function RecordShellInner({
                       cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
                     })}
                   >
-                    <Display testID={`${testID}-title`}>{title}</Display>
+                    <XStack items="center" gap="$2">
+                      <Display shrink={1} testID={`${testID}-title`}>
+                        {title}
+                      </Display>
+                      <Pencil size={16} color={roles.marker} accessible={false} />
+                    </XStack>
                   </Pressable>
                 ) : title ? (
                   <Display testID={`${testID}-title`}>{title}</Display>
