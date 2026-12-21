@@ -27,7 +27,7 @@ export interface HistoryNavigation {
  */
 export function useHistoryScreen(navigation: HistoryNavigation) {
   const { user, isLoading: authLoading } = useAuth()
-  const { sport, scheme } = useAthleteTheme()
+  const { sport, scheme, sportPending } = useAthleteTheme()
   // The athlete's local day, so weeks follow their calendar
   const today = useCurrentDate()
 
@@ -38,7 +38,13 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   const resumable = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
 
   let state: HistoryScreenState
-  if (authLoading || sessions === undefined || progress === undefined || resumable === undefined) {
+  if (
+    authLoading ||
+    sportPending ||
+    sessions === undefined ||
+    progress === undefined ||
+    resumable === undefined
+  ) {
     state = { kind: 'loading' }
   } else {
     const weeks = groupHistoryWeeks(sessions, today, resumable?._id ?? null)
