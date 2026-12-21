@@ -277,6 +277,16 @@ describe('Profile', () => {
     expect(mockPush).toHaveBeenCalledWith('/(athlete)/training-science')
   })
 
+  it('links a Training info explanation to its Training Science section (#384)', () => {
+    const { getByTestId } = renderProfile()
+    fireEvent.press(getByTestId('profile-category'))
+    fireEvent.press(getByTestId('profile-category-learn-more'))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(athlete)/training-science',
+      params: { section: 'category' },
+    })
+  })
+
   it('signs out from the Sign out text action', () => {
     const { getByTestId } = renderProfile()
     fireEvent.press(getByTestId('profile-sign-out'))

@@ -37,6 +37,7 @@ import { SAMPLE_MAXES, maxTilesFit, type CoreMax } from './maxes'
 import { TourTarget } from '../../tour/targets'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
+import { CATEGORY_WHY, EXPERIENCE_WHY, type ScienceLink } from './TrainingScienceScreen'
 
 /**
  * What Profile states about the athlete. Everything past the name is optional:
@@ -101,7 +102,8 @@ export interface ProfileScreenProps {
   onAddMaxes?: () => void
   /** The gender row shows only when this is wired. */
   onEditGender?: () => void
-  onOpenTrainingScience?: () => void
+  /** With a section, Training Science opens on it (a Training info row's link). */
+  onOpenTrainingScience?: (section?: ScienceLink) => void
   /** The Feedback & support group shows only when this is wired. */
   onOpenFeedback?: (which: ProfileFeedback) => void
   /** The Settings group shows only when this is wired. */
@@ -153,6 +155,78 @@ function EmailRow({ email, testID }: { email: string; testID: string }) {
       accessibilityLabel={`Email, ${email}`}
       testID={testID}
     />
+  )
+}
+
+export type TrainingInfoRow = 'category' | 'days' | 'experience' | 'assessment'
+
+/**
+ * What a Training info row explains when tapped: the athlete's value in a
+ * line, then why it matters, worded as Training Science words it, and the
+ * Training Science section that says more (none for training days, which no
+ * section covers, so the link opens the screen's top).
+ */
+export function trainingInfoExplanation(
+  row: TrainingInfoRow,
+  profile: ProfileFacts
+): { lines: string[]; section?: ScienceLink } {
+  switch (row) {
+    case 'category':
+      return {
+        lines: [`${profile.category} is your sport's training category.`, CATEGORY_WHY],
+        section: 'category',
+      }
+    case 'days': {
+      const days = profile.daysPerWeek ?? 0
+      return {
+        lines: [
+          `Your plan schedules ${days} ${days === 1 ? 'workout' : 'workouts'} a week, the number of days you said you can train.`,
+        ],
+      }
+    }
+    case 'experience':
+      return {
+        lines: [`Your assessment answer: ${profile.experience}.`, EXPERIENCE_WHY],
+        section: 'experience',
+      }
+    case 'assessment':
+      return {
+        lines: [
+          `You last answered the assessment on ${profile.lastAssessment}. Your answers there, such as your sport, age and experience, set your program.`,
+        ],
+        section: 'factors',
+      }
+  }
+}
+
+/** The explanation under an open Training info row, with its link to Training Science. */
+function TrainingInfoExplanation({
+  row,
+  profile,
+  onOpenTrainingScience,
+  testID,
+}: {
+  row: TrainingInfoRow
+  profile: ProfileFacts
+  onOpenTrainingScience?: (section?: ScienceLink) => void
+  testID: string
+}) {
+  const { lines, section } = trainingInfoExplanation(row, profile)
+  return (
+    <YStack px="$4" pb="$3" gap="$2" testID={`${testID}-explanation`}>
+      {lines.map((line) => (
+        <Supporting key={line} text="left">
+          {line}
+        </Supporting>
+      ))}
+      {onOpenTrainingScience ? (
+        <TextAction
+          label="More in Training Science"
+          onPress={() => onOpenTrainingScience(section)}
+          testID={`${testID}-learn-more`}
+        />
+      ) : null}
+    </YStack>
   )
 }
 
@@ -363,6 +437,22 @@ export function ProfileScreen({
   testID = 'profile',
 }: ProfileScreenProps) {
   const supporting = [profile.skillLevel, profile.sport].filter(Boolean).join(' · ')
+  // One Training info row open at a time, like the Training Science sections
+  const [openInfo, setOpenInfo] = useState<TrainingInfoRow | null>(null)
+  const infoRow = (row: TrainingInfoRow, rowTestID: string) => ({
+    onPress: () => setOpenInfo((current) => (current === row ? null : row)),
+    expanded: openInfo === row,
+    testID: rowTestID,
+  })
+  const explanation = (row: TrainingInfoRow, rowTestID: string) =>
+    openInfo === row ? (
+      <TrainingInfoExplanation
+        row={row}
+        profile={profile}
+        onOpenTrainingScience={onOpenTrainingScience}
+        testID={rowTestID}
+      />
+    ) : null
   const hasTrainingInfo = Boolean(
     profile.category ||
     profile.daysPerWeek ||
@@ -415,39 +505,51 @@ export function ProfileScreen({
           testID={`${testID}-training-info`}
         >
           {profile.category ? (
-            <RecordRow
-              icon={Target}
-              label="Category"
-              value={profile.category}
-              testID={`${testID}-category`}
-            />
+            <>
+              <RecordRow
+                icon={Target}
+                label="Category"
+                value={profile.category}
+                {...infoRow('category', `${testID}-category`)}
+              />
+              {explanation('category', `${testID}-category`)}
+            </>
           ) : null}
           {profile.daysPerWeek ? (
-            <RecordRow
-              icon={CalendarDays}
-              label="Training days"
-              value={`${profile.daysPerWeek} a week`}
-              numericValue
-              testID={`${testID}-training-days`}
-            />
+            <>
+              <RecordRow
+                icon={CalendarDays}
+                label="Training days"
+                value={`${profile.daysPerWeek} a week`}
+                numericValue
+                {...infoRow('days', `${testID}-training-days`)}
+              />
+              {explanation('days', `${testID}-training-days`)}
+            </>
           ) : null}
           {profile.experience ? (
-            <RecordRow
-              icon={TrendingUp}
-              label="Experience"
-              value={profile.experience}
-              numericValue
-              testID={`${testID}-experience`}
-            />
+            <>
+              <RecordRow
+                icon={TrendingUp}
+                label="Experience"
+                value={profile.experience}
+                numericValue
+                {...infoRow('experience', `${testID}-experience`)}
+              />
+              {explanation('experience', `${testID}-experience`)}
+            </>
           ) : null}
           {profile.lastAssessment ? (
-            <RecordRow
-              icon={ClipboardCheck}
-              label="Last assessment"
-              value={profile.lastAssessment}
-              numericValue
-              testID={`${testID}-assessment`}
-            />
+            <>
+              <RecordRow
+                icon={ClipboardCheck}
+                label="Last assessment"
+                value={profile.lastAssessment}
+                numericValue
+                {...infoRow('assessment', `${testID}-assessment`)}
+              />
+              {explanation('assessment', `${testID}-assessment`)}
+            </>
           ) : null}
           {profile.email ? <EmailRow email={profile.email} testID={`${testID}-email`} /> : null}
           {onEditGender ? (
@@ -467,7 +569,7 @@ export function ProfileScreen({
           icon={FlaskConical}
           label="Training Science"
           supporting="Understand your program"
-          onPress={onOpenTrainingScience ?? (() => {})}
+          onPress={() => onOpenTrainingScience?.()}
           testID={`${testID}-training-science`}
         />
       </RecordGroup>
