@@ -4,8 +4,8 @@ import {
   Pressable,
   Text as NativeText,
   TextInput,
-  useWindowDimensions,
   type TextInputProps,
+  type TextLayoutEvent,
   type TextStyle,
 } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
@@ -21,7 +21,6 @@ import {
   useFontScale,
   useScaledType,
   useSystemRoles,
-  useTextScalePreview,
 } from '../system'
 
 /** The words-colour label above a field or a set of choices. */
@@ -33,10 +32,14 @@ export function FieldLabel({ children, nativeID }: { children: string; nativeID?
   )
 }
 
+/** Keeps an empty last line, or an empty draft, as a line of its own. */
+const ZERO_WIDTH_SPACE = '\u200B'
+
 /**
  * Tells the sheet which line of a long field the caret is on. Android has no event for
- * it, so this lays out the text up to the caret, unseen, in the field's own type and
- * width. The bottom of that text is the bottom of the caret's line.
+ * it, so this lays out the whole draft, unseen, in the field's own type and width, and
+ * counts characters through the lines it wrapped into. Counting works for text without
+ * spaces too, such as Chinese or a long link.
  */
 function CaretLineProbe({
   text,
@@ -45,23 +48,24 @@ function CaretLineProbe({
 }: {
   text: string
   caret: number
-  style: TextStyle & { lineHeight: number }
+  style: TextStyle & { paddingTop: number }
 }) {
   const caretLineRef = useContext(SheetCaretContext)
-  const preview = useTextScalePreview()
-  // A preview's type is already scaled. Otherwise Android scales it as it draws.
-  const { fontScale } = useWindowDimensions()
-  const lineHeight =
-    style.lineHeight * (preview === null ? Math.min(fontScale, MAX_FONT_SCALE.running) : 1)
-  useEffect(
-    () => () => {
-      if (caretLineRef) caretLineRef.current = null
-    },
-    [caretLineRef]
-  )
+  const [lines, setLines] = useState<TextLayoutEvent['nativeEvent']['lines']>([])
+  const { paddingTop } = style
+  useEffect(() => {
+    if (!caretLineRef) return
+    let end = 0
+    // At a wrap, the caret is drawn at the start of the next line.
+    const line = lines.find(({ text: drawn }) => caret < (end += drawn.length)) ?? lines.at(-1)
+    caretLineRef.current = line
+      ? { top: paddingTop + line.y, bottom: paddingTop + line.y + line.height }
+      : null
+    return () => {
+      caretLineRef.current = null
+    }
+  }, [caretLineRef, lines, caret, paddingTop])
   if (!caretLineRef) return null
-  // Finish the word, which wraps as a whole. The zero-width space gives an empty last line height.
-  const restOfWord = /^\S*/.exec(text.slice(caret))?.[0] ?? ''
   return (
     <NativeText
       testID="caret-line-probe"
@@ -71,13 +75,10 @@ function CaretLineProbe({
       pointerEvents="none"
       textBreakStrategy="simple"
       maxFontSizeMultiplier={MAX_FONT_SCALE.running}
-      onLayout={(event) => {
-        const bottom = event.nativeEvent.layout.height
-        caretLineRef.current = { top: bottom - lineHeight, bottom }
-      }}
+      onTextLayout={(event) => setLines(event.nativeEvent.lines)}
       style={{ ...style, position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
     >
-      {`${text.slice(0, caret)}${restOfWord}\u200B`}
+      {text + ZERO_WIDTH_SPACE}
     </NativeText>
   )
 }

@@ -413,15 +413,34 @@ describe('feedback sheets with the Android keyboard open', () => {
         emit('keyboardDidShow', shown(284, 48))
         fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: ROOM } } })
       }
-      /** The caret is on the line that ends this far down the field. */
-      const caretAt = (bottom: number) => {
+      const wrap = (...lines: string[]) =>
+        fireEvent(
+          view.getByTestId('caret-line-probe', { includeHiddenElements: true }),
+          'textLayout',
+          { nativeEvent: { lines: lines.map((text, i) => ({ text, y: i * 24, height: 24 })) } }
+        )
+      const moveTo = (end: number) =>
+        fireEvent(field, 'selectionChange', { nativeEvent: { selection: { start: end, end } } })
+      /** Puts the caret on this line of a draft with one character a line, from 0. */
+      const caretOnLine = (line: number) => {
         fireEvent(field, 'focus', { nativeEvent: {} })
-        fireEvent(view.getByTestId('caret-line-probe', { includeHiddenElements: true }), 'layout', {
-          nativeEvent: { layout: { height: bottom } },
-        })
+        fireEvent.changeText(field, 'a\nb\nc\nd')
+        wrap('a\n', 'b\n', 'c\n', 'd\u200B')
+        moveTo(line * 2)
       }
       const settle = () => act(() => jest.advanceTimersByTime(500))
-      return { ...view, field, scroll, scrollTo, scrolledBy, open, caretAt, settle }
+      return {
+        ...view,
+        field,
+        scroll,
+        scrollTo,
+        scrolledBy,
+        open,
+        wrap,
+        moveTo,
+        caretOnLine,
+        settle,
+      }
     }
 
     beforeEach(() => {
@@ -430,12 +449,13 @@ describe('feedback sheets with the Android keyboard open', () => {
     afterEach(() => jest.useRealTimers())
 
     it.each([
-      ['below the view', 100, 85],
-      ['above the view', 300, 85],
-      ['below the view, further down', 100, 109],
-    ])('comes back above the keyboard when it is %s', (_where, offset, lineBottom) => {
-      const { getByTestId, field, open, caretAt, scrolledBy, scrollTo, settle } = editRating()
-      caretAt(lineBottom)
+      ['below the view', 100, 2],
+      ['above the view', 300, 2],
+      ['below the view, further down', 100, 3],
+    ])('comes back above the keyboard when it is %s', (_where, offset, line) => {
+      const { getByTestId, field, open, caretOnLine, scrolledBy, scrollTo, settle } = editRating()
+      const lineBottom = 13 + (line + 1) * 24
+      caretOnLine(line)
       scrolledBy(offset)
       open()
       expect(scrollTo).not.toHaveBeenCalled()
@@ -449,8 +469,8 @@ describe('feedback sheets with the Android keyboard open', () => {
     })
 
     it('is left alone when it is already in view', () => {
-      const { open, caretAt, scrolledBy, scrollTo, settle } = editRating()
-      caretAt(37)
+      const { open, caretOnLine, scrolledBy, scrollTo, settle } = editRating()
+      caretOnLine(0)
       scrolledBy(190)
       open()
       settle()
@@ -458,26 +478,71 @@ describe('feedback sheets with the Android keyboard open', () => {
     })
 
     it('does not pull the athlete back once they start to scroll', () => {
-      const { open, caretAt, scroll, scrollTo, settle } = editRating()
-      caretAt(37)
+      const { open, caretOnLine, scroll, scrollTo, settle } = editRating()
+      caretOnLine(0)
       open()
       fireEvent(scroll(), 'scrollBeginDrag', { nativeEvent: {} })
       settle()
       expect(scrollTo).not.toHaveBeenCalled()
     })
 
-    it('follows the caret through the draft, a whole word at a time', () => {
-      const { getByTestId, field } = editRating()
-      const probe = () =>
-        getByTestId('caret-line-probe', { includeHiddenElements: true }).props.children
+    it('does not pull them back when the layout changes during that scroll', () => {
+      const { open, caretOnLine, scroll, scrollTo, settle } = editRating()
+      caretOnLine(3)
+      open()
+      fireEvent(scroll(), 'scrollBeginDrag', { nativeEvent: {} })
+      fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: ROOM - 4 } } })
+      settle()
+      expect(scrollTo).not.toHaveBeenCalled()
+      // The next time the keyboard opens, the edited line comes back as usual.
+      emit('keyboardDidHide')
+      open()
+      settle()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+    })
+
+    // Text without spaces wraps in the middle: a long link, or Chinese.
+    it.each([
+      ['a link', 'https://exam', 'ple.com/a/lo', 'ng/path/to/a', '/page\u200B'],
+      [
+        'Chinese',
+        '休息计时器在十秒时停',
+        '止了然后重新开始计时',
+        '所以我不得不自己数完',
+        '最后一组\u200B',
+      ],
+    ])('finds the caret near the start of %s that wraps without spaces', (_name, ...lines) => {
+      const { field, open, wrap, moveTo, scrolledBy, scrollTo, settle } = editRating()
       fireEvent(field, 'focus', { nativeEvent: {} })
-      fireEvent.changeText(field, 'Clear plan, easy to follow.')
-      const moveTo = (end: number) =>
-        fireEvent(field, 'selectionChange', { nativeEvent: { selection: { start: end, end } } })
-      moveTo(27)
-      expect(probe()).toBe('Clear plan, easy to follow.\u200B')
-      moveTo(8)
-      expect(probe()).toBe('Clear plan,\u200B')
+      fireEvent.changeText(field, lines.join('').replace('\u200B', ''))
+      wrap(...lines)
+      moveTo(3)
+      scrolledBy(300)
+      open()
+      settle()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      const { y } = scrollTo.mock.calls[0][0]
+      const top = FIELD.y + 13
+      expect(top).toBeGreaterThanOrEqual(y)
+      expect(top + 24).toBeLessThanOrEqual(y + ROOM)
+    })
+
+    it('puts a caret at a wrap on the line it is drawn on, and the end on the last line', () => {
+      const { field, open, wrap, moveTo, scrollTo, settle } = editRating()
+      fireEvent(field, 'focus', { nativeEvent: {} })
+      fireEvent.changeText(field, 'aaaabbbbcccc')
+      wrap('aaaa', 'bbbb', 'cccc\u200B')
+      const shownAt = (caret: number) => {
+        scrollTo.mockClear()
+        moveTo(caret)
+        emit('keyboardDidHide')
+        open()
+        settle()
+        return scrollTo.mock.calls[0]?.[0].y
+      }
+      const [atWrap, nextLine, atEnd] = [shownAt(4), shownAt(5), shownAt(12)]
+      expect(atWrap).toBe(nextLine)
+      expect(atEnd).toBe(atWrap + 24)
     })
   })
 

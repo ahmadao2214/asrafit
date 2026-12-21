@@ -212,6 +212,8 @@ export function SystemSheet({
   const scrollHeight = useRef(0)
   const caretLine = useRef<CaretLine | null>(null)
   const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  /** Once the athlete scrolls, for example to Send, leave them there until the keyboard reopens. */
+  const hasDragged = useRef(false)
 
   const revealEditedLine = () => {
     const input = TextInput.State.currentlyFocusedInput()
@@ -232,8 +234,12 @@ export function SystemSheet({
   const cancelReveal = () => clearTimeout(revealTimer.current)
   const scheduleReveal = () => {
     cancelReveal()
-    if (open && isCovered) revealTimer.current = setTimeout(revealEditedLine, REVEAL_DELAY_MS)
+    if (open && isCovered && !hasDragged.current)
+      revealTimer.current = setTimeout(revealEditedLine, REVEAL_DELAY_MS)
   }
+  useEffect(() => {
+    hasDragged.current = false
+  }, [open, isKeyboardVisible])
   useEffect(() => {
     // The scroll area mounts again, at the top, each time the sheet opens.
     if (!open) scrollOffset.current = 0
@@ -455,8 +461,10 @@ export function SystemSheet({
                       onScroll: (event) => {
                         scrollOffset.current = event.nativeEvent.contentOffset.y
                       },
-                      // The athlete is scrolling, for example to Send. Leave them there.
-                      onScrollBeginDrag: cancelReveal,
+                      onScrollBeginDrag: () => {
+                        hasDragged.current = true
+                        cancelReveal()
+                      },
                       onLayout: (event) => {
                         scrollHeight.current = event.nativeEvent.layout.height
                         scheduleReveal()
