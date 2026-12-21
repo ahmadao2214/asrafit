@@ -58,7 +58,6 @@ jest.mock('../../convex/_generated/api', () => ({
 }))
 
 jest.mock('expo-router', () => ({
-  useFocusEffect: jest.fn(),
   useRouter: () => ({
     back: jest.fn(),
     push: jest.fn(),

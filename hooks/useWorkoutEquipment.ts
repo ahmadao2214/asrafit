@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useFocusEffect } from 'expo-router'
+import { useEffect, useState } from 'react'
+import { useScreenFocused } from './useScreenFocused'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
@@ -39,6 +39,7 @@ export function useWorkoutEquipment(
   now: Date,
   locked: boolean
 ) {
+  const focused = useScreenFocused()
   const base = useScaledWorkout(id, now)
   const [draft, setDraft] = useState<Selection>()
   const selection = !locked && draft?.id === id ? draft : undefined
@@ -60,15 +61,11 @@ export function useWorkoutEquipment(
   useEffect(() => {
     if (preview) setPrevious(preview)
   }, [preview])
-  // Back can switch tabs without unmounting this route. End the visit on blur.
-  useFocusEffect(
-    useCallback(() => {
-      return () => {
-        setDraft(undefined)
-        setPrevious(undefined)
-      }
-    }, [id, locked])
-  )
+  // Back switches tabs without necessarily unmounting this workout.
+  useEffect(() => {
+    setDraft(undefined)
+    setPrevious(undefined)
+  }, [id, locked, focused])
   const updating = !!selection && !!base?.equipmentSetup && preview === undefined
   const template =
     selection && base?.equipmentSetup
@@ -79,7 +76,8 @@ export function useWorkoutEquipment(
         : preview
       : base
   const setup = selection?.setup ?? template?.equipmentSetup
-  if (!template || !setup || !id) return { template, updating }
+  // Unmount the picker on blur so its local Home selection also ends with the visit.
+  if (!focused || !template || !setup || !id) return { template, updating }
 
   const current: Selection = selection ?? { id, setup, choices: {} }
   const key = setupKey(current.setup)

@@ -86,14 +86,9 @@ jest.mock('../../convex/_generated/api', () => ({
   },
 }))
 
-let mockBlur: () => void
+let mockFocused = true
 jest.mock('expo-router', () => ({
-  useFocusEffect: (effect: () => () => void) => {
-    jest.requireActual('react').useEffect(() => {
-      mockBlur = effect()
-      return mockBlur
-    }, [effect])
-  },
+  useIsFocused: () => mockFocused,
   useRouter: () => ({
     back: mockBack,
     push: mockPush,
@@ -138,6 +133,7 @@ const renderRoute = () => render(<WorkoutDetailRoute />, { wrapper: AllTheProvid
 
 describe('Workout detail', () => {
   beforeEach(() => {
+    mockFocused = true
     jest.clearAllMocks()
     resetProgramReturn()
     mockParams = { id: 'template_1' }
@@ -362,9 +358,37 @@ describe('Workout detail', () => {
       fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
       fireEvent.press(skip(view))
       expect(skip(view)).toHaveTextContent('Undo skip')
-      act(() => mockBlur())
+      mockFocused = false
+      view.rerender(<WorkoutDetailRoute />)
+      mockFocused = true
+      view.rerender(<WorkoutDetailRoute />)
       fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
       expect(skip(view)).not.toHaveTextContent('Undo skip')
+    })
+
+    it('returns to the saved Bodyweight picker and starts without the previous Home gear', async () => {
+      mockQueries.getWorkoutWithScaling = mockQueries.home
+      const view = renderRoute()
+      fireEvent.press(view.getByTestId('workout-equipment-home'))
+      fireEvent.press(view.getByTestId('workout-equipment-gear-dumbbell'))
+      mockFocused = false
+      view.rerender(<WorkoutDetailRoute />)
+      mockFocused = true
+      view.rerender(<WorkoutDetailRoute />)
+      expect(
+        view.getByTestId('workout-equipment-bodyweight').props.accessibilityState.selected
+      ).toBe(true)
+      expect(view.queryByTestId('workout-equipment-gear-dumbbell')).toBeNull()
+      await act(async () => {
+        fireEvent.press(view.getByTestId('workout-detail-primary'))
+      })
+      expect(mockStart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          equipmentSetup: bodyweight,
+          restoreIndices: [],
+          skipEquipmentIndices: [],
+        })
+      )
     })
 
     it('forgets them on a new visit', () => {
