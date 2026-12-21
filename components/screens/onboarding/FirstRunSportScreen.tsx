@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, Pressable, TextInput, useWindowDimensions, View as RNView } from 'react-native'
+import { Platform, TextInput, useWindowDimensions, View as RNView } from 'react-native'
 import { Text, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import {
@@ -12,6 +12,7 @@ import {
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { SportMark } from '../../sport-icon/SportMark'
 import { MUTED_OPACITY, Overline, Supporting, hexWithAlpha, systemRoles } from '../../system'
+import { ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
@@ -78,6 +79,7 @@ export interface FirstRunSportScreenProps {
   onSelectSport: (sport: SportSlug) => void
   onContinue: () => void
   onBack?: () => void
+  primaryLabel?: string
   initialQuery?: string
   testID?: string
 }
@@ -165,7 +167,7 @@ function SportTile({
       : null
 
   return (
-    <Pressable
+    <ChoicePressable
       ref={rowRef as never}
       testID={`sport-row-${slug}`}
       role="radio"
@@ -175,7 +177,7 @@ function SportTile({
       aria-checked={selected}
       {...webProps}
       onPress={onSelect}
-      style={({ pressed }) => ({
+      style={{
         width,
         minHeight: size === 'large' ? 104 : 96,
         paddingHorizontal: SPACE[1],
@@ -187,9 +189,7 @@ function SportTile({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 4,
-        opacity: pressed ? 0.82 : 1,
-        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
-      })}
+      }}
     >
       <YStack items="center" gap="$1" pointerEvents="none">
         {/* Line in the words colour; the picked sport is solid in the marker. */}
@@ -214,7 +214,7 @@ function SportTile({
           {displayName}
         </Text>
       </YStack>
-    </Pressable>
+    </ChoicePressable>
   )
 }
 
@@ -235,8 +235,34 @@ function GridPad({ count, columns, width }: { count: number; columns: number; wi
   ))
 }
 
+/** A click that ends the search lands before the page moves back under it. */
+const UNFOLD_MS = 300
+
+/** True while the search field is being edited, and a moment after it is left. */
+function useSearchEditing() {
+  const [editing, setEditing] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+  }
+  useEffect(() => clear, [])
+  return {
+    editing,
+    startEditing: () => {
+      clear()
+      setEditing(true)
+    },
+    stopEditing: (afterMs = UNFOLD_MS) => {
+      clear()
+      if (afterMs === 0) setEditing(false)
+      else timer.current = setTimeout(() => setEditing(false), afterMs)
+    },
+  }
+}
+
 /**
- * First Run Step 1 of 5: sport selection with search, across every sport the backend has.
+ * First Run step 1: sport selection with search, across every sport the backend has.
  */
 export function FirstRunSportScreen({
   sport,
@@ -246,6 +272,7 @@ export function FirstRunSportScreen({
   onSelectSport,
   onContinue,
   onBack,
+  primaryLabel = 'Continue',
   initialQuery = '',
   testID = 'first-run-sport-screen',
 }: FirstRunSportScreenProps) {
@@ -253,6 +280,16 @@ export function FirstRunSportScreen({
   const roles = systemRoles(selectedSlug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const [query, setQuery] = useState(initialQuery)
+  const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
+  const { editing, startEditing, stopEditing } = useSearchEditing()
+  const pick = (next: SportSlug) => {
+    // The court unfolds to draw the new sport.
+    if (editing) {
+      searchRef.current?.blur()
+      stopEditing(0)
+    }
+    onSelectSport(next)
+  }
   const { width, fontScale } = useWindowDimensions()
   const columns = popularColumns(width, fontScale)
   const popularWidth: TileWidth = columns === 4 ? '23.5%' : '48.5%'
@@ -296,10 +333,9 @@ export function FirstRunSportScreen({
       scheme={scheme}
       step={1}
       scorebug={scorebug}
-      boardVariant="stage1"
+      collapsed={editing}
       title="What sport are you training for?"
-      supporting="Your play and workouts adapt to your sport."
-      primaryLabel="Continue"
+      primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
       onBack={onBack}
       testID={testID}
@@ -320,7 +356,7 @@ export function FirstRunSportScreen({
               wordsColor={roles.words}
               mutedColor={mutedColor}
               groundColor={roles.boardSurface}
-              onSelect={() => onSelectSport(slug)}
+              onSelect={() => pick(slug)}
             />
           ))}
           <GridPad count={pinnedSports.length} columns={columns} width={popularWidth} />
@@ -328,7 +364,10 @@ export function FirstRunSportScreen({
 
         <Overline testID="sport-all-label">All sports</Overline>
         <TextInput
+          ref={searchRef}
           testID="sport-search-input"
+          onFocus={startEditing}
+          onBlur={() => stopEditing()}
           value={query}
           onChangeText={setQuery}
           placeholder="Search sports"
@@ -369,7 +408,7 @@ export function FirstRunSportScreen({
                 wordsColor={roles.words}
                 mutedColor={mutedColor}
                 groundColor={roles.boardSurface}
-                onSelect={() => onSelectSport(slug)}
+                onSelect={() => pick(slug)}
               />
             ))}
             <GridPad count={restSports.length} columns={3} width="31.5%" />

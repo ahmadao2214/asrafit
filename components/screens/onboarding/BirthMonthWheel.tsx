@@ -37,6 +37,14 @@ export const BIRTH_MONTHS = [
   'December',
 ] as const
 
+/** The oldest birth year on the wheel, counted back from this one. */
+export const BIRTH_YEAR_SPAN = 120
+
+/** This year first, then back a year at a time. */
+export function birthYears(now: Date = new Date()): string[] {
+  return Array.from({ length: BIRTH_YEAR_SPAN + 1 }, (_, i) => String(now.getFullYear() - i))
+}
+
 /** Rows above and below the slot. Two on a roomy screen, one when space is short. */
 export function wheelRowsAround(compact: boolean): number {
   return compact ? 1 : 2
@@ -52,12 +60,18 @@ export function wheelRowHeight(fontScale: number): number {
 }
 
 /**
- * The wheel index a scroll offset rests on: 0 is the blank row above
- * January, 1–12 the months.
+ * The wheel index a scroll offset rests on: 0 is the blank row above the
+ * first option, then the options in order.
  */
-export function wheelIndexAt(offset: number, rowHeight: number): number {
+export function wheelIndexAt(offset: number, rowHeight: number, count = 12): number {
   if (!(rowHeight > 0)) return 0
-  return Math.max(0, Math.min(12, Math.round(offset / rowHeight)))
+  return Math.max(0, Math.min(count, Math.round(offset / rowHeight)))
+}
+
+/** The first option (1-based) that starts with what was keyed, or 0. */
+export function typedOption(labels: readonly string[], typed: string): number {
+  if (!typed) return 0
+  return labels.findIndex((label) => label.toLowerCase().startsWith(typed.toLowerCase())) + 1
 }
 
 /** The month a typed or stored value names, or 0 for none. */
@@ -84,31 +98,114 @@ export interface BirthMonthWheelProps {
 const WEB_IDLE_MS = 140
 const NATIVE_SETTLE_MS = 90
 
-/**
- * Birth month as a wheel: the months scroll past one slot and snap into it.
- * Nothing is picked until the athlete scrolls, taps or keys a month; the slot
- * starts on a blank row so January never looks chosen by default.
- *
- * Each month is a radio with its own label and `birth-month-<n>` test ID, so
- * VoiceOver, TalkBack and a keyboard reach it without the scroll; on web the
- * arrow keys, Home and End move the choice (one tab stop, as in a radiogroup).
- */
+const NO_YEARS: readonly string[] = []
+
+/** Birth month on a wheel. Each month is a radio with a `birth-month-<n>` test ID. */
 export function BirthMonthWheel({
-  sport,
-  scheme,
   value,
   onChange,
+  testID = 'birth-month-input',
+  ...rest
+}: BirthMonthWheelProps) {
+  return (
+    <Wheel
+      {...rest}
+      label="Birth month"
+      blank="Month"
+      options={BIRTH_MONTHS}
+      page={3}
+      index={monthFromValue(value)}
+      onChangeIndex={(index) => onChange(index === 0 ? '' : String(index))}
+      rowTestID={monthTestID}
+      testID={testID}
+    />
+  )
+}
+
+const monthTestID = (index: number) => `birth-month-${index}`
+
+/**
+ * Birth year on a wheel, this year first. A hundred years is too many rows to
+ * swipe through with VoiceOver or TalkBack, so there it is one adjustable
+ * control, with a ten-year jump.
+ */
+export function BirthYearWheel({
+  value,
+  onChange,
+  years = NO_YEARS,
+  testID = 'birth-year-input',
+  ...rest
+}: BirthMonthWheelProps & { years?: readonly string[] }) {
+  const [fallback] = React.useState(() => birthYears())
+  const options = years.length > 0 ? years : fallback
+  return (
+    <Wheel
+      {...rest}
+      label="Birth year"
+      blank="Year"
+      options={options}
+      page={10}
+      adjustable
+      index={options.indexOf(value.trim()) + 1}
+      onChangeIndex={(index) => onChange(index === 0 ? '' : options[index - 1])}
+      rowTestID={(index) => `birth-year-${options[index - 1]}`}
+      testID={testID}
+    />
+  )
+}
+
+interface WheelProps extends Pick<
+  BirthMonthWheelProps,
+  'sport' | 'scheme' | 'compact' | 'onScrollingChange'
+> {
+  label: string
+  /** The word in the blank row the wheel starts on. */
+  blank: string
+  options: readonly string[]
+  /** Rows Page Up and Page Down move. */
+  page: number
+  /** On a phone, one adjustable control for screen readers instead of a row each. */
+  adjustable?: boolean
+  /** The picked option, 1-based, or 0. */
+  index: number
+  onChangeIndex: (index: number) => void
+  rowTestID: (index: number) => string
+  testID: string
+}
+
+/** Keys pressed this close together spell one word or year. */
+const TYPE_AHEAD_MS = 900
+
+/**
+ * Options scroll past one slot and snap into it. Nothing is picked until the
+ * athlete scrolls, taps or keys one; the slot starts on a blank row so the
+ * first option never looks chosen by default.
+ *
+ * On web it is a radiogroup with one tab stop: arrows, Page Up, Page Down,
+ * Home and End move the choice, and typing jumps to it.
+ */
+function Wheel({
+  sport,
+  scheme,
+  label,
+  blank,
+  options,
+  page,
+  adjustable = false,
+  index: selected,
+  onChangeIndex: onChange,
+  rowTestID,
   compact = false,
   onScrollingChange,
-  testID = 'birth-month-input',
-}: BirthMonthWheelProps) {
+  testID,
+}: WheelProps) {
+  const count = options.length
   const roles = useSystemRoles({ sport, scheme })
   const fontScale = useFontScale()
   const reducedMotion = useReducedMotion()
   const rowHeight = wheelRowHeight(fontScale)
   const around = wheelRowsAround(compact)
   const height = rowHeight * (around * 2 + 1)
-  const selected = monthFromValue(value)
 
   const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null)
   const rowRefs = React.useRef<(React.ComponentRef<typeof View> | null)[]>([])
@@ -139,7 +236,7 @@ export function BirthMonthWheel({
     [rowHeight]
   )
 
-  // Keep the slot on the chosen month, also when the value changes from
+  // Keep the slot on the chosen row, also when the value changes from
   // outside (cleared after a check) or the row height changes with text size.
   React.useEffect(() => {
     if (draggingRef.current) return
@@ -148,23 +245,23 @@ export function BirthMonthWheel({
 
   const commitIndex = React.useCallback((index: number) => {
     if (index === selectedRef.current) return
-    onChangeRef.current(index === 0 ? '' : String(index))
+    onChangeRef.current(index)
   }, [])
 
-  const choose = (month: number, focus = false) => {
+  const choose = (row: number, focus = false) => {
     clearTimer()
     draggingRef.current = false
     onScrollingChange?.(false)
-    if (month !== selectedRef.current) onChangeRef.current(String(month))
-    scrollToIndex(month, reducedMotion === false)
-    if (focus) (rowRefs.current[month] as unknown as { focus?: () => void } | null)?.focus?.()
+    if (row !== selectedRef.current) onChangeRef.current(row)
+    scrollToIndex(row, reducedMotion === false)
+    if (focus) (rowRefs.current[row] as unknown as { focus?: () => void } | null)?.focus?.()
   }
 
   const settleFromOffset = () => {
     clearTimer()
     draggingRef.current = false
     onScrollingChange?.(false)
-    const index = wheelIndexAt(offsetRef.current, rowHeight)
+    const index = wheelIndexAt(offsetRef.current, rowHeight, count)
     commitIndex(index)
     // Native snapping lands on a row; on web, finish the snap if CSS didn't.
     if (Math.abs(offsetRef.current - index * rowHeight) >= 1) {
@@ -225,24 +322,71 @@ export function BirthMonthWheel({
           },
         }
 
-  /** Web radiogroup keys on the focused month: arrows move and pick, Home and End jump. */
-  const keyHandler = (month: number) => (event: { key: string; preventDefault: () => void }) => {
-    const next =
-      event.key === 'ArrowDown' || event.key === 'ArrowRight'
-        ? Math.min(12, month + 1)
-        : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
-          ? Math.max(1, month - 1)
-          : event.key === 'Home'
-            ? 1
-            : event.key === 'End'
-              ? 12
-              : event.key === ' ' || event.key === 'Enter'
-                ? month
-                : null
-    if (next === null) return
-    event.preventDefault()
-    choose(next, next !== month)
+  const typedRef = React.useRef({ text: '', at: 0 })
+  const typedIndex = (key: string): number | null => {
+    const now = Date.now()
+    const before = now - typedRef.current.at < TYPE_AHEAD_MS ? typedRef.current.text : ''
+    typedRef.current = { text: before + key, at: now }
+    // A match that fails on the whole word starts again from this key.
+    const match = typedOption(options, before + key)
+    return match || typedOption(options, key) || null
   }
+
+  /** Web radiogroup keys on the focused row. */
+  const keyHandler =
+    (row: number) =>
+    (event: {
+      key: string
+      metaKey?: boolean
+      ctrlKey?: boolean
+      altKey?: boolean
+      preventDefault: () => void
+    }) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const moves: Record<string, number> = {
+        ArrowDown: row + 1,
+        ArrowRight: row + 1,
+        ArrowUp: row - 1,
+        ArrowLeft: row - 1,
+        PageDown: row + page,
+        PageUp: row - page,
+        Home: 1,
+        End: count,
+        ' ': row,
+        Enter: row,
+      }
+      const to = moves[event.key] ?? (/^[0-9a-z]$/i.test(event.key) ? typedIndex(event.key) : null)
+      if (to === null) return
+      event.preventDefault()
+      const next = Math.min(count, Math.max(1, to))
+      choose(next, next !== row)
+    }
+
+  // A phone's screen reader turns the long wheel as one control.
+  const asOne = adjustable && Platform.OS !== 'web'
+  const turn = (by: number) => {
+    const next = Math.min(count, Math.max(1, selectedRef.current + by))
+    if (next !== selectedRef.current) choose(next)
+  }
+  const oneControl = asOne
+    ? {
+        accessible: true,
+        accessibilityRole: 'adjustable' as const,
+        accessibilityValue: { text: selected ? options[selected - 1] : 'Not set' },
+        accessibilityActions: [
+          { name: 'increment' },
+          { name: 'decrement' },
+          { name: 'earlier', label: `${page} years earlier` },
+          { name: 'later', label: `${page} years later` },
+        ],
+        onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => {
+          const step = { increment: -1, decrement: 1, earlier: page, later: -page }[
+            event.nativeEvent.actionName
+          ]
+          if (step) turn(step)
+        },
+      }
+    : { role: 'radiogroup' as const }
 
   const slotFill = hexWithAlpha(roles.words, 0.08)
   const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
@@ -252,8 +396,8 @@ export function BirthMonthWheel({
     <View
       testID={testID}
       nativeID={testID}
-      role="radiogroup"
-      accessibilityLabel="Birth month"
+      {...oneControl}
+      accessibilityLabel={label}
       style={{
         height,
         borderTopWidth: 1,
@@ -298,7 +442,7 @@ export function BirthMonthWheel({
             : undefined
         }
       >
-        {/* Blank row above January: where the wheel starts, and how to clear it. */}
+        {/* The blank row: where the wheel starts, and how to clear it. */}
         <View
           aria-hidden
           importantForAccessibility="no-hide-descendants"
@@ -309,19 +453,21 @@ export function BirthMonthWheel({
           ]}
         >
           <Body color="words" opacity={MUTED_OPACITY}>
-            {selected ? ' ' : 'Pick a month'}
+            {blank}
           </Body>
         </View>
-        {BIRTH_MONTHS.map((name, i) => {
-          const month = i + 1
-          const isSelected = month === selected
+        {options.map((name, i) => {
+          const row = i + 1
+          const isSelected = row === selected
           return (
             <Pressable
               key={name}
               ref={(node) => {
-                rowRefs.current[month] = node
+                rowRefs.current[row] = node
               }}
-              testID={`birth-month-${month}`}
+              testID={rowTestID(row)}
+              accessible={asOne ? false : undefined}
+              importantForAccessibility={asOne ? 'no-hide-descendants' : undefined}
               role="radio"
               accessibilityRole="radio"
               accessibilityLabel={name}
@@ -329,11 +475,11 @@ export function BirthMonthWheel({
               aria-checked={isSelected}
               {...(Platform.OS === 'web'
                 ? ({
-                    tabIndex: month === tabStop ? 0 : -1,
-                    onKeyDown: keyHandler(month),
+                    tabIndex: row === tabStop ? 0 : -1,
+                    onKeyDown: keyHandler(row),
                   } as Record<string, unknown>)
                 : null)}
-              onPress={() => choose(month)}
+              onPress={() => choose(row)}
               style={[
                 {
                   height: rowHeight,

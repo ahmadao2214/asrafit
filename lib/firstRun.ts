@@ -95,7 +95,14 @@ export interface FirstRunAnswers {
 
 export type CompleteFirstRunAnswers = FirstRunAnswers &
   Required<
-    Omit<FirstRunAnswers, 'ageCheckedMonth' | 'equipmentSetup' | 'equipmentPreset' | 'homeGear' | 'strengthTrainingExperience'>
+    Omit<
+      FirstRunAnswers,
+      | 'ageCheckedMonth'
+      | 'equipmentSetup'
+      | 'equipmentPreset'
+      | 'homeGear'
+      | 'strengthTrainingExperience'
+    >
   >
 
 export function checkMonth(now = new Date()): number {
@@ -196,53 +203,6 @@ export function firstTrainingDate(trainingDays: readonly number[] | undefined, n
   return today
 }
 
-export interface FirstWeekDay {
-  date: Date
-  /** 0 = Sunday. */
-  weekday: number
-  /** The workout's place in week 1 (1 = the first workout), or null on a day off. */
-  workoutDay: number | null
-}
-
-/**
- * The seven days from today. The first training day on or after today is
- * workout 1 and the rest follow in order, as the calendar lays a new program
- * out (`convex/workoutCalendar.ts`).
- */
-export function firstWeek(trainingDays: readonly number[] | undefined, now: Date): FirstWeekDay[] {
-  const days = normalizeTrainingDays(trainingDays)
-  const today = startOfLocalDay(now)
-  let workout = 0
-  return Array.from({ length: 7 }, (_, offset) => {
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
-    const weekday = date.getDay()
-    return { date, weekday, workoutDay: days.includes(weekday) ? ++workout : null }
-  })
-}
-
-/** True when no two training days in the week touch, Sunday and Monday included. */
-export function hasRecoveryBetween(trainingDays: readonly number[] | undefined): boolean {
-  const days = normalizeTrainingDays(trainingDays)
-  return days.length > 1 && days.every((d) => !days.includes((d + 1) % 7))
-}
-
-const COUNT_WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'] as const
-
-/** One line for the week. Recovery days are only claimed when no two training days touch. */
-export function firstWeekSummary(trainingDays: readonly number[] | undefined): string {
-  const count = normalizeTrainingDays(trainingDays).length
-  if (count === 1) return 'One workout this week.'
-  if (count === 7) return 'Seven workouts, one each day.'
-  return hasRecoveryBetween(trainingDays)
-    ? `${COUNT_WORDS[count - 1]} workouts with recovery days in between.`
-    : `${COUNT_WORDS[count - 1]} workouts on the days you picked.`
-}
-
-/** "Monday, Jan 4". */
-export function longDayLabel(date: Date): string {
-  return date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
-}
-
 /** "Today", "Tomorrow" or "Wed, Nov 18". */
 export function dayLabel(date: Date, now: Date): string {
   const diff = Math.round(
@@ -278,9 +238,6 @@ export function intakeArgs(answers: CompleteFirstRunAnswers, now: Date) {
   return {
     sportId: answers.sportId,
     yearsOfExperience: yearsForChoice(answers.years),
-    ...(answers.strengthTrainingExperience
-      ? { strengthTrainingExperience: answers.strengthTrainingExperience }
-      : {}),
     preferredTrainingDaysPerWeek: selectedTrainingDays.length,
     selectedTrainingDays,
     ...(answers.equipmentSetup

@@ -3,6 +3,7 @@ import { Redirect, Stack, type Href } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { Theme } from 'tamagui'
 import { FirstRunLoading } from '../../components/screens/onboarding/FirstRunLoading'
+import { FirstRunStageProvider } from '../../components/screens/onboarding/FirstRunStage'
 import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { useFirstRunEntryGuard } from '../../hooks/useFirstRunEntryGuard'
@@ -53,21 +54,23 @@ export default function FirstRunLayout() {
           fallbackRoute="/(first-run)"
           errorMessage="Something went wrong building your plan. Your answers are saved, so let's pick up again."
         >
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: pageTurn(Platform.OS, reduced),
-              contentStyle: { backgroundColor: ground },
-            }}
-          >
-            <Stack.Screen name="index" />
-            <Stack.Screen name="sport" />
-            <Stack.Screen name="season" />
-            <Stack.Screen name="days" />
-            <Stack.Screen name="equipment" />
-            <Stack.Screen name="about" />
-            <Stack.Screen name="reveal" />
-          </Stack>
+          <FirstRunStageProvider>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: pageTurn(Platform.OS, reduced),
+                contentStyle: { backgroundColor: ground },
+              }}
+            >
+              <Stack.Screen name="index" />
+              <Stack.Screen name="sport" />
+              <Stack.Screen name="season" />
+              <Stack.Screen name="days" />
+              <Stack.Screen name="equipment" />
+              <Stack.Screen name="about" />
+              <Stack.Screen name="reveal" />
+            </Stack>
+          </FirstRunStageProvider>
         </FlowErrorBoundary>
       </Theme>
     </ReplayExcludedSurface>

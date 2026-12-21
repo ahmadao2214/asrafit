@@ -48,6 +48,7 @@ export function observeConsent({
  * the dev-only loading lab's settings (app/dev/loading-mark.tsx).
  */
 export const OBSERVE_SAFE_PARAMS = [
+  'edit',
   'entry',
   'from',
   'kept',

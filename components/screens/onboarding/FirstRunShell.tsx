@@ -1,36 +1,41 @@
-import React from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
+import React, { useState } from 'react'
+import { KeyboardAvoidingView, Platform, ScrollView, useWindowDimensions } from 'react-native'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { XStack, YStack } from 'tamagui'
-import { FIRST_RUN_TOTAL_STEPS } from '../../../lib/firstRunScreens'
-import type { BoardVariant } from '../../../lib/sportBoards'
+import { YStack } from 'tamagui'
+import { STAGE_MAX_WIDTH, stageLayout } from '../../../lib/firstRunStage'
+import { tripTarget, type TripAnswers, type TripStep } from '../../../lib/sportBoards/trip'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { SportBoard } from '../../board/SportBoard'
 import {
   ActionButton,
   Display,
   Divider,
   Supporting,
   SystemThemeProvider,
-  TextAction,
   useSystemRoles,
 } from '../../system'
-import { FirstRunScorebug, type FirstRunScorebugSummary } from './FirstRunScorebug'
+import type { FirstRunScorebugSummary } from './FirstRunScorebug'
+import {
+  FirstRunStageView,
+  StagePublisher,
+  useFirstRunStage,
+  useStageHeight,
+  type FirstRunStageState,
+} from './FirstRunStage'
 
 export interface FirstRunShellProps {
   sport: Sport | string
   scheme: Scheme
-  /** Sport 1, season 2, days 3, equipment 4, about 5. The reveal is 6 and reads FINAL. */
-  step: 1 | 2 | 3 | 4 | 5 | 6
-  totalSteps?: number
+  /** Sport 1, season 2, days 3, equipment 4, about 5. The finish is 6 and reads FINAL. */
+  step: TripStep
   /** Live draft answers shown in the Broadcast Scorebug. */
   scorebug?: FirstRunScorebugSummary
-  hideBoard?: boolean
-  boardVariant: BoardVariant
-  /** Weekday indexes drawn as marker crosses on the route. */
-  dayMarks?: readonly number[]
+  /** Answers that move the play, where they differ from the scorebug's. */
+  play?: Partial<Omit<TripAnswers, 'step'>>
   /** Extra rings around the athlete. */
   rings?: number
+  /** Folds the court away while a field is being edited. */
+  collapsed?: boolean
   title: string
   supporting?: string
   primaryLabel: string
@@ -48,12 +53,10 @@ function FirstRunShellInner({
   sport,
   scheme,
   step,
-  totalSteps = FIRST_RUN_TOTAL_STEPS,
   scorebug,
-  boardVariant,
-  hideBoard = false,
-  dayMarks,
-  rings,
+  play,
+  rings = 0,
+  collapsed = false,
   title,
   supporting,
   primaryLabel,
@@ -68,48 +71,36 @@ function FirstRunShellInner({
 }: FirstRunShellProps) {
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
+  const window = useWindowDimensions()
+  const store = useFirstRunStage()
+  const state: FirstRunStageState = {
+    sport,
+    scheme,
+    step,
+    scorebug: scorebug ?? {},
+    trip: tripTarget(sport, { step, seasonStart: scorebug?.seasonStart, ...play }),
+    rings,
+    collapsed,
+    onBack,
+    backLabel,
+  }
+  // The stage lies over the page, so the page keeps its height clear.
+  const [before] = useState(() => store?.get())
+  const height = useStageHeight(
+    insets.top + stageLayout(window, step, collapsed).total,
+    before ? insets.top + stageLayout(window, before.step, before.collapsed).total : undefined
+  )
+  const clear = useAnimatedStyle(() => ({ height: height.value }))
 
   return (
     <YStack flex={1} bg={roles.boardSurface} testID={testID}>
-      <YStack pt={insets.top + 12} px="$4" pb="$2" gap="$2" testID="first-run-header">
-        <FirstRunScorebug
-          sport={sport}
-          scheme={scheme}
-          step={step}
-          totalSteps={totalSteps}
-          seasonStart={scorebug?.seasonStart}
-          trainingDays={scorebug?.trainingDays ?? dayMarks}
-          equipmentPreset={scorebug?.equipmentPreset}
-          ageGroup={scorebug?.ageGroup}
-          now={scorebug?.now}
-          testID="first-run-progress"
-          stepTestID="first-run-step"
-        />
-        {onBack ? (
-          <XStack items="center" justify="flex-start">
-            <TextAction
-              label={backLabel}
-              onPress={onBack}
-              sport={sport}
-              scheme={scheme}
-              testID="first-run-back"
-            />
-          </XStack>
-        ) : null}
-      </YStack>
-
-      {!hideBoard && (
-        <YStack px="$4" pb="$2" items="center">
-          <SportBoard
-            sport={sport}
-            scheme={scheme}
-            variant={boardVariant}
-            dayMarks={dayMarks}
-            rings={rings}
-            style={{ width: '100%', maxHeight: 248 }}
-            testID="first-run-board"
-          />
-        </YStack>
+      {store ? (
+        <>
+          <StagePublisher store={store} state={state} />
+          <Animated.View style={clear} />
+        </>
+      ) : (
+        <FirstRunStageView {...state} />
       )}
 
       <KeyboardAvoidingView
@@ -124,7 +115,15 @@ function FirstRunShellInner({
           contentContainerStyle={{ flexGrow: 1 }}
           showsVerticalScrollIndicator={false}
         >
-          <YStack px="$4" pt="$2" pb="$4" gap="$3">
+          <YStack
+            px="$4"
+            pt="$2"
+            pb="$4"
+            gap="$3"
+            width="100%"
+            maxW={STAGE_MAX_WIDTH}
+            self="center"
+          >
             <YStack gap="$1.5">
               <Display testID="first-run-title">{title}</Display>
               {supporting ? (
@@ -137,7 +136,15 @@ function FirstRunShellInner({
 
         <YStack bg={roles.boardSurface}>
           <Divider sport={sport} scheme={scheme} />
-          <YStack px="$4" pt="$3" pb={insets.bottom + 16} testID="first-run-footer">
+          <YStack
+            px="$4"
+            pt="$3"
+            pb={insets.bottom + 16}
+            width="100%"
+            maxW={STAGE_MAX_WIDTH}
+            self="center"
+            testID="first-run-footer"
+          >
             <ActionButton
               label={primaryLabel}
               onPress={onPrimaryPress}
@@ -155,8 +162,8 @@ function FirstRunShellInner({
 }
 
 /**
- * Shared board-screen shell for the First Run questions, steps 1–5 (DESIGN.md).
- * Paints on `boardSurface`, frames the live `SportBoard`, handles keyboard
+ * Shared shell for every First Run step (DESIGN.md). Paints on `boardSurface`,
+ * puts its answers on the shared stage (`FirstRunStage`), handles keyboard
  * avoidance and safe-area insets, and anchors the one neutral `ActionButton`.
  */
 export function FirstRunShell(props: FirstRunShellProps) {

@@ -34,7 +34,7 @@ function SavePlan({
 }
 
 /**
- * The reveal: the first week, the play, and Save my plan. An athlete who lands
+ * The finish: the play runs out, the answers in three rows, and Save my plan. An athlete who lands
  * here with a gap in the answers goes to the first unanswered step.
  */
 export default function FirstRunReveal() {

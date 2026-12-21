@@ -129,9 +129,9 @@ export const FIRST_RUN_TOTAL_STEPS = 6
 
 export const EQUIPMENT_CHOICES: readonly { value: EquipmentPreset; label: string; hint: string }[] =
   [
-    { value: 'gym', label: 'Full gym', hint: 'Racks, bars, weights and machines' },
-    { value: 'home', label: 'Some equipment', hint: 'Choose the gear you have' },
     { value: 'bodyweight', label: 'Bodyweight', hint: 'No equipment needed' },
+    { value: 'gym', label: 'Full gym', hint: 'Racks, bars and machines' },
+    { value: 'home', label: 'Some equipment', hint: 'Choose your gear' },
   ]
 
 export interface EquipmentAnswer {

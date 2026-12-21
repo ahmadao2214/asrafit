@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AppState, Keyboard } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
 import { useQuery } from 'convex/react'
-import { useFocusEffect, useRouter, type Href } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import type {
   FirstRunAboutScreenProps,
   FirstRunDaysScreenProps,
@@ -21,9 +21,7 @@ import {
   DEFAULT_SEASON_WEEKS,
   hasCurrentAgeCheck,
   isComplete,
-  revealProgram,
   seasonWeeksArg,
-  type CompleteFirstRunAnswers,
 } from '../lib/firstRun'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
@@ -56,6 +54,12 @@ type Adapted<P> = { ready: false; props: null } | { ready: true; props: P }
 
 const href = (route: string) => route as Href
 
+/** A question opened from the finish goes straight back to it when it is answered. */
+const EDIT_PARAM = { edit: '1' } as const
+function useEditing(): boolean {
+  return useLocalSearchParams<{ edit?: string }>().edit === EDIT_PARAM.edit
+}
+
 /**
  * Records the step when its screen comes into focus, so a relaunch resumes
  * there. Only on focus: earlier screens stay mounted under the stack, and
@@ -64,6 +68,7 @@ const href = (route: string) => route as Href
 export function useReachStep(step: FirstRunStep, visible = true) {
   const { reach } = useFirstRunDraft()
   const router = useRouter()
+  const editing = useEditing()
   const viewed = useRef(false)
   const advanced = useRef(false)
   const captureReady = useSyncExternalStore(
@@ -74,17 +79,19 @@ export function useReachStep(step: FirstRunStep, visible = true) {
   useFocusEffect(
     useCallback(() => {
       advanced.current = false
-      void reach(step)
-    }, [reach, step])
+      // A relaunch during an edit lands on the finish, where the edit began.
+      if (!editing) void reach(step)
+    }, [reach, step, editing])
   )
 
   // Wait for consent and the actual screen. Loading and redirecting aren't views.
   useFocusEffect(
     useCallback(() => {
-      if (!visible || !captureReady || viewed.current) return
+      // An edit is not another trip through the funnel.
+      if (!visible || editing || !captureReady || viewed.current) return
       viewed.current = true
       analytics.trackFirstRunStepViewed({ step, step_index: FIRST_RUN_STEP_INDEX[step] })
-    }, [step, visible, captureReady])
+    }, [step, visible, editing, captureReady])
   )
 
   return (
@@ -93,6 +100,10 @@ export function useReachStep(step: FirstRunStep, visible = true) {
   ) => {
     if (advanced.current) return
     advanced.current = true
+    if (editing) {
+      router.dismissTo(href(STEP_ROUTES.reveal))
+      return
+    }
     analytics.trackFirstRunStepAdvanced({
       step,
       step_index: FIRST_RUN_STEP_INDEX[step],
@@ -105,6 +116,7 @@ export function useReachStep(step: FirstRunStep, visible = true) {
 /** The draft, the sports list, and the sport the screens paint with. */
 function useFirstRunBase() {
   const router = useRouter()
+  const editing = useEditing()
   const scheme = useSportScheme()
   const { draft, save } = useFirstRunDraft()
   const sports = useQuery(api.sports.list)
@@ -114,7 +126,7 @@ function useFirstRunBase() {
   const now = useMemo(() => new Date(), [])
   // Back without history (a relaunch that resumed mid-way) goes to the step before.
   const backTo = (route: string) => () =>
-    router.canGoBack() ? router.back() : router.replace(href(route))
+    router.canGoBack() ? router.back() : router.replace(href(editing ? STEP_ROUTES.reveal : route))
   const scorebug = {
     seasonStart: draft?.answers.seasonStart,
     trainingDays: draft?.answers.trainingDays,
@@ -122,13 +134,29 @@ function useFirstRunBase() {
     equipmentPreset:
       draft?.answers.equipmentSetup === undefined ? null : equipmentAnswer(draft.answers).preset,
     ageGroup: draft?.answers.ageGroup ?? null,
+    complete: editing,
     now,
   }
-  return { router, scheme, draft, save, sports, chosen, sport, ready, now, scorebug, backTo }
+  const primaryLabel = editing ? 'Done' : 'Continue'
+  return {
+    router,
+    scheme,
+    draft,
+    save,
+    sports,
+    chosen,
+    sport,
+    ready,
+    now,
+    scorebug,
+    backTo,
+    primaryLabel,
+  }
 }
 
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
-  const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo } = useFirstRunBase()
+  const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo, primaryLabel } =
+    useFirstRunBase()
   const advance = useReachStep('sport', ready)
   const availableSports = useMemo(() => availableSportSlugs(sports), [sports])
   if (!ready || !draft) return { ready: false, props: null }
@@ -144,7 +172,9 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
         const id = sportIdForSlug(sports, slug)
         if (!id) return
         selectionFeedback()
-        void save(id === draft.answers.sportId ? { sportId: id } : { sportId: id, years: undefined })
+        void save(
+          id === draft.answers.sportId ? { sportId: id } : { sportId: id, years: undefined }
+        )
       },
       onContinue: async () => {
         // Nothing tapped yet: keep the sport shown as picked.
@@ -156,6 +186,7 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
         })
       },
       onBack: backTo(STEP_ROUTES.promise),
+      primaryLabel,
     },
   }
 }
@@ -177,6 +208,7 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
       scheme,
       scorebug,
       seasonStart,
+      dateChosen: typeof stored === 'string',
       defaultDate,
       onChangeSeasonStart: (next: string | null) => {
         selectionFeedback()
@@ -195,7 +227,7 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
 }
 
 export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
-  const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
+  const { scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } = useFirstRunBase()
   const advance = useReachStep('days', ready)
   if (!ready || !draft) return { ready: false, props: null }
 
@@ -217,6 +249,7 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
         advance('equipment', { training_days_per_week: trainingDays.length })
       },
       onBack: backTo(STEP_ROUTES.season),
+      primaryLabel,
     },
   }
 }
@@ -224,11 +257,19 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
 /**
  * The equipment step. Every tap saves the choice, the gear it remembers and
  * the setup the program gets, so Back, Change answers and a relaunch all read
- * the step back as the athlete left it.
+ * the step back as the athlete left it. Some equipment is only picked once its
+ * gear is saved, so there is never a home setup with nothing in it.
  */
 export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
-  const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
+  const { scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } = useFirstRunBase()
   const advance = useReachStep('equipment', ready)
+  const [active, setActive] = useState(true)
+  useFocusEffect(
+    useCallback(() => {
+      setActive(true)
+      return () => setActive(false)
+    }, [])
+  )
   // A new choice or Back cancels Continue while the earlier answer is saving.
   const navigationAttempt = useRef(0)
   const cancelAdvance = useCallback(() => {
@@ -257,6 +298,8 @@ export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
       scorebug,
       preset: answer.preset,
       gear: answer.gear,
+      active,
+      primaryLabel,
       onSelectPreset: (preset) => {
         const latest = pending.current ?? answer
         if (preset === latest.preset) return
@@ -264,14 +307,10 @@ export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
         selectionFeedback()
         void persist({ preset, gear: latest.gear })
       },
-      onToggleGear: (item) => {
+      onSaveGear: (gear) => {
         cancelAdvance()
         selectionFeedback()
-        const { gear } = pending.current ?? answer
-        void persist({
-          preset: 'home',
-          gear: gear.includes(item) ? gear.filter((entry) => entry !== item) : [...gear, item],
-        })
+        void persist({ preset: 'home', gear })
       },
       onContinue: async () => {
         const latest = pending.current ?? answer
@@ -450,28 +489,17 @@ export type AdaptedReveal =
  * sent to the first unanswered step. The route owns the Save plan sheet.
  */
 export function useFirstRunReveal(): AdaptedReveal {
-  const { router, scheme, draft, sports, sport, ready, backTo } = useFirstRunBase()
+  const { router, scheme, draft, sport, ready, scorebug, backTo } = useFirstRunBase()
   const now = useCurrentDate()
   const complete = !!draft && isComplete(draft.answers)
-  // Week 1 of the program these answers save: the same category, level and
-  // week `completeIntake` assigns. The reveal names its workouts from it.
-  const category = sports?.find((row) => row._id === draft?.answers.sportId)?.gppCategoryId
-  const week = useQuery(
-    api.programTemplates.getWeekOverview,
-    complete && category !== undefined
-      ? {
-          gppCategoryId: category,
-          phase: 'GPP',
-          skillLevel: revealProgram(draft.answers as CompleteFirstRunAnswers, now).skillLevel,
-          week: 1,
-        }
-      : 'skip'
-  )
   useReachStep('reveal', ready && complete)
   if (!draft) return { state: 'loading' }
   const answers = draft.answers
   if (!isComplete(answers)) return { state: 'redirect', to: href(firstUnanswered(answers)) }
   if (!ready) return { state: 'loading' }
+
+  const edit = (step: 'sport' | 'days' | 'equipment') => () =>
+    router.push({ pathname: STEP_ROUTES[step], params: EDIT_PARAM } as unknown as Href)
 
   return {
     state: 'ready',
@@ -480,18 +508,15 @@ export function useFirstRunReveal(): AdaptedReveal {
     props: {
       sport,
       scheme,
+      scorebug: { ...scorebug, now },
       trainingDays: shownTrainingDays(answers.trainingDays),
-      seasonStart: answers.seasonStart,
-      now,
-      workouts: week?.map((template) => ({ day: template.day, name: template.name })),
-      equipmentSetup: answers.equipmentSetup,
-      equipmentPreset: equipmentAnswer(answers).preset,
-      ageGroup: answers.ageGroup,
+      // A draft from before the equipment step trained at the gym.
+      equipment: equipmentAnswer(answers),
       years: answers.years,
       onBack: backTo(STEP_ROUTES.about),
-      // Back to the first question; the answers stay, so each one can be changed.
-      onAdjustAnswers: () => router.dismissTo(href(STEP_ROUTES.sport)),
-      onEditSetup: () => router.dismissTo(href(STEP_ROUTES.equipment)),
+      onEditSport: edit('sport'),
+      onEditDays: edit('days'),
+      onEditEquipment: edit('equipment'),
     },
   }
 }

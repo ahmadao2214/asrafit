@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { ChevronLeft, ChevronRight } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack } from 'tamagui'
 import { formatSeasonDate, MAX_SEASON_WEEKS, seasonStartForWeeks } from '../../../lib/firstRun'
@@ -7,7 +7,16 @@ import { monthGrid } from '../../../lib/firstRunStory'
 import { boardSpecFor } from '../../../lib/sportBoards'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
-import { Body, ChoiceRow, MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
+import {
+  Body,
+  MUTED_OPACITY,
+  Supporting,
+  hexWithAlpha,
+  spaceActivates,
+  systemRoles,
+} from '../../system'
+import { RADIUS_ROLES } from '../../../lib/spaceScale'
+import { ChoiceCheck, ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
@@ -29,6 +38,8 @@ export interface FirstRunSeasonScreenProps {
   scorebug?: FirstRunScorebugSummary
   /** Local ISO date `YYYY-MM-DD`, or `null` when "No set season" is chosen. */
   seasonStart: string | null
+  /** False while the date shown is only our suggestion. */
+  dateChosen?: boolean
   onChangeSeasonStart: (next: string | null) => void
   /** Month shown, and the date a tap restores, when no season is set. */
   defaultDate?: string
@@ -38,7 +49,7 @@ export interface FirstRunSeasonScreenProps {
 }
 
 /**
- * First Run Step 2 of 5: a month calendar for the first game.
+ * First Run step 2: a month calendar for the first game.
  * A date. No week-count chips.
  */
 export function FirstRunSeasonScreen({
@@ -46,6 +57,7 @@ export function FirstRunSeasonScreen({
   scheme,
   scorebug,
   seasonStart,
+  dateChosen = seasonStart !== null,
   onChangeSeasonStart,
   defaultDate = '2027-05-15',
   onContinue,
@@ -82,15 +94,18 @@ export function FirstRunSeasonScreen({
     setMonth({ y: next.getFullYear(), m: next.getMonth() })
   }
 
+  // A second tap brings the date back.
+  const toggleSeason = () => onChangeSeasonStart(hasDate ? null : anchor)
+
   return (
     <FirstRunShell
       sport={slug}
       scheme={scheme}
       step={2}
       scorebug={{ ...scorebug, seasonStart, now: scorebug?.now ?? now }}
-      boardVariant={hasDate ? 'stage2' : 'stage1'}
+      // The route waits for a date the athlete picked, not the one we suggest.
+      play={{ seasonStart: dateChosen ? seasonStart : null }}
       title={`When is your ${firstEventLabel}?`}
-      supporting="We pace Build, Train, and Sharpen around that date."
       primaryLabel="Continue"
       onPrimaryPress={onContinue}
       onBack={onBack}
@@ -167,7 +182,7 @@ export function FirstRunSeasonScreen({
               day: 'numeric',
             })
             return (
-              <Pressable
+              <ChoicePressable
                 key={cell.iso}
                 testID={`season-day-${cell.iso}`}
                 accessibilityRole="button"
@@ -180,7 +195,7 @@ export function FirstRunSeasonScreen({
                   height: DAY_ROW,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  cursor: Platform.OS === 'web' && !disabled ? 'pointer' : 'auto',
+                  ...(disabled ? { cursor: 'auto' as const } : null),
                 }}
               >
                 <YStack
@@ -191,6 +206,8 @@ export function FirstRunSeasonScreen({
                   justify="center"
                   borderWidth={selected ? 2 : 0}
                   borderColor={roles.marker}
+                  // Dashed while it is only our suggestion.
+                  borderStyle={dateChosen ? 'solid' : 'dashed'}
                   bg="transparent"
                   pointerEvents="none"
                 >
@@ -205,7 +222,7 @@ export function FirstRunSeasonScreen({
                     {cell.day}
                   </Text>
                 </YStack>
-              </Pressable>
+              </ChoicePressable>
             )
           })}
         </View>
@@ -217,15 +234,34 @@ export function FirstRunSeasonScreen({
         ) : null}
       </YStack>
 
-      <ChoiceRow
-        sport={slug}
-        scheme={scheme}
-        label="No set season"
-        supporting="Train year-round on a steady rhythm."
-        selected={!hasDate}
-        onPress={() => onChangeSeasonStart(hasDate ? null : anchor)}
+      <ChoicePressable
         testID="season-choice-none"
-      />
+        role="checkbox"
+        accessibilityRole="checkbox"
+        accessibilityLabel="No set season"
+        accessibilityState={{ checked: !hasDate }}
+        aria-checked={!hasDate}
+        onPress={toggleSeason}
+        {...spaceActivates(toggleSeason)}
+        style={{
+          minHeight: 52,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderRadius: RADIUS_ROLES.container,
+          borderWidth: hasDate ? 1 : 2,
+          paddingHorizontal: hasDate ? 16 : 15,
+          borderColor: String(hasDate ? mutedColor : roles.marker),
+        }}
+      >
+        <Body fontWeight="600">No set season</Body>
+        <ChoiceCheck
+          checked={!hasDate}
+          fill={String(roles.marker)}
+          ink={roles.boardSurface}
+          border={String(mutedColor)}
+        />
+      </ChoicePressable>
     </FirstRunShell>
   )
 }

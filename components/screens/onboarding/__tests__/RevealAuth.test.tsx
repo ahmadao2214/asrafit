@@ -9,12 +9,12 @@ import { hexWithAlpha } from '../../../system'
 import { BugReporter } from '../../../feedback/BugAction'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
-import { FirstRunRevealScreen } from '../FirstRunRevealScreen'
+import { FirstRunRevealScreen, equipmentSummary } from '../FirstRunRevealScreen'
 import { SavePlanSheet } from '../SavePlanSheet'
 import { SignInScreen } from '../SignInScreen'
 import { SplashScreen } from '../SplashScreen'
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true }))
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useFocusEffect: () => {} }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
 jest.mock('lottie-react-native', () => {
@@ -46,6 +46,15 @@ function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle 
 
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
 
+const REVEAL = {
+  trainingDays: [1, 3, 5],
+  equipment: { preset: 'gym' as const, gear: [] as string[] },
+  onSavePlan: jest.fn(),
+  onEditSport: jest.fn(),
+  onEditDays: jest.fn(),
+  onEditEquipment: jest.fn(),
+}
+
 it('keeps the whole intake free of bug controls even when reporting is available', () => {
   const view = render(
     <BugReporter.Provider value={{ current: 'sport', reporting: false, open: jest.fn() }}>
@@ -55,13 +64,12 @@ it('keeps the whole intake free of bug controls even when reporting is available
         sport="soccer"
         scheme="chalkboard"
         step={1}
-        boardVariant="stage1"
         title="Your sport"
         primaryLabel="Continue"
       >
         {null}
       </FirstRunShell>
-      <FirstRunRevealScreen sport="soccer" scheme="chalkboard" trainingDays={[1, 3, 5]} />
+      <FirstRunRevealScreen {...REVEAL} sport="soccer" scheme="chalkboard" />
     </BugReporter.Provider>,
     { wrapper: AllTheProviders }
   )
@@ -116,180 +124,64 @@ describe('FirstRunRevealScreen', () => {
     mockReduced.value = false
   })
 
-  // Mon 4 Jan 2027: Mon/Wed/Fri land on the 4th, 6th and 8th.
-  const MONDAY = new Date(2027, 0, 4, 9, 30)
-  const WORKOUTS = [
-    { day: 1, name: 'Lower Body Foundation' },
-    { day: 2, name: 'Upper Push/Pull' },
-  ]
-
   it.each(SCHEMES)(
-    'renders boardSurface ground, the week beside the play, the first workout, and neutral save CTA on %s',
+    'shows the finished play, the three answers and a neutral Save on %s',
     (scheme) => {
       const theme = sportTheme('soccer', scheme)
       const onBack = jest.fn()
-      const onSavePlan = jest.fn()
-      const onAdjustAnswers = jest.fn()
-      const onEditSetup = jest.fn()
-
+      const handlers = {
+        onSavePlan: jest.fn(),
+        onEditSport: jest.fn(),
+        onEditDays: jest.fn(),
+        onEditEquipment: jest.fn(),
+      }
       const rendered = render(
         <FirstRunRevealScreen
+          {...REVEAL}
+          {...handlers}
           sport="soccer"
           scheme={scheme}
-          trainingDays={[1, 3, 5]}
-          seasonStart="2027-05-15"
-          now={MONDAY}
-          workouts={WORKOUTS}
+          scorebug={{ seasonStart: '2027-05-15', now: new Date(2027, 0, 4) }}
+          years="3+"
           onBack={onBack}
-          onSavePlan={onSavePlan}
-          onAdjustAnswers={onAdjustAnswers}
-          onEditSetup={onEditSetup}
           testID="reveal"
         />,
         { wrapper: AllTheProviders }
       )
-
       expect(flatStyle(rendered.getByTestId('reveal')).backgroundColor).toBe(theme.boardSurface.hex)
       expect(rendered.getByText('FINAL')).toBeTruthy()
-      expect(rendered.getByTestId('reveal-board')).toBeTruthy()
-      expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(1)
+      expect(rendered.getByTestId('first-run-title').props.children).toBe('Your soccer plan')
+      // The play is already finished for a screen reader too, in one sentence.
+      expect(rendered.getByTestId('first-run-board').props.accessibilityLabel).toMatch(/soccer/i)
 
-      // The week leads, in plain words.
-      expect(rendered.getByTestId('reveal-title').props.children).toBe('Your first week')
-      expect(rendered.getByTestId('reveal-sport').props.children).toBe('Soccer · Build')
-      expect(rendered.getByTestId('reveal-summary').props.children).toBe(
-        'Three workouts with recovery days in between.'
-      )
+      const rows = [
+        ['sport', 'Sport: Soccer. Edit', handlers.onEditSport],
+        ['days', 'Days: Mon / Wed / Fri. Edit', handlers.onEditDays],
+        ['equipment', 'Equipment: Full gym. Edit', handlers.onEditEquipment],
+      ] as const
+      for (const [id, label, onEdit] of rows) {
+        const row = rendered.getByTestId(`reveal-${id}`)
+        expect(row.props.accessibilityLabel).toBe(label)
+        expect(flatStyle(row).minHeight).toBeGreaterThanOrEqual(44)
+        fireEvent.press(row)
+        expect(onEdit).toHaveBeenCalledTimes(1)
+      }
 
-      // Seven real days from today; the training days are buttons, the first one selected.
-      for (const dow of [2, 4, 6, 0])
-        expect(rendered.getByTestId(`reveal-rest-${dow}`)).toBeTruthy()
-      const monday = rendered.getByTestId('reveal-day-1')
-      expect(monday.props['aria-pressed']).toBe(true)
-      expect(monday.props.accessibilityLabel).toBe(
-        'Monday, Jan 4, workout 1 of 3, Lower Body Foundation'
-      )
-      expect(flatStyle(monday).backgroundColor).toBe(theme.marker.hex)
-      expect(flatStyle(monday).minHeight).toBeGreaterThanOrEqual(44)
-      expect(rendered.getByTestId('reveal-detail-day').props.children).toBe(
-        'First workout · Monday, Jan 4'
-      )
-      expect(rendered.getByTestId('reveal-workout').props.children).toBe('Lower Body Foundation')
-
-      fireEvent.press(rendered.getByTestId('reveal-day-3'))
-      expect(rendered.getByTestId('reveal-day-3').props['aria-pressed']).toBe(true)
-      expect(rendered.getByTestId('reveal-day-1').props['aria-pressed']).toBe(false)
-      expect(rendered.getByTestId('reveal-detail-day').props.children).toBe('Wednesday, Jan 6')
-      expect(rendered.getByTestId('reveal-workout').props.children).toBe('Upper Push/Pull')
-
-      // A day the program has no workout for shows its date and nothing made up.
-      fireEvent.press(rendered.getByTestId('reveal-day-5'))
-      expect(rendered.getByTestId('reveal-detail-day').props.children).toBe('Friday, Jan 8')
-      expect(rendered.queryByTestId('reveal-workout')).toBeNull()
-
-      // The season date is a quiet row, never the headline.
-      expect(rendered.queryByTestId('reveal-payoff')).toBeNull()
-      expect(rendered.getByText('Sat, May 15')).toBeTruthy()
-      expect(flatStyle(rendered.getByTestId('reveal-season-value')).fontVariant).toEqual([
-        'tabular-nums',
-      ])
-
-      // The setup, with its own way back to the equipment step.
-      expect(rendered.getByTestId('reveal-setup').props.children).toBe('Full gym')
-      fireEvent.press(rendered.getByTestId('reveal-edit-setup'))
-      expect(onEditSetup).toHaveBeenCalledTimes(1)
-
-      // Primary neutral CTA uses theme.button (never marker).
-      const saveBtn = rendered.getByTestId('reveal-save-plan')
-      const saveStyle = flatStyle(saveBtn)
-      expect(saveStyle.backgroundColor).toBe(theme.button.hex)
-      expect(saveStyle.backgroundColor).not.toBe(theme.marker.hex)
-
-      fireEvent.press(saveBtn)
-      expect(onSavePlan).toHaveBeenCalledTimes(1)
-
-      expect(rendered.getByText('Change answers')).toBeTruthy()
-      fireEvent.press(rendered.getByTestId('reveal-adjust-answers'))
-      expect(onAdjustAnswers).toHaveBeenCalledTimes(1)
-
-      fireEvent.press(rendered.getByTestId('reveal-back'))
+      const save = rendered.getByTestId('reveal-save-plan')
+      expect(flatStyle(save).backgroundColor).toBe(theme.button.hex)
+      expect(flatStyle(save).backgroundColor).not.toBe(theme.marker.hex)
+      fireEvent.press(save)
+      expect(handlers.onSavePlan).toHaveBeenCalledTimes(1)
+      fireEvent.press(rendered.getByTestId('first-run-back'))
       expect(onBack).toHaveBeenCalledTimes(1)
-
-      // Replay triggers without crashing.
-      fireEvent.press(rendered.getByTestId('reveal-replay'))
-      expect(rendered.getByTestId('reveal-board')).toBeTruthy()
-      expect(rendered.getByTestId('reveal-day-5').props['aria-pressed']).toBe(true)
     }
   )
 
-  it('starts mid-week on the first training day from today, in date order', () => {
-    const thursday = new Date(2027, 0, 7, 20, 0)
-    const { getByTestId, queryByTestId } = render(
-      <FirstRunRevealScreen
-        sport="basketball"
-        scheme="chalkboard"
-        seasonStart={null}
-        trainingDays={[1, 3, 5]}
-        now={thursday}
-        workouts={WORKOUTS}
-        testID="reveal-mid"
-      />,
-      { wrapper: AllTheProviders }
+  it('names the saved gear', () => {
+    expect(equipmentSummary({ preset: 'home', gear: ['dumbbell', 'band'] })).toBe(
+      'Dumbbells, Bands'
     )
-    // Thursday the 7th is today and a day off; Friday is workout 1, Monday workout 2.
-    expect(getByTestId('reveal-mid-rest-4')).toBeTruthy()
-    expect(getByTestId('reveal-mid-day-5').props['aria-pressed']).toBe(true)
-    expect(getByTestId('reveal-mid-detail-day').props.children).toBe(
-      'First workout · Friday, Jan 8'
-    )
-    expect(getByTestId('reveal-mid-workout').props.children).toBe('Lower Body Foundation')
-    expect(getByTestId('reveal-mid-day-1').props.accessibilityLabel).toBe(
-      'Monday, Jan 11, workout 2 of 3, Upper Push/Pull'
-    )
-    expect(queryByTestId('reveal-mid-edit-setup')).toBeNull()
-  })
-
-  it('shows No set date when seasonStart is null, and the gear that was ticked', () => {
-    const { getByText, getByTestId } = render(
-      <FirstRunRevealScreen
-        sport="basketball"
-        scheme="chalkboard"
-        seasonStart={null}
-        trainingDays={[1, 2, 4, 5]}
-        now={MONDAY}
-        equipmentSetup={{ mode: 'home', gear: ['dumbbell', 'band'] }}
-        testID="reveal-open"
-      />,
-      { wrapper: AllTheProviders }
-    )
-
-    expect(getByText('No set date')).toBeTruthy()
-    expect(getByTestId('reveal-open-summary').props.children).toBe(
-      'Four workouts on the days you picked.'
-    )
-    expect(getByTestId('reveal-open-setup').props.children).toBe('Dumbbells · Bands')
-    // Nothing named until the program's week has loaded
-    expect(getByTestId('reveal-open-detail-day').props.children).toBe(
-      'First workout · Monday, Jan 4'
-    )
-  })
-
-  it('with Reduce Motion shows the week in place and offers no replay', () => {
-    mockReduced.value = true
-    const { getByTestId, queryByTestId } = render(
-      <FirstRunRevealScreen
-        sport="basketball"
-        scheme="chalkboard"
-        trainingDays={[1, 3, 5]}
-        now={MONDAY}
-        workouts={WORKOUTS}
-        testID="reveal-still"
-      />,
-      { wrapper: AllTheProviders }
-    )
-    expect(queryByTestId('reveal-still-replay')).toBeNull()
-    expect(getByTestId('reveal-still-day-1')).toBeTruthy()
-    expect(getByTestId('reveal-still-workout').props.children).toBe('Lower Body Foundation')
+    expect(equipmentSummary({ preset: 'bodyweight', gear: ['band'] })).toBe('Bodyweight')
   })
 })
 

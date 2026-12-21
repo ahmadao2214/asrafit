@@ -131,11 +131,11 @@ describe('firstUnanswered', () => {
 })
 
 describe('the equipment step', () => {
-  it('offers Full gym, Some equipment and Bodyweight', () => {
+  it('offers Bodyweight, Full gym, then Some equipment', () => {
     expect(EQUIPMENT_CHOICES.map((choice) => [choice.value, choice.label])).toEqual([
+      ['bodyweight', 'Bodyweight'],
       ['gym', 'Full gym'],
       ['home', 'Some equipment'],
-      ['bodyweight', 'Bodyweight'],
     ])
   })
 

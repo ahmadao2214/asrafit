@@ -1,11 +1,11 @@
 import React from 'react'
-import { Platform, Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DAY_FULL, DAY_SHORT, WEEK_ORDER, daysSummary } from '../../../lib/firstRunStory'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { Body, MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
+import { ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
@@ -25,6 +25,7 @@ export interface FirstRunDaysScreenProps {
   onChangeTrainingDays: (next: number[]) => void
   onContinue: () => void
   onBack?: () => void
+  primaryLabel?: string
   testID?: string
 }
 
@@ -41,6 +42,7 @@ export function FirstRunDaysScreen({
   onChangeTrainingDays,
   onContinue,
   onBack,
+  primaryLabel = 'Continue',
   testID = 'first-run-days-screen',
 }: FirstRunDaysScreenProps) {
   const slug = resolveSportSlug(sport)
@@ -64,17 +66,16 @@ export function FirstRunDaysScreen({
       scheme={scheme}
       step={3}
       scorebug={{ ...scorebug, trainingDays }}
-      boardVariant="stage3"
-      dayMarks={trainingDays}
       title="Which days can you train?"
-      primaryLabel="Continue"
+      primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
       primaryDisabled={trainingDays.length === 0}
       onBack={onBack}
       testID={testID}
     >
       <YStack gap="$4" items="center">
-        <XStack gap="$1" width="100%" flexWrap="wrap" justify="center" testID="training-days-grid">
+        {/* 3, not 4: seven 44pt days stay on one line of a 360pt phone. */}
+        <XStack gap={3} width="100%" flexWrap="wrap" justify="center" testID="training-days-grid">
           {TRAINING_WEEKDAYS.map((item) => {
             const selected = selectedSet.has(item.day)
             const borderColor = selected ? roles.marker : mutedColor
@@ -82,7 +83,7 @@ export function FirstRunDaysScreen({
             const lastDay = selected && trainingDays.length === 1
 
             return (
-              <Pressable
+              <ChoicePressable
                 key={item.day}
                 testID={`day-toggle-${item.day}`}
                 accessibilityRole="button"
@@ -91,7 +92,7 @@ export function FirstRunDaysScreen({
                 accessibilityHint={lastDay ? 'Keep at least one day' : undefined}
                 aria-pressed={selected}
                 onPress={() => toggleDay(item.day)}
-                style={({ pressed }) => ({
+                style={{
                   flexGrow: 1,
                   flexBasis: 44,
                   minWidth: 44,
@@ -103,9 +104,7 @@ export function FirstRunDaysScreen({
                   backgroundColor: 'transparent',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  opacity: pressed ? 0.78 : 1,
-                  cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
-                })}
+                }}
               >
                 <YStack items="center" justify="center" pointerEvents="none">
                   <Text
@@ -120,7 +119,7 @@ export function FirstRunDaysScreen({
                     {item.short}
                   </Text>
                 </YStack>
-              </Pressable>
+              </ChoicePressable>
             )
           })}
         </XStack>

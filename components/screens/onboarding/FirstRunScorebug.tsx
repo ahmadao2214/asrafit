@@ -24,6 +24,8 @@ export interface FirstRunScorebugSummary {
   equipmentPreset?: EquipmentPreset | null
   /** Selected age group once Step 5 is answered. */
   ageGroup?: AgeGroup | null
+  /** Every question is answered (an edit from the finish), so no cell waits for its step. */
+  complete?: boolean
   /** Reference date for computing weeks/days until `seasonStart`. */
   now?: Date
 }
@@ -51,6 +53,7 @@ export function FirstRunScorebug({
   trainingDays,
   equipmentPreset,
   ageGroup,
+  complete = false,
   now,
   testID = 'first-run-progress',
   stepTestID = 'first-run-step',
@@ -70,13 +73,14 @@ export function FirstRunScorebug({
   const borderColor = hexWithAlpha(String(roles.words), DIVIDER_OPACITY)
   const referenceNow = now ?? new Date()
 
+  const reached = complete ? totalSteps : step
   const tileText = step >= totalSteps ? 'FINAL' : `${step}/${totalSteps}`
   const sportValue = shortSportName(slug)
   const seasonLabel = seasonCellLabel(slug)
-  const seasonValue = seasonCellValue(seasonStart, step, referenceNow)
+  const seasonValue = seasonCellValue(seasonStart, reached, referenceNow)
   const daysValue =
-    step >= 3 && trainingDays && trainingDays.length > 0 ? `${trainingDays.length}/WK` : '—'
-  const gearValue = gearCellValue(equipmentPreset, step)
+    reached >= 3 && trainingDays && trainingDays.length > 0 ? `${trainingDays.length}/WK` : '—'
+  const gearValue = gearCellValue(equipmentPreset, reached)
   const ageValue = ageGroup ? ageGroup : '—'
 
   const cells = [

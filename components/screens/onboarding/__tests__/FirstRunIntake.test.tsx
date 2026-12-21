@@ -10,7 +10,7 @@ import { SPORT_MARKS } from '../../../../lib/sportMarks'
 import { hexWithAlpha } from '../../../system'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
-import { EQUIPMENT_GEAR_NEEDED, FirstRunEquipmentScreen } from '../FirstRunEquipmentScreen'
+import { FirstRunEquipmentScreen } from '../FirstRunEquipmentScreen'
 import { FirstRunSeasonScreen } from '../FirstRunSeasonScreen'
 import {
   FirstRunSportScreen,
@@ -20,6 +20,8 @@ import {
 } from '../FirstRunSportScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
+
+jest.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
@@ -103,7 +105,7 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(flatStyle(step1.getByTestId('first-run-sport-screen')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      expect(flatStyle(step1.getByTestId('first-run-header')).paddingTop).toBe(44 + 12)
+      expect(flatStyle(step1.getByTestId('first-run-stage')).paddingTop).toBe(44 + 12)
       expect(flatStyle(step1.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
       expect(step1.getByTestId('first-run-scroll').props.keyboardShouldPersistTaps).toBe('handled')
       expect(step1.getByTestId('first-run-step').props.children).toBe('1/6')
@@ -166,7 +168,7 @@ describe('First Run Intake (Steps 1–5)', () => {
           preset="gym"
           gear={[]}
           onSelectPreset={jest.fn()}
-          onToggleGear={jest.fn()}
+          onSaveGear={jest.fn()}
           onContinue={jest.fn()}
           onBack={jest.fn()}
         />,
@@ -191,6 +193,8 @@ describe('First Run Intake (Steps 1–5)', () => {
           ageGroup="18-35"
           ageAnswered
           years="1-2"
+          strengthTrainingExperience="new"
+          onSelectStrengthTrainingExperience={jest.fn()}
           birthMonth=""
           birthYear=""
           onChangeBirthMonth={jest.fn()}
@@ -205,9 +209,6 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(flatStyle(step5.getByTestId('first-run-about-screen')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      const yearStyle = flatStyle(step5.getByTestId('birth-year-input'))
-      expect(yearStyle.backgroundColor).toBe(theme.instrumentBackground.hex)
-      expect(yearStyle.color).toBe(scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex)
       expect(step5.getByTestId('first-run-step').props.children).toBe('5/6')
       expect(step5.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
       expect(flatStyle(step5.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
@@ -531,35 +532,31 @@ describe('First Run Intake (Steps 1–5)', () => {
       scheme: 'chalkboard' as const,
       gear: [] as string[],
       onSelectPreset: jest.fn(),
-      onToggleGear: jest.fn(),
+      onSaveGear: jest.fn(),
       onContinue: jest.fn(),
     }
     const theme = sportTheme('soccer', 'chalkboard')
 
     beforeEach(() => {
       base.onSelectPreset.mockClear()
-      base.onToggleGear.mockClear()
+      base.onSaveGear.mockClear()
       base.onContinue.mockClear()
     })
 
-    it('offers three drawn choices as radios, with the picked one in the marker', () => {
-      const { getByTestId, getAllByRole, queryByTestId, UNSAFE_queryAllByType } = render(
+    it('offers Bodyweight, Full gym and Some equipment as radios, under the same court', () => {
+      const { getByTestId, getAllByRole, queryByText } = render(
         <FirstRunEquipmentScreen {...base} preset="gym" />,
         { wrapper: AllTheProviders }
       )
       expect(getByTestId('first-run-title').props.children).toBe('What can you train with?')
-      expect(getByTestId('first-run-supporting').props.children).toBe(
-        'Pick your usual setup. You can change it for any workout.'
-      )
-      // The drawings are the art here: no play board on this step.
-      expect(queryByTestId('first-run-board')).toBeNull()
+      expect(getByTestId('first-run-board')).toBeTruthy()
       const radios = getAllByRole('radio')
       expect(radios.map((radio) => radio.props.accessibilityLabel)).toEqual([
-        'Full gym. Racks, bars, weights and machines',
-        'Some equipment. Choose the gear you have',
         'Bodyweight. No equipment needed',
+        'Full gym. Racks, bars and machines',
+        'Some equipment. Choose your gear',
       ])
-      expect(UNSAFE_queryAllByType(Path).length).toBeGreaterThanOrEqual(3)
+      expect(queryByText(/home/i)).toBeNull()
 
       const gym = getByTestId('first-run-equipment-gym')
       expect(isChecked(gym)).toBe(true)
@@ -568,48 +565,81 @@ describe('First Run Intake (Steps 1–5)', () => {
       const body = getByTestId('first-run-equipment-bodyweight')
       expect(isChecked(body)).toBe(false)
       expect(flatStyle(body).borderWidth).toBe(1)
-      expect(flatStyle(body).backgroundColor).toBe('transparent')
       for (const radio of radios) {
+        // The exercise figure paints its own ground; the cards share it.
+        expect(flatStyle(radio).backgroundColor).toBe(theme.instrumentBackground.hex)
         expect(flatStyle(radio).minHeight).toBeGreaterThanOrEqual(44)
       }
 
       fireEvent.press(body)
       expect(base.onSelectPreset).toHaveBeenLastCalledWith('bodyweight')
-      expect(queryByTestId('first-run-equipment-gear')).toBeNull()
+      expect(getAllByRole('radio')).toHaveLength(3)
       fireEvent.press(getByTestId('first-run-primary-cta'))
       expect(base.onContinue).toHaveBeenCalledTimes(1)
     })
 
-    it('lists the gear under Some equipment and holds Continue until one is ticked', () => {
-      const { getByTestId, getAllByRole, queryByTestId, rerender } = render(
-        <FirstRunEquipmentScreen {...base} preset="home" />,
+    it('picks gear in a sheet: Save counts it, Cancel drops it', () => {
+      const { getByTestId, getAllByRole, queryAllByRole } = render(
+        <FirstRunEquipmentScreen {...base} preset="gym" />,
         { wrapper: AllTheProviders }
       )
+      expect(queryAllByRole('checkbox')).toHaveLength(0)
+      fireEvent.press(getByTestId('first-run-equipment-home'))
+      expect(base.onSelectPreset).not.toHaveBeenCalled()
       const boxes = getAllByRole('checkbox')
       expect(boxes).toHaveLength(8)
-      const column = flatStyle(boxes[0]).width
-      expect(['24%', '49%', '100%']).toContain(column)
       for (const box of boxes) {
-        expect(flatStyle(box).width).toBe(column)
         expect(flatStyle(box).minHeight).toBeGreaterThanOrEqual(44)
         expect(isChecked(box)).toBe(false)
       }
-      expect(getByTestId('first-run-equipment-feedback').props.children).toBe(EQUIPMENT_GEAR_NEEDED)
-      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
-      fireEvent.press(getByTestId('first-run-primary-cta'))
-      expect(base.onContinue).not.toHaveBeenCalled()
+      expect(isDisabled(getByTestId('first-run-gear-save'))).toBe(true)
 
       fireEvent.press(getByTestId('first-run-equipment-gear-kettlebell'))
-      expect(base.onToggleGear).toHaveBeenLastCalledWith('kettlebell')
+      expect(isChecked(getByTestId('first-run-equipment-gear-kettlebell'))).toBe(true)
+      fireEvent.press(getByTestId('first-run-gear-cancel'))
+      expect(base.onSaveGear).not.toHaveBeenCalled()
+      expect(queryAllByRole('checkbox')).toHaveLength(0)
 
-      rerender(<FirstRunEquipmentScreen {...base} preset="home" gear={['kettlebell']} />)
-      const ticked = getByTestId('first-run-equipment-gear-kettlebell')
-      expect(isChecked(ticked)).toBe(true)
-      expect(flatStyle(ticked).width).toBe(column)
-      expect(flatStyle(ticked).borderColor).toBe(theme.marker.hex)
-      expect(queryByTestId('first-run-equipment-feedback')).toBeNull()
-      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)
+      fireEvent.press(getByTestId('first-run-equipment-home'))
+      expect(isChecked(getByTestId('first-run-equipment-gear-kettlebell'))).toBe(false)
+      fireEvent.press(getByTestId('first-run-equipment-gear-kettlebell'))
+      fireEvent.press(getByTestId('first-run-equipment-gear-dumbbell'))
+      expect(getByTestId('first-run-gear-save')).toHaveTextContent('Save gear (2)')
+      fireEvent.press(getByTestId('first-run-gear-save'))
+      // In the gear list's own order, whatever was tapped first.
+      expect(base.onSaveGear).toHaveBeenCalledWith(['dumbbell', 'kettlebell'])
+    })
+
+    it('shows how much was picked, never the pile, so the page keeps its length', () => {
+      const { getByTestId, getByText, getAllByRole, queryAllByRole, rerender } = render(
+        <FirstRunEquipmentScreen {...base} preset="home" gear={['band']} />,
+        { wrapper: AllTheProviders }
+      )
+      const rows = () => getAllByRole('radio').map((row) => flatStyle(row).minHeight)
+      const before = rows()
+      expect(getByText('1 selected')).toBeTruthy()
+      rerender(
+        <FirstRunEquipmentScreen
+          {...base}
+          preset="home"
+          gear={['band', 'bench', 'box', 'dumbbell', 'kettlebell']}
+        />
+      )
+      expect(getByText('5 selected')).toBeTruthy()
+      expect(getByText('Edit')).toBeTruthy()
+      expect(rows()).toEqual(before)
+      expect(queryAllByRole('checkbox')).toHaveLength(0)
+      expect(getByTestId('first-run-equipment-home').props.accessibilityLabel).toBe(
+        'Some equipment. 5 selected. Edit'
+      )
       expect(getByTestId('first-run-progress-val-gear').props.children).toBe('SOME')
+    })
+
+    it('holds Continue for an old draft with Some equipment and no gear', () => {
+      const { getByTestId } = render(<FirstRunEquipmentScreen {...base} preset="home" />, {
+        wrapper: AllTheProviders,
+      })
+      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
     })
   })
 
@@ -624,6 +654,8 @@ describe('First Run Intake (Steps 1–5)', () => {
       onChangeBirthYear: jest.fn(),
       onContactSupport: jest.fn(),
       onSelectYears: jest.fn(),
+      onSelectStrengthTrainingExperience: jest.fn(),
+      strengthTrainingExperience: '1-2' as const,
       onContinue: jest.fn(),
     }
 
@@ -646,24 +678,56 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(queryByText(/14|minimum|old enough|at least/i)).toBeNull()
     })
 
-    it('makes room for the year field while the phone keyboard is open', () => {
-      const { getByTestId, queryByTestId } = render(<FirstRunAboutScreen {...base} />, {
-        wrapper: AllTheProviders,
-      })
-      fireEvent(getByTestId('birth-year-input'), 'focus')
-      expect(queryByTestId('first-run-board')).toBeNull()
-      fireEvent(getByTestId('birth-year-input'), 'blur')
-      expect(getByTestId('first-run-board')).toBeTruthy()
+    it('asks the two experience questions apart, three answers each', () => {
+      const { getByTestId, getByText, queryByText, rerender } = render(
+        <FirstRunAboutScreen {...base} strengthTrainingExperience={undefined} />,
+        { wrapper: AllTheProviders }
+      )
+      expect(getByText('Years of basketball training')).toBeTruthy()
+      expect(getByText('Years of strength training')).toBeTruthy()
+      expect(getByTestId('about-years-group').props.role).toBe('radiogroup')
+      expect(getByTestId('about-strength-years-group').props.role).toBe('radiogroup')
+      expect(queryByText(/full years|privacy|private|only used/i)).toBeNull()
+
+      fireEvent.press(getByTestId('strength-years-choice-3+'))
+      expect(base.onSelectStrengthTrainingExperience).toHaveBeenCalledWith('3+')
+      expect(base.onSelectYears).not.toHaveBeenCalled()
+
+      // Continue waits for both.
+      const answered = { ...base, birthMonth: '5', birthYear: '2001' }
+      rerender(
+        <FirstRunAboutScreen {...answered} years="new" strengthTrainingExperience={undefined} />
+      )
+      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
+      rerender(<FirstRunAboutScreen {...answered} years={undefined} />)
+      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
+      rerender(<FirstRunAboutScreen {...answered} years="new" />)
+      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)
     })
 
-    it('reports month taps and typed years, and waits for both before Continue', () => {
+    it('circles each answer by hand, one per question', () => {
+      const hidden = { includeHiddenElements: true }
+      const { getByTestId, queryByTestId } = render(
+        <FirstRunAboutScreen {...base} years="3+" strengthTrainingExperience="new" />,
+        { wrapper: AllTheProviders }
+      )
+      expect(getByTestId('years-choice-3+-circle', hidden)).toBeTruthy()
+      expect(getByTestId('strength-years-choice-new-circle', hidden)).toBeTruthy()
+      expect(queryByTestId('years-choice-new-circle', hidden)).toBeNull()
+      expect(queryByTestId('strength-years-choice-3+-circle', hidden)).toBeNull()
+      expect(getByTestId('years-choice-3+').props.accessibilityLabel).toBe(
+        'Years of basketball training, 3+ years'
+      )
+    })
+
+    it('reports month and year taps, and waits for both before Continue', () => {
       const { getByTestId, rerender } = render(<FirstRunAboutScreen {...base} years="3+" />, {
         wrapper: AllTheProviders,
       })
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
       fireEvent.press(getByTestId('birth-month-5'))
       expect(base.onChangeBirthMonth).toHaveBeenCalledWith('5')
-      fireEvent.changeText(getByTestId('birth-year-input'), '2001')
+      fireEvent.press(getByTestId('birth-year-2001', { includeHiddenElements: true }))
       expect(base.onChangeBirthYear).toHaveBeenCalledWith('2001')
       fireEvent.press(getByTestId('years-choice-new'))
       expect(base.onSelectYears).toHaveBeenCalledWith('new')
