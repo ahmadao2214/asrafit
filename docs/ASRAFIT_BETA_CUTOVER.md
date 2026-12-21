@@ -47,7 +47,7 @@ The November 22 terms and privacy policy predate the versions in Git. Preserve t
 ## Remaining release checks
 
 - The approved [AF design](https://github.com/ahmadao2214/asrafit/issues/253) shipped on the web. Android preview 11 used the artwork with the old launcher name. Verify the updated installed label on both platforms, the Home Screen artwork, iPhone cold launch and TestFlight listing on the next separately approved builds.
-- The December 17 preview environment check passed. Production still uses a development Clerk instance and has Apple sign-in disabled. Follow the [production sign-in plan](PRODUCTION_AUTH_CUTOVER.md) before a production build or update. Keep the current APK and TestFlight destinations until replacement is authorized.
+- The app now uses the production Clerk instance with Apple sign-in on iPhone. See the [production sign-in guide](PRODUCTION_AUTH_CUTOVER.md). Keep the current APK and TestFlight destinations until replacement is authorized.
 
 ## What keeps its old name
 

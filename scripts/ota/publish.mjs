@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { profileForChannel, runtimeEnv } from '../release/channel-env.mjs'
 import { releaseEnvProblems, sharedBackendProblems } from '../release/env-check.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -53,27 +54,6 @@ export function parseArgs(argv) {
   return options
 }
 
-/**
- * The build profile that listens on a channel, with the env its builds were
- * made with, the EAS environment its stored variables come from (a profile
- * not named after one, like testflight, says so with `environment`), and
- * whether its builds go to the App Store side (TestFlight), not internal.
- */
-export function profileForChannel(easJson, channel) {
-  const found = Object.entries(easJson.build).find(([, profile]) => profile.channel === channel)
-  if (!found) throw new Error(`No eas.json build profile uses the channel "${channel}"`)
-  const [name, profile] = found
-  if (!profile.env?.EXPO_PUBLIC_CONVEX_URL) {
-    throw new Error(`eas.json profile "${name}" has no EXPO_PUBLIC_CONVEX_URL`)
-  }
-  return {
-    name,
-    env: profile.env,
-    environment: profile.environment ?? name,
-    store: profile.distribution !== 'internal',
-  }
-}
-
 const ENV_MARK = 'OTA_ENV:'
 
 /** The public variables and optional issuer `env:exec` printed, with eas.json's on top, as in an EAS build. */
@@ -89,6 +69,20 @@ export function exportEnv(printed, env) {
     ...env,
     EXPO_NO_DOTENV: '1',
   }
+}
+
+/**
+ * `eas update` resolves the runtime version again, with the variables stored on EAS over ours. A
+ * stored Apple flag that differs from eas.json's would send the update to other builds than the
+ * ones checked here.
+ */
+export function storedFlagProblems(printed, env) {
+  const name = 'EXPO_PUBLIC_APPLE_SIGN_IN'
+  const line = printed.split('\n').find((text) => text.startsWith(ENV_MARK))
+  const stored = line && JSON.parse(line.slice(ENV_MARK.length))[name]
+  return stored === undefined || stored === env[name]
+    ? []
+    : [`the ${name} stored on EAS differs from eas.json's`]
 }
 
 /** The bundle `eas update` uploads for a platform, as metadata.json names it. */
@@ -117,7 +111,7 @@ export function bundleProblems(bundle, env) {
 
 /**
  * Why the exported env can't go to a channel's builds, by name only. Only
- * production is gated; preview and development keep their dev sign-in.
+ * production is gated; the other channels skip this check.
  *
  * An update carries its EXPO_PUBLIC_ values in the bundle, so a production
  * update replaces the Clerk key of every production build on this runtime
@@ -172,12 +166,21 @@ export function shouldSkip(problems, { store }) {
   return store ? supersededOnly(problems) : problems.includes(NOT_LATEST)
 }
 
-function run(command, args, { env, quiet = false } = {}) {
+/**
+ * The env for reading what EAS stores: `env:exec` passes the shell's variables through, so an
+ * Apple flag set here would look like a stored one.
+ */
+export function storedEnvProbe(base = process.env) {
+  const { EXPO_PUBLIC_APPLE_SIGN_IN: _shell, ...rest } = base
+  return rest
+}
+
+function run(command, args, { env, base = process.env, quiet = false } = {}) {
   const result = spawnSync(command, args, {
     cwd: ROOT,
     // Only the guard reads the local issuer. Keep it out of Expo and let
     // env:exec report the EAS value independently for conflict detection.
-    env: { ...process.env, ...env, CONVEX_CLERK_ISSUER: undefined },
+    env: { ...base, ...env, CONVEX_CLERK_ISSUER: undefined },
     encoding: 'utf8',
     stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     maxBuffer: 64 * 1024 * 1024,
@@ -186,8 +189,8 @@ function run(command, args, { env, quiet = false } = {}) {
   return result
 }
 
-function output(command, args) {
-  const result = run(command, args, { quiet: true })
+function output(command, args, { env, base } = {}) {
+  const result = run(command, args, { env, base, quiet: true })
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`)
   }
@@ -223,7 +226,9 @@ async function main() {
   }
 
   const { runtimeVersion } = JSON.parse(
-    output('npx', ['expo-updates', 'runtimeversion:resolve', '--platform', platform])
+    output('npx', ['expo-updates', 'runtimeversion:resolve', '--platform', platform], {
+      env: runtimeEnv(easJson, channel),
+    })
   )
   // CI: a merge run and an hourly run can plan the same commit; publish it once
   if (skipIfSuperseded) {
@@ -254,16 +259,21 @@ async function main() {
     console.log(`Reaches build ${builds.map((build) => build.appBuildVersion).join(', ')}`)
   }
 
-  const publicEnv = exportEnv(
-    output(
-      'npx',
-      eas(
-        `env:exec ${environment} --non-interactive`,
-        `node -e "console.log('\\n${ENV_MARK}' + JSON.stringify(process.env))"`
-      )
+  const printedEnv = output(
+    'npx',
+    eas(
+      `env:exec ${environment} --non-interactive`,
+      `node -e "console.log('\\n${ENV_MARK}' + JSON.stringify(process.env))"`
     ),
-    env
+    { base: storedEnvProbe() }
   )
+  const publicEnv = exportEnv(printedEnv, env)
+  const storedProblems = storedFlagProblems(printedEnv, env)
+  if (storedProblems.length > 0) {
+    const text = `Not publishing to ${channel}: ${storedProblems.join('; ')}.`
+    if (!dryRun) throw new Error(text)
+    console.warn(`Dry run only. ${text}`)
+  }
 
   // Production updates reach athletes' phones: same identity gate as a production build
   const identityProblems = updateEnvProblems(channel, publicEnv, {

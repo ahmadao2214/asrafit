@@ -6,6 +6,7 @@ import type { Doc, Id, TableNames } from './_generated/dataModel'
 import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
 import { endAccessUnlessEligible } from './assistantAccess'
 import { genderValidator } from './schema'
+import { PROFILE_NAME_MAX, normalizeProfileName } from '../lib/profileName'
 
 /**
  * What the athlete agreed to in the First Run's checkbox: the terms version,
@@ -130,6 +131,27 @@ export const updateUser = mutation({
 
     await ctx.db.patch(userId, updateData)
     return await ctx.db.get(userId)
+  },
+})
+
+// Rename the signed-in athlete (#386). Only their own record, only the name:
+// trimmed, not empty, at most PROFILE_NAME_MAX characters. users.name is the
+// source of truth; sign-in doesn't rewrite it once the account exists.
+// expectedUserId is the account the sheet opened for: a save that lands after
+// another account signed in is refused instead of renaming that account.
+export const setName = mutation({
+  args: { name: v.string(), expectedUserId: v.id('users') },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    if (user._id !== args.expectedUserId) {
+      throw new ConvexError('This name was for another account.')
+    }
+    const name = normalizeProfileName(args.name)
+    if (name === null) {
+      throw new ConvexError(`Enter a name of 1 to ${PROFILE_NAME_MAX} characters.`)
+    }
+    await ctx.db.patch(user._id, { name })
+    return name
   },
 })
 

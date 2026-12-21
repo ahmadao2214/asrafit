@@ -326,6 +326,49 @@ describe('ExerciseFigure on a GPU', () => {
     expect(view.queryByTestId('exercise-figure-fallback')).toBeNull()
   })
 
+  it('hides a decorative canvas, and only the canvas: its fallback stays readable', async () => {
+    const gpu = installGpu()
+    const { createRenderer } = makeRenderers()
+    const view = render(
+      <ExerciseFigure
+        palette={PALETTE}
+        createRenderer={createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+        decorative
+        fallback={<Text>icon tile</Text>}
+      />
+    )
+    await flush()
+    const hidden = { includeHiddenElements: true }
+    expect(view.getByTestId('exercise-figure', hidden).props).toMatchObject({
+      'aria-hidden': true,
+      accessibilityElementsHidden: true,
+      importantForAccessibility: 'no-hide-descendants',
+    })
+    expect(view.queryByTestId('exercise-figure')).toBeNull()
+    await act(async () => gpu.fire('uncapturederror', { error: { message: 'device broke' } }))
+    // found without includeHiddenElements
+    expect(view.getByText('icon tile')).toBeTruthy()
+  })
+
+  it('leaves a canvas that is not decorative to assistive tech', async () => {
+    installGpu()
+    const { createRenderer } = makeRenderers()
+    const view = render(
+      <ExerciseFigure
+        palette={PALETTE}
+        createRenderer={createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+      />
+    )
+    await flush()
+    expect(view.getByTestId('exercise-figure').props['aria-hidden']).toBeUndefined()
+  })
+
   it('destroys the renderer and the device on unmount', async () => {
     const gpu = installGpu()
     const { made, createRenderer } = makeRenderers()
