@@ -6,9 +6,8 @@ import { ReplayExcludedSurface } from '../../../../components/ReplayExcludedSurf
 import { WorkoutReviewScreen } from '../../../../components/screens/training/WorkoutReviewScreen'
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
 import { useSessionReviewScreen } from '../../../../hooks/useSessionReviewScreen'
-import { useSportScheme } from '../../../../hooks/useSportScheme'
+import { useAthleteTheme } from '../../../../hooks/useAthleteTheme'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../../lib/athleteTabs'
-import { DEFAULT_SPORT } from '../../../../lib/sportTokens'
 
 /**
  * A finished session's review, by session id. History opens it from a row;
@@ -28,7 +27,8 @@ export default function SessionReviewRoute() {
 
 function SessionReviewContent() {
   const router = useRouter()
-  const scheme = useSportScheme()
+  // The athlete's sport, live; while it is unknown the route stays on its loading screen (#264)
+  const { sport, scheme, sportPending } = useAthleteTheme()
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>()
   // History opens this, so Back goes to History unless another tab is named
   const origin = from ? workoutOriginTab(from) : 'history'
@@ -55,18 +55,14 @@ function SessionReviewContent() {
 
   if (screen.status === 'signed-out') {
     return (
-      <WorkoutStatusScreen
-        sport={DEFAULT_SPORT}
-        scheme={scheme}
-        message="Please log in to view workouts"
-      />
+      <WorkoutStatusScreen sport={sport} scheme={scheme} message="Please log in to view workouts" />
     )
   }
 
-  if (screen.status === 'loading') {
+  if (screen.status === 'loading' || sportPending) {
     return (
       <WorkoutStatusScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         loading
         message="Loading workout…"
@@ -78,7 +74,7 @@ function SessionReviewContent() {
   if (screen.status === 'missing' || !screen.data) {
     return (
       <WorkoutStatusScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         message="Workout not found"
         reportable
@@ -91,7 +87,7 @@ function SessionReviewContent() {
 
   return (
     <WorkoutReviewScreen
-      sport={DEFAULT_SPORT}
+      sport={sport}
       scheme={scheme}
       onBack={handleBack}
       data={screen.data}

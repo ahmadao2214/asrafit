@@ -24,6 +24,14 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
+// The athlete's sport as useAthleteTheme gives it (#264): basketball unless a test says otherwise
+const mockTheme: { sport: string; sportPending: boolean } = {
+  sport: 'basketball',
+  sportPending: false,
+}
+jest.mock('../../hooks/useAthleteTheme', () => ({
+  useAthleteTheme: () => ({ ...mockTheme, scheme: 'whiteboard', program: undefined }),
+}))
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -104,5 +112,50 @@ describe('athlete tab layout', () => {
     )?.color
     expect(color).toBe(sportTheme('basketball', 'whiteboard').marker.hex)
     expect(String(color).toUpperCase()).not.toBe('#2563EB')
+  })
+
+  describe("on the athlete's sport (#264)", () => {
+    const labelColor = (getByTestId: (id: string) => any, tab = 'history') => {
+      const label = getByTestId(`tab-${tab}-label`)
+      return (
+        Array.isArray(label.props.style)
+          ? Object.assign({}, ...label.props.style)
+          : label.props.style
+      )?.color
+    }
+
+    afterEach(() => {
+      mockTheme.sport = 'basketball'
+      mockTheme.sportPending = false
+    })
+
+    it("paints the active tab in a soccer athlete's marker, not basketball's", () => {
+      mockTheme.sport = 'soccer'
+      const { getByTestId } = render(
+        <AthleteTabBar state={stateAt('history')} navigateToTab={jest.fn()} />,
+        { wrapper }
+      )
+      expect(labelColor(getByTestId)).toBe(sportTheme('soccer', 'whiteboard').marker.hex)
+      expect(labelColor(getByTestId)).not.toBe(sportTheme('basketball', 'whiteboard').marker.hex)
+    })
+
+    it('repaints when the sport changes, without a remount', () => {
+      const props = { state: stateAt('profile'), navigateToTab: jest.fn() }
+      const { getByTestId, rerender } = render(<AthleteTabBar {...props} />, { wrapper })
+      const color = () => labelColor(getByTestId, 'profile')
+      expect(color()).toBe(sportTheme('basketball', 'whiteboard').marker.hex)
+      mockTheme.sport = 'track'
+      rerender(<AthleteTabBar {...props} />)
+      expect(color()).toBe(sportTheme('track', 'whiteboard').marker.hex)
+    })
+
+    it('draws nothing while the sport is unknown, never the default sport', () => {
+      mockTheme.sportPending = true
+      const { queryByTestId } = render(
+        <AthleteTabBar state={stateAt('history')} navigateToTab={jest.fn()} />,
+        { wrapper }
+      )
+      expect(queryByTestId('athlete-tab-bar')).toBeNull()
+    })
   })
 })

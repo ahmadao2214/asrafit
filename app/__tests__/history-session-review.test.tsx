@@ -71,6 +71,8 @@ jest.mock('convex/react', () => ({
     if (name === 'getById')
       return mockTemplate === undefined ? undefined : { template: mockTemplate }
     if (name === 'getWorkoutWithScaling') return mockPreviewToday
+    // The athlete's program, for the sport (useAthleteTheme): loaded, with no sport, so the default
+    if (name === 'getCurrentProgramState') return null
     return undefined
   },
 }))
@@ -82,6 +84,7 @@ jest.mock('../../convex/_generated/api', () => ({
       getById: 'getById',
     },
     programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
+    userPrograms: { getCurrentProgramState: 'getCurrentProgramState' },
   },
 }))
 

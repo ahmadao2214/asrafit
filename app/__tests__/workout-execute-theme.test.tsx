@@ -74,7 +74,7 @@ jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanim
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 // Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
 // and the scheme is whatever useSportScheme gives (mocked or real), as before.
-const mockAthlete = { sport: 'basketball' }
+const mockAthlete = { sport: 'basketball', sportPending: false }
 // the figure's hook, watched: Execute must hand it the athlete's sport and scheme
 const mockDemoFigure = jest.fn()
 jest.mock('../../components/screens/training/ExerciseDemoCard', () => {
@@ -92,6 +92,7 @@ jest.mock('../../components/screens/training/ExerciseDemoCard', () => {
 jest.mock('../../hooks/useAthleteTheme', () => ({
   useAthleteTheme: () => ({
     sport: mockAthlete.sport,
+    sportPending: mockAthlete.sportPending,
     scheme: (
       require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
     ).useSportScheme(),
@@ -103,6 +104,7 @@ jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => mockSchem
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
+import { sportTheme } from '../../lib/sportTokens'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -130,6 +132,7 @@ describe('Workout execution on the sport theme', () => {
   afterEach(() => {
     mockScheme = 'whiteboard'
     mockAthlete.sport = 'basketball'
+    mockAthlete.sportPending = false
   })
 
   it.each(SPORT_SCHEMES)(
@@ -191,5 +194,28 @@ describe('Workout execution on the sport theme', () => {
       colors.marker,
       undefined,
     ])
+  })
+
+  // #264: logging wears the athlete's sport, not basketball's
+  it.each(
+    SPORT_SCHEMES.flatMap((scheme) =>
+      (['soccer', 'track'] as const).map((sport) => [sport, scheme] as const)
+    )
+  )("strokes the set in hand with a %s athlete's %s marker", (sport, scheme) => {
+    mockScheme = scheme
+    mockAthlete.sport = sport
+    const { getByTestId } = renderSession()
+    const row = paint(getByTestId('execute-set-3'))
+    expect(row.borderColor ?? row.borderTopColor).toBe(sportTheme(sport, scheme).marker.hex)
+    expect(row.borderColor ?? row.borderTopColor).not.toBe(
+      sportTheme('basketball', scheme).marker.hex
+    )
+  })
+
+  it("holds the loading screen while the athlete's sport is unknown", () => {
+    mockAthlete.sportPending = true
+    const { getByTestId, queryByTestId } = renderSession()
+    expect(getByTestId('execute-loading')).toBeTruthy()
+    expect(queryByTestId('execute')).toBeNull()
   })
 })

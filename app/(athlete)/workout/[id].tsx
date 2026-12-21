@@ -5,11 +5,10 @@ import { ReplayExcludedSurface } from '../../../components/ReplayExcludedSurface
 import { WorkoutDetailScreen } from '../../../components/screens/training/WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../../../components/screens/training/WorkoutReviewScreen'
 import { WorkoutStatusScreen } from '../../../components/screens/training/WorkoutStatusScreen'
-import { useSportScheme } from '../../../hooks/useSportScheme'
+import { useAthleteTheme } from '../../../hooks/useAthleteTheme'
 import { useWorkoutDetailScreen } from '../../../hooks/useWorkoutDetailScreen'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../lib/athleteTabs'
 import { leaveProgramWorkout, returnToProgram } from '../../../lib/programReturn'
-import { DEFAULT_SPORT } from '../../../lib/sportTokens'
 
 /**
  * Workout detail.
@@ -34,7 +33,8 @@ export default function WorkoutDetailRoute() {
 
 function WorkoutDetailContent() {
   const router = useRouter()
-  const scheme = useSportScheme()
+  // The athlete's sport, live; while it is unknown the route stays on its loading screen (#264)
+  const { sport, scheme, sportPending } = useAthleteTheme()
   const { id, from, sheet } = useLocalSearchParams<{ id: string; from?: string; sheet?: string }>()
   // The tab the workout was opened from: Program passes `from=program`
   const origin = workoutOriginTab(from)
@@ -70,18 +70,14 @@ function WorkoutDetailContent() {
 
   if (screen.status === 'signed-out') {
     return (
-      <WorkoutStatusScreen
-        sport={DEFAULT_SPORT}
-        scheme={scheme}
-        message="Please log in to view workouts"
-      />
+      <WorkoutStatusScreen sport={sport} scheme={scheme} message="Please log in to view workouts" />
     )
   }
 
-  if (screen.status === 'loading') {
+  if (screen.status === 'loading' || sportPending) {
     return (
       <WorkoutStatusScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         loading
         message="Loading workout…"
@@ -98,7 +94,7 @@ function WorkoutDetailContent() {
   const body =
     screen.status === 'review' && screen.review ? (
       <WorkoutReviewScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         onBack={handleBack}
         onReport={onReport}
@@ -106,7 +102,7 @@ function WorkoutDetailContent() {
       />
     ) : screen.detail ? (
       <WorkoutDetailScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         onBack={handleBack}
         onReport={onReport}
@@ -117,7 +113,7 @@ function WorkoutDetailContent() {
   if (!body) {
     return (
       <WorkoutStatusScreen
-        sport={DEFAULT_SPORT}
+        sport={sport}
         scheme={scheme}
         message="Workout not found"
         reportable
@@ -138,7 +134,7 @@ function WorkoutDetailContent() {
           source="workout_detail"
           screenRoute={report.review ? 'workout_review' : 'workout_detail'}
           workoutContext={report.workout}
-          sport={DEFAULT_SPORT}
+          sport={sport}
           scheme={scheme}
         />
       ) : null}
