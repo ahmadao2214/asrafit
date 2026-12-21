@@ -4,7 +4,6 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme } from '../../../../lib/sportTokens'
 import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
-import { SAMPLE_HISTORY_JOURNAL } from '../../../../lib/__tests__/fixtures/historyJournal'
 import { HistoryScreen, sessionMeta } from '../HistoryScreen'
 import { MaxSheet } from '../MaxSheet'
 import { SAMPLE_MAXES } from '../maxes'
@@ -76,14 +75,7 @@ describe('History, with real-data states', () => {
     expect(own.getByTestId('history-tab-bar')).toBeTruthy()
     const hosted = renderIt(<HistoryScreen sport="basketball" scheme="chalkboard" hostTabBar />)
     expect(hosted.queryByTestId('history-tab-bar')).toBeNull()
-    const empty = renderIt(
-      <HistoryEmptyScreen
-        sport="basketball"
-        scheme="chalkboard"
-        journal={SAMPLE_HISTORY_JOURNAL}
-        hostTabBar
-      />
-    )
+    const empty = renderIt(<HistoryEmptyScreen sport="basketball" scheme="chalkboard" hostTabBar />)
     expect(empty.queryByTestId('history-empty-tab-bar')).toBeNull()
     expect(empty.getByTestId('history-empty-start')).toBeTruthy()
   })

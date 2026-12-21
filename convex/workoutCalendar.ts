@@ -831,7 +831,6 @@ export const getFullProgramCalendar = query({
           isCompleted: boolean
           isToday: boolean
           isInProgress: boolean
-          isOpenSlot?: boolean
           isLocked: boolean // Phase not yet unlocked (visible but not draggable)
           completedOnDate?: string
         }>
@@ -910,7 +909,6 @@ export const getFullProgramCalendar = query({
               // isToday follows the date, not the slot - gradient shows on today's workout
               isToday: isTodayDate && !isCompleted,
               isInProgress,
-              ...(openHere ? { isOpenSlot: true } : {}),
               isLocked,
               completedOnDate: doneBy?.completedAt
                 ? formatDateISO(athleteDate(doneBy.completedAt, args))

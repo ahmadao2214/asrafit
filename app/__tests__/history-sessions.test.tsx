@@ -8,9 +8,6 @@ let mockProgress: { daysCompleted: number; weeksOnPlan: number } | null | undefi
 let mockProgram: { sportName?: string | null } | null | undefined = null
 // The session Today offers to resume (`getCurrentSession`)
 let mockCurrent: { _id: string } | null | undefined = null
-// Program's calendar (`getFullProgramCalendar`); null when there is no plan
-let mockCalendar: { calendarData: Record<string, unknown> } | null | undefined = null
-const mockCalendarArgs: unknown[] = []
 const mockProgressArgs: unknown[] = []
 const mockQueryNames: string[] = []
 const mockNavigate = jest.fn()
@@ -26,10 +23,6 @@ jest.mock('convex/react', () => ({
     }
     if (name === 'userPrograms.getCurrentProgramState') return mockProgram
     if (name === 'gppWorkoutSessions.getCurrentSession') return mockCurrent
-    if (name === 'workoutCalendar.getFullProgramCalendar') {
-      mockCalendarArgs.push(args)
-      return args === 'skip' ? undefined : mockCalendar
-    }
     return undefined
   },
 }))
@@ -45,7 +38,6 @@ jest.mock('../../convex/_generated/api', () => ({
       getCurrentProgramState: 'userPrograms.getCurrentProgramState',
     },
     workoutSessions: { getHistory: 'workoutSessions.getHistory' },
-    workoutCalendar: { getFullProgramCalendar: 'workoutCalendar.getFullProgramCalendar' },
   },
 }))
 
@@ -106,8 +98,6 @@ describe('History tab', () => {
     mockProgress = null
     mockProgram = null
     mockCurrent = null
-    mockCalendar = null
-    mockCalendarArgs.length = 0
     mockQueryNames.length = 0
     mockProgressArgs.length = 0
     mockNavigate.mockReset()
@@ -302,104 +292,19 @@ describe('History tab', () => {
     expect(getByTestId('history-session-quit-trail', { includeHiddenElements: true })).toBeTruthy()
   })
 
-  const localISO = (date: Date) =>
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-  const planned = (name: string) => ({
-    templateId: name,
-    name,
-    phase: 'GPP',
-    week: 1,
-    day: 1,
-    exerciseCount: 5,
-    estimatedDurationMinutes: 40,
-    isCompleted: false,
-  })
-  const plannedToday = (name: string) => {
-    const today = localISO(new Date())
-    return { calendarData: { [today]: { date: today, workouts: [planned(name)] } } }
-  }
-
-  it("shows History empty as this week of the athlete's own plan, with today's workout", () => {
-    const today = localISO(new Date())
-    mockCalendar = plannedToday('Upper Push/Pull')
+  it('shows History empty as the board screen, with the play already drawn', () => {
     const rendered = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(rendered.getByText('Your training week')).toBeTruthy()
-    expect(rendered.getByText('Your first entry goes here')).toBeTruthy()
-    expect(rendered.getByTestId(`history-empty-day-${today}-status`)).toHaveTextContent('Plan')
-    expect(rendered.getByTestId('history-empty-focus-title')).toHaveTextContent('Upper Push/Pull')
-    expect(rendered.getByTestId('history-empty-focus-body')).toHaveTextContent(
-      '40 min · 5 exercises'
-    )
-    // The journal replaces the drawn play
-    expect(boardsOf(rendered)).toHaveLength(0)
+    expect(rendered.getByText('No workouts logged yet')).toBeTruthy()
+    expect(boardsOf(rendered)).toHaveLength(1)
     expect(paint(rendered.getByTestId('history-empty')).backgroundColor).toBe(
       sportTheme('basketball', mockScheme).boardSurface.hex
     )
   })
 
-  it("reads the plan with Today's day args, and only while History is empty", () => {
-    render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(mockCalendarArgs[mockCalendarArgs.length - 1]).toEqual({
-      today: localISO(new Date()),
-      timezoneOffsetMinutes: new Date().getTimezoneOffset(),
-    })
-    mockCalendarArgs.length = 0
-    mockSessions = [session({})]
-    render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(mockCalendarArgs.every((args) => args === 'skip')).toBe(true)
-  })
-
-  it('stays loading until the plan arrives', () => {
-    mockCalendar = undefined
-    const { getByTestId, queryByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByTestId('history-loading')).toBeTruthy()
-    expect(queryByTestId('history-empty')).toBeNull()
-  })
-
-  it('says there is no plan yet, with no made-up week, when the athlete has none', () => {
-    mockCalendar = null
-    const { getByTestId, queryByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByTestId('history-empty-focus-title')).toHaveTextContent('No plan yet')
-    expect(queryByTestId('history-empty-week')).toBeNull()
+  it("sends the athlete to today's workout from History empty", () => {
+    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
     fireEvent.press(getByTestId('history-empty-start'))
     expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
-  })
-
-  it('opens the exact planned workout even if an older one was missed', () => {
-    const yesterday = new Date()
-    yesterday.setDate(yesterday.getDate() - 1)
-    const date = localISO(yesterday)
-    mockCalendar = {
-      calendarData: {
-        [date]: { date, workouts: [planned('Earlier workout')] },
-        ...plannedToday('Lower Body Foundation').calendarData,
-      },
-    }
-    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByTestId('history-empty-start')).toHaveTextContent('View workout')
-    fireEvent.press(getByTestId('history-empty-start'))
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/(athlete)/workout/[id]',
-      params: { id: 'Lower Body Foundation', from: 'history' },
-    })
-  })
-
-  it('opens Program on a rest day', () => {
-    mockCalendar = { calendarData: {} }
-    const { getByTestId } = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(getByTestId('history-empty-focus-title')).toHaveTextContent('Take today to recover')
-    fireEvent.press(getByTestId('history-empty-start'))
-    expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/program')
-  })
-
-  it('switches from the journal to the list once the first workout is saved', () => {
-    mockCalendar = plannedToday('Lower Body Foundation')
-    const view = render(<HistoryPage />, { wrapper: AllTheProviders })
-    expect(view.getByTestId('history-empty')).toBeTruthy()
-    mockSessions = [session({ totalDurationSeconds: 32 * 60 })]
-    view.rerender(<HistoryPage />)
-    expect(view.queryByTestId('history-empty')).toBeNull()
-    expect(view.getByTestId('history-session-session_1-status')).toHaveTextContent('Done')
   })
 
   it("paints in the athlete's sport", () => {

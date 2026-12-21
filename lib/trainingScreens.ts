@@ -431,8 +431,6 @@ export interface CalendarWorkoutInput {
   isCompleted: boolean
   isToday?: boolean
   isInProgress?: boolean
-  /** Only the session’s own occurrence. isInProgress locks every repeat against moves. */
-  isOpenSlot?: boolean
   isLocked?: boolean
 }
 

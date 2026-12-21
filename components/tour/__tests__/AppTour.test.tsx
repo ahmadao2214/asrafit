@@ -11,7 +11,6 @@ import {
   TODAY_REST_DAY,
 } from '../../screens/training/__tests__/fixtures/todayProgram'
 import { HistoryEmptyScreen } from '../../screens/record/HistoryEmptyScreen'
-import { SAMPLE_HISTORY_JOURNAL } from '../../../lib/__tests__/fixtures/historyJournal'
 import { HistoryScreen } from '../../screens/record/HistoryScreen'
 import { ProfileScreen } from '../../screens/record/ProfileScreen'
 import { TextScalePreview } from '../../system'
@@ -84,7 +83,7 @@ function Tabs({
       )
     case 'history':
       return empty ? (
-        <HistoryEmptyScreen {...theme} journal={SAMPLE_HISTORY_JOURNAL} onAction={mockAction} />
+        <HistoryEmptyScreen {...theme} onStartWorkout={mockAction} />
       ) : (
         <HistoryScreen
           {...theme}

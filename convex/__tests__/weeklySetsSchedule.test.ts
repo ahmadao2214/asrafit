@@ -833,7 +833,6 @@ describe('a started or finished workout keeps its own dose (Astra review)', () =
       .filter((card) => card.isInProgress)
     // Program can't offer a move that the mutation refuses
     expect(open.map((card) => `W${card.week}D${card.day}`)).toEqual(['W5D1', 'W6D1', 'W7D1'])
-    expect(open.filter((card) => card.isOpenSlot).map((card) => card.week)).toEqual([5])
   })
 
   it('an open session from before snapshots previews at its old dose, as Execute shows it', async () => {

@@ -2,9 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { HistorySession, HistoryWeek } from '../components/screens/record/HistoryScreen'
-import { historyJournalFrom, type HistoryJournal } from '../lib/historyJournal'
 import { groupHistoryWeeks, historySessionTarget, historySummary } from '../lib/historyScreen'
-import { athleteDayOf, type CalendarDataInput } from '../lib/trainingScreens'
 import { localDayArgs } from '../lib/weeksOnPlan'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
@@ -12,7 +10,7 @@ import { useCurrentDate } from './useCurrentDate'
 
 export type HistoryScreenState =
   | { kind: 'loading' }
-  | { kind: 'empty'; journal: HistoryJournal }
+  | { kind: 'empty' }
   | { kind: 'sessions'; weeks: HistoryWeek[]; summary: string }
 
 /** Where History can send the athlete. The route owns the router. */
@@ -39,38 +37,22 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   // The one session Today offers to resume; every other unfinished one is listed here
   const resumable = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
 
-  const weeks = useMemo(
-    () =>
-      sessions === undefined || resumable === undefined
-        ? null
-        : groupHistoryWeeks(sessions, today, resumable?._id ?? null),
-    [sessions, resumable, today]
-  )
-  const count = weeks?.reduce((sum, week) => sum + week.sessions.length, 0) ?? null
-  // Only an empty History reads the plan, with the args Today and Program
-  // send, so it shares their subscription rather than adding one
-  const calendarArgs = useMemo(
-    () => (user && count === 0 ? athleteDayOf(today) : 'skip'),
-    [user, count, today]
-  )
-  const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, calendarArgs)
-
   let state: HistoryScreenState
-  if (authLoading || sportPending || weeks === null || count === null || progress === undefined) {
+  if (
+    authLoading ||
+    sportPending ||
+    sessions === undefined ||
+    progress === undefined ||
+    resumable === undefined
+  ) {
     state = { kind: 'loading' }
-  } else if (count === 0) {
-    state =
-      calendar === undefined
-        ? { kind: 'loading' }
-        : {
-            kind: 'empty',
-            journal: historyJournalFrom({
-              calendar: (calendar?.calendarData as CalendarDataInput | undefined) ?? null,
-              now: today,
-            }),
-          }
   } else {
-    state = { kind: 'sessions', weeks, summary: historySummary(progress, count) }
+    const weeks = groupHistoryWeeks(sessions, today, resumable?._id ?? null)
+    const count = weeks.reduce((sum, week) => sum + week.sessions.length, 0)
+    state =
+      count === 0
+        ? { kind: 'empty' }
+        : { kind: 'sessions', weeks, summary: historySummary(progress, count) }
   }
 
   const onOpenSession = useCallback(

@@ -6,7 +6,6 @@ import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { CheckInScreen } from '../CheckInScreen'
 import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
-import { SAMPLE_HISTORY_JOURNAL } from '../../../../lib/__tests__/fixtures/historyJournal'
 import { HistoryScreen, SAMPLE_HISTORY_WEEKS, sessionMeta } from '../HistoryScreen'
 import { SAMPLE_MAXES, parsePounds } from '../maxes'
 import { ReassessmentMaxesScreen } from '../ReassessmentMaxesScreen'
@@ -55,7 +54,7 @@ function expectNoForbiddenCopy(rendered: ReturnType<typeof render>) {
 
 describe('HistoryEmptyScreen', () => {
   it.each(SCHEMES)(
-    'paints boardSurface, shows the week journal, and one neutral start button on %s',
+    'paints boardSurface, draws one program board, and one neutral start button on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
       const onStartWorkout = jest.fn()
@@ -64,8 +63,7 @@ describe('HistoryEmptyScreen', () => {
         <HistoryEmptyScreen
           sport="basketball"
           scheme={scheme}
-          journal={SAMPLE_HISTORY_JOURNAL}
-          onAction={onStartWorkout}
+          onStartWorkout={onStartWorkout}
           onSelectTab={onSelectTab}
         />,
         { wrapper: AllTheProviders }
@@ -74,10 +72,9 @@ describe('HistoryEmptyScreen', () => {
       expect(flatStyle(rendered.getByTestId('history-empty')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      expect(rendered.getByTestId('history-empty-week')).toBeTruthy()
-      expect(boardsOf(rendered)).toHaveLength(0)
-      expect(rendered.getByText('Your training week')).toBeTruthy()
-      expect(rendered.getByText('Your first entry goes here')).toBeTruthy()
+      expect(rendered.getByTestId('history-empty-board')).toBeTruthy()
+      expect(boardsOf(rendered)).toHaveLength(1)
+      expect(rendered.getByText('No workouts logged yet')).toBeTruthy()
 
       const start = rendered.getByTestId('history-empty-start')
       const startStyle = flatStyle(start)

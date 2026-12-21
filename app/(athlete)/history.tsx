@@ -6,8 +6,8 @@ import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadi
 import { useHistoryScreen } from '../../hooks/useHistoryScreen'
 
 /**
- * History tab. Before the first finished session it is a weekly journal of
- * the athlete's own plan (History empty); after, an instrument screen listing
+ * History tab. Before the first finished session it is the board screen with
+ * the play already drawn (History empty); after, an instrument screen listing
  * sessions by week, with progress and weeks on plan under the title.
  *
  * A finished session opens its review; one not finished opens its workout's
@@ -40,18 +40,12 @@ export default function HistoryPage() {
   }
 
   if (state.kind === 'empty') {
-    const { action } = state.journal
     return (
       <HistoryEmptyScreen
         sport={sport}
         scheme={scheme}
         hostTabBar
-        journal={state.journal}
-        onAction={() =>
-          action.target === 'workout'
-            ? navigation.toWorkout(action.templateId)
-            : router.navigate(action.target === 'program' ? '/(athlete)/program' : '/(athlete)')
-        }
+        onStartWorkout={() => router.navigate('/(athlete)')}
       />
     )
   }

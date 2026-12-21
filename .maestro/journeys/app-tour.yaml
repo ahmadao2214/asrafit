@@ -59,12 +59,8 @@ url: ${VERIFY_URL}
     visible:
       id: tour-hint-history
     timeout: 15000
-# History empty is the weekly journal of this persona's own plan (no sessions yet)
-- assertVisible: "Your first entry goes here"
+- assertVisible: "No workouts logged yet"
 - assertVisible: ".*sets and loads.*"
-- assertVisible: "Your training week"
-- assertVisible: "This week · .*"
-- assertNotVisible: "(?i)no workouts logged yet"
 - takeScreenshot: 04-history
 - tapOn: "See Profile"
 - extendedWaitUntil:
@@ -94,35 +90,4 @@ url: ${VERIFY_URL}
     id: tour-offer
 - assertNotVisible:
     id: tour-hint-week
-# Once the tour ends the journal has a direct link to the workout it names.
-- tapOn: "History"
-- extendedWaitUntil:
-    visible:
-      id: history-empty-week
-    timeout: 15000
-- assertVisible: "Your first entry goes here"
-- assertNotVisible:
-    id: tour-hint-history
-- takeScreenshot: 07-journal
-# The fixture starts on a UTC date. A browser west of UTC can still be on
-# the previous day's recovery screen. Verify whichever link the journal offers.
-- assertVisible: "View (workout|program)"
-- runFlow:
-    when:
-      visible: "View workout"
-    commands:
-      - tapOn: "View workout"
-      - extendedWaitUntil:
-          visible:
-            id: workout-detail-title
-          timeout: 15000
-- runFlow:
-    when:
-      visible: "View program"
-    commands:
-      - tapOn: "View program"
-      - extendedWaitUntil:
-          visible:
-            id: "program-session-.*|.*Open workout."
-          timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml
