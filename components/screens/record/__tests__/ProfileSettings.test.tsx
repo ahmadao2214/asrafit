@@ -388,6 +388,50 @@ describe('MaxSheet', () => {
     }
   )
 
+  it('says why a set with no reps blocks Save, and counts only valid maxes (#374)', () => {
+    const onSave = jest.fn()
+    const rendered = render(
+      <MaxSheet
+        open
+        onOpenChange={jest.fn()}
+        sport="basketball"
+        scheme="chalkboard"
+        lifts={SAMPLE_UNSET_MAXES}
+        onSave={onSave}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    fireEvent.changeText(rendered.getByTestId('max-sheet-back_squat-weight'), '135')
+    fireEvent.changeText(rendered.getByTestId('max-sheet-back_squat-reps'), '5')
+    fireEvent.changeText(rendered.getByTestId('max-sheet-bench_press-weight'), '95')
+
+    expect(rendered.getByTestId('max-sheet-bench_press-invalid')).toHaveTextContent(
+      'Enter reps (1 for a known max).'
+    )
+    // Reps are never filled in for the athlete
+    expect(rendered.getByTestId('max-sheet-bench_press-reps')).toHaveDisplayValue('')
+    expect(rendered.queryByTestId('max-sheet-back_squat-invalid')).toBeNull()
+    let save = rendered.getByTestId('max-sheet-save')
+    expect(save.props.accessibilityState).toMatchObject({ disabled: true })
+    expect(save).toHaveTextContent('Save max')
+    fireEvent.press(save)
+    expect(onSave).not.toHaveBeenCalled()
+
+    fireEvent.changeText(rendered.getByTestId('max-sheet-bench_press-reps'), '1')
+    expect(rendered.queryByTestId('max-sheet-bench_press-invalid')).toBeNull()
+    fireEvent.changeText(rendered.getByTestId('max-sheet-trap_bar_deadlift-weight'), '225')
+    fireEvent.changeText(rendered.getByTestId('max-sheet-trap_bar_deadlift-reps'), '10')
+
+    save = rendered.getByTestId('max-sheet-save')
+    expect(save).toHaveTextContent('Save 3 maxes')
+    fireEvent.press(save)
+    expect(onSave).toHaveBeenCalledWith([
+      { slug: 'back_squat', oneRepMax: 158 },
+      { slug: 'bench_press', oneRepMax: 95 },
+      { slug: 'trap_bar_deadlift', oneRepMax: 300 },
+    ])
+  })
+
   it('will not save a zero max', () => {
     const onSave = jest.fn()
     const rendered = render(
