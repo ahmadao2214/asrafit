@@ -578,6 +578,83 @@ describe('native no-auto-advance flow', () => {
   })
 })
 
+describe('app settings skin tone journey (#250)', () => {
+  const flowText = fs.readFileSync(path.join(root, '.maestro/journeys/app-settings.yaml'), 'utf8')
+  // Every command in order, with the commands inside repeat and runFlow blocks
+  const steps = []
+  const walk = (commands) => {
+    for (const command of commands || []) {
+      const name = typeof command === 'string' ? command : Object.keys(command)[0]
+      const args = typeof command === 'string' ? null : command[name]
+      const target = args?.visible || args?.notVisible || args
+      steps.push({ name, id: target?.id, gone: Boolean(args?.notVisible) })
+      if (name === 'repeat' || name === 'runFlow') walk(args?.commands)
+    }
+  }
+  walk(parse(flowText.split(/^---$/m)[1]))
+  const skinIds = [
+    ...new Set(steps.map((s) => s.id).filter((id) => id?.startsWith('settings-skin-tone'))),
+  ]
+
+  it('chooses a tone, sees it on the row, and restores the default', () => {
+    const row = (tone) => `settings-skin-tone|Skin tone, ${tone}`
+    const reset = 'settings-skin-tone-reset|Use default skin tone, Medium light'
+    const order = [
+      (s) => s.name === 'tapOn' && s.id === row('Medium light'),
+      (s) => s.name === 'assertNotVisible' && s.id === reset,
+      (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-d|Medium dark skin tone',
+      (s) => s.name === 'assertVisible' && s.id === reset,
+      (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-done|Done',
+      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === row('Medium dark'),
+      (s) => s.name === 'tapOn' && s.id === row('Medium dark'),
+      (s) => s.name === 'tapOn' && s.id === reset,
+      (s) => s.name === 'extendedWaitUntil' && s.gone && s.id === reset,
+      (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-done|Done',
+      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === row('Medium light'),
+    ]
+    let from = 0
+    const found = order.map((predicate) => {
+      const at = steps.findIndex((s, i) => i >= from && predicate(s))
+      if (at >= 0) from = at + 1
+      return at >= 0
+    })
+    expect(found).toEqual(order.map(() => true))
+  })
+
+  it('only names skin-tone testIDs and labels the Settings screen and sheet render', () => {
+    const sheet = fs.readFileSync(path.join(root, 'components/settings/SkinToneSheet.tsx'), 'utf8')
+    const screen = fs.readFileSync(
+      path.join(root, 'components/screens/record/SettingsScreen.tsx'),
+      'utf8'
+    )
+    const toneSource = fs.readFileSync(path.join(root, 'lib/exerciseFigure/skinTone.ts'), 'utf8')
+    const labels = Object.fromEntries(
+      [...toneSource.matchAll(/^ {2}([a-e]): \{\n {4}label: '([^']+)'/gm)].map((m) => [m[1], m[2]])
+    )
+    expect(Object.keys(labels)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(toneSource).toContain("DEFAULT_SKIN_TONE: SkinTone = 'b'")
+    expect(screen).toContain("testID = 'settings'")
+    expect(screen).toContain('testID={`${testID}-skin-tone`}')
+    expect(sheet).toContain('testID={`settings-skin-tone-${tone}`}')
+    expect(sheet).toContain('accessibilityLabel={`${skinToneLabel(tone)} skin tone`}')
+    expect(sheet).toContain('testID="settings-skin-tone-done"')
+    expect(sheet).toContain('testID="settings-skin-tone-reset"')
+    expect(sheet).toContain(
+      'accessibilityLabel={`Use default skin tone, ${skinToneLabel(DEFAULT_SKIN_TONE)}`}'
+    )
+    const known = new Set([
+      'settings-skin-tone-done|Done',
+      `settings-skin-tone-reset|Use default skin tone, ${labels.b}`,
+      ...Object.values(labels).map((label) => `settings-skin-tone|Skin tone, ${label}`),
+      ...Object.entries(labels).map(
+        ([tone, label]) => `settings-skin-tone-${tone}|${label} skin tone`
+      ),
+    ])
+    expect(skinIds.length).toBeGreaterThan(0)
+    expect(skinIds.filter((id) => !known.has(id))).toEqual([])
+  })
+})
+
 describe('nightly-only flows', () => {
   it('leaves the nightly-only flows out of pull request runs and keeps them everywhere else', () => {
     const available = listWebFlows()
