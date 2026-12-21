@@ -98,10 +98,16 @@ export function SystemSheet({
   // portal inside it before or after keyboardDidShow, even between taps.
   const { height: paneHeight } = useWindowDimensions()
   const resizedBy = viewportHeight > 0 ? Math.max(0, paneHeight - viewportHeight) : 0
-  // The reported IME height excludes the navigation bar.
+  // The IME height excludes the navigation bar. Capture its inset when the
+  // sheet opens, before the safe area can expand to include the keyboard.
+  const [barInset, setBarInset] = useState<number | null>(null)
+  useEffect(() => {
+    if (!open) setBarInset(null)
+    else if (avoidKeyboard) setBarInset((current) => current ?? insets.bottom)
+  }, [avoidKeyboard, open, insets.bottom])
   const keyboardInset =
     avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
-      ? Math.max(0, keyboardHeight + insets.bottom - resizedBy)
+      ? Math.max(0, keyboardHeight + (barInset ?? insets.bottom) - resizedBy)
       : 0
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)

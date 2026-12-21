@@ -5,8 +5,10 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { SystemSheet } from '../SystemSheet'
 
+let mockBottomInset = 34
+
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+  useSafeAreaInsets: () => ({ top: 44, bottom: mockBottomInset, left: 0, right: 0 }),
 }))
 
 jest.mock('../../../hooks/useReducedMotion', () => ({
@@ -68,6 +70,7 @@ describe('SystemSheet focused-field reveal', () => {
       value: originalOS,
     })
     act(() => Dimensions.set({ window: originalWindow, screen }))
+    mockBottomInset = 34
     jest.restoreAllMocks()
     jest.useRealTimers()
   })
@@ -90,6 +93,16 @@ describe('SystemSheet focused-field reveal', () => {
     expect(margin()).toBe(246)
     act(() => emit('keyboardDidHide'))
     expect(margin()).toBe(0)
+  })
+
+  it('counts the navigation bar once when the safe area expands to include Gboard', () => {
+    setOS('android')
+    const emit = captureKeyboard()
+    const { getByTestId } = renderSheet(true)
+    mockBottomInset = 300
+    fireEvent(getByTestId('sheet-overlay'), 'layout', { nativeEvent: { layout: { height: 450 } } })
+    act(() => emit('keyboardDidShow', { endCoordinates: { height: 266 } }))
+    expect(StyleSheet.flatten(getByTestId('sheet-scroll').props.style).marginBottom).toBe(312)
   })
 
   it('uses the overlap in a lower split-screen pane and discounts any portal resize', () => {
