@@ -67,6 +67,7 @@ appId: com.offseason.asrafit
           from:
             text: '${LAST_LIFT}'
           direction: DOWN
+- assertNotVisible: '${LAST_LIFT}'
 - repeat:
     times: 5
     while:
