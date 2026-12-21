@@ -519,6 +519,36 @@ describe('native queue reorder flow', () => {
   })
 })
 
+describe('native Workout detail scroll flow (#407)', () => {
+  const flowText = fs.readFileSync(
+    path.join(root, '.maestro/native/workout-detail-scroll.yaml'),
+    'utf8'
+  )
+
+  it('only uses testIDs that exist in the screens it drives', () => {
+    const sources = readNativeWorkoutSources()
+    const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
+    const missing = ids.filter((id) => !hasScreenTestId(sources, id))
+    expect(missing).toEqual([])
+  })
+
+  it('starts its first drag on a lift row and checks the page moved', () => {
+    const steps = parse(flowText.split(/^---$/m)[1])
+    const drag = steps.findIndex((s) => s.swipe)
+    expect(steps.slice(0, drag)).toContainEqual({ assertVisible: { text: 'Reorder .+' } })
+    expect(steps[drag].swipe).toEqual({ from: { text: '${FIRST_LIFT}' }, direction: 'UP' })
+    expect(steps.slice(0, drag)).toContainEqual({ assertNotVisible: '${LAST_LIFT}' })
+    expect(steps[drag + 1].runFlow).toEqual({
+      when: { notVisible: '${LAST_LIFT}' },
+      commands: [{ assertNotVisible: { id: 'workout-detail-title' } }],
+    })
+    expect(steps.slice(drag + 1)).toContainEqual({ assertVisible: '${LAST_LIFT}' })
+    const down = steps.findIndex((s) => s.swipe?.direction === 'DOWN')
+    expect(steps[down + 1].repeat.while).toEqual({ visible: '${LAST_LIFT}' })
+    expect(steps[down + 2]).toEqual({ assertNotVisible: '${LAST_LIFT}' })
+  })
+})
+
 describe('native no-auto-advance flow', () => {
   const flowPath = path.join(root, '.maestro/native/workout-no-auto-advance.yaml')
   const flowText = fs.readFileSync(flowPath, 'utf8')

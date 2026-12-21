@@ -88,8 +88,8 @@ describe('SettingsScreen', () => {
     expect(getByText('Privacy')).toBeTruthy()
     expect(getByText('Connect your AI assistant')).toBeTruthy()
     expect(getByText('Share usage analytics')).toBeTruthy()
-    expect(getByTestId('settings-analytics-supporting').props.children).toMatch(
-      /linked to your account/
+    expect(getByTestId('settings-analytics-supporting').props.children).toBe(
+      'App activity and workout stats.'
     )
 
     fireEvent.press(getByLabelText('Back'))
@@ -187,15 +187,20 @@ describe('SettingsScreen', () => {
     expect(getByTestId('settings-analytics').props.accessibilityState.checked).toBe(true)
   })
 
-  it('shows the opted-out line when analytics is off', () => {
-    mockAnalyticsOptOut = true
+  it.each([
+    [false, 'on'],
+    [true, 'off'],
+  ])('keeps one description, without the provider, when opt-out is %s', (out, state) => {
+    mockAnalyticsOptOut = out
     const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
-    expect(getByTestId('settings-analytics-supporting').props.children).toMatch(
-      /No new usage events/
+    expect(getByTestId('settings-analytics-supporting').props.children).toBe(
+      'App activity and workout stats.'
     )
+    expect(getByTestId('settings-analytics').props.accessibilityLabel).toBe('Share usage analytics')
     expect(getByTestId('settings-analytics').props.accessibilityState).toMatchObject({
-      checked: false,
+      checked: !out,
     })
+    expect(getByTestId(`settings-analytics-${state}`)).toBeTruthy()
   })
 
   describe('session replay switch', () => {
