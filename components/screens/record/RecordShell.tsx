@@ -26,6 +26,8 @@ export interface RecordShellProps {
   /** One muted line under the title. */
   supporting?: string
   summaryRef?: React.Ref<React.ComponentRef<typeof View>>
+  /** The scroll view, for a screen that brings a linked part into view. */
+  scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
   /** Renders a flush-left Back text action above the title. */
   onBack?: () => void
   backLabel?: string
@@ -55,6 +57,7 @@ function RecordShellInner({
   title,
   supporting,
   summaryRef,
+  scrollRef,
   onBack,
   backLabel = 'Back',
   contextLabel,
@@ -85,6 +88,7 @@ function RecordShellInner({
         enabled={Platform.OS === 'ios'}
       >
         <ScrollView
+          ref={scrollRef}
           testID={`${testID}-scroll`}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"

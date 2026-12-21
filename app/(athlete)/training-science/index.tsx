@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BackHandler } from 'react-native'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { RecordLoadingScreen } from '../../../components/screens/record/RecordLoadingScreen'
 import {
   isSectionId,
@@ -20,6 +20,16 @@ export default function TrainingSciencePage() {
   const { section } = useLocalSearchParams<{ section?: string }>()
   const screen = useTrainingScienceScreen()
   const [showNumbers, setShowNumbers] = useState(false)
+  // The tab navigator keeps this screen mounted after Back to Profile. Each
+  // arrival starts fresh, so a second link opens its own section, scrolled
+  // into view, not the one the last visit left open.
+  const [arrival, setArrival] = useState(0)
+  useFocusEffect(
+    useCallback(() => {
+      setArrival((count) => count + 1)
+      setShowNumbers(false)
+    }, [])
+  )
 
   // Android hardware Back inside Understanding your numbers returns to Training Science.
   useEffect(() => {
@@ -54,6 +64,7 @@ export default function TrainingSciencePage() {
 
   return (
     <TrainingScienceScreen
+      key={`${section ?? ''}:${arrival}`}
       sport={screen.sport}
       scheme={screen.scheme}
       currentPhase={screen.currentPhase}

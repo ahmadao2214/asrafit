@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
+import { ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -136,6 +136,34 @@ describe('TrainingScienceScreen initialSection', () => {
     expect(getByTestId('training-science-factors-body')).toHaveTextContent(EXPERIENCE_WHY, {
       exact: false,
     })
+  })
+
+  it('scrolls a linked section into view once, and leaves an unlinked visit at the top', () => {
+    const linked = renderScience({ initialSection: 'factors' })
+    const scroll = linked.UNSAFE_getByType(ScrollView).instance
+    const scrollTo = jest.spyOn(scroll, 'scrollTo').mockImplementation(() => {})
+    const anchor = linked.getByTestId('training-science-sections-anchor')
+    fireEvent(anchor, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 900, width: 360, height: 300 } },
+    })
+    expect(scrollTo).toHaveBeenCalledWith({ y: 884, animated: false })
+    // A later layout (opening another section) doesn't pull the page back
+    fireEvent(anchor, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 900, width: 360, height: 400 } },
+    })
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    linked.unmount()
+
+    const plain = renderScience({})
+    const plainScrollTo = jest
+      .spyOn(plain.UNSAFE_getByType(ScrollView).instance, 'scrollTo')
+      .mockImplementation(() => {})
+    // The mocked ScrollView shares one scrollTo, so drop the linked visit's call
+    plainScrollTo.mockClear()
+    fireEvent(plain.getByTestId('training-science-sections-anchor'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 900, width: 360, height: 300 } },
+    })
+    expect(plainScrollTo).not.toHaveBeenCalled()
   })
 
   it('opens the category section with the shared copy', () => {

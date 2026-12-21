@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import type { ScrollView } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
 import {
@@ -97,7 +98,10 @@ export interface TrainingScienceScreenProps {
   categoryName?: string | null
   categoryEmphasis?: string
   categoryDescription?: string
-  /** Opens this section on arrival (a link from a Profile row). */
+  /**
+   * Opens this section on arrival (a link from a Profile row) and scrolls it
+   * into view. Read on mount: the route remounts the screen on each arrival.
+   */
   initialSection?: SectionId | null
   onOpenNumbers?: () => void
   onBack?: () => void
@@ -160,11 +164,15 @@ export function TrainingScienceScreen({
   testID = 'training-science',
 }: TrainingScienceScreenProps) {
   // Understanding your numbers is its own screen, so a link never opens it here
-  const [open, setOpen] = useState<SectionId | null>(
+  const linked =
     initialSection === 'numbers' || (initialSection === 'category' && !categoryName)
       ? null
       : initialSection
-  )
+  const [open, setOpen] = useState<SectionId | null>(linked)
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  // The sections sit under the three phase cards, below the first screen, so
+  // a linked one is scrolled to once, when the sections are first laid out
+  const scrollPending = useRef(linked !== null)
   const toggle = (id: SectionId) => {
     const opening = open !== id
     setOpen(opening ? id : null)
@@ -178,6 +186,7 @@ export function TrainingScienceScreen({
       scheme={scheme}
       title="Training Science"
       onBack={onBack}
+      scrollRef={scrollRef}
       testID={testID}
     >
       <Body>
@@ -220,31 +229,41 @@ export function TrainingScienceScreen({
         })}
       </YStack>
 
-      <RecordGroup sport={sport} scheme={scheme} testID={`${testID}-sections`}>
-        {sections.map((section) => {
-          const expanded = open === section.id
-          return (
-            <React.Fragment key={section.id}>
-              <RecordRow
-                label={section.label}
-                expanded={expanded}
-                onPress={() => toggle(section.id)}
-                testID={`${testID}-${section.id}-row`}
-              />
-              {expanded ? (
-                <YStack px="$4" py="$3" gap="$3" testID={`${testID}-${section.id}-body`}>
-                  <SectionBody
-                    id={section.id}
-                    categoryName={categoryName ?? ''}
-                    categoryEmphasis={categoryEmphasis}
-                    categoryDescription={categoryDescription}
-                  />
-                </YStack>
-              ) : null}
-            </React.Fragment>
-          )
-        })}
-      </RecordGroup>
+      <YStack
+        onLayout={(event) => {
+          if (!scrollPending.current) return
+          scrollPending.current = false
+          const y = Math.max(0, event.nativeEvent.layout.y - 16)
+          scrollRef.current?.scrollTo({ y, animated: false })
+        }}
+        testID={`${testID}-sections-anchor`}
+      >
+        <RecordGroup sport={sport} scheme={scheme} testID={`${testID}-sections`}>
+          {sections.map((section) => {
+            const expanded = open === section.id
+            return (
+              <React.Fragment key={section.id}>
+                <RecordRow
+                  label={section.label}
+                  expanded={expanded}
+                  onPress={() => toggle(section.id)}
+                  testID={`${testID}-${section.id}-row`}
+                />
+                {expanded ? (
+                  <YStack px="$4" py="$3" gap="$3" testID={`${testID}-${section.id}-body`}>
+                    <SectionBody
+                      id={section.id}
+                      categoryName={categoryName ?? ''}
+                      categoryEmphasis={categoryEmphasis}
+                      categoryDescription={categoryDescription}
+                    />
+                  </YStack>
+                ) : null}
+              </React.Fragment>
+            )
+          })}
+        </RecordGroup>
+      </YStack>
 
       <Supporting testID={`${testID}-footnote`}>
         {APP_NAME} provides general athletic strength and conditioning guidance and is not medical

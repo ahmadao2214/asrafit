@@ -11,6 +11,7 @@ const mockNavigate = jest.fn()
 const mockDismiss = jest.fn()
 let mockCanDismiss = false
 let mockParams: { section?: string } = {}
+let mockFocus: (() => void) | null = null
 
 // The loading screens' mark runs on reanimated, whose worklets runtime doesn't load under Jest
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
@@ -31,6 +32,11 @@ jest.mock('../../convex/_generated/api', () => ({
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
+  // Runs on mount like a first focus; mockFocus() is a later return to this tab
+  useFocusEffect: (callback: () => void) => {
+    mockFocus = callback
+    require('react').useEffect(() => callback(), [callback])
+  },
   useRouter: () => ({
     back: mockBack,
     navigate: mockNavigate,
@@ -73,6 +79,37 @@ describe('TrainingSciencePage', () => {
     mockDismiss.mockReset()
     mockCanDismiss = false
     mockParams = {}
+    mockFocus = null
+  })
+
+  it('opens the newly linked section on a second visit while the screen stays mounted', () => {
+    mockParams = { section: 'category' }
+    const page = renderPage()
+    expect(page.getByTestId('training-science-category-body')).toBeTruthy()
+    // Back to Profile, then Experience's link: same mounted screen, new param
+    mockParams = { section: 'factors' }
+    act(() => mockFocus?.())
+    page.rerender(<TrainingSciencePage />)
+    expect(page.queryByTestId('training-science-category-body')).toBeNull()
+    expect(page.getByTestId('training-science-factors-body')).toBeTruthy()
+  })
+
+  it('reopens the same linked section on re-entry after the athlete closed it', () => {
+    mockParams = { section: 'factors' }
+    const page = renderPage()
+    fireEvent.press(page.getByTestId('training-science-factors-row'))
+    expect(page.queryByTestId('training-science-factors-body')).toBeNull()
+    act(() => mockFocus?.())
+    expect(page.getByTestId('training-science-factors-body')).toBeTruthy()
+  })
+
+  it('arrives with nothing open from the Learn row after a linked visit', () => {
+    mockParams = { section: 'factors' }
+    const page = renderPage()
+    mockParams = {}
+    act(() => mockFocus?.())
+    page.rerender(<TrainingSciencePage />)
+    expect(page.queryByTestId('training-science-factors-body')).toBeNull()
   })
 
   it('opens the section a Profile row links to, and ignores an unknown one', () => {
