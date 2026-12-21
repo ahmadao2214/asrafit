@@ -53,6 +53,8 @@ export interface SystemSheetProps {
   snapPoints?: number[]
   /** Snap points while the software keyboard is visible on native. Default `[85]`. */
   keyboardSnapPoints?: number[]
+  /** Keep form fields scrollable above a docked iOS keyboard, even in an already tall sheet. */
+  adjustKeyboardInsets?: boolean
   dismissOnSnapToBottom?: boolean
   testID?: string
   children: ReactNode
@@ -75,6 +77,7 @@ export function SystemSheet({
   headerAction,
   snapPoints = DEFAULT_SNAP_POINTS,
   keyboardSnapPoints = DEFAULT_KEYBOARD_SNAP_POINTS,
+  adjustKeyboardInsets = false,
   dismissOnSnapToBottom = true,
   testID,
   children,
@@ -297,6 +300,7 @@ export function SystemSheet({
 
               <ScrollView
                 testID={testID ? `${testID}-scroll` : undefined}
+                automaticallyAdjustKeyboardInsets={Platform.OS === 'ios' && adjustKeyboardInsets}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >

@@ -1,9 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Platform, Pressable, type GestureResponderEvent } from 'react-native'
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  type GestureResponderEvent,
+} from 'react-native'
 import { Input, Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import { TYPE_SCALE } from '../../../lib/typeScale'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
 import { Check, ChevronDown, ChevronUp } from '@tamagui/lucide-icons'
 import * as WebBrowser from 'expo-web-browser'
 import { GENDER_CHOICES, GENDER_REASON, genderLabel, type GenderAnswer } from '../../../lib/gender'
@@ -101,6 +108,89 @@ export interface SavePlanSheetProps {
 }
 
 const CODE_LENGTH = 6
+
+// A single native field owns editing, paste and AutoFill. The boxes only paint
+// its value, so a screen reader encounters one verification code control.
+function VerificationCode({
+  testID,
+  value,
+  disabled,
+  onChange,
+}: {
+  testID: string
+  value: string
+  disabled: boolean
+  onChange: (digits: string) => void
+}) {
+  const roles = useSystemRoles()
+  const [focused, setFocused] = useState(false)
+  const border = hexWithAlpha(roles.words, MUTED_OPACITY)
+  return (
+    <YStack gap="$2">
+      <Supporting fontWeight="500">Verification code</Supporting>
+      <View>
+        <View
+          aria-hidden
+          importantForAccessibility="no-hide-descendants"
+          pointerEvents="none"
+          style={{ flexDirection: 'row', gap: 8 }}
+        >
+          {Array.from({ length: CODE_LENGTH }, (_, index) => {
+            const active = focused && !disabled && index === Math.min(value.length, CODE_LENGTH - 1)
+            return (
+              <YStack
+                key={index}
+                testID={`${testID}-digit-${index}`}
+                flex={1}
+                minW={0}
+                minH={52}
+                items="center"
+                justify="center"
+                borderWidth={active ? 2 : 1}
+                borderColor={active ? roles.marker : border}
+                rounded={RADIUS_ROLES.control}
+              >
+                <Text
+                  color={roles.words}
+                  fontFamily="$body"
+                  fontSize={22}
+                  fontVariant={['tabular-nums']}
+                  maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+                >
+                  {value[index] ?? ''}
+                </Text>
+              </YStack>
+            )
+          })}
+        </View>
+        <TextInput
+          testID={testID}
+          nativeID={testID}
+          accessibilityLabel="Verification code"
+          editable={!disabled}
+          value={value}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          caretHidden
+          selection={{ start: value.length, end: value.length }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onChangeText={(text) => {
+            if (disabled) return
+            // Normalize before limiting length so a pasted "123 456" stays complete.
+            const digits = text.replace(/\D/g, '').slice(-CODE_LENGTH)
+            if (digits !== value) onChange(digits)
+          }}
+          style={[
+            StyleSheet.absoluteFill,
+            { color: 'transparent', backgroundColor: 'transparent' },
+          ]}
+        />
+      </View>
+    </YStack>
+  )
+}
 
 /** A labelled sheet field in the instrument style; the label sits above it. */
 function SheetField({
@@ -461,6 +551,7 @@ function SavePlanSheetInner({
       title={step === 'code' ? 'Check your email' : 'Save your plan'}
       snapPoints={step === 'choose' && signedInAs ? [75] : [88]}
       keyboardSnapPoints={[88]}
+      adjustKeyboardInsets
       dismissOnSnapToBottom={step !== 'saving'}
       testID={testID}
       headerAction={
@@ -729,23 +820,15 @@ function SavePlanSheetInner({
 
         {step === 'code' ? (
           <YStack gap="$3">
-            <SheetField
+            <VerificationCode
               testID={`${testID}-code`}
-              label="Verification code"
               value={code}
-              editable={!isSubmitting}
-              onChangeText={(next) => {
-                if (isSubmitting) return
-                const digits = next.replace(/\D/g, '').slice(0, CODE_LENGTH)
+              disabled={isSubmitting}
+              onChange={(digits) => {
                 setCode(digits)
                 if (error) setError('')
-                // The code submits itself at six digits.
                 if (digits.length === CODE_LENGTH) onSubmitCode?.(digits)
               }}
-              keyboardType="number-pad"
-              maxLength={CODE_LENGTH}
-              autoComplete="one-time-code"
-              textContentType="oneTimeCode"
             />
             <ActionButton
               testID={`${testID}-verify`}
@@ -760,7 +843,10 @@ function SavePlanSheetInner({
               testID={`${testID}-resend`}
               label="Resend code"
               disabled={isSubmitting}
-              onPress={onResendCode}
+              onPress={() => {
+                setCode('')
+                onResendCode?.()
+              }}
             />
             {/* Hidden while the code is checked, so a late success can't save to the old address. */}
             {isSubmitting ? null : (
