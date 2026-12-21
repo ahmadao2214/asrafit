@@ -36,6 +36,15 @@ export interface WorkoutDetailSheet<T> {
 // here so existing imports keep working.
 export { DetailTopBar } from './TrainingParts'
 
+/** The reorder grip at the start of a lift row. */
+const GRIP_WIDTH = 40
+/**
+ * The grip, the card's border, and the title's $2 inset. A drag can start only
+ * here, so the rest of the row scrolls the page. It must stay wider than the
+ * grip and border: a grip press outside it would pick a row up and never drop it.
+ */
+const DRAG_STRIP_WIDTH = GRIP_WIDTH + 8
+
 /** One row of a session: a title, a line under it, and a tabular value on the right. */
 export function SessionRow({
   title,
@@ -70,7 +79,7 @@ export function SessionRow({
             accessibilityHint="Drag to reorder, or move up and down"
             {...dragHandleProps}
             style={{
-              minWidth: 40,
+              width: GRIP_WIDTH,
               minHeight: MIN_TOUCH + 16,
               alignItems: 'center',
               justifyContent: 'center',
@@ -264,6 +273,7 @@ function WorkoutDetailInner({
           keyExtractor={(lift) => lift.id}
           enabled={reorderable}
           onReorder={onReorder}
+          dragStripWidth={DRAG_STRIP_WIDTH}
           testID={`${testID}-lifts`}
           renderItem={({ item: lift, index, isDragging, isDropTarget, dragHandleProps }) => {
             const change = equipment?.changes.find((item) => item.index === equipment.order[index])
@@ -283,8 +293,8 @@ function WorkoutDetailInner({
                   <EquipmentNote
                     change={change}
                     disabled={starting}
-                    // Grip (40) plus the title's $2 inset
-                    indent={reorderable ? 48 : 16}
+                    // Lines up with the title
+                    indent={reorderable ? DRAG_STRIP_WIDTH : 16}
                   />
                 ) : null}
               </SessionRow>

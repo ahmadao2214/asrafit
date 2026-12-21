@@ -26,15 +26,21 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertVisible: "Privacy"
 - assertVisible: "Share usage analytics"
-- assertVisible: ".*linked to your account.*"
+- assertVisible: "App activity and workout stats."
+# Maestro web reports no checked state, so the row's content carries it as an
+# id: settings-analytics-on or settings-analytics-off
+- assertVisible:
+    id: settings-analytics-on
 - takeScreenshot: 01-settings-telemetry
-# Toggle analytics off: the whole row is the switch, named by its label. The
-# description switches to the opted-out line
+# Toggle analytics off: the whole row is the switch, named by its label
 - tapOn:
     id: "Share usage analytics"
 - extendedWaitUntil:
-    visible: ".*No new usage events.*"
+    visible:
+      id: settings-analytics-off
     timeout: 15000
+- assertNotVisible:
+    id: settings-analytics-on
 - takeScreenshot: 02-settings-opted-out
 # Navigate back to Profile, reopen App settings, and assert persistence (still opted out)
 - tapOn:
@@ -51,23 +57,28 @@ url: ${VERIFY_URL}
       id: settings-title
     timeout: 30000
 - extendedWaitUntil:
-    visible: ".*No new usage events.*"
+    visible:
+      id: settings-analytics-off
     timeout: 15000
+- assertVisible: "App activity and workout stats."
 - takeScreenshot: 03-settings-persisted-off
 # Restore to On
 - tapOn:
     id: "Share usage analytics"
 - extendedWaitUntil:
-    visible: ".*linked to your account.*"
+    visible:
+      id: settings-analytics-on
     timeout: 15000
 # Keyboard (#181): the tap left focus on the switch. Space flips it (inputText:
 # both engines send a real key press), and Enter flips it back.
 - inputText: " "
 - extendedWaitUntil:
-    visible: ".*No new usage events.*"
+    visible:
+      id: settings-analytics-off
     timeout: 15000
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: ".*linked to your account.*"
+    visible:
+      id: settings-analytics-on
     timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml

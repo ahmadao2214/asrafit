@@ -132,6 +132,8 @@ export function RecordRow({
 
   const content = (
     <XStack
+      // A switch's state as an id, for Maestro web, which reports no checked state
+      testID={isSwitch ? `${testID}-${checked ? 'on' : 'off'}` : undefined}
       minH={RECORD_ROW_MIN_HEIGHT}
       items="center"
       gap="$3"
