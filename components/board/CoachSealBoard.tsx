@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Dimensions,
   PixelRatio,
   StyleSheet,
+  Text,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
@@ -29,8 +31,13 @@ import {
   type SkPoint,
   type SkTypeface,
 } from '@shopify/react-native-skia'
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion as useStartupReducedMotion,
+  useSharedValue,
+} from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { SPACE } from '../../lib/spaceScale'
 import type { FinishClapCard } from '../../lib/workoutScreens'
 import {
   ENAMEL,
@@ -453,7 +460,8 @@ function recordFace(
   fit: Fit,
   textures: Textures,
   card: SealCard | undefined,
-  fonts: { display: Typesetter; body: Typesetter }
+  fonts: { display: Typesetter; body: Typesetter },
+  lettering: boolean
 ): SkPicture {
   const recorder = Skia.PictureRecorder()
   const c = recorder.beginRecording(Skia.XYWHRect(0, 0, W, H))
@@ -512,14 +520,14 @@ function recordFace(
     const text = Skia.Paint()
     text.setAntiAlias(true)
     text.setColor(color(T.words))
-    drawLabel(c, card.eyebrow, fonts.body, text)
-    if (st.labelAlpha > 0) {
+    if (lettering) drawLabel(c, card.eyebrow, fonts.body, text)
+    if (lettering && st.labelAlpha > 0) {
       const hero = Skia.Paint()
       hero.setAntiAlias(true)
       hero.setColor(color(rgba(T.words, st.labelAlpha)))
       drawHero(c, card, st.odometerTime, fonts.display, hero)
     }
-    drawLabel(c, card.unit, fonts.body, text)
+    if (lettering) drawLabel(c, card.unit, fonts.body, text)
     const under = understrokePoints(card.understroke, st.understrokeProgress, T.dark)
     strokePoints(c, under, T.marker, 3.5, 0.92)
     if (T.dark)
@@ -535,6 +543,129 @@ function recordFace(
     strokePoints(c, tick.points, tick.words ? T.words : T.marker, tick.width, tick.alpha)
   c.restore()
   return recorder.finishRecordingAsPicture()
+}
+
+// Finish fills TrainingScreen between its two $4 gutters, including before onLayout.
+const boardScale = (width: number, height: number) =>
+  sealScale(width || Math.round(Dimensions.get('window').width - 2 * SPACE[4]), height).scale
+
+/** Advance widths in em, a little generous: before Skia's fonts load, the lettering is laid out with these. */
+const bodyEm: Measure = (text, size) =>
+  Array.from(text).reduce(
+    (sum, ch) =>
+      sum +
+      size *
+        (/[MW]/.test(ch)
+          ? 0.92
+          : /[I1.,:·'’]/.test(ch)
+            ? 0.3
+            : ch === ' '
+              ? 0.28
+              : /[a-z]/.test(ch)
+                ? 0.6
+                : 0.72),
+    0
+  )
+const displayEm: Measure = (text, size) =>
+  Array.from(text).reduce(
+    (sum, ch) =>
+      sum + size * (/[.,]/.test(ch) ? 0.22 : ch === ' ' ? 0.2 : ch === '/' ? 0.36 : 0.52),
+    0
+  )
+
+/** A line box's top for a baseline, at `lineHeight` 1.25: the faces sit about 0.95 em down it. */
+const lineTop = (baseline: number, size: number) => baseline - size * 0.95
+
+/**
+ * Under Reduce Motion, the active card's lettering in the app's own faces,
+ * laid out by the seal's own label and hero layouts at the seal's scale, from
+ * the first paint and above both canvases. It is part of the graphic, so it
+ * keeps the seal's fixed metrics (no system text scaling); the button's label
+ * carries the full text. Skia adds only the decoration (ground, seal line,
+ * understroke). Hidden from screen readers and touches.
+ */
+function StaticCard({
+  card,
+  scale: s,
+  height,
+  words,
+}: {
+  card: FinishClapCard
+  scale: number
+  height: number
+  words: string
+}) {
+  const cy = height / 2
+  const eyebrow = labelLayout(card.eyebrow, bodyEm, {
+    baseline: EYEBROW_BASELINE,
+    spacing: EYEBROW_SPACING,
+    wrap: true,
+  })
+  const unit = labelLayout(card.unit, bodyEm, {
+    baseline: UNIT_BASELINE,
+    spacing: UNIT_SPACING,
+    wrap: false,
+  })
+  const hero = heroLayout(card.hero, displayEm)
+  const label = (layout: LabelLayout) =>
+    layout.lines.map((line) => (
+      <Text
+        key={`${line.baseline}|${line.text}`}
+        allowFontScaling={false}
+        numberOfLines={1}
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: cy + lineTop(line.baseline, layout.size) * s,
+          // RN spaces after the last letter too: pad it back to the centre
+          paddingLeft: layout.spacing * s,
+          textAlign: 'center',
+          color: words,
+          includeFontPadding: false,
+          fontFamily: 'PlusJakartaSansBold',
+          fontSize: layout.size * s,
+          lineHeight: layout.size * 1.25 * s,
+          letterSpacing: layout.spacing * s,
+          transform: [{ scaleX: layout.squeeze }],
+        }}
+      >
+        {line.text}
+      </Text>
+    ))
+  return (
+    <>
+      {label(eyebrow)}
+      {/* The hero, centred in the odometer's window: above the unit, below the eyebrow */}
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: cy + hero.clipTop * s,
+          height: hero.clipHeight * s,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Text
+          allowFontScaling={false}
+          numberOfLines={1}
+          style={{
+            color: words,
+            includeFontPadding: false,
+            fontFamily: 'BarlowCondensedBold',
+            fontSize: hero.size * s,
+            lineHeight: hero.size * s,
+            transform: [{ scaleX: hero.squeeze }],
+          }}
+        >
+          {card.hero}
+        </Text>
+      </View>
+      {label(unit)}
+    </>
+  )
 }
 
 /**
@@ -555,7 +686,10 @@ export function CoachSealBoard({
   onTouchingChange,
   testID,
 }: ChalkClapBoardProps) {
-  const reduceMotion = useReducedMotion()
+  // The live setting once it answers; until then the one the app started with,
+  // which Reanimated reads synchronously, so the first paint knows
+  const startupReduceMotion = useStartupReducedMotion()
+  const reduceMotion = useReducedMotion() ?? startupReduceMotion
   const { card, activeRef, engagedRef, select, advance } = useActiveCard(deck)
   const [width, setWidth] = useState(0)
   const display = useBoardFace(DISPLAY_TTF, 'display')
@@ -576,11 +710,11 @@ export function CoachSealBoard({
   }))
   const simRef = useRef<CoachSeal | null>(null)
   const wakeRef = useRef<() => void>(() => {})
+  // Under Reduce Motion: draws the decoration, once Skia is ready
+  const drawRef = useRef<() => void>(() => {})
   // The deck the seal was given, and how to lay a new one out at its size
   const deckRef = useRef(deck)
   const relayoutRef = useRef<((next: readonly FinishClapCard[]) => void) | null>(null)
-  // Bumped to rebuild the seal for a new deck before anyone has used the board
-  const [generation, setGeneration] = useState(0)
   const key = deckKey(deck)
   const palette = useMemo(() => chalkClapPalette(sport, scheme), [sport, scheme])
 
@@ -588,8 +722,30 @@ export function CoachSealBoard({
     setWidth(Math.round(event.nativeEvent.layout.width))
   }, [])
 
+  // Under Reduce Motion the lettering is live from the first paint, so the
+  // engine is too: taps and screen-reader steps work before Skia's fonts land,
+  // and the decoration attaches to this same engine
   useEffect(() => {
-    if (width <= 0 || !display || !body || reduceMotion === null) return
+    if (!reduceMotion) return
+    const sim = createCoachSeal({
+      slideCount: deckRef.current.length,
+      reduceMotion: true,
+      startAt: engagedRef.current || activeRef.current > 0 ? activeRef.current : undefined,
+      unit: boardScale(0, height),
+      onSlideChange: (index) => select(index, true),
+    })
+    simRef.current = sim
+    // Every step is a jump: draw once
+    wakeRef.current = () => drawRef.current()
+    return () => {
+      simRef.current = null
+      wakeRef.current = () => {}
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduceMotion, height])
+
+  useEffect(() => {
+    if (width <= 0 || !display || !body) return
     const W = width
     const H = height
     const T = palette
@@ -609,21 +765,22 @@ export function CoachSealBoard({
     // Once the board has been used (or a screen reader moved on before the
     // first layout), a rebuilt board starts settled on the card shown
     const startAt = engagedRef.current || activeRef.current > 0 ? activeRef.current : undefined
-    const sim = createCoachSeal({
-      slideCount: deckRef.current.length,
-      reduceMotion,
-      startAt,
-      unit: fit.scale,
-      onSlideChange: (index) => select(index, true),
-      onLock: (index) => {
-        engagedRef.current = true
-        if (reduceMotion) return
-        if (deckRef.current[index]?.kind === 'pr')
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-      },
-    })
-    simRef.current = sim
+    const sim = reduceMotion
+      ? simRef.current
+      : createCoachSeal({
+          slideCount: deckRef.current.length,
+          startAt,
+          unit: fit.scale,
+          onSlideChange: (index) => select(index, true),
+          onLock: (index) => {
+            engagedRef.current = true
+            if (deckRef.current[index]?.kind === 'pr')
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+            else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+          },
+        })
+    if (!sim) return
+    if (!reduceMotion) simRef.current = sim
     let surfaceKey = ''
     let faceKey = ''
     const draw = () => {
@@ -637,25 +794,47 @@ export function CoachSealBoard({
       const face = `${version}|${st.displayIndex}|${st.elapsed}|${ticks}`
       if (face !== faceKey) {
         faceKey = face
-        facePicture.value = recordFace(st, W, H, T, fit, textures, cards[st.displayIndex], type)
+        facePicture.value = recordFace(
+          st,
+          W,
+          H,
+          T,
+          fit,
+          textures,
+          cards[st.displayIndex],
+          type,
+          !reduceMotion
+        )
       }
       faceShift.set(st.translateX * fit.scale)
       faceTurn.set(st.rotation)
     }
-    const loop = createSealFrameLoop({ seal: sim, draw, scheduler: nativeFrames })
-    // Frames only while something moves; a step with no motion draws once
-    const wake = () => {
-      if (sim.settled()) draw()
-      else loop.wake()
+    if (reduceMotion) {
+      // The engine belongs to the effect above; this only draws for it
+      drawRef.current = draw
+      draw()
     }
-    wakeRef.current = wake
-    draw()
-    wake()
+    const loop = reduceMotion
+      ? null
+      : createSealFrameLoop({ seal: sim, draw, scheduler: nativeFrames })
+    if (loop) {
+      // Frames only while something moves; a step with no motion draws once
+      const wake = () => {
+        if (sim.settled()) draw()
+        else loop.wake()
+      }
+      wakeRef.current = wake
+      draw()
+      wake()
+    }
     return () => {
-      loop.stop()
-      simRef.current = null
       relayoutRef.current = null
-      wakeRef.current = () => {}
+      drawRef.current = () => {}
+      if (loop) {
+        loop.stop()
+        simRef.current = null
+        wakeRef.current = () => {}
+      }
       // Back to the blank picture, which lives as long as the board
       surfacePicture.value = blank
       facePicture.value = blank
@@ -664,11 +843,12 @@ export function CoachSealBoard({
     }
     // The deck reaches the seal through deckRef and the deck effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, height, palette, display, body, reduceMotion, generation])
+  }, [width, height, palette, display, body, reduceMotion])
 
   // Late data (the week, a new best) changes the deck. Before the board is
-  // used, it opens on the new deck's first card; after, the card on screen and
-  // any drag in progress stay, and later flips take the new cards.
+  // used, the opening keeps its time and lands on the new deck's first card
+  // (a new best leads), with one lock and one buzz; after, the card on screen
+  // and any drag in progress stay, and later flips take the new cards.
   useEffect(() => {
     const previous = deckRef.current
     if (deckKey(previous) === key) return
@@ -677,7 +857,9 @@ export function CoachSealBoard({
     const engaged = engagedRef.current || Boolean(sim?.engaged())
     if (!engaged) {
       select(0)
-      if (sim) setGeneration((n) => n + 1)
+      relayoutRef.current?.(deck)
+      sim?.updateSlides(deck.length, 0)
+      wakeRef.current()
       return
     }
     const outgoing = sim?.outgoingIndex()
@@ -839,6 +1021,22 @@ export function CoachSealBoard({
           <Picture picture={facePicture} />
         </Canvas>
       </Animated.View>
+      {reduceMotion && card ? (
+        <View
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID={testID ? `${testID}-static` : undefined}
+        >
+          <StaticCard
+            card={card}
+            scale={boardScale(width, height)}
+            height={height}
+            words={palette.words}
+          />
+        </View>
+      ) : null}
     </View>
   )
 }

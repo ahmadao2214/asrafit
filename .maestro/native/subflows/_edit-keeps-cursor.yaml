@@ -1,0 +1,32 @@
+# Types into the field ${FIELD}, deletes from the end, then from the middle, and
+# checks each edit landed at the cursor. Digits keep autocorrect out of it.
+# Android only: the D-pad keys move the text cursor there.
+appId: com.offseason.asrafit
+---
+- tapOn:
+    id: ${FIELD}
+- inputText: "12345678"
+# From the end: 123456|, then 1234569|
+- repeat:
+    times: 2
+    commands:
+      - pressKey: Backspace
+- inputText: "9"
+- assertVisible:
+    id: ${FIELD}
+    text: "1234569"
+# From the middle: 1234|569, 12|569, then 120|569. A cursor that jumped to the
+# end or the start leaves other digits.
+- repeat:
+    times: 3
+    commands:
+      - pressKey: Remote Dpad Left
+- repeat:
+    times: 2
+    commands:
+      - pressKey: Backspace
+- inputText: "0"
+- assertVisible:
+    id: ${FIELD}
+    text: "120569"
+- hideKeyboard

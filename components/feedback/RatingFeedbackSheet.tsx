@@ -62,6 +62,8 @@ export function RatingFeedbackSheet({
   const submitRating = useMutation(api.feedback?.submitRating as typeof api.feedback.submitRating)
 
   const [stars, setStars] = useState<number>(0)
+  // Counts cleared drafts. It keys the fields, which on Android only take new text on mount
+  const [draft, setDraft] = useState(0)
   const [note, setNote] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const sheetSession = useSheetSession(open)
@@ -71,6 +73,7 @@ export function RatingFeedbackSheet({
     if (open) {
       setStars(0)
       setNote('')
+      setDraft((count) => count + 1)
       setError(null)
     }
   }, [open])
@@ -150,6 +153,8 @@ export function RatingFeedbackSheet({
       <StarPicker stars={stars} onSelect={handleSelectStar} />
 
       <FeedbackField
+        androidUncontrolled
+        key={`note-${draft}`}
         label="Anything working well or getting in your way? (Optional)"
         placeholder="Quick thoughts for the team..."
         value={note}

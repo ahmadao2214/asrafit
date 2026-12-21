@@ -201,6 +201,30 @@ describe('TrainingEquipment', () => {
     expect(view.getAllByRole('checkbox')).toHaveLength(2)
   })
 
+  it.each([
+    [1, 140],
+    [1.3, 182],
+  ])(
+    'gives every Home gear cell one width at text size %p, so rows share columns',
+    (textScale, width) => {
+      const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, false, textScale)
+      const cells = view.getAllByRole('checkbox').map((cell) => {
+        const style = StyleSheet.flatten(cell.props.style)
+        return {
+          width: style.width,
+          maxWidth: style.maxWidth,
+          flexGrow: style.flexGrow,
+          minHeight: style.minHeight,
+        }
+      })
+      // No grow: an incomplete last row keeps the columns above it, and
+      // maxWidth lets one cell take a whole narrow screen without clipping
+      const cell = { width, maxWidth: '100%', flexGrow: undefined, minHeight: 44 }
+      expect(cells).toEqual(cells.map(() => cell))
+      expect(cells).toHaveLength(8)
+    }
+  )
+
   it('shows no gear at all for a workout that needs none', () => {
     const { queryAllByRole, getByTestId } = show({ mode: 'home', gear: ['dumbbell'] }, [])
     expect(queryAllByRole('checkbox')).toHaveLength(0)
