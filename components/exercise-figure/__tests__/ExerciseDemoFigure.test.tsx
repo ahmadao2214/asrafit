@@ -10,8 +10,18 @@ import { MOTION_BASE64 } from '../../../assets/exercise-figure'
 import { base64ToBytes, decodeMotion } from '../../../lib/exerciseFigure/motion'
 import { chalkPalette } from '../../../lib/exerciseFigure/chalk/palette'
 import { BONE_FLOATS, SCENE_FLOATS } from '../../../lib/exerciseFigure/chalk/renderer'
+import { SKIN_TONE_KEY_PREFIX } from '../../../lib/exerciseFigure/skinTone'
+import { skinToneStore } from '../../../lib/exerciseFigure/skinToneStorage'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
+
+// The device's keychain, where the app keeps each athlete's skin tone (#250)
+const mockKeychain = new Map<string, string>()
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: async (key: string) => mockKeychain.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => void mockKeychain.set(key, value),
+  deleteItemAsync: async (key: string) => void mockKeychain.delete(key),
+}))
 
 const mockReducedMotion = { value: false as boolean | null }
 jest.mock('../../../hooks/useReducedMotion', () => ({
@@ -197,7 +207,7 @@ describe('ExerciseDemoFigure', () => {
     expect(view.queryByTestId('frame-time-meter')).toBeNull()
   })
 
-  it('hides the decorative canvas when hideCanvasFromAccessibility is set', () => {
+  it('asks the host to hide the decorative canvas when hideCanvasFromAccessibility is set', () => {
     setFigureInWorkout(true)
     const view = render(
       <ExerciseDemoFigure
@@ -210,11 +220,109 @@ describe('ExerciseDemoFigure', () => {
       />,
       { wrapper: AllTheProviders }
     )
-    // decorative canvas is hidden from VoiceOver / TalkBack
-    expect(view.queryByTestId('mock-figure-host')).toBeNull()
-    expect(
-      view.getByTestId('exercise-demo-canvas', { includeHiddenElements: true }).props
-    ).toMatchObject({ 'aria-hidden': true })
+    expect(view.getByTestId('mock-figure-host')).toBeTruthy()
+    // the host hides its canvas alone (ExerciseFigure.gpu.test.tsx), not a wrapper around both
+    expect(mockHost.props?.decorative).toBe(true)
+  })
+
+  it('keeps the fallback readable when the decorative canvas cannot draw', () => {
+    setFigureInWorkout(true)
+    mockHost.canDraw = false
+    const view = render(
+      <ExerciseDemoFigure
+        slug="bodyweight_squat"
+        sport="soccer"
+        scheme="whiteboard"
+        width={240}
+        hideCanvasFromAccessibility
+        fallback={<Text>Live preview isn't available on this device.</Text>}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    // found without includeHiddenElements: nothing above it is hidden from assistive tech
+    expect(view.getByText("Live preview isn't available on this device.")).toBeTruthy()
+  })
+
+  it("draws the signed-in athlete's stored tone when no preview tone is passed", async () => {
+    setFigureInWorkout(true)
+    mockKeychain.clear()
+    mockKeychain.set(SKIN_TONE_KEY_PREFIX + 'athlete-dark', 'e')
+    try {
+      await act(async () => {
+        await skinToneStore.bind('athlete-dark')
+      })
+      expect(skinToneStore.get()).toBe('e')
+      show('romanian_deadlift')
+      const palette = mockHost.props?.palette
+      // what the renderer is handed is the Dark palette, not the default
+      expect(palette).toEqual(chalkPalette('romanian_deadlift', 'soccer', 'whiteboard', 'e'))
+      expect(palette).not.toEqual(chalkPalette('romanian_deadlift', 'soccer', 'whiteboard'))
+      // another account never inherits it
+      await act(async () => {
+        await skinToneStore.bind('athlete-other')
+      })
+      expect(mockHost.props?.palette).toEqual(
+        chalkPalette('romanian_deadlift', 'soccer', 'whiteboard')
+      )
+    } finally {
+      await act(async () => {
+        await skinToneStore.bind(null)
+      })
+    }
+  })
+
+  it('compares tones on the upright first frame without restarting the workout player', () => {
+    setFigureInWorkout(true)
+    const preview = (tone: 'a' | 'e') => (
+      <ExerciseDemoFigure
+        slug="bodyweight_squat"
+        sport="soccer"
+        scheme="chalkboard"
+        skinTone={tone}
+        holdOpeningPose
+        width={220}
+        fallback={null}
+      />
+    )
+    const view = render(preview('a'), { wrapper: AllTheProviders })
+    const first = mockHost.props
+    expect(first?.initialTime).toBe(0)
+    expect(first?.paused).toBe(true)
+    view.rerender(preview('e'))
+    expect(mockHost.props?.initialTime).toBe(0)
+    expect(mockHost.props?.paused).toBe(true)
+    expect(mockHost.props?.palette).not.toEqual(first?.palette)
+    expect(mockHost.props?.getPacked).toBe(first?.getPacked)
+    expect(mockHost.mounts).toBe(1)
+  })
+
+  it('a preview tone wins over the stored one', async () => {
+    setFigureInWorkout(true)
+    mockKeychain.clear()
+    mockKeychain.set(SKIN_TONE_KEY_PREFIX + 'athlete-dark', 'e')
+    try {
+      await act(async () => {
+        await skinToneStore.bind('athlete-dark')
+      })
+      render(
+        <ExerciseDemoFigure
+          slug="romanian_deadlift"
+          sport="soccer"
+          scheme="whiteboard"
+          skinTone="a"
+          width={240}
+          fallback={null}
+        />,
+        { wrapper: AllTheProviders }
+      )
+      expect(mockHost.props?.palette).toEqual(
+        chalkPalette('romanian_deadlift', 'soccer', 'whiteboard', 'a')
+      )
+    } finally {
+      await act(async () => {
+        await skinToneStore.bind(null)
+      })
+    }
   })
 
   it('tells the card when the figure stops on a GPU error', () => {

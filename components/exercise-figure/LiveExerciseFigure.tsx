@@ -2,10 +2,12 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
 import type { Athlete } from '../../lib/exerciseFigure/athlete'
 import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import { createChalkPlayer } from '../../lib/exerciseFigure/chalk/player'
 import { chalkPalette } from '../../lib/exerciseFigure/chalk/palette'
+import type { SkinTone } from '../../lib/exerciseFigure/skinTone'
 import { loadPropSdf } from '../../lib/exerciseFigure/props'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { ExerciseFigure } from './ExerciseFigure'
@@ -20,13 +22,17 @@ export interface LiveExerciseFigureProps {
   scheme: Scheme
   /** Which athlete is drawn. A change builds a new player and renderer, as a change of clip does. */
   athlete?: Athlete
+  /** Skin tone to draw. Default: the signed-in athlete's choice (Warm skin B until they choose). */
+  skinTone?: SkinTone
+  /** Hold the opening pose for comparing colours in Settings. */
+  holdOpeningPose?: boolean
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
   maxHeight?: number
   /** Shown where the figure cannot be drawn (no WebGPU, or a GPU error). */
   fallback: ReactNode
-  /** Hide the decorative canvas from assistive tech. */
+  /** Hide the decorative canvas from assistive tech. The fallback stays readable. */
   hideCanvasFromAccessibility?: boolean
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void
@@ -42,6 +48,8 @@ export function LiveExerciseFigure({
   sport,
   scheme,
   athlete = 'standard',
+  skinTone,
+  holdOpeningPose = false,
   width: room,
   maxHeight,
   fallback,
@@ -57,9 +65,14 @@ export function LiveExerciseFigure({
     [player]
   )
   const getPacked = useMemo(() => (t: number) => player.packed(t), [player])
-  const palette = useMemo(() => chalkPalette(slug, sport, scheme), [slug, sport, scheme])
-  // the clip's clearest teaching pose: where the clock starts, and the frame Reduce Motion holds
-  const initialTime = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
+  const activeTone = useActiveSkinTone()
+  const tone = skinTone ?? activeTone
+  const palette = useMemo(
+    () => chalkPalette(slug, sport, scheme, tone),
+    [slug, sport, scheme, tone]
+  )
+  // Workouts start on the teaching pose. Settings compares tones on the upright first frame.
+  const initialTime = holdOpeningPose ? 0 : (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
   // Reduce Motion (or not yet known): hold one frame instead of looping
   const reducedMotion = useReducedMotion()
   const aspect = player.motion.consts.camera.aspect
@@ -80,24 +93,23 @@ export function LiveExerciseFigure({
   return (
     // touches pass through: the card under it owns the swipe between exercises
     <View pointerEvents="none" style={{ alignItems: 'center' }} testID="exercise-demo-figure">
-      <View aria-hidden={hideCanvasFromAccessibility || undefined} testID="exercise-demo-canvas">
-        <ExerciseFigure
-          key={attempt}
-          createRenderer={player.createRenderer}
-          getPacked={getPacked}
-          propSdf={propSdf}
-          palette={palette}
-          initialTime={initialTime}
-          width={width}
-          height={height}
-          paused={reducedMotion !== false}
-          fallback={fallback}
-          onError={() => {
-            setFailedClip(clip)
-            onUnavailable?.()
-          }}
-        />
-      </View>
+      <ExerciseFigure
+        key={attempt}
+        createRenderer={player.createRenderer}
+        getPacked={getPacked}
+        propSdf={propSdf}
+        palette={palette}
+        initialTime={initialTime}
+        width={width}
+        height={height}
+        paused={holdOpeningPose || reducedMotion !== false}
+        fallback={fallback}
+        decorative={hideCanvasFromAccessibility}
+        onError={() => {
+          setFailedClip(clip)
+          onUnavailable?.()
+        }}
+      />
     </View>
   )
 }

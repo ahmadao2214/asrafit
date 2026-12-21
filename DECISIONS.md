@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-20 · #250 · Keep the figure skin tone on the device per athlete (SecureStore, localStorage on web), not in Convex · It is a display preference; on-device storage needs no schema change or migration and never leaves the phone. Tones A–E run lightest first with B second; A, C, D, E are first-pass values awaiting the on-board visual check.
 - 2026-12-20 · Azhar · During the #303 verification window one returning founder can read the original plan and History. Athlete writes stay blocked through verification and the rollback check.
 - 2026-12-20 · #282 · Keep one test for each distinct failure. Prefer a real screen or Convex operation over a test that copies its logic.
 - 2026-12-20 · Builder · Deceleration Skater Jump now sticks each single-leg landing still for 2 s (seedData cue): absorption and recovery finish 0.4 s after touchdown, then head, trunk and feet hold within 2 mm. The 0.25 s takeoff and 0.35 s flight are kept. The 6.13 s loop ships at 15 fps × 93 frames: at 16–18 fps the uniform-spline codec needs 3124–3334 B, past the 3072 B gate, and 14 fps bounced the landing foot; touchdown samples are phase-aligned to keep the contact clean.

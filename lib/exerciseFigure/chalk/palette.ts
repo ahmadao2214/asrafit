@@ -1,6 +1,7 @@
 import { maxChroma, oklchToHex } from '../../oklch'
 import { resolveSportSlug, sportTheme, type Scheme } from '../../sportTokens'
 import { hexRgb } from '../palette'
+import { DEFAULT_SKIN_TONE, skinToneHexes, type SkinTone } from '../skinTone'
 import { musclesForExercise, CHALK_MUSCLE_REGIONS } from './muscles'
 
 /** Display-referred sRGB in the shader's Palette order. Skin and kit stay
@@ -11,10 +12,9 @@ function pigment(lightness: number, chroma: number, hue: number) {
   return hexRgb(oklchToHex(lightness, Math.min(chroma, maxChroma(lightness, hue)), hue))
 }
 
-// Warm skin (B), navy sleeveless shirt and shorts, each from shadow to light.
-const athlete = [
-  pigment(0.72, 0.078, 46),
-  pigment(0.84, 0.07, 58),
+// Navy sleeveless shirt and shorts, each from shadow to light. The skin pair comes first
+// and follows the athlete's chosen tone (`skinTone.ts`; Warm skin B by default).
+const kit = [
   pigment(0.475, 0.094, 264),
   pigment(0.512, 0.107, 261),
   pigment(0.215, 0.041, 264),
@@ -23,7 +23,13 @@ const athlete = [
 const trim = pigment(0.19, 0.03, 262)
 const sole = pigment(0.965, 0.009, 242)
 
-export function chalkPalette(slug: string, sport: string, scheme: Scheme): Float32Array {
+export function chalkPalette(
+  slug: string,
+  sport: string,
+  scheme: Scheme,
+  skinTone: SkinTone = DEFAULT_SKIN_TONE
+): Float32Array {
+  const athlete = [...skinToneHexes(skinTone).map(hexRgb), ...kit]
   const { instrumentBackground, marker } = sportTheme(resolveSportSlug(sport), scheme)
   const paper = scheme === 'whiteboard'
   const muscles = musclesForExercise(slug)
