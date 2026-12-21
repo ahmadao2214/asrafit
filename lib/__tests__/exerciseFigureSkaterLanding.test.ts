@@ -12,7 +12,7 @@ import type { Vec3 } from '../exerciseFigure/types'
 // convex/seedData.ts: "stick each landing for 2 seconds before next jump".
 const HZ = 100
 const FLOOR = 0.02
-// Head, trunk and both shoes must hold position within this distance through the stick.
+// Head, trunk, hands and both shoes must hold position within this distance through the stick.
 const STILL = 0.002
 const HELD = [
   'pelvis',
@@ -21,6 +21,8 @@ const HELD = [
   'spine_05',
   'neck_01',
   'head',
+  'hand_l',
+  'hand_r',
   'ball_l',
   'ball_r',
   'foot_l',
@@ -77,7 +79,7 @@ function landing(side: 'l' | 'r') {
   return { contact: planted[0], hold: longestStill(planted[0].from, planted[0].length) }
 }
 
-it('holds head, trunk and both feet still for two seconds on each single-leg landing', () => {
+it('holds the head, trunk, hands and feet still for two seconds on each single-leg landing', () => {
   for (const side of sides) {
     const { hold } = landing(side)
     expect({ side, seconds: ((hold.length - 1) * period) / steps >= 2 }).toEqual({
@@ -122,6 +124,24 @@ it('brakes over the planted ankle and folds the other leg behind it on both side
     expect(middle).toBeGreaterThan(0.01)
     expect(middle).toBeLessThan(early)
     expect(Math.abs(late)).toBeLessThan(middle)
+  }
+})
+
+it('starts the counter-swing while the shoe is still planted and follows through on landing', () => {
+  for (const side of sides) {
+    const { contact, hold } = landing(side)
+    const rear = `hand_${side}`
+    const front = `hand_${other[side]}`
+    const balanced = at(hold.ref)
+    const pushing = at(contact.from + contact.length - 1)
+    // Negative Y is forward. The arms already move in opposite directions before takeoff.
+    expect(balanced[rear][1] - pushing[rear][1]).toBeGreaterThan(0.1)
+    expect(pushing[front][1] - balanced[front][1]).toBeGreaterThan(0.1)
+    // After touchdown the forward hand lowers toward the knee relative to the hips.
+    const touch = at(contact.from)
+    expect(touch[front][2] - touch.pelvis[2]).toBeGreaterThan(
+      balanced[front][2] - balanced.pelvis[2] + 0.06
+    )
   }
 })
 

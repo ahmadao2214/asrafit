@@ -787,8 +787,8 @@ def deceleration_skater_jump(rig, t):
     travel = reach * (2 * u - 1)
     if time < takeoff:
         q = time / takeoff
-        z = track(q, (0, .67), (.39, .626), (1, .879))
-        hinge = track(q, (0, .55), (.42, .62), (1, .26))
+        z = track(q, (0, .67), (.32, .62), (1, .879))
+        hinge = track(q, (0, .55), (.39, .66), (1, .26))
         travel = -balance + (balance - reach) * max(0, 1 - (takeoff - time) / brake) ** 2
     elif time < takeoff + flight:
         z = mix(.879, .832, u) + air
@@ -798,16 +798,23 @@ def deceleration_skater_jump(rig, t):
         travel = balance - (balance - reach) * max(0, 1 - stun / brake) ** 2
         z = track(stun, (0, .832), (.176, .647), (.40, .67))
         hinge = track(stun, (0, .38), (.176, .61), (.40, .55))
-    p = Pose(rig, V(direction * travel, .071 + .125 * hinge, z), hinge, bank=.13 * lead, look=.18)
+    # Start the arm exchange with the push. Reach furthest in flight, then
+    # lower the forward hand toward the landing knee as the hips settle.
+    drive = smooth(time / .54)
+    extension = smooth(time / .42) - smooth((time - .42) / .38)
+    sweep = direction * (2 * drive - 1)
+    p = Pose(rig, V(direction * travel, .071 + .125 * hinge, z), hinge, bank=.09 * sweep, look=.18)
     for side, sign in SIDES:
         # Fold the trailing leg behind the hips, keeping the support shoe fixed.
         support = (1 + sign * lead) / 2
         fx = mix(direction * travel + sign * .17, sign * .57, support)
-        fy = mix(.46, -.037, support)
+        fy = mix(.46 - .12 * extension, -.037, support)
         fz = .004 + air + .125 * (1 - support)
         jump_sole(p, side, V(fx, fy, fz), .42 * (1 - support), toe_out=.10)
-        arm(p, side, .84 - 1.30 * support, 1.14 - .32 * support,
-            spread=.06 + .21 * support, wrist_in=.58 - .68 * support)
+        back = (1 + sign * sweep) / 2
+        arm(p, side, .33 - 1.30 * back + .40 * extension * (1 - back),
+            .76 - .25 * back + .26 * extension,
+            spread=-.12 + .72 * back, wrist_in=.95 - 1.24 * back)
     return p
 
 
