@@ -889,7 +889,7 @@ const womensSports=new Set(["Volleyball","Tennis","Badminton","Track (Distance)"
 const footage=(slug,sport)=>(womensSports.has(sport)?womensFrames:frames)[slug]
 const root=document.documentElement,reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const icon=id=>'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#'+id+'"/></svg>';
-const installs={"ios":["ios","Join on iPhone","Open in TestFlight","https://testflight.apple.com/join/S2DahGvr"],"web":["globe","Open in browser","No installation needed","https://app.asrafit.app/"],"android":["android","Download for Android","Preview APK · 244 MB","https://expo.dev/artifacts/eas/Cs0K1bAIfP-QviDR5IPXP1wPgTxsEnA81H7ouvACF0o.apk"]};
+const installs={"ios":["ios","Join on iPhone","Open in TestFlight","https://testflight.apple.com/join/S2DahGvr"],"web":["globe","Open in browser","No installation needed","https://app.asrafit.app/"],"android":["android","Download for Android","Preview APK · 244 MB","https://expo.dev/artifacts/eas/T0YsDhhUiOv3ITc8dEe20ZKhxIrdALZRlwa_1llGRu0.apk"]};
 function route(ua,platform,touch){
  const apple=/iPhone/i.test(ua);
  const os=apple?'ios':/Android/i.test(ua)?'android':'web';
