@@ -141,13 +141,12 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
-# Both wheels start unset. January and this year are their first options.
+# Both wheels start unset: the month above January, the year beside 2005.
 - tapOn:
     id: "birth-month-1|January"
 - tapOn:
-    id: "birth-year-20[0-9][0-9]|20[0-9][0-9]"
-    index: 0
-# Typing on the focused wheel jumps to that year.
+    id: "birth-year-2005|2005"
+# Typing on the focused wheel picks that year at its fourth digit.
 - inputText: "1995"
 - extendedWaitUntil:
     visible: "1995"
@@ -165,11 +164,13 @@ url: ${VERIFY_URL}
     id: "report-bug|Report a bug"
 - takeScreenshot: 05-about
 - tapOn: "Continue"
-# The play finishes by itself over the sport, the days and the gear.
+# The play finishes by itself over the sport, the first game, the days and the gear.
 - extendedWaitUntil:
     visible: "Your pickleball plan"
     timeout: 60000
 - assertVisible: "FINAL"
+- assertVisible:
+    id: "first-run-reveal-season|First game: No set season. Edit"
 - assertVisible: "Mon / Wed / Fri"
 - assertVisible: "Bodyweight"
 - assertNotVisible: "See your play"
@@ -188,6 +189,16 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertVisible: "Mon / Wed / Fri"
 - takeScreenshot: 06b-reveal-edited
+# The first game is edited the same way.
+- tapOn:
+    id: "first-run-reveal-season|First game: .*"
+- extendedWaitUntil:
+    visible: "When is your first game?"
+    timeout: 30000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Your pickleball plan"
+    timeout: 30000
 - tapOn: "Save my plan"
 - extendedWaitUntil:
     visible:

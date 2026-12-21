@@ -23,7 +23,7 @@ One drawing stays up through the whole intake, and each answer adds to it. The c
 ## The questions
 
 - **Equipment** is Bodyweight, Full gym, Some equipment, in that order. The first two take one tap. Some equipment opens the gear list; saving it shows a count and Edit. The page never grows, so Continue stays put. Only Bodyweight moves, with the app's own exercise figure doing a push-up. A device that can't draw the figure shows a still of it.
-- **Birth month and year** are two wheels. Nothing is picked until the athlete picks it. They stay on the device.
+- **Birth month and year** are two wheels. The year wheel opens beside 2005, with this year and every earlier one a turn away. Nothing is picked until the athlete picks it, and a typed year counts only when all four digits are in. They stay on the device.
 - **Experience** is two questions with three answers each: under 1, 1–2, 3+. A marker circles the answer. A new sport clears the sport answer and keeps the strength one.
 - **Your plan** shows sport, days and equipment. Each row opens its question, and Done comes straight back.
 

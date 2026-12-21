@@ -211,6 +211,7 @@ describe('web flows', () => {
     expect(screens).toContain('testID={`first-run-equipment-${value}`}')
     expect(screens).toContain('testID={`first-run-equipment-gear-${item}`}')
     expect(screens).toContain('testID={`${testID}-days`}')
+    expect(screens).toContain('testID={`${testID}-season`}')
     // The about screen is answered by id: the two wheels, then the two years rows.
     expect(screens).toContain('`birth-month-${index}`')
     expect(screens).toContain('`birth-year-${options[index - 1]}`')
@@ -235,15 +236,17 @@ describe('web flows', () => {
       'id: "first-run-equipment-bodyweight|Bodyweight.*"',
       'visible: "Tell us about your training"',
       'id: "birth-month-1|January"',
-      'id: "birth-year-20[0-9][0-9]|20[0-9][0-9]"',
+      'id: "birth-year-2005|2005"',
       'inputText: "1995"',
       'id: "years-choice-new|Years of pickleball training, under 1 year"',
       'id: "strength-years-choice-1-2|Years of strength training, 1–2 years"',
       'visible: "Your pickleball plan"',
       'assertVisible: "FINAL"',
+      'id: "first-run-reveal-season|First game: No set season. Edit"',
       'assertVisible: "Bodyweight"',
       'id: "first-run-reveal-days|Days: .*"',
       'tapOn: "Done"',
+      'id: "first-run-reveal-season|First game: .*"',
       'tapOn: "Save my plan"',
       'id: "save-plan-email-input|Email address"',
       'assertVisible: "Save your plan"',
