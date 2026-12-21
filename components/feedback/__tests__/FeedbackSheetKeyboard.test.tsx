@@ -1,5 +1,13 @@
 import React from 'react'
-import { Dimensions, Keyboard, Platform, StyleSheet, type ViewStyle } from 'react-native'
+import {
+  Dimensions,
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  type ViewStyle,
+} from 'react-native'
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -58,6 +66,16 @@ const hostChildren = (node: Node): Node[] =>
     .filter((child): child is Node => typeof child !== 'string')
     .flatMap((child) => (typeof child.type === 'string' ? [child] : hostChildren(child)))
 
+const SCREEN = 1000
+/**
+ * What React Native reports: `height` leaves out the navigation bar, and `screenY` is the
+ * keyboard's top edge on the screen. The pane ends at the screen's bottom edge, unless
+ * Android lifted it.
+ */
+const shown = (height: number, bar: number, lifted = 0) => ({
+  endCoordinates: { height, screenY: SCREEN - lifted - height - bar, screenX: 0, width: 400 },
+})
+
 /** Space a node takes in a column, from its rendered styles. Jest has no layout engine. */
 function outerHeight(node: Node): number {
   const s = styleOf(node)
@@ -95,11 +113,20 @@ describe('feedback sheets with the Android keyboard open', () => {
     act(() => Dimensions.set({ window: originalWindow, screen }))
   })
 
+  const resize = (height: number) =>
+    act(() =>
+      Dimensions.set({
+        window: { ...originalWindow, height },
+        screen: { ...screen, height: SCREEN },
+      })
+    )
+
   const emit = (name: string, event?: unknown) =>
     act(() => (listeners[name] ?? []).forEach((cb) => cb(event)))
 
   function openWithKeyboard(name: Name, pane: number, keyboard: number, portal = pane) {
-    act(() => Dimensions.set({ window: { ...originalWindow, height: pane }, screen }))
+    resize(pane)
+    const bar = mockInsets.bottom
     const view = render(<TamaguiProvider config={config}>{SHEETS[name].sheet}</TamaguiProvider>)
     const { id } = SHEETS[name]
     const layout = (height: number) =>
@@ -107,7 +134,7 @@ describe('feedback sheets with the Android keyboard open', () => {
         nativeEvent: { layout: { height } },
       })
     layout(pane)
-    emit('keyboardDidShow', { endCoordinates: { height: keyboard } })
+    emit('keyboardDidShow', shown(keyboard, bar))
     layout(portal)
 
     /** The nearest style around the dialog that matches: Tamagui sizes and pads the sheet there. */
@@ -120,21 +147,37 @@ describe('feedback sheets with the Android keyboard open', () => {
     /** The live snap point: Tamagui gives the sheet it as a percent minHeight. */
     const snap = () =>
       parseFloat(String(around((style) => typeof style.minHeight === 'string').minHeight))
-    /** What is left for the scroll area under the fixed header and above the keyboard. */
-    const viewport = () => {
+    /**
+     * Where Send can be, against the keyboard's real top edge. `keyboardTop` comes from the
+     * keyboard and the bar the test chose, never from the margin the sheet applied.
+     */
+    const expectSendReachable = (keyboardTop = pane - keyboard - bar) => {
       const frame = around((style) => num(style.borderTopWidth) > 0)
       const fixed = hostChildren(view.getByTestId(`${id}-sheet-dialog`))
         .filter((child) => child.props.testID !== `${id}-sheet-scroll`)
         .reduce((sum, child) => sum + outerHeight(child), 0)
-      return (
-        (portal * snap()) / 100 -
-        num(frame.borderTopWidth) -
-        num(frame.paddingTop) -
-        fixed -
-        num(styleOf(view.getByTestId(`${id}-sheet-scroll`)).marginBottom)
+      const scrollTop =
+        portal * (1 - snap() / 100) + num(frame.borderTopWidth) + num(frame.paddingTop) + fixed
+      const scrollBottom =
+        portal - num(styleOf(view.getByTestId(`${id}-sheet-scroll`)).marginBottom)
+      // Scrolled to the end, Send sits on the padding below it.
+      const send = outerHeight(view.getByTestId(SHEETS[name].send))
+      const sendBottom =
+        scrollBottom - num(styleOf(view.getByTestId(`${id}-sheet-content`)).paddingBottom)
+      expect(send).toBe(48)
+      expect(sendBottom).toBeLessThanOrEqual(keyboardTop + 0.01)
+      expect(sendBottom - send).toBeGreaterThanOrEqual(scrollTop - 0.01)
+    }
+    const margin = () => num(styleOf(view.getByTestId(`${id}-sheet-scroll`)).marginBottom)
+    /** The sheet reads a new safe area when it next renders. */
+    const setInset = (bottom: number) => {
+      mockInsets = { ...mockInsets, bottom }
+      // A new element, or React skips the render.
+      view.rerender(
+        <TamaguiProvider config={config}>{React.cloneElement(SHEETS[name].sheet)}</TamaguiProvider>
       )
     }
-    return { ...view, layout, snap, viewport }
+    return { ...view, layout, snap, margin, setInset, expectSendReachable }
   }
 
   // 390 is the lower half of a common 800 dp phone. 266 + the 34 bar = a 300 dp overlap.
@@ -146,28 +189,21 @@ describe('feedback sheets with the Android keyboard open', () => {
     ['Idea', 390],
     ['Rating', 390],
   ])('%s leaves room for the whole Send button in a %i dp pane', (name, pane) => {
-    const { getByTestId, viewport } = openWithKeyboard(name, pane, 266)
-    const send = outerHeight(getByTestId(SHEETS[name].send))
-    expect(send).toBe(48)
-    expect(viewport()).toBeGreaterThanOrEqual(send)
+    openWithKeyboard(name, pane, 266).expectSendReachable()
   })
 
   it.each<Name>(['Bug', 'Idea', 'Rating'])(
     '%s fits Send in a 390 dp pane with three-button navigation and a 284 dp keyboard',
     (name) => {
       mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
-      const { getByTestId, viewport } = openWithKeyboard(name, 390, 284)
-      // Scrolled to the end, the padding under Send must not push it out of view.
-      const content = styleOf(getByTestId(`${SHEETS[name].id}-sheet-content`))
-      expect(viewport() - num(content.paddingBottom)).toBeGreaterThanOrEqual(48)
+      openWithKeyboard(name, 390, 284).expectSendReachable()
     }
   )
 
   it.each<Name>(['Bug', 'Idea', 'Rating'])(
     '%s leaves room for Send when Android shrinks the portal instead',
     (name) => {
-      const { viewport } = openWithKeyboard(name, 450, 266, 150)
-      expect(viewport()).toBeGreaterThanOrEqual(48)
+      openWithKeyboard(name, 450, 266, 150).expectSendReachable()
     }
   )
 
@@ -189,9 +225,14 @@ describe('feedback sheets with the Android keyboard open', () => {
     ['Rating', 450, 150],
   ])('%s stays below the status bar in a %i dp pane with a %i dp portal', (name, pane, portal) => {
     mockInsets = { top: 24, bottom: 34, left: 0, right: 0 }
-    const { snap, viewport } = openWithKeyboard(name, pane, pane === portal ? 200 : 266, portal)
+    const { snap, expectSendReachable } = openWithKeyboard(
+      name,
+      pane,
+      pane === portal ? 200 : 266,
+      portal
+    )
     expect(portal * (1 - snap() / 100)).toBeCloseTo(24)
-    expect(viewport()).toBeGreaterThanOrEqual(48)
+    expectSendReachable()
   })
 
   // Android resizes the portal in steps, before or after it reports the keyboard.
@@ -216,7 +257,7 @@ describe('feedback sheets with the Android keyboard open', () => {
         seen.push(scrolls())
       }
       const count = () => seen.filter((value, i) => i > 0 && value !== seen[i - 1]).length
-      const show = () => step(() => emit('keyboardDidShow', { endCoordinates: { height: 252 } }))
+      const show = () => step(() => emit('keyboardDidShow', shown(252, 48)))
       const hide = () => step(() => emit('keyboardDidHide'))
       const sizes = [0, 100, 200, 300].map((by) => pane - by)
 
@@ -238,38 +279,206 @@ describe('feedback sheets with the Android keyboard open', () => {
   // portal does not. In a split, Android slides the pane up, so the navigation bar
   // leaves the window and the new inset is only the part Gboard still covers.
   it.each([
-    ['full screen', 814.48, 914.29, 288.38, 336.38],
-    ['an even split', 452.19, 452.19, 20.19, 20.19],
-    ['an uneven split', 630, 630, 146, 146],
+    ['full screen', 814.48, 914.29, 288.38, 336.38, 0],
+    ['an even split', 452.19, 452.19, 20.19, 20.19, 316.19],
+    ['an uneven split', 630, 630, 146, 146, 190.38],
   ])(
     'counts the keyboard once when the safe area includes it (%s)',
-    (_name, pane, portal, keyboard, inset) => {
-      const setInset = (bottom: number) => (mockInsets = { top: 0, bottom, left: 0, right: 0 })
-      setInset(48)
-      const { getByTestId, layout } = openWithKeyboard('Rating', pane, 0, portal)
+    (_name, pane, portal, keyboard, inset, lifted) => {
+      mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
+      const { getByTestId, setInset, margin } = openWithKeyboard('Rating', pane, 0, portal)
       const scroll = () => getByTestId('rating-feedback-sheet-sheet-scroll')
       // The second round starts from what the first one left behind.
-      for (const round of [1, 2]) {
-        // Each new height re-renders the sheet, so it reads the new inset.
+      for (const _round of [1, 2]) {
         emit('keyboardDidHide')
-        layout(portal + round)
         setInset(48)
-        layout(portal)
-        emit('keyboardDidShow', { endCoordinates: { height: keyboard } })
+        emit('keyboardDidShow', shown(keyboard, inset - keyboard, lifted))
         setInset(inset)
-        layout(portal + round)
-        layout(portal)
-        expect(num(styleOf(scroll()).marginBottom)).toBeCloseTo(inset + 12)
+        expect(margin()).toBeCloseTo(inset + 12)
         expect(within(scroll()).queryByTestId('rating-feedback-sheet-close')).toBeNull()
       }
     }
   )
 
-  it('adds a short keyboard toolbar to a navigation bar that is taller than it', () => {
+  // Expo Go can grow the safe area on either side of keyboardDidShow. In a hurry it can
+  // also reopen the keyboard before the safe area has shrunk back.
+  describe.each([
+    ['three-button navigation', 48],
+    ['no navigation bar', 0],
+  ])('when the safe area takes in the keyboard, with %s', (_bar, bar) => {
+    it.each([
+      ['before keyboardDidShow', true],
+      ['after keyboardDidShow', false],
+    ])('keeps Send in a 390 dp pane, growing %s', (_order, insetFirst) => {
+      mockInsets = { top: 0, bottom: bar, left: 0, right: 0 }
+      const { margin, setInset, expectSendReachable } = openWithKeyboard('Bug', 390, 284)
+      const show = () => emit('keyboardDidShow', shown(284, bar))
+      const grow = () => setInset(284 + bar)
+      const check = () => {
+        expect(margin()).toBe(284 + bar)
+        expectSendReachable()
+      }
+      emit('keyboardDidHide')
+      for (const step of insetFirst ? [grow, show] : [show, grow]) step()
+      check()
+
+      // Hide and reopen while the safe area still holds the keyboard.
+      emit('keyboardDidHide')
+      expect(margin()).toBe(0)
+      show()
+      check()
+      // And once more after it settled.
+      emit('keyboardDidHide')
+      setInset(bar)
+      for (const step of insetFirst ? [grow, show] : [show, grow]) step()
+      check()
+    })
+
+    it.each<Name>(['Bug', 'Idea', 'Rating'])(
+      '%s keeps Send when it mounts with the keyboard already up',
+      (name) => {
+        const { endCoordinates } = shown(284, bar)
+        jest.spyOn(Keyboard, 'metrics').mockReturnValue(endCoordinates)
+        for (const inset of [bar, 284 + bar]) {
+          mockInsets = { top: 0, bottom: inset, left: 0, right: 0 }
+          resize(390)
+          const { getByTestId, unmount } = render(
+            <TamaguiProvider config={config}>{SHEETS[name].sheet}</TamaguiProvider>
+          )
+          const scroll = getByTestId(`${SHEETS[name].id}-sheet-scroll`)
+          expect(num(styleOf(scroll).marginBottom)).toBe(284 + bar)
+          unmount()
+        }
+      }
+    )
+  })
+
+  it('catches a keyboard that opened while the sheet was mounting', () => {
+    const { endCoordinates } = shown(284, 48)
+    mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
+    jest.spyOn(Keyboard, 'metrics').mockReturnValueOnce(undefined).mockReturnValue(endCoordinates)
+    resize(390)
+    const { getByTestId } = render(
+      <TamaguiProvider config={config}>{SHEETS.Bug.sheet}</TamaguiProvider>
+    )
+    expect(num(styleOf(getByTestId('bug-report-sheet-sheet-scroll')).marginBottom)).toBe(332)
+  })
+
+  it('never counts a keyboard twice over the whole pane, even with an old screen position', () => {
+    mockInsets = { top: 0, bottom: 332, left: 0, right: 0 }
+    const { margin } = openWithKeyboard('Bug', 390, 0)
+    emit('keyboardDidShow', { endCoordinates: { ...shown(284, 0).endCoordinates, screenY: 0 } })
+    expect(margin()).toBe(332)
+  })
+
+  // A hardware keyboard leaves only a toolbar, which can be shorter than the bar under it.
+  it.each([40, 48])('adds a %i dp keyboard toolbar to a 48 dp navigation bar', (toolbar) => {
     mockInsets = { top: 24, bottom: 48, left: 0, right: 0 }
-    const { getByTestId } = openWithKeyboard('Idea', 900, 40)
-    const scroll = getByTestId('feature-request-sheet-sheet-scroll')
-    expect(num(styleOf(scroll).marginBottom)).toBe(100)
+    expect(openWithKeyboard('Idea', 900, toolbar).margin()).toBe(48 + toolbar + 12)
+  })
+
+  it('adds the navigation bar to an open toolbar when the pane reaches the bottom', () => {
+    mockInsets = { top: 24, bottom: 0, left: 0, right: 0 }
+    const { layout, margin, setInset } = openWithKeyboard('Idea', 450, 40)
+    expect(margin()).toBe(40 + 12)
+    // The toolbar's height is unchanged, so React Native repeats no keyboard event.
+    resize(900)
+    layout(900)
+    setInset(48)
+    expect(margin()).toBe(100)
+  })
+
+  // The recorded miss: the header joins the scroll area as the keyboard opens, after
+  // Android already scrolled to the field.
+  describe('the edited line', () => {
+    const FIELD = { y: 190, height: 128 }
+    const ROOM = 58
+
+    function editRating() {
+      jest.useFakeTimers()
+      const view = openWithKeyboard('Rating', 390, 284)
+      emit('keyboardDidHide')
+      const field = view.getByTestId('rating-note-input')
+      jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({
+        measureLayout: (_to: unknown, done: (...rect: number[]) => void) =>
+          done(0, FIELD.y, 320, FIELD.height),
+      } as never)
+      const native = view.UNSAFE_getByType(ScrollView).instance
+      native.getInnerViewRef = () => ({})
+      const scrollTo = (native.scrollTo = jest.fn())
+      const scroll = () => view.getByTestId('rating-feedback-sheet-sheet-scroll')
+      const scrolledBy = (y: number) =>
+        fireEvent(scroll(), 'scroll', { nativeEvent: { contentOffset: { y } } })
+      const open = () => {
+        emit('keyboardDidShow', shown(284, 48))
+        fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: ROOM } } })
+      }
+      /** The caret is on the line that ends this far down the field. */
+      const caretAt = (bottom: number) => {
+        fireEvent(field, 'focus', { nativeEvent: {} })
+        fireEvent(view.getByTestId('caret-line-probe', { includeHiddenElements: true }), 'layout', {
+          nativeEvent: { layout: { height: bottom } },
+        })
+      }
+      const settle = () => act(() => jest.advanceTimersByTime(500))
+      return { ...view, field, scroll, scrollTo, scrolledBy, open, caretAt, settle }
+    }
+
+    beforeEach(() => {
+      mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
+    })
+    afterEach(() => jest.useRealTimers())
+
+    it.each([
+      ['below the view', 100, 85],
+      ['above the view', 300, 85],
+      ['below the view, further down', 100, 109],
+    ])('comes back above the keyboard when it is %s', (_where, offset, lineBottom) => {
+      const { getByTestId, field, open, caretAt, scrolledBy, scrollTo, settle } = editRating()
+      caretAt(lineBottom)
+      scrolledBy(offset)
+      open()
+      expect(scrollTo).not.toHaveBeenCalled()
+      settle()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      const { y } = scrollTo.mock.calls[0][0]
+      expect(FIELD.y + lineBottom).toBeLessThanOrEqual(y + ROOM)
+      expect(FIELD.y + lineBottom - 24).toBeGreaterThanOrEqual(y)
+      // Same input: a remount would drop the draft.
+      expect(getByTestId('rating-note-input')).toBe(field)
+    })
+
+    it('is left alone when it is already in view', () => {
+      const { open, caretAt, scrolledBy, scrollTo, settle } = editRating()
+      caretAt(37)
+      scrolledBy(190)
+      open()
+      settle()
+      expect(scrollTo).not.toHaveBeenCalled()
+    })
+
+    it('does not pull the athlete back once they start to scroll', () => {
+      const { open, caretAt, scroll, scrollTo, settle } = editRating()
+      caretAt(37)
+      open()
+      fireEvent(scroll(), 'scrollBeginDrag', { nativeEvent: {} })
+      settle()
+      expect(scrollTo).not.toHaveBeenCalled()
+    })
+
+    it('follows the caret through the draft, a whole word at a time', () => {
+      const { getByTestId, field } = editRating()
+      const probe = () =>
+        getByTestId('caret-line-probe', { includeHiddenElements: true }).props.children
+      fireEvent(field, 'focus', { nativeEvent: {} })
+      fireEvent.changeText(field, 'Clear plan, easy to follow.')
+      const moveTo = (end: number) =>
+        fireEvent(field, 'selectionChange', { nativeEvent: { selection: { start: end, end } } })
+      moveTo(27)
+      expect(probe()).toBe('Clear plan, easy to follow.\u200B')
+      moveTo(8)
+      expect(probe()).toBe('Clear plan,\u200B')
+    })
   })
 
   it('keeps the field mounted and Close in place as the keyboard opens and hides', () => {

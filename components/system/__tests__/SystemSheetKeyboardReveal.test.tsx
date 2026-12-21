@@ -21,6 +21,12 @@ const Providers = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
+const SCREEN = 900
+/** React Native leaves the navigation bar out of `height`. `screenY` is the keyboard's top edge. */
+const shown = (height: number, bar = mockBottomInset) => ({
+  endCoordinates: { height, screenY: SCREEN - height - bar, screenX: 0, width: 400 },
+})
+
 type Listener = (event?: unknown) => void
 
 function captureKeyboard() {
@@ -59,7 +65,12 @@ describe('SystemSheet focused-field reveal', () => {
   const screen = Dimensions.get('screen')
 
   function resizePane(height: number) {
-    act(() => Dimensions.set({ window: { ...originalWindow, height }, screen }))
+    act(() =>
+      Dimensions.set({
+        window: { ...originalWindow, height },
+        screen: { ...screen, height: SCREEN },
+      })
+    )
   }
 
   beforeEach(() => resizePane(450))
@@ -86,9 +97,9 @@ describe('SystemSheet focused-field reveal', () => {
     const margin = () =>
       StyleSheet.flatten(getByTestId('sheet-scroll').props.style)?.marginBottom ?? 0
     expect(margin()).toBe(0)
-    act(() => emit('keyboardDidShow', { endCoordinates: { height: 280 } }))
+    act(() => emit('keyboardDidShow', shown(280)))
     expect(margin()).toBe(314)
-    act(() => emit('keyboardDidShow', { endCoordinates: { height: 200 } }))
+    act(() => emit('keyboardDidShow', shown(200)))
     expect(margin()).toBe(234)
     act(() => emit('keyboardDidHide'))
     expect(margin()).toBe(0)
@@ -100,7 +111,7 @@ describe('SystemSheet focused-field reveal', () => {
     mockBottomInset = 72
     resizePane(900)
     const { getByTestId } = renderSheet(true)
-    act(() => emit('keyboardDidShow', { endCoordinates: { height: 228 } }))
+    act(() => emit('keyboardDidShow', shown(228)))
     expect(StyleSheet.flatten(getByTestId('sheet-scroll').props.style).marginBottom).toBe(312)
   })
 
@@ -119,7 +130,7 @@ describe('SystemSheet focused-field reveal', () => {
       const { getByTestId } = renderSheet(true)
       const layout = (height: number) =>
         fireEvent(getByTestId('sheet-overlay'), 'layout', { nativeEvent: { layout: { height } } })
-      const show = () => act(() => emit('keyboardDidShow', { endCoordinates: { height: 252 } }))
+      const show = () => act(() => emit('keyboardDidShow', shown(252)))
       const margin = () => StyleSheet.flatten(getByTestId('sheet-scroll').props.style).marginBottom
       layout(450)
       if (keyboardOpen) {
@@ -155,11 +166,7 @@ describe('SystemSheet focused-field reveal', () => {
 
     // The pane starts at y=450 and ends at y=900. The keyboard covers its bottom 300.
     layout(450)
-    act(() =>
-      emit('keyboardDidShow', {
-        endCoordinates: { screenY: 600, height: 266 },
-      })
-    )
+    act(() => emit('keyboardDidShow', shown(266)))
     expect(margin()).toBe(300)
     layout(350)
     expect(margin()).toBe(200)
@@ -180,7 +187,7 @@ describe('SystemSheet focused-field reveal', () => {
       })
     layout(450)
     layout(150)
-    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 600, height: 266 } }))
+    act(() => emit('keyboardDidShow', shown(266)))
     const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
     expect(style?.marginBottom ?? 0).toBe(0)
   })
@@ -201,7 +208,7 @@ describe('SystemSheet focused-field reveal', () => {
     fireEvent(getByTestId('feedback-note'), 'focus', { nativeEvent: {} })
     layout(height)
     fireEvent(getByTestId('sheet-scroll'), 'touchStart', { nativeEvent: {} })
-    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 600, height: 266 } }))
+    act(() => emit('keyboardDidShow', shown(266)))
     const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
     expect(style?.marginBottom ?? 0).toBe(expected)
   })
@@ -230,14 +237,14 @@ describe('SystemSheet focused-field reveal', () => {
       if (event === 'touchStart') {
         // Back hides Gboard but leaves Android's input focused.
         fireEvent(getByTestId('feedback-note'), 'focus', { nativeEvent: {} })
-        act(() => emit('keyboardDidShow', { endCoordinates: { height: 266 } }))
+        act(() => emit('keyboardDidShow', shown(266)))
         act(() => emit('keyboardDidHide'))
       }
       resizePane(450)
       layout(450)
       fireEvent(getByTestId('feedback-note'), event, { nativeEvent: {} })
       if (order === 'resize first') layout(height)
-      act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 600, height: 266 } }))
+      act(() => emit('keyboardDidShow', shown(266)))
       if (order === 'show first') layout(height)
       expect(margin()).toBe(expected)
       fireEvent(getByTestId('feedback-note'), 'focus', { nativeEvent: {} })
@@ -253,12 +260,10 @@ describe('SystemSheet focused-field reveal', () => {
   ] as const)('preserves the existing %s sheet with opt-in %s', (os, optIn) => {
     setOS(os)
     const emit = captureKeyboard()
+    const metrics = jest.spyOn(Keyboard, 'metrics')
     const { getByTestId } = renderSheet(optIn)
-    act(() =>
-      emit('keyboardDidShow', {
-        endCoordinates: { screenY: 400, height: 250 },
-      })
-    )
+    expect(metrics).not.toHaveBeenCalled()
+    act(() => emit('keyboardDidShow', shown(250)))
     const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
     expect(style?.marginBottom ?? 0).toBe(0)
   })

@@ -1,6 +1,22 @@
 import { RegisterSheet } from '../feedback/BugAction'
-import React, { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Keyboard, Platform, useWindowDimensions } from 'react-native'
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import {
+  Dimensions,
+  Keyboard,
+  Platform,
+  TextInput,
+  useWindowDimensions,
+  type KeyboardMetrics,
+  type ScrollViewInstance,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -23,6 +39,51 @@ const GRAB_ALPHA = 0.4
 const KEYBOARD_GAP = 12
 /** The header (about 105 at large text) plus a labelled note field (about 135). */
 const MIN_KEYBOARD_SPACE = 240
+/** Quiet time after the last keyboard or layout change before the edited line is checked. */
+const REVEAL_DELAY_MS = 80
+/** Space kept under the edited line, when there is room for it. */
+const LINE_GAP = 12
+
+/** A vertical span, in dp from the top of the focused field. */
+export interface CaretLine {
+  top: number
+  bottom: number
+}
+
+/**
+ * The line being edited in the focused field. A field taller than one line sets it,
+ * so a sheet too short for the whole field can keep that line in view.
+ */
+export const SheetCaretContext = createContext<RefObject<CaretLine | null> | null>(null)
+
+/** Stands in when an event has no payload: the keyboard is up, but covers nothing. */
+const EMPTY_METRICS: KeyboardMetrics = { screenX: 0, screenY: 0, width: 0, height: 0 }
+
+const near = (a: number, b: number) => Math.abs(a - b) <= 1
+
+/**
+ * How much of the pane's bottom the Android keyboard and navigation bar cover.
+ *
+ * React Native reports the keyboard's height without the bar, so the safe area adds
+ * the bar back. Some hosts (seen in Expo Go 58) put the keyboard in the safe area too,
+ * before or after keyboardDidShow. An inset at least as tall as the keyboard is then
+ * either that, or a real bar under a short keyboard toolbar. The keyboard's top edge on
+ * the screen tells them apart, with nothing remembered from before it opened.
+ */
+function keyboardOverlap(keyboard: KeyboardMetrics, inset: number, paneHeight: number) {
+  const { height, screenY } = keyboard
+  const sum = height + inset
+  if (inset < height - 1) return sum
+  const toScreenBottom = Dimensions.get('screen').height - screenY
+  if (near(sum, toScreenBottom)) return sum
+  const insetHasKeyboard =
+    near(inset, toScreenBottom) ||
+    // Android lifted the split off the navigation bar, so only the keyboard is left.
+    near(inset, height) ||
+    // Nothing covers the whole pane: the keyboard was counted twice.
+    sum >= paneHeight
+  return insetHasKeyboard ? inset : sum
+}
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), [role="radio"]:not([aria-disabled="true"])'
 
@@ -97,25 +158,20 @@ export function SystemSheet({
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const avoidKeyboard = revealFocusedInput && Platform.OS === 'android'
-  const [keyboardHeight, setKeyboardHeight] = useState<number | null>(null)
-  const isKeyboardVisible = keyboardHeight !== null
+  // React Native only repeats keyboardDidShow when the height changes, so a sheet that
+  // mounts with the keyboard already up has to ask for it.
+  const [keyboard, setKeyboard] = useState<KeyboardMetrics | null>(() =>
+    avoidKeyboard ? (Keyboard.metrics() ?? null) : null
+  )
+  const isKeyboardVisible = keyboard !== null
   const [viewportHeight, setViewportHeight] = useState(0)
   // On Android, React Native gets the app pane from WindowMetrics. Moving
   // the split-screen divider changes that height. Gboard can shrink the
   // portal inside it before or after keyboardDidShow, even between taps.
   const { height: paneHeight } = useWindowDimensions()
   const resizedBy = viewportHeight > 0 ? Math.max(0, paneHeight - viewportHeight) : 0
-  // The IME height excludes the navigation bar, so add its inset. Read it live:
-  // it changes with the pane, and the two events arrive in either order. Some
-  // Android hosts (seen in Expo Go 58) put the keyboard in the inset right after
-  // keyboardDidShow. Then it is the whole overlap: at least the keyboard's height,
-  // and no longer the resting inset, which a short keyboard toolbar leaves alone.
-  const [restingInset, setRestingInset] = useState(insets.bottom)
-  if (!isKeyboardVisible && insets.bottom !== restingInset) setRestingInset(insets.bottom)
-  const isCovered = avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
-  const insetHasKeyboard =
-    isCovered && insets.bottom > keyboardHeight - 1 && insets.bottom !== restingInset
-  const overlap = isCovered ? insets.bottom + (insetHasKeyboard ? 0 : keyboardHeight) : 0
+  const isCovered = avoidKeyboard && keyboard !== null && keyboard.height > 0
+  const overlap = isCovered ? keyboardOverlap(keyboard, insets.bottom, paneHeight) : 0
   const keyboardInset = Math.max(0, overlap - resizedBy)
   // In a short pane the header and the keyboard can leave no room for the form.
   // Then the sheet runs from the status bar to the keyboard with no padding, and
@@ -134,17 +190,57 @@ export function SystemSheet({
     if (Platform.OS === 'web') return
 
     const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
-      setKeyboardHeight(event?.endCoordinates?.height ?? 0)
+      setKeyboard(event?.endCoordinates ?? EMPTY_METRICS)
     })
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboardHeight(null)
+      setKeyboard(null)
     })
+    // It may have opened or closed between the first render and this subscription.
+    if (avoidKeyboard) setKeyboard(Keyboard.metrics() ?? null)
 
     return () => {
       showSub.remove()
       hideSub.remove()
     }
-  }, [])
+  }, [avoidKeyboard])
+
+  // Android scrolls to the focused field while the keyboard is still opening. The scroll
+  // area then shrinks and a short pane's header moves into it, which can push the edited
+  // line back under the keyboard. Check again once the layout is quiet.
+  const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const scrollOffset = useRef(0)
+  const scrollHeight = useRef(0)
+  const caretLine = useRef<CaretLine | null>(null)
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  const revealEditedLine = () => {
+    const input = TextInput.State.currentlyFocusedInput()
+    const content = scrollRef.current?.getInnerViewRef()
+    if (!input || !content) return
+    input.measureLayout(content, (_x, y, _width, height) => {
+      const room = scrollHeight.current
+      const line = height > room ? caretLine.current : null
+      const gap = line ? Math.max(0, Math.min(LINE_GAP, room - (line.bottom - line.top))) : 0
+      const top = y + (line?.top ?? 0)
+      const bottom = y + (line?.bottom ?? height) + gap
+      const offset = Math.max(0, Math.min(top, Math.max(scrollOffset.current, bottom - room)))
+      if (offset !== scrollOffset.current) {
+        scrollRef.current?.scrollTo({ y: offset, animated: false })
+      }
+    })
+  }
+  const cancelReveal = () => clearTimeout(revealTimer.current)
+  const scheduleReveal = () => {
+    cancelReveal()
+    if (open && isCovered) revealTimer.current = setTimeout(revealEditedLine, REVEAL_DELAY_MS)
+  }
+  useEffect(() => {
+    // The scroll area mounts again, at the top, each time the sheet opens.
+    if (!open) scrollOffset.current = 0
+    scheduleReveal()
+    return cancelReveal
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, keyboard, keyboardMargin, isTight, viewportHeight])
 
   // Web modal dialog focus management: move focus inside on open, contain Tab,
   // dismiss on Escape, and restore focus to the opener on close.
@@ -352,6 +448,21 @@ export function SystemSheet({
 
               <ScrollView
                 {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
+                {...(avoidKeyboard
+                  ? {
+                      ref: scrollRef as never,
+                      scrollEventThrottle: 16,
+                      onScroll: (event) => {
+                        scrollOffset.current = event.nativeEvent.contentOffset.y
+                      },
+                      // The athlete is scrolling, for example to Send. Leave them there.
+                      onScrollBeginDrag: cancelReveal,
+                      onLayout: (event) => {
+                        scrollHeight.current = event.nativeEvent.layout.height
+                        scheduleReveal()
+                      },
+                    }
+                  : null)}
                 testID={testID ? `${testID}-scroll` : undefined}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
@@ -362,7 +473,9 @@ export function SystemSheet({
                   pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
                   gap="$4"
                 >
-                  {children}
+                  <SheetCaretContext.Provider value={avoidKeyboard ? caretLine : null}>
+                    {children}
+                  </SheetCaretContext.Provider>
                 </YStack>
               </ScrollView>
             </YStack>

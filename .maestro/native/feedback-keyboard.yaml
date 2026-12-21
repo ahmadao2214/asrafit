@@ -50,6 +50,15 @@ appId: com.offseason.asrafit
     id: rating-note-input
     text: ".*last line of the rating note.*"
 - takeScreenshot: native-feedback-rating-focused
+# Hide the keyboard and tap the note again. Its line must come back above Gboard.
+- hideKeyboard
+- tapOn:
+    id: rating-note-input
+- waitForAnimationToEnd
+- takeScreenshot: native-feedback-rating-retapped
+- assertVisible:
+    id: rating-note-input
+    text: ".*last line of the rating note.*"
 - scrollUntilVisible:
     element:
       id: rating-submit-button
