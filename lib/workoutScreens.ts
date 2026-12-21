@@ -37,6 +37,8 @@ export interface LiftRow {
   name: string
   /** "4 × 6", or "3 × 30s". Tabular. */
   prescription: string
+  /** Read aloud for the prescription: "4 sets of 6 reps", never "4 times 6". */
+  prescriptionLabel?: string
   /** "135 lb", "Needs dumbbells", "Bodyweight", or empty. */
   note: string
 }
@@ -103,6 +105,8 @@ export interface ExerciseDetailData {
    * the load are the prescription.
    */
   detail: string | null
+  /** The detail names an RPE target, so the drawer can say what RPE means. */
+  explainsRpe?: boolean
   cues: string[]
   /** "Start Back Squat"; null when the workout can't be started. */
   primaryLabel: string | null
@@ -370,12 +374,46 @@ function liftIds(exercises: readonly PrescribedExercise[]): string[] {
   })
 }
 
+const UNIT_WORDS: Record<DoseUnit, [one: string, many: string]> = {
+  reps: ['rep', 'reps'],
+  seconds: ['second', 'seconds'],
+  meters: ['meter', 'meters'],
+  yards: ['yard', 'yards'],
+  steps: ['step', 'steps'],
+}
+
+/**
+ * One set's count in plain words, its own number kept: "6 reps", "30 seconds each side",
+ * "1 minute", "20 meters", "8 to 10 reps". Anything it can't read ("AMRAP") stays as written.
+ */
+export function countInWords(reps: string): string {
+  const parsed = parseDose(reps)
+  const match = reps.trim().match(/^(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*(.*)$/)
+  if (!parsed || !match) return formatPrescribedCount(reps)
+  const [, low, high, after] = match
+  const number = high ? `${low} to ${high}` : low
+  const isMinutes = /^min(ute)?s?\b/i.test(after)
+  // the unit as written ("s", "min", "m", "yd", "steps"); what follows is the side
+  const side = after
+    .replace(/^(minutes?|mins?|seconds?|secs?|s|meters?|metres?|m|yards?|yds?|steps?)\b/i, '')
+    .trim()
+  const [one, many] = isMinutes ? ['minute', 'minutes'] : UNIT_WORDS[parsed.unit]
+  const word = !high && low === '1' ? one : many
+  return [number, word, parsed.perSide ? side : ''].filter(Boolean).join(' ')
+}
+
+/** "4 sets of 6 reps": the prescription in words, never "4 times 6". */
+export function spokenPrescription(exercise: PrescribedExercise): string {
+  return `${plural(setsOf(exercise), 'set', 'sets')} of ${countInWords(repsOf(exercise))}`
+}
+
 export function liftRows(exercises: readonly PrescribedExercise[]): LiftRow[] {
   const ids = liftIds(exercises)
   return exercises.map((exercise, index) => ({
     id: ids[index],
     name: nameOf(exercise),
     prescription: prescriptionOf(exercise),
+    prescriptionLabel: spokenPrescription(exercise),
     note: exercise.equipmentSkipped ? 'Skipped' : liftNote(exercise),
   }))
 }
@@ -583,8 +621,6 @@ export function exerciseDetailData(input: {
 }): ExerciseDetailData {
   const { exercise } = input
   const load = formatLoad(exercise.targetWeight)
-  const sets = setsOf(exercise)
-  const reps = repsOf(exercise)
   const rest = restOf(exercise)
   const tags = (exercise.exercise?.tags ?? []).slice(0, 2).map(words)
   const equipment = visibleEquipment(exercise.exercise?.equipment).map(words)
@@ -600,8 +636,9 @@ export function exerciseDetailData(input: {
     summary: summary || null,
     demo: null,
     prescription: load ? `${prescriptionOf(exercise)} @ ${load}` : prescriptionOf(exercise),
-    prescriptionLabel: `${plural(sets, 'set', 'sets')} of ${formatPrescribedCount(reps)}${load ? ` at ${load}` : ''}`,
+    prescriptionLabel: `${spokenPrescription(exercise)}${load ? ` at ${load}` : ''}`,
     detail: detail.length > 0 ? detail.join(' · ') : null,
+    explainsRpe: effort !== null,
     cues: coachingCues(exercise.exercise?.instructions),
     primaryLabel: input.primaryLabel,
   }
