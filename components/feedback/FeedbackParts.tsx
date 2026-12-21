@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useContext, useState } from 'react'
 import { Platform, Pressable, TextInput, type TextInputProps } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../lib/spaceScale'
@@ -6,6 +6,7 @@ import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
 import {
   Caption,
   MUTED_OPACITY,
+  SheetFieldFocusContext,
   Supporting,
   hexWithAlpha,
   spaceActivates,
@@ -56,6 +57,7 @@ export function FeedbackField({
   const roles = useSystemRoles()
   const type = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.running)
   const [focused, setFocused] = useState(false)
+  const revealOnFocus = useContext(SheetFieldFocusContext)
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
   const stroke = focused ? 2 : 1
   const remaining = maxLength - value.length
@@ -75,7 +77,10 @@ export function FeedbackField({
         multiline={multiline}
         numberOfLines={multiline ? 4 : 1}
         textAlignVertical={multiline ? 'top' : 'center'}
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          setFocused(true)
+          revealOnFocus?.()
+        }}
         onBlur={() => setFocused(false)}
         maxFontSizeMultiplier={MAX_FONT_SCALE.running}
         {...inputProps}

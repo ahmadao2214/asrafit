@@ -160,6 +160,7 @@ export function BugReportSheet({
   return (
     <FeedbackSheetFrame
       open={open}
+      revealFocusedInput
       onOpenChange={onOpenChange}
       title="Report a bug"
       subtitle="Text only. Leave out names, email addresses, sign-in codes and health information."

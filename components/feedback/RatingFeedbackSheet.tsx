@@ -138,6 +138,7 @@ export function RatingFeedbackSheet({
   return (
     <FeedbackSheetFrame
       open={open}
+      revealFocusedInput
       onOpenChange={handleOpenChange}
       title={trigger === 'post_workout_prompt' ? `How’s ${APP_NAME} feeling?` : `Rate ${APP_NAME}`}
       subtitle={`Shared privately with the ${APP_NAME} team to help improve your training.`}
