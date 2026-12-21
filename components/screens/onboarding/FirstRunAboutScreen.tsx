@@ -1,6 +1,6 @@
 import React from 'react'
 import { APP_NAME } from '../../../lib/appName'
-import { Platform } from 'react-native'
+import { Platform, useWindowDimensions } from 'react-native'
 import { Input, XStack, YStack } from 'tamagui'
 import {
   DEFAULT_TRAINING_DAYS,
@@ -20,6 +20,7 @@ import {
   hexWithAlpha,
   useSystemRoles,
 } from '../../system'
+import { BirthMonthWheel, wheelRowHeight, wheelRowsAround } from './BirthMonthWheel'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
@@ -32,7 +33,7 @@ export interface FirstRunAboutScreenProps {
   years?: YearsChoice
   /** Days already chosen, so their marks stay on the play. */
   trainingDays?: readonly number[]
-  /** Birth month as typed, 1–12. Held in memory only, never saved. */
+  /** Birth month picked on the wheel, '1'–'12', or '' before a pick. Held in memory only, never saved. */
   birthMonth: string
   /** Birth year as typed. Held in memory only, never saved. */
   birthYear: string
@@ -51,6 +52,19 @@ export interface FirstRunAboutScreenProps {
   testID?: string
 }
 
+/**
+ * What each experience choice means, in the athlete's words. The values and
+ * year ranges are `YEARS_CHOICES`; only the wording lives here.
+ */
+export const YEARS_CHOICE_COPY: Record<YearsChoice, { label: string; supporting: string }> = {
+  new: { label: 'I’m getting started', supporting: 'Less than a year of training' },
+  '1-2': { label: 'I’ve trained for a year or two', supporting: '1 year or more, but under 3' },
+  '3+': { label: 'I’ve trained for several years', supporting: '3 years or more of training' },
+}
+
+/** Below this height the play board gives way so the question stays on screen. */
+const SHORT_SCREEN_HEIGHT = 700
+
 function formatDay(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, {
     month: 'long',
@@ -60,7 +74,8 @@ function formatDay(ms: number): string {
 }
 
 /**
- * First Run Step 4 of 5: birth month and year, then training experience.
+ * First Run About step: birth month (a wheel) and year (a number field), then
+ * training experience. The step number is set here; the shell draws the total.
  * The birth month becomes an age group on Continue, on the device; only the
  * group is saved. The question is neutral: nothing on it hints at a minimum
  * age. An underage answer closes the step for a while (see
@@ -87,6 +102,12 @@ export function FirstRunAboutScreen({
   testID = 'first-run-about-screen',
 }: FirstRunAboutScreenProps) {
   const [editingBirth, setEditingBirth] = React.useState(false)
+  const { height: windowHeight, fontScale } = useWindowDimensions()
+  const shortScreen = windowHeight > 0 && windowHeight < SHORT_SCREEN_HEIGHT
+  const compactWheel = shortScreen || fontScale >= 1.3
+  // Sit the year field level with the wheel's slot.
+  const wheelRow = wheelRowHeight(fontScale)
+  const yearOffset = Math.max(0, wheelRow * wheelRowsAround(compactWheel) + (wheelRow - 48) / 2)
   const slug = resolveSportSlug(sport)
   const roles = useSystemRoles({ sport: slug, scheme })
   const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
@@ -109,7 +130,7 @@ export function FirstRunAboutScreen({
       <FirstRunShell
         sport={slug}
         scheme={scheme}
-        step={4}
+        step={5}
         scorebug={{ ...scorebug, trainingDays, ageGroup: null }}
         boardVariant="stage4"
         dayMarks={trainingDays}
@@ -135,12 +156,12 @@ export function FirstRunAboutScreen({
     <FirstRunShell
       sport={slug}
       scheme={scheme}
-      step={4}
+      step={5}
       scorebug={{ ...scorebug, trainingDays, ageGroup: ageGroup ?? null }}
       boardVariant="stage4"
       dayMarks={trainingDays}
       rings={intakeRings(ageAnswered ? ageGroup : null, years)}
-      hideBoard={editingBirth}
+      hideBoard={editingBirth || shortScreen}
       title="Tell us about your training"
       supporting="Sets your starting intensity and volume."
       primaryLabel="See your play"
@@ -150,31 +171,29 @@ export function FirstRunAboutScreen({
       testID={testID}
     >
       <YStack gap="$5">
-        {/* A date people know by heart: two short number fields, no picker (GOV.UK date input) */}
+        {/* Month on a wheel that snaps; the year, a number people know by heart, typed. */}
         <YStack gap="$2.5" testID="about-birth">
-          <SectionTitle>Birth month and year</SectionTitle>
-          <XStack gap="$2">
-            <YStack flex={2} gap="$1">
-              <Supporting fontWeight="500">Month</Supporting>
-              <Input
-                testID="birth-month-input"
-                nativeID="birth-month-input"
+          <YStack gap="$1">
+            <SectionTitle>Birth month and year</SectionTitle>
+            <Supporting>We use them to find your age group. Only the group is saved.</Supporting>
+          </YStack>
+          <XStack gap="$3" items="flex-start">
+            <YStack flex={3} gap="$1">
+              <Supporting fontWeight="500" aria-hidden importantForAccessibility="no">
+                Month
+              </Supporting>
+              <BirthMonthWheel
+                sport={slug}
+                scheme={scheme}
                 value={birthMonth}
-                onFocus={() => setEditingBirth(Platform.OS !== 'web')}
-                onBlur={() => setEditingBirth(false)}
-                onChangeText={onChangeBirthMonth}
-                keyboardType="number-pad"
-                inputMode="numeric"
-                maxLength={2}
-                placeholder="MM"
-                autoComplete="off"
-                accessibilityLabel="Birth month"
-                {...fieldStyle}
+                onChange={onChangeBirthMonth}
+                compact={compactWheel}
               />
             </YStack>
-            <YStack flex={3} gap="$1">
+            <YStack flex={2} gap="$1">
               <Supporting fontWeight="500">Year</Supporting>
               <Input
+                mt={yearOffset}
                 testID="birth-year-input"
                 nativeID="birth-year-input"
                 value={birthYear}
@@ -187,6 +206,7 @@ export function FirstRunAboutScreen({
                 placeholder="YYYY"
                 autoComplete="off"
                 accessibilityLabel="Birth year"
+                text="center"
                 {...fieldStyle}
               />
             </YStack>
@@ -199,7 +219,10 @@ export function FirstRunAboutScreen({
         </YStack>
 
         <YStack gap="$2.5">
-          <SectionTitle>Training experience</SectionTitle>
+          <YStack gap="$1">
+            <SectionTitle>How long have you trained for your sport?</SectionTitle>
+            <Supporting>Count time training for it, in the gym and out.</Supporting>
+          </YStack>
           <YStack
             gap="$2"
             role="radiogroup"
@@ -211,7 +234,8 @@ export function FirstRunAboutScreen({
                 key={choice.value}
                 sport={slug}
                 scheme={scheme}
-                label={choice.label}
+                label={YEARS_CHOICE_COPY[choice.value].label}
+                supporting={YEARS_CHOICE_COPY[choice.value].supporting}
                 selected={years === choice.value}
                 onPress={() => onSelectYears(choice.value)}
                 testID={`years-choice-${choice.value}`}
