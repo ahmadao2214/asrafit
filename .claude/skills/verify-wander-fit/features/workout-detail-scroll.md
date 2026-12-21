@@ -1,0 +1,29 @@
+# Native Workout detail scroll
+
+Regression for #407: on Android, Workout detail scrolled only when the drag started above the lifts.
+
+## Sub-features
+
+- `workout-detail-scroll-from-row`: a vertical drag that starts on a lift row scrolls the page, up and down, to the last lift and back.
+- `workout-detail-scroll-no-activation`: that drag opens no lift, starts no workout, and moves no lift. A plain tap still opens the lift sheet.
+- `workout-detail-grip-still-drags`: a drag that starts on the grip still reorders (see [Native workout reorder](./workout-reorder.md)).
+
+## How to get to it (user POV)
+
+Open an unlocked, uncompleted workout with more lifts than fit on the screen, from Today or Program. Drag up and down from the lift names, the sets and reps, and the gaps between rows.
+
+## Driving it with Maestro
+
+Preconditions: an Android emulator or phone with a build targeting the E2E backend, signed in as a seeded E2E athlete, at the top of Workout detail. The grips must be showing. Use a small screen or a large font if the workout fits without scrolling.
+
+- Run `.maestro/native/workout-detail-scroll.yaml` with `FIRST_LIFT` and `LAST_LIFT` set to regexes for the first and last lift rows.
+- It leaves `native-detail-scroll-top`, `native-detail-scroll-bottom` and `native-detail-scroll-tap`.
+- Run it on iOS too, for comparison.
+- Then drag a grip with `agent-device` (`gesture pan`), to check that reordering still works.
+- Record the Android version and the build tested.
+
+## Gotchas
+
+- The reorder list's pan can begin only in a strip at the left edge, as wide as the grip plus a small margin (`DRAG_STRIP_WIDTH` in `WorkoutDetailScreen.tsx`). A drag that starts in that strip doesn't scroll the page, even in the gap between two grips.
+- A locked or completed workout, or one with a single lift, has no reorder list, so it can't catch this bug.
+- The flow isn't in `ANDROID_FLOWS` (`scripts/verify/android.mjs`): no seeded persona opens on a long enough workout yet.

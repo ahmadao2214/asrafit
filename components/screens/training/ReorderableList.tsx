@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Platform, View } from 'react-native'
+import { I18nManager, Platform, View } from 'react-native'
 import type { RenderItemParams } from 'react-native-draggable-flatlist'
 import { YStack } from 'tamagui'
 
@@ -39,6 +39,12 @@ export interface ReorderableListProps<T> {
   onReorder?: (fromIndex: number, toIndex: number) => void
   renderItem: (params: ReorderableItemRenderParams<T>) => React.ReactNode
   gap?: number
+  /**
+   * Native: how far in from the list's leading edge a touch can start a drag. It
+   * has to cover the whole grip. Touches past it belong to the scroll view
+   * around the list. Without it, the list claims touches anywhere on a row.
+   */
+  dragStripWidth?: number
   testID?: string
 }
 
@@ -55,6 +61,7 @@ export function ReorderableList<T>({
   onReorder,
   renderItem,
   gap = 8,
+  dragStripWidth,
   testID,
 }: ReorderableListProps<T>) {
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
@@ -185,6 +192,17 @@ export function ReorderableList<T>({
             keyExtractor={keyExtractor}
             scrollEnabled={false}
             activationDistance={8}
+            // The library's pan covers the whole list and activates at 8dp,
+            // drag or no drag. Android's scroll views start at the same 8dp
+            // but see the touch second, so the page never scrolled from a row
+            // (#407). Limiting where the pan can begin leaves them the rest.
+            dragHitSlop={
+              dragStripWidth === undefined
+                ? undefined
+                : I18nManager.isRTL
+                  ? { right: 0, width: dragStripWidth }
+                  : { left: 0, width: dragStripWidth }
+            }
             onDragEnd={({ from, to }) => {
               if (from === to) return
               commitReorder(from, to)
