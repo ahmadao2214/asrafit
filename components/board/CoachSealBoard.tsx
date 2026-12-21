@@ -37,6 +37,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { SPACE } from '../../lib/spaceScale'
 import type { FinishClapCard } from '../../lib/workoutScreens'
 import {
   ENAMEL,
@@ -544,20 +545,9 @@ function recordFace(
   return recorder.finishRecordingAsPicture()
 }
 
-/** The last width a board measured: the next board's guess before its own layout. */
-let lastBoardWidth = 0
-
-/**
- * Under Reduce Motion, the one scale for the lettering and the seal. Before
- * the board is measured it guesses from the last board (else the window), so
- * the lettering is there on the first paint; once measured both layers use
- * the board's own fit, as Skia does.
- */
+// Finish fills TrainingScreen between its two $4 gutters, including before onLayout.
 const boardScale = (width: number, height: number) =>
-  sealScale(
-    width > 0 ? width : lastBoardWidth > 0 ? lastBoardWidth : Dimensions.get('window').width,
-    height
-  ).scale
+  sealScale(width || Math.round(Dimensions.get('window').width - 2 * SPACE[4]), height).scale
 
 /** Advance widths in em, a little generous: before Skia's fonts load, the lettering is laid out with these. */
 const bodyEm: Measure = (text, size) =>
@@ -729,9 +719,7 @@ export function CoachSealBoard({
   const palette = useMemo(() => chalkClapPalette(sport, scheme), [sport, scheme])
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
-    const measured = Math.round(event.nativeEvent.layout.width)
-    if (measured > 0) lastBoardWidth = measured
-    setWidth(measured)
+    setWidth(Math.round(event.nativeEvent.layout.width))
   }, [])
 
   // Under Reduce Motion the lettering is live from the first paint, so the

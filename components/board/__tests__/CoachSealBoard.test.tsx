@@ -1,5 +1,5 @@
 import React from 'react'
-import { Text } from 'react-native'
+import { Dimensions, Text } from 'react-native'
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native'
 import * as Haptics from 'expo-haptics'
 import { CoachSealBoard } from '../CoachSealBoard'
@@ -177,14 +177,10 @@ describe('CoachSealBoard (native)', () => {
     // One scale for the lettering and the seal: on a 288 pt board the seal is 0.847 of reference
     it('scales the lettering with the seal on a narrow board, and keeps it through layout', () => {
       const narrow = 75 * sealScale(288, 232).scale
-      const first = render(board())
-      fireEvent(first.getByTestId('board'), 'layout', {
-        nativeEvent: { layout: { x: 0, y: 0, width: 288, height: 232 } },
-      })
-      expect(heroStyle(first, '7,485').fontSize).toBeCloseTo(narrow)
-      first.unmount()
-      // The next board guesses the width it will measure: no resize on its first layout
+      const window = Dimensions.get('window')
+      const size = jest.spyOn(Dimensions, 'get').mockReturnValue({ ...window, width: 320 })
       const r = render(board())
+      size.mockRestore()
       expect(heroStyle(r, '7,485').fontSize).toBeCloseTo(narrow)
       fireEvent(r.getByTestId('board'), 'layout', {
         nativeEvent: { layout: { x: 0, y: 0, width: 288, height: 232 } },
