@@ -1,8 +1,9 @@
 url: ${VERIFY_URL}
 ---
 # Profile on the redesign screen (components/screens/record/ProfileScreen):
-# the name leads, the three core maxes sit in one card, a max opens the Max
-# sheet, and Training Science opens Understanding your numbers in place.
+# the name leads and opens the Name sheet, the three core maxes sit in one
+# card, a max opens the Max sheet, and Training Science opens Understanding
+# your numbers in place.
 # Persona state onboarded. Preview a set and close without saving it.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
@@ -135,6 +136,44 @@ url: ${VERIFY_URL}
     visible:
       id: 'profile-gender|Gender, Not set'
     timeout: 30000
+# The name is one button that opens the Name sheet (#386): it opens on the
+# saved name with the email read-only, Cancel leaves it, and Save writes the
+# trimmed name, which Profile shows from the live user query.
+- tapOn:
+    id: 'profile-title-action|Name, .*'
+- extendedWaitUntil:
+    visible:
+      id: name-sheet-email
+    timeout: 15000
+- takeScreenshot: 02d-name-sheet
+- tapOn:
+    id: 'name-sheet-cancel|Cancel'
+- extendedWaitUntil:
+    notVisible:
+      id: name-sheet-email
+    timeout: 15000
+- tapOn:
+    id: 'profile-title-action|Name, .*'
+- extendedWaitUntil:
+    visible:
+      id: name-sheet-input
+    timeout: 15000
+# The input selects its prefilled name on focus, so typing replaces it.
+- tapOn:
+    id: name-sheet-input
+- inputText: '  Renamed Athlete  '
+- tapOn:
+    id: 'name-sheet-save|Save'
+- extendedWaitUntil:
+    notVisible:
+      id: name-sheet-email
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+      text: 'Renamed Athlete'
+    timeout: 30000
+- takeScreenshot: 02e-name-saved
 # Training Science sits below the 625px viewport, inside the screen's
 # ScrollView. Maestro web only scrolls the window, so swipe the inner view.
 - swipe:
