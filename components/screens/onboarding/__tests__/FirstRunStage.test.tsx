@@ -4,6 +4,7 @@ import { act, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { FirstRunShell, type FirstRunShellProps } from '../FirstRunShell'
+import { TextScalePreview } from '../../../system'
 import { ClearFirstRunStage, FirstRunStageProvider } from '../FirstRunStage'
 
 // The page in front runs its focus effect; a page behind doesn't.
@@ -105,6 +106,41 @@ describe('the First Run stage', () => {
     )
     await act(async () => {})
     expect(screen.queryByTestId('first-run-stage')).toBeNull()
+  })
+
+  it('gives the scorebug a taller bar at large text, and the page starts below it', () => {
+    const at = (scale: number) => {
+      const view = render(
+        <TextScalePreview scale={scale}>
+          <App>
+            <Page name="a" />
+          </App>
+        </TextScalePreview>
+      )
+      const text = StyleSheet.flatten(
+        screen.getByTestId('first-run-progress-val-sport').props.style
+      )
+      const label = StyleSheet.flatten(screen.getByText('SPORT').props.style)
+      const cap = screen.getByTestId('first-run-progress-val-sport').props.maxFontSizeMultiplier
+      const bar = height(screen.getByTestId('first-run-progress')) as number
+      const sizes = {
+        bar,
+        lines: text.lineHeight + label.lineHeight,
+        cap,
+        clear: height(screen.getByTestId('a-stage-room')) as number,
+      }
+      view.unmount()
+      return sizes
+    }
+    const standard = at(1)
+    const large = at(1.5)
+    expect(standard.bar).toBe(44)
+    expect(large.lines).toBeGreaterThan(standard.lines)
+    // Room for both lines, the 3pt marker and the border, at any size.
+    for (const { bar, lines } of [standard, large, at(3)])
+      expect(bar - lines).toBeGreaterThanOrEqual(11)
+    expect(large.cap).toBe(1.25)
+    expect(large.clear - standard.clear).toBe(large.bar - standard.bar)
   })
 
   it('draws the court in place without a provider', () => {

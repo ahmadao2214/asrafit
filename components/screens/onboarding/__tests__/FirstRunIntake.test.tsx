@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
@@ -576,6 +576,28 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(getAllByRole('radio')).toHaveLength(3)
       fireEvent.press(getByTestId('first-run-primary-cta'))
       expect(base.onContinue).toHaveBeenCalledTimes(1)
+    })
+
+    it('on web, is one tab stop that the arrow keys move through', () => {
+      const os = jest.replaceProperty(Platform, 'OS', 'web')
+      const dom = globalThis as { HTMLElement?: unknown }
+      dom.HTMLElement = class {}
+      try {
+        const { getAllByRole } = render(<FirstRunEquipmentScreen {...base} preset="gym" />, {
+          wrapper: AllTheProviders,
+        })
+        const radios = getAllByRole('radio')
+        expect(radios.map((radio) => radio.props.tabIndex)).toEqual([-1, 0, -1])
+        // Only Some equipment opens a sheet, so an arrow stops there without opening it.
+        expect(radios.map((radio) => radio.props.dataSet?.opensSheet)).toEqual([
+          undefined,
+          undefined,
+          'true',
+        ])
+      } finally {
+        os.restore()
+        delete dom.HTMLElement
+      }
     })
 
     it('picks gear in a sheet: Save counts it, Cancel drops it', () => {

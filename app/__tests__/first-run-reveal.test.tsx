@@ -7,6 +7,7 @@ import {
   checkMonth,
   dayLabel,
   firstTrainingDate,
+  formatSeasonDate,
   seasonStartForWeeks,
   type CompleteFirstRunAnswers,
 } from '../../lib/firstRun'
@@ -110,12 +111,19 @@ describe('First Run reveal', () => {
     expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)/equipment')
   })
 
-  it('shows the sport, days and gear together, under the finished play', async () => {
+  it('sends an athlete who had finished back to a missing answer as an edit', async () => {
+    await testDraft.seed({ answers: { ...answers, years: undefined }, lastStep: 'reveal' })
+    await show()
+    expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)/equipment?edit=1')
+  })
+
+  it('shows the sport, first game, days and gear together, under the finished play', async () => {
     await testDraft.seed({ answers })
     await show()
     expect(screen.getByTestId('first-run-title').props.children).toBe('Your basketball plan')
     expect(screen.getByTestId('first-run-step').props.children).toBe('FINAL')
     expect(value('sport')).toBe('Basketball')
+    expect(value('season')).toBe(formatSeasonDate(answers.seasonStart!))
     expect(value('days')).toBe('Mon / Wed / Fri')
     // A draft from before the equipment step trains at the gym.
     expect(value('equipment')).toBe('Full gym')
@@ -159,6 +167,7 @@ describe('First Run reveal', () => {
 
   it.each([
     ['sport', '/(first-run)/sport'],
+    ['season', '/(first-run)/season'],
     ['days', '/(first-run)/days'],
     ['equipment', '/(first-run)/equipment'],
   ])('edits the %s on its own question', async (row, pathname) => {

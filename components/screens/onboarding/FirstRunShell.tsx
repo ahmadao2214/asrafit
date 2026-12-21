@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, useWindowDimensions } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack } from 'tamagui'
@@ -20,6 +20,7 @@ import {
   StagePublisher,
   useFirstRunStage,
   useStageHeight,
+  useStageWindow,
   type FirstRunStageState,
 } from './FirstRunStage'
 
@@ -71,7 +72,7 @@ function FirstRunShellInner({
 }: FirstRunShellProps) {
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
-  const window = useWindowDimensions()
+  const window = useStageWindow()
   const store = useFirstRunStage()
   const state: FirstRunStageState = {
     sport,
@@ -97,7 +98,7 @@ function FirstRunShellInner({
       {store ? (
         <>
           <StagePublisher store={store} state={state} />
-          <Animated.View style={clear} />
+          <Animated.View testID={`${testID}-stage-room`} style={clear} />
         </>
       ) : (
         <FirstRunStageView {...state} />

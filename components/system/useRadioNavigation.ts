@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 
+/**
+ * Marks a radio that opens a sheet instead of answering at once. An arrow key
+ * only moves to it; Space or Enter opens it. Passing a choice on the way to
+ * another must not put a dialog in front of the athlete.
+ */
+export const OPENS_SHEET = { dataSet: { opensSheet: 'true' } } as Record<string, unknown>
+
 export function useRadioNavigation(selected: boolean, onPress: () => void, disabled = false) {
   const rowRef = useRef<unknown>(null)
   // On web, keep roving tabIndex across sibling radios inside a [role="radiogroup"]:
@@ -61,7 +68,7 @@ export function useRadioNavigation(selected: boolean, onPress: () => void, disab
             event.preventDefault()
             const target = enabled[(index + (isNext ? 1 : -1) + enabled.length) % enabled.length]
             target.focus()
-            target.click()
+            if (target.dataset.opensSheet !== 'true') target.click()
           },
         } as Record<string, unknown>)
       : null

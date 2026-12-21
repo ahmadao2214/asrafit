@@ -2,7 +2,7 @@ import React from 'react'
 import { AppState } from 'react-native'
 import { retryAtFor } from '../../lib/ageCheckRestriction'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
-import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
+import { memory, memoryStorage, testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { renderedText, resetRouter, routeParams, router } from '../../jest/firstRunRouteMocks'
 import { checkMonth, formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
 import { analytics } from '../../lib/analytics'
@@ -324,6 +324,68 @@ describe('First Run days', () => {
     ])
   })
 
+  /** Storage that takes until `finish` to write anything. */
+  function slowStorage() {
+    let finish!: () => void
+    const written = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const set = jest.spyOn(memoryStorage, 'setItem').mockImplementation(async (k, v) => {
+      await written
+      memory.set(k, v)
+    })
+    return {
+      finish: async () => {
+        await act(async () => finish())
+        set.mockRestore()
+      },
+    }
+  }
+
+  it('keeps both days when Tuesday, Saturday and Continue beat slow storage', async () => {
+    await show(<FirstRunDays />)
+    const storage = slowStorage()
+    await press('day-toggle-2')
+    await press('day-toggle-6')
+    // The second day shows at once, though it still waits to be written.
+    expect(isOn(screen.getByTestId('day-toggle-6'))).toBe(true)
+    await press('first-run-primary-cta')
+    expect(router.push).not.toHaveBeenCalled()
+    await storage.finish()
+    expect((await testDraft.reopen()).answers.trainingDays).toEqual([1, 2, 3, 5, 6])
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenLastCalledWith('first_run_step_advanced', {
+      step: 'days',
+      step_index: 3,
+      training_days_per_week: 5,
+    })
+  })
+
+  it.each(['day-toggle-6', 'first-run-back'])(
+    'a tap on %s cancels a Continue that is still saving',
+    async (id) => {
+      await show(<FirstRunDays />)
+      const storage = slowStorage()
+      await press('first-run-primary-cta')
+      await press(id)
+      await storage.finish()
+      expect(router.push).not.toHaveBeenCalled()
+      expect(track.mock.calls.some(([event]) => event === 'first_run_step_advanced')).toBe(false)
+    }
+  )
+
+  it('keeps a season change that Continue beat to slow storage', async () => {
+    await testDraft.seed({ answers: { seasonStart: seasonStartForWeeks(6, new Date()) } })
+    await show(<FirstRunSeason />)
+    const storage = slowStorage()
+    await press('season-choice-none')
+    await press('season-choice-none')
+    await press('season-choice-none')
+    await press('first-run-primary-cta')
+    await storage.finish()
+    expect((await testDraft.reopen()).answers.seasonStart).toBeNull()
+  })
+
   it('keeps the last day on', async () => {
     await testDraft.seed({ answers: { trainingDays: [4] } })
     await show(<FirstRunDays />)
@@ -511,10 +573,15 @@ describe('First Run equipment', () => {
 })
 
 describe('First Run about', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockRestrictionData.clear()
     mockRestriction = mockNewRestriction()
+    await testDraft.seed({ answers: gym })
   })
+  const gym = {
+    equipmentSetup: { mode: 'gym' as const, gear: [] },
+    equipmentPreset: 'gym' as const,
+  }
 
   async function answerBirth(month: number, year: string) {
     await act(async () => {
@@ -541,6 +608,7 @@ describe('First Run about', () => {
     await press('first-run-primary-cta')
     expect(router.push).toHaveBeenCalledWith('/(first-run)/reveal')
     expect(answers()).toEqual({
+      ...gym,
       years: 'new',
       strengthTrainingExperience: '3+',
       ageGroup: '18-35',
@@ -696,7 +764,10 @@ describe('First Run edits from the finish', () => {
     await press('day-toggle-6')
     await press('first-run-primary-cta')
     expect(answers()?.trainingDays).toEqual([1, 3, 5, 6])
-    expect(router.dismissTo).toHaveBeenCalledWith('/(first-run)/reveal')
+    expect(router.dismissTo).toHaveBeenCalledWith({
+      pathname: '/(first-run)/reveal',
+      params: { edit: '1' },
+    })
     expect(router.push).not.toHaveBeenCalled()
   })
 

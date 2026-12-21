@@ -21,6 +21,7 @@ import {
   systemRoles,
   type SystemColorRoles,
 } from '../../system'
+import { OPENS_SHEET, useRadioNavigation } from '../../system/useRadioNavigation'
 import { GearArt, RackArt } from './EquipmentArt'
 import { ChoiceCheck, ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
@@ -79,7 +80,6 @@ export function FirstRunEquipmentScreen({
   const { width, height, fontScale } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const [picking, setPicking] = useState(false)
-  const muted = String(hexWithAlpha(roles.words, MUTED_OPACITY))
   const art = {
     ink: String(roles.words),
     paper: String(roles.instrumentBackground),
@@ -142,66 +142,20 @@ export function FirstRunEquipmentScreen({
             const selected = value === preset
             const counted = value === 'home' && selected && gear.length > 0
             const hint = counted ? `${gear.length} selected` : choice.hint
-            const select = () => (value === 'home' ? setPicking(true) : onSelectPreset(value))
             return (
-              <ChoicePressable
+              <EquipmentChoice
                 key={value}
-                testID={`first-run-equipment-${value}`}
-                role="radio"
-                accessibilityRole="radio"
-                accessibilityLabel={`${choice.label}. ${hint}${counted ? '. Edit' : ''}`}
-                accessibilityHint={value === 'home' ? 'Opens your gear list' : undefined}
-                accessibilityState={{ checked: selected }}
-                aria-checked={selected}
-                onPress={select}
-                {...spaceActivates(select)}
-                style={{
-                  minHeight: 88,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  borderRadius: RADIUS_ROLES.container,
-                  borderWidth: selected ? 2 : 1,
-                  // The thicker border takes its extra pixel from the padding, so nothing shifts.
-                  paddingHorizontal: selected ? 11 : 12,
-                  paddingVertical: selected ? 5 : 6,
-                  borderColor: selected ? art.pen : muted,
-                  // The figure paints its own ground, and this is it.
-                  backgroundColor: String(roles.instrumentBackground),
-                }}
+                value={value}
+                label={choice.label}
+                hint={hint}
+                counted={counted}
+                selected={selected}
+                onSelect={() => (value === 'home' ? setPicking(true) : onSelectPreset(value))}
+                roles={roles}
+                artWidth={artWidth}
               >
-                <YStack
-                  width={artWidth}
-                  height={72}
-                  items="center"
-                  justify="center"
-                  pointerEvents="none"
-                  aria-hidden
-                >
-                  {drawing[value]}
-                </YStack>
-                <YStack flex={1} pl="$3" pr="$2" pointerEvents="none">
-                  <Body fontWeight="600">{choice.label}</Body>
-                  <XStack gap="$2" flexWrap="wrap">
-                    <Supporting numeric={counted}>{hint}</Supporting>
-                    {counted ? (
-                      <Supporting
-                        opacity={1}
-                        color="words"
-                        fontWeight="600"
-                        textDecorationLine="underline"
-                      >
-                        Edit
-                      </Supporting>
-                    ) : null}
-                  </XStack>
-                </YStack>
-                <ChoiceCheck
-                  checked={selected}
-                  fill={art.pen}
-                  ink={roles.instrumentBackground as ColorTokens}
-                  border={muted}
-                />
-              </ChoicePressable>
+                {drawing[value]}
+              </EquipmentChoice>
             )
           })}
         </YStack>
@@ -237,6 +191,90 @@ export function FirstRunEquipmentScreen({
         />
       </SystemSheet>
     </>
+  )
+}
+
+/** One choice as a radio row: its drawing, its name and a check. */
+function EquipmentChoice({
+  value,
+  label,
+  hint,
+  counted,
+  selected,
+  onSelect,
+  roles,
+  artWidth,
+  children,
+}: {
+  value: EquipmentPreset
+  label: string
+  hint: string
+  /** The hint counts saved gear, and the row edits it. */
+  counted: boolean
+  selected: boolean
+  onSelect: () => void
+  roles: SystemColorRoles
+  artWidth: number
+  children: React.ReactNode
+}) {
+  const { rowRef, webProps } = useRadioNavigation(selected, onSelect)
+  const muted = String(hexWithAlpha(roles.words, MUTED_OPACITY))
+  const pen = String(roles.marker)
+  return (
+    <ChoicePressable
+      ref={rowRef as never}
+      testID={`first-run-equipment-${value}`}
+      role="radio"
+      accessibilityRole="radio"
+      accessibilityLabel={`${label}. ${hint}${counted ? '. Edit' : ''}`}
+      accessibilityHint={value === 'home' ? 'Opens your gear list' : undefined}
+      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
+      onPress={onSelect}
+      {...webProps}
+      {...(value === 'home' ? OPENS_SHEET : null)}
+      style={{
+        minHeight: 88,
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderRadius: RADIUS_ROLES.container,
+        borderWidth: selected ? 2 : 1,
+        // The thicker border takes its extra pixel from the padding, so nothing shifts.
+        paddingHorizontal: selected ? 11 : 12,
+        paddingVertical: selected ? 5 : 6,
+        borderColor: selected ? pen : muted,
+        // The figure paints its own ground, and this is it.
+        backgroundColor: String(roles.instrumentBackground),
+      }}
+    >
+      <YStack
+        width={artWidth}
+        height={72}
+        items="center"
+        justify="center"
+        pointerEvents="none"
+        aria-hidden
+      >
+        {children}
+      </YStack>
+      <YStack flex={1} pl="$3" pr="$2" pointerEvents="none">
+        <Body fontWeight="600">{label}</Body>
+        <XStack gap="$2" flexWrap="wrap">
+          <Supporting numeric={counted}>{hint}</Supporting>
+          {counted ? (
+            <Supporting opacity={1} color="words" fontWeight="600" textDecorationLine="underline">
+              Edit
+            </Supporting>
+          ) : null}
+        </XStack>
+      </YStack>
+      <ChoiceCheck
+        checked={selected}
+        fill={pen}
+        ink={roles.instrumentBackground as ColorTokens}
+        border={muted}
+      />
+    </ChoicePressable>
   )
 }
 

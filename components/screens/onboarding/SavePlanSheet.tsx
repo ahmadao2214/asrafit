@@ -572,7 +572,7 @@ function SavePlanSheetInner({
               ? 'What should we call you?'
               : step === 'account'
                 ? `Create your account for ${codeSentTo ?? email}.`
-                : 'Keep your training play synced across devices.'}
+                : 'Keep your plan on all your devices.'}
         </Supporting>
 
         {error && step !== 'choose' ? (

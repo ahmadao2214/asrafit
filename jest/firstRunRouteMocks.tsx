@@ -30,7 +30,13 @@ export function expoRouterMock() {
     useFocusEffect: (cb: () => void) => ReactActual.useEffect(cb, [cb]),
     useRouter: () => router,
     useLocalSearchParams: () => routeParams.current,
-    Redirect: ({ href }: { href: string }) => <Text testID="redirect">{href}</Text>,
+    Redirect: ({ href }: { href: string | { pathname: string; params?: object } }) => (
+      <Text testID="redirect">
+        {typeof href === 'string'
+          ? href
+          : `${href.pathname}?${new URLSearchParams({ ...href.params })}`}
+      </Text>
+    ),
   }
 }
 

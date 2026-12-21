@@ -8,10 +8,24 @@ import {
   shortSportName,
 } from '../../../lib/firstRunScorebug'
 import { FIRST_RUN_TOTAL_STEPS } from '../../../lib/firstRunScreens'
+import {
+  SCOREBUG_FONT_CAP,
+  SCOREBUG_LABEL,
+  SCOREBUG_VALUE,
+  scorebugHeight,
+  scorebugScale,
+} from '../../../lib/firstRunStage'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { EquipmentPreset } from '../../../lib/trainingEquipment'
 import type { AgeGroup } from '../../../types'
-import { DIVIDER_OPACITY, MUTED_OPACITY, hexWithAlpha, useSystemRoles } from '../../system'
+import {
+  DIVIDER_OPACITY,
+  MUTED_OPACITY,
+  hexWithAlpha,
+  useFontScale,
+  useScaledType,
+  useSystemRoles,
+} from '../../system'
 
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
 
@@ -41,7 +55,7 @@ export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
 
 /**
  * Broadcast Scorebug header for the First Run (play-final.html).
- * 44pt persistent bar: [1/6 → FINAL] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
+ * Persistent bar, 44pt at standard text and taller with larger: [1/6 → FINAL] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
  * Fills live as each answer is locked, with a 3px marker underline on the active step.
  */
 export function FirstRunScorebug({
@@ -58,6 +72,10 @@ export function FirstRunScorebug({
   testID = 'first-run-progress',
   stepTestID = 'first-run-step',
 }: FirstRunScorebugProps) {
+  const fontScale = useFontScale()
+  const height = scorebugHeight(fontScale)
+  const labelType = useScaledType(SCOREBUG_LABEL, SCOREBUG_FONT_CAP)
+  const valueType = useScaledType(SCOREBUG_VALUE, SCOREBUG_FONT_CAP)
   const slug = resolveSportSlug(sport)
   const roles = useSystemRoles({ sport: slug, scheme })
   const theme = sportTheme(slug, scheme)
@@ -129,8 +147,8 @@ export function FirstRunScorebug({
       accessibilityRole="summary"
       accessibilityLabel={summary}
       width="100%"
-      minH={44}
-      height={44}
+      minH={height}
+      height={height}
       rounded={8}
       overflow="hidden"
       bg={roles.instrumentBackground}
@@ -139,7 +157,7 @@ export function FirstRunScorebug({
     >
       <YStack
         testID={`${testID}-tile`}
-        width={48}
+        width={Math.round(48 * scorebugScale(fontScale))}
         shrink={0}
         items="center"
         justify="center"
@@ -149,8 +167,8 @@ export function FirstRunScorebug({
           testID={stepTestID}
           fontFamily="$display"
           fontWeight="700"
-          fontSize={15}
-          lineHeight={18}
+          {...valueType}
+          maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
           letterSpacing={0.4}
           color={tileInk}
           style={TABULAR_NUMS}
@@ -179,8 +197,8 @@ export function FirstRunScorebug({
           <Text
             fontFamily="$display"
             fontWeight="700"
-            fontSize={12}
-            lineHeight={14}
+            {...labelType}
+            maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
             letterSpacing={0.5}
             color={cell.active ? roles.marker : roles.words}
             opacity={cell.active ? 1 : MUTED_OPACITY}
@@ -193,8 +211,8 @@ export function FirstRunScorebug({
             testID={`${testID}-val-${cell.key}`}
             fontFamily="$display"
             fontWeight="700"
-            fontSize={15}
-            lineHeight={18}
+            {...valueType}
+            maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
             letterSpacing={0.3}
             color={roles.words}
             opacity={cell.done ? 1 : MUTED_OPACITY}

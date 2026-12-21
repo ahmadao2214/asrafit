@@ -94,6 +94,11 @@ export function shownTrainingDays(stored: readonly number[] | undefined): number
   return normalizeTrainingDays(stored ?? DEFAULT_TRAINING_DAYS)
 }
 
+/** No equipment answer (a draft from before that step), or Some equipment with no gear. */
+export function needsEquipment(answers: FirstRunAnswers): boolean {
+  return answers.equipmentSetup === undefined || hasUnfinishedGear(answers)
+}
+
 /** Where to send an athlete who reaches the reveal with a gap in the answers. */
 export function firstUnanswered(
   answers: FirstRunAnswers
@@ -101,9 +106,7 @@ export function firstUnanswered(
   if (!answers.sportId) return STEP_ROUTES.sport
   if (answers.seasonStart === undefined) return STEP_ROUTES.season
   if (!answers.trainingDays?.length) return STEP_ROUTES.days
-  // A draft from before the equipment step has no answer; it meets the question on the way.
-  if (answers.equipmentSetup === undefined || hasUnfinishedGear(answers))
-    return STEP_ROUTES.equipment
+  if (needsEquipment(answers)) return STEP_ROUTES.equipment
   return STEP_ROUTES.about
 }
 

@@ -45,6 +45,7 @@ export interface FirstRunSeasonScreenProps {
   defaultDate?: string
   onContinue: () => void
   onBack?: () => void
+  primaryLabel?: string
   testID?: string
 }
 
@@ -62,6 +63,7 @@ export function FirstRunSeasonScreen({
   defaultDate = '2027-05-15',
   onContinue,
   onBack,
+  primaryLabel = 'Continue',
   testID = 'first-run-season-screen',
 }: FirstRunSeasonScreenProps) {
   const slug = resolveSportSlug(sport)
@@ -106,7 +108,7 @@ export function FirstRunSeasonScreen({
       // The route waits for a date the athlete picked, not the one we suggest.
       play={{ seasonStart: dateChosen ? seasonStart : null }}
       title={`When is your ${firstEventLabel}?`}
-      primaryLabel="Continue"
+      primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
       onBack={onBack}
       testID={testID}

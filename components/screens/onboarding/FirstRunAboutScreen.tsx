@@ -54,6 +54,7 @@ export interface FirstRunAboutScreenProps {
   onContinue: () => void
   onContactSupport: () => void
   onBack?: () => void
+  primaryLabel?: string
   testID?: string
 }
 
@@ -220,6 +221,7 @@ export function FirstRunAboutScreen({
   onContinue,
   onContactSupport,
   onBack,
+  primaryLabel = 'Continue',
   testID = 'first-run-about-screen',
 }: FirstRunAboutScreenProps) {
   const [monthUnsettled, setMonthUnsettled] = useState(false)
@@ -262,7 +264,7 @@ export function FirstRunAboutScreen({
       play={{ years }}
       rings={intakeRings(ageAnswered ? ageGroup : null, years)}
       title="Tell us about your training"
-      primaryLabel="Continue"
+      primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
       primaryDisabled={
         monthUnsettled || yearUnsettled || !ageReady || !years || !strengthTrainingExperience

@@ -25,11 +25,12 @@ import {
   STAGE_MAX_WIDTH,
   stageDrawnHeight,
   stageLayout,
+  type StageWindow,
 } from '../../../lib/firstRunStage'
 import type { TripStep, TripTarget } from '../../../lib/sportBoards/trip'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { TripBoard } from '../../board/TripBoard'
-import { SystemThemeProvider, TextAction, useSystemRoles } from '../../system'
+import { SystemThemeProvider, TextAction, useFontScale, useSystemRoles } from '../../system'
 import { FirstRunScorebug, type FirstRunScorebugSummary } from './FirstRunScorebug'
 
 export interface FirstRunStageState {
@@ -77,7 +78,7 @@ function StageBody({
 }: FirstRunStageState) {
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
-  const window = useWindowDimensions()
+  const window = useStageWindow()
   const { court } = stageLayout(window, step, collapsed)
   const drawn = stageDrawnHeight(window)
   const drawnWidth = drawn * STAGE_ASPECT
@@ -154,6 +155,12 @@ export function FirstRunStageView(props: FirstRunStageState) {
       <StageBody {...props} />
     </SystemThemeProvider>
   )
+}
+
+/** The window and text size the stage is laid out for. The page beneath reads the same. */
+export function useStageWindow(): StageWindow {
+  const { width, height } = useWindowDimensions()
+  return { width, height, fontScale: useFontScale() }
 }
 
 /** What the page in front has put on the stage. */

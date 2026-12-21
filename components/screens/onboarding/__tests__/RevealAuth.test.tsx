@@ -5,7 +5,7 @@ import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
-import { hexWithAlpha } from '../../../system'
+import { TextScalePreview, hexWithAlpha } from '../../../system'
 import { BugReporter } from '../../../feedback/BugAction'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
@@ -50,7 +50,9 @@ const REVEAL = {
   trainingDays: [1, 3, 5],
   equipment: { preset: 'gym' as const, gear: [] as string[] },
   onSavePlan: jest.fn(),
+  seasonStart: null,
   onEditSport: jest.fn(),
+  onEditSeason: jest.fn(),
   onEditDays: jest.fn(),
   onEditEquipment: jest.fn(),
 }
@@ -125,13 +127,14 @@ describe('FirstRunRevealScreen', () => {
   })
 
   it.each(SCHEMES)(
-    'shows the finished play, the three answers and a neutral Save on %s',
+    'shows the finished play, the four answers and a neutral Save on %s',
     (scheme) => {
       const theme = sportTheme('soccer', scheme)
       const onBack = jest.fn()
       const handlers = {
         onSavePlan: jest.fn(),
         onEditSport: jest.fn(),
+        onEditSeason: jest.fn(),
         onEditDays: jest.fn(),
         onEditEquipment: jest.fn(),
       }
@@ -142,6 +145,7 @@ describe('FirstRunRevealScreen', () => {
           sport="soccer"
           scheme={scheme}
           scorebug={{ seasonStart: '2027-05-15', now: new Date(2027, 0, 4) }}
+          seasonStart="2027-05-15"
           years="3+"
           onBack={onBack}
           testID="reveal"
@@ -156,6 +160,7 @@ describe('FirstRunRevealScreen', () => {
 
       const rows = [
         ['sport', 'Sport: Soccer. Edit', handlers.onEditSport],
+        ['season', 'First game: Sat, May 15. Edit', handlers.onEditSeason],
         ['days', 'Days: Mon / Wed / Fri. Edit', handlers.onEditDays],
         ['equipment', 'Equipment: Full gym. Edit', handlers.onEditEquipment],
       ] as const
@@ -176,6 +181,37 @@ describe('FirstRunRevealScreen', () => {
       expect(onBack).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('names the first event as the sport does, and says when there is no season', () => {
+    const rendered = render(
+      <FirstRunRevealScreen {...REVEAL} sport="swimming" scheme="whiteboard" testID="reveal" />,
+      { wrapper: AllTheProviders }
+    )
+    expect(rendered.getByTestId('reveal-season').props.accessibilityLabel).toBe(
+      'First meet: No set season. Edit'
+    )
+  })
+
+  it('puts each answer under its label at large text', () => {
+    const layout = (scale: number) => {
+      const rendered = render(
+        <TextScalePreview scale={scale}>
+          <FirstRunRevealScreen {...REVEAL} sport="soccer" scheme="whiteboard" testID="reveal" />
+        </TextScalePreview>,
+        { wrapper: AllTheProviders }
+      )
+      const rows = ['sport', 'season', 'days', 'equipment'].map(
+        (id) => flatStyle(rendered.getByTestId(`reveal-${id}-answer`)).flexDirection
+      )
+      const { width } = flatStyle(rendered.getByText('Equipment'))
+      rendered.unmount()
+      return { rows, width }
+    }
+    expect(layout(1)).toEqual({ rows: Array(4).fill('row'), width: 84 })
+    // The label's column grows with its text until the row stacks.
+    expect(layout(1.2)).toEqual({ rows: Array(4).fill('row'), width: 101 })
+    expect(layout(1.5)).toEqual({ rows: Array(4).fill('column'), width: undefined })
+  })
 
   it('names the saved gear', () => {
     expect(equipmentSummary({ preset: 'home', gear: ['dumbbell', 'band'] })).toBe(
@@ -212,7 +248,7 @@ describe('SavePlanSheet', () => {
     )
 
     expect(getByText('Save your plan')).toBeTruthy()
-    expect(getByText('Keep your training play synced across devices.')).toBeTruthy()
+    expect(getByText('Keep your plan on all your devices.')).toBeTruthy()
 
     // Hairline outline buttons: transparent fill, 1px border in words at 0.72 opacity.
     const googleBtn = getByTestId('save-sheet-google')
