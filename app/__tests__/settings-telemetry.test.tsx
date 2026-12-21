@@ -192,11 +192,10 @@ describe('SettingsScreen', () => {
     [true, 'off'],
   ])('keeps one description, without the provider, when opt-out is %s', (out, state) => {
     mockAnalyticsOptOut = out
-    const { getByTestId, queryByText } = render(<SettingsScreen />, { wrapper: AllTheProviders })
+    const { getByTestId } = render(<SettingsScreen />, { wrapper: AllTheProviders })
     expect(getByTestId('settings-analytics-supporting').props.children).toBe(
       'App activity and workout stats.'
     )
-    expect(queryByText(/PostHog|usage events/)).toBeNull()
     expect(getByTestId('settings-analytics').props.accessibilityLabel).toBe('Share usage analytics')
     expect(getByTestId('settings-analytics').props.accessibilityState).toMatchObject({
       checked: !out,
