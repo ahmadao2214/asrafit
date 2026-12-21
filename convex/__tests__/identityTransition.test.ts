@@ -155,7 +155,7 @@ async function seedAthlete(t: TestConvex, clerkId: string, n: number) {
         },
       ],
     })
-    return { userId, userProgramId, sessionId }
+    return { userId, intakeResponseId, userProgramId, sessionId }
   })
 }
 
@@ -895,6 +895,10 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   'userMaxes:deleteMax': (a) => ({ maxId: a.maxId }),
   'userMaxes:deleteAllMaxes': () => ({}),
   'userPrograms:setEquipmentSetup': () => ({ equipmentSetup: { mode: 'home', gear: [] } }),
+  'userPrograms:saveStrengthTrainingExperience': (a) => ({
+    intakeResponseId: a.intakeResponseId,
+    strengthTrainingExperience: '1-2',
+  }),
   'userPrograms:completeIntake': (a) => ({
     sportId: a.sportId,
     yearsOfExperience: 2,
