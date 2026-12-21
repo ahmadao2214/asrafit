@@ -82,6 +82,8 @@ const routes = new Map<string, BugScreen>([
   ['(first-run)/sport', 'sport'],
   ['(first-run)/season', 'season'],
   ['(first-run)/days', 'days'],
+  // Shares the days subject: a new one changes what the deployed backend accepts.
+  ['(first-run)/equipment', 'days'],
   ['(first-run)/about', 'about'],
   ['(first-run)/reveal', 'reveal'],
   ['(reassessment)/celebration', 'check_in'],

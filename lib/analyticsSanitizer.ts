@@ -1,7 +1,14 @@
 import type { BugSource, RatingTrigger } from './feedbackValidation'
 import type { SanitizedProperties, TelemetryPrimitive } from './telemetryTypes'
 
-export type FirstRunStepName = 'promise' | 'sport' | 'season' | 'days' | 'about' | 'reveal'
+export type FirstRunStepName =
+  | 'promise'
+  | 'sport'
+  | 'season'
+  | 'days'
+  | 'equipment'
+  | 'about'
+  | 'reveal'
 
 export type AuthMethod = 'apple' | 'google' | 'email' | 'existing_session'
 
@@ -49,6 +56,8 @@ export interface FirstRunStepAdvancedProps {
   sport_category_id?: number
   training_days_per_week?: number
   weeks_until_season?: number
+  /** The equipment step's choice. Never the gear list. */
+  equipment_preset?: 'gym' | 'home' | 'bodyweight'
   age_group?: '14-17' | '18-35' | '36+'
 }
 
@@ -125,6 +134,7 @@ export const EVENT_PROPERTY_ALLOWLIST: Record<CanonicalAnalyticsEvent, ReadonlyS
     'sport_category_id',
     'training_days_per_week',
     'weeks_until_season',
+    'equipment_preset',
     'age_group',
   ]),
   first_run_save_sheet_opened: new Set(['has_draft']),
@@ -157,7 +167,8 @@ export const EVENT_PROPERTY_ALLOWLIST: Record<CanonicalAnalyticsEvent, ReadonlyS
  */
 const ENUM_PROPERTY_VALUES: Record<string, ReadonlySet<string>> = {
   platform: new Set(['ios', 'android', 'web']),
-  step: new Set(['promise', 'sport', 'season', 'days', 'about', 'reveal']),
+  step: new Set(['promise', 'sport', 'season', 'days', 'equipment', 'about', 'reveal']),
+  equipment_preset: new Set(['gym', 'home', 'bodyweight']),
   auth_method: new Set(['apple', 'google', 'email', 'existing_session']),
   age_group: new Set(['14-17', '18-35', '36+']),
   phase: new Set(['GPP', 'SPP', 'SSP']),

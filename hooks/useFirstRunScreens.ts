@@ -6,6 +6,7 @@ import { useFocusEffect, useRouter, type Href } from 'expo-router'
 import type {
   FirstRunAboutScreenProps,
   FirstRunDaysScreenProps,
+  FirstRunEquipmentScreenProps,
   FirstRunRevealScreenProps,
   FirstRunSeasonScreenProps,
   FirstRunSportScreenProps,
@@ -20,13 +21,18 @@ import {
   DEFAULT_SEASON_WEEKS,
   hasCurrentAgeCheck,
   isComplete,
+  revealProgram,
   seasonWeeksArg,
+  type CompleteFirstRunAnswers,
 } from '../lib/firstRun'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
   availableSportSlugs,
   draftSportSlug,
+  equipmentAnswer,
+  equipmentPatch,
+  equipmentReady,
   firstUnanswered,
   seasonScreenState,
   shownSport,
@@ -34,7 +40,6 @@ import {
   sportIdForSlug,
 } from '../lib/firstRunScreens'
 import { selectionFeedback } from '../lib/haptics'
-import { GYM_SETUP } from '../lib/trainingEquipment'
 import type { SportSlug } from '../lib/sportTokens'
 import { useFirstRunDraft } from './useFirstRunDraft'
 import { useSportScheme } from './useSportScheme'
@@ -111,6 +116,9 @@ function useFirstRunBase() {
   const scorebug = {
     seasonStart: draft?.answers.seasonStart,
     trainingDays: draft?.answers.trainingDays,
+    // Only once answered: a draft that hasn't met the step shows no gear yet.
+    equipmentPreset:
+      draft?.answers.equipmentSetup === undefined ? null : equipmentAnswer(draft.answers).preset,
     ageGroup: draft?.answers.ageGroup ?? null,
     now,
   }
@@ -197,11 +205,6 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
       scheme,
       scorebug,
       trainingDays,
-      equipmentSetup: draft.answers.equipmentSetup ?? GYM_SETUP,
-      onChangeEquipmentSetup: (equipmentSetup) => {
-        selectionFeedback()
-        void save({ equipmentSetup })
-      },
       onChangeTrainingDays: (next: number[]) => {
         selectionFeedback()
         void save({ trainingDays: shownTrainingDays(next) })
@@ -209,9 +212,51 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
       onContinue: async () => {
         // Stores the preselected days too, if the athlete kept them.
         await save({ trainingDays })
-        advance('about', { training_days_per_week: trainingDays.length })
+        advance('equipment', { training_days_per_week: trainingDays.length })
       },
       onBack: backTo(STEP_ROUTES.season),
+    },
+  }
+}
+
+/**
+ * The equipment step. Every tap saves the choice, the gear it remembers and
+ * the setup the program gets, so Back, Change answers and a relaunch all read
+ * the step back as the athlete left it.
+ */
+export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
+  const { scheme, draft, save, sport, ready, scorebug, backTo } = useFirstRunBase()
+  const advance = useReachStep('equipment', ready)
+  if (!ready || !draft) return { ready: false, props: null }
+
+  const answer = equipmentAnswer(draft.answers)
+  return {
+    ready: true,
+    props: {
+      sport,
+      scheme,
+      scorebug,
+      preset: answer.preset,
+      gear: answer.gear,
+      onSelectPreset: (preset) => {
+        if (preset === answer.preset) return
+        selectionFeedback()
+        void save(equipmentPatch({ preset, gear: answer.gear }))
+      },
+      onToggleGear: (item) => {
+        selectionFeedback()
+        const gear = answer.gear.includes(item)
+          ? answer.gear.filter((entry) => entry !== item)
+          : [...answer.gear, item]
+        void save(equipmentPatch({ preset: 'home', gear }))
+      },
+      onContinue: async () => {
+        if (!equipmentReady(answer)) return
+        // Stores the preselected gym too, if the athlete kept it.
+        await save(equipmentPatch(answer))
+        advance('about', { equipment_preset: answer.preset })
+      },
+      onBack: backTo(STEP_ROUTES.days),
     },
   }
 }
@@ -351,7 +396,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
           checking.current = false
         }
       },
-      onBack: backTo(STEP_ROUTES.days),
+      onBack: backTo(STEP_ROUTES.equipment),
     },
   }
 }
@@ -371,8 +416,23 @@ export type AdaptedReveal =
  * sent to the first unanswered step. The route owns the Save plan sheet.
  */
 export function useFirstRunReveal(): AdaptedReveal {
-  const { router, scheme, draft, sport, ready, now, backTo } = useFirstRunBase()
-  useReachStep('reveal', ready && !!draft && isComplete(draft.answers))
+  const { router, scheme, draft, sports, sport, ready, now, backTo } = useFirstRunBase()
+  const complete = !!draft && isComplete(draft.answers)
+  // Week 1 of the program these answers save: the same category, level and
+  // week `completeIntake` assigns. The reveal names its workouts from it.
+  const category = sports?.find((row) => row._id === draft?.answers.sportId)?.gppCategoryId
+  const week = useQuery(
+    api.programTemplates.getWeekOverview,
+    complete && category !== undefined
+      ? {
+          gppCategoryId: category,
+          phase: 'GPP',
+          skillLevel: revealProgram(draft.answers as CompleteFirstRunAnswers, now).skillLevel,
+          week: 1,
+        }
+      : 'skip'
+  )
+  useReachStep('reveal', ready && complete)
   if (!draft) return { state: 'loading' }
   const answers = draft.answers
   if (!isComplete(answers)) return { state: 'redirect', to: href(firstUnanswered(answers)) }
@@ -388,11 +448,15 @@ export function useFirstRunReveal(): AdaptedReveal {
       trainingDays: shownTrainingDays(answers.trainingDays),
       seasonStart: answers.seasonStart,
       now,
+      workouts: week?.map((template) => ({ day: template.day, name: template.name })),
+      equipmentSetup: answers.equipmentSetup,
+      equipmentPreset: equipmentAnswer(answers).preset,
       ageGroup: answers.ageGroup,
       years: answers.years,
       onBack: backTo(STEP_ROUTES.about),
       // Back to the first question; the answers stay, so each one can be changed.
       onAdjustAnswers: () => router.dismissTo(href(STEP_ROUTES.sport)),
+      onEditSetup: () => router.dismissTo(href(STEP_ROUTES.equipment)),
     },
   }
 }

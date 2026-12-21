@@ -1,4 +1,5 @@
 import { boardSpecFor } from './sportBoards'
+import type { EquipmentPreset } from './trainingEquipment'
 import { type SportSlug } from './sportTokens'
 
 const LAST_TWO_WEEKS_DAYS = 14
@@ -43,4 +44,11 @@ export function seasonCellValue(
   }
   if (seasonStart === null && step >= 2) return 'OPEN'
   return '—'
+}
+
+const GEAR_CELL: Record<EquipmentPreset, string> = { gym: 'GYM', home: 'SOME', bodyweight: 'NONE' }
+
+/** The GEAR cell: the equipment choice once the athlete reaches that step. */
+export function gearCellValue(preset: EquipmentPreset | null | undefined, step: number): string {
+  return preset && step >= 4 ? GEAR_CELL[preset] : '—'
 }

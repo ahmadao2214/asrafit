@@ -152,6 +152,7 @@ describe('web flows', () => {
       read('app/(first-run)/sport.tsx'),
       read('app/(first-run)/season.tsx'),
       read('app/(first-run)/days.tsx'),
+      read('app/(first-run)/equipment.tsx'),
       read('app/(first-run)/about.tsx'),
       read('app/(first-run)/reveal.tsx'),
       read('components/screens/onboarding/SplashScreen.tsx'),
@@ -160,6 +161,7 @@ describe('web flows', () => {
       read('components/screens/onboarding/FirstRunSportScreen.tsx'),
       read('components/screens/onboarding/FirstRunSeasonScreen.tsx'),
       read('components/screens/onboarding/FirstRunDaysScreen.tsx'),
+      read('components/screens/onboarding/FirstRunEquipmentScreen.tsx'),
       read('components/screens/onboarding/FirstRunAboutScreen.tsx'),
       read('components/screens/onboarding/FirstRunRevealScreen.tsx'),
       read('components/screens/onboarding/SavePlanSheet.tsx'),
@@ -187,6 +189,13 @@ describe('web flows', () => {
       if (id.startsWith('save-plan-')) {
         return !screens.includes('${testID}-' + id.slice('save-plan-'.length))
       }
+      // The reveal's parts: `${testID}-<part>` under testID="first-run-reveal" in reveal.tsx.
+      if (id.startsWith('first-run-reveal-')) {
+        return !(
+          screens.includes('testID="first-run-reveal"') &&
+          screens.includes('${testID}-' + id.slice('first-run-reveal-'.length))
+        )
+      }
       // The scorebug's cells: `${testID}-val-${cell.key}` under testID="first-run-progress".
       if (id.startsWith('first-run-progress-val-')) {
         return !(
@@ -196,8 +205,14 @@ describe('web flows', () => {
       }
       return true
     })
+    // The equipment step is answered by id, and so is a training day on the reveal.
+    expect(screens).toContain('testID={`first-run-equipment-${choice.value}`}')
+    expect(screens).toContain('testID={`first-run-equipment-gear-${item}`}')
+    expect(screens).toContain('testID={`${testID}-day-${day.weekday}`}')
     // The about screen is answered by id: the birth month, the birth year, then the years row.
-    expect(screens).toContain('testID="birth-month-input"')
+    // The month is the wheel's January option; the number field it replaces still counts
+    // until the wheel lands, so this journey and the screen can merge in either order.
+    expect(screens).toMatch(/testID=\{`birth-month-\$\{|testID="birth-month-input"/)
     expect(screens).toContain('testID="birth-year-input"')
     expect(screens).toContain('testID={`years-choice-${choice.value}`}')
     expect(missing).toEqual([])
@@ -206,21 +221,30 @@ describe('web flows', () => {
       `id: "first-run-promise-tagline|Earn your spot. Keep getting better."`,
       'assertNotVisible: "WELCOME BACK"',
       'tapOn: "Choose your sport"',
-      'assertVisible: "1/5"',
+      'assertVisible: "1/6"',
       'id: "Basketball"',
       'id: "Pickleball"',
       'tapOn: "No set season"',
       'visible: "3 sessions a week"',
+      'visible: "What can you train with?"',
+      'assertVisible: "4/6"',
+      'id: "first-run-equipment-home|Some equipment.*"',
+      'id: "first-run-equipment-gear-dumbbell|Dumbbells"',
+      'id: "first-run-equipment-bodyweight|Bodyweight.*"',
       'visible: "Tell us about your training"',
-      'id: "birth-month-input|Birth month"',
-      'inputText: "1"',
+      'id: "birth-month-1|January"',
       'id: "birth-year-input|Birth year"',
       'inputText: "1995"',
       'id: "years-choice-new"',
       'tapOn: "See your play"',
-      'visible: "Pickleball plan"',
+      'visible: "Your first week"',
       'assertVisible: "FINAL"',
-      'assertVisible: "Open season"',
+      'id: first-run-reveal-detail-day',
+      'id: first-run-reveal-workout',
+      'id: "first-run-reveal-day-5|Friday.*"',
+      'assertVisible: "No set date"',
+      'assertVisible: "Bodyweight"',
+      'assertVisible: "Change answers"',
       'tapOn: "Save my plan"',
       'id: "save-plan-email-input|Email address"',
       'assertVisible: "Save your plan"',
@@ -229,6 +253,8 @@ describe('web flows', () => {
       'inputText: ${PERSONA_EMAIL}',
       'id: "save-plan-submit|Send code"',
       'visible: "Check your email"',
+      'id: "save-plan(-sheet)?-code-digit-0"',
+      'id: "save-plan(-sheet)?-code-digit-5"',
       'id: "save-plan-code|Verification code"',
       'inputText: "424242"',
       'visible: "Up next · .*"',

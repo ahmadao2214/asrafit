@@ -34,7 +34,7 @@ function SavePlan({
 }
 
 /**
- * Step 5: the play, the plan's facts, and Save my plan. An athlete who lands
+ * The reveal: the first week, the play, and Save my plan. An athlete who lands
  * here with a gap in the answers goes to the first unanswered step.
  */
 export default function FirstRunReveal() {

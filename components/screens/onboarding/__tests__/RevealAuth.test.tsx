@@ -116,13 +116,21 @@ describe('FirstRunRevealScreen', () => {
     mockReduced.value = false
   })
 
+  // Mon 4 Jan 2027: Mon/Wed/Fri land on the 4th, 6th and 8th.
+  const MONDAY = new Date(2027, 0, 4, 9, 30)
+  const WORKOUTS = [
+    { day: 1, name: 'Lower Body Foundation' },
+    { day: 2, name: 'Upper Push/Pull' },
+  ]
+
   it.each(SCHEMES)(
-    'renders boardSurface ground, SportBoard reveal, plain-word phases, facts, and neutral save CTA on %s',
+    'renders boardSurface ground, the week beside the play, the first workout, and neutral save CTA on %s',
     (scheme) => {
       const theme = sportTheme('soccer', scheme)
       const onBack = jest.fn()
       const onSavePlan = jest.fn()
       const onAdjustAnswers = jest.fn()
+      const onEditSetup = jest.fn()
 
       const rendered = render(
         <FirstRunRevealScreen
@@ -130,10 +138,12 @@ describe('FirstRunRevealScreen', () => {
           scheme={scheme}
           trainingDays={[1, 3, 5]}
           seasonStart="2027-05-15"
-          firstSessionLabel="Tomorrow"
+          now={MONDAY}
+          workouts={WORKOUTS}
           onBack={onBack}
           onSavePlan={onSavePlan}
           onAdjustAnswers={onAdjustAnswers}
+          onEditSetup={onEditSetup}
           testID="reveal"
         />,
         { wrapper: AllTheProviders }
@@ -144,24 +154,49 @@ describe('FirstRunRevealScreen', () => {
       expect(rendered.getByTestId('reveal-board')).toBeTruthy()
       expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(1)
 
-      // Plain phase words with zero background fill.
-      for (const phase of ['build', 'train', 'sharpen'] as const) {
-        const phaseStyle = flatStyle(rendered.getByTestId(`reveal-phase-${phase}`))
-        expect(phaseStyle.backgroundColor).toBeUndefined()
-      }
-      expect(rendered.getByText('Build')).toBeTruthy()
-      expect(rendered.getByText('Train')).toBeTruthy()
-      expect(rendered.getByText('Sharpen')).toBeTruthy()
+      // The week leads, in plain words.
+      expect(rendered.getByTestId('reveal-title').props.children).toBe('Your first week')
+      expect(rendered.getByTestId('reveal-sport').props.children).toBe('Soccer · Build')
+      expect(rendered.getByTestId('reveal-summary').props.children).toBe(
+        'Three workouts with recovery days in between.'
+      )
 
-      // Schedule facts.
-      expect(rendered.getByText('Tomorrow')).toBeTruthy()
-      expect(rendered.getByText('3 days / week')).toBeTruthy()
+      // Seven real days from today; the training days are buttons, the first one selected.
+      for (const dow of [2, 4, 6, 0]) expect(rendered.getByTestId(`reveal-rest-${dow}`)).toBeTruthy()
+      const monday = rendered.getByTestId('reveal-day-1')
+      expect(monday.props['aria-pressed']).toBe(true)
+      expect(monday.props.accessibilityLabel).toBe(
+        'Monday, Jan 4, workout 1 of 3, Lower Body Foundation'
+      )
+      expect(flatStyle(monday).backgroundColor).toBe(theme.marker.hex)
+      expect(flatStyle(monday).minHeight).toBeGreaterThanOrEqual(44)
+      expect(rendered.getByTestId('reveal-detail-day').props.children).toBe(
+        'First workout · Monday, Jan 4'
+      )
+      expect(rendered.getByTestId('reveal-workout').props.children).toBe('Lower Body Foundation')
+
+      fireEvent.press(rendered.getByTestId('reveal-day-3'))
+      expect(rendered.getByTestId('reveal-day-3').props['aria-pressed']).toBe(true)
+      expect(rendered.getByTestId('reveal-day-1').props['aria-pressed']).toBe(false)
+      expect(rendered.getByTestId('reveal-detail-day').props.children).toBe('Wednesday, Jan 6')
+      expect(rendered.getByTestId('reveal-workout').props.children).toBe('Upper Push/Pull')
+
+      // A day the program has no workout for shows its date and nothing made up.
+      fireEvent.press(rendered.getByTestId('reveal-day-5'))
+      expect(rendered.getByTestId('reveal-detail-day').props.children).toBe('Friday, Jan 8')
+      expect(rendered.queryByTestId('reveal-workout')).toBeNull()
+
+      // The season date is a quiet row, never the headline.
+      expect(rendered.queryByTestId('reveal-payoff')).toBeNull()
       expect(rendered.getByText('Sat, May 15')).toBeTruthy()
-      expect(flatStyle(rendered.getByTestId('reveal-rhythm-value')).fontVariant).toEqual([
+      expect(flatStyle(rendered.getByTestId('reveal-season-value')).fontVariant).toEqual([
         'tabular-nums',
       ])
-      expect(flatStyle(rendered.getByTestId('reveal-payoff')).fontVariant).toEqual(['tabular-nums'])
-      expect(flatStyle(rendered.getByTestId('reveal-payoff')).color).toBe(theme.marker.hex)
+
+      // The setup, with its own way back to the equipment step.
+      expect(rendered.getByTestId('reveal-setup').props.children).toBe('Full gym')
+      fireEvent.press(rendered.getByTestId('reveal-edit-setup'))
+      expect(onEditSetup).toHaveBeenCalledTimes(1)
 
       // Primary neutral CTA uses theme.button (never marker).
       const saveBtn = rendered.getByTestId('reveal-save-plan')
@@ -172,6 +207,7 @@ describe('FirstRunRevealScreen', () => {
       fireEvent.press(saveBtn)
       expect(onSavePlan).toHaveBeenCalledTimes(1)
 
+      expect(rendered.getByText('Change answers')).toBeTruthy()
       fireEvent.press(rendered.getByTestId('reveal-adjust-answers'))
       expect(onAdjustAnswers).toHaveBeenCalledTimes(1)
 
@@ -181,23 +217,78 @@ describe('FirstRunRevealScreen', () => {
       // Replay triggers without crashing.
       fireEvent.press(rendered.getByTestId('reveal-replay'))
       expect(rendered.getByTestId('reveal-board')).toBeTruthy()
+      expect(rendered.getByTestId('reveal-day-5').props['aria-pressed']).toBe(true)
     }
   )
 
-  it('shows Open season when seasonStart is null', () => {
-    const { getByText } = render(
+  it('starts mid-week on the first training day from today, in date order', () => {
+    const thursday = new Date(2027, 0, 7, 20, 0)
+    const { getByTestId, queryByTestId } = render(
+      <FirstRunRevealScreen
+        sport="basketball"
+        scheme="chalkboard"
+        seasonStart={null}
+        trainingDays={[1, 3, 5]}
+        now={thursday}
+        workouts={WORKOUTS}
+        testID="reveal-mid"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    // Thursday the 7th is today and a day off; Friday is workout 1, Monday workout 2.
+    expect(getByTestId('reveal-mid-rest-4')).toBeTruthy()
+    expect(getByTestId('reveal-mid-day-5').props['aria-pressed']).toBe(true)
+    expect(getByTestId('reveal-mid-detail-day').props.children).toBe(
+      'First workout · Friday, Jan 8'
+    )
+    expect(getByTestId('reveal-mid-workout').props.children).toBe('Lower Body Foundation')
+    expect(getByTestId('reveal-mid-day-1').props.accessibilityLabel).toBe(
+      'Monday, Jan 11, workout 2 of 3, Upper Push/Pull'
+    )
+    expect(queryByTestId('reveal-mid-edit-setup')).toBeNull()
+  })
+
+  it('shows No set date when seasonStart is null, and the gear that was ticked', () => {
+    const { getByText, getByTestId } = render(
       <FirstRunRevealScreen
         sport="basketball"
         scheme="chalkboard"
         seasonStart={null}
         trainingDays={[1, 2, 4, 5]}
+        now={MONDAY}
+        equipmentSetup={{ mode: 'home', gear: ['dumbbell', 'band'] }}
         testID="reveal-open"
       />,
       { wrapper: AllTheProviders }
     )
 
-    expect(getByText('Open season')).toBeTruthy()
-    expect(getByText('4 days / week')).toBeTruthy()
+    expect(getByText('No set date')).toBeTruthy()
+    expect(getByTestId('reveal-open-summary').props.children).toBe(
+      'Four workouts on the days you picked.'
+    )
+    expect(getByTestId('reveal-open-setup').props.children).toBe('Dumbbells · Bands')
+    // Nothing named until the program's week has loaded
+    expect(getByTestId('reveal-open-detail-day').props.children).toBe(
+      'First workout · Monday, Jan 4'
+    )
+  })
+
+  it('with Reduce Motion shows the week in place and offers no replay', () => {
+    mockReduced.value = true
+    const { getByTestId, queryByTestId } = render(
+      <FirstRunRevealScreen
+        sport="basketball"
+        scheme="chalkboard"
+        trainingDays={[1, 3, 5]}
+        now={MONDAY}
+        workouts={WORKOUTS}
+        testID="reveal-still"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(queryByTestId('reveal-still-replay')).toBeNull()
+    expect(getByTestId('reveal-still-day-1')).toBeTruthy()
+    expect(getByTestId('reveal-still-workout').props.children).toBe('Lower Body Foundation')
   })
 })
 

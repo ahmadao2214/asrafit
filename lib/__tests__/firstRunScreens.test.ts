@@ -3,7 +3,12 @@ import { seasonStartForWeeks } from '../firstRun'
 import {
   FIRST_RUN_SCHEME,
   availableSportSlugs,
+  EQUIPMENT_CHOICES,
   draftSportSlug,
+  equipmentAnswer,
+  equipmentPatch,
+  equipmentReady,
+  equipmentSetupFor,
   firstUnanswered,
   programWelcomeParams,
   seasonScreenState,
@@ -110,12 +115,75 @@ describe('firstUnanswered', () => {
     expect(firstUnanswered({})).toBe('/(first-run)/sport')
     expect(firstUnanswered({ sportId: 's' })).toBe('/(first-run)/season')
     expect(firstUnanswered({ sportId: 's', seasonStart: null })).toBe('/(first-run)/days')
-    expect(firstUnanswered({ sportId: 's', seasonStart: null, trainingDays: [1] })).toBe(
-      '/(first-run)/about'
+    const upToDays = { sportId: 's', seasonStart: null, trainingDays: [1] }
+    expect(firstUnanswered(upToDays)).toBe('/(first-run)/equipment')
+    const upToEquipment = { ...upToDays, equipmentSetup: { mode: 'gym' as const, gear: [] } }
+    expect(firstUnanswered(upToEquipment)).toBe('/(first-run)/about')
+    expect(firstUnanswered({ ...upToEquipment, ageGroup: '18-35' })).toBe('/(first-run)/about')
+  })
+})
+
+describe('the equipment step', () => {
+  it('offers Full gym, Some equipment and Bodyweight', () => {
+    expect(EQUIPMENT_CHOICES.map((choice) => [choice.value, choice.label])).toEqual([
+      ['gym', 'Full gym'],
+      ['home', 'Some equipment'],
+      ['bodyweight', 'Bodyweight'],
+    ])
+  })
+
+  it('starts at the gym, as a program without an answer trains', () => {
+    expect(equipmentAnswer({})).toEqual({ preset: 'gym', gear: [] })
+  })
+
+  it('reads a draft from before the step from its saved setup', () => {
+    expect(equipmentAnswer({ equipmentSetup: { mode: 'home', gear: ['band', 'bench'] } })).toEqual(
+      { preset: 'home', gear: ['band', 'bench'] }
     )
-    expect(
-      firstUnanswered({ sportId: 's', seasonStart: null, trainingDays: [1], ageGroup: '18-35' })
-    ).toBe('/(first-run)/about')
+    expect(equipmentAnswer({ equipmentSetup: { mode: 'home', gear: [] } })).toEqual({
+      preset: 'bodyweight',
+      gear: [],
+    })
+  })
+
+  it('keeps ticked gear under another choice, and Some equipment with nothing ticked', () => {
+    const gym = equipmentPatch({ preset: 'gym', gear: ['band'] })
+    expect(gym).toEqual({
+      equipmentSetup: { mode: 'gym', gear: [] },
+      equipmentPreset: 'gym',
+      homeGear: ['band'],
+    })
+    expect(equipmentAnswer(gym)).toEqual({ preset: 'gym', gear: ['band'] })
+    expect(equipmentAnswer(equipmentPatch({ preset: 'home', gear: [] }))).toEqual({
+      preset: 'home',
+      gear: [],
+    })
+  })
+
+  it('sends gear to the program only under Some equipment', () => {
+    expect(equipmentSetupFor({ preset: 'gym', gear: ['band'] })).toEqual({ mode: 'gym', gear: [] })
+    expect(equipmentSetupFor({ preset: 'bodyweight', gear: ['band'] })).toEqual({
+      mode: 'home',
+      gear: [],
+    })
+    expect(equipmentSetupFor({ preset: 'home', gear: ['band'] })).toEqual({
+      mode: 'home',
+      gear: ['band'],
+    })
+  })
+
+  it('lists remembered gear in the catalog order and drops unknown items', () => {
+    expect(equipmentAnswer({ homeGear: ['box', 'nope', 'dumbbell'] }).gear).toEqual([
+      'dumbbell',
+      'box',
+    ])
+  })
+
+  it('waits for gear only under Some equipment', () => {
+    expect(equipmentReady({ preset: 'home', gear: [] })).toBe(false)
+    expect(equipmentReady({ preset: 'home', gear: ['band'] })).toBe(true)
+    expect(equipmentReady({ preset: 'gym', gear: [] })).toBe(true)
+    expect(equipmentReady({ preset: 'bodyweight', gear: [] })).toBe(true)
   })
 })
 

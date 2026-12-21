@@ -10,6 +10,10 @@ import {
   seasonStartForWeeks,
   formatSeasonDate,
   firstTrainingDate,
+  firstWeek,
+  firstWeekSummary,
+  hasRecoveryBetween,
+  longDayLabel,
   checkMonth,
   dayLabel,
   weeksUntilSeason,
@@ -200,5 +204,73 @@ describe('first training day', () => {
   it('is the next training day otherwise', () => {
     expect(dayLabel(firstTrainingDate([1, 3, 5], NOW), NOW)).toBe('Tomorrow')
     expect(dayLabel(firstTrainingDate([3], NOW), NOW)).toBe('Wed, Nov 18')
+  })
+})
+
+describe('firstWeek', () => {
+  const MONDAY = new Date(2027, 0, 4, 9, 30) // Mon 4 Jan 2027
+  const THURSDAY = new Date(2027, 0, 7, 21, 0) // Thu 7 Jan 2027
+
+  it('is the seven real days from today, with the workouts in order', () => {
+    const week = firstWeek([1, 3, 5], MONDAY)
+    expect(week.map((day) => day.date.getDate())).toEqual([4, 5, 6, 7, 8, 9, 10])
+    expect(week.map((day) => day.weekday)).toEqual([1, 2, 3, 4, 5, 6, 0])
+    expect(week.map((day) => day.workoutDay)).toEqual([1, null, 2, null, 3, null, null])
+  })
+
+  it('starts mid-week on the first training day on or after today', () => {
+    const week = firstWeek([1, 3, 5], THURSDAY)
+    expect(week.map((day) => day.workoutDay)).toEqual([null, 1, null, null, 2, null, 3])
+    const first = week.find((day) => day.workoutDay === 1)!
+    expect(first.date).toEqual(firstTrainingDate([1, 3, 5], THURSDAY))
+    expect(longDayLabel(first.date)).toBe('Friday, Jan 8')
+  })
+
+  it('never shows a day before today, and every training day once', () => {
+    for (const days of [[0], [1, 2], [0, 6], [0, 1, 2, 3, 4, 5, 6]]) {
+      const week = firstWeek(days, THURSDAY)
+      expect(week[0].date.getDate()).toBe(7)
+      expect(week.filter((day) => day.workoutDay !== null)).toHaveLength(days.length)
+    }
+  })
+
+  it('falls back to Mon/Wed/Fri without an answer', () => {
+    expect(firstWeek(undefined, MONDAY).filter((day) => day.workoutDay !== null)).toHaveLength(3)
+  })
+})
+
+describe('firstWeekSummary', () => {
+  it('claims recovery days only when no two training days touch', () => {
+    expect(hasRecoveryBetween([1, 3, 5])).toBe(true)
+    expect(hasRecoveryBetween([1, 2, 4])).toBe(false)
+    // Saturday into Sunday wraps the week
+    expect(hasRecoveryBetween([0, 6])).toBe(false)
+    expect(hasRecoveryBetween([3])).toBe(false)
+    expect(firstWeekSummary([1, 3, 5])).toBe('Three workouts with recovery days in between.')
+    expect(firstWeekSummary([1, 2, 4, 5])).toBe('Four workouts on the days you picked.')
+    expect(firstWeekSummary([3])).toBe('One workout this week.')
+    expect(firstWeekSummary([0, 1, 2, 3, 4, 5, 6])).toBe('Seven workouts, one each day.')
+  })
+})
+
+describe('intakeArgs and the equipment step', () => {
+  it('sends the setup, never the step\u2019s own choice or remembered gear', () => {
+    const args = intakeArgs(
+      {
+        sportId: 's',
+        seasonStart: null,
+        trainingDays: [1, 3, 5],
+        equipmentSetup: { mode: 'gym', gear: [] },
+        equipmentPreset: 'gym',
+        homeGear: ['band'],
+        ageGroup: '18-35',
+        ageCheck: 1,
+        years: 'new',
+      },
+      NOW
+    )
+    expect(args.equipmentSetup).toEqual({ mode: 'gym', gear: [] })
+    expect(args).not.toHaveProperty('equipmentPreset')
+    expect(args).not.toHaveProperty('homeGear')
   })
 })

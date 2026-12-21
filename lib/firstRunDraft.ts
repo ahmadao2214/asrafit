@@ -7,10 +7,18 @@
  */
 import { AGE_CHECK_VERSION } from './ageCheck'
 import { hasCurrentAgeCheck, type FirstRunAnswers } from './firstRun'
-import { normalizeEquipmentSetup } from './trainingEquipment'
+import { HOME_GEAR, normalizeEquipmentSetup } from './trainingEquipment'
 import { AGE_CHECK_RESTRICTION_KEY, LEGACY_AGE_GATE_KEY } from './ageCheckRestriction'
 
-export const FIRST_RUN_STEPS = ['promise', 'sport', 'season', 'days', 'about', 'reveal'] as const
+export const FIRST_RUN_STEPS = [
+  'promise',
+  'sport',
+  'season',
+  'days',
+  'equipment',
+  'about',
+  'reveal',
+] as const
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number]
 
 export interface FirstRunDraft {
@@ -36,6 +44,7 @@ export const DRAFT_KEY = 'wanderfit.firstRunDraft.v1'
 
 const AGE_GROUPS = ['14-17', '18-35', '36+']
 const YEARS = ['new', '1-2', '3+']
+const EQUIPMENT_PRESETS = ['gym', 'home', 'bodyweight']
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** Keeps only well-formed answers, so stale or tampered data can't leak in. */
@@ -46,6 +55,13 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   if (typeof r.sportId === 'string' && r.sportId) answers.sportId = r.sportId
   if (r.equipmentSetup !== undefined) {
     answers.equipmentSetup = normalizeEquipmentSetup(r.equipmentSetup)
+  }
+  if (typeof r.equipmentPreset === 'string' && EQUIPMENT_PRESETS.includes(r.equipmentPreset)) {
+    answers.equipmentPreset = r.equipmentPreset as FirstRunAnswers['equipmentPreset']
+  }
+  if (Array.isArray(r.homeGear)) {
+    const gear = r.homeGear
+    answers.homeGear = HOME_GEAR.filter((item) => gear.includes(item))
   }
   if (
     r.seasonStart === null ||

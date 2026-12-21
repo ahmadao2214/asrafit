@@ -219,7 +219,7 @@ describe('Save your plan', () => {
     await press('first-run-reveal-save-plan')
     expect(screen.getByRole('checkbox', { checked: false })).toBeTruthy()
     expect(track.mock.calls).toEqual([
-      ['first_run_step_viewed', { step: 'reveal', step_index: 5 }],
+      ['first_run_step_viewed', { step: 'reveal', step_index: 6 }],
       ['first_run_save_sheet_opened', { has_draft: true }],
       ['first_run_save_sheet_opened', { has_draft: true }],
     ])
@@ -301,7 +301,7 @@ describe('Save your plan', () => {
     expect(testDraft.current.current()).toBeNull()
     expect((await testDraft.reopen()).answers).toEqual({})
     expect(track.mock.calls).toEqual([
-      ['first_run_step_viewed', { step: 'reveal', step_index: 5 }],
+      ['first_run_step_viewed', { step: 'reveal', step_index: 6 }],
       ['first_run_save_sheet_opened', { has_draft: true }],
       [
         'first_run_completed',

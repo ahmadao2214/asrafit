@@ -6,8 +6,6 @@ import { DAY_FULL, DAY_SHORT, WEEK_ORDER, daysSummary } from '../../../lib/first
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { Body, MUTED_OPACITY, Supporting, hexWithAlpha, systemRoles } from '../../system'
-import type { EquipmentSetup } from '../../../lib/trainingEquipment'
-import { TrainingEquipment } from '../../TrainingEquipment'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
@@ -25,15 +23,13 @@ export interface FirstRunDaysScreenProps {
   /** Selected weekdays (`0 = Sunday … 6 = Saturday`). */
   trainingDays: readonly number[]
   onChangeTrainingDays: (next: number[]) => void
-  equipmentSetup: EquipmentSetup
-  onChangeEquipmentSetup: (next: EquipmentSetup) => void
   onContinue: () => void
   onBack?: () => void
   testID?: string
 }
 
 /**
- * First Run Step 3 of 5. Monday, Wednesday, and Friday start on.
+ * First Run step 3: the weekdays. Monday, Wednesday, and Friday start on.
  * A selected day is a marker outline, never a filled marker.
  * The last selected day stays on.
  */
@@ -43,8 +39,6 @@ export function FirstRunDaysScreen({
   scorebug,
   trainingDays,
   onChangeTrainingDays,
-  equipmentSetup,
-  onChangeEquipmentSetup,
   onContinue,
   onBack,
   testID = 'first-run-days-screen',
@@ -137,18 +131,6 @@ export function FirstRunDaysScreen({
           </Body>
           <Supporting testID="training-days-list">{summary.list}</Supporting>
         </YStack>
-      </YStack>
-
-      <YStack gap="$2">
-        <YStack gap="$0.5">
-          <Body fontWeight="600">How do you usually train?</Body>
-          <Supporting>You can change it for any workout.</Supporting>
-        </YStack>
-        <TrainingEquipment
-          value={equipmentSetup}
-          onChange={onChangeEquipmentSetup}
-          testID="first-run-equipment"
-        />
       </YStack>
     </FirstRunShell>
   )

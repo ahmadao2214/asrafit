@@ -85,6 +85,8 @@ import FirstRunSeason from '../(first-run)/season'
 // eslint-disable-next-line import/first
 import FirstRunDays from '../(first-run)/days'
 // eslint-disable-next-line import/first
+import FirstRunEquipment from '../(first-run)/equipment'
+// eslint-disable-next-line import/first
 import FirstRunAbout from '../(first-run)/about'
 
 function isOn(node: { props: Record<string, unknown> }): unknown {
@@ -220,7 +222,7 @@ describe('First Run sport', () => {
   it('saves the tapped sport as its Convex id and records the step', async () => {
     await show(<FirstRunSport />)
     expect(screen.getByTestId('first-run-sport-screen')).toBeTruthy()
-    expect(screen.getByTestId('first-run-step').props.children).toBe('1/5')
+    expect(screen.getByTestId('first-run-step').props.children).toBe('1/6')
     await press('sport-row-soccer')
     expect(answers()?.sportId).toBe('soccer')
     expect(isOn(screen.getByTestId('sport-row-soccer'))).toBe(true)
@@ -269,7 +271,7 @@ describe('First Run season', () => {
     await testDraft.seed({ answers: { sportId: 'soccer' } })
     await show(<FirstRunSeason />)
     expect(screen.getByTestId('first-run-title').props.children).toMatch(/^When is your /)
-    expect(screen.getByTestId('first-run-step').props.children).toBe('2/5')
+    expect(screen.getByTestId('first-run-step').props.children).toBe('2/6')
   })
 
   it('starts on the default date and stores it on Continue', async () => {
@@ -307,39 +309,6 @@ describe('First Run season', () => {
 })
 
 describe('First Run days', () => {
-  it('defaults to Gym and stores optional Home gear without changing the days', async () => {
-    await show(<FirstRunDays />)
-    expect(isOn(screen.getByTestId('first-run-equipment-gym'))).toBe(true)
-    expect(screen.queryByTestId('first-run-equipment-gear-band')).toBeNull()
-    await press('first-run-equipment-home')
-    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: [] })
-    expect(screen.getByLabelText('Medicine ball')).toBeTruthy()
-    expect(screen.getAllByRole('checkbox')).toHaveLength(8)
-    await press('first-run-equipment-gear-dumbbell')
-    await press('first-run-equipment-gear-band')
-    await press('first-run-equipment-home')
-    expect(isOn(screen.getByTestId('first-run-equipment-gear-band'))).toBe(true)
-    await press('first-run-equipment-gear-dumbbell')
-    await press('first-run-primary-cta')
-    expect((await testDraft.reopen()).answers).toMatchObject({
-      equipmentSetup: { mode: 'home', gear: ['band'] },
-      trainingDays: [1, 3, 5],
-    })
-    expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
-  })
-
-  it('restores valid gear from a draft and clears it when switching to Gym', async () => {
-    await testDraft.seed({
-      answers: { equipmentSetup: { mode: 'home', gear: ['bench', 'bad', 'bench'] } },
-    })
-    await show(<FirstRunDays />)
-    expect(isOn(screen.getByTestId('first-run-equipment-gear-bench'))).toBe(true)
-    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: ['bench'] })
-    await press('first-run-equipment-gym')
-    expect(screen.queryByTestId('first-run-equipment-gear-bench')).toBeNull()
-    expect(answers()?.equipmentSetup).toEqual({ mode: 'gym', gear: [] })
-  })
-
   it('starts on Mon/Wed/Fri, saves a toggle, and stores the days on Continue', async () => {
     await show(<FirstRunDays />)
     expect(screen.getByTestId('training-days-summary').props.children).toBe('3 sessions a week')
@@ -348,7 +317,7 @@ describe('First Run days', () => {
     expect(answers()?.trainingDays).toEqual([1, 2, 3, 5])
     expect(screen.getByTestId('training-days-list').props.children).toBe('Mon / Tue / Wed / Fri')
     await press('first-run-primary-cta')
-    expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/equipment')
     expect(track.mock.calls).toEqual([
       ['first_run_step_viewed', { step: 'days', step_index: 3 }],
       ['first_run_step_advanced', { step: 'days', step_index: 3, training_days_per_week: 4 }],
@@ -367,6 +336,108 @@ describe('First Run days', () => {
     await press('first-run-primary-cta')
     expect(answers()?.trainingDays).toEqual([1, 3, 5])
   })
+
+  it('asks only for the days: equipment has its own step', async () => {
+    await show(<FirstRunDays />)
+    expect(screen.queryByTestId('first-run-equipment')).toBeNull()
+    expect(screen.getByTestId('first-run-step').props.children).toBe('3/6')
+  })
+})
+
+describe('First Run equipment', () => {
+  it('starts on Full gym as step 4 and stores it when kept', async () => {
+    await show(<FirstRunEquipment />)
+    expect(screen.getByTestId('first-run-title').props.children).toBe('What can you train with?')
+    expect(screen.getByTestId('first-run-step').props.children).toBe('4/6')
+    expect(isOn(screen.getByTestId('first-run-equipment-gym'))).toBe(true)
+    expect(screen.queryByTestId('first-run-equipment-gear-band')).toBeNull()
+    expect(answers()?.equipmentSetup).toBeUndefined()
+    await press('first-run-primary-cta')
+    expect((await testDraft.reopen()).answers).toMatchObject({
+      equipmentSetup: { mode: 'gym', gear: [] },
+      equipmentPreset: 'gym',
+    })
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
+    expect(track.mock.calls).toEqual([
+      ['first_run_step_viewed', { step: 'equipment', step_index: 4 }],
+      ['first_run_step_advanced', { step: 'equipment', step_index: 4, equipment_preset: 'gym' }],
+    ])
+  })
+
+  it('waits for gear under Some equipment, then stores what is ticked', async () => {
+    await show(<FirstRunEquipment />)
+    await press('first-run-equipment-home')
+    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: [] })
+    expect(isOn(screen.getByTestId('first-run-equipment-home'))).toBe(true)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(8)
+    expect(screen.getByLabelText('Medicine ball')).toBeTruthy()
+    expect(screen.getByTestId('first-run-equipment-feedback').props.children).toBe(
+      'Choose your gear or select Bodyweight.'
+    )
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(true)
+    await press('first-run-primary-cta')
+    expect(router.push).not.toHaveBeenCalled()
+
+    await press('first-run-equipment-gear-dumbbell')
+    await press('first-run-equipment-gear-band')
+    expect(screen.queryByTestId('first-run-equipment-feedback')).toBeNull()
+    await press('first-run-equipment-gear-dumbbell')
+    await press('first-run-primary-cta')
+    expect((await testDraft.reopen()).answers).toMatchObject({
+      equipmentSetup: { mode: 'home', gear: ['band'] },
+      equipmentPreset: 'home',
+      homeGear: ['band'],
+    })
+    expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
+    expect(track.mock.calls.at(-1)).toEqual([
+      'first_run_step_advanced',
+      { step: 'equipment', step_index: 4, equipment_preset: 'home' },
+    ])
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/band|dumbbell/)
+  })
+
+  it('keeps ticked gear through another choice, Back and a relaunch', async () => {
+    await show(<FirstRunEquipment />)
+    await press('first-run-equipment-home')
+    await press('first-run-equipment-gear-bench')
+    await press('first-run-equipment-gear-box')
+    await press('first-run-equipment-gym')
+    expect(answers()?.equipmentSetup).toEqual({ mode: 'gym', gear: [] })
+    expect(screen.queryByTestId('first-run-equipment-gear-bench')).toBeNull()
+    await press('first-run-equipment-bodyweight')
+    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: [] })
+    expect(isOn(screen.getByTestId('first-run-equipment-bodyweight'))).toBe(true)
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(false)
+
+    // Back and forward again: the screen remounts from the draft
+    screen.unmount()
+    await show(<FirstRunEquipment />)
+    expect(isOn(screen.getByTestId('first-run-equipment-bodyweight'))).toBe(true)
+    await press('first-run-equipment-home')
+    expect(isOn(screen.getByTestId('first-run-equipment-gear-bench'))).toBe(true)
+    expect(isOn(screen.getByTestId('first-run-equipment-gear-box'))).toBe(true)
+    expect(isOn(screen.getByTestId('first-run-equipment-gear-band'))).toBe(false)
+    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: ['bench', 'box'] })
+    expect((await testDraft.reopen()).answers.homeGear).toEqual(['bench', 'box'])
+  })
+
+  it('reads a draft from before the step: valid gear only, under Some equipment', async () => {
+    await testDraft.seed({
+      answers: { equipmentSetup: { mode: 'home', gear: ['bench', 'bad', 'bench'] } },
+    })
+    await show(<FirstRunEquipment />)
+    expect(isOn(screen.getByTestId('first-run-equipment-home'))).toBe(true)
+    expect(isOn(screen.getByTestId('first-run-equipment-gear-bench'))).toBe(true)
+    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: ['bench'] })
+    expect(screen.getByTestId('first-run-progress-val-gear').props.children).toBe('SOME')
+  })
+
+  it('goes back to the days', async () => {
+    router.canGoBack.mockImplementation(() => false)
+    await show(<FirstRunEquipment />)
+    await press('first-run-back')
+    expect(router.replace).toHaveBeenCalledWith('/(first-run)/days')
+  })
 })
 
 describe('First Run about', () => {
@@ -376,8 +447,11 @@ describe('First Run about', () => {
   })
 
   async function answerBirth(month: number, year: string) {
+    // The month wheel's option when the screen has one, the number field otherwise.
+    const option = screen.queryByTestId(`birth-month-${month}`)
     await act(async () => {
-      fireEvent.changeText(screen.getByTestId('birth-month-input'), String(month))
+      if (option) fireEvent.press(option)
+      else fireEvent.changeText(screen.getByTestId('birth-month-input'), String(month))
     })
     await act(async () => {
       fireEvent.changeText(screen.getByTestId('birth-year-input'), year)
@@ -398,8 +472,8 @@ describe('First Run about', () => {
     expect(answers()).toEqual({ years: 'new', ageGroup: '18-35', ageCheck: 1 })
     expect(JSON.stringify(testDraft.current.current())).not.toMatch(/1995|birth/i)
     expect(track.mock.calls).toEqual([
-      ['first_run_step_viewed', { step: 'about', step_index: 4 }],
-      ['first_run_step_advanced', { step: 'about', step_index: 4, age_group: '18-35' }],
+      ['first_run_step_viewed', { step: 'about', step_index: 5 }],
+      ['first_run_step_advanced', { step: 'about', step_index: 5, age_group: '18-35' }],
     ])
     expect(JSON.stringify(track.mock.calls)).not.toMatch(/1995/)
   })

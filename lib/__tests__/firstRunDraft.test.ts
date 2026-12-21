@@ -325,3 +325,56 @@ describe('parseDraft', () => {
     expect(parseDraft(null)).toBeNull()
   })
 })
+
+describe('the equipment step in the draft', () => {
+  const draft = (answers: unknown, lastStep = 'equipment') =>
+    parseDraft(JSON.stringify({ answers, lastStep, firstLaunchAt: 1 }))
+
+  it('resumes on the equipment step', () => {
+    expect(draft({})?.lastStep).toBe('equipment')
+  })
+
+  it('keeps the choice and the remembered gear, dropping anything unknown', () => {
+    expect(
+      draft({
+        equipmentSetup: { mode: 'gym', gear: [] },
+        equipmentPreset: 'gym',
+        homeGear: ['band', 'jetpack', 'band', 'dumbbell'],
+      })?.answers
+    ).toEqual({
+      equipmentSetup: { mode: 'gym', gear: [] },
+      equipmentPreset: 'gym',
+      homeGear: ['dumbbell', 'band'],
+    })
+    expect(draft({ equipmentPreset: 'garage', homeGear: 'band' })?.answers).toEqual({})
+  })
+
+  it('still reads a draft saved before the step existed', () => {
+    const old = draft(
+      { sportId: 's', trainingDays: [1, 3], equipmentSetup: { mode: 'home', gear: ['bench'] } },
+      'about'
+    )
+    expect(old?.lastStep).toBe('about')
+    expect(old?.answers).toEqual({
+      sportId: 's',
+      trainingDays: [1, 3],
+      equipmentSetup: { mode: 'home', gear: ['bench'] },
+    })
+  })
+
+  it('round-trips the equipment answers across launches', async () => {
+    const { storage } = memoryStorage()
+    await createDraftStore(storage, () => 1000).save({
+      answers: {
+        equipmentSetup: { mode: 'home', gear: [] },
+        equipmentPreset: 'home',
+        homeGear: [],
+      },
+      lastStep: 'equipment',
+    })
+    expect(await createDraftStore(storage).load()).toMatchObject({
+      answers: { equipmentPreset: 'home', homeGear: [], equipmentSetup: { mode: 'home', gear: [] } },
+      lastStep: 'equipment',
+    })
+  })
+})

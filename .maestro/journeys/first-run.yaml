@@ -21,7 +21,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "What sport are you training for?"
     timeout: 30000
-- assertVisible: "1/5"
+- assertVisible: "1/6"
 - assertVisible:
     id: "Basketball"
 # Pickleball is the last of the eight popular tiles. Its row sits below the
@@ -66,7 +66,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Which days can you train?"
     timeout: 30000
-# Stop at the summary so Tuesday stays visible above the new gear rows.
+# Stop at the summary so Tuesday stays visible above the footer.
 - repeat:
     while:
       notVisible: "Mon / Wed / Fri"
@@ -94,23 +94,23 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 04-days
-- repeat:
-    while:
-      notVisible:
-        id: "first-run-equipment-home|Home"
-    times: 3
-    commands:
-      - swipe:
-          start: 50%, 75%
-          end: 50%, 40%
-          duration: 500
+- tapOn: "Continue"
+# Equipment has its own step. Full gym comes preselected.
+- extendedWaitUntil:
+    visible: "What can you train with?"
+    timeout: 30000
+- assertVisible: "4/6"
+- assertVisible: "Full gym"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
+# Some equipment lists the gear and holds Continue until something is ticked.
 - tapOn:
-    id: "first-run-equipment-home|Home"
+    id: "first-run-equipment-home|Some equipment.*"
 - repeat:
     while:
       notVisible:
         id: "first-run-equipment-gear-dumbbell|Dumbbells"
-    times: 2
+    times: 3
     commands:
       - swipe:
           start: 50%, 75%
@@ -118,7 +118,25 @@ url: ${VERIFY_URL}
           duration: 500
 - assertVisible:
     id: "first-run-equipment-gear-dumbbell|Dumbbells"
+- tapOn:
+    id: "first-run-equipment-gear-dumbbell|Dumbbells"
 - takeScreenshot: 04a-equipment
+# Bodyweight saves Home with no gear, which is what `persona inspect` checks.
+# The Dumbbells tick is remembered on the device and never sent.
+- repeat:
+    while:
+      notVisible:
+        id: "first-run-equipment-bodyweight|Bodyweight.*"
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 75%
+          duration: 500
+- tapOn:
+    id: "first-run-equipment-bodyweight|Bodyweight.*"
+- assertNotVisible:
+    id: "first-run-equipment-gear-dumbbell|Dumbbells"
 - tapOn: "Continue"
 # Birth month and year, then years training, share one screen; the years sit
 # below the fold. The birth month becomes an age group on the device only.
@@ -130,9 +148,9 @@ url: ${VERIFY_URL}
     start: 50%, 80%
     end: 50%, 55%
     duration: 800
+# The month wheel starts unset; January is its first option.
 - tapOn:
-    id: "birth-month-input|Birth month"
-- inputText: "1"
+    id: "birth-month-1|January"
 - tapOn:
     id: "birth-year-input|Birth year"
 - inputText: "1995"
@@ -147,24 +165,36 @@ url: ${VERIFY_URL}
     id: "report-bug|Report a bug"
 - takeScreenshot: 05-about
 - tapOn: "See your play"
-# The reveal: the play, the phases in words, and the plan's facts.
+# The reveal: the first week beside the play, with the first workout selected
+# and named from the program's week 1.
 - extendedWaitUntil:
-    visible: "Pickleball plan"
+    visible: "Your first week"
     timeout: 60000
 - assertVisible: "FINAL"
-- assertVisible: "Open season"
-- assertVisible: "Build"
-- assertVisible: "Train"
-- assertVisible: "Sharpen"
+- assertVisible: "Three workouts with recovery days in between."
+- assertVisible:
+    id: first-run-reveal-detail-day
+- extendedWaitUntil:
+    visible:
+      id: first-run-reveal-workout
+    timeout: 30000
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 06-reveal
+# Another training day names its own workout. Friday is always one of the three.
+- tapOn:
+    id: "first-run-reveal-day-5|Friday.*"
+- assertVisible:
+    id: first-run-reveal-workout
 # Save my plan sits below the 625px viewport inside the reveal's ScrollView.
 - swipe:
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
-- assertVisible: "3 days / week"
+- assertVisible: "No set date"
+- assertVisible: "Bodyweight"
+- assertVisible: "Change answers"
+- takeScreenshot: 06b-reveal-setup
 - tapOn: "Save my plan"
 - extendedWaitUntil:
     visible:
@@ -237,6 +267,20 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Check your email"
     timeout: 90000
+# Six cells show the code over the one field that takes it.
+- assertVisible:
+    id: "save-plan(-sheet)?-code-digit-0"
+- assertVisible:
+    id: "save-plan(-sheet)?-code-digit-1"
+- assertVisible:
+    id: "save-plan(-sheet)?-code-digit-2"
+- assertVisible:
+    id: "save-plan(-sheet)?-code-digit-3"
+- assertVisible:
+    id: "save-plan(-sheet)?-code-digit-4"
+- assertVisible:
+    id: "save-plan(-sheet)?-code-digit-5"
+- takeScreenshot: 08a-code-cells
 # Clerk's fixed code for +clerk_test addresses; the sheet submits at six digits.
 - tapOn:
     id: "save-plan-code|Verification code"

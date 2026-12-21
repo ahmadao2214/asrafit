@@ -8,6 +8,7 @@ import {
   dayLabel,
   firstTrainingDate,
   formatSeasonDate,
+  longDayLabel,
   seasonStartForWeeks,
   type CompleteFirstRunAnswers,
 } from '../../lib/firstRun'
@@ -17,12 +18,18 @@ jest.mock('../../lib/firstRunStorage', () => ({
     return jest.requireActual('../../jest/firstRunTestUtils').testDraft.current
   },
 }))
+// Week 1 of the program, as `programTemplates.getWeekOverview` returns it.
+let mockWeek: { day: number; name: string }[] | undefined
+const mockWeekArgs = jest.fn()
 jest.mock('convex/react', () => ({
-  useQuery: (fn: unknown) => {
+  useQuery: (fn: unknown, args: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
-    return name === 'sports:list'
-      ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS
-      : undefined
+    if (name === 'sports:list') return jest.requireActual('../../jest/firstRunTestUtils').SPORTS
+    if (name === 'programTemplates:getWeekOverview') {
+      mockWeekArgs(args)
+      return args === 'skip' ? undefined : mockWeek
+    }
+    return undefined
   },
 }))
 jest.mock('expo-router', () => jest.requireActual('../../jest/firstRunRouteMocks').expoRouterMock())
@@ -74,6 +81,12 @@ beforeEach(() => {
   testDraft.reset()
   resetRouter()
   mockNextLabel = undefined
+  mockWeek = [
+    { day: 1, name: 'Lower Body Foundation' },
+    { day: 2, name: 'Upper Push/Pull' },
+    { day: 3, name: 'Power & Conditioning' },
+  ]
+  mockWeekArgs.mockClear()
 })
 
 describe('First Run reveal', () => {
@@ -86,25 +99,85 @@ describe('First Run reveal', () => {
     view.mockRestore()
   })
 
-  it('shows the plan from the draft: sport, first game, rhythm and first session', async () => {
+  it('sends a draft from before the equipment step to that question', async () => {
+    await testDraft.seed({
+      answers: { sportId: 'basketball', seasonStart: null, trainingDays: [1, 3, 5] },
+    })
+    await show()
+    expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)/equipment')
+  })
+
+  it('leads with the first week: real days, and the first workout from the program', async () => {
     await testDraft.seed({ answers })
     await show()
     expect(screen.getByTestId('first-run-reveal')).toBeTruthy()
-    expect(screen.getByTestId('first-run-reveal-title').props.children).toBe('Basketball plan')
-    expect(screen.getByTestId('first-run-reveal-payoff').props.children).toBe(
-      formatSeasonDate(answers.seasonStart!)
+    expect(screen.getByTestId('first-run-reveal-title').props.children).toBe('Your first week')
+    expect(screen.getByTestId('first-run-reveal-sport').props.children).toBe('Basketball · Build')
+    expect(screen.getByTestId('first-run-reveal-step').props.children).toBe('FINAL')
+    expect(screen.getByTestId('first-run-reveal-summary').props.children).toBe(
+      'Three workouts with recovery days in between.'
     )
-    expect(screen.getByText('3 days / week')).toBeTruthy()
     const now = new Date()
-    expect(screen.getByText(dayLabel(firstTrainingDate([1, 3, 5], now), now))).toBeTruthy()
+    const first = firstTrainingDate([1, 3, 5], now)
+    expect(screen.getByTestId('first-run-reveal-detail-day').props.children).toBe(
+      `First workout · ${longDayLabel(first)}`
+    )
+    expect(screen.getByTestId('first-run-reveal-workout').props.children).toBe(
+      'Lower Body Foundation'
+    )
+    // The same week the save assigns: the sport's category, week 1, the level for the experience.
+    expect(mockWeekArgs).toHaveBeenLastCalledWith({
+      gppCategoryId: 2,
+      phase: 'GPP',
+      skillLevel: 'Novice',
+      week: 1,
+    })
     expect(testDraft.current.current()?.lastStep).toBe('reveal')
   })
 
-  it('reads Open season with no set season, and paints the chosen sport', async () => {
+  it('keeps the season date to one quiet row', async () => {
+    await testDraft.seed({ answers })
+    await show()
+    expect(screen.queryByTestId('first-run-reveal-payoff')).toBeNull()
+    expect(screen.getByText(formatSeasonDate(answers.seasonStart!))).toBeTruthy()
+    expect(screen.getByText('First game')).toBeTruthy()
+  })
+
+  it('reads No set date with no set season, and paints the chosen sport', async () => {
     await testDraft.seed({ answers: { ...answers, sportId: 'soccer', seasonStart: null } })
     await show()
-    expect(screen.getByTestId('first-run-reveal-title').props.children).toBe('Soccer plan')
-    expect(screen.getByTestId('first-run-reveal-payoff').props.children).toBe('Open season')
+    expect(screen.getByTestId('first-run-reveal-sport').props.children).toBe('Soccer · Build')
+    expect(screen.getByText('No set date')).toBeTruthy()
+    expect(mockWeekArgs).toHaveBeenLastCalledWith(expect.objectContaining({ gppCategoryId: 1 }))
+  })
+
+  it('names no workout while the program loads, or for a day it has none for', async () => {
+    mockWeek = undefined
+    await testDraft.seed({ answers })
+    await show()
+    expect(screen.queryByTestId('first-run-reveal-workout')).toBeNull()
+    expect(screen.getByTestId('first-run-reveal-detail-day')).toBeTruthy()
+  })
+
+  it('shows a draft from before the equipment step at the gym, as it trains', async () => {
+    await testDraft.seed({ answers })
+    await show()
+    expect(screen.getByTestId('first-run-reveal-setup').props.children).toBe('Full gym')
+    expect(screen.getByTestId('first-run-reveal-progress-val-gear').props.children).toBe('GYM')
+  })
+
+  it('names the gear ticked under Some equipment', async () => {
+    await testDraft.seed({
+      answers: {
+        ...answers,
+        equipmentSetup: { mode: 'home', gear: ['dumbbell', 'band'] },
+        equipmentPreset: 'home',
+        homeGear: ['dumbbell', 'band'],
+      },
+    })
+    await show()
+    expect(screen.getByTestId('first-run-reveal-setup').props.children).toBe('Dumbbells · Bands')
+    expect(screen.getByTestId('first-run-reveal-progress-val-gear').props.children).toBe('SOME')
   })
 
   it('never states a season length or a price', async () => {
@@ -114,6 +187,8 @@ describe('First Run reveal', () => {
     expect(text).not.toMatch(/\b1[23]\s*-?\s*weeks?\b/i)
     expect(text).not.toMatch(/\$\s*35/)
     expect(text).not.toMatch(/\b(GPP|SPP|SSP)\b/)
+    // No lifts, sets or reps: the reveal names the workout and nothing inside it
+    expect(text).not.toMatch(/\b\d+\s*(sets?|reps?|lb|kg|min)\b/i)
   })
 
   it('opens Save my plan with Day 1’s label, and adjusting goes back to the first question', async () => {
@@ -126,6 +201,8 @@ describe('First Run reveal', () => {
     expect(mockNextLabel).toBe(dayLabel(firstTrainingDate([1, 3, 5], now), now))
     await press('first-run-reveal-adjust-answers')
     expect(router.dismissTo).toHaveBeenCalledWith('/(first-run)/sport')
+    await press('first-run-reveal-edit-setup')
+    expect(router.dismissTo).toHaveBeenLastCalledWith('/(first-run)/equipment')
     await press('first-run-reveal-back')
     expect(router.back).toHaveBeenCalled()
   })

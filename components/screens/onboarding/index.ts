@@ -8,6 +8,10 @@ export { FirstRunShell, type FirstRunShellProps } from './FirstRunShell'
 export { FirstRunSportScreen, type FirstRunSportScreenProps } from './FirstRunSportScreen'
 export { FirstRunSeasonScreen, type FirstRunSeasonScreenProps } from './FirstRunSeasonScreen'
 export { FirstRunDaysScreen, type FirstRunDaysScreenProps } from './FirstRunDaysScreen'
+export {
+  FirstRunEquipmentScreen,
+  type FirstRunEquipmentScreenProps,
+} from './FirstRunEquipmentScreen'
 export { FirstRunAboutScreen, type FirstRunAboutScreenProps } from './FirstRunAboutScreen'
 export { SplashScreen, type SplashAction, type SplashScreenProps } from './SplashScreen'
 export { FirstRunRevealScreen, type FirstRunRevealScreenProps } from './FirstRunRevealScreen'

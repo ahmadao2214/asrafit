@@ -1,8 +1,15 @@
 import React from 'react'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { contrastRatio } from '../../../lib/contrast'
-import { seasonCellLabel, seasonCellValue, shortSportName } from '../../../lib/firstRunScorebug'
+import {
+  gearCellValue,
+  seasonCellLabel,
+  seasonCellValue,
+  shortSportName,
+} from '../../../lib/firstRunScorebug'
+import { FIRST_RUN_TOTAL_STEPS } from '../../../lib/firstRunScreens'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { EquipmentPreset } from '../../../lib/trainingEquipment'
 import type { AgeGroup } from '../../../types'
 import { DIVIDER_OPACITY, MUTED_OPACITY, hexWithAlpha, useSystemRoles } from '../../system'
 
@@ -13,7 +20,9 @@ export interface FirstRunScorebugSummary {
   seasonStart?: string | null
   /** Selected weekday indexes (`0 = Sun … 6 = Sat`) once Step 3 is reached. */
   trainingDays?: readonly number[]
-  /** Selected age group once Step 4 is answered. */
+  /** The equipment choice once Step 4 is reached. */
+  equipmentPreset?: EquipmentPreset | null
+  /** Selected age group once Step 5 is answered. */
   ageGroup?: AgeGroup | null
   /** Reference date for computing weeks/days until `seasonStart`. */
   now?: Date
@@ -22,24 +31,25 @@ export interface FirstRunScorebugSummary {
 export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
   sport: Sport | string
   scheme: Scheme
-  step: 1 | 2 | 3 | 4 | 5
+  step: 1 | 2 | 3 | 4 | 5 | 6
   totalSteps?: number
   testID?: string
   stepTestID?: string
 }
 
 /**
- * Broadcast Scorebug header for First Run Steps 1–5 (play-final.html).
- * 44pt persistent bar: [1/5 → FINAL] | SPORT | 1ST GAME | DAYS | AGE.
+ * Broadcast Scorebug header for the First Run (play-final.html).
+ * 44pt persistent bar: [1/6 → FINAL] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
  * Fills live as each answer is locked, with a 3px marker underline on the active step.
  */
 export function FirstRunScorebug({
   sport,
   scheme,
   step,
-  totalSteps = 5,
+  totalSteps = FIRST_RUN_TOTAL_STEPS,
   seasonStart,
   trainingDays,
+  equipmentPreset,
   ageGroup,
   now,
   testID = 'first-run-progress',
@@ -66,9 +76,11 @@ export function FirstRunScorebug({
   const seasonValue = seasonCellValue(seasonStart, step, referenceNow)
   const daysValue =
     step >= 3 && trainingDays && trainingDays.length > 0 ? `${trainingDays.length}/WK` : '—'
+  const gearValue = gearCellValue(equipmentPreset, step)
   const ageValue = ageGroup ? ageGroup : '—'
 
   const cells = [
+    // Five cells share the bar: the sport name keeps its width, the short values give theirs up.
     { key: 'sport', label: 'SPORT', value: sportValue, active: step === 1, done: true, flex: 1.35 },
     {
       key: 'season',
@@ -76,7 +88,7 @@ export function FirstRunScorebug({
       value: seasonValue,
       active: step === 2,
       done: seasonValue !== '—',
-      flex: 1.1,
+      flex: 0.92,
     },
     {
       key: 'days',
@@ -84,19 +96,27 @@ export function FirstRunScorebug({
       value: daysValue,
       active: step === 3,
       done: daysValue !== '—',
-      flex: 0.85,
+      flex: 0.66,
+    },
+    {
+      key: 'gear',
+      label: 'GEAR',
+      value: gearValue,
+      active: step === 4,
+      done: gearValue !== '—',
+      flex: 0.68,
     },
     {
       key: 'age',
       label: 'AGE',
       value: ageValue,
-      active: step === 4,
+      active: step === 5,
       done: ageValue !== '—',
-      flex: 0.95,
+      flex: 0.72,
     },
   ] as const
 
-  const summary = `Step ${step} of ${totalSteps}. Sport ${sportValue}, ${seasonLabel} ${seasonValue}, Days ${daysValue}, Age ${ageValue}.`
+  const summary = `Step ${step} of ${totalSteps}. Sport ${sportValue}, ${seasonLabel} ${seasonValue}, Days ${daysValue}, Gear ${gearValue}, Age ${ageValue}.`
 
   return (
     <XStack
@@ -144,8 +164,8 @@ export function FirstRunScorebug({
           minW={0}
           borderLeftWidth={1}
           borderColor={borderColor}
-          pl="$2"
-          pr="$1.5"
+          pl="$1.5"
+          pr="$1"
           pt={4}
           pb={cell.active ? 5 : 4}
           justify="center"

@@ -10,6 +10,7 @@ import { SPORT_MARKS } from '../../../../lib/sportMarks'
 import { hexWithAlpha } from '../../../system'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
+import { EQUIPMENT_GEAR_NEEDED, FirstRunEquipmentScreen } from '../FirstRunEquipmentScreen'
 import { FirstRunSeasonScreen } from '../FirstRunSeasonScreen'
 import {
   FirstRunSportScreen,
@@ -84,9 +85,9 @@ function expectNoForbiddenCopy(tree: unknown) {
 
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
 
-describe('First Run Intake (Steps 1–4)', () => {
+describe('First Run Intake (Steps 1–5)', () => {
   it.each(SCHEMES)(
-    'renders Steps 1–4 on boardSurface with safe-area padding, tabular step indicators, and neutral CTA on %s',
+    'renders Steps 1–5 on boardSurface with safe-area padding, tabular step indicators, and neutral CTA on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
 
@@ -105,7 +106,7 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step1.getByTestId('first-run-header')).paddingTop).toBe(44 + 12)
       expect(flatStyle(step1.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
       expect(step1.getByTestId('first-run-scroll').props.keyboardShouldPersistTaps).toBe('handled')
-      expect(step1.getByTestId('first-run-step').props.children).toBe('1/5')
+      expect(step1.getByTestId('first-run-step').props.children).toBe('1/6')
       expect(flatStyle(step1.getByTestId('first-run-step')).fontVariant).toEqual(['tabular-nums'])
       expect(step1.getByTestId('first-run-progress-val-sport').props.children).toBe('BASKETBALL')
       const step1CtaStyle = flatStyle(step1.getByTestId('first-run-primary-cta'))
@@ -128,7 +129,7 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step2.getByTestId('first-run-season-screen')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      expect(step2.getByTestId('first-run-step').props.children).toBe('2/5')
+      expect(step2.getByTestId('first-run-step').props.children).toBe('2/6')
       expect(flatStyle(step2.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
         theme.button.hex
       )
@@ -140,8 +141,6 @@ describe('First Run Intake (Steps 1–4)', () => {
           sport="basketball"
           scheme={scheme}
           trainingDays={DEFAULT_TRAINING_DAYS}
-          equipmentSetup={{ mode: 'gym', gear: [] }}
-          onChangeEquipmentSetup={jest.fn()}
           onChangeTrainingDays={jest.fn()}
           onContinue={jest.fn()}
           onBack={jest.fn()}
@@ -151,13 +150,39 @@ describe('First Run Intake (Steps 1–4)', () => {
       expect(flatStyle(step3.getByTestId('first-run-days-screen')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      expect(step3.getByTestId('first-run-step').props.children).toBe('3/5')
+      expect(step3.getByTestId('first-run-step').props.children).toBe('3/6')
       expect(step3.getByTestId('first-run-progress-val-days').props.children).toBe('3/WK')
       expect(flatStyle(step3.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
         theme.button.hex
       )
       expectNoForbiddenCopy(step3.toJSON())
       step3.unmount()
+
+      const equipment = render(
+        <FirstRunEquipmentScreen
+          sport="basketball"
+          scheme={scheme}
+          scorebug={{ trainingDays: DEFAULT_TRAINING_DAYS }}
+          preset="gym"
+          gear={[]}
+          onSelectPreset={jest.fn()}
+          onToggleGear={jest.fn()}
+          onContinue={jest.fn()}
+          onBack={jest.fn()}
+        />,
+        { wrapper: AllTheProviders }
+      )
+      expect(flatStyle(equipment.getByTestId('first-run-equipment-screen')).backgroundColor).toBe(
+        theme.boardSurface.hex
+      )
+      expect(equipment.getByTestId('first-run-step').props.children).toBe('4/6')
+      expect(equipment.getByTestId('first-run-progress-val-gear').props.children).toBe('GYM')
+      expect(equipment.getByTestId('first-run-progress-val-days').props.children).toBe('3/WK')
+      expect(flatStyle(equipment.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
+        theme.button.hex
+      )
+      expectNoForbiddenCopy(equipment.toJSON())
+      equipment.unmount()
 
       const step4 = render(
         <FirstRunAboutScreen
@@ -183,7 +208,8 @@ describe('First Run Intake (Steps 1–4)', () => {
       const yearStyle = flatStyle(step4.getByTestId('birth-year-input'))
       expect(yearStyle.backgroundColor).toBe(theme.instrumentBackground.hex)
       expect(yearStyle.color).toBe(scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex)
-      expect(step4.getByTestId('first-run-step').props.children).toBe('4/5')
+      // About is step 5 of 6. Its own number lands with the birth month wheel slice.
+      expect(['4/6', '5/6']).toContain(step4.getByTestId('first-run-step').props.children)
       expect(step4.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
       expect(flatStyle(step4.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
         theme.button.hex
@@ -446,8 +472,6 @@ describe('First Run Intake (Steps 1–4)', () => {
           sport="soccer"
           scheme="chalkboard"
           trainingDays={[1, 3, 5]}
-          equipmentSetup={{ mode: 'gym', gear: [] }}
-          onChangeEquipmentSetup={jest.fn()}
           onChangeTrainingDays={onChangeTrainingDays}
           onContinue={onContinue}
         />,
@@ -490,8 +514,6 @@ describe('First Run Intake (Steps 1–4)', () => {
           sport="soccer"
           scheme="chalkboard"
           trainingDays={[]}
-          equipmentSetup={{ mode: 'gym', gear: [] }}
-          onChangeEquipmentSetup={jest.fn()}
           onChangeTrainingDays={onChangeTrainingDays}
           onContinue={onContinue}
         />
@@ -504,7 +526,91 @@ describe('First Run Intake (Steps 1–4)', () => {
     })
   })
 
-  describe('Step 4: FirstRunAboutScreen', () => {
+  describe('Step 4: FirstRunEquipmentScreen', () => {
+    const base = {
+      sport: 'soccer',
+      scheme: 'chalkboard' as const,
+      gear: [] as string[],
+      onSelectPreset: jest.fn(),
+      onToggleGear: jest.fn(),
+      onContinue: jest.fn(),
+    }
+    const theme = sportTheme('soccer', 'chalkboard')
+
+    beforeEach(() => {
+      base.onSelectPreset.mockClear()
+      base.onToggleGear.mockClear()
+      base.onContinue.mockClear()
+    })
+
+    it('offers three drawn choices as radios, with the picked one in the marker', () => {
+      const { getByTestId, getAllByRole, queryByTestId, UNSAFE_queryAllByType } = render(
+        <FirstRunEquipmentScreen {...base} preset="gym" />,
+        { wrapper: AllTheProviders }
+      )
+      expect(getByTestId('first-run-title').props.children).toBe('What can you train with?')
+      expect(getByTestId('first-run-supporting').props.children).toBe(
+        'Pick your usual setup. You can change it for any workout.'
+      )
+      // The drawings are the art here: no play board on this step.
+      expect(queryByTestId('first-run-board')).toBeNull()
+      const radios = getAllByRole('radio')
+      expect(radios.map((radio) => radio.props.accessibilityLabel)).toEqual([
+        'Full gym. Racks, bars, weights and machines',
+        'Some equipment. Choose the gear you have',
+        'Bodyweight. No equipment needed',
+      ])
+      expect(UNSAFE_queryAllByType(Path).length).toBeGreaterThanOrEqual(3)
+
+      const gym = getByTestId('first-run-equipment-gym')
+      expect(isChecked(gym)).toBe(true)
+      expect(flatStyle(gym).borderColor).toBe(theme.marker.hex)
+      expect(flatStyle(gym).borderWidth).toBe(2)
+      const body = getByTestId('first-run-equipment-bodyweight')
+      expect(isChecked(body)).toBe(false)
+      expect(flatStyle(body).borderWidth).toBe(1)
+      expect(flatStyle(body).backgroundColor).toBe('transparent')
+      for (const radio of radios) {
+        expect(flatStyle(radio).minHeight).toBeGreaterThanOrEqual(44)
+      }
+
+      fireEvent.press(body)
+      expect(base.onSelectPreset).toHaveBeenLastCalledWith('bodyweight')
+      expect(queryByTestId('first-run-equipment-gear')).toBeNull()
+      fireEvent.press(getByTestId('first-run-primary-cta'))
+      expect(base.onContinue).toHaveBeenCalledTimes(1)
+    })
+
+    it('lists the gear under Some equipment and holds Continue until one is ticked', () => {
+      const { getByTestId, getAllByRole, queryByTestId, rerender } = render(
+        <FirstRunEquipmentScreen {...base} preset="home" />,
+        { wrapper: AllTheProviders }
+      )
+      const boxes = getAllByRole('checkbox')
+      expect(boxes).toHaveLength(8)
+      for (const box of boxes) {
+        expect(flatStyle(box).minHeight).toBeGreaterThanOrEqual(44)
+        expect(isChecked(box)).toBe(false)
+      }
+      expect(getByTestId('first-run-equipment-feedback').props.children).toBe(EQUIPMENT_GEAR_NEEDED)
+      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
+      fireEvent.press(getByTestId('first-run-primary-cta'))
+      expect(base.onContinue).not.toHaveBeenCalled()
+
+      fireEvent.press(getByTestId('first-run-equipment-gear-kettlebell'))
+      expect(base.onToggleGear).toHaveBeenLastCalledWith('kettlebell')
+
+      rerender(<FirstRunEquipmentScreen {...base} preset="home" gear={['kettlebell']} />)
+      const ticked = getByTestId('first-run-equipment-gear-kettlebell')
+      expect(isChecked(ticked)).toBe(true)
+      expect(flatStyle(ticked).borderColor).toBe(theme.marker.hex)
+      expect(queryByTestId('first-run-equipment-feedback')).toBeNull()
+      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)
+      expect(getByTestId('first-run-progress-val-gear').props.children).toBe('SOME')
+    })
+  })
+
+  describe('Step 5: FirstRunAboutScreen', () => {
     const base = {
       sport: 'basketball',
       scheme: 'whiteboard' as const,

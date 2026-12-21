@@ -2,6 +2,7 @@ import React from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
+import { FIRST_RUN_TOTAL_STEPS } from '../../../lib/firstRunScreens'
 import type { BoardVariant } from '../../../lib/sportBoards'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
@@ -19,7 +20,8 @@ import { FirstRunScorebug, type FirstRunScorebugSummary } from './FirstRunScoreb
 export interface FirstRunShellProps {
   sport: Sport | string
   scheme: Scheme
-  step: 1 | 2 | 3 | 4 | 5
+  /** Sport 1, season 2, days 3, equipment 4, about 5. The reveal is 6 and reads FINAL. */
+  step: 1 | 2 | 3 | 4 | 5 | 6
   totalSteps?: number
   /** Live draft answers shown in the Broadcast Scorebug. */
   scorebug?: FirstRunScorebugSummary
@@ -46,7 +48,7 @@ function FirstRunShellInner({
   sport,
   scheme,
   step,
-  totalSteps = 5,
+  totalSteps = FIRST_RUN_TOTAL_STEPS,
   scorebug,
   boardVariant,
   hideBoard = false,
@@ -77,6 +79,7 @@ function FirstRunShellInner({
           totalSteps={totalSteps}
           seasonStart={scorebug?.seasonStart}
           trainingDays={scorebug?.trainingDays ?? dayMarks}
+          equipmentPreset={scorebug?.equipmentPreset}
           ageGroup={scorebug?.ageGroup}
           now={scorebug?.now}
           testID="first-run-progress"
@@ -152,7 +155,7 @@ function FirstRunShellInner({
 }
 
 /**
- * Shared board-screen shell for First Run Steps 1–4 (DESIGN.md).
+ * Shared board-screen shell for the First Run questions, steps 1–5 (DESIGN.md).
  * Paints on `boardSurface`, frames the live `SportBoard`, handles keyboard
  * avoidance and safe-area insets, and anchors the one neutral `ActionButton`.
  */
