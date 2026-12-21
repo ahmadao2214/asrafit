@@ -101,6 +101,7 @@ export function FirstRunAboutScreen({
   onBack,
   testID = 'first-run-about-screen',
 }: FirstRunAboutScreenProps) {
+  const [scrollingMonth, setScrollingMonth] = React.useState(false)
   const [editingBirth, setEditingBirth] = React.useState(false)
   const { height: windowHeight, fontScale } = useWindowDimensions()
   const shortScreen = windowHeight > 0 && windowHeight < SHORT_SCREEN_HEIGHT
@@ -166,7 +167,7 @@ export function FirstRunAboutScreen({
       supporting="Sets your starting intensity and volume."
       primaryLabel="See your play"
       onPrimaryPress={onContinue}
-      primaryDisabled={!ageReady || !years}
+      primaryDisabled={scrollingMonth || !ageReady || !years}
       onBack={onBack}
       testID={testID}
     >
@@ -188,6 +189,7 @@ export function FirstRunAboutScreen({
                 value={birthMonth}
                 onChange={onChangeBirthMonth}
                 compact={compactWheel}
+                onScrollingChange={setScrollingMonth}
               />
             </YStack>
             <YStack flex={2} gap="$1">

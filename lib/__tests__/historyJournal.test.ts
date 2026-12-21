@@ -1,9 +1,5 @@
-import {
-  SAMPLE_HISTORY_JOURNAL,
-  historyJournalFrom,
-  journalRangeLabel,
-  mondayOf,
-} from '../historyJournal'
+import { historyJournalFrom, journalRangeLabel, mondayOf } from '../historyJournal'
+import { SAMPLE_HISTORY_JOURNAL } from './fixtures/historyJournal'
 import type { CalendarWorkoutInput } from '../trainingScreens'
 
 const workout = (
@@ -102,6 +98,24 @@ describe('historyJournalFrom', () => {
       },
     })
     expect(journal.focus.body).toBe('Sharpen Day is locked until its phase opens.')
+    expect(journal.action.target).toBe('program')
+  })
+
+  it('prioritizes an active session when more than one workout falls on today', () => {
+    const journal = historyJournalFrom({
+      now: WED,
+      calendar: {
+        '2026-12-23': {
+          workouts: [
+            workout('Locked', { isLocked: true }),
+            workout('Other'),
+            workout('In progress', { isInProgress: true }),
+          ],
+        },
+      },
+    })
+    expect(journal.focus.title).toBe('In progress')
+    expect(journal.action.target).toBe('today')
   })
 
   it('on a rest day names the next workout, by weekday this week and by date after it', () => {

@@ -195,7 +195,11 @@ describe('BirthMonthWheel', () => {
     fireEvent.press(screen.getByTestId('birth-month-9'))
     expect(onChange).toHaveBeenCalledTimes(1)
     // The animated scroll to September ends without a drag: not a second pick.
-    fireEvent(screen.getByTestId('birth-month-input-scroll'), 'momentumScrollEnd', scrollEvent(44 * 9))
+    fireEvent(
+      screen.getByTestId('birth-month-input-scroll'),
+      'momentumScrollEnd',
+      scrollEvent(44 * 9)
+    )
     expect(onChange).toHaveBeenCalledTimes(1)
   })
 
@@ -205,7 +209,9 @@ describe('BirthMonthWheel', () => {
     render(<BirthMonthWheel {...props} value="" onChange={jest.fn()} />, {
       wrapper: AllTheProviders,
     })
-    const style = ReactNative.StyleSheet.flatten(screen.getByTestId('birth-month-input').props.style)
+    const style = ReactNative.StyleSheet.flatten(
+      screen.getByTestId('birth-month-input').props.style
+    )
     expect(style.height).toBe(56 * 5)
   })
 
@@ -220,7 +226,10 @@ describe('BirthMonthWheel', () => {
     expect(screen.getByTestId('birth-month-2').props.tabIndex).toBe(-1)
     const key = (month: number, name: string) => {
       const preventDefault = jest.fn()
-      fireEvent(screen.getByTestId(`birth-month-${month}`), 'keyDown', { key: name, preventDefault })
+      fireEvent(screen.getByTestId(`birth-month-${month}`), 'keyDown', {
+        key: name,
+        preventDefault,
+      })
       return preventDefault
     }
     expect(key(1, 'ArrowDown')).toHaveBeenCalled()
@@ -255,6 +264,19 @@ describe('FirstRunAboutScreen with the month wheel', () => {
   }
 
   beforeEach(() => jest.clearAllMocks())
+
+  it('cannot submit a previous month while the wheel is moving', () => {
+    render(<FirstRunAboutScreen {...base} years="3+" birthMonth="1" birthYear="1990" />, {
+      wrapper: AllTheProviders,
+    })
+    const scroll = screen.getByTestId('birth-month-input-scroll')
+    const row = scroll.props.snapToInterval
+    fireEvent(scroll, 'scrollBeginDrag', scrollEvent(row))
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(true)
+    fireEvent(scroll, 'momentumScrollEnd', scrollEvent(row * 5))
+    expect(base.onChangeBirthMonth).toHaveBeenCalledWith('5')
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(false)
+  })
 
   it('asks for the month on a wheel and the year as a number', () => {
     render(<FirstRunAboutScreen {...base} />, { wrapper: AllTheProviders })
@@ -305,7 +327,9 @@ describe('FirstRunAboutScreen with the month wheel', () => {
     render(<FirstRunAboutScreen {...base} />, { wrapper: AllTheProviders })
     expect(screen.queryByTestId('first-run-board')).toBeNull()
     // A compact wheel: one row either side of the slot.
-    const style = ReactNative.StyleSheet.flatten(screen.getByTestId('birth-month-input').props.style)
+    const style = ReactNative.StyleSheet.flatten(
+      screen.getByTestId('birth-month-input').props.style
+    )
     expect(style.height).toBe(44 * 3)
   })
 

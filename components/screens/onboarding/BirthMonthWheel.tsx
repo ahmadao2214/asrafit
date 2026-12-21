@@ -77,6 +77,7 @@ export interface BirthMonthWheelProps {
   onChange: (value: string) => void
   /** Fewer rows around the slot, for short screens and large text. */
   compact?: boolean
+  onScrollingChange?: (moving: boolean) => void
   testID?: string
 }
 
@@ -98,6 +99,7 @@ export function BirthMonthWheel({
   value,
   onChange,
   compact = false,
+  onScrollingChange,
   testID = 'birth-month-input',
 }: BirthMonthWheelProps) {
   const roles = useSystemRoles({ sport, scheme })
@@ -152,6 +154,7 @@ export function BirthMonthWheel({
   const choose = (month: number, focus = false) => {
     clearTimer()
     draggingRef.current = false
+    onScrollingChange?.(false)
     if (month !== selectedRef.current) onChangeRef.current(String(month))
     scrollToIndex(month, reducedMotion === false)
     if (focus) (rowRefs.current[month] as unknown as { focus?: () => void } | null)?.focus?.()
@@ -160,6 +163,7 @@ export function BirthMonthWheel({
   const settleFromOffset = () => {
     clearTimer()
     draggingRef.current = false
+    onScrollingChange?.(false)
     const index = wheelIndexAt(offsetRef.current, rowHeight)
     commitIndex(index)
     // Native snapping lands on a row; on web, finish the snap if CSS didn't.
@@ -183,11 +187,15 @@ export function BirthMonthWheel({
   const onScroll = (event: ScrollEvent) => {
     readOffset(event)
     if (Platform.OS !== 'web') return
+    onScrollingChange?.(true)
     // Web has no drag events for wheel and trackpad scrolls: settle when idle.
     clearTimer()
     timerRef.current = setTimeout(() => {
       timerRef.current = null
-      if (restedOnOwnScroll()) return
+      if (restedOnOwnScroll()) {
+        onScrollingChange?.(false)
+        return
+      }
       settleFromOffset()
     }, WEB_IDLE_MS)
   }
@@ -199,6 +207,7 @@ export function BirthMonthWheel({
           onScrollBeginDrag: (event: ScrollEvent) => {
             clearTimer()
             readOffset(event)
+            onScrollingChange?.(true)
             draggingRef.current = true
             programmaticRef.current = null
           },

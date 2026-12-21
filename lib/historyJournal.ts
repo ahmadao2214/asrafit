@@ -1,12 +1,3 @@
-/**
- * History empty as a weekly journal (approved 2026-12-21, "AsraFit first
- * week"): this Monday-to-Sunday week of the athlete's own plan, read from
- * Program's calendar (`workoutCalendar.getFullProgramCalendar`), so manual
- * moves, rest days and saved sessions show where the plan has them. Planned
- * days stay visually distinct from saved ones. Nothing here is sample data:
- * a day with no workout on the calendar is rest, and no calendar means no
- * plan yet.
- */
 import {
   isoDate,
   sessionMeta,
@@ -199,7 +190,9 @@ export function historyJournalFrom(input: {
     })
   }
 
-  const todayWorkout = (calendar[todayISO]?.workouts ?? []).find((w) => !w.isCompleted)
+  const unfinished = calendar[todayISO]?.workouts.filter((w) => !w.isCompleted) ?? []
+  const todayWorkout =
+    unfinished.find((w) => w.isInProgress) ?? unfinished.find((w) => !w.isLocked) ?? unfinished[0]
   if (todayWorkout) {
     return {
       rangeLabel,
@@ -215,7 +208,9 @@ export function historyJournalFrom(input: {
               exerciseCount: todayWorkout.exerciseCount,
             }),
       },
-      action: { label: 'Go to today’s workout', target: 'today' },
+      action: todayWorkout.isLocked
+        ? { label: 'View the week', target: 'program' }
+        : { label: 'Go to today’s workout', target: 'today' },
     }
   }
 
@@ -241,27 +236,3 @@ export function historyJournalFrom(input: {
     action: { label: 'View the week', target: 'program' },
   }
 }
-
-const sampleWorkout = (name: string, minutes: number): CalendarWorkoutInput => ({
-  templateId: name,
-  name,
-  phase: 'GPP',
-  week: 1,
-  day: 1,
-  exerciseCount: 5,
-  estimatedDurationMinutes: minutes,
-  isCompleted: false,
-})
-
-/**
- * A fixed week for component tests and previews: Mon, Wed, Fri of Jan 4–10,
- * 2027, seen on the Monday. Live screens build theirs from the calendar.
- */
-export const SAMPLE_HISTORY_JOURNAL: HistoryJournal = historyJournalFrom({
-  now: new Date(2027, 0, 4, 9),
-  calendar: {
-    '2027-01-04': { workouts: [sampleWorkout('Lower Body Foundation', 32)] },
-    '2027-01-06': { workouts: [sampleWorkout('Upper Push/Pull', 35)] },
-    '2027-01-08': { workouts: [sampleWorkout('Power & Conditioning', 30)] },
-  },
-})
