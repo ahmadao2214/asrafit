@@ -246,14 +246,14 @@ describe('TrainingSciencePage', () => {
     }
   })
 
-  it('goes back to Profile', () => {
+  it.each([false, true])('returns to Profile even with a dismissible stack (%s)', (canDismiss) => {
+    mockParams = { section: 'category' }
+    mockCanDismiss = canDismiss
     const { getByTestId } = renderPage()
     fireEvent.press(getByTestId('training-science-back'))
     expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/profile')
+    expect(mockDismiss).not.toHaveBeenCalled()
     expect(mockBack).not.toHaveBeenCalled()
-    mockCanDismiss = true
-    fireEvent.press(getByTestId('training-science-back'))
-    expect(mockDismiss).toHaveBeenCalled()
   })
 
   it.each(SPORT_SCHEMES)('sits on the %s instrument ground with no phase fill', (scheme) => {

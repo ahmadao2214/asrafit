@@ -73,10 +73,8 @@ export default function TrainingSciencePage() {
       categoryDescription={screen.category?.description}
       initialSection={isScienceLink(section) ? section : null}
       onOpenNumbers={() => setShowNumbers(true)}
-      // Tabs keep no back history, so Back names Profile
-      onBack={() =>
-        router.canDismiss() ? router.dismiss() : router.navigate('/(athlete)/profile')
-      }
+      // Dismissing a parent stack can land on Today. Profile owns this visit.
+      onBack={() => router.navigate('/(athlete)/profile')}
     />
   )
 }

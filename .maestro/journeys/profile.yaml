@@ -67,6 +67,15 @@ url: ${VERIFY_URL}
 - assertVisible: 'Your years of training experience determine where you start.*'
 - takeScreenshot: 01d-experience-in-training-science
 - tapOn: 'Back'
+# Profile keeps the scroll from the swipe above. Check the open row first,
+# then bring the title and the maxes card back into view.
+- extendedWaitUntil:
+    visible: 'Your assessment answer: .*'
+    timeout: 15000
+- swipe:
+    start: 50%, 30%
+    end: 50%, 75%
+    duration: 800
 - extendedWaitUntil:
     visible:
       id: profile-title
