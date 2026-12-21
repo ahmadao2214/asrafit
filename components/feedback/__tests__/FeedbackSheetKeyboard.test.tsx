@@ -134,7 +134,7 @@ describe('feedback sheets with the Android keyboard open', () => {
         num(styleOf(view.getByTestId(`${id}-sheet-scroll`)).marginBottom)
       )
     }
-    return { ...view, snap, viewport }
+    return { ...view, layout, snap, viewport }
   }
 
   // 390 is the lower half of a common 800 dp phone. 266 + the 34 bar = a 300 dp overlap.
@@ -151,6 +151,17 @@ describe('feedback sheets with the Android keyboard open', () => {
     expect(send).toBe(48)
     expect(viewport()).toBeGreaterThanOrEqual(send)
   })
+
+  it.each<Name>(['Bug', 'Idea', 'Rating'])(
+    '%s fits Send in a 390 dp pane with three-button navigation and a 284 dp keyboard',
+    (name) => {
+      mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
+      const { getByTestId, viewport } = openWithKeyboard(name, 390, 284)
+      // Scrolled to the end, the padding under Send must not push it out of view.
+      const content = styleOf(getByTestId(`${SHEETS[name].id}-sheet-content`))
+      expect(viewport() - num(content.paddingBottom)).toBeGreaterThanOrEqual(48)
+    }
+  )
 
   it.each<Name>(['Bug', 'Idea', 'Rating'])(
     '%s leaves room for Send when Android shrinks the portal instead',
@@ -170,12 +181,57 @@ describe('feedback sheets with the Android keyboard open', () => {
     }
   )
 
-  it('stays below the status bar when a short pane has one', () => {
+  it.each<[Name, number, number]>([
+    ['Bug', 400, 400],
+    ['Rating', 400, 400],
+    ['Bug', 450, 150],
+    ['Idea', 450, 150],
+    ['Rating', 450, 150],
+  ])('%s stays below the status bar in a %i dp pane with a %i dp portal', (name, pane, portal) => {
     mockInsets = { top: 24, bottom: 34, left: 0, right: 0 }
-    const { snap, viewport } = openWithKeyboard('Rating', 400, 200)
-    expect(snap()).toBe(94)
+    const { snap, viewport } = openWithKeyboard(name, pane, pane === portal ? 200 : 266, portal)
+    expect(portal * (1 - snap() / 100)).toBeCloseTo(24)
     expect(viewport()).toBeGreaterThanOrEqual(48)
   })
+
+  // Android resizes the portal in steps, before or after it reports the keyboard.
+  it.each([
+    [570, 'show first', 1],
+    [570, 'resize first', 1],
+    [590, 'show first', 0],
+    [590, 'resize first', 0],
+  ] as const)(
+    'moves the header at most once each way in a %i dp pane (%s)',
+    (pane, order, switches) => {
+      mockInsets = { top: 24, bottom: 48, left: 0, right: 0 }
+      const { getByTestId, layout } = openWithKeyboard('Bug', pane, 252)
+      emit('keyboardDidHide')
+      const scrolls = () =>
+        within(getByTestId('bug-report-sheet-sheet-scroll')).queryByTestId(
+          'bug-report-sheet-close'
+        ) !== null
+      const seen = [scrolls()]
+      const step = (run: () => void) => {
+        run()
+        seen.push(scrolls())
+      }
+      const count = () => seen.filter((value, i) => i > 0 && value !== seen[i - 1]).length
+      const show = () => step(() => emit('keyboardDidShow', { endCoordinates: { height: 252 } }))
+      const hide = () => step(() => emit('keyboardDidHide'))
+      const sizes = [0, 100, 200, 300].map((by) => pane - by)
+
+      if (order === 'show first') show()
+      sizes.forEach((height) => step(() => layout(height)))
+      if (order === 'resize first') show()
+      expect(count()).toBe(switches)
+
+      if (order === 'resize first') hide()
+      sizes.reverse().forEach((height) => step(() => layout(height)))
+      if (order === 'show first') hide()
+      expect(count()).toBe(switches * 2)
+      expect(scrolls()).toBe(false)
+    }
+  )
 
   it('keeps the field mounted and Close in place as the keyboard opens and hides', () => {
     const { getByTestId } = openWithKeyboard('Bug', 450, 266)

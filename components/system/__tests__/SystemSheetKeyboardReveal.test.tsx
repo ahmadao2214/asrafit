@@ -87,21 +87,20 @@ describe('SystemSheet focused-field reveal', () => {
       StyleSheet.flatten(getByTestId('sheet-scroll').props.style)?.marginBottom ?? 0
     expect(margin()).toBe(0)
     act(() => emit('keyboardDidShow', { endCoordinates: { height: 280 } }))
-    expect(margin()).toBe(326)
-    expect(StyleSheet.flatten(getByTestId('sheet-content').props.style).paddingBottom).toBe(16)
+    expect(margin()).toBe(314)
     act(() => emit('keyboardDidShow', { endCoordinates: { height: 200 } }))
-    expect(margin()).toBe(246)
+    expect(margin()).toBe(234)
     act(() => emit('keyboardDidHide'))
     expect(margin()).toBe(0)
   })
 
-  it('counts the navigation bar once when the safe area expands to include Gboard', () => {
+  it('adds a tall navigation inset to the keyboard height', () => {
     setOS('android')
     const emit = captureKeyboard()
+    mockBottomInset = 72
+    resizePane(900)
     const { getByTestId } = renderSheet(true)
-    mockBottomInset = 300
-    fireEvent(getByTestId('sheet-overlay'), 'layout', { nativeEvent: { layout: { height: 450 } } })
-    act(() => emit('keyboardDidShow', { endCoordinates: { height: 266 } }))
+    act(() => emit('keyboardDidShow', { endCoordinates: { height: 228 } }))
     expect(StyleSheet.flatten(getByTestId('sheet-scroll').props.style).marginBottom).toBe(312)
   })
 
@@ -125,7 +124,7 @@ describe('SystemSheet focused-field reveal', () => {
       layout(450)
       if (keyboardOpen) {
         show()
-        expect(margin()).toBe(264)
+        expect(margin()).toBe(252)
       }
       if (order === 'inset first') {
         mockBottomInset = 48
@@ -139,11 +138,6 @@ describe('SystemSheet focused-field reveal', () => {
         layout(900)
       }
       if (!keyboardOpen) show()
-      expect(margin()).toBe(312)
-      // The same bar still counts once if the safe area then grows to include Gboard.
-      mockBottomInset = 300
-      layout(899)
-      layout(900)
       expect(margin()).toBe(312)
     }
   )
@@ -166,9 +160,9 @@ describe('SystemSheet focused-field reveal', () => {
         endCoordinates: { screenY: 600, height: 266 },
       })
     )
-    expect(margin()).toBe(312)
+    expect(margin()).toBe(300)
     layout(350)
-    expect(margin()).toBe(212)
+    expect(margin()).toBe(200)
     layout(150)
     expect(margin()).toBe(0)
     act(() => emit('keyboardDidHide'))
@@ -193,7 +187,7 @@ describe('SystemSheet focused-field reveal', () => {
 
   it.each([
     [150, 0],
-    [350, 212],
+    [350, 200],
   ])('ignores a second tap while Gboard opens with %i dp left', (height, expected) => {
     setOS('android')
     const emit = captureKeyboard()
@@ -213,11 +207,11 @@ describe('SystemSheet focused-field reveal', () => {
   })
 
   it.each([
-    ['focus', 'resize first', 450, 312],
+    ['focus', 'resize first', 450, 300],
     ['focus', 'resize first', 150, 0],
-    ['focus', 'resize first', 350, 212],
-    ['focus', 'show first', 350, 212],
-    ['touchStart', 'resize first', 350, 212],
+    ['focus', 'resize first', 350, 200],
+    ['focus', 'show first', 350, 200],
+    ['touchStart', 'resize first', 350, 200],
     ['touchStart', 'show first', 150, 0],
   ] as const)(
     'remeasures a smaller pane on %s (%s, %i dp remaining)',

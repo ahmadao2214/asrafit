@@ -19,10 +19,8 @@ import { SystemThemeProvider } from './tokens'
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
 const GRAB_ALPHA = 0.4
-/** Space between the scroll area and the Android keyboard. */
+/** Space between the scroll area and the Android keyboard. A short pane drops it. */
 const KEYBOARD_GAP = 12
-/** Android's navigation bar or taskbar is at most about 60dp. A larger inset includes the keyboard. */
-const MAX_NAVIGATION_BAR = 64
 /** The header (about 105 at large text) plus a labelled note field (about 135). */
 const MIN_KEYBOARD_SPACE = 240
 const FOCUSABLE_SELECTOR =
@@ -74,7 +72,8 @@ export interface SystemSheetProps {
  * - Raises snap point on native while keyboard is visible; scrolls with
  *   `keyboardShouldPersistTaps="handled"` and `insets.bottom + 16` bottom padding.
  * - With `revealFocusedInput`, a short Android pane gives the sheet its full height
- *   and scrolls the header with the content while the keyboard is open.
+ *   below the status bar and scrolls the header with the content while the
+ *   keyboard is open.
  */
 export function SystemSheet({
   open,
@@ -106,25 +105,21 @@ export function SystemSheet({
   // portal inside it before or after keyboardDidShow, even between taps.
   const { height: paneHeight } = useWindowDimensions()
   const resizedBy = viewportHeight > 0 ? Math.max(0, paneHeight - viewportHeight) : 0
-  // The IME height excludes the navigation bar, so add its inset. Read it live:
-  // it changes with the pane, and the two events arrive in either order. If the
-  // safe area has grown to include the keyboard, it is already the whole overlap.
-  const overlap =
-    insets.bottom > MAX_NAVIGATION_BAR ? insets.bottom : (keyboardHeight ?? 0) + insets.bottom
-  const keyboardInset =
-    avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
-      ? Math.max(0, overlap - resizedBy)
-      : 0
-  const keyboardMargin = keyboardInset > 0 ? keyboardInset + KEYBOARD_GAP : 0
+  // The IME height excludes the navigation bar, and the safe area never includes
+  // the IME, so their sum is the overlap. Read the inset live: it changes with
+  // the pane, and the two events arrive in either order.
+  const isCovered = avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
+  const overlap = isCovered ? keyboardHeight + insets.bottom : 0
+  const keyboardInset = Math.max(0, overlap - resizedBy)
   // In a short pane the header and the keyboard can leave no room for the form.
-  // Then the sheet takes the pane up to the status bar, and its header scrolls.
-  const sheetSpace = viewportHeight || paneHeight
-  const keyboardSnapPoint = Math.max(...keyboardSnapPoints)
+  // Then the sheet runs from the status bar to the keyboard with no padding, and
+  // its header scrolls. Decide from the pane, not the portal, which Android can
+  // resize several times while the keyboard moves.
   const isTight =
-    avoidKeyboard &&
-    isKeyboardVisible &&
-    (sheetSpace * keyboardSnapPoint) / 100 - keyboardMargin < MIN_KEYBOARD_SPACE
-  const fullSnapPoint = Math.floor(100 * (1 - insets.top / sheetSpace))
+    isCovered && (paneHeight * Math.max(...keyboardSnapPoints)) / 100 - overlap < MIN_KEYBOARD_SPACE
+  const safeSnapPoint = 100 * (1 - insets.top / (viewportHeight || paneHeight))
+  const keyboardMargin =
+    keyboardInset > 0 && !isTight ? keyboardInset + KEYBOARD_GAP : keyboardInset
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
@@ -246,7 +241,7 @@ export function SystemSheet({
   const grabColor = hexWithAlpha(wordsHex, GRAB_ALPHA)
 
   const activeSnapPoints = isTight
-    ? [Math.max(keyboardSnapPoint, fullSnapPoint)]
+    ? [safeSnapPoint]
     : isKeyboardVisible
       ? keyboardSnapPoints
       : snapPoints
@@ -325,7 +320,7 @@ export function SystemSheet({
         self="center"
         width="100%"
         px="$4"
-        pt="$2"
+        pt={isTight ? 0 : '$2'}
       >
         {/*
           A modal sheet renders through Tamagui's portal. On native (Fabric) that
@@ -358,7 +353,7 @@ export function SystemSheet({
                 {isTight ? header : null}
                 <YStack
                   testID={testID ? `${testID}-content` : undefined}
-                  pb={keyboardInset ? 16 : insets.bottom + 16}
+                  pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
                   gap="$4"
                 >
                   {children}
