@@ -1,0 +1,236 @@
+import React from 'react'
+import { act, fireEvent, render } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../tamagui.config'
+
+let mockProgram: any
+let mockIntakes: any[] | undefined = []
+let mockCoreLifts: any[] | undefined = []
+const mockSetMax = jest.fn()
+const mockSetMultiple = jest.fn()
+const mockSetGender = jest.fn()
+const mockSetName = jest.fn()
+const mockPush = jest.fn()
+const mockSignOut = jest.fn()
+
+jest.mock('convex/react', () => ({
+  useQuery: (name: string) => {
+    if (name === 'getProgressSummary') return { daysCompleted: 5, weeksOnPlan: 3 }
+    if (name === 'getCurrentProgramState') return mockProgram
+    if (name === 'getIntakeHistory') return mockIntakes
+    if (name === 'getCoreLiftExercises') return mockCoreLifts
+    return undefined
+  },
+  useMutation: (name: string) =>
+    name === 'setMultipleMaxes'
+      ? mockSetMultiple
+      : name === 'setGender'
+        ? mockSetGender
+        : name === 'setName'
+          ? mockSetName
+          : mockSetMax,
+}))
+
+jest.mock('../../convex/_generated/api', () => ({
+  api: {
+    users: { setGender: 'setGender', setName: 'setName' },
+    userPrograms: {
+      getCurrentProgramState: 'getCurrentProgramState',
+      getProgressSummary: 'getProgressSummary',
+      getIntakeHistory: 'getIntakeHistory',
+    },
+    userMaxes: {
+      getCoreLiftExercises: 'getCoreLiftExercises',
+      setMaxBySlug: 'setMaxBySlug',
+      setMultipleMaxes: 'setMultipleMaxes',
+    },
+  },
+}))
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ back: jest.fn(), push: mockPush, replace: jest.fn() }),
+}))
+
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({
+  useReducedMotion: () => true,
+}))
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+
+let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
+jest.mock('../../hooks/useSportScheme', () => ({
+  useSportScheme: () => mockScheme,
+}))
+
+let mockUser: any = {
+  _id: 'user_1',
+  name: 'Test Athlete',
+  email: 'athlete@example.com',
+}
+jest.mock('../../hooks/useAuth', () => ({
+  useAuth: () => ({ user: mockUser, isLoading: false }),
+}))
+
+jest.mock('../../components/SignOutButton', () => ({
+  useSignOut: () => mockSignOut,
+  useSignOutFollow: () => {},
+}))
+
+jest.mock('../../components/feedback/RatingFeedbackSheet', () => ({
+  RatingFeedbackSheet: ({ open }: { open: boolean }) => {
+    const { Text } = require('react-native')
+    return open ? <Text testID="rating-sheet-open">Rating open</Text> : null
+  },
+}))
+
+jest.mock('../../components/feedback/BugReportSheet', () => ({
+  BugReportSheet: ({ open }: { open: boolean }) => {
+    const { Text } = require('react-native')
+    return open ? <Text testID="bug-sheet-open">Bug open</Text> : null
+  },
+}))
+
+jest.mock('../../components/feedback/FeatureRequestSheet', () => ({
+  FeatureRequestSheet: ({ open }: { open: boolean }) => {
+    const { Text } = require('react-native')
+    return open ? <Text testID="feature-sheet-open">Feature open</Text> : null
+  },
+}))
+
+import ProfilePage from '../(athlete)/profile'
+
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+function renderProfile() {
+  return render(<ProfilePage />, { wrapper: AllTheProviders })
+}
+
+// #386: the name is one button that opens the Name sheet. Save writes the
+// trimmed name through users.setName; Cancel leaves it. Email is read-only.
+describe('Profile name', () => {
+  beforeEach(() => {
+    mockProgram = {
+      phase: 'GPP',
+      week: 4,
+      day: 1,
+      skillLevel: 'Novice',
+      gppCategoryId: 2,
+      sportName: 'Basketball',
+      categoryName: 'Power',
+    }
+    mockIntakes = []
+    mockCoreLifts = []
+    mockUser = {
+      _id: 'user_1',
+      name: 'Test Athlete',
+      email: 'athlete@example.com',
+    }
+    mockSetName.mockReset().mockResolvedValue('Jordan Lee')
+  })
+
+  it('is one 44pt button labelled with the name', () => {
+    const view = renderProfile()
+    const button = view.getByTestId('profile-title-action')
+    expect(button.props.accessibilityRole).toBe('button')
+    expect(button.props.accessibilityLabel).toBe('Name, Test Athlete. Edit')
+    expect(view.getByTestId('profile-title')).toHaveTextContent('Test Athlete')
+    expect(view.getAllByRole('button', { name: /Test Athlete/ })).toHaveLength(1)
+  })
+
+  it('opens on the saved name with the email read-only, and Save waits for a change', () => {
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Test Athlete')
+    expect(view.getByTestId('name-sheet-input').props.maxLength).toBe(50)
+    expect(view.getByTestId('name-sheet-email')).toHaveTextContent(
+      'Emailathlete@example.comChanging your email comes later.'
+    )
+    expect(view.queryByDisplayValue('athlete@example.com')).toBeNull()
+    expect(view.getByTestId('name-sheet-save')).toBeDisabled()
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), '  Test Athlete ')
+    expect(view.getByTestId('name-sheet-save')).toBeDisabled()
+  })
+
+  it('saves the trimmed name and closes', async () => {
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), '  Jordan Lee  ')
+    await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
+    expect(mockSetName.mock.calls).toEqual([[{ name: 'Jordan Lee' }]])
+    expect(view.queryByTestId('name-sheet-save')).toBeNull()
+  })
+
+  it('cannot save a blank name, and says why', () => {
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), '   ')
+    expect(view.getByTestId('name-sheet-empty')).toHaveTextContent('Enter your name to save it.')
+    expect(view.getByTestId('name-sheet-save')).toBeDisabled()
+    fireEvent.press(view.getByTestId('name-sheet-save'))
+    expect(mockSetName).not.toHaveBeenCalled()
+  })
+
+  it('Cancel closes without saving, and the next open starts from the saved name', () => {
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Draft')
+    fireEvent.press(view.getByTestId('name-sheet-cancel'))
+    expect(view.queryByTestId('name-sheet-save')).toBeNull()
+    expect(mockSetName).not.toHaveBeenCalled()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Test Athlete')
+  })
+
+  it('keeps the draft for a retry when the save fails', async () => {
+    mockSetName.mockRejectedValueOnce(new Error('offline'))
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Jordan Lee')
+    await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
+    expect(view.getByTestId('name-sheet-error')).toHaveTextContent(
+      'Could not save. Check your connection and try again.'
+    )
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Jordan Lee')
+    await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
+    expect(mockSetName.mock.calls).toEqual([[{ name: 'Jordan Lee' }], [{ name: 'Jordan Lee' }]])
+    expect(view.queryByTestId('name-sheet-save')).toBeNull()
+  })
+
+  it('shows the live name after it changes on the server', () => {
+    const view = renderProfile()
+    mockUser = { ...mockUser, name: 'Jordan Lee' }
+    view.rerender(<ProfilePage />)
+    expect(view.getByTestId('profile-title')).toHaveTextContent('Jordan Lee')
+  })
+
+  it('closes and drops the draft when another account signs in', () => {
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Draft for user 1')
+    mockUser = { _id: 'user_2', name: 'Other', email: 'o@example.com' }
+    view.rerender(<ProfilePage />)
+    expect(view.queryByTestId('name-sheet-save')).toBeNull()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Other')
+  })
+
+  it("doesn't let the last account's save close the next account's sheet", async () => {
+    let finish!: () => void
+    mockSetName.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)))
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Jordan Lee')
+    fireEvent.press(view.getByTestId('name-sheet-save'))
+    mockUser = { _id: 'user_2', name: 'Other', email: 'o@example.com' }
+    view.rerender(<ProfilePage />)
+    await act(async () => finish())
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Other')
+    expect(view.queryByTestId('name-sheet-error')).toBeNull()
+  })
+})

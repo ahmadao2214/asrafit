@@ -1,0 +1,119 @@
+import React, { useState } from 'react'
+import { YStack } from 'tamagui'
+import { PROFILE_NAME_MAX, normalizeProfileName } from '../../../lib/profileName'
+import type { Scheme, Sport } from '../../../lib/sportTokens'
+import { FeedbackError, FeedbackField, FieldLabel } from '../../feedback/FeedbackParts'
+import {
+  ActionButton,
+  Body,
+  Supporting,
+  SystemSheet,
+  SystemThemeProvider,
+  TextAction,
+} from '../../system'
+
+export interface NameSheetProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  sport: Sport | string
+  scheme: Scheme
+  /** The saved name as the sheet opened. */
+  saved: string
+  /** Shown read-only: changing the email comes later. */
+  email?: string | null
+  onSave: (name: string) => void
+  saving?: boolean
+  error?: string | null
+  testID?: string
+}
+
+function NameEditor({
+  saved,
+  email,
+  onSave,
+  saving = false,
+  error,
+  testID,
+}: Pick<NameSheetProps, 'saved' | 'email' | 'onSave' | 'saving' | 'error'> & {
+  testID: string
+}) {
+  const [draft, setDraft] = useState(saved)
+  const name = normalizeProfileName(draft)
+  const canSave = name !== null && name !== saved && !saving
+  const save = canSave ? () => onSave(name) : undefined
+  return (
+    <>
+      <FeedbackField
+        label="Name"
+        value={draft}
+        onChangeText={setDraft}
+        maxLength={PROFILE_NAME_MAX}
+        countdownFrom={10}
+        inputProps={{
+          autoCapitalize: 'words',
+          autoComplete: 'name',
+          autoCorrect: false,
+          editable: !saving,
+          returnKeyType: 'done',
+          onSubmitEditing: save,
+        }}
+        testID={`${testID}-input`}
+      />
+      {draft.trim() === '' ? (
+        <Supporting testID={`${testID}-empty`}>Enter your name to save it.</Supporting>
+      ) : null}
+      {email ? (
+        <YStack gap="$1" testID={`${testID}-email`}>
+          <FieldLabel>Email</FieldLabel>
+          <Body numberOfLines={1} ellipsizeMode="middle">
+            {email}
+          </Body>
+          <Supporting>Changing your email comes later.</Supporting>
+        </YStack>
+      ) : null}
+      {error ? <FeedbackError testID={`${testID}-error`}>{error}</FeedbackError> : null}
+      <ActionButton
+        label="Save"
+        onPress={save}
+        disabled={!canSave && !saving}
+        loading={saving}
+        loadingLabel="Saving…"
+        testID={`${testID}-save`}
+      />
+    </>
+  )
+}
+
+/** Profile's name: edit it, then Save or Cancel. Email is shown but can't change here yet. */
+export function NameSheet({
+  open,
+  onOpenChange,
+  sport,
+  scheme,
+  testID = 'name-sheet',
+  ...editor
+}: NameSheetProps) {
+  return (
+    <SystemThemeProvider sport={sport} scheme={scheme}>
+      <SystemSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        sport={sport}
+        scheme={scheme}
+        title="Name"
+        dismissOnSnapToBottom={!editor.saving}
+        testID={testID}
+        headerAction={
+          <TextAction
+            label="Cancel"
+            disabled={editor.saving}
+            onPress={() => onOpenChange(false)}
+            testID={`${testID}-cancel`}
+          />
+        }
+      >
+        <NameEditor {...editor} testID={testID} />
+      </SystemSheet>
+    </SystemThemeProvider>
+  )
+}

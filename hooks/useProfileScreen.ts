@@ -135,6 +135,7 @@ export function useProfileScreen() {
   )
 
   const gender = useGenderSheet(user?._id, user?.gender ?? null)
+  const name = useNameSheet(user?._id, user?.name ?? '')
 
   const single = sheetLifts.length === 1 ? sheetLifts[0] : null
   const sheet: MaxSheetState | null = sheetLifts.length
@@ -159,6 +160,7 @@ export function useProfileScreen() {
     maxes,
     sheet,
     gender,
+    name,
     editMax,
     addMaxes,
     closeSheet,
@@ -203,6 +205,64 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
         setOpen(false)
       } catch {
         setError('Could not save. Check your connection and try again.')
+      } finally {
+        submitting.current = false
+        setSaving(false)
+      }
+    },
+  }
+}
+
+/**
+ * The name sheet (#386). It opens on the live `users.name` and saves through
+ * `users.setName`. A failed save keeps the draft for a retry. Another account
+ * signing in closes it, and a save still in flight for the last account can't
+ * close or mark the new account's sheet.
+ */
+function useNameSheet(userId: string | undefined, current: string) {
+  const setName = useMutation(api.users.setName)
+  const [open, setOpen] = useState(false)
+  // The name as the sheet opened, kept through the exit animation.
+  const [saved, setSaved] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submitting = useRef(false)
+  const account = useRef(userId)
+
+  useEffect(() => {
+    account.current = userId
+    setOpen(false)
+    setError(null)
+  }, [userId])
+
+  return {
+    open,
+    saved,
+    saving,
+    error,
+    /** Remounts the editor per account, so a draft never carries across. */
+    key: userId ?? 'signed-out',
+    edit: () => {
+      if (submitting.current || !userId) return
+      setSaved(current)
+      setError(null)
+      setOpen(true)
+    },
+    close: () => {
+      if (!submitting.current) setOpen(false)
+    },
+    save: async (name: string) => {
+      if (submitting.current || !userId) return
+      const owner = userId
+      submitting.current = true
+      setSaving(true)
+      setError(null)
+      try {
+        await setName({ name })
+        if (account.current === owner) setOpen(false)
+      } catch {
+        if (account.current === owner)
+          setError('Could not save. Check your connection and try again.')
       } finally {
         submitting.current = false
         setSaving(false)

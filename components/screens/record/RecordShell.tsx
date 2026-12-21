@@ -1,5 +1,5 @@
 import React, { type ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -23,6 +23,11 @@ export interface RecordShellProps {
    * (History) leaves it off: the tab bar already names it.
    */
   title?: string
+  /**
+   * Makes the title one button (44pt minimum), e.g. Profile's name opens its
+   * sheet. The label is what a screen reader hears for it.
+   */
+  titleAction?: { onPress: () => void; accessibilityLabel: string }
   /** One muted line under the title. */
   supporting?: string
   summaryRef?: React.Ref<React.ComponentRef<typeof View>>
@@ -57,6 +62,7 @@ function RecordShellInner({
   scheme,
   ground = 'instrument',
   title,
+  titleAction,
   supporting,
   summaryRef,
   scrollRef,
@@ -123,7 +129,25 @@ function RecordShellInner({
 
             {title || supporting ? (
               <YStack gap="$1">
-                {title ? <Display testID={`${testID}-title`}>{title}</Display> : null}
+                {title && titleAction ? (
+                  <Pressable
+                    onPress={titleAction.onPress}
+                    accessibilityRole="button"
+                    accessibilityLabel={titleAction.accessibilityLabel}
+                    testID={`${testID}-title-action`}
+                    style={({ pressed }) => ({
+                      alignSelf: 'flex-start',
+                      minHeight: 44,
+                      justifyContent: 'center',
+                      opacity: pressed ? 0.72 : 1,
+                      cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
+                    })}
+                  >
+                    <Display testID={`${testID}-title`}>{title}</Display>
+                  </Pressable>
+                ) : title ? (
+                  <Display testID={`${testID}-title`}>{title}</Display>
+                ) : null}
                 {summaryRef ? (
                   <View ref={summaryRef} collapsable={false}>
                     {summary}
