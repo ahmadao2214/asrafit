@@ -46,3 +46,4 @@ Preconditions:
 - On web a labelled control's id is its aria label (`5 stars`, `Send rating`, `Short summary`); on native it is the testID (`rating-star-5`, `rating-submit-button`, `bug-title-input`). Keep both in the selector. The category and severity chips carry no aria label (their text names them), so their testIDs work on both.
 - A persona made outside `e2e.provision` may see the rating prompt on Today, which blocks other taps.
 - The native store review dialog can't be driven from the web harness; it needs a dev client built with `expo-store-review`.
+- In the three submitted screenshots, check that the title and outline match the athlete’s sport and that both lines are legible on the sheet background (#382).

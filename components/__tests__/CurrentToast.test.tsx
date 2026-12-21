@@ -79,17 +79,22 @@ describe('CurrentToast', () => {
   ]
 
   it.each(cases)(
-    'paints the %s feedback toast on the %s sport marker with AA words',
+    'paints the %s feedback toast in the %s scheme with AA contrast',
     async (sport, scheme) => {
       const tokens = sportTheme(sport, scheme)
       const { frame, title, message } = await renderToast(
         <FeedbackToast sport={sport} scheme={scheme} />
       )
 
-      expect(hex(frame.backgroundColor)).toBe(tokens.marker.hex.toLowerCase())
+      expect(hex(frame.backgroundColor)).toBe(tokens.instrumentBackground.hex.toLowerCase())
+      expect(hex(frame.borderColor ?? frame.borderTopColor)).toBe(tokens.marker.hex.toLowerCase())
       expect(hex(frame.backgroundColor)).not.toBe(ACCENT)
-      expect(hex(title.color)).toBe(tokens.instrumentBackground.hex.toLowerCase())
-      expect(hex(message.color)).toBe(tokens.instrumentBackground.hex.toLowerCase())
+      expect(hex(title.color)).toBe(tokens.marker.hex.toLowerCase())
+      const words = scheme === 'chalkboard' ? tokens.chalk : tokens.ink
+      expect(hex(message.color)).toBe(words.hex.toLowerCase())
+      expect(contrastRatio(hex(message.color), hex(frame.backgroundColor))).toBeGreaterThanOrEqual(
+        4.5
+      )
       expect({
         pair: `${sport}/${scheme}`,
         passesAA: contrastRatio(hex(title.color), hex(frame.backgroundColor)) >= 4.5,
@@ -97,31 +102,29 @@ describe('CurrentToast', () => {
     }
   )
 
-  it('gives two sports different grounds in the same scheme', async () => {
+  it('gives two sports different title colors in the same scheme', async () => {
     const basketball = await renderToast(<FeedbackToast sport="basketball" scheme="chalkboard" />)
-    const basketballGround = basketball.frame.backgroundColor
+    const basketballTitle = basketball.title.color
     basketball.unmount()
     const soccer = await renderToast(<FeedbackToast sport="soccer" scheme="chalkboard" />)
 
-    expect(soccer.frame.backgroundColor).not.toBe(basketballGround)
+    expect(soccer.title.color).not.toBe(basketballTitle)
   })
 
   it('takes the sport and scheme from the surrounding system theme when the sheet passes none', async () => {
-    const { frame } = await renderToast(
+    const { title } = await renderToast(
       <SystemThemeProvider sport="soccer" scheme="chalkboard">
         <FeedbackToast />
       </SystemThemeProvider>
     )
 
-    expect(hex(frame.backgroundColor)).toBe(
-      sportTheme('soccer', 'chalkboard').marker.hex.toLowerCase()
-    )
+    expect(hex(title.color)).toBe(sportTheme('soccer', 'chalkboard').marker.hex.toLowerCase())
   })
 
   it('resolves a display name or legacy sport to its slug before it reaches the toast', async () => {
-    const { frame } = await renderToast(<FeedbackToast sport="track" scheme="whiteboard" />)
+    const { title } = await renderToast(<FeedbackToast sport="track" scheme="whiteboard" />)
 
-    expect(hex(frame.backgroundColor)).toBe(
+    expect(hex(title.color)).toBe(
       sportTheme('track-sprints-jumps', 'whiteboard').marker.hex.toLowerCase()
     )
   })

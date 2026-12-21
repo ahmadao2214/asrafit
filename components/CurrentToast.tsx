@@ -8,13 +8,8 @@ export interface ToastSportTheme {
   scheme: Scheme
 }
 
-/**
- * The sport ground for a toast that asks for one: the sport's marker with the
- * instrument background as the words. Every sport clears AA (4.5:1) for this
- * pair in both schemes (`hero-on-instrument` in `sportContrastPairs`). Any
- * other toast keeps the app accent.
- */
-export function toastSportColors(customData: unknown): { background: string; text: string } | null {
+/** Use the sport marker as ink on the same ground as the feedback sheet. */
+export function toastSportColors(customData: unknown) {
   if (!customData || typeof customData !== 'object') return null
   const theme = (customData as { sportTheme?: unknown }).sportTheme
   if (!theme || typeof theme !== 'object') return null
@@ -23,8 +18,9 @@ export function toastSportColors(customData: unknown): { background: string; tex
   if (!SCHEMES.includes(scheme as Scheme)) return null
   const tokens = sportTheme(sport, scheme as Scheme)
   return {
-    background: tokens.marker.hex,
-    text: tokens.instrumentBackground.hex,
+    background: tokens.instrumentBackground.hex as ColorTokens,
+    title: tokens.marker.hex as ColorTokens,
+    message: (scheme === 'chalkboard' ? tokens.chalk.hex : tokens.ink.hex) as ColorTokens,
   }
 }
 
@@ -43,22 +39,18 @@ export function CurrentToast() {
       enterStyle={{ opacity: 0, scale: 0.5, y: -25 }}
       exitStyle={{ opacity: 0, scale: 1, y: -20 }}
       y={isWeb ? '$12' : 0}
-      bg={sportColors ? (sportColors.background as ColorTokens) : '$accent'}
+      bg={sportColors?.background ?? '$accent'}
+      {...(sportColors ? { borderColor: sportColors.title, borderWidth: 1 } : {})}
       rounded="$6"
       animation="quick"
       testID="current-toast"
     >
       <YStack items="center" p="$2" gap="$2">
-        <Toast.Title
-          fontWeight="bold"
-          color={sportColors ? (sportColors.text as ColorTokens) : undefined}
-        >
+        <Toast.Title fontWeight="bold" color={sportColors?.title}>
           {currentToast.title}
         </Toast.Title>
         {!!currentToast.message && (
-          <Toast.Description color={sportColors ? (sportColors.text as ColorTokens) : undefined}>
-            {currentToast.message}
-          </Toast.Description>
+          <Toast.Description color={sportColors?.message}>{currentToast.message}</Toast.Description>
         )}
       </YStack>
     </Toast>

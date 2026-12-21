@@ -104,6 +104,7 @@ url: ${VERIFY_URL}
     timeout: 15000
 - assertNotVisible:
     id: bug-error
+# Check the sport-colored title and outline against the sheet background (#382).
 - takeScreenshot: 03-bug-submitted
 # The toast covers the next row's center; let it clear before tapping on.
 - extendedWaitUntil:
