@@ -53,6 +53,32 @@ afterAll(async () => {
   await browser?.close()
 })
 
+test.each([
+  [1440, 900],
+  [1280, 720],
+])('the hero fits in the first %i × %i viewport with reduced motion', async (width, height) => {
+  const tab = await openLanding({ viewport: { width, height }, reducedMotion: 'reduce' })
+  try {
+    const actual = await tab
+      .locator('.copy h1, .copy button[data-access]')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const { top, bottom, height } = element.getBoundingClientRect()
+          return {
+            element: element.tagName,
+            inView: height > 0 && top >= 0 && bottom <= innerHeight,
+          }
+        })
+      )
+    expect(actual).toEqual([
+      { element: 'H1', inView: true },
+      { element: 'BUTTON', inView: true },
+    ])
+  } finally {
+    await tab.close()
+  }
+})
+
 test('the weekly plan keeps at least one day and carries that schedule into the month', async () => {
   const selected = () => page.locator('#days [aria-pressed=true]').allTextContents()
   expect(await selected()).toEqual(['Mon', 'Wed', 'Fri'])
