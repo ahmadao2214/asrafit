@@ -17,10 +17,8 @@ on:
   push:
     tags: ['testflight-*']
 
-# The `testflight` profile, not `production`: until the production sign-in
-# cutover (docs/PRODUCTION_AUTH_CUTOVER.md) the production profile is blocked
-# by scripts/release/env-check.mjs. `testflight` keeps the development sign-in
-# for internal testers and listens on its own update channel, `testflight`.
+# The `testflight` profile, not `production`: same backend and sign-in, but
+# testers listen on their own update channel, `testflight`.
 # Switch both jobs back to `production` for the App Store release.
 jobs:
   build_ios:

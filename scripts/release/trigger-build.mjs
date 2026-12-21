@@ -10,8 +10,10 @@
  * re-run can't build twice. See docs/BUILDS.md.
  */
 import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runtimeEnv } from './channel-env.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -98,9 +100,10 @@ function git(args) {
   return result.stdout
 }
 
-function npxJson(args) {
+function npxJson(args, env = process.env) {
   const result = spawnSync('npx', ['--yes', ...args], {
     cwd: ROOT,
+    env,
     encoding: 'utf8',
     maxBuffer: 64 << 20,
   })
@@ -115,13 +118,12 @@ const workflowRuns = (workflow) =>
 
 /** Builds on this platform's channel with the checkout's native code. */
 function buildsOfThisCode(platform) {
-  const { runtimeVersion } = npxJson([
-    'expo-updates',
-    'runtimeversion:resolve',
-    '--platform',
-    platform,
-  ])
   const { channel } = RELEASES[platform]
+  const easJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'eas.json'), 'utf8'))
+  const { runtimeVersion } = npxJson(
+    ['expo-updates', 'runtimeversion:resolve', '--platform', platform],
+    runtimeEnv(easJson, channel)
+  )
   return npxJson([
     'eas-cli@latest',
     'build:list',
