@@ -2,6 +2,7 @@ import React, { useEffect } from 'react'
 import { Redirect, type Href } from 'expo-router'
 import { LoadingGround } from './launch/LoadingGround'
 import { useAuth } from '../hooks/useAuth'
+import { useBindSkinTone } from '../hooks/useFigureSkinTone'
 import { rememberAthleteSport } from '../lib/loadingMark'
 
 interface AuthGuardProps {
@@ -59,6 +60,8 @@ export function AuthGuard({
 export function AthleteOnlyRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth()
   const signedOut = !isLoading && !isAuthenticated
+  // The figure's skin tone is this athlete's own choice; a change of account reloads it.
+  useBindSkinTone(signedOut ? null : user?._id)
   // The athlete's screens unmount the moment the session ends, before their own
   // hooks can forget the sport. This guard stays, so it forgets it (also on expiry).
   useEffect(() => {
