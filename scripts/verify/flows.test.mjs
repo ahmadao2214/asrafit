@@ -163,6 +163,7 @@ describe('web flows', () => {
       read('components/screens/onboarding/FirstRunDaysScreen.tsx'),
       read('components/screens/onboarding/FirstRunEquipmentScreen.tsx'),
       read('components/screens/onboarding/FirstRunAboutScreen.tsx'),
+      read('components/screens/onboarding/BirthMonthWheel.tsx'),
       read('components/screens/onboarding/FirstRunRevealScreen.tsx'),
       read('components/screens/onboarding/SavePlanSheet.tsx'),
       read('components/screens/onboarding/PaywallScreen.tsx'),
@@ -210,9 +211,7 @@ describe('web flows', () => {
     expect(screens).toContain('testID={`first-run-equipment-gear-${item}`}')
     expect(screens).toContain('testID={`${testID}-day-${day.weekday}`}')
     // The about screen is answered by id: the birth month, the birth year, then the years row.
-    // The month is the wheel's January option; the number field it replaces still counts
-    // until the wheel lands, so this journey and the screen can merge in either order.
-    expect(screens).toMatch(/testID=\{`birth-month-\$\{|testID="birth-month-input"/)
+    expect(screens).toContain('testID={`birth-month-${month}`}')
     expect(screens).toContain('testID="birth-year-input"')
     expect(screens).toContain('testID={`years-choice-${choice.value}`}')
     expect(missing).toEqual([])
@@ -253,8 +252,8 @@ describe('web flows', () => {
       'inputText: ${PERSONA_EMAIL}',
       'id: "save-plan-submit|Send code"',
       'visible: "Check your email"',
-      'id: "save-plan(-sheet)?-code-digit-0"',
-      'id: "save-plan(-sheet)?-code-digit-5"',
+      'id: "save-plan-code-digit-0"',
+      'id: "save-plan-code-digit-5"',
       'id: "save-plan-code|Verification code"',
       'inputText: "424242"',
       'visible: "Up next · .*"',

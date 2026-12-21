@@ -8,6 +8,8 @@ import {
   intakeRings,
   type YearsChoice,
 } from '../../../lib/firstRun'
+import { FIRST_RUN_QUESTION_STEP } from '../../../lib/firstRunScreens'
+import { boardSpecFor } from '../../../lib/sportBoards'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
@@ -131,7 +133,7 @@ export function FirstRunAboutScreen({
       <FirstRunShell
         sport={slug}
         scheme={scheme}
-        step={5}
+        step={FIRST_RUN_QUESTION_STEP.about}
         scorebug={{ ...scorebug, trainingDays, ageGroup: null }}
         boardVariant="stage4"
         dayMarks={trainingDays}
@@ -157,7 +159,7 @@ export function FirstRunAboutScreen({
     <FirstRunShell
       sport={slug}
       scheme={scheme}
-      step={5}
+      step={FIRST_RUN_QUESTION_STEP.about}
       scorebug={{ ...scorebug, trainingDays, ageGroup: ageGroup ?? null }}
       boardVariant="stage4"
       dayMarks={trainingDays}
@@ -222,8 +224,8 @@ export function FirstRunAboutScreen({
 
         <YStack gap="$2.5">
           <YStack gap="$1">
-            <SectionTitle>How long have you trained for your sport?</SectionTitle>
-            <Supporting>Count time training for it, in the gym and out.</Supporting>
+            <SectionTitle>{`How long have you trained for ${boardSpecFor(slug).name.toLowerCase()}?`}</SectionTitle>
+            <Supporting>Include time spent training outside the gym.</Supporting>
           </YStack>
           <YStack
             gap="$2"
@@ -231,13 +233,28 @@ export function FirstRunAboutScreen({
             accessibilityLabel="Training experience"
             testID="about-years-group"
           >
-            {YEARS_CHOICES.map((choice) => (
+            {YEARS_CHOICES.map((choice, level) => (
               <ChoiceRow
                 key={choice.value}
                 sport={slug}
                 scheme={scheme}
                 label={YEARS_CHOICE_COPY[choice.value].label}
                 supporting={YEARS_CHOICE_COPY[choice.value].supporting}
+                trailing={
+                  <XStack gap={3} items="flex-end" aria-hidden>
+                    {[0, 1, 2].map((bar) => (
+                      <YStack
+                        key={bar}
+                        width={7}
+                        height={9 + bar * 7}
+                        rounded={2}
+                        borderWidth={1}
+                        borderColor={bar <= level ? roles.marker : hairlineColor}
+                        bg={bar <= level ? roles.marker : 'transparent'}
+                      />
+                    ))}
+                  </XStack>
+                }
                 selected={years === choice.value}
                 onPress={() => onSelectYears(choice.value)}
                 testID={`years-choice-${choice.value}`}

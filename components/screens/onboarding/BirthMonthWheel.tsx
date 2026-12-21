@@ -309,7 +309,7 @@ export function BirthMonthWheel({
           ]}
         >
           <Body color="words" opacity={MUTED_OPACITY}>
-            {selected ? ' ' : 'Scroll or tap a month'}
+            {selected ? ' ' : 'Pick a month'}
           </Body>
         </View>
         {BIRTH_MONTHS.map((name, i) => {

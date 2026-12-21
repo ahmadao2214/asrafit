@@ -184,7 +184,7 @@ describe('First Run Intake (Steps 1–5)', () => {
       expectNoForbiddenCopy(equipment.toJSON())
       equipment.unmount()
 
-      const step4 = render(
+      const step5 = render(
         <FirstRunAboutScreen
           sport="basketball"
           scheme={scheme}
@@ -202,20 +202,19 @@ describe('First Run Intake (Steps 1–5)', () => {
         />,
         { wrapper: AllTheProviders }
       )
-      expect(flatStyle(step4.getByTestId('first-run-about-screen')).backgroundColor).toBe(
+      expect(flatStyle(step5.getByTestId('first-run-about-screen')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      const yearStyle = flatStyle(step4.getByTestId('birth-year-input'))
+      const yearStyle = flatStyle(step5.getByTestId('birth-year-input'))
       expect(yearStyle.backgroundColor).toBe(theme.instrumentBackground.hex)
       expect(yearStyle.color).toBe(scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex)
-      // About is step 5 of 6. Its own number lands with the birth month wheel slice.
-      expect(['4/6', '5/6']).toContain(step4.getByTestId('first-run-step').props.children)
-      expect(step4.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
-      expect(flatStyle(step4.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
+      expect(step5.getByTestId('first-run-step').props.children).toBe('5/6')
+      expect(step5.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
+      expect(flatStyle(step5.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
         theme.button.hex
       )
-      expectNoForbiddenCopy(step4.toJSON())
-      step4.unmount()
+      expectNoForbiddenCopy(step5.toJSON())
+      step5.unmount()
     }
   )
 
@@ -632,9 +631,8 @@ describe('First Run Intake (Steps 1–5)', () => {
         { wrapper: AllTheProviders }
       )
       expect(getByTestId('about-years-group').props.role).toBe('radiogroup')
-      // Two short number fields, not a grid of month buttons
-      expect(getByTestId('birth-month-input').props.maxLength).toBe(2)
-      expect(queryByTestId('birth-month-1')).toBeNull()
+      expect(getByTestId('birth-month-input').props.role).toBe('radiogroup')
+      expect(getByTestId('birth-month-1')).toBeTruthy()
       for (const choice of YEARS_CHOICES) {
         expect(getByTestId(`years-choice-${choice.value}`)).toBeTruthy()
       }
@@ -659,7 +657,7 @@ describe('First Run Intake (Steps 1–5)', () => {
         wrapper: AllTheProviders,
       })
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
-      fireEvent.changeText(getByTestId('birth-month-input'), '5')
+      fireEvent.press(getByTestId('birth-month-5'))
       expect(base.onChangeBirthMonth).toHaveBeenCalledWith('5')
       fireEvent.changeText(getByTestId('birth-year-input'), '2001')
       expect(base.onChangeBirthYear).toHaveBeenCalledWith('2001')
@@ -667,7 +665,7 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(base.onSelectYears).toHaveBeenCalledWith('new')
 
       rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth="5" birthYear="20" />)
-      expect(getByTestId('birth-month-input').props.value).toBe('5')
+      expect(getByTestId('birth-month-5').props.accessibilityState.checked).toBe(true)
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
 
       rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth="5" birthYear="2001" />)

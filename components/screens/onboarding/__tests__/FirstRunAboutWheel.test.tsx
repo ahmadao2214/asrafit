@@ -124,7 +124,7 @@ describe('BirthMonthWheel', () => {
     expect(screen.queryByTestId('birth-month-0')).toBeNull()
     expect(screen.queryByTestId('birth-month-13')).toBeNull()
     // The blank row's hint is for sighted athletes; screen readers get the radios.
-    expect(screen.getByText('Scroll or tap a month', { includeHiddenElements: true })).toBeTruthy()
+    expect(screen.getByText('Pick a month', { includeHiddenElements: true })).toBeTruthy()
     expect(onChange).not.toHaveBeenCalled()
   })
 
@@ -310,7 +310,7 @@ describe('FirstRunAboutScreen with the month wheel', () => {
 
   it('describes each experience choice and keeps its value', () => {
     render(<FirstRunAboutScreen {...base} years="1-2" />, { wrapper: AllTheProviders })
-    expect(screen.getByText('How long have you trained for your sport?')).toBeTruthy()
+    expect(screen.getByText('How long have you trained for basketball?')).toBeTruthy()
     expect(YEARS_CHOICES.map((c) => c.value)).toEqual(['new', '1-2', '3+'])
     for (const choice of YEARS_CHOICES) {
       const row = screen.getByTestId(`years-choice-${choice.value}`)

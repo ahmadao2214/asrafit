@@ -447,11 +447,8 @@ describe('First Run about', () => {
   })
 
   async function answerBirth(month: number, year: string) {
-    // The month wheel's option when the screen has one, the number field otherwise.
-    const option = screen.queryByTestId(`birth-month-${month}`)
     await act(async () => {
-      if (option) fireEvent.press(option)
-      else fireEvent.changeText(screen.getByTestId('birth-month-input'), String(month))
+      fireEvent.press(screen.getByTestId(`birth-month-${month}`))
     })
     await act(async () => {
       fireEvent.changeText(screen.getByTestId('birth-year-input'), year)

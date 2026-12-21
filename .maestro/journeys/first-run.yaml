@@ -143,7 +143,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
-# Scroll the month grid above the fixed footer on the short web viewport.
+# Scroll the month wheel above the fixed footer on the short web viewport.
 - swipe:
     start: 50%, 80%
     end: 50%, 55%
@@ -269,17 +269,17 @@ url: ${VERIFY_URL}
     timeout: 90000
 # Six cells show the code over the one field that takes it.
 - assertVisible:
-    id: "save-plan(-sheet)?-code-digit-0"
+    id: "save-plan-code-digit-0"
 - assertVisible:
-    id: "save-plan(-sheet)?-code-digit-1"
+    id: "save-plan-code-digit-1"
 - assertVisible:
-    id: "save-plan(-sheet)?-code-digit-2"
+    id: "save-plan-code-digit-2"
 - assertVisible:
-    id: "save-plan(-sheet)?-code-digit-3"
+    id: "save-plan-code-digit-3"
 - assertVisible:
-    id: "save-plan(-sheet)?-code-digit-4"
+    id: "save-plan-code-digit-4"
 - assertVisible:
-    id: "save-plan(-sheet)?-code-digit-5"
+    id: "save-plan-code-digit-5"
 - takeScreenshot: 08a-code-cells
 # Clerk's fixed code for +clerk_test addresses; the sheet submits at six digits.
 - tapOn:
