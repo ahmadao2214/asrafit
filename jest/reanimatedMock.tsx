@@ -21,6 +21,8 @@ export const Easing = {
 }
 
 export const ReduceMotion = { System: 'system', Always: 'always', Never: 'never' } as const
+/** The Reduce Motion setting the app started with (off). */
+export const useReducedMotion = () => false
 
 export function useSharedValue<T>(initial: T) {
   const ref = useRef<{ value: T; get: () => T; set: (next: T) => void } | null>(null)

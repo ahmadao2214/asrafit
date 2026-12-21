@@ -143,7 +143,9 @@ export function estimateProfileMax(weightText: string, repsText: string) {
   if (reps && (!/^\d+$/.test(reps) || Number(reps) < 1 || Number(reps) > 10)) {
     return { value: null, error: 'Enter a whole number of reps from 1 to 10.' }
   }
-  if (!weight || typingDecimal || !reps) return { value: null, error: null }
+  if (!weight || typingDecimal) return { value: null, error: null }
+  // A valid weight with no reps would otherwise block Save without saying why.
+  if (!reps) return { value: null, error: 'Enter reps (1 for a known max).' }
 
   const value = estimatedMax(Number(weight), Number(reps))
   if (!isSavableMax(value)) {

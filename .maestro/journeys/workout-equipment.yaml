@@ -25,6 +25,8 @@ url: ${VERIFY_URL}
     id: "workout-equipment-home|Home"
 - assertVisible:
     id: "workout-equipment-gear-dumbbell|Dumbbells"
+# Every gear row starts its columns at the same x, the short last row too (#419).
+- takeScreenshot: 01b-home-gear
 # Each choice loads a new preview, and the control takes no tap until it
 # arrives (it is disabled while the preview loads). Wait for it, not a time.
 - extendedWaitUntil:
