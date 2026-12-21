@@ -317,6 +317,22 @@ describe('CoachSealBoard (web)', () => {
     r.unmount()
   })
 
+  // #256: a best that lands 515 ms into the opening restarted it from blank
+  it('keeps the opening running when a new best lands mid-opening', () => {
+    const r = renderBoard()
+    layout(r)
+    tick(515)
+    r.rerender(board(LATE))
+    expect(label(r)).toBe('New estimated 1RM, Back Squat, 240 lb.')
+    // The opening ends on its own clock (860 ms), not 860 ms after the new deck
+    tick(500)
+    const before = { ...painted }
+    tick(1000)
+    expect(painted).toEqual(before)
+    expect(label(r)).toBe('New estimated 1RM, Back Squat, 240 lb.')
+    r.unmount()
+  })
+
   it('steps before its first layout, and opens settled on that card', () => {
     const r = renderBoard()
     key(r, 'Enter')
