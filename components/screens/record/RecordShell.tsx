@@ -140,13 +140,14 @@ function RecordShellInner({
                       alignSelf: 'flex-start',
                       minHeight: 44,
                       minWidth: 44,
+                      maxWidth: '100%',
                       justifyContent: 'center',
                       opacity: pressed ? 0.72 : 1,
                       cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
                     })}
                   >
                     <XStack items="center" gap="$2">
-                      <Display shrink={1} testID={`${testID}-title`}>
+                      <Display minW={0} shrink={1} testID={`${testID}-title`}>
                         {title}
                       </Display>
                       <Pencil size={16} color={roles.marker} accessible={false} />

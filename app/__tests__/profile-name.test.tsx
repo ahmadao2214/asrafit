@@ -151,6 +151,14 @@ describe('Profile name', () => {
     })
   })
 
+  it('bounds the edit button to the screen for an unbroken 50-character name', () => {
+    const name = 'W'.repeat(50)
+    mockUser = { ...mockUser, name }
+    const view = renderProfile()
+    expect(view.getByTestId('profile-title-action')).toHaveStyle({ maxWidth: '100%' })
+    expect(view.getByTestId('profile-title')).toHaveTextContent(name)
+  })
+
   it('selects the prefilled name on focus, so typing replaces it', () => {
     const view = renderProfile()
     fireEvent.press(view.getByTestId('profile-title-action'))
