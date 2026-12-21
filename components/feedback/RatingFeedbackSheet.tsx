@@ -58,7 +58,7 @@ export function RatingFeedbackSheet({
   scheme,
 }: RatingFeedbackSheetProps) {
   const colorScheme = useColorScheme()
-  const toast = useFeedbackToast()
+  const toast = useFeedbackToast({ sport, scheme })
   const submitRating = useMutation(api.feedback?.submitRating as typeof api.feedback.submitRating)
 
   const [stars, setStars] = useState<number>(0)

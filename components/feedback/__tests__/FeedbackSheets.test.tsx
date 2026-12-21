@@ -166,8 +166,11 @@ describe('Feedback sheets', () => {
         stars: 5,
         source: 'profile_manual',
       })
+      // No sport given: the toast falls back like the sheet does, to the
+      // default sport on the device scheme (light in Jest → whiteboard).
       expect(mockToastShow).toHaveBeenCalledWith('Thanks for the rating!', {
         message: expect.stringContaining('AsraFit team'),
+        customData: { sportTheme: { sport: 'basketball', scheme: 'whiteboard' } },
       })
       expect(onOpenChange).toHaveBeenCalledWith(false)
     })
@@ -365,6 +368,8 @@ describe('Feedback sheets', () => {
             setNumber: 3,
             exerciseName: 'Goblet Squat',
           }}
+          sport="soccer"
+          scheme="chalkboard"
         />,
         { wrapper: AllTheProviders }
       )
@@ -403,6 +408,7 @@ describe('Feedback sheets', () => {
       })
       expect(mockToastShow).toHaveBeenCalledWith('Bug report sent', {
         message: expect.any(String),
+        customData: { sportTheme: { sport: 'soccer', scheme: 'chalkboard' } },
       })
       expect(onOpenChange).toHaveBeenCalledWith(false)
     })
@@ -525,7 +531,13 @@ describe('Feedback sheets', () => {
     it('submits selected category, title, and details with confirmation toast only', async () => {
       const onOpenChange = jest.fn()
       const { getByTestId } = render(
-        <FeatureRequestSheet open onOpenChange={onOpenChange} screenRoute="/(athlete)/profile" />,
+        <FeatureRequestSheet
+          open
+          onOpenChange={onOpenChange}
+          screenRoute="/(athlete)/profile"
+          sport="track"
+          scheme="whiteboard"
+        />,
         { wrapper: AllTheProviders }
       )
       await act(async () => {})
@@ -546,6 +558,7 @@ describe('Feedback sheets', () => {
       })
       expect(mockToastShow).toHaveBeenCalledWith('Idea sent!', {
         message: expect.any(String),
+        customData: { sportTheme: { sport: 'track-sprints-jumps', scheme: 'whiteboard' } },
       })
       expect(onOpenChange).toHaveBeenCalledWith(false)
     })
