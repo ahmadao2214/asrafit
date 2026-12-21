@@ -14,6 +14,23 @@ ad() { "$A" "$@" --platform ios >/dev/null 2>&1; }
 shot() { "$A" screenshot "$SHOTS/$1.png" --platform ios >/dev/null 2>&1 && ts "screenshot $SHOTS/$1.png"; }
 fail() { ts "FAIL: $*"; shot fail; exit 1; }
 tap() { ad press "$1" || fail "tap $1"; ad wait "${2:-1200}"; }
+# The year wheel is one adjustable control, so its rows can't be tapped by id: swipe until it
+# rests on an adult year.
+turn_to_adult_year() {
+  local attrs year x y
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    attrs=$("$A" get attrs 'id=birth-year-input' --json --platform ios 2>/dev/null)
+    year=$(grep -oE '"value": *"[0-9]{4}"' <<<"$attrs" | grep -oE '[0-9]{4}' | head -1)
+    [ -n "$year" ] && [ "$year" -le 2005 ] && return 0
+    read -r x y < <(node -e '
+      const find = (o) => o && typeof o === "object" ? (o.rect ?? Object.values(o).map(find).find(Boolean)) : undefined
+      const r = find(JSON.parse(process.argv[1]))
+      if (r) console.log(Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2))' "$attrs")
+    [ -n "${y:-}" ] || fail "birth year wheel"
+    ad swipe "$x" $((y + 60)) "$x" $((y - 60)); ad wait 1200
+  done
+  fail "birth year"
+}
 
 # Attach without relaunching: open relaunches only with --relaunch. The state path must be under /Users/expo (the remote VM), not your Mac.
 "$A" open "$APP_ID" --no-snapshot --platform ios 2>&1 | grep -o 'Session state: /Users/[a-z]*'
