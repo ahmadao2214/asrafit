@@ -1,3 +1,4 @@
+import { DAY_SHORT, DAY_FULL } from './firstRunStory'
 import {
   isoDate,
   sessionMeta,
@@ -6,16 +7,6 @@ import {
   type CalendarWorkoutInput,
 } from './trainingScreens'
 
-const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
-const WEEKDAY_LONG = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-] as const
 const MONTH_SHORT = [
   'Jan',
   'Feb',
@@ -106,7 +97,7 @@ export function journalRangeLabel(monday: Date): string {
 }
 
 function longDate(date: Date): string {
-  return `${WEEKDAY_LONG[date.getDay()]}, ${MONTH_SHORT[date.getMonth()]} ${date.getDate()}`
+  return `${DAY_FULL[date.getDay()]}, ${MONTH_SHORT[date.getMonth()]} ${date.getDate()}`
 }
 
 function dayStatus(workouts: readonly CalendarWorkoutInput[]): JournalDayStatus {
@@ -181,7 +172,7 @@ export function historyJournalFrom(input: {
     const isToday = key === todayISO
     days.push({
       key,
-      weekday: WEEKDAY_SHORT[date.getDay()],
+      weekday: DAY_SHORT[date.getDay()],
       date: date.getDate(),
       status,
       isToday,
@@ -219,7 +210,7 @@ export function historyJournalFrom(input: {
   const sunday = addDays(monday, 6)
   const nextWhen = next
     ? next.date.getTime() <= sunday.getTime()
-      ? WEEKDAY_LONG[next.date.getDay()]
+      ? DAY_FULL[next.date.getDay()]
       : shortDateLabel(next.date)
     : null
   return {

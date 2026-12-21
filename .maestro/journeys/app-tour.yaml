@@ -94,4 +94,19 @@ url: ${VERIFY_URL}
     id: tour-offer
 - assertNotVisible:
     id: tour-hint-week
+# Once the tour ends the journal has one working route back to training.
+- tapOn: "History"
+- extendedWaitUntil:
+    visible:
+      id: history-empty-week
+    timeout: 15000
+- assertVisible: "Your first entry goes here"
+- assertNotVisible:
+    id: tour-hint-history
+- takeScreenshot: 07-journal
+- tapOn: "Go to today’s workout"
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml

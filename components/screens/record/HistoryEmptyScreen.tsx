@@ -1,5 +1,6 @@
 import React from 'react'
 import { NotebookPen } from '@tamagui/lucide-icons'
+import Svg, { Line } from 'react-native-svg'
 import { Text, XStack, YStack } from 'tamagui'
 import type { HistoryJournal, JournalDay } from '../../../lib/historyJournal'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -7,6 +8,7 @@ import {
   ActionButton,
   Body,
   DIVIDER_OPACITY,
+  Display,
   Overline,
   SectionTitle,
   Supporting,
@@ -31,6 +33,8 @@ export interface HistoryEmptyScreenProps {
   testID?: string
 }
 
+const JOURNAL_WIDTH = 560
+
 const DAY_LABEL: Record<JournalDay['status'], string> = {
   rest: '–',
   planned: 'Plan',
@@ -47,30 +51,31 @@ function JournalDayCell({ day, testID }: { day: JournalDay; testID: string }) {
   const roles = useSystemRoles()
   const saved = day.status === 'saved'
   const rest = day.status === 'rest'
-  const rule = rest
-    ? {
-        borderTopWidth: 1,
-        borderStyle: 'solid' as const,
-        borderColor: hexWithAlpha(roles.words, DIVIDER_OPACITY),
-      }
-    : {
-        borderTopWidth: 2,
-        borderStyle: saved ? ('solid' as const) : ('dashed' as const),
-        borderColor: roles.marker,
-      }
   const ink = saved ? roles.buttonLabel : rest ? roles.words : roles.marker
   return (
     <YStack
       flex={1}
       items="center"
       gap="$1"
-      py="$2"
+      pb="$2"
       bg={saved ? roles.marker : 'transparent'}
-      style={{ ...rule, borderBottomLeftRadius: 8, borderBottomRightRadius: 8 }}
+      borderBottomLeftRadius={8}
+      borderBottomRightRadius={8}
       accessible
       accessibilityLabel={day.spoken}
       testID={testID}
     >
+      <Svg width="100%" height={4} aria-hidden>
+        <Line
+          x1={0}
+          x2="100%"
+          y1={1}
+          y2={1}
+          stroke={rest ? hexWithAlpha(roles.words, DIVIDER_OPACITY) : roles.marker}
+          strokeWidth={rest ? 1 : 2}
+          strokeDasharray={rest || saved ? undefined : '5 3'}
+        />
+      </Svg>
       <Text
         fontSize={12}
         color={rest ? roles.words : ink}
@@ -81,7 +86,7 @@ function JournalDayCell({ day, testID }: { day: JournalDay; testID: string }) {
         {day.weekday}
       </Text>
       <Text
-        fontSize={18}
+        fontSize={21}
         fontWeight={day.isToday ? '700' : '500'}
         color={day.isToday && !saved ? roles.marker : saved ? roles.buttonLabel : roles.words}
         style={numeric}
@@ -127,7 +132,13 @@ export function HistoryEmptyScreen({
       onSelectTab={onSelectTab}
       testID={testID}
       footer={
-        <ActionButton label={journal.action.label} onPress={onAction} testID={`${testID}-start`} />
+        <YStack width="100%" self="center" maxW={JOURNAL_WIDTH}>
+          <ActionButton
+            label={journal.action.label}
+            onPress={onAction}
+            testID={`${testID}-start`}
+          />
+        </YStack>
       }
     >
       <JournalBody journal={journal} testID={testID} />
@@ -140,12 +151,12 @@ function JournalBody({ journal, testID }: { journal: HistoryJournal; testID: str
   const roles = useSystemRoles()
   const rule = hexWithAlpha(roles.words, DIVIDER_OPACITY)
   return (
-    <>
+    <YStack gap="$4" width="100%" self="center" maxW={JOURNAL_WIDTH} pt="$2">
       <YStack gap="$1.5">
         <Overline testID={`${testID}-range`}>{journal.rangeLabel}</Overline>
-        <SectionTitle accessibilityRole="header" testID={`${testID}-heading`}>
+        <Display accessibilityRole="header" testID={`${testID}-heading`}>
           Your training week
-        </SectionTitle>
+        </Display>
       </YStack>
 
       {journal.days.length > 0 ? (
@@ -160,8 +171,10 @@ function JournalBody({ journal, testID }: { journal: HistoryJournal; testID: str
         <XStack
           items="center"
           gap="$3"
-          py="$3"
-          style={{ borderTopWidth: 1, borderColor: rule }}
+          p="$3"
+          rounded={12}
+          borderWidth={1}
+          borderColor={rule}
           accessible
           testID={`${testID}-note`}
         >
@@ -185,6 +198,6 @@ function JournalBody({ journal, testID }: { journal: HistoryJournal; testID: str
           <Supporting testID={`${testID}-focus-body`}>{journal.focus.body}</Supporting>
         ) : null}
       </YStack>
-    </>
+    </YStack>
   )
 }
