@@ -55,12 +55,17 @@ export function loadingSport(input: string | null | undefined): SportSlug | null
  * or Program shows the athlete's sport, and a cold deep link, before any
  * program has loaded, shows the AsraFit logo. Signing out forgets it.
  */
+let rememberedOwner: string | null = null
 let rememberedSport: SportSlug | null = null
 const rememberedListeners = new Set<() => void>()
 
-export function rememberAthleteSport(sportName: string | null | undefined): void {
+export function rememberAthleteSport(
+  sportName: string | null | undefined,
+  owner: string | null = null
+): void {
   const next = loadingSport(sportName)
-  if (next === rememberedSport) return
+  if (next === rememberedSport && owner === rememberedOwner) return
+  rememberedOwner = owner
   rememberedSport = next
   rememberedListeners.forEach((listener) => listener())
 }
@@ -73,8 +78,8 @@ export function subscribeRememberedSport(listener: () => void): () => void {
   }
 }
 
-export function rememberedAthleteSport(): SportSlug | null {
-  return rememberedSport
+export function rememberedAthleteSport(owner: string | null = null): SportSlug | null {
+  return owner === rememberedOwner ? rememberedSport : null
 }
 
 /**

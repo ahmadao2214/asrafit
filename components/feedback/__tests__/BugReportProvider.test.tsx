@@ -73,7 +73,7 @@ describe('Bug reporting entry points and privacy', () => {
 
   it('uses the current sport on a workout review report outside the route theme', async () => {
     mockSegments = ['(athlete)', 'workout', 'review', '[id]']
-    rememberAthleteSport('Soccer')
+    rememberAthleteSport('Soccer', 'never-send')
     try {
       const view = render(<BugAction screen="workout_review" control="workout" />, {
         wrapper: Providers,
@@ -82,7 +82,7 @@ describe('Bug reporting entry points and privacy', () => {
       const choice = await view.findByTestId('bug-severity-annoying')
       const color = () => StyleSheet.flatten(choice.props.style).borderColor
       expect(color()).toBe(sportTheme('soccer', 'whiteboard').marker.hex)
-      act(() => rememberAthleteSport('Track'))
+      act(() => rememberAthleteSport('Track', 'never-send'))
       expect(color()).toBe(sportTheme('track', 'whiteboard').marker.hex)
     } finally {
       act(() => rememberAthleteSport(null))

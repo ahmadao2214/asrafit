@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, Image, Platform, View } from 'react-native'
 import Animated, {
   Easing,
@@ -9,14 +9,13 @@ import Animated, {
 } from 'react-native-reanimated'
 import { YStack } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useRememberedSport } from '../../hooks/useRememberAthleteSport'
 import { useScreenFocused } from '../../hooks/useScreenFocused'
 import {
   DEFAULT_LOADING_MARK,
   LOADING_MARK_DELAY_MS,
   LOADING_MARK_FADE_MS,
   loadingSport,
-  rememberedAthleteSport,
-  subscribeRememberedSport,
   type LoadingMarkVariant,
 } from '../../lib/loadingMark'
 import { DEFAULT_SPORT, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
@@ -94,11 +93,7 @@ function LoadingInner({
     return () => clearTimeout(timer)
   }, [delayMs, focused])
 
-  const remembered = useSyncExternalStore(
-    subscribeRememberedSport,
-    rememberedAthleteSport,
-    rememberedAthleteSport
-  )
+  const remembered = useRememberedSport()
   const sport = markSport === undefined ? remembered : loadingSport(markSport)
   const groundColor = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   // Unknown Reduce Motion (native's first tick) counts as reduced: nothing starts moving.
