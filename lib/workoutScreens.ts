@@ -11,7 +11,6 @@ import { nextSetIndex, visibleEquipment } from './workout'
 import {
   countWord,
   countsReps,
-  formatPrescribedCount,
   formatSetCount,
   parseDose,
   type DoseUnit,
@@ -37,6 +36,8 @@ export interface LiftRow {
   name: string
   /** "4 × 6", or "3 × 30s". Tabular. */
   prescription: string
+  /** Read aloud for the prescription: "4 sets of 6 reps", never "4 times 6". */
+  prescriptionLabel?: string
   /** "135 lb", "Needs dumbbells", "Bodyweight", or empty. */
   note: string
 }
@@ -103,6 +104,8 @@ export interface ExerciseDetailData {
    * the load are the prescription.
    */
   detail: string | null
+  /** The detail names an RPE target, so the drawer can say what RPE means. */
+  explainsRpe?: boolean
   cues: string[]
   /** "Start Back Squat"; null when the workout can't be started. */
   primaryLabel: string | null
@@ -370,12 +373,63 @@ function liftIds(exercises: readonly PrescribedExercise[]): string[] {
   })
 }
 
+/** A unit as a prescription writes it, and its words. Order matters: longer spellings first. */
+const COUNT_UNITS: readonly [pattern: RegExp, one: string, many: string][] = [
+  [/^(minutes?|mins?)$/i, 'minute', 'minutes'],
+  [/^(seconds?|secs?|s)$/i, 'second', 'seconds'],
+  [/^(meters?|metres?|m)$/i, 'meter', 'meters'],
+  [/^(yards?|yds?)$/i, 'yard', 'yards'],
+  [/^steps?$/i, 'step', 'steps'],
+  [/^reps?$/i, 'rep', 'reps'],
+]
+
+/**
+ * A whole one-set count: a number or a range ("8", "8-10", "8–10", "8 to 10"), an optional
+ * unit, and an optional side ("each side", "each", "per leg", "/side"). Nothing else.
+ */
+const WHOLE_COUNT =
+  /^(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?))?\s*(?!each\b|per\b)([a-z]+)?\s*(each(?:\s+(?:side|leg|arm))?|per\s+(?:side|leg|arm)|\/\s*(?:side|leg|arm))?$/i
+
+/**
+ * One set's count in plain words, its own numbers kept: "6 reps", "8 to 10 reps",
+ * "30 seconds each side", "1 minute", "20 meters", "8 reps each side" for "8/side".
+ * Anything it can't read as a whole ("AMRAP", "3 rounds") stays exactly as written.
+ */
+export function countInWords(reps: string): string {
+  const written = reps.trim()
+  const match = written.match(WHOLE_COUNT)
+  if (!match) return written
+  const [, low, high, unitText, sideText] = match
+  const unit = unitText
+    ? COUNT_UNITS.find(([pattern]) => pattern.test(unitText))
+    : ([/^/, 'rep', 'reps'] as const)
+  // a word that is not a unit ("rounds", "cals"): keep the prescription as written
+  if (!unit) return written
+  const [, one, many] = unit
+  const number = high ? `${low} to ${high}` : low
+  const word = !high && low === '1' ? one : many
+  const side = !sideText
+    ? ''
+    : sideText.startsWith('/')
+      ? `each ${sideText.slice(1).trim().toLowerCase()}`
+      : /^each$/i.test(sideText)
+        ? 'each side'
+        : sideText.toLowerCase().replace(/\s+/g, ' ')
+  return [number, word, side].filter(Boolean).join(' ')
+}
+
+/** "4 sets of 6 reps": the prescription in words, never "4 times 6". */
+export function spokenPrescription(exercise: PrescribedExercise): string {
+  return `${plural(setsOf(exercise), 'set', 'sets')} of ${countInWords(repsOf(exercise))}`
+}
+
 export function liftRows(exercises: readonly PrescribedExercise[]): LiftRow[] {
   const ids = liftIds(exercises)
   return exercises.map((exercise, index) => ({
     id: ids[index],
     name: nameOf(exercise),
     prescription: prescriptionOf(exercise),
+    prescriptionLabel: spokenPrescription(exercise),
     note: exercise.equipmentSkipped ? 'Skipped' : liftNote(exercise),
   }))
 }
@@ -583,8 +637,6 @@ export function exerciseDetailData(input: {
 }): ExerciseDetailData {
   const { exercise } = input
   const load = formatLoad(exercise.targetWeight)
-  const sets = setsOf(exercise)
-  const reps = repsOf(exercise)
   const rest = restOf(exercise)
   const tags = (exercise.exercise?.tags ?? []).slice(0, 2).map(words)
   const equipment = visibleEquipment(exercise.exercise?.equipment).map(words)
@@ -600,8 +652,9 @@ export function exerciseDetailData(input: {
     summary: summary || null,
     demo: null,
     prescription: load ? `${prescriptionOf(exercise)} @ ${load}` : prescriptionOf(exercise),
-    prescriptionLabel: `${plural(sets, 'set', 'sets')} of ${formatPrescribedCount(reps)}${load ? ` at ${load}` : ''}`,
+    prescriptionLabel: `${spokenPrescription(exercise)}${load ? ` at ${load}` : ''}`,
     detail: detail.length > 0 ? detail.join(' · ') : null,
+    explainsRpe: effort !== null,
     cues: coachingCues(exercise.exercise?.instructions),
     primaryLabel: input.primaryLabel,
   }

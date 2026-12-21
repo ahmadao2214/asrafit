@@ -1,8 +1,10 @@
 import React from 'react'
 import { XStack, YStack } from 'tamagui'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import type { ExerciseDetailData, LiftRow } from '../../../lib/workoutScreens'
 import { Body, Divider, SectionTitle, Supporting, SystemSheet, TextAction } from '../../system'
+import { ExerciseDemoCard } from './ExerciseDemoCard'
 import { ExerciseDetailCards } from './ExerciseDetailScreen'
 import { ListCard } from './TrainingParts'
 
@@ -24,18 +26,26 @@ export interface DetailSheetProps<T> {
 }
 
 /**
- * One lift, opened from Workout detail as a sheet over it: the prescription and
- * the coaching cues. Reading only. Start Workout, under the sheet, is the one
- * control that starts.
+ * One lift, opened from Workout detail as a sheet over it: the form demo, the
+ * prescription and the coaching cues. Reading only. Start Workout, under the
+ * sheet, is the one control that starts. The sheet drops its content when it
+ * closes, so the live figure and its GPU work go with it.
  */
 export function LiftSheet({
   sport,
   scheme,
   open,
   data,
+  demoSlug,
+  athlete,
   onClose,
   testID,
-}: DetailSheetProps<ExerciseDetailData>) {
+}: DetailSheetProps<ExerciseDetailData> & {
+  /** The lift's slug, for the live form demo (shown where the device can draw it). */
+  demoSlug?: string | null
+  /** Which athlete the form demo draws (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
+}) {
   return (
     <SystemSheet
       open={open && data !== null}
@@ -59,7 +69,14 @@ export function LiftSheet({
       {data ? (
         <YStack gap="$3" testID={testID}>
           {data.summary ? <Supporting>{data.summary}</Supporting> : null}
-          <ExerciseDetailCards data={data} testID={testID} />
+          <ExerciseDemoCard
+            slug={demoSlug}
+            sport={sport}
+            scheme={scheme}
+            athlete={athlete}
+            testID={`${testID}-figure`}
+          />
+          <ExerciseDetailCards data={data} prescriptionInWords testID={testID} />
         </YStack>
       ) : null}
     </SystemSheet>

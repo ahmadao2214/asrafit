@@ -2,6 +2,7 @@ import {
   addedSet,
   buildFinishClapDeck,
   compactLoad,
+  countInWords,
   detectNewPR,
   estimatedMax,
   finishClapDeckOf,
@@ -114,6 +115,15 @@ describe('prescriptions and loads', () => {
       'back_squat',
       'plank',
       'back_squat-2',
+    ])
+  })
+
+  it("reads each lift row's prescription in words for VoiceOver (#343)", () => {
+    expect(
+      liftRows([squat, plank]).map((row) => [row.prescription, row.prescriptionLabel])
+    ).toEqual([
+      ['4 × 6', '4 sets of 6 reps'],
+      ['3 × 30s', '3 sets of 30 seconds'],
     ])
   })
 
@@ -263,6 +273,11 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     const detail = (exercise: PrescribedExercise) =>
       exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).detail
     expect(detail(carry)).toBe('RPE 6–7 · Rest 1:00')
+    // and flags it, so the sheet can say what RPE means (#343)
+    const explains = (exercise: PrescribedExercise) =>
+      exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).explainsRpe
+    expect(explains(carry)).toBe(true)
+    expect(explains({ ...carry, targetWeight: 50 })).toBe(false)
     // A load says it already: no RPE beside it
     expect(detail({ ...carry, targetWeight: 50 })).toBe('Rest 1:00')
     expect(detail({ ...carry, targetWeight: undefined, percentOf1RM: 65 })).toBe('Rest 1:00')
@@ -356,13 +371,62 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(loggedSummary([logged(30)], '30s each side')).toBe('30s each side')
   })
 
+  it('spells a count out in words, its own number kept (#343)', () => {
+    const cases: [written: string, words: string][] = [
+      ['6', '6 reps'],
+      ['1', '1 rep'],
+      ['8-10', '8 to 10 reps'],
+      // an en dash range is a range, never its first number (regression)
+      ['8–10', '8 to 10 reps'],
+      ['8-10 each', '8 to 10 reps each side'],
+      ['30s', '30 seconds'],
+      ['45 sec', '45 seconds'],
+      ['1 min', '1 minute'],
+      ['2 min', '2 minutes'],
+      ['20 m', '20 meters'],
+      ['20 yards', '20 yards'],
+      ['16 steps', '16 steps'],
+      ['30s each side', '30 seconds each side'],
+      ['8 each', '8 reps each side'],
+      ['8 each leg', '8 reps each leg'],
+      // the seeded "/side" forms (convex/seed.ts)
+      ['8/side', '8 reps each side'],
+      ['6/side', '6 reps each side'],
+      ['30 sec/side', '30 seconds each side'],
+    ]
+    expect(cases.map(([written]) => [written, countInWords(written)])).toEqual(cases)
+  })
+
+  it('keeps a count it cannot read as a whole exactly as written (#343 regression)', () => {
+    const kept = ['3 rounds', '12 cals', 'AMRAP', '5+', '8 reps then hold', '30s hold', '']
+    expect(kept.map((written) => [written, countInWords(written)])).toEqual(
+      kept.map((written) => [written, written])
+    )
+  })
+
+  it('never puts a misread count into the sheet or the row label (#343 regression)', () => {
+    const rounds: PrescribedExercise = { ...squat, scaledReps: '3 rounds', targetWeight: undefined }
+    const range: PrescribedExercise = { ...squat, scaledReps: '8–10', targetWeight: undefined }
+    const perSide: PrescribedExercise = { ...squat, scaledReps: '8/side', targetWeight: undefined }
+    expect(
+      [rounds, range, perSide].map((exercise) => [
+        liftRows([exercise])[0].prescriptionLabel,
+        exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).prescriptionLabel,
+      ])
+    ).toEqual([
+      ['4 sets of 3 rounds', '4 sets of 3 rounds'],
+      ['4 sets of 8 to 10 reps', '4 sets of 8 to 10 reps'],
+      ['4 sets of 8 reps each side', '4 sets of 8 reps each side'],
+    ])
+  })
+
   it('writes the prescription in words without "reps" after a unit', () => {
     const label = (exercise: PrescribedExercise) =>
       exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).prescriptionLabel
     expect([carry, pallof, sidePlank, walkingLunge, squat].map(label)).toEqual([
-      '4 sets of 20 m',
-      '3 sets of 8 each side',
-      '3 sets of 30s each side',
+      '4 sets of 20 meters',
+      '3 sets of 8 reps each side',
+      '3 sets of 30 seconds each side',
       '3 sets of 16 steps',
       '4 sets of 6 reps at 135 lb',
     ])
@@ -403,8 +467,20 @@ describe('workoutDetailData', () => {
       notice: null,
     })
     expect(data.lifts).toEqual([
-      { id: 'back_squat', name: 'Back Squat', prescription: '4 × 6', note: '135 lb' },
-      { id: 'plank', name: 'Plank', prescription: '3 × 30s', note: 'Bodyweight' },
+      {
+        id: 'back_squat',
+        name: 'Back Squat',
+        prescription: '4 × 6',
+        prescriptionLabel: '4 sets of 6 reps',
+        note: '135 lb',
+      },
+      {
+        id: 'plank',
+        name: 'Plank',
+        prescription: '3 × 30s',
+        prescriptionLabel: '3 sets of 30 seconds',
+        note: 'Bodyweight',
+      },
     ])
   })
 
@@ -612,6 +688,7 @@ describe('exerciseDetailData', () => {
       prescription: '4 × 6 @ 135 lb',
       prescriptionLabel: '4 sets of 6 reps at 135 lb',
       detail: 'Rest 2:00',
+      explainsRpe: false,
       cues: ['Brace your core', 'Knees track over toes', 'Drive through mid-foot'],
       primaryLabel: 'Start Back Squat',
     })
@@ -632,7 +709,7 @@ describe('exerciseDetailData', () => {
     expect(data).toMatchObject({
       summary: null,
       prescription: '3 × 30s',
-      prescriptionLabel: '3 sets of 30s',
+      prescriptionLabel: '3 sets of 30 seconds',
       detail: null,
       cues: [],
     })

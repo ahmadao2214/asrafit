@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { Pressable } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -41,6 +42,48 @@ export interface ExerciseDetailScreenProps {
   testID?: string
 }
 
+/** What RPE means, in one line: opened by tapping the term. */
+export const RPE_EXPLANATION =
+  'RPE is how hard the set feels, out of 10. At 10 you could not do one more rep.'
+
+/**
+ * The line under the prescription ("RPE 7 · Rest 2:00"). When it names an RPE
+ * target the line is the button that says what RPE means: one tap, or one
+ * VoiceOver activation, opens the explanation under it; another closes it.
+ */
+function PrescriptionDetail({
+  detail,
+  explainsRpe,
+  testID,
+}: {
+  detail: string
+  explainsRpe: boolean
+  testID: string
+}) {
+  const [open, setOpen] = useState(false)
+  if (!explainsRpe) return <Supporting numeric>{detail}</Supporting>
+  return (
+    <YStack gap="$1">
+      <Pressable
+        onPress={() => setOpen((value) => !value)}
+        accessibilityRole="button"
+        accessibilityLabel={`${detail}. What RPE means`}
+        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
+        style={{ alignSelf: 'flex-start', minWidth: 44, minHeight: 44, justifyContent: 'center' }}
+        testID={`${testID}-rpe-term`}
+      >
+        <Supporting numeric textDecorationLine="underline" textDecorationStyle="dotted">
+          {detail}
+        </Supporting>
+      </Pressable>
+      {open ? (
+        <Supporting testID={`${testID}-rpe-explanation`}>{RPE_EXPLANATION}</Supporting>
+      ) : null}
+    </YStack>
+  )
+}
+
 /**
  * The prescription and the coaching cues: shared by Exercise detail and the
  * lift sheet. `showPrescription={false}` leaves the prescription out.
@@ -48,10 +91,13 @@ export interface ExerciseDetailScreenProps {
 export function ExerciseDetailCards({
   data,
   showPrescription = true,
+  prescriptionInWords = false,
   testID,
 }: {
   data: ExerciseDetailData
   showPrescription?: boolean
+  /** Show "4 sets of 6 reps at 135 lb" in place of "4 × 6 @ 135 lb" (the lift sheet, #343). */
+  prescriptionInWords?: boolean
   testID: string
 }) {
   return (
@@ -65,9 +111,15 @@ export function ExerciseDetailCards({
               testID={`${testID}-prescription-value`}
               accessibilityLabel={data.prescriptionLabel}
             >
-              {data.prescription}
+              {prescriptionInWords ? data.prescriptionLabel : data.prescription}
             </Title>
-            {data.detail ? <Supporting numeric>{data.detail}</Supporting> : null}
+            {data.detail ? (
+              <PrescriptionDetail
+                detail={data.detail}
+                explainsRpe={data.explainsRpe === true}
+                testID={testID}
+              />
+            ) : null}
           </YStack>
         </ListCard>
       ) : null}

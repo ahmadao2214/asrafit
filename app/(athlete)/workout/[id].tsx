@@ -34,7 +34,8 @@ export default function WorkoutDetailRoute() {
 function WorkoutDetailContent() {
   const router = useRouter()
   // The athlete's sport, live; while it is unknown the route stays on its loading screen (#264)
-  const { sport, scheme, sportPending } = useAthleteTheme()
+  // `athlete` follows the gender on Profile: the lift sheet's form demo draws the same figure as Execute
+  const { sport, scheme, athlete, sportPending } = useAthleteTheme()
   const { id, from, sheet } = useLocalSearchParams<{ id: string; from?: string; sheet?: string }>()
   // The tab the workout was opened from: Program passes `from=program`
   const origin = workoutOriginTab(from)
@@ -104,6 +105,7 @@ function WorkoutDetailContent() {
       <WorkoutDetailScreen
         sport={sport}
         scheme={scheme}
+        athlete={athlete}
         onBack={handleBack}
         onReport={onReport}
         {...screen.detail}

@@ -105,6 +105,15 @@ jest.mock('../../hooks/useAuth', () => ({
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// Records the slug each form demo card asks for; Jest has no WebGPU, so the card draws nothing
+const mockDemoSlugs: (string | null | undefined)[] = []
+jest.mock('../../components/exercise-figure/figureSwitch', () => ({
+  ...jest.requireActual('../../components/exercise-figure/figureSwitch'),
+  useLiveDemo: (slug: string | null | undefined) => {
+    mockDemoSlugs.push(slug)
+    return false
+  },
+}))
 
 import WorkoutDetailRoute from '../(athlete)/workout/[id]'
 import {
@@ -354,7 +363,7 @@ describe('Workout detail', () => {
     fireEvent.press(getByText('Goblet Squat'))
     expect(getByTestId('workout-detail-lift-sheet-sheet-title')).toHaveTextContent('Goblet Squat')
     expect(getByTestId('workout-detail-lift-sheet-prescription-value')).toHaveTextContent(
-      '4 × 8 @ 35 lb'
+      '4 sets of 8 reps at 35 lb'
     )
     expect(getByText('Rest 1:00')).toBeTruthy()
     expect(queryByText(/of 1RM/)).toBeNull()
@@ -367,6 +376,29 @@ describe('Workout detail', () => {
     expect(queryByTestId('workout-detail-lift-sheet-prescription-value')).toBeNull()
     expect(getByTestId('workout-detail-title')).toHaveTextContent('Lower Body Foundation')
     expect(mockBack).not.toHaveBeenCalled()
+  })
+
+  it('reads each lift row\'s sets and reps in words, never "4 times 8" (#343)', () => {
+    const { getByRole } = renderRoute()
+    expect(getByRole('button', { name: 'Goblet Squat, 4 sets of 8 reps, 35 lb' })).toBeTruthy()
+  })
+
+  it("passes the real exercise's slug to the lift sheet's form demo (#343)", () => {
+    mockQueries.getWorkoutWithScaling = {
+      ...template,
+      exercises: template.exercises.map((row) =>
+        row.exerciseId === 'goblet_squat'
+          ? { ...row, exercise: { ...row.exercise, slug: 'goblet_squat' } }
+          : row
+      ),
+    }
+    mockDemoSlugs.length = 0
+    const { getByText, getByTestId } = renderRoute()
+    fireEvent.press(getByText('Goblet Squat'))
+    // Jest has no WebGPU, so the card stays out; the slug reaches the sheet's demo card
+    const sheet = getByTestId('workout-detail-lift-sheet-sheet-title')
+    expect(sheet).toHaveTextContent('Goblet Squat')
+    expect(mockDemoSlugs).toContain('goblet_squat')
   })
 
   it('never starts from a lift row; Start Workout is the one control that starts', async () => {
