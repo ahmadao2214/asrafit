@@ -578,6 +578,148 @@ describe('native no-auto-advance flow', () => {
   })
 })
 
+describe('app settings skin tone journey (#250)', () => {
+  // Every command of a journey in order, with the commands inside repeat and runFlow blocks.
+  // A repeat's `while` condition is its own step, so a scroll loop's target is checked too.
+  const journeySteps = (name) => {
+    const text = fs.readFileSync(path.join(root, `.maestro/journeys/${name}.yaml`), 'utf8')
+    const steps = []
+    const walk = (commands) => {
+      for (const command of commands || []) {
+        const name = typeof command === 'string' ? command : Object.keys(command)[0]
+        const args = typeof command === 'string' ? null : command[name]
+        const target = args?.visible || args?.notVisible || args
+        steps.push({
+          name,
+          id: target?.id,
+          gone: Boolean(args?.notVisible),
+          value: typeof args === 'string' ? args : undefined,
+        })
+        const condition = args?.while?.visible || args?.while?.notVisible
+        if (condition?.id) steps.push({ name: 'while', id: condition.id, gone: false })
+        if (name === 'repeat' || name === 'runFlow') walk(args?.commands)
+      }
+    }
+    walk(parse(text.split(/^---$/m)[1]))
+    return steps
+  }
+  // Steps that check what the screen shows, rather than act on it
+  const CHECKS = new Set(['assertVisible', 'assertNotVisible', 'extendedWaitUntil', 'while'])
+  const inOrder = (steps, order) => {
+    let from = 0
+    return order.map((predicate) => {
+      const at = steps.findIndex((s, i) => i >= from && predicate(s))
+      if (at >= 0) from = at + 1
+      return at >= 0
+    })
+  }
+  const steps = journeySteps('app-settings')
+  const skinIds = [
+    ...new Set(
+      steps
+        .map((s) => s.id)
+        .filter((id) => id?.startsWith('settings-skin-tone') || id?.startsWith('Skin tone, '))
+    ),
+  ]
+
+  it('chooses a tone, sees it on the row, and restores the default', () => {
+    const row = (tone) => `settings-skin-tone|Skin tone, ${tone}`
+    const value = (tone) => `Skin tone, ${tone}`
+    const reset = 'settings-skin-tone-reset|Use default skin tone, Medium light'
+    const order = [
+      (s) => s.name === 'assertVisible' && s.id === value('Medium light'),
+      (s) => s.name === 'tapOn' && s.id === row('Medium light'),
+      (s) => s.name === 'assertNotVisible' && s.id === reset,
+      (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-d|Medium dark skin tone',
+      (s) => s.name === 'assertVisible' && s.id === reset,
+      (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-done|Done',
+      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === value('Medium dark'),
+      (s) => s.name === 'tapOn' && s.id === row('Medium dark'),
+      (s) => s.name === 'tapOn' && s.id === reset,
+      (s) => s.name === 'extendedWaitUntil' && s.gone && s.id === reset,
+      (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-done|Done',
+      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === value('Medium light'),
+      (s) => s.name === 'assertNotVisible' && s.id === value('Medium dark'),
+    ]
+    expect(inOrder(steps, order)).toEqual(order.map(() => true))
+  })
+
+  it("checks the row's tone by its label alone, never through the row's fixed testID", () => {
+    // "settings-skin-tone|Skin tone, Dark" also matches the row's testID, which is the same
+    // for every tone, so a check written that way passes with the wrong tone on screen.
+    for (const name of ['app-settings', 'workout-log-finish']) {
+      const loose = journeySteps(name)
+        .filter((s) => CHECKS.has(s.name) && s.id?.startsWith('settings-skin-tone|'))
+        .map((s) => `${name}: ${s.name} ${s.id}`)
+      expect(loose).toEqual([])
+    }
+  })
+
+  it('chooses a tone off the default in Settings before the workout reaches Execute', () => {
+    const workout = journeySteps('workout-log-finish')
+    const order = [
+      (s) => s.name === 'tapOn' && s.id === 'profile-app-settings|App settings',
+      (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-e|Dark skin tone',
+      (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-done|Done',
+      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'Skin tone, Dark',
+      (s) => s.name === 'takeScreenshot' && s.value === '00-skin-tone-dark',
+      // the reload, then Settings again: the tone must come back from the device
+      (s) => s.name === 'openLink',
+      (s) => s.name === 'tapOn' && s.id === 'profile-app-settings|App settings',
+      (s) => s.name === 'assertVisible' && s.id === 'Skin tone, Dark',
+      (s) => s.name === 'assertNotVisible' && s.id === 'Skin tone, Medium light',
+      (s) => s.name === 'takeScreenshot' && s.value === '00b-skin-tone-after-reload',
+      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'today-workout-card',
+      (s) => s.name === 'tapOn' && s.id?.startsWith('today-open-workout|'),
+      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'execute-title',
+      (s) => s.name === 'takeScreenshot' && s.value === '01c-execute-demo',
+    ]
+    expect(inOrder(workout, order)).toEqual(order.map(() => true))
+    // Dark is not the default, so the screenshot can't pass on the default tone
+    const toneSource = fs.readFileSync(path.join(root, 'lib/exerciseFigure/skinTone.ts'), 'utf8')
+    expect(toneSource).toContain("DEFAULT_SKIN_TONE: SkinTone = 'b'")
+    expect(toneSource).toMatch(/^ {2}e: \{\n {4}label: 'Dark'/m)
+  })
+
+  it('only names skin-tone testIDs and labels the Settings screen and sheet render', () => {
+    const sheet = fs.readFileSync(path.join(root, 'components/settings/SkinToneSheet.tsx'), 'utf8')
+    const screen = fs.readFileSync(
+      path.join(root, 'components/screens/record/SettingsScreen.tsx'),
+      'utf8'
+    )
+    const toneSource = fs.readFileSync(path.join(root, 'lib/exerciseFigure/skinTone.ts'), 'utf8')
+    const labels = Object.fromEntries(
+      [...toneSource.matchAll(/^ {2}([a-e]): \{\n {4}label: '([^']+)'/gm)].map((m) => [m[1], m[2]])
+    )
+    expect(Object.keys(labels)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(toneSource).toContain("DEFAULT_SKIN_TONE: SkinTone = 'b'")
+    expect(screen).toContain("testID = 'settings'")
+    expect(screen).toContain('testID={`${testID}-skin-tone`}')
+    expect(sheet).toContain('testID={`settings-skin-tone-${tone}`}')
+    expect(sheet).toContain('accessibilityLabel={`${skinToneLabel(tone)} skin tone`}')
+    expect(sheet).toContain('testID="settings-skin-tone-done"')
+    expect(sheet).toContain('testID="settings-skin-tone-reset"')
+    expect(sheet).toContain(
+      'accessibilityLabel={`Use default skin tone, ${skinToneLabel(DEFAULT_SKIN_TONE)}`}'
+    )
+    const known = new Set([
+      'settings-skin-tone-done|Done',
+      `settings-skin-tone-reset|Use default skin tone, ${labels.b}`,
+      ...Object.values(labels).map((label) => `settings-skin-tone|Skin tone, ${label}`),
+      ...Object.values(labels).map((label) => `Skin tone, ${label}`),
+      ...Object.entries(labels).map(
+        ([tone, label]) => `settings-skin-tone-${tone}|${label} skin tone`
+      ),
+    ])
+    const workoutIds = journeySteps('workout-log-finish')
+      .map((s) => s.id)
+      .filter((id) => id?.startsWith('settings-skin-tone') || id?.startsWith('Skin tone, '))
+    expect(skinIds.length).toBeGreaterThan(0)
+    expect(workoutIds.length).toBeGreaterThan(0)
+    expect([...skinIds, ...workoutIds].filter((id) => !known.has(id))).toEqual([])
+  })
+})
+
 describe('nightly-only flows', () => {
   it('leaves the nightly-only flows out of pull request runs and keeps them everywhere else', () => {
     const available = listWebFlows()

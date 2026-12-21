@@ -10,6 +10,7 @@ import {
   FileText,
   HeartPulse,
   LifeBuoy,
+  PersonStanding,
   ScanEye,
   Shield,
   Trash2,
@@ -23,8 +24,12 @@ import { Body, Divider, Overline, Supporting, TextAction } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
+/** The skin tone row's note while the athlete's choice isn't kept on the device. */
+export const SKIN_TONE_NOT_SAVED = 'Not saved on this device'
+
 export type SettingsRowId =
   | 'equipment'
+  | 'skin-tone'
   | 'support'
   | 'privacy'
   | 'terms'
@@ -83,6 +88,10 @@ export interface SettingsScreenProps {
   sport: Sport | string
   scheme: Scheme
   equipmentSetup?: EquipmentSetup
+  /** The exercise figure's skin tone name, e.g. "Medium light". Omitted: no row. */
+  skinToneLabel?: string
+  /** The skin tone shown isn't kept on this device: the row says so. */
+  skinToneSaveFailed?: boolean
   /**
    * The MCP connector address. A real build derives it from its Convex
    * URL; `null` says the build has none. Defaults to a sample for stories.
@@ -140,6 +149,8 @@ export function SettingsScreen({
   sport,
   scheme,
   equipmentSetup,
+  skinToneLabel,
+  skinToneSaveFailed = false,
   connectorAddress = 'https://example.convex.site/mcp',
   showAssistant = true,
   assistantExpanded = false,
@@ -197,6 +208,28 @@ export function SettingsScreen({
             value={setupLabel(equipmentSetup)}
             onPress={open('equipment')}
             testID={`${testID}-equipment`}
+          />
+        </RecordGroup>
+      ) : null}
+      {skinToneLabel ? (
+        <RecordGroup
+          sport={sport}
+          scheme={scheme}
+          label="Exercise figure"
+          testID={`${testID}-figure-group`}
+        >
+          <RecordRow
+            icon={PersonStanding}
+            label="Skin tone"
+            value={skinToneLabel}
+            supporting={skinToneSaveFailed ? SKIN_TONE_NOT_SAVED : undefined}
+            accessibilityLabel={
+              skinToneSaveFailed
+                ? `Skin tone, ${skinToneLabel}, ${SKIN_TONE_NOT_SAVED.toLowerCase()}`
+                : undefined
+            }
+            onPress={open('skin-tone')}
+            testID={`${testID}-skin-tone`}
           />
         </RecordGroup>
       ) : null}
