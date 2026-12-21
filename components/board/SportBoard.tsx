@@ -65,7 +65,7 @@ export type SportBoardProps = {
   style?: StyleProp<ViewStyle>
 }
 
-type Colors = Record<Paint, string>
+export type BoardColors = Record<Paint, string>
 
 /**
  * A sport's board, drawn from its spec (lib/sportBoards). Paint comes from
@@ -90,7 +90,7 @@ export function SportBoard({
     [sport, variant, nextLeg, dayKey, dayMarks, rings, shot]
   )
   const theme = sportTheme(resolveSportSlug(sport), scheme)
-  const colors: Colors = {
+  const colors: BoardColors = {
     words: scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex,
     marker: theme.marker.hex,
     boardSurface: theme.boardSurface.hex,
@@ -264,7 +264,7 @@ const BoardDrawing = memo(function BoardDrawing({
   onLeft,
 }: {
   geometry: BoardGeometry
-  colors: Colors
+  colors: BoardColors
   clock: SharedValue<number>
   /** Ids of the day crosses picked after the drawing began, joined by commas. */
   lateKey: string
@@ -351,12 +351,12 @@ function isDayCross(node: StrokeNode): boolean {
 }
 
 /** One arm of a day cross, in board units. Both arms draw at once. */
-const DAY_CROSS_ARM = 14.2
+export const DAY_CROSS_ARM = 14.2
 /** A dropped day leaves faster than a picked day arrives. */
 export const DAY_CROSS_OUT_MS = 120
 
 /** A day picked after the drawing began. The pen marks this one X. */
-function DayCrossIn({ node, colors }: { node: StrokeNode; colors: Colors }) {
+function DayCrossIn({ node, colors }: { node: StrokeNode; colors: BoardColors }) {
   const shown = useSharedValue(0)
   useEffect(() => {
     shown.value = withTiming(1, { duration: MOTION.instrumentMs, easing: Easing.out(Easing.cubic) })
@@ -386,7 +386,7 @@ function DayCrossOut({
   onLeft,
 }: {
   node: StrokeNode
-  colors: Colors
+  colors: BoardColors
   onLeft: (id: string) => void
 }) {
   const shown = useSharedValue(1)
@@ -409,13 +409,13 @@ function DayCrossOut({
   )
 }
 
-function BoardStroke({
+export function BoardStroke({
   node,
   colors,
   clock,
 }: {
   node: StrokeNode
-  colors: Colors
+  colors: BoardColors
   clock: SharedValue<number>
 }) {
   if (!node.draw && !node.fade) {
@@ -442,7 +442,7 @@ function AnimatedBoardStroke({
   clock,
 }: {
   node: StrokeNode
-  colors: Colors
+  colors: BoardColors
   clock: SharedValue<number>
 }) {
   const { draw, fade, length, opacity } = node
@@ -469,7 +469,7 @@ function AnimatedBoardStroke({
   )
 }
 
-function FadePath({
+export function FadePath({
   d,
   fill,
   fillOpacity,
@@ -534,7 +534,7 @@ function AnimatedFadePath({
   )
 }
 
-function FadeCircle({
+export function FadeCircle({
   x,
   y,
   r,
@@ -582,7 +582,7 @@ function AnimatedFadeCircle({
   return <AnimatedCircle cx={x} cy={y} r={r} fill={fill} animatedProps={animatedProps} />
 }
 
-function LabelContent({ node, colors }: { node: LabelNode; colors: Colors }) {
+export function LabelContent({ node, colors }: { node: LabelNode; colors: BoardColors }) {
   const { halo } = node
   return (
     <>
@@ -617,7 +617,7 @@ function BoardLabel({
   clock,
 }: {
   node: LabelNode
-  colors: Colors
+  colors: BoardColors
   clock: SharedValue<number>
 }) {
   if (!node.fade) {
@@ -636,7 +636,7 @@ function AnimatedBoardLabel({
   clock,
 }: {
   node: LabelNode
-  colors: Colors
+  colors: BoardColors
   clock: SharedValue<number>
 }) {
   const { fade } = node
@@ -764,7 +764,15 @@ const BALL_WEIGHT = { outline: 1.1, seam: 0.8, fine: 0.6 } as const
  * its seams cut out in the board colour. The athlete is the marker dot, so
  * the two never read as one shape.
  */
-function BallParts({ node, sport, colors }: { node: BallNode; sport: SportSlug; colors: Colors }) {
+export function BallParts({
+  node,
+  sport,
+  colors,
+}: {
+  node: BallNode
+  sport: SportSlug
+  colors: BoardColors
+}) {
   const layers = SPORT_BALLS[sport]
   if (!layers) return null
   const scale = (node.prop.r * node.scale) / SPORT_BALL_RADIUS
@@ -811,7 +819,7 @@ function Ball({
 }: {
   node: BallNode
   sport: SportSlug
-  colors: Colors
+  colors: BoardColors
   clock: SharedValue<number>
 }) {
   if (!node.fade) {
@@ -828,7 +836,7 @@ function AnimatedBall({
 }: {
   node: BallNode
   sport: SportSlug
-  colors: Colors
+  colors: BoardColors
   clock: SharedValue<number>
 }) {
   const { fade } = node

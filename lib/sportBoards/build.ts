@@ -60,7 +60,7 @@ export type BuildOptions = {
 }
 
 /** Monday-first slots along the route. Matches WEEK_ORDER in lib/firstRunStory.ts. */
-const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
+export const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
 
 type Leg = { pts: SamplePt[]; L: number }
 
@@ -186,14 +186,17 @@ function legPath(leg: Leg, from = 0, to = 1): Pt[] {
   return pts.map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }))
 }
 
-/** Where the seven day ticks sit, spread over legs 1 and 2 (as in the reference). */
-export function dayTickPoints(legs: Leg[]): SamplePt[] {
+/** How far along the route each of the seven day ticks sits, in board units. */
+export function dayTickArcs(legs: Leg[]): number[] {
   const uFirst = legs[0].L * 0.35
   const a = uFirst + 16
   const b = legs[0].L + legs[1].L - 32
-  return Array.from({ length: DAY_TICKS }, (_, i) =>
-    pointAt(legs, a + ((b - a) * i) / (DAY_TICKS - 1))
-  )
+  return Array.from({ length: DAY_TICKS }, (_, i) => a + ((b - a) * i) / (DAY_TICKS - 1))
+}
+
+/** Where the seven day ticks sit, spread over legs 1 and 2 (as in the reference). */
+export function dayTickPoints(legs: Leg[]): SamplePt[] {
+  return dayTickArcs(legs).map((arc) => pointAt(legs, arc))
 }
 
 type Occupied = { boxes: Box[]; points: Pt[] }
