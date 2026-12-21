@@ -19,6 +19,12 @@ import { SystemThemeProvider } from './tokens'
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
 const GRAB_ALPHA = 0.4
+/** Space between the scroll area and the Android keyboard. */
+const KEYBOARD_GAP = 12
+/** Android's navigation bar or taskbar is at most about 60dp. A larger inset includes the keyboard. */
+const MAX_NAVIGATION_BAR = 64
+/** The header (about 105 at large text) plus a labelled note field (about 135). */
+const MIN_KEYBOARD_SPACE = 240
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), [role="radio"]:not([aria-disabled="true"])'
 
@@ -67,6 +73,8 @@ export interface SystemSheetProps {
  * - Grab handle: centered 36x4 pill in words at 0.4 opacity.
  * - Raises snap point on native while keyboard is visible; scrolls with
  *   `keyboardShouldPersistTaps="handled"` and `insets.bottom + 16` bottom padding.
+ * - With `revealFocusedInput`, a short Android pane gives the sheet its full height
+ *   and scrolls the header with the content while the keyboard is open.
  */
 export function SystemSheet({
   open,
@@ -98,17 +106,25 @@ export function SystemSheet({
   // portal inside it before or after keyboardDidShow, even between taps.
   const { height: paneHeight } = useWindowDimensions()
   const resizedBy = viewportHeight > 0 ? Math.max(0, paneHeight - viewportHeight) : 0
-  // The IME height excludes the navigation bar. Capture its inset when the
-  // sheet opens, before the safe area can expand to include the keyboard.
-  const [barInset, setBarInset] = useState<number | null>(null)
-  useEffect(() => {
-    if (!open) setBarInset(null)
-    else if (avoidKeyboard) setBarInset((current) => current ?? insets.bottom)
-  }, [avoidKeyboard, open, insets.bottom])
+  // The IME height excludes the navigation bar, so add its inset. Read it live:
+  // it changes with the pane, and the two events arrive in either order. If the
+  // safe area has grown to include the keyboard, it is already the whole overlap.
+  const overlap =
+    insets.bottom > MAX_NAVIGATION_BAR ? insets.bottom : (keyboardHeight ?? 0) + insets.bottom
   const keyboardInset =
     avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
-      ? Math.max(0, keyboardHeight + (barInset ?? insets.bottom) - resizedBy)
+      ? Math.max(0, overlap - resizedBy)
       : 0
+  const keyboardMargin = keyboardInset > 0 ? keyboardInset + KEYBOARD_GAP : 0
+  // In a short pane the header and the keyboard can leave no room for the form.
+  // Then the sheet takes the pane up to the status bar, and its header scrolls.
+  const sheetSpace = viewportHeight || paneHeight
+  const keyboardSnapPoint = Math.max(...keyboardSnapPoints)
+  const isTight =
+    avoidKeyboard &&
+    isKeyboardVisible &&
+    (sheetSpace * keyboardSnapPoint) / 100 - keyboardMargin < MIN_KEYBOARD_SPACE
+  const fullSnapPoint = Math.floor(100 * (1 - insets.top / sheetSpace))
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
@@ -229,8 +245,54 @@ export function SystemSheet({
   const scrimColor = hexWithAlpha(scrimBase, MUTED_ALPHA)
   const grabColor = hexWithAlpha(wordsHex, GRAB_ALPHA)
 
-  const activeSnapPoints = isKeyboardVisible ? keyboardSnapPoints : snapPoints
+  const activeSnapPoints = isTight
+    ? [Math.max(keyboardSnapPoint, fullSnapPoint)]
+    : isKeyboardVisible
+      ? keyboardSnapPoints
+      : snapPoints
   const sheetAnimationConfig = reducedMotion !== false ? ({ type: 'direct' } as const) : undefined
+
+  const header = (
+    <>
+      <View
+        testID={testID ? `${testID}-handle` : undefined}
+        self="center"
+        width={36}
+        height={4}
+        rounded={2}
+        bg={grabColor}
+        mt="$1"
+        mb="$3"
+        accessible={false}
+        importantForAccessibility="no"
+        aria-hidden
+      />
+
+      {title || headerAction ? (
+        <XStack items="center" justify="space-between" gap="$3" pb="$3">
+          {title ? (
+            <Text
+              testID={testID ? `${testID}-title` : undefined}
+              accessibilityRole="header"
+              fontFamily="$body"
+              fontWeight="600"
+              fontSize={titleType.fontSize}
+              lineHeight={titleType.lineHeight}
+              maxFontSizeMultiplier={MAX_FONT_SCALE.heading}
+              color={wordsColor}
+              flex={1}
+              shrink={1}
+            >
+              {title}
+            </Text>
+          ) : (
+            <View flex={1} />
+          )}
+          {headerAction ?? null}
+        </XStack>
+      ) : null}
+    </>
+  )
 
   return (
     <Sheet
@@ -285,50 +347,15 @@ export function SystemSheet({
               flex={1}
               width="100%"
             >
-              <View
-                testID={testID ? `${testID}-handle` : undefined}
-                self="center"
-                width={36}
-                height={4}
-                rounded={2}
-                bg={grabColor}
-                mt="$1"
-                mb="$3"
-                accessible={false}
-                importantForAccessibility="no"
-                aria-hidden
-              />
-
-              {title || headerAction ? (
-                <XStack items="center" justify="space-between" gap="$3" pb="$3">
-                  {title ? (
-                    <Text
-                      testID={testID ? `${testID}-title` : undefined}
-                      accessibilityRole="header"
-                      fontFamily="$body"
-                      fontWeight="600"
-                      fontSize={titleType.fontSize}
-                      lineHeight={titleType.lineHeight}
-                      maxFontSizeMultiplier={MAX_FONT_SCALE.heading}
-                      color={wordsColor}
-                      flex={1}
-                      shrink={1}
-                    >
-                      {title}
-                    </Text>
-                  ) : (
-                    <View flex={1} />
-                  )}
-                  {headerAction ?? null}
-                </XStack>
-              ) : null}
+              {isTight ? null : header}
 
               <ScrollView
-                {...(keyboardInset > 0 ? { mb: keyboardInset + 12 } : null)}
+                {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
                 testID={testID ? `${testID}-scroll` : undefined}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
+                {isTight ? header : null}
                 <YStack
                   testID={testID ? `${testID}-content` : undefined}
                   pb={keyboardInset ? 16 : insets.bottom + 16}

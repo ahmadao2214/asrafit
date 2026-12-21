@@ -137,3 +137,8 @@ appId: com.offseason.asrafit
 - hideKeyboard
 - tapOn:
     id: feature-request-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: feature-title-input
+    timeout: 10000
+- runFlow: ../subflows/_evidence-stop.yaml

@@ -105,6 +105,49 @@ describe('SystemSheet focused-field reveal', () => {
     expect(StyleSheet.flatten(getByTestId('sheet-scroll').props.style).marginBottom).toBe(312)
   })
 
+  // The pane and the safe area reach JS as separate events, in either order.
+  it.each([
+    ['pane first', false],
+    ['inset first', false],
+    ['pane first', true],
+    ['inset first', true],
+  ] as const)(
+    'picks up the navigation bar when an upper pane becomes full screen (%s, keyboard open: %s)',
+    (order, keyboardOpen) => {
+      setOS('android')
+      const emit = captureKeyboard()
+      mockBottomInset = 0
+      const { getByTestId } = renderSheet(true)
+      const layout = (height: number) =>
+        fireEvent(getByTestId('sheet-overlay'), 'layout', { nativeEvent: { layout: { height } } })
+      const show = () => act(() => emit('keyboardDidShow', { endCoordinates: { height: 252 } }))
+      const margin = () => StyleSheet.flatten(getByTestId('sheet-scroll').props.style).marginBottom
+      layout(450)
+      if (keyboardOpen) {
+        show()
+        expect(margin()).toBe(264)
+      }
+      if (order === 'inset first') {
+        mockBottomInset = 48
+        layout(451)
+      }
+      resizePane(900)
+      layout(900)
+      if (order === 'pane first') {
+        mockBottomInset = 48
+        layout(899)
+        layout(900)
+      }
+      if (!keyboardOpen) show()
+      expect(margin()).toBe(312)
+      // The same bar still counts once if the safe area then grows to include Gboard.
+      mockBottomInset = 300
+      layout(899)
+      layout(900)
+      expect(margin()).toBe(312)
+    }
+  )
+
   it('uses the overlap in a lower split-screen pane and discounts any portal resize', () => {
     setOS('android')
     const emit = captureKeyboard()
