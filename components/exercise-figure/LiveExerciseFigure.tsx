@@ -2,10 +2,12 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
 import type { Athlete } from '../../lib/exerciseFigure/athlete'
 import { FIGURE_KEY_PHASE } from '../../lib/exerciseFigure/clips'
 import { createChalkPlayer } from '../../lib/exerciseFigure/chalk/player'
 import { chalkPalette } from '../../lib/exerciseFigure/chalk/palette'
+import type { SkinTone } from '../../lib/exerciseFigure/skinTone'
 import { loadPropSdf } from '../../lib/exerciseFigure/props'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { ExerciseFigure } from './ExerciseFigure'
@@ -20,6 +22,8 @@ export interface LiveExerciseFigureProps {
   scheme: Scheme
   /** Which athlete is drawn. A change builds a new player and renderer, as a change of clip does. */
   athlete?: Athlete
+  /** Skin tone to draw. Default: the signed-in athlete's choice (Warm skin B until they choose). */
+  skinTone?: SkinTone
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
@@ -42,6 +46,7 @@ export function LiveExerciseFigure({
   sport,
   scheme,
   athlete = 'standard',
+  skinTone,
   width: room,
   maxHeight,
   fallback,
@@ -57,7 +62,12 @@ export function LiveExerciseFigure({
     [player]
   )
   const getPacked = useMemo(() => (t: number) => player.packed(t), [player])
-  const palette = useMemo(() => chalkPalette(slug, sport, scheme), [slug, sport, scheme])
+  const activeTone = useActiveSkinTone()
+  const tone = skinTone ?? activeTone
+  const palette = useMemo(
+    () => chalkPalette(slug, sport, scheme, tone),
+    [slug, sport, scheme, tone]
+  )
   // the clip's clearest teaching pose: where the clock starts, and the frame Reduce Motion holds
   const initialTime = (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
   // Reduce Motion (or not yet known): hold one frame instead of looping

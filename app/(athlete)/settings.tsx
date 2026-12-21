@@ -13,6 +13,11 @@ import { useTelemetryPreferences } from '../../hooks/useTelemetryPreferences'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { AssistantAccessSheet } from '../../components/settings/AssistantAccessSheet'
 import { TrainingEquipmentSheet } from '../../components/settings/TrainingEquipmentSheet'
+import { SkinToneSheet } from '../../components/settings/SkinToneSheet'
+import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
+import { athleteForGender } from '../../lib/exerciseFigure/athlete'
+import { skinToneLabel } from '../../lib/exerciseFigure/skinTone'
+import { skinToneStore } from '../../lib/exerciseFigure/skinToneStorage'
 import { HealthDisclaimerSheet } from '../../components/settings/HealthDisclaimerSheet'
 import { DeleteAccountSheet } from '../../components/settings/DeleteAccountSheet'
 import { SettingsScreen, type SettingsRowId } from '../../components/screens/record/SettingsScreen'
@@ -139,10 +144,14 @@ export default function AthleteSettingsScreen() {
     failed: "Couldn't copy the setup prompt. Use the address above instead.",
   })
   const [disclaimerOpen, setDisclaimerOpen] = useState(false)
+  // A display preference kept on this device for this athlete only, never sent anywhere
+  const skinTone = useActiveSkinTone()
+  const [skinToneFor, setSkinToneFor] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const onOpenRow = (row: SettingsRowId) => {
     if (row === 'equipment') setEditingEquipmentFor(user?._id ?? null)
+    else if (row === 'skin-tone') setSkinToneFor(user?._id ?? null)
     else if (row === 'support') openLink(LEGAL_URLS.support)
     else if (row === 'privacy') openLink(LEGAL_URLS.privacy)
     else if (row === 'terms') openLink(LEGAL_URLS.terms)
@@ -155,6 +164,7 @@ export default function AthleteSettingsScreen() {
         sport={sport}
         scheme={scheme}
         equipmentSetup={equipmentSetup ?? undefined}
+        skinToneLabel={user ? skinToneLabel(skinTone) : undefined}
         connectorAddress={address}
         showAssistant={Boolean(user) && (assistant.eligible === true || assistantRestricted)}
         assistantExpanded={assistantExpanded}
@@ -194,6 +204,21 @@ export default function AthleteSettingsScreen() {
                 onSave={(next) => saveEquipment({ equipmentSetup: next })}
                 sport={sport}
                 scheme={scheme}
+              />
+            ) : null}
+            {user ? (
+              <SkinToneSheet
+                key={`skin-${user._id}`}
+                open={skinToneFor === user._id}
+                value={skinTone}
+                onChange={(next) => {
+                  // only the signed-in athlete's own store is written
+                  if (skinToneStore.athlete() === user._id) void skinToneStore.choose(next)
+                }}
+                onClose={() => setSkinToneFor((current) => (current === user._id ? null : current))}
+                sport={sport}
+                scheme={scheme}
+                athlete={athleteForGender(user.gender)}
               />
             ) : null}
             <HealthDisclaimerSheet

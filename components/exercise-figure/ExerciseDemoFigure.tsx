@@ -3,6 +3,7 @@ import type { Athlete } from '../../lib/exerciseFigure/athlete'
 import { teachingClipForSlug } from '../../lib/exerciseFigure/clips'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { useFigureInWorkout } from './figureSwitch'
+import type { SkinTone } from '../../lib/exerciseFigure/skinTone'
 
 export interface ExerciseDemoFigureProps {
   /** The exercise's slug. Exercises without a figure motion show `fallback`. */
@@ -16,6 +17,8 @@ export interface ExerciseDemoFigureProps {
    * It reveals gender, so it goes to the figure and nowhere else.
    */
   athlete?: Athlete
+  /** Skin tone override (the Settings preview). Default: the signed-in athlete's choice. */
+  skinTone?: SkinTone
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
@@ -41,6 +44,7 @@ export function ExerciseDemoFigure({
   sport,
   scheme,
   athlete = 'standard',
+  skinTone,
   width,
   maxHeight,
   fallback,
@@ -59,6 +63,7 @@ export function ExerciseDemoFigure({
       sport={sport}
       scheme={scheme}
       athlete={athlete}
+      skinTone={skinTone}
       width={width}
       maxHeight={maxHeight}
       fallback={fallback}

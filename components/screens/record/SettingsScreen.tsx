@@ -10,6 +10,7 @@ import {
   FileText,
   HeartPulse,
   LifeBuoy,
+  PersonStanding,
   ScanEye,
   Shield,
   Trash2,
@@ -25,6 +26,7 @@ import { RecordShell } from './RecordShell'
 
 export type SettingsRowId =
   | 'equipment'
+  | 'skin-tone'
   | 'support'
   | 'privacy'
   | 'terms'
@@ -83,6 +85,8 @@ export interface SettingsScreenProps {
   sport: Sport | string
   scheme: Scheme
   equipmentSetup?: EquipmentSetup
+  /** The exercise figure's skin tone name, e.g. "Medium light". Omitted: no row. */
+  skinToneLabel?: string
   /**
    * The MCP connector address. A real build derives it from its Convex
    * URL; `null` says the build has none. Defaults to a sample for stories.
@@ -140,6 +144,7 @@ export function SettingsScreen({
   sport,
   scheme,
   equipmentSetup,
+  skinToneLabel,
   connectorAddress = 'https://example.convex.site/mcp',
   showAssistant = true,
   assistantExpanded = false,
@@ -197,6 +202,22 @@ export function SettingsScreen({
             value={setupLabel(equipmentSetup)}
             onPress={open('equipment')}
             testID={`${testID}-equipment`}
+          />
+        </RecordGroup>
+      ) : null}
+      {skinToneLabel ? (
+        <RecordGroup
+          sport={sport}
+          scheme={scheme}
+          label="Exercise figure"
+          testID={`${testID}-figure-group`}
+        >
+          <RecordRow
+            icon={PersonStanding}
+            label="Skin tone"
+            value={skinToneLabel}
+            onPress={open('skin-tone')}
+            testID={`${testID}-skin-tone`}
           />
         </RecordGroup>
       ) : null}
