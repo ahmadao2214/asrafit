@@ -44,12 +44,14 @@ export function FeatureRequestSheet({
   scheme,
 }: FeatureRequestSheetProps) {
   const colorScheme = useColorScheme()
-  const toast = useFeedbackToast()
+  const toast = useFeedbackToast({ sport, scheme })
   const submitFeatureRequest = useMutation(
     api.feedback?.submitFeatureRequest as typeof api.feedback.submitFeatureRequest
   )
 
   const [category, setCategory] = useState<FeatureCategory>('workouts_exercises')
+  // Counts cleared drafts. It keys the fields, which on Android only take new text on mount
+  const [draft, setDraft] = useState(0)
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -61,6 +63,7 @@ export function FeatureRequestSheet({
       setCategory('workouts_exercises')
       setTitle('')
       setDetails('')
+      setDraft((count) => count + 1)
       setError(null)
     }
   }, [open])
@@ -136,6 +139,8 @@ export function FeatureRequestSheet({
       />
 
       <FeedbackField
+        androidUncontrolled
+        key={`title-${draft}`}
         label="Idea title"
         placeholder="e.g. Rest timer audio chime"
         value={title}
@@ -145,6 +150,8 @@ export function FeatureRequestSheet({
       />
 
       <FeedbackField
+        androidUncontrolled
+        key={`details-${draft}`}
         label="How would this help your training?"
         placeholder="Tell us when you'd use it and why it would help..."
         value={details}

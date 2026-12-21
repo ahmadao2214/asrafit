@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render } from '@testing-library/react-native'
+import { fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import {
@@ -44,6 +44,25 @@ describe('WorkoutEquipment', () => {
     expect(queryAllByRole('checkbox')).toHaveLength(0)
     fireEvent.press(getByTestId('workout-equipment-gym'))
     expect(onChange).toHaveBeenCalledWith({ mode: 'gym', gear: [] })
+  })
+
+  it('exposes the Home gear disclosure state when folded, opened and folded again', async () => {
+    const user = userEvent.setup()
+    render(<WorkoutEquipment equipment={equipment(false)} disabled={false} />, {
+      wrapper: AllTheProviders,
+    })
+    const gear = () => screen.getByTestId('workout-equipment-gear')
+
+    expect(gear()).toBeCollapsed()
+    expect(gear()).toHaveAccessibilityValue({ text: 'collapsed' })
+
+    await user.press(gear())
+    expect(gear()).toBeExpanded()
+    expect(gear().props.accessibilityValue?.text).toBeUndefined()
+
+    await user.press(gear())
+    expect(gear()).toBeCollapsed()
+    expect(gear()).toHaveAccessibilityValue({ text: 'collapsed' })
   })
 
   it("leaves a started workout's setup to the meta line", () => {
