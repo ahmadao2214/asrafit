@@ -1,6 +1,6 @@
 url: ${VERIFY_URL}
 ---
-# The First Run (redesign), signed out: the splash, four question screens, the
+# The First Run (redesign), signed out: the splash, five question screens, the
 # reveal, Save my plan with a new account, then the Program tab with Day 1 up
 # next. Nothing starts by itself. See
 # .cursor/skills/verify-wander-fit/features/first-run.md.
