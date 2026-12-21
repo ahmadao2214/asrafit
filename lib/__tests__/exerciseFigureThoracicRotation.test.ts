@@ -7,8 +7,14 @@ import { MOTION_BASE64 } from '../../assets/exercise-figure'
 // shipped bytes, eight times per frame, around the whole loop.
 const motion = decodeMotion(base64ToBytes(MOTION_BASE64.adapt_thoracic_rotation))
 const STEPS = motion.loopFrames * 8
+const behindHead: number[] = []
 const frames = Array.from({ length: STEPS + 1 }, (_, i) => {
-  const { joints } = sampleMotion(motion, (i / STEPS) * (motion.loopFrames / motion.consts.fps))
+  const { joints, headR } = sampleMotion(
+    motion,
+    (i / STEPS) * (motion.loopFrames / motion.consts.fps)
+  )
+  // The head faces local −Y. Distance alone would also accept a hand in front of the face.
+  behindHead.push(joints.hand_r.reduce((sum, x, k) => sum + (x - joints.head[k]) * headR[k][1], 0))
   return Object.fromEntries(JOINT_NAMES.map((j: string) => [j, [...joints[j]] as Vec3]))
 })
 
@@ -58,6 +64,7 @@ describe('adapt_thoracic_rotation', () => {
 
   it('keeps the right hand behind the head', () => {
     const [lo, hi] = range((j) => dist(j.hand_r, j.head))
+    expect(Math.min(...behindHead)).toBeGreaterThan(0.04)
     expect([lo >= 0.1, hi <= 0.16]).toEqual([true, true])
   })
 
