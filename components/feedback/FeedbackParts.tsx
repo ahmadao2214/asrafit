@@ -147,7 +147,9 @@ export function FeedbackField({
         accessibilityLabel={label}
         aria-label={label}
         multiline={multiline}
-        numberOfLines={multiline ? 4 : 1}
+        // On Android this is a cap. Longer text would scroll inside the field, which then keeps
+        // drags from the sheet and moves its lines. minHeight already gives four lines.
+        numberOfLines={tracksCaret ? undefined : multiline ? 4 : 1}
         textAlignVertical={multiline ? 'top' : 'center'}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

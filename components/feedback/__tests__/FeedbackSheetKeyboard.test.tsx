@@ -481,6 +481,24 @@ describe('feedback sheets with the Android keyboard open', () => {
     })
   })
 
+  it.each([
+    ['Bug', 'bug-details-input'],
+    ['Idea', 'feature-details-input'],
+    ['Rating', 'rating-note-input'],
+  ] as const)(
+    'lets the %s draft grow, so its field never scrolls inside the sheet',
+    (name, testID) => {
+      // A capped field scrolls its own text: it keeps the drag that should reach Send,
+      // and its lines are no longer where the caret probe finds them.
+      const field = openWithKeyboard(name, 390, 284).getByTestId(testID)
+      expect(field.props.multiline).toBe(true)
+      expect(field.props.numberOfLines).toBeUndefined()
+      expect(field.props.style.maxHeight).toBeUndefined()
+      expect(field.props.style.height).toBeUndefined()
+      expect(field.props.style.minHeight).toBe(104)
+    }
+  )
+
   it('keeps the field mounted and Close in place as the keyboard opens and hides', () => {
     const { getByTestId } = openWithKeyboard('Bug', 450, 266)
     const scroll = () => within(getByTestId('bug-report-sheet-sheet-scroll'))
