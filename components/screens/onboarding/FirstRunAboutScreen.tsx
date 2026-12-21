@@ -222,8 +222,8 @@ export function FirstRunAboutScreen({
   onBack,
   testID = 'first-run-about-screen',
 }: FirstRunAboutScreenProps) {
-  const [monthMoving, setMonthMoving] = useState(false)
-  const [yearMoving, setYearMoving] = useState(false)
+  const [monthUnsettled, setMonthUnsettled] = useState(false)
+  const [yearUnsettled, setYearUnsettled] = useState(false)
   const { height: windowHeight, fontScale } = useWindowDimensions()
   const compact = (windowHeight > 0 && windowHeight < ROOMY_HEIGHT) || fontScale >= 1.3
   const slug = resolveSportSlug(sport)
@@ -265,7 +265,7 @@ export function FirstRunAboutScreen({
       primaryLabel="Continue"
       onPrimaryPress={onContinue}
       primaryDisabled={
-        monthMoving || yearMoving || !ageReady || !years || !strengthTrainingExperience
+        monthUnsettled || yearUnsettled || !ageReady || !years || !strengthTrainingExperience
       }
       onBack={onBack}
       testID={testID}
@@ -281,7 +281,7 @@ export function FirstRunAboutScreen({
                 value={birthMonth}
                 onChange={onChangeBirthMonth}
                 compact={compact}
-                onScrollingChange={setMonthMoving}
+                onUnsettledChange={setMonthUnsettled}
               />
             </YStack>
             <YStack flex={2}>
@@ -291,7 +291,7 @@ export function FirstRunAboutScreen({
                 value={birthYear}
                 onChange={onChangeBirthYear}
                 compact={compact}
-                onScrollingChange={setYearMoving}
+                onUnsettledChange={setYearUnsettled}
               />
             </YStack>
           </XStack>

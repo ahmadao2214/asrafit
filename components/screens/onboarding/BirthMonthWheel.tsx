@@ -45,6 +45,13 @@ export function birthYears(now: Date = new Date()): string[] {
   return Array.from({ length: BIRTH_YEAR_SPAN + 1 }, (_, i) => String(now.getFullYear() - i))
 }
 
+/**
+ * The year wheel opens beside this year, far enough back that most athletes
+ * have a short turn either way. It is a place to start, not a suggestion:
+ * nothing is picked, and the years run on past it in both directions.
+ */
+export const BIRTH_YEAR_START = '2005'
+
 /** Rows above and below the slot. Two on a roomy screen, one when space is short. */
 export function wheelRowsAround(compact: boolean): number {
   return compact ? 1 : 2
@@ -59,19 +66,49 @@ export function wheelRowHeight(fontScale: number): number {
   return Math.max(44, Math.ceil(TYPE_SCALE.body.lineHeight * scale + 20))
 }
 
-/**
- * The wheel index a scroll offset rests on: 0 is the blank row above the
- * first option, then the options in order.
- */
+/** The wheel row a scroll offset rests on, the first row being 0. */
 export function wheelIndexAt(offset: number, rowHeight: number, count = 12): number {
   if (!(rowHeight > 0)) return 0
   return Math.max(0, Math.min(count, Math.round(offset / rowHeight)))
 }
 
-/** The first option (1-based) that starts with what was keyed, or 0. */
-export function typedOption(labels: readonly string[], typed: string): number {
-  if (!typed) return 0
-  return labels.findIndex((label) => label.toLowerCase().startsWith(typed.toLowerCase())) + 1
+export type Entry =
+  /** More keys are needed before it names one option. */
+  | { state: 'open'; text: string }
+  /** It names this option (1-based). */
+  | { state: 'match'; text: string; index: number }
+  /** A whole entry that is not on the wheel. */
+  | { state: 'none' }
+  /** The key can't start an option; it is ignored. */
+  | { state: 'ignored' }
+
+/**
+ * What the keys typed so far say. An entry picks an option only once it can
+ * mean nothing else: a month at the letter that settles it, a year (`whole`)
+ * at its last digit, however slowly the keys come. Half of "2015" must never
+ * leave some other year picked, because the age check reads what is picked.
+ */
+export function readEntry(
+  labels: readonly string[],
+  before: string,
+  key: string,
+  whole: boolean
+): Entry {
+  const starting = (text: string) =>
+    labels.flatMap((label, i) =>
+      label.toLowerCase().startsWith(text.toLowerCase()) ? [i + 1] : []
+    )
+  const text = before + key
+  const matches = starting(text)
+  if (whole) {
+    if (!before && matches.length === 0) return { state: 'ignored' }
+    if (text.length < labels[0].length) return { state: 'open', text }
+    return matches.length === 1 ? { state: 'match', text, index: matches[0] } : { state: 'none' }
+  }
+  if (matches.length === 1) return { state: 'match', text, index: matches[0] }
+  if (matches.length > 1) return { state: 'open', text }
+  // The next word has begun.
+  return before ? readEntry(labels, '', key, whole) : { state: 'ignored' }
 }
 
 /** The month a typed or stored value names, or 0 for none. */
@@ -91,7 +128,8 @@ export interface BirthMonthWheelProps {
   onChange: (value: string) => void
   /** Fewer rows around the slot, for short screens and large text. */
   compact?: boolean
-  onScrollingChange?: (moving: boolean) => void
+  /** True while the wheel is turning or a typed answer is unfinished: what it holds may change. */
+  onUnsettledChange?: (unsettled: boolean) => void
   testID?: string
 }
 
@@ -125,7 +163,8 @@ export function BirthMonthWheel({
 const monthTestID = (index: number) => `birth-month-${index}`
 
 /**
- * Birth year on a wheel, this year first. A hundred years is too many rows to
+ * Birth year on a wheel, this year first, opening beside `BIRTH_YEAR_START`.
+ * A hundred years is too many rows to
  * swipe through with VoiceOver or TalkBack, so there it is one adjustable
  * control, with a ten-year jump.
  */
@@ -145,6 +184,8 @@ export function BirthYearWheel({
       blank="Year"
       options={options}
       page={10}
+      blankAt={Math.max(0, options.indexOf(BIRTH_YEAR_START))}
+      wholeEntry
       adjustable
       index={options.indexOf(value.trim()) + 1}
       onChangeIndex={(index) => onChange(index === 0 ? '' : options[index - 1])}
@@ -156,12 +197,16 @@ export function BirthYearWheel({
 
 interface WheelProps extends Pick<
   BirthMonthWheelProps,
-  'sport' | 'scheme' | 'compact' | 'onScrollingChange'
+  'sport' | 'scheme' | 'compact' | 'onUnsettledChange'
 > {
   label: string
   /** The word in the blank row the wheel starts on. */
   blank: string
   options: readonly string[]
+  /** How many options sit above the blank row. */
+  blankAt?: number
+  /** A typed answer counts only when it is complete. */
+  wholeEntry?: boolean
   /** Rows Page Up and Page Down move. */
   page: number
   /** On a phone, one adjustable control for screen readers instead of a row each. */
@@ -173,16 +218,13 @@ interface WheelProps extends Pick<
   testID: string
 }
 
-/** Keys pressed this close together spell one word or year. */
-const TYPE_AHEAD_MS = 900
-
 /**
  * Options scroll past one slot and snap into it. Nothing is picked until the
  * athlete scrolls, taps or keys one; the slot starts on a blank row so the
  * first option never looks chosen by default.
  *
  * On web it is a radiogroup with one tab stop: arrows, Page Up, Page Down,
- * Home and End move the choice, and typing jumps to it.
+ * Home and End move the choice, and a finished typed answer jumps to it.
  */
 function Wheel({
   sport,
@@ -191,15 +233,23 @@ function Wheel({
   blank,
   options,
   page,
+  blankAt = 0,
+  wholeEntry = false,
   adjustable = false,
   index: selected,
   onChangeIndex: onChange,
   rowTestID,
   compact = false,
-  onScrollingChange,
+  onUnsettledChange,
   testID,
 }: WheelProps) {
   const count = options.length
+  // Rows are the options with the blank one among them; option 0 is the blank.
+  const rowOf = React.useCallback(
+    (index: number) => (index === 0 ? blankAt : index <= blankAt ? index - 1 : index),
+    [blankAt]
+  )
+  const optionAt = (row: number) => (row === blankAt ? 0 : row < blankAt ? row + 1 : row)
   const roles = useSystemRoles({ sport, scheme })
   const fontScale = useFontScale()
   const reducedMotion = useReducedMotion()
@@ -213,11 +263,28 @@ function Wheel({
   const draggingRef = React.useRef(false)
   /** Where the wheel is heading after our own scrollTo, so its scroll events aren't read as a pick. */
   const programmaticRef = React.useRef<number | null>(null)
+  /** Web: whether the athlete's own hand moved the wheel since our last scrollTo. */
+  const handRef = React.useRef(false)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedRef = React.useRef(selected)
   selectedRef.current = selected
   const onChangeRef = React.useRef(onChange)
   onChangeRef.current = onChange
+
+  const [entry, setEntry] = React.useState('')
+  /** What was typed: an unfinished answer, or the start of the picked word. */
+  const typedRef = React.useRef({ text: '', open: false })
+  const movingRef = React.useRef(false)
+  const report = () => onUnsettledChange?.(movingRef.current || typedRef.current.open)
+  const setMoving = (moving: boolean) => {
+    movingRef.current = moving
+    report()
+  }
+  const setTyped = (text: string, open: boolean) => {
+    typedRef.current = { text, open }
+    setEntry(open ? text : '')
+    report()
+  }
 
   const clearTimer = () => {
     if (timerRef.current) clearTimeout(timerRef.current)
@@ -227,13 +294,14 @@ function Wheel({
 
   const scrollToIndex = React.useCallback(
     (index: number, animated: boolean) => {
-      const y = index * rowHeight
+      const y = rowOf(index) * rowHeight
       if (Math.abs(offsetRef.current - y) < 1) return
       programmaticRef.current = y
+      handRef.current = false
       if (!animated) offsetRef.current = y
       scrollRef.current?.scrollTo({ y, animated })
     },
-    [rowHeight]
+    [rowHeight, rowOf]
   )
 
   // Keep the slot on the chosen row, also when the value changes from
@@ -251,7 +319,8 @@ function Wheel({
   const choose = (row: number, focus = false) => {
     clearTimer()
     draggingRef.current = false
-    onScrollingChange?.(false)
+    setTyped('', false)
+    setMoving(false)
     if (row !== selectedRef.current) onChangeRef.current(row)
     scrollToIndex(row, reducedMotion === false)
     if (focus) (rowRefs.current[row] as unknown as { focus?: () => void } | null)?.focus?.()
@@ -260,13 +329,12 @@ function Wheel({
   const settleFromOffset = () => {
     clearTimer()
     draggingRef.current = false
-    onScrollingChange?.(false)
-    const index = wheelIndexAt(offsetRef.current, rowHeight, count)
+    setTyped('', false)
+    setMoving(false)
+    const index = optionAt(wheelIndexAt(offsetRef.current, rowHeight, count))
     commitIndex(index)
     // Native snapping lands on a row; on web, finish the snap if CSS didn't.
-    if (Math.abs(offsetRef.current - index * rowHeight) >= 1) {
-      scrollToIndex(index, reducedMotion === false)
-    }
+    scrollToIndex(index, reducedMotion === false)
   }
 
   type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>
@@ -284,27 +352,37 @@ function Wheel({
   const onScroll = (event: ScrollEvent) => {
     readOffset(event)
     if (Platform.OS !== 'web') return
-    onScrollingChange?.(true)
+    setMoving(true)
     // Web has no drag events for wheel and trackpad scrolls: settle when idle.
     clearTimer()
     timerRef.current = setTimeout(() => {
       timerRef.current = null
       if (restedOnOwnScroll()) {
-        onScrollingChange?.(false)
+        setMoving(false)
+        return
+      }
+      // The browser moved it (a hidden page coming back, a new layout): that is
+      // nobody's answer, so go back to the one the wheel holds.
+      if (!handRef.current) {
+        setMoving(false)
+        scrollToIndex(selectedRef.current, false)
         return
       }
       settleFromOffset()
     }, WEB_IDLE_MS)
   }
 
+  const byHand = () => {
+    handRef.current = true
+  }
   const nativeScrollHandlers =
     Platform.OS === 'web'
-      ? {}
+      ? { onWheel: byHand, onTouchMove: byHand }
       : {
           onScrollBeginDrag: (event: ScrollEvent) => {
             clearTimer()
             readOffset(event)
-            onScrollingChange?.(true)
+            setMoving(true)
             draggingRef.current = true
             programmaticRef.current = null
           },
@@ -322,14 +400,15 @@ function Wheel({
           },
         }
 
-  const typedRef = React.useRef({ text: '', at: 0 })
-  const typedIndex = (key: string): number | null => {
-    const now = Date.now()
-    const before = now - typedRef.current.at < TYPE_AHEAD_MS ? typedRef.current.text : ''
-    typedRef.current = { text: before + key, at: now }
-    // A match that fails on the whole word starts again from this key.
-    const match = typedOption(options, before + key)
-    return match || typedOption(options, key) || null
+  const type = (key: string) => {
+    const read = readEntry(options, typedRef.current.text, key, wholeEntry)
+    if (read.state === 'ignored') return
+    if (read.state === 'open') return setTyped(read.text, true)
+    // A whole year that isn't on the wheel leaves none picked, never the last one.
+    const index = read.state === 'match' ? read.index : 0
+    choose(index, index > 0)
+    // The rest of a month's name still belongs to it.
+    if (read.state === 'match' && !wholeEntry) setTyped(read.text, false)
   }
 
   /** Web radiogroup keys on the focused row. */
@@ -343,6 +422,19 @@ function Wheel({
       preventDefault: () => void
     }) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (typedRef.current.open) {
+        // Until the answer is whole, Space and Enter have nothing to pick.
+        if (event.key === ' ' || event.key === 'Enter') return event.preventDefault()
+        if (event.key === 'Backspace' || event.key === 'Escape') {
+          event.preventDefault()
+          const left = event.key === 'Backspace' ? typedRef.current.text.slice(0, -1) : ''
+          return setTyped(left, left !== '')
+        }
+      }
+      if (/^[0-9a-z]$/i.test(event.key)) {
+        event.preventDefault()
+        return type(event.key)
+      }
       const moves: Record<string, number> = {
         ArrowDown: row + 1,
         ArrowRight: row + 1,
@@ -355,8 +447,8 @@ function Wheel({
         ' ': row,
         Enter: row,
       }
-      const to = moves[event.key] ?? (/^[0-9a-z]$/i.test(event.key) ? typedIndex(event.key) : null)
-      if (to === null) return
+      const to = moves[event.key]
+      if (to === undefined) return
       event.preventDefault()
       const next = Math.min(count, Math.max(1, to))
       choose(next, next !== row)
@@ -365,7 +457,9 @@ function Wheel({
   // A phone's screen reader turns the long wheel as one control.
   const asOne = adjustable && Platform.OS !== 'web'
   const turn = (by: number) => {
-    const next = Math.min(count, Math.max(1, selectedRef.current + by))
+    // From the blank row, one step either way is the option beside it.
+    const from = selectedRef.current || (by > 0 ? blankAt : blankAt + 1)
+    const next = Math.min(count, Math.max(1, from + by))
     if (next !== selectedRef.current) choose(next)
   }
   const oneControl = asOne
@@ -390,7 +484,25 @@ function Wheel({
 
   const slotFill = hexWithAlpha(roles.words, 0.08)
   const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
-  const tabStop = selected || 1
+  const tabStop = selected || Math.min(count, blankAt + 1)
+
+  // Where the wheel starts, and how to clear it.
+  const blankRow = (
+    <View
+      key="blank"
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[
+        { height: rowHeight, alignItems: 'center', justifyContent: 'center' },
+        Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as never) : null,
+      ]}
+    >
+      <Body color="words" opacity={MUTED_OPACITY}>
+        {blank}
+      </Body>
+    </View>
+  )
 
   return (
     <View
@@ -434,7 +546,7 @@ function Wheel({
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}
         {...nativeScrollHandlers}
-        contentOffset={{ x: 0, y: selected * rowHeight }}
+        contentOffset={{ x: 0, y: rowOf(selected) * rowHeight }}
         contentContainerStyle={{ paddingVertical: rowHeight * around }}
         style={
           Platform.OS === 'web'
@@ -442,24 +554,10 @@ function Wheel({
             : undefined
         }
       >
-        {/* The blank row: where the wheel starts, and how to clear it. */}
-        <View
-          aria-hidden
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-          style={[
-            { height: rowHeight, alignItems: 'center', justifyContent: 'center' },
-            Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as never) : null,
-          ]}
-        >
-          <Body color="words" opacity={MUTED_OPACITY}>
-            {blank}
-          </Body>
-        </View>
         {options.map((name, i) => {
           const row = i + 1
           const isSelected = row === selected
-          return (
+          const option = (
             <Pressable
               key={name}
               ref={(node) => {
@@ -499,8 +597,34 @@ function Wheel({
               </Body>
             </Pressable>
           )
+          return i === blankAt ? [blankRow, option] : option
         })}
       </ScrollView>
+      {/* What has been typed so far, over the slot, until it names an option. */}
+      {entry ? (
+        <YStack
+          testID={`${testID}-entry`}
+          pointerEvents="none"
+          role="status"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={`Typed ${entry}`}
+          position="absolute"
+          l={0}
+          r={0}
+          t={rowHeight * around}
+          height={rowHeight}
+          items="center"
+          justify="center"
+          rounded={RADIUS_ROLES.control}
+          bg={roles.boardSurface}
+          borderWidth={1}
+          borderColor={roles.words}
+        >
+          <Body color="words" fontWeight="600">
+            {wholeEntry ? entry.padEnd(options[0].length, '–') : `${entry}…`}
+          </Body>
+        </YStack>
+      ) : null}
     </View>
   )
 }

@@ -5,11 +5,12 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import {
   BIRTH_MONTHS,
+  BIRTH_YEAR_START,
   BirthMonthWheel,
   BirthYearWheel,
   birthYears,
   monthFromValue,
-  typedOption,
+  readEntry,
   wheelIndexAt,
   wheelRowHeight,
   wheelRowsAround,
@@ -270,24 +271,57 @@ describe('BirthYearWheel', () => {
     expect(years).toEqual([...years].sort().reverse())
   })
 
-  it('finds an option by its first letters or digits', () => {
-    expect(typedOption(BIRTH_MONTHS, 'm')).toBe(3)
-    expect(typedOption(BIRTH_MONTHS, 'ju')).toBe(6)
-    expect(typedOption(BIRTH_MONTHS, 'jul')).toBe(7)
-    expect(typedOption(YEARS, '1995')).toBe(YEARS.indexOf('1995') + 1)
-    expect(typedOption(YEARS, '3')).toBe(0)
-    expect(typedOption(YEARS, '')).toBe(0)
+  it('picks from typed keys only once they can mean one option', () => {
+    const month = (before: string, key: string) => readEntry(BIRTH_MONTHS, before, key, false)
+    expect(month('', 'f')).toEqual({ state: 'match', text: 'f', index: 2 })
+    expect(month('', 'j')).toEqual({ state: 'open', text: 'j' })
+    expect(month('j', 'u')).toEqual({ state: 'open', text: 'ju' })
+    expect(month('ju', 'l')).toEqual({ state: 'match', text: 'jul', index: 7 })
+    // The rest of the name is still that month; a new word starts over.
+    expect(month('augu', 's')).toEqual({ state: 'match', text: 'augus', index: 8 })
+    expect(month('may', 'd')).toEqual({ state: 'match', text: 'd', index: 12 })
+    expect(month('', 'x')).toEqual({ state: 'ignored' })
+
+    const year = (before: string, key: string) => readEntry(YEARS, before, key, true)
+    expect(year('', '2')).toEqual({ state: 'open', text: '2' })
+    expect(year('201', '5')).toEqual({ state: 'match', text: '2015', index: 13 })
+    expect(year('209', '9')).toEqual({ state: 'none' })
+    expect(year('', '5')).toEqual({ state: 'ignored' })
   })
 
-  it('starts on a blank row with no year picked, and picks on tap', () => {
+  it('opens beside 2005 with nothing picked, and picks on tap', () => {
     const onChange = jest.fn()
     render(<BirthYearWheel {...props} value="" onChange={onChange} />, {
       wrapper: AllTheProviders,
     })
-    expect(YEARS.filter((year) => isChecked(row(year)))).toEqual([])
+    expect(BIRTH_YEAR_START).toBe('2005')
+    const scroll = screen.getByTestId('birth-year-input-scroll')
+    // 2027 to 2006 sit above the blank row, 2005 just below it.
+    expect(scroll.props.contentOffset).toEqual({ x: 0, y: 44 * YEARS.indexOf('2005') })
     expect(screen.getByText('Year', { includeHiddenElements: true })).toBeTruthy()
+    expect(YEARS.filter((year) => isChecked(row(year)))).toEqual([])
+    // Coming to rest where it started is not an answer.
+    fireEvent(scroll, 'scrollBeginDrag', scrollEvent(44 * 22))
+    fireEvent(scroll, 'momentumScrollEnd', scrollEvent(44 * 22))
+    expect(onChange).not.toHaveBeenCalled()
     fireEvent.press(row('2001'))
     expect(onChange).toHaveBeenCalledWith('2001')
+  })
+
+  it.each([
+    [0, '2027'],
+    [21, '2006'],
+    [23, '2005'],
+    [121, '1907'],
+  ])('turns to every year either side of the start: row %i is %s', (at, year) => {
+    const onChange = jest.fn()
+    render(<BirthYearWheel {...props} value="" onChange={onChange} />, {
+      wrapper: AllTheProviders,
+    })
+    const scroll = screen.getByTestId('birth-year-input-scroll')
+    fireEvent(scroll, 'scrollBeginDrag', scrollEvent(44 * 22))
+    fireEvent(scroll, 'momentumScrollEnd', scrollEvent(44 * at))
+    expect(onChange).toHaveBeenLastCalledWith(year)
   })
 
   it('is one adjustable control for a phone’s screen reader, with a ten-year jump', () => {
@@ -300,11 +334,16 @@ describe('BirthYearWheel', () => {
     expect(wheel().props.accessibilityLabel).toBe('Birth year')
     expect(wheel().props.accessibilityValue).toEqual({ text: 'Not set' })
     expect(screen.queryAllByRole('radio')).toHaveLength(0)
+    const act_ = (actionName: string) =>
+      fireEvent(wheel(), 'accessibilityAction', { nativeEvent: { actionName } })
+    // Unset, it turns from where the wheel is drawn.
+    act_('decrement')
+    expect(onChange).toHaveBeenLastCalledWith('2005')
+    act_('increment')
+    expect(onChange).toHaveBeenLastCalledWith('2006')
 
     rerender(<BirthYearWheel {...props} value="2010" onChange={onChange} />)
     expect(wheel().props.accessibilityValue).toEqual({ text: '2010' })
-    const act_ = (actionName: string) =>
-      fireEvent(wheel(), 'accessibilityAction', { nativeEvent: { actionName } })
     act_('earlier')
     expect(onChange).toHaveBeenLastCalledWith('2000')
     act_('increment')
@@ -313,28 +352,84 @@ describe('BirthYearWheel', () => {
     expect(onChange).toHaveBeenLastCalledWith('2009')
   })
 
-  it('on web, jumps to a typed year, and starts again after a pause', () => {
-    const os = jest.replaceProperty(ReactNative.Platform, 'OS', 'web')
-    jest.useFakeTimers()
-    const onChange = jest.fn()
-    render(<BirthYearWheel {...props} value="" onChange={onChange} />, {
-      wrapper: AllTheProviders,
+  describe('typed on web', () => {
+    let os: { restore: () => void }
+    beforeEach(() => {
+      jest.useFakeTimers()
+      os = jest.replaceProperty(ReactNative.Platform, 'OS', 'web')
     })
-    const type = (keys: string) => {
-      for (const key of keys) fireEvent(row('2027'), 'keyDown', { key, preventDefault: jest.fn() })
+    afterEach(() => os.restore())
+
+    function Held({ onChange, first = '' }: { onChange: jest.Mock; first?: string }) {
+      const [value, setValue] = React.useState(first)
+      const change = (next: string) => {
+        onChange(next)
+        setValue(next)
+      }
+      return <BirthYearWheel {...props} value={value} onChange={change} />
     }
-    type('1995')
-    expect(onChange).toHaveBeenLastCalledWith('1995')
-    jest.advanceTimersByTime(1000)
-    type('2003')
-    expect(onChange).toHaveBeenLastCalledWith('2003')
-    // A browser shortcut is left to the browser.
-    onChange.mockClear()
-    fireEvent(row('2027'), 'keyDown', { key: '1', metaKey: true, preventDefault: jest.fn() })
-    expect(onChange).not.toHaveBeenCalled()
-    fireEvent(row('2003'), 'keyDown', { key: 'PageDown', preventDefault: jest.fn() })
-    expect(onChange).toHaveBeenLastCalledWith('1993')
-    os.restore()
+    const key = (name: string, extra = {}) =>
+      fireEvent(row('2005'), 'keyDown', { key: name, preventDefault: jest.fn(), ...extra })
+    const pause = () => act(() => void jest.advanceTimersByTime(5000))
+    const show = (first?: string) => {
+      const onChange = jest.fn()
+      render(<Held onChange={onChange} first={first} />, { wrapper: AllTheProviders })
+      return onChange
+    }
+
+    it('waits for all four digits, however long the pauses between them', () => {
+      const onChange = show()
+      for (const digit of '201') {
+        key(digit)
+        pause()
+        expect(onChange).not.toHaveBeenCalled()
+      }
+      expect(screen.getByText('201–')).toBeTruthy()
+      key('5')
+      expect(onChange.mock.calls).toEqual([['2015']])
+      expect(screen.queryByTestId('birth-year-input-entry')).toBeNull()
+      // The next year typed starts over.
+      for (const digit of '1995') key(digit)
+      expect(onChange.mock.calls).toEqual([['2015'], ['1995']])
+    })
+
+    it('leaves no year picked when the four digits are not on the wheel', () => {
+      const onChange = show('1999')
+      for (const digit of '2105') key(digit)
+      expect(onChange.mock.calls).toEqual([['']])
+      expect(YEARS.filter((year) => isChecked(row(year)))).toEqual([])
+    })
+
+    it('takes back a digit, and picks nothing with Enter or Space halfway', () => {
+      const onChange = show()
+      for (const name of ['2', '0', '3', 'Backspace', 'Enter', ' ']) key(name)
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.getByText('20––')).toBeTruthy()
+      key('0')
+      key('3')
+      expect(onChange.mock.calls).toEqual([['2003']])
+    })
+
+    it('leaves browser shortcuts alone, and still turns by keys', () => {
+      const onChange = show()
+      key('1', { metaKey: true })
+      expect(screen.queryByTestId('birth-year-input-entry')).toBeNull()
+      key('PageDown')
+      expect(onChange).toHaveBeenLastCalledWith('1995')
+    })
+
+    it('reads a turn by hand, and undoes a scroll nobody made', () => {
+      const onChange = show('1999')
+      const scroll = screen.getByTestId('birth-year-input-scroll')
+      // A hidden page can come back at the top, on this year.
+      fireEvent(scroll, 'scroll', scrollEvent(0))
+      pause()
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent(scroll, 'wheel', {})
+      fireEvent(scroll, 'scroll', scrollEvent(44 * 24))
+      pause()
+      expect(onChange.mock.calls).toEqual([['2004']])
+    })
   })
 })
 
@@ -367,6 +462,30 @@ describe('FirstRunAboutScreen with the wheels', () => {
     fireEvent(scroll, 'momentumScrollEnd', scrollEvent(row * 5))
     expect(base.onChangeBirthMonth).toHaveBeenCalledWith('5')
     expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(false)
+  })
+
+  it('cannot submit while a typed year is unfinished', () => {
+    const os = jest.replaceProperty(ReactNative.Platform, 'OS', 'web')
+    // The years below use the DOM on web; there is none here.
+    const dom = globalThis as { HTMLElement?: unknown }
+    dom.HTMLElement = class {}
+    // An age group from an earlier check would otherwise let Continue through.
+    render(<FirstRunAboutScreen {...base} years="3+" ageAnswered ageGroup="18-35" />, {
+      wrapper: AllTheProviders,
+    })
+    const blocked = () => isDisabled(screen.getByTestId('first-run-primary-cta'))
+    const type = (key: string) =>
+      fireEvent(screen.getByTestId('birth-year-2005'), 'keyDown', { key, preventDefault: () => {} })
+    expect(blocked()).toBe(false)
+    type('2')
+    type('0')
+    expect(blocked()).toBe(true)
+    type('Escape')
+    expect(blocked()).toBe(false)
+    for (const key of '2015') type(key)
+    expect(base.onChangeBirthYear.mock.calls).toEqual([['2015']])
+    delete dom.HTMLElement
+    os.restore()
   })
 
   it('asks for the month and the year on wheels, with nothing to type into', () => {
