@@ -373,7 +373,11 @@ describe('the equipment step in the draft', () => {
       lastStep: 'equipment',
     })
     expect(await createDraftStore(storage).load()).toMatchObject({
-      answers: { equipmentPreset: 'home', homeGear: [], equipmentSetup: { mode: 'home', gear: [] } },
+      answers: {
+        equipmentPreset: 'home',
+        homeGear: [],
+        equipmentSetup: { mode: 'home', gear: [] },
+      },
       lastStep: 'equipment',
     })
   })

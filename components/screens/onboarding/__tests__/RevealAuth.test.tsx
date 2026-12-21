@@ -162,7 +162,8 @@ describe('FirstRunRevealScreen', () => {
       )
 
       // Seven real days from today; the training days are buttons, the first one selected.
-      for (const dow of [2, 4, 6, 0]) expect(rendered.getByTestId(`reveal-rest-${dow}`)).toBeTruthy()
+      for (const dow of [2, 4, 6, 0])
+        expect(rendered.getByTestId(`reveal-rest-${dow}`)).toBeTruthy()
       const monday = rendered.getByTestId('reveal-day-1')
       expect(monday.props['aria-pressed']).toBe(true)
       expect(monday.props.accessibilityLabel).toBe(
