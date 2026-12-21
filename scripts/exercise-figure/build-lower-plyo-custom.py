@@ -780,30 +780,34 @@ def deceleration_skater_jump(rig, t):
     air = air_height(a, flight)
     switch = smooth(u)
     lead = direction * (2 * switch - 1)
-    x = direction * mix(-.42, .42, u) - direction * .055 * math.sin(math.pi * u)
+    # Reach flight speed through the push, then brake over the planted shoe.
+    # The pelvis travels at constant lateral speed between the two contacts.
+    reach, balance = .37, .53
+    brake = (balance - reach) * flight / reach
+    travel = reach * (2 * u - 1)
     if time < takeoff:
         q = time / takeoff
         z = track(q, (0, .67), (.39, .626), (1, .879))
         hinge = track(q, (0, .55), (.42, .62), (1, .26))
-        x += direction * track(q, (0, 0), (.34, -.07), (1, 0))
+        travel = -balance + (balance - reach) * max(0, 1 - (takeoff - time) / brake) ** 2
     elif time < takeoff + flight:
         z = mix(.879, .832, u) + air
         hinge = mix(.26, .38, u)
     else:
-        # Absorb and recover in 0.4 s, then stick the single-leg landing still for 2 s before the next load.
         stun = time - takeoff - flight
+        travel = balance - (balance - reach) * max(0, 1 - stun / brake) ** 2
         z = track(stun, (0, .832), (.176, .647), (.40, .67))
         hinge = track(stun, (0, .38), (.176, .61), (.40, .55))
-    p = Pose(rig, V(x, .071 + .125 * hinge, z), hinge, bank=.19 * lead, look=.18)
+    p = Pose(rig, V(direction * travel, .071 + .125 * hinge, z), hinge, bank=.13 * lead, look=.18)
     for side, sign in SIDES:
-        # Each landing shoe stays fixed while the free leg trails behind the body.
+        # Fold the trailing leg behind the hips, keeping the support shoe fixed.
         support = (1 + sign * lead) / 2
-        fx = sign * mix(.14, .57, support) - direction * .12 * math.sin(math.pi * u)
-        fy = mix(.32, -.037, support) - .07 * math.sin(math.pi * u)
-        fz = .004 + air + .175 * (1 - support) + .112 * math.sin(math.pi * u)
-        jump_sole(p, side, V(fx, fy, fz), .38 * (1 - support), toe_out=.10)
-        arm(p, side, 1.00 - 1.32 * support, 1.10 - .24 * support,
-            spread=.12 + .29 * support, wrist_in=.26 - .40 * support)
+        fx = mix(direction * travel + sign * .21, sign * .57, support)
+        fy = mix(.46, -.037, support)
+        fz = .004 + air + .125 * (1 - support)
+        jump_sole(p, side, V(fx, fy, fz), .42 * (1 - support), toe_out=.10)
+        arm(p, side, .84 - 1.30 * support, 1.14 - .32 * support,
+            spread=.06 + .21 * support, wrist_in=.58 - .68 * support)
     return p
 
 

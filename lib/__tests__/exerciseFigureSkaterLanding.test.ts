@@ -14,7 +14,18 @@ const HZ = 100
 const FLOOR = 0.02
 // Head, trunk and both shoes must hold position within this distance through the stick.
 const STILL = 0.002
-const HELD = ['pelvis', 'spine_01', 'spine_03', 'spine_05', 'neck_01', 'head', 'ball_l', 'ball_r']
+const HELD = [
+  'pelvis',
+  'spine_01',
+  'spine_03',
+  'spine_05',
+  'neck_01',
+  'head',
+  'ball_l',
+  'ball_r',
+  'foot_l',
+  'foot_r',
+]
 
 const clip = teachingClipForSlug('deceleration_skater_jump')!
 const motion = decodeMotion(base64ToBytes(MOTION_BASE64[clip]))
@@ -85,6 +96,29 @@ it('never slides the planted shoe and keeps the free foot off the floor', () => 
       expect(Math.hypot(shoe[0] - plant[0], shoe[1] - plant[1])).toBeLessThan(0.004)
       expect(at(i)[ball(other[side])][2]).toBeGreaterThan(FLOOR)
     }
+  }
+})
+
+it('brakes over the planted ankle and folds the other leg behind it on both sides', () => {
+  for (const side of sides) {
+    const { contact, hold } = landing(side)
+    const pose = at(hold.ref)
+    const plant = pose[`foot_${side}`]
+    const free = pose[`foot_${other[side]}`]
+    expect(Math.abs(pose.pelvis[0] - plant[0])).toBeLessThan(0.08)
+    expect(Math.abs(free[0] - plant[0])).toBeLessThan(0.35)
+    expect(free[1] - plant[1]).toBeGreaterThan(0.3)
+
+    // Equal time slices during knee flexion. Carry momentum into contact and slow to a stop.
+    const gap = (ms: number) =>
+      Math.abs(at(contact.from + Math.round((ms * HZ) / 1000)).pelvis[0] - plant[0])
+    const early = gap(0) - gap(60)
+    const middle = gap(60) - gap(120)
+    const late = gap(120) - gap(180)
+    expect(early).toBeGreaterThan(0.05)
+    expect(middle).toBeGreaterThan(0.01)
+    expect(middle).toBeLessThan(early)
+    expect(Math.abs(late)).toBeLessThan(middle)
   }
 })
 
