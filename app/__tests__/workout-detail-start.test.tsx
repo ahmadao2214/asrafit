@@ -215,6 +215,152 @@ describe('Workout detail', () => {
     )
   })
 
+  describe('keeps Restores and Skips per setup within one visit (#376)', () => {
+    const gym = { mode: 'gym', gear: [] }
+    const bodyweight = { mode: 'home', gear: [] }
+    const change = {
+      sourceSlug: 'goblet_squat',
+      sourceName: 'Goblet Squat',
+      missing: ['Dumbbell'],
+      replacementName: 'Bodyweight Squat',
+      restored: false,
+    }
+    const gap = {
+      ...template.exercises[2],
+      equipmentNeeds: ['barbell'],
+      equipmentChange: {
+        sourceSlug: 'romanian_deadlift',
+        sourceName: 'Romanian Deadlift',
+        missing: ['Barbell'],
+        restored: false,
+      },
+    }
+    beforeEach(() => {
+      mockQueries.getWorkoutWithScaling = { ...template, equipmentSetup: gym }
+      mockQueries.home = {
+        ...template,
+        equipmentSetup: bodyweight,
+        exercises: [
+          template.exercises[0],
+          exercise('bodyweight_squat', 'Bodyweight Squat', { equipmentChange: change }),
+          gap,
+        ],
+      }
+      mockQueries.original = {
+        ...template,
+        equipmentSetup: bodyweight,
+        exercises: [
+          template.exercises[0],
+          { ...template.exercises[1], equipmentChange: { ...change, restored: true } },
+          gap,
+        ],
+      }
+    })
+    const skip = (view: ReturnType<typeof renderRoute>) =>
+      view.getByTestId('equipment-skip-romanian_deadlift')
+    const restore = (view: ReturnType<typeof renderRoute>) =>
+      view.getByTestId('equipment-restore-goblet_squat')
+
+    it('brings them back after Gym and back, and Gym starts with its own (none)', async () => {
+      const view = renderRoute()
+      // Home with nothing ticked is Bodyweight
+      fireEvent.press(view.getByTestId('workout-equipment-home'))
+      fireEvent.press(restore(view))
+      fireEvent.press(skip(view))
+      expect(skip(view)).toHaveTextContent('Undo skip')
+
+      fireEvent.press(view.getByTestId('workout-equipment-gym'))
+      expect(view.queryByTestId('equipment-skip-romanian_deadlift')).toBeNull()
+      expect(view.queryByTestId('equipment-restore-goblet_squat')).toBeNull()
+
+      fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
+      expect(restore(view)).toHaveTextContent('Use Bodyweight Squat')
+      expect(skip(view)).toHaveTextContent('Undo skip')
+      await act(async () => {
+        fireEvent.press(view.getByTestId('workout-detail-primary'))
+      })
+      expect(mockStart).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          equipmentSetup: bodyweight,
+          restoreIndices: [1],
+          skipEquipmentIndices: [2],
+        })
+      )
+    })
+
+    it('sends nothing from Bodyweight when the athlete starts at the Gym after the round trip', async () => {
+      const view = renderRoute()
+      fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
+      fireEvent.press(restore(view))
+      fireEvent.press(skip(view))
+      fireEvent.press(view.getByTestId('workout-equipment-gym'))
+      await act(async () => {
+        fireEvent.press(view.getByTestId('workout-detail-primary'))
+      })
+      expect(mockStart).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          equipmentSetup: gym,
+          restoreIndices: [],
+          skipEquipmentIndices: [],
+        })
+      )
+    })
+
+    it('keeps each Home gear set apart, whatever order the gear was ticked in', async () => {
+      const view = renderRoute()
+      fireEvent.press(view.getByTestId('workout-equipment-home'))
+      fireEvent.press(view.getByTestId('workout-equipment-gear-dumbbell'))
+      fireEvent.press(view.getByTestId('workout-equipment-gear-band'))
+      // Dumbbells and bands: skip here only
+      fireEvent.press(skip(view))
+      expect(skip(view)).toHaveTextContent('Undo skip')
+
+      // Bands alone is another setup, with no Skip
+      fireEvent.press(view.getByTestId('workout-equipment-gear-dumbbell'))
+      expect(skip(view)).not.toHaveTextContent('Undo skip')
+      // Bodyweight (Home with nothing ticked) is another again
+      fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
+      expect(skip(view)).not.toHaveTextContent('Undo skip')
+
+      // Bands then dumbbells is the same setup as dumbbells then bands
+      fireEvent.press(view.getByTestId('workout-equipment-home'))
+      fireEvent.press(view.getByTestId('workout-equipment-gear-dumbbell'))
+      expect(skip(view)).toHaveTextContent('Undo skip')
+      await act(async () => {
+        fireEvent.press(view.getByTestId('workout-detail-primary'))
+      })
+      expect(mockStart).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          equipmentSetup: { mode: 'home', gear: ['band', 'dumbbell'] },
+          restoreIndices: [],
+          skipEquipmentIndices: [2],
+        })
+      )
+    })
+
+    it('forgets them when the athlete opens another workout', () => {
+      const view = renderRoute()
+      fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
+      fireEvent.press(skip(view))
+      mockParams = { id: 'template_2' }
+      view.rerender(<WorkoutDetailRoute />)
+      mockParams = { id: 'template_1' }
+      view.rerender(<WorkoutDetailRoute />)
+      fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
+      expect(skip(view)).not.toHaveTextContent('Undo skip')
+    })
+
+    it('forgets them on a new visit', () => {
+      const first = renderRoute()
+      fireEvent.press(first.getByTestId('workout-equipment-bodyweight'))
+      fireEvent.press(skip(first))
+      first.unmount()
+      const view = renderRoute()
+      fireEvent.press(view.getByTestId('workout-equipment-bodyweight'))
+      expect(skip(view)).not.toHaveTextContent('Undo skip')
+    })
+  })
+
   it('names the week the workout is scheduled in, not its template week (#275)', () => {
     // A week-4 workout moved into week 5
     mockQueries.getWorkoutWithScaling = { ...template, week: 4, scheduledWeek: 5 }
