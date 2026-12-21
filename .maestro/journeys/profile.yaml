@@ -96,6 +96,11 @@ url: ${VERIFY_URL}
 - inputText: '5'
 - assertVisible: 'Estimated max 117 lb'
 - assertVisible: 'Save max'
+# A weight with no reps says why Save waits instead of blocking silently (#374).
+- tapOn:
+    id: 'max-sheet-bench_press-weight|Bench press weight in pounds'
+- inputText: '95'
+- assertVisible: 'Enter reps (1 for a known max).'
 - takeScreenshot: 02-add-maxes
 - tapOn: 'Close'
 - extendedWaitUntil:

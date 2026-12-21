@@ -166,13 +166,22 @@ describe('estimateProfileMax', () => {
   it('waits for both inputs without showing an error', () => {
     for (const [weight, reps] of [
       ['', ''],
-      ['135', ''],
       ['135.', '5'],
+      ['135.', ''],
       ['', '3'],
     ]) {
       expect(estimateProfileMax(weight, reps)).toEqual({
         value: null,
         error: null,
+      })
+    }
+  })
+
+  it('asks for reps once a valid weight has none (#374)', () => {
+    for (const reps of ['', '  ']) {
+      expect(estimateProfileMax('95', reps)).toEqual({
+        value: null,
+        error: 'Enter reps (1 for a known max).',
       })
     }
   })

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useScreenFocused } from './useScreenFocused'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
@@ -7,26 +8,44 @@ import { isWarmupExercise } from '../lib/executionOrder'
 import { athleteDayOf } from '../lib/trainingScreens'
 import { useScaledWorkout } from './useScaledWorkout'
 
+type Choices = { restore: number[]; skip: number[] }
+
 type Selection = {
   id: string
   setup: EquipmentSetup
-  restore: number[]
-  skip: number[]
+  /** Restores and Skips per setup, so a round trip through another mode keeps them. */
+  choices: Record<string, Choices>
+}
+
+const NO_CHOICES: Choices = { restore: [], skip: [] }
+
+/** One key per setup the athlete can pick: Gym, Bodyweight, or Home with its gear in any order. */
+function setupKey(setup: EquipmentSetup) {
+  if (setup.mode === 'gym') return 'gym'
+  if (setup.gear.length === 0) return 'bodyweight'
+  return `home:${[...new Set(setup.gear)].sort().join(',')}`
 }
 
 function toggle(indices: number[], index: number) {
   return indices.includes(index) ? indices.filter((i) => i !== index) : [...indices, index]
 }
 
-/** A draft belongs to one visit to an unstarted workout. Only Start persists it. */
+/**
+ * A draft belongs to one visit to an unstarted workout. Only Start persists it.
+ * Leaving a setup and coming back in the same visit keeps its Restores and Skips.
+ */
 export function useWorkoutEquipment(
   id: Id<'program_templates'> | undefined,
   now: Date,
   locked: boolean
 ) {
+  const focused = useScreenFocused()
   const base = useScaledWorkout(id, now)
   const [draft, setDraft] = useState<Selection>()
   const selection = !locked && draft?.id === id ? draft : undefined
+  const chosen = selection
+    ? (selection.choices[setupKey(selection.setup)] ?? NO_CHOICES)
+    : NO_CHOICES
   const preview = useQuery(
     api.programTemplates.getWorkoutWithScaling,
     id && selection && base?.equipmentSetup
@@ -34,7 +53,7 @@ export function useWorkoutEquipment(
           templateId: id,
           ...athleteDayOf(now),
           equipmentSetup: selection.setup,
-          restoreIndices: selection.restore,
+          restoreIndices: chosen.restore,
         }
       : 'skip'
   )
@@ -42,10 +61,11 @@ export function useWorkoutEquipment(
   useEffect(() => {
     if (preview) setPrevious(preview)
   }, [preview])
+  // Back switches tabs without necessarily unmounting this workout.
   useEffect(() => {
     setDraft(undefined)
     setPrevious(undefined)
-  }, [id, locked])
+  }, [id, locked, focused])
   const updating = !!selection && !!base?.equipmentSetup && preview === undefined
   const template =
     selection && base?.equipmentSetup
@@ -56,13 +76,17 @@ export function useWorkoutEquipment(
         : preview
       : base
   const setup = selection?.setup ?? template?.equipmentSetup
-  if (!template || !setup || !id) return { template, updating }
+  // Unmount the picker on blur so its local Home selection also ends with the visit.
+  if (!focused || !template || !setup || !id) return { template, updating }
 
-  const current = selection ?? { id, setup, restore: [], skip: [] }
+  const current: Selection = selection ?? { id, setup, choices: {} }
+  const key = setupKey(current.setup)
+  const update = (next: Choices) =>
+    setDraft({ ...current, choices: { ...current.choices, [key]: next } })
   const changes = template.exercises.flatMap((row, index) => {
     if (!('equipmentChange' in row) || !row.equipmentChange) return []
     const change = row.equipmentChange
-    const skipped = current.skip.includes(index)
+    const skipped = chosen.skip.includes(index)
     return [
       {
         ...change,
@@ -71,10 +95,10 @@ export function useWorkoutEquipment(
         warmup: isWarmupExercise(row),
         skipped,
         onToggle: () =>
-          setDraft(
+          update(
             change.replacementName
-              ? { ...current, restore: toggle(current.restore, index) }
-              : { ...current, skip: toggle(current.skip, index) }
+              ? { ...chosen, restore: toggle(chosen.restore, index) }
+              : { ...chosen, skip: toggle(chosen.skip, index) }
           ),
       },
     ]
@@ -89,14 +113,14 @@ export function useWorkoutEquipment(
       changes,
       // An older backend sends no list: offer every option
       gear: 'equipmentGear' in template ? template.equipmentGear : undefined,
-      onChange: (next: EquipmentSetup) => setDraft({ id, setup: next, restore: [], skip: [] }),
+      onChange: (next: EquipmentSetup) => setDraft({ ...current, setup: next }),
     },
     startArgs: locked
       ? undefined
       : {
           equipmentSetup: setup,
           previewExerciseIds: template.exercises.map((row) => row.exerciseId),
-          restoreIndices: current.restore,
+          restoreIndices: chosen.restore,
           skipEquipmentIndices: changes
             .filter((c) => c.skipped && !c.replacementName)
             .map((c) => c.index),

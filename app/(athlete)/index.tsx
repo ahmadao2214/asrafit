@@ -14,7 +14,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useFeedbackPrompts } from '../../hooks/useFeedbackPrompts'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { useTodayScreen, type TodayScreenModel } from '../../hooks/useTodayScreen'
-import { DEFAULT_SPORT, type Scheme, type SportSlug } from '../../lib/sportTokens'
+import { DEFAULT_SPORT, resolveSportSlug, type Scheme } from '../../lib/sportTokens'
 import type { Phase } from '../../types'
 
 /** Loading and signed-out states, on the instrument ground. */
@@ -50,7 +50,7 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
  * is still loading, so a paused session that arrives late is never covered.
  * The queries are the ones useTodayScreen makes, so Convex shares them.
  */
-function TodayFeedbackPrompts({ sport, scheme }: { sport: SportSlug; scheme: Scheme }) {
+function TodayFeedbackPrompts({ scheme }: { scheme: Scheme }) {
   const { user } = useAuth()
   const isFocused = useIsFocused()
   const tour = useAppTour()
@@ -87,7 +87,7 @@ function TodayFeedbackPrompts({ sport, scheme }: { sport: SportSlug; scheme: Sch
           : undefined
       }
       onDismiss={handleDismissRatingPrompt}
-      sport={sport}
+      sport={resolveSportSlug(programState?.sportName)}
       scheme={scheme}
     />
   )
@@ -101,14 +101,13 @@ function TodayFeedbackPrompts({ sport, scheme }: { sport: SportSlug; scheme: Sch
 export default function TodayRoute() {
   const scheme = useSportScheme()
   const model = useTodayScreen()
-  const sport = model.status === 'today' || model.status === 'paused' ? model.sport : DEFAULT_SPORT
 
   // The prompts stay mounted at one place across Today's states, so a prompt
   // already shown this visit is not shown again when the state changes.
   return (
     <>
       <TodayContent model={model} scheme={scheme} />
-      <TodayFeedbackPrompts sport={sport} scheme={scheme} />
+      <TodayFeedbackPrompts scheme={scheme} />
     </>
   )
 }

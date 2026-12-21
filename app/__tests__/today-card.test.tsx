@@ -84,6 +84,7 @@ const mockCalendar = {
     },
   },
 }
+let mockWorkoutLoading = false
 let mockHome = false
 let mockReassessment: any = null
 // The calendar (with the unlocked phases) and today's session; undefined while loading
@@ -104,9 +105,11 @@ jest.mock('convex/react', () => ({
   useQuery: (name: string) =>
     ({
       getCurrentProgramState: programState,
-      getTodayWorkout: mockHome
-        ? { ...todayWorkout, equipmentSetup: { mode: 'home', gear: [] } }
-        : todayWorkout,
+      getTodayWorkout: mockWorkoutLoading
+        ? undefined
+        : mockHome
+          ? { ...todayWorkout, equipmentSetup: { mode: 'home', gear: [] } }
+          : todayWorkout,
       getWorkoutWithScaling: todayWorkout,
       getReassessmentStatus: mockReassessment,
       getFullProgramCalendar: mockCalendarValue,
@@ -920,6 +923,20 @@ describe('Today route', () => {
       }
       render(<AthleteDashboard />, { wrapper: AllTheProviders })
       expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('uses the program sport for the rating prompt while the workout is loading', () => {
+      mockRatingSheetOpen = true
+      mockWorkoutLoading = true
+      const previousSport = programState.sportName
+      programState.sportName = 'Soccer'
+      try {
+        render(<AthleteDashboard />, { wrapper: AllTheProviders })
+        expect(mockRatingSheet).toHaveBeenCalledWith(expect.objectContaining({ sport: 'soccer' }))
+      } finally {
+        programState.sportName = previousSport
+        mockWorkoutLoading = false
+      }
     })
 
     it("opens the private rating sheet with the program context and Today's paint when eligible", () => {

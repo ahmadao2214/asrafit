@@ -82,7 +82,8 @@ export function remapIndex(
  * screen reader has used the board, after which nothing resets the card.
  */
 export function useActiveCard(deck: readonly FinishClapCard[]) {
-  const [active, setActive] = useState(0)
+  // The card shown, as an index into the deck it was chosen from
+  const [shown, setShown] = useState({ index: 0, deck })
   const activeRef = useRef(0)
   const engagedRef = useRef(false)
   // Always read the latest deck from persistent simulation callbacks (late PR/week updates)
@@ -90,7 +91,15 @@ export function useActiveCard(deck: readonly FinishClapCard[]) {
   useEffect(() => {
     deckRef.current = deck
   }, [deck])
-  const card = deck[Math.min(active, deck.length - 1)] ?? deck[0]
+  // A new deck before the board catches up resolves as the board will: the
+  // same kind of card once it has been used, else the new first card
+  const index =
+    shown.deck === deck || deckKey(shown.deck) === deckKey(deck)
+      ? shown.index
+      : engagedRef.current
+        ? remapIndex(shown.deck, deck, shown.index)
+        : 0
+  const card = deck[Math.min(index, deck.length - 1)] ?? deck[0]
   return useMemo(() => {
     const announce = (index: number) => {
       const next = deckRef.current[index]
@@ -99,7 +108,7 @@ export function useActiveCard(deck: readonly FinishClapCard[]) {
     /** Show this card; say it aloud only when the athlete moved to it. */
     const select = (index: number, say = false) => {
       activeRef.current = index
-      setActive(index)
+      setShown({ index, deck: deckRef.current })
       if (say) announce(index)
     }
     return {
