@@ -69,7 +69,10 @@ function landing(side: 'l' | 'r') {
 it('holds head, trunk and both feet still for two seconds on each single-leg landing', () => {
   for (const side of sides) {
     const { hold } = landing(side)
-    expect({ side, seconds: hold.length / HZ >= 2 }).toEqual({ side, seconds: true })
+    expect({ side, seconds: ((hold.length - 1) * period) / steps >= 2 }).toEqual({
+      side,
+      seconds: true,
+    })
   }
 })
 
