@@ -93,22 +93,25 @@ export function SystemSheet({
   const [keyboardHeight, setKeyboardHeight] = useState<number | null>(null)
   const isKeyboardVisible = keyboardHeight !== null
   const [viewportHeight, setViewportHeight] = useState(0)
-  const restingViewport = useRef({ height: 0, bottom: 0 })
+  const [restingViewport, setRestingViewport] = useState({ height: 0, bottom: insets.bottom })
   useEffect(() => {
-    if (!isKeyboardVisible) {
-      restingViewport.current = {
-        height: viewportHeight,
-        bottom: insets.bottom,
-      }
-    }
-  }, [isKeyboardVisible, viewportHeight, insets.bottom])
+    if (!avoidKeyboard || isKeyboardVisible) return
+    // A smaller layout can arrive before keyboardDidShow. Keep the tallest
+    // layout for this opening, then forget it when the sheet closes.
+    setRestingViewport((previous) => {
+      if (open && viewportHeight < previous.height) return previous
+      const height = open ? viewportHeight : 0
+      if (height === previous.height && insets.bottom === previous.bottom) return previous
+      return { height, bottom: insets.bottom }
+    })
+  }, [avoidKeyboard, open, isKeyboardVisible, viewportHeight, insets.bottom])
 
   // Android reports the IME height without the navigation bar. Compare the
   // portal's height before and after resize, independent of its screen origin.
-  const resizedBy = Math.max(0, restingViewport.current.height - viewportHeight)
+  const resizedBy = Math.max(0, restingViewport.height - viewportHeight)
   const keyboardInset =
-    avoidKeyboard && keyboardHeight && keyboardHeight > 0
-      ? Math.max(0, keyboardHeight + restingViewport.current.bottom - resizedBy)
+    avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
+      ? Math.max(0, keyboardHeight + restingViewport.bottom - resizedBy)
       : 0
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)

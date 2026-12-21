@@ -111,6 +111,21 @@ describe('SystemSheet focused-field reveal', () => {
     expect(margin()).toBe(0)
   })
 
+  it('keeps the resting height when Android resizes the portal before keyboardDidShow', () => {
+    setOS('android')
+    const emit = captureKeyboard()
+    const { getByTestId } = renderSheet(true)
+    const layout = (height: number) =>
+      fireEvent(getByTestId('sheet-overlay'), 'layout', {
+        nativeEvent: { layout: { height } },
+      })
+    layout(450)
+    layout(150)
+    act(() => emit('keyboardDidShow', { endCoordinates: { screenY: 600, height: 266 } }))
+    const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
+    expect(style?.marginBottom ?? 0).toBe(0)
+  })
+
   it.each([
     ['ios', true],
     ['android', false],
