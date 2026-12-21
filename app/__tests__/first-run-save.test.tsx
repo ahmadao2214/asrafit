@@ -7,7 +7,7 @@ import { GENDER_REASON } from '../../lib/gender'
 import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import * as appleSignIn from '../../lib/appleSignIn'
-import { ENROLLMENT_BLOCKED } from '../../hooks/useSavePlanSheet'
+import { ACCOUNT_CHANGED, ENROLLMENT_BLOCKED } from '../../hooks/useSavePlanSheet'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -456,20 +456,103 @@ describe('Save your plan', () => {
     expect(mockSetGender).not.toHaveBeenCalled()
   })
 
-  it('never saves the answer when the account changes during the save', async () => {
-    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
-    signIn()
-    mockCompleteIntake.mockImplementationOnce(async () => {
-      mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
-      return { keptExistingProgram: false }
+  describe('when another tab changes the account during the save', () => {
+    const switchAccount = () => {
+      mockClerk.user = {
+        id: 'user_2',
+        primaryEmailAddress: { emailAddress: 'c@d.co' },
+        fullName: 'Lee',
+        firstName: 'Lee',
+      }
+    }
+    const errors = jest.spyOn(console, 'error')
+    beforeEach(async () => {
+      errors.mockImplementation(() => {})
+      await testDraft.current.save({ answers: { strengthTrainingExperience: '1-2' } })
+      mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
+      signIn()
     })
-    await show()
-    await press('save-plan-accept')
-    await press('save-plan-gender')
-    await press('save-plan-gender-male')
-    await press('save-plan-signed-in')
-    expect(mockCompleteIntake).toHaveBeenCalled()
-    expect(mockSetGender).not.toHaveBeenCalled()
+    afterAll(() => errors.mockRestore())
+
+    async function save() {
+      await show()
+      await press('save-plan-accept')
+      await press('save-plan-gender')
+      await press('save-plan-gender-male')
+      await press('save-plan-signed-in')
+    }
+    /** Nobody is taken to a Program tab, and the answers wait for the next save. */
+    async function expectKept() {
+      expect(router.replace).not.toHaveBeenCalled()
+      expect(completed()).toEqual([])
+      expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
+      expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
+    }
+
+    it('writes nothing when it happens during the device check', async () => {
+      const check = delayAgeCheck()
+      await save()
+      switchAccount()
+      await check.finish()
+      for (const write of [mockCreateUser, mockRecordTerms, mockCompleteIntake])
+        expect(write).not.toHaveBeenCalled()
+      await expectKept()
+    })
+
+    it('saves no plan when it happens while the account is made', async () => {
+      mockCreateUser.mockImplementationOnce(async () => {
+        switchAccount()
+        return 'u1'
+      })
+      await save()
+      expect(mockCreateUser).toHaveBeenCalledWith(expect.objectContaining({ clerkId: 'user_1' }))
+      expect(mockCompleteIntake).not.toHaveBeenCalled()
+      await expectKept()
+    })
+
+    it('records no terms for the other account when this one already existed', async () => {
+      mockCreateUser.mockImplementationOnce(async () => {
+        switchAccount()
+        throw new Error('User already exists')
+      })
+      await save()
+      expect(mockRecordTerms).not.toHaveBeenCalled()
+      await expectKept()
+    })
+
+    it('saves no plan when it happens while terms are accepted', async () => {
+      mockAccount = { _id: 'u1' }
+      mockRecordTerms.mockImplementationOnce(async () => {
+        switchAccount()
+        return { ok: true }
+      })
+      await save()
+      expect(mockRecordTerms).toHaveBeenCalledTimes(1)
+      expect(mockCompleteIntake).not.toHaveBeenCalled()
+      await expectKept()
+    })
+
+    it('does not retry an older server as the other account', async () => {
+      mockCompleteIntake.mockImplementationOnce(async () => {
+        switchAccount()
+        throw new Error('ArgumentValidationError: Object contains extra field `today`')
+      })
+      await save()
+      expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+      await expectKept()
+    })
+
+    it('gives the other account no answers, and keeps them, once the plan is saved', async () => {
+      mockCompleteIntake.mockImplementationOnce(async () => {
+        switchAccount()
+        return { keptExistingProgram: false, intakeResponseId: 'intake_1' }
+      })
+      await save()
+      expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+      expect(mockSetGender).not.toHaveBeenCalled()
+      expect(mockSaveStrength).not.toHaveBeenCalled()
+      await expectKept()
+    })
   })
 
   it('tells the Program tab when an existing program was kept', async () => {
@@ -502,7 +585,7 @@ describe('Save your plan', () => {
   })
 
   it('checks again when terms acceptance finishes after a pause in another tab', async () => {
-    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
     mockAccount = { _id: 'u1' }
     signIn()
     const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
@@ -551,7 +634,7 @@ describe('Save your plan', () => {
   })
 
   it('counts only the successful signed-in retry and waits for Convex before completing', async () => {
-    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
     signIn()
     const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
     let finishSave = () => {}
@@ -588,7 +671,7 @@ describe('Save your plan', () => {
   it.each([true, false])(
     'does not use later consent for a pending save (initially opted out: %s)',
     async (initialOptOut) => {
-      mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+      mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
       signIn()
       let finishSave!: () => void
       mockCompleteIntake.mockImplementationOnce(
@@ -663,7 +746,7 @@ describe('Save your plan', () => {
   })
 
   it('counts a saved plan once even when navigation fails and the athlete retries', async () => {
-    mockSignedIn = { primaryEmailAddress: { emailAddress: 'a@b.co' } }
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
     signIn()
     router.replace.mockImplementationOnce(() => {
       throw new Error('navigation failed')
@@ -765,7 +848,7 @@ describe('Save your plan', () => {
   })
 
   it('saves to the signed-in account, or lets the athlete switch', async () => {
-    mockSignedIn = { primaryEmailAddress: { emailAddress: 'wrong@b.co' } }
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'wrong@b.co' } }
     signIn()
     await show()
     expect(screen.getByText('Signed in as wrong@b.co')).toBeTruthy()

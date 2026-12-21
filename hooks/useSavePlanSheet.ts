@@ -19,7 +19,7 @@ import type { GenderAnswer } from '../lib/gender'
 import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
-import { useSavePlan } from './useSavePlan'
+import { AccountChangedError, useSavePlan } from './useSavePlan'
 
 /** The props `SavePlanSheet` takes from the adapter (everything but sport and scheme). */
 export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | 'testID'>
@@ -102,21 +102,30 @@ export function useSavePlanSheet({
     setAccountExists(false)
   }
 
-  const finish = async (method: AuthMethod, account: { email?: string; name?: string }) => {
+  /**
+   * `clerkId` is the account being saved to, read by the caller before it
+   * awaits anything else: a switch in another tab must not redirect the save.
+   */
+  const finish = async (
+    method: AuthMethod,
+    clerkId: string | undefined,
+    account: { email?: string; name?: string }
+  ) => {
     reset()
     if (await enrollmentBlocked()) return
     setStep('saving')
-    const accountId = clerk.user?.id
     // Not capturePeriod: a new sign-up reaches here while capture waits for
     // the account to load, which would drop every new athlete's completion.
     const period = analytics.consentPeriod
     try {
-      const { keptExistingProgram } = await savePlan({ ...account, gender })
+      if (!clerkId) throw new Error('Not signed in.')
+      const { keptExistingProgram } = await savePlan({ ...account, clerkId, gender })
       // A failed redirect leaves this sheet available for retry. The save
       // already succeeded, so count it only once for this account.
-      if (completedFor.current !== accountId) {
-        completedFor.current = accountId ?? null
-        if (accountId === clerk.user?.id) {
+      const sameAccount = clerk.user?.id === clerkId
+      if (completedFor.current !== clerkId) {
+        completedFor.current = clerkId
+        if (sameAccount) {
           analytics.trackFirstRunCompleted(
             {
               auth_method: method,
@@ -127,6 +136,9 @@ export function useSavePlanSheet({
           )
         }
       }
+      // Someone else is signed in now: their Program tab isn't this plan, and
+      // the answers stay for whoever saves them next.
+      if (!sameAccount) throw new AccountChangedError()
       // Land on the Program tab. Nothing starts by itself; Day 1 waits there.
       router.replace({
         pathname: '/(athlete)/program',
@@ -157,7 +169,7 @@ export function useSavePlanSheet({
       }
       await result.setActive!({ session: sessionId })
       const su = result.signUp
-      await finish(strategy === 'oauth_google' ? 'google' : 'apple', {
+      await finish(strategy === 'oauth_google' ? 'google' : 'apple', clerk.user?.id, {
         email: su?.emailAddress ?? undefined,
         name: `${su?.firstName ?? ''} ${su?.lastName ?? ''}`.trim() || undefined,
       })
@@ -253,7 +265,7 @@ export function useSavePlanSheet({
         return
       }
       await setActive({ session: attempt.createdSessionId })
-      await finish('email', { email, name })
+      await finish('email', clerk.user?.id, { email, name })
     } catch (err) {
       setError(getVerificationErrorMessage(err))
     }
@@ -302,7 +314,7 @@ export function useSavePlanSheet({
       setStep('choose')
     },
     onSaveSignedIn: () =>
-      void submit(() => finish('existing_session', { name: name || undefined })),
+      void submit(() => finish('existing_session', clerkUser?.id, { name: name || undefined })),
     onSwitchAccount: () => void submit(() => clerk.signOut()),
     onSignInInstead: () => {
       if (inFlight.current) return
@@ -316,8 +328,12 @@ export const ENROLLMENT_BLOCKED = 'Go back and answer every question before savi
 
 export const SAVE_PLAN_FAILED = "We couldn't save your plan. Check your connection and try again."
 
+export const ACCOUNT_CHANGED =
+  'The signed-in account changed while your plan was saving. Your answers are still here. Check the account, then save again.'
+
 /** The server's own words when the plan has no workout to start on; connection advice otherwise. */
 export function savePlanErrorMessage(error: unknown): string {
+  if (error instanceof AccountChangedError) return ACCOUNT_CHANGED
   if (error instanceof ConvexError) {
     const data = error.data as unknown
     const message =

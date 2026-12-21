@@ -16,6 +16,14 @@ export interface SavePlanResult {
   keptExistingProgram: boolean
 }
 
+/** Another account became active during the save. Nothing more is written, and the draft stays. */
+export class AccountChangedError extends Error {
+  constructor() {
+    super('The account changed during the save.')
+    this.name = 'AccountChangedError'
+  }
+}
+
 /**
  * Saves the First Run draft to the signed-in account: creates the Convex
  * user if this is a new account (recording the athlete's terms acceptance),
@@ -23,6 +31,10 @@ export interface SavePlanResult {
  * the athlete ticks the acceptance checkbox.
  * Call it once the Clerk session is active. The caller navigates on, then
  * clears the draft, so the reveal never flashes empty.
+ *
+ * `clerkId` is the account the athlete chose. Every write takes its caller
+ * from the live session, and another tab can change that between two of them,
+ * so the session is compared with it before each one.
  */
 export function useSavePlan() {
   const { draft, ageCheckMatches } = useFirstRunDraft()
@@ -47,6 +59,7 @@ export function useSavePlan() {
 
   return useCallback(
     async (account: {
+      clerkId: string
       email?: string
       name?: string
       /** Left out when the athlete skipped the question, so a saved value stays. */
@@ -56,15 +69,17 @@ export function useSavePlan() {
       if (!(await waitFor(() => authed.current)))
         throw new Error('Sign-in is taking too long. Try again.')
 
-      // Each server round trip can outlive a pause in another tab or a
-      // youth check's calendar month. Validate before each new write.
-      const requireCurrentCheck = () => {
+      // Each server round trip can outlive an account switch or a pause in
+      // another tab, or a youth check's calendar month. Validate before each
+      // new write.
+      const isSameAccount = () => clerk.user?.id === account.clerkId
+      const requireReady = () => {
+        if (!isSameAccount()) throw new AccountChangedError()
         if (!ageCheckMatches(draft) || !isComplete(draft.answers))
           throw new Error('Your answers are incomplete.')
       }
-      requireCurrentCheck()
-      const clerkUser = clerk.user
-      if (!clerkUser) throw new Error('Not signed in.')
+      requireReady()
+      const clerkUser = clerk.user!
 
       // Only the age group goes with the acceptance, never a birth date.
       const termsAcceptance = { termsVersion: TERMS_VERSION, ageGroup: draft.answers.ageGroup }
@@ -72,7 +87,7 @@ export function useSavePlan() {
       if (!user) {
         try {
           await createUser({
-            clerkId: clerkUser.id,
+            clerkId: account.clerkId,
             email: clerkUser.primaryEmailAddress?.emailAddress || account.email || '',
             name: account.name || clerkUser.fullName || clerkUser.firstName || 'Athlete',
             role: 'client',
@@ -86,11 +101,11 @@ export function useSavePlan() {
       }
       // An account made before this save (or on a retry) records it here.
       if (!created) {
-        requireCurrentCheck()
+        requireReady()
         await recordTermsAcceptance({ termsAcceptance })
       }
 
-      requireCurrentCheck()
+      requireReady()
 
       const now = new Date()
       const args = intakeArgs(draft.answers, now)
@@ -107,11 +122,12 @@ export function useSavePlan() {
         // The app ships before the server (docs/BUILDS.md): an older
         // completeIntake rejects the day fields, so save without them.
         if (!rejectsLocalDayArgs(error)) throw error
-        requireCurrentCheck()
+        requireReady()
         result = await completeIntake(base)
         // An old server can keep a half-saved program without repairing it.
         // State requires the completion marker, the calendar requires the intake.
         if (result.keptExistingProgram) {
+          requireReady()
           const state = await convex.query(api.userPrograms.getCurrentProgramState, {})
           if (!state || !(await convex.query(api.workoutCalendar.getFullProgramCalendar, {}))) {
             throw new Error('The existing program is incomplete.', { cause: error })
@@ -121,7 +137,7 @@ export function useSavePlan() {
       // The plan is saved. The optional gender never holds it up or fails it,
       // even on a server without setGender; Profile can set it later.
       // An account that changed during the save gets no one else's answer.
-      if (account.gender && clerk.user?.id === clerkUser.id && ageCheckMatches(draft)) {
+      if (account.gender && isSameAccount() && ageCheckMatches(draft)) {
         setGender({ gender: genderToSave(account.gender) }).catch(() =>
           console.error('Saving the optional profile answer failed')
         )
@@ -129,11 +145,7 @@ export function useSavePlan() {
       // Same rule for the strength answer: recorded beside the new intake, and
       // nothing in the plan waits for it. A kept program keeps its own intake.
       const { strengthTrainingExperience } = draft.answers
-      if (
-        strengthTrainingExperience &&
-        !result.keptExistingProgram &&
-        clerk.user?.id === clerkUser.id
-      ) {
+      if (strengthTrainingExperience && !result.keptExistingProgram && isSameAccount()) {
         saveStrengthTrainingExperience({
           intakeResponseId: result.intakeResponseId,
           strengthTrainingExperience,
