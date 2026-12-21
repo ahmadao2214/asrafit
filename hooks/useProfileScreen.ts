@@ -113,17 +113,10 @@ export function useProfileScreen() {
       try {
         if (entries.length === 1) {
           const [{ slug, oneRepMax }] = entries
-          await setMaxBySlug({
-            exerciseSlug: slug,
-            oneRepMax,
-            source: 'user_input',
-          })
+          await setMaxBySlug({ exerciseSlug: slug, oneRepMax, source: 'user_input' })
         } else {
           const { summary } = await setMultipleMaxes({
-            maxes: entries.map(({ slug, oneRepMax }) => ({
-              exerciseSlug: slug,
-              oneRepMax,
-            })),
+            maxes: entries.map(({ slug, oneRepMax }) => ({ exerciseSlug: slug, oneRepMax })),
           })
           if (summary.created + summary.updated !== entries.length) {
             setError('Some lifts could not be saved. Check the values and try again.')
@@ -231,51 +224,57 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
  */
 function useNameSheet(userId: Id<'users'> | undefined, current: string) {
   const setName = useMutation(api.users.setName)
-  const [open, setOpen] = useState(false)
+  const [openedFor, setOpenedFor] = useState<Id<'users'>>()
   // The name as the sheet opened, kept through the exit animation.
   const [saved, setSaved] = useState('')
+  const [submitted, setSubmitted] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The account the open sheet edits, captured when it opened.
-  const openedFor = useRef<Id<'users'> | undefined>(undefined)
   // The save in flight, if any. Only that save may finish it.
   const inFlight = useRef<{ owner: Id<'users'> } | null>(null)
 
   useEffect(() => {
-    openedFor.current = undefined
     inFlight.current = null
-    setOpen(false)
+    setSubmitted(undefined)
+    setOpenedFor(undefined)
     setSaving(false)
     setError(null)
   }, [userId])
 
   return {
-    open,
+    open: !!userId && openedFor === userId,
     saved,
+    submitted,
     saving,
     error,
     /** Remounts the editor per account, so a draft never carries across. */
     key: userId ?? 'signed-out',
     edit: () => {
-      if (inFlight.current || !userId) return
-      openedFor.current = userId
-      setSaved(current)
-      setError(null)
-      setOpen(true)
+      if (!userId) return
+      if (!inFlight.current) setSaved(current)
+      setOpenedFor(userId)
     },
     close: () => {
-      if (!inFlight.current) setOpen(false)
+      setOpenedFor(undefined)
+      if (!inFlight.current) {
+        setError(null)
+        setSubmitted(undefined)
+      }
     },
     save: async (name: string) => {
-      const owner = openedFor.current
+      const owner = openedFor
       if (inFlight.current || !owner || owner !== userId) return
       const token = { owner }
       inFlight.current = token
+      setSubmitted(name)
       setSaving(true)
       setError(null)
       try {
         await setName({ name, expectedUserId: owner })
-        if (inFlight.current === token) setOpen(false)
+        if (inFlight.current === token) {
+          setSubmitted(undefined)
+          setOpenedFor(undefined)
+        }
       } catch {
         if (inFlight.current === token)
           setError('Could not save. Check your connection and try again.')

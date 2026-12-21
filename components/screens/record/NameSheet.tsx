@@ -19,6 +19,7 @@ export interface NameSheetProps {
   scheme: Scheme
   /** The saved name as the sheet opened. */
   saved: string
+  submitted?: string
   /** Shown read-only: changing the email comes later. */
   email?: string | null
   onSave: (name: string) => void
@@ -29,15 +30,16 @@ export interface NameSheetProps {
 
 function NameEditor({
   saved,
+  submitted,
   email,
   onSave,
   saving = false,
   error,
   testID,
-}: Pick<NameSheetProps, 'saved' | 'email' | 'onSave' | 'saving' | 'error'> & {
+}: Pick<NameSheetProps, 'saved' | 'submitted' | 'email' | 'onSave' | 'saving' | 'error'> & {
   testID: string
 }) {
-  const [draft, setDraft] = useState(saved)
+  const [draft, setDraft] = useState(submitted ?? saved)
   const name = normalizeProfileName(draft)
   // Compare trimmed to trimmed: padding alone, on either side, isn't a change.
   const canSave = name !== null && name !== saved.trim() && !saving
@@ -103,12 +105,10 @@ export function NameSheet({
         sport={sport}
         scheme={scheme}
         title="Name"
-        dismissOnSnapToBottom={!editor.saving}
         testID={testID}
         headerAction={
           <TextAction
-            label="Cancel"
-            disabled={editor.saving}
+            label={editor.saving ? 'Close' : 'Cancel'}
             onPress={() => onOpenChange(false)}
             testID={`${testID}-cancel`}
           />

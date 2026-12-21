@@ -212,6 +212,41 @@ describe('Profile name', () => {
     expect(view.getByTestId('name-sheet-input').props.value).toBe('Test Athlete')
   })
 
+  it('can close and reopen a pending rename without submitting twice', async () => {
+    let finish!: () => void
+    mockSetName.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)))
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Jordan Lee')
+    fireEvent.press(view.getByTestId('name-sheet-save'))
+    fireEvent.press(view.getByText('Close'))
+    expect(view.queryByTestId('name-sheet-input')).toBeNull()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Jordan Lee')
+    expect(view.getByTestId('name-sheet-input').props.editable).toBe(false)
+    fireEvent.press(view.getByTestId('name-sheet-save'))
+    expect(mockSetName).toHaveBeenCalledTimes(1)
+    await act(async () => finish())
+    expect(view.queryByTestId('name-sheet-input')).toBeNull()
+  })
+
+  it('keeps a failed background save available to retry after reopening', async () => {
+    let reject!: (reason: Error) => void
+    mockSetName.mockImplementationOnce(() => new Promise((_, fail) => (reject = fail)))
+    const view = renderProfile()
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    fireEvent.changeText(view.getByTestId('name-sheet-input'), 'Jordan Lee')
+    fireEvent.press(view.getByTestId('name-sheet-save'))
+    fireEvent.press(view.getByText('Close'))
+    await act(async () => reject(new Error('offline')))
+    fireEvent.press(view.getByTestId('profile-title-action'))
+    expect(view.getByTestId('name-sheet-input').props.value).toBe('Jordan Lee')
+    expect(view.getByTestId('name-sheet-error')).toBeTruthy()
+    await act(async () => fireEvent.press(view.getByTestId('name-sheet-save')))
+    expect(mockSetName).toHaveBeenCalledTimes(2)
+    expect(view.queryByTestId('name-sheet-input')).toBeNull()
+  })
+
   it('keeps the draft for a retry when the save fails', async () => {
     mockSetName.mockRejectedValueOnce(new Error('offline'))
     const view = renderProfile()

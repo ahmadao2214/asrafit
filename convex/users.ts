@@ -430,9 +430,7 @@ export const deleteMyAccount = action({
     if (!identity) throw new Error('Not authenticated')
     const clerkId = identity.subject
 
-    const blocker = await ctx.runQuery(internal.users.accountDeletionBlocker, {
-      clerkId,
-    })
+    const blocker = await ctx.runQuery(internal.users.accountDeletionBlocker, { clerkId })
     if (blocker === 'trainer_data') throw trainerDataError()
 
     const secretKey = process.env.CLERK_SECRET_KEY

@@ -101,6 +101,7 @@ export default function ProfilePage() {
               sport={screen.sport}
               scheme={screen.scheme}
               saved={name.saved}
+              submitted={name.submitted}
               email={screen.profile.email}
               onSave={name.save}
               saving={name.saving}
