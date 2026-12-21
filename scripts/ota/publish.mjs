@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { profileForChannel, runtimeEnv } from '../release/channel-env.mjs'
 import { releaseEnvProblems, sharedBackendProblems } from '../release/env-check.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -51,27 +52,6 @@ export function parseArgs(argv) {
     throw new Error(`--platform is one of ${PLATFORMS.join(', ')}`)
   }
   return options
-}
-
-/**
- * The build profile that listens on a channel, with the env its builds were
- * made with, the EAS environment its stored variables come from (a profile
- * not named after one, like testflight, says so with `environment`), and
- * whether its builds go to the App Store side (TestFlight), not internal.
- */
-export function profileForChannel(easJson, channel) {
-  const found = Object.entries(easJson.build).find(([, profile]) => profile.channel === channel)
-  if (!found) throw new Error(`No eas.json build profile uses the channel "${channel}"`)
-  const [name, profile] = found
-  if (!profile.env?.EXPO_PUBLIC_CONVEX_URL) {
-    throw new Error(`eas.json profile "${name}" has no EXPO_PUBLIC_CONVEX_URL`)
-  }
-  return {
-    name,
-    env: profile.env,
-    environment: profile.environment ?? name,
-    store: profile.distribution !== 'internal',
-  }
 }
 
 const ENV_MARK = 'OTA_ENV:'
@@ -186,8 +166,8 @@ function run(command, args, { env, quiet = false } = {}) {
   return result
 }
 
-function output(command, args) {
-  const result = run(command, args, { quiet: true })
+function output(command, args, { env } = {}) {
+  const result = run(command, args, { env, quiet: true })
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`)
   }
@@ -223,7 +203,9 @@ async function main() {
   }
 
   const { runtimeVersion } = JSON.parse(
-    output('npx', ['expo-updates', 'runtimeversion:resolve', '--platform', platform])
+    output('npx', ['expo-updates', 'runtimeversion:resolve', '--platform', platform], {
+      env: runtimeEnv(easJson, channel),
+    })
   )
   // CI: a merge run and an hourly run can plan the same commit; publish it once
   if (skipIfSuperseded) {

@@ -22,6 +22,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runtimeEnv } from './channel-env.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -262,13 +263,15 @@ function output(command, args, { cwd = ROOT, env = process.env } = {}) {
 
 const eas = (flags) => ['--yes', 'eas-cli@latest', ...flags.split(' ')]
 
-/** The runtime version (native fingerprint) of the checkout at `cwd`. */
+/** The runtime version (native fingerprint) a build from the checkout at `cwd` gets. */
 function runtimeVersion(cwd, platform) {
+  const easJson = JSON.parse(fs.readFileSync(path.join(cwd, 'eas.json'), 'utf8'))
   const printed = output(
     'npx',
     ['expo-updates', 'runtimeversion:resolve', '--platform', platform],
     {
       cwd,
+      env: runtimeEnv(easJson, CHANNELS[platform]),
     }
   )
   return JSON.parse(printed).runtimeVersion

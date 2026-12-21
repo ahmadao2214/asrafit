@@ -132,9 +132,9 @@ describe('releaseEnvProblems', () => {
   })
 })
 
-// The repo's eas.json with production moved to a production Clerk instance
-// while preview keeps the dev instance on the same Convex deployment: the
-// mixed setup a single-issuer deployment can't serve.
+// The repo's eas.json with production on another Clerk instance than preview
+// and TestFlight, all on the same Convex deployment: the mixed setup a
+// single-issuer deployment can't serve.
 const mixedRepoEasJson = () => {
   const copy = JSON.parse(JSON.stringify(repoEasJson))
   copy.build.production.env = {
@@ -244,8 +244,8 @@ describe('runCheck as the EAS build hook', () => {
   })
 
   it("blocks a production build with a production key on preview's shared deployment", () => {
-    // The repo today: preview and production on one Convex deployment, dev key.
-    // An EAS variable gives production the live key; preview stays on dev.
+    // Every profile shares one Convex deployment. An EAS variable gives
+    // production another instance's key; preview keeps the one in eas.json.
     const env = {
       ...productionEnv({
         EXPO_PUBLIC_CONVEX_URL: repoEasJson.build.production.env.EXPO_PUBLIC_CONVEX_URL,
@@ -290,14 +290,17 @@ describe('runCheck against eas.json', () => {
 })
 
 describe("the repo's eas.json", () => {
-  it('keeps Apple hidden in both profiles pending provider verification (#304)', () => {
-    expect(repoEasJson.build.preview.env.EXPO_PUBLIC_APPLE_SIGN_IN).toBe('0')
-    expect(repoEasJson.build.production.env.EXPO_PUBLIC_APPLE_SIGN_IN).toBe('0')
-  })
-
-  it('keeps preview passing its own check', () => {
-    expect(runCheck({ argv: ['--profile', 'preview'], env: {}, easJson: repoEasJson }).code).toBe(0)
-  })
+  // Convex trusts only the production instance since the cutover, so a profile
+  // left on the dev key would ship an app nobody can sign in to
+  it.each(['preview', 'testflight', 'production'])(
+    'signs %s in with the production instance, with Apple on',
+    (profile) => {
+      const { env } = repoEasJson.build[profile]
+      expect(clerkInstanceKind(env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY)).toBe('live')
+      expect(releaseEnvProblems(env, { profile: 'production' })).toEqual([])
+      expect(sharedBackendProblems(repoEasJson, { profile })).toEqual([])
+    }
+  )
 })
 
 describe('updateEnvProblems (ota:publish)', () => {

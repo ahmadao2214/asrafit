@@ -2,15 +2,16 @@
 
 The plan for moving the iPhone app from the Clerk development instance to a
 production instance, without losing any athlete's plan, settings or History.
-It also covers Sign in with Apple. **The production switch has not run.** A production
-change, a data migration, a DNS change or a deletion each needs Azhar's
-approval first.
+It also covers Sign in with Apple. **The switch has run:** production Convex
+trusts only the production Clerk instance. TestFlight 84 and Android 14 were
+built for it, and since December 21 the `preview`, `testflight` and `production`
+profiles in `eas.json` all use its key with `EXPO_PUBLIC_APPLE_SIGN_IN=1`. The
+rest of this page is the plan that led there and the way back. Another
+production change, a data migration, a DNS change or a deletion each needs
+Azhar's approval first.
 
-The development Clerk instance now allows `wanderfit://oauth`. Both checked-in
-profiles keep `EXPO_PUBLIC_APPLE_SIGN_IN=0` while Apple verification is open
-in #304. Use an isolated candidate with Apple enabled to test the provider,
-including Hide My Email and a fresh sign-in to the same program and History.
-Production builds and updates still require Apple to be enabled.
+Older builds, and an update exported with the development key, can't sign in.
+The device checks for Apple, including Hide My Email, stay open in #304.
 
 ## Require the update before moving accounts
 
@@ -54,17 +55,15 @@ and logs. Where this guide names a value, it names the variable, not the value.
 |------|-------|---------------|
 | `eas-build-pre-install` hook | `package.json` → `scripts/release/env-check.mjs --eas-hook` | A **production** EAS build whose effective env (eas.json plus EAS environment variables) has a `pk_test_` key, a Clerk development host, no Convex URL, a verification backend, or Apple off. Other profiles skip it. |
 | `bun run release:check-env` | `scripts/release/env-check.mjs` | The same check against an eas.json profile, before you tag a release. Set `CONVEX_CLERK_ISSUER` to the deployment's `CLERK_JWT_ISSUER_DOMAIN` to also prove the app and Convex trust the same Clerk instance. |
-| Shared deployment | `scripts/release/env-check.mjs` (`sharedBackendProblems`), in the hook, `release:check-env` and `ota:publish` | **Fails** when the checked profile shares a Convex deployment with another eas.json profile that signs in with a different Clerk instance (today: preview on the dev instance, production on the production instance, one deployment). The hook compares the build's effective env with eas.json. EAS environment variables for the *other* profiles are not visible to it, so check those by hand with `eas env:list`. |
+| Shared deployment | `scripts/release/env-check.mjs` (`sharedBackendProblems`), in the hook, `release:check-env` and `ota:publish` | **Fails** when the checked profile shares a Convex deployment with another eas.json profile that signs in with a different Clerk instance. The hook compares the build's effective env with eas.json. EAS environment variables for the *other* profiles are not visible to it, so check those by hand with `eas env:list`. |
 | `bun run ota:publish` | `scripts/ota/publish.mjs` | A production update built with the wrong identity env, or onto a shared deployment as above. `--dry-run` reports it as a warning. |
 | Single issuer | `convex/auth.config.ts` | Trusts only `CLERK_JWT_ISSUER_DOMAIN`. There is no transition issuer. |
 | Apple gate | `lib/appleSignIn.ts`, `eas.json` | Apple shows on iPhone in both the First Run save sheet and returning sign-in when `EXPO_PUBLIC_APPLE_SIGN_IN=1`. Android and the web keep Google and email codes. |
 
 The checks print variable names only, never values.
 
-**Until the production values are in place, production builds and production
-OTA updates stop at the gate.** That is the intended safe failure. To ship
-before the cutover, Azhar has to decide it and change the gate on purpose. Don't
-bypass it quietly.
+**Without the production values, production builds and production OTA updates
+stop at the gate.** That is the intended safe failure. Don't bypass it quietly.
 
 ## Map of the identity setup
 

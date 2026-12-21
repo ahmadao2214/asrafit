@@ -12,9 +12,9 @@ import {
   exportEnv,
   launchBundle,
   parseArgs,
-  profileForChannel,
   updateEnvProblems,
 } from './publish.mjs'
+import { profileForChannel, runtimeEnv } from '../release/channel-env.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
@@ -61,6 +61,19 @@ describe('ota:publish env', () => {
       environment: 'preview',
       store: false,
     })
+  })
+
+  it("resolves a channel's runtime version with its builds' env, not the shell's", () => {
+    const shell = { PATH: '/bin', EXPO_PUBLIC_APPLE_SIGN_IN: '0' }
+    for (const channel of ['testflight', 'preview', 'production']) {
+      expect(runtimeEnv(easJson, channel, shell)).toEqual({
+        PATH: '/bin',
+        ...profileForChannel(easJson, channel).env,
+        EXPO_NO_DOTENV: '1',
+      })
+    }
+    // The Apple entitlement is part of the native code: 1 keeps it, as in builds 84 and 14
+    expect(runtimeEnv(easJson, 'testflight', shell).EXPO_PUBLIC_APPLE_SIGN_IN).toBe('1')
   })
 
   it('refuses a channel with no builds or no backend address', () => {
