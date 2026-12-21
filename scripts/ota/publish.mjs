@@ -166,12 +166,21 @@ export function shouldSkip(problems, { store }) {
   return store ? supersededOnly(problems) : problems.includes(NOT_LATEST)
 }
 
-function run(command, args, { env, quiet = false } = {}) {
+/**
+ * The env for reading what EAS stores: `env:exec` passes the shell's variables through, so an
+ * Apple flag set here would look like a stored one.
+ */
+export function storedEnvProbe(base = process.env) {
+  const { EXPO_PUBLIC_APPLE_SIGN_IN: _shell, ...rest } = base
+  return rest
+}
+
+function run(command, args, { env, base = process.env, quiet = false } = {}) {
   const result = spawnSync(command, args, {
     cwd: ROOT,
     // Only the guard reads the local issuer. Keep it out of Expo and let
     // env:exec report the EAS value independently for conflict detection.
-    env: { ...process.env, ...env, CONVEX_CLERK_ISSUER: undefined },
+    env: { ...base, ...env, CONVEX_CLERK_ISSUER: undefined },
     encoding: 'utf8',
     stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     maxBuffer: 64 * 1024 * 1024,
@@ -180,8 +189,8 @@ function run(command, args, { env, quiet = false } = {}) {
   return result
 }
 
-function output(command, args, { env } = {}) {
-  const result = run(command, args, { env, quiet: true })
+function output(command, args, { env, base } = {}) {
+  const result = run(command, args, { env, base, quiet: true })
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`)
   }
@@ -255,7 +264,8 @@ async function main() {
     eas(
       `env:exec ${environment} --non-interactive`,
       `node -e "console.log('\\n${ENV_MARK}' + JSON.stringify(process.env))"`
-    )
+    ),
+    { base: storedEnvProbe() }
   )
   const publicEnv = exportEnv(printedEnv, env)
   const storedProblems = storedFlagProblems(printedEnv, env)

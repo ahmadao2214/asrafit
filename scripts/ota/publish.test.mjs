@@ -12,6 +12,7 @@ import {
   exportEnv,
   launchBundle,
   parseArgs,
+  storedEnvProbe,
   storedFlagProblems,
   updateEnvProblems,
 } from './publish.mjs'
@@ -111,6 +112,12 @@ describe('ota:publish stored Apple flag', () => {
     expect(storedFlagProblems(printed({ EXPO_PUBLIC_APPLE_SIGN_IN: '0' }), env)).toEqual([
       "the EXPO_PUBLIC_APPLE_SIGN_IN stored on EAS differs from eas.json's",
     ])
+  })
+
+  it("does not mistake the shell's own flag for a stored one", () => {
+    const shell = { PATH: '/bin', EXPO_PUBLIC_APPLE_SIGN_IN: '0' }
+    expect(storedEnvProbe(shell)).toEqual({ PATH: '/bin' })
+    expect(storedFlagProblems(printed(storedEnvProbe(shell)), env)).toEqual([])
   })
 
   it('passes when nothing is stored or it agrees', () => {
