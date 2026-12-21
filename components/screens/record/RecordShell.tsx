@@ -150,7 +150,12 @@ function RecordShellInner({
                       <Display minW={0} shrink={1} testID={`${testID}-title`}>
                         {title}
                       </Display>
-                      <Pencil size={16} color={roles.marker} accessible={false} />
+                      <Pencil
+                        size={16}
+                        color={roles.marker}
+                        accessible={false}
+                        style={{ flexShrink: 0 }}
+                      />
                     </XStack>
                   </Pressable>
                 ) : title ? (
