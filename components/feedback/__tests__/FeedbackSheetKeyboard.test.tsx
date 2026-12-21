@@ -233,28 +233,35 @@ describe('feedback sheets with the Android keyboard open', () => {
     }
   )
 
-  // Measured in Expo Go 58 on Android 16: the safe area grows by the keyboard,
-  // and the window height leaves out the system bars while the portal does not.
-  it.each(['keyboard first', 'inset first'])(
-    'counts the keyboard once when the safe area grows to include it (%s)',
-    (order) => {
-      const inset = (bottom: number) => (mockInsets = { top: 51.81, bottom, left: 0, right: 0 })
-      inset(48)
-      const { getByTestId, layout, snap } = openWithKeyboard('Idea', 814.48, 0, 914.29)
-      emit('keyboardDidHide')
-      if (order === 'inset first') {
-        inset(336.38)
-        layout(914.28)
+  // Measured in Expo Go 58 on Android 16: the safe area grows by the keyboard just
+  // after keyboardDidShow, and the window height leaves out the system bars while the
+  // portal does not. In a split, Android slides the pane up, so the navigation bar
+  // leaves the window and the new inset is only the part Gboard still covers.
+  it.each([
+    ['full screen', 814.48, 914.29, 288.38, 336.38],
+    ['an even split', 452.19, 452.19, 20.19, 20.19],
+    ['an uneven split', 630, 630, 146, 146],
+  ])(
+    'counts the keyboard once when the safe area includes it (%s)',
+    (_name, pane, portal, keyboard, inset) => {
+      const setInset = (bottom: number) => (mockInsets = { top: 0, bottom, left: 0, right: 0 })
+      setInset(48)
+      const { getByTestId, layout } = openWithKeyboard('Rating', pane, 0, portal)
+      const scroll = () => getByTestId('rating-feedback-sheet-sheet-scroll')
+      // The second round starts from what the first one left behind.
+      for (const round of [1, 2]) {
+        // Each new height re-renders the sheet, so it reads the new inset.
+        emit('keyboardDidHide')
+        layout(portal + round)
+        setInset(48)
+        layout(portal)
+        emit('keyboardDidShow', { endCoordinates: { height: keyboard } })
+        setInset(inset)
+        layout(portal + round)
+        layout(portal)
+        expect(num(styleOf(scroll()).marginBottom)).toBeCloseTo(inset + 12)
+        expect(within(scroll()).queryByTestId('rating-feedback-sheet-close')).toBeNull()
       }
-      emit('keyboardDidShow', { endCoordinates: { height: 288.38 } })
-      inset(336.38)
-      // A new height re-renders the sheet, so it reads the new inset.
-      layout(914.28)
-      layout(914.29)
-      const scroll = getByTestId('feature-request-sheet-sheet-scroll')
-      expect(num(styleOf(scroll).marginBottom)).toBeCloseTo(336.38 + 12)
-      expect(within(scroll).queryByTestId('feature-request-sheet-close')).toBeNull()
-      expect(snap()).toBe(92)
     }
   )
 

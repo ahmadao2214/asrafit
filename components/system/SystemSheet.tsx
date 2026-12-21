@@ -107,12 +107,14 @@ export function SystemSheet({
   const resizedBy = viewportHeight > 0 ? Math.max(0, paneHeight - viewportHeight) : 0
   // The IME height excludes the navigation bar, so add its inset. Read it live:
   // it changes with the pane, and the two events arrive in either order. Some
-  // Android hosts (seen in Expo Go 58) also grow the inset by the keyboard. Then
-  // it exceeds the smallest inset so far by that height and is the whole overlap.
-  const [smallestInset, setSmallestInset] = useState(insets.bottom)
-  if (insets.bottom < smallestInset) setSmallestInset(insets.bottom)
+  // Android hosts (seen in Expo Go 58) put the keyboard in the inset right after
+  // keyboardDidShow. Then it is the whole overlap: at least the keyboard's height,
+  // and no longer the resting inset, which a short keyboard toolbar leaves alone.
+  const [restingInset, setRestingInset] = useState(insets.bottom)
+  if (!isKeyboardVisible && insets.bottom !== restingInset) setRestingInset(insets.bottom)
   const isCovered = avoidKeyboard && keyboardHeight !== null && keyboardHeight > 0
-  const insetHasKeyboard = isCovered && insets.bottom > smallestInset + keyboardHeight - 1
+  const insetHasKeyboard =
+    isCovered && insets.bottom > keyboardHeight - 1 && insets.bottom !== restingInset
   const overlap = isCovered ? insets.bottom + (insetHasKeyboard ? 0 : keyboardHeight) : 0
   const keyboardInset = Math.max(0, overlap - resizedBy)
   // In a short pane the header and the keyboard can leave no room for the form.
