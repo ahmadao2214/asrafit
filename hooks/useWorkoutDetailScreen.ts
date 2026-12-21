@@ -254,6 +254,8 @@ export function useWorkoutDetailScreen(
                     primaryLabel: null,
                   })
                 : null,
+            // The real exercise's slug: the sheet's form demo picks its clip from it
+            demoSlug: openExercise?.exercise?.slug ?? null,
             onClose: () => setLiftOpen(false),
           },
           warmupSheet: {

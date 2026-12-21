@@ -49,6 +49,28 @@ url: ${VERIFY_URL}
     timeout: 15000
 - assertVisible:
     id: workout-detail-title
+# A lift row opens its sheet (#343): the prescription in words, never "4 × 6". Web
+# reports the row's label ("Goblet Squat, 4 sets of 8 reps, 35 lb") as its id, and the
+# value's label ("4 sets of 8 reps at 35 lb") as the value's. The form demo needs WebGPU,
+# which a headless browser lacks, so the flow does not wait for the figure.
+- tapOn:
+    id: "workout-detail-lift-(?!sheet)[a-z0-9_]+|.+, \\d+ sets? of .+"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "workout-detail-lift-sheet-prescription-value|\\d+ sets? of .+"
+    timeout: 15000
+- assertVisible:
+    text: "\\d+ sets? of .+"
+- takeScreenshot: 01c-lift-sheet
+- tapOn:
+    id: "workout-detail-lift-sheet-close|Close .+"
+- extendedWaitUntil:
+    notVisible:
+      id: "workout-detail-lift-sheet-prescription-value|\\d+ sets? of .+"
+    timeout: 15000
+- assertVisible:
+    id: workout-detail-title
 - tapOn:
     id: "workout-detail-primary|Start Workout"
 # Web gives the control's accessibility label precedence over its testID
@@ -258,10 +280,16 @@ url: ${VERIFY_URL}
 - assertNotVisible: "Drag to wipe"
 - assertNotVisible: "Hold to clap"
 - assertNotVisible: "Let go to clap"
-# A tap flips the seal to the next card: the summary and Done stay put
+# The board before any touch: its opening card, never a blank seal (#256)
+- takeScreenshot: 03c-finish-board
+# A tap flips the seal to the next card: the summary, the board and Done stay put
 - tapOn:
     id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
 - assertVisible: "Session complete"
+- assertVisible:
+    id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
+- assertVisible:
+    id: "finish-primary|Done"
 - takeScreenshot: 04-finish-summary
 # Leave the summary without Done: open the app again, as closing it or a
 # reload does (#373, #408). The finish write saved the session and advanced

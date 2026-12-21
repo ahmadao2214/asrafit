@@ -2,6 +2,7 @@ import React from 'react'
 import { Platform, Pressable } from 'react-native'
 import { ChevronRight, GripVertical } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
   ActionButton,
@@ -50,6 +51,7 @@ export function SessionRow({
   title,
   supporting,
   value,
+  valueLabel,
   grip,
   children,
   selected = false,
@@ -60,6 +62,8 @@ export function SessionRow({
   title: string
   supporting: string
   value?: string
+  /** Read aloud in place of `value`: "4 sets of 6 reps" for "4 × 6". */
+  valueLabel?: string
   children?: React.ReactNode
   grip: boolean
   selected?: boolean
@@ -96,7 +100,7 @@ export function SessionRow({
         <Pressable
           onPress={onPress}
           accessibilityRole="button"
-          accessibilityLabel={[title, value, supporting].filter(Boolean).join(', ')}
+          accessibilityLabel={[title, valueLabel ?? value, supporting].filter(Boolean).join(', ')}
           style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
         >
           <XStack
@@ -153,8 +157,10 @@ export interface WorkoutDetailScreenProps {
   onOpenLift?: (lift: LiftRow) => void
   /** The warm-up row: open the warm-up in a sheet. */
   onOpenWarmup?: () => void
-  /** The lift opened from its row. */
-  liftSheet?: WorkoutDetailSheet<ExerciseDetailData> | null
+  /** The lift opened from its row, and its slug for the form demo. */
+  liftSheet?: (WorkoutDetailSheet<ExerciseDetailData> & { demoSlug?: string | null }) | null
+  /** Which athlete the lift sheet's form demo draws (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
   /** The warm-up opened from its row. */
   warmupSheet?: WorkoutDetailSheet<WarmupSheetData> | null
   onStartWorkout?: () => void
@@ -182,9 +188,10 @@ function WorkoutDetailInner({
   hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
-  Omit<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet'> & {
-    hiddenFromAccessibility?: boolean
-  }) {
+  Omit<
+    WorkoutDetailScreenProps,
+    'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'athlete'
+  > & { hiddenFromAccessibility?: boolean }) {
   return (
     <TrainingScreen
       sport={sport}
@@ -283,6 +290,7 @@ function WorkoutDetailInner({
                 // A skip stays in the draft until Start; say so on the row now
                 supporting={change?.skipped ? 'Skipped' : lift.note}
                 value={lift.prescription}
+                valueLabel={lift.prescriptionLabel}
                 grip={reorderable}
                 selected={isDragging || isDropTarget}
                 dragHandleProps={dragHandleProps}
@@ -317,6 +325,7 @@ export function WorkoutDetailScreen({
   testID = 'workout-detail',
   liftSheet,
   warmupSheet,
+  athlete,
   ...rest
 }: WorkoutDetailScreenProps) {
   const sheetOpen = Boolean(liftSheet?.open || warmupSheet?.open)
@@ -336,6 +345,8 @@ export function WorkoutDetailScreen({
             scheme={scheme}
             open={liftSheet.open}
             data={liftSheet.data}
+            demoSlug={liftSheet.demoSlug}
+            athlete={athlete}
             onClose={liftSheet.onClose}
             testID={`${testID}-lift-sheet`}
           />

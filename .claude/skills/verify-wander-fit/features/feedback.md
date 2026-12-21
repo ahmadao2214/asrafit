@@ -9,6 +9,7 @@ An athlete rates the app privately, reports a bug, or requests a feature from in
 - `store-review-split`: the native store review (`expo-store-review`) never depends on the private rating. It asks on objective milestones (5th completed workout or 1st completed phase check-in, 90-day cooldown, no wait after a private rating) and only when `EXPO_PUBLIC_ENABLE_STORE_REVIEW` is set.
 - `bug-report` saves the title, details and severity in `bug_reports`. Preview the screen, control, platform, app version and, when signed in, relevant workout, exercise and set. Exclude URLs, replay IDs, credentials and attachments. Profile lets the athlete change the affected screen; the chosen screen is listed first under "Included with your report", because it is sent.
 - `feature-request`: one of six categories, a title and details write to `feature_requests`.
+- `field-cursor` (#387): on Android, deleting in any feedback field keeps the cursor where the athlete put it. The shared `FeedbackField` is uncontrolled there (`defaultValue`), so typed text is never sent back to the native input; iOS and web stay controlled. Each field still stops at its limit. Each sheet keys its fields by draft, so reopening one starts empty.
 - `guards`: `isInternal` is set server-side from verified Clerk emails in Convex `INTERNAL_EMAILS`; 20 submissions a rolling hour by default (`FEEDBACK_RATE_LIMIT_PER_HOUR`: a number, or `off`/`0` for none; internal testers exempt), refused with a ConvexError that says how many minutes to wait; `gppSessionId` must belong to the athlete; triage functions are `internal*` only; `e2e.remove` deletes all four feedback tables for a persona.
 
 ## How to get to it (user POV)
@@ -34,6 +35,7 @@ Preconditions:
 - **Feature request.** It taps the Request a feature row, then `feature-category-progress_maxes`, fills the title and details (`feature-title-input|Idea title`, `feature-details-input|How would this help your training\?`), taps `feature-submit-button|Send idea`, and waits for `Idea sent!` with no `feature-error` (`04-feature-submitted`).
 - Run `node scripts/verify/run.mjs all sign-in today-program history` to check that sign-in, Today, Program, the week schedule and History have no report button. History checks that a completed session’s review has one.
 - **Contextual bug reports.** `node scripts/verify/run.mjs all workout-log-finish` drives them on a fresh persona: on Workout Detail it taps `id: "workout-detail-report|Report a problem with this workout"`, waits for `bug-title-input|Short summary` and `Report a bug` (`01b-detail-report-open`), taps `bug-report-sheet-close|Close`, and waits for the sheet to go with the detail still showing. On Execute, after set 1 is logged, it taps `id: "execute-report|Report a problem with .*"` (`02a-execute-report-open`), closes the sheet the same way, and asserts set 1 is still Done and set 2 still in hand. It doesn't submit from either; submission is covered above. The same journey checks that warm-up, coaching cues and the finish summary have no report button. The completed review is covered by `app/__tests__/workout-detail-report.test.tsx` and `app/__tests__/history-session-review.test.tsx`.
+- **Cursor while deleting (Android).** `node scripts/verify/android.mjs run feedback-cursor` runs `.maestro/native/feedback-cursor.yaml` on the E2E release APK; it is also in the nightly `ANDROID_FLOWS`. It signs in an onboarded persona and opens the three sheets from Profile. In each of the five fields it types `12345678`, deletes two from the end and types `9` (`1234569`), then moves the cursor left three, deletes two and types `0` (`120569`). It closes each sheet without sending. Evidence goes to `e2e-artifacts/android/feedback-cursor/`. `components/feedback/__tests__/FeedbackSheets.test.tsx` checks that typed text is not sent back to the field; Jest can't see the cursor itself.
 - **Side effect.** Each submission is a Convex row (`athlete_ratings`, `bug_reports`, `feature_requests`), covered by `convex/__tests__/feedback.test.ts`. The flow checks the toast that follows each successful send.
 - **Proof.** `e2e-artifacts/feedback/web/<timestamp>/feedback/` holds the four screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/feedback/web/result.json` with `"status": "passed"`.
 
@@ -41,6 +43,7 @@ Preconditions:
 
 ## Gotchas
 
+- Maestro presses keys one at a time, slower than a held Backspace, so a pass of `feedback-cursor` doesn't rule out a jump during fast deletes. Hold Backspace on a device as well.
 - Profile scrolls inside a React Native `ScrollView`, which Maestro web's `scroll` doesn't move. The flow opens `/profile#sign-out` to reach the feedback rows (`.maestro/flow-layout.md`).
 - Each sheet's submit button starts below the 625px web viewport, and Maestro web leaves off-screen elements out. The flow repeats a swipe inside the sheet until the button shows.
 - Each toast covers the center of the next row. The flow waits for it to clear before the next tap.
@@ -48,3 +51,4 @@ Preconditions:
 - On web a labelled control's id is its aria label (`5 stars`, `Send rating`, `Short summary`); on native it is the testID (`rating-star-5`, `rating-submit-button`, `bug-title-input`). Keep both in the selector. The category and severity chips carry no aria label (their text names them), so their testIDs work on both.
 - A persona made outside `e2e.provision` may see the rating prompt on Today, which blocks other taps.
 - The native store review dialog can't be driven from the web harness; it needs a dev client built with `expo-store-review`.
+- In the three submitted screenshots, check that the title and outline match the athlete’s sport and that both lines are legible on the sheet background (#382).

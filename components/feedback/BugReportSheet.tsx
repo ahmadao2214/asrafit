@@ -84,11 +84,13 @@ export function BugReportSheet({
             : {}),
         }
       : undefined
-  const toast = useFeedbackToast()
+  const toast = useFeedbackToast({ sport, scheme })
   const submitBugReport = useMutation(
     api.feedback?.submitBugReport as typeof api.feedback.submitBugReport
   )
 
+  // Counts cleared drafts. It keys the fields, which on Android only take new text on mount
+  const [draft, setDraft] = useState(0)
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
   const [severity, setSeverity] = useState<BugSeverity>('annoying')
@@ -103,6 +105,7 @@ export function BugReportSheet({
       setChoosing(false)
       setTitle('')
       setDetails('')
+      setDraft((count) => count + 1)
       setSeverity(source === 'error_boundary' ? 'blocking' : 'annoying')
       setError(null)
     }
@@ -206,6 +209,8 @@ export function BugReportSheet({
       </YStack>
 
       <FeedbackField
+        androidUncontrolled
+        key={`title-${draft}`}
         label="Short summary"
         value={title}
         inputProps={{ editable: !isSubmitting }}
@@ -215,6 +220,8 @@ export function BugReportSheet({
       />
 
       <FeedbackField
+        androidUncontrolled
+        key={`details-${draft}`}
         label="What happened?"
         placeholder="What were you doing, and what did you expect to see?"
         value={details}
