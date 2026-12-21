@@ -57,7 +57,13 @@ jest.mock('expo-auth-session', () => ({ makeRedirectUri: jest.fn(() => 'wanderfi
 const mockCreateUser = jest.fn(async (_args: unknown) => 'u1')
 const mockRecordTerms = jest.fn(async (_args: unknown) => ({ ok: true }))
 const mockSetGender = jest.fn(async (_args: unknown) => null)
-const mockCompleteIntake = jest.fn(async (_args: unknown) => ({ keptExistingProgram: false }))
+const mockCompleteIntake = jest.fn(
+  async (_args: unknown): Promise<{ keptExistingProgram: boolean; intakeResponseId?: string }> => ({
+    keptExistingProgram: false,
+    intakeResponseId: 'intake_1',
+  })
+)
+const mockSaveStrength = jest.fn(async (_args: unknown) => null)
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: async () => null }),
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
@@ -72,6 +78,7 @@ jest.mock('convex/react', () => ({
     if (name === 'users:createUser') return mockCreateUser
     if (name === 'users:recordTermsAcceptance') return mockRecordTerms
     if (name === 'users:setGender') return mockSetGender
+    if (name === 'userPrograms:saveStrengthTrainingExperience') return mockSaveStrength
     return mockCompleteIntake
   },
 }))
@@ -183,6 +190,57 @@ describe('Save your plan', () => {
     expect(mockCompleteIntake).toHaveBeenCalledWith(
       expect.objectContaining({ equipmentSetup: { mode: 'home', gear: ['band', 'bench'] } })
     )
+  })
+
+  it('records the strength answer after the plan, beside its intake', async () => {
+    await testDraft.current.save({ answers: { strengthTrainingExperience: '1-2' } })
+    await show()
+    await signUpWithEmailCode()
+    // An older server refuses arguments it doesn't know, so the plan never carries it.
+    expect(mockCompleteIntake.mock.calls[0][0]).not.toHaveProperty('strengthTrainingExperience')
+    expect(mockSaveStrength).toHaveBeenCalledWith({
+      intakeResponseId: 'intake_1',
+      strengthTrainingExperience: '1-2',
+    })
+    expect(mockSaveStrength.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockCompleteIntake.mock.invocationCallOrder[0]
+    )
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/strength/i)
+  })
+
+  it('finishes the plan when an older server has no place for the strength answer', async () => {
+    await testDraft.current.save({ answers: { strengthTrainingExperience: '3+' } })
+    mockSaveStrength.mockRejectedValueOnce(new Error('Could not find public function'))
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await show()
+      await signUpWithEmailCode()
+      expect(router.replace).toHaveBeenCalledWith(
+        expect.objectContaining({ pathname: '/(athlete)/program' })
+      )
+      expect(testDraft.current.current()).toBeNull()
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('sends no strength answer for a draft without one', async () => {
+    await show()
+    await signUpWithEmailCode()
+    expect(mockCompleteIntake).toHaveBeenCalled()
+    expect(mockSaveStrength).not.toHaveBeenCalled()
+  })
+
+  it('leaves a kept plan’s intake alone', async () => {
+    await testDraft.current.save({ answers: { strengthTrainingExperience: '3+' } })
+    mockCompleteIntake.mockResolvedValueOnce({
+      keptExistingProgram: true,
+      intakeResponseId: 'intake_old',
+    })
+    await show()
+    await signUpWithEmailCode()
+    expect(mockCompleteIntake).toHaveBeenCalled()
+    expect(mockSaveStrength).not.toHaveBeenCalled()
   })
 
   it('opens on the designed choices, with no skip and no role question', async () => {

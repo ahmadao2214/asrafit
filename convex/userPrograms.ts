@@ -471,6 +471,27 @@ function firstLaunchPatch(
 }
 
 /**
+ * Records how long the athlete has done strength training on the intake they
+ * just saved. A mutation of its own, not a `completeIntake` argument: a server
+ * without it still saves the plan, where an unknown argument would refuse the
+ * whole intake. Nothing in the plan reads it.
+ */
+export const saveStrengthTrainingExperience = mutation({
+  args: {
+    intakeResponseId: v.id('intake_responses'),
+    strengthTrainingExperience: strengthTrainingExperienceValidator,
+  },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const intake = await ctx.db.get(args.intakeResponseId)
+    if (!intake || intake.userId !== user._id) throw new Error('Intake not found')
+    await ctx.db.patch(intake._id, {
+      strengthTrainingExperience: args.strengthTrainingExperience,
+    })
+  },
+})
+
+/**
  * Complete intake and create user program
  *
  * Creates:
@@ -486,9 +507,6 @@ export const completeIntake = mutation({
   args: {
     sportId: v.id('sports'),
     yearsOfExperience: v.number(),
-    // Recorded on the intake only; level and dose come from yearsOfExperience.
-    // Optional because older builds don't send it.
-    strengthTrainingExperience: v.optional(strengthTrainingExperienceValidator),
     preferredTrainingDaysPerWeek: v.number(), // 1-7
     selectedTrainingDays: v.optional(v.array(v.number())), // [1, 3, 5] = Mon, Wed, Fri (0=Sun, 6=Sat)
     equipmentSetup: v.optional(equipmentSetupValidator),
@@ -554,7 +572,6 @@ export const completeIntake = mutation({
           equipmentSetup,
           sportId: args.sportId,
           yearsOfExperience: args.yearsOfExperience,
-          strengthTrainingExperience: args.strengthTrainingExperience,
           preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
           selectedTrainingDays:
             args.selectedTrainingDays ?? getDefaultTrainingDays(args.preferredTrainingDaysPerWeek),
@@ -620,7 +637,6 @@ export const completeIntake = mutation({
       userId: user._id,
       sportId: args.sportId,
       yearsOfExperience: args.yearsOfExperience,
-      strengthTrainingExperience: args.strengthTrainingExperience,
       preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
       selectedTrainingDays,
       equipmentSetup,

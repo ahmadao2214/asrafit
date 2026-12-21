@@ -630,97 +630,81 @@ describe('strength training experience', () => {
     jest.useRealTimers()
   })
 
-  it.each(ANSWERS)('stores %s apart from years of training', async (answer) => {
-    const t = newTest()
-    const { sportId, userId } = await setup(t)
-    await t.withIdentity({ subject: clerkId }).mutation(api.userPrograms.completeIntake, {
-      ...intake(sportId),
-      yearsOfExperience: 1,
-      strengthTrainingExperience: answer,
-    })
-    const { programs, intakes } = await rows(t, userId)
-    expect(intakes).toHaveLength(1)
-    expect(intakes[0]).toMatchObject({ yearsOfExperience: 1, strengthTrainingExperience: answer })
-    expect(programs[0]).not.toHaveProperty('strengthTrainingExperience')
-  })
-
-  it('leaves the answer off when an older build does not send it', async () => {
-    const t = newTest()
-    const { sportId, userId } = await setup(t)
-    await t.withIdentity({ subject: clerkId }).mutation(api.userPrograms.completeIntake, {
-      ...intake(sportId),
-      yearsOfExperience: 3,
-    })
-    const { intakes } = await rows(t, userId)
-    expect(intakes).toHaveLength(1)
-    expect(intakes[0]).not.toHaveProperty('strengthTrainingExperience')
-  })
-
-  it('refuses an answer that is not one of the choices, and writes nothing', async () => {
-    const t = newTest()
-    const { sportId, userId } = await setup(t)
-    await expect(
-      t.withIdentity({ subject: clerkId }).mutation(api.userPrograms.completeIntake, {
-        ...intake(sportId),
-        strengthTrainingExperience: '5+' as '3+',
-      })
-    ).rejects.toThrow()
-    const { programs, intakes } = await rows(t, userId)
-    expect(programs).toEqual([])
-    expect(intakes).toEqual([])
-  })
-
-  it.each([undefined, ...ANSWERS])(
-    'repairs a program whose intake is gone with the answer given (%s)',
+  it.each(ANSWERS)(
+    'stores %s on the saved intake, apart from years of training',
     async (answer) => {
       const t = newTest()
       const { sportId, userId } = await setup(t)
       const athlete = t.withIdentity({ subject: clerkId })
-      const first = await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
-      await t.run((ctx) => ctx.db.delete(first.intakeResponseId))
-      const [before] = (await rows(t, userId)).programs
-
-      const repaired = await athlete.mutation(api.userPrograms.completeIntake, {
+      const { intakeResponseId } = await athlete.mutation(api.userPrograms.completeIntake, {
         ...intake(sportId),
-        ...(answer ? { strengthTrainingExperience: answer } : {}),
+        yearsOfExperience: 1,
+      })
+      const before = await rows(t, userId)
+      // A save without the answer (an older build) leaves it off.
+      expect(before.intakes[0]).not.toHaveProperty('strengthTrainingExperience')
+
+      await athlete.mutation(api.userPrograms.saveStrengthTrainingExperience, {
+        intakeResponseId,
+        strengthTrainingExperience: answer,
       })
 
-      expect(repaired.keptExistingProgram).toBe(true)
-      const { programs, intakes } = await rows(t, userId)
-      expect(intakes).toHaveLength(1)
-      expect(intakes[0]._id).toBe(repaired.intakeResponseId)
-      expect('strengthTrainingExperience' in intakes[0]).toBe(answer !== undefined)
-      expect(intakes[0].strengthTrainingExperience).toBe(answer)
-      expect(programs).toEqual([
-        {
-          ...before,
-          intakeResponseId: repaired.intakeResponseId,
-          updatedAt: programs[0].updatedAt,
-        },
-      ])
+      const after = await rows(t, userId)
+      expect(after.intakes).toEqual([{ ...before.intakes[0], strengthTrainingExperience: answer }])
+      expect(after.programs).toEqual(before.programs)
+      expect(after.user).toEqual(before.user)
     }
   )
 
-  it('does not add the answer to the intake of a program that is kept', async () => {
+  it('refuses an answer that is not one of the choices', async () => {
     const t = newTest()
     const { sportId, userId } = await setup(t)
     const athlete = t.withIdentity({ subject: clerkId })
-    await athlete.mutation(api.userPrograms.completeIntake, intake(sportId))
-    const before = await rows(t, userId)
-    const second = await athlete.mutation(api.userPrograms.completeIntake, {
-      ...intake(sportId),
-      strengthTrainingExperience: '3+',
+    const { intakeResponseId } = await athlete.mutation(
+      api.userPrograms.completeIntake,
+      intake(sportId)
+    )
+    await expect(
+      athlete.mutation(api.userPrograms.saveStrengthTrainingExperience, {
+        intakeResponseId,
+        strengthTrainingExperience: '5+' as '3+',
+      })
+    ).rejects.toThrow()
+    expect((await rows(t, userId)).intakes[0]).not.toHaveProperty('strengthTrainingExperience')
+  })
+
+  it('writes to the caller’s own intake only', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const { intakeResponseId } = await t
+      .withIdentity({ subject: clerkId })
+      .mutation(api.userPrograms.completeIntake, intake(sportId))
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...user } = (await ctx.db.get(userId))!
+      await ctx.db.insert('users', { ...user, clerkId: 'clerk_other', email: 'other@example.com' })
     })
-    expect(second.keptExistingProgram).toBe(true)
-    expect(await rows(t, userId)).toEqual(before)
+    const args = { intakeResponseId, strengthTrainingExperience: '3+' as const }
+    await expect(
+      t
+        .withIdentity({ subject: 'clerk_other' })
+        .mutation(api.userPrograms.saveStrengthTrainingExperience, args)
+    ).rejects.toThrow('Intake not found')
+    await expect(
+      t.mutation(api.userPrograms.saveStrengthTrainingExperience, args)
+    ).rejects.toThrow()
+    expect((await rows(t, userId)).intakes[0]).not.toHaveProperty('strengthTrainingExperience')
   })
 
   it('does not copy the answer into a later reassessment', async () => {
     const t = newTest()
     const { sportId, userId } = await setup(t)
     const athlete = t.withIdentity({ subject: clerkId })
-    const { programId } = await athlete.mutation(api.userPrograms.completeIntake, {
-      ...intake(sportId),
+    const { programId, intakeResponseId } = await athlete.mutation(
+      api.userPrograms.completeIntake,
+      intake(sportId)
+    )
+    await athlete.mutation(api.userPrograms.saveStrengthTrainingExperience, {
+      intakeResponseId,
       strengthTrainingExperience: '1-2',
     })
     await t.run((ctx) => ctx.db.patch(programId, { reassessmentPendingForPhase: 'GPP' }))
@@ -751,12 +735,17 @@ describe('strength training experience', () => {
       const t = newTest()
       const { sportId, userId } = await setup(t)
       const athlete = t.withIdentity({ subject: clerkId })
-      await athlete.mutation(api.userPrograms.completeIntake, {
+      const saved = await athlete.mutation(api.userPrograms.completeIntake, {
         ...intake(sportId),
         ageGroup: '18-35',
         yearsOfExperience,
-        ...(answer ? { strengthTrainingExperience: answer } : {}),
       })
+      if (answer) {
+        await athlete.mutation(api.userPrograms.saveStrengthTrainingExperience, {
+          intakeResponseId: saved.intakeResponseId,
+          strengthTrainingExperience: answer,
+        })
+      }
       const {
         _id,
         _creationTime,
