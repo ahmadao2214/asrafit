@@ -212,7 +212,10 @@ export function SystemSheet({
   const scrollHeight = useRef(0)
   const caretLine = useRef<CaretLine | null>(null)
   const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  /** Once the athlete scrolls, for example to Send, leave them there until the keyboard reopens. */
+  /**
+   * Once the athlete scrolls, for example to Send, leave them there until they move to
+   * another field or the keyboard reopens.
+   */
   const hasDragged = useRef(false)
 
   const revealEditedLine = () => {
@@ -464,6 +467,11 @@ export function SystemSheet({
                       onScrollBeginDrag: () => {
                         hasDragged.current = true
                         cancelReveal()
+                      },
+                      // Focus bubbles up from the fields. It doesn't fire again for a tap
+                      // in the field that already has it.
+                      onFocus: () => {
+                        hasDragged.current = false
                       },
                       onLayout: (event) => {
                         scrollHeight.current = event.nativeEvent.layout.height

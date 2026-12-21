@@ -501,6 +501,20 @@ describe('feedback sheets with the Android keyboard open', () => {
       expect(scrollTo).toHaveBeenCalledTimes(1)
     })
 
+    it('brings the edited line back after a scroll once they move to another field', () => {
+      const { open, caretOnLine, scroll, scrollTo, settle } = editRating()
+      caretOnLine(3)
+      open()
+      fireEvent(scroll(), 'scrollBeginDrag', { nativeEvent: {} })
+      // On Android the new field's focus event bubbles up to the scroll area.
+      fireEvent(scroll(), 'focus', { nativeEvent: {} })
+      fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: ROOM - 4 } } })
+      settle()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      const { y } = scrollTo.mock.calls[0][0]
+      expect(FIELD.y + 13 + 4 * 24).toBeLessThanOrEqual(y + ROOM - 4)
+    })
+
     // Text without spaces wraps in the middle: a long link, or Chinese.
     it.each([
       ['a link', 'https://exam', 'ple.com/a/lo', 'ng/path/to/a', '/page\u200B'],
