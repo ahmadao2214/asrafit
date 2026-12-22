@@ -271,7 +271,7 @@ export async function loadProgramCompletion(
       }
       return logged
         .filter((s) => s.redo && s.templateId === own.templateId && isHere(s))
-        .reduce((last, s) => (finishedAt(s) > finishedAt(last) ? s : last), own)
+        .reduce((last, s) => (finishedAt(s) >= finishedAt(last) ? s : last), own)
     },
     /** Done for where the athlete is now (see isWorkoutDone). */
     isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),

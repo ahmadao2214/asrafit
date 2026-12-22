@@ -242,10 +242,16 @@ function placeWorkouts(
     dates.set(key, date)
     taken.add(date)
   }
-  /** From a taken date to the one its workout left, and on while that is taken too. */
+  /**
+   * From a taken date to the one its workout left, and on while that is taken
+   * too. Workouts that only traded dates lead back to the first one.
+   */
   const vacated = (from: string) => {
     let date = from
-    while (!held.has(date) && movedTo.has(date)) date = planned.get(movedTo.get(date)!)!
+    while (!held.has(date) && movedTo.has(date)) {
+      date = planned.get(movedTo.get(date)!)!
+      if (date === from) break
+    }
     return date
   }
   const waiting: { key: string; date: string }[] = []
@@ -262,7 +268,7 @@ function placeWorkouts(
     for (const near of from) {
       const start = weekStarts.findLast((week) => week <= near)!
       const week = Array.from({ length: 7 }, (_, i) => isoAfter(start, i))
-      const free = [...week.filter((d) => d > near), ...week].find((d) => !taken.has(d))
+      const free = [...week.filter((d) => d >= near), ...week].find((d) => !taken.has(d))
       if (free) {
         assign(key, free)
         break

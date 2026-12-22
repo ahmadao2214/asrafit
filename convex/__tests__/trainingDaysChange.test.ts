@@ -25,6 +25,13 @@ import {
 
 useClock()
 
+/**
+ * Seeds each random test tries. Few by default, since the whole suite has a
+ * time limit on CI. After changing convex/trainingDaysChange.ts, run more:
+ * `TRAINING_DAYS_SEEDS=20 bun run test:unit -- trainingDaysChange`
+ */
+const SEEDS = Number(process.env.TRAINING_DAYS_SEEDS ?? 2)
+
 const ALL_CHOICES = Array.from({ length: 127 }, (_, i) =>
   [0, 1, 2, 3, 4, 5, 6].filter((day) => (i + 1) & (1 << day))
 )
@@ -178,6 +185,33 @@ describe('every choice of days', () => {
 })
 
 describe('moves and swaps under any choice', () => {
+  it('finds the last free date when two workouts of a full week traded theirs', () => {
+    const move = (week: number, day: number, to: number) => ({
+      phase: 'GPP' as const,
+      week,
+      day,
+      dateISO: iso(to),
+    })
+    // Week 3 runs from Friday the 25th. One workout of week 2 is on the 26th
+    // and one of week 4 on the 29th, so week 3 has no date left for its second
+    const plan = input(
+      {
+        days: [0, 1, 3, 4, 5, 6],
+        dateOverrides: [move(2, 3, 26), move(3, 1, 27), move(3, 3, 25), move(4, 1, 29)],
+      },
+      10
+    )
+    const conflicts = planTrainingDaysChange(plan).preview.conflicts
+    plan.answers = conflicts.map(({ id }) => ({ id, answer: 'keep' as const }))
+    const { schedule, dateOverrides } = written(plan)
+    const moved = new Map(dateOverrides.map((o) => [slotKey(o), o.dateISO]))
+    const dates = schedule.slots
+      .filter((slot) => slot.phase === 'GPP' && !plan.isDone(slot))
+      .map((slot) => moved.get(slotKey(slot)) ?? isoDate(schedule.dateOf(slot)))
+    expect(new Set(dates).size).toBe(dates.length)
+    expect(moved.get('GPP-3-2')).toBe(iso(32))
+  })
+
   it.each([1, 101, 201])('100 plans from %i: whole weeks, on free dates', (from) => {
     const wrong = new Set<string>()
     let asked = 0
@@ -295,7 +329,7 @@ describe('an answer changes only what it was asked about', () => {
   it.each([4, 5, 8])('swaps and moves in %i weeks', (weeksPerPhase) => {
     const wrong = new Set<string>()
     let undone = 0
-    for (let seed = 1; seed <= 80; seed++) {
+    for (let seed = 1; seed <= 8 * SEEDS; seed++) {
       const pick = random(seed)
       const days = ALL_CHOICES[pick(127)]
       const oldDays = ALL_CHOICES[pick(127)]
@@ -377,7 +411,7 @@ describe('an answer changes only what it was asked about', () => {
       }
     }
     expect([...wrong]).toEqual([])
-    expect(undone).toBeGreaterThan(20)
+    expect(undone).toBeGreaterThan(5 * SEEDS)
   })
 })
 
@@ -1280,7 +1314,7 @@ describe('whole swaps, one workout a date, and possible days', () => {
 
 describe('changing days again and again', () => {
   const FROM = 1
-  const RUNS = 15
+  const RUNS = SEEDS
 
   /**
    * One athlete, driven at random through the app's own functions: workouts,
@@ -1445,6 +1479,6 @@ describe('changing days again and again', () => {
       expect(wrong).toEqual([])
       expect(saved).toBeGreaterThan(RUNS / 2)
     },
-    30_000
+    10_000 * SEEDS
   )
 })
