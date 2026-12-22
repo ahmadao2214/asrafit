@@ -691,6 +691,23 @@ describe('an open session belongs to one copy', () => {
     expect((await sessionOf(athlete, W2D1, gpp(3, 1)))?.status).toBe('abandoned')
     expect(await sessionOf(athlete, W2D1, gpp(2, 1))).toBeNull()
   })
+
+  it("a discarded copy keeps its order after the other copy's workout is finished", async () => {
+    const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
+    const { W2D1 } = athlete.ids.templates
+    const { sessionId } = await start(athlete, W2D1, gpp(3, 1))
+    await athlete.asAthlete.mutation(api.gppWorkoutSessions.abandonSession, {
+      sessionId,
+      exerciseOrder: [1, 0],
+    })
+    await finish(athlete, (await start(athlete, W2D1, gpp(2, 1))).sessionId)
+    expect(await sessionOf(athlete, W2D1, gpp(3, 1))).toMatchObject({
+      _id: sessionId,
+      status: 'abandoned',
+      exerciseOrder: [1, 0],
+    })
+    expect((await sessionOf(athlete, W2D1, gpp(2, 1)))?.status).toBe('completed')
+  })
 })
 
 describe('starting a later copy on a training day', () => {

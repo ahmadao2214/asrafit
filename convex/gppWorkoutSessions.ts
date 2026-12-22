@@ -263,21 +263,34 @@ export const getCurrentSession = query({
 /**
  * The session one copy of a repeated workout shows, given the athlete's
  * latest session of that workout: the open one if it is this copy's, the
- * session that did this copy, or one of this copy the athlete discarded
- * (its exercise order carries over to the next start).
+ * session that did this copy, or the last one of this copy the athlete
+ * discarded (its exercise order carries over to the next start).
  */
-function copySession(
+async function copySession(
+  ctx: QueryCtx,
   completion: ProgramCompletion,
   slot: LayoutSlot,
   latest: Doc<'gpp_workout_sessions'>
-): Doc<'gpp_workout_sessions'> | null {
+): Promise<Doc<'gpp_workout_sessions'> | null> {
   if (latest.status === 'in_progress' && isOpenHere(completion, slot, latest)) return latest
   const done = completion.lastSessionFor(slot)
   if (done) return done
-  const discarded =
-    latest.status === 'abandoned' &&
-    (latest.scalingSnapshot?.slotKey ?? slotKey(slot)) === slotKey(slot)
-  return discarded ? latest : null
+  // One saved before sessions kept their slot could be of either copy
+  if (latest.status === 'abandoned' && !latest.scalingSnapshot?.slotKey) return latest
+  // Another copy can have been trained since
+  return await ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_template', (q) =>
+      q.eq('userId', latest.userId).eq('templateId', latest.templateId)
+    )
+    .order('desc')
+    .filter((q) =>
+      q.and(
+        q.eq(q.field('status'), 'abandoned'),
+        q.eq(q.field('scalingSnapshot.slotKey'), slotKey(slot))
+      )
+    )
+    .first()
 }
 
 /** Whether an open session is of this copy: the slot it will fill is this one. */
@@ -346,7 +359,7 @@ export const getSessionForTemplate = query({
           const completion = await loadProgramCompletion(ctx, program)
           if (args.slot) {
             const slot = completion.slotHolding(args.slot, userSession.templateId)
-            userSession = slot ? copySession(completion, slot, userSession) : null
+            userSession = slot ? await copySession(ctx, completion, slot, userSession) : null
           } else if (
             userSession.status === 'completed' &&
             !completion.isWorkoutDone(userSession.templateId)
