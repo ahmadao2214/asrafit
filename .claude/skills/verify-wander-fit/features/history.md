@@ -27,7 +27,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_
 
 ## Gotchas
 
-- The tab bar under History and Profile (`athlete-tab-bar`, drawn by `app/(athlete)/_layout.tsx`) lights the active tab in the athlete's sport marker, not basketball's (#264). It draws nothing until that sport is known. Maestro can't read colours: the guard is `app/__tests__/athlete-tabs.test.tsx`.
+- The tab bar under History and Profile (`athlete-tab-bar`, drawn by `app/(athlete)/_layout.tsx`) lights the active tab in the accent, the same for every sport. It draws nothing until that sport is known. Maestro can't read colours: the guard is `app/__tests__/athlete-tabs.test.tsx`.
 - Regression for PR #105: History previously read the trainer-era `workoutSessions` table, so it was empty for every GPP athlete. It now reads `gppWorkoutSessions.getHistoryRange`; `getHistory` stays for installed versions of the app.
 - The persona is seeded on UTC days, so the runner's browser is set to UTC (`scripts/verify/pw-runner.mjs`). A local browser in another time zone can show different weeks near midnight.
 - The web reports a row's or a day's label as its id, so the flow matches `.*\. Done\. Open review\.` and `.*, today\. 1 workout done\.` by id.
