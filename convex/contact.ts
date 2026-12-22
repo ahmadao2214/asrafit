@@ -105,6 +105,14 @@ export const record = internalMutation({
   },
 })
 
+/** Mark a request as handled: `npx convex run --prod contact:close '{"id":"…"}'`. */
+export const close = internalMutation({
+  args: { id: v.id('contact_requests') },
+  handler: async (ctx, { id }) => {
+    await ctx.db.patch(id, { status: 'done' })
+  },
+})
+
 /**
  * Delete handled requests once they are 90 days old, so a deletion request
  * does not outlive the account it asked to delete for long. Open requests stay
