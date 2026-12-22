@@ -1,12 +1,12 @@
 import fixture from '../../jest/trainingDatesFixture.json'
 import { isoDate } from '../athleteClock'
 import {
+  calendarWeeks,
   daysAfterCheckIn,
   defaultTrainingDays,
   PHASES,
   trainingSchedule,
   workoutCounts,
-  workoutsInCalendarWeek,
   type Phase,
   type TrainingDaySet,
   type WorkoutSlot,
@@ -337,10 +337,10 @@ describe('a check-in with a record', () => {
 
 describe('workouts planned in a Monday-to-Sunday week', () => {
   const planned = (over: Partial<Program>, day: number) =>
-    workoutsInCalendarWeek(program(over), MON_WED_FRI)!(weekOf(dateToDayNumber(iso(day))))
+    calendarWeeks(program(over), MON_WED_FRI)!.due(weekOf(dateToDayNumber(iso(day))))
 
   it('says nothing without a record', () => {
-    expect(workoutsInCalendarWeek(program(), MON_WED_FRI)).toBeUndefined()
+    expect(calendarWeeks(program(), MON_WED_FRI)).toBeUndefined()
   })
 
   it('counts the days in force on each date', () => {
@@ -358,7 +358,14 @@ describe('workouts planned in a Monday-to-Sunday week', () => {
     expect([56, 63, 98].map((d) => planned({ trainingDaySets: cycle }, d))).toEqual([3, 1, 1])
   })
 
-  it('ignores days chosen for a phase that has not started', () => {
-    expect(planned({ nextPhaseDays: [2] }, 35)).toBe(3)
+  it('says nothing for days that only wait for the next phase', () => {
+    expect(calendarWeeks(program({ nextPhaseDays: [2] }), MON_WED_FRI)).toBeUndefined()
+  })
+
+  it('a change during a week can lower what it asks for, never raise it', () => {
+    // From Friday, February 1 (32): Friday, Saturday and Sunday
+    expect(planned({ trainingDaySets: [set('GPP', 1, 32, [5, 6, 0])] }, 28)).toBe(3)
+    // From Friday: Mondays only, so just the Monday and Wednesday before it
+    expect(planned({ trainingDaySets: [set('GPP', 1, 32, [1])] }, 28)).toBe(2)
   })
 })

@@ -40,7 +40,11 @@ afterEach(() => {
  */
 async function setup(
   trainingDaySets: TrainingDaySet[] | undefined,
-  { weeksPerPhase = 4, nextPhaseDays }: { weeksPerPhase?: number; nextPhaseDays?: number[] } = {}
+  {
+    weeksPerPhase = 4,
+    nextPhaseDays,
+    days = [1, 3, 5],
+  }: { weeksPerPhase?: number; nextPhaseDays?: number[]; days?: number[] } = {}
 ) {
   now = at(7, 9)
   const t = convexTest(schema, modules)
@@ -59,8 +63,8 @@ async function setup(
       userId,
       sportId,
       yearsOfExperience: 2,
-      preferredTrainingDaysPerWeek: 3,
-      selectedTrainingDays: [1, 3, 5],
+      preferredTrainingDaysPerWeek: days.length,
+      selectedTrainingDays: days,
       assignedGppCategoryId: 2,
       assignedSkillLevel: 'Moderate',
       ageGroup: '18-35',
@@ -197,6 +201,12 @@ async function setup(
   /** What saving a change will write (step 3 of the spec). */
   const change = (fields: { trainingDaySets?: TrainingDaySet[]; nextPhaseDays?: number[] }) =>
     t.run((ctx) => ctx.db.patch(programId, fields))
+  /** Make every session one from before sessions saved their slot. */
+  const forgetSlots = () =>
+    t.run(async (ctx) => {
+      for (const session of await ctx.db.query('gpp_workout_sessions').collect())
+        await ctx.db.patch(session._id, { scalingSnapshot: undefined })
+    })
   const summary = (day: number) => me.query(api.userPrograms.getProgressSummary, dayOf(day))
   return {
     t,
@@ -217,6 +227,7 @@ async function setup(
     endPhase,
     swap,
     change,
+    forgetSlots,
     summary,
   }
 }
@@ -496,6 +507,64 @@ describe('a phase longer than four weeks, whose weeks share templates', () => {
     expect((await s.t.run((ctx) => ctx.db.get(sessionId)))?.redo).not.toBe(true)
   })
 
+  it('an extra done again in its new slot counts both times, as the program moved on', async () => {
+    const s = await setup(undefined, { weeksPerPhase: 5 })
+    for (const [name, day] of WEEKS_1_AND_2.slice(0, 4)) await s.train(name, day)
+    await s.train('W2D4', 15)
+    await s.change({ trainingDaySets: [FOUR_FROM_WEEK_3] })
+    const rest = [
+      ...WEEKS_1_AND_2.slice(4),
+      ['W2D1', 21],
+      ['W2D2', 22],
+      ['W2D3', 24],
+      ['W2D4', 26],
+      ...WEEKS_3_AND_4.map(([name, day]) => [name, day + 7] as const),
+    ] as const
+    // The extra stands for one workout, so the check-in comes one early
+    for (const [name, day] of rest.slice(0, -1)) await s.train(name, day)
+    expect((await s.status())?.completionStats).toMatchObject({ expected: 18, completed: 18 })
+  })
+
+  it('an extra from before sessions saved their slot stays history too', async () => {
+    const s = await setup(undefined, { weeksPerPhase: 5 })
+    for (const [name, day] of WEEKS_1_AND_2.slice(0, 4)) await s.train(name, day)
+    await s.train('W2D4', 15)
+    await s.forgetSlots()
+    const before = await s.lines(16)
+    expect(before.filter((line) => line.endsWith('done'))).toHaveLength(5)
+    await s.change({ trainingDaySets: [FOUR_FROM_WEEK_3] })
+    const after = await s.lines(16)
+    expect(after.filter((line) => line.endsWith('done'))).toEqual(
+      before.filter((line) => line.endsWith('done'))
+    )
+    expect(after).toContain('26 W2D4')
+    const { sessionId } = await s.start('W2D4', 26)
+    expect((await s.t.run((ctx) => ctx.db.get(sessionId)))?.redo).not.toBe(true)
+  })
+
+  it('choosing days for the next phase leaves this phase’s count alone', async () => {
+    const s = await setup(undefined, { weeksPerPhase: 5 })
+    // The fourth workout in place of the third, in both weeks that share it
+    for (const [name, day] of [
+      ...WEEKS_1_AND_2.slice(0, 5),
+      ['W2D4', 18],
+      ['W2D1', 21],
+      ['W2D2', 23],
+      ['W2D4', 25],
+      ['W3D1', 28],
+      ['W3D2', 30],
+      ['W3D3', 32],
+      ['W4D1', 35],
+      ['W4D2', 37],
+      ['W4D3', 39],
+    ] as const)
+      await s.train(name, day)
+    const all = { expected: 15, completed: 15 }
+    expect((await s.status())?.completionStats).toMatchObject(all)
+    await s.change({ nextPhaseDays: [1, 4] })
+    expect((await s.status())?.completionStats).toMatchObject(all)
+  })
+
   it('a workout no week plans is a Redo the second time, as before', async () => {
     const s = await setup([FOUR_FROM_WEEK_3])
     await s.train('W1D5', 8)
@@ -627,6 +696,23 @@ describe('check-ins with a record', () => {
     expect(await s.summary(34)).toMatchObject(done)
     await s.checkIn(34, 'repeat')
     expect(await s.summary(34)).toMatchObject(done)
+  })
+
+  it.each([
+    ['Monday, Wednesday and Friday to Friday, Saturday and Sunday', [1, 3, 5], [5, 6, 0]],
+    ['Monday and Friday to Monday', [1, 5], [1]],
+    ['Friday to Monday', [5], [1]],
+  ])('a repeat on the last day leaves the finished weeks alone: %s', async (_, days, next) => {
+    const s = await setup(undefined, { days })
+    for (let week = 1; week <= 4; week++)
+      for (const [i, weekday] of days.entries())
+        await s.train(`W${week}D${i + 1}`, weekday + 7 * week - 1)
+    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4 }
+    expect(await s.summary(32)).toMatchObject(done)
+    await s.change({ nextPhaseDays: next })
+    await s.checkIn(32, 'repeat')
+    expect(await s.summary(32)).toMatchObject(done)
+    expect(await s.summary(35)).toMatchObject(done)
   })
 
   it('leaves a program with no record without one', async () => {

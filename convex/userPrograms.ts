@@ -19,11 +19,11 @@ import {
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { isWarmupExercise } from '../lib/executionOrder'
 import {
+  calendarWeeks,
   daysAfterCheckIn,
   defaultTrainingDays,
   hasDayRecord,
   workoutCounts,
-  workoutsInCalendarWeek,
   type WorkoutCounts,
 } from './trainingDays'
 import { loadProgramCompletion } from './programCompletion'
@@ -282,10 +282,10 @@ export const getProgressSummary = query({
 
     // Calculate weeks and blocks completed
     const completedAt = completedSessions.map((s) => s.completedAt ?? s.startedAt)
-    const plannedInWeek = workoutsInCalendarWeek(program, intake)
+    const changedWeeks = calendarWeeks(program, intake)
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    const weeksCompleted = plannedInWeek
-      ? weeksOfWorkouts({ completedAt, plannedInWeek, ...localDay })
+    const weeksCompleted = changedWeeks
+      ? weeksOfWorkouts({ completedAt, plannedInWeek: changedWeeks.atStart, ...localDay })
       : Math.floor(completedSessions.length / trainingDaysPerWeek) || 0
     const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
 
@@ -315,7 +315,7 @@ export const getProgressSummary = query({
       weeksOnPlan: weeksOnPlan({
         completedAt,
         workoutsPerWeek: intake?.selectedTrainingDays?.length || trainingDaysPerWeek,
-        plannedInWeek,
+        plannedInWeek: changedWeeks?.due,
         ...localDay,
         pausedAt: program.pausedAt,
       }),
@@ -913,6 +913,7 @@ function completedInBlock(
     startedAt: number
     completedAt?: number
     templateSnapshot?: { phase?: string; week?: number }
+    scalingSnapshot?: { slotKey?: string }
   }[],
   phase: 'GPP' | 'SPP' | 'SSP',
   blockStartedAt: number,
@@ -924,13 +925,16 @@ function completedInBlock(
   // weeks a phase, some template weeks run twice (see weekMapping). One the
   // block doesn't plan (picked from the plan by hand) counts once.
   // `runsInPlan` holds the runs of an athlete whose days changed: weeks that
-  // share templates can then plan different workouts.
+  // share templates can then plan different workouts. A workout done as an
+  // extra and again in its new slot moved the athlete on both times, so it
+  // counts for each slot it was done in.
   const plannedRuns = new Map<number, number>()
   for (let week = 1; week <= weeksPerPhase; week++) {
     const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
     plannedRuns.set(templateWeek, (plannedRuns.get(templateWeek) ?? 0) + 1)
   }
   const done = new Map<string, number>()
+  const slotsDone = new Map<string, Set<string>>()
   for (const s of sessions) {
     if (
       s.status === 'completed' &&
@@ -938,6 +942,9 @@ function completedInBlock(
       (s.completedAt ?? s.startedAt) >= blockStartedAt
     ) {
       done.set(s.templateId, (done.get(s.templateId) ?? 0) + 1)
+      const key = s.scalingSnapshot?.slotKey
+      if (key)
+        slotsDone.set(s.templateId, (slotsDone.get(s.templateId) ?? new Set<string>()).add(key))
     }
   }
   let count = 0
@@ -945,7 +952,7 @@ function completedInBlock(
     const runs = done.get(s.templateId)
     if (runs === undefined) continue
     const planned = runsInPlan
-      ? runsInPlan.get(s.templateId)
+      ? Math.max(runsInPlan.get(s.templateId) ?? 1, slotsDone.get(s.templateId)?.size ?? 0)
       : plannedRuns.get(s.templateSnapshot?.week ?? 0)
     count += Math.min(runs, planned ?? 1)
     done.delete(s.templateId)

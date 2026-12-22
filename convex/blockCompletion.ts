@@ -119,7 +119,7 @@ export type LayoutOverride = { phase: string; week: number; day: number; templat
  * workout it holds after slot overrides. Days are the template days of the
  * week, the same list Today walks.
  *
- * With `planned` (see plannedSlots in trainingDays.ts), a workout that some
+ * With `planned` (see changedSlots in trainingDays.ts), a workout that some
  * week plans is only held by the weeks that plan it. One that no week plans
  * keeps its slots, so doing it twice still reads as a Redo.
  */

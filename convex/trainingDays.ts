@@ -71,8 +71,11 @@ const daySets = (program: DayRecord) =>
 const nextDays = (program: DayRecord) =>
   program.nextPhaseDays?.length ? program.nextPhaseDays : undefined
 
-export const hasDayRecord = (program: DayRecord) =>
-  daySets(program).length > 0 || nextDays(program) !== undefined
+/**
+ * Whether the athlete's days changed in this program. Days that only wait for
+ * the next phase change nothing about the current one.
+ */
+export const hasDayRecord = (program: DayRecord) => daySets(program).length > 0
 
 function startOfDay(date: Date): Date {
   const result = new Date(date)
@@ -220,35 +223,52 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
 export type TrainingSchedule = ReturnType<typeof trainingSchedule>
 
 /**
- * Which template days a program's weeks leave out. Templates exist for seven
- * days whatever the athlete trains, so a repeated template week can hold a
- * workout one of its weeks plans and the other doesn't. Undefined without a
- * record: every week has the same days then, and all seven stay in the layout.
+ * How a changed program's slots differ from the template days. Undefined
+ * without a record: every week has the same days then, and all seven template
+ * days stay in the layout.
  */
-export function plannedSlots(
-  program: DaysProgram,
-  intake: DaysIntake
-): ((slot: { phase: string; week: number; day: number }) => boolean) | undefined {
+export function changedSlots(program: DaysProgram, intake: DaysIntake) {
   if (!hasDayRecord(program)) return undefined
   const { workoutsInWeek } = trainingSchedule(program, intake)
-  return (slot) => slot.day <= workoutsInWeek({ phase: slot.phase as Phase, week: slot.week })
+  type Slot = { phase: string; week: number; day: number }
+  const weekOfSlot = (slot: Slot): ProgramWeek => ({ phase: slot.phase as Phase, week: slot.week })
+  return {
+    /**
+     * Whether the athlete's days plan it. Templates exist for seven days
+     * whatever the athlete trains, so a repeated template week can hold a
+     * workout one of its weeks plans and the other doesn't.
+     */
+    planned: (slot: Slot) => slot.day <= workoutsInWeek(weekOfSlot(slot)),
+    /** Whether its week comes after a change, so the change planned it. */
+    afterChange: (slot: Slot) => daySetAt(program, weekOfSlot(slot)) !== undefined,
+  }
 }
 
 /**
- * The workouts planned in a Monday-to-Sunday week (see lib/weeksOnPlan), by
- * the days in force on each of its dates. Undefined without a record.
+ * Monday-to-Sunday weeks (see lib/weeksOnPlan) of an athlete whose days
+ * changed. Undefined without a record.
  */
-export function workoutsInCalendarWeek(
-  program: DaysProgram,
-  intake: DaysIntake
-): ((week: number) => number) | undefined {
+export function calendarWeeks(program: DaysProgram, intake: DaysIntake) {
   if (!hasDayRecord(program)) return undefined
   const sets = daySets(program)
-  return (week) =>
-    datesInWeek(week).filter((date) => {
-      const days = sets.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
-      return days.includes(parseDate(date).getDay())
-    }).length
+  const daysOn = (date: string) =>
+    sets.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
+  /** The workouts a week began with, whatever changed during it. */
+  const atStart = (week: number) => daysOn(datesInWeek(week)[0]).length
+  return {
+    atStart,
+    /**
+     * The workouts due in a week, by the days in force on each date. A change
+     * during the week can lower that but never raise it: a check-in after the
+     * week's last workout can't add more to it.
+     */
+    due: (week: number) => {
+      const byDate = datesInWeek(week).filter((date) =>
+        daysOn(date).includes(parseDate(date).getDay())
+      )
+      return Math.min(atStart(week), byDate.length)
+    },
+  }
 }
 
 /**
@@ -272,7 +292,8 @@ export function daysAfterCheckIn(
   nextPhaseDays?: undefined
 } {
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-  if (!hasDayRecord(program))
+  const chosen = nextDays(program)
+  if (!hasDayRecord(program) && !chosen)
     return { calendarAnchors: anchorsAfterCheckIn(program, nextPhase, startedAt, weeksPerPhase) }
 
   // A set can start its week on another weekday than the anchor's, so the
@@ -295,7 +316,6 @@ export function daysAfterCheckIn(
   const first: ProgramWeek = { phase: nextPhase, week: 1 }
   const sets = daySets(program)
   const latest = sets[sets.length - 1]
-  const chosen = nextDays(program)
   if (!chosen && isBefore(latest, first)) return { calendarAnchors }
   const started = {
     ...program,
