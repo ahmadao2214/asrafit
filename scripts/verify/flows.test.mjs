@@ -575,6 +575,29 @@ describe('Android Back flow (#446)', () => {
   })
 })
 
+describe('native Save your plan keyboard flow (#457)', () => {
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+  const flowText = read('.maestro/native/save-plan-send-code.yaml')
+
+  it('only uses save-plan testIDs that exist in the sheet', () => {
+    const sheet = read('components/screens/onboarding/SavePlanSheet.tsx')
+    const ids = [...flowText.matchAll(/id: save-plan-(\S+)/g)].map((m) => m[1])
+    expect(ids.length).toBeGreaterThan(0)
+    expect(ids.filter((id) => !sheet.includes(`\${testID}-${id}`))).toEqual([])
+  })
+
+  it('taps Send code straight after typing, with the keyboard still open', () => {
+    const steps = parse(flowText.split(/^---$/m)[1])
+    const typed = steps.findIndex((s) => s.inputText === 'missing-domain')
+    const sent = steps.findIndex((s) => s.tapOn?.id === 'save-plan-submit')
+    expect(typed).toBeGreaterThan(0)
+    expect(steps.slice(typed + 1, sent)).toEqual([
+      'waitForAnimationToEnd',
+      { takeScreenshot: 'save-plan-send-code-keyboard-open' },
+    ])
+  })
+})
+
 describe('native no-auto-advance flow', () => {
   const flowPath = path.join(root, '.maestro/native/workout-no-auto-advance.yaml')
   const flowText = fs.readFileSync(flowPath, 'utf8')

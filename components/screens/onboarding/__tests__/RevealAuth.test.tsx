@@ -468,6 +468,29 @@ describe('SavePlanSheet sign-up steps', () => {
     expect(getByText('Saving your plan…')).toBeTruthy()
   })
 
+  it('submits the name and password steps from the keyboard', () => {
+    const onSubmitName = jest.fn()
+    const name = render(<SavePlanSheet {...base} step="name" onSubmitName={onSubmitName} />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.changeText(name.getByTestId('sheet-name'), 'Sam')
+    fireEvent(name.getByTestId('sheet-name'), 'submitEditing')
+    expect(onSubmitName).toHaveBeenCalledWith('Sam')
+    name.unmount()
+
+    const onCreateAccount = jest.fn()
+    const account = render(
+      <SavePlanSheet {...base} step="account" onCreateAccount={onCreateAccount} />,
+      { wrapper: AllTheProviders }
+    )
+    fireEvent.changeText(account.getByTestId('sheet-name'), 'Sam')
+    fireEvent(account.getByTestId('sheet-name'), 'submitEditing')
+    expect(onCreateAccount).not.toHaveBeenCalled()
+    fireEvent.changeText(account.getByTestId('sheet-password'), 'a-long-password')
+    fireEvent(account.getByTestId('sheet-password'), 'submitEditing')
+    expect(onCreateAccount).toHaveBeenCalledWith({ name: 'Sam', password: 'a-long-password' })
+  })
+
   it('guards email submit and Change email while isSubmitting is true', () => {
     const onSubmitEmail = jest.fn()
     const onChangeEmail = jest.fn()
