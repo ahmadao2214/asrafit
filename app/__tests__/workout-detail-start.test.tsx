@@ -833,6 +833,20 @@ describe('Workout detail', () => {
     ])
   })
 
+  it('can be read but not done again when it is above the level the athlete is on now', () => {
+    mockQueries.getSessionForTemplate = { status: 'completed' }
+    mockQueries.getLastCompletedSessionForTemplate = {
+      _id: 'session_1',
+      completedAt: new Date(2026, 10, 25, 18).getTime(),
+      totalDurationSeconds: 41 * 60,
+      exercises: [],
+    }
+    mockQueries.getWorkoutWithScaling = { ...template, aboveLevel: true }
+    const { getByTestId, queryByTestId } = renderRoute()
+    expect(getByTestId('workout-review-context')).toHaveTextContent('Wed, Nov 25 · Done')
+    expect(queryByTestId('workout-review-again')).toBeNull()
+  })
+
   it("lists every lift the server classified, not the template's positions now (regression)", () => {
     const set = { completed: true, skipped: false, repsCompleted: 10, weight: 35 }
     const skipped = { completed: false, skipped: true }

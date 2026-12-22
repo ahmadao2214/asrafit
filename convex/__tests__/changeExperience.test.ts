@@ -339,6 +339,44 @@ describe('changeExperience: what stays', () => {
     ])
   })
 
+  // Starting a workout early trades it with the slots before it. A training-day change
+  // follows the whole trade, so the side under the finished workout has to stay listed.
+  it('repeats and drops nothing when the training days change after it', async () => {
+    const athlete = await setup()
+    await athlete.train('W2D3', 7)
+    await athlete.changeTo('new', 7)
+    const saveDays = async (days: number[]) => {
+      clock.now += 60_000
+      const answers: { id: string; answer: 'plan' }[] = []
+      for (;;) {
+        const args = { days, ...dayOf(7), answers }
+        const shown = await athlete.me.query(api.trainingDaysChange.previewTrainingDays, args)
+        if (shown.status !== 'ready') throw new Error(shown.status)
+        const { conflicts, fingerprint } = shown.preview
+        if (conflicts.length > 0) {
+          answers.push({ id: conflicts[0].id, answer: 'plan' })
+          continue
+        }
+        const saved = await athlete.me.mutation(api.trainingDaysChange.saveTrainingDays, {
+          ...args,
+          fingerprint,
+        })
+        expect(saved.status).toBe('saved')
+        return
+      }
+    }
+    await saveDays([1, 4])
+    await saveDays([1, 3, 5])
+    expect((await athlete.lines(7)).slice(0, 6)).toEqual([
+      '7 W2D3 done',
+      '9 Novice W1D1',
+      '11 Novice W1D2',
+      '14 Novice W1D3',
+      '16 Novice W2D1',
+      '18 Novice W2D2',
+    ])
+  })
+
   it("moves today's pick to the new level, and drops one already done", async () => {
     const pick = async (name: string) => {
       const athlete = await setup()
@@ -418,6 +456,9 @@ describe('changeExperience: the level gate holds', () => {
     const after = (await athlete.openWorkout('Advanced W1D1', 9))!
     expect(after.name).toBe('Advanced W1D1')
     expect(after.exercises).toEqual(before.exercises)
+    // The app offers no redo that startSession would refuse
+    expect([before.aboveLevel, after.aboveLevel]).toEqual([false, true])
+    expect((await athlete.openWorkout('Novice W1D2', 9))!.aboveLevel).toBe(false)
   })
 })
 

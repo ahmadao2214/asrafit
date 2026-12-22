@@ -171,14 +171,14 @@ describe('Profile experience', () => {
     expect(mockChange).not.toHaveBeenCalled()
   })
 
-  it('saves once, and stays open and locked until it lands', async () => {
+  it('saves once, with the choices locked until it lands', async () => {
     let finish!: () => void
     mockChange.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)))
     const { view, pick, save, isOpen } = openSheet()
     pick('3+')
     await save()
     expect(view.getByTestId('experience-sheet-1-2')).toBeDisabled()
-    expect(view.getByTestId('experience-sheet-close')).toBeDisabled()
+    expect(view.getByTestId('experience-sheet-close')).toBeEnabled()
     // The plan updates before the save returns: the sheet keeps what it opened on
     athlete(3, 'Advanced')
     view.rerender(<ProfilePage />)
@@ -193,6 +193,59 @@ describe('Profile experience', () => {
     expect(view.getByTestId('profile-experience').props.accessibilityLabel).toBe(
       'Experience, 3+ years'
     )
+  })
+
+  // Convex holds a save until the connection is back, so waiting can't lock the athlete in
+  describe('closed while it saves', () => {
+    async function closeMidSave() {
+      let finish!: () => void
+      let fail!: (e: Error) => void
+      mockChange.mockImplementationOnce(
+        () => new Promise<void>((resolve, reject) => ((finish = resolve), (fail = reject)))
+      )
+      const sheet = openSheet()
+      sheet.pick('3+')
+      await sheet.save()
+      fireEvent.press(sheet.view.getByTestId('experience-sheet-close'))
+      expect(sheet.isOpen()).toBe(false)
+      const reopen = () => fireEvent.press(sheet.view.getByTestId('profile-experience'))
+      return { ...sheet, reopen, finish: () => finish(), fail: () => fail(new Error('offline')) }
+    }
+
+    it('opens again on the save in flight, and closes when it lands', async () => {
+      const { view, reopen, checked, save, isOpen, finish } = await closeMidSave()
+      reopen()
+      expect(checked()).toEqual(['3+'])
+      expect(view.getByTestId('experience-sheet-1-2')).toBeDisabled()
+      await save()
+      expect(mockChange).toHaveBeenCalledTimes(1)
+      await act(async () => finish())
+      expect(isOpen()).toBe(false)
+    })
+
+    it('opens on the new answer once it has landed', async () => {
+      const { view, reopen, checked, finish } = await closeMidSave()
+      await act(async () => finish())
+      athlete(3, 'Advanced')
+      view.rerender(<ProfilePage />)
+      reopen()
+      expect(checked()).toEqual(['3+'])
+      expect(view.getByTestId('experience-sheet-save')).toBeDisabled()
+    })
+
+    it('says it failed at the next open, with the pick kept, until that is closed', async () => {
+      const { view, reopen, checked, isOpen, fail } = await closeMidSave()
+      await act(async () => fail())
+      expect(isOpen()).toBe(false)
+      reopen()
+      expect(view.getByTestId('experience-sheet-error')).toBeTruthy()
+      expect(checked()).toEqual(['3+'])
+      expect(view.getByTestId('experience-sheet-save')).toBeEnabled()
+      fireEvent.press(view.getByTestId('experience-sheet-close'))
+      reopen()
+      expect(view.queryByTestId('experience-sheet-error')).toBeNull()
+      expect(checked()).toEqual(['new'])
+    })
   })
 
   it.each([

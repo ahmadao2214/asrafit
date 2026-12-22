@@ -204,10 +204,9 @@ export async function loadProgramCompletion(
   function resolve<T extends LayoutOverride>(overrides: readonly T[]) {
     // Ignore only the stale pick that caused a fallback at Start. A new
     // swap accepted while the session was open moves the workout with it.
+    // A pick under a held workout stays listed: it is one side of a whole trade.
     const assigned = overrides.filter(
-      (o) =>
-        !heldByLevel.has(slotKey(o)) &&
-        recorded.get(slotKey(o))?.scalingSnapshot?.fallbackFor !== o.templateId
+      (o) => recorded.get(slotKey(o))?.scalingSnapshot?.fallbackFor !== o.templateId
     )
     const layoutWith = (picked: readonly LayoutOverride[]) =>
       programLayout(layoutTemplates, [...picked, ...heldByLevel.values()], weeksPerPhase, planned)

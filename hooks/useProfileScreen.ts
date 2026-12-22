@@ -226,8 +226,9 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
 /**
  * The Experience sheet (#385). Like the name sheet, it saves with the account
  * it opened for and its state belongs to that account: a save still in flight
- * for the last account can't close, unlock or mark the next one's sheet. While
- * a save is in flight the sheet stays open, so the athlete sees how it ended.
+ * for the last account can't close, unlock or mark the next one's sheet. It can
+ * be closed mid-save, since Convex holds a save until the connection is back;
+ * opened again, it shows that save, or why it failed.
  */
 function useExperienceSheet(
   userId: Id<'users'> | undefined,
@@ -238,12 +239,14 @@ function useExperienceSheet(
   // The answer and level as the sheet opened, kept through the exit animation:
   // the subscription updates before the save returns.
   const [shown, setShown] = useState<{ choice: YearsChoice; level: string }>()
+  const [submitted, setSubmitted] = useState<YearsChoice>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inFlight = useRef<object | null>(null)
 
   useEffect(() => {
     inFlight.current = null
+    setSubmitted(undefined)
     setOpenedFor(undefined)
     setSaving(false)
     setError(null)
@@ -253,6 +256,7 @@ function useExperienceSheet(
     open: !!userId && openedFor === userId,
     saved: shown?.choice ?? 'new',
     level: shown?.level ?? '',
+    submitted,
     saving,
     error,
     /** Remounts the editor per account, so a pick never carries across. */
@@ -261,25 +265,31 @@ function useExperienceSheet(
     edit:
       userId && current
         ? () => {
-            if (inFlight.current) return
-            setShown(current)
-            setError(null)
+            if (!inFlight.current) setShown(current)
             setOpenedFor(userId)
           }
         : undefined,
     close: () => {
-      if (!inFlight.current) setOpenedFor(undefined)
+      setOpenedFor(undefined)
+      if (!inFlight.current) {
+        setError(null)
+        setSubmitted(undefined)
+      }
     },
     save: async (experience: YearsChoice) => {
       const owner = openedFor
       if (inFlight.current || !owner || owner !== userId) return
       const token = {}
       inFlight.current = token
+      setSubmitted(experience)
       setSaving(true)
       setError(null)
       try {
         await changeExperience({ experience, expectedUserId: owner })
-        if (inFlight.current === token) setOpenedFor(undefined)
+        if (inFlight.current === token) {
+          setSubmitted(undefined)
+          setOpenedFor(undefined)
+        }
       } catch (e) {
         // Production hides an ordinary Error's text but keeps a ConvexError's data
         if (inFlight.current === token)

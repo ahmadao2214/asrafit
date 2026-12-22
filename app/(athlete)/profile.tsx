@@ -104,6 +104,7 @@ export default function ProfilePage() {
               scheme={screen.scheme}
               saved={experience.saved}
               level={experience.level}
+              submitted={experience.submitted}
               onSave={experience.save}
               saving={experience.saving}
               error={experience.error}

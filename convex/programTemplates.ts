@@ -652,6 +652,8 @@ export const getWorkoutWithScaling = query({
       scheduledWeek: (shown ?? args.slot)?.week ?? template.week,
       // Null for a slot that was named but doesn't hold the workout: it has moved
       slot: completion.slotForClient(shown),
+      // Finished before a move to an easier level: it can be read, not started
+      aboveLevel: isAboveLevel(userProgram, template),
       // The length of the dose shown, not of the template's own numbers
       estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
       // Scaling context for reference (used internally)

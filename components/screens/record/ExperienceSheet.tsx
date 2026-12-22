@@ -21,6 +21,8 @@ export interface ExperienceSheetProps {
   /** The saved answer and the plan's level, as the sheet opened. */
   saved: YearsChoice
   level: string
+  /** The pick of a save that is in flight or failed, for a sheet opened again. */
+  submitted?: YearsChoice
   onSave: (choice: YearsChoice) => void
   saving?: boolean
   error?: string | null
@@ -30,14 +32,15 @@ export interface ExperienceSheetProps {
 function ExperienceEditor({
   saved,
   level,
+  submitted,
   onSave,
   saving = false,
   error,
   testID,
-}: Pick<ExperienceSheetProps, 'saved' | 'level' | 'onSave' | 'saving' | 'error'> & {
+}: Pick<ExperienceSheetProps, 'saved' | 'level' | 'submitted' | 'onSave' | 'saving' | 'error'> & {
   testID: string
 }) {
-  const [choice, setChoice] = useState(saved)
+  const [choice, setChoice] = useState(submitted ?? saved)
   const preview = choice === saved ? null : experienceChangePreview(level, choice)
   return (
     <>
@@ -96,12 +99,10 @@ export function ExperienceSheet({
         sport={sport}
         scheme={scheme}
         title="Experience"
-        dismissOnSnapToBottom={!editor.saving}
         testID={testID}
         headerAction={
           <TextAction
             label="Close"
-            disabled={editor.saving}
             onPress={() => onOpenChange(false)}
             testID={`${testID}-close`}
           />
