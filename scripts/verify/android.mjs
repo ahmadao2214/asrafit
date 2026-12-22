@@ -37,6 +37,7 @@ export const ANDROID_FLOWS = {
   'feedback-keyboard': 'onboarded',
   'native-launch': null,
   'oauth-return': null,
+  'save-plan-send-code': null,
   'sign-in': 'onboarded',
   'workout-equipment': 'equipment',
   'feedback-cursor': 'onboarded',

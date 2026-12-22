@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import {
   Dimensions,
@@ -16,6 +17,7 @@ import {
   useWindowDimensions,
   type KeyboardMetrics,
   type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -210,6 +212,11 @@ export interface SystemSheetProps {
   keyboardSnapPoints?: number[]
   /** Keep the line being typed, and the end of the form, above the native keyboard. */
   revealFocusedInput?: boolean
+  /**
+   * With `revealFocusedInput`: also keep this view, usually the button under the fields,
+   * above the keyboard. The field wins when there isn't room for both.
+   */
+  revealThroughRef?: RefObject<ViewInstance | null>
   dismissOnSnapToBottom?: boolean
   testID?: string
   children: ReactNode
@@ -223,8 +230,9 @@ export interface SystemSheetProps {
  * - Raises snap point on native while keyboard is visible; scrolls with
  *   `keyboardShouldPersistTaps="handled"` and `insets.bottom + 16` bottom padding.
  * - With `revealFocusedInput`, iOS insets the scroll area by the keyboard and scrolls to
- *   the caret itself. A short Android pane gives the sheet its full height below the
- *   status bar and scrolls the header with the content while the keyboard is open.
+ *   the caret itself; `revealThroughRef` adds the button under the field. A short Android
+ *   pane gives the sheet its full height below the status bar and scrolls the header with
+ *   the content while the keyboard is open.
  */
 export function SystemSheet({
   open,
@@ -236,6 +244,7 @@ export function SystemSheet({
   snapPoints = DEFAULT_SNAP_POINTS,
   keyboardSnapPoints = DEFAULT_KEYBOARD_SNAP_POINTS,
   revealFocusedInput = false,
+  revealThroughRef,
   dismissOnSnapToBottom = true,
   testID,
   children,
@@ -346,13 +355,30 @@ export function SystemSheet({
         const gap = Math.max(0, Math.min(LINE_GAP, room - (lineBottom - lineTop)))
         span = { top: lineTop, bottom: lineBottom + gap }
       }
-      const offset = Math.max(
-        0,
-        Math.min(y + span.top, Math.max(scrollOffset.current, y + span.bottom - room))
-      )
-      if (offset !== scrollOffset.current) {
-        scrollRef.current?.scrollTo({ y: offset, animated: false })
+      const reveal = (bottom: number) => {
+        const offset = Math.max(
+          0,
+          Math.min(y + span.top, Math.max(scrollOffset.current, bottom - room))
+        )
+        if (offset !== scrollOffset.current) {
+          scrollRef.current?.scrollTo({ y: offset, animated: false })
+        }
       }
+      const revealField = () => reveal(y + span.bottom)
+      const through = revealThroughRef?.current
+      if (!through) {
+        revealField()
+        return
+      }
+      through.measureLayout(
+        content,
+        (_left, top, _w, throughHeight) => {
+          const bottom = top + throughHeight
+          if (bottom - (y + span.top) <= room) reveal(bottom)
+          else revealField()
+        },
+        revealField
+      )
     })
   }
   const cancelReveal = () => {
@@ -375,13 +401,59 @@ export function SystemSheet({
   useEffect(() => {
     hasDragged.current = false
   }, [open, isKeyboardVisible])
+  // The scroll area mounts again, at the top, when the sheet opens or its content switches
+  // between a form and plain text (see the ScrollView's key).
+  useLayoutEffect(() => {
+    scrollOffset.current = 0
+  }, [open, revealFocusedInput])
   useEffect(() => {
-    // The scroll area mounts again, at the top, each time the sheet opens.
-    if (!open) scrollOffset.current = 0
     scheduleReveal()
     return cancelReveal
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, openKeyboard, keyboardMargin, isTight, viewportHeight])
+
+  // iOS scrolls only to the field being typed in, which leaves the button under it behind
+  // the keyboard (#457).
+  const revealsThrough =
+    revealFocusedInput && revealThroughRef !== undefined && Platform.OS === 'ios'
+  const revealThrough = (keyboardHeight: number) => {
+    const input = TextInput.State.currentlyFocusedInput()
+    const content = scrollRef.current?.getInnerViewRef()
+    const through = revealThroughRef?.current
+    if (!open || !keyboardHeight || !input || !content || !through || hasDragged.current) return
+    // The scroll area ends at the bottom of the screen, so the keyboard covers its full height.
+    const room = scrollHeight.current - keyboardHeight
+    input.measureLayout(content, (_x, fieldTop) => {
+      through.measureLayout(content, (_left, top, _width, height) => {
+        const offset = top + height + LINE_GAP - room
+        if (offset > Math.max(0, scrollOffset.current) && offset <= fieldTop) {
+          scrollRef.current?.scrollTo({ y: offset, animated: reducedMotion === false })
+        }
+      })
+    })
+  }
+  // iOS announces the keyboard just before the field reports focus. Scrolling on focus, with
+  // the height it announced, moves the button along with the keyboard.
+  const announcedHeight = useRef(0)
+  useEffect(() => {
+    if (!revealsThrough) return
+    const showSub = Keyboard.addListener('keyboardWillShow', (event) => {
+      announcedHeight.current = event.endCoordinates.height
+    })
+    const hideSub = Keyboard.addListener('keyboardWillHide', () => {
+      announcedHeight.current = 0
+    })
+    return () => {
+      announcedHeight.current = 0
+      showSub.remove()
+      hideSub.remove()
+    }
+  }, [revealsThrough])
+  // Check again once the keyboard is up.
+  useEffect(() => {
+    if (revealsThrough) revealThrough(openKeyboard?.metrics.height ?? 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealsThrough, open, openKeyboard])
 
   // Web modal dialog focus management: move focus inside on open, contain Tab,
   // dismiss on Escape, and restore focus to the opener on close.
@@ -591,6 +663,7 @@ export function SystemSheet({
                 {isTight ? null : header}
 
                 <ScrollView
+                  key={revealFocusedInput ? 'form' : 'text'}
                   {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
                   {...(avoidKeyboard
                     ? {
@@ -607,11 +680,36 @@ export function SystemSheet({
                         // in the field that already has it.
                         onFocus: () => {
                           hasDragged.current = false
+                          if (revealThroughRef) scheduleReveal()
                         },
                         onLayout: (event) => {
                           scrollHeight.current = event.nativeEvent.layout.height
                           scheduleReveal()
                         },
+                        // An error under the field pushes the button down.
+                        onContentSizeChange: revealThroughRef ? scheduleReveal : undefined,
+                      }
+                    : null)}
+                  {...(revealsThrough
+                    ? {
+                        ref: scrollRef as never,
+                        scrollEventThrottle: 16,
+                        onScroll: (event) => {
+                          scrollOffset.current = event.nativeEvent.contentOffset.y
+                        },
+                        onScrollBeginDrag: () => {
+                          hasDragged.current = true
+                        },
+                        onFocus: () => {
+                          hasDragged.current = false
+                          revealThrough(announcedHeight.current)
+                        },
+                        onLayout: (event) => {
+                          scrollHeight.current = event.nativeEvent.layout.height
+                          revealThrough(keyboard?.height ?? 0)
+                        },
+                        // An error under the field pushes the button down.
+                        onContentSizeChange: () => revealThrough(keyboard?.height ?? 0),
                       }
                     : null)}
                   testID={testID ? `${testID}-scroll` : undefined}
