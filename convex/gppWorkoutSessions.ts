@@ -494,6 +494,58 @@ export const getHistory = query({
   handler: async (ctx, args) => loadHistory(ctx, await getContinuityUser(ctx), args.limit || 20),
 })
 
+/** The longest a month's grid can be: six weeks, plus a day for clock changes. */
+const MAX_HISTORY_RANGE_MS = 43 * 24 * 60 * 60 * 1000
+
+/**
+ * The athlete's sessions between two instants, for one month of History's
+ * calendar: finished ones by when they finished, the rest by when they
+ * started. Light rows only, with no exercise log. `from` is included and `to`
+ * is not. Unlike `getHistory` it has no limit on how far back it reads.
+ */
+export const getHistoryRange = query({
+  args: { from: v.number(), to: v.number() },
+  handler: async (ctx, { from, to }) => {
+    const user = await getContinuityUser(ctx)
+    if (!user || !(to > from)) return []
+    const end = Math.min(to, from + MAX_HISTORY_RANGE_MS)
+
+    const finished = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_completedAt', (q) =>
+        q.eq('userId', user._id).gte('completedAt', from).lt('completedAt', end)
+      )
+      .collect()
+    const started = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_startedAt', (q) =>
+        q.eq('userId', user._id).gte('startedAt', from).lt('startedAt', end)
+      )
+      .collect()
+
+    const rows = [
+      ...finished.filter((s) => s.status === 'completed'),
+      // A finished session with no finish time counts from its start
+      ...started.filter((s) => s.status !== 'completed' || s.completedAt === undefined),
+    ]
+    return Promise.all(
+      rows.map(async (s) => {
+        const template = s.templateSnapshot ? null : await ctx.db.get(s.templateId)
+        return {
+          _id: s._id,
+          templateId: s.templateId,
+          status: s.status,
+          startedAt: s.startedAt,
+          completedAt: s.completedAt,
+          totalDurationSeconds: s.totalDurationSeconds,
+          name: s.templateSnapshot?.name || template?.name || 'Workout',
+          phase: s.templateSnapshot?.phase ?? template?.phase,
+        }
+      })
+    )
+  },
+})
+
 /**
  * What the session's scaling snapshot prescribes for one exercise, from the
  * exercise's metadata as it is now: how `startSession` sized its sets. Null

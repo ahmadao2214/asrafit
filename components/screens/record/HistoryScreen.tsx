@@ -1,157 +1,76 @@
 import React from 'react'
-import { Platform, Pressable } from 'react-native'
-import { Check, ChevronRight } from '@tamagui/lucide-icons'
+import { Platform, Pressable, View } from 'react-native'
+import { ChevronRight } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
+import { historyDayLabel, type HistoryList, type HistorySession } from '../../../lib/historyScreen'
+import { RowMark } from '../../calendar/CalendarMarks'
+import { MonthCalendar, type CrossOff } from '../../calendar/MonthCalendar'
 import {
   Body,
+  Display,
   MUTED_OPACITY,
-  Overline,
+  SectionTitle,
   Supporting,
-  SurfaceCard,
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
 import { useTourTarget } from '../../tour/targets'
 import { RecordShell } from './RecordShell'
 
-export interface HistorySession {
-  id: string
-  /** Descriptive template name, no day numbers (AGENTS.md). */
-  name: string
-  /** e.g. `Wed, Nov 25` */
-  dateLabel: string
-  /** Whole minutes. Null when the session has no duration; the row leaves it off. */
-  minutes?: number | null
-  /** Phase word: Build, Train, or Sharpen. Words only, no fill. */
-  phase?: 'Build' | 'Train' | 'Sharpen' | null
-  /** `done` (default) reads Done; `not-finished` reads Not finished. Both in the words colour. */
-  status?: 'done' | 'not-finished'
-}
-
-export interface HistoryWeek {
-  /** e.g. `This week` */
-  label: string
-  sessions: readonly HistorySession[]
-}
-
-/** The Figma sample: three sessions a week, the latest Wed, Nov 25 · 45 min · Build. */
-export const SAMPLE_HISTORY_WEEKS: readonly HistoryWeek[] = [
-  {
-    label: 'This week',
-    sessions: [
-      {
-        id: 's6',
-        name: 'Lower Body Foundation',
-        dateLabel: 'Wed, Nov 25',
-        minutes: 45,
-        phase: 'Build',
-      },
-      { id: 's5', name: 'Upper Push/Pull', dateLabel: 'Tue, Nov 24', minutes: 40, phase: 'Build' },
-      {
-        id: 's4',
-        name: 'Power & Conditioning',
-        dateLabel: 'Mon, Nov 23',
-        minutes: 35,
-        phase: 'Build',
-      },
-    ],
-  },
-  {
-    label: 'Last week',
-    sessions: [
-      {
-        id: 's3',
-        name: 'Lower Body Foundation',
-        dateLabel: 'Sat, Nov 21',
-        minutes: 44,
-        phase: 'Build',
-      },
-      {
-        id: 's2',
-        name: 'Power & Conditioning',
-        dateLabel: 'Fri, Nov 20',
-        minutes: 35,
-        phase: 'Build',
-      },
-      { id: 's1', name: 'Upper Push/Pull', dateLabel: 'Wed, Nov 18', minutes: 41, phase: 'Build' },
-    ],
-  },
-]
+export type { HistorySession } from '../../../lib/historyScreen'
 
 /**
- * What VoiceOver reads for a row that opens: a finished session opens its
- * review; a session not finished opens its workout, where Resume Workout or
- * Start Workout picks it back up.
+ * What VoiceOver reads for a row: a finished session opens its review; a
+ * session not finished opens its workout, where Resume Workout or Start
+ * Workout picks it back up.
  */
 export function sessionAccessibilityLabel(session: HistorySession): string {
   const base = `${session.name}, ${session.dateLabel}.`
   return session.status === 'not-finished'
     ? `${base} Not finished. Open workout.`
-    : `${base} Open review.`
+    : `${base} Done. Open review.`
 }
 
-export function sessionMeta(session: HistorySession): string {
-  const parts = [session.dateLabel]
-  if (session.minutes) parts.push(`${session.minutes} min`)
-  if (session.phase) parts.push(session.phase)
-  return parts.join(' · ')
+/** `Wed, Nov 25 · 45 min · Build`. The date is left off under a day's own title. */
+export function sessionMeta(session: HistorySession, dated = true): string {
+  return [
+    session.status === 'not-finished' ? 'Not finished' : null,
+    dated ? session.dateLabel : null,
+    session.minutes ? `${session.minutes} min` : null,
+    session.phase,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
-
-/** Worst-case rows for the stories: a long name, no duration, a session not finished. */
-export const SAMPLE_HISTORY_EDGE_WEEKS: readonly HistoryWeek[] = [
-  {
-    label: 'This week',
-    sessions: [
-      {
-        id: 'e3',
-        name: 'Lower Body Foundation with Single-Leg Strength and Landing Mechanics',
-        dateLabel: 'Wed, Nov 25',
-        minutes: 52,
-        phase: 'Train',
-      },
-      {
-        id: 'e2',
-        name: 'Upper Push/Pull',
-        dateLabel: 'Tue, Nov 24',
-        minutes: null,
-        phase: 'Train',
-      },
-      {
-        id: 'e1',
-        name: 'Power & Conditioning',
-        dateLabel: 'Mon, Nov 23',
-        minutes: 12,
-        phase: 'Train',
-        status: 'not-finished',
-      },
-    ],
-  },
-  {
-    label: 'Week of Nov 8',
-    sessions: [
-      {
-        id: 'e0',
-        name: 'Lower Body Foundation',
-        dateLabel: 'Wed, Nov 11',
-        minutes: 44,
-        phase: 'Build',
-      },
-    ],
-  },
-]
 
 export interface HistoryScreenProps {
   sport: Sport | string
   scheme: Scheme
-  weeks?: readonly HistoryWeek[]
-  /** The line under the title. Defaults to a count of the rows. The app passes progress and weeks on plan. */
-  summary?: string
+  /** `2 of 3 this week` */
+  heading: string
+  /** `3 weeks on plan`, or null when there is no streak to show. */
+  streak: string | null
+  /** `43 workouts, 2.5 a week over the last 4 full weeks` */
+  total: string
+  /** Day numbers and months: lib/monthCalendar. */
+  today: number
+  firstDay: number
+  month: number
+  onChangeMonth: (month: number) => void
+  selectedDay: number | null
+  onSelectDay: (day: number) => void
+  onReturn: () => void
+  /** The sessions in a month's grid. Undefined while they load. */
+  sessionsOf: (month: number) => readonly HistorySession[] | undefined
+  doneIn: (month: number) => number
+  list: HistoryList
+  crossOff?: CrossOff | null
   /**
    * A row was tapped: a finished session opens its review, one not finished
-   * opens its workout to pick it back up. Left out, the rows are plain text with no chevron.
+   * opens its workout to pick it back up.
    */
-  onOpenSession?: (session: HistorySession) => void
+  onOpenSession: (session: HistorySession) => void
   onSelectTab?: (tab: SystemTabId) => void
   /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
   hostTabBar?: boolean
@@ -159,63 +78,19 @@ export interface HistoryScreenProps {
 }
 
 function SessionRow({
-  sport,
-  scheme,
   session,
+  dated,
   targetRef,
   onOpen,
   testID,
 }: {
-  sport: Sport | string
-  scheme: Scheme
   session: HistorySession
+  dated: boolean
   targetRef?: React.Ref<React.ComponentRef<typeof Pressable>>
-  onOpen?: (session: HistorySession) => void
+  onOpen: (session: HistorySession) => void
   testID: string
 }) {
   const roles = useSystemRoles()
-  const done = session.status !== 'not-finished'
-  const card = (
-    <SurfaceCard sport={sport} scheme={scheme} testID={onOpen ? `${testID}-card` : testID}>
-      <XStack items="center" gap="$3" pointerEvents={onOpen ? 'none' : 'auto'}>
-        <YStack flex={1} shrink={1} gap="$1">
-          <Body fontWeight="600" testID={`${testID}-name`}>
-            {session.name}
-          </Body>
-          <Supporting numeric testID={`${testID}-meta`}>
-            {sessionMeta(session)}
-          </Supporting>
-        </YStack>
-        {/* Status is not a colour role: done is the word Done in the words colour. */}
-        <XStack items="center" gap="$1.5" shrink={0}>
-          {done ? (
-            <YStack accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden>
-              <Check size={16} color={roles.words} />
-            </YStack>
-          ) : null}
-          <Body fontWeight="600" testID={`${testID}-status`}>
-            {done ? 'Done' : 'Not finished'}
-          </Body>
-        </XStack>
-        {/* The same trailing mark as every row that opens something (RecordRow). */}
-        {onOpen ? (
-          <YStack
-            testID={`${testID}-trail`}
-            opacity={MUTED_OPACITY}
-            shrink={0}
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-            aria-hidden
-          >
-            <ChevronRight size={16} color={roles.words} />
-          </YStack>
-        ) : null}
-      </XStack>
-    </SurfaceCard>
-  )
-
-  if (!onOpen) return card
-
   return (
     <Pressable
       ref={targetRef}
@@ -228,66 +103,129 @@ function SessionRow({
         cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
       })}
     >
-      {card}
+      <XStack minH={64} py="$2" items="center" gap="$3" pointerEvents="none">
+        <RowMark id={session.id} done={session.status === 'done'} />
+        <YStack flex={1} shrink={1} gap="$0.5">
+          {/* Browsers center the text in a button */}
+          <Body fontWeight="600" text="left" testID={`${testID}-name`}>
+            {session.name}
+          </Body>
+          <Supporting numeric text="left" testID={`${testID}-meta`}>
+            {sessionMeta(session, dated)}
+          </Supporting>
+        </YStack>
+        {/* The same trailing mark as every row that opens something (RecordRow). */}
+        <YStack
+          testID={`${testID}-trail`}
+          opacity={MUTED_OPACITY}
+          shrink={0}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          <ChevronRight size={16} color={roles.words} />
+        </YStack>
+      </XStack>
     </Pressable>
   )
 }
 
 /**
- * History (DESIGN.md: Instrument). Completed sessions grouped by week.
- * No play. Done is the word in the words colour, not a green chip. With
- * `onOpenSession`, each row is a button with a trailing chevron.
+ * History (DESIGN.md: Instrument). A month calendar the athlete crosses off,
+ * the week and the streak above it, and the workouts of the week, day or
+ * month under it. Each row opens its review, or its workout when it isn't
+ * finished.
  */
 export function HistoryScreen({
   sport,
   scheme,
-  weeks = SAMPLE_HISTORY_WEEKS,
-  summary,
+  heading,
+  streak,
+  total,
+  today,
+  firstDay,
+  month,
+  onChangeMonth,
+  selectedDay,
+  onSelectDay,
+  onReturn,
+  sessionsOf,
+  doneIn,
+  list,
+  crossOff = null,
   onOpenSession,
   onSelectTab,
   hostTabBar = false,
   testID = 'history',
 }: HistoryScreenProps) {
-  const completed =
-    onOpenSession &&
-    weeks
-      .find((week) => week.sessions.some((session) => session.status !== 'not-finished'))
-      ?.sessions.find((session) => session.status !== 'not-finished')
+  const completed = list.sessions?.find((session) => session.status === 'done')
   const historyRef = useTourTarget(
     'history',
     completed ? undefined : 'History keeps unfinished workouts too.'
   )
-  const total = weeks.reduce((sum, week) => sum + week.sessions.length, 0)
 
   return (
     <RecordShell
       sport={sport}
       scheme={scheme}
-      supporting={summary ?? `${total} ${total === 1 ? 'workout' : 'workouts'} logged`}
-      summaryRef={completed ? undefined : historyRef}
       activeTab="history"
       hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}
       testID={testID}
     >
-      {weeks.map((week, weekIndex) => (
-        <YStack key={week.label} gap="$2" testID={`${testID}-week-${weekIndex}`}>
-          <Overline>{week.label}</Overline>
-          <YStack gap="$2.5">
-            {week.sessions.map((session) => (
-              <SessionRow
-                key={session.id}
-                sport={sport}
-                scheme={scheme}
-                session={session}
-                targetRef={session === completed ? historyRef : undefined}
-                onOpen={onOpenSession}
-                testID={`${testID}-session-${session.id}`}
-              />
-            ))}
-          </YStack>
-        </YStack>
-      ))}
+      <YStack gap="$0.5">
+        <Display numeric testID={`${testID}-heading`}>
+          {heading}
+        </Display>
+        {streak ? (
+          <SectionTitle numeric color="marker" accessibilityRole="text" testID={`${testID}-streak`}>
+            {streak}
+          </SectionTitle>
+        ) : null}
+        <View ref={completed ? undefined : historyRef} collapsable={false}>
+          <Supporting numeric testID={`${testID}-supporting`}>
+            {total}
+          </Supporting>
+        </View>
+      </YStack>
+
+      <MonthCalendar
+        today={today}
+        firstDay={firstDay}
+        month={month}
+        onChangeMonth={onChangeMonth}
+        selectedDay={selectedDay}
+        onSelectDay={onSelectDay}
+        onReturn={onReturn}
+        returnLabel="This week"
+        marksOf={sessionsOf}
+        doneIn={doneIn}
+        labelOf={(day, marks) => historyDayLabel(day, today, marks)}
+        crossOff={crossOff}
+        testID={`${testID}-calendar`}
+      />
+
+      <YStack pt="$2" testID={`${testID}-list`}>
+        <SectionTitle numeric accessibilityLiveRegion="polite" testID={`${testID}-list-title`}>
+          {list.title}
+        </SectionTitle>
+        {list.sessions === undefined ? (
+          <Supporting pt="$2">Loading…</Supporting>
+        ) : list.sessions.length === 0 ? (
+          <Supporting pt="$2">{list.empty}</Supporting>
+        ) : (
+          list.sessions.map((session) => (
+            <SessionRow
+              key={session.id}
+              session={session}
+              dated={list.dated}
+              targetRef={session === completed ? historyRef : undefined}
+              onOpen={onOpenSession}
+              testID={`${testID}-session-${session.id}`}
+            />
+          ))
+        )}
+      </YStack>
     </RecordShell>
   )
 }

@@ -187,7 +187,7 @@ describe('e2e persona provisioning', () => {
       new Set(['completed Lower Body Foundation'])
     )
 
-    // History's progress line: "15 workouts done · 2 weeks on plan"
+    // History's streak and total: "2 weeks on plan", "15 workouts, ..."
     const progress = await asPersona.query(api.userPrograms.getProgressSummary, {
       today: new Date().toISOString().slice(0, 10),
       timezoneOffsetMinutes: 0,

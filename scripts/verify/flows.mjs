@@ -182,7 +182,7 @@ const ROUTE_FLOW_RULES = [
   },
   {
     match:
-      /^(app\/\(athlete\)\/history\.tsx$|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
+      /^(app\/\(athlete\)\/history\.tsx$|components\/calendar\/|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
     flows: ['app-tour', 'history'],
   },
   {

@@ -1,4 +1,4 @@
-import { convexTest } from 'convex-test'
+import { convexTest, type TestConvex } from 'convex-test'
 import schema from '../schema'
 import { api } from '../_generated/api'
 import { convexModules } from '../../jest/convexModules'
@@ -19,13 +19,14 @@ async function setup(
     selectedTrainingDays = [1, 3, 5],
     preferredTrainingDaysPerWeek = 3,
     pausedAt,
+    t = convexTest(schema, modules),
   }: {
     selectedTrainingDays?: number[]
     preferredTrainingDaysPerWeek?: number
     pausedAt?: number
+    t?: TestConvex<typeof schema>
   } = {}
 ) {
-  const t = convexTest(schema, modules)
   await t.run(async (ctx) => {
     const now = at('2026-11-01')
     const userId = await ctx.db.insert('users', {
@@ -89,6 +90,38 @@ const weekOf2nd = monWedFri('2026-11-02', '2026-11-04', '2026-11-06')
 const weekOf9th = monWedFri('2026-11-09', '2026-11-11', '2026-11-13')
 const done = (times: number[]): SessionSpec[] => times.map((completedAt) => ({ completedAt }))
 
+describe("getProgressSummary, what History's calendar counts from", () => {
+  const today = { today: '2026-11-16', timezoneOffsetMinutes: 0 }
+
+  it('lists every finish time in order, the unfinished ones apart, and the weekly target', async () => {
+    const athlete = await setup([
+      ...done([weekOf9th[0], weekOf2nd[0]]),
+      { completedAt: weekOf9th[1], status: 'abandoned' },
+    ])
+    const summary = await athlete.query(api.userPrograms.getProgressSummary, today)
+    expect(summary?.history).toEqual({
+      workoutsPerWeek: 3,
+      finishedAt: [weekOf2nd[0], weekOf9th[0]],
+      unfinished: [{ id: expect.any(String), startedAt: weekOf9th[1] - 40 * 60_000 }],
+    })
+  })
+
+  it('keeps workouts from before the athlete started over, but not in the streak', async () => {
+    const t = convexTest(schema, modules)
+    const athlete = await setup(done([...weekOf2nd, ...weekOf9th]), { t })
+    // Starting over deletes the program and keeps its sessions
+    await t.run(async (ctx) => {
+      const old = (await ctx.db.query('user_programs').first())!
+      const { _id, _creationTime, ...fields } = old
+      await ctx.db.delete(_id)
+      await ctx.db.insert('user_programs', fields)
+    })
+    const summary = await athlete.query(api.userPrograms.getProgressSummary, today)
+    expect(summary?.history.finishedAt).toHaveLength(6)
+    expect([summary?.daysCompleted, summary?.weeksOnPlan]).toEqual([0, 0])
+  })
+})
+
 describe('getProgressSummary weeks on plan', () => {
   it('derives weeks on plan from completed sessions', async () => {
     const athlete = await setup(done([...weekOf2nd, ...weekOf9th]))
@@ -139,10 +172,10 @@ describe('getProgressSummary weeks on plan', () => {
   })
 
   it("buckets days by the athlete's offset", async () => {
-    // Sunday 2026-11-08, 9pm in LA is Monday 05:00 UTC: the week of the 2nd only in LA.
-    const sundayNight = at('2026-11-09', 5)
+    // Saturday 2026-11-07, 9pm in LA is Sunday 05:00 UTC: the week of the 2nd only in LA.
+    const saturdayNight = at('2026-11-08', 5)
     const athlete = await setup(
-      done([at('2026-11-02'), at('2026-11-04'), sundayNight, at('2026-11-11'), at('2026-11-13')])
+      done([at('2026-11-02'), at('2026-11-04'), saturdayNight, at('2026-11-11'), at('2026-11-13')])
     )
     const la = await athlete.query(api.userPrograms.getProgressSummary, {
       today: '2026-11-14',

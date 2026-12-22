@@ -759,6 +759,11 @@ const CONTINUITY_READS: Record<string, (a: Returning) => Record<string, unknown>
   'gppWorkoutSessions:getSessionForTemplate': (a) => ({ templateId: a.templateId }),
   'gppWorkoutSessions:getById': (a) => ({ sessionId: a.pausedId }),
   'gppWorkoutSessions:getHistory': () => ({}),
+  // One month of History's calendar
+  'gppWorkoutSessions:getHistoryRange': () => ({
+    from: Date.now() - 86_400_000,
+    to: Date.now() + 1,
+  }),
   'gppWorkoutSessions:getCompletedSessionReview': (a) => ({ sessionId: a.sessionId }),
   'gppWorkoutSessions:getLastCompletedSessionForTemplate': (a) => ({ templateId: a.templateId }),
 }

@@ -631,7 +631,10 @@ export default defineSchema({
     .index('by_template', ['templateId'])
     .index('by_template_status', ['templateId', 'status'])
     .index('by_user_template', ['userId', 'templateId'])
-    .index('by_user_program', ['userProgramId']),
+    .index('by_user_program', ['userProgramId'])
+    // History's calendar reads one month at a time (getHistoryRange)
+    .index('by_user_completedAt', ['userId', 'completedAt'])
+    .index('by_user_startedAt', ['userId', 'startedAt']),
 
   // ─────────────────────────────────────────────────────────────────────────────
   // PROGRESS TRACKING (New)

@@ -3,7 +3,8 @@
  *
  * Decided with Azhar on 2026-11-16 (design audit F06). A streak counts weeks,
  * not days, so it means the same thing for a 2-day and a 7-day program:
- * - A week runs Monday to Sunday in the athlete's local time.
+ * - A week runs Sunday to Saturday in the athlete's local time, like the
+ *   schedule and History's calendar (Azhar, 2026-12-21; Monday to Sunday before).
  * - A week is on plan when the athlete completed at least as many workouts as
  *   they schedule per week, on any days. A Wednesday session done on Thursday
  *   still counts.
@@ -19,13 +20,13 @@
  * Days are bucketed with the athlete's current UTC offset
  * (`Date#getTimezoneOffset()`, minutes, positive west of UTC). A session done
  * within an hour of midnight on the far side of a DST change can land on the
- * neighbouring day, which only matters on a Sunday night.
+ * neighbouring day, which only matters on a Saturday night.
  */
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 const MS_PER_MINUTE = 60 * 1000
-/** 1970-01-01 was a Thursday; day 4 (Jan 5) was the first Monday */
-const FIRST_MONDAY = 4
+/** 1970-01-01 was a Thursday; day 3 (Jan 4) was the first Sunday */
+const FIRST_SUNDAY = 3
 
 export interface WeeksOnPlanInput {
   /** completedAt timestamps (ms) of the program's completed sessions */
@@ -51,9 +52,19 @@ export function dateToDayNumber(date: string): number {
   return Math.floor(Date.UTC(year, month - 1, day) / MS_PER_DAY)
 }
 
-/** Monday-to-Sunday week number of a day number */
+/** Sunday-to-Saturday week number of a day number (days since 1970-01-01) */
 export function weekOf(dayNumber: number): number {
-  return Math.floor((dayNumber - FIRST_MONDAY) / 7)
+  return Math.floor((dayNumber - FIRST_SUNDAY) / 7)
+}
+
+/** The day number of the Sunday a week number starts on */
+export function weekStart(week: number): number {
+  return week * 7 + FIRST_SUNDAY
+}
+
+/** The workouts a week needs to be on plan: 1 to 7, and 1 when the plan doesn't say */
+export function weeklyTarget(workoutsPerWeek: number): number {
+  return Math.min(7, Math.max(1, Math.round(workoutsPerWeek) || 1))
 }
 
 /**
@@ -81,7 +92,7 @@ export function weeksOnPlan({
   pausedAt,
 }: WeeksOnPlanInput): number {
   if (completedAt.length === 0) return 0
-  const target = Math.min(7, Math.max(1, Math.round(workoutsPerWeek) || 1))
+  const target = weeklyTarget(workoutsPerWeek)
 
   const perWeek = new Map<number, number>()
   for (const ts of completedAt) {
