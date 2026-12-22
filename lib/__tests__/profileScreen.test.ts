@@ -42,6 +42,7 @@ describe('toProfileFacts', () => {
       week: 3,
       category: 'Endurance',
       daysPerWeek: 4,
+      trainingDays: null,
       experience: '1–2 years',
       lastAssessment: 'Sep 28',
     })

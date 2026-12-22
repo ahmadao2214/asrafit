@@ -9,6 +9,7 @@ import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { NameSheet } from '../../components/screens/record/NameSheet'
 import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
 import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
+import { TrainingDaysSheet } from '../../components/screens/record/TrainingDaysSheet'
 import { useSignOut, useSignOutFollow } from '../../components/SignOutButton'
 import { useProfileScreen } from '../../hooks/useProfileScreen'
 
@@ -37,7 +38,7 @@ export default function ProfilePage() {
     )
   }
 
-  const { sheet, gender, name } = screen
+  const { sheet, gender, name, trainingDays } = screen
 
   return (
     <ReplayExcludedSurface>
@@ -49,6 +50,7 @@ export default function ProfilePage() {
         maxes={screen.maxes}
         onEditMax={screen.editMax}
         onAddMaxes={screen.addMaxes}
+        onChangeDays={trainingDays.facts ? trainingDays.edit : undefined}
         onEditGender={gender.edit}
         onEditName={name.edit}
         onOpenTrainingScience={(section) =>
@@ -92,6 +94,21 @@ export default function ProfilePage() {
               saving={gender.saving}
               error={gender.error}
             />
+            {trainingDays.sheet ? (
+              <TrainingDaysSheet
+                open={trainingDays.open}
+                onOpenChange={(open) => {
+                  if (!open) trainingDays.close()
+                }}
+                sport={screen.sport}
+                scheme={screen.scheme}
+                state={trainingDays.sheet}
+                onToggle={trainingDays.toggle}
+                onAnswer={trainingDays.answer}
+                onReask={trainingDays.reask}
+                onSave={trainingDays.save}
+              />
+            ) : null}
             <NameSheet
               key={name.key}
               open={name.open}

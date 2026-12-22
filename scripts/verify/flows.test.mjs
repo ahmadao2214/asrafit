@@ -871,12 +871,19 @@ describe('sharding and affected-flow selection', () => {
           'settings-legal',
           'settings-telemetry',
           'sign-in',
+          'training-days',
         ],
       })
     }
     expect(
       selectAffectedFlows(['components/screens/record/MaxSheet.tsx'], { available }).flows
     ).toEqual(['profile'])
+    expect(
+      selectAffectedFlows(
+        ['components/screens/record/TrainingDaysSheet.tsx', 'hooks/useTrainingDays.ts'],
+        { available }
+      ).flows
+    ).toEqual(['training-days'])
     // Shared workout pieces and the workout stack's layout run the full PR suite.
     expect(
       selectAffectedFlows(['components/screens/training/WorkoutReviewScreen.tsx'], { available })

@@ -8,6 +8,7 @@ let mockProgram: any
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => {
     if (name === 'getCurrentProgramState') return mockProgram
+    if (name === 'getTrainingDays') return null
     if (name === 'getIntakeHistory') return []
     if (name === 'getCoreLiftExercises') return []
     return undefined
@@ -17,6 +18,7 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    trainingDaysChange: { getTrainingDays: 'getTrainingDays' },
     users: { setGender: 'setGender' },
     userPrograms: {
       getCurrentProgramState: 'getCurrentProgramState',

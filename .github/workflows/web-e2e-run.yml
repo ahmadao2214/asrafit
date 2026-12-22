@@ -294,6 +294,14 @@ jobs:
           path: e2e-artifacts/today-program/web/
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload training-days evidence
+        if: always() && hashFiles('e2e-artifacts/training-days/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-web-training-days
+          path: e2e-artifacts/training-days/web/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload workout-log-finish evidence
         if: always() && hashFiles('e2e-artifacts/workout-log-finish/web/.scrubbed') != ''
         uses: actions/upload-artifact@v7

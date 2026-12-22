@@ -17,6 +17,7 @@ import { genderToSave, type Gender, type GenderAnswer } from '../lib/gender'
 import { programFeedbackContext } from '../lib/feedbackReportContext'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
+import { useTrainingDays } from './useTrainingDays'
 
 export interface MaxSheetState {
   open: boolean
@@ -36,6 +37,7 @@ export function useProfileScreen() {
   const { sport, scheme, program } = useAthleteTheme()
   const intakeHistory = useQuery(api.userPrograms.getIntakeHistory, user ? {} : 'skip')
   const coreLifts = useQuery(api.userMaxes.getCoreLiftExercises, user ? {} : 'skip')
+  const trainingDays = useTrainingDays(user?._id)
   const setMaxBySlug = useMutation(api.userMaxes.setMaxBySlug)
 
   const setMultipleMaxes = useMutation(api.userMaxes.setMultipleMaxes)
@@ -51,21 +53,19 @@ export function useProfileScreen() {
     !user ||
     program === undefined ||
     intakeHistory === undefined ||
-    coreLifts === undefined
+    coreLifts === undefined ||
+    trainingDays.loading
 
-  const profile: ProfileFacts | null = useMemo(
-    () =>
-      loading
-        ? null
-        : toProfileFacts({
-            name: user?.name,
-            email: user?.email,
-            gender: user?.gender,
-            program,
-            intake: intakeHistory?.[0] ?? null,
-          }),
-    [loading, user?.name, user?.email, user?.gender, program, intakeHistory]
-  )
+  const profile: ProfileFacts | null = loading
+    ? null
+    : toProfileFacts({
+        name: user?.name,
+        email: user?.email,
+        gender: user?.gender,
+        program,
+        intake: intakeHistory?.[0] ?? null,
+        trainingDays: trainingDays.facts,
+      })
   const maxes: ProfileMaxWithDate[] = useMemo(() => toProfileMaxes(coreLifts ?? []), [coreLifts])
 
   // The first save replaces the sheet opener with individual lift buttons.
@@ -162,6 +162,7 @@ export function useProfileScreen() {
     sheet,
     gender,
     name,
+    trainingDays,
     editMax,
     addMaxes,
     closeSheet,

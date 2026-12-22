@@ -9,6 +9,7 @@ import type { ProfileFacts, ProfileMax } from '../components/screens/record/Prof
 import { genderLabel, type Gender } from './gender'
 import { experienceLabel } from './profile'
 import { phaseWord } from './sportScreen'
+import type { TrainingDaysFacts } from './trainingDaysSheet'
 import { estimatedMax } from './workoutScreens'
 
 /** The fields of `getCurrentProgramState` that Profile reads. */
@@ -57,12 +58,14 @@ export function toProfileFacts({
   gender,
   program,
   intake,
+  trainingDays = null,
 }: {
   name: string | null | undefined
   email: string | null | undefined
   gender?: Gender | null
   program: ProfileProgramState | null | undefined
   intake: ProfileIntake | null | undefined
+  trainingDays?: TrainingDaysFacts | null
 }): ProfileFacts {
   return {
     name: name?.trim() || 'Athlete',
@@ -74,6 +77,7 @@ export function toProfileFacts({
     week: program?.week ?? null,
     category: program?.categoryName || null,
     daysPerWeek: intake?.preferredTrainingDaysPerWeek ?? null,
+    trainingDays,
     experience: intake ? experienceLabel(intake.yearsOfExperience) : null,
     lastAssessment: intake ? shortDateLabel(intake.completedAt) : null,
   }
