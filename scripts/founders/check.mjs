@@ -111,7 +111,18 @@ export function sampleData(now = Date.now()) {
       { userId: people[7].id, isNew: true, severity: 'minor', platform: 'ios', at: now - DAY },
     ],
     help: [{ topic: 'support', at: now - 2 * DAY }],
-    waitlist: { athletes: 10, parents: 1 },
+    waitlist: [
+      ['athlete_18_plus', 'sample.athlete@example.com', 1],
+      ['athlete_14_17', 'sample.teen@example.com', 2, 'sample.parent@example.com'],
+      ['parent', 'another.parent@example.com', 3],
+      ['athlete_18_plus', 'our.own.test@example.test', 4],
+    ].map(([role, email, ago, parentEmail = null]) => ({
+      role,
+      email,
+      parentEmail,
+      ours: email.endsWith('.test'),
+      at: now - ago * DAY,
+    })),
     usage: { status: 'ok', data: usage },
     errors: { status: 'not_connected' },
     work: {
@@ -307,6 +318,25 @@ async function check(base, out) {
     assert.ok((await people.locator('b').allInnerTexts()).includes('<img src=x onerror=alert(1)>'))
     await shot(page, '3-usage')
     await pause(page, 1600)
+    await page.getByRole('button', { name: /^Athletes/ }).click()
+    assert.deepEqual(await people.locator('b').allInnerTexts(), [
+      'sample.athlete@example.com',
+      'sample.teen@example.com',
+    ])
+    assert.match(
+      await people.last().innerText(),
+      /Age 14 to 17 · Parent: sample\.parent@example\.com/
+    )
+    await people.last().scrollIntoViewIfNeeded()
+    await shot(page, '3-waitlist')
+    await pause(page, 1600)
+    await page.getByRole('button', { name: /^Parents/ }).click()
+    assert.deepEqual(await people.locator('b').allInnerTexts(), ['another.parent@example.com'])
+    const withOurs = page.getByLabel('Include founder and test accounts')
+    await withOurs.check()
+    await page.getByRole('button', { name: /^Athletes/ }).click()
+    assert.match(await people.last().innerText(), /our\.own\.test@example\.test\s*Ours/)
+    await withOurs.uncheck()
     await page.getByRole('tab', { name: 'Work' }).click()
     await page.getByText('Example: sign-in fix').waitFor()
     assert.equal(await page.getByText('GitHub has more than this page reads').count(), 1)
@@ -329,6 +359,7 @@ async function check(base, out) {
     // Long names and titles wrap on a small phone
     const long = structuredClone(data)
     long.people[0].name = 'x'.repeat(50)
+    long.waitlist[0].email = `${'x'.repeat(60)}@example.com`
     long.launch.data.sections[0].groups[0].checks[1].text = 'convex/__tests__/'.repeat(8)
     for (const { items } of Object.values(long.work.data))
       for (const item of items) item.title = 'app/components/workout/'.repeat(8)
@@ -336,9 +367,10 @@ async function check(base, out) {
       { data: long, answer: { json: long } },
       { viewport: { width: 320, height: 700 } }
     )
-    for (const name of ['Go/no-go', 'Overview', 'Work']) {
+    for (const name of ['Go/no-go', 'Overview', 'Usage', 'Work']) {
       await small.page.getByRole('tab', { name }).click()
       if (name === 'Overview') await small.page.locator('#metrics button').nth(1).click()
+      if (name === 'Usage') await small.page.getByRole('button', { name: /^Athletes/ }).click()
       if (name === 'Work') await small.page.getByLabel('Search issues').waitFor()
       const wide = await small.page.evaluate(() =>
         [document.documentElement, ...document.querySelectorAll('.people ol, .scroll, #results')]
