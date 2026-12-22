@@ -25,6 +25,8 @@ export interface ProfileIntake {
   preferredTrainingDaysPerWeek: number
   yearsOfExperience: number
   completedAt: number
+  /** `correction` is an experience answer changed from Profile, not an assessment. */
+  intakeType: string
 }
 
 /** The fields of a `getCoreLiftExercises` row that Profile reads. */
@@ -56,14 +58,17 @@ export function toProfileFacts({
   email,
   gender,
   program,
-  intake,
+  intakes,
 }: {
   name: string | null | undefined
   email: string | null | undefined
   gender?: Gender | null
   program: ProfileProgramState | null | undefined
-  intake: ProfileIntake | null | undefined
+  /** Newest first. */
+  intakes: readonly ProfileIntake[]
 }): ProfileFacts {
+  const [intake] = intakes
+  const assessment = intakes.find((row) => row.intakeType !== 'correction')
   return {
     name: name?.trim() || 'Athlete',
     email: email || null,
@@ -75,7 +80,7 @@ export function toProfileFacts({
     category: program?.categoryName || null,
     daysPerWeek: intake?.preferredTrainingDaysPerWeek ?? null,
     experience: intake ? experienceLabel(intake.yearsOfExperience) : null,
-    lastAssessment: intake ? shortDateLabel(intake.completedAt) : null,
+    lastAssessment: assessment ? shortDateLabel(assessment.completedAt) : null,
   }
 }
 

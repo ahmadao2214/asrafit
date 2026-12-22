@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
 import {
+  ANIMATION_SCALES,
   ANDROID_FLOWS,
   androidSuiteSteps,
   appId,
@@ -11,6 +12,7 @@ import {
   maestroArgs,
   root,
   selectAndroidFlows,
+  turnAnimationsOff,
 } from './android.mjs'
 import { BLOCKED_CONVEX_HOSTS } from './targets.mjs'
 
@@ -235,5 +237,52 @@ describe('passwordEchoOff', () => {
       false,
       false,
     ])
+  })
+})
+
+describe('turnAnimationsOff', () => {
+  // A device whose settings live in `values`; unset ones answer "null".
+  const device = (values, { stuck = [] } = {}) => ({
+    values,
+    adb: ([, , action, , name, value]) => {
+      if (action === 'get') return { status: 0, stdout: `${values[name] ?? 'null'}\n` }
+      if (stuck.includes(name)) return { status: 0, stdout: '' }
+      if (action === 'put') values[name] = value
+      else delete values[name]
+      return { status: 0, stdout: '' }
+    },
+  })
+  const [first, second, third] = ANIMATION_SCALES
+
+  it("turns every scale off, then puts the device's own values back", () => {
+    const { values, adb } = device({ [first]: '1.0', [second]: '0.5' })
+    const restore = turnAnimationsOff(adb)
+    expect(values).toEqual({ [first]: '0', [second]: '0', [third]: '0' })
+    expect(restore()).toEqual([])
+    expect(values).toEqual({ [first]: '1.0', [second]: '0.5' })
+  })
+
+  it('leaves no scale changed when one will not turn off', () => {
+    const { values, adb } = device({ [first]: '1.0', [second]: '1.0' }, { stuck: [second] })
+    expect(() => turnAnimationsOff(adb)).toThrow(`Could not turn off ${second}.`)
+    expect(values).toEqual({ [first]: '1.0', [second]: '1.0' })
+  })
+
+  it('names a scale it could not put back', () => {
+    const stuck = []
+    const { adb } = device({ [first]: '1.0' }, { stuck })
+    const restore = turnAnimationsOff(adb)
+    stuck.push(first)
+    expect(restore()).toEqual([`${first} to 1.0`])
+  })
+
+  it('changes nothing when the scales cannot be read', () => {
+    const calls = []
+    const adb = (args) => {
+      calls.push(args[2])
+      return { status: 1, stdout: '' }
+    }
+    expect(() => turnAnimationsOff(adb)).toThrow('Could not read')
+    expect(new Set(calls)).toEqual(new Set(['get']))
   })
 })

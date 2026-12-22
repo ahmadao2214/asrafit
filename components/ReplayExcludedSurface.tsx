@@ -1,24 +1,29 @@
 import type { ReactNode } from 'react'
-import { Platform, View } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
+import { ReplayMask } from './ReplayMask'
 
 /**
- * DOM-level exclusion boundary for Web session replays (ADR 0005 / S4).
+ * Keeps a whole screen out of session replays (ADR 0005 / S4). The route gate
+ * already stops recording here (lib/analyticsRoutes.ts). This covers the frames
+ * around the switch, while a screen slides in or a stop is on its way.
  *
- * Renders `data-ph-no-capture="true"` on react-native-web at commit time so
- * rrweb's MutationObserver blocks the entire excluded subtree synchronously
- * (before any React passive effect or flush runs).
+ * Web renders `data-ph-no-capture="true"`. PostHog ignores that attribute by
+ * itself: WEB_REPLAY_PRIVACY.blockSelector (lib/webReplayPrivacy.ts) is what
+ * makes its recorder leave the subtree out.
  */
 export function ReplayExcludedSurface({ children }: { children: ReactNode }) {
   if (Platform.OS !== 'web') {
-    return <>{children}</>
+    return <ReplayMask style={styles.fill}>{children}</ReplayMask>
   }
 
   return (
     <View
-      style={{ flex: 1 }}
+      style={styles.fill}
       {...({ dataSet: { phNoCapture: 'true' } } as Record<string, unknown>)}
     >
       {children}
     </View>
   )
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } })

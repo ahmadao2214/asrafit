@@ -126,7 +126,9 @@ function Stepper({
                 onChangeText={handleChangeText}
                 onBlur={() => setText(String(value))}
                 keyboardType="decimal-pad"
-                returnKeyType="done"
+                // None on iPhone: for a number pad, React Native turns it into a
+                // see-through bar above the keys, which took Log Set's taps (#390)
+                returnKeyType={Platform.OS === 'ios' ? undefined : 'done'}
                 selectTextOnFocus
                 accessibilityLabel={`${label}${unit ? ` in ${unit}` : ''}`}
                 style={{
@@ -388,7 +390,8 @@ export function SetEditSheet({
       scheme={scheme}
       title={data.title}
       snapPoints={[56]}
-      keyboardSnapPoints={[82]}
+      // Tall enough on iPhone that the actions clear the number pad (#390)
+      keyboardSnapPoints={Platform.OS === 'ios' ? [92] : [82]}
       headerAction={
         <TextAction
           label="Close"

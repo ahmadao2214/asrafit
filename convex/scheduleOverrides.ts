@@ -667,21 +667,30 @@ export async function resolveSlotPair(
 }
 
 /**
- * The slot overrides after swapping the workouts on two slots.
+ * The slot overrides after swapping two slots. Each holds a workout (see
+ * resolveSlotPair).
  */
 export function swappedOverrides(
-  existingOverride: Doc<'user_schedule_overrides'> | null,
+  completion: ProgramCompletion,
   slotA: WorkoutSlotRef,
-  slotB: WorkoutSlotRef,
-  templateA: Id<'program_templates'>,
-  templateB: Id<'program_templates'>
+  slotB: WorkoutSlotRef
 ) {
   const at = (o: WorkoutSlotRef, slot: WorkoutSlotRef) =>
     o.phase === slot.phase && o.week === slot.week && o.day === slot.day
   return [
-    ...(existingOverride?.slotOverrides ?? []).filter((o) => !at(o, slotA) && !at(o, slotB)),
-    { phase: slotA.phase, week: slotA.week, day: slotA.day, templateId: templateB },
-    { phase: slotB.phase, week: slotB.week, day: slotB.day, templateId: templateA },
+    ...(completion.override?.slotOverrides ?? []).filter((o) => !at(o, slotA) && !at(o, slotB)),
+    {
+      phase: slotA.phase,
+      week: slotA.week,
+      day: slotA.day,
+      templateId: completion.pickToSave(slotB)!,
+    },
+    {
+      phase: slotB.phase,
+      week: slotB.week,
+      day: slotB.day,
+      templateId: completion.pickToSave(slotA)!,
+    },
   ]
 }
 
@@ -720,13 +729,7 @@ export async function applyWorkoutSwap(
   }
 
   const now = Date.now()
-  const newSlotOverrides = swappedOverrides(
-    existingOverride,
-    slotA,
-    slotB,
-    templateA._id,
-    templateB._id
-  )
+  const newSlotOverrides = swappedOverrides(completion, slotA, slotB)
   if (!completion.keepsDone(newSlotOverrides)) {
     throw new Error("Cannot swap: it would move a workout that's already done")
   }

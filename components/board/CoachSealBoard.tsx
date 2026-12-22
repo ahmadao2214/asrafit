@@ -36,6 +36,7 @@ import Animated, {
   useReducedMotion as useStartupReducedMotion,
   useSharedValue,
 } from 'react-native-reanimated'
+import { ReplayMask } from '../ReplayMask'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { SPACE } from '../../lib/spaceScale'
 import type { FinishClapCard } from '../../lib/workoutScreens'
@@ -1003,40 +1004,43 @@ export function CoachSealBoard({
       onResponderTerminate={onTerminate}
       style={{ height, width: '100%', backgroundColor: palette.surface, overflow: 'hidden' }}
     >
-      <Canvas
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Picture picture={surfacePicture} />
-      </Canvas>
-      <Animated.View
-        style={[StyleSheet.absoluteFill, faceStyle]}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Canvas style={{ flex: 1 }}>
-          <Picture picture={facePicture} />
-        </Canvas>
-      </Animated.View>
-      {reduceMotion && card ? (
-        <View
+      {/* The seal draws the workout's numbers, which a replay never shows */}
+      <ReplayMask style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Canvas
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          testID={testID ? `${testID}-static` : undefined}
         >
-          <StaticCard
-            card={card}
-            scale={boardScale(width, height)}
-            height={height}
-            words={palette.words}
-          />
-        </View>
-      ) : null}
+          <Picture picture={surfacePicture} />
+        </Canvas>
+        <Animated.View
+          style={[StyleSheet.absoluteFill, faceStyle]}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Canvas style={{ flex: 1 }}>
+            <Picture picture={facePicture} />
+          </Canvas>
+        </Animated.View>
+        {reduceMotion && card ? (
+          <View
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            testID={testID ? `${testID}-static` : undefined}
+          >
+            <StaticCard
+              card={card}
+              scale={boardScale(width, height)}
+              height={height}
+              words={palette.words}
+            />
+          </View>
+        ) : null}
+      </ReplayMask>
     </View>
   )
 }
