@@ -34,7 +34,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: 'Your plan goes from Novice to Advanced\.'
     timeout: 10000
-- assertVisible: "Workouts you haven't started will change\\. Finished and open workouts, your maxes and your week stay as they are\\."
+- assertVisible: "Workouts you haven't started will change\\. Finished and open workouts, your maxes and your week won't\\."
 - tapOn:
     id: 'experience-sheet-close|Close'
 - extendedWaitUntil:

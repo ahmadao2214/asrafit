@@ -17,7 +17,7 @@ export function experienceChangePreview(level: string, choice: YearsChoice) {
     : {
         change: `Your plan goes from ${level} to ${next}.`,
         keeps:
-          "Workouts you haven't started will change. Finished and open workouts, your maxes and your week stay as they are.",
+          "Workouts you haven't started will change. Finished and open workouts, your maxes and your week won't.",
         action: `Switch to ${next}`,
       }
 }
