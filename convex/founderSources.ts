@@ -309,9 +309,19 @@ export type Work = {
 const BY_UPDATE = 'orderBy: {field: UPDATED_AT, direction: DESC}'
 const WORK_LISTS = {
   issues:
-    'issues(states: OPEN, PAGE) { nodes { number title labels(first: 20) { nodes { name } } }',
+    'issues(states: OPEN, PAGE) { nodes { number title labels(first: 100) { nodes { name } } }',
   open: `pullRequests(states: OPEN, ${BY_UPDATE}, PAGE) { nodes { number title isDraft updatedAt }`,
   merged: `pullRequests(states: MERGED, ${BY_UPDATE}, PAGE) { nodes { number title mergedAt updatedAt }`,
+}
+
+const dated = (value: unknown) => Number.isFinite(Date.parse(String(value)))
+/** What each list's entries must hold. One bad entry makes the whole list unknown, not shorter. */
+const WORK_ENTRY: Record<keyof typeof WORK_LISTS, (node: any) => boolean> = {
+  issues: ({ labels }) =>
+    Array.isArray(labels?.nodes) &&
+    labels.nodes.every((label: any) => typeof label?.name === 'string'),
+  open: ({ isDraft, updatedAt }) => typeof isDraft === 'boolean' && dated(updatedAt),
+  merged: ({ mergedAt, updatedAt }) => dated(mergedAt) && dated(updatedAt),
 }
 
 export function readWork(env: Env, now: number, fetcher: Fetcher = fetch): Promise<Source<Work>> {
@@ -335,13 +345,20 @@ export function readWork(env: Env, now: number, fetcher: Fetcher = fetch): Promi
           body: JSON.stringify({ query, variables: { after } }),
         })
         const found: any = body?.data?.repository?.list
-        if (body?.errors || !Array.isArray(found?.nodes) || !found.pageInfo)
+        const valid = (node: any) =>
+          Number.isInteger(node?.number) && typeof node.title === 'string' && WORK_ENTRY[name](node)
+        if (
+          body?.errors ||
+          !Array.isArray(found?.nodes) ||
+          !found.nodes.every(valid) ||
+          typeof found.pageInfo?.hasNextPage !== 'boolean'
+        )
           throw new Unavailable('incomplete result')
         items.push(...found.nodes)
         const { hasNextPage, endCursor }: any = found.pageInfo
-        if (hasNextPage === false || Date.parse(items.at(-1)?.updatedAt) < since)
+        if (!hasNextPage || Date.parse(items.at(-1)?.updatedAt) < since)
           return { items, more: false }
-        if (!endCursor) throw new Unavailable('incomplete result')
+        if (!endCursor || endCursor === after) throw new Unavailable('incomplete result')
         after = endCursor
       }
       return { items, more: true }

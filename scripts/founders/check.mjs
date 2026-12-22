@@ -429,7 +429,8 @@ async function check(base, out) {
       ...data,
       usage: { status: 'failed' },
       launch: { status: 'failed' },
-      work: { status: 'failed' },
+      // As from a backend older than the page
+      work: undefined,
     }
     const dark = await open({ data: unknown, answer: { json: unknown } }, { colorScheme: 'dark' })
     await dark.page.getByText('The Notion checklist isn’t showing').waitFor()

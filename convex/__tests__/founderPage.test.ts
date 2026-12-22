@@ -559,12 +559,20 @@ describe('the work in progress', () => {
     expect(result.status === 'ok' && result.data.issues.items).toHaveLength(5)
   })
 
+  const listed = (list: object) => ({ data: { repository: { list } } })
+  const reachable = { ...pull(1, 1), labels: { nodes: [] } }
   it.each([
-    ['an error beside the data', { ...page([]), errors: [{ message: 'x' }] }],
+    ['an error beside the data', { ...page([reachable]), errors: [{ message: 'x' }] }],
     ['a refused repository', { data: { repository: null } }],
-    ['a next page it cannot reach', page([{}], '')],
-  ])('reports %s as failed, not as no work', async (name, body: any) => {
-    if (name.startsWith('a next')) body.data.repository.list.pageInfo.hasNextPage = true
+    ['a missing page mark', listed({ nodes: [reachable], pageInfo: { endCursor: '1' } })],
+    ['no way on', listed({ nodes: [reachable], pageInfo: { hasNextPage: true, endCursor: '' } })],
+    // Every page points at itself
+    ['a repeated page', page([reachable], 'same')],
+    ['an issue label without a name', page([{ ...reachable, labels: { nodes: [{}] } }])],
+    ['a pull request without a date', page([{ ...reachable, updatedAt: 'soon' }])],
+    ['a merge without a date', page([{ ...reachable, mergedAt: null }])],
+    ['an entry without a title', page([{ ...reachable, title: null }])],
+  ])('reports %s as failed, not as no work', async (_name, body) => {
     expect(await readWork(env, now, answer(body))).toEqual({ status: 'failed' })
   })
 })

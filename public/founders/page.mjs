@@ -682,7 +682,8 @@ function plot(id, days, values, describe, onPick) {
 
 function renderWork() {
   const host = $('p3')
-  const { work } = data
+  // A backend older than this page sends none
+  const work = data.work ?? { status: 'failed' }
   if (work.status !== 'ok') {
     host.innerHTML = `<p>The work in progress isn’t showing. ${UNKNOWN[work.status]}.</p>`
     return
