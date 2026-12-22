@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type RefObject } from 'react'
 import type { CrossOff } from '../components/calendar/MonthCalendar'
 import { CROSS_MS } from '../components/calendar/CalendarMarks'
 import { crossedOffStore } from '../lib/crossedOffStorage'
@@ -28,11 +28,14 @@ export function useCrossOff({
   athleteId,
   sessionIds,
   visible,
+  stillSince,
 }: {
   athleteId: string | undefined
   sessionIds: readonly string[]
   /** The calendar itself is in front of the athlete, on today's month. */
   visible: boolean
+  /** Since when the pages lie still (`performance.now`). Infinity while they move. */
+  stillSince: RefObject<number>
 }): CrossOff | null {
   const reduced = useReducedMotion()
   // What this device has crossed off, once it has been read for this athlete.
@@ -74,12 +77,19 @@ export function useCrossOff({
       remember(due)
       return
     }
-    const timer = setTimeout(() => {
+    const play = () => {
+      // The month being swiped away is still the one shown until it lands
+      const left = Math.min(BEAT_MS, stillSince.current + BEAT_MS - performance.now())
+      if (left > 0) {
+        timer = setTimeout(play, left)
+        return
+      }
       remember(due.slice(0, 1))
       setDrawing(due[0])
-    }, BEAT_MS)
+    }
+    let timer = setTimeout(play, BEAT_MS)
     return () => clearTimeout(timer)
-  }, [athleteId, known, due, visible, reduced])
+  }, [athleteId, known, due, visible, reduced, stillSince])
 
   useEffect(() => {
     if (drawing === null) return

@@ -124,24 +124,23 @@ function countPerWeek(days: readonly number[]): Map<number, number> {
 }
 
 /**
- * How many whole weeks of training the workouts add up to, each one measured
- * by the days planned in the week it was done. A workout in a week that
- * planned none adds nothing.
+ * How many whole weeks of training the workouts add up to. One of four a week
+ * is a quarter of a week, whichever week it was done in (`weekSizeOn`, by day
+ * number). This is not the streak: no week has to be full on its own.
  */
 export function weeksOfWorkouts({
   completedAt,
-  plannedInWeek,
+  weekSizeOn,
   timezoneOffsetMinutes,
 }: {
   completedAt: readonly number[]
-  plannedInWeek: (week: number) => number
+  weekSizeOn: (day: number) => number
   timezoneOffsetMinutes: number
 }): number {
-  const days = completedAt.map((ts) => toLocalDayNumber(ts, timezoneOffsetMinutes))
   let weeks = 0
-  for (const [week, count] of countPerWeek(days)) {
-    const planned = plannedInWeek(week)
-    if (planned > 0) weeks += count / planned
+  for (const ts of completedAt) {
+    const size = weekSizeOn(toLocalDayNumber(ts, timezoneOffsetMinutes))
+    if (size > 0) weeks += 1 / size
   }
   // Thirds don't add up to exactly one
   return Math.floor(weeks + 1e-9)

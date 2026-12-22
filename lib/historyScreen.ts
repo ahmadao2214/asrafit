@@ -44,10 +44,13 @@ export function daysNeedBlock(first: number, last: number, blocks: readonly numb
   })
 }
 
-/** The same for a month's own dates, without the days beside them in its grid. */
-export function monthNeedsBlock(month: number, blocks: readonly number[]): boolean {
+/**
+ * The same for a month's own dates up to today, without the days beside them
+ * in its grid. No workout is missing from a day still to come.
+ */
+export function monthNeedsBlock(month: number, today: number, blocks: readonly number[]): boolean {
   const { first, last } = monthGrid(month)
-  return daysNeedBlock(first, last, blocks)
+  return daysNeedBlock(first, Math.min(last, today), blocks)
 }
 
 /** One session in the calendar and the list under it. */

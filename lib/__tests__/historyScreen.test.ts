@@ -349,9 +349,11 @@ describe('the blocks History loads in', () => {
   it('say which months need them', () => {
     const [block] = historyBlocks(time(6, 15), time(6, 15))
     const { from, to } = blockRange(block)
-    expect(monthNeedsBlock(monthOf(dayOf(from)), [block])).toBe(true)
-    expect(monthNeedsBlock(monthOf(dayOf(to)) + 2, [block])).toBe(false)
-    expect(monthNeedsBlock(monthOf(dayOf(from)), [])).toBe(false)
+    expect(monthNeedsBlock(monthOf(dayOf(from)), dayOf(to), [block])).toBe(true)
+    // Its days are all still to come
+    expect(monthNeedsBlock(monthOf(dayOf(from)), dayOf(from) - 2, [block])).toBe(false)
+    expect(monthNeedsBlock(monthOf(dayOf(to)) + 2, dayOf(to) + 90, [block])).toBe(false)
+    expect(monthNeedsBlock(monthOf(dayOf(from)), dayOf(to), [])).toBe(false)
   })
 
   it('leave out the month whose grid only borrows a day from them', () => {

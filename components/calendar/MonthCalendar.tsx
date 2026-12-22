@@ -68,6 +68,8 @@ export interface MonthCalendarProps {
   /** The month shown (`monthOf`). */
   month: number
   onChangeMonth: (month: number) => void
+  /** The pages started or stopped moving. Called often: keep it cheap. */
+  onMoving?: (moving: boolean) => void
   /** The list of months is open, over the calendar. */
   choosing: boolean
   onChoosing: (open: boolean) => void
@@ -356,6 +358,7 @@ export function MonthCalendar({
   firstDay,
   month,
   onChangeMonth,
+  onMoving,
   choosing,
   onChoosing,
   selectedDay,
@@ -492,6 +495,7 @@ export function MonthCalendar({
           hidden={choosing}
           asked={asked}
           onChangeMonth={onChangeMonth}
+          onMoving={onMoving}
           renderPage={(shown) => (
             <MonthPage
               month={shown}
@@ -554,6 +558,8 @@ function StepButton({
 
 /** How long after the last scroll event the page counts as at rest. */
 const REST_MS = 90
+/** A page this far off its place, as a share of its width, is held there by a finger. */
+const HELD = 0.1
 /** A turn asked for by a control is given this long to start moving. */
 const TURN_MS = 800
 
@@ -574,6 +580,7 @@ function Pager({
   hidden,
   asked,
   onChangeMonth,
+  onMoving,
   renderPage,
   testID,
 }: {
@@ -586,6 +593,7 @@ function Pager({
   /** Goes up each time a control asks for a month. */
   asked: number
   onChangeMonth: (month: number) => void
+  onMoving?: (moving: boolean) => void
   renderPage: (month: number) => React.ReactNode
   testID: string
 }) {
@@ -604,9 +612,11 @@ function Pager({
   /** The web ignores `contentOffset`, so there the first page is set by the effect below. */
   const placed = useRef(Platform.OS !== 'web')
   const change = useRef(onChangeMonth)
+  const moving = useRef(onMoving)
   useLayoutEffect(() => {
     change.current = onChangeMonth
-  }, [onChangeMonth])
+    moving.current = onMoving
+  }, [onChangeMonth, onMoving])
 
   const settle = useCallback(() => {
     const target = turning.current
@@ -614,10 +624,14 @@ function Pager({
       turning.current = null
       at.current = target
       ref.current?.scrollTo({ x: target, animated: false })
+      moving.current?.(false)
       return
     }
     const { month: was, width: page, firstMonth: from, count: pages } = shown.current
     const landed = from + Math.max(0, Math.min(pages - 1, Math.round(at.current / page)))
+    // A finger can hold the page halfway: it still has to snap to one
+    const held = Math.abs(at.current - (landed - from) * page) > page * HELD
+    if (!held) moving.current?.(false)
     if (landed === was) return
     // The page is already there: record it so the effect below doesn't turn it again
     shown.current = { ...shown.current, month: landed }
@@ -630,7 +644,13 @@ function Pager({
     },
     [settle]
   )
-  useEffect(() => () => clearTimeout(rest.current), [])
+  useEffect(
+    () => () => {
+      clearTimeout(rest.current)
+      moving.current?.(false)
+    },
+    []
+  )
 
   // Turn to a month asked for by a control, and stay on the month when the
   // width changes or an earlier month appears.
@@ -649,6 +669,7 @@ function Pager({
     // hold the place in the old width or the old first month.
     if (!animated) at.current = x
     ref.current?.scrollTo({ x, animated })
+    moving.current?.(animated)
     settleIn(TURN_MS)
     setPassing(index)
   }, [month, width, firstMonth, count, asked, index, reduced, settleIn])
@@ -660,8 +681,10 @@ function Pager({
       if (turning.current !== null && Math.abs(x - turning.current) <= 1) {
         turning.current = null
         clearTimeout(rest.current)
+        moving.current?.(false)
         return
       }
+      moving.current?.(true)
       settleIn(REST_MS)
       if (turning.current !== null) return
       setPassing(Math.round(x / width))

@@ -265,7 +265,13 @@ export function calendarWeeks(program: DaysProgram, intake: DaysIntake) {
     return daysOn(dates.find(isPlanned) ?? dates[0]).length
   }
   const weeks = {
-    atStart,
+    /**
+     * How many workouts a week held when one done on this day counts towards
+     * the weeks finished: the days in force on the Monday on or before it.
+     * Not the streak's Sunday, or a last workout of the old days on a Sunday
+     * would measure the whole week of the new ones after it.
+     */
+    sizeOn: (day: number) => daysOn(datesInWeek(weekOf(day - 1))[1]).length,
     /**
      * The workouts due in a week, by the days in force on each date. A change
      * after the week's first workout can lower that but never raise it: a

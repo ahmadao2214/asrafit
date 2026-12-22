@@ -715,6 +715,30 @@ describe('check-ins with a record', () => {
     expect(await s.summary(35)).toMatchObject(done)
   })
 
+  it('a last workout of the old days on a Sunday does not measure the new ones', async () => {
+    // Sunday to Friday, then two a week from Monday the 14th
+    const s = await setup([set('GPP', 2, 14, [1, 4])], { days: [0, 1, 3, 5] })
+    for (const [name, day] of [
+      ['W1D1', 7],
+      ['W1D2', 9],
+      ['W1D3', 11],
+      ['W1D4', 13],
+      ['W2D1', 14],
+      ['W2D2', 17],
+      ['W3D1', 21],
+      ['W3D2', 24],
+      ['W4D1', 28],
+      ['W4D2', 31],
+    ] as const)
+      await s.train(name, day)
+    expect((await s.status())?.reassessmentPending).toBe(true)
+    expect(await s.summary(31)).toMatchObject({
+      daysCompleted: 10,
+      weeksCompleted: 4,
+      blocksCompleted: 1,
+    })
+  })
+
   it('leaves a program with no record without one', async () => {
     const s = await setup(undefined)
     await s.endPhase('GPP')

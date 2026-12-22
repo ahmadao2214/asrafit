@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { HistoryScreenProps } from '../components/screens/record/HistoryScreen'
@@ -139,7 +139,7 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
           const { top, weeks } = monthGrid(m)
           months.set(
             m,
-            monthNeedsBlock(m, failed)
+            monthNeedsBlock(m, today, failed)
               ? undefined
               : all.filter(({ day }) => day >= top && day < top + weeks * 7)
           )
@@ -147,7 +147,7 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
         return months.get(m)
       },
       doneIn: (m: number) =>
-        monthNeedsBlock(m, failed) ? null : (overview.doneByMonth.get(m) ?? 0),
+        monthNeedsBlock(m, today, failed) ? null : (overview.doneByMonth.get(m) ?? 0),
       /** A day of the month beside it can be missing where the month itself isn't. */
       isLoaded: (day: number) => !daysNeedBlock(day, day, failed),
       /** Those with a cross on the calendar. */
@@ -164,10 +164,16 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
     outline === undefined ||
     resumable === undefined ||
     (outline !== null && !loaded)
+  // A ref, so a swipe doesn't redraw the screen under the finger
+  const stillSince = useRef(0)
+  const onMoving = useCallback((moving: boolean) => {
+    stillSince.current = moving ? Infinity : performance.now()
+  }, [])
   const crossOff = useCrossOff({
     athleteId: user?._id,
     sessionIds: history?.finishedToday ?? NONE,
     visible: focused && inFront && !loading && month === thisMonth && !choosing,
+    stillSince,
   })
   // It is still to come and the athlete left another month, or the list of
   // months, open: turn to it on arrival
@@ -224,6 +230,7 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
         firstDay: overview.firstDay,
         month,
         onChangeMonth,
+        onMoving,
         choosing,
         onChoosing: setChoosing,
         selectedDay,

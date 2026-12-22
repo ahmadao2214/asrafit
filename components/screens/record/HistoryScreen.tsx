@@ -63,6 +63,7 @@ export interface HistoryScreenProps {
   firstDay: number
   month: number
   onChangeMonth: (month: number) => void
+  onMoving?: (moving: boolean) => void
   /** The list of months is open. */
   choosing: boolean
   onChoosing: (open: boolean) => void
@@ -156,6 +157,7 @@ export function HistoryScreen({
   firstDay,
   month,
   onChangeMonth,
+  onMoving,
   choosing,
   onChoosing,
   selectedDay,
@@ -209,6 +211,7 @@ export function HistoryScreen({
         firstDay={firstDay}
         month={month}
         onChangeMonth={onChangeMonth}
+        onMoving={onMoving}
         choosing={choosing}
         onChoosing={onChoosing}
         selectedDay={selectedDay}

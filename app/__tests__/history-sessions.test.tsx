@@ -409,6 +409,25 @@ describe('History tab', () => {
       expect(view.getByText("These workouts didn't load.")).toBeTruthy()
     })
 
+    it("keeps today's workouts when only days still to come are missing", async () => {
+      // The day before the block of January 14, 2027 (UTC) starts, wherever the test runs
+      const next = Date.UTC(2027, 0, 14)
+      const now = next - 23.5 * 60 * 60_000
+      jest.setSystemTime(now)
+      mockReduced = false
+      mockSessions = [session({ startedAt: now - 60_000, completedAt: now })]
+      mockBlock = (from) => (from === next ? new Error('down') : undefined)
+      const view = await renderPage()
+      expect(mockAsked.has(String(next / (84 * 24 * 60 * 60_000)))).toBe(true)
+      expect(view.getByTestId('history-heading')).toHaveTextContent('1 of 3 this week')
+      expect(view.getByTestId('history-session-session_1')).toBeTruthy()
+      expect(view.queryByText("These workouts didn't load.")).toBeNull()
+      await act(async () => jest.advanceTimersByTime(450))
+      expect(
+        view.getByTestId('calendar-cross-drawing', { includeHiddenElements: true })
+      ).toBeTruthy()
+    })
+
     it('leaves it to the error screen when this month is the one missing', async () => {
       mockSessions = longAgo()
       mockBlock = (from) => (from > at(6, 1) ? new Error('down') : undefined)
@@ -490,6 +509,55 @@ describe('History tab', () => {
       fireEvent.press(view.getByTestId('history-calendar-choose-month'))
       await wait(450)
       expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
+    })
+
+    describe('while the pages move', () => {
+      const open = async () => {
+        mockSessions = [session(), session({ _id: 'oct', startedAt: at(10, 6) })]
+        const view = await renderPage()
+        const pager = view.getByTestId('history-calendar-pager')
+        const page = view.getByTestId('history-calendar-page').props.style.width as number
+        // November is the second page
+        return {
+          view,
+          scrollTo: (at: number) =>
+            fireEvent.scroll(pager, { nativeEvent: { contentOffset: { x: at * page, y: 0 } } }),
+        }
+      }
+
+      it('is still to come when the athlete swipes to another month', async () => {
+        const { view, scrollTo } = await open()
+        await wait(180)
+        scrollTo(0.8)
+        await wait(100)
+        scrollTo(0.4)
+        await wait(80)
+        scrollTo(0)
+        await wait(100)
+        await wait(2000)
+        expect(view.getByTestId('history-calendar-title')).toHaveTextContent('October 2026')
+        expect([drawing(view), remembered()]).toEqual([0, []])
+        // Back by the arrow: the turn has to arrive before it plays
+        fireEvent.press(view.getByTestId('history-calendar-next'))
+        scrollTo(0.5)
+        await wait(80)
+        scrollTo(1)
+        await wait(380)
+        expect(remembered()).toEqual([])
+        await wait(40)
+        expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
+      })
+
+      it('waits while a finger holds the page halfway, and plays once it is back', async () => {
+        const { view, scrollTo } = await open()
+        await wait(180)
+        scrollTo(0.7)
+        await wait(2000)
+        expect([drawing(view), remembered()]).toEqual([0, []])
+        scrollTo(1)
+        await wait(1000)
+        expect(remembered()).toEqual([['session_1']])
+      })
     })
 
     it('waits for the app to come back to the front', async () => {
@@ -595,6 +663,13 @@ describe('History tab', () => {
       mockFocused = true
       view.rerender(<HistoryPage />)
       expect(view.getByTestId('history-calendar-title')).toHaveTextContent('November 2026')
+      // The page turns first
+      const page = view.getByTestId('history-calendar-page').props.style.width as number
+      await wait(300)
+      expect(remembered()).toEqual([])
+      fireEvent.scroll(view.getByTestId('history-calendar-pager'), {
+        nativeEvent: { contentOffset: { x: page, y: 0 } },
+      })
       await wait(450)
       expect(drawing(view)).toBe(1)
     })
