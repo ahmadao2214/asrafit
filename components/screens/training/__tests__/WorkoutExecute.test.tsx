@@ -8,6 +8,7 @@ import {
   type StyleProp,
   type TextStyle,
   type ViewStyle,
+  Platform,
 } from 'react-native'
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import * as Haptics from 'expo-haptics'
@@ -437,6 +438,33 @@ describe('SetEditScreen', () => {
     fireEvent.press(rendered.getByTestId('set-edit-skip'))
     expect(onSkip).toHaveBeenCalledTimes(1)
   })
+
+  it.each([
+    ['ios', undefined],
+    ['android', 'done'],
+  ] as const)(
+    'keeps the number pad bar off Log Set on iPhone, and the Done key on Android (#390): %s',
+    (os, returnKeyType) => {
+      const platform = jest.replaceProperty(Platform, 'OS', os)
+      try {
+        const rendered = render(
+          <SetEditScreen
+            sport="basketball"
+            scheme="chalkboard"
+            execute={workout.EXECUTE}
+            data={{ ...workout.SET_EDIT, load: 0 }}
+          />,
+          { wrapper: AllTheProviders }
+        )
+        const load = rendered.getByTestId('set-edit-load-value').props
+        expect(load.keyboardType).toBe('decimal-pad')
+        expect(load.returnKeyType).toBe(returnKeyType)
+        expect(load.inputAccessoryViewButtonLabel).toBeUndefined()
+      } finally {
+        platform.restore()
+      }
+    }
+  )
 
   it('stops reps at 1', () => {
     const rendered = render(
