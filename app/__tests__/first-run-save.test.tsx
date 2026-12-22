@@ -23,8 +23,9 @@ const mockClerk: {
     fullName: string
     firstName: string
   }
+  session: null | { id: string }
   signOut: jest.Mock
-} = { user: null, signOut: jest.fn(async () => {}) }
+} = { user: null, session: null, signOut: jest.fn(async () => {}) }
 // The signed-in user the sheet sees through useUser
 let mockSignedIn: null | { id?: string; primaryEmailAddress: { emailAddress: string } } = null
 const mockSignUp = {
@@ -36,7 +37,8 @@ const mockSignUp = {
     createdUserId: 'user_1',
   })),
 }
-const signIn = () => {
+const signIn = (session = 'sess_1') => {
+  mockClerk.session = { id: session }
   mockClerk.user = {
     id: 'user_1',
     primaryEmailAddress: { emailAddress: 'a@b.co' },
@@ -44,7 +46,7 @@ const signIn = () => {
     firstName: 'Sam',
   }
 }
-const mockSetActive = jest.fn(async (_args: unknown) => signIn())
+const mockSetActive = jest.fn(async ({ session }: { session: string }) => signIn(session))
 const mockStartSSOFlow = jest.fn()
 jest.mock('@clerk/clerk-expo', () => ({
   useSignUp: () => ({ isLoaded: true, signUp: mockSignUp, setActive: mockSetActive }),
@@ -171,6 +173,7 @@ beforeEach(async () => {
   jest.clearAllMocks()
   resetRouter()
   mockClerk.user = null
+  mockClerk.session = null
   mockSignedIn = null
   mockAccount = null
   mockRestrictionData.clear()
@@ -388,7 +391,7 @@ describe('Save your plan', () => {
     await press('save-plan-gender-female')
     expect(JSON.stringify(testDraft.current.current())).not.toMatch(/gender|female/)
     await signUpWithEmailCode()
-    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female' }]])
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female', expectedClerkId: 'user_1' }]])
     expect(mockSetGender.mock.invocationCallOrder[0]).toBeGreaterThan(
       mockCompleteIntake.mock.invocationCallOrder[0]
     )
@@ -404,7 +407,7 @@ describe('Save your plan', () => {
     await press('save-plan-gender')
     await press('save-plan-gender-prefer_not_to_say')
     await signUpWithEmailCode()
-    expect(mockSetGender.mock.calls).toEqual([[{ gender: null }]])
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: null, expectedClerkId: 'user_1' }]])
   })
 
   it('finishes the plan when the server refuses or never answers the gender save', async () => {
@@ -458,6 +461,7 @@ describe('Save your plan', () => {
 
   describe('when another tab changes the account during the save', () => {
     const switchAccount = () => {
+      mockClerk.session = { id: 'sess_2' }
       mockClerk.user = {
         id: 'user_2',
         primaryEmailAddress: { emailAddress: 'c@d.co' },
@@ -540,6 +544,137 @@ describe('Save your plan', () => {
       await save()
       expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
       await expectKept()
+    })
+
+    // Convex holds a write while the phone is offline, and sends it as whoever
+    // is signed in when it is back. The server's own rule answers it here.
+    describe('while a write waits offline', () => {
+      const { requireExpectedAccount } = jest.requireActual('../../convex/authHelpers')
+      const saved: { by: string; what: string }[] = []
+      let reconnect: () => void
+      const queued =
+        <T,>(what: string, result: T) =>
+        async (args: unknown) => {
+          await new Promise<void>((resolve) => {
+            reconnect = resolve
+          })
+          const { expectedClerkId, clerkId } = args as Record<string, string | undefined>
+          const by = mockClerk.user!.id
+          requireExpectedAccount({ subject: by }, expectedClerkId ?? clerkId)
+          saved.push({ by, what })
+          return result
+        }
+      beforeEach(() => {
+        saved.length = 0
+      })
+
+      it('saves no plan to the account that signs in, and keeps the draft', async () => {
+        mockAccount = { _id: 'u1' }
+        mockCompleteIntake.mockImplementationOnce(
+          queued('plan', { keptExistingProgram: false, intakeResponseId: 'intake_1' })
+        )
+        await save()
+        expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+        switchAccount()
+        await act(async () => reconnect())
+        expect(saved).toEqual([])
+        expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+        expect(mockSetGender).not.toHaveBeenCalled()
+        expect(mockSaveStrength).not.toHaveBeenCalled()
+        await expectKept()
+      })
+
+      it('records no terms for the account that signs in', async () => {
+        mockAccount = { _id: 'u1' }
+        mockRecordTerms.mockImplementationOnce(queued('terms', { ok: true }))
+        await save()
+        switchAccount()
+        await act(async () => reconnect())
+        expect(saved).toEqual([])
+        expect(mockCompleteIntake).not.toHaveBeenCalled()
+        await expectKept()
+      })
+
+      it('makes no account for the one that signs in', async () => {
+        mockCreateUser.mockImplementationOnce(queued('account', 'u1'))
+        await save()
+        switchAccount()
+        await act(async () => reconnect())
+        expect(saved).toEqual([])
+        expect(mockRecordTerms).not.toHaveBeenCalled()
+        expect(mockCompleteIntake).not.toHaveBeenCalled()
+        await expectKept()
+      })
+
+      it('gives the account that signs in no gender', async () => {
+        mockSetGender.mockImplementationOnce(queued('gender', null))
+        await save()
+        expect(mockSetGender).toHaveBeenCalledTimes(1)
+        switchAccount()
+        await act(async () => reconnect())
+        expect(saved).toEqual([])
+      })
+
+      it('still saves for the same account', async () => {
+        mockCompleteIntake.mockImplementationOnce(
+          queued('plan', { keptExistingProgram: false, intakeResponseId: 'intake_1' })
+        )
+        await save()
+        await act(async () => reconnect())
+        expect(saved).toEqual([{ by: 'user_1', what: 'plan' }])
+        expect(completed()).toHaveLength(1)
+      })
+    })
+
+    // The session just made isn't the one in use when setActive is done.
+    describe('while the new session becomes active', () => {
+      beforeEach(() => {
+        mockSignedIn = null
+        mockClerk.user = null
+        mockClerk.session = null
+      })
+      const expectNothing = async () => {
+        for (const write of [mockCreateUser, mockRecordTerms, mockCompleteIntake])
+          expect(write).not.toHaveBeenCalled()
+        await expectKept()
+      }
+
+      it.each([
+        ['another account', () => switchAccount()],
+        [
+          'nobody',
+          () => {
+            mockClerk.user = null
+            mockClerk.session = null
+          },
+        ],
+      ])('saves nothing after an email code when it is %s', async (_who, become) => {
+        mockSetActive.mockImplementationOnce(async () => become())
+        await show()
+        await signUpWithEmailCode()
+        expect(mockSetActive).toHaveBeenCalledTimes(1)
+        await expectNothing()
+      })
+
+      it.each(['google', 'apple'])('saves nothing after %s sign-in', async (provider) => {
+        mockStartSSOFlow.mockImplementationOnce(async () => ({
+          createdSessionId: 'sess_g',
+          setActive: async () => switchAccount(),
+          signUp: { emailAddress: 'g@b.co', firstName: 'Gia', lastName: '' },
+          authSessionResult: { type: 'success', url: 'wanderfit://oauth?rotating_token_nonce=n' },
+        }))
+        const enabled = jest.spyOn(appleSignIn, 'isAppleSignInEnabled').mockReturnValue(true)
+        try {
+          await show()
+          await press('save-plan-accept')
+          await press(`save-plan-${provider}`)
+          await act(async () => {})
+        } finally {
+          enabled.mockRestore()
+        }
+        expect(mockStartSSOFlow).toHaveBeenCalledTimes(1)
+        await expectNothing()
+      })
     })
 
     it('gives the other account no answers, and keeps them, once the plan is saved', async () => {
@@ -798,8 +933,38 @@ describe('Save your plan', () => {
       undefined,
       expect.any(Number),
     ])
+    // Only the day fields go: both tries name the account.
+    for (const [args] of mockCompleteIntake.mock.calls)
+      expect(args).toEqual(expect.objectContaining({ expectedClerkId: 'user_1' }))
     expect(router.replace).toHaveBeenCalled()
   })
+
+  it.each([
+    ['the terms', mockRecordTerms, 1, 0],
+    ['the plan', mockCompleteIntake, 1, 1],
+  ])(
+    'never saves without the account when an older server refuses it with %s',
+    async (_what, write, terms, plans) => {
+      mockAccount = { _id: 'u1' }
+      write.mockRejectedValueOnce(
+        new Error(
+          'ArgumentValidationError: Object contains extra field `expectedClerkId` that is not in the validator. Object: {today: "2026-12-21"}'
+        )
+      )
+      const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        await show()
+        await signUpWithEmailCode()
+        expect(mockRecordTerms).toHaveBeenCalledTimes(terms)
+        expect(mockCompleteIntake).toHaveBeenCalledTimes(plans)
+        expect(completed()).toEqual([])
+        expect(router.replace).not.toHaveBeenCalled()
+        expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
+      } finally {
+        errors.mockRestore()
+      }
+    }
+  )
 
   it('keeps the draft when an older server kept a plan without completing intake', async () => {
     mockCompleteIntake
@@ -978,7 +1143,7 @@ describe('Save your plan', () => {
   it.each(['google', 'apple'])('saves straight after %s sign-in', async (provider) => {
     mockStartSSOFlow.mockImplementationOnce(async () => ({
       createdSessionId: 'sess_g',
-      setActive: async () => signIn(),
+      setActive: async ({ session }: { session: string }) => signIn(session),
       signUp: { emailAddress: 'g@b.co', firstName: 'Gia', lastName: '' },
       authSessionResult: { type: 'success', url: 'wanderfit://oauth?rotating_token_nonce=n' },
     }))

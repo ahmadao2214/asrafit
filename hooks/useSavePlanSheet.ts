@@ -118,7 +118,7 @@ export function useSavePlanSheet({
     // the account to load, which would drop every new athlete's completion.
     const period = analytics.consentPeriod
     try {
-      if (!clerkId) throw new Error('Not signed in.')
+      if (!clerkId) throw new AccountChangedError()
       const { keptExistingProgram } = await savePlan({ ...account, clerkId, gender })
       // A failed redirect leaves this sheet available for retry. The save
       // already succeeded, so count it only once for this account.
@@ -153,6 +153,26 @@ export function useSavePlanSheet({
     }
   }
 
+  /**
+   * Makes a session this one, and says whose it is. Another tab can make a
+   * different session active meanwhile: that account didn't ask for this plan.
+   */
+  const activate = async (
+    makeActive: (params: { session: string | null }) => Promise<void>,
+    session: string | null
+  ): Promise<string> => {
+    await makeActive({ session })
+    const id = session && clerk.session?.id === session ? clerk.user?.id : undefined
+    if (!id) throw new AccountChangedError()
+    return id
+  }
+
+  const showAccountChanged = () => {
+    setError(ACCOUNT_CHANGED)
+    // "Save to this account" is there, with the account that is signed in now.
+    setStep('choose')
+  }
+
   const sso = async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
     reset()
     if (await enrollmentBlocked()) return
@@ -167,13 +187,14 @@ export function useSavePlanSheet({
         setError(`${label} sign-in didn't finish. Try again, or continue with email.`)
         return
       }
-      await result.setActive!({ session: sessionId })
+      const clerkId = await activate(result.setActive!, sessionId)
       const su = result.signUp
-      await finish(strategy === 'oauth_google' ? 'google' : 'apple', clerk.user?.id, {
+      await finish(strategy === 'oauth_google' ? 'google' : 'apple', clerkId, {
         email: su?.emailAddress ?? undefined,
         name: `${su?.firstName ?? ''} ${su?.lastName ?? ''}`.trim() || undefined,
       })
-    } catch {
+    } catch (err) {
+      if (err instanceof AccountChangedError) return showAccountChanged()
       console.error(`${label} sign-in failed`)
       setError(`${label} sign-in didn't finish. Try again, or continue with email.`)
     }
@@ -264,9 +285,10 @@ export function useSavePlanSheet({
         setError('Verification could not be completed. Try again.')
         return
       }
-      await setActive({ session: attempt.createdSessionId })
-      await finish('email', clerk.user?.id, { email, name })
+      const clerkId = await activate(setActive, attempt.createdSessionId)
+      await finish('email', clerkId, { email, name })
     } catch (err) {
+      if (err instanceof AccountChangedError) return showAccountChanged()
       setError(getVerificationErrorMessage(err))
     }
   }
