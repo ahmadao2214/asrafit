@@ -636,7 +636,9 @@ describe('native set keypad flow (#390)', () => {
     expect(log).toBeGreaterThan(focus)
     const between = steps.slice(focus + 1, log)
     expect(between.filter((s) => s === 'hideKeyboard' || s.tapOn || s.pressKey)).toEqual([])
-    expect(steps[log + 1]).toEqual({ assertVisible: 'Set 1, .*, no load, Done.*' })
+    expect(steps[log + 1]).toEqual({
+      assertVisible: 'Set 1, .*, (no load|Bodyweight), Done.*',
+    })
   })
 })
 

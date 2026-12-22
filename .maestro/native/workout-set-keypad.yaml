@@ -31,5 +31,6 @@ appId: com.offseason.asrafit
 - tapOn:
     id: execute-set-edit-primary
 # iPhone reads the set row as one button, so its Done tick has no id there
-- assertVisible: "Set 1, .*, no load, Done.*"
+# A bodyweight lift reads "Bodyweight" where others read "no load".
+- assertVisible: "Set 1, .*, (no load|Bodyweight), Done.*"
 - takeScreenshot: native-set-keypad-logged

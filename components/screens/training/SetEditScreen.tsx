@@ -390,7 +390,8 @@ export function SetEditSheet({
       scheme={scheme}
       title={data.title}
       snapPoints={[56]}
-      keyboardSnapPoints={[92]}
+      // Tall enough on iPhone that the actions clear the number pad (#390)
+      keyboardSnapPoints={Platform.OS === 'ios' ? [92] : [82]}
       headerAction={
         <TextAction
           label="Close"

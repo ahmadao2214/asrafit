@@ -23,6 +23,7 @@ import { ExecuteScreen } from '../ExecuteScreen'
 import { ExerciseDetailScreen } from '../ExerciseDetailScreen'
 import { FinishStripScreen } from '../FinishStripScreen'
 import { SetEditScreen } from '../SetEditScreen'
+import { SystemSheet } from '../../../system'
 import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from './fixtures/workout'
@@ -440,11 +441,11 @@ describe('SetEditScreen', () => {
   })
 
   it.each([
-    ['ios', undefined],
-    ['android', 'done'],
+    ['ios', undefined, 92],
+    ['android', 'done', 82],
   ] as const)(
     'keeps the number pad bar off Log Set on iPhone, and the Done key on Android (#390): %s',
-    (os, returnKeyType) => {
+    (os, returnKeyType, sheetHeight) => {
       const platform = jest.replaceProperty(Platform, 'OS', os)
       try {
         const rendered = render(
@@ -460,6 +461,9 @@ describe('SetEditScreen', () => {
         expect(load.keyboardType).toBe('decimal-pad')
         expect(load.returnKeyType).toBe(returnKeyType)
         expect(load.inputAccessoryViewButtonLabel).toBeUndefined()
+        expect(rendered.UNSAFE_getByType(SystemSheet).props.keyboardSnapPoints).toEqual([
+          sheetHeight,
+        ])
       } finally {
         platform.restore()
       }
