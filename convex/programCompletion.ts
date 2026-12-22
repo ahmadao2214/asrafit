@@ -28,7 +28,7 @@ export async function loadProgramCompletion(
   program: Doc<'user_programs'>,
   currentBlockAfter?: number
 ) {
-  const [templates, override, sessions, linkedIntake] = await Promise.all([
+  const [templates, override, sessions, linkedIntake, open] = await Promise.all([
     ctx.db
       .query('program_templates')
       .withIndex('by_category_skill', (q) =>
@@ -49,6 +49,13 @@ export async function loadProgramCompletion(
       )
       .collect(),
     ctx.db.get(program.intakeResponseId),
+    ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_status', (q) =>
+        q.eq('userId', program.userId).eq('status', 'in_progress')
+      )
+      .filter((q) => q.eq(q.field('userProgramId'), program._id))
+      .collect(),
   ])
   // A broken link can point at another athlete's intake: it says nothing about
   // this program's days, so it counts as missing, as on the calendar
@@ -129,6 +136,51 @@ export async function loadProgramCompletion(
     if (key) recorded.set(key, session)
   }
 
+  // After a level change the slots hold the new level's workouts, but one the
+  // athlete finished or opened before it keeps its slot. Only the session holds
+  // it there: a repeated phase, or a discarded workout, gets the new level.
+  const heldByLevel = new Map<string, LayoutOverride>()
+  const onLevel = new Set<string>(templates.map((t) => t._id))
+  const offLevel = [...counted, ...open.filter((s) => !s.redo)].filter(
+    (s) => !onLevel.has(s.templateId)
+  )
+  if (offLevel.length) {
+    const docs = await Promise.all(
+      [...new Set(offLevel.map((s) => s.templateId))].map((id) => ctx.db.get(id))
+    )
+    for (const doc of docs) {
+      if (doc && doc.gppCategoryId === program.gppCategoryId) byId.set(doc._id, doc)
+    }
+    const slots = new Map(allSlots.map((slot) => [slotKey(slot), slot]))
+    const layout = programLayout(layoutTemplates, saved, weeksPerPhase, planned)
+    const hold = (slot: LayoutSlot, session: Session) =>
+      heldByLevel.set(slotKey(slot), { ...slot, templateId: session.templateId })
+    const taken = (key: string, session: Session) =>
+      heldByLevel.has(key) || (recorded.has(key) && recorded.get(key) !== session)
+    const known = offLevel.filter((s) => byId.has(s.templateId))
+    for (const session of known) {
+      const key = session.scalingSnapshot?.slotKey
+      const slot = key && slots.get(key)
+      if (!slot || taken(key, session) || isExtra(session, layout)) continue
+      hold(slot, session)
+    }
+    // Older sessions saved no slot: theirs holds the same workout at this level
+    for (const session of known.filter((s) => !s.scalingSnapshot?.slotKey)) {
+      const done = byId.get(session.templateId)!
+      const slot = layout.find((candidate) => {
+        const now = byId.get(candidate.templateId as Id<'program_templates'>)
+        return (
+          now?.phase === done.phase &&
+          now.week === done.week &&
+          now.day === done.day &&
+          !taken(slotKey(candidate), session) &&
+          (!changed || (changed.planned(candidate) && !changed.afterChange(candidate)))
+        )
+      })
+      if (slot) hold(slot, session)
+    }
+  }
+
   // Reserve known occurrences before assigning remaining sessions in order.
   // An earlier fallback must never take a later swap's completed session.
   function match(layout: LayoutSlot[], known: Map<string, Session>) {
@@ -153,9 +205,13 @@ export async function loadProgramCompletion(
     // Ignore only the stale pick that caused a fallback at Start. A new
     // swap accepted while the session was open moves the workout with it.
     const assigned = overrides.filter(
-      (o) => recorded.get(slotKey(o))?.scalingSnapshot?.fallbackFor !== o.templateId
+      (o) =>
+        !heldByLevel.has(slotKey(o)) &&
+        recorded.get(slotKey(o))?.scalingSnapshot?.fallbackFor !== o.templateId
     )
-    const original = programLayout(layoutTemplates, assigned, weeksPerPhase, planned)
+    const layoutWith = (picked: readonly LayoutOverride[]) =>
+      programLayout(layoutTemplates, [...picked, ...heldByLevel.values()], weeksPerPhase, planned)
+    const original = layoutWith(assigned)
     const earned = match(original, recorded)
     const slotOverrides = assigned.filter(
       (o) =>
@@ -165,7 +221,7 @@ export async function loadProgramCompletion(
     )
     if (slotOverrides.length === assigned.length)
       return { layout: original, done: earned, slotOverrides }
-    const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase, planned)
+    const layout = layoutWith(slotOverrides)
     return { layout, done: match(layout, earned), slotOverrides }
   }
   const { layout, done, slotOverrides } = resolve(saved)

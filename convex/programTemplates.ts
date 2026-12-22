@@ -23,6 +23,7 @@ import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
 import { slotKey, workoutSlotArgs } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
+import { isAboveLevel } from './programShape'
 
 /**
  * Program Templates - The Logic Engine
@@ -594,21 +595,31 @@ export const getWorkoutWithScaling = query({
     const shown = args.slot ? opened : slot
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
-    const ageGroup = normalizeAgeGroup(open?.scalingSnapshot?.ageGroup ?? fresh.ageGroup)
-    const yearsOfExperience = open?.scalingSnapshot?.yearsOfExperience ?? fresh.yearsOfExperience
+    // One finished before the athlete moved to an easier level can't be started
+    // again, so there is no fresh dose to show: it reads as it was done
+    const saved =
+      open ??
+      (shown && isAboveLevel(userProgram, template) ? completion.lastSessionFor(shown) : undefined)
+    const ageGroup = normalizeAgeGroup(saved?.scalingSnapshot?.ageGroup ?? fresh.ageGroup)
+    const yearsOfExperience = saved?.scalingSnapshot?.yearsOfExperience ?? fresh.yearsOfExperience
     const experienceBucket = getExperienceBucket(yearsOfExperience)
 
     const equipment = workoutEquipment(
       user,
-      open ? open.equipmentSetup : (args.equipmentSetup ?? userProgram.equipmentSetup),
+      saved ? saved.equipmentSetup : (args.equipmentSetup ?? userProgram.equipmentSetup),
       args.restoreIndices
     )
-    const exerciseMap = await loadTemplateExercises(ctx, [template], open ? [open] : [], equipment)
-    const maxes = open?.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
+    const exerciseMap = await loadTemplateExercises(
+      ctx,
+      [template],
+      saved ? [saved] : [],
+      equipment
+    )
+    const maxes = saved?.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
 
     // Every screen's dose comes from prescribeTemplateExercise
-    const scaledExercises = open
-      ? sessionDosedRows(open, template.exercises, exerciseMap, maxes)
+    const scaledExercises = saved
+      ? sessionDosedRows(saved, template.exercises, exerciseMap, maxes)
       : dosedRows(template, exerciseMap, fresh, maxes, equipment)
 
     // Category name mapping for display
@@ -647,7 +658,7 @@ export const getWorkoutWithScaling = query({
       scalingContext: {
         categoryId,
         phase,
-        templateWeek: open ? open.scalingSnapshot?.templateWeek : fresh.templateWeek,
+        templateWeek: saved ? saved.scalingSnapshot?.templateWeek : fresh.templateWeek,
         ageGroup,
         yearsOfExperience,
         experienceBucket,
