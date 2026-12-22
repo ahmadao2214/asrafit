@@ -5,7 +5,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-21 · Builder · `createUser`, `recordTermsAcceptance`, `completeIntake` and `setGender` refuse a write that names another account than the caller's (`expectedClerkId`, optional) · Convex sends a write queued offline as whoever is signed in by then. The new app always sends it and never retries without it; the release hold covers the order (docs/BUILDS.md, First Run save rollout).
-- 2026-12-21 · Builder · Tests that need React Native Web run in a third Jest project, `web` (`*.web.test.tsx`) · The birth wheel's Enter key picked a year on key up, which only the real web build of `Pressable` does.
+- 2026-12-21 · Builder · Tests that need React Native Web run in a third Jest project, `browser` (`*.browser.test.tsx`) · The birth wheel's Enter key picked a year on key up, which only the real web build of `Pressable` does.
 - 2026-12-21 · First Run · One court stays up through every question and finishes by itself over a short summary (`FIRST_RUN_SPEC.md`). Edits from that summary come straight back and send no step analytics, so they don't count as a second trip through the funnel. Gear is step four; about and reveal move up one analytics index.
 - 2026-12-21 · First Run · The strength answer is saved by its own mutation after the plan, not as a `completeIntake` argument · An older backend refuses unknown arguments, which would have failed the whole save.
 - 2026-12-21 · Save plan · Keep a single accessible verification field behind six boxes so paste and AutoFill work together.

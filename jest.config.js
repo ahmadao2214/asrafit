@@ -5,7 +5,7 @@
 //   scripts/ci/run-bun-tests.mjs; scripts/ci/node-test-split.cjs owns the split.
 // - react-native: components and screens, on the jest-expo preset (RN renderer,
 //   native module mocks, Babel via babel-preset-expo).
-// - web: *.web.test.tsx, the same components on React Native Web in jsdom, for
+// - browser: *.browser.test.tsx, the same components on React Native Web in jsdom, for
 //   what only its real events show (a keydown, then the keyup it presses on).
 const { JEST_NODE_FILES } = require('./scripts/ci/node-test-split.cjs')
 
@@ -27,7 +27,7 @@ const moduleNameMapper = {
 const TRANSFORM_IGNORE = [
   'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|@sentry/.*|native-base|react-native-svg|tamagui|@tamagui/.*)',
 ]
-const WEB_TEST = '\\.web\\.test\\.tsx$'
+const BROWSER_TEST = '\\.browser\\.test\\.tsx$'
 
 module.exports = {
   projects: [
@@ -77,12 +77,12 @@ module.exports = {
         '^@shopify/react-native-skia$': '<rootDir>/jest/skiaMock.tsx',
       },
       transformIgnorePatterns: TRANSFORM_IGNORE,
-      testPathIgnorePatterns: ['/node_modules/', WEB_TEST],
+      testPathIgnorePatterns: ['/node_modules/', BROWSER_TEST],
       modulePathIgnorePatterns,
     },
     {
       preset: 'jest-expo/web',
-      displayName: 'web',
+      displayName: 'browser',
       // babel.config.js without Tamagui's compiler, which writes native code here.
       transform: {
         '\\.[jt]sx?$': [
@@ -96,8 +96,8 @@ module.exports = {
           },
         ],
       },
-      setupFiles: ['<rootDir>/jest/webSetup.ts'],
-      testMatch: ['<rootDir>/components/**/__tests__/**/*.web.test.tsx'],
+      setupFiles: ['<rootDir>/jest/browserSetup.ts'],
+      testMatch: ['<rootDir>/components/**/__tests__/**/*.browser.test.tsx'],
       moduleNameMapper: {
         // The preset has this alias too, but behind one that sends it to native.
         '^react-native$': 'react-native-web',
