@@ -8,8 +8,9 @@
 // Usage:
 //   node scripts/ci/run-bun-tests.mjs [bun test flags] [path patterns]
 //   node scripts/ci/run-bun-tests.mjs --randomize
+//   node scripts/ci/run-bun-tests.mjs --processes 4   (CI: share the files between processes)
 //   node scripts/ci/run-bun-tests.mjs convex/__tests__/userPrograms
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -121,13 +122,84 @@ export function selectFiles(files, patterns) {
   return files.filter((file) => needles.some((needle) => file.includes(needle)))
 }
 
-function main() {
-  const { flags, patterns } = parseArgs(process.argv.slice(2))
+// Takes our own `--processes <n>` out of the args; the rest goes to bun test.
+export function takeProcesses(argv) {
+  if (argv.some((arg) => arg.startsWith('--processes='))) {
+    throw new Error('Write --processes <n>, with a space.')
+  }
+  const at = argv.indexOf('--processes')
+  if (at === -1) return { processes: 1, rest: argv }
+  const processes = Number(argv[at + 1])
+  if (!Number.isInteger(processes) || processes < 1) {
+    throw new Error(`--processes needs a whole number from 1 (got ${argv[at + 1]}).`)
+  }
+  return { processes, rest: [...argv.slice(0, at), ...argv.slice(at + 2)] }
+}
+
+// Deals the files out in turn. The slowest files sit next to each other by name
+// (exerciseFigurePonytail*, trainingDays*), so this also spreads them out.
+export function splitFiles(files, count) {
+  const groups = Array.from({ length: Math.min(count, files.length) }, () => [])
+  files.forEach((file, i) => groups[i % groups.length].push(file))
+  return groups
+}
+
+// Holds a process's output until it ends, so the logs don't mix. A hung process is
+// killed before the CI job's own 3-minute limit, so its log still gets printed.
+const PROCESS_TIMEOUT_MS = 90_000
+
+function runGroup(args) {
+  return new Promise((resolve) => {
+    const child = spawn('bun', args, {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: PROCESS_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    })
+    const chunks = []
+    child.stdout.on('data', (chunk) => chunks.push(chunk))
+    child.stderr.on('data', (chunk) => chunks.push(chunk))
+    child.on('error', (error) => {
+      chunks.push(Buffer.from(`[bun test] failed to start: ${error.message}\n`))
+      resolve({ status: 1, output: Buffer.concat(chunks) })
+    })
+    child.on('close', (status, signal) => {
+      if (signal) chunks.push(Buffer.from(`[bun test] killed by ${signal}\n`))
+      resolve({ status: status ?? 1, output: Buffer.concat(chunks) })
+    })
+  })
+}
+
+async function runInParallel(flags, files, processes) {
+  const groups = splitFiles(files, processes)
+  const statuses = await Promise.all(
+    groups.map(async (group, i) => {
+      const { status, output } = await runGroup(['test', ...flags, ...group.map((f) => `./${f}`)])
+      process.stdout.write(
+        `\n[bun test] process ${i + 1} of ${groups.length}: ${group.length} files\n`
+      )
+      process.stdout.write(output)
+      return status
+    })
+  )
+  const failed = statuses.flatMap((status, i) => (status === 0 ? [] : [i + 1]))
+  console.log(
+    failed.length
+      ? `[bun test] FAILED in process ${failed.join(', ')} of ${groups.length}`
+      : `[bun test] all ${files.length} files passed in ${groups.length} processes`
+  )
+  return failed.length ? 1 : 0
+}
+
+async function main() {
+  const { processes, rest } = takeProcesses(process.argv.slice(2))
+  const { flags, patterns } = parseArgs(rest)
   const files = selectFiles(bunTestFiles(), patterns)
   if (!files.length) {
     console.log(`[bun test] no Node test file matches ${patterns.join(', ')}; nothing to run.`)
     return patterns.length > 0 ? 1 : 0
   }
+  if (processes > 1) return runInParallel(flags, files, processes)
   // The ./ prefix makes bun treat each entry as a path, not a name filter.
   const result = spawnSync('bun', ['test', ...flags, ...files.map((f) => `./${f}`)], {
     cwd: root,
@@ -141,5 +213,5 @@ function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exit(main())
+  process.exitCode = await main()
 }

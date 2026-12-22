@@ -1,0 +1,46 @@
+# Regression for #447: on a 360 dp phone, a long amount ("1 × 30s each side")
+# squeezed the lift's name on Workout details until words split ("Bodyweig/ht").
+# A long amount goes under the words now; a short one stays beside them.
+#
+# Starts at Workout detail for an unlocked, uncompleted workout, scrolled so both
+# lifts below and Reorder show. Android at 360 dp wide, seeded E2E account only.
+# Run it at 1.0 and at 1.3 text. See
+# .claude/skills/verify-wander-fit/features/workout-detail-scroll.md.
+#
+# LONG_ROW and SHORT_ROW are the testIDs of a lift with an amount for each side
+# and one with an amount like "2 × 12" (`maestro hierarchy` prints them:
+# workout-detail-lift-<exercise id>). Both need a note under the name.
+appId: com.offseason.asrafit
+---
+- assertVisible: 'Reorder exercises'
+- assertVisible:
+    id: '${LONG_ROW}-value'
+    below:
+      id: '${LONG_ROW}-supporting'
+- assertVisible:
+    id: '${SHORT_ROW}-value'
+- assertNotVisible:
+    id: '${SHORT_ROW}-value'
+    below:
+      id: '${SHORT_ROW}-supporting'
+# Maestro can't see a split word: check each name and note in the screenshots
+- takeScreenshot: native-detail-row-wrap
+
+# The grip takes the chevron's room, so the same holds while reordering
+- tapOn: 'Reorder exercises'
+- assertVisible:
+    id: '${LONG_ROW}-value'
+    below:
+      id: '${LONG_ROW}-supporting'
+- assertNotVisible:
+    id: '${SHORT_ROW}-value'
+    below:
+      id: '${SHORT_ROW}-supporting'
+- takeScreenshot: native-detail-row-wrap-reorder
+- tapOn: 'Done reordering'
+
+# The whole row still opens the lift, the amount on its own line included
+- tapOn:
+    id: '${LONG_ROW}-value'
+- assertVisible:
+    id: workout-detail-lift-sheet
