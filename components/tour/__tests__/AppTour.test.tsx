@@ -10,6 +10,7 @@ import {
   TODAY,
   TODAY_REST_DAY,
 } from '../../screens/training/__tests__/fixtures/todayProgram'
+import { HISTORY_SESSIONS, historyData } from '../../screens/record/__tests__/fixtures/history'
 import { HistoryEmptyScreen } from '../../screens/record/HistoryEmptyScreen'
 import { HistoryScreen } from '../../screens/record/HistoryScreen'
 import { ProfileScreen } from '../../screens/record/ProfileScreen'
@@ -87,23 +88,18 @@ function Tabs({
       ) : (
         <HistoryScreen
           {...theme}
-          weeks={
+          {...historyData(
             fallback
-              ? [
-                  {
-                    label: 'This week',
-                    sessions: [
-                      {
-                        id: 'incomplete',
-                        name: 'Upper',
-                        dateLabel: 'Today',
-                        status: 'not-finished',
-                      },
-                    ],
+              ? {
+                  list: {
+                    title: 'This week',
+                    sessions: [HISTORY_SESSIONS[1]],
+                    empty: '',
+                    dated: true,
                   },
-                ]
-              : undefined
-          }
+                }
+              : {}
+          )}
           onOpenSession={mockAction}
         />
       )

@@ -27,25 +27,6 @@ export function phaseWeekSegments(currentWeek: number, weeksPerPhase: number): W
   })
 }
 
-/**
- * "5 workouts done · 3 weeks on plan". Null before the first workout, so the
- * tab doesn't show a row of zeros. Weeks on plan (lib/weeksOnPlan) shows from
- * 2 up and is left out otherwise: never "0 weeks", never "streak lost".
- * Only History passes it; Today stays about the next session.
- */
-export function progressCaption({
-  workoutsCompleted,
-  weeksOnPlan = 0,
-}: {
-  workoutsCompleted: number
-  weeksOnPlan?: number
-}): string | null {
-  if (workoutsCompleted <= 0) return null
-  const parts = [`${workoutsCompleted} ${workoutsCompleted === 1 ? 'workout' : 'workouts'} done`]
-  if (weeksOnPlan > 1) parts.push(`${weeksOnPlan} weeks on plan`)
-  return parts.join(' · ')
-}
-
 /** Exercises outside the warmup: what the athlete reads as "7 exercises". */
 export function countMainExercises(
   exercises: readonly { section?: string; notes?: string }[] | undefined

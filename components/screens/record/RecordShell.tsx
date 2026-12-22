@@ -31,7 +31,6 @@ export interface RecordShellProps {
   titleAction?: { onPress: () => void; accessibilityLabel: string }
   /** One muted line under the title. */
   supporting?: string
-  summaryRef?: React.Ref<React.ComponentRef<typeof View>>
   /** The scroll view, for a screen that brings a linked part into view. */
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
   /** Keep navigation visible when opening the page at a linked section. */
@@ -65,7 +64,6 @@ function RecordShellInner({
   title,
   titleAction,
   supporting,
-  summaryRef,
   scrollRef,
   pinTopRow = false,
   onBack,
@@ -158,13 +156,7 @@ function RecordShellInner({
                 ) : title ? (
                   <Display testID={`${testID}-title`}>{title}</Display>
                 ) : null}
-                {summaryRef ? (
-                  <View ref={summaryRef} collapsable={false}>
-                    {summary}
-                  </View>
-                ) : (
-                  summary
-                )}
+                {summary}
               </YStack>
             ) : null}
 

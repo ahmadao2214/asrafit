@@ -647,7 +647,10 @@ export default defineSchema({
     .index('by_template', ['templateId'])
     .index('by_template_status', ['templateId', 'status'])
     .index('by_user_template', ['userId', 'templateId'])
-    .index('by_user_program', ['userProgramId']),
+    .index('by_user_program', ['userProgramId'])
+    // History reads a stretch of time (getHistoryRange): finished sessions by
+    // when they finished, then, under no finish time, the rest by their start
+    .index('by_user_completedAt_startedAt', ['userId', 'completedAt', 'startedAt']),
 
   // ─────────────────────────────────────────────────────────────────────────────
   // PROGRESS TRACKING (New)

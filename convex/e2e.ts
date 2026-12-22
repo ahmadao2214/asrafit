@@ -4,6 +4,7 @@ import { v } from 'convex/values'
 import { checkEquipmentWorkout, equipmentFixtureIds, isEquipmentFixture } from './equipmentFixture'
 import { savedPrescriptions } from './doses'
 import { calculateWeeksPerPhase } from './weekMapping'
+import { weekOf, weekStart } from '../lib/weeksOnPlan'
 import { isWarmupExercise, mainTemplateIndices } from '../lib/executionOrder'
 import { isLoggedSet, sessionPrescription } from './gppWorkoutSessions'
 
@@ -27,12 +28,11 @@ const TRAINING_DAYS = [0, 1, 2, 3, 4, 5, 6]
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
-/** Noon UTC on each day of the two Monday-to-Sunday weeks (UTC) before `now`'s week */
+/** Noon UTC on each day of the two Sunday-to-Saturday weeks (UTC) before `now`'s week */
 function twoWeeksOnPlanBefore(now: number): number[] {
   const today = Math.floor(now / MS_PER_DAY)
-  // 1970-01-01 was a Thursday, so (day + 3) % 7 is days since Monday
-  const thisMonday = today - ((today + 3) % 7)
-  return Array.from({ length: 14 }, (_, i) => (thisMonday - 14 + i) * MS_PER_DAY + MS_PER_DAY / 2)
+  const thisSunday = weekStart(weekOf(today))
+  return Array.from({ length: 14 }, (_, i) => (thisSunday - 14 + i) * MS_PER_DAY + MS_PER_DAY / 2)
 }
 
 // The rows intake and commitment write for a user.
@@ -280,9 +280,9 @@ export const provision = internalMutation({
           },
         })
       }
-      // Weeks on plan (lib/weeksOnPlan): every day of the two Monday-to-Sunday
+      // Weeks on plan (lib/weeksOnPlan): every day of the two Sunday-to-Saturday
       // weeks before this one, at noon UTC, so History shows
-      // "15 workouts done · 2 weeks on plan" for the 7-day persona
+      // "2 weeks on plan" and "15 workouts" for the 7-day persona
       for (const completedAt of twoWeeksOnPlanBefore(now)) {
         await completedSession(completedAt)
       }

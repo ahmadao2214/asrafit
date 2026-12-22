@@ -661,7 +661,7 @@ describe('workoutReviewData', () => {
     expect(review).toMatchObject({ context: 'Wed, Nov 25 · Done', meta: '45 min · 5 sets logged' })
   })
 
-  it('dates a session left open overnight by its start, as its History row does', () => {
+  it("dates a session left open for days by its finish, where History's calendar crosses it off", () => {
     const longOpen = workoutReviewData({
       name: 'Lower Body Foundation',
       startedAt: new Date(2026, 10, 14, 18).getTime(),
@@ -669,7 +669,7 @@ describe('workoutReviewData', () => {
       exercises: [],
       plan: [],
     })
-    expect(longOpen.context).toBe('Sat, Nov 14 · Done')
+    expect(longOpen.context).toBe('Sun, Nov 29 · Done')
   })
 })
 

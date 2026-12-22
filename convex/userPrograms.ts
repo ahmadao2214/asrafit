@@ -285,7 +285,7 @@ export const getProgressSummary = query({
     const changedWeeks = calendarWeeks(program, intake)
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
     const weeksCompleted = changedWeeks
-      ? weeksOfWorkouts({ completedAt, plannedInWeek: changedWeeks.atStart, ...localDay })
+      ? weeksOfWorkouts({ completedAt, weekSizeOn: changedWeeks.sizeOn, ...localDay })
       : Math.floor(completedSessions.length / trainingDaysPerWeek) || 0
     const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
 

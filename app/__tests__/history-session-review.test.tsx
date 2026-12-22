@@ -182,13 +182,14 @@ describe('A History session review', () => {
     expect(queryByText('Hip Circles')).toBeNull()
   })
 
-  it('dates a session left open for days by its start, the date its History row shows', () => {
+  it("dates a session left open for days by its finish, the day History's calendar crosses off", () => {
     const startedAt = new Date(2026, 10, 14, 18).getTime()
-    mockReview = { ...REVIEW, startedAt, completedAt: new Date(2026, 10, 29, 9).getTime() }
+    const completedAt = new Date(2026, 10, 29, 9).getTime()
+    mockReview = { ...REVIEW, startedAt, completedAt }
     const { getByText, queryByText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
-    expect(getByText(`${sessionDateLabel(startedAt)} · Done`)).toBeTruthy()
-    expect(getByText('Sat, Nov 14 · Done')).toBeTruthy()
-    expect(queryByText(/Nov 29/)).toBeNull()
+    expect(getByText(`${sessionDateLabel(completedAt)} · Done`)).toBeTruthy()
+    expect(getByText('Sun, Nov 29 · Done')).toBeTruthy()
+    expect(queryByText(/Nov 14/)).toBeNull()
   })
 
   it('offers no Do again: it only reads a past session', () => {

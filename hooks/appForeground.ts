@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { AppState, Platform } from 'react-native'
 
 /**
@@ -11,4 +12,14 @@ export function isAppInForeground(): boolean {
   if (state === 'background' || state === 'inactive') return false
   if (Platform.OS === 'web' && typeof document !== 'undefined' && document.hidden) return false
   return true
+}
+
+function subscribe(onChange: () => void) {
+  const subscription = AppState.addEventListener('change', onChange)
+  return () => subscription.remove()
+}
+
+/** `isAppInForeground`, kept current. */
+export function useAppInForeground(): boolean {
+  return useSyncExternalStore(subscribe, isAppInForeground, () => true)
 }
