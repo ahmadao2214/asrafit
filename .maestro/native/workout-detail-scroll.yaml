@@ -87,6 +87,14 @@ appId: com.offseason.asrafit
     id: workout-detail-lift-sheet
 # The prescription is on screen as the sheet opens, with no scroll. Under the
 # figure it sat below the fold.
-- assertVisible:
-    id: workout-detail-lift-sheet-prescription-value
+- assertVisible: '\d+ sets? of .+'
 - takeScreenshot: native-detail-scroll-tap
+# So is the tempo, and a tap says what it means. FIRST_LIFT_TEMPO=1 when the
+# first lift has one: holds, carries and conditioning never do.
+- runFlow:
+    when:
+      true: ${typeof FIRST_LIFT_TEMPO !== 'undefined' && FIRST_LIFT_TEMPO === '1'}
+    commands:
+      - tapOn: 'Tempo .+ What tempo means'
+      - assertVisible: 'Lower for .+|x means .+'
+      - takeScreenshot: native-detail-scroll-tempo

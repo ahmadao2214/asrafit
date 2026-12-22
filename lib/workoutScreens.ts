@@ -693,15 +693,22 @@ function tempoInWords({ eccentric, isometric, concentric }: Tempo): string {
  * get that decision from the server. A session started before 2026-12-15 has a
  * tempo on everything, so the same rules are applied here: none for holds,
  * carries, sprints, conditioning and mobility, or where the exercise's own
- * instructions time the movement.
+ * instructions time the movement. Explosive work is always "x.x.x", so a count
+ * of seconds on it is an old session's: it is left out, not replaced.
  */
 function tempoTerm(exercise: PrescribedExercise): PrescriptionTerm | null {
   const tempo = parseTempo(exercise.tempo)
   if (!tempo) return null
   const { slug = '', tags = [], equipment, instructions } = exercise.exercise ?? {}
-  if (KINDS_WITHOUT_TEMPO.has(getDoseKind({ slug, tags, equipment }))) return null
+  const kind = getDoseKind({ slug, tags, equipment })
+  if (KINDS_WITHOUT_TEMPO.has(kind)) return null
   if (instructionsTimeTheMovement(tempo, { tags, instructions })) return null
   const parts = [tempo.eccentric, tempo.isometric, tempo.concentric]
+  // As the scaler classifies it: the explosive kind, or a main lift tagged explosive
+  const explosive =
+    kind === 'explosive' ||
+    ((kind === 'primary_lift' || kind === 'loaded_lift') && tags.includes('explosive'))
+  if (explosive && parts.some((part) => part !== 'x')) return null
   return {
     id: 'tempo',
     text: `Tempo ${parts.join('-')}`,

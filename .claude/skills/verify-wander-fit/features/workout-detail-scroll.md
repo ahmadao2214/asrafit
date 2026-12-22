@@ -16,8 +16,8 @@ Open an unlocked, uncompleted workout with more lifts than fit on the screen, fr
 
 Preconditions: an Android emulator or phone with a build targeting the E2E backend, signed in as a seeded E2E athlete, at the top of Workout detail. The grips must be showing. Use a small screen or a large font if the workout fits without scrolling.
 
-- Run `.maestro/native/workout-detail-scroll.yaml` with `FIRST_LIFT` and `LAST_LIFT` set to regexes for the first and last lift rows.
-- It leaves `native-detail-scroll-top`, `native-detail-scroll-bottom` and `native-detail-scroll-tap`.
+- Run `.maestro/native/workout-detail-scroll.yaml` with `FIRST_LIFT` and `LAST_LIFT` set to regexes for the first and last lift rows. Add `FIRST_LIFT_TEMPO=1` when the first lift has a tempo, to check that it is on screen before any scroll and says what it means.
+- It leaves `native-detail-scroll-top`, `native-detail-scroll-bottom`, `native-detail-scroll-tap` and, with a tempo, `native-detail-scroll-tempo`.
 - Run it on iOS too, for comparison.
 - Then drag a grip with `agent-device` (`gesture pan`), to check that reordering still works.
 - Record the Android version and the build tested.

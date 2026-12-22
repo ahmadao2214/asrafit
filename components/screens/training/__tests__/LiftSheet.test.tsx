@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -198,6 +198,25 @@ describe('LiftSheet terms', () => {
     expect(announce).toHaveBeenCalledWith(explanation)
     fireEvent.press(view.getByRole('button', { name }))
     expect(announce).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the announcement on Android to a polite live region that is there before the tap', () => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'android')
+    try {
+      const announce = jest.mocked(AccessibilityInfo.announceForAccessibility)
+      announce.mockClear()
+      const view = render(sheet({ data: withTerms }), { wrapper: AllTheProviders })
+      const region = () => view.getByTestId(`${TEST_ID}-explanation`)
+      expect(region().props.accessibilityLiveRegion).toBe('polite')
+      expect(region()).toHaveTextContent('')
+      fireEvent.press(view.getByTestId(`${TEST_ID}-tempo-term`))
+      expect(region()).toHaveTextContent(TEMPO)
+      fireEvent.press(view.getByTestId(`${TEST_ID}-rpe-term`))
+      expect(region()).toHaveTextContent(RPE_EXPLANATION)
+      expect(announce).not.toHaveBeenCalled()
+    } finally {
+      platform.restore()
+    }
   })
 
   it('leaves tempo out where the lift has none, and rest is plain text', () => {

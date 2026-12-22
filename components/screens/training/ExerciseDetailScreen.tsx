@@ -90,7 +90,11 @@ function PrescriptionTerms({
           )
         )}
       </XStack>
-      <YStack accessibilityLiveRegion="polite" pt={explanation ? '$1' : 0}>
+      <YStack
+        accessibilityLiveRegion="polite"
+        pt={explanation ? '$1' : 0}
+        testID={`${testID}-explanation`}
+      >
         {explanation ? (
           <Supporting testID={`${testID}-${openId}-explanation`}>{explanation}</Supporting>
         ) : null}
