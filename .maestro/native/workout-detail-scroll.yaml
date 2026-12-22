@@ -3,7 +3,7 @@
 # started on a lift row, so the page never moved.
 #
 # Starts at the top of Workout detail for an unlocked, uncompleted workout whose
-# lifts run below the fold (the grips must show; a locked workout has no reorder
+# lifts run below the fold (Reorder must show; a locked workout has no reorder
 # list and can't catch this). Seeded E2E account only. See
 # .claude/skills/verify-wander-fit/features/workout-detail-scroll.md.
 #
@@ -13,8 +13,9 @@ appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: workout-detail-title
-- assertVisible:
-    text: "Reorder .+"
+- assertVisible: 'Reorder exercises'
+# No grips ("Reorder Goblet Squat") until Reorder is on: a flick on one swapped two lifts
+- assertNotVisible: 'Reorder (?!exercises).+'
 - assertVisible: '${FIRST_LIFT}'
 - assertNotVisible: '${LAST_LIFT}'
 - takeScreenshot: native-detail-scroll-top
@@ -81,6 +82,48 @@ appId: com.offseason.asrafit
     id: workout-detail-title
 - assertNotVisible: '${LAST_LIFT}'
 
+# The same drag with the grips showing: only the strip under them is the list's
+- tapOn: 'Reorder exercises'
+- assertVisible: 'Reorder (?!exercises).+'
+- assertNotVisible: '${LAST_LIFT}'
+- takeScreenshot: native-detail-scroll-reorder
+- swipe:
+    from:
+      text: '${FIRST_LIFT}'
+    direction: UP
+# Again, prove the row's own drag moved the page before any other swipe
+- runFlow:
+    when:
+      notVisible: '${LAST_LIFT}'
+    commands:
+      - assertNotVisible:
+          id: workout-detail-title
+- repeat:
+    times: 5
+    while:
+      notVisible: '${LAST_LIFT}'
+    commands:
+      - swipe:
+          start: 60%, 65%
+          end: 60%, 25%
+- assertVisible: '${LAST_LIFT}'
+# Back to the very top: scrolled a little, Done can sit under the status bar, and a tap
+# there opens Android's notifications
+- swipe:
+    start: 60%, 35%
+    end: 60%, 75%
+- repeat:
+    times: 5
+    while:
+      notVisible:
+        id: workout-detail-title
+    commands:
+      - swipe:
+          start: 60%, 35%
+          end: 60%, 75%
+- tapOn: 'Done reordering'
+- assertNotVisible: 'Reorder (?!exercises).+'
+
 # A plain tap on the same row still opens the lift
 - tapOn: '${FIRST_LIFT}'
 - assertVisible:
@@ -98,3 +141,15 @@ appId: com.offseason.asrafit
       - tapOn: 'Tempo .+ What tempo means'
       - assertVisible: 'Lower for .+|x means .+'
       - takeScreenshot: native-detail-scroll-tempo
+
+# A sideways drag turns the figure: the hint goes, and the sheet neither closes nor scrolls
+- assertVisible: 'Drag to turn'
+- swipe:
+    from:
+      id: exercise-demo-turn
+    direction: LEFT
+- assertNotVisible: 'Drag to turn'
+- assertVisible:
+    id: workout-detail-lift-sheet
+- assertVisible: '\d+ sets? of .+'
+- takeScreenshot: native-detail-figure-turned

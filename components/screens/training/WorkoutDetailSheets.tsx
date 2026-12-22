@@ -76,6 +76,7 @@ export function LiftSheet({
               sport={sport}
               scheme={scheme}
               athlete={athlete}
+              turnLabel={data.name}
               testID={`${testID}-figure`}
             />
           </ExerciseDetailCards>

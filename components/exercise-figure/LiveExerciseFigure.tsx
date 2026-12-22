@@ -11,6 +11,7 @@ import type { SkinTone } from '../../lib/exerciseFigure/skinTone'
 import { loadPropSdf } from '../../lib/exerciseFigure/props'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { ExerciseFigure } from './ExerciseFigure'
+import { FigureTurner, useFigureTurn } from './figureTurn'
 
 export interface LiveExerciseFigureProps {
   slug: string
@@ -34,6 +35,8 @@ export interface LiveExerciseFigureProps {
   fallback: ReactNode
   /** Hide the decorative canvas from assistive tech. The fallback stays readable. */
   hideCanvasFromAccessibility?: boolean
+  /** Lets the athlete turn the figure, and names it for a screen reader. */
+  turnLabel?: string
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void
 }
@@ -54,6 +57,7 @@ export function LiveExerciseFigure({
   maxHeight,
   fallback,
   hideCanvasFromAccessibility,
+  turnLabel,
   onUnavailable,
 }: LiveExerciseFigureProps) {
   const player = useMemo(
@@ -64,7 +68,6 @@ export function LiveExerciseFigure({
     () => loadPropSdf(player.motion.consts.prop) ?? loadPropSdf(player.motion.consts.prop2 ?? null),
     [player]
   )
-  const getPacked = useMemo(() => (t: number) => player.packed(t), [player])
   const activeTone = useActiveSkinTone()
   const tone = skinTone ?? activeTone
   const palette = useMemo(
@@ -75,6 +78,8 @@ export function LiveExerciseFigure({
   const initialTime = holdOpeningPose ? 0 : (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
   // Reduce Motion (or not yet known): hold one frame instead of looping
   const reducedMotion = useReducedMotion()
+  const paused = holdOpeningPose || reducedMotion !== false
+  const turn = useFigureTurn(player, paused, turnLabel !== undefined)
   const aspect = player.motion.consts.camera.aspect
   // whole points, and never past the limit, even one that is a fraction
   const width = maxHeight === undefined ? room : Math.min(room, Math.floor(maxHeight * aspect))
@@ -90,26 +95,32 @@ export function LiveExerciseFigure({
     setAttempt(attempt + 1)
   }
 
-  return (
-    // touches pass through: the card under it owns the swipe between exercises
+  const figure = (
+    // touches pass through: the card under it owns the swipe between exercises, or the turn
     <View pointerEvents="none" style={{ alignItems: 'center' }} testID="exercise-demo-figure">
       <ExerciseFigure
         key={attempt}
         createRenderer={player.createRenderer}
-        getPacked={getPacked}
+        getPacked={turn.getPacked}
         propSdf={propSdf}
         palette={palette}
         initialTime={initialTime}
         width={width}
         height={height}
-        paused={holdOpeningPose || reducedMotion !== false}
+        paused={paused}
         fallback={fallback}
-        decorative={hideCanvasFromAccessibility}
+        decorative={hideCanvasFromAccessibility || turnLabel !== undefined}
         onError={() => {
           setFailedClip(clip)
           onUnavailable?.()
         }}
       />
     </View>
+  )
+  if (turnLabel === undefined) return figure
+  return (
+    <FigureTurner turn={turn} label={turnLabel}>
+      {figure}
+    </FigureTurner>
   )
 }
