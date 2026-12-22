@@ -53,6 +53,11 @@ export function yearsForChoice(choice: YearsChoice): number {
   return match.years
 }
 
+/** The choice a saved answer reads as. Older intakes stored exact years, such as 0.5 or 2. */
+export function yearsChoiceFor(yearsOfExperience: number): YearsChoice {
+  return YEARS_CHOICES.findLast((c) => c.years <= yearsOfExperience)?.value ?? 'new'
+}
+
 /** The level a years choice trains at: Novice, Moderate or Advanced. */
 export function skillLevelLabel(choice: YearsChoice): SkillLevel {
   return skillLevelFromYears(yearsForChoice(choice))

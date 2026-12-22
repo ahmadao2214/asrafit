@@ -208,6 +208,14 @@ jobs:
           path: e2e-artifacts/profile/web/
           if-no-files-found: warn
           retention-days: 30
+      - name: Upload profile-experience evidence
+        if: always() && hashFiles('e2e-artifacts/profile-experience/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-web-profile-experience
+          path: e2e-artifacts/profile-experience/web/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload today-program evidence
         if: always() && hashFiles('e2e-artifacts/today-program/web/.scrubbed') != ''
         uses: actions/upload-artifact@v7

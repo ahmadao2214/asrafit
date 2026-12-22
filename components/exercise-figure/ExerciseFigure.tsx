@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, PixelRatio, View } from 'react-native'
 import type { CanvasRef, RNCanvasContext } from 'react-native-webgpu'
+import { ReplayMask } from '../ReplayMask'
 import { useScreenFocused } from '../../hooks/useScreenFocused'
 import type { FigurePalette } from '../../lib/exerciseFigure/palette'
 import type {
@@ -439,7 +440,10 @@ function FigureCanvas<P>({
       accessibilityElementsHidden={decorative || undefined}
       importantForAccessibility={decorative ? 'no-hide-descendants' : undefined}
     >
-      <wgpu.Canvas ref={canvasRef} style={{ width, height }} />
+      {/* The figure is drawn from the athlete's gender, so a replay never shows it */}
+      <ReplayMask style={{ width, height }}>
+        <wgpu.Canvas ref={canvasRef} style={{ width, height }} />
+      </ReplayMask>
     </View>
   )
 }

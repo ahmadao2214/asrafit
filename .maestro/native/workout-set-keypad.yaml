@@ -1,0 +1,36 @@
+# Regression (#390): Log Set must take a tap while the load field's number pad is
+# open. On iPhone a see-through bar above the keys lay over the button and took
+# the tap, so a lift with no load, like Box Jump, could not be logged that way.
+# Starts on Today with an unlocked, uncompleted workout (see
+# .claude/skills/verify-wander-fit/features/workout-log-finish.md).
+appId: com.offseason.asrafit
+---
+- assertVisible:
+    id: today-heading
+- tapOn: "Start Workout"
+- runFlow:
+    when:
+      visible:
+        id: warmup-skip
+    commands:
+      - tapOn:
+          id: warmup-skip
+- extendedWaitUntil:
+    visible:
+      id: execute-set-1-edit
+    timeout: 15000
+- tapOn:
+    id: execute-set-1-edit
+- tapOn:
+    id: execute-set-edit-load-value
+# Clear any planned load: this set is logged with reps only
+- eraseText: 6
+- waitForAnimationToEnd
+- takeScreenshot: native-set-keypad-open
+# No hideKeyboard first: the tap has to land with the number pad still up
+- tapOn:
+    id: execute-set-edit-primary
+# iPhone reads the set row as one button, so its Done tick has no id there
+# A bodyweight lift reads "Bodyweight" where others read "no load".
+- assertVisible: "Set 1, .*, (no load|Bodyweight), Done.*"
+- takeScreenshot: native-set-keypad-logged
