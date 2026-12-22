@@ -191,8 +191,8 @@ export const fillExerciseInstructions = internalMutation({
         .withIndex('by_slug', (q) => q.eq('slug', slug))
         .collect()
       for (const row of rows) {
-        const current = row.instructions?.trim()
-        if (current && current !== REPLACED_INSTRUCTIONS[slug]) continue
+        const { instructions: current } = row
+        if (current?.trim() && current !== REPLACED_INSTRUCTIONS[slug]) continue
         changed.push(slug)
         if (!dryRun) await ctx.db.patch(row._id, { instructions })
       }

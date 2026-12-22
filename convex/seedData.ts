@@ -1650,7 +1650,7 @@ export const EXERCISES = [
     equipment: ['medicine_ball'],
     difficulty: 'beginner' as const,
     instructions:
-      'Face a wall or a partner with your feet shoulder-width apart, holding the ball in both hands above your head. Brace your abs and take the ball just behind your head. Throw it forward as hard as you can, following through with your arms. Catch it with soft elbows and reset before the next throw. Feel it in your lats, abs and shoulders. The common fault is arching your low back as the ball goes behind you: keep your ribs down.',
+      'Stand facing a wall rated for throws about 10 ft (3 m) away, feet shoulder-width apart, a light medicine ball held above your head with both hands. Brace your abs and take the ball just behind your head. Throw it hard into the wall, following through with your arms. Let the ball drop, then pick it up and reset your stance. Feel it in your lats, abs and shoulders. The common fault is arching your low back as the ball goes behind you: keep your ribs down.',
   },
 
   // Upper Body - Isolation
@@ -1664,7 +1664,7 @@ export const EXERCISES = [
       easier: 'diamond_pushup',
     },
     instructions:
-      'Lie on a bench and hold the EZ bar over your shoulders with straight arms, hands on the angled grips. Keep your upper arms still and bend your elbows to lower the bar just past the top of your head. Straighten your arms to press it back up. Feel it in the back of your upper arms. The common fault is the elbows flaring out or drifting: use less weight if they move.',
+      'Lie on your back, on a bench if you have one, and hold the EZ bar over your shoulders with straight arms, hands on the angled grips. Keep your upper arms still and bend your elbows to lower the bar just past the top of your head. Straighten your arms to press it back up. Feel it in the back of your upper arms. The common fault is the elbows flaring out or drifting: use less weight if they move.',
   },
   {
     name: 'Dumbbell Lateral Raise',
@@ -1842,7 +1842,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Stand tall with your arms straight out to the sides at shoulder height. Make small circles, and let them grow bigger as your shoulders loosen up. Circle forward for half the time, then backward. Feel your shoulders and upper back warm up. The common fault is shrugging or arching your back: keep your shoulders down and your ribs still.',
+      'Stand tall with your arms straight out to the sides at shoulder height. Make small circles, and let them grow bigger as your shoulders loosen up. Do half of your circles forward and half backward. Feel your shoulders and upper back warm up. The common fault is shrugging or arching your back: keep your shoulders down and your ribs still.',
   },
   {
     name: 'High Knees',
@@ -2552,7 +2552,7 @@ export const EXERCISES = [
     equipment: ['band', 'bodyweight'],
     difficulty: 'intermediate' as const,
     instructions:
-      'Start on your hands and knees with the band looped around your foot and held under the opposite hand. Reach the free arm forward and push the banded foot straight back until your body is in one line. Bring them back in under you, and do the same work on each side. Feel it in your glutes and abs. The common fault is arching your low back as the leg goes out: use a lighter band if you do.',
+      'Start on your hands and knees with the band looped around one foot and held under the hand on that same side. Reach the other arm forward and push the banded foot straight back until your body is in one line. Bring them back in under you, and do the same work on each side. Feel it in your glutes and abs. The common fault is arching your low back as the leg goes out: use a lighter band if you do.',
     progressions: {
       easier: 'bird_dog',
     },

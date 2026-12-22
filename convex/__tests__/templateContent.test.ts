@@ -49,28 +49,48 @@ describe('exercise descriptions in the plans', () => {
     expect([...missing].sort()).toEqual([])
   })
 
-  it('gives every exercise a program can prescribe at least three form tips', () => {
-    // The template's own exercise, then the version picked for the athlete's
-    // level, then what a Home setup swaps in for either
+  /** Exercises from these templates, or the versions and Home swaps picked for them, with under three tips. */
+  const shortOfTips = (slugs: Iterable<string>) => {
     const picked = new Set<string>()
-    for (const template of everyTemplate())
-      for (const { exerciseSlug: slug } of template.exercises) {
-        const { easier, harder } =
-          (bySlug.get(slug) as { progressions?: { easier?: string; harder?: string } })
-            ?.progressions ?? {}
-        for (const one of [slug, easier, harder, ...(alternatives[slug] ?? [])])
-          if (one) picked.add(one)
-      }
+    for (const slug of slugs) {
+      const { easier, harder } =
+        (bySlug.get(slug) as { progressions?: { easier?: string; harder?: string } })
+          ?.progressions ?? {}
+      for (const one of [slug, easier, harder, ...(alternatives[slug] ?? [])])
+        if (one) picked.add(one)
+    }
     const reachable = new Set(picked)
     for (const slug of picked)
       for (const swaps of [HOME_SWAPS, POWER_DAY_SWAPS])
         for (const target of swaps[slug] ?? []) reachable.add(target)
+    expect(reachable.size).toBeGreaterThan(0)
+    return [...reachable]
+      .filter((slug) => coachingCues(bySlug.get(slug)?.instructions).length < 3)
+      .sort()
+  }
 
-    const short = [...reachable].filter(
-      (slug) => coachingCues(bySlug.get(slug)?.instructions).length < 3
-    )
-    expect(short.sort()).toEqual([])
+  it('gives every exercise a program can prescribe at least three form tips', () => {
+    const slugs = new Set<string>()
+    for (const template of everyTemplate())
+      for (const row of template.exercises) slugs.add(row.exerciseSlug)
+    expect(shortOfTips(slugs)).toEqual([])
   })
+
+  it.each(['seedSampleTemplate', 'seedAllSkillLevelTemplates', 'seedBasketballProgram'] as const)(
+    'gives the exercises from %s at least three form tips too',
+    async (source) => {
+      const t = convexTest(schema, convexModules())
+      await t.mutation(internal.seed.seedExercises, {})
+      await t.mutation(internal.seed[source], {})
+      const slugs = await t.run(async (ctx) => {
+        const exercises = await ctx.db.query('exercises').collect()
+        const slugOf = new Map(exercises.map((e) => [e._id, e.slug]))
+        const templates = await ctx.db.query('program_templates').collect()
+        return templates.flatMap((one) => one.exercises.map((row) => slugOf.get(row.exerciseId)!))
+      })
+      expect(shortOfTips(slugs)).toEqual([])
+    }
+  )
 
   it('names Box Jump and Lat Pulldown, the two Greg found blank', () => {
     for (const slug of ['box_jump', 'lat_pulldown']) {
@@ -156,8 +176,8 @@ describe('cooldown by body region', () => {
 
 describe('instructions for existing exercise rows', () => {
   it('preserves the dose, including tempo and per-side timing, across every profile', () => {
-    // Against no text for a blank row, and against the old text for a rewritten one
     const slugs = [...INSTRUCTION_BACKFILL_SLUGS, ...Object.keys(REPLACED_INSTRUCTIONS)]
+    const changedFromBlank = new Set<string>()
     for (const slug of slugs) {
       const exercise = bySlug.get(slug)!
       expect(exercise.instructions?.trim()).toBeTruthy()
@@ -165,15 +185,26 @@ describe('instructions for existing exercise rows', () => {
         for (const phase of PHASES)
           for (const ageGroup of ['14-17', '18-35', '36+'] as const)
             for (const yearsOfExperience of [0, 1, 2, 6]) {
-              const profile = { categoryId, phase, ageGroup, yearsOfExperience }
-              const before = getExerciseDose({
-                ...profile,
-                exercise: { ...exercise, instructions: REPLACED_INSTRUCTIONS[slug] },
+              const doseWith = (instructions: string | undefined) => ({
+                slug,
+                ...getExerciseDose({
+                  categoryId,
+                  phase,
+                  ageGroup,
+                  yearsOfExperience,
+                  exercise: { ...exercise, instructions },
+                }),
               })
-              const after = getExerciseDose({ ...profile, exercise })
-              expect({ slug, ...after }).toEqual({ slug, ...before })
+              const after = doseWith(exercise.instructions)
+              const old = REPLACED_INSTRUCTIONS[slug]
+              if (old) expect(after).toEqual(doseWith(old))
+              const blank = doseWith(undefined)
+              if (JSON.stringify(after) !== JSON.stringify(blank)) changedFromBlank.add(slug)
             }
     }
+    // Its old text timed the landing too ("stick each landing for 2 seconds"), so only a
+    // row that lost its text gains that dose back
+    expect([...changedFromBlank]).toEqual(['deceleration_skater_jump'])
   })
 
   it('previews by default, fills blanks once and preserves coach edits and unrelated rows', async () => {
