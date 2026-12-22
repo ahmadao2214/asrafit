@@ -22,6 +22,8 @@ export interface FeedbackSheetFrameProps {
   scheme?: Scheme
   defaultSnapPoint?: number
   keyboardSnapPoint?: number
+  /** Android: scroll the focused field above the keyboard (#388). Off for the Settings sheets. */
+  revealFocusedInput?: boolean
   testID?: string
   children: ReactNode
 }
@@ -43,6 +45,7 @@ export function FeedbackSheetFrame({
   scheme,
   defaultSnapPoint = 72,
   keyboardSnapPoint = 92,
+  revealFocusedInput = false,
   testID,
   children,
 }: FeedbackSheetFrameProps) {
@@ -63,6 +66,7 @@ export function FeedbackSheetFrame({
       title={title}
       snapPoints={[defaultSnapPoint]}
       keyboardSnapPoints={[keyboardSnapPoint]}
+      revealFocusedInput={revealFocusedInput}
       testID={testID ? `${testID}-sheet` : undefined}
       headerAction={
         <TextAction
