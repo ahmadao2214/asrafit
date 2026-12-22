@@ -280,12 +280,16 @@ export function getWorkoutForDate(
 
 /**
  * When this run of the calendar began. A new plan's calendar counts from the
- * athlete's own date (newPlanAnchors), which can read hours after the plan was
- * made, so the plan's own time is used until a check-in restarts the calendar.
+ * athlete's own date at midnight (newPlanAnchors), which can read hours after
+ * the plan was made: the plan's own time is used then. A check-in restarts the
+ * calendar at the moment it is done, never at midnight.
  */
 function calendarBeganAt(program: ScheduleProgram): number {
-  const start = calendarStart(program).getTime()
-  return start - program.createdAt <= MAX_DAY_SKEW_MS ? Math.min(start, program.createdAt) : start
+  const start = calendarStart(program)
+  const isPlansDate =
+    startOfDay(start).getTime() === start.getTime() &&
+    start.getTime() - program.createdAt <= MAX_DAY_SKEW_MS
+  return isPlansDate ? Math.min(start.getTime(), program.createdAt) : start.getTime()
 }
 
 /**
@@ -512,8 +516,12 @@ export const moveWorkoutToDate = mutation({
     }
     // ...nor may the target date hold one, beside an open workout or logged
     // there with no slot of its own (a Redo): the calendar shows it that day
+    const shownTemplates = new Set(completion.templates.map((t) => t._id))
     const doneOnTarget = completion.logged.some(
-      (s) => s.completedAt && formatDateISO(athleteDate(s.completedAt, args)) === args.targetDateISO
+      (s) =>
+        s.completedAt &&
+        shownTemplates.has(s.templateId) &&
+        formatDateISO(athleteDate(s.completedAt, args)) === args.targetDateISO
     )
     if (doneOnTarget || (targetSlot && completion.isSlotDone(targetSlot))) {
       throw new Error('Cannot swap with a completed workout')
@@ -880,14 +888,7 @@ export const getFullProgramCalendar = query({
     // Generate dates from 2 weeks before program start to 2 weeks after end
     const bufferDays = 14
     const startDate = addDays(programStartDate, -bufferDays)
-    // Later when a workout was done later than that
-    const lastDone = Math.max(0, ...completion.logged.map((s) => s.completedAt ?? 0))
-    const endDate = new Date(
-      Math.max(
-        addDays(programEndDate, bufferDays).getTime(),
-        addDays(startOfDay(athleteDate(lastDone, args)), 1).getTime()
-      )
-    )
+    const endDate = addDays(programEndDate, bufferDays)
 
     // Initialize calendar with empty days
     let currentDate = startDate
@@ -898,6 +899,12 @@ export const getFullProgramCalendar = query({
         workouts: [],
       }
       currentDate = addDays(currentDate, 1)
+    }
+    // Work done after the last of those days adds just the day it was done
+    for (const { completedAt } of completion.logged) {
+      if (!completedAt) continue
+      const date = formatDateISO(athleteDate(completedAt, args))
+      if (date > formatDateISO(endDate)) calendarData[date] ??= { date, workouts: [] }
     }
 
     // Iterate through all workout slots and place them on their effective dates

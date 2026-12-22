@@ -35,10 +35,14 @@ async function setup(
     swaps?: Record<string, string>
     /** When the calendar restarted: a check-in that wrapped to Build again. */
     restartedAt?: number
+    /** When the plan was made, for a restart. Twelve weeks before by default. */
+    createdAt?: number
+    /** A template the athlete's level no longer has, with the day it was done. */
+    earlierLevelDoneOn?: number
   } = {}
 ) {
   const { weeksPerPhase = 4, dateOverrides = [], currentPhase = 'GPP' } = options
-  const { swaps = {}, restartedAt } = options
+  const { swaps = {}, restartedAt, createdAt = at(7 - 84, 9), earlierLevelDoneOn } = options
   const t = convexTest(schema, modules)
   const start = at(7, 9)
   await t.run(async (ctx) => {
@@ -73,7 +77,7 @@ async function setup(
       weeksPerPhase,
       phaseStartDate: restartedAt ?? start,
       sppUnlockedAt: start,
-      createdAt: restartedAt ? at(7 - 84, 9) : start,
+      createdAt: restartedAt ? createdAt : start,
       ...(restartedAt
         ? { calendarAnchors: { GPP: restartedAt, SPP: restartedAt, SSP: restartedAt } }
         : {}),
@@ -115,6 +119,27 @@ async function setup(
         updatedAt: start,
       })
     }
+    if (earlierLevelDoneOn) {
+      const templateId = await ctx.db.insert('program_templates', {
+        gppCategoryId: 2,
+        phase: 'GPP',
+        skillLevel: 'Novice',
+        week: 1,
+        day: 1,
+        name: 'Novice W1D1',
+        estimatedDurationMinutes: 30,
+        exercises: [],
+      })
+      await ctx.db.insert('gpp_workout_sessions', {
+        userId,
+        templateId,
+        userProgramId,
+        startedAt: at(earlierLevelDoneOn, 11),
+        completedAt: at(earlierLevelDoneOn),
+        status: 'completed',
+        exercises: [],
+      })
+    }
     for (const { workout, on, redo, hour = 12 } of done) {
       const template = (await ctx.db.get(templates[workout]))!
       await ctx.db.insert('gpp_workout_sessions', {
@@ -147,6 +172,10 @@ async function setup(
       workouts.map((w) => ({ date, ...w }))
     )
   }
+  const dayCount = async (today: number) => {
+    const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, dayOf(today))
+    return Object.keys(calendar!.calendarData).length
+  }
   const move = (slot: Slot, to: number, today: number) =>
     asAthlete.mutation(api.workoutCalendar.moveWorkoutToDate, {
       ...dayOf(today),
@@ -155,7 +184,7 @@ async function setup(
       sourceDay: slot.day,
       targetDateISO: iso(to),
     })
-  return { shown, move }
+  return { shown, move, dayCount }
 }
 
 const lines = (rows: { date: string; name: string; isCompleted: boolean }[], upTo: number) =>
@@ -274,6 +303,16 @@ describe('a finished workout and the rest of the calendar', () => {
     ])
   })
 
+  it('one from a cycle finished within two days of making the plan is still history', async () => {
+    const { shown } = await setup([{ workout: 'SSP W4D2', on: 7 }], {
+      createdAt: at(6, 9),
+      restartedAt: at(7, 15),
+      swaps: { 'SSP W4D2': 'SSP W4D3', 'SSP W4D3': 'SSP W4D2' },
+    })
+    const today = (await shown(7)).filter((w) => w.date === iso(7) && w.phase === 'SSP')
+    expect(today.map((w) => [w.name, w.isLocked])).toEqual([['SSP W4D2', false]])
+  })
+
   it('a block restarted in the evening shows its first workout once', async () => {
     // 03:00 on the server's 8th is the evening of the 7th for the athlete
     const { shown } = await setup([{ workout: 'W1D1', on: 8, hour: 4 }], { restartedAt: at(8, 3) })
@@ -288,6 +327,14 @@ describe('a finished workout and the rest of the calendar', () => {
     const { shown } = await setup([{ workout: 'W1D1', on: 103 }])
     const rows = (await shown(103)).filter((w) => w.name === 'W1D1')
     expect(rows.map((w) => w.date)).toEqual(['2030-04-13'])
+  })
+
+  it('one done years later adds its own day, not every day until then', async () => {
+    // A Convex object holds at most 1,024 fields
+    const { shown, dayCount } = await setup([{ workout: 'W1D1', on: 7 + 3 * 365 }])
+    const rows = (await shown(7 + 3 * 365)).filter((w) => w.name === 'W1D1')
+    expect(rows.map((w) => w.date)).toEqual([iso(7 + 3 * 365)])
+    expect(await dayCount(7 + 3 * 365)).toBeLessThan(200)
   })
 
   it('marks a Redo as history, so it can’t stand in for a planned workout', async () => {
@@ -339,6 +386,12 @@ describe('moving a workout, with one done off its planned day', () => {
     await expect(move({ week: 1, day: 3 }, 8, 8)).rejects.toThrow(
       'Cannot swap with a completed workout'
     )
+  })
+
+  it('takes a day the calendar shows free, whatever an earlier level did there', async () => {
+    const { shown, move } = await setup([], { earlierLevelDoneOn: 8 })
+    expect((await shown(8)).filter((w) => w.date === iso(8))).toEqual([])
+    expect((await move({ week: 1, day: 2 }, 8, 8)).success).toBe(true)
   })
 
   it('refuses a day that holds a Redo', async () => {
