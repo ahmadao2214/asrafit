@@ -1,4 +1,5 @@
 import React from 'react'
+import { ScrollView } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -106,6 +107,7 @@ jest.mock('../../components/feedback', () => ({
 }))
 
 import ProfilePage from '../(athlete)/profile'
+import { SCROLL_AFTER_MS } from '../../components/screens/record/TrainingDaysSheet'
 
 const page = () => (
   <TamaguiProvider config={config}>
@@ -246,6 +248,27 @@ describe('Change training days from Profile', () => {
     fireEvent.press(view.getByTestId(`${SHEET}-answer-plan`))
     await pressSave()
     expect(mockSave.mock.calls[0][0].answers).toEqual([{ id: expect.any(String), answer: 'plan' }])
+  })
+
+  it('goes to the question only once the taps stop, so no day moves under a finger', () => {
+    jest.useFakeTimers()
+    try {
+      mockPlan = MOVED_IN_WEEK_3
+      const { view, tap } = openSheet()
+      // The mock's scroll views share their methods
+      const { scrollToEnd } = view.UNSAFE_getAllByType(ScrollView)[0].instance
+      scrollToEnd.mockClear()
+      tap('Wed')
+      act(() => jest.advanceTimersByTime(SCROLL_AFTER_MS - 100))
+      tap('Fri')
+      act(() => jest.advanceTimersByTime(SCROLL_AFTER_MS - 100))
+      expect(view.getByTestId(`${SHEET}-question`)).toBeTruthy()
+      expect(scrollToEnd).not.toHaveBeenCalled()
+      act(() => jest.advanceTimersByTime(100))
+      expect(scrollToEnd).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('asks one week at a time, and an earlier answer can be given again', () => {

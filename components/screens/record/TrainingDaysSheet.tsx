@@ -38,6 +38,8 @@ import {
 } from '../../system'
 
 const SLIDE_MS = 220
+/** How long after the last tap the sheet scrolls to a question. */
+export const SCROLL_AFTER_MS = 1000
 const EASE = Easing.bezier(0.23, 1, 0.32, 1)
 
 /** Row and tile sizes for a text size and the height the sheet has. */
@@ -219,13 +221,19 @@ export function TrainingDaysSheet({
   const layout = weekLayout((height * snap) / 100 - insets.bottom, fontScale)
   const scroll = useRef<ScrollViewInstance | null>(null)
 
-  // A question opens under the list, which can be below the fold
+  // A question opens under the list, which can be below the fold. The sheet goes
+  // to it once the taps stop, so no day moves away under a finger.
   const asked = question?.answer === null ? question.text : null
+  const chosen = words.rows.map((row) => Number(row.selected)).join('')
+  const still = useReducedMotion() !== false
   useEffect(() => {
     if (!asked) return
-    const timer = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50)
+    const timer = setTimeout(
+      () => scroll.current?.scrollToEnd({ animated: !still }),
+      SCROLL_AFTER_MS
+    )
     return () => clearTimeout(timer)
-  }, [asked])
+  }, [asked, chosen, still])
 
   // iOS has no live regions, so it is told; Android and web hear the ones below
   const heard = note ?? asked ?? words.gist
