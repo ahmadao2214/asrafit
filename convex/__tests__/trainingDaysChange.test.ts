@@ -1343,6 +1343,7 @@ describe('whole swaps, one workout a date, and possible days', () => {
     ['yesterday’s date', { today: '2030-01-13', timezoneOffsetMinutes: 0 }],
     ['an offset no place has', { timezoneOffsetMinutes: 1300 }],
     ['both', { today: '2030-01-13', timezoneOffsetMinutes: 1300 }],
+    ['yesterday’s date and no offset', { today: '2030-01-13' }],
     ['a date that does not exist', { today: '2030-01-00', timezoneOffsetMinutes: 0 }],
   ])('%s does not reach the week under way', async (_, day) => {
     const s = await athlete()

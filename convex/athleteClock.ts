@@ -43,22 +43,17 @@ export function athleteToday(day: AthleteDay, now: number = Date.now()): Date {
 }
 
 /**
- * The athlete's day by the server's clock. With an offset some place has
- * (UTC+14 to UTC-12) that is the date there now, whatever date was sent: a
- * request made just before midnight can arrive after it. A date alone counts
- * while it is today somewhere on Earth. Otherwise the server's day applies.
+ * The athlete's day by the server's clock: the date there now, at an offset
+ * some place has (UTC+14 to UTC-12). The date sent doesn't count, since a
+ * request made just before midnight can arrive after it. Without a possible
+ * offset the server's day applies.
  */
 export function possibleDay(day: AthleteDay, now: number = Date.now()): AthleteDay {
-  const { today, timezoneOffsetMinutes: offset } = day
-  const dateAt = (minutes: number) =>
-    new Date(now - minutes * MS_PER_MINUTE).toISOString().slice(0, 10)
-  if (offset !== undefined)
-    return offset >= -840 && offset <= 720
-      ? { today: dateAt(offset), timezoneOffsetMinutes: offset }
-      : {}
-  // The two ends are 26 hours apart, so a third date can lie between them
-  const dateExists = today === undefined || [720, 0, -840].some((at) => dateAt(at) === today)
-  return dateExists ? day : {}
+  const { timezoneOffsetMinutes } = day
+  if (timezoneOffsetMinutes === undefined) return {}
+  if (!(timezoneOffsetMinutes >= -840 && timezoneOffsetMinutes <= 720)) return {}
+  const today = new Date(now - timezoneOffsetMinutes * MS_PER_MINUTE).toISOString().slice(0, 10)
+  return { today, timezoneOffsetMinutes }
 }
 
 /** YYYY-MM-DD of a Date, read with local getters. */
