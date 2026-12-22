@@ -184,6 +184,12 @@ export type CallTool = (
   args: Record<string, unknown>
 ) => Promise<Record<string, unknown>>
 
+/**
+ * The one error whose message reaches the assistant. Throw it only with fixed
+ * text written for the athlete, never with another error's message.
+ */
+export class ToolRefusal extends Error {}
+
 function fail(id: JsonRpcId | null, code: number, message: string): JsonRpcResponse {
   return { jsonrpc: '2.0', id, error: { code, message } }
 }
@@ -256,7 +262,8 @@ export async function handleMessage(
         })
       } catch (error) {
         // A tool that ran and failed is a result the model can read, not a protocol error.
-        const text = error instanceof Error ? error.message : 'The tool failed'
+        // Other errors can name document IDs or repeat arguments, so their text stays here.
+        const text = error instanceof ToolRefusal ? error.message : 'The tool failed'
         return ok(id, { content: [{ type: 'text', text }], isError: true })
       }
     }

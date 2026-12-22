@@ -37,7 +37,6 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  process.env.MCP_ADULT_VERIFIED_ISSUER = ISSUER
   process.env.MCP_RESOURCE_URL = RESOURCE
   process.env.CONVEX_SITE_URL = SITE
   process.env.CLERK_JWT_ISSUER_DOMAIN = ISSUER
@@ -87,9 +86,9 @@ async function callTool(
 }
 
 describe('MCP discovery', () => {
-  it('refuses an existing adult session before verification even with a signed token', async () => {
+  it('refuses an adult with a yes and a signed token while sign-in is paused', async () => {
     const { t } = await fixture()
-    delete process.env.MCP_ADULT_VERIFIED_ISSUER
+    process.env.IDENTITY_CUTOVER_PAUSED = '1'
     const result = await rpc(t, await sign(key), 'tools/call', {
       name: 'read_program',
       arguments: {},
@@ -285,12 +284,39 @@ describe('MCP sign-in and tool calls', () => {
     }
   })
 
-  it('returns a bad argument as a tool error the chat can read', async () => {
-    const { t } = await fixture()
-    const result = await callTool(t, await sign(key), 'read_day', {
-      slot: { phase: 'XYZ', week: 1, day: 1 },
-    })
-    expect(result.isError).toBe(true)
+  it('refuses bad arguments without repeating them or the validator', async () => {
+    const { t, dayOne } = await fixture()
+    const token = await sign(key)
+    const good = { phase: 'GPP', week: 1, day: 1 }
+    // A real row of this test database, but not a session
+    const order = { sessionId: dayOne, exerciseOrder: [2, 1] }
+    const commit = { version: 'x', accepted: true }
+    const bad: Array<[string, Record<string, unknown>]> = [
+      ['read_today', { today: { id: dayOne } }],
+      ['read_day', { slot: { ...good, phase: dayOne } }],
+      // Text from the client is never trusted, even when it is the access message
+      ['read_day', { slot: { ...good, phase: ACCESS_OFF_MESSAGE } }],
+      ['preview_reorder', order],
+      ['commit_reorder', { ...order, ...commit }],
+      ['preview_swap', { slotA: good, slotB: { ...good, phase: dayOne } }],
+      ['commit_swap', { slotA: good, slotB: { ...good, phase: dayOne }, ...commit }],
+    ]
+    // read_program takes no arguments, so none can be bad
+    expect([...new Set(['read_program', ...bad.map(([name]) => name)])]).toEqual(
+      TOOLS.map((tool) => tool.name)
+    )
+    for (const [name, args] of bad) {
+      const { status, body } = await rpc(t, token, 'tools/call', { name, arguments: args })
+      expect({ name, status, body }).toEqual({
+        name,
+        status: 200,
+        body: {
+          jsonrpc: '2.0',
+          id: expect.any(Number),
+          result: { content: [{ type: 'text', text: 'The tool failed' }], isError: true },
+        },
+      })
+    }
   })
 
   it('rejects an unknown tool and an unknown method', async () => {
@@ -332,8 +358,8 @@ describe('MCP assistant access', () => {
       await ctx.db.patch(user._id, { assistantAccess: assistantAccess as never })
     })
 
-  async function expectRefused(f: Fixture) {
-    const token = await sign(key)
+  async function expectRefused(f: Fixture, signedToken?: string) {
+    const token = signedToken ?? (await sign(key))
     const before = await changeable(f)
     for (const [name, args] of calls(f)) {
       const result = await callTool(f.t, token, name, args)
@@ -380,7 +406,7 @@ describe('MCP assistant access', () => {
   )
 
   it.each(['14-17', undefined] as const)(
-    'refuses every read and write for a saved age of %s, even with a current yes',
+    'lets age %s connect and list tools but blocks every workout tool even with a saved yes',
     async (ageGroup) => {
       const f = await fixture()
       await f.t.run(async (ctx) => {
@@ -388,7 +414,12 @@ describe('MCP assistant access', () => {
         await ctx.db.patch(program._id, { ageGroup })
         await ctx.db.patch(program.intakeResponseId, { ageGroup })
       })
-      await expectRefused(f)
+      const token = await sign(key)
+      expect((await rpc(f.t, token, 'initialize')).status).toBe(200)
+      expect((await rpc(f.t, token, 'tools/list')).body.result.tools).toHaveLength(TOOLS.length)
+      await expectRefused(f, token)
+      const today = await f.asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
+      expect(today?._id).toBe(f.dayOne)
     }
   )
 

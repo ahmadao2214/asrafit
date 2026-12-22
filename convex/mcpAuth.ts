@@ -4,23 +4,18 @@ import { identityCutoverOpen } from './authHelpers'
  * OAuth discovery for the MCP endpoint (MCP authorization spec, RFC 9728).
  *
  * The endpoint is a resource server only. Clerk is the authorization server:
- * it signs the athlete in and issues the access token. Convex checks that
- * token against auth.config.ts before any tool runs.
+ * it signs the athlete in and issues the access token. The MCP route checks
+ * that token with clerkOAuth.ts before any tool runs.
  */
 
 export const MCP_PATH = '/mcp'
 export const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource'
 
-// OAuth begins before the first authenticated tool call. Only advertise a
-// provider whose authorization step has been verified to refuse minors.
+// Clerk can share identity at sign-in. requireAssistantAccess separately checks
+// age and permission for every workout tool. Exclude the HTTP loopback issuer
+// that identityCutoverOpen allows for rehearsals.
 export function assistantAuthorizationReady(): boolean {
-  const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN
-  return (
-    identityCutoverOpen() &&
-    !!issuer &&
-    issuer.startsWith('https://') &&
-    process.env.MCP_ADULT_VERIFIED_ISSUER === issuer
-  )
+  return identityCutoverOpen() && !!process.env.CLERK_JWT_ISSUER_DOMAIN?.startsWith('https://')
 }
 
 export const SCOPES = ['openid'] as const

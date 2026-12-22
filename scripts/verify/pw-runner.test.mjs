@@ -91,7 +91,8 @@ describe('flow files', () => {
 
 describe('${...} scripts', () => {
   it.each([
-    [{}, 'closed'],
+    [{}, 'enabled'],
+    [{ VERIFY_ASSISTANT_ACCESS: 'closed' }, 'closed'],
     [{ VERIFY_ASSISTANT_ACCESS: 'enabled' }, 'enabled'],
   ])('selects the expected standalone Settings branch for %j', (source, expected) => {
     const scope = createScope(standaloneFlowEnv('http://app/', source))
