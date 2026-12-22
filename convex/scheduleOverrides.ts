@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
 import { requireSlot, startDoseProfile } from './startPlan'
+import { workoutCounts } from './trainingDays'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
@@ -746,7 +747,12 @@ export async function applyWorkoutSwap(
           : null
     if (destination) {
       await ctx.db.patch(open._id, {
-        scalingSnapshot: { ...snapshot, slotKey: slotKey(destination), fallbackFor: undefined },
+        scalingSnapshot: {
+          ...snapshot,
+          slotKey: slotKey(destination),
+          workoutsInWeek: workoutCounts(program, completion.intake).workoutsInWeek(destination),
+          fallbackFor: undefined,
+        },
       })
     }
   }

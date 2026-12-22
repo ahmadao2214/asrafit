@@ -470,7 +470,7 @@ export default defineSchema({
     ),
     // The days the athlete trains, from each program week they changed in.
     // Missing until a change is saved: the intake's days apply to every week.
-    // Oldest first and only appended to; read through convex/trainingDays.ts.
+    // Oldest first. Days that started stay; read through convex/trainingDays.ts.
     trainingDaySets: v.optional(
       v.array(
         v.object({
@@ -478,6 +478,7 @@ export default defineSchema({
           week: v.number(), // The first program week with these days
           startDate: v.string(), // The day that week starts, YYYY-MM-DD
           days: v.array(v.number()), // One to seven different days, 0=Sun to 6=Sat
+          checkInAt: v.optional(v.number()), // When the check-in that set them was done
         })
       )
     ),
@@ -616,6 +617,10 @@ export default defineSchema({
         // The scheduled occurrence selected at Start, including a fallback
         // when a saved swap was unavailable. Older sessions infer their slot.
         slotKey: v.optional(v.string()),
+        // How many workouts that slot's week planned, so a finished week adds
+        // up to one whatever the training days change to later. Missing on
+        // sessions from before days could change: the intake's days apply.
+        workoutsInWeek: v.optional(v.number()),
         // Only this unavailable pick was superseded by the default at Start.
         fallbackFor: v.optional(v.id('program_templates')),
         warmupPrescriptions: v.optional(

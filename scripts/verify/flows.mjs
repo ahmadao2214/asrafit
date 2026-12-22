@@ -13,8 +13,8 @@ export const personaFile = path.join(artifactsDir, 'persona-latest.json')
 export const pendingFile = path.join(artifactsDir, 'persona-pending.json')
 
 export function expectedAssistantAccess(value) {
-  if (value === undefined || value === 'closed') return 'closed'
-  if (value === 'enabled') return value
+  if (value === undefined || value === 'enabled') return 'enabled'
+  if (value === 'closed') return value
   throw new Error('VERIFY_ASSISTANT_ACCESS must be closed or enabled')
 }
 
