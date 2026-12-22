@@ -707,7 +707,8 @@ function tempoTerm(exercise: PrescribedExercise): PrescriptionTerm | null {
   // As the scaler classifies it: the explosive kind, or a main lift tagged explosive
   const explosive =
     kind === 'explosive' ||
-    ((kind === 'primary_lift' || kind === 'loaded_lift') && tags.includes('explosive'))
+    ((kind === 'primary_lift' || kind === 'loaded_lift') &&
+      tags.some((tag) => tag.toLowerCase() === 'explosive'))
   if (explosive && parts.some((part) => part !== 'x')) return null
   return {
     id: 'tempo',

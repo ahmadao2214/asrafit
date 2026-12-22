@@ -69,8 +69,9 @@ describe('the tempo on the lift sheet', () => {
       const build = inBuild(r)
       if (build === undefined) return r.shown !== undefined
       if (build === 'x.x.x') return r.shown !== undefined && r.shown !== 'x.x.x'
-      // The session's own dose, unless its "x" contradicts a controlled lowering
-      return r.shown !== r.sent && !(r.sent === 'x.x.x' && r.now === undefined)
+      // An "x" gives way to a controlled lowering; otherwise the session's own dose
+      if (r.sent === 'x.x.x' && r.now === undefined) return r.shown !== undefined
+      return r.shown !== r.sent
     })
     expect(wrong.map((r) => `${r.c.exercise.slug} ${r.c.phase} ${r.shown}`)).toEqual([])
     // A pause in the middle of a hop or a push press

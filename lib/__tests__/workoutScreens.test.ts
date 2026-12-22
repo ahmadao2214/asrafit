@@ -752,6 +752,15 @@ describe('exerciseDetailData', () => {
       expect(shown).toEqual([])
     })
 
+    it('never shows seconds on explosive work, however the tag is written', () => {
+      const pushPress = (tag: string) => ({ slug: 'push_press', tags: ['push', tag] })
+      for (const tag of ['explosive', 'Explosive']) {
+        const exercise = pushPress(tag)
+        expect(tempoOf({ ...goblet, tempo: '1.1.1', exercise })).toBeUndefined()
+        expect(tempoOf({ ...goblet, tempo: 'x.x.x', exercise })?.text).toBe('Tempo x-x-x')
+      }
+    })
+
     it("gives way to the exercise's own instructions, even where an old session has one", () => {
       const timed = { ...goblet.exercise, instructions: 'Lower for 3-5 seconds.' }
       const controlled = { ...goblet.exercise, instructions: 'Lower the bar with control.' }
