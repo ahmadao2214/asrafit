@@ -3,6 +3,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -21,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useAndroidBackSheet } from '../../hooks/useAndroidBackSheet'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { suspendSessionReplay } from '../../lib/sessionReplay'
 import { RADIUS_ROLES } from '../../lib/spaceScale'
 import {
   MUTED_ALPHA,
@@ -31,7 +33,10 @@ import {
 } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
 import { useScaledType } from './textScale'
+import { ReplayMask } from '../ReplayMask'
 import { SystemThemeProvider } from './tokens'
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
@@ -156,6 +161,10 @@ export function SystemSheet({
   useEffect(() => {
     if (open) return registerSheet?.()
   }, [open, registerSheet])
+  // Before paint, so no frame or touch on the sheet is ever recorded
+  useIsomorphicLayoutEffect(() => {
+    if (open) return suspendSessionReplay()
+  }, [open])
   useAndroidBackSheet(open, () => onOpenChange(false))
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
@@ -444,59 +453,62 @@ export function SystemSheet({
         */}
         <SystemThemeProvider sport={sport} scheme={scheme}>
           {open ? (
-            <YStack
-              ref={dialogRef as never}
-              testID={testID ? `${testID}-dialog` : undefined}
-              role="dialog"
-              aria-modal
-              aria-label={title ?? 'Sheet'}
-              accessibilityViewIsModal
-              tabIndex={Platform.OS === 'web' ? -1 : undefined}
-              flex={1}
-              width="100%"
-            >
-              {isTight ? null : header}
-
-              <ScrollView
-                {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
-                {...(avoidKeyboard
-                  ? {
-                      ref: scrollRef as never,
-                      scrollEventThrottle: 16,
-                      onScroll: (event) => {
-                        scrollOffset.current = event.nativeEvent.contentOffset.y
-                      },
-                      onScrollBeginDrag: () => {
-                        hasDragged.current = true
-                        cancelReveal()
-                      },
-                      // Focus bubbles up from the fields. It doesn't fire again for a tap
-                      // in the field that already has it.
-                      onFocus: () => {
-                        hasDragged.current = false
-                      },
-                      onLayout: (event) => {
-                        scrollHeight.current = event.nativeEvent.layout.height
-                        scheduleReveal()
-                      },
-                    }
-                  : null)}
-                testID={testID ? `${testID}-scroll` : undefined}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
+            // Native twin of the frame's data-ph-no-capture
+            <ReplayMask style={{ flex: 1, width: '100%' }}>
+              <YStack
+                ref={dialogRef as never}
+                testID={testID ? `${testID}-dialog` : undefined}
+                role="dialog"
+                aria-modal
+                aria-label={title ?? 'Sheet'}
+                accessibilityViewIsModal
+                tabIndex={Platform.OS === 'web' ? -1 : undefined}
+                flex={1}
+                width="100%"
               >
-                {isTight ? header : null}
-                <YStack
-                  testID={testID ? `${testID}-content` : undefined}
-                  pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
-                  gap="$4"
+                {isTight ? null : header}
+
+                <ScrollView
+                  {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
+                  {...(avoidKeyboard
+                    ? {
+                        ref: scrollRef as never,
+                        scrollEventThrottle: 16,
+                        onScroll: (event) => {
+                          scrollOffset.current = event.nativeEvent.contentOffset.y
+                        },
+                        onScrollBeginDrag: () => {
+                          hasDragged.current = true
+                          cancelReveal()
+                        },
+                        // Focus bubbles up from the fields. It doesn't fire again for a tap
+                        // in the field that already has it.
+                        onFocus: () => {
+                          hasDragged.current = false
+                        },
+                        onLayout: (event) => {
+                          scrollHeight.current = event.nativeEvent.layout.height
+                          scheduleReveal()
+                        },
+                      }
+                    : null)}
+                  testID={testID ? `${testID}-scroll` : undefined}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
                 >
-                  <SheetCaretContext.Provider value={avoidKeyboard ? caretLine : null}>
-                    {children}
-                  </SheetCaretContext.Provider>
-                </YStack>
-              </ScrollView>
-            </YStack>
+                  {isTight ? header : null}
+                  <YStack
+                    testID={testID ? `${testID}-content` : undefined}
+                    pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
+                    gap="$4"
+                  >
+                    <SheetCaretContext.Provider value={avoidKeyboard ? caretLine : null}>
+                      {children}
+                    </SheetCaretContext.Provider>
+                  </YStack>
+                </ScrollView>
+              </YStack>
+            </ReplayMask>
           ) : null}
         </SystemThemeProvider>
       </Sheet.Frame>

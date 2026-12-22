@@ -2,6 +2,7 @@ import React from 'react'
 import { Dimensions, Text } from 'react-native'
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native'
 import * as Haptics from 'expo-haptics'
+import { ReplayMask } from '../../ReplayMask'
 import { CoachSealBoard } from '../CoachSealBoard'
 import { forgetBoardFaces } from '../boardFaces'
 import { useActiveCard } from '../chalkClapShared'
@@ -156,9 +157,16 @@ describe('CoachSealBoard (native)', () => {
       const r = render(board())
       layout(r)
       expect(mockCanvasCalls()).not.toContain('drawText')
-      // The lettering is the board's last child: it paints over the ground and the face
-      const children = r.getByTestId('board').props.children as React.ReactElement[]
-      const last = [children].flat(Infinity).filter(Boolean).pop() as React.ReactElement<{
+      // The replay mask holds every layer, and the lettering is the last of them: it paints
+      // over the ground and the face
+      const mask = r.getByTestId('board').props.children as React.ReactElement<{
+        children: React.ReactElement[]
+      }>
+      expect(mask.type).toBe(ReplayMask)
+      const last = [mask.props.children]
+        .flat(Infinity)
+        .filter(Boolean)
+        .pop() as React.ReactElement<{
         testID?: string
       }>
       expect(last.props.testID).toBe('board-static')
