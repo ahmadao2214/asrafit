@@ -1,0 +1,252 @@
+/**
+ * Read-only lookups in the services the founder page shows next to Convex.
+ *
+ * Each one stands alone: a missing key or a failed request becomes a status
+ * the page shows as unknown, never a zero. Errors are logged without the
+ * response, which could hold private text.
+ */
+
+export type Source<T> =
+  | { status: 'ok'; data: T }
+  | { status: 'not_connected' }
+  | { status: 'failed' }
+
+type Env = Record<string, string | undefined>
+type Fetcher = typeof fetch
+
+const TIMEOUT_MS = 10_000
+
+async function getJson(fetcher: Fetcher, url: string, init: RequestInit): Promise<any> {
+  const response = await fetcher(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
+  if (!response.ok) throw new Error(`status ${response.status}`)
+  return await response.json()
+}
+
+async function source<T>(name: string, connected: boolean, read: () => Promise<T>) {
+  if (!connected) return { status: 'not_connected' } as const
+  try {
+    return { status: 'ok', data: await read() } as const
+  } catch (error) {
+    console.error(
+      `Founder page: ${name} unavailable:`,
+      error instanceof Error ? error.message : 'unknown error'
+    )
+    return { status: 'failed' } as const
+  }
+}
+
+// ── PostHog ──────────────────────────────────────────────────────────────────
+
+const POSTHOG_QUERY_URL = 'https://us.posthog.com/api/projects/763488/query/'
+const MAX_USAGE_ROWS = 5000
+
+const screen = (...names: string[]) =>
+  `countIf(event = '$screen' AND properties.screen_name IN (${names.map((n) => `'/(athlete)${n}'`).join(', ')}))`
+const action = (name: string) => `countIf(event = '${name}')`
+
+/** What the Usage tab lists, in order. The page finds each count by its key. */
+export const USAGE_COLUMNS = {
+  screens: `countIf(event = '$screen')`,
+  today: screen('', '/index'),
+  program: screen('/program'),
+  history: screen('/history'),
+  profile: screen('/profile'),
+  settings: screen('/settings'),
+  science: screen('/training-science'),
+  opened: action('workout_opened'),
+  started: action('workout_started'),
+  paused: action('workout_paused'),
+  left: action('workout_abandoned'),
+}
+export type UsageKey = keyof typeof USAGE_COLUMNS
+export type UsageRow = {
+  userId: string
+  day: string
+  seenAt: number
+  counts: Record<UsageKey, number>
+}
+
+const USAGE_KEYS = Object.keys(USAGE_COLUMNS) as UsageKey[]
+
+/** Per account and Pacific day, for the last 28 days. Accounts are opaque Convex IDs. */
+export const USAGE_QUERY = `SELECT distinct_id,
+  toString(toDate(toTimeZone(timestamp, 'America/Los_Angeles'))) AS day,
+  toUnixTimestamp(max(timestamp)) AS seen_at,
+  ${USAGE_KEYS.map((key) => `${USAGE_COLUMNS[key]} AS n_${key}`).join(',\n  ')}
+FROM events
+WHERE properties.$is_identified = true AND timestamp >= now() - INTERVAL 29 DAY
+  AND ((event = '$screen' AND startsWith(properties.screen_name, '/(athlete)'))
+    OR event IN ('workout_opened', 'workout_started', 'workout_paused', 'workout_abandoned'))
+GROUP BY distinct_id, day ORDER BY day DESC LIMIT ${MAX_USAGE_ROWS}`
+
+export function readUsage(env: Env, fetcher: Fetcher = fetch): Promise<Source<UsageRow[]>> {
+  const key = env.POSTHOG_QUERY_KEY
+  return source('PostHog', !!key, async () => {
+    const body = await getJson(fetcher, POSTHOG_QUERY_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: { kind: 'HogQLQuery', query: USAGE_QUERY } }),
+    })
+    // A cut-off answer would undercount without saying so
+    if (!Array.isArray(body?.results) || body.hasMore || body.results.length >= MAX_USAGE_ROWS)
+      throw new Error('incomplete result')
+    return body.results.map((row: unknown[]): UsageRow => {
+      const [userId, day, seenAt, ...counts] = row
+      if (
+        typeof userId !== 'string' ||
+        typeof day !== 'string' ||
+        typeof seenAt !== 'number' ||
+        counts.length !== USAGE_KEYS.length ||
+        !counts.every((count) => typeof count === 'number')
+      )
+        throw new Error('unexpected row')
+      return {
+        userId,
+        day,
+        seenAt: seenAt * 1000,
+        counts: Object.fromEntries(USAGE_KEYS.map((k, i) => [k, counts[i]])) as UsageRow['counts'],
+      }
+    })
+  })
+}
+
+// ── Sentry ───────────────────────────────────────────────────────────────────
+
+const SENTRY_LIMIT = 100
+const SENTRY_URL =
+  'https://sentry.io/api/0/organizations/asrafit/issues/?' +
+  new URLSearchParams({
+    query: 'is:unresolved',
+    environment: 'production',
+    statsPeriod: '24h',
+    limit: String(SENTRY_LIMIT),
+  }).toString()
+
+export function readErrors(
+  env: Env,
+  fetcher: Fetcher = fetch
+): Promise<Source<{ count: number; more: boolean }>> {
+  const token = env.SENTRY_READ_TOKEN
+  return source('Sentry', !!token, async () => {
+    const issues = await getJson(fetcher, SENTRY_URL, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!Array.isArray(issues)) throw new Error('unexpected answer')
+    return { count: issues.length, more: issues.length >= SENTRY_LIMIT }
+  })
+}
+
+// ── Notion go/no-go list ─────────────────────────────────────────────────────
+
+/** `parent` boxes hold the boxes that follow them. */
+export type LaunchCheck = { text: string; done: boolean; parent: boolean }
+export type LaunchGroup = { title: string; checks: LaunchCheck[] }
+export type LaunchSection = { title: string; groups: LaunchGroup[] }
+
+type Block = {
+  id: string
+  type: string
+  has_children?: boolean
+  children?: Block[]
+  [type: string]: any
+}
+
+const plain = (block: Block): string =>
+  ((block[block.type]?.rich_text ?? []) as { plain_text?: string }[])
+    .map((part) => part.plain_text ?? '')
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const isBold = (block: Block) => {
+  const parts = ((block.paragraph?.rich_text ?? []) as any[]).filter((p) => p.plain_text?.trim())
+  return parts.length > 0 && parts.every((part) => part.annotations?.bold)
+}
+
+/** iPhone and iPad keep their small i. */
+const capital = (text: string) =>
+  /^i[A-Z]/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1)
+
+/** Notion's list is written as running text, so a box can end in a comma. */
+const tidy = (text: string) => capital(text.replace(/^[·\s]+|(\s+and)?[\s,;.]*$/g, ''))
+
+/**
+ * Reads the boxes out of the page. A heading starts a section, a bold line
+ * names whose boxes follow. A box holding other boxes is one check too: it
+ * needs its own tick, as the page asks for every box.
+ */
+export function launchSections(blocks: Block[]): LaunchSection[] {
+  const sections: LaunchSection[] = []
+  let owner = ''
+
+  const add = (check: LaunchCheck) => {
+    if (sections.length === 0) sections.push({ title: '', groups: [] })
+    const { groups } = sections[sections.length - 1]
+    let group = groups.find((g) => g.title === owner)
+    if (!group) groups.push((group = { title: owner, checks: [] }))
+    group.checks.push(check)
+  }
+
+  const walk = (list: Block[]) => {
+    for (const block of list) {
+      if (/^heading_\d$/.test(block.type)) {
+        // A collapsible heading holds notes for later, not launch checks
+        if (block.has_children) continue
+        sections.push({ title: plain(block).replace(/^\d+\s*·\s*/, ''), groups: [] })
+        owner = ''
+      } else if (block.type === 'paragraph' && isBold(block)) {
+        owner = plain(block)
+      } else if (block.type === 'to_do') {
+        const text = tidy(plain(block))
+        const inner = block.children ?? []
+        const parent = inner.some((child) => child.type === 'to_do')
+        if (text) add({ text, done: block.to_do.checked === true, parent })
+        walk(inner)
+      } else if (block.type === 'column_list' || block.type === 'column') {
+        walk(block.children ?? [])
+      }
+    }
+  }
+  walk(blocks)
+  return sections.filter((section) => section.groups.length > 0)
+}
+
+const NOTION_VERSION = '2022-06-28'
+const WALKED = new Set(['column_list', 'column', 'to_do'])
+const MAX_NOTION_REQUESTS = 60
+
+export function readLaunchList(
+  env: Env,
+  fetcher: Fetcher = fetch
+): Promise<Source<{ url: string; sections: LaunchSection[] }>> {
+  const token = env.NOTION_READ_TOKEN
+  const page = env.FOUNDER_LAUNCH_PAGE_ID?.replace(/-/g, '')
+  return source('Notion', !!token && !!page, async () => {
+    if (!/^[0-9a-f]{32}$/i.test(page!)) throw new Error('FOUNDER_LAUNCH_PAGE_ID is not a page ID')
+    let requests = 0
+    const children = async (id: string): Promise<Block[]> => {
+      const blocks: Block[] = []
+      let cursor: string | null = null
+      do {
+        if (++requests > MAX_NOTION_REQUESTS) throw new Error('page too large')
+        const query = new URLSearchParams({ page_size: '100' })
+        if (cursor) query.set('start_cursor', cursor)
+        const body = await getJson(
+          fetcher,
+          `https://api.notion.com/v1/blocks/${encodeURIComponent(id)}/children?${query}`,
+          { headers: { Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION } }
+        )
+        blocks.push(...body.results)
+        cursor = body.has_more ? body.next_cursor : null
+      } while (cursor)
+      for (const block of blocks) {
+        // One at a time: Notion allows about three requests a second
+        if (block.has_children && WALKED.has(block.type)) block.children = await children(block.id)
+      }
+      return blocks
+    }
+    const sections = launchSections(await children(page!))
+    if (sections.length === 0) throw new Error('no boxes found')
+    return { url: `https://app.notion.com/p/${page}`, sections }
+  })
+}

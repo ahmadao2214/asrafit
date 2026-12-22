@@ -1,0 +1,347 @@
+#!/usr/bin/env node
+/**
+ * Opens the founder page in Chromium with invented people and checks what a founder sees.
+ *
+ *   node scripts/founders/check.mjs                 # check
+ *   node scripts/founders/check.mjs --out <folder>  # check, and keep screenshots and a video
+ *
+ * Clerk, Convex and GitHub are played here, so it needs no account and touches no real data. The
+ * page runs with the same headers and routes as production.
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { VERCEL_CONFIG } from '../release/deploy-web.mjs'
+
+const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public')
+const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css' }
+const DAY = 86_400_000
+
+/** Answers a request the way the Vercel routes do. */
+function serve() {
+  const server = http.createServer((req, res) => {
+    let url = new URL(req.url, 'http://x').pathname
+    for (const route of VERCEL_CONFIG.routes) {
+      if (route.handle || !new RegExp(`^${route.src}$`).test(url)) continue
+      for (const [name, value] of Object.entries(route.headers ?? {})) res.setHeader(name, value)
+      if (route.dest === '/founders/index.html') url = route.dest
+    }
+    const file = path.join(PUBLIC, url)
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404).end()
+      return
+    }
+    res.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream')
+    fs.createReadStream(file).pipe(res)
+  })
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)))
+}
+
+const FEATURES = 'screens today program history profile settings science opened started paused left'
+const counts = (values) =>
+  Object.fromEntries(FEATURES.split(' ').map((key) => [key, values[key] ?? 0]))
+
+/** Invented athletes. One name is an attack, to prove names are shown as text. */
+export function sampleData(now = Date.now()) {
+  const names = [
+    'Riley Sample',
+    'Jordan Example',
+    'Casey Placeholder',
+    'Avery Demo',
+    'Morgan Specimen',
+    '',
+    '<img src=x onerror=alert(1)>',
+    'Test Phone',
+  ]
+  const people = names.map((name, i) => ({
+    id: `sampleaccount${String(i).padStart(4, '0')}`,
+    name,
+    ours: name === 'Test Phone',
+    createdAt: now - (20 - i) * DAY,
+    setupAt: i === 5 ? null : now - (18 - i) * DAY,
+  }))
+  const finishes = [[0.05, 2, 4], [1, 3], [2], [], [], [], [], [0.1]]
+  const training = people.map((person, i) => ({
+    id: person.id,
+    opened: i < 4 ? finishes[i].length + 1 : 0,
+    week1: i < 3 ? 1 : 0,
+    week2: i < 2 ? 1 : 0,
+    finishes: finishes[i].map((ago) => now - ago * DAY),
+  }))
+  const pacificDay = (at) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(at)
+  const usage = [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+    [1, 2],
+    [2, 1],
+    [3, 0],
+    [3, 5],
+    [4, 3],
+    [6, 9],
+  ].map(([who, ago]) => ({
+    userId: people[who].id,
+    day: pacificDay(now - ago * DAY),
+    seenAt: now - ago * DAY,
+    counts: counts({
+      screens: 6 - who / 2,
+      today: 2,
+      program: who % 2,
+      history: ago % 2,
+      opened: 1,
+    }),
+  }))
+  const box = (text, done = false, parent = false) => ({ text, done, parent })
+  return {
+    at: now,
+    people,
+    training,
+    bugs: [
+      {
+        userId: people[1].id,
+        isNew: true,
+        severity: 'blocking',
+        platform: 'ios',
+        at: now - DAY / 5,
+      },
+      { userId: null, isNew: false, severity: 'minor', platform: 'web', at: now - 3 * DAY },
+    ],
+    help: [{ topic: 'support', at: now - 2 * DAY }],
+    waitlist: { athletes: 10, parents: 1 },
+    usage: { status: 'ok', data: usage },
+    errors: { status: 'not_connected' },
+    launch: {
+      status: 'ok',
+      data: {
+        url: 'https://app.notion.com/',
+        sections: [
+          {
+            title: 'Before inviting friends and family',
+            groups: [
+              {
+                title: 'Azhar',
+                checks: [
+                  box('Fix installation', false, true),
+                  box('Open the TestFlight link on an iPad', true),
+                  box('Scan the QR and install on Android'),
+                ],
+              },
+              {
+                title: 'Greg',
+                checks: [
+                  box('Approve training', false, true),
+                  box('Timed drills', true),
+                  box('Warm-ups'),
+                ],
+              },
+            ],
+          },
+          {
+            title: 'Run the 48-hour test',
+            groups: [{ title: '', checks: [box('iPhone'), box('Android')] }],
+          },
+        ],
+      },
+    },
+  }
+}
+
+const SAMPLE_ISSUES = [
+  {
+    number: 12,
+    title: 'Example: swap keeps the skipped lift',
+    labels: [{ name: 'P1' }, { name: 'area:product' }],
+  },
+  {
+    number: 14,
+    title: 'Example: review warm-ups',
+    labels: [{ name: 'greg' }, { name: 'area:programming' }],
+  },
+]
+
+/** Stands in for Clerk's script: signed in, with a code still to confirm. */
+const FAKE_CLERK = `window.Clerk = {
+  loaded: true, user: { id: 'u' }, load: async () => {}, addListener() {}, signOut() {},
+  mountSignIn(node) { node.textContent = 'Clerk sign-in' },
+  session: {
+    getToken: async () => window.__token ?? 'stale',
+    startVerification: async () => ({ supportedFirstFactors: [{ strategy: 'email_code', emailAddressId: 'e', safeIdentifier: 'f***@example.test' }] }),
+    prepareFirstFactorVerification: async () => {},
+    attemptFirstFactorVerification: async ({ code }) => { if (code !== '424242') throw new Error('wrong'); window.__token = 'fresh'; return { status: 'complete' } },
+  },
+}`
+
+async function play(context, state) {
+  await context.route('https://clerk.asrafit.app/**', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: state.signedOut ? `${FAKE_CLERK};window.Clerk.session = null` : FAKE_CLERK,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    })
+  )
+  await context.route('https://*.convex.site/founders', (route) => {
+    const token = route.request().headers().authorization
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization',
+    }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (state.answer) return route.fulfill({ ...state.answer, headers })
+    if (token !== 'Bearer fresh')
+      return route.fulfill({ status: 403, headers, json: { error: 'needs_code' } })
+    return route.fulfill({ headers, json: state.data })
+  })
+  await context.route('https://api.github.com/**', (route) => {
+    const url = route.request().url()
+    const pull = {
+      title: 'Example: keyboard fix',
+      html_url: 'https://github.com/',
+      updated_at: new Date().toISOString(),
+      merged_at: new Date().toISOString(),
+    }
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: url.includes('/issues') ? SAMPLE_ISSUES : [pull],
+    })
+  })
+}
+
+async function check(base, out) {
+  const { chromium } = await import('playwright-core')
+  const browser = await chromium.launch()
+  const size = { width: 390, height: 844 }
+  const open = async (state, options = {}) => {
+    const context = await browser.newContext({
+      viewport: size,
+      timezoneId: 'Asia/Tokyo',
+      ...options,
+    })
+    await play(context, state)
+    const page = await context.newPage()
+    const problems = []
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('dialog', () => problems.push('a name ran as code'))
+    page.on('console', (message) => {
+      // The sample refusals are expected; a blocked script or style is not
+      if (message.type() === 'error' && !/status of 40[13]/.test(message.text()))
+        problems.push(message.text())
+    })
+    await page.goto(`${base}/founders`)
+    return { context, page, problems }
+  }
+  const shot = (page, name) =>
+    out && page.screenshot({ path: path.join(out, `${name}.png`), fullPage: true })
+  const pause = (page, ms = 1100) => (out ? page.waitForTimeout(ms) : undefined)
+  try {
+    const data = sampleData()
+    const video = out && { recordVideo: { dir: out, size } }
+    const { context, page, problems } = await open({ data }, video)
+
+    // The extra step, with a wrong code first
+    await page.getByRole('button', { name: 'Email me a code' }).click()
+    await page.getByLabel(/Code sent to/).fill('111111')
+    await page.getByRole('button', { name: 'Open the page' }).click()
+    await page.getByText('That code didn’t work').waitFor()
+    await pause(page)
+    assert.equal(await page.getByText('Riley').count(), 0)
+    await page.getByLabel(/Code sent to/).fill('424242')
+    await page.getByRole('button', { name: 'Open the page' }).click()
+
+    // Go/no-go opens first
+    await page.getByRole('heading', { name: 'Hold' }).waitFor()
+    assert.equal(await page.getByText('2 of 6 ticked').count(), 1)
+    await shot(page, '1-go-no-go')
+    await pause(page)
+
+    await page.getByRole('tab', { name: 'Overview' }).click()
+    await pause(page)
+    const finished = page.locator('#metrics button').nth(1)
+    assert.match(await finished.innerText(), /^3\s*Finished a workout/)
+    await finished.click()
+    const people = page.locator('.people li')
+    assert.deepEqual(await people.locator('b').allInnerTexts(), [
+      'Riley Sample',
+      'Jordan Example',
+      'Casey Placeholder',
+    ])
+    await shot(page, '2-overview')
+    await pause(page, 1600)
+    await finished.click()
+    assert.equal(await people.count(), 0)
+    await page.getByRole('button', { name: /Bug reports/ }).click()
+    assert.deepEqual(await people.locator('b').allInnerTexts(), ['Jordan Example', 'Signed out'])
+    await pause(page, 1600)
+    assert.match(await page.getByRole('link', { name: /App errors/ }).innerText(), /Unknown/)
+    await page.getByLabel('Include founder and test accounts').check()
+    assert.match(await finished.innerText(), /^4/)
+    await page.getByLabel('Include founder and test accounts').uncheck()
+
+    await page.getByRole('tab', { name: 'Usage' }).click()
+    await page.locator('#p2').getByRole('button', { name: '28 days' }).click()
+    await page.getByRole('button', { name: /^Today/ }).click()
+    // Shown as text, not run
+    assert.ok((await people.locator('b').allInnerTexts()).includes('<img src=x onerror=alert(1)>'))
+    await shot(page, '3-usage')
+    await pause(page, 1600)
+    await page.getByRole('tab', { name: 'Work' }).click()
+    await page.getByLabel('Search issues').fill('warm')
+    assert.equal(await page.locator('#count').innerText(), '1 of 2')
+    await shot(page, '4-work')
+    await pause(page)
+
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const name of ['Go/no-go', 'Overview', 'Usage', 'Work']) {
+        await page.getByRole('tab', { name }).click()
+        const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        assert.ok(extra <= 0, `${name} is ${extra}px too wide at ${width}`)
+      }
+    }
+    assert.deepEqual(problems, [])
+    await context.close()
+
+    // What everyone else sees
+    const cases = [
+      [{ signedOut: true }, 'Clerk sign-in'],
+      [
+        { answer: { status: 403, body: '{"error":"not_founder"}' } },
+        'This page is for the founders',
+      ],
+      [{ answer: { status: 503, body: '{"error":"unavailable"}' } }, 'The page didn’t load'],
+    ]
+    for (const [state, text] of cases) {
+      const other = await open(state)
+      await other.page.getByText(text).waitFor()
+      await other.context.close()
+    }
+
+    // A service that fails reads as unknown, never as zero
+    const unknown = { ...data, usage: { status: 'failed' }, launch: { status: 'failed' } }
+    const dark = await open({ data: unknown, answer: { json: unknown } }, { colorScheme: 'dark' })
+    await dark.page.getByText('The Notion checklist isn’t showing').waitFor()
+    await dark.page.getByRole('tab', { name: 'Overview' }).click()
+    assert.match(await dark.page.locator('#metrics button').first().innerText(), /^Unknown/)
+    await shot(dark.page, '5-unknown-dark')
+    assert.deepEqual(dark.problems, [])
+    await dark.context.close()
+  } finally {
+    await browser.close()
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const at = process.argv.indexOf('--out')
+  const out = at > 0 ? path.resolve(process.argv[at + 1]) : undefined
+  if (out) fs.mkdirSync(out, { recursive: true })
+  const server = await serve()
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    await check(base, out)
+    console.log('Founder page: every check passed')
+  } finally {
+    server.close()
+  }
+}

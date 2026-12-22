@@ -1,0 +1,713 @@
+/* oxlint-disable unicorn/prefer-add-event-listener -- every element is built fresh and gets one handler */
+// The private founder page (docs/FOUNDER_PAGE.md). It holds no data of its own: everything comes
+// from Convex after a founder signs in, and nothing is stored in the browser.
+import {
+  FUNNEL,
+  WEEKS,
+  audience,
+  byPerson,
+  dayLabel,
+  dayOf,
+  finishesIn,
+  lastDays,
+  launchState,
+  openIssues,
+  personName,
+  plural,
+  timeOf,
+  trainingNote,
+  usageIn,
+  usedApp,
+  usedFeature,
+} from './view.mjs'
+
+// Public values, the same ones the app ships with. A test keeps them equal to eas.json.
+export const CLERK_KEY = 'pk_live_Y2xlcmsuYXNyYWZpdC5hcHAk'
+export const DATA_URL = 'https://fleet-mallard-22.convex.site/founders'
+const CLERK_SCRIPT = 'https://clerk.asrafit.app/npm/@clerk/clerk-js@5/dist/clerk.browser.js'
+const CONVEX_TABLE = 'https://dashboard.convex.dev/d/fleet-mallard-22/data?table='
+const REPO = 'ahmadao2214/asrafit'
+
+const $ = (id) => document.getElementById(id)
+const esc = (text) =>
+  String(text).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  )
+const icon = (name) => `<svg class="i" aria-hidden="true"><use href="#${name}"/></svg>`
+const link = (href, text) =>
+  `<a href="${esc(href)}" target="_blank" rel="noreferrer">${esc(text)}</a>`
+const element = (tag, className, html) => {
+  const node = document.createElement(tag)
+  node.className = className
+  node.innerHTML = html
+  return node
+}
+
+// ── Signing in ───────────────────────────────────────────────────────────────
+
+let clerk
+let data
+let github
+
+function gate(html) {
+  $('page').hidden = true
+  $('page').replaceChildren()
+  data = undefined
+  $('gate').hidden = false
+  $('gate').innerHTML = `<h1>AsraFit founders</h1>${html}`
+}
+
+function gateWithRetry(message) {
+  gate(`<p>${message}</p><button class="btn" id="retry">Try again</button>`)
+  $('retry').onclick = () => (clerk?.loaded ? load() : start())
+}
+
+function loadScript() {
+  if (window.Clerk) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = CLERK_SCRIPT
+    script.crossOrigin = 'anonymous'
+    script.dataset.clerkPublishableKey = CLERK_KEY
+    script.onload = resolve
+    script.onerror = () => {
+      script.remove()
+      reject(new Error('Clerk did not load'))
+    }
+    document.head.append(script)
+  })
+}
+
+async function start() {
+  gate('<p class="dim">Loading…</p>')
+  try {
+    await loadScript()
+    clerk = window.Clerk
+    await clerk.load()
+  } catch {
+    return gateWithRetry('Sign-in didn’t load. Check your connection.')
+  }
+  let user = clerk.user?.id
+  clerk.addListener(({ user: next }) => {
+    if (next?.id === user) return
+    user = next?.id
+    load()
+  })
+  await load()
+}
+
+function showSignIn() {
+  gate('<p class="dim">Use your AsraFit account.</p><div id="sign-in"></div>')
+  clerk.mountSignIn($('sign-in'), {
+    routing: 'hash',
+    withSignUp: false,
+    forceRedirectUrl: '/founders',
+  })
+}
+
+function showDenied() {
+  gate(
+    '<p>This page is for the founders. Your account can’t open it.</p><button class="btn" id="out">Use another account</button>'
+  )
+  $('out').onclick = () => clerk.signOut({ redirectUrl: '/founders' })
+}
+
+/** The extra step: a fresh code to the account's email, on top of being signed in. */
+function showCode() {
+  gate(
+    '<p>To open athlete names, confirm it’s you.</p><button class="btn" id="send">Email me a code</button><p class="bad" id="problem" role="alert"></p>'
+  )
+  $('send').onclick = async () => {
+    $('send').disabled = true
+    $('problem').textContent = ''
+    try {
+      const check = await clerk.session.startVerification({ level: 'first_factor' })
+      const email = check.supportedFirstFactors?.find((f) => f.strategy === 'email_code')
+      if (!email) throw new Error('no email code')
+      await clerk.session.prepareFirstFactorVerification({
+        strategy: 'email_code',
+        emailAddressId: email.emailAddressId,
+      })
+      askForCode(email.safeIdentifier)
+    } catch {
+      $('problem').textContent = 'The code didn’t send. Try again.'
+      $('send').disabled = false
+    }
+  }
+}
+
+function askForCode(address) {
+  gate(
+    `<form id="code-form"><label for="code">Code sent to ${esc(address ?? 'your email')}</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><button class="btn">Open the page</button><p class="bad" id="problem" role="alert"></p></form><button id="resend">Send a new code</button>`
+  )
+  $('code').focus()
+  $('resend').onclick = showCode
+  $('code-form').onsubmit = async (event) => {
+    event.preventDefault()
+    const button = $('code-form').querySelector('button')
+    button.disabled = true
+    try {
+      const check = await clerk.session.attemptFirstFactorVerification({
+        strategy: 'email_code',
+        code: $('code').value.trim(),
+      })
+      if (check.status !== 'complete') throw new Error(check.status)
+    } catch {
+      $('problem').textContent = 'That code didn’t work. Check it, or send a new one.'
+      button.disabled = false
+      return
+    }
+    await load({ freshToken: true })
+  }
+}
+
+// ── Loading ──────────────────────────────────────────────────────────────────
+
+let loading = 0
+
+async function load({ freshToken = false } = {}) {
+  const turn = ++loading
+  if (!clerk.session) return showSignIn()
+  const again = $('refresh')
+  if (data) again?.setAttribute('aria-busy', 'true')
+  else gate('<p class="dim">Loading…</p>')
+
+  let response
+  let body
+  try {
+    const token = await clerk.session.getToken({ skipCache: freshToken })
+    response = await fetch(DATA_URL, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      credentials: 'omit',
+    })
+    body = await response.json()
+  } catch {
+    response = null
+  }
+  if (turn !== loading) return
+  if (response?.status === 401) return showSignIn()
+  if (body?.error === 'not_founder') return showDenied()
+  if (body?.error === 'needs_code') return showCode()
+  if (!response?.ok) {
+    if (!data) return gateWithRetry('The page didn’t load.')
+    again?.setAttribute('aria-busy', 'false')
+    $('stamp').textContent = `Refresh failed. From ${timeOf(data.at)}`
+    return
+  }
+  data = body
+  render()
+  await loadGithub(turn)
+}
+
+async function githubJson(path) {
+  const response = await fetch(`https://api.github.com/repos/${REPO}/${path}`, {
+    credentials: 'omit',
+  })
+  if (!response.ok) throw new Error(`GitHub ${response.status}`)
+  return response.json()
+}
+
+/** The repository is public, so the browser reads it directly and needs no key. */
+async function loadGithub(turn) {
+  let next
+  try {
+    const pages = []
+    do {
+      pages.push(await githubJson(`issues?state=open&per_page=100&page=${pages.length + 1}`))
+    } while (pages.at(-1).length === 100 && pages.length < 5)
+    const [open, closed] = await Promise.all([
+      githubJson('pulls?state=open&sort=updated&direction=desc&per_page=50'),
+      githubJson('pulls?state=closed&sort=updated&direction=desc&per_page=50'),
+    ])
+    next = { issues: openIssues(pages.flat()), open, closed }
+  } catch {
+    next = { failed: true }
+  }
+  if (turn !== loading || !data) return
+  github = next
+  renderWork()
+}
+
+// ── The page ─────────────────────────────────────────────────────────────────
+
+const TABS = ['Go/no-go', 'Overview', 'Usage', 'Work']
+const FEATURES = [
+  ['Today', 'today'],
+  ['Program', 'program'],
+  ['History', 'history'],
+  ['Profile', 'profile'],
+  ['Settings', 'settings'],
+  ['Training info', 'science'],
+  ['Opened a workout', 'opened'],
+  ['Started a workout', 'started'],
+  ['Paused a workout', 'paused'],
+  ['Finished a workout', 'finished'],
+  ['Left a workout', 'left'],
+]
+const view = { tab: 0, range: 7, day: '', withOurs: false }
+
+const UNKNOWN = {
+  not_connected: 'Not connected yet',
+  failed: 'Couldn’t check just now',
+}
+
+const SHELL = `
+<div class="bar-row"><strong>AsraFit founders</strong><button class="refresh" id="refresh">${icon('again')}<span id="stamp" aria-live="polite"></span></button></div>
+<nav role="tablist" aria-label="Pages"></nav>
+<label class="toggle" id="ours" hidden><input type="checkbox">Include founder and test accounts</label>
+<div role="tabpanel" id="p0" aria-labelledby="t0"></div>
+<div role="tabpanel" id="p1" aria-labelledby="t1">
+<section><div class="tiles" id="tiles"></div>
+<div class="panel" id="critical" hidden><b>Any one of these is critical, even before it’s confirmed:</b><ul><li>An athlete may be hurt, or an exercise looks unsafe</li><li>A saved workout disappears</li><li>Someone sees another athlete’s account</li><li>People can’t sign in</li></ul></div></section>
+<section><div class="bar-row"><h2>Who used the app and trained</h2><div class="seg" data-seg></div></div><div class="dim" id="range"></div><div class="metrics" id="metrics"></div><div class="plot" id="active"></div></section>
+<section><h2>From setup to a first workout</h2><div id="funnel"></div></section>
+</div>
+<div role="tabpanel" id="p2" aria-labelledby="t2">
+<section><div class="bar-row"><h2>What people used</h2><div class="seg" data-seg></div></div><div class="bar-row"><select id="day" aria-label="Day"></select><span class="dim">People · times</span></div><div id="features"></div></section>
+<section><h2>Workouts finished</h2><div class="plot" id="volume"></div></section>
+<section><h2>Finished in both weeks</h2><div id="weeks"></div></section>
+<section><h2>Waitlist</h2><div id="waitlist"></div></section>
+</div>
+<div role="tabpanel" id="p3" aria-labelledby="t3"><p class="dim">Loading from GitHub…</p></div>`
+
+function render() {
+  if ($('page').hidden || !$('refresh')) {
+    $('page').innerHTML = SHELL
+    $('refresh').onclick = () => load()
+    const nav = $('page').querySelector('nav')
+    TABS.forEach((title, i) => {
+      const tab = element('button', '', title)
+      tab.id = `t${i}`
+      tab.setAttribute('role', 'tab')
+      tab.setAttribute('aria-controls', `p${i}`)
+      tab.onclick = () => showTab(i)
+      nav.append(tab)
+    })
+    nav.onkeydown = (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+      if (!step) return
+      showTab((view.tab + step + TABS.length) % TABS.length)
+      $(`t${view.tab}`).focus()
+    }
+    $('ours').firstChild.onchange = (event) => {
+      view.withOurs = event.target.checked
+      draw()
+    }
+    $('day').onchange = (event) => {
+      view.day = event.target.value
+      draw()
+    }
+    $('gate').hidden = true
+    $('gate').replaceChildren()
+    $('page').hidden = false
+  }
+  $('refresh').setAttribute('aria-busy', 'false')
+  $('stamp').textContent = `Updated ${timeOf(data.at)}`
+  $('ours').firstChild.checked = view.withOurs
+  renderLaunch()
+  renderTiles()
+  draw()
+  showTab(view.tab)
+}
+
+function showTab(index) {
+  closeList()
+  view.tab = index
+  // Only these two tabs count people
+  $('ours').hidden = index === 0 || index === 3 || !data.people.some((entry) => entry.ours)
+  TABS.forEach((_, i) => {
+    $(`p${i}`).hidden = i !== index
+    $(`t${i}`).setAttribute('aria-selected', i === index)
+    $(`t${i}`).tabIndex = i === index ? 0 : -1
+  })
+}
+
+// The list of people behind a number. One is open at a time.
+let list
+let opener
+
+function closeList() {
+  list?.remove()
+  opener?.setAttribute('aria-expanded', 'false')
+  list = opener = undefined
+}
+
+/** `rows` are { title, note, ours }; `more` is an optional { href, text } link. */
+function openList(button, title, rows, { after = button, more } = {}) {
+  const wasOpen = opener === button
+  closeList()
+  if (wasOpen) return
+  opener = button
+  button.setAttribute('aria-expanded', 'true')
+  list = element(
+    'div',
+    'people',
+    `<header><b>${esc(title)}</b><button aria-label="Close list">${icon('x')}</button></header><ol tabindex="0" aria-label="${esc(title)}">${
+      rows
+        .map(
+          (row) =>
+            `<li><b>${esc(row.title)}</b>${row.ours ? '<span class="tag">Ours</span>' : ''}<div class="dim">${esc(row.note)}</div></li>`
+        )
+        .join('') || '<li class="dim">Nobody</li>'
+    }</ol>${more ? `<div class="more">${link(more.href, more.text)}</div>` : ''}`
+  )
+  list.querySelector('button').onclick = () => {
+    const back = opener
+    closeList()
+    back.focus()
+  }
+  after.after(list)
+}
+
+const person = (id) => data.people.find((entry) => entry.id === id)
+const personRow = (id, note) => {
+  const who = person(id)
+  return { title: who ? personName(who) : 'Deleted account', note, ours: who?.ours }
+}
+const when = (at) => `${dayLabel(dayOf(at))}, ${timeOf(at)}`
+const peopleTitle = (rows, what) => `${plural(rows.length, 'person', 'people')} ${what}`
+
+function renderLaunch() {
+  const { launch } = data
+  if (launch.status !== 'ok') {
+    $('p0').innerHTML =
+      `<section><h1>Hold</h1><p>The Notion checklist isn’t showing. ${UNKNOWN[launch.status]}.</p></section>`
+    return
+  }
+  const { sections, clear } = launchState(launch.data.sections)
+  $('p0').innerHTML =
+    `<section><div class="bar-row"><div><h1>${clear ? 'Every box is ticked' : 'Hold'}</h1><div class="dim">${clear ? 'You can both decide on invites' : 'No invites until every box in the first list is ticked'}</div></div>${link(launch.data.url, 'Tick boxes in Notion')}</div></section>` +
+    sections
+      .map(
+        (section) =>
+          `<section><div class="bar-row"><h2>${esc(section.title)}</h2><span class="dim">${section.done} of ${section.total} ticked</span></div>${section.groups
+            .map(
+              (group) =>
+                (group.title ? `<h3>${esc(group.title)}</h3>` : '') +
+                group.checks
+                  .map(
+                    (check) =>
+                      `<div class="check ${check.done ? 'met' : 'none'}${check.parent ? ' parent' : ''}">${icon(check.done ? 'met' : 'none')}<div>${check.parent ? `<b>${esc(check.text)}</b>` : esc(check.text)}<span class="hide">${check.done ? ', ticked' : ', not ticked'}</span></div></div>`
+                  )
+                  .join('')
+            )
+            .join('')}</section>`
+      )
+      .join('')
+}
+
+function renderTiles() {
+  const fresh = data.bugs.filter((bug) => bug.isNew)
+  const day = 86_400_000
+  const late = data.help.filter((request) => data.at - request.at > day).length
+  const { errors } = data
+  const tile = (name, title, value, note, hot) => {
+    const node = element(
+      'button',
+      `tile${hot ? ' hot' : ''}`,
+      `<span class="top">${icon(name)}${title}</span><strong>${value}</strong><span class="dim">${note}</span>`
+    )
+    node.setAttribute('aria-expanded', 'false')
+    return node
+  }
+  const critical = tile('alert', 'Critical incidents', 'Not tracked yet', 'What counts?', true)
+  critical.onclick = () => {
+    $('critical').hidden = !$('critical').hidden
+    critical.setAttribute('aria-expanded', !$('critical').hidden)
+  }
+  const bugs = tile(
+    'bug',
+    'Bug reports',
+    `${fresh.length} new`,
+    `${data.bugs.length - fresh.length} already reviewed`,
+    fresh.length > 0
+  )
+  const severity = { blocking: 'Blocks them', annoying: 'Annoying', minor: 'Minor' }
+  const platform = { ios: 'iPhone or iPad', android: 'Android', web: 'Web' }
+  bugs.onclick = () =>
+    openList(
+      bugs,
+      plural(data.bugs.length, 'open bug report'),
+      data.bugs.map((bug) => {
+        const note = `${bug.isNew ? 'New' : 'Reviewed'} · ${severity[bug.severity]} · ${platform[bug.platform]} · ${when(bug.at)}`
+        return bug.userId ? personRow(bug.userId, note) : { title: 'Signed out', note }
+      }),
+      { after: $('tiles'), more: { href: `${CONVEX_TABLE}bug_reports`, text: 'Read the reports' } }
+    )
+  const help = tile(
+    'mail',
+    'Help requests',
+    `${data.help.length} open`,
+    late ? `${late} sent over a day ago` : 'None over a day old',
+    late > 0
+  )
+  const topic = { support: 'Help', privacy: 'Privacy', delete_account: 'Delete account' }
+  help.onclick = () =>
+    openList(
+      help,
+      plural(data.help.length, 'open help request'),
+      data.help.map((request) => ({ title: topic[request.topic], note: when(request.at) })),
+      {
+        after: $('tiles'),
+        more: { href: `${CONVEX_TABLE}contact_requests`, text: 'Read the requests' },
+      }
+    )
+  const known = errors.status === 'ok'
+  const crash = element(
+    'a',
+    `tile${known && errors.data.count ? ' hot' : ''}`,
+    `<span class="top">${icon('crash')}App errors</span><strong>${known ? `${errors.data.count}${errors.data.more ? '+' : ''} open` : 'Unknown'}</strong><span class="dim">${known ? 'Last 24 hours' : UNKNOWN[errors.status]}</span>`
+  )
+  crash.href = 'https://asrafit.sentry.io/issues/'
+  crash.target = '_blank'
+  crash.rel = 'noreferrer'
+  $('critical').hidden = true
+  $('tiles').replaceChildren(critical, bugs, help, crash)
+}
+
+function draw() {
+  closeList()
+  const people = audience(data, view)
+  const days = lastDays(data.at, view.range)
+  if (view.day && !days.some((day) => day.iso === view.day)) view.day = ''
+  const span = days.map((day) => day.iso)
+  const chosen = view.day ? [view.day] : span
+  const label = view.day ? dayLabel(view.day) : `${days[0].label} to ${days.at(-1).label}`
+
+  $('page')
+    .querySelectorAll('[data-seg]')
+    .forEach((seg) => {
+      seg.replaceChildren(
+        ...[7, 28].map((range) => {
+          const button = element('button', '', `${range} days`)
+          button.setAttribute('aria-pressed', range === view.range)
+          button.onclick = () => {
+            view.range = range
+            view.day = ''
+            draw()
+          }
+          return button
+        })
+      )
+    })
+  $('range').textContent = label
+  $('day').innerHTML =
+    `<option value="">${view.range} days</option>` +
+    days
+      .toReversed()
+      .map((day) => `<option value="${day.iso}">${day.weekday}, ${day.label}</option>`)
+      .join('')
+  $('day').value = view.day
+
+  const usage = usageIn(data, people, chosen)
+  const finishes = finishesIn(people, chosen)
+  const finishers = byPerson(finishes)
+  const used = usage && usedApp(usage, finishes)
+
+  const metric = (swatch, value, text) => {
+    const node = element(
+      'button',
+      'metric',
+      `<b>${value}</b><span><i class="sw ${swatch}"></i>${text}</span>`
+    )
+    node.setAttribute('aria-expanded', 'false')
+    return node
+  }
+  const usedButton = metric(
+    '',
+    used ? used.length : 'Unknown',
+    used ? 'Used the app' : UNKNOWN[data.usage.status]
+  )
+  usedButton.disabled = !used
+  usedButton.onclick = () =>
+    openList(
+      usedButton,
+      peopleTitle(used, 'used the app'),
+      used.map((row) => personRow(row.id, `Last seen ${when(row.at)}`)),
+      { after: $('metrics') }
+    )
+  const finishedRows = (rows) =>
+    rows.map((row) => personRow(row.id, `${plural(row.count, 'workout')} · latest ${when(row.at)}`))
+  const finishedButton = metric('t', finishers.length, 'Finished a workout')
+  finishedButton.onclick = () =>
+    openList(
+      finishedButton,
+      peopleTitle(finishers, 'finished a workout'),
+      finishedRows(finishers),
+      {
+        after: $('metrics'),
+      }
+    )
+  $('metrics').replaceChildren(usedButton, finishedButton)
+
+  const perDay = days.map((day) => {
+    const dayFinishes = finishesIn(people, [day.iso])
+    const dayUsage = usageIn(data, people, [day.iso])
+    return {
+      ...day,
+      used: dayUsage ? usedApp(dayUsage, dayFinishes).length : null,
+      finishers: byPerson(dayFinishes).length,
+      workouts: dayFinishes.length,
+    }
+  })
+  plot(
+    'active',
+    perDay,
+    (day) => [day.used ?? 0, day.finishers],
+    (day) =>
+      `${day.label}: ${day.used === null ? 'app use unknown' : `${day.used} used the app`}, ${day.finishers} finished a workout`,
+    () => $('metrics').firstChild.disabled || $('metrics').firstChild.click()
+  )
+  plot(
+    'volume',
+    perDay,
+    (day) => [null, day.workouts],
+    (day) => `${day.label}: ${plural(day.workouts, 'workout')} finished`,
+    (day) => {
+      const rows = byPerson(finishesIn(audience(data, view), [day.iso]))
+      openList($('volume'), `${day.label} · ${plural(day.workouts, 'workout')}`, finishedRows(rows))
+    }
+  )
+
+  $('features').replaceChildren(
+    ...FEATURES.map(([title, key]) => {
+      const rows = key === 'finished' ? finishers : usage && usedFeature(usage, key)
+      const times = rows?.reduce((sum, row) => sum + row.count, 0)
+      const node = element(
+        'button',
+        'act',
+        `<span>${title}</span><span>${rows ? `<b>${rows.length}</b> <span class="dim">· ${times}</span>` : '<span class="dim">Unknown</span>'}</span>${icon('go')}`
+      )
+      node.disabled = !rows
+      node.setAttribute('aria-expanded', 'false')
+      node.onclick = () =>
+        openList(
+          node,
+          `${title} · ${plural(rows.length, 'person', 'people')}`,
+          rows.map((row) =>
+            // PostHog rows cover a day, so only the date is certain for one screen
+            personRow(row.id, `${plural(row.count, 'time')} · latest ${dayLabel(dayOf(row.at))}`)
+          )
+        )
+      return node
+    })
+  )
+  bars('funnel', people, FUNNEL)
+  bars('weeks', people, WEEKS)
+  $('waitlist').innerHTML =
+    `<div class="line"><span>Athletes</span><span>${data.waitlist.athletes}</span></div><div class="line"><span>Parents</span><span>${data.waitlist.parents}</span></div>`
+}
+
+function bars(id, people, steps) {
+  $(id).replaceChildren(
+    ...steps.map(([title, test, trained]) => {
+      const matched = people.filter(test)
+      const share = people.length ? (matched.length / people.length) * 100 : 0
+      const node = element(
+        'button',
+        'act fun',
+        `<span>${title}</span><span class="track"><i class="${trained ? 't' : ''}"></i></span><b>${matched.length}</b>${icon('go')}`
+      )
+      node.querySelector('.track i').style.width = `${share}%`
+      node.setAttribute('aria-expanded', 'false')
+      node.onclick = () =>
+        openList(
+          node,
+          `${title} · ${plural(matched.length, 'person', 'people')}`,
+          matched
+            .toSorted((a, b) => b.createdAt - a.createdAt)
+            .map((entry) => personRow(entry.id, trainingNote(entry)))
+        )
+      return node
+    })
+  )
+}
+
+/** Up to two bars a day: use, then training. A null value leaves its bar out. */
+function plot(id, days, values, describe, onPick) {
+  const top = Math.max(3, Math.ceil(Math.max(...days.flatMap(values)) / 3) * 3)
+  const chart = $(id)
+  chart.replaceChildren(
+    ...[1, 2, 3].map((step) => {
+      const line = element('div', 'grid', `<span>${(top / 3) * step}</span>`)
+      line.style.bottom = `${(step / 3) * 100}%`
+      return line
+    }),
+    ...days.map((day, index) => {
+      const button = element('button', 'col', '')
+      button.title = describe(day)
+      button.setAttribute('aria-label', describe(day))
+      button.setAttribute('aria-pressed', day.iso === view.day)
+      values(day).forEach((value, series) => {
+        if (value === null) return
+        const bar = element('i', series ? 't' : '', '')
+        bar.style.height = `${(value / top) * 100}%`
+        button.append(bar)
+      })
+      button.append(
+        element('em', '', days.length === 7 ? day.weekday : index % 7 === 3 ? day.label : '')
+      )
+      button.onclick = () => {
+        const picked = view.day !== day.iso
+        view.day = picked ? day.iso : ''
+        draw()
+        if (picked) onPick(day)
+      }
+      return button
+    })
+  )
+}
+
+// ── Work, from GitHub ────────────────────────────────────────────────────────
+
+const recent = (iso, days) => iso && data.at - Date.parse(iso) < days * 86_400_000
+
+function renderWork() {
+  const host = $('p3')
+  if (github.failed) {
+    host.innerHTML =
+      '<p>GitHub didn’t answer.</p><button class="btn" id="github-again">Try again</button>'
+    $('github-again').onclick = () => loadGithub(loading)
+    return
+  }
+  const { issues, open, closed } = github
+  const line = (item, note) =>
+    `<div class="line"><span>${link(item.html_url ?? `https://github.com/${REPO}/issues/${item.number}`, item.title)}</span><span class="dim">${esc(note)}</span></div>`
+  const none = '<p class="dim">Nothing right now</p>'
+  const active = open.filter((pull) => recent(pull.updated_at, 14))
+  const merged = closed
+    .filter((pull) => recent(pull.merged_at, 7))
+    .toSorted((a, b) => b.merged_at.localeCompare(a.merged_at))
+  const review = issues.filter((issue) => issue.review || issue.greg)
+  host.innerHTML = `
+<section><h2>Waiting on a founder</h2>${review.map((issue) => line(issue, issue.greg ? 'Greg' : '')).join('') || none}</section>
+<section><h2>In progress</h2>${active.map((pull) => line(pull, pull.draft ? 'Draft' : 'In review')).join('') || none}</section>
+<section><h2>Finished in the last 7 days</h2>${merged.map((pull) => line(pull, dayLabel(dayOf(Date.parse(pull.merged_at))))).join('') || none}</section>
+<section><h2>Open issues</h2><div class="filter"><input type="search" id="search" placeholder="Search title or number" aria-label="Search issues"><select id="area" aria-label="Area"><option value="">All</option></select></div><div class="dim" id="count" aria-live="polite"></div><div id="results"></div></section>`
+  for (const area of [...new Set(issues.map((issue) => issue.area))].sort())
+    $('area').add(new Option(area, area))
+  const filter = () => {
+    const query = $('search').value.toLowerCase().trim().replace(/^#/, '')
+    const found = issues.filter(
+      (issue) =>
+        (!$('area').value || issue.area === $('area').value) &&
+        `${issue.number} ${issue.title}`.toLowerCase().includes(query)
+    )
+    $('count').textContent =
+      found.length === issues.length
+        ? `${issues.length} open`
+        : `${found.length} of ${issues.length}`
+    $('results').innerHTML = found
+      .map(
+        (issue) =>
+          `<a class="issue" href="https://github.com/${REPO}/issues/${issue.number}" target="_blank" rel="noreferrer"><i class="${issue.priority}">${issue.priority || '–'}</i><span>${esc(issue.title)} <small>#${issue.number} · ${esc(issue.area)}</small></span></a>`
+      )
+      .join('')
+  }
+  $('search').oninput = $('area').onchange = filter
+  filter()
+}
+
+start()

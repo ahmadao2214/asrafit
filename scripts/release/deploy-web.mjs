@@ -28,6 +28,21 @@ export const DOMAIN = 'app.asrafit.app'
 const PROFILE = 'production'
 const ENV_MARK = 'OTA_ENV:'
 
+/** The private founder page: only its own files, Clerk's sign-in, our data and GitHub's public list. */
+const FOUNDER_CSP = [
+  "default-src 'none'",
+  "script-src 'self' https://clerk.asrafit.app https://challenges.cloudflare.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https://img.clerk.com",
+  "font-src 'self' data:",
+  "connect-src 'self' https://clerk.asrafit.app https://fleet-mallard-22.convex.site https://api.github.com",
+  'worker-src blob:',
+  'frame-src https://challenges.cloudflare.com',
+  "form-action 'self'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].join('; ')
+
 /** The same routes as the live deployment's .vercel/output/config.json. */
 export const VERCEL_CONFIG = {
   version: 3,
@@ -41,6 +56,16 @@ export const VERCEL_CONFIG = {
       },
       continue: true,
     },
+    {
+      src: '/founders(?:/.*)?',
+      headers: {
+        'Content-Security-Policy': FOUNDER_CSP,
+        'Referrer-Policy': 'no-referrer',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+      continue: true,
+    },
+    { src: '/founders/?', dest: '/founders/index.html' },
     { handle: 'filesystem' },
     { src: '/(.*)', dest: '/index.html' },
   ],
