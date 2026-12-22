@@ -88,6 +88,8 @@ let mockWorkoutLoading = false
 let mockHome = false
 // The copy today's workout is; an older backend names none
 let mockSlot: { phase: string; week: number; day: number } | undefined
+// The answer with that copy's own sets is still on its way
+let mockSlotDoseLoading = false
 const mockSessionArgs = jest.fn()
 let mockReassessment: any = null
 // The calendar (with the unlocked phases) and today's session; undefined while loading
@@ -109,13 +111,14 @@ jest.mock('convex/react', () => ({
     if (name === 'getSessionForTemplate') mockSessionArgs(args)
     return {
       getCurrentProgramState: programState,
-      getTodayWorkout: mockWorkoutLoading
-        ? undefined
-        : mockHome
-          ? { ...todayWorkout, equipmentSetup: { mode: 'home', gear: [] } }
-          : mockSlot
-            ? { ...todayWorkout, slot: mockSlot }
-            : todayWorkout,
+      getTodayWorkout:
+        mockWorkoutLoading || (mockSlotDoseLoading && (args as { namesSlot?: boolean }).namesSlot)
+          ? undefined
+          : mockHome
+            ? { ...todayWorkout, equipmentSetup: { mode: 'home', gear: [] } }
+            : mockSlot
+              ? { ...todayWorkout, slot: mockSlot }
+              : todayWorkout,
       getWorkoutWithScaling: todayWorkout,
       getReassessmentStatus: mockReassessment,
       getFullProgramCalendar: mockCalendarValue,
@@ -219,6 +222,7 @@ describe('Today route', () => {
     track = jest.spyOn(analytics, 'track')
     mockHome = false
     mockSlot = undefined
+    mockSlotDoseLoading = false
     mockAccount = 'ready'
     mockCalendarValue = mockCalendar
     mockSessionForTemplate = null
@@ -357,6 +361,17 @@ describe('Today route', () => {
       fireEvent.press(getByTestId('today-primary'))
     })
     expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ slot: mockSlot }))
+  })
+
+  it("shows no sets and no Start until the week's copy has its own", () => {
+    mockSlot = { phase: 'GPP', week: 3, day: 1 }
+    mockSlotDoseLoading = true
+    const { queryByTestId, rerender } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    expect(queryByTestId('today-workout-card')).toBeNull()
+    expect(queryByTestId('today-primary')).toBeNull()
+    mockSlotDoseLoading = false
+    rerender(<AthleteDashboard />)
+    expect(queryByTestId('today-primary')).toHaveTextContent('Start Workout')
   })
 
   it('opens Execute without counting a new workout if Convex finds an existing session', async () => {

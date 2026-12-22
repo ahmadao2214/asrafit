@@ -13,6 +13,7 @@ import {
   type SlotRef,
   type WorkoutSlot,
 } from './blockCompletion'
+import { phaseAt } from './phaseUnlocks'
 import { isAboveLevel } from './programShape'
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { userTrainingYears } from './userPrograms'
@@ -28,7 +29,7 @@ export async function loadProgramCompletion(
   program: Doc<'user_programs'>,
   currentBlockAfter?: number
 ) {
-  const [templates, override, sessions, intake] = await Promise.all([
+  const [templates, override, sessions, linkedIntake] = await Promise.all([
     ctx.db
       .query('program_templates')
       .withIndex('by_category_skill', (q) =>
@@ -46,6 +47,9 @@ export async function loadProgramCompletion(
       .collect(),
     ctx.db.get(program.intakeResponseId),
   ])
+  // A broken link can point at another athlete's intake: it says nothing about
+  // this program's days, so it counts as missing, as on the calendar
+  const intake = linkedIntake?.userId === program.userId ? linkedIntake : null
 
   // Match intake's by_assignment.first() if a catalog contains duplicate slots.
   // Both indexes order documents within a slot by creation time.
@@ -151,19 +155,21 @@ export async function loadProgramCompletion(
 
   const finishedAt = (s: Session) => s.completedAt ?? s.startedAt
   /**
-   * The slot of a Redo saved without one, by the rule Start picks it with: the
-   * latest slot due. A Redo repeats finished work, so only copies done before
-   * it began count, and the answer stays the same once later ones are done.
+   * The slot of a Redo saved without one, by the rule Start picked it with: the
+   * latest copy due in the phase it began in. A Redo repeats finished work, so
+   * only copies done before it began count, and the answer stays the same once
+   * later ones are done or the next phase starts. Undefined for a Redo begun
+   * in another phase than the workout's: no copy was due, so Start took the
+   * first one, as occurrenceSlot does.
    */
   function unkeyedRedoSlot(redo: Session) {
-    const current = layout.findLastIndex(
-      (s) => s.phase === program.currentPhase && s.week === program.currentWeek
-    )
-    const copies = layout.flatMap((slot, index) => {
-      const session = slot.templateId === redo.templateId && done.get(slotKey(slot))
-      return session && finishedAt(session) <= redo.startedAt ? [{ slot, index }] : []
+    const phase = phaseAt(program, redo.startedAt)
+    return layout.findLast((slot) => {
+      if (slot.templateId !== redo.templateId || slot.phase !== phase) return false
+      if (phase === program.currentPhase && slot.week > program.currentWeek) return false
+      const session = done.get(slotKey(slot))
+      return !!session && finishedAt(session) <= redo.startedAt
     })
-    return (copies.findLast(({ index }) => index <= current) ?? copies[0])?.slot
   }
   /**
    * The slot a session belongs to, open or finished: the one it recorded, if
@@ -181,6 +187,8 @@ export async function loadProgramCompletion(
   const planned = (slot: SlotRef) => inProgram(slot, program, intake)
 
   return {
+    /** The athlete's own intake, or null when the program's link is broken. */
+    intake,
     slotOverrides,
     override,
     templates: [...byId.values()],

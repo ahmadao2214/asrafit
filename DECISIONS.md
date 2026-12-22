@@ -4,6 +4,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Builder · A redo saved before slots were kept belongs to the copy Start picked in the phase it began in: the latest one due then, or the first copy when it began in another phase. Where the saved check-ins can't tell which cycle it began in, it reads as before slots · its week must not change with an update or a new phase (review of PR #454).
+- 2026-12-21 · Builder · Today waits for the sets of the week's copy it names, on its first load only, instead of showing another week's for a moment · Start must never be offered beside the wrong sets.
+- 2026-12-21 · Builder · An intake that belongs to another athlete counts as missing when a slot is checked or a start shifts the week · a broken link must not change how many days a program has.
 - 2026-12-21 · Builder · A link to a week that no longer holds the workout says it has moved and offers no start, even while another week's copy is paused. Only the screen that pressed Start follows the workout to its new day · it must never show or resume another week's session (review of PR #454).
 - 2026-12-21 · Builder · A slot counts only if the athlete's program has it: one of their weeks, and one of that week's training days (`inProgram`). A workout Today offers from an extra catalog day still starts, with no slot named · the catalog holds seven days a week for everyone.
 - 2026-12-21 · Builder · A redo from an installed app now records the copy Start picked for it, the latest one due · it stays that week's redo while open and after it is finished.

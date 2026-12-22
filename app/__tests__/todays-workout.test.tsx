@@ -35,12 +35,37 @@ describe('useTodaysWorkout', () => {
     expect(shown()).toEqual({ ...day, namesSlot: true, slot, sets: 6 })
   })
 
-  it('shows the first answer until the second arrives, and nothing when there is no workout', () => {
+  it("waits for the named copy's sets, and shows nothing when there is no workout", () => {
     mockBackend = (args) => (args.namesSlot ? undefined : { slot, sets: 5 })
-    expect(shown()).toEqual({ slot, sets: 5 })
+    expect(shown()).toBeUndefined()
     mockBackend = () => null
     expect(shown()).toBeNull()
     mockBackend = () => undefined
     expect(shown()).toBeUndefined()
+  })
+
+  it('asks for both at once from then on, so a finished workout or a new day costs no extra wait', () => {
+    const asked = jest.fn()
+    mockBackend = (args) => {
+      asked(args)
+      return { slot: null, sets: 5 }
+    }
+    const { result, rerender } = renderHook(
+      (today: string) => useTodaysWorkout({ ...day, today }),
+      {
+        initialProps: day.today,
+      }
+    )
+    expect(result.current).toEqual({ slot: null, sets: 5 })
+    // Asked before a slot is there to need it: the next workout may have one
+    expect(asked).toHaveBeenCalledWith({ ...day, namesSlot: true })
+
+    // Midnight: neither answer for the new day is in yet, and both are asked for
+    asked.mockClear()
+    mockBackend = (args) => void asked(args)
+    rerender('2026-11-15')
+    expect(result.current).toBeUndefined()
+    expect(asked).toHaveBeenCalledWith({ ...day, today: '2026-11-15' })
+    expect(asked).toHaveBeenCalledWith({ ...day, today: '2026-11-15', namesSlot: true })
   })
 })

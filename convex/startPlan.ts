@@ -86,15 +86,14 @@ export function requireSlot(
  * finished session to a different slot. Null when nothing moves. The workout
  * comes from the slot named, or from the first one that holds it.
  */
-async function cascadeFor(
-  ctx: QueryCtx,
+function cascadeFor(
   program: Doc<'user_programs'>,
   templateId: Id<'program_templates'>,
   completion: ProgramCompletion,
   day: AthleteDay,
   opened?: LayoutSlot
-): Promise<StartCascade | null> {
-  const intake = await ctx.db.get(program.intakeResponseId)
+): StartCascade | null {
+  const { intake } = completion
   if (!intake) return null
 
   const trainingDays = trainingDaysOf(intake)
@@ -218,7 +217,7 @@ export async function planStart(
   const redo = opened ? completion.isSlotDone(opened) : completion.isWorkoutDone(template._id)
   const cascade = options.skipCascade
     ? null
-    : await cascadeFor(ctx, program, template._id, completion, day, opened)
+    : cascadeFor(program, template._id, completion, day, opened)
   const slot = opened
     ? { ...opened, ...cascade?.startsIn }
     : completion.slotFor(template._id, { redo, overrides: cascade?.slotOverrides })
