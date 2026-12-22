@@ -118,6 +118,7 @@ export function FeatureRequestSheet({
   return (
     <FeedbackSheetFrame
       open={open}
+      revealFocusedInput
       onOpenChange={onOpenChange}
       title="Request a feature"
       subtitle="Share an idea that would make your training better."
