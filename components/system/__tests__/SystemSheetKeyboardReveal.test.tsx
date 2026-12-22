@@ -292,9 +292,10 @@ describe('SystemSheet revealThroughRef', () => {
   function type(os: 'ios' | 'android', buttonBottom: number | null, measures = true) {
     jest.replaceProperty(Platform, 'OS', os)
     const emit = captureKeyboard()
+    let bottom = buttonBottom ?? 0
     const button = {
       measureLayout: (_to: unknown, done: (...rect: number[]) => void, fail?: () => void) =>
-        measures ? done(0, (buttonBottom ?? 0) - 50, 320, 50) : fail?.(),
+        measures ? done(0, bottom - 50, 320, 50) : fail?.(),
     } as unknown as ViewInstance
     const view = render(
       <SystemSheet
@@ -329,7 +330,10 @@ describe('SystemSheet revealThroughRef', () => {
     if (os === 'android') layout()
     const settle = () => act(() => jest.advanceTimersByTime(500))
     settle()
-    return { ...view, emit, scroll, scrollTo, settle }
+    const moveButton = (to: number) => {
+      bottom = to
+    }
+    return { ...view, emit, moveButton, scroll, scrollTo, settle }
   }
 
   it.each([
@@ -399,21 +403,29 @@ describe('SystemSheet revealThroughRef', () => {
     expect(scroll().props.onContentSizeChange).toBeUndefined()
   })
 
-  it.each(['ios', 'android'] as const)(
+  it.each([
+    ['ios', 12],
+    ['android', 0],
+  ] as const)(
     'follows a button that an error pushes down on %s, until the athlete scrolls',
-    (os) => {
-      const { scroll, scrollTo, settle } = type(os, 420)
-      const grow = () => {
+    (os, gap) => {
+      const { moveButton, scroll, scrollTo, settle } = type(os, 420)
+      const first = 420 + gap - KEYBOARD
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: first, animated: false })
+      fireEvent(scroll(), 'scroll', { nativeEvent: { contentOffset: { y: first } } })
+      const pushTo = (bottom: number) => {
+        moveButton(bottom)
         act(() => {
           scroll().props.onContentSizeChange(320, 800)
         })
         settle()
       }
       scrollTo.mockClear()
-      grow()
+      pushTo(460)
       expect(scrollTo).toHaveBeenCalledTimes(1)
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 460 + gap - KEYBOARD, animated: false })
       fireEvent(scroll(), 'scrollBeginDrag')
-      grow()
+      pushTo(500)
       expect(scrollTo).toHaveBeenCalledTimes(1)
     }
   )
