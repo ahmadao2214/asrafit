@@ -444,3 +444,4 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-21 · Azhar · #450 · Every exercise a program can prescribe, including easier and harder versions and Home swaps, has at least three form tips, and a test holds it. `seed:fillExerciseInstructions` also replaces the old seed text of the 26 rewritten exercises, but never text a coach changed.
 - 2026-12-22 · Azhar · One accent, Ember, for every sport in both schemes, on neutral boards. Each sport keeps its own court, mark and words. This replaces the color-per-sport themes and the toggle proposed in #235.
 - 2026-12-22 · Azhar · The app icon and launch art keep their copper F until the next planned native build, so the color change ships over the air.
+- 2026-12-22 · Lead · CI shares the Bun unit tests between four processes, one per core on the runner. The 45-second limit stays. In one process the same tests took 25 to 49 seconds, so good changes failed on slow machines. Local runs keep one process.

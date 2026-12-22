@@ -18,6 +18,8 @@ import {
   discoverJestTests,
   discoverNodeTests,
   parseArgs,
+  splitFiles,
+  takeProcesses,
   selectFiles,
 } from './run-bun-tests.mjs'
 import { planTestRun } from './run-tests.mjs'
@@ -168,7 +170,7 @@ describe('CI workflow speed and budgets', () => {
     expect(bun.name).toBe('Unit tests (Bun)')
     const bunRun = bun.steps.find((s) => (s.run || '').includes('test:unit'))
     expect(bunRun.run).toContain('run-budgeted.mjs')
-    expect(bunRun.run).toContain('--max-seconds 45 -- bun run test:unit --randomize')
+    expect(bunRun.run).toContain('--max-seconds 45 -- bun run test:unit --processes 4 --randomize')
 
     const rn = checks.jobs['unit-rn']
     expect(rn.name).toBe('Unit tests (Jest RN ${{ matrix.shard }}/4)')
@@ -566,5 +568,44 @@ describe('Node test split between bun test and Jest', () => {
       .map((file) => path.relative(root, file).split(path.sep).join('/'))
       .sort()
     expect(discoverJestTests()).toEqual(files)
+    // Starts Jest: about a second, but it has passed 5 s on a busy Mac.
+  }, 30_000)
+
+  it('gives every file to exactly one process', () => {
+    const files = bunTestFiles()
+    const groups = splitFiles(files, 4)
+    expect(groups.length).toBe(4)
+    expect(groups.flat().sort()).toEqual(files)
+    const sizes = groups.map((group) => group.length)
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
+    expect(splitFiles(['a', 'b'], 4)).toEqual([['a'], ['b']])
   })
+
+  it('reads --processes and passes the other args on', () => {
+    expect(takeProcesses(['--processes', '4', '--randomize'])).toEqual({
+      processes: 4,
+      rest: ['--randomize'],
+    })
+    expect(takeProcesses(['--randomize'])).toEqual({ processes: 1, rest: ['--randomize'] })
+    for (const bad of ['0', '1.5', '--randomize', undefined]) {
+      expect(() => takeProcesses(['--processes', bad])).toThrow('--processes needs')
+    }
+  })
+
+  it('fails when one of several processes fails, and still shows every log', () => {
+    const run = (...args) =>
+      spawnSync('node', [path.join(root, 'scripts/ci/run-bun-tests.mjs'), ...args], {
+        cwd: root,
+        encoding: 'utf8',
+      })
+    const files = ['lib/__tests__/calculations.test.ts', 'convex/__tests__/userMaxes.test.ts']
+    const good = run('--processes', '2', ...files)
+    expect(good.stdout).toContain('all 2 files passed in 2 processes')
+    expect(good.status).toBe(0)
+    // Only one of the two files has a test with this name; bun fails the other.
+    const bad = run('--processes', '2', '-t', 'exactly 3 core lifts', ...files)
+    expect(bad.status).toBe(1)
+    expect(bad.stdout).toContain('process 1 of 2')
+    expect(bad.stdout).toContain('FAILED in process 2 of 2')
+  }, 30_000)
 })
