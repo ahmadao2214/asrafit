@@ -73,6 +73,9 @@ export type ChangeInput = {
   dateOverrides: readonly DateOverride[]
 }
 
+/** Where open workouts were moved to. */
+type SavedMoves = Pick<ChangeInput, 'dateOverrides' | 'isDone'>
+
 /** The athlete's moves (slot to date) and swaps (slot to workout). */
 type Overrides = { moves: Map<string, string>; swaps: Map<string, TemplateId> }
 
@@ -538,7 +541,7 @@ function fitOverrides(
  * earlier phase only holds the dates its workouts were moved to: on their own
  * they come before this phase, or on an older program share dates with it.
  */
-function datesHeld(input: ChangeInput, after: TrainingSchedule, first: ProgramWeek) {
+function datesHeld(input: SavedMoves, after: TrainingSchedule, first: ProgramWeek) {
   const { phase } = first
   const moved = new Map(input.dateOverrides.map((o) => [slotKey(o), o.dateISO]))
   const open = after.slots.filter((s) => isBefore(s, first) && !input.isDone(s))
@@ -556,7 +559,7 @@ function datesHeld(input: ChangeInput, after: TrainingSchedule, first: ProgramWe
  * Whether every new week has a date for each of its workouts beside the ones
  * earlier weeks moved into it. Only close to seven a week can it not.
  */
-function hasRoom(input: ChangeInput, after: TrainingSchedule, first: ProgramWeek): boolean {
+function hasRoom(input: SavedMoves, after: TrainingSchedule, first: ProgramWeek): boolean {
   const { held, weekStarts } = datesHeld(input, after, first)
   const end = isoAfter(weekStarts[weekStarts.length - 1], 6)
   return weekStarts.every((start, i) => {
@@ -571,6 +574,37 @@ function hasRoom(input: ChangeInput, after: TrainingSchedule, first: ProgramWeek
     )
     return inside.length === 0 || inside.length + after.workoutsInWeek(week) - out.length <= 7
   })
+}
+
+/**
+ * Keeps the phase a check-in starts clear of the open workouts the athlete
+ * moved into it, which stay where they are. A workout planned on such a date
+ * gets another one in its week, as a save of new days gives it, to be saved
+ * like a move. When a week has no free date left, the phase has to start on
+ * `startOn` instead, the day after the last moved workout: nothing is moved
+ * into it then. `program` and `moves` are as the check-in leaves them.
+ */
+export function clearOfMoves(
+  program: DaysProgram,
+  intake: DaysIntake,
+  moves: SavedMoves
+): { moved: DateOverride[]; startOn?: undefined } | { startOn: Date } {
+  const schedule = trainingSchedule(program, intake)
+  const first: ProgramWeek = { phase: program.currentPhase, week: 1 }
+  const { held, weekStarts } = datesHeld(moves, schedule, first)
+  if (!hasRoom(moves, schedule, first)) {
+    const last = [...held].sort().at(-1)!
+    return { startOn: addDays(parseDate(last), 1) }
+  }
+  const slots = schedule.slots.filter((slot) => slot.phase === first.phase)
+  const planned = new Map(slots.map((slot) => [slotKey(slot), isoDate(schedule.dateOf(slot))]))
+  const dates = placeWorkouts(slots, planned, held, new Map(), weekStarts)
+  return {
+    moved: slots.flatMap((slot) => {
+      const dateISO = dates.get(slotKey(slot))!
+      return dateISO === planned.get(slotKey(slot)) ? [] : [{ ...slot, dateISO }]
+    }),
+  }
 }
 
 /** A week's workouts, each with its date, or only its weekday until one is known. */

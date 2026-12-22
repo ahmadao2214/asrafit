@@ -24,11 +24,13 @@ import {
   daysAfterCheckIn,
   defaultTrainingDays,
   hasDayRecord,
+  PHASES,
   weeksOfWorkouts,
   workoutCounts,
   type ChangedSlots,
   type WorkoutCounts,
 } from './trainingDays'
+import { clearOfMoves } from './trainingDaysChange'
 import { loadProgramCompletion } from './programCompletion'
 import { endAccessUnlessEligible } from './assistantAccess'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
@@ -1350,8 +1352,6 @@ export const completeReassessment = mutation({
       programUpdate.skillLevel = newSkillLevel
     }
 
-    await ctx.db.patch(program._id, programUpdate)
-
     // The new block starts clean: drop a workout picked for today in the old
     // block, and moved dates for this phase and later ones, which were placed
     // against the old block's calendar
@@ -1360,15 +1360,30 @@ export const completeReassessment = mutation({
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
       .first()
     if (override) {
-      const phases = ['GPP', 'SPP', 'SSP']
-      const from = phases.indexOf(nextPhase)
+      const from = PHASES.indexOf(nextPhase)
+      let dateOverrides = override.dateOverrides?.filter((o) => PHASES.indexOf(o.phase) < from)
+      // An open workout moved into the new phase keeps its date, and the
+      // phase makes room for it
+      if (dateOverrides?.length) {
+        const started = { ...program, ...programUpdate }
+        const { isSlotDone } = await loadProgramCompletion(ctx, started)
+        const clear = clearOfMoves(started, intake, { dateOverrides, isDone: isSlotDone })
+        if (clear.startOn)
+          Object.assign(
+            programUpdate,
+            daysAfterCheckIn(program, intake, nextPhase, now, clear.startOn)
+          )
+        else dateOverrides = [...dateOverrides, ...clear.moved]
+      }
       await ctx.db.patch(override._id, {
         todayFocusTemplateId: undefined,
         todayFocusSetAt: undefined,
-        dateOverrides: override.dateOverrides?.filter((o) => phases.indexOf(o.phase) < from),
+        dateOverrides,
         updatedAt: now,
       })
     }
+
+    await ctx.db.patch(program._id, programUpdate)
 
     return {
       skillLevelChanged,
