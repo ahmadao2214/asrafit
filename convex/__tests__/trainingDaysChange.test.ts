@@ -1106,7 +1106,7 @@ describe('what can’t be saved', () => {
   })
 })
 
-describe('Astra’s review of the first version', () => {
+describe('whole swaps, one workout a date, and possible days', () => {
   it.each([4, 5, 8])(
     'a dropped day that comes back, in %i weeks, holds each workout once',
     async (weeksPerPhase) => {
@@ -1118,6 +1118,25 @@ describe('Astra’s review of the first version', () => {
       expect(week2.map((w) => w.name).sort()).toEqual(['W2D1', 'W2D2', 'W2D3'])
     }
   )
+
+  it('half a swap left from elsewhere does not come back with its slot', async () => {
+    const s = await athlete({ days: [1, 4] })
+    await s.swap({ W2D3: 'W2D1' })
+    await s.save([1, 3, 5], 8)
+    expect((await s.lines(8)).slice(2, 5)).toEqual(['14 W2D1', '16 W2D2', '18 W2D3'])
+  })
+
+  it('a later workout started early keeps the unseen side of a swap', async () => {
+    const s = await athlete()
+    await s.swap({ W2D1: 'W2D3', W2D3: 'W2D1' })
+    await s.save([1, 4], 8, 'keep')
+    // Shifts every workout from Wednesday the 9th to the first of week 3
+    await s.train('W3D1', 9)
+    await s.save([1, 3, 5], 9)
+    const names = (await s.shown(9)).filter((w) => w.phase === 'GPP').map((w) => w.name)
+    expect(names).toHaveLength(12)
+    expect(new Set(names).size).toBe(12)
+  })
 
   it.each([
     [
@@ -1217,6 +1236,25 @@ describe('Astra’s review of the first version', () => {
     expect(await s.saveWith([1, 4], 8, fingerprint, both)).toMatchObject({ status: 'unanswered' })
     const twice = [both[1], both[1]]
     expect(await s.saveWith([1, 4], 8, fingerprint, twice)).toMatchObject({ status: 'saved' })
+  })
+
+  it('takes no more answers than there can be questions', async () => {
+    const s = await athlete()
+    const { fingerprint } = await s.preview(FOUR, 8)
+    const many = Array.from({ length: 51 }, (_, i) => ({ id: `${i}`, answer: 'keep' as const }))
+    const args = { days: FOUR, answers: many, ...dayOf(8) }
+    const refused = { status: 'invalid_answers' }
+    expect(await s.me.query(api.trainingDaysChange.previewTrainingDays, args)).toEqual(refused)
+    expect(await s.saveWith(FOUR, 8, fingerprint, many)).toEqual(refused)
+    expect(await s.saveWith(FOUR, 8, fingerprint, many.slice(1))).toMatchObject({ status: 'saved' })
+  })
+
+  it('a preview of another program is not this one’s', () => {
+    const plan = input({ days: FOUR })
+    const _id = 'another' as Id<'user_programs'>
+    const other = { ...plan, program: { ...plan.program, _id } }
+    const print = (of: ChangeInput) => planTrainingDaysChange(of).preview.fingerprint
+    expect(print(other)).not.toBe(print(plan))
   })
 
   it('lists the first week in date order, with the day each workout belongs to', async () => {

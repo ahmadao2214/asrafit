@@ -4,6 +4,11 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Builder · A swap stays a whole trade when the new days drop one of its slots: that slot keeps its side in `slotOverrides`, unseen, and shows it if the slot comes back. A leftover that belongs to no whole trade is dropped · otherwise one workout is there twice and another is gone (review of PR #460).
+- 2026-12-21 · Builder · `plan` can't undo a swap with a week before the change, so that swap stays whole and only its dropped slot goes unseen · earlier weeks never change (#266).
+- 2026-12-21 · Builder · New days start a week later when a workout moved out of an earlier week leaves no free date for one of theirs · two workouts never share a date (review of PR #460).
+- 2026-12-21 · Builder · The date a new workout gets because its own is taken is saved like a move, so a later change of days keeps it there · nothing in the record tells it from the athlete's own move, and the save names it as an exception (#266).
+- 2026-12-21 · Builder · A preview or save with more than 50 answers is refused · there is at most one question a week (review of PR #460).
 - 2026-12-21 · Builder · New training days start after every week with a planned workout finished, open or paused, and after a week the program is part of the way through; when a check-in is due they wait for it · days carry on through later weeks, so starting before one of those would change it (#266, `convex/trainingDaysChange.ts`).
 - 2026-12-21 · Builder · Changing a change that hasn't started keeps its start date · otherwise going back to the old days would leave every workout on other dates than before (#266).
 - 2026-12-21 · Builder · A moved or swapped workout the new days have no room for gets one question a week with two answers: `keep` (it stays, the week's last untouched workout makes way or they trade dates) or `plan` (the move or swap is undone) · asked only when the two differ, and shown as kept until answered (#266).
