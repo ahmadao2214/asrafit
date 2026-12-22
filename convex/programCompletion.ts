@@ -111,8 +111,10 @@ export async function loadProgramCompletion(
   type Session = (typeof counted)[number]
   // An extra, done before the athlete's days planned that workout, is history:
   // it can't fill the slot a change of days has given the workout since. Its
-  // own slot tells, and how many its week planned then. Older sessions didn't save one, and they all came before
-  // any change, so they can't fill a slot that only exists because of one.
+  // own slot tells, and how many workouts its week planned then. A slot the
+  // days no longer plan, from an earlier run of the phase, fills no repeat
+  // either. Older sessions saved no slot, and they all came before any change,
+  // so they can't fill a slot that only exists because of one.
   const isExtra = (session: Session, layout: LayoutSlot[]) => {
     if (!changed || !plannedKeys) return false
     const key = session.scalingSnapshot?.slotKey

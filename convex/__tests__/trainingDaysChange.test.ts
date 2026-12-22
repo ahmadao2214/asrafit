@@ -1168,6 +1168,15 @@ describe('whole swaps, one workout a date, and possible days', () => {
     }
   )
 
+  it('plan leaves a swap with an earlier week whole', async () => {
+    const s = await athlete()
+    await s.swap({ W1D3: 'W4D3', W4D3: 'W1D3' })
+    const before = (await s.everything()).overrides[0].slotOverrides
+    await s.save([1, 4], 8, 'plan')
+    expect((await s.everything()).overrides[0].slotOverrides).toEqual(before)
+    expect((await s.lines(8)).slice(0, 3)).toEqual(['7 W1D1', '9 W1D2', '11 W4D3'])
+  })
+
   it.each(['keep', 'plan'] as const)(
     'a workout moved out of this week keeps its date alone (%s)',
     async (answer) => {

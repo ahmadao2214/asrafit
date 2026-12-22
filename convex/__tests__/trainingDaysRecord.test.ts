@@ -272,6 +272,38 @@ describe('a phase longer than four weeks, whose weeks share templates', () => {
     expect((await s.t.run((ctx) => ctx.db.get(sessionId)))?.redo).not.toBe(true)
   })
 
+  it('an extra that saved no week size is judged by the first days', async () => {
+    const s = await setup(undefined)
+    await s.train('W4D4', 8)
+    await s.t.run(async (ctx) => {
+      const [session] = await ctx.db.query('gpp_workout_sessions').collect()
+      const scalingSnapshot = { ...session.scalingSnapshot!, workoutsInWeek: undefined }
+      await ctx.db.patch(session._id, { scalingSnapshot })
+    })
+    await s.change({ trainingDaySets: [FOUR_FROM_WEEK_3] })
+    expect((await s.lines(8)).filter((line) => line.includes('W4D4'))).toEqual([
+      '8 W4D4 done',
+      '33 W4D4',
+    ])
+  })
+
+  it('a workout planned in an earlier run does not fill another week once its slot is gone', async () => {
+    const s = await setup(undefined, { weeksPerPhase: 5 })
+    await s.train('W2D3', 8)
+    // Done in week 3 of an earlier run, which had three workouts then
+    await s.t.run(async (ctx) => {
+      const [session] = await ctx.db.query('gpp_workout_sessions').collect()
+      const scalingSnapshot = { ...session.scalingSnapshot!, slotKey: 'GPP-3-3' }
+      await ctx.db.patch(session._id, { scalingSnapshot })
+    })
+    await s.change({ trainingDaySets: [set('GPP', 3, 21, [1, 4])] })
+    const third = (await s.shown(8)).filter((w) => w.name === 'W2D3')
+    expect(third.map((w) => [w.on, w.isCompleted])).toEqual([
+      [8, true],
+      [18, false],
+    ])
+  })
+
   it('an extra done again in its new slot counts both times, as the program moved on', async () => {
     const s = await setup(undefined, { weeksPerPhase: 5 })
     for (const [name, day] of WEEKS_1_AND_2.slice(0, 4)) await s.train(name, day)
