@@ -1,12 +1,11 @@
 import React, { useState, type ReactNode } from 'react'
 import { View, type LayoutChangeEvent } from 'react-native'
-import { XStack, YStack, type ColorTokens } from 'tamagui'
+import { YStack, type ColorTokens } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { ExerciseDemoFigure } from '../../exercise-figure/ExerciseDemoFigure'
 import { useLiveDemo } from '../../exercise-figure/figureSwitch'
-import { Caption, Divider } from '../../system'
 import { ListCard } from './TrainingParts'
 
 /** Widest the live figure is drawn on Exercise detail, points. */
@@ -121,22 +120,17 @@ export function ExerciseDemoCard({
   if (!live) return null
   return (
     <ListCard testID={testID}>
-      <YStack p="$4" gap="$2">
-        <XStack justify="space-between" items="center">
-          <Caption>Form demo</Caption>
-        </XStack>
-        <Divider sport={sport} scheme={scheme} />
-        <YStack pt="$2">
-          <DemoFigureTile
-            slug={slug}
-            sport={sport}
-            scheme={scheme}
-            athlete={athlete}
-            maxWidth={CARD_FIGURE_WIDTH}
-            onUnavailable={onUnavailable ?? fail}
-            testID={testID}
-          />
-        </YStack>
+      {/* No caption: the figure says what it is, and the room keeps it whole on a phone */}
+      <YStack p="$4">
+        <DemoFigureTile
+          slug={slug}
+          sport={sport}
+          scheme={scheme}
+          athlete={athlete}
+          maxWidth={CARD_FIGURE_WIDTH}
+          onUnavailable={onUnavailable ?? fail}
+          testID={testID}
+        />
       </YStack>
     </ListCard>
   )

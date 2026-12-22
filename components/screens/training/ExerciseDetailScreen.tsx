@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
-import { Pressable } from 'react-native'
+import { AccessibilityInfo, Platform, Pressable } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import type { ExerciseDetailData } from '../../../lib/workoutScreens'
+import type { ExerciseDetailData, PrescriptionTerm } from '../../../lib/workoutScreens'
 import {
   ActionButton,
   Body,
@@ -17,7 +17,7 @@ import {
   Title,
 } from '../../system'
 import { ExerciseDemoCard } from './ExerciseDemoCard'
-import { DetailTopBar, ListCard, TrainingScreen } from './TrainingParts'
+import { DetailTopBar, ListCard, MIN_TOUCH, TrainingScreen } from './TrainingParts'
 
 export interface ExerciseDetailScreenProps {
   sport?: Sport | string
@@ -42,44 +42,59 @@ export interface ExerciseDetailScreenProps {
   testID?: string
 }
 
-/** What RPE means, in one line: opened by tapping the term. */
-export const RPE_EXPLANATION =
-  'RPE is how hard the set feels, out of 10. At 10 you could not do one more rep.'
-
 /**
- * The line under the prescription ("RPE 7 · Rest 2:00"). When it names an RPE
- * target the line is the button that says what RPE means: one tap, or one
- * VoiceOver activation, opens the explanation under it; another closes it.
+ * How to do the sets, under the prescription: "RPE 7", "Tempo 2-1-2", "Rest 2:00".
+ * A term with an explanation is a button: one tap, or one screen reader
+ * activation, opens the line under the row; another closes it. One is open at a time.
  */
-function PrescriptionDetail({
-  detail,
-  explainsRpe,
+function PrescriptionTerms({
+  terms,
   testID,
 }: {
-  detail: string
-  explainsRpe: boolean
+  terms: readonly PrescriptionTerm[]
   testID: string
 }) {
-  const [open, setOpen] = useState(false)
-  if (!explainsRpe) return <Supporting numeric>{detail}</Supporting>
+  const [openId, setOpenId] = useState<PrescriptionTerm['id'] | null>(null)
+  const explanation = terms.find((term) => term.id === openId)?.explanation
+  const toggle = (term: PrescriptionTerm) => {
+    const opening = openId !== term.id
+    setOpenId(opening ? term.id : null)
+    // Android and web announce it through the live region below; iOS has none
+    if (opening && term.explanation && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(term.explanation)
+    }
+  }
   return (
-    <YStack gap="$1">
-      <Pressable
-        onPress={() => setOpen((value) => !value)}
-        accessibilityRole="button"
-        accessibilityLabel={`${detail}. What RPE means`}
-        accessibilityState={{ expanded: open }}
-        aria-expanded={open}
-        style={{ alignSelf: 'flex-start', minWidth: 44, minHeight: 44, justifyContent: 'center' }}
-        testID={`${testID}-rpe-term`}
-      >
-        <Supporting numeric textDecorationLine="underline" textDecorationStyle="dotted">
-          {detail}
-        </Supporting>
-      </Pressable>
-      {open ? (
-        <Supporting testID={`${testID}-rpe-explanation`}>{RPE_EXPLANATION}</Supporting>
-      ) : null}
+    <YStack>
+      <XStack columnGap="$4" items="center" flexWrap="wrap">
+        {terms.map((term) =>
+          term.explanation ? (
+            <Pressable
+              key={term.id}
+              onPress={() => toggle(term)}
+              accessibilityRole="button"
+              accessibilityLabel={`${term.label ?? term.text}. What ${term.id === 'rpe' ? 'RPE' : term.id} means`}
+              accessibilityState={{ expanded: openId === term.id }}
+              aria-expanded={openId === term.id}
+              style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, justifyContent: 'center' }}
+              testID={`${testID}-${term.id}-term`}
+            >
+              <Supporting numeric textDecorationLine="underline" textDecorationStyle="dotted">
+                {term.text}
+              </Supporting>
+            </Pressable>
+          ) : (
+            <Supporting key={term.id} numeric testID={`${testID}-${term.id}-term`}>
+              {term.text}
+            </Supporting>
+          )
+        )}
+      </XStack>
+      <YStack accessibilityLiveRegion="polite" pt={explanation ? '$1' : 0}>
+        {explanation ? (
+          <Supporting testID={`${testID}-${openId}-explanation`}>{explanation}</Supporting>
+        ) : null}
+      </YStack>
     </YStack>
   )
 }
@@ -87,18 +102,21 @@ function PrescriptionDetail({
 /**
  * The prescription and the coaching cues: shared by Exercise detail and the
  * lift sheet. `showPrescription={false}` leaves the prescription out.
+ * `children` sit between the two: the form demo.
  */
 export function ExerciseDetailCards({
   data,
   showPrescription = true,
   prescriptionInWords = false,
   testID,
+  children,
 }: {
   data: ExerciseDetailData
   showPrescription?: boolean
   /** Show "4 sets of 6 reps at 135 lb" in place of "4 × 6 @ 135 lb" (the lift sheet, #343). */
   prescriptionInWords?: boolean
   testID: string
+  children?: React.ReactNode
 }) {
   return (
     <>
@@ -113,16 +131,14 @@ export function ExerciseDetailCards({
             >
               {prescriptionInWords ? data.prescriptionLabel : data.prescription}
             </Title>
-            {data.detail ? (
-              <PrescriptionDetail
-                detail={data.detail}
-                explainsRpe={data.explainsRpe === true}
-                testID={testID}
-              />
+            {data.terms.length > 0 ? (
+              <PrescriptionTerms terms={data.terms} testID={testID} />
             ) : null}
           </YStack>
         </ListCard>
       ) : null}
+
+      {children}
 
       {data.cues.length > 0 ? (
         <ListCard testID={`${testID}-cues`}>

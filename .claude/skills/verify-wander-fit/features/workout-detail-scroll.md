@@ -5,7 +5,7 @@ Regression for #407: on Android, Workout detail scrolled only when the drag star
 ## Sub-features
 
 - `workout-detail-scroll-from-row`: a vertical drag that starts on a lift row scrolls the page, up and down, to the last lift and back.
-- `workout-detail-scroll-no-activation`: that drag opens no lift, starts no workout, and moves no lift. A plain tap still opens the lift sheet.
+- `workout-detail-scroll-no-activation`: that drag opens no lift, starts no workout, and moves no lift. A plain tap still opens the lift sheet, with the prescription on screen before any scroll.
 - `workout-detail-grip-still-drags`: a drag that starts on the grip still reorders (see [Native workout reorder](./workout-reorder.md)).
 
 ## How to get to it (user POV)

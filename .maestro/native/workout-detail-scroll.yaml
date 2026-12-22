@@ -85,4 +85,8 @@ appId: com.offseason.asrafit
 - tapOn: '${FIRST_LIFT}'
 - assertVisible:
     id: workout-detail-lift-sheet
+# The prescription is on screen as the sheet opens, with no scroll. Under the
+# figure it sat below the fold.
+- assertVisible:
+    id: workout-detail-lift-sheet-prescription-value
 - takeScreenshot: native-detail-scroll-tap

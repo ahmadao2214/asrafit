@@ -22,7 +22,13 @@ import {
   type ExerciseCompletion,
   type SetData,
 } from './workoutExecution'
-import { countsLiftedReps, getDoseKind } from '../convex/intensityScaling'
+import {
+  countsLiftedReps,
+  getDoseKind,
+  instructionsTimeTheMovement,
+  type DoseKind,
+  type Tempo,
+} from '../convex/intensityScaling'
 import type { RestReading } from './restTimer'
 import { phaseWord } from './sportScreen'
 
@@ -87,6 +93,16 @@ export interface WorkoutReviewData {
   lifts: ReviewLift[]
 }
 
+/** One term beside a prescription: "RPE 7", "Tempo 2-1-2" or "Rest 2:00". */
+export interface PrescriptionTerm {
+  id: 'rpe' | 'tempo' | 'rest'
+  text: string
+  /** Read aloud in place of `text`. */
+  label?: string
+  /** What the term means, in one line. A term that has one opens it when tapped. */
+  explanation?: string
+}
+
 export interface ExerciseDetailData {
   /** Right of Back: the workout's name. */
   context: string
@@ -100,12 +116,10 @@ export interface ExerciseDetailData {
   /** Read aloud for the prescription. */
   prescriptionLabel: string
   /**
-   * "Rest 2:00", or null. No share of the max: the reps and
-   * the load are the prescription.
+   * How to do the sets: effort, tempo, rest, each only where the lift has one.
+   * No share of the max: the reps and the load are the prescription.
    */
-  detail: string | null
-  /** The detail names an RPE target, so the drawer can say what RPE means. */
-  explainsRpe?: boolean
+  terms: readonly PrescriptionTerm[]
   cues: string[]
   /** "Start Back Squat"; null when the workout can't be started. */
   primaryLabel: string | null
@@ -250,6 +264,7 @@ export interface PrescribedExercise {
   sets: number
   reps: string
   restSeconds?: number
+  /** "2.1.2" or "x.x.x" from the scaler: lower, pause, lift. */
   tempo?: string
   scaledSets?: number
   scaledReps?: string
@@ -630,6 +645,72 @@ export function coachingCues(instructions: string | undefined, limit = 6): strin
   return lines.slice(0, limit)
 }
 
+/** What RPE means, in one line: opened by tapping the term. */
+export const RPE_EXPLANATION =
+  'RPE is how hard the set feels, out of 10. At 10 you could not do one more rep.'
+
+/** Work a tempo means nothing for (DECISIONS.md, 2026-12-15). */
+const KINDS_WITHOUT_TEMPO: ReadonlySet<DoseKind> = new Set([
+  'hold',
+  'carry',
+  'sprint',
+  'conditioning',
+  'mobility',
+])
+
+/** The scaler's "2.1.2" or "x.x.x", or null for anything else. */
+function parseTempo(tempo: string | undefined): Tempo | null {
+  const match = tempo?.trim().match(/^(x|\d+)\.(x|\d+)\.(x|\d+)$/i)
+  if (!match) return null
+  const [eccentric, isometric, concentric] = match
+    .slice(1)
+    .map((part) => (part.toLowerCase() === 'x' ? ('x' as const) : Number(part)))
+  return { eccentric, isometric, concentric }
+}
+
+/** "Lower for 2 seconds, pause for 1, lift for 2." */
+function tempoInWords({ eccentric, isometric, concentric }: Tempo): string {
+  if (eccentric === 'x' && isometric === 'x' && concentric === 'x') {
+    return 'x means as fast as you can with good form.'
+  }
+  const phases: [verb: string, part: number | 'x'][] = [
+    ['Lower', eccentric],
+    // No pause to hold: say so by leaving it out
+    ...(isometric === 0 || isometric === 'x' ? [] : [['pause', isometric] as [string, number]]),
+    ['lift', concentric],
+  ]
+  // The unit is said once, with the first count
+  const unitAt = phases.findIndex(([, part]) => part !== 'x')
+  const said = phases.map(([verb, part], index) => {
+    if (part === 'x') return `${verb} as fast as you can`
+    return `${verb} for ${index === unitAt ? plural(part, 'second', 'seconds') : part}`
+  })
+  return `${said.join(', ')}.`
+}
+
+/**
+ * The lift's tempo and what it means, or null where it has none. New sessions
+ * get that decision from the server. A session started before 2026-12-15 has a
+ * tempo on everything, so the same rules are applied here: none for holds,
+ * carries, sprints, conditioning and mobility, or where the exercise's own
+ * instructions time the movement.
+ */
+function tempoTerm(exercise: PrescribedExercise): PrescriptionTerm | null {
+  const tempo = parseTempo(exercise.tempo)
+  if (!tempo) return null
+  const { slug = '', tags = [], equipment, instructions } = exercise.exercise ?? {}
+  if (KINDS_WITHOUT_TEMPO.has(getDoseKind({ slug, tags, equipment }))) return null
+  if (instructionsTimeTheMovement(tempo, { tags, instructions })) return null
+  const parts = [tempo.eccentric, tempo.isometric, tempo.concentric]
+  return {
+    id: 'tempo',
+    text: `Tempo ${parts.join('-')}`,
+    // Commas, so a screen reader doesn't read a date or a subtraction
+    label: `Tempo ${parts.join(', ')}`,
+    explanation: tempoInWords(tempo),
+  }
+}
+
 export function exerciseDetailData(input: {
   workoutName: string
   exercise: PrescribedExercise
@@ -644,7 +725,12 @@ export function exerciseDetailData(input: {
   // With no load and no %1RM to work at, the effort is the target
   const effort =
     !load && !exercise.percentOf1RM && exercise.rpeTarget ? rpeLabel(exercise.rpeTarget) : null
-  const detail = [effort, rest && rest > 0 ? `Rest ${formatClock(rest)}` : null].filter(Boolean)
+  const tempo = tempoTerm(exercise)
+  const terms: PrescriptionTerm[] = [
+    ...(effort ? [{ id: 'rpe' as const, text: effort, explanation: RPE_EXPLANATION }] : []),
+    ...(tempo ? [tempo] : []),
+    ...(rest && rest > 0 ? [{ id: 'rest' as const, text: `Rest ${formatClock(rest)}` }] : []),
+  ]
 
   return {
     context: input.workoutName,
@@ -653,8 +739,7 @@ export function exerciseDetailData(input: {
     demo: null,
     prescription: load ? `${prescriptionOf(exercise)} @ ${load}` : prescriptionOf(exercise),
     prescriptionLabel: `${spokenPrescription(exercise)}${load ? ` at ${load}` : ''}`,
-    detail: detail.length > 0 ? detail.join(' · ') : null,
-    explainsRpe: effort !== null,
+    terms,
     cues: coachingCues(exercise.exercise?.instructions),
     primaryLabel: input.primaryLabel,
   }

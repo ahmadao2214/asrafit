@@ -21,6 +21,7 @@ import {
   liftNote,
   liftRows,
   loggedSummary,
+  RPE_EXPLANATION,
   plannedLoad,
   plannedSets,
   prescriptionWithLoad,
@@ -270,17 +271,17 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
   })
 
   it('shows the target effort in Exercise detail when there is no load or %1RM', () => {
-    const detail = (exercise: PrescribedExercise) =>
-      exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).detail
-    expect(detail(carry)).toBe('RPE 6–7 · Rest 1:00')
-    // and flags it, so the sheet can say what RPE means (#343)
-    const explains = (exercise: PrescribedExercise) =>
-      exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).explainsRpe
-    expect(explains(carry)).toBe(true)
-    expect(explains({ ...carry, targetWeight: 50 })).toBe(false)
+    const terms = (exercise: PrescribedExercise) =>
+      exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).terms
+    const rest = { id: 'rest', text: 'Rest 1:00' }
+    // It carries what RPE means, so the sheet can say it (#343)
+    expect(terms(carry)).toEqual([
+      { id: 'rpe', text: 'RPE 6–7', explanation: RPE_EXPLANATION },
+      rest,
+    ])
     // A load says it already: no RPE beside it
-    expect(detail({ ...carry, targetWeight: 50 })).toBe('Rest 1:00')
-    expect(detail({ ...carry, targetWeight: undefined, percentOf1RM: 65 })).toBe('Rest 1:00')
+    expect(terms({ ...carry, targetWeight: 50 })).toEqual([rest])
+    expect(terms({ ...carry, targetWeight: undefined, percentOf1RM: 65 })).toEqual([rest])
     // The short "Bodyweight" note on the lift row stays as it is
     expect(liftNote({ ...sidePlank, rpeTarget: { min: 6, max: 7 } })).toBe('Bodyweight')
   })
@@ -367,7 +368,7 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(liftNote(oldCarry)).toBe('')
     expect(
       exerciseDetailData({ workoutName: 'W', exercise: oldCarry, primaryLabel: null })
-    ).toMatchObject({ prescriptionLabel: '3 sets of 6 reps', detail: null })
+    ).toMatchObject({ prescriptionLabel: '3 sets of 6 reps', terms: [] })
     expect(loggedSummary([logged(30)], '30s each side')).toBe('30s each side')
   })
 
@@ -687,10 +688,77 @@ describe('exerciseDetailData', () => {
       demo: null,
       prescription: '4 × 6 @ 135 lb',
       prescriptionLabel: '4 sets of 6 reps at 135 lb',
-      detail: 'Rest 2:00',
-      explainsRpe: false,
+      terms: [{ id: 'rest', text: 'Rest 2:00' }],
       cues: ['Brace your core', 'Knees track over toes', 'Drive through mid-foot'],
       primaryLabel: 'Start Back Squat',
+    })
+  })
+
+  describe('tempo', () => {
+    const goblet: PrescribedExercise = {
+      exerciseId: 'goblet_squat',
+      sets: 3,
+      reps: '8',
+      exercise: {
+        name: 'Goblet Squat',
+        slug: 'goblet_squat',
+        tags: ['lower_body', 'squat', 'strength'],
+        equipment: ['dumbbells'],
+        instructions: 'Hold the weight at your chest. Sit between your knees.',
+      },
+    }
+    const tempoOf = (exercise: PrescribedExercise) =>
+      exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).terms.find(
+        (term) => term.id === 'tempo'
+      )
+
+    it.each([
+      ['2.1.2', 'Tempo 2-1-2', 'Lower for 2 seconds, pause for 1, lift for 2.'],
+      ['2.0.2', 'Tempo 2-0-2', 'Lower for 2 seconds, lift for 2.'],
+      ['1.1.1', 'Tempo 1-1-1', 'Lower for 1 second, pause for 1, lift for 1.'],
+      ['3.1.x', 'Tempo 3-1-x', 'Lower for 3 seconds, pause for 1, lift as fast as you can.'],
+      ['x.x.x', 'Tempo x-x-x', 'x means as fast as you can with good form.'],
+    ])('shows %s with what it means', (tempo, text, explanation) => {
+      expect(tempoOf({ ...goblet, tempo })).toMatchObject({ text, explanation })
+    })
+
+    it('comes between the effort and the rest', () => {
+      const { terms } = exerciseDetailData({
+        workoutName: 'W',
+        exercise: { ...goblet, tempo: '2.1.2', rpeTarget: { min: 6, max: 7 }, restSeconds: 90 },
+        primaryLabel: null,
+      })
+      expect(terms.map((term) => term.text)).toEqual(['RPE 6–7', 'Tempo 2-1-2', 'Rest 1:30'])
+    })
+
+    it('shows none when the server sends none, or a form the scaler never writes', () => {
+      const unread = [undefined, '', '3010', 'X010', '3-1-1-0', '2.1', '2.1.2.0', 'Controlled']
+      expect(unread.map((tempo) => tempoOf({ ...goblet, tempo }))).toEqual(
+        unread.map(() => undefined)
+      )
+    })
+
+    it('shows none for holds, carries, sprints, conditioning and mobility, even where an old session has one', () => {
+      const work: [slug: string, tags: string[]][] = [
+        ['plank', ['core', 'isometric']],
+        ['farmers_carry', ['full_body', 'carry', 'strength']],
+        ['shuttle_sprint', ['sprint', 'conditioning']],
+        ['sled_push', ['conditioning']],
+        ['cat_cow', ['mobility']],
+      ]
+      const shown = work.filter(([slug, tags]) =>
+        tempoOf({ ...goblet, tempo: '2.1.2', exercise: { slug, tags } })
+      )
+      expect(shown).toEqual([])
+    })
+
+    it("gives way to the exercise's own instructions, even where an old session has one", () => {
+      const timed = { ...goblet.exercise, instructions: 'Lower for 3-5 seconds.' }
+      const controlled = { ...goblet.exercise, instructions: 'Lower the bar with control.' }
+      expect(tempoOf({ ...goblet, tempo: '2.1.2', exercise: timed })).toBeUndefined()
+      expect(tempoOf({ ...goblet, tempo: 'x.x.x', exercise: controlled })).toBeUndefined()
+      // a controlled lowering agrees with a tempo counted in seconds
+      expect(tempoOf({ ...goblet, tempo: '2.1.2', exercise: controlled })).toBeTruthy()
     })
   })
 
@@ -700,7 +768,7 @@ describe('exerciseDetailData', () => {
       exercise: { ...lunge, restSeconds: 60 },
       primaryLabel: null,
     })
-    expect(data.detail).toBe('Rest 1:00')
+    expect(data.terms).toEqual([{ id: 'rest', text: 'Rest 1:00' }])
     expect(JSON.stringify(data)).not.toMatch(/1RM|%/)
   })
 
@@ -710,7 +778,7 @@ describe('exerciseDetailData', () => {
       summary: null,
       prescription: '3 × 30s',
       prescriptionLabel: '3 sets of 30 seconds',
-      detail: null,
+      terms: [],
       cues: [],
     })
   })

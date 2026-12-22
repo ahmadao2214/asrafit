@@ -26,8 +26,8 @@ export interface DetailSheetProps<T> {
 }
 
 /**
- * One lift, opened from Workout detail as a sheet over it: the form demo, the
- * prescription and the coaching cues. Reading only. Start Workout, under the
+ * One lift, opened from Workout detail as a sheet over it: the prescription
+ * with its tempo, the form demo and the coaching cues. Reading only. Start Workout, under the
  * sheet, is the one control that starts. The sheet drops its content when it
  * closes, so the live figure and its GPU work go with it.
  */
@@ -69,14 +69,16 @@ export function LiftSheet({
       {data ? (
         <YStack gap="$3" testID={testID}>
           {data.summary ? <Supporting>{data.summary}</Supporting> : null}
-          <ExerciseDemoCard
-            slug={demoSlug}
-            sport={sport}
-            scheme={scheme}
-            athlete={athlete}
-            testID={`${testID}-figure`}
-          />
-          <ExerciseDetailCards data={data} prescriptionInWords testID={testID} />
+          {/* The figure is taller than what is left of the sheet: the numbers go first */}
+          <ExerciseDetailCards data={data} prescriptionInWords testID={testID}>
+            <ExerciseDemoCard
+              slug={demoSlug}
+              sport={sport}
+              scheme={scheme}
+              athlete={athlete}
+              testID={`${testID}-figure`}
+            />
+          </ExerciseDetailCards>
         </YStack>
       ) : null}
     </SystemSheet>
