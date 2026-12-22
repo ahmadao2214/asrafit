@@ -4,6 +4,8 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Builder · A session saves how many workouts its program week planned, and "weeks completed" adds up those shares once an athlete's days have changed · a calendar week can hold two sets of days, a program week only one (#266).
+- 2026-12-21 · Builder · A check-in's new days don't count for the streak in a calendar week that already had a workout before it · the athlete can't add workouts to a week they finished under the old days (#266).
 - 2026-12-21 · Builder · A check-in that starts a phase again adds an entry at its week 1 to a program's dated training days, and only when the program already has that record · the dates alone can't tell a repeat's weeks from the first run's when an athlete is ahead of the calendar. Old entries stay, so the streak judges past weeks by the days they had (#266, `convex/trainingDays.ts`).
 - 2026-12-21 · Lead · Days chosen for the next phase wait in their own field, `nextPhaseDays`, with no phase or date, and the check-in moves them into the record · in one list a choice for later could count as history or change the phase under way (Astra's review of #455).
 - 2026-12-21 · Builder · A check-in keeps copying the first training days to its new intake · they place the weeks before the record's first entry; the record decides every week after it (#266).

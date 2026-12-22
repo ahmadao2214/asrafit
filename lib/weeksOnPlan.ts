@@ -99,29 +99,6 @@ function countPerWeek(
   return perWeek
 }
 
-/**
- * How many whole weeks of training the workouts add up to, each one measured
- * by the days planned in the week it was done. A workout in a week that
- * planned none adds nothing.
- */
-export function weeksOfWorkouts({
-  completedAt,
-  plannedInWeek,
-  timezoneOffsetMinutes,
-}: {
-  completedAt: readonly number[]
-  plannedInWeek: (week: number) => number
-  timezoneOffsetMinutes: number
-}): number {
-  let weeks = 0
-  for (const [week, count] of countPerWeek(completedAt, timezoneOffsetMinutes)) {
-    const planned = plannedInWeek(week)
-    if (planned > 0) weeks += count / planned
-  }
-  // Thirds don't add up to exactly one
-  return Math.floor(weeks + 1e-9)
-}
-
 /** Consecutive weeks on plan, up to and including this week if it's on plan */
 export function weeksOnPlan({
   completedAt,

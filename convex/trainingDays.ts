@@ -21,7 +21,7 @@ import type { Doc } from './_generated/dataModel'
 import { anchorsAfterCheckIn, phaseAnchor, type CalendarAnchors } from './blockCompletion'
 import { isoDate } from './athleteClock'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
-import { datesInWeek } from '../lib/weeksOnPlan'
+import { dateToDayNumber, datesInWeek, toLocalDayNumber, weekOf } from '../lib/weeksOnPlan'
 
 export type Phase = 'GPP' | 'SPP' | 'SSP'
 export type ProgramWeek = { phase: Phase; week: number }
@@ -244,19 +244,74 @@ export function changedSlots(program: DaysProgram, intake: DaysIntake) {
   }
 }
 
+/** A finished workout, as far as weeks need it. */
+type FinishedWorkout = {
+  startedAt: number
+  completedAt?: number
+  redo?: boolean
+  scalingSnapshot?: { workoutsInWeek?: number }
+}
+
 /**
- * Monday-to-Sunday weeks (see lib/weeksOnPlan) of an athlete whose days
- * changed. Undefined without a record.
+ * How many whole program weeks finished workouts add up to. Each is a share
+ * of the program week it was planned in, so a week is one when it is done,
+ * whatever dates it ran on and however often a phase is repeated. A workout
+ * from before days could change didn't save its week's number: `perWeek`, by
+ * the first days, applies.
  */
-export function calendarWeeks(program: DaysProgram, intake: DaysIntake) {
+export function weeksOfWorkouts(
+  sessions: readonly Pick<FinishedWorkout, 'scalingSnapshot'>[],
+  perWeek: number
+): number {
+  const weeks = sessions.reduce(
+    (sum, session) => sum + 1 / Math.max(1, session.scalingSnapshot?.workoutsInWeek ?? perWeek),
+    0
+  )
+  // Thirds don't add up to exactly one
+  return Math.floor(weeks + 1e-9)
+}
+
+/**
+ * The calendar weeks (see lib/weeksOnPlan) of an athlete whose days changed.
+ * Undefined without a record. Pass the finished workouts to judge the weeks
+ * that had one before a check-in.
+ */
+export function calendarWeeks(
+  program: DaysProgram,
+  intake: DaysIntake,
+  finished?: { sessions: readonly FinishedWorkout[]; timezoneOffsetMinutes: number }
+) {
   if (!hasDayRecord(program)) return undefined
   const sets = daySets(program)
-  const daysOn = (date: string) =>
-    sets.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
-  /** The workouts a week began with, whatever changed during it. */
-  const atStart = (week: number) => daysOn(datesInWeek(week)[0]).length
+  const daysOn = (date: string, from: readonly TrainingDaySet[] = sets) =>
+    from.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
+  /**
+   * Whether a check-in started this set in a week that already had a workout
+   * of the run before it. That workout's own week planned another number;
+   * it was done by the check-in's date, or the day after where the athlete's
+   * day is ahead of the server's.
+   */
+  const startedAfterTraining = (set: TrainingDaySet, week: number) =>
+    set.week === 1 &&
+    !!finished?.sessions.some((s) => {
+      const day = toLocalDayNumber(s.completedAt ?? s.startedAt, finished.timezoneOffsetMinutes)
+      return (
+        !s.redo &&
+        weekOf(day) === week &&
+        day <= dateToDayNumber(set.startDate) + 1 &&
+        (s.scalingSnapshot?.workoutsInWeek ?? intakeDays(intake).length) !== set.days.length
+      )
+    })
+  /**
+   * The workouts a week began with, whatever changed during it. A check-in
+   * can start new days on the week's first date, after that day's workout:
+   * the week still began with the days before it.
+   */
+  const atStart = (week: number) => {
+    const before = sets.filter((set) => !startedAfterTraining(set, week))
+    return daysOn(datesInWeek(week)[0], before).length
+  }
   return {
-    atStart,
     /**
      * The workouts due in a week, by the days in force on each date. A change
      * during the week can lower that but never raise it: a check-in after the

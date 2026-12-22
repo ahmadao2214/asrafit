@@ -6,6 +6,7 @@ import { advanceFinishedWorkout } from './userPrograms'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion } from './programCompletion'
 import { startDoseProfile } from './startPlan'
+import { workoutCounts, type Phase as ProgramPhase } from './trainingDays'
 import { athleteDayArgs } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
 import { getActiveIdentity, getContinuityUser, getCurrentUser } from './authHelpers'
@@ -895,12 +896,18 @@ export const startSession = mutation({
     const savedPick = (cascade?.slotOverrides ?? plan.completion.override?.slotOverrides)?.find(
       (pick) => slotKey(pick) === scheduledKey
     )
+    const week = {
+      phase: (plan.slot?.phase as ProgramPhase | undefined) ?? userProgram.currentPhase,
+      week: plan.slot?.week ?? userProgram.currentWeek,
+    }
+    const intake = await ctx.db.get(userProgram.intakeResponseId)
     const scalingSnapshot = {
       categoryId: profile.categoryId,
       yearsOfExperience: profile.yearsOfExperience,
       doseVersion: profile.doseVersion,
       templateWeek: profile.templateWeek,
       slotKey: scheduledKey,
+      workoutsInWeek: workoutCounts(userProgram, intake).workoutsInWeek(week),
       fallbackFor: savedPick?.templateId !== template._id ? savedPick?.templateId : undefined,
       phase: template.phase,
       ageGroup: normalizeAgeGroup(profile.ageGroup),

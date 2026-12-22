@@ -616,6 +616,10 @@ export default defineSchema({
         // The scheduled occurrence selected at Start, including a fallback
         // when a saved swap was unavailable. Older sessions infer their slot.
         slotKey: v.optional(v.string()),
+        // How many workouts that slot's week planned, so a finished week adds
+        // up to one whatever the training days change to later. Missing on
+        // sessions from before days could change: the intake's days apply.
+        workoutsInWeek: v.optional(v.number()),
         // Only this unavailable pick was superseded by the default at Start.
         fallbackFor: v.optional(v.id('program_templates')),
         warmupPrescriptions: v.optional(

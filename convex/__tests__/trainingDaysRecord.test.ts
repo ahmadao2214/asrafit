@@ -44,9 +44,10 @@ async function setup(
     weeksPerPhase = 4,
     nextPhaseDays,
     days = [1, 3, 5],
-  }: { weeksPerPhase?: number; nextPhaseDays?: number[]; days?: number[] } = {}
+    start: firstDay = 7,
+  }: { weeksPerPhase?: number; nextPhaseDays?: number[]; days?: number[]; start?: number } = {}
 ) {
-  now = at(7, 9)
+  now = at(firstDay, 9)
   const t = convexTest(schema, modules)
   const { programId, templates } = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {
@@ -542,6 +543,40 @@ describe('a phase longer than four weeks, whose weeks share templates', () => {
     expect((await s.t.run((ctx) => ctx.db.get(sessionId)))?.redo).not.toBe(true)
   })
 
+  it('and counts beside the new slot, as it does with its slot saved', async () => {
+    const s = await setup(undefined, { weeksPerPhase: 5 })
+    for (const [name, day] of WEEKS_1_AND_2.slice(0, 4)) await s.train(name, day)
+    await s.train('W2D4', 15)
+    await s.forgetSlots()
+    await s.change({ trainingDaySets: [FOUR_FROM_WEEK_3] })
+    for (const [name, day] of [
+      ...WEEKS_1_AND_2.slice(4),
+      ['W2D1', 21],
+      ['W2D2', 22],
+      ['W2D3', 24],
+      ['W2D4', 26],
+      ...WEEKS_3_AND_4.slice(0, -1).map(([name, day]) => [name, day + 7] as const),
+    ] as const)
+      await s.train(name, day)
+    expect((await s.status())?.completionStats).toMatchObject({ expected: 18, completed: 18 })
+  })
+
+  it('a workout with no saved slot still counts no more often than it did before', async () => {
+    const s = await setup(undefined)
+    await s.train('W3D1', 8)
+    await s.train('W3D1', 9)
+    await s.train('W3D1', 10)
+    await s.forgetSlots()
+    await s.t.run(async (ctx) => {
+      for (const session of await ctx.db.query('gpp_workout_sessions').collect())
+        await ctx.db.patch(session._id, { redo: undefined })
+    })
+    await s.endPhase('GPP')
+    expect((await s.status())?.completionStats).toMatchObject({ expected: 12, completed: 1 })
+    await s.change({ trainingDaySets: [set('GPP', 4, 28, [1, 4])] })
+    expect((await s.status())?.completionStats).toMatchObject({ expected: 11, completed: 1 })
+  })
+
   it('choosing days for the next phase leaves this phase’s count alone', async () => {
     const s = await setup(undefined, { weeksPerPhase: 5 })
     // The fourth workout in place of the third, in both weeks that share it
@@ -715,6 +750,63 @@ describe('check-ins with a record', () => {
     expect(await s.summary(35)).toMatchObject(done)
   })
 
+  it('a repeat right after a Monday workout keeps that week and its streak', async () => {
+    const s = await setup(undefined, { days: [1] })
+    for (const [week, day] of [7, 14, 21, 28].entries()) await s.train(`W${week + 1}D1`, day)
+    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4 }
+    expect(await s.summary(28)).toMatchObject(done)
+    await s.change({ nextPhaseDays: [1, 3, 5] })
+    await s.checkIn(28, 'repeat')
+    expect((await s.program()).trainingDaySets).toEqual([set('GPP', 1, 28, [1, 3, 5])])
+    expect(await s.summary(28)).toMatchObject(done)
+    expect(await s.summary(35)).toMatchObject(done)
+    // The week after it asks for all three
+    await s.train('W1D1', 35)
+    expect((await s.summary(42))?.weeksOnPlan).toBe(0)
+  })
+
+  // The first day of a Sunday-to-Saturday week, and the last of a Monday one
+  it('a repeat right after a Sunday workout keeps that week and its streak', async () => {
+    const s = await setup(undefined, { days: [0], start: 6 })
+    for (const [week, day] of [6, 13, 20, 27].entries()) await s.train(`W${week + 1}D1`, day)
+    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4 }
+    expect(await s.summary(27)).toMatchObject(done)
+    await s.change({ nextPhaseDays: [1, 3, 5] })
+    await s.checkIn(27, 'repeat')
+    expect(await s.summary(27)).toMatchObject(done)
+    expect(await s.summary(28)).toMatchObject(done)
+  })
+
+  it('a change midway through a later week leaves the check-in’s days for its start', async () => {
+    // Two a week, a check-in to three, then one a week from Friday the 25th
+    const s = await setup([set('GPP', 1, 11, [1, 3, 5]), set('GPP', 3, 25, [5])], {
+      days: [1, 4],
+      start: 11,
+    })
+    for (const [name, day] of [
+      ['W1D1', 11],
+      ['W1D2', 14],
+      ['W1D3', 16],
+      ['W2D1', 18],
+      ['W2D2', 21],
+      ['W3D1', 25],
+    ] as const)
+      await s.train(name, day)
+    // Monday, Wednesday and Friday were due that week, and two were done
+    expect((await s.summary(25))?.weeksOnPlan).toBe(1)
+    expect((await s.summary(29))?.weeksOnPlan).toBe(0)
+  })
+
+  it('a check-in on a Monday before any workout asks for the new days that week', async () => {
+    const s = await setup(undefined, { days: [1] })
+    for (const [week, day] of [7, 14, 21, 28].entries()) await s.train(`W${week + 1}D1`, day)
+    await s.change({ nextPhaseDays: [1, 3, 5] })
+    await s.checkIn(35)
+    await s.train('SPP W1D1', 37)
+    expect((await s.summary(37))?.weeksOnPlan).toBe(4)
+    expect((await s.summary(42))?.weeksOnPlan).toBe(0)
+  })
+
   it('leaves a program with no record without one', async () => {
     const s = await setup(undefined)
     await s.endPhase('GPP')
@@ -745,5 +837,65 @@ describe('the streak across a change', () => {
     ] as const)
       await s.train(name, day)
     expect((await s.summary(35))?.weeksOnPlan).toBe(4)
+  })
+})
+
+describe('weeks completed across a change', () => {
+  /** Every workout of a phase, done on its planned date. */
+  const trainPhase = async (s: Awaited<ReturnType<typeof setup>>) => {
+    for (const { name, on } of (await s.shown(7)).filter((w) => w.phase === 'GPP'))
+      await s.train(name, on)
+  }
+
+  // Weeks that don't start on a Monday put a change in the middle of a calendar week
+  it.each([
+    ['Monday, Wednesday and Friday to Friday', [1, 3, 5], 25, [5], 8],
+    ['Thursday to every day', [4], 24, [0, 1, 2, 3, 4, 5, 6], 16],
+  ])('a Thursday start, %s: four program weeks are four', async (_, days, from, next, total) => {
+    const s = await setup([set('GPP', 3, from, next)], { days, start: 10 })
+    await trainPhase(s)
+    expect((await s.status())?.completionStats).toMatchObject({ expected: total, completed: total })
+    expect(await s.summary(39)).toMatchObject({ weeksCompleted: 4, blocksCompleted: 1 })
+  })
+
+  it('counts workouts from before the change by the first days', async () => {
+    const s = await setup(undefined, { days: [4], start: 10 })
+    await s.train('W1D1', 10)
+    await s.train('W2D1', 17)
+    // Sessions saved by the app before it recorded their week
+    await s.forgetSlots()
+    await s.change({ trainingDaySets: [set('GPP', 3, 24, [0, 1, 2, 3, 4, 5, 6])] })
+    expect(await s.summary(18)).toMatchObject({ weeksCompleted: 2 })
+    for (let day = 1; day <= 6; day++) await s.train(`W3D${day}`, 23 + day)
+    expect(await s.summary(29)).toMatchObject({ weeksCompleted: 2 })
+    await s.train('W3D7', 30)
+    expect(await s.summary(30)).toMatchObject({ weeksCompleted: 3 })
+  })
+
+  it('a workout swapped to a changed week while open counts by that week', async () => {
+    // Three a week, then one from week 3
+    const s = await setup([set('GPP', 3, 21, [1])])
+    const { sessionId } = await s.start('W1D1', 7)
+    const slots = {
+      clerkId: 'clerk_d',
+      slotA: { phase: 'GPP' as const, week: 1, day: 1 },
+      slotB: { phase: 'GPP' as const, week: 3, day: 1 },
+    }
+    const { version } = await s.t.query(internal.chatHands.previewSwap, slots)
+    expect(
+      await s.t.mutation(internal.chatHands.commitSwap, {
+        ...slots,
+        version: version!,
+        accepted: true,
+      })
+    ).toMatchObject({ written: true })
+    const session = (await s.t.run((ctx) => ctx.db.get(sessionId)))!
+    expect(session.scalingSnapshot?.slotKey).toBe('GPP-3-1')
+    now = at(7, 13)
+    await s.me.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId,
+      exercises: session.exercises,
+    })
+    expect(await s.summary(8)).toMatchObject({ weeksCompleted: 1 })
   })
 })

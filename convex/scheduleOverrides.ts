@@ -4,6 +4,7 @@ import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion } from './programCompletion'
 import { slotKey } from './blockCompletion'
+import { workoutCounts } from './trainingDays'
 import { startDoseProfile } from './startPlan'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
@@ -706,8 +707,14 @@ export async function applyWorkoutSwap(
           ? slotA
           : null
     if (destination) {
+      const intake = await ctx.db.get(program.intakeResponseId)
       await ctx.db.patch(open._id, {
-        scalingSnapshot: { ...snapshot, slotKey: slotKey(destination), fallbackFor: undefined },
+        scalingSnapshot: {
+          ...snapshot,
+          slotKey: slotKey(destination),
+          workoutsInWeek: workoutCounts(program, intake).workoutsInWeek(destination),
+          fallbackFor: undefined,
+        },
       })
     }
   }
