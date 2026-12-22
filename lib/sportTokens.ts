@@ -85,109 +85,74 @@ export type SportTheme = {
   instrumentBackground: Token
 }
 
-// The first three are the play-final marker inks and stay exact:
-// basketball #E8762D, soccer #45C27A, track #EE5D47.
-export const HUE: Readonly<Record<SportSlug, number>> = {
-  basketball: 49.013,
-  soccer: 154.358,
-  'track-sprints-jumps': 31.072,
-  football: 58,
-  baseball: 26,
-  softball: 102,
-  volleyball: 252,
-  tennis: 118,
-  badminton: 188,
-  racquetball: 268,
-  pickleball: 127,
-  lacrosse: 215,
-  'field-hockey': 168,
-  rugby: 142,
-  'ultimate-frisbee': 42,
-  cricket: 22,
-  'ice-hockey': 232,
-  swimming: 222,
-  diving: 205,
-  'track-distance': 244,
-  'cross-country': 148,
-  golf: 138,
-  wrestling: 18,
-  'martial-arts': 285,
-  gymnastics: 322,
-  cheerleading: 352,
-  weightlifting: 35,
-  'general-fitness': 178,
-}
+/**
+ * Ember, the one AsraFit accent, for every sport: the pen on each board, and its
+ * three phase strengths. Train is the pen itself. The sport changes the court,
+ * never the colour.
+ */
+const ACCENT = {
+  chalkboard: { build: '#e74416', train: '#fb5d35', sharpen: '#fca48d' },
+  whiteboard: { build: '#c53911', train: '#a92f0d', sharpen: '#6e1c05' },
+} as const satisfies Record<Scheme, Record<'build' | 'train' | 'sharpen', string>>
 
-const BLUE_HUE = 250
+/** The board carries no accent, so the pen is the only colour on it. */
+const BOARD = {
+  chalkboard: '#181512',
+  whiteboard: '#f4f1ee',
+} as const satisfies Record<Scheme, string>
+
+/**
+ * The F in the app icon and the launch drawing. Both are part of the installed
+ * app, so they stay copper until a native build redraws them. Use it only beside
+ * that artwork.
+ */
+export const LAUNCH_COPPER = {
+  chalkboard: '#d8875b',
+  whiteboard: '#884b28',
+} as const satisfies Record<Scheme, string>
+
 const NEUTRAL_HUE = 70
 
-const RECIPE = {
-  chalkboard: {
-    markerL: 0.7,
-    markerFraction: 0.62,
-    boardL: 0.2,
-    boardFraction: 0.22,
-    inkL: 0.27,
-    chalkL: 0.93,
-    instrumentL: 0.16,
-    neutralC: 0.012,
-  },
-  whiteboard: {
-    markerL: 0.48,
-    markerFraction: 0.75,
-    boardL: 0.96,
-    boardFraction: 0.12,
-    inkL: 0.25,
-    chalkL: 0.95,
-    instrumentL: 0.98,
-    neutralC: 0.01,
-  },
+const NEUTRAL_RECIPE = {
+  chalkboard: { inkL: 0.27, chalkL: 0.93, instrumentL: 0.16, neutralC: 0.012 },
+  whiteboard: { inkL: 0.25, chalkL: 0.95, instrumentL: 0.98, neutralC: 0.01 },
 } as const
 
-function sportColor(l: number, fraction: number, h: number): Token {
-  const c = fraction * maxChroma(l, h)
-  return { l, c, h, hex: oklchToHex(l, c, h) }
+function token(hex: string): Token {
+  return { ...channels(hex), hex }
 }
 
 function neutralColor(l: number, c: number): Token {
   return { l, c, h: NEUTRAL_HUE, hex: oklchToHex(l, c, NEUTRAL_HUE) }
 }
 
-function neutralsFor(scheme: Scheme) {
-  const recipe = RECIPE[scheme]
+function paletteFor(scheme: Scheme) {
+  const recipe = NEUTRAL_RECIPE[scheme]
+  const accent = ACCENT[scheme]
+  const ink = neutralColor(recipe.inkL, recipe.neutralC)
+  const chalk = neutralColor(recipe.chalkL, recipe.neutralC)
   return {
-    ink: neutralColor(recipe.inkL, recipe.neutralC),
-    chalk: neutralColor(recipe.chalkL, recipe.neutralC),
-    instrumentBackground: neutralColor(recipe.instrumentL, recipe.neutralC),
+    phases: [token(accent.build), token(accent.train), token(accent.sharpen)] as const,
+    roles: {
+      marker: token(accent.train),
+      boardSurface: token(BOARD[scheme]),
+      ink,
+      chalk,
+      // Decision 5: the button face is chalk on a chalkboard and ink on a whiteboard.
+      button: scheme === 'chalkboard' ? chalk : ink,
+      instrumentBackground: neutralColor(recipe.instrumentL, recipe.neutralC),
+    },
   }
 }
 
-const NEUTRALS: Record<Scheme, ReturnType<typeof neutralsFor>> = {
-  chalkboard: neutralsFor('chalkboard'),
-  whiteboard: neutralsFor('whiteboard'),
+const PALETTE: Readonly<Record<Scheme, ReturnType<typeof paletteFor>>> = {
+  chalkboard: paletteFor('chalkboard'),
+  whiteboard: paletteFor('whiteboard'),
 }
 
+/** The six paint roles. Only the scheme changes them; the sport is passed through. */
 export function sportTheme(sport: Sport, scheme: Scheme): SportTheme {
-  const recipe = RECIPE[scheme]
-  const hue = HUE[resolveSportSlug(sport)]
-  const neutrals = NEUTRALS[scheme]
-  // Decision 5: the button face is chalk on a chalkboard and ink on a whiteboard.
-  const button = scheme === 'chalkboard' ? neutrals.chalk : neutrals.ink
-  return {
-    sport,
-    scheme,
-    marker: sportColor(recipe.markerL, recipe.markerFraction, hue),
-    boardSurface: sportColor(recipe.boardL, recipe.boardFraction, hue),
-    ink: neutrals.ink,
-    chalk: neutrals.chalk,
-    button,
-    instrumentBackground: neutrals.instrumentBackground,
-  }
-}
-
-export function blueProbe(scheme: Scheme): Token {
-  const recipe = RECIPE[scheme]
-  return sportColor(recipe.markerL, recipe.markerFraction, BLUE_HUE)
+  return { sport, scheme, ...PALETTE[scheme].roles }
 }
 
 // Move lightness only. Chroma stays the same fraction of the ceiling at the new lightness.
@@ -258,17 +223,19 @@ export type ContrastPair = readonly [
 ]
 
 /**
- * The AA pairs every sport board must clear: the four sport pairs, then muted
- * body text on the board.
+ * The AA pairs both boards must clear: the four paint pairs, the label on the
+ * one filled accent (Today's LIVE tag), then muted body text on the board.
  */
 export function sportContrastPairs(sport: Sport, scheme: Scheme): readonly ContrastPair[] {
   const theme = sportTheme(sport, scheme)
   const body = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+  const label = scheme === 'chalkboard' ? theme.ink.hex : theme.chalk.hex
   return [
     ['body-on-board', body, theme.boardSurface.hex, 4.5],
     ['body-on-instrument', body, theme.instrumentBackground.hex, 4.5],
     ['marker-line-on-board', theme.marker.hex, theme.boardSurface.hex, 3],
     ['hero-on-instrument', theme.marker.hex, theme.instrumentBackground.hex, 4.5],
+    ['live-label-on-marker', label, theme.marker.hex, 4.5],
     [
       'muted-on-board',
       blendHex(body, theme.boardSurface.hex, MUTED_ALPHA),
@@ -291,38 +258,10 @@ const PHASE_STEP: Readonly<Record<PhaseKey, 0 | 1 | 2>> = {
 }
 
 /**
- * How far Build and Sharpen move the marker's lightness from Train's, per
- * scheme. Train is the marker itself. Only lightness moves: the hue and the
- * chroma fraction stay the sport's.
+ * Program's one phase allowance (DESIGN.md): the accent at three strengths, one
+ * per phase. Used only by the season ruler and the scorebug's numeral; never a
+ * phase fill. Each reads at 4.5:1 on the board and the same for every sport.
  */
-export const PHASE_MARKER_SHIFT: Readonly<Record<Scheme, readonly [number, number, number]>> = {
-  whiteboard: [0.06, 0, -0.14],
-  chalkboard: [-0.08, 0, 0.12],
-}
-
-/** The phase marker clears this against the board: it colours a numeral and a tally mark. */
-export const PHASE_MARKER_MINIMUM = 4.5
-
-/**
- * Program's one phase allowance (DESIGN.md): the sport's marker, stepped in
- * lightness across Build, Train and Sharpen on the sport's one hue. Used only
- * by the season ruler and the scorebug's numeral; never a phase fill. Every
- * step is repaired, lightness only, until it reads at 4.5:1 on the board.
- */
-export function phaseMarker(sport: Sport | string, scheme: Scheme, phase: PhaseKey): Token {
-  const slug = resolveSportSlug(sport)
-  const theme = sportTheme(slug, scheme)
-  const recipe = RECIPE[scheme]
-  const shift = PHASE_MARKER_SHIFT[scheme][PHASE_STEP[phase] ?? 1]
-  const l = Math.round((recipe.markerL + shift) * 1000) / 1000
-  const shifted = shift === 0 ? theme.marker : sportColor(l, recipe.markerFraction, theme.marker.h)
-  const board = theme.boardSurface.hex
-  if (contrastRatio(shifted.hex, board) >= PHASE_MARKER_MINIMUM) return shifted
-  // Walk lightness away from the board, with the same recipe the colour is made from.
-  const away = theme.boardSurface.l > l ? -1 : 1
-  const h = theme.marker.h
-  const repaired =
-    walk(l, away, h, recipe.markerFraction, board, PHASE_MARKER_MINIMUM) ??
-    walk(l, -away, h, recipe.markerFraction, board, PHASE_MARKER_MINIMUM)
-  return repaired === null ? shifted : sportColor(repaired, recipe.markerFraction, h)
+export function phaseMarker(_sport: Sport | string, scheme: Scheme, phase: PhaseKey): Token {
+  return PALETTE[scheme].phases[PHASE_STEP[phase] ?? 1]
 }
