@@ -85,7 +85,6 @@ describe('a program with no record', () => {
     expect(workoutCounts(program(), mismatch).workoutsInPhase('GPP')).toBe(16)
     expect(trainingSchedule(program(), mismatch).workoutsInPhase('GPP')).toBe(12)
     expect(workoutCounts(program(), null).workoutsInPhase('GPP')).toBe(16)
-    expect(workoutCounts(program(), null, 3).workoutsInPhase('GPP')).toBe(12)
   })
 
   it('reads a date with the anchor that owns its phase, current phase first', () => {
@@ -181,20 +180,30 @@ describe('a record of days', () => {
     expect(schedule.slotAt('GPP', 10)).toEqual(at('GPP', 4, 1))
     expect(schedule.slotOn(date(26))).toEqual(at('GPP', 3, 4))
     expect(schedule.slotOn(date(23))).toBeNull()
-    // Weeks filled: 3, 3, 4, 4, then 4 each, and round again
-    expect([2, 3, 6, 9, 10, 14, 46, 49].map(schedule.weeksFilledBy)).toEqual([
-      0, 1, 2, 2, 3, 4, 12, 13,
-    ])
   })
 
-  it('a set can start in week 1 of a later phase', () => {
-    const schedule = trainingSchedule(
-      program({ trainingDaySets: [set('SPP', 1, 35, [2, 4])] }),
+  it('an entry that names no days changes nothing', () => {
+    const before = trainingSchedule(program(), MON_WED_FRI)
+    const empty = trainingSchedule(
+      program({ trainingDaySets: [set('GPP', 3, 21, [])], nextPhaseDays: [] }),
       MON_WED_FRI
     )
+    expect(empty.slots.map((s) => isoDate(empty.dateOf(s)))).toEqual(
+      before.slots.map((s) => isoDate(before.dateOf(s)))
+    )
+  })
+
+  it('days chosen for the next phase leave the current one alone', () => {
+    const schedule = trainingSchedule(program({ nextPhaseDays: [2, 4] }), MON_WED_FRI)
     expect(datesOf(schedule, 'GPP', 4)).toEqual([28, 30, 32])
+    expect(schedule.workoutsInPhase('GPP')).toBe(12)
     expect(datesOf(schedule, 'SPP', 1)).toEqual([36, 38])
     expect(datesOf(schedule, 'SSP', 1)).toEqual([64, 66])
+    // In the last phase they are for the next cycle, which isn't on this calendar
+    const last = { currentPhase: 'SSP' as const, trainingDaySets: [set('GPP', 3, 21, [1, 4])] }
+    const before = trainingSchedule(program(last), MON_WED_FRI)
+    const after = trainingSchedule(program({ ...last, nextPhaseDays: [2] }), MON_WED_FRI)
+    expect(after.slots.map(after.dateOf)).toEqual(before.slots.map(before.dateOf))
   })
 
   it('the later of two sets for the same week wins', () => {
@@ -303,17 +312,26 @@ describe('a check-in with a record', () => {
     )
   })
 
-  it('days saved for the next phase start on the check-in date', () => {
-    const saved = program({ trainingDaySets: [set('SPP', 1, 35, [2, 4])] })
+  it('days chosen for the next phase start on the check-in date', () => {
+    const saved = program({ trainingDaySets: [change], nextPhaseDays: [2, 4] })
     const spp = checkIn(saved, 'SPP', 44)
-    expect(spp.trainingDaySets).toEqual([set('SPP', 1, 44, [2, 4])])
+    expect(spp.trainingDaySets).toEqual([change, set('SPP', 1, 44, [2, 4])])
+    expect(spp.nextPhaseDays).toBeUndefined()
     const schedule = trainingSchedule(spp, MON_WED_FRI)
-    expect(datesOf(schedule, 'GPP', 4)).toEqual([28, 30, 32])
+    expect(datesOf(schedule, 'GPP', 4)).toEqual([28, 29, 31, 33])
     expect(datesOf(schedule, 'SPP', 1)).toEqual([45, 50])
-    // Repeating the phase instead: they are the latest days, so they apply now
-    const again = trainingSchedule(checkIn(saved, 'GPP', 44), MON_WED_FRI)
-    expect(datesOf(again, 'GPP', 1)).toEqual([45, 50])
-    expect(again.workoutsInPhase('GPP')).toBe(8)
+    // Repeating the phase instead, or starting a new cycle: they apply there
+    const again = checkIn(saved, 'GPP', 44)
+    expect(again.trainingDaySets).toEqual([change, set('GPP', 1, 44, [2, 4])])
+    expect(trainingSchedule(again, MON_WED_FRI).workoutsInPhase('GPP')).toBe(8)
+    const cycle = checkIn({ ...saved, currentPhase: 'SSP' }, 'GPP', 98)
+    expect(cycle.trainingDaySets).toEqual([change, set('GPP', 1, 98, [2, 4])])
+  })
+
+  it('a first choice made for the next phase starts the record', () => {
+    const spp = checkIn(program({ nextPhaseDays: [2, 4] }), 'SPP', 44)
+    expect(spp.trainingDaySets).toEqual([set('SPP', 1, 44, [2, 4])])
+    expect(datesOf(trainingSchedule(spp, MON_WED_FRI), 'GPP', 4)).toEqual([28, 30, 32])
   })
 })
 
@@ -340,9 +358,7 @@ describe('workouts planned in a Monday-to-Sunday week', () => {
     expect([56, 63, 98].map((d) => planned({ trainingDaySets: cycle }, d))).toEqual([3, 1, 1])
   })
 
-  it('ignores days saved for a phase that has not started', () => {
-    const trainingDaySets = [set('SPP', 1, 35, [2])]
-    expect(planned({ trainingDaySets }, 35)).toBe(3)
-    expect(planned({ trainingDaySets, currentPhase: 'SPP' }, 35)).toBe(1)
+  it('ignores days chosen for a phase that has not started', () => {
+    expect(planned({ nextPhaseDays: [2] }, 35)).toBe(3)
   })
 })

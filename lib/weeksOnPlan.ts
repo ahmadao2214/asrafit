@@ -86,6 +86,42 @@ export function localDayArgs(now: Date = new Date()): {
   }
 }
 
+/** How many workouts fall in each Monday-to-Sunday week. */
+function countPerWeek(
+  completedAt: readonly number[],
+  timezoneOffsetMinutes: number
+): Map<number, number> {
+  const perWeek = new Map<number, number>()
+  for (const ts of completedAt) {
+    const week = weekOf(toLocalDayNumber(ts, timezoneOffsetMinutes))
+    perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
+  }
+  return perWeek
+}
+
+/**
+ * How many whole weeks of training the workouts add up to, each one measured
+ * by the days planned in the week it was done. A workout in a week that
+ * planned none adds nothing.
+ */
+export function weeksOfWorkouts({
+  completedAt,
+  plannedInWeek,
+  timezoneOffsetMinutes,
+}: {
+  completedAt: readonly number[]
+  plannedInWeek: (week: number) => number
+  timezoneOffsetMinutes: number
+}): number {
+  let weeks = 0
+  for (const [week, count] of countPerWeek(completedAt, timezoneOffsetMinutes)) {
+    const planned = plannedInWeek(week)
+    if (planned > 0) weeks += count / planned
+  }
+  // Thirds don't add up to exactly one
+  return Math.floor(weeks + 1e-9)
+}
+
 /** Consecutive weeks on plan, up to and including this week if it's on plan */
 export function weeksOnPlan({
   completedAt,
@@ -99,11 +135,7 @@ export function weeksOnPlan({
   const target = (week: number) =>
     Math.min(7, Math.max(1, Math.round(plannedInWeek?.(week) ?? workoutsPerWeek) || 1))
 
-  const perWeek = new Map<number, number>()
-  for (const ts of completedAt) {
-    const week = weekOf(toLocalDayNumber(ts, timezoneOffsetMinutes))
-    perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
-  }
+  const perWeek = countPerWeek(completedAt, timezoneOffsetMinutes)
 
   // Walk only the weeks with sessions, so the work is bounded by the session
   // count whatever dates the caller sends

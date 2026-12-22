@@ -59,6 +59,9 @@ export async function loadProgramCompletion(
   const planned = hasDayRecord(program)
     ? plannedSlots(program, await ctx.db.get(program.intakeResponseId))
     : undefined
+  const plannedKeys =
+    planned &&
+    new Set(programLayout(layoutTemplates, [], weeksPerPhase).filter(planned).map(slotKey))
   const defaultAt = (slot: SlotRef) =>
     defaults.get(slotKey({ ...slot, week: mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) }))
 
@@ -99,6 +102,12 @@ export async function loadProgramCompletion(
           (!s.templateSnapshot || s.templateSnapshot.phase === program.currentPhase)))
   )
   type Session = (typeof counted)[number]
+  // An extra, done in a slot the athlete's days leave out, is history. It
+  // can't fill the same workout in a week that plans it since.
+  const fillsAnySlot = (session: Session) => {
+    const key = session.scalingSnapshot?.slotKey
+    return !plannedKeys || !key || plannedKeys.has(key)
+  }
   const recorded = new Map<string, Session>()
   for (const session of counted) {
     const key = session.scalingSnapshot?.slotKey
@@ -108,7 +117,7 @@ export async function loadProgramCompletion(
   // Reserve known occurrences before assigning remaining sessions in order.
   // An earlier fallback must never take a later swap's completed session.
   function match(layout: LayoutSlot[], known: Map<string, Session>) {
-    if (!known.size) return doneSlots(layout, counted)
+    if (!known.size) return doneSlots(layout, counted.filter(fillsAnySlot))
     const reserved = new Set<Session>()
     const unfilled = layout.filter((slot) => {
       const session = known.get(slotKey(slot))
@@ -118,7 +127,7 @@ export async function loadProgramCompletion(
     })
     const done = doneSlots(
       unfilled,
-      counted.filter((session) => !reserved.has(session))
+      counted.filter((session) => !reserved.has(session) && fillsAnySlot(session))
     )
     for (const [key, session] of known) if (reserved.has(session)) done.set(key, session)
     return done

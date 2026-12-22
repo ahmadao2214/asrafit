@@ -21,7 +21,7 @@ import { isWarmupExercise } from '../lib/executionOrder'
 import {
   daysAfterCheckIn,
   defaultTrainingDays,
-  plannedSlots,
+  hasDayRecord,
   workoutCounts,
   workoutsInCalendarWeek,
   type WorkoutCounts,
@@ -29,7 +29,7 @@ import {
 import { loadProgramCompletion } from './programCompletion'
 import { endAccessUnlessEligible } from './assistantAccess'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
-import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
+import { weeksOfWorkouts, weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
@@ -281,9 +281,13 @@ export const getProgressSummary = query({
     const trainingDaysPerWeek = intake?.preferredTrainingDaysPerWeek ?? 3
 
     // Calculate weeks and blocks completed
-    const counts = workoutCounts(program, intake, 3)
-    const weeksCompleted = counts.weeksFilledBy(completedSessions.length)
-    const blocksCompleted = Math.floor(weeksCompleted / counts.weeksPerPhase)
+    const completedAt = completedSessions.map((s) => s.completedAt ?? s.startedAt)
+    const plannedInWeek = workoutsInCalendarWeek(program, intake)
+    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+    const weeksCompleted = plannedInWeek
+      ? weeksOfWorkouts({ completedAt, plannedInWeek, ...localDay })
+      : Math.floor(completedSessions.length / trainingDaysPerWeek) || 0
+    const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
 
     return {
       // Scheduled workout pointer (HYBRID MODEL)
@@ -309,9 +313,9 @@ export const getProgressSummary = query({
       // Consistency: consecutive weeks on plan, derived from the sessions
       // (lib/weeksOnPlan). user_progress is never written, so it isn't read.
       weeksOnPlan: weeksOnPlan({
-        completedAt: completedSessions.map((s) => s.completedAt ?? s.startedAt),
+        completedAt,
         workoutsPerWeek: intake?.selectedTrainingDays?.length || trainingDaysPerWeek,
-        plannedInWeek: workoutsInCalendarWeek(program, intake),
+        plannedInWeek,
         ...localDay,
         pausedAt: program.pausedAt,
       }),
@@ -908,25 +912,23 @@ function completedInBlock(
     status: string
     startedAt: number
     completedAt?: number
-    templateSnapshot?: { phase?: string; week?: number; day?: number }
+    templateSnapshot?: { phase?: string; week?: number }
   }[],
   phase: 'GPP' | 'SPP' | 'SSP',
   blockStartedAt: number,
   weeksPerPhase: number,
-  planned: ReturnType<typeof plannedSlots>
+  runsInPlan?: ReadonlyMap<string, number>
 ): number {
   // A workout counts as many times as the block plans it, no more: a redo
   // doesn't stand in for a workout that was skipped. With more than four
-  // weeks a phase, some template weeks run twice (see weekMapping), and when
-  // the athlete's days changed between them, a workout may be in only one. One
-  // the block doesn't plan (picked from the plan by hand) counts once.
-  const plannedRuns = (templateWeek = 0, day = 0) => {
-    let runs = 0
-    for (let week = 1; week <= weeksPerPhase; week++) {
-      if (mapUserWeekToTemplateWeek(week, weeksPerPhase) !== templateWeek) continue
-      if (!planned || planned({ phase, week, day })) runs++
-    }
-    return Math.max(1, runs)
+  // weeks a phase, some template weeks run twice (see weekMapping). One the
+  // block doesn't plan (picked from the plan by hand) counts once.
+  // `runsInPlan` holds the runs of an athlete whose days changed: weeks that
+  // share templates can then plan different workouts.
+  const plannedRuns = new Map<number, number>()
+  for (let week = 1; week <= weeksPerPhase; week++) {
+    const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
+    plannedRuns.set(templateWeek, (plannedRuns.get(templateWeek) ?? 0) + 1)
   }
   const done = new Map<string, number>()
   for (const s of sessions) {
@@ -942,7 +944,10 @@ function completedInBlock(
   for (const s of sessions) {
     const runs = done.get(s.templateId)
     if (runs === undefined) continue
-    count += Math.min(runs, plannedRuns(s.templateSnapshot?.week, s.templateSnapshot?.day))
+    const planned = runsInPlan
+      ? runsInPlan.get(s.templateId)
+      : plannedRuns.get(s.templateSnapshot?.week ?? 0)
+    count += Math.min(runs, planned ?? 1)
     done.delete(s.templateId)
   }
   return count
@@ -1036,6 +1041,22 @@ async function completedBlockSlots(
   return completed
 }
 
+/** How many slots of a phase hold each workout, swaps included. */
+async function runsInPlan(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  counts: WorkoutCounts,
+  phase: Doc<'user_programs'>['currentPhase']
+) {
+  const { workoutAt } = await loadProgramCompletion(ctx, program)
+  const runs = new Map<string, number>()
+  for (let position = 0; position < counts.workoutsInPhase(phase); position++) {
+    const id = workoutAt(counts.slotAt(phase, position))?._id
+    if (id) runs.set(id, (runs.get(id) ?? 0) + 1)
+  }
+  return runs
+}
+
 async function checkInCount(
   ctx: QueryCtx,
   program: Doc<'user_programs'>,
@@ -1056,7 +1077,7 @@ async function checkInCount(
     phase,
     program.phaseStartDate,
     counts.weeksPerPhase,
-    plannedSlots(program, intake)
+    hasDayRecord(program) ? await runsInPlan(ctx, program, counts, phase) : undefined
   )
   if (
     count < expected &&

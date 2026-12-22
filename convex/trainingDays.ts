@@ -10,9 +10,12 @@
  *
  * One rule reads it: the last entry that starts at or before the week (or the
  * date) is in force. A check-in that starts a phase again appends an entry at
- * its week 1 (`trainingDaySetsAfterCheckIn`), which outranks the entries of
- * the earlier run by that same rule. The intake answers only for weeks before
- * the first entry, so a check-in's copy of the old days never outranks one.
+ * its week 1 (`daysAfterCheckIn`), which outranks the entries of the earlier
+ * run by that same rule. The intake answers only for weeks before the first
+ * entry, so a check-in's copy of the old days never outranks one.
+ *
+ * The record holds nothing about a phase still to come. Days chosen for the
+ * next one wait in `user_programs.nextPhaseDays` until its check-in.
  */
 import type { Doc } from './_generated/dataModel'
 import { anchorsAfterCheckIn, phaseAnchor, type CalendarAnchors } from './blockCompletion'
@@ -29,7 +32,12 @@ export const PHASES: readonly Phase[] = ['GPP', 'SPP', 'SSP']
 
 type DaysProgram = Pick<
   Doc<'user_programs'>,
-  'currentPhase' | 'createdAt' | 'calendarAnchors' | 'weeksPerPhase' | 'trainingDaySets'
+  | 'currentPhase'
+  | 'createdAt'
+  | 'calendarAnchors'
+  | 'weeksPerPhase'
+  | 'trainingDaySets'
+  | 'nextPhaseDays'
 >
 type DaysIntake = Pick<
   Doc<'intake_responses'>,
@@ -55,8 +63,16 @@ export function defaultTrainingDays(daysPerWeek: number | undefined): number[] {
 const intakeDays = (intake: DaysIntake) =>
   intake?.selectedTrainingDays ?? defaultTrainingDays(intake?.preferredTrainingDaysPerWeek)
 
-export const hasDayRecord = (program: Pick<DaysProgram, 'trainingDaySets'>) =>
-  !!program.trainingDaySets?.length
+type DayRecord = Pick<DaysProgram, 'trainingDaySets' | 'nextPhaseDays'>
+
+/** The entries, without one that names no days: it can't place a workout. */
+const daySets = (program: DayRecord) =>
+  (program.trainingDaySets ?? []).filter((set) => set.days.length > 0)
+const nextDays = (program: DayRecord) =>
+  program.nextPhaseDays?.length ? program.nextPhaseDays : undefined
+
+export const hasDayRecord = (program: DayRecord) =>
+  daySets(program).length > 0 || nextDays(program) !== undefined
 
 function startOfDay(date: Date): Date {
   const result = new Date(date)
@@ -108,28 +124,12 @@ function countsFrom(weeksPerPhase: number, workoutsInWeek: (at: ProgramWeek) => 
         left -= workoutsInWeek({ phase, week: week++ })
       return { phase, week, day: left + 1 }
     },
-    /** Whole program weeks that this many workouts fill, from the first week. */
-    weeksFilledBy: (workouts: number): number => {
-      const weeks = PHASES.flatMap((phase) =>
-        Array.from({ length: weeksPerPhase }, (_, i) => workoutsInWeek({ phase, week: i + 1 }))
-      )
-      const perProgram = weeks.reduce((sum, n) => sum + n, 0)
-      if (!(perProgram > 0)) return 0
-      let filled = Math.floor(workouts / perProgram) * weeks.length
-      let left = workouts % perProgram
-      for (const n of weeks) {
-        if (left < n) break
-        left -= n
-        filled++
-      }
-      return filled
-    },
   }
 }
 
 /** The set in force in a program week: the last one that starts at or before it. */
 function daySetAt(program: DaysProgram, at: ProgramWeek): TrainingDaySet | undefined {
-  return program.trainingDaySets?.findLast((set) => !isBefore(at, set))
+  return daySets(program).findLast((set) => !isBefore(at, set))
 }
 
 function isBefore(a: ProgramWeek, b: ProgramWeek): boolean {
@@ -143,12 +143,12 @@ function isBefore(a: ProgramWeek, b: ProgramWeek): boolean {
  *
  * Without a record this counts the intake's `preferredTrainingDaysPerWeek`,
  * as it always has, and not the days on the calendar; the two are saved
- * together and only differ on hand-made or damaged records. `fallback` is for
+ * together and only differ on hand-made or damaged records. Four is for
  * a program whose intake is missing.
  */
-export function workoutCounts(program: DaysProgram, intake: DaysIntake, fallback = 4) {
+export function workoutCounts(program: DaysProgram, intake: DaysIntake) {
   if (hasDayRecord(program)) return trainingSchedule(program, intake)
-  const perWeek = intake?.preferredTrainingDaysPerWeek ?? fallback
+  const perWeek = intake?.preferredTrainingDaysPerWeek ?? 4
   return countsFrom(program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE, () => perWeek)
 }
 
@@ -161,7 +161,10 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
   const weekNumber = ({ phase, week }: ProgramWeek) =>
     PHASES.indexOf(phase) * weeksPerPhase + week - 1
 
-  const trainingDays = (at: ProgramWeek) => daySetAt(program, at)?.days ?? intakeDays(intake)
+  const trainingDays = (at: ProgramWeek) =>
+    (PHASES.indexOf(at.phase) > current ? nextDays(program) : undefined) ??
+    daySetAt(program, at)?.days ??
+    intakeDays(intake)
   const counts = countsFrom(weeksPerPhase, (at) => trainingDays(at).length)
 
   /**
@@ -240,7 +243,7 @@ export function workoutsInCalendarWeek(
   intake: DaysIntake
 ): ((week: number) => number) | undefined {
   if (!hasDayRecord(program)) return undefined
-  const sets = program.trainingDaySets!.filter((set, i, all) => !isPending(all, i, program))
+  const sets = daySets(program)
   return (week) =>
     datesInWeek(week).filter((date) => {
       const days = sets.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
@@ -248,38 +251,28 @@ export function workoutsInCalendarWeek(
     }).length
 }
 
-/** A set saved for a phase the athlete hasn't started: its date is a guess. */
-function isPending(
-  sets: readonly TrainingDaySet[],
-  index: number,
-  program: Pick<DaysProgram, 'currentPhase'>
-): boolean {
-  const set = sets[index]
-  return (
-    PHASES.indexOf(set.phase) > PHASES.indexOf(program.currentPhase) &&
-    // Not one from an earlier cycle, which a later entry has replaced
-    !sets.slice(index + 1).some((later) => !isBefore(set, later))
-  )
-}
-
 /**
- * The anchors and the record after a check-in that starts `nextPhase` at
- * `startedAt`. Without a record, `anchorsAfterCheckIn` as it is.
+ * What a check-in that starts `nextPhase` at `startedAt` changes. Without a
+ * record, only the anchors (`anchorsAfterCheckIn`).
  *
- * The days in force carry on. When they were saved for a week the new run
- * reaches again (a repeat, a new cycle) or for a phase it only starts now,
- * they get an entry of their own at week 1, on the real start date. Past
- * entries stay, for the dates and the streak of the weeks they covered.
+ * The days in force carry on, or the ones chosen for the next phase take
+ * over. They get an entry of their own at week 1, on the real start date,
+ * when they are new or were last set for a week this run reaches again (a
+ * repeat, a new cycle). Earlier entries stay as they are, for the dates and
+ * the streak of the weeks they covered.
  */
 export function daysAfterCheckIn(
   program: DaysProgram,
   intake: DaysIntake,
   nextPhase: Phase,
   startedAt: number
-): { calendarAnchors: CalendarAnchors; trainingDaySets?: TrainingDaySet[] } {
-  const sets = program.trainingDaySets
+): {
+  calendarAnchors: CalendarAnchors
+  trainingDaySets?: TrainingDaySet[]
+  nextPhaseDays?: undefined
+} {
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-  if (!sets?.length)
+  if (!hasDayRecord(program))
     return { calendarAnchors: anchorsAfterCheckIn(program, nextPhase, startedAt, weeksPerPhase) }
 
   // A set can start its week on another weekday than the anchor's, so the
@@ -300,13 +293,25 @@ export function daysAfterCheckIn(
   )
 
   const first: ProgramWeek = { phase: nextPhase, week: 1 }
+  const sets = daySets(program)
   const latest = sets[sets.length - 1]
-  const begun = sets.filter((_, i) => !isPending(sets, i, program))
-  if (isBefore(latest, first)) return { calendarAnchors, trainingDaySets: begun }
-  const started = { ...program, currentPhase: nextPhase, calendarAnchors, trainingDaySets: [] }
+  const chosen = nextDays(program)
+  if (!chosen && isBefore(latest, first)) return { calendarAnchors }
+  const started = {
+    ...program,
+    currentPhase: nextPhase,
+    calendarAnchors,
+    trainingDaySets: [],
+    nextPhaseDays: undefined,
+  }
   const startDate = isoDate(trainingSchedule(started, intake).weekStart(first))
   return {
     calendarAnchors,
-    trainingDaySets: [...begun, { ...first, startDate, days: latest.days }],
+    trainingDaySets: [
+      ...(program.trainingDaySets ?? []),
+      { ...first, startDate, days: chosen ?? latest.days },
+    ],
+    // Clears the field
+    nextPhaseDays: undefined,
   }
 }

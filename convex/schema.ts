@@ -481,6 +481,9 @@ export default defineSchema({
         })
       )
     ),
+    // Days chosen in a phase's last week. The check-in decides which phase
+    // comes next and when, so it dates them and moves them into the record.
+    nextPhaseDays: v.optional(v.array(v.number())),
 
     // Pause/Freeze (2+ weeks absence = restart)
     pausedAt: v.optional(v.number()),
