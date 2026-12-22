@@ -5,6 +5,7 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { buildFinishClapDeck } from '../../lib/workoutScreens'
 import { CoachSealBoard } from '../board/CoachSealBoard'
+import { FirstRunAboutScreen } from '../screens/onboarding/FirstRunAboutScreen'
 import { SystemSheet } from '../system/SystemSheet'
 import {
   __resetSessionReplayForTests,
@@ -28,6 +29,7 @@ jest.mock('react-native-reanimated', () => ({
   ...jest.requireActual('../../jest/reanimatedMock'),
   useReducedMotion: () => true,
 }))
+jest.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
 const FLAG = 'EXPO_PUBLIC_SENTRY_MOBILE_REPLAY'
@@ -72,6 +74,28 @@ function seal() {
   )
 }
 
+function about() {
+  const ignore = () => {}
+  return render(
+    <FirstRunAboutScreen
+      sport="basketball"
+      scheme="chalkboard"
+      birthMonth=""
+      birthYear=""
+      ageAnswered={false}
+      onChangeBirthMonth={ignore}
+      onChangeBirthYear={ignore}
+      onContactSupport={ignore}
+      onSelectYears={ignore}
+      onSelectStrengthTrainingExperience={ignore}
+      gender="female"
+      onSelectGender={ignore}
+      onContinue={ignore}
+    />,
+    { wrapper: Providers }
+  )
+}
+
 afterEach(() => {
   __resetSessionReplayForTests()
   delete process.env[FLAG]
@@ -81,6 +105,7 @@ describe('Replay masks on screens that may be recorded', () => {
   it.each([
     ['a sheet', sheet, 'sheet-dialog'],
     ['the workout seal', seal, 'seal-static'],
+    ['the First Run gender question', about, 'about-gender'],
   ])('cover %s in a build with the switch', (_name, draw, content) => {
     process.env[FLAG] = '1'
     const mask = draw().getByTestId('replay-mask', HIDDEN)
@@ -90,6 +115,7 @@ describe('Replay masks on screens that may be recorded', () => {
   it.each([
     ['a sheet', sheet, 'sheet-dialog'],
     ['the workout seal', seal, 'seal-static'],
+    ['the First Run gender question', about, 'about-gender'],
   ])('add nothing to %s in every other build', (_name, draw, content) => {
     const { getByTestId, queryByTestId } = draw()
     expect(getByTestId(content, HIDDEN)).toBeTruthy()

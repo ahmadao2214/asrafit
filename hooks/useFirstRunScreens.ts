@@ -25,6 +25,8 @@ import {
   seasonWeeksArg,
   skillLevelLabel,
 } from '../lib/firstRun'
+import { athleteForGender } from '../lib/exerciseFigure/athlete'
+import { clearFirstRunGender, setFirstRunGender, useFirstRunGender } from '../lib/firstRunGender'
 import { categoryFor } from '../lib/firstRunPayoff'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
@@ -41,6 +43,7 @@ import {
   shownTrainingDays,
   sportIdForSlug,
 } from '../lib/firstRunScreens'
+import { genderToSave } from '../lib/gender'
 import { selectionFeedback } from '../lib/haptics'
 import type { SportSlug } from '../lib/sportTokens'
 import { useFirstRunDraft } from './useFirstRunDraft'
@@ -418,6 +421,9 @@ export const BIRTH_INVALID_MESSAGE = 'Check your birth month and year.'
  * an age group (`lib/ageCheck.ts`), which is saved with the check's version,
  * and the fields are cleared. An underage answer clears any group and
  * restricts the step on this device (`lib/ageCheckRestriction.ts`).
+ *
+ * The optional gender is held in memory too (`lib/firstRunGender.ts`), never in
+ * the draft or analytics, and Continue never waits for it.
  */
 export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
   const { router, editing, scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } =
@@ -430,6 +436,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
       if (skippedEquipment) router.replace(href(STEP_ROUTES.equipment))
     }, [skippedEquipment, router])
   )
+  const gender = useFirstRunGender()
   const [birthMonth, setBirthMonth] = useState('')
   const [birthYear, setBirthYear] = useState('')
   const [birthError, setBirthError] = useState<string | undefined>()
@@ -512,6 +519,11 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
         selectionFeedback()
         void save({ strengthTrainingExperience: next })
       },
+      gender,
+      onSelectGender: (next) => {
+        selectionFeedback()
+        setFirstRunGender(next)
+      },
       onContactSupport: () => void WebBrowser.openBrowserAsync(LEGAL_URLS.support),
       onContinue: async () => {
         if (!years || !strengthTrainingExperience || checking.current) return
@@ -542,6 +554,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
             }
             clearBirth()
             if (result.status === 'underage') {
+              clearFirstRunGender()
               const restricted = await ageCheckRestriction.restrict()
               setRestrictedUntil(restricted.restricted ? restricted.retryAt : null)
               await save({ ageGroup: undefined, ageCheck: undefined, ageCheckedMonth: undefined })
@@ -584,9 +597,10 @@ export type AdaptedReveal =
  */
 export function useFirstRunReveal(): AdaptedReveal {
   const base = useFirstRunBase()
-  const { router, scheme, draft, sport, ready, scorebug } = base
+  const { router, scheme, draft, sport, ready } = base
   const { categoryId, templates } = useFirstRunWeek(base)
   const now = useCurrentDate()
+  const gender = useFirstRunGender()
   const complete = !!draft && isComplete(draft.answers)
   useReachStep('reveal', ready && complete)
   if (!draft) return { state: 'loading' }
@@ -600,7 +614,7 @@ export function useFirstRunReveal(): AdaptedReveal {
   }
   if (!ready) return { state: 'loading' }
 
-  const edit = (step: 'sport' | 'season' | 'days' | 'equipment') => () =>
+  const edit = (step: 'sport' | 'season' | 'days' | 'equipment' | 'about') => () =>
     router.push(editHref(STEP_ROUTES[step]))
 
   return {
@@ -610,7 +624,6 @@ export function useFirstRunReveal(): AdaptedReveal {
     props: {
       sport,
       scheme,
-      scorebug: { ...scorebug, now },
       trainingDays: shownTrainingDays(answers.trainingDays),
       // A draft from before the equipment step trained at the gym.
       equipment: equipmentAnswer(answers),
@@ -624,6 +637,10 @@ export function useFirstRunReveal(): AdaptedReveal {
       onEditSeason: edit('season'),
       onEditDays: edit('days'),
       onEditEquipment: edit('equipment'),
+      ageGroup: answers.ageGroup,
+      gender,
+      athlete: athleteForGender(gender && genderToSave(gender)),
+      onEditAbout: edit('about'),
     },
   }
 }

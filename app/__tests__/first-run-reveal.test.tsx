@@ -1,10 +1,13 @@
 import React from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { Dimensions, StyleSheet } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TextScalePreview } from '../../components/system'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
+import { payoff } from '../../jest/payoffFigureMock'
 import { renderedText, resetRouter, router } from '../../jest/firstRunRouteMocks'
+import type { FirstRunPayoffFigureProps } from '../../components/exercise-figure/FirstRunPayoffFigure'
 import { analytics } from '../../lib/analytics'
+import type { PayoffPhaseInfo } from '../../lib/exerciseFigure/chalk/payoffSequence'
 import {
   checkMonth,
   dayLabel,
@@ -13,6 +16,7 @@ import {
   seasonStartForWeeks,
   type CompleteFirstRunAnswers,
 } from '../../lib/firstRun'
+import { clearFirstRunGender, setFirstRunGender } from '../../lib/firstRunGender'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -47,12 +51,9 @@ jest.mock('lottie-react-native', () => {
 })
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced }))
-jest.mock('../../components/exercise-figure/ExerciseDemoFigure', () => {
-  const { View: MockView } = jest.requireActual('react-native')
-  return {
-    ExerciseDemoFigure: (props: object) => <MockView testID="exercise-figure" {...props} />,
-  }
-})
+jest.mock('../../components/exercise-figure/FirstRunPayoffFigure', () =>
+  jest.requireActual('../../jest/payoffFigureMock')
+)
 // The sheet's own flow is covered in first-run-save.test.tsx.
 jest.mock('../../hooks/useSavePlanSheet', () => {
   const ReactActual = jest.requireActual('react')
@@ -100,19 +101,30 @@ const press = (id: string) =>
     fireEvent.press(screen.getByTestId(id))
   })
 const figure = () => {
-  // Never more than one live figure, whatever the stage is showing.
-  const figures = screen.getAllByTestId('exercise-figure', hidden)
+  // Never more than one live figure.
+  const figures = screen.getAllByTestId('first-run-payoff-figure', hidden)
   expect(figures).toHaveLength(1)
-  return figures[0].props
+  return figures[0].props as FirstRunPayoffFigureProps
 }
-const source = () => at('stage-source').props.children
-const halo = () => screen.queryByTestId('trip-day-halo', hidden)
-const pressed = (id: string) => at(id).props['aria-pressed']
+/** The figure reaches a beat, and tells the page as the real one does. */
+const reach = (info: Partial<PayoffPhaseInfo>) =>
+  act(async () => {
+    payoff.info = { ...payoff.info, ...info }
+    figure().onPhaseChange?.(payoff.info.phase, payoff.info)
+    figure().onBeatChange?.(payoff.info.beat, payoff.info)
+  })
+const chosen = () =>
+  [0, 1, 2].filter((i) => at(`phase-${i}`).props.accessibilityState.selected === true)
+const fill = (i: number) => StyleSheet.flatten(at(`phase-${i}-fill`).props.style)
 
-const value = (row: string) => screen.getByTestId(`first-run-reveal-${row}-value`).props.children
+const value = (row: string) => at(`${row}-value`).props.children
+const openAnswers = () => press('first-run-reveal-edit-answers')
+const openWeek = () => press('first-run-reveal-preview-week')
 
 beforeEach(() => {
   testDraft.reset()
+  clearFirstRunGender()
+  payoff.reset()
   resetRouter()
   mockNextLabel = undefined
   mockReduced = true
@@ -136,12 +148,10 @@ describe('the plan’s first week, asked of the server', () => {
     mockTemplates = new Error('Could not find public function')
     await testDraft.seed({ answers })
     await show()
-    expect([0, 1, 2].map((i) => at(`workout-${i}-name`).props.children)).toEqual([
-      'Lower Body A',
-      'Upper Body A',
-      'Power & Conditioning',
-    ])
-    expect(at('workout-0-minutes').props.children).toBe('42 min')
+    await openWeek()
+    for (const [i, name] of ['Lower Body A', 'Upper Body A', 'Power & Conditioning'].entries())
+      expect(at(`workout-${i}`)).toHaveTextContent(name, { exact: false })
+    expect(at('workout-0')).toHaveTextContent('~42 min', { exact: false })
     expect(screen.getByTestId('first-run-reveal-save-plan')).toBeTruthy()
   })
 
@@ -214,44 +224,36 @@ describe('First Run reveal', () => {
     expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)/equipment?edit=1')
   })
 
-  it('shows the plan over the answers it is made from', async () => {
+  const open = async (over: object = {}) => {
+    await testDraft.seed({ answers: { ...answers, ageGroup: '18-35', ...over } })
+    await show()
+  }
+
+  it('shows who the plan is for and how big it is, and nothing of the old court', async () => {
     await testDraft.seed({ answers })
     await show()
-    expect(at('category').props.children).toBe('POWER')
-    expect(at('level').props.children).toBe('Novice · starting level')
+    expect(at('category').props.children).toBe('POWER · NOVICE')
     // 15 weeks out is five a phase; three days a week makes 45.
-    expect(at('countdown').props.accessibilityLabel).toMatch(
-      /^45 sessions to first game, \w{3} \d+, 15 weeks$/
-    )
-    expect(at('count-value').props.children).toBe('45')
+    expect(at('headline').props.children).toBe('45 sessions to first game')
     expect([0, 1, 2].map((i) => at(`phase-${i}`).props.accessibilityLabel)).toEqual([
       'Build, weeks 1 to 5, 15 sessions',
       'Train, weeks 6 to 10, 15 sessions',
       'Sharpen, weeks 11 to 15, 15 sessions',
     ])
-    expect(value('sport')).toBe('Basketball')
-    expect(value('season')).toBe(formatSeasonDate(answers.seasonStart!))
-    expect(value('days')).toBe('Mon / Wed / Fri')
-    // A draft from before the equipment step trains at the gym.
-    expect(value('equipment')).toBe('Full gym')
+    for (const id of ['first-run-board', 'first-run-reveal-answers', 'first-run-reveal-week'])
+      expect(screen.queryByTestId(id, hidden)).toBeNull()
     expect(testDraft.current.current()?.lastStep).toBe('reveal')
   })
 
-  it('names the gear saved under Some equipment, and paints the chosen sport', async () => {
-    await testDraft.seed({
-      answers: {
-        ...answers,
-        sportId: 'soccer',
-        equipmentSetup: { mode: 'home', gear: ['dumbbell', 'band'] },
-        equipmentPreset: 'home',
-        homeGear: ['dumbbell', 'band'],
-      },
-    })
-    await show()
-    expect(value('sport')).toBe('Soccer')
-    expect(at('category').props.children).toBe('ENDURANCE')
-    expect(value('equipment')).toBe('Dumbbells, Bands')
-    expect(figure()).toMatchObject({ sport: 'soccer' })
+  it('names a block with no season, and never a price or a coach’s phase code', async () => {
+    await open({ seasonStart: null })
+    expect(at('headline').props.children).toBe('36 sessions · 12-week block')
+    await openWeek()
+    const text = renderedText(screen.toJSON())
+    expect(text).toMatch(/Lower Body A/)
+    expect(text).not.toMatch(/\$/)
+    expect(text).not.toMatch(/\b(GPP|SPP|SSP)\b/)
+    expect(text).not.toMatch(/\brings?\b/i)
   })
 
   it('finishes a draft saved before the strength question', async () => {
@@ -262,250 +264,224 @@ describe('First Run reveal', () => {
     expect(screen.getByTestId('first-run-reveal-save-plan')).toBeTruthy()
   })
 
-  it('names a block with no season, and never a price or a coach’s phase code', async () => {
-    await testDraft.seed({ answers: { ...answers, seasonStart: null } })
-    await show()
-    expect(at('countdown').props.accessibilityLabel).toBe('36 sessions, 12-week block')
-    const text = renderedText(screen.toJSON())
-    expect(text).not.toMatch(/\$/)
-    expect(text).not.toMatch(/\b(GPP|SPP|SSP)\b/)
-    expect(text).not.toMatch(/\brings?\b/i)
-  })
-
-  describe('the stage', () => {
-    const open = async (over: object = {}, textScale?: number) => {
-      await testDraft.seed({ answers: { ...answers, ageGroup: '18-35', ...over } })
-      await show(textScale)
-    }
-
-    it('opens on Build with one figure, and takes no turns', async () => {
-      await open()
-      expect(source()).toBe('Build · Wks 1–5')
-      expect(pressed('phase-0')).toBe(true)
-      expect(figure()).toMatchObject({ slug: 'goblet_squat', paused: false })
-      expect(figure()).not.toHaveProperty('turnLabel')
-      expect(at('stage-exercise').props.children).toBe('Goblet Squat')
-      expect(screen.queryByTestId('first-run-reveal-back-to-phases')).toBeNull()
+  describe('the athlete', () => {
+    it('performs the chosen sport and category', async () => {
+      await open({ sportId: 'soccer' })
+      expect(figure()).toMatchObject({
+        sport: 'soccer',
+        categoryId: 1,
+        athlete: 'standard',
+        paused: false,
+      })
+      expect(at('category').props.children).toBe('ENDURANCE · NOVICE')
     })
 
-    it('shows a phase on the stage and on the court', async () => {
+    it.each([
+      ['female', 'female'],
+      ['male', 'standard'],
+      ['prefer_not_to_say', 'standard'],
+    ] as const)('for %s is the %s one', async (gender, athlete) => {
+      setFirstRunGender(gender)
+      await open()
+      expect(figure().athlete).toBe(athlete)
+    })
+
+    it('fills about half of the screen', async () => {
+      await open()
+      const { height } = Dimensions.get('window')
+      expect(figure().height).toBeGreaterThanOrEqual(Math.floor(height * 0.5))
+      expect(figure().height).toBeLessThanOrEqual(Math.ceil(height * 0.56))
+    })
+
+    it('rests behind each sheet, and goes on after', async () => {
+      await open()
+      await openWeek()
+      expect(figure().paused).toBe(true)
+      await press('first-run-reveal-week-done')
+      expect(figure().paused).toBe(false)
+      await openAnswers()
+      expect(figure().paused).toBe(true)
+      await press('first-run-reveal-answers-done')
+      await press('first-run-reveal-save-plan')
+      expect(figure().paused).toBe(true)
+    })
+
+    it('leads the words and the phases', async () => {
+      await open()
+      expect(at('cue').props.children).toBe('Master the base.')
+      expect(chosen()).toEqual([0])
+      await reach({ phase: 'train', beat: 'jump', cue: 'train', progress: [1, 0.2, 0] })
+      expect(at('cue').props.children).toBe('Add speed.')
+      expect(chosen()).toEqual([1])
+      await reach({ phase: 'sharpen', beat: 'dunk', cue: 'sharpen', progress: [1, 1, 0.5] })
+      expect(at('cue').props.children).toBe('Take it to the rim.')
+      expect(chosen()).toEqual([2])
+      expect([0, 1, 2].map((i) => fill(i).width)).toEqual(['100%', '100%', '50%'])
+      await reach({ phase: 'build', beat: 'rest', cue: 'ready', progress: [1, 1, 1] })
+      expect(at('cue').props.children).toBe('Week 1 starts here.')
+    })
+
+    it.each([
+      ['its first game', answers.seasonStart, 'Take it to your first game.'],
+      ['game speed with no season', null, 'Bring it to game speed.'],
+    ])('takes another sport to %s', async (_to, seasonStart, line) => {
+      await open({ sportId: 'soccer', seasonStart })
+      await reach({ phase: 'sharpen', beat: 'jump', cue: 'sharpen' })
+      expect(at('cue').props.children).toBe(line)
+    })
+
+    it('shows the phase that is tapped', async () => {
       await open()
       await press('first-run-reveal-phase-1')
-      expect(source()).toBe('Train · Wks 6–10')
-      expect(figure().slug).toBe('box_jump')
-      expect([0, 1, 2].map((i) => pressed(`phase-${i}`))).toEqual([false, true, false])
-      expect(screen.getByTestId('trip-leg-1', hidden).props.strokeWidth).toBe(4.4)
-      expect(halo()).toBeNull()
+      expect(payoff.selectPhase.mock.calls).toEqual([['train']])
+      expect(chosen()).toEqual([1])
     })
 
-    it('shows a workout everywhere at once, and comes back to the phase it left', async () => {
-      const announce = jest
-        .spyOn(AccessibilityInfo, 'announceForAccessibility')
-        .mockImplementation(() => {})
+    it('holds still with Reduce Motion, with nothing to replay and the lines drawn', async () => {
       await open()
+      await reach({ phase: 'build', progress: [1, 0, 0] })
+      screen.rerender(reveal())
+      expect(screen.queryByTestId('first-run-reveal-replay')).toBeNull()
+      expect(fill(0).width).toBe('100%')
+      const frames = jest.spyOn(globalThis, 'requestAnimationFrame')
       await press('first-run-reveal-phase-2')
-      await press('first-run-reveal-workout-1')
-      expect(announce).toHaveBeenLastCalledWith('Upper Body A. Push-Up')
-      announce.mockRestore()
-      expect(source()).toMatch(/^\w{3}, \w{3} \d+ · Upper Body A$/)
-      expect(figure().slug).toBe('push_up')
-      expect(pressed('workout-1')).toBe(true)
-      expect([0, 1, 2].map((i) => pressed(`phase-${i}`))).toEqual([false, false, false])
-      // The court rings the day, the cue dims the others, and the bracket marks the session.
-      expect(halo()).toBeTruthy()
-      const dimmed = [1, 3, 5].filter((day) => at(`daycue-${day}`).props.style.opacity !== 1)
-      expect(dimmed).toHaveLength(2)
-      expect(at('tick-now')).toBeTruthy()
+      expect(chosen()).toEqual([2])
+      expect(frames).not.toHaveBeenCalled()
+      frames.mockRestore()
+    })
+  })
 
-      await press('first-run-reveal-back-to-phases')
-      expect(source()).toBe('Sharpen · Wks 11–15')
-      expect(halo()).toBeNull()
-      expect(screen.queryByTestId('first-run-reveal-tick-now', hidden)).toBeNull()
+  describe('in motion', () => {
+    let frames: Map<number, FrameRequestCallback>
+    let request: jest.SpyInstance
+    let cancel: jest.SpyInstance
+    beforeEach(() => {
+      mockReduced = false
+      frames = new Map()
+      let id = 0
+      request = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((tick) => {
+        frames.set(++id, tick)
+        return id
+      })
+      cancel = jest
+        .spyOn(globalThis, 'cancelAnimationFrame')
+        .mockImplementation((frame) => void frames.delete(frame as number))
+    })
+    afterEach(() => {
+      screen.unmount()
+      request.mockRestore()
+      cancel.mockRestore()
+    })
+    const runFrame = () =>
+      act(async () => {
+        const due = [...frames.values()]
+        frames.clear()
+        for (const tick of due) tick(0)
+      })
+
+    it('fills the lines from the athlete’s own clock, and fades one that goes out', async () => {
+      await open()
+      payoff.info = { ...payoff.info, progress: [0.4, 0, 0] }
+      await runFrame()
+      screen.rerender(reveal())
+      expect(fill(0)).toMatchObject({ width: '40%', opacity: 1 })
+      payoff.info = { ...payoff.info, progress: [0, 0, 0] }
+      await runFrame()
+      screen.rerender(reveal())
+      expect(fill(0)).toMatchObject({ width: '40%', opacity: 0 })
     })
 
-    it('steps through the phases, and through the week, round to the start', async () => {
+    it('asks for no frames behind a sheet', async () => {
       await open()
-      await press('first-run-reveal-stage-prev')
-      expect(source()).toMatch(/^Sharpen/)
-      await press('first-run-reveal-stage-next')
-      expect(source()).toMatch(/^Build/)
-      await press('first-run-reveal-workout-2')
-      await press('first-run-reveal-stage-next')
-      expect(source()).toMatch(/Lower Body A$/)
-      expect(pressed('workout-0')).toBe(true)
+      await openWeek()
+      await runFrame()
+      payoff.info = { ...payoff.info, progress: [0.9, 0, 0] }
+      await runFrame()
+      screen.rerender(reveal())
+      expect(fill(0).width).toBe('0%')
     })
 
-    it('lists the week in date order, from the next training day', async () => {
+    it('replays', async () => {
       await open()
-      const now = new Date()
-      const first = firstTrainingDate([1, 3, 5], now)
-      const label = dayLabel(first, now)
-      expect(at('week-title').props.children).toBe(
-        `Week 1 · Starts ${label.startsWith('To') ? label.toLowerCase() : label}`
-      )
-      expect([0, 1, 2].map((i) => at(`workout-${i}-name`).props.children)).toEqual([
-        'Lower Body A',
-        'Upper Body A',
-        'Power & Conditioning',
-      ])
+      await press('first-run-reveal-replay')
+      expect(payoff.replay).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('the first week', () => {
+    it('is in date order from the next training day, over the three phases', async () => {
+      await open()
+      await openWeek()
+      const first = firstTrainingDate([1, 3, 5], new Date())
+      const date = first.toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      })
+      expect(at('workout-0')).toHaveTextContent(date, { exact: false })
+      for (const [i, name] of ['Lower Body A', 'Upper Body A', 'Power & Conditioning'].entries())
+        expect(at(`workout-${i}`)).toHaveTextContent(name, { exact: false })
       expect(screen.queryByTestId('first-run-reveal-workout-3')).toBeNull()
+      expect([0, 1, 2].map((i) => screen.getByTestId(`first-run-reveal-phase-row-${i}`))).toEqual([
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+      ])
+      expect(at('phase-row-1')).toHaveTextContent('TrainWks 6–10 · 15 sessions')
     })
 
-    it('shows the plan’s own workouts once they load', async () => {
+    it('is the plan’s own once it loads', async () => {
       mockTemplates = [
         { day: 1, name: 'Lower Body A - Foundation', estimatedDurationMinutes: 24 },
         { day: 2, name: 'Push & Pull - Foundation', estimatedDurationMinutes: 26 },
       ]
       await open()
-      expect(at('workout-1-name').props.children).toBe('Push & Pull')
-      expect(at('workout-1-minutes').props.children).toBe('26 min')
-    })
-
-    it('rests the figure while the Save sheet is over it', async () => {
-      await open()
-      await press('first-run-reveal-save-plan')
-      expect(figure().paused).toBe(true)
-    })
-
-    it('pins to the top, except with large text', async () => {
-      const sticky = () =>
-        screen.getByTestId('first-run-reveal-scroll').props.stickyHeaderIndices as unknown
-      await open()
-      expect(sticky()).toEqual([1])
-      screen.unmount()
-      await open({}, 1.3)
-      expect(sticky()).toBeUndefined()
-    })
-
-    it('marks its edge only while pinned', async () => {
-      await open()
-      const edge = () => at('stage-pin').props.style.borderBottomColor
-      const scrollTo = (y: number) =>
-        act(async () => {
-          fireEvent.scroll(screen.getByTestId('first-run-reveal-scroll'), {
-            nativeEvent: { contentOffset: { x: 0, y } },
-          })
-        })
-      await act(async () => {
-        fireEvent(at('hero'), 'layout', { nativeEvent: { layout: { height: 400 } } })
-      })
-      const resting = edge()
-      await scrollTo(399)
-      expect(edge()).toBe(resting)
-      await scrollTo(400)
-      expect(edge()).not.toBe(resting)
-      await scrollTo(0)
-      expect(edge()).toBe(resting)
+      await openWeek()
+      expect(at('workout-1')).toHaveTextContent('Push & Pull', { exact: false })
+      expect(at('workout-1')).toHaveTextContent('~26 min', { exact: false })
     })
   })
 
-  describe('the play and the tour', () => {
-    beforeEach(() => {
-      jest.useFakeTimers()
-      mockReduced = false
-    })
-    afterEach(() => {
-      screen.unmount()
-      jest.useRealTimers()
-    })
-    const wait = (ms: number) =>
-      act(async () => {
-        jest.advanceTimersByTime(ms)
-      })
-    const open = async () => {
-      await testDraft.seed({ answers: { ...answers, ageGroup: '18-35' } })
+  describe('the answers', () => {
+    it('are each shown as given', async () => {
+      await testDraft.seed({ answers })
       await show()
-    }
-    const PLAY = 2600
-    const chosen = () => [0, 1, 2].find((i) => pressed(`phase-${i}`))
-
-    it('counts up with the play, then shows each phase once and comes back', async () => {
-      await open()
-      expect(at('count-value').props.children).toBe('0')
-      await wait(1200)
-      const midway = Number(at('count-value').props.children)
-      expect(midway).toBeGreaterThan(0)
-      expect(midway).toBeLessThan(45)
-      await wait(PLAY - 1200)
-      expect(at('count-value').props.children).toBe('45')
-      const seen = [chosen()]
-      await wait(900)
-      for (let i = 0; i < 3; i++) {
-        await wait(2800)
-        seen.push(chosen())
-      }
-      expect(seen).toEqual([0, 1, 2, 0])
-      await wait(20000)
-      expect(chosen()).toBe(0)
+      await openAnswers()
+      expect(value('sport')).toBe('Basketball')
+      expect(value('season')).toBe(formatSeasonDate(answers.seasonStart!))
+      expect(value('days')).toBe('Mon / Wed / Fri')
+      // A draft from before the equipment step trains at the gym.
+      expect(value('equipment')).toBe('Full gym')
+      expect(value('about')).toBe('14–17 · New to training')
     })
 
-    it('stops for the athlete’s tap, with the play finished', async () => {
-      await open()
-      await wait(500)
-      await press('first-run-reveal-workout-0')
-      expect(at('count-value').props.children).toBe('45')
-      await wait(20000)
-      expect(source()).toMatch(/Lower Body A$/)
+    it('name the gear saved under Some equipment, and a gender', async () => {
+      setFirstRunGender('female')
+      await open({
+        equipmentSetup: { mode: 'home', gear: ['dumbbell', 'band'] },
+        equipmentPreset: 'home',
+        homeGear: ['dumbbell', 'band'],
+      })
+      await openAnswers()
+      expect(value('equipment')).toBe('Dumbbells, Bands')
+      expect(value('about')).toBe('18–35 · New to training · Female')
     })
 
-    it('stops for the Save sheet', async () => {
+    it.each([
+      ['sport', '/(first-run)/sport'],
+      ['season', '/(first-run)/season'],
+      ['days', '/(first-run)/days'],
+      ['equipment', '/(first-run)/equipment'],
+      ['about', '/(first-run)/about'],
+    ])('open the %s on its own question', async (row, pathname) => {
+      setFirstRunGender('female')
       await open()
-      await wait(PLAY + 900)
-      await press('first-run-reveal-save-plan')
-      await wait(20000)
-      expect(chosen()).toBe(0)
+      await openAnswers()
+      await press(`first-run-reveal-${row}`)
+      // No answer goes in the address.
+      expect(router.push.mock.calls).toEqual([[{ pathname, params: { edit: '1' } }]])
+      expect(screen.queryByTestId('first-run-reveal-answers', hidden)).toBeNull()
     })
-
-    it('ends at rest on Build when Reduce Motion comes on during it', async () => {
-      await open()
-      await wait(PLAY)
-      await wait(900)
-      await wait(2800)
-      expect(chosen()).toBe(1)
-      mockReduced = true
-      screen.rerender(reveal())
-      await act(async () => {})
-      expect(chosen()).toBe(0)
-      expect(screen.getByTestId('trip-leg-0', hidden).props.strokeWidth).not.toBe(4.4)
-      await wait(20000)
-      expect(chosen()).toBe(0)
-      // Turning it off again doesn't pick the tour back up.
-      mockReduced = false
-      screen.rerender(reveal())
-      await wait(20000)
-      expect(chosen()).toBe(0)
-    })
-
-    it('replays the play without a second tour', async () => {
-      await open()
-      await wait(PLAY)
-      await press('first-run-reveal-phase-2')
-      await press('first-run-reveal-replay')
-      expect(chosen()).toBe(0)
-      expect(at('count-value').props.children).toBe('0')
-      await wait(PLAY)
-      expect(at('count-value').props.children).toBe('45')
-      await wait(20000)
-      expect(chosen()).toBe(0)
-    })
-  })
-
-  it('has nothing to replay with Reduce Motion', async () => {
-    await testDraft.seed({ answers })
-    await show()
-    expect(screen.queryByTestId('first-run-reveal-replay')).toBeNull()
-  })
-
-  it.each([
-    ['sport', '/(first-run)/sport'],
-    ['season', '/(first-run)/season'],
-    ['days', '/(first-run)/days'],
-    ['equipment', '/(first-run)/equipment'],
-  ])('edits the %s on its own question', async (row, pathname) => {
-    await testDraft.seed({ answers })
-    await show()
-    await press(`first-run-reveal-${row}`)
-    expect(router.push).toHaveBeenCalledWith({ pathname, params: { edit: '1' } })
   })
 
   it('opens Save my plan with Day 1’s label', async () => {

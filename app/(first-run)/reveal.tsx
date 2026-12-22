@@ -34,7 +34,7 @@ function SavePlan({
 }
 
 /**
- * The finish: the play runs out, the plan's phases and first week, and Save my plan. An athlete who
+ * The finish: the athlete performs the plan's three phases, over its size and Save my plan. One who
  * lands here with a gap in the answers goes to the first unanswered step.
  */
 export default function FirstRunReveal() {

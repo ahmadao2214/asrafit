@@ -13,7 +13,7 @@ One drawing stays up through the whole intake, and each answer adds to it. The c
 | 3     | Days                                                                 | The chosen days are stamped on the route                                 |
 | 4     | Equipment                                                            | Stays as it is                                                           |
 | 5     | Birth month and year, years in the sport, years of strength training | The athlete moves along the route as the sport answer changes            |
-| FINAL | Your plan                                                            | The play finishes by itself                                              |
+| FINAL | Your plan                                                            | No court. One athlete performs the three phases                          |
 
 - The scorebug stays on top throughout. It grows with the athlete's text size, and puts the answers on two rows where one line can't hold them; the court gives up that height first.
 - The court is smaller on short phones and on step 5. It folds away while the sport search is being edited.

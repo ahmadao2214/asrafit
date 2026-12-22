@@ -11,10 +11,13 @@ import {
   type YearsChoice,
 } from '../../../lib/firstRun'
 import { FIRST_RUN_QUESTION_STEP } from '../../../lib/firstRunScreens'
+import { GENDER_CHOICES, GENDER_REASON, type GenderAnswer } from '../../../lib/gender'
 import { boardSpecFor } from '../../../lib/sportBoards'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { resolveSportSlug, type Scheme, type Sport, type SportSlug } from '../../../lib/sportTokens'
 import type { AgeGroup } from '../../../types'
+import { FeedbackChoices } from '../../feedback/FeedbackParts'
+import { ReplayExcludedSurface } from '../../ReplayExcludedSurface'
 import {
   Display,
   type SystemColorRoles,
@@ -51,6 +54,10 @@ export interface FirstRunAboutScreenProps {
   restrictedUntil?: number | null
   onSelectYears: (years: YearsChoice) => void
   onSelectStrengthTrainingExperience: (years: YearsChoice) => void
+  /** The optional gender answer. Held in memory only, never saved with the draft. */
+  gender?: GenderAnswer
+  /** The gender question shows only when this is wired. */
+  onSelectGender?: (gender: GenderAnswer) => void
   onContinue: () => void
   onContactSupport: () => void
   onBack?: () => void
@@ -182,6 +189,32 @@ export function sportYearsTitle(slug: SportSlug): string {
   return `Years of ${boardSpecFor(slug).name.toLowerCase()} training`
 }
 
+/** Optional, so it comes last and nothing waits for it. It stays out of session replays. */
+function GenderQuestion({
+  value,
+  onSelect,
+}: {
+  value?: GenderAnswer
+  onSelect: (gender: GenderAnswer) => void
+}) {
+  return (
+    <ReplayExcludedSurface style={{ width: '100%' }}>
+      <YStack gap="$2" testID="about-gender">
+        <SectionTitle>Gender (optional)</SectionTitle>
+        <Supporting>{GENDER_REASON}</Supporting>
+        <FeedbackChoices
+          label="Gender (optional)"
+          hideLabel
+          options={GENDER_CHOICES}
+          value={value}
+          onChange={onSelect}
+          testIDPrefix="about-gender"
+        />
+      </YStack>
+    </ReplayExcludedSurface>
+  )
+}
+
 /** Below this height the wheels show one row each side of the slot. */
 const ROOMY_HEIGHT = 860
 
@@ -195,7 +228,8 @@ function formatDay(ms: number): string {
 
 /**
  * First Run About step: birth month and year on two wheels, then years in the
- * sport and years of strength training. The sport answer moves the athlete.
+ * sport and years of strength training, then an optional gender. The sport
+ * answer moves the athlete.
  * The birth month becomes an age group on Continue, on the device; only the
  * group is saved. The question is neutral: nothing on it hints at a minimum
  * age. An underage answer closes the step for a while (see
@@ -218,6 +252,8 @@ export function FirstRunAboutScreen({
   restrictedUntil,
   onSelectYears,
   onSelectStrengthTrainingExperience,
+  gender,
+  onSelectGender,
   onContinue,
   onContactSupport,
   onBack,
@@ -317,6 +353,7 @@ export function FirstRunAboutScreen({
           roles={roles}
           onSelect={onSelectStrengthTrainingExperience}
         />
+        {onSelectGender ? <GenderQuestion value={gender} onSelect={onSelectGender} /> : null}
       </YStack>
     </FirstRunShell>
   )

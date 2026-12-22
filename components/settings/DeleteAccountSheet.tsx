@@ -9,6 +9,7 @@ import { FeedbackSheetFrame } from '../feedback/FeedbackSheetFrame'
 import { FeedbackError, FeedbackField } from '../feedback/FeedbackParts'
 import { ActionButton, Body, Supporting, SurfaceCard, TextAction, useSystemRoles } from '../system'
 import { analytics } from '../../lib/analytics'
+import { clearFirstRunGender } from '../../lib/firstRunGender'
 import { firstRunDraft } from '../../lib/firstRunStorage'
 import { APP_NAME } from '../../lib/appName'
 import type { Scheme, Sport } from '../../lib/sportTokens'
@@ -89,6 +90,7 @@ export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: Delete
       console.warn('Analytics queue not cleared:', err)
     }
     try {
+      clearFirstRunGender(accountId)
       await firstRunDraft.clear(accountId)
     } catch (err) {
       console.warn('First Run draft not cleared:', err)

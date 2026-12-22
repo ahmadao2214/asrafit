@@ -191,3 +191,11 @@ export const MOTION_BASE64: Record<string, string> = {
   walking_cradle_stretch: require('./walking_cradle_stretch.wfm.ts').default,
   walking_quad_stretch: require('./walking_quad_stretch.wfm.ts').default,
 }
+
+/**
+ * Performances for the plan payoff (`lib/exerciseFigure/chalk/payoffSequence.ts`). They teach no
+ * exercise, so they stay out of MOTION_BASE64, where every motion must belong to one.
+ */
+export const PAYOFF_MOTION_BASE64 = {
+  basketball_dunk: require('./basketball_dunk.wfm.ts').default as string,
+}

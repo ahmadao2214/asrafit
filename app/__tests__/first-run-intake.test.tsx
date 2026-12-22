@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { memory, memoryStorage, testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { renderedText, resetRouter, routeParams, router } from '../../jest/firstRunRouteMocks'
 import { checkMonth, formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { clearFirstRunGender, getFirstRunGender } from '../../lib/firstRunGender'
 import { analytics } from '../../lib/analytics'
 
 jest.mock('../../lib/firstRunStorage', () => ({
@@ -116,6 +117,7 @@ const track = jest.spyOn(analytics, 'track')
 
 beforeEach(() => {
   track.mockClear()
+  clearFirstRunGender()
   testDraft.reset()
   resetRouter()
   mockSportsLoaded = true
@@ -623,6 +625,25 @@ describe('First Run about', () => {
     expect(JSON.stringify(track.mock.calls)).not.toMatch(/1995/)
   })
 
+  it('takes an optional gender in memory only, and never waits for it', async () => {
+    await show(<FirstRunAbout />)
+    await answerBirth(1, '1995')
+    await press('years-choice-new')
+    await press('strength-years-choice-3+')
+    expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(false)
+    expect(getFirstRunGender()).toBeUndefined()
+
+    await press('about-gender-female')
+    expect(isOn(screen.getByTestId('about-gender-female'))).toBe(true)
+    expect(getFirstRunGender()).toBe('female')
+    await press('first-run-primary-cta')
+    expect(router.push.mock.calls).toEqual([['/(first-run)/reveal']])
+    const kept = JSON.stringify([testDraft.current.current(), (await testDraft.reopen()).answers])
+    expect(kept).toMatch(/18-35/)
+    expect(kept).not.toMatch(/gender|female/i)
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/gender|female/i)
+  })
+
   it('gives a youth answer the youth group', async () => {
     await testDraft.seed({ answers: { years: '1-2', strengthTrainingExperience: 'new' } })
     await show(<FirstRunAbout />)
@@ -656,6 +677,7 @@ describe('First Run about', () => {
       answers: { years: 'new', strengthTrainingExperience: 'new', ageGroup: '18-35', ageCheck: 1 },
     })
     await show(<FirstRunAbout />)
+    await press('about-gender-male')
     const now = new Date()
     const year = String(now.getFullYear() - 14)
     // The 14th birthday month itself is still underage.
@@ -666,6 +688,8 @@ describe('First Run about', () => {
     expect(answers()?.ageCheck).toBeUndefined()
     expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
     expect(screen.queryByTestId('birth-year-input')).toBeNull()
+    expect(screen.queryByTestId('about-gender')).toBeNull()
+    expect(getFirstRunGender()).toBeUndefined()
     // Only the moment of the restriction is kept, never the birth month or year.
     // (A millisecond timestamp can contain the year's digits, so match its shape.)
     expect([...mockRestrictionData.values()]).toEqual([expect.stringMatching(/^\d{13}$/)])

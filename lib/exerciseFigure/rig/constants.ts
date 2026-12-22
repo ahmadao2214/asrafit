@@ -85,6 +85,7 @@ export const PROP_KIND_ID = {
   trapbar: 5,
   dowel: 6,
   cable_bar: 7,
+  basketball: 8,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -102,6 +103,7 @@ export const ENV_KIND_ID = {
   stability_ball: 8,
   wall: 9,
   lat_machine: 10,
+  hoop: 11,
 } as const
 
 /**
@@ -138,6 +140,20 @@ export const DUMBBELL_PARTS = {
 /** Measured TricksUp medicine ball bind-pose parameters (metres, sphere resting at z=0). */
 export const MEDBALL_CENTRE = [0, 0, 0.125] as const
 export const MEDBALL_RADIUS = 0.125
+
+/** Size 7 basketball, centred on its own origin (metres). */
+export const BASKETBALL_RADIUS = 0.12
+
+/**
+ * Regulation-shaped hoop in the world of `basketball_dunk.wfm` (metres). The dunk's ball passes
+ * through the rim centre at 1.50 s. The board's face looks along +Y, toward the run-up.
+ */
+export const HOOP = {
+  rim: [-0.02372, -0.3159, 2.66004],
+  rimRadius: 0.225,
+  board: { centre: [-0.02372, -0.7109, 3.03504], half: [0.76, 0.02, 0.48] },
+  pole: { y: -1.6409, radius: 0.062, top: 2.86004 },
+} as const
 
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
 export const TRAPBAR_HALF_GRIP_X = 0.31

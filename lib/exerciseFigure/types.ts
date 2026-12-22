@@ -24,6 +24,7 @@ export type PropKind =
   | 'trapbar'
   | 'dowel'
   | 'cable_bar'
+  | 'basketball'
   | null
 export type EnvKind =
   | 'bench'
@@ -36,6 +37,7 @@ export type EnvKind =
   | 'stability_ball'
   | 'wall'
   | 'lat_machine'
+  | 'hoop'
   | null
 
 /** A level orthographic camera. */

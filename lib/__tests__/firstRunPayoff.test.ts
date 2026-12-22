@@ -15,8 +15,10 @@ import {
   buildWeekdaySchedule,
   categoryFor,
   CATEGORY_LABELS,
-  levelRung,
+  identityLine,
+  payoffCueLine,
   PAYOFF_EXERCISES,
+  weekChanges,
   type CategoryId,
 } from '../firstRunPayoff'
 import { ALL_SPORTS } from '../sportTokens'
@@ -69,10 +71,12 @@ describe('buildRunwaySummary', () => {
       programWeeks: 12,
       skillLevel: 'Moderate',
       noSeason: false,
+      endsInTime: true,
       eventDate: 'Mar 16',
       daysTail: 'before your first game',
       countLead: 'sessions to first game',
       countTail: 'Mar 16 · 12 wks',
+      headline: '36 sessions to first game',
     })
   })
 
@@ -80,10 +84,12 @@ describe('buildRunwaySummary', () => {
     const base = { sport: 'swimming', trainingDays: MWF, now: NOW }
     expect(buildRunwaySummary({ ...base, seasonStart: null })).toMatchObject({
       noSeason: true,
+      endsInTime: false,
       eventDate: null,
       daysTail: '· 12-week block',
       countLead: 'sessions',
       countTail: '12-week block',
+      headline: '36 sessions · 12-week block',
     })
     const soon = buildRunwaySummary({ ...base, seasonStart: seasonStartForWeeks(3, NOW) })
     expect(soon.programWeeks).toBeGreaterThan(3)
@@ -101,6 +107,7 @@ describe('buildRunwaySummary', () => {
       daysTail: '· 6-week block',
       countLead: 'sessions',
       countTail: '6-week block',
+      headline: '42 sessions · 6-week block',
     })
     // The 42nd workout is on Feb 1. A game that day is too soon; the day after isn't.
     const tail = (seasonStart: string) => buildRunwaySummary({ ...base, seasonStart }).daysTail
@@ -155,7 +162,73 @@ describe('categories and levels', () => {
       'STRENGTH',
     ])
     expect([1, 2, 3, 4, 0, 9, undefined, null].map(categoryFor)).toEqual([1, 2, 3, 4, 2, 2, 2, 2])
-    expect((['Novice', 'Moderate', 'Advanced'] as const).map(levelRung)).toEqual([1, 2, 3])
+    expect(identityLine(2, 'Novice')).toBe('POWER · NOVICE')
+    expect(identityLine(3, 'Advanced')).toBe('ROTATION · ADVANCED')
+  })
+})
+
+describe('payoffCueLine', () => {
+  it('takes basketball to the rim, with a season or not', () => {
+    const lines = (sport: string) =>
+      (['build', 'train', 'sharpen', 'ready'] as const).map((cue) => payoffCueLine(sport, cue))
+    expect(lines('basketball')).toEqual([
+      'Master the base.',
+      'Add speed.',
+      'Take it to the rim.',
+      'Week 1 starts here.',
+    ])
+    expect(payoffCueLine('basketball', 'sharpen', false)).toBe('Take it to the rim.')
+  })
+
+  it('takes every other sport to its first event', () => {
+    expect(payoffCueLine('soccer', 'sharpen', true)).toBe('Take it to your first game.')
+    expect(payoffCueLine('swimming', 'sharpen', true)).toBe('Take it to your first meet.')
+  })
+
+  it('names no event the plan doesn’t end before', () => {
+    const line = (seasonStart: string | null) => {
+      const { endsInTime } = buildRunwaySummary({
+        sport: 'soccer',
+        seasonStart,
+        trainingDays: MWF,
+        now: NOW,
+      })
+      return payoffCueLine('soccer', 'sharpen', endsInTime)
+    }
+    expect(line(null)).toBe('Bring it to game speed.')
+    // The plan is longer than three weeks, so it outlasts the first game.
+    expect(line(seasonStartForWeeks(3, NOW))).toBe('Bring it to game speed.')
+    expect(line(seasonStartForWeeks(20, NOW))).toBe('Take it to your first game.')
+  })
+})
+
+describe('weekChanges', () => {
+  const week = (trainingDays: readonly number[]) =>
+    buildWeek1Sessions({ categoryId: 2, equipmentPreset: 'gym', trainingDays, now: NOW })
+  // From Tuesday: Lower Body A on Wed 23, Upper Body A on Fri 25, Power on Mon 28.
+  const before = week(MWF)
+
+  it('says nothing about a week that is the same', () => {
+    expect(weekChanges(before, week(MWF))).toEqual({ notes: {}, dropped: [] })
+  })
+
+  it('says where a moved workout was', () => {
+    const { notes, dropped } = weekChanges(before, week([1, 4, 5]))
+    expect(notes).toEqual({ 0: { change: 'was Wed', caption: 'Dec 24, was Wed' } })
+    expect(dropped).toEqual([])
+  })
+
+  it('marks the workout an extra day adds', () => {
+    const { notes } = weekChanges(before, week([1, 3, 5, 6]))
+    expect(notes).toEqual({
+      2: { change: 'was Mon', caption: 'Dec 26, was Mon' },
+      3: { change: 'added to your week', caption: 'Dec 28, added to your week' },
+    })
+  })
+
+  it('names the workouts that no longer fit, in order', () => {
+    expect(weekChanges(before, week([3])).dropped).toEqual(['Upper Body A', 'Power & Conditioning'])
+    expect(weekChanges(before, week([3])).notes).toEqual({})
   })
 })
 

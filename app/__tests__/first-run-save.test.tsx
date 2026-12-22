@@ -4,7 +4,8 @@ import { ConvexError } from 'convex/values'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { resetRouter, router } from '../../jest/firstRunRouteMocks'
 import { checkMonth, dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
-import { GENDER_REASON } from '../../lib/gender'
+import { clearFirstRunGender, getFirstRunGender, setFirstRunGender } from '../../lib/firstRunGender'
+import type { GenderAnswer } from '../../lib/gender'
 import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import { ACCOUNT_MISMATCH } from '../../lib/accountMismatch'
@@ -157,6 +158,9 @@ const type = (id: string, text: string) =>
     fireEvent.changeText(screen.getByTestId(id), text)
   })
 
+/** The answer from the About step, which the sheet never asks for again. */
+const answerGender = (gender: GenderAnswer) => act(async () => setFirstRunGender(gender))
+
 // Hold the first device read so a second press arrives before Clerk is called.
 function delayAgeCheck() {
   let release!: (value: { restricted: boolean }) => void
@@ -201,6 +205,7 @@ async function signUpWithEmailCode(email = 'a@b.co', name = 'Jordan') {
 
 beforeEach(async () => {
   jest.clearAllMocks()
+  clearFirstRunGender()
   resetRouter()
   mockClerk.user = null
   mockClerk.session = null
@@ -406,8 +411,8 @@ describe('Save your plan', () => {
 
   it('saves no gender when the athlete skips it', async () => {
     await show()
-    // Waits for the agreement, so a 14-17 athlete confirms permission first.
-    expect(screen.getByTestId('save-plan-gender')).toBeDisabled()
+    // The About step asked already.
+    expect(screen.queryByTestId('save-plan-gender')).toBeNull()
     await signUpWithEmailCode()
     expect(router.replace).toHaveBeenCalled()
     expect(mockSetGender).not.toHaveBeenCalled()
@@ -416,9 +421,7 @@ describe('Save your plan', () => {
   it('saves a chosen gender after the plan, outside the draft and analytics', async () => {
     await show()
     await press('save-plan-accept')
-    await press('save-plan-gender')
-    expect(screen.getByText(GENDER_REASON)).toBeTruthy()
-    await press('save-plan-gender-female')
+    await answerGender('female')
     expect(JSON.stringify(testDraft.current.current())).not.toMatch(/gender|female/)
     await signUpWithEmailCode()
     expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female', expectedClerkId: 'user_1' }]])
@@ -429,13 +432,13 @@ describe('Save your plan', () => {
       /gender|female/
     )
     expect(JSON.stringify(track.mock.calls)).not.toMatch(/gender|female/)
+    expect(getFirstRunGender()).toBeUndefined()
   })
 
   it('clears a value saved earlier when the athlete picks Prefer not to say', async () => {
     await show()
     await press('save-plan-accept')
-    await press('save-plan-gender')
-    await press('save-plan-gender-prefer_not_to_say')
+    await answerGender('prefer_not_to_say')
     await signUpWithEmailCode()
     expect(mockSetGender.mock.calls).toEqual([[{ gender: null, expectedClerkId: 'user_1' }]])
   })
@@ -445,8 +448,7 @@ describe('Save your plan', () => {
     mockSetGender.mockRejectedValueOnce(new Error('Could not find public function: female'))
     await show()
     await press('save-plan-accept')
-    await press('save-plan-gender')
-    await press('save-plan-gender-female')
+    await answerGender('female')
     await signUpWithEmailCode()
     expect(router.replace).toHaveBeenCalled()
     expect(completed()).toHaveLength(1)
@@ -458,17 +460,14 @@ describe('Save your plan', () => {
     mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
     await show()
     await press('save-plan-accept')
-    await press('save-plan-gender')
-    await press('save-plan-gender-male')
-    await press('save-plan-gender')
-    expect(screen.getByTestId('save-plan-gender-value')).toHaveTextContent('Male')
+    await answerGender('male')
     await press('save-plan-switch-account')
     expect(mockClerk.signOut).toHaveBeenCalled()
     // Clerk then tells the sheet that nobody is signed in.
     mockSignedIn = null
     screen.rerender(<FirstRunReveal />)
     await act(async () => {})
-    expect(screen.queryByTestId('save-plan-gender-value')).toBeNull()
+    expect(getFirstRunGender()).toBeUndefined()
   })
 
   it('never saves the answer to an account switched in from another tab', async () => {
@@ -476,8 +475,7 @@ describe('Save your plan', () => {
     signIn()
     await show()
     await press('save-plan-accept')
-    await press('save-plan-gender')
-    await press('save-plan-gender-male')
+    await answerGender('male')
     mockSignedIn = { id: 'user_2', primaryEmailAddress: { emailAddress: 'c@d.co' } }
     mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
     screen.rerender(<FirstRunReveal />)
@@ -512,8 +510,7 @@ describe('Save your plan', () => {
     async function save() {
       await show()
       await press('save-plan-accept')
-      await press('save-plan-gender')
-      await press('save-plan-gender-male')
+      await answerGender('male')
       await press('save-plan-signed-in')
     }
     /** Nobody is taken to a Program tab, and the answers wait for the next save. */
@@ -765,8 +762,7 @@ describe('Save your plan', () => {
     const becomes = (who: 'lee' | 'nobody') => act(async () => become(who))
     const pickFemale = async () => {
       await press('save-plan-accept')
-      await press('save-plan-gender')
-      await press('save-plan-gender-female')
+      await answerGender('female')
     }
     const failOnce = () => mockCompleteIntake.mockRejectedValueOnce(new Error('offline'))
     /** Alice's own account is made and her first save fails, so all her answers wait. */
@@ -899,8 +895,7 @@ describe('Save your plan', () => {
         // Nothing of Alice's is on screen, and her tick isn't Lee's.
         expect(screen.getByText('Signed in as lee@b.co')).toBeTruthy()
         expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(false)
-        expect(screen.queryByTestId('save-plan-gender-value')).toBeNull()
-        expect(screen.queryByTestId('save-plan-gender-female')).toBeNull()
+        expect(getFirstRunGender()).toBeUndefined()
         await press('save-plan-signed-in')
         expect(mockCreateUser).not.toHaveBeenCalled()
         expect(mockRecordTerms).not.toHaveBeenCalled()

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useUser } from '@clerk/clerk-expo'
 import { firstRunDraft } from '../lib/firstRunStorage'
 import type { FirstRunAnswers } from '../lib/firstRun'
+import { claimFirstRunGender, clearFirstRunGender } from '../lib/firstRunGender'
 import {
   isTheirs,
   type DraftAccount,
@@ -21,11 +22,21 @@ function useDraftAccount(): DraftAccount {
   return live === undefined ? known : live
 }
 
+/** The draft goes first, so the finish never redraws its athlete on the way out. */
+async function clear(account?: DraftAccount): Promise<void> {
+  try {
+    await firstRunDraft.clear(account)
+  } finally {
+    clearFirstRunGender(account)
+  }
+}
+
 /**
  * The First Run draft for the screens: null until it and the account have
  * loaded, then the answers so far. Every screen reading it sees the same
  * draft. It is also null while the draft is `anothers`: a different account's,
- * or left by one that signed out. The opening screen starts a new one.
+ * or left by one that signed out. The opening screen starts a new one. The
+ * gender kept in memory (`lib/firstRunGender.ts`) goes with the same person.
  */
 export function useFirstRunDraft() {
   const account = useDraftAccount()
@@ -37,6 +48,10 @@ export function useFirstRunDraft() {
 
   const anothers = !!stored && !isTheirs(stored, account)
 
+  // Before paint: nobody is shown the last account's answer.
+  useLayoutEffect(() => {
+    if (account !== undefined) claimFirstRunGender(account)
+  }, [account])
   useEffect(() => {
     if (account !== undefined) void firstRunDraft.load(account)
   }, [account])
@@ -57,7 +72,7 @@ export function useFirstRunDraft() {
     anothers,
     save,
     reach,
-    clear: firstRunDraft.clear,
+    clear,
     ageCheckMatches: firstRunDraft.ageCheckMatches,
   }
 }

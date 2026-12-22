@@ -15,6 +15,7 @@ import { DEFAULT_TRAINING_DAYS, YEARS_CHOICES, formatSeasonDate } from '../../..
 import { ALL_SPORTS, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { SPORT_MARKS } from '../../../../lib/sportMarks'
 import { hexWithAlpha, TextScalePreview } from '../../../system'
+import { GENDER_CHOICES, GENDER_REASON } from '../../../../lib/gender'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import {
   FirstRunDaysScreen,
@@ -612,6 +613,74 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(screen.queryByTestId('day-workout-2', hidden)).toBeNull()
     })
 
+    describe('against the week the step opened on', () => {
+      const caption = (day: number) =>
+        screen.getByTestId(`day-workout-${day}-caption`, hidden).props.children
+      const spoken = (day: number) =>
+        screen.getByTestId(`day-toggle-${day}`).props.accessibilityValue.text
+      const dropped = () => screen.queryByTestId('training-days-dropped')
+
+      it('says nothing until a day changes', () => {
+        show()
+        expect([3, 5, 1].map(caption)).toEqual([
+          expect.stringMatching(/^Wed, Dec 23 · ~\d+ min$/),
+          expect.stringMatching(/^Fri, Dec 25 · ~\d+ min$/),
+          expect.stringMatching(/^Mon, Dec 28 · ~\d+ min$/),
+        ])
+        expect(dropped()).toBeNull()
+      })
+
+      it('says where a moved workout was, and which one a new day added', () => {
+        show()
+        press('day-toggle-2')
+        expect([2, 3, 5, 1].map(caption)).toEqual([
+          'Dec 22, was Wed',
+          'Dec 23, was Fri',
+          'Dec 25, was Mon',
+          'Dec 28, added to your week',
+        ])
+        expect(spoken(2)).toMatch(/^Lower Body A, Tue, Dec 22, about \d+ minutes, was Wed$/)
+        expect(spoken(1)).toMatch(/, added to your week$/)
+        expect(dropped()).toBeNull()
+        // Back to the days it came with: nothing has changed.
+        press('day-toggle-2')
+        expect(caption(3)).toMatch(/^Wed, Dec 23 · /)
+      })
+
+      it('strikes through the workouts that no longer fit, under the week', () => {
+        const announce = jest
+          .spyOn(AccessibilityInfo, 'announceForAccessibility')
+          .mockImplementation(() => {})
+        show()
+        press('day-toggle-1')
+        expect(dropped()!.props.accessibilityLabel).toBe('Not in your week: Power & Conditioning')
+        press('day-toggle-5')
+        const names = screen.getByTestId('training-days-dropped-names')
+        expect(names).toHaveTextContent('Upper Body A, Power & Conditioning')
+        expect(flatStyle(names).textDecorationLine).toBe('line-through')
+        expect(announce).toHaveBeenLastCalledWith(
+          'Not in your week: Upper Body A, Power & Conditioning'
+        )
+        announce.mockRestore()
+        // It isn't one of the week's rows, so it adds no stop to them.
+        expect(
+          within(screen.getByTestId('training-days-grid')).queryByTestId(names.props.testID)
+        ).toBeNull()
+        press('day-toggle-5')
+        press('day-toggle-1')
+        expect(dropped()).toBeNull()
+      })
+
+      it('gives way to the note on the last day', () => {
+        show({ trainingDays: [3, 5] })
+        press('day-toggle-3')
+        expect(caption(5)).toBe('Dec 25, was Wed')
+        press('day-toggle-5')
+        expect(screen.queryByTestId('day-workout-5-caption', hidden)).toBeNull()
+        expect(screen.getByText('Keep at least one day.', hidden)).toBeTruthy()
+      })
+    })
+
     it('makes each whole row one button, with no second stop hidden behind it', () => {
       show()
       // Everything drawn that takes a press, hidden from a screen reader or not.
@@ -1067,6 +1136,23 @@ describe('First Run Intake (Steps 1–5)', () => {
         { wrapper: AllTheProviders }
       )
       expect(getByTestId('birth-error')).toHaveTextContent('Check your birth month and year.')
+    })
+
+    it('asks for an optional gender last, without holding Continue', () => {
+      const onSelectGender = jest.fn()
+      const answered = { ...base, ageAnswered: true, years: 'new' as const, onSelectGender }
+      const view = render(<FirstRunAboutScreen {...answered} />, { wrapper: AllTheProviders })
+      expect(isDisabled(view.getByTestId('first-run-primary-cta'))).toBe(false)
+      expect(view.getByText('Gender (optional)')).toBeTruthy()
+      expect(view.getByText(GENDER_REASON)).toBeTruthy()
+      for (const { value, label } of GENDER_CHOICES) {
+        const choice = view.getByTestId(`about-gender-${value}`)
+        expect(choice).toHaveTextContent(label)
+        expect(choice.props.accessibilityState.checked).toBe(false)
+        expect(flatStyle(choice).minHeight).toBeGreaterThanOrEqual(44)
+      }
+      fireEvent.press(view.getByTestId('about-gender-female'))
+      expect(onSelectGender).toHaveBeenCalledWith('female')
     })
 
     it('when restricted, hides the question and offers support and a date to check again', () => {

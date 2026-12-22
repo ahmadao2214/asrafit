@@ -1,90 +1,91 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  AccessibilityInfo,
-  AppState,
-  Image,
-  PanResponder,
-  Platform,
-  ScrollView,
-  useWindowDimensions,
-  View,
-  type ViewStyle,
-} from 'react-native'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { ScrollView, useWindowDimensions, View } from 'react-native'
 import Animated, {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Circle, Path } from 'react-native-svg'
 import { useFocusEffect } from 'expo-router'
 import { ChevronLeft, ChevronRight, RotateCcw } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { XStack, YStack, type GetProps } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
-import { formatSeasonDate, intakeRings, type YearsChoice } from '../../../lib/firstRun'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import {
+  PAYOFF_PHASES,
+  type PayoffCue,
+  type PayoffPhase,
+  type PayoffPhaseInfo,
+} from '../../../lib/exerciseFigure/chalk/payoffSequence'
+import {
+  AGE_GROUP_CHOICES,
+  formatSeasonDate,
+  YEARS_CHOICES,
+  type YearsChoice,
+} from '../../../lib/firstRun'
 import {
   buildPhaseSpecs,
   buildRunwaySummary,
   buildWeek1Sessions,
-  CATEGORY_LABELS,
-  DAY_CUES,
   DEFAULT_CATEGORY,
-  EVERY_DAY_CUE,
-  levelRung,
+  identityLine,
+  payoffCueLine,
   type CategoryId,
-  type PayoffSlug,
   type PhaseSpec,
-  type RunwaySummary,
   type Week1Session,
   type WeekTemplate,
 } from '../../../lib/firstRunPayoff'
-import {
-  EQUIPMENT_CHOICES,
-  FIRST_RUN_TOTAL_STEPS,
-  type EquipmentAnswer,
-} from '../../../lib/firstRunScreens'
-import { STAGE_ASPECT, STAGE_GUTTER, STAGE_MAX_WIDTH } from '../../../lib/firstRunStage'
-import { daysSummary, WEEK_ORDER } from '../../../lib/firstRunStory'
+import { EQUIPMENT_CHOICES, type EquipmentAnswer } from '../../../lib/firstRunScreens'
+import { STAGE_GUTTER, STAGE_MAX_WIDTH } from '../../../lib/firstRunStage'
+import { daysSummary } from '../../../lib/firstRunStory'
+import { genderLabel, type GenderAnswer } from '../../../lib/gender'
 import { boardSpecFor } from '../../../lib/sportBoards'
-import { tripTarget } from '../../../lib/sportBoards/trip'
 import { phaseMarker, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
-import { TripBoard } from '../../board/TripBoard'
-import { ExerciseDemoFigure } from '../../exercise-figure/ExerciseDemoFigure'
+import {
+  FirstRunPayoffFigure,
+  isPayoffFigureSupported,
+  type FirstRunPayoffFigureHandle,
+} from '../../exercise-figure/FirstRunPayoffFigure'
+import type { AgeGroup } from '../../../types'
 import { GEAR_LABELS } from '../../TrainingEquipment'
 import {
   ActionButton,
   Body,
   Caption,
   Display,
-  Divider,
+  DIVIDER_OPACITY,
+  MAX_FONT_SCALE,
   MUTED_OPACITY,
   SectionTitle,
   Supporting,
+  SystemSheet,
   SystemThemeProvider,
   TextAction,
   hexWithAlpha,
   useFontScale,
   useSystemRoles,
 } from '../../system'
+import { ACTION_BUTTON_HEIGHT, TEXT_ACTION_MIN_HEIGHT } from '../../system/Button'
 import { ChoicePressable } from './FirstRunChoice'
-import { posterFor } from './firstRunPosters'
-import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 import { ClearFirstRunStage } from './FirstRunStage'
 
 export interface FirstRunRevealScreenProps {
   sport: Sport | string
   scheme: Scheme
-  scorebug?: FirstRunScorebugSummary
   /** Local ISO date of the first game, or null for no set season. */
   seasonStart: string | null
   /** Selected training days (0 = Sun … 6 = Sat). */
   trainingDays: readonly number[]
   equipment: EquipmentAnswer
   years?: YearsChoice
+  ageGroup?: AgeGroup
+  /** The optional answer, for the About you row. Held in memory only. */
+  gender?: GenderAnswer
+  /** Who performs the plan: `athleteForGender` of the answer. */
+  athlete?: Athlete
   /** The sport's training category. */
   categoryId?: CategoryId
   /** The plan's real first week, once loaded. The list stands on its own without it. */
@@ -97,6 +98,7 @@ export interface FirstRunRevealScreenProps {
   onEditSeason: () => void
   onEditDays: () => void
   onEditEquipment: () => void
+  onEditAbout: () => void
   onBack?: () => void
   testID?: string
 }
@@ -109,623 +111,291 @@ export function equipmentSummary({ preset, gear }: EquipmentAnswer): string {
   return EQUIPMENT_CHOICES.find((choice) => choice.value === preset)?.label ?? ''
 }
 
-/** The count and the ticks run with the play: the same beat, then the same run. */
-const PLAY_DELAY_MS = 260
-const PLAY_RUN_MS = 1900
-/** After the play, the stage shows each phase once and comes back to the first. */
-const TOUR = [0, 1, 2, 0] as const
-const TOUR_START_MS = 900
-const TOUR_STEP_MS = 2800
+/** "18–35 · 1–2 years · Female", with only what was answered. */
+function aboutSummary({
+  ageGroup,
+  years,
+  gender,
+}: Pick<FirstRunRevealScreenProps, 'ageGroup' | 'years' | 'gender'>): string {
+  return [
+    AGE_GROUP_CHOICES.find((choice) => choice.value === ageGroup)?.range,
+    YEARS_CHOICES.find((choice) => choice.value === years)?.label,
+    gender && genderLabel(gender),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 
-const SWAP_MS = 220
-const SWAP_SHIFT = 14
 const OUT = Easing.out(Easing.quad)
-/** A sideways drag is a swipe past this; anything steeper is left to the page. */
-const SWIPE_START = 10
-const SWIPE_DONE = 44
+const CUE_FADE_MS = 140
+const BAR_FADE_MS = 240
+const LINE = 2
+const TOUCH = 44
+const BAR_TOP = 8
+/** Back's row, with the same gap under it as over it. */
+const BAR_ROOM = BAR_TOP + TEXT_ACTION_MIN_HEIGHT + BAR_TOP
 
-const TICKS_HEIGHT = 24
-const CARD_RADIUS = 18
-/** Larger text takes the count to two lines, and frees the stage from the top. */
-const LARGE_TEXT = 1.3
-const MIN_STICKY_HEIGHT = 560
-
-const clamp = (low: number, value: number, high: number) =>
-  Math.round(Math.min(high, Math.max(low, value)))
-
-// ─── The court's bar ────────────────────────────────────────────────────────
-
-/** "MON · WED · FRI". A chosen workout leaves its own day lit. */
-function DayCue({
-  trainingDays,
-  activeDay,
-  testID,
-}: {
-  trainingDays: readonly number[]
-  activeDay: number | null
-  testID: string
-}) {
-  const days = WEEK_ORDER.filter((day) => trainingDays.includes(day))
-  const label = { fontSize: 16, lineHeight: 20, letterSpacing: 0.8 } as const
-  return (
-    <XStack
-      testID={testID}
-      flex={1}
-      flexWrap="wrap"
-      items="center"
-      justify="center"
-      accessible
-      accessibilityLabel={`Training days: ${daysSummary(trainingDays).list.replaceAll(' / ', ', ')}`}
-    >
-      {days.length === 7 ? (
-        <Display {...label} color="marker" accessibilityRole="text">
-          {EVERY_DAY_CUE}
-        </Display>
-      ) : (
-        days.map((day, i) => (
-          <XStack key={day} items="center">
-            {i > 0 ? (
-              <Display {...label} opacity={MUTED_OPACITY} accessibilityRole="text">
-                {' · '}
-              </Display>
-            ) : null}
-            <Display
-              {...label}
-              testID={`${testID}-${day}`}
-              color="marker"
-              opacity={activeDay === null || activeDay === day ? 1 : 0.5}
-              accessibilityRole="text"
-            >
-              {DAY_CUES[day]}
-            </Display>
-          </XStack>
-        ))
-      )}
-    </XStack>
-  )
-}
-
-// ─── The count ──────────────────────────────────────────────────────────────
-
-/** Climbs to the total along with the play. Only this redraws on each frame. */
-function RollingCount({ total, playKey }: { total: number; playKey: number }) {
-  const reduced = useReducedMotion()
-  const [value, setValue] = useState(() => (playKey > 0 && reduced !== true ? 0 : total))
-  useEffect(() => {
-    if (playKey > 0 && reduced === null) return
-    if (playKey === 0 || reduced) {
-      setValue(total)
-      return
-    }
-    setValue(0)
-    let frame = 0
-    const start = Date.now() + PLAY_DELAY_MS
-    const tick = () => {
-      const t = Math.min(1, Math.max(0, (Date.now() - start) / PLAY_RUN_MS))
-      setValue(Math.floor(total * (1 - (1 - t) ** 3) + 0.001))
-      if (t < 1) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [total, playKey, reduced])
-  const type = { fontSize: 40, lineHeight: 42, fontWeight: '800', numeric: true } as const
-  return (
-    <View>
-      {/* Holds the finished number's room, so the line never shifts as it climbs. */}
-      <Display {...type} opacity={0} accessibilityRole="text" aria-hidden>
-        {String(total)}
-      </Display>
-      <Display
-        {...type}
-        position="absolute"
-        t={0}
-        r={0}
-        numberOfLines={1}
-        accessibilityRole="text"
-        testID="first-run-reveal-count-value"
-      >
-        {String(value)}
-      </Display>
-    </View>
-  )
-}
-
-function Countdown({
-  summary,
-  playKey,
-  large,
-  testID,
-}: {
-  summary: RunwaySummary
-  playKey: number
-  large: boolean
-  testID: string
-}) {
-  const spoken = `${summary.sessionCount} ${summary.countLead}, ${summary.countTail}`
-    .replace(' · ', ', ')
-    .replace(/ wks$/, ' weeks')
-  const line = { fontSize: 18, lineHeight: 24, fontWeight: '600', numeric: true } as const
-  return (
-    <XStack
-      testID={testID}
-      accessible
-      accessibilityLabel={spoken}
-      flexWrap="wrap"
-      items="center"
-      justify="center"
-      columnGap={6}
-    >
-      <RollingCount total={summary.sessionCount} playKey={playKey} />
-      <Display {...line} accessibilityRole="text">
-        {summary.countLead}
-      </Display>
-      <Display
-        {...line}
-        accessibilityRole="text"
-        opacity={MUTED_OPACITY}
-        width={large ? '100%' : undefined}
-        text="center"
-      >
-        {large ? summary.countTail : `· ${summary.countTail}`}
-      </Display>
-    </XStack>
-  )
-}
-
-/** The level as three rising steps. */
-function Rungs({ level }: { level: 1 | 2 | 3 }) {
-  const roles = useSystemRoles()
-  return (
-    <View
-      aria-hidden
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}
-    >
-      {[1, 2, 3].map((rung) => (
-        <View
-          key={rung}
-          style={{
-            width: 5,
-            height: 1 + rung * 4,
-            borderRadius: 1,
-            borderWidth: rung <= level ? 0 : 1,
-            borderColor: String(hexWithAlpha(roles.words, 0.4)),
-            backgroundColor: rung <= level ? String(roles.marker) : 'transparent',
-          }}
-        />
-      ))}
-    </View>
-  )
-}
+/** The athlete's share of the safe screen: as much as the words leave, inside these. */
+const STAGE_MIN = 0.5
+const STAGE_MAX = 0.56
+const HEADLINE = { fontSize: 36, lineHeight: 38 } as const
+/** The words under the athlete at standard text, with a headline on two lines. */
+const WORDS_HEIGHT = 16 + 4 + HEADLINE.lineHeight * 2 + 4 + 20 + 8 + TOUCH + 16
 
 // ─── The three phases ───────────────────────────────────────────────────────
 
-/** One rising tick a session. `from` is how many come before this phase. */
-function tickPaths(width: number, ticks: number, from: number, total: number) {
-  const inner = width - 10
-  const pitch = inner / Math.max(1, ticks)
-  const stroke = Math.max(1, Math.min(5, pitch - 1))
-  const at = (n: number) => {
-    const x = 5 + pitch * (n + 0.5)
-    const height = TICKS_HEIGHT * (0.22 + (0.78 * (from + n + 1)) / Math.max(1, total))
-    return `M${x.toFixed(1)} ${TICKS_HEIGHT}V${(TICKS_HEIGHT - height).toFixed(1)}`
-  }
-  return { stroke, all: Array.from({ length: ticks }, (_, n) => at(n)).join(''), at }
+/** How much of a phase's line is drawn, and how strongly. */
+interface PhaseBar {
+  fill: SharedValue<number>
+  ink: SharedValue<number>
 }
 
-function PhaseTicks({
-  index,
-  ticks,
-  total,
-  width,
-  color,
-  progress,
-  now,
-  testID,
-}: {
-  index: number
-  ticks: number
-  total: number
-  width: number
-  color: string
-  /** The play, 0 to 1 over all three phases. */
-  progress: SharedValue<number>
-  /** The chosen workout's place in this phase. */
-  now: number | null
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  const { all, stroke, at } = useMemo(
-    () => tickPaths(width, ticks, index * ticks, total),
-    [width, ticks, index, total]
-  )
-  const lit = useAnimatedStyle(() => ({
-    width: width * Math.min(1, Math.max(0, progress.value * 3 - index)),
-  }))
-  const draw = (d: string, ink: string, id?: string) => (
-    <Svg width={width} height={TICKS_HEIGHT}>
-      <Path testID={id} d={d} stroke={ink} strokeWidth={stroke} fill="none" />
-    </Svg>
-  )
-  const layer = { position: 'absolute', left: 0, top: 0 } as const
-  return (
-    <View style={{ width, height: TICKS_HEIGHT }}>
-      {draw(all, String(hexWithAlpha(roles.words, 0.18)))}
-      <Animated.View style={[layer, { height: TICKS_HEIGHT, overflow: 'hidden' }, lit]}>
-        {draw(all, color)}
-      </Animated.View>
-      {now === null ? null : (
-        <View style={layer}>{draw(at(now), String(roles.words), `${testID}-tick-now`)}</View>
-      )}
-    </View>
-  )
+function usePhaseBar(): PhaseBar {
+  return { fill: useSharedValue(0), ink: useSharedValue(1) }
 }
 
-function PhaseButton({
-  spec,
-  index,
-  total,
-  width,
+function PhaseSegment({
+  phase,
+  bar,
   color,
-  progress,
-  active,
-  now,
+  selected,
   onPress,
   testID,
 }: {
-  spec: PhaseSpec
-  index: number
-  total: number
-  width: number
+  phase: PhaseSpec
+  bar: PhaseBar
   color: string
-  progress: SharedValue<number>
-  active: boolean
-  now: number | null
+  selected: boolean
   onPress: () => void
   testID: string
 }) {
+  const drawn = useAnimatedStyle(() => ({
+    width: `${bar.fill.value * 100}%`,
+    opacity: bar.ink.value,
+  }))
+  const weeks = phase.weeks.replace(/^Wks /, 'weeks ').replace(/^Wk /, 'week ').replace('–', ' to ')
   return (
     <ChoicePressable
-      testID={`${testID}-phase-${index}`}
+      testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={`${spec.name}, ${spec.weeks.replace(/^Wk/, 'week').replace('–', ' to ')}, ${spec.ticks} ${spec.ticks === 1 ? 'session' : 'sessions'}`}
-      accessibilityState={{ selected: active }}
-      aria-pressed={active}
+      accessibilityLabel={`${phase.name}, ${weeks}, ${phase.ticks} ${phase.ticks === 1 ? 'session' : 'sessions'}`}
+      accessibilityState={{ selected }}
+      aria-pressed={selected}
       onPress={onPress}
-      style={{ width, minHeight: 44 }}
+      style={{ flex: 1, minHeight: TOUCH, justifyContent: 'center' }}
     >
-      <View pointerEvents="none">
-        <PhaseTicks
-          index={index}
-          ticks={spec.ticks}
-          total={total}
-          width={width}
-          color={color}
-          progress={progress}
-          now={now}
-          testID={testID}
-        />
-        <View
-          style={{
-            height: 8,
-            marginTop: 3,
-            borderColor: color,
-            borderTopWidth: 3,
-            borderLeftWidth: 2,
-            borderRightWidth: index === 2 ? 2 : 0,
-          }}
-        />
-        <Display
-          fontSize={18}
-          lineHeight={22}
+      <YStack gap="$1.5" pointerEvents="none">
+        <View style={{ height: LINE }}>
+          <View
+            style={{
+              position: 'absolute',
+              width: '100%',
+              height: LINE,
+              borderRadius: LINE / 2,
+              backgroundColor: color,
+              opacity: 0.3,
+            }}
+          />
+          <Animated.View
+            testID={`${testID}-fill`}
+            style={[{ height: LINE, borderRadius: LINE / 2, backgroundColor: color }, drawn]}
+          />
+        </View>
+        <Caption
           text="center"
-          accessibilityRole="text"
-          opacity={active ? 1 : MUTED_OPACITY}
+          // One weight: the words must not move as the phases take turns.
+          fontWeight="600"
+          opacity={selected ? 1 : MUTED_OPACITY}
+          numberOfLines={1}
         >
-          {spec.name}
-        </Display>
-        <Caption numeric text="center">
-          {spec.weeks}
+          {phase.name}
         </Caption>
-        <View
-          testID={`${testID}-phase-${index}-underline`}
-          style={{
-            height: 3,
-            marginTop: 3,
-            marginHorizontal: 14,
-            borderRadius: 2,
-            backgroundColor: color,
-            opacity: active ? 1 : 0,
-          }}
-        />
-      </View>
+      </YStack>
     </ChoicePressable>
   )
 }
 
-// ─── The stage ──────────────────────────────────────────────────────────────
-
-/** What the stage is showing: a phase's move, or a workout's. */
-interface Showing {
-  key: string
-  source: string
-  slug: PayoffSlug
-  exerciseName: string
-  color: string
-}
-
-/**
- * The one live figure. A sideways swipe steps it, and an up or down drag is
- * left to the page. A new exercise slides in from the side it came from.
- */
-function StageFigure({
-  showing,
-  direction,
-  sport,
-  scheme,
-  width,
-  height,
-  paused,
-  onStep,
-  onTouch,
-}: {
-  showing: Showing
-  direction: 1 | -1
-  sport: Sport | string
-  scheme: Scheme
-  width: number
-  height: number
-  paused: boolean
-  onStep: (by: 1 | -1) => void
-  onTouch: () => void
-}) {
+/** The words for what the athlete is doing. New ones fade in, on the same line. */
+function CueLine({ children, testID }: { children: string; testID: string }) {
   const reduced = useReducedMotion()
-  const moves = reduced === false
-  const shift = useSharedValue(0)
   const shown = useSharedValue(1)
-  const last = useRef(showing.key)
+  const last = useRef(children)
   useEffect(() => {
-    if (last.current === showing.key) return
-    last.current = showing.key
-    cancelAnimation(shift)
-    if (!moves) {
-      shift.value = 0
+    if (last.current === children) return
+    last.current = children
+    if (reduced !== false) {
       shown.value = 1
       return
     }
-    shift.value = direction * SWAP_SHIFT
     shown.value = 0
-    shift.value = withTiming(0, { duration: SWAP_MS, easing: OUT })
-    shown.value = withTiming(1, { duration: SWAP_MS, easing: OUT })
-  }, [showing.key, direction, moves, shift, shown])
-
-  const latest = useRef({ onStep, onTouch, moves })
-  latest.current = { onStep, onTouch, moves }
-  const pan = useMemo(() => {
-    const settle = () => {
-      shift.set(latest.current.moves ? withTiming(0, { duration: SWAP_MS, easing: OUT }) : 0)
-    }
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: (_event, { dx, dy }) =>
-        Math.abs(dx) > SWIPE_START && Math.abs(dx) > Math.abs(dy) * 1.2,
-      onPanResponderGrant: () => latest.current.onTouch(),
-      onPanResponderMove: (_event, { dx }) => {
-        if (latest.current.moves) shift.set(dx * 0.6)
-      },
-      onPanResponderRelease: (_event, { dx, vx }) => {
-        settle()
-        if (Math.abs(dx) > SWIPE_DONE || Math.abs(vx) > 0.5) latest.current.onStep(dx < 0 ? 1 : -1)
-      },
-      onPanResponderTerminate: settle,
-      onPanResponderTerminationRequest: () => false,
-    })
-  }, [shift])
-  const style = useAnimatedStyle(() => ({
-    opacity: shown.value,
-    transform: [{ translateX: shift.value }],
-  }))
+    shown.value = withTiming(1, { duration: CUE_FADE_MS, easing: OUT })
+  }, [children, reduced, shown])
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }))
   return (
-    <View
-      {...pan.panHandlers}
-      testID="first-run-reveal-stage-figure"
-      aria-hidden
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        { height, overflow: 'hidden', alignItems: 'center' },
-        Platform.OS === 'web'
-          ? ({ touchAction: 'pan-y', userSelect: 'none', cursor: 'grab' } as unknown as ViewStyle)
-          : null,
-      ]}
-    >
-      <Animated.View
-        pointerEvents="none"
-        style={[{ width, height, alignItems: 'center', justifyContent: 'flex-end' }, style]}
-      >
-        <ExerciseDemoFigure
-          slug={showing.slug}
-          sport={sport}
-          scheme={scheme}
-          width={width}
-          maxHeight={height}
-          paused={paused}
-          hideCanvasFromAccessibility
-          fallback={
-            <Image
-              source={posterFor(showing.slug, scheme)}
-              style={{ width, height }}
-              resizeMode="contain"
-              accessible={false}
-              aria-hidden
-            />
-          }
-        />
-      </Animated.View>
-    </View>
+    <Animated.View style={style}>
+      <Supporting testID={testID} text="center">
+        {children}
+      </Supporting>
+    </Animated.View>
   )
 }
 
-function Stepper({
-  side,
-  label,
-  disabled,
-  onPress,
+// ─── The sheets ─────────────────────────────────────────────────────────────
+
+const ROW_HEIGHT = 56
+/** The handle, the title row and the padding under the last row. */
+const SHEET_CHROME = 96
+
+/** A sheet as tall as its rows, so the athlete stays in sight behind it. */
+function useSheetSnap(content: number): number[] {
+  const { height } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const scale = Math.min(Math.max(useFontScale(), 1), MAX_FONT_SCALE.running)
+  const wanted = SHEET_CHROME + insets.bottom + content * scale
+  return [Math.round(Math.min(90, Math.max(35, (wanted / height) * 100)))]
+}
+
+/** A row under a hairline, except the first. */
+function RuledRow({ first, ...rest }: { first: boolean } & GetProps<typeof YStack>) {
+  const roles = useSystemRoles()
+  return (
+    <YStack
+      borderTopWidth={first ? 0 : 1}
+      borderTopColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
+      {...rest}
+    />
+  )
+}
+
+function PreviewRow({
+  title,
+  detail,
+  value,
+  dot,
+  first,
   testID,
 }: {
-  side: 'prev' | 'next'
-  label: string
-  disabled: boolean
-  onPress: () => void
+  title: string
+  detail: string
+  value?: string
+  dot?: string
+  first: boolean
   testID: string
 }) {
-  const roles = useSystemRoles()
-  const Icon = side === 'prev' ? ChevronLeft : ChevronRight
   return (
-    <ChoicePressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <Icon size={22} color={roles.words} opacity={disabled ? 0.3 : MUTED_OPACITY} />
-    </ChoicePressable>
-  )
-}
-
-/** The outlined pill that sends the stage back to the phases, and each answer to its question. */
-function Pill({ children }: { children: React.ReactNode }) {
-  const roles = useSystemRoles()
-  return (
-    <XStack
-      pointerEvents="none"
-      items="center"
-      px="$3"
-      py="$1.5"
-      rounded={999}
-      borderWidth={1}
-      borderColor={hexWithAlpha(roles.words, 0.4)}
-    >
-      {children}
-    </XStack>
-  )
-}
-
-// ─── Week 1 ─────────────────────────────────────────────────────────────────
-
-function WorkoutRow({
-  session,
-  scheme,
-  active,
-  onPress,
-  testID,
-}: {
-  session: Week1Session
-  scheme: Scheme
-  active: boolean
-  onPress: () => void
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  const { name, whenWord, isSoon, dateLabel, exerciseName, minutes } = session
-  const soon = isSoon ? `${whenWord} · ` : ''
-  return (
-    <ChoicePressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={`${name}. ${isSoon ? `${whenWord}, ` : ''}${dateLabel}. ${exerciseName}. ${minutes} minutes`}
-      accessibilityState={{ selected: active }}
-      aria-pressed={active}
-      onPress={onPress}
-      style={{
-        minHeight: 60,
-        justifyContent: 'center',
-        backgroundColor: active ? String(hexWithAlpha(roles.marker, 0.13)) : 'transparent',
-      }}
-    >
-      <XStack pointerEvents="none" items="center" gap="$3" p="$2" pr="$3">
-        <View
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 10,
-            borderWidth: 1,
-            borderColor: String(active ? roles.marker : hexWithAlpha(roles.words, 0.18)),
-            overflow: 'hidden',
-          }}
-        >
-          <Image
-            source={posterFor(session.slug, scheme)}
-            style={{ width: '100%', height: '100%' }}
-            resizeMode="contain"
-            accessible={false}
-            aria-hidden
-          />
-        </View>
+    <RuledRow first={first} testID={testID} accessible>
+      <XStack items="center" gap="$3" py="$2" minH={ROW_HEIGHT}>
+        {dot ? (
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
+        ) : null}
         <YStack flex={1}>
-          <XStack items="baseline" justify="space-between" gap="$2">
-            <Body flex={1} fontWeight="600" testID={`${testID}-name`}>
-              {name}
-            </Body>
-            <Supporting numeric opacity={1} testID={`${testID}-minutes`}>
-              {`${minutes} min`}
-            </Supporting>
-          </XStack>
-          <Supporting numeric testID={`${testID}-when`}>
-            {`${soon}${dateLabel} · ${exerciseName}`}
-          </Supporting>
+          <Body fontWeight="600">{title}</Body>
+          <Supporting numeric>{detail}</Supporting>
         </YStack>
+        {value ? (
+          <Supporting numeric opacity={1}>
+            {value}
+          </Supporting>
+        ) : null}
       </XStack>
-    </ChoicePressable>
+    </RuledRow>
+  )
+}
+
+/** The first week's workouts, and the three phases they open. */
+function WeekPreview({
+  sessions,
+  phases,
+  colors,
+  testID,
+}: {
+  sessions: readonly Week1Session[]
+  phases: readonly PhaseSpec[]
+  colors: readonly string[]
+  testID: string
+}) {
+  return (
+    <>
+      <YStack testID={`${testID}-week`}>
+        {sessions.map(({ slotIndex, name, isSoon, whenWord, dateLabel, minutes }, i) => (
+          <PreviewRow
+            key={slotIndex}
+            testID={`${testID}-workout-${i}`}
+            first={i === 0}
+            title={name}
+            detail={isSoon ? `${whenWord} · ${dateLabel}` : dateLabel}
+            value={`~${minutes} min`}
+          />
+        ))}
+      </YStack>
+      <YStack>
+        <SectionTitle>Your phases</SectionTitle>
+        {phases.map((phase, i) => (
+          <PreviewRow
+            key={phase.name}
+            testID={`${testID}-phase-row-${i}`}
+            first={i === 0}
+            dot={colors[i]}
+            title={phase.name}
+            detail={`${phase.weeks} · ${phase.ticks} ${phase.ticks === 1 ? 'session' : 'sessions'}`}
+          />
+        ))}
+      </YStack>
+    </>
   )
 }
 
 /** One answer. It opens its question and comes straight back. */
-function EditPill({
+function AnswerRow({
   label,
   value,
+  first,
   onPress,
   testID,
 }: {
   label: string
   value: string
+  first: boolean
   onPress: () => void
   testID: string
 }) {
+  const roles = useSystemRoles()
   return (
-    <ChoicePressable
-      testID={testID}
-      role="button"
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}. Edit`}
-      onPress={onPress}
-      style={{ minWidth: 44, minHeight: 44, maxWidth: '100%', justifyContent: 'center' }}
-    >
-      <Pill>
-        <Supporting numeric opacity={1} shrink={1} fontWeight="500" testID={`${testID}-value`}>
-          {value}
-        </Supporting>
-      </Pill>
-    </ChoicePressable>
+    <RuledRow first={first}>
+      <ChoicePressable
+        testID={testID}
+        role="button"
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}. Edit`}
+        onPress={onPress}
+        style={{ minHeight: ROW_HEIGHT, justifyContent: 'center' }}
+      >
+        <XStack items="center" gap="$3" py="$2" pointerEvents="none">
+          <YStack flex={1}>
+            <Supporting>{label}</Supporting>
+            <Body numeric fontWeight="600" testID={`${testID}-value`}>
+              {value}
+            </Body>
+          </YStack>
+          <ChevronRight size={20} color={roles.words} opacity={MUTED_OPACITY} />
+        </XStack>
+      </ChoicePressable>
+    </RuledRow>
   )
 }
 
 // ─── The screen ─────────────────────────────────────────────────────────────
 
-type Selection = { mode: 'phase' | 'week'; index: number }
-const OPENING: Selection = { mode: 'phase', index: 0 }
-
 function FirstRunReveal({
   sport,
   scheme,
-  scorebug,
   seasonStart,
   trainingDays,
   equipment,
   years,
+  ageGroup,
+  gender,
+  athlete = 'standard',
   categoryId = DEFAULT_CATEGORY,
   templates,
   now,
@@ -735,6 +405,7 @@ function FirstRunReveal({
   onEditSeason,
   onEditDays,
   onEditEquipment,
+  onEditAbout,
   onBack,
   testID = 'first-run-reveal',
 }: FirstRunRevealScreenProps) {
@@ -745,113 +416,76 @@ function FirstRunReveal({
   const reduced = useReducedMotion()
   const window = useWindowDimensions()
   const fontScale = useFontScale()
-  const large = fontScale >= LARGE_TEXT
-  const canStick = !large && window.height >= MIN_STICKY_HEIGHT
   const [mountedAt] = useState(() => new Date())
   const today = now ?? mountedAt
 
   // ── The plan ──
-  const summary = buildRunwaySummary({ sport: slug, seasonStart, trainingDays, years, now: today })
-  const { skillLevel, sessionCount, weeksPerPhase } = summary
+  const { skillLevel, sessionCount, weeksPerPhase, headline, endsInTime } = buildRunwaySummary({
+    sport: slug,
+    seasonStart,
+    trainingDays,
+    years,
+    now: today,
+  })
   const moves = { categoryId, equipmentPreset: equipment.preset, gear: equipment.gear, skillLevel }
   const phases = buildPhaseSpecs({ ...moves, weeksPerPhase, sessionCount })
   const sessions = buildWeek1Sessions({ ...moves, trainingDays, templates, now: today })
   const phaseColors = phases.map((phase) => phaseMarker(slug, scheme, phase.name).hex)
-  const trip = useMemo(
-    () => tripTarget(slug, { step: FIRST_RUN_TOTAL_STEPS, seasonStart, years }),
-    [slug, seasonStart, years]
+
+  // ── The performance ──
+  const figure = useRef<FirstRunPayoffFigureHandle>(null)
+  // Without a GPU the figure draws nothing and takes no room, and the words stand alone.
+  const [figureUnavailable, setFigureUnavailable] = useState(() => !isPayoffFigureSupported())
+  const [phase, setPhase] = useState<PayoffPhase>('build')
+  const [cue, setCue] = useState<PayoffCue>('build')
+  const [sheet, setSheet] = useState<'week' | 'answers' | null>(null)
+  const paused = saveSheetOpen || sheet !== null
+
+  const build = usePhaseBar()
+  const train = usePhaseBar()
+  const sharpen = usePhaseBar()
+  const bars = [build, train, sharpen]
+  const drawn = useRef([0, 0, 0])
+  const draw = ({ progress }: PayoffPhaseInfo) => {
+    progress.forEach((next, i) => {
+      if (next === drawn.current[i]) return
+      drawn.current[i] = next
+      const { fill, ink } = bars[i]
+      cancelAnimation(ink)
+      if (next > 0) {
+        fill.value = next
+        ink.value = 1
+      } else {
+        // A line going out keeps its length and fades.
+        ink.value = reduced === false ? withTiming(0, { duration: BAR_FADE_MS, easing: OUT }) : 0
+      }
+    })
+  }
+  const drawLatest = useRef(draw)
+  useEffect(() => {
+    drawLatest.current = draw
+  })
+
+  const [focused, setFocused] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      return () => setFocused(false)
+    }, [])
   )
-
-  // ── What is chosen ──
-  const [picked, setPicked] = useState<Selection>(OPENING)
-  const [direction, setDirection] = useState<1 | -1>(1)
-  /** The court picks out the phase only once the tour or the athlete has. */
-  const [lit, setLit] = useState(false)
-  const lastPhase = useRef(0)
-  // Fewer days can leave a workout that is no longer there.
-  const selection = picked.mode === 'week' && !sessions[picked.index] ? OPENING : picked
-  const session = selection.mode === 'week' ? sessions[selection.index] : null
-  const phase = selection.mode === 'phase' ? selection.index : null
-
-  const showing: Showing = session
-    ? {
-        key: `week-${session.slotIndex}-${session.slug}`,
-        source: `${session.dateLabel} · ${session.name}`,
-        slug: session.slug,
-        exerciseName: session.exerciseName,
-        color: String(roles.marker),
-      }
-    : {
-        key: `phase-${phase}-${phases[phase ?? 0].slug}`,
-        source: `${phases[phase ?? 0].name} · ${phases[phase ?? 0].weeks}`,
-        slug: phases[phase ?? 0].slug,
-        exerciseName: phases[phase ?? 0].exerciseName,
-        color: phaseColors[phase ?? 0],
-      }
-
-  // ── The play, then one tour of the phases ──
-  const plays = useRef(1)
-  const [playKey, setPlayKey] = useState(1)
-  const [played, setPlayed] = useState(false)
-  const [tour, setTour] = useState<number | null>(null)
-  const canTour = useRef(true)
-
-  const play = useCallback(() => {
-    setPicked(OPENING)
-    setLit(false)
-    setTour(null)
-    setPlayed(false)
-    lastPhase.current = 0
-    plays.current += 1
-    setPlayKey(plays.current)
-  }, [])
-  const stopTour = useCallback(() => {
-    canTour.current = false
-    setTour(null)
-  }, [])
-  /** The athlete's own tap: the play finishes at once and the tour is off. */
-  const takeOver = () => {
-    stopTour()
-    if (!played) {
-      setPlayed(true)
-      setPlayKey(0)
-    }
-  }
-  const onFinaleComplete = () => {
-    setPlayed(true)
-    if (canTour.current && reduced === false) {
-      canTour.current = false
-      setTour(0)
-    }
-  }
+  // The lines follow the athlete's own clock, frame by frame, while it runs.
+  const running = focused && !paused && !figureUnavailable && reduced === false
   useEffect(() => {
-    if (tour === null) return
-    // Reduce Motion came on during the tour: rest where it would have ended.
-    if (reduced) {
-      setTour(null)
-      setLit(false)
-      setPicked(OPENING)
-      return
+    if (!running) return
+    let frame = 0
+    const tick = () => {
+      const info = figure.current?.getPhaseInfo()
+      if (info) drawLatest.current(info)
+      frame = requestAnimationFrame(tick)
     }
-    const timer = setTimeout(
-      () => {
-        if (tour === TOUR.length) {
-          setTour(null)
-          setLit(false)
-          return
-        }
-        setDirection(1)
-        setPicked({ mode: 'phase', index: TOUR[tour] })
-        setLit(true)
-        setTour(tour + 1)
-      },
-      tour === 0 ? TOUR_START_MS : TOUR_STEP_MS
-    )
-    return () => clearTimeout(timer)
-  }, [tour, reduced])
-  useEffect(() => {
-    if (saveSheetOpen) stopTour()
-  }, [saveSheetOpen, stopTour])
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [running])
 
   // Coming back from an edit with a different plan plays it again.
   const planKey = [slug, seasonStart, trainingDays.join('.'), years].join('|')
@@ -860,395 +494,227 @@ function FirstRunReveal({
     useCallback(() => {
       if (playedPlan.current === planKey) return
       playedPlan.current = planKey
-      play()
-    }, [planKey, play])
+      figure.current?.replay()
+    }, [planKey])
   )
 
-  const progress = useSharedValue(reduced === true ? 1 : 0)
-  useEffect(() => {
-    if (playKey > 0 && reduced === null) return
-    if (playKey === 0 || reduced) {
-      progress.value = 1
-      return
-    }
-    progress.value = 0
-    progress.value = withDelay(
-      PLAY_DELAY_MS,
-      withTiming(1, { duration: PLAY_RUN_MS, easing: Easing.out(Easing.cubic) })
-    )
-  }, [playKey, reduced, progress])
-
-  const [backgrounded, setBackgrounded] = useState(false)
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) =>
-      setBackgrounded(state !== 'active')
-    )
-    return () => subscription.remove()
-  }, [])
-
-  // ── Scrolling ──
-  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null)
-  const scrollY = useRef(0)
-  const [stageTop, setStageTop] = useState<number | null>(null)
-  const [stuck, setStuck] = useState(false)
-  const onScroll = (y: number) => {
-    scrollY.current = y
-    const next = canStick && stageTop !== null && stageTop > 0 && y >= stageTop
-    if (next === stuck) return
-    setStuck(next)
-    if (next) stopTour()
-  }
-
-  // ── Choosing ──
-  const [spoken, setSpoken] = useState('')
-  const choose = (next: Selection, by: 1 | -1) => {
-    takeOver()
-    setDirection(by)
-    setLit(true)
-    setPicked(next)
-    if (next.mode === 'phase') lastPhase.current = next.index
-    const spec = next.mode === 'phase' ? phases[next.index] : sessions[next.index]
-    const words = `${spec.name}. ${spec.exerciseName}`
-    if (Platform.OS === 'web') setSpoken(words)
-    else AccessibilityInfo.announceForAccessibility(words)
-  }
-  const choosePhase = (index: number) =>
-    choose({ mode: 'phase', index }, index < (phase ?? 0) ? -1 : 1)
-  const chooseWorkout = (index: number) => {
-    choose({ mode: 'week', index }, session && index < selection.index ? -1 : 1)
-    // A pinned stage is already in view. One that isn't may be off the top.
-    if (!canStick && stageTop !== null && scrollY.current > stageTop)
-      scroll.current?.scrollTo({ y: stageTop, animated: reduced === false })
-  }
-  const count = selection.mode === 'week' ? sessions.length : phases.length
-  const step = (by: 1 | -1) =>
-    count > 1 && choose({ ...selection, index: (selection.index + by + count) % count }, by)
-  const thing = selection.mode === 'week' ? 'workout' : 'phase'
-  const leave = (then: () => void) => () => {
-    takeOver()
+  const edit = (then: () => void) => () => {
+    setSheet(null)
     then()
   }
+  const answers = [
+    { id: 'sport', label: 'Sport', value: name, onPress: onEditSport },
+    {
+      id: 'season',
+      label: firstEvent,
+      value: seasonStart === null ? 'No set season' : formatSeasonDate(seasonStart),
+      onPress: onEditSeason,
+    },
+    {
+      id: 'days',
+      label: 'Training days',
+      value: daysSummary(trainingDays).list,
+      onPress: onEditDays,
+    },
+    {
+      id: 'equipment',
+      label: 'Equipment',
+      value: equipmentSummary(equipment),
+      onPress: onEditEquipment,
+    },
+    {
+      id: 'about',
+      label: 'About you',
+      value: aboutSummary({ ageGroup, years, gender }),
+      onPress: onEditAbout,
+    },
+  ]
 
   // ── Sizes ──
-  const column = Math.min(window.width, STAGE_MAX_WIDTH) - STAGE_GUTTER * 2
-  const safeHeight = Math.max(480, window.height - insets.top - insets.bottom)
-  const courtHeight = clamp(148, safeHeight * 0.21, 188)
-  const figureHeight = clamp(134, safeHeight * 0.19, 168)
   const page = { width: '100%', maxW: STAGE_MAX_WIDTH, self: 'center', px: STAGE_GUTTER } as const
-  const first = sessions[0]
+  const safeHeight = window.height - insets.top - insets.bottom
+  const footerHeight = ACTION_BUTTON_HEIGHT + TEXT_ACTION_MIN_HEIGHT + 24
+  const wordsHeight = WORDS_HEIGHT * Math.min(Math.max(fontScale, 1), MAX_FONT_SCALE.running)
+  const stageHeight = Math.round(
+    Math.min(
+      safeHeight * STAGE_MAX,
+      Math.max(safeHeight * STAGE_MIN, safeHeight - footerHeight - wordsHeight)
+    )
+  )
+  const weekSnap = useSheetSnap((sessions.length + phases.length) * ROW_HEIGHT + 40)
+  const answersSnap = useSheetSnap(answers.length * (ROW_HEIGHT + 4))
+  const sheetProps = (which: 'week' | 'answers') => ({
+    open: sheet === which,
+    onOpenChange: (open: boolean) => setSheet(open ? which : null),
+    sport: slug,
+    scheme,
+    testID: `${testID}-${which}-sheet`,
+    headerAction: (
+      <TextAction
+        label="Done"
+        onPress={() => setSheet(null)}
+        sport={slug}
+        scheme={scheme}
+        testID={`${testID}-${which}-done`}
+      />
+    ),
+  })
 
   return (
-    <YStack flex={1} bg={roles.boardSurface} pt={insets.top} testID={testID}>
+    <YStack flex={1} bg={roles.instrumentBackground} testID={testID}>
       <ClearFirstRunStage />
       <ScrollView
-        ref={scroll}
         testID="first-run-reveal-scroll"
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={canStick ? [1] : undefined}
-        onScroll={(event) => onScroll(event.nativeEvent.contentOffset.y)}
-        scrollEventThrottle={16}
+        contentContainerStyle={{
+          flexGrow: 1,
+          // With no athlete, the words start under the bar instead of the stage.
+          paddingTop: insets.top + (figureUnavailable ? BAR_ROOM : 0),
+          justifyContent: 'center',
+        }}
       >
-        <View
-          testID={`${testID}-hero`}
-          onLayout={(event) => setStageTop(event.nativeEvent.layout.height)}
+        {/* Over the stage, at the corners the athlete leaves empty. It scrolls with the page, so
+            large text never runs under it. */}
+        <XStack
+          testID={`${testID}-bar`}
+          position="absolute"
+          t={insets.top + BAR_TOP}
+          l={0}
+          r={0}
+          z={1}
+          justify="center"
+          pointerEvents="box-none"
         >
-          <YStack {...page} pt={4}>
-            <XStack items="center" justify="space-between" gap="$2" minH={44}>
-              {onBack ? (
-                <TextAction label="Back" onPress={onBack} testID="first-run-back" />
-              ) : (
-                <View style={{ width: 44 }} />
-              )}
-              <DayCue
-                trainingDays={trainingDays}
-                activeDay={session?.day ?? null}
-                testID={`${testID}-daycue`}
+          <XStack {...page} justify="space-between" pointerEvents="box-none">
+            {onBack ? (
+              <TextAction
+                label="Back"
+                icon={ChevronLeft}
+                onPress={onBack}
+                testID="first-run-back"
               />
-              {reduced === false ? (
-                <ChoicePressable
-                  testID={`${testID}-replay`}
-                  accessibilityRole="button"
-                  accessibilityLabel="Replay"
-                  onPress={() => {
-                    stopTour()
-                    play()
-                  }}
-                  style={{ minWidth: 44, minHeight: 44, justifyContent: 'center' }}
-                >
-                  <XStack pointerEvents="none" items="center" gap="$1.5">
-                    <RotateCcw size={16} color={roles.words} />
-                    <Supporting opacity={1} fontWeight="600">
-                      Replay
-                    </Supporting>
-                  </XStack>
-                </ChoicePressable>
-              ) : (
-                <View style={{ width: 44 }} />
-              )}
-            </XStack>
-
-            <YStack items="center">
-              <TripBoard
-                sport={slug}
-                scheme={scheme}
-                trip={trip}
-                dayMarks={trainingDays}
-                rings={intakeRings(scorebug?.ageGroup, years)}
-                highlightedLeg={lit ? phase : null}
-                highlightedDay={session?.day ?? null}
-                replayKey={playKey}
-                onFinaleComplete={onFinaleComplete}
-                width={Math.min(column, courtHeight * STAGE_ASPECT)}
-                height={courtHeight}
+            ) : (
+              <View />
+            )}
+            {reduced || figureUnavailable ? null : (
+              <TextAction
+                label="Replay"
+                icon={RotateCcw}
+                onPress={() => figure.current?.replay()}
+                accessibilityLabel="Replay the moves"
+                testID={`${testID}-replay`}
               />
-            </YStack>
+            )}
+          </XStack>
+        </XStack>
 
-            <YStack items="center" pt="$1">
-              <Display
-                testID={`${testID}-category`}
-                fontSize={46}
-                lineHeight={46}
-                fontWeight="800"
-                maxFontSizeMultiplier={1.18}
-                text="center"
-              >
-                {CATEGORY_LABELS[categoryId]}
-              </Display>
-              <XStack items="center" justify="center" gap="$2">
-                <Supporting testID={`${testID}-level`} text="center">
-                  {`${skillLevel} · starting level`}
-                </Supporting>
-                <Rungs level={levelRung(skillLevel)} />
-              </XStack>
-              <Countdown
-                summary={summary}
-                playKey={playKey}
-                large={large}
-                testID={`${testID}-countdown`}
-              />
-            </YStack>
+        <YStack items="center">
+          <FirstRunPayoffFigure
+            ref={figure}
+            sport={slug}
+            categoryId={categoryId}
+            scheme={scheme}
+            athlete={athlete}
+            paused={paused}
+            onPhaseChange={(next, info) => {
+              setPhase(next)
+              draw(info)
+            }}
+            onBeatChange={(_beat, info) => {
+              setCue(info.cue)
+              draw(info)
+            }}
+            width={Math.min(window.width, STAGE_MAX_WIDTH)}
+            height={stageHeight}
+            onUnavailable={() => setFigureUnavailable(true)}
+          />
+        </YStack>
 
-            <XStack pt="$2" pb="$1">
-              {phases.map((spec, i) => (
-                <PhaseButton
-                  key={spec.name}
-                  spec={spec}
-                  index={i}
-                  total={sessionCount}
-                  width={column / 3}
-                  color={phaseColors[i]}
-                  progress={progress}
-                  active={phase === i}
-                  now={i === 0 && session ? session.slotIndex : null}
-                  onPress={() => choosePhase(i)}
-                  testID={testID}
-                />
-              ))}
-            </XStack>
-          </YStack>
-        </View>
-
-        {/* The sticky child gets its style from the ScrollView, so it carries none of its own. */}
-        <View>
-          <YStack
-            testID={`${testID}-stage-pin`}
-            bg={roles.boardSurface}
-            borderBottomWidth={1}
-            borderBottomColor={stuck ? hexWithAlpha(roles.words, 0.4) : 'transparent'}
+        <YStack {...page} gap="$1" pb="$2" testID={`${testID}-identity`}>
+          <Caption
+            testID={`${testID}-category`}
+            text="center"
+            fontWeight="700"
+            letterSpacing={0.96}
+            opacity={1}
           >
-            <YStack {...page} py={8}>
-              <YStack
-                testID={`${testID}-stage`}
-                bg={roles.instrumentBackground}
-                borderWidth={1}
-                borderColor={hexWithAlpha(roles.words, 0.18)}
-                rounded={CARD_RADIUS}
-                overflow="hidden"
-              >
-                <XStack items="center" justify="space-between" minH={44}>
-                  <Stepper
-                    side="prev"
-                    label={`Previous ${thing}`}
-                    disabled={count < 2}
-                    onPress={() => step(-1)}
-                    testID={`${testID}-stage-prev`}
-                  />
-                  <XStack
-                    shrink={1}
-                    items="center"
-                    gap="$1.5"
-                    px="$2.5"
-                    py="$1"
-                    rounded={12}
-                    bg={hexWithAlpha(showing.color, 0.17)}
-                  >
-                    <Svg width={9} height={9} viewBox="0 0 9 9">
-                      {session ? (
-                        <Path
-                          d="M1.5 1.5l6 6M7.5 1.5l-6 6"
-                          stroke={showing.color}
-                          strokeWidth={2}
-                          strokeLinecap="round"
-                        />
-                      ) : (
-                        <Circle cx={4.5} cy={4.5} r={3.5} fill={showing.color} />
-                      )}
-                    </Svg>
-                    <Caption
-                      testID={`${testID}-stage-source`}
-                      numeric
-                      opacity={1}
-                      shrink={1}
-                      fontWeight="600"
-                      numberOfLines={1}
-                    >
-                      {showing.source}
-                    </Caption>
-                  </XStack>
-                  <Stepper
-                    side="next"
-                    label={`Next ${thing}`}
-                    disabled={count < 2}
-                    onPress={() => step(1)}
-                    testID={`${testID}-stage-next`}
-                  />
-                </XStack>
-
-                <StageFigure
-                  showing={showing}
-                  direction={direction}
-                  sport={slug}
-                  scheme={scheme}
-                  width={column - 2}
-                  height={figureHeight}
-                  paused={saveSheetOpen || backgrounded}
-                  onStep={step}
-                  onTouch={takeOver}
-                />
-
-                <XStack items="center" justify="space-between" gap="$2" minH={44} px="$3">
-                  <Display
-                    testID={`${testID}-stage-exercise`}
-                    flex={1}
-                    fontSize={22}
-                    lineHeight={26}
-                    accessibilityRole="text"
-                  >
-                    {showing.exerciseName}
-                  </Display>
-                  {session ? (
-                    <ChoicePressable
-                      testID={`${testID}-back-to-phases`}
-                      accessibilityRole="button"
-                      accessibilityLabel="Back to phases"
-                      hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-                      onPress={() => choose({ mode: 'phase', index: lastPhase.current }, -1)}
-                      style={{ minWidth: 44, minHeight: 32, justifyContent: 'center' }}
-                    >
-                      <Pill>
-                        <Caption opacity={1} fontWeight="600">
-                          Phases
-                        </Caption>
-                      </Pill>
-                    </ChoicePressable>
-                  ) : null}
-                </XStack>
-              </YStack>
-            </YStack>
-          </YStack>
-        </View>
-
-        <YStack {...page} pt="$1" pb="$4" gap="$3">
-          <SectionTitle testID={`${testID}-week-title`}>
-            {`Week 1 · Starts ${first.isSoon ? first.whenWord.toLowerCase() : first.dateLabel}`}
-          </SectionTitle>
-          <YStack
-            testID={`${testID}-week`}
-            bg={roles.instrumentBackground}
-            borderWidth={1}
-            borderColor={hexWithAlpha(roles.words, 0.18)}
-            rounded={CARD_RADIUS}
-            overflow="hidden"
-          >
-            {sessions.map((item, i) => (
-              <YStack
-                key={item.slotIndex}
-                borderTopWidth={i === 0 ? 0 : 1}
-                borderTopColor={hexWithAlpha(roles.words, 0.18)}
-              >
-                <WorkoutRow
-                  session={item}
-                  scheme={scheme}
-                  active={session?.slotIndex === item.slotIndex}
-                  onPress={() => chooseWorkout(i)}
-                  testID={`${testID}-workout-${i}`}
-                />
-              </YStack>
+            {identityLine(categoryId, skillLevel)}
+          </Caption>
+          <Display {...HEADLINE} numeric text="center" testID={`${testID}-headline`}>
+            {headline}
+          </Display>
+          <CueLine testID={`${testID}-cue`}>{payoffCueLine(slug, cue, endsInTime)}</CueLine>
+          <XStack gap="$2" pt="$1" testID={`${testID}-phases`}>
+            {phases.map((spec, i) => (
+              <PhaseSegment
+                key={spec.name}
+                testID={`${testID}-phase-${i}`}
+                phase={spec}
+                bar={bars[i]}
+                color={phaseColors[i]}
+                selected={PAYOFF_PHASES[i] === phase}
+                onPress={() => {
+                  setPhase(PAYOFF_PHASES[i])
+                  figure.current?.selectPhase(PAYOFF_PHASES[i])
+                }}
+              />
             ))}
-          </YStack>
-
-          <XStack testID={`${testID}-answers`} flexWrap="wrap" gap="$2" justify="center">
-            <EditPill
-              label="Sport"
-              value={name}
-              onPress={leave(onEditSport)}
-              testID={`${testID}-sport`}
-            />
-            <EditPill
-              label={firstEvent}
-              value={seasonStart === null ? 'No set season' : formatSeasonDate(seasonStart)}
-              onPress={leave(onEditSeason)}
-              testID={`${testID}-season`}
-            />
-            <EditPill
-              label="Days"
-              value={daysSummary(trainingDays).list}
-              onPress={leave(onEditDays)}
-              testID={`${testID}-days`}
-            />
-            <EditPill
-              label="Equipment"
-              value={equipmentSummary(equipment)}
-              onPress={leave(onEditEquipment)}
-              testID={`${testID}-equipment`}
-            />
           </XStack>
         </YStack>
       </ScrollView>
 
-      <YStack bg={roles.boardSurface}>
-        <Divider sport={slug} scheme={scheme} />
-        <YStack {...page} pt="$3" pb={insets.bottom + 16} testID="first-run-footer">
-          <ActionButton
-            label="Save my plan"
-            onPress={leave(onSavePlan)}
-            sport={slug}
-            scheme={scheme}
-            testID={`${testID}-save-plan`}
+      <YStack {...page} pt="$2" pb={insets.bottom + 16} testID="first-run-footer">
+        <ActionButton
+          label="Save my plan"
+          onPress={onSavePlan}
+          sport={slug}
+          scheme={scheme}
+          testID={`${testID}-save-plan`}
+        />
+        <XStack justify="center" items="center" flexWrap="wrap" columnGap="$3">
+          <TextAction
+            label="Preview Week 1"
+            onPress={() => setSheet('week')}
+            testID={`${testID}-preview-week`}
           />
-        </YStack>
+          <Supporting aria-hidden accessible={false}>
+            ·
+          </Supporting>
+          <TextAction
+            label="Edit answers"
+            onPress={() => setSheet('answers')}
+            testID={`${testID}-edit-answers`}
+          />
+        </XStack>
       </YStack>
 
-      {Platform.OS === 'web' ? (
-        <View
-          testID={`${testID}-live-region`}
-          aria-live="polite"
-          style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
-        >
-          <Caption>{spoken}</Caption>
-        </View>
-      ) : null}
+      <SystemSheet {...sheetProps('week')} title="Week 1" snapPoints={weekSnap}>
+        <WeekPreview sessions={sessions} phases={phases} colors={phaseColors} testID={testID} />
+      </SystemSheet>
+      <SystemSheet {...sheetProps('answers')} title="Your answers" snapPoints={answersSnap}>
+        <YStack testID={`${testID}-answers`}>
+          {answers.map(({ id, label, value, onPress }, i) => (
+            <AnswerRow
+              key={id}
+              testID={`${testID}-${id}`}
+              first={i === 0}
+              label={label}
+              value={value}
+              onPress={edit(onPress)}
+            />
+          ))}
+        </YStack>
+      </SystemSheet>
     </YStack>
   )
 }
 
 /**
- * The First Run's finish. The play runs to the first game while the sessions
- * count up, then one athlete on a stage shows each phase's move. The stage
- * stays pinned as Week 1 scrolls under it, so choosing a workout changes the
- * athlete, the court and the ticks without moving the page. Each answer opens
- * its question and comes straight back.
+ * The First Run's finish: one athlete performs the plan's three phases as one
+ * move, over the plan's size, a line for each phase that fills with it, and Save
+ * my plan. A tap on a phase shows it. The first week and the answers wait in
+ * sheets, and each answer opens its question and comes straight back.
  */
 export function FirstRunRevealScreen(props: FirstRunRevealScreenProps) {
   return (

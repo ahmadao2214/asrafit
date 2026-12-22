@@ -14,8 +14,9 @@ import {
   type YearsChoice,
 } from './firstRun'
 import { DAY_FULL, DAY_SHORT, WEEK_ORDER, workoutShortName, type CategoryId } from './firstRunStory'
+import type { PayoffCue } from './exerciseFigure/chalk/payoffSequence'
 import { boardSpecFor } from './sportBoards'
-import type { PhaseKey, Sport } from './sportTokens'
+import { resolveSportSlug, type PhaseKey, type Sport } from './sportTokens'
 import type { EquipmentPreset } from './trainingEquipment'
 
 export type { CategoryId } from './firstRunStory'
@@ -36,13 +37,30 @@ export function categoryFor(gppCategoryId: number | null | undefined): CategoryI
     : DEFAULT_CATEGORY
 }
 
-/** The finish's training days, set like the scorebug's labels. Index 0 = Sunday. */
-export const DAY_CUES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const
-export const EVERY_DAY_CUE = 'EVERY DAY'
+/** "POWER · NOVICE", over the finish's headline. */
+export function identityLine(categoryId: CategoryId, skillLevel: SkillLevel): string {
+  return `${CATEGORY_LABELS[categoryId]} · ${skillLevel.toUpperCase()}`
+}
 
-/** The level as a step of three. */
-export function levelRung(skillLevel: SkillLevel): 1 | 2 | 3 {
-  return skillLevel === 'Advanced' ? 3 : skillLevel === 'Moderate' ? 2 : 1
+/**
+ * The finish's one quiet line, about what the athlete on the stage is doing.
+ * Basketball dunks; every other sport is told where its plan leads: its first
+ * event, but only when the plan ends before it (`RunwaySummary.endsInTime`).
+ */
+export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime = true): string {
+  switch (cue) {
+    case 'build':
+      return 'Master the base.'
+    case 'train':
+      return 'Add speed.'
+    case 'sharpen':
+      if (resolveSportSlug(sport) === 'basketball') return 'Take it to the rim.'
+      return endsInTime
+        ? `Take it to your ${boardSpecFor(sport).firstEvent.toLowerCase()}.`
+        : 'Bring it to game speed.'
+    case 'ready':
+      return 'Week 1 starts here.'
+  }
 }
 
 // ─── Runway ─────────────────────────────────────────────────────────────────
@@ -50,6 +68,8 @@ export function levelRung(skillLevel: SkillLevel): 1 | 2 | 3 {
 export interface RunwaySummary extends ProgramShape {
   daysPerWeek: number
   noSeason: boolean
+  /** The last workout lands before the first event. False with no set season. */
+  endsInTime: boolean
   /** "First game" or "First meet". */
   event: string
   /** "Mar 15", or null with no set season. */
@@ -60,6 +80,8 @@ export interface RunwaySummary extends ProgramShape {
   countLead: string
   /** "Mar 15 · 12 wks", or "12-week block". */
   countTail: string
+  /** The finish's: "36 sessions to first game", or "36 sessions · 12-week block". */
+  headline: string
 }
 
 export function buildRunwaySummary({
@@ -92,15 +114,18 @@ export function buildRunwaySummary({
   const block = `${shape.programWeeks}-week block`
   const eventDate = seasonStart === null ? null : monthDay(seasonStart)
   const sessions = shape.sessionCount === 1 ? 'session' : 'sessions'
+  const count = `${shape.sessionCount} ${sessions}`
   return {
     ...shape,
     daysPerWeek,
     noSeason: seasonStart === null,
+    endsInTime,
     event,
     eventDate,
     daysTail: endsInTime ? `before your ${event.toLowerCase()}` : `· ${block}`,
     countLead: endsInTime ? `${sessions} to ${event.toLowerCase()}` : sessions,
     countTail: endsInTime ? `${eventDate} · ${shape.programWeeks} wks` : block,
+    headline: endsInTime ? `${count} to ${event.toLowerCase()}` : `${count} · ${block}`,
   }
 }
 
@@ -110,7 +135,11 @@ function parseLocalDate(isoDate: string): Date {
 }
 
 function monthDay(isoDate: string): string {
-  return parseLocalDate(isoDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return shortDate(parseLocalDate(isoDate))
+}
+
+function shortDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
 /** The training days in the seven days that open on the first one, in date order. */
@@ -138,7 +167,7 @@ function lastSessionDate(
 
 // ─── Moves ──────────────────────────────────────────────────────────────────
 
-/** The exercises the finish shows. Each has a live figure and a still. */
+/** An exercise for each phase and each workout of the week. All have a live figure. */
 export const PAYOFF_EXERCISES = {
   goblet_squat: 'Goblet Squat',
   front_squat: 'Front Squat',
@@ -379,4 +408,38 @@ export function buildWeekdaySchedule(input: WeekInput): WeekdayRow[] {
     full: DAY_FULL[day],
     session: sessions.find((session) => session.day === day) ?? null,
   }))
+}
+
+export interface WeekChanges {
+  /**
+   * What happened to each workout that isn't where it was, by `slotIndex`:
+   * `change` is "was Wed" or "added to your week", `caption` puts its date first.
+   */
+  notes: Readonly<Record<number, { change: string; caption: string }>>
+  /** The names of the workouts that no longer fit, in the order they were trained. */
+  dropped: readonly string[]
+}
+
+/**
+ * The week against the one the athlete came with. A workout keeps its place in
+ * the order, so taking a day off moves the ones after it and drops the last.
+ */
+export function weekChanges(
+  before: readonly Week1Session[],
+  after: readonly Week1Session[]
+): WeekChanges {
+  const notes: Record<number, { change: string; caption: string }> = {}
+  for (const session of after) {
+    const was = before.find((one) => one.slotIndex === session.slotIndex)
+    if (was?.day === session.day) continue
+    const change = was ? `was ${DAY_SHORT[was.day]}` : 'added to your week'
+    notes[session.slotIndex] = { change, caption: `${shortDate(session.date)}, ${change}` }
+  }
+  return {
+    notes,
+    dropped: before
+      .filter((one) => !after.some((session) => session.slotIndex === one.slotIndex))
+      .sort((a, b) => a.slotIndex - b.slotIndex)
+      .map((one) => one.name),
+  }
 }

@@ -210,13 +210,15 @@ describe('web flows', () => {
     // The equipment step is answered by id, and so is a row to edit on the finish.
     expect(screens).toContain('testID={`first-run-equipment-${value}`}')
     expect(screens).toContain('testID={`first-run-equipment-gear-${item}`}')
-    expect(screens).toContain('testID={`${testID}-days`}')
-    expect(screens).toContain('testID={`${testID}-season`}')
+    expect(screens).toContain('testID={`${testID}-${id}`}')
+    for (const answer of ['days', 'season', 'about']) expect(screens).toContain(`id: '${answer}'`)
+    expect(screens).toContain('testID={`${testID}-phase-${i}`}')
     // The about screen is answered by id: the two wheels, then the two years rows.
     expect(screens).toContain('`birth-month-${index}`')
     expect(screens).toContain('`birth-year-${options[index - 1]}`')
     expect(screens).toContain('testID={`${idPrefix}years-choice-${choice.value}`}')
     expect(screens).toContain('idPrefix="strength-"')
+    expect(screens).toContain('testIDPrefix="about-gender"')
     expect(missing).toEqual([])
     const order = [
       'startRecording: recording',
@@ -242,14 +244,20 @@ describe('web flows', () => {
       'inputText: "1995"',
       'id: "years-choice-new|Years of pickleball training, under 1 year"',
       'id: "strength-years-choice-1-2|Years of strength training, 1–2 years"',
-      'visible: "ROTATION"',
-      'assertVisible: "Novice · starting level"',
-      'tapOn: "Upper Body A"',
-      'id: "first-run-reveal-back-to-phases|Back to phases"',
+      'id: "about-gender-female|Female"',
+      'visible: "ROTATION · NOVICE"',
+      'assertVisible: "36 sessions · 12-week block"',
+      'id: "first-run-reveal-phase-1|Train, weeks 5 to 8, 12 sessions"',
+      'tapOn: "Preview Week 1"',
+      'assertVisible: "Your phases"',
+      'tapOn: "Done"',
+      'tapOn: "Edit answers"',
+      'id: "first-run-reveal-about|About you: .*Female. Edit"',
       'id: "first-run-reveal-season|First game: No set season. Edit"',
       'assertVisible: "Bodyweight"',
-      'id: "first-run-reveal-days|Days: .*"',
-      'tapOn: "Done"',
+      'id: "first-run-reveal-days|Training days: .*"',
+      'visible: "Edit answers"',
+      'id: "first-run-reveal-days|Training days: Mon / Wed / Fri. Edit"',
       'id: "first-run-reveal-season|First game: .*"',
       'tapOn: "Save my plan"',
       'id: "save-plan-email-input|Email address"',

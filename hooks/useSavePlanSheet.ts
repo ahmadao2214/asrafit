@@ -15,14 +15,18 @@ import { ageCheckRestriction } from '../lib/ageCheckRestrictionStorage'
 import { isAppleSignInEnabled } from '../lib/appleSignIn'
 import { analytics, type AuthMethod } from '../lib/analytics'
 import { isComplete } from '../lib/firstRun'
-import type { GenderAnswer } from '../lib/gender'
+import { clearFirstRunGender, useFirstRunGender } from '../lib/firstRunGender'
 import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
 import { AccountChangedError, useSavePlan } from './useSavePlan'
 
 /** The props `SavePlanSheet` takes from the adapter (everything but sport and scheme). */
-export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | 'testID'>
+export type SavePlanSheetState = Omit<
+  SavePlanSheetProps,
+  // The About step has already asked for the gender, so the sheet doesn't.
+  'sport' | 'scheme' | 'testID' | 'gender' | 'onSelectGender'
+>
 
 /**
  * "Save your plan": the account is created and the program saved in one
@@ -49,8 +53,8 @@ export function useSavePlanSheet({
   const [email, setEmail] = useState('')
   const [codeSentTo, setCodeSentTo] = useState('')
   const [name, setName] = useState('')
-  // In memory only: never in the saved draft or analytics.
-  const [gender, setGender] = useState<GenderAnswer>()
+  // From the About step. In memory only: never in the saved draft or analytics.
+  const gender = useFirstRunGender()
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<SavePlanFieldErrors>({})
   const [accountExists, setAccountExists] = useState(false)
@@ -80,7 +84,6 @@ export function useSavePlanSheet({
     setEmail('')
     setCodeSentTo('')
     setName('')
-    setGender(undefined)
     // A save under way still ends by itself.
     setStep((now) => (now === 'saving' ? now : 'choose'))
     reset()
@@ -90,7 +93,10 @@ export function useSavePlanSheet({
   useLayoutEffect(() => {
     if (owner.current === accountId) return
     const madeHere = !owner.current && !!accountId && clerk.session?.id === sessionMadeHere.current
-    if (!madeHere) forgetPerson()
+    if (!madeHere) {
+      forgetPerson()
+      clearFirstRunGender()
+    }
     owner.current = accountId
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new account matters
   }, [accountId])
@@ -167,7 +173,7 @@ export function useSavePlanSheet({
       await clear(clerkId)
     } catch (err) {
       console.error('Saving the plan failed')
-      if (err instanceof AccountChangedError) return accountChanged()
+      if (err instanceof AccountChangedError) return accountChanged(clerkId)
       setError(savePlanErrorMessage(err))
       // The account exists by now, so the first step offers "Save to this account" to retry.
       setStep('choose')
@@ -189,9 +195,13 @@ export function useSavePlanSheet({
     return id
   }
 
-  /** The account is somebody else's now, or the server says so. */
-  const accountChanged = () => {
+  /**
+   * The account is somebody else's now, or the server says so. This can come
+   * late, so it leaves a gender the next account has already given.
+   */
+  const accountChanged = (savingTo: string | null = null) => {
     forgetPerson()
+    clearFirstRunGender(savingTo)
     setError(SAVE_PLAN_FAILED)
     setStep('choose')
   }
@@ -332,8 +342,6 @@ export function useSavePlanSheet({
   return {
     open,
     person,
-    gender,
-    onSelectGender: setGender,
     ageGroup: draft?.answers.ageGroup,
     show: () => setOpen(true),
     // Saving can't be cancelled halfway.

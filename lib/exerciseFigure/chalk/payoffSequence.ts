@@ -1,0 +1,1509 @@
+/**
+ * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
+ * on one canvas. Basketball squats, jumps, dunks and lands back in the squat. Every other sport
+ * runs its training category's chain, from motions the app already ships.
+ *
+ * It differs from `player.ts` in one way: each frame can blend two motions. Everything after the
+ * blend (skinning, renderer, ponytail physics) is the exercise figure's own.
+ *
+ * Metres, z up, floor at z = 0. Every motion faces -Y. Times are seconds.
+ */
+import { MOTION_BASE64, PAYOFF_MOTION_BASE64 } from '../../../assets/exercise-figure'
+import { resolveSportSlug, type Sport } from '../../sportTokens'
+import type { Athlete } from '../athlete'
+import {
+  base64ToBytes,
+  createFrameInputs,
+  decodeMotion,
+  sampleMotion,
+  type Motion,
+} from '../motion'
+import { JOINT_ORDER, PARENT_INDEX } from '../motion/skeleton'
+import type {
+  ClipConsts,
+  CreateFigureRenderer,
+  EnvKind,
+  FrameInputs,
+  PropKind,
+  Vec3,
+} from '../types'
+import { narrow } from './female'
+import { CHALK_MUSCLE_REGIONS } from './muscles'
+import { PONYTAIL_POINTS, createPonytail } from './ponytail'
+import {
+  PROP_MATRIX,
+  adapt,
+  basis,
+  dot,
+  len,
+  mix,
+  mul,
+  rollTable,
+  sat,
+  smooth,
+  sub,
+  unit,
+  type RollTable,
+} from './pose'
+import { BONE_FLOATS, SCENE_FLOATS, SCENE_HAIR, SCENE_TAIL, createChalkRenderer } from './renderer'
+import { TAIL_BONE } from './tail'
+
+export const PAYOFF_PHASES = ['build', 'train', 'sharpen'] as const
+export type PayoffPhase = (typeof PAYOFF_PHASES)[number]
+/** What the words beside the figure are about: a phase, or `ready` once the opening has landed. */
+export type PayoffCue = PayoffPhase | 'ready'
+/** `endurance`, `power`, `rotation` and `strength` are training categories 1 to 4. */
+export type PayoffChainId = 'basketball' | 'endurance' | 'power' | 'rotation' | 'strength'
+
+export interface PayoffPhaseInfo {
+  /** What is playing: the opening, or one phase the athlete chose. */
+  mode: 'open' | PayoffPhase
+  phase: PayoffPhase
+  /** The named moment inside the phase, for haptics or captions. */
+  beat: string
+  cue: PayoffCue
+  /** How full each phase's bar is, 0 to 1, in PAYOFF_PHASES order. */
+  progress: [number, number, number]
+}
+
+/** The opening's clock: when each phase takes over, and when the athlete is back in the base. */
+export const PAYOFF_TIMES = { train: 1.45, sharpen: 2.45, land: 4.35 } as const
+
+// ---------------------------------------------------------------- keyed curves
+
+type Track = (t: number) => number
+
+/** A monotone cubic through `[time, value]` keys: smooth, and it never overshoots a key. */
+function track(keys: readonly (readonly [number, number])[]): Track {
+  const n = keys.length
+  const slope = keys.map(([t, v], i) => {
+    if (!i || i === n - 1) return 0
+    const a = (v - keys[i - 1][1]) / (t - keys[i - 1][0])
+    const b = (keys[i + 1][1] - v) / (keys[i + 1][0] - t)
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b)
+  })
+  return (t) => {
+    if (t <= keys[0][0]) return keys[0][1]
+    if (t >= keys[n - 1][0]) return keys[n - 1][1]
+    let i = 0
+    while (t > keys[i + 1][0]) i++
+    const h = keys[i + 1][0] - keys[i][0]
+    const s = (t - keys[i][0]) / h
+    const r = s * s
+    const c = r * s
+    return (
+      (2 * c - 3 * r + 1) * keys[i][1] +
+      (c - 2 * r + s) * h * slope[i] +
+      (3 * r - 2 * c) * keys[i + 1][1] +
+      (c - r) * h * slope[i + 1]
+    )
+  }
+}
+
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u
+
+// ---------------------------------------------------------------- motions and how each is shown
+
+/** The muscles inked while a motion plays. */
+interface Ink {
+  primary: readonly string[]
+  supporting: readonly string[]
+}
+const LEGS: Ink = {
+  primary: ['quads', 'glutes', 'calves'],
+  supporting: ['hamstrings'],
+}
+const BASE: Ink = { primary: ['quads', 'glutes'], supporting: ['hamstrings'] }
+const TRUNK: Ink = { primary: ['core'], supporting: ['glutes'] }
+
+/** A camera: turn and tilt in degrees, the point it centres on, and the metres that must fit. */
+interface Shot {
+  yaw: number
+  pitch: number
+  y: number
+  z: number
+  height: number
+  width: number
+}
+
+interface Direction {
+  ink: Ink
+  /** How hard the inked muscles work, 0 to 1, by motion time. */
+  effort: Track
+  shot: (t: number) => Shot
+}
+
+const still =
+  (yaw: number, pitch: number, y: number, z: number, height: number, width: number) =>
+  (): Shot => ({
+    yaw,
+    pitch,
+    y,
+    z,
+    height,
+    width,
+  })
+
+const DUNK = 'basketball_dunk'
+/** The dunk ends on this frame of `bodyweight_squat`, to 0.19 mm. */
+const SQUAT_BOTTOM = 1.733
+
+// Along the run-up the camera rides with the athlete, always on the front of the board: past
+// -90 degrees toward 0 it would show the board's back.
+const dunkShot = {
+  yaw: track([
+    [0, -111],
+    [0.55, -111],
+    [0.95, -117],
+    [1.5, -112],
+    [2, -112],
+  ]),
+  y: track([
+    [0, 2.1],
+    [0.3, 1.2],
+    [0.55, 0.5],
+    [0.82, 0.32],
+    [1.355, 0.08],
+    [1.5, 0.02],
+    [2, 0.05],
+  ]),
+  z: track([
+    [0, 1.38],
+    [0.6, 1.74],
+  ]),
+  height: track([
+    [0, 3],
+    [0.6, 3.76],
+  ]),
+}
+const broadShotY = track([
+  [0, -0.1],
+  [0.5, 0],
+  [1.15, -0.9],
+  [1.6, -0.95],
+  [2.6, -0.1],
+])
+
+const DIRECTIONS = {
+  bodyweight_squat: {
+    ink: BASE,
+    effort: track([
+      [0.45, 0.28],
+      [1.1, 0.8],
+      [SQUAT_BOTTOM, 1],
+      [2.45, 0.8],
+      [2.95, 0.28],
+    ]),
+    shot: still(-36, 7, 0, 0.86, 2.12, 1.4),
+  },
+  jump_squat: {
+    ink: LEGS,
+    effort: track([
+      [0, 1],
+      [0.733, 1],
+      [1.567, 0.72],
+      [2.2, 0.85],
+      [2.8, 1],
+    ]),
+    shot: still(-56, 5, -0.06, 1.24, 2.84, 1.7),
+  },
+  [DUNK]: {
+    ink: LEGS,
+    effort: track([
+      [0, 0.7],
+      [0.55, 0.8],
+      [0.82, 1],
+      [1.1, 1],
+      [1.5, 0.8],
+      [1.78, 0.9],
+      [2, 1],
+    ]),
+    shot: (t: number): Shot => ({
+      yaw: dunkShot.yaw(t),
+      pitch: 3,
+      y: dunkShot.y(t),
+      z: dunkShot.z(t),
+      height: dunkShot.height(t),
+      width: 2.8,
+    }),
+  },
+  box_jump: {
+    ink: LEGS,
+    effort: track([
+      [0, 1],
+      [0.3, 1],
+      [0.6, 0.8],
+      [1.2, 0.5],
+      [1.8, 0.8],
+      [2.1, 1],
+    ]),
+    shot: still(-54, 8, 0.12, 1.08, 2.62, 1.9),
+  },
+  lunge: {
+    ink: BASE,
+    effort: track([
+      [0.2, 0.35],
+      [1, 1],
+      [1.4, 1],
+      [2.2, 0.35],
+    ]),
+    shot: still(-52, 6, 0.3, 0.88, 2.2, 1.9),
+  },
+  sprint: {
+    ink: LEGS,
+    effort: () => 0.9,
+    shot: still(-68, 4, 0, 0.92, 2.3, 1.8),
+  },
+  woodchop: {
+    ink: TRUNK,
+    effort: () => 1,
+    shot: still(-34, 7, 0.06, 0.72, 1.86, 1.6),
+  },
+  split_squat_jump: {
+    ink: LEGS,
+    effort: track([
+      [0, 1],
+      [0.4, 1],
+      [0.7, 0.7],
+      [1.05, 0.85],
+      [1.5, 1],
+    ]),
+    shot: still(-54, 5, 0.04, 1.08, 2.6, 1.8),
+  },
+  broad_jump: {
+    ink: LEGS,
+    effort: track([
+      [0.2, 0.5],
+      [0.5, 1],
+      [0.9, 0.75],
+      [1.15, 1],
+      [1.5, 0.7],
+      [2.5, 0.4],
+    ]),
+    shot: (t: number): Shot => ({
+      yaw: -60,
+      pitch: 5,
+      y: broadShotY(t),
+      z: 1.02,
+      height: 2.5,
+      width: 1.9,
+    }),
+  },
+} satisfies Record<string, Direction>
+type ClipId = keyof typeof DIRECTIONS
+
+interface Clip extends Direction {
+  id: ClipId
+  motion: Motion
+  rolls: RollTable
+  /** Seconds in the loop, or in the one-shot dunk. */
+  duration: number
+  loop: boolean
+  /** The hips' place along the run, by motion time. */
+  hips: Track
+}
+
+const clips = new Map<ClipId, Clip>()
+
+/** Decoded once and shared: samples are written to the caller's frame. */
+function loadClip(id: ClipId): Clip {
+  let clip = clips.get(id)
+  if (clip) return clip
+  const loop = id !== DUNK
+  const data = loop ? MOTION_BASE64[id] : PAYOFF_MOTION_BASE64[DUNK]
+  const motion = decodeMotion(base64ToBytes(data))
+  const { fps } = motion.consts
+  const frame = createFrameInputs(motion)
+  const along = Array.from(
+    { length: motion.loopFrames },
+    (_, i) => sampleMotion(motion, i / fps, frame).joints.pelvis[1]
+  )
+  clip = {
+    id,
+    motion,
+    rolls: rollTable(motion),
+    // The dunk file closes its loop after 2.00 s, but the performance ends there.
+    duration: loop ? motion.loopFrames / fps : 2,
+    loop,
+    hips: (t) => {
+      const s = t * fps
+      const i = Math.floor(s)
+      return lerp(along[i % along.length], along[(i + 1) % along.length], s - i)
+    },
+    ...DIRECTIONS[id],
+  }
+  clips.set(id, clip)
+  return clip
+}
+
+function wrap(clip: Clip, t: number): number {
+  if (!clip.loop) return Math.max(0, Math.min(clip.duration, t))
+  return ((t % clip.duration) + clip.duration) % clip.duration
+}
+
+// ---------------------------------------------------------------- the chains
+
+interface Segment {
+  clip: ClipId
+  /** When its pose starts to blend in, and how long the blend takes. */
+  at: number
+  blend: number
+  /** The same for its camera, which moves more slowly so that no cut shows. */
+  cameraAt: number
+  cameraBlend: number
+  /** Chain clock to motion time. */
+  time: Track
+  /** Moves the motion along the run, so a foot planted in both motions stays put. */
+  shift: number
+  /** The base again: the calves stay inked until the athlete has stood up from the landing. */
+  landing?: boolean
+}
+
+interface Chain {
+  /** The one moving prop and the one piece of apparatus on the canvas. */
+  prop: PropKind
+  env: EnvKind
+  open: [Segment, Segment, Segment, Segment]
+  /** Motion time for each phase that loops when chosen. */
+  build: Track
+  train: Track
+  /** Opening time at which the third move begins on its own. */
+  sharpenFrom: number
+  /** Named moments of the opening. */
+  beats: readonly (readonly [number, string])[]
+  /** The pose held for each phase under Reduce Motion. */
+  held: Record<PayoffPhase, readonly [ClipId, number]>
+}
+
+const LAND = PAYOFF_TIMES.land
+const first = (clip: ClipId, time: Track): Segment => ({
+  clip,
+  at: 0,
+  blend: 0,
+  cameraAt: 0,
+  cameraBlend: 0,
+  time,
+  shift: 0,
+})
+
+/** The opening every squat-based chain shares: into the bottom, then up toward the jump. */
+const squatIn = track([
+  [0, 0.5],
+  [0.9, SQUAT_BOTTOM],
+  [1.75, 2.8],
+])
+/** One rep of `jump_squat` at true gravity. The motion is recorded in slow motion. */
+const HOP = 2
+const hop = track([
+  [-0.35, -0.25],
+  [0, 0],
+  [0.45, 0.42],
+  [0.63, 0.733],
+  [0.95, 1.567],
+  [1.3, 2.167],
+  [HOP, 2.8333],
+  [HOP + 0.45, 3.25],
+])
+const hopping: Track = (t) => hop(t % HOP)
+/** Joins the squat on its way up, at the same knee bend and hip height. */
+const JUMP_IN = {
+  clip: 'jump_squat',
+  at: 1.36,
+  blend: 0.28,
+  cameraAt: 1.28,
+  cameraBlend: 0.72,
+} as const
+
+const CHAINS: Record<PayoffChainId, Chain> = {
+  basketball: {
+    prop: 'basketball',
+    env: 'hoop',
+    open: [
+      first('bodyweight_squat', squatIn),
+      {
+        ...JUMP_IN,
+        time: track([
+          [1.3, 0.22],
+          [1.45, 0.36],
+          [1.68, 0.733],
+          [2, 1.567],
+          [2.42, 2.167],
+          [2.75, 2.5],
+        ]),
+        shift: 0,
+      },
+      {
+        // Blends in while both motions are off the floor, so no foot slides.
+        clip: DUNK,
+        at: 2.3,
+        blend: 0.3,
+        cameraAt: 2.1,
+        cameraBlend: 0.78,
+        time: track([
+          [1.79, 0],
+          [2.12, 0.27],
+          [2.45, 0.55],
+          [2.78, 0.82],
+          [2.92, 0.95],
+          [3.4, 1.355],
+          [3.58, 1.5],
+          [3.92, 1.78],
+          [LAND, 2],
+        ]),
+        shift: 0,
+      },
+      {
+        clip: 'bodyweight_squat',
+        at: LAND,
+        blend: 0.4,
+        cameraAt: LAND - 0.15,
+        cameraBlend: 0.95,
+        time: (t) => SQUAT_BOTTOM + Math.max(0, t - LAND),
+        shift: 0,
+        landing: true,
+      },
+    ],
+    build: (t) => 0.4 + t,
+    train: hopping,
+    sharpenFrom: 1.79,
+    beats: [
+      [0, 'squat'],
+      [1.45, 'jump'],
+      [2.45, 'gather'],
+      [2.92, 'takeoff'],
+      [3.58, 'slam'],
+      [LAND, 'land'],
+    ],
+    held: {
+      build: ['bodyweight_squat', SQUAT_BOTTOM],
+      train: ['jump_squat', 1.5],
+      sharpen: [DUNK, 1.4],
+    },
+  },
+  power: {
+    prop: null,
+    env: 'box',
+    open: [
+      first('bodyweight_squat', squatIn),
+      {
+        ...JUMP_IN,
+        time: track([
+          [1.3, 0.22],
+          [1.45, 0.36],
+          [1.66, 0.733],
+          [1.92, 1.567],
+          [2.2, 2.167],
+          [2.5, 2.7],
+          [2.7, 2.83],
+        ]),
+        shift: 0,
+      },
+      {
+        // The landing's crouch is the box jump's own loading crouch, on the same feet.
+        clip: 'box_jump',
+        at: 2.36,
+        blend: 0.22,
+        cameraAt: 2.2,
+        cameraBlend: 0.7,
+        time: track([
+          [2.36, 0],
+          [2.55, 0.08],
+          [2.78, 0.3],
+          [3.08, 0.6],
+          [3.62, 1.05],
+          [4.02, 1.5],
+          [LAND, 1.87],
+        ]),
+        shift: -0.43,
+      },
+      {
+        clip: 'bodyweight_squat',
+        at: 4.1,
+        blend: 0.25,
+        cameraAt: 4.1,
+        cameraBlend: 0.9,
+        time: (t) => 0.7 + (t - LAND),
+        shift: 0,
+        landing: true,
+      },
+    ],
+    build: (t) => 0.4 + t,
+    train: hopping,
+    sharpenFrom: 2.36,
+    beats: [
+      [0, 'squat'],
+      [1.45, 'jump'],
+      [2.45, 'load'],
+      [2.78, 'takeoff'],
+      [3.08, 'box'],
+      [LAND, 'land'],
+    ],
+    held: {
+      build: ['bodyweight_squat', SQUAT_BOTTOM],
+      train: ['jump_squat', 1.5],
+      sharpen: ['box_jump', 0.42],
+    },
+  },
+  endurance: {
+    // The lunge is recorded with a kettlebell. Here it is bodyweight, hands at the chest.
+    prop: null,
+    env: null,
+    open: [
+      first(
+        'lunge',
+        track([
+          [0, 0.75],
+          [0.45, 1.2],
+          [1.5, 2.44],
+        ])
+      ),
+      {
+        clip: 'jump_squat',
+        at: 1.18,
+        blend: 0.3,
+        cameraAt: 1.18,
+        cameraBlend: 0.7,
+        time: track([
+          [1.18, 2.6],
+          [1.45, 3.08],
+          [1.7, 3.566],
+          [1.96, 4.4],
+          [2.24, 5],
+          [2.6, 5.4],
+        ]),
+        shift: 0,
+      },
+      {
+        // Joins the stride off the floor and touches down running.
+        clip: 'sprint',
+        at: 1.98,
+        blend: 0.3,
+        cameraAt: 2,
+        cameraBlend: 0.7,
+        time: track([
+          [1.9, -0.32],
+          [2.28, 0.04],
+          [4, 1.95],
+          [LAND, 2.3],
+        ]),
+        shift: 0,
+      },
+      {
+        // The last stride's front foot is already the lunge's.
+        clip: 'lunge',
+        at: 4.17,
+        blend: 0.35,
+        cameraAt: 4.1,
+        cameraBlend: 0.9,
+        time: (t) => 0.5 + (t - LAND),
+        shift: -0.24,
+        landing: true,
+      },
+    ],
+    build: (t) => 0.2 + t,
+    train: hopping,
+    sharpenFrom: 1.98,
+    beats: [
+      [0, 'lunge'],
+      [1.45, 'jump'],
+      [2.45, 'sprint'],
+      [LAND, 'land'],
+    ],
+    held: {
+      build: ['lunge', 1.2],
+      train: ['jump_squat', 1.5],
+      sharpen: ['sprint', 0.24],
+    },
+  },
+  rotation: {
+    prop: 'kettlebell',
+    env: null,
+    open: [
+      first(
+        'lunge',
+        track([
+          [0, 0.2],
+          [1.2, 1.15],
+          [1.7, 1.25],
+        ])
+      ),
+      {
+        // Both kneel over the same two feet.
+        clip: 'woodchop',
+        at: 1.15,
+        blend: 0.4,
+        cameraAt: 1.1,
+        cameraBlend: 0.7,
+        time: track([
+          [1.15, 0],
+          [1.5, 0.15],
+          [2.25, 1.6],
+          [2.6, 1.75],
+        ]),
+        shift: 0.3,
+      },
+      {
+        clip: 'split_squat_jump',
+        at: 2.3,
+        blend: 0.34,
+        cameraAt: 2.15,
+        cameraBlend: 0.7,
+        time: track([
+          [2.3, 0],
+          [2.62, 0.12],
+          [2.9, 0.38],
+          [3.42, 0.96],
+          [3.82, 1.5],
+          [4.1, 1.88],
+          [4.6, 2.44],
+        ]),
+        shift: 0.24,
+      },
+      {
+        // Both feet leave the floor for the second jump and come down in the lunge.
+        clip: 'lunge',
+        at: 4.16,
+        blend: 0.4,
+        cameraAt: 4.1,
+        cameraBlend: 0.9,
+        time: (t) => 0.8 + Math.max(-0.1, t - 4.5),
+        shift: 0,
+        landing: true,
+      },
+    ],
+    build: (t) => 0.2 + t,
+    train: (t) => 0.1 + t,
+    sharpenFrom: 2.3,
+    beats: [
+      [0, 'lunge'],
+      [1.45, 'chop'],
+      [2.45, 'load'],
+      [2.9, 'takeoff'],
+      [LAND, 'land'],
+    ],
+    held: {
+      build: ['lunge', 1.2],
+      train: ['woodchop', 1.1],
+      sharpen: ['split_squat_jump', 0.62],
+    },
+  },
+  strength: {
+    prop: null,
+    env: null,
+    open: [
+      first('bodyweight_squat', squatIn),
+      {
+        clip: 'broad_jump',
+        at: 1.36,
+        blend: 0.26,
+        cameraAt: 1.28,
+        cameraBlend: 0.7,
+        time: track([
+          [1.3, 0.46],
+          [1.45, 0.51],
+          [1.64, 0.6],
+          [2.12, 1.08],
+          [2.3, 1.22],
+          [2.7, 1.44],
+        ]),
+        shift: 0,
+      },
+      {
+        clip: 'sprint',
+        at: 2.32,
+        blend: 0.32,
+        cameraAt: 2.25,
+        cameraBlend: 0.7,
+        time: track([
+          [2.32, 0.03],
+          [2.64, 0.18],
+          [4, 1.55],
+          [LAND, 1.76],
+        ]),
+        shift: -1.08,
+      },
+      {
+        // A jump stop: both feet come down together under the hips.
+        clip: 'bodyweight_squat',
+        at: 4.1,
+        blend: 0.36,
+        cameraAt: 4.05,
+        cameraBlend: 0.9,
+        time: (t) => 0.8 + (t - LAND),
+        shift: -1.13,
+        landing: true,
+      },
+    ],
+    build: (t) => 0.4 + t,
+    train: (t) => 0.3 + t,
+    sharpenFrom: 2.32,
+    beats: [
+      [0, 'squat'],
+      [1.45, 'jump'],
+      [2.45, 'sprint'],
+      [LAND, 'land'],
+    ],
+    held: {
+      build: ['bodyweight_squat', SQUAT_BOTTOM],
+      train: ['broad_jump', 0.78],
+      sharpen: ['sprint', 0.24],
+    },
+  },
+}
+
+const BY_CATEGORY: Readonly<Record<number, PayoffChainId>> = {
+  1: 'endurance',
+  2: 'power',
+  3: 'rotation',
+  4: 'strength',
+}
+
+/** Basketball has its own chain. Every other sport gets its training category's. */
+export function payoffChainFor(
+  sport: Sport | string | null | undefined,
+  categoryId?: number | null
+): PayoffChainId {
+  const category = categoryId == null ? undefined : BY_CATEGORY[categoryId]
+  if (sport && /^basketball$/i.test(sport.trim())) return 'basketball'
+  // An unknown sport reads as basketball in the sport tokens, so the category answers first.
+  return category ?? (sport && resolveSportSlug(sport) !== 'basketball' ? 'power' : 'basketball')
+}
+
+/** The motions a chain plays, in order. */
+export function payoffClips(chain: PayoffChainId): string[] {
+  return CHAINS[chain].open.map((s) => s.clip)
+}
+
+// ---------------------------------------------------------------- blending two poses
+
+type Quat = [number, number, number, number]
+type Rows = readonly (readonly number[])[]
+
+function toQuat([a, b, c]: Rows): Quat {
+  const t = a[0] + b[1] + c[2]
+  let q: Quat
+  if (t > 0) q = [1 + t, c[1] - b[2], a[2] - c[0], b[0] - a[1]]
+  else if (a[0] > b[1] && a[0] > c[2])
+    q = [c[1] - b[2], 1 + a[0] - b[1] - c[2], a[1] + b[0], a[2] + c[0]]
+  else if (b[1] > c[2]) q = [a[2] - c[0], a[1] + b[0], 1 + b[1] - a[0] - c[2], b[2] + c[1]]
+  else q = [b[0] - a[1], a[2] + c[0], b[2] + c[1], 1 + c[2] - a[0] - b[1]]
+  const l = Math.hypot(...q)
+  return q.map((v) => v / l) as Quat
+}
+
+function rotationMix(a: Rows, b: Rows, u: number): [Vec3, Vec3, Vec3] {
+  const p = toQuat(a)
+  const q = toQuat(b)
+  const d = p.reduce((s, v, i) => s + v * q[i], 0)
+  const th = Math.acos(Math.min(1, Math.abs(d)))
+  const k0 = th < 1e-4 ? 1 - u : Math.sin((1 - u) * th) / Math.sin(th)
+  const k1 = (th < 1e-4 ? u : Math.sin(u * th) / Math.sin(th)) * (d < 0 ? -1 : 1)
+  const r = p.map((v, i) => v * k0 + q[i] * k1)
+  const l = Math.hypot(...r)
+  const [w, x, y, z] = r.map((v) => v / l)
+  return [
+    [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+    [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+    [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+  ]
+}
+
+/** Turn unit `a` toward unit `b`. Nearly opposite directions swing through the front. */
+function turn(a: Vec3, b: Vec3, u: number): Vec3 {
+  const th = Math.acos(Math.max(-1, Math.min(1, dot(a, b))))
+  if (th < 1e-5) return mix(a, b, u)
+  if (th > 3.1) {
+    const via: Vec3 = Math.abs(a[1]) < 0.8 ? [0, -1, 0] : [0, 0, 1]
+    const side = unit(sub(via, mul(a, dot(via, a))))
+    return [0, 1, 2].map((i) => a[i] * Math.cos(u * th) + side[i] * Math.sin(u * th)) as Vec3
+  }
+  const k0 = Math.sin((1 - u) * th) / Math.sin(th)
+  const k1 = Math.sin(u * th) / Math.sin(th)
+  return [a[0] * k0 + b[0] * k1, a[1] * k0 + b[1] * k1, a[2] * k0 + b[2] * k1]
+}
+
+/** Per joint in JOINT_ORDER: its name, and its parent's. */
+const BONES = JOINT_ORDER.map((name, i) => ({
+  name,
+  parent: PARENT_INDEX[i] < 0 ? null : JOINT_ORDER[PARENT_INDEX[i]],
+}))
+
+/**
+ * Blend by joint angle: every bone turns between the two poses and keeps its length. Then each
+ * leg is solved again to the blend of the two foot positions, so a foot planted in both poses
+ * stays planted in between.
+ */
+function blendPose(A: FrameInputs, B: FrameInputs, u: number, out: FrameInputs): FrameInputs {
+  const J = out.joints
+  for (const { name, parent } of BONES) {
+    const a = A.joints[name]
+    const b = B.joints[name]
+    if (!parent) {
+      J[name] = mix(a, b, u)
+      continue
+    }
+    const da = sub(a, A.joints[parent])
+    const db = sub(b, B.joints[parent])
+    const l = lerp(len(da), len(db), u)
+    const d = turn(unit(da), unit(db), u)
+    const o = J[parent]
+    J[name] = [o[0] + d[0] * l, o[1] + d[1] * l, o[2] + d[2] * l]
+  }
+  for (const s of ['_l', '_r']) {
+    const hip = J['thigh' + s]
+    const knee = J['calf' + s]
+    const foot = J['foot' + s]
+    const toe = sub(J['ball' + s], foot)
+    const thigh = len(sub(knee, hip))
+    const shin = len(sub(foot, knee))
+    const to = sub(mix(A.joints['foot' + s], B.joints['foot' + s], u), hip)
+    const reach = Math.max(Math.abs(thigh - shin) + 0.005, Math.min(thigh + shin - 0.002, len(to)))
+    const d = unit(to)
+    const bend = sub(knee, hip)
+    const front = unit(sub(bend, mul(d, dot(bend, d))), [0, -1, 0])
+    const along = (thigh * thigh - shin * shin + reach * reach) / (2 * reach)
+    const out2 = Math.sqrt(Math.max(0, thigh * thigh - along * along))
+    for (let i = 0; i < 3; i++) {
+      knee[i] = hip[i] + d[i] * along + front[i] * out2
+      foot[i] = hip[i] + d[i] * reach
+      J['ball' + s][i] = foot[i] + toe[i]
+    }
+  }
+  out.headR = rotationMix(A.headR, B.headR, u)
+  out.footUpL = turn(unit(A.footUpL), unit(B.footUpL), u)
+  out.footUpR = turn(unit(A.footUpR), unit(B.footUpR), u)
+  const a = A.propM
+  const b = B.propM
+  if (a && b) {
+    const R = rotationMix(a, b, u)
+    out.propM = [...[0, 1, 2].map((r) => [...R[r], lerp(a[r][3], b[r][3], u)]), [0, 0, 0, 1]]
+  } else out.propM = a ?? b
+  return out
+}
+
+type RollRow = RollTable[number]
+
+/** The limbs' smoothed roll at one motion time. */
+function rollAt(clip: Clip, t: number): RollRow {
+  const n = clip.rolls.length
+  const s = (((t * clip.motion.consts.fps) % n) + n) % n
+  const i = Math.floor(s) % n
+  return mixRolls(clip.rolls[i], clip.rolls[(i + 1) % n], s - Math.floor(s))
+}
+
+function mixRolls(a: RollRow, b: RollRow, u: number): RollRow {
+  const row = {} as RollRow
+  for (const k of Object.keys(a) as (keyof RollRow)[]) row[k] = unit(mix(a[k], b[k], u), b[k])
+  return row
+}
+
+// ---------------------------------------------------------------- the ponytail
+
+const TICK = 1 / 60
+/** Half a second at one pose, so the tail starts hanging, not falling. */
+const SETTLE_STEPS = 30
+/** A longer gap settles the tail again. */
+const MAX_GAP = 0.25
+
+/**
+ * The ponytail on a fixed 60 Hz clock, stepped from the matrices that are drawn, so it swings
+ * through the blends too. `player.ts` samples its single motion at each tick instead; a blend of
+ * two motions has nothing to sample, so ticks between frames are interpolated.
+ */
+function createTailClock() {
+  const tail = createPonytail({
+    env: null,
+    envDims: null,
+    envM: null,
+    prop: null,
+  } as unknown as ClipConsts)
+  const prev = new Float32Array(PROP_MATRIX + 16)
+  const next = new Float32Array(prev.length)
+  const last = new Float32Array(prev.length)
+  const cur = new Float32Array(prev.length)
+  /** The chain and the head at the tick before the last. */
+  const before = new Float64Array(PONYTAIL_POINTS * 3)
+  const beforeHead = new Float32Array(16)
+  const drawn = new Float64Array(PONYTAIL_POINTS * 3)
+  const h = TAIL_BONE * 16
+  let since = 0
+  let live = false
+  function keep() {
+    before.set(tail.points)
+    for (let i = 0; i < 16; i++) beforeHead[i] = prev[h + i]
+  }
+  function between(u: number) {
+    for (let i = 0; i < BONE_FLOATS; i++) next[i] = last[i] + (cur[i] - last[i]) * u
+    for (let b = 0; b < BONE_FLOATS; b += 16) {
+      const up: Vec3 = [next[b + 8], next[b + 9], next[b + 10]]
+      const [x, y, z] = basis(up, [next[b], next[b + 1], next[b + 2]])
+      next.set(x, b)
+      next.set(y, b + 4)
+      next.set(z, b + 8)
+    }
+  }
+  return {
+    /**
+     * Advance `dt` seconds to the bones in `block`, then write the chain there. NaN settles the
+     * tail afresh. `carry` is how far the simulation runs from the drawn world along Y: moving
+     * between two motions recorded in different places is not motion the hair should feel.
+     */
+    write(block: Float32Array, dt: number, carry: number) {
+      cur.set(block.subarray(0, BONE_FLOATS))
+      for (let b = 13; b < BONE_FLOATS; b += 16) cur[b] += carry
+      if (!live || !(dt >= 0) || dt > MAX_GAP) {
+        prev.set(cur)
+        tail.reset(prev)
+        for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
+        keep()
+        since = 0
+        live = true
+      } else {
+        let done = 0
+        while (since + dt - done >= TICK) {
+          done += TICK - since
+          since = 0
+          between(dt > 0 ? Math.min(1, done / dt) : 1)
+          keep()
+          tail.step(prev, next)
+          prev.set(next)
+        }
+        since += dt - done
+      }
+      last.set(cur)
+      // Between ticks the head carries the chain, so its root never leaves the tie.
+      const u = sat(since / TICK)
+      const P = tail.points
+      for (let k = 0; k < PONYTAIL_POINTS; k++) {
+        const i = k * 3
+        for (let r = 0; r < 3; r++) drawn[i + r] = cur[h + 12 + r]
+        for (let c = 0; c < 3; c++) {
+          let from = 0
+          let to = 0
+          for (let r = 0; r < 3; r++) {
+            from += beforeHead[c * 4 + r] * (before[i + r] - beforeHead[12 + r])
+            to += prev[h + c * 4 + r] * (P[i + r] - prev[h + 12 + r])
+          }
+          const local = lerp(from, to, u)
+          for (let r = 0; r < 3; r++) drawn[i + r] += cur[h + c * 4 + r] * local
+        }
+      }
+      tail.clearEquipment(drawn, cur)
+      for (let k = 0; k < PONYTAIL_POINTS; k++) {
+        const o = BONE_FLOATS + SCENE_TAIL + k * 4
+        block[o] = drawn[k * 3]
+        block[o + 1] = drawn[k * 3 + 1] - carry
+        block[o + 2] = drawn[k * 3 + 2]
+      }
+    },
+  }
+}
+
+// ---------------------------------------------------------------- working muscle
+
+/** Offsets of the two muscle rows in the chalk palette (`chalkPalette`). */
+const PRIMARY = 8
+const SUPPORTING = 24
+/**
+ * The least a working muscle shows. The shader inks where mask x flag passes 0.46 and draws a
+ * dark edge just below that, so a weaker flag would only darken the thigh.
+ */
+const MIN_STRENGTH = 0.28
+
+/** 0 for a resting muscle, otherwise MIN_STRENGTH to 1. */
+export function inkStrength(effort: number): number {
+  return effort > 0 ? Math.max(MIN_STRENGTH, Math.min(1, effort)) : 0
+}
+
+function writeInk(palette: Float32Array, ink: Ink, strength: number) {
+  const flag = strength > 0 ? 0.3 + 0.7 * strength : 0
+  CHALK_MUSCLE_REGIONS.forEach((name, i) => {
+    palette[PRIMARY + i] = ink.primary.includes(name) ? flag : 0
+    palette[SUPPORTING + i] = ink.supporting.includes(name) ? flag : 0
+  })
+}
+
+// ---------------------------------------------------------------- the player
+
+/** One motion at one moment. */
+interface Moment {
+  clip: Clip
+  time: number
+  shift: number
+  ink: Ink
+}
+/** A shot whose `y` has become `off`: how far it centres from the athlete's hips. */
+type Framing = Omit<Shot, 'y'> & { off: number }
+
+interface Sample {
+  /** The outgoing motion, while two blend. */
+  a: Moment | null
+  b: Moment
+  u: number
+  /** Where the hips are along the run. */
+  here: number
+  framing: Framing
+}
+
+/** What a tap interrupted: its motion keeps moving at `rate` while the next one blends in. */
+interface Interrupted extends Moment {
+  rate: number
+  framing: Framing
+}
+
+const ENTRY = 0.3
+const ENTRY_CAMERA = 0.72
+/** Seconds after the landing that the calves stay inked. */
+const STAND_UP = 1.35
+
+const hipsAt = (m: Moment) => m.clip.hips(wrap(m.clip, m.time)) + m.shift
+
+function momentOf(s: Segment, t: number): Moment {
+  const clip = loadClip(s.clip)
+  const ink = s.landing && t - s.at < STAND_UP ? LEGS : clip.ink
+  return { clip, time: s.time(t), shift: s.shift, ink }
+}
+
+function framingOf(m: Moment): Framing {
+  const time = wrap(m.clip, m.time)
+  const { y, ...shot } = m.clip.shot(time)
+  return { ...shot, off: y - m.clip.hips(time) }
+}
+
+function mixFraming(a: Framing, b: Framing, u: number): Framing {
+  return {
+    yaw: lerp(a.yaw, b.yaw, u),
+    pitch: lerp(a.pitch, b.pitch, u),
+    z: lerp(a.z, b.z, u),
+    height: lerp(a.height, b.height, u),
+    width: lerp(a.width, b.width, u),
+    off: lerp(a.off, b.off, u),
+  }
+}
+
+function sampleChain(chain: readonly Segment[], t: number, from: Interrupted | null): Sample {
+  let i = 0
+  let j = 0
+  while (i < chain.length - 1 && t >= chain[i + 1].at) i++
+  while (j < chain.length - 1 && t >= chain[j + 1].cameraAt) j++
+  const b = momentOf(chain[i], t)
+  let a: Moment | null = null
+  let u = 1
+  if (i) {
+    u = smooth(chain[i].at, chain[i].at + chain[i].blend, t)
+    if (u < 1) a = momentOf(chain[i - 1], t)
+  } else if (from && t < ENTRY) {
+    u = smooth(0, ENTRY, t)
+    a = { ...from, time: from.time + from.rate * t }
+  }
+  const here = a ? lerp(hipsAt(a), hipsAt(b), u) : hipsAt(b)
+  // The camera rides on the hips. Its offset from them eases on its own, slower clock.
+  let framing = framingOf(momentOf(chain[j], t))
+  if (j) {
+    const k = smooth(chain[j].cameraAt, chain[j].cameraAt + chain[j].cameraBlend, t)
+    if (k < 1) framing = mixFraming(framingOf(momentOf(chain[j - 1], t)), framing, k)
+  } else if (from && t < ENTRY_CAMERA) {
+    framing = mixFraming(from.framing, framing, smooth(0, ENTRY_CAMERA, t))
+  }
+  return { a, b, u, here, framing }
+}
+
+/** Writes a row-major 4x4 to `block` as the shader's column-major one. */
+function writeMatrix(block: Float32Array, offset: number, m: Rows | null) {
+  for (let col = 0; col < 4; col++)
+    for (let row = 0; row < 4; row++) block[offset + col * 4 + row] = m ? m[row][col] : 0
+}
+
+const identity = (): number[][] => [0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) => Number(r === c)))
+
+/** `m` scaled about `centre` in its own frame. */
+function scaled(m: number[][], k: number, [x, y, z]: Vec3): number[][] {
+  return m.map((row, i) =>
+    i === 3
+      ? row
+      : [
+          row[0] * k,
+          row[1] * k,
+          row[2] * k,
+          row[3] + (1 - k) * (row[0] * x + row[1] * y + row[2] * z),
+        ]
+  )
+}
+
+/** Where the hands hold each prop, in its own frame: it grows from and shrinks into them. */
+const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
+  kettlebell: [0, 0, 0.2],
+}
+/** The hoop fades out before the camera could turn behind its board. */
+const HOOP_YAW = { full: -111, gone: -92 } as const
+
+export interface PayoffSequenceOptions {
+  sport: Sport | string
+  /** The sport's training category, 1 to 4. Unused for basketball. */
+  categoryId?: number | null
+  athlete?: Athlete
+  /** Hold one pose for each phase instead of moving. */
+  reduceMotion?: boolean
+  /** Told whenever the phase, the beat or the cue changes. */
+  onChange?: (info: PayoffPhaseInfo) => void
+}
+
+export type PayoffSequencePlayer = ReturnType<typeof createPayoffSequencePlayer>
+
+export function createPayoffSequencePlayer({
+  sport,
+  categoryId,
+  athlete = 'standard',
+  reduceMotion = false,
+  onChange,
+}: PayoffSequenceOptions) {
+  const chainId = payoffChainFor(sport, categoryId)
+  const chain = CHAINS[chainId]
+  const female = athlete === 'female'
+  for (const s of chain.open) loadClip(s.clip)
+
+  const landingAt = LAND - chain.sharpenFrom
+  const sharpen = chain.open.slice(2).map((s, i): Segment => {
+    const back = (t: number) => t - chain.sharpenFrom
+    return i === 0
+      ? {
+          ...first(s.clip, (t) => s.time(t + chain.sharpenFrom)),
+          shift: s.shift,
+        }
+      : {
+          ...s,
+          at: back(s.at),
+          cameraAt: back(s.cameraAt),
+          time: (t) => s.time(t + chain.sharpenFrom),
+        }
+  })
+  const chains: Record<PayoffPhaseInfo['mode'], readonly Segment[]> = {
+    open: chain.open,
+    build: [first(chain.open[0].clip, chain.build)],
+    train: [first(chain.open[1].clip, chain.train)],
+    sharpen,
+  }
+
+  // The apparatus belongs to one motion: the hoop to the dunk, the box to the box jump.
+  const envClip = chain.env === 'box' ? loadClip('box_jump') : null
+  const envM = envClip?.motion.consts.envM ?? identity()
+  const consts: ClipConsts = {
+    ...loadClip(chain.open[0].clip).motion.consts,
+    clip: `payoff_${chainId}`,
+    prop: chain.prop,
+    prop2: null,
+    env: chain.env,
+    envM,
+    envDims: envClip?.motion.consts.envDims ?? null,
+  }
+  const holdsProp = ({ clip }: Moment) =>
+    chain.prop !== null &&
+    (chain.prop === 'basketball' ? clip.id === DUNK : clip.motion.consts.prop === chain.prop)
+
+  const poseA = createFrameInputs(loadClip('bodyweight_squat').motion)
+  const poseB = createFrameInputs(loadClip('bodyweight_squat').motion)
+  const blended = createFrameInputs(loadClip('bodyweight_squat').motion)
+  const block = new Float32Array(BONE_FLOATS + SCENE_FLOATS)
+  const tail = female ? createTailClock() : null
+  let aspect = 1
+
+  let isStill = reduceMotion
+  let mode: PayoffPhaseInfo['mode'] = 'open'
+  let pending: PayoffPhaseInfo['mode'] | null = null
+  let heldPhase: PayoffPhase = 'build'
+  let from: Interrupted | null = null
+  let clock = 0
+  let hostTime = NaN
+  /** Settle the ponytail on the next frame: nothing led up to it. */
+  let cut = true
+  let ink: Ink = BASE
+  let strength = 0
+  /** The tail's run along Y, and what the last frame drew, to tell motion from blending. */
+  let carry = 0
+  let previous: Sample | null = null
+
+  function getPhaseInfo(): PayoffPhaseInfo {
+    const part = (a: number, b: number, t: number) => sat((t - a) / (b - a))
+    const alone = (phase: PayoffPhase, full: number) =>
+      PAYOFF_PHASES.map((p) => (p === phase ? full : 0)) as [number, number, number]
+    if (isStill)
+      return {
+        mode,
+        phase: heldPhase,
+        beat: 'hold',
+        cue: heldPhase,
+        progress: alone(heldPhase, 1),
+      }
+    const now = pending ?? mode
+    const t = pending ? 0 : clock
+    const beatAt = (at: number) =>
+      chain.beats.reduce((name, [s, b]) => (at >= s ? b : name), chain.beats[0][1])
+    const landed: Omit<PayoffPhaseInfo, 'mode'> = {
+      phase: 'build',
+      beat: 'land',
+      cue: 'ready',
+      progress: [1, 0, 0],
+    }
+    if (now === 'open') {
+      if (t >= LAND) return { mode: now, ...landed }
+      const { train, sharpen: third } = PAYOFF_TIMES
+      const phase = t < train ? 'build' : t < third ? 'train' : 'sharpen'
+      return {
+        mode: now,
+        phase,
+        beat: beatAt(t),
+        cue: phase,
+        progress: [part(0, train, t), part(train, third, t), part(third, LAND, t)],
+      }
+    }
+    if (now === 'sharpen') {
+      if (t >= landingAt) return { mode: now, ...landed }
+      const beat = beatAt(Math.max(PAYOFF_TIMES.sharpen, t + chain.sharpenFrom))
+      return {
+        mode: now,
+        phase: now,
+        beat,
+        cue: now,
+        progress: alone(now, part(0, landingAt, t)),
+      }
+    }
+    const beat = beatAt(now === 'build' ? 0 : PAYOFF_TIMES.train)
+    return { mode: now, phase: now, beat, cue: now, progress: alone(now, 1) }
+  }
+
+  let told = getPhaseInfo()
+  function tell() {
+    const info = getPhaseInfo()
+    const changed =
+      info.phase !== told.phase ||
+      info.beat !== told.beat ||
+      info.cue !== told.cue ||
+      info.mode !== told.mode
+    told = info
+    if (changed) onChange?.(info)
+  }
+
+  const now = (at = clock) => sampleChain(chains[mode], at, from)
+
+  /** Leave whatever is playing, mid-motion, and blend into the next chain. */
+  function enter(next: PayoffPhaseInfo['mode']) {
+    const s = now()
+    const soon = now(clock + 1 / 60)
+    const rate = soon.b.clip === s.b.clip ? (soon.b.time - s.b.time) * 60 : 1
+    from = { ...s.b, rate: Math.max(0, Math.min(3, rate)), framing: s.framing }
+    mode = next
+    clock = 0
+    pending = null
+  }
+
+  function heldSample(): Sample {
+    const [id, time] = chain.held[heldPhase]
+    const clip = loadClip(id)
+    const b: Moment = { clip, time, shift: 0, ink: clip.ink }
+    return { a: null, b, u: 1, here: hipsAt(b), framing: framingOf(b) }
+  }
+
+  function pose(m: Moment, out: FrameInputs): FrameInputs {
+    const held = holdsProp(m)
+    if (m.clip.motion.consts.prop) out.propM ??= identity()
+    sampleMotion(m.clip.motion, wrap(m.clip, m.time), out)
+    if (m.shift) {
+      for (const name of JOINT_ORDER) out.joints[name][1] += m.shift
+      if (out.propM) out.propM[1][3] += m.shift
+    }
+    // An unheld prop leaves the pose, so a blend never mixes toward it.
+    if (!held) out.propM = null
+    return out
+  }
+
+  /** How much of the prop is in the hands. It never floats: it grows and shrinks there. */
+  function propAmount({ a, b, u }: Sample): number {
+    if (holdsProp(b)) return a && !holdsProp(a) ? smooth(0.8, 1, u) : 1
+    return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
+  }
+
+  function writeEnv(s: Sample) {
+    const flags = BONE_FLOATS + 64
+    block[flags] = 0
+    block[BONE_FLOATS + SCENE_HAIR + 1] = 0
+    let M: number[][] | null = null
+    if (chain.env === 'hoop') {
+      const gone = smooth(HOOP_YAW.full, HOOP_YAW.gone, s.framing.yaw)
+      if (gone < 0.998) {
+        M = envM
+        block[BONE_FLOATS + SCENE_HAIR + 1] = gone
+      }
+    } else if (envClip) {
+      const onto = s.b.clip === envClip
+      const off = s.a?.clip === envClip
+      // The box rises out of the floor before the jump, and sinks once the athlete is off it.
+      const up = onto ? (s.a && !off ? smooth(0, 0.8, s.u) : 1) : off ? 1 - smooth(0.2, 1, s.u) : 0
+      if (up > 0.002) {
+        const shift = (onto ? s.b : s.a!).shift
+        M = envM.map((row) => row.slice())
+        for (const row of M.slice(0, 3)) row[2] *= up
+        M[1][3] += shift
+        if (up > 0.99) block[flags] = 2
+      }
+    }
+    writeMatrix(block, BONE_FLOATS + 44, M)
+  }
+
+  function writeCamera(s: Sample, frame: FrameInputs) {
+    const { yaw, pitch, z, height, width: least, off } = s.framing
+    const a = (yaw * Math.PI) / 180
+    const b = (pitch * Math.PI) / 180
+    const x = Math.cos(a)
+    const y = Math.sin(a)
+    const slope = Math.sin(b)
+    const vertical = Math.cos(b)
+    const width = Math.max(least, height * aspect)
+    const up: Vec3 = [-y * slope, x * slope, vertical]
+    block.set(
+      [x, y, 0, (s.here + off) * y, y * vertical, -x * vertical, slope, z, ...up, 2 / width],
+      BONE_FLOATS
+    )
+    // The ground line runs under the nearer shoe.
+    const near = Math.min(
+      ...[frame.joints.ball_l, frame.joints.ball_r].map((p) => p[0] * up[0] + p[1] * up[1])
+    )
+    block[BONE_FLOATS + 66] = near - 0.09 * slope + width * 0.004
+    block[BONE_FLOATS + 67] = width * 0.34
+  }
+
+  /** The hips' real travel this frame, without the slide from one motion's place to another's. */
+  function trackCarry(s: Sample) {
+    if (previous) {
+      const earlier = [previous.a, previous.b]
+      const travel = (m: Moment) => {
+        const was = earlier.find((e) => e?.clip === m.clip && e.shift === m.shift)
+        if (!was) return 0
+        const step = hipsAt(m) - hipsAt(was)
+        // A motion that travels jumps back when it loops.
+        return Math.abs(step) < 0.3 ? step : 0
+      }
+      const real = s.a ? lerp(travel(s.a), travel(s.b), s.u) : travel(s.b)
+      carry -= s.here - previous.here - real
+    }
+    previous = s
+  }
+
+  function draw(s: Sample, dt: number): Float32Array {
+    let frame = pose(s.b, poseB)
+    let row = rollAt(s.b.clip, wrap(s.b.clip, s.b.time))
+    if (s.a) {
+      frame = blendPose(pose(s.a, poseA), frame, s.u, blended)
+      row = mixRolls(rollAt(s.a.clip, wrap(s.a.clip, s.a.time)), row, s.u)
+    }
+    if (female) narrow(frame.joints)
+    adapt(frame, [row], 0, block)
+    const amount = propAmount(s)
+    const held = frame.propM && amount > 0.002 ? frame.propM : null
+    const grip = (chain.prop && HELD_AT[chain.prop]) || ([0, 0, 0] as Vec3)
+    writeMatrix(block, PROP_MATRIX, held && scaled(held, amount, grip))
+    block[BONE_FLOATS + 65] = chain.prop === 'kettlebell' && amount > 0.999 ? 1 : 0
+    writeEnv(s)
+    writeCamera(s, frame)
+
+    const effort = (m: Moment) => m.clip.effort(wrap(m.clip, m.time))
+    strength = inkStrength(isStill ? 1 : s.a ? lerp(effort(s.a), effort(s.b), s.u) : effort(s.b))
+    ink = s.a && s.u < 0.5 ? s.a.ink : s.b.ink
+
+    if (cut || Number.isNaN(dt)) {
+      carry = 0
+      previous = null
+    }
+    trackCarry(s)
+    tail?.write(block, cut ? NaN : dt, carry)
+    cut = false
+    return block
+  }
+
+  block.set(consts.envDims ?? [0, 0, 0, 0], BONE_FLOATS + 60)
+  block[BONE_FLOATS + SCENE_HAIR] = female ? 1 : 0
+
+  const createRenderer: CreateFigureRenderer<Float32Array> = (device, opts) => {
+    aspect = opts.width / opts.height
+    const renderer = createChalkRenderer(device, opts, consts, athlete)
+    if (!opts.palette) throw new Error('Chalk-Cel needs a palette')
+    let base = opts.palette
+    const live = new Float32Array(base.length)
+    return {
+      ...renderer,
+      setPalette(palette) {
+        base = palette
+      },
+      // The working muscle changes every frame: one small uniform write ahead of each draw.
+      render(target, packed) {
+        live.set(base)
+        writeInk(live, ink, strength)
+        renderer.setPalette(live)
+        renderer.render(target, packed)
+      },
+    }
+  }
+
+  return {
+    chain: chainId,
+    athlete,
+    /** The canvas's prop and apparatus, for its mesh and grip grid. */
+    consts,
+    createRenderer,
+    /** Drawing width over height. The renderer sets it from its canvas. */
+    setAspect(value: number) {
+      if (value > 0 && Number.isFinite(value)) aspect = value
+    },
+    /**
+     * The draw block at the host's clock (`ExerciseFigure`'s animation time). Only its forward
+     * steps count, so a pause holds the moment and a restarted clock carries on from it. The
+     * array is reused by the next call.
+     */
+    packed(tSeconds: number): Float32Array {
+      if (isStill) {
+        cut = true
+        tell()
+        return draw(heldSample(), NaN)
+      }
+      const step = tSeconds - hostTime
+      hostTime = tSeconds
+      const dt = step > 0 ? Math.min(step, 0.1) : 0
+      clock += dt
+      let s = now()
+      // A tap waits for a blend in progress to finish: three motions never mix.
+      if (pending && !s.a) {
+        enter(pending)
+        s = now()
+      }
+      tell()
+      return draw(s, dt)
+    },
+    /** How hard the inked muscles work in the last frame, and which they are. */
+    getInk: () => ({ ...ink, strength }),
+    getPhaseInfo,
+    /** Show one phase: `build` and `train` loop, `sharpen` plays once and lands in the base. */
+    selectPhase(phase: PayoffPhase) {
+      if (isStill) heldPhase = phase
+      else pending = phase
+      tell()
+    },
+    /** Play the opening again. Under Reduce Motion there is nothing to play. */
+    replay() {
+      if (isStill) return
+      pending = 'open'
+      tell()
+    },
+    /** Turning it off starts the opening. */
+    setReduceMotion(value: boolean) {
+      if (value === isStill) return
+      if (value) heldPhase = getPhaseInfo().phase
+      isStill = value
+      mode = 'open'
+      pending = null
+      from = null
+      clock = 0
+      hostTime = NaN
+      cut = true
+      tell()
+    },
+  }
+}

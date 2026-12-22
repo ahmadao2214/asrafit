@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, View } from 'react-native'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { AccessibilityInfo, Platform, View } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -7,6 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useFocusEffect } from 'expo-router'
 import { Text, XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import type { YearsChoice } from '../../../lib/firstRun'
@@ -14,9 +15,11 @@ import {
   buildRunwaySummary,
   buildWeekdaySchedule,
   DEFAULT_CATEGORY,
+  weekChanges,
   type CategoryId,
   type RunwaySummary,
   type Week1Session,
+  type WeekdayRow,
   type WeekTemplate,
 } from '../../../lib/firstRunPayoff'
 import {
@@ -55,6 +58,7 @@ export const TRAINING_WEEKDAYS = WEEK_ORDER.map((day) => ({
 }))
 
 const KEEP_ONE = 'Keep at least one day.'
+const NOT_IN_WEEK = 'Not in your week'
 /** How long the last-day note stays. */
 const NOTICE_MS = 4000
 
@@ -188,6 +192,8 @@ export interface FirstRunDaysScreenProps {
   testID?: string
 }
 
+const sessionsOf = (rows: readonly WeekdayRow[]) => rows.flatMap(({ session }) => session ?? [])
+
 /**
  * One workout, lying over the rows. Taps go through it to the row. It keeps
  * its place in the week's order, so changing the days slides it to its new one.
@@ -196,12 +202,15 @@ function WorkoutCard({
   session,
   row,
   pitch,
+  change,
   notice,
   roles,
 }: {
   session: Week1Session
   row: number
   pitch: number
+  /** "Dec 22, was Wed", for a workout that isn't where it was. */
+  change?: string
   notice: boolean
   roles: SystemColorRoles
 }) {
@@ -251,11 +260,54 @@ function WorkoutCard({
           {KEEP_ONE}
         </Caption>
       ) : (
-        <Caption numeric numberOfLines={1}>
-          {`${session.dateLabel} · ~${session.minutes} min`}
+        <Caption
+          numeric
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          testID={`day-workout-${session.day}-caption`}
+        >
+          {change ?? `${session.dateLabel} · ~${session.minutes} min`}
         </Caption>
       )}
     </Animated.View>
+  )
+}
+
+/**
+ * The workouts that no longer fit, struck through under the week. The space
+ * for them is always there for a screen reader, which is told as one lands.
+ */
+function DroppedWorkouts({ names }: { names: readonly string[] }) {
+  const list = names.join(', ')
+  const told = useRef(list)
+  useEffect(() => {
+    if (told.current === list) return
+    told.current = list
+    // Android and the web read the live region below.
+    if (list && Platform.OS === 'ios')
+      AccessibilityInfo.announceForAccessibility(`${NOT_IN_WEEK}: ${list}`)
+  }, [list])
+  return (
+    <View accessibilityLiveRegion="polite" aria-live="polite">
+      {list ? (
+        <YStack
+          testID="training-days-dropped"
+          accessible
+          accessibilityLabel={`${NOT_IN_WEEK}: ${list}`}
+          pl={TILE + TILE_GAP + 12}
+          pt="$2"
+        >
+          <Body
+            testID="training-days-dropped-names"
+            opacity={MUTED_OPACITY}
+            textDecorationLine="line-through"
+          >
+            {list}
+          </Body>
+          <Caption>{NOT_IN_WEEK}</Caption>
+        </YStack>
+      ) : null}
+    </View>
   )
 }
 
@@ -330,7 +382,9 @@ function RunwayTotal({ summary }: { summary: RunwaySummary }) {
 /**
  * First Run step 3: the weekdays. Monday, Wednesday, and Friday start on.
  * Each row is one button for its day, and the week's workouts slide between the
- * rows as days go on and off. A selected day is a marker outline, never a filled
+ * rows as days go on and off. One that moved says where it was, and one that no
+ * longer fits is struck through under the week, against the days the athlete
+ * came to the step with. A selected day is a marker outline, never a filled
  * marker. The last selected day stays on. The plan's total stays over Continue,
  * unless the window is too short to leave the days room (`daysLayout`).
  */
@@ -361,13 +415,20 @@ export function FirstRunDaysScreen({
   const today = now ?? mountedAt
   const summary = daysSummary(trainingDays)
   const runway = buildRunwaySummary({ sport: slug, seasonStart, trainingDays, years, now: today })
-  const rows = buildWeekdaySchedule({
-    categoryId,
-    trainingDays,
-    equipmentPreset,
-    templates,
-    now: today,
-  })
+  // The days the step opened on. The stack keeps this screen mounted under the next ones, so
+  // coming back to it takes the days that were kept.
+  const [baseline, setBaseline] = useState(trainingDays)
+  const latestDays = useRef(trainingDays)
+  useEffect(() => {
+    latestDays.current = trainingDays
+  }, [trainingDays])
+  useFocusEffect(useCallback(() => setBaseline(latestDays.current), []))
+  const plan = { categoryId, equipmentPreset, templates, now: today }
+  const rows = buildWeekdaySchedule({ ...plan, trainingDays })
+  const { notes, dropped } = weekChanges(
+    sessionsOf(buildWeekdaySchedule({ ...plan, trainingDays: baseline })),
+    sessionsOf(rows)
+  )
   const pitch = Math.round(PITCH * Math.min(Math.max(window.fontScale, 1), MAX_FONT_SCALE.running))
 
   const [notice, setNotice] = useState<{ day: number } | null>(null)
@@ -429,91 +490,96 @@ export function FirstRunDaysScreen({
       }
       testID={testID}
     >
-      <YStack testID="training-days-grid">
-        {TRAINING_WEEKDAYS.map((item, i) => {
-          const { session } = rows[i]
-          const selected = trainingDays.includes(item.day)
-          const lastDay = selected && trainingDays.length === 1
-          return (
-            <ChoicePressable
-              key={item.day}
-              testID={`day-toggle-${item.day}`}
-              accessibilityRole="button"
-              accessibilityLabel={item.full}
-              accessibilityState={{ selected }}
-              accessibilityValue={{
-                text: session
-                  ? `${session.name}, ${session.dateLabel}, about ${session.minutes} minutes`
-                  : 'Rest',
-              }}
-              accessibilityHint={lastDay ? 'Keep at least one day' : undefined}
-              aria-pressed={selected}
-              onPress={() => toggleDay(item.day)}
-              style={{
-                width: '100%',
-                minWidth: 48,
-                minHeight: 48,
-                height: pitch - ROW_GAP,
-                marginBottom: ROW_GAP,
-                backgroundColor: 'transparent',
-                // The press shrinks toward the tile, so the tile keeps its edge.
-                transformOrigin: 'left center',
-              }}
-            >
-              <XStack flex={1} gap={TILE_GAP} pointerEvents="none">
-                <View
-                  testID={`day-toggle-${item.day}-tile`}
-                  style={{
-                    width: TILE,
-                    borderRadius: RADIUS_ROLES.container,
-                    borderWidth: selected ? 2 : 1,
-                    borderColor: String(selected ? roles.marker : mutedColor),
-                    backgroundColor: 'transparent',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text
-                    testID={`day-toggle-${item.day}-label`}
-                    fontFamily="$body"
-                    fontSize={TYPE_SCALE.body.size}
-                    lineHeight={TYPE_SCALE.body.lineHeight}
-                    maxFontSizeMultiplier={MAX_FONT_SCALE.control}
-                    fontWeight={selected ? '700' : '500'}
-                    color={selected ? roles.marker : roles.words}
-                    selectable={false}
+      <YStack>
+        <YStack testID="training-days-grid">
+          {TRAINING_WEEKDAYS.map((item, i) => {
+            const { session } = rows[i]
+            const selected = trainingDays.includes(item.day)
+            const lastDay = selected && trainingDays.length === 1
+            const note = session ? notes[session.slotIndex] : undefined
+            return (
+              <ChoicePressable
+                key={item.day}
+                testID={`day-toggle-${item.day}`}
+                accessibilityRole="button"
+                accessibilityLabel={item.full}
+                accessibilityState={{ selected }}
+                accessibilityValue={{
+                  text: session
+                    ? `${session.name}, ${session.dateLabel}, about ${session.minutes} minutes${note ? `, ${note.change}` : ''}`
+                    : 'Rest',
+                }}
+                accessibilityHint={lastDay ? 'Keep at least one day' : undefined}
+                aria-pressed={selected}
+                onPress={() => toggleDay(item.day)}
+                style={{
+                  width: '100%',
+                  minWidth: 48,
+                  minHeight: 48,
+                  height: pitch - ROW_GAP,
+                  marginBottom: ROW_GAP,
+                  backgroundColor: 'transparent',
+                  // The press shrinks toward the tile, so the tile keeps its edge.
+                  transformOrigin: 'left center',
+                }}
+              >
+                <XStack flex={1} gap={TILE_GAP} pointerEvents="none">
+                  <View
+                    testID={`day-toggle-${item.day}-tile`}
+                    style={{
+                      width: TILE,
+                      borderRadius: RADIUS_ROLES.container,
+                      borderWidth: selected ? 2 : 1,
+                      borderColor: String(selected ? roles.marker : mutedColor),
+                      backgroundColor: 'transparent',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
                   >
-                    {rows[i].short}
-                  </Text>
-                </View>
-                {/* A workout lies over this room, from the layer below. */}
-                <YStack flex={1} justify="center" px={12}>
-                  {session ? null : <Supporting>Rest</Supporting>}
-                </YStack>
-              </XStack>
-            </ChoicePressable>
-          )
-        })}
-        <View
-          testID="training-days-workouts"
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-        >
-          {rows.map(({ day, session }, row) =>
-            session ? (
-              <WorkoutCard
-                key={session.slotIndex}
-                session={session}
-                row={row}
-                pitch={pitch}
-                notice={notice?.day === day && trainingDays.length === 1}
-                roles={roles}
-              />
-            ) : null
-          )}
-        </View>
+                    <Text
+                      testID={`day-toggle-${item.day}-label`}
+                      fontFamily="$body"
+                      fontSize={TYPE_SCALE.body.size}
+                      lineHeight={TYPE_SCALE.body.lineHeight}
+                      maxFontSizeMultiplier={MAX_FONT_SCALE.control}
+                      fontWeight={selected ? '700' : '500'}
+                      color={selected ? roles.marker : roles.words}
+                      selectable={false}
+                    >
+                      {rows[i].short}
+                    </Text>
+                  </View>
+                  {/* A workout lies over this room, from the layer below. */}
+                  <YStack flex={1} justify="center" px={12}>
+                    {session ? null : <Supporting>Rest</Supporting>}
+                  </YStack>
+                </XStack>
+              </ChoicePressable>
+            )
+          })}
+          <View
+            testID="training-days-workouts"
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+          >
+            {rows.map(({ day, session }, row) =>
+              session ? (
+                <WorkoutCard
+                  key={session.slotIndex}
+                  session={session}
+                  row={row}
+                  pitch={pitch}
+                  change={notes[session.slotIndex]?.caption}
+                  notice={notice?.day === day && trainingDays.length === 1}
+                  roles={roles}
+                />
+              ) : null
+            )}
+          </View>
+        </YStack>
+        <DroppedWorkouts names={dropped} />
       </YStack>
       {pinned === 'all' ? null : (
         <YStack gap="$2" testID="training-days-page-runway">

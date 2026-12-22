@@ -88,7 +88,7 @@ tap 'id=strength-years-choice-new'
 shot 05-about
 tap 'id=first-run-primary-cta'
 ad wait 'id=first-run-reveal-save-plan' 20000 || fail "the finish never appeared"
-ad wait 3000                      # the play finishes by itself
+ad wait 5000                      # the athlete lands back in the base
 shot 06-reveal
 tap 'id=first-run-reveal-save-plan' 2000
 tap 'id=save-plan-accept' 500

@@ -5,6 +5,7 @@ import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { stack, StackApp, stackPath } from '../../jest/firstRunStack'
 import { ACCOUNT_MISMATCH } from '../../lib/accountMismatch'
 import { checkMonth, type FirstRunAnswers } from '../../lib/firstRun'
+import { clearFirstRunGender, getFirstRunGender, setFirstRunGender } from '../../lib/firstRunGender'
 import { acceptanceText } from '../../lib/legal'
 
 // First Run answers belong to one account. Anyone else starts from the opening
@@ -173,11 +174,13 @@ const MINOR_BIRTH = String(new Date().getFullYear() - 16)
 
 const OPENING = '/(first-run)'
 const TABS = '/(athlete)'
+/** Rows of the finish's Edit answers sheet. */
+const OVER_THE_PAGES = new Set(['first-run-reveal-days', 'first-run-reveal-about'])
 const front = () => within(screen.getByTestId('front'))
 const press = async (id: string) => {
   await act(async () => {
-    // The save sheet is drawn over the pages, not in one.
-    const page = id.startsWith('save-plan') ? screen : front()
+    // A sheet is drawn over the pages, not in one.
+    const page = id.startsWith('save-plan') || OVER_THE_PAGES.has(id) ? screen : front()
     fireEvent.press(page.getByTestId(id, { includeHiddenElements: true }))
   })
   await act(async () => {})
@@ -236,6 +239,7 @@ beforeEach(() => {
   errors.mockImplementation(() => {})
   mockClerk.signOut.mockImplementation(async () => become(null))
   mockPlans.clear()
+  clearFirstRunGender()
 })
 afterAll(() => errors.mockRestore())
 
@@ -299,9 +303,21 @@ describe('a different account', () => {
 
   it('starts empty from an edit that was open over the finish', async () => {
     await open('/(first-run)/reveal', 'ann')
+    await press('first-run-reveal-edit-answers')
     await press('first-run-reveal-days')
     await becomes('ben')
     expectFreshStart('user_ben')
+  })
+
+  it.each([
+    ['another account', 'ben'],
+    ['nobody', null],
+  ] as const)('never finds the gender the last one picked, with %s here', async (_, who) => {
+    await open('/(first-run)/about', 'ann')
+    await press('about-gender-female')
+    expect(getFirstRunGender()).toBe('female')
+    await becomes(who)
+    expect(getFirstRunGender()).toBeUndefined()
   })
 
   it('is left alone when the first one’s save ends late', async () => {
@@ -316,7 +332,9 @@ describe('a different account', () => {
     await press('save-plan-signed-in')
     await becomes('ben')
     await answerAll(ADULT_BIRTH)
+    await act(async () => setFirstRunGender('male'))
     await act(async () => refuse())
+    expect(getFirstRunGender()).toBe('male')
     expect(draft()).toMatchObject({
       account: 'user_ben',
       answers: { sportId: 'soccer', ageGroup: '18-35' },
@@ -376,14 +394,11 @@ describe('the same person', () => {
 
   it('keeps the open sheet as it was when Clerk loads again for a moment', async () => {
     await annAgrees(ADULT)
-    await press('save-plan-gender')
-    await press('save-plan-gender-female')
+    await act(async () => setFirstRunGender('female'))
     await clerkLoads()
     await becomes('ann')
     expect(stackPath()).toEqual(['reveal'])
     expect(accepted()).toBe(true)
-    expect(screen.getByTestId('save-plan-gender-female').props.accessibilityState.checked).toBe(
-      true
-    )
+    expect(getFirstRunGender()).toBe('female')
   })
 })

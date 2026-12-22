@@ -9,14 +9,18 @@
  *
  * Bones: 55 = the prop (propM), 56 = the second prop (prop2M), 57 = the environment (envM).
  * Each piece is in its bind space, metres. Materials: 6 dark iron, 7 bright steel, 8 pad /
- * surface, 9 frame.
+ * surface, 9 frame. From 10 up they are the ball's and the hoop's own paint (`apparatusPaint` in
+ * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
+ * 14 board line, 15 net, 16 shooter's square.
  */
 import { loadPropSdf } from '../props'
 import {
   BARBELL_CENTRE,
+  BASKETBALL_RADIUS,
   DOWEL_HALF_LEN,
   DOWEL_RADIUS,
   DUMBBELL_CENTRE,
+  HOOP,
   MEDBALL_CENTRE,
   MEDBALL_RADIUS,
   TRAPBAR_HALF_GRIP_X,
@@ -44,6 +48,12 @@ const MAT_IRON = 6
 const MAT_STEEL = 7
 const MAT_PAD = 8
 const MAT_FRAME = 9
+const MAT_LEATHER = 10
+const MAT_RIM = 12
+const MAT_BOARD = 13
+const MAT_LINE = 14
+const MAT_NET = 15
+const MAT_SQUARE = 16
 
 /** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
 interface Cached {
@@ -291,6 +301,24 @@ function cableBar(m: Geometry, bone: number): void {
   rod(m, bone, [0, 0, 0], [0, 0, 1], -0.012, 0.034, 0.023, 0.004, MAT_FRAME, 16)
 }
 
+/** The ball, with shallow grooves under the seams the shader paints (`ballSeam`). */
+function basketball(m: Geometry, bone: number): void {
+  const R = 56
+  const rows = Array.from({ length: R }, (_, i) => Math.PI * (1 - (i + 0.02) / (R - 1 + 0.04)))
+  m.loft('ball', 84, rows, (phi, x, y) => {
+    const d: Vec3 = [Math.sin(phi) * x, Math.sin(phi) * y, Math.cos(phi)]
+    // Two great circles and the two curved seams, as distance on the unit ball.
+    const curve = Math.abs(Math.hypot(Math.abs(d[0]) - 1.02, d[2]) - 0.66)
+    const seam = Math.min(Math.abs(d[1]), Math.abs(d[2]), curve)
+    const groove = 1 - Math.min(1, seam / 0.05)
+    return {
+      p: mul(d, 1000 * BASKETBALL_RADIUS * (1 - 0.018 * groove)),
+      b: [bone, bone, 0],
+      mat: MAT_LEATHER,
+    }
+  })
+}
+
 function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
   if (kind === 'kettlebell') bell(m, bone)
   else if (kind === 'barbell' || kind === 'dumbbell') barOrDumbbell(m, bone, kind === 'dumbbell')
@@ -310,6 +338,7 @@ function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
       16
     )
   else if (kind === 'cable_bar') cableBar(m, bone)
+  else if (kind === 'basketball') basketball(m, bone)
 }
 
 function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void {
@@ -374,7 +403,127 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void
     box(m, [0, 0, d[2] * 0.5], [d[0], d[1], d[2] * 0.5], 0.01, MAT_PAD)
   } else if (kind === 'lat_machine') {
     latMachine(m, d)
+  } else if (kind === 'hoop') {
+    hoop(m)
   }
+}
+
+/** A round tube along `pts`. Its rings are framed from the vertical, so they never twist. */
+function tube(
+  m: Geometry,
+  pts: readonly Vec3[],
+  r: number,
+  mat: number,
+  closed = false,
+  N = 10
+): void {
+  const n = pts.length
+  const rows = closed ? [...pts.keys(), 0] : [...pts.keys()]
+  m.loft('rod', N, rows, (k, x, y) => {
+    const a = pts[closed ? (k + n - 1) % n : Math.max(0, k - 1)]
+    const b = pts[closed ? (k + 1) % n : Math.min(n - 1, k + 1)]
+    const t = unit(sub(b, a))
+    const u = unit(cross(t, Math.abs(t[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1]))
+    const v = cross(t, u)
+    return {
+      p: mul(add(pts[k], add(mul(u, r * x), mul(v, r * y))), 1000),
+      b: [BONE_ENV, BONE_ENV, 0],
+      mat,
+    }
+  })
+}
+
+/** An axis-aligned slab whose faces have their own vertices, so its edges stay crisp. */
+function slab(m: Geometry, centre: Vec3, half: Vec3, mat: number): void {
+  for (let a = 0; a < 3; a++)
+    for (const s of [-1, 1]) {
+      const n: Vec3 = [0, 0, 0]
+      n[a] = s
+      const u: Vec3 = [0, 0, 0]
+      u[(a + 1) % 3] = half[(a + 1) % 3]
+      const v: Vec3 = [0, 0, 0]
+      v[(a + 2) % 3] = half[(a + 2) % 3] * s
+      const o = add(centre, mul(n, half[a]))
+      const [p, q, r, t] = [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].map(([i, j]) =>
+        m.vertex(add(o, add(mul(u, i), mul(v, j))), n, [BONE_ENV, BONE_ENV, 0], mat)
+      )
+      m.I.push(p, q, r, p, r, t)
+    }
+}
+
+function hoop(m: Geometry): void {
+  const [x, y, z] = HOOP.rim
+  const { rimRadius, board, pole } = HOOP
+  const centre: Vec3 = [...board.centre]
+  const half: Vec3 = [...board.half]
+  const round = (r: number, h: number, k: number, n: number): Vec3 => {
+    const a = (2 * Math.PI * k) / n
+    return [x + r * Math.cos(a), y + r * Math.sin(a), z + h]
+  }
+  const ring = Array.from({ length: 40 }, (_, k) => round(rimRadius + 0.011, 0, k, 40))
+  tube(m, ring, 0.011, MAT_RIM, true)
+  // The net: tapered diamonds, two cords from each of twelve hooks.
+  const levels = [
+    [0.226, -0.008],
+    [0.205, -0.1],
+    [0.172, -0.2],
+    [0.145, -0.3],
+    [0.135, -0.4],
+  ]
+  for (let k = 0; k < 12; k++)
+    for (const s of [-1, 1])
+      tube(
+        m,
+        levels.map(([r, h], i) => round(r, h, k + (s * i) / 2, 12)),
+        0.0048,
+        MAT_NET,
+        false,
+        5
+      )
+  // The backboard, with its border and the shooter's square proud of the face.
+  slab(m, centre, half, MAT_BOARD)
+  const face = centre[1] + half[1] + 0.003
+  const frame = (w: number, h: number, cz: number, t: number, mat: number) => {
+    slab(m, [x, face, cz + h - t], [w, 0.003, t], mat)
+    slab(m, [x, face, cz - h + t], [w, 0.003, t], mat)
+    for (const s of [-1, 1]) slab(m, [x + s * (w - t), face, cz], [t, 0.003, h - 2 * t], mat)
+  }
+  frame(half[0], half[2], centre[2], 0.022, MAT_LINE)
+  frame(0.295, 0.225, z + 0.245, 0.024, MAT_SQUARE)
+  // Bracket from the rim to the board, then the arms and the stanchion behind it.
+  slab(m, [x, (y - rimRadius + centre[1]) / 2 - 0.005, z - 0.012], [0.07, 0.08, 0.012], MAT_RIM)
+  slab(m, [x, face + 0.006, z - 0.05], [0.075, 0.012, 0.062], MAT_RIM)
+  const arm = (from: number, to: number, r: number) =>
+    tube(
+      m,
+      [
+        [x, pole.y, z + from],
+        [x, centre[1] - 0.01, z + to],
+      ],
+      r,
+      MAT_IRON,
+      false,
+      12
+    )
+  arm(0.12, 0.42, 0.035)
+  arm(-0.42, 0.1, 0.03)
+  tube(
+    m,
+    [
+      [x, pole.y, 0.02],
+      [x, pole.y, pole.top],
+    ],
+    pole.radius,
+    MAT_IRON,
+    false,
+    18
+  )
+  slab(m, [x, pole.y, 0.02], [0.3, 0.24, 0.02], MAT_IRON)
 }
 
 function latMachine(m: Geometry, [seatZ, padZ, pulleyZ, padOffset]: readonly number[]): void {

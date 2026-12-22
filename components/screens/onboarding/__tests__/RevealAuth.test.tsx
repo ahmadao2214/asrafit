@@ -6,7 +6,9 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { hexWithAlpha, TextScalePreview } from '../../../system'
+import { payoff } from '../../../../jest/payoffFigureMock'
 import { BugReporter } from '../../../feedback/BugAction'
+import { PRESSED_OPACITY } from '../FirstRunChoice'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
 import { FirstRunRevealScreen, equipmentSummary } from '../FirstRunRevealScreen'
@@ -16,6 +18,10 @@ import { SplashScreen } from '../SplashScreen'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true, useFocusEffect: () => {} }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
+
+jest.mock('../../../exercise-figure/FirstRunPayoffFigure', () =>
+  jest.requireActual('../../../../jest/payoffFigureMock')
+)
 
 jest.mock('lottie-react-native', () => {
   const ReactActual = require('react')
@@ -55,6 +61,7 @@ const REVEAL = {
   onEditSeason: jest.fn(),
   onEditDays: jest.fn(),
   onEditEquipment: jest.fn(),
+  onEditAbout: jest.fn(),
 }
 
 it('keeps the whole intake free of bug controls even when reporting is available', () => {
@@ -125,75 +132,88 @@ describe('SplashScreen', () => {
 describe('FirstRunRevealScreen', () => {
   beforeEach(() => {
     mockReduced.value = false
+    payoff.reset()
   })
-
-  it.each(SCHEMES)(
-    'shows the finished play, the four answers and a neutral Save on %s',
-    (scheme) => {
-      const theme = sportTheme('soccer', scheme)
-      const onBack = jest.fn()
-      const handlers = {
-        onSavePlan: jest.fn(),
-        onEditSport: jest.fn(),
-        onEditSeason: jest.fn(),
-        onEditDays: jest.fn(),
-        onEditEquipment: jest.fn(),
-      }
-      const rendered = render(
-        <FirstRunRevealScreen
-          {...REVEAL}
-          {...handlers}
-          sport="soccer"
-          scheme={scheme}
-          scorebug={{ seasonStart: '2027-05-15', now: new Date(2027, 0, 4) }}
-          seasonStart="2027-05-15"
-          years="3+"
-          onBack={onBack}
-          testID="reveal"
-        />,
-        { wrapper: AllTheProviders }
-      )
-      expect(flatStyle(rendered.getByTestId('reveal')).backgroundColor).toBe(theme.boardSurface.hex)
-      expect(flatStyle(rendered.getByTestId('reveal')).paddingTop).toBe(44)
-      expect(flatStyle(rendered.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
-      // The play is already finished for a screen reader too, in one sentence.
-      expect(rendered.getByTestId('first-run-board').props.accessibilityLabel).toMatch(/soccer/i)
-
-      const rows = [
-        ['sport', 'Sport: Soccer. Edit', handlers.onEditSport],
-        ['season', 'First game: Sat, May 15. Edit', handlers.onEditSeason],
-        ['days', 'Days: Mon / Wed / Fri. Edit', handlers.onEditDays],
-        ['equipment', 'Equipment: Full gym. Edit', handlers.onEditEquipment],
-      ] as const
-      for (const [id, label, onEdit] of rows) {
-        const row = rendered.getByTestId(`reveal-${id}`)
-        expect(row.props.accessibilityLabel).toBe(label)
-        expect(flatStyle(row).minHeight).toBeGreaterThanOrEqual(44)
-        fireEvent.press(row)
-        expect(onEdit).toHaveBeenCalledTimes(1)
-      }
-
-      const save = rendered.getByTestId('reveal-save-plan')
-      expect(flatStyle(save).backgroundColor).toBe(theme.button.hex)
-      expect(flatStyle(save).backgroundColor).not.toBe(theme.marker.hex)
-      fireEvent.press(save)
-      expect(handlers.onSavePlan).toHaveBeenCalledTimes(1)
-      fireEvent.press(rendered.getByTestId('first-run-back'))
-      expect(onBack).toHaveBeenCalledTimes(1)
-    }
-  )
-
-  it('names the first event as the sport does, and says when there is no season', () => {
-    const rendered = render(
-      <FirstRunRevealScreen {...REVEAL} sport="swimming" scheme="whiteboard" testID="reveal" />,
+  const show = (props: Partial<React.ComponentProps<typeof FirstRunRevealScreen>> = {}) =>
+    render(
+      <FirstRunRevealScreen
+        {...REVEAL}
+        sport="soccer"
+        scheme="chalkboard"
+        testID="reveal"
+        {...props}
+      />,
       { wrapper: AllTheProviders }
     )
+
+  it.each(SCHEMES)('is one seamless instrument stage with a neutral Save on %s', (scheme) => {
+    const theme = sportTheme('soccer', scheme)
+    const onBack = jest.fn()
+    const onSavePlan = jest.fn()
+    const rendered = show({ scheme, onBack, onSavePlan })
+    expect(flatStyle(rendered.getByTestId('reveal')).backgroundColor).toBe(
+      theme.instrumentBackground.hex
+    )
+    expect(flatStyle(rendered.getByTestId('reveal-bar')).top).toBe(44 + 8)
+    expect(flatStyle(rendered.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
+    expect(rendered.getAllByTestId('first-run-payoff-figure')).toHaveLength(1)
+    expect(rendered.queryByTestId('first-run-board')).toBeNull()
+
+    const save = rendered.getByTestId('reveal-save-plan')
+    expect(flatStyle(save).backgroundColor).toBe(theme.button.hex)
+    expect(flatStyle(save).backgroundColor).not.toBe(theme.marker.hex)
+    fireEvent.press(save)
+    expect(onSavePlan).toHaveBeenCalledTimes(1)
+    fireEvent.press(rendered.getByTestId('first-run-back'))
+    expect(onBack).toHaveBeenCalledTimes(1)
+    for (const id of ['reveal-replay', 'reveal-preview-week', 'reveal-edit-answers'])
+      expect(flatStyle(rendered.getByTestId(id)).minHeight).toBeGreaterThanOrEqual(44)
+  })
+
+  it('edits the five answers from one sheet, which closes on the way out', () => {
+    const handlers = {
+      onEditSport: jest.fn(),
+      onEditSeason: jest.fn(),
+      onEditDays: jest.fn(),
+      onEditEquipment: jest.fn(),
+      onEditAbout: jest.fn(),
+    }
+    const rendered = show({
+      ...handlers,
+      seasonStart: '2027-05-15',
+      now: new Date(2027, 0, 4),
+      years: '3+',
+      ageGroup: '18-35',
+      gender: 'female',
+    })
+    expect(rendered.queryByTestId('reveal-answers')).toBeNull()
+    const rows = [
+      ['sport', 'Sport: Soccer. Edit', handlers.onEditSport],
+      ['season', 'First game: Sat, May 15. Edit', handlers.onEditSeason],
+      ['days', 'Training days: Mon / Wed / Fri. Edit', handlers.onEditDays],
+      ['equipment', 'Equipment: Full gym. Edit', handlers.onEditEquipment],
+      ['about', 'About you: 18–35 · 3+ years · Female. Edit', handlers.onEditAbout],
+    ] as const
+    for (const [id, label, onEdit] of rows) {
+      fireEvent.press(rendered.getByTestId('reveal-edit-answers'))
+      const row = rendered.getByTestId(`reveal-${id}`)
+      expect(row.props.accessibilityLabel).toBe(label)
+      expect(flatStyle(row).minHeight).toBeGreaterThanOrEqual(44)
+      fireEvent.press(row)
+      expect(onEdit).toHaveBeenCalledTimes(1)
+      expect(rendered.queryByTestId('reveal-answers')).toBeNull()
+    }
+  })
+
+  it('names the first event as the sport does, and says when there is no season', () => {
+    const rendered = show({ sport: 'swimming', scheme: 'whiteboard' })
+    fireEvent.press(rendered.getByTestId('reveal-edit-answers'))
     expect(rendered.getByTestId('reveal-season').props.accessibilityLabel).toBe(
       'First meet: No set season. Edit'
     )
   })
 
-  it('wraps the four answers at large text, with nothing cut short', () => {
+  it('grows with large text, with nothing cut short', () => {
     const gear = ['dumbbell', 'kettlebell', 'band', 'medicine_ball', 'box']
     const at = (scale: number) => (
       <TextScalePreview scale={scale}>
@@ -208,14 +228,20 @@ describe('FirstRunRevealScreen', () => {
       </TextScalePreview>
     )
     const rendered = render(at(1), { wrapper: AllTheProviders })
-    const size = () => Number(flatStyle(rendered.getByTestId('reveal-equipment-value')).fontSize)
-    const standard = size()
+    fireEvent.press(rendered.getByTestId('reveal-edit-answers'))
+    const size = (id: string) =>
+      Number(flatStyle(rendered.getByTestId(id, { includeHiddenElements: true })).fontSize)
+    const ids = ['reveal-category', 'reveal-cue']
+    const standard = ids.map(size)
     rendered.rerender(at(1.35))
-    expect(size()).toBeCloseTo(standard * 1.35)
+    ids.forEach((id, i) => expect(size(id)).toBeCloseTo(standard[i] * 1.35))
 
-    // Jest has no layout, so this holds what lets the pills wrap: a wrapping
-    // row, pills no wider than it, and text free to take more lines.
-    expect(flatStyle(rendered.getByTestId('reveal-answers')).flexWrap).toBe('wrap')
+    // Jest has no layout, so this holds what lets the words wrap: rows that
+    // grow, and text free to take more lines.
+    for (const id of ['reveal-headline', 'reveal-category', 'reveal-cue'])
+      expect(
+        rendered.getByTestId(id, { includeHiddenElements: true }).props.numberOfLines
+      ).toBeUndefined()
     const values = {
       sport: 'Soccer',
       season: 'No set season',
@@ -223,13 +249,12 @@ describe('FirstRunRevealScreen', () => {
       equipment: equipmentSummary({ preset: 'home', gear }),
     }
     for (const [id, words] of Object.entries(values)) {
-      const pill = flatStyle(rendered.getByTestId(`reveal-${id}`))
-      expect(pill).toMatchObject({ maxWidth: '100%', minHeight: 44 })
-      expect(pill.height).toBeUndefined()
+      const row = flatStyle(rendered.getByTestId(`reveal-${id}`))
+      expect(row.minHeight).toBeGreaterThanOrEqual(44)
+      expect(row.height).toBeUndefined()
       const value = rendered.getByTestId(`reveal-${id}-value`)
       expect(value).toHaveTextContent(words)
       expect(value.props.numberOfLines).toBeUndefined()
-      expect(flatStyle(value).flexShrink).toBe(1)
     }
   })
 
@@ -238,6 +263,41 @@ describe('FirstRunRevealScreen', () => {
       'Dumbbells, Bands'
     )
     expect(equipmentSummary({ preset: 'bodyweight', gear: ['band'] })).toBe('Bodyweight')
+  })
+})
+
+describe('a pressed control', () => {
+  // WCAG relative luminance, with the ink laid over the board at an opacity.
+  const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((v) => {
+      const c = v / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (ink: string, board: string, opacity: number) => {
+    const under = channels(board)
+    const over = channels(ink).map((v, i) => v * opacity + under[i] * (1 - opacity))
+    const [a, b] = [luminance(over), luminance(under)].sort((x, y) => y - x)
+    return (a + 0.05) / (b + 0.05)
+  }
+
+  it.each(SCHEMES)('keeps every First Run label at 4.5:1 on %s', (scheme) => {
+    const theme = sportTheme('basketball', scheme)
+    const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+    const low: string[] = []
+    for (const board of [theme.boardSurface.hex, theme.instrumentBackground.hex])
+      for (const [name, ink, opacity] of [
+        ['marker', theme.marker.hex, PRESSED_OPACITY],
+        ['muted', words, MUTED_ALPHA * PRESSED_OPACITY],
+        // TextAction: Back, Replay, Preview Week 1, Edit answers.
+        ['text action', words, 0.72],
+      ] as const) {
+        const ratio = contrast(ink, board, opacity)
+        if (ratio < 4.5) low.push(`${name} on ${board}: ${ratio.toFixed(2)}`)
+      }
+    expect(low).toEqual([])
   })
 })
 

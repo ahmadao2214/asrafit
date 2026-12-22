@@ -4,6 +4,7 @@ import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { stack, StackApp, stackPath } from '../../jest/firstRunStack'
 import { analytics } from '../../lib/analytics'
 import type { FirstRunAnswers } from '../../lib/firstRun'
+import { clearFirstRunGender } from '../../lib/firstRunGender'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -70,6 +71,24 @@ const press = async (id: string) => {
   })
   await settle()
 }
+/** The answers wait in a sheet on the finish, drawn over the pages and not in one. */
+const editAnswer = async (id: string) => {
+  await press('first-run-reveal-edit-answers')
+  await act(async () => {
+    fireEvent.press(screen.getByTestId(`first-run-reveal-${id}`))
+  })
+  await settle()
+}
+/** What the finish says an answer is. */
+const answerValue = async (id: string) => {
+  await press('first-run-reveal-edit-answers')
+  const value = screen.getByTestId(`first-run-reveal-${id}-value`).props.children
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('first-run-reveal-answers-done'))
+  })
+  await settle()
+  return value
+}
 const answers = () => testDraft.current.current()?.answers
 const track = jest.spyOn(analytics, 'track')
 
@@ -85,7 +104,7 @@ async function open(route: string, seed: Parameters<typeof testDraft.seed>[0]) {
 describe('editing from the finish', () => {
   it('changes the sport, asks its years, and lands on the one finish', async () => {
     await open('reveal', { answers: done, lastStep: 'reveal' })
-    await press('first-run-reveal-sport')
+    await editAnswer('sport')
     await press('sport-row-soccer')
     expect(answers()?.years).toBeUndefined()
     await press('first-run-primary-cta')
@@ -98,8 +117,10 @@ describe('editing from the finish', () => {
     await press('first-run-primary-cta')
 
     expect(stackPath()).toEqual(['reveal?edit'])
-    expect(front().getByTestId('first-run-reveal-sport-value').props.children).toBe('Soccer')
-    expect(front().getByTestId('first-run-reveal-category').props.children).toBe('ENDURANCE')
+    expect(await answerValue('sport')).toBe('Soccer')
+    expect(front().getByTestId('first-run-reveal-category').props.children).toBe(
+      'ENDURANCE · ADVANCED'
+    )
     expect(answers()).toMatchObject({
       years: '3+',
       ageGroup: '18-35',
@@ -112,7 +133,7 @@ describe('editing from the finish', () => {
 
   it('still asks for the years, as part of the edit, when Back leaves the new sport', async () => {
     await open('reveal', { answers: done, lastStep: 'reveal' })
-    await press('first-run-reveal-sport')
+    await editAnswer('sport')
     await press('sport-row-soccer')
     await press('first-run-back')
     expect(stackPath()).toEqual(['about?edit'])
@@ -124,25 +145,68 @@ describe('editing from the finish', () => {
 
   it('goes straight back when the sport is kept', async () => {
     await open('reveal', { answers: done, lastStep: 'reveal' })
-    await press('first-run-reveal-sport')
+    await editAnswer('sport')
     await press('sport-row-basketball')
     await press('first-run-primary-cta')
     expect(stackPath()).toEqual(['reveal?edit'])
     expect(answers()?.years).toBe('1-2')
   })
 
+  it('shows a tapped phase on the real figure, with its words', async () => {
+    await open('reveal', { answers: done, lastStep: 'reveal' })
+    const cue = () => front().getByTestId('first-run-reveal-cue').props.children
+    for (const [i, words] of ['Master the base.', 'Add speed.', 'Take it to the rim.'].entries()) {
+      await press(`first-run-reveal-phase-${i}`)
+      expect(cue()).toBe(words)
+    }
+  })
+
   it('changes the first game and comes back', async () => {
     await open('reveal', { answers: done, lastStep: 'reveal' })
-    const value = () => front().getByTestId('first-run-reveal-season-value').props.children
-    expect(value()).toBe('No set season')
-    await press('first-run-reveal-season')
+    expect(await answerValue('season')).toBe('No set season')
+    await editAnswer('season')
     expect(stackPath()).toEqual(['reveal', 'season?edit'])
     expect(front().getByText('Done')).toBeTruthy()
     await press('season-choice-none')
     await press('first-run-primary-cta')
     expect(stackPath()).toEqual(['reveal?edit'])
-    expect(value()).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/)
+    expect(await answerValue('season')).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/)
     expect(track).not.toHaveBeenCalled()
+  })
+
+  it('adds a gender from the finish, which changes the athlete and not the draft', async () => {
+    clearFirstRunGender()
+    await open('reveal', { answers: done, lastStep: 'reveal' })
+    expect(await answerValue('about')).toBe('18–35 · 1–2 years')
+    await editAnswer('about')
+    expect(stackPath()).toEqual(['reveal', 'about?edit'])
+    await press('about-gender-female')
+    await press('first-run-primary-cta')
+    expect(stackPath()).toEqual(['reveal?edit'])
+    expect(await answerValue('about')).toBe('18–35 · 1–2 years · Female')
+    expect(JSON.stringify(testDraft.current.current())).not.toMatch(/gender|female/i)
+    expect(track).not.toHaveBeenCalled()
+  })
+})
+
+describe('coming back to the days step', () => {
+  it('compares the week with the days that were kept, not the ones it first opened on', async () => {
+    await open('days', { answers: done, lastStep: 'days' })
+    const moved = () =>
+      ['1', '2', '3', '5'].filter((day) =>
+        / (was \w{3}|added to your week)$/.test(
+          front().getByTestId(`day-toggle-${day}`).props.accessibilityValue.text
+        )
+      )
+    expect(moved()).toEqual([])
+    await press('day-toggle-2')
+    expect(moved()).not.toEqual([])
+    await press('first-run-primary-cta')
+    expect(stackPath()).toEqual(['days', 'equipment'])
+    await press('first-run-back')
+    expect(stackPath()).toEqual(['days'])
+    expect(answers()?.trainingDays).toEqual([1, 2, 3, 5])
+    expect(moved()).toEqual([])
   })
 })
 
@@ -159,9 +223,7 @@ describe('a draft from before the equipment step', () => {
     expect(stackPath()).toEqual(['equipment', 'about'])
     await press('first-run-primary-cta')
     expect(stackPath()).toEqual(['equipment', 'about', 'reveal'])
-    expect(front().getByTestId('first-run-reveal-equipment-value').props.children).toBe(
-      'Bodyweight'
-    )
+    expect(await answerValue('equipment')).toBe('Bodyweight')
   })
 
   it('already finished, stays on the finish and can be saved', async () => {

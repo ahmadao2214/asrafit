@@ -1,3 +1,5 @@
+import { sportTheme, type Scheme } from '../../sportTokens'
+import { hexRgb } from '../palette'
 import { HAIR_HIGH, HAIR_LOW, WIDTH } from './female'
 import { TAIL_POINTS, TAIL_RINGS, TAIL_SIDES } from './tail'
 
@@ -14,10 +16,34 @@ const SLIM = (() => {
   return fn + `return ${f(WIDTH[WIDTH.length - 1][1])};}`
 })()
 
+/** Paint for materials 10..16 (apparatus.ts), sRGB. The rim and the square are the board's Ember pen. */
+function apparatusPaint(scheme: Scheme): string {
+  const ember = hexRgb(sportTheme('basketball', scheme).marker.hex)
+  const [leather, seam, board, line, net] =
+    scheme === 'chalkboard'
+      ? [
+          [0.93, 0.36, 0.2],
+          [0.13, 0.075, 0.055],
+          [0.165, 0.143, 0.125],
+          [0.87, 0.82, 0.74],
+          [0.8, 0.75, 0.68],
+        ]
+      : [
+          [0.8, 0.27, 0.1],
+          [0.16, 0.07, 0.04],
+          [0.915, 0.885, 0.85],
+          [0.3, 0.25, 0.21],
+          [0.46, 0.41, 0.37],
+        ]
+  const rows = [leather, seam, ember, board, line, net, ember]
+  return `array<vec3f,7>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
+}
+
 /** Warm skin, sleeveless kit and Chalk-Cel lighting. The second pass resolves four
  * material/depth samples and draws the silhouette at a constant screen width.
  * `scene.hair.x` is 1 for the female athlete: her kit, her hair and the ponytail lofted from
- * `scene.tail`. At 0 every value is computed exactly as before she existed. */
+ * `scene.tail`. At 0 every value is computed exactly as before she existed.
+ * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1. */
 export const CHALK_SHADER = /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
@@ -97,7 +123,8 @@ struct In {
 struct Out {
  @builtin(position) position:vec4f, @location(0) normal:vec3f,
  @location(1) mat:vec4f, @location(2) local:vec3f,
- @location(3) world:vec3f, @location(4) @interpolate(flat) hand:u32, @location(5) facing:f32
+ @location(3) world:vec3f, @location(4) @interpolate(flat) hand:u32, @location(5) facing:f32,
+ @location(6) @interpolate(flat) gone:f32
 }
 ${SLIM}
 fn tailPoint(i:i32)->vec3f{return scene.tail[clamp(i,0,${TAIL_POINTS - 1})].xyz;}
@@ -184,6 +211,7 @@ fn deform(v:In)->Out{
  let supp=dot(v.m0,paint.support[0])+dot(v.m1,paint.support[1])+dot(v.m2,paint.support[2])+dot(v.m3,paint.support[3]);
  out.mat=vec4f(v.point.w,v.normal.w,select(prim,0.,v.joints.w==2u),select(supp,0.,v.joints.w==2u));
  out.facing=dot(xf[1].xyz,scene.dir.xyz);out.local=local;out.world=p;out.hand=v.joints.w;
+ out.gone=select(0.,scene.hair.y,v.joints.x==57u);
  return out;
 }
 @vertex fn skin(v:In)->Out{return deform(v);}
@@ -211,6 +239,15 @@ fn insideGrip(p:vec3f)->bool {
  }
  return false;
 }
+fn ballSeam(q:vec3f)->f32{
+ let d=normalize(q+vec3f(1e-9,0.,0.));
+ return min(min(abs(d.y),abs(d.z)),abs(length(vec2f(abs(d.x)-1.02,d.z))-.66));
+}
+fn apparatusPaint(i:i32)->vec3f{
+ var night=${apparatusPaint('chalkboard')};
+ var day=${apparatusPaint('whiteboard')};
+ return select(day[i],night[i],paint.bg.w<.5);
+}
 @fragment fn chalkCel(v:Out)->@location(0) vec4f {
  let N=normalize(v.normal);
 
@@ -219,6 +256,8 @@ fn insideGrip(p:vec3f)->bool {
  // Her torso and bridge are narrower in bind space; seams are placed in the standard build.
  if(her){if(v.hand==3u){p.x/=slim(p.z);}if(v.hand==6u){p.x/=.80;}}
  let grain=hash(floor(v.position.xy));
+ let stitch=ballSeam(p);
+ let stitchWidth=.6*fwidth(stitch);
  let key=dot(N,normalize(vec3f(-.58,.77,.52)));
  let hl=key*.5+.5;
  let stepWidth=clamp(.48*fwidth(hl),.009,.048);
@@ -261,6 +300,12 @@ fn insideGrip(p:vec3f)->bool {
   if(t>.006 && t<.081 && h>.074 && abs(fract(t*50.)-.5)<.17){col*=.55;}
   col=mix(rubber,col,smoothstep(outsole-.002,outsole+.002,h));
   if(h<.005 && t>-.045){col=paint.trim.rgb;}
+ }else if(m>9.5){
+  // The ball and the hoop. Seams are drawn per pixel, so they stay smooth at any size.
+  let i=min(6,i32(m+.5)-10);
+  col=apparatusPaint(i);
+  if(i==0){col=mix(col,apparatusPaint(1),1.-smoothstep(.036-stitchWidth,.036+stitchWidth,stitch));}
+  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
  }else if(m<6.5){
   col=paint.trim.rgb*(.5+.55*shade)+.115*catchlight;
  }else if(m<7.5){
@@ -339,18 +384,29 @@ fn insideGrip(p:vec3f)->bool {
  if(seat){col=mix(col,vec3f(.074,.064,.059), .20*(1.-smoothstep(.001,.006,ax)));}
  // Alpha is a compact classification for the multisample resolve.
  // 1..7 = skin, jersey, shorts, shoe, load, handle, set. 8 = primary.
+ // 14 = fading into the board, 15 = no inner outline.
  var material=select(1.,2.,jerseyMask);
  if(m>.5 && !(her && leg && m<1.5 && z<-.178)){material=select(3.,4.,m>1.5);}
  if(m>5.5){material=select(5.,select(6.,7.,m>7.5),m>6.5);}
  if(hairy){material=7.;}
+ // Edge-on faces of the thin hoop parts would be all outline.
+ if(m>12.5 && N.z<.35 && (m<14.5 || m>15.5)){material=15.;}
  if(inside>.86){material=8.;}
  if(seat && ax<.007){material=9.;}
+ if(v.gone>0.){col=mix(col,paint.bg.rgb,v.gone);material=14.;}
  return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
 }
 @group(0) @binding(3) var lit:texture_multisampled_2d<f32>;
 @group(0) @binding(4) var depth:texture_depth_multisampled_2d;
 @vertex fn full(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
  return vec4f(array(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.))[i],0.,1.);
+}
+// A tap past the canvas would wrap to its far edge, where the hoop may be cut off.
+fn tap(q:vec2i)->f32{return textureLoad(lit,clamp(q,vec2i(0),vec2i(scene.viewport.xy)-1),0).a;}
+// How strongly a sample is outlined: fully, or by how much of a fading piece is left.
+fn outlined(a:f32)->f32{
+ if(a<=0.){return 0.;}
+ return select(1.,1.-scene.hair.y,a>.876 && a<.94);
 }
 @fragment fn compose(@builtin(position) pos:vec4f)->@location(0) vec4f {
  let xy=vec2i(pos.xy);
@@ -389,20 +445,19 @@ fn insideGrip(p:vec3f)->bool {
    // skip the depth/normal/material work on empty tiles.
    if(coverage==0.){
     let a=vec2i(i32(round(px*radius)),0);
-    rim=f32(textureLoad(lit,xy+a,0).a>0.)+f32(textureLoad(lit,xy-a,0).a>0.)+
-        f32(textureLoad(lit,xy+a.yx,0).a>0.)+f32(textureLoad(lit,xy-a.yx,0).a>0.);
+    rim=outlined(tap(xy+a))+outlined(tap(xy-a))+outlined(tap(xy+a.yx))+outlined(tap(xy-a.yx));
     rim*=1.63;
    }else{
    for(var i=0;i<8;i++){
     let a=f32(i)*.785398;
     let dir=vec2f(cos(a),sin(a));
     let q=xy+vec2i(round(dir*px*radius));
-    let k=round(textureLoad(lit,q,0).a*255.);
+    let k=round(tap(q)*255.);
     let other=floor(k/16.);
     if(other==8.){activeCount+=1.;}
     if(other>0. && other!=15.){
-     rim+=1.;
-     if(mat>0. && mat!=15. && other!=8. && other!=9.){
+     rim+=outlined(k/255.);
+     if(mat>0. && mat<14. && other!=14. && other!=8. && other!=9.){
       let dz=(textureLoad(depth,q,0)-z)*8.;
       let overlap=smoothstep(.046,.108,dz);
       let boundary=f32(mat!=other && mat<other);

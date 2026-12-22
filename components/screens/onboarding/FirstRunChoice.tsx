@@ -17,6 +17,8 @@ const AnimatedPath = Animated.createAnimatedComponent(Path)
 
 const PRESS_MS = 140
 const PRESSED_SCALE = 0.975
+/** The most a press can dim and leave marker and muted labels at 4.5:1 on both boards. */
+export const PRESSED_OPACITY = 0.9
 const CHECK_MS = 160
 const CIRCLE_MS = 240
 const OUT = Easing.out(Easing.cubic)
@@ -44,7 +46,7 @@ export function ChoicePressable({
   const still = reduced !== false
   const animated = useAnimatedStyle(() =>
     still
-      ? { opacity: press.value > 0 ? 0.78 : 1, transform: [{ scale: 1 }] }
+      ? { opacity: press.value > 0 ? PRESSED_OPACITY : 1, transform: [{ scale: 1 }] }
       : { opacity: 1, transform: [{ scale: 1 - (1 - PRESSED_SCALE) * press.value }] }
   )
   const to = (value: number) => {

@@ -277,7 +277,8 @@ export function FeedbackChoices<T extends string>({
                 backgroundColor: 'transparent',
                 alignItems: 'center',
                 justifyContent: 'center',
-                opacity: pressed ? 0.82 : 1,
+                // Any dimmer and a picked label falls under 4.5:1
+                opacity: pressed ? 0.9 : 1,
                 cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
               })}
             >
