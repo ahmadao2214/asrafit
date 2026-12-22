@@ -48,6 +48,7 @@ const template = {
 
 let mockQueries: Record<string, unknown>
 const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9', isExisting: false })
+const mockPause = jest.fn().mockResolvedValue({ success: true })
 const track = jest.spyOn(analytics, 'track')
 const mockSetFocus = jest.fn().mockResolvedValue(undefined)
 const mockPush = jest.fn()
@@ -66,7 +67,8 @@ jest.mock('convex/react', () => ({
     return mockQueries[name] ?? null
   },
   useMutation: (name: string) =>
-    ({ startSession: mockStart, setTodayFocus: mockSetFocus })[name] ?? jest.fn(),
+    ({ startSession: mockStart, pauseSession: mockPause, setTodayFocus: mockSetFocus })[name] ??
+    jest.fn(),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
@@ -78,6 +80,7 @@ jest.mock('../../convex/_generated/api', () => ({
       getCurrentSession: 'getCurrentSession',
       getById: 'getById',
       startSession: 'startSession',
+      pauseSession: 'pauseSession',
     },
     userPrograms: {
       getUnlockedPhases: 'getUnlockedPhases',
@@ -798,6 +801,33 @@ describe('Workout detail', () => {
 
       expect(back.press()).toBe(true)
       expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+    })
+
+    it("doesn't open the workout when the athlete left before it started, and pauses it", async () => {
+      let started!: (result: { sessionId: string; isExisting: boolean }) => void
+      mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+      mockParams = { id: 'template_1', from: 'program' }
+      const { getByTestId, rerender } = renderRoute()
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/program')
+      mockFocused = false
+      rerender(<WorkoutDetailRoute />)
+
+      await act(async () => started({ sessionId: 'session_9', isExisting: false }))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_9' }]])
+
+      // Back on the workout, it starts as usual
+      mockFocused = true
+      rerender(<WorkoutDetailRoute />)
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(mockPause).toHaveBeenCalledTimes(1)
     })
 
     it('leaves Back to the next screen once this one loses focus', () => {

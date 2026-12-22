@@ -5,6 +5,7 @@ import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
+import { pauseInBackground } from '../lib/backgroundPause'
 import { activeSeconds } from '../lib/sessionTiming'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { athleteDayOf } from '../lib/trainingScreens'
@@ -607,9 +608,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const pauseUnloaded = useCallback(() => {
     if (!sessionId || session === null || session?.status === 'completed') return
     endedRef.current = true
-    pauseSession({ sessionId: sessionId as SessionId }).catch((error) =>
-      console.warn('Failed to pause workout:', error)
-    )
+    pauseInBackground(sessionId, () => pauseSession({ sessionId: sessionId as SessionId }))
   }, [sessionId, session, pauseSession])
 
   const currentExercise = queue.current
