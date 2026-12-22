@@ -46,7 +46,7 @@ export interface SportLoadingMarkProps {
   variant: LoadingMarkVariant
   /** The mark's width and height, points. */
   size?: number
-  /** The sport's marker colour. */
+  /** The accent. */
   color: string
   /** The words, for the lap's quiet mark and the hop's ground line. */
   words: string

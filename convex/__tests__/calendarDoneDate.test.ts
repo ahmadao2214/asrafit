@@ -404,10 +404,14 @@ describe('moving a workout, with one done off its planned day', () => {
     )
   })
 
-  it('takes a day the calendar shows free, whatever an earlier level did there', async () => {
+  it('refuses a day that holds a workout done at an earlier level', async () => {
     const { shown, move } = await setup([], { earlierLevelDoneOn: 8 })
-    expect((await shown(8)).filter((w) => w.date === iso(8))).toEqual([])
-    expect((await move({ week: 1, day: 2 }, 8, 8)).success).toBe(true)
+    expect((await shown(8)).filter((w) => w.date === iso(8))).toMatchObject([
+      { name: 'Novice W1D1', week: 1, day: 1, isCompleted: true },
+    ])
+    await expect(move({ week: 1, day: 2 }, 8, 8)).rejects.toThrow(
+      'Cannot swap with a completed workout'
+    )
   })
 
   it('refuses a day that holds a Redo', async () => {

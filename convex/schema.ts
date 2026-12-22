@@ -393,7 +393,8 @@ export default defineSchema({
     // Assessment type
     intakeType: v.union(
       v.literal('initial'), // First time intake
-      v.literal('reassessment') // After training block completion
+      v.literal('reassessment'), // After training block completion
+      v.literal('correction') // Experience corrected from Profile (changeExperience)
     ),
 
     // Reassessment-specific fields (only present for intakeType: "reassessment")

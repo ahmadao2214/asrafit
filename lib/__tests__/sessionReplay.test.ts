@@ -3,6 +3,7 @@ import {
   activeSessionReplay,
   registerReplayRecorder,
   holdSessionReplay,
+  suspendSessionReplay,
   syncSessionReplay,
 } from '../sessionReplay'
 
@@ -111,6 +112,38 @@ describe('sessionReplay controller', () => {
     release()
     syncSessionReplay('posthog', 'user_a')
     expect(posthog.calls).toEqual(['start', 'stop', 'start'])
+  })
+
+  it('records nothing while any sheet is open, then picks up again', () => {
+    const sentry = recorder()
+    registerReplayRecorder('sentry', sentry)
+    syncSessionReplay('sentry', 'user_a')
+    const closeFirst = suspendSessionReplay()
+    const closeSecond = suspendSessionReplay()
+    expect(sentry.calls).toEqual(['start', 'stop'])
+    closeFirst()
+    closeFirst()
+    expect(activeSessionReplay()).toBe(null)
+    closeSecond()
+    expect(sentry.calls).toEqual(['start', 'stop', 'start'])
+  })
+
+  it('closing a sheet never brings back what ended while it was open', () => {
+    const sentry = recorder()
+    registerReplayRecorder('sentry', sentry)
+    syncSessionReplay('sentry', 'user_a')
+    // Sign-out or an excluded screen
+    let close = suspendSessionReplay()
+    syncSessionReplay(null, null)
+    close()
+    expect(sentry.calls).toEqual(['start', 'stop'])
+    // A withdrawal, even once its save settles
+    syncSessionReplay('sentry', 'user_a')
+    close = suspendSessionReplay()
+    const release = holdSessionReplay(['sentry'])
+    release()
+    close()
+    expect(sentry.calls).toEqual(['start', 'stop', 'start', 'stop'])
   })
 
   it('swaps a recorder in place without leaving the old one running', () => {

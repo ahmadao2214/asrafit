@@ -49,7 +49,7 @@ export default function WorkoutExecutionScreen() {
 /** One visit to one session: everything here starts again on the next visit. */
 function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   const router = useRouter()
-  // the athlete's sport colours every screen of the session: warm-up, logging, the figure and its
+  // the athlete's sport reaches every screen of the session: warm-up, logging, the figure and its
   // detail card, the finish and the report sheet (#264). Until it is known the session shows its
   // loading screen, never the default sport. `athlete` follows the gender on Profile and goes to
   // the figure only.

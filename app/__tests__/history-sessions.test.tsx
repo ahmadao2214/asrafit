@@ -226,11 +226,11 @@ describe('History tab', () => {
       expect(view.getByTestId('history-empty')).toBeTruthy()
     })
 
-    it("paints in the athlete's sport", async () => {
+    it("draws the athlete's own court", async () => {
       mockProgram = { sportName: 'Soccer' }
-      expect(paint((await renderPage()).getByTestId('history-empty')).backgroundColor).toBe(
-        sportTheme('soccer', mockScheme).boardSurface.hex
-      )
+      const view = await renderPage()
+      expect(view.getByLabelText(/^Soccer /, { includeHiddenElements: true })).toBeTruthy()
+      expect(view.queryByLabelText(/^Basketball /, { includeHiddenElements: true })).toBeNull()
     })
   })
 

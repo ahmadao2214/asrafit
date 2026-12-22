@@ -913,6 +913,7 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
     preferredTrainingDaysPerWeek: 3,
     ageGroup: '18-35',
   }),
+  'userPrograms:changeExperience': (a) => ({ experience: '3+', expectedUserId: a.userId }),
   'userPrograms:advanceToNextDay': (a) => ({ programId: a.userProgramId }),
   'userPrograms:deleteProgram': () => ({}),
   'userPrograms:completeReassessment': () => ({

@@ -251,7 +251,7 @@ describe('SettingsScreen', () => {
     })
 
     it('on a phone names Sentry and saves only the Sentry consent', async () => {
-      Platform.OS = 'android'
+      Platform.OS = 'ios'
       process.env.EXPO_PUBLIC_POSTHOG_WEB_REPLAY = '1'
       process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
       mockPosthogReplayOptIn = true // a web yes does not turn the phone's switch on
@@ -264,6 +264,14 @@ describe('SettingsScreen', () => {
         fireEvent.press(row)
       })
       expect(mockUpdatePreferences).toHaveBeenCalledWith({ sentryReplayOptIn: true })
+    })
+
+    it('is never offered on Android, where replay waits for a new build', () => {
+      Platform.OS = 'android'
+      process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
+      expect(
+        render(<SettingsScreen />, { wrapper: AllTheProviders }).queryByTestId('settings-replay')
+      ).toBeNull()
     })
 
     it('is never offered to a 14-17 athlete, or while analytics is off', () => {
