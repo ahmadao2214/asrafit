@@ -257,13 +257,15 @@ class Manny:
 
 class Pose:
     def __init__(self, rig, root, pitch=0, yaw=0, bank=0, hip_twist=0, chest_twist=0,
-                 arch=0, look=None, neck_yaw=0):
+                 arch=0, look=None, neck_yaw=0, hip_bank=None):
         self.rig = rig
         self.yaw = yaw
         self.j = {'pelvis': root}
         self.prop = None
         self.up = {}
-        self.hips = body_rotation(pitch, yaw, bank, hip_twist)
+        # A separate hip bank side-bends the spine evenly from the pelvis up to the chest.
+        hip_bank = bank if hip_bank is None else hip_bank
+        self.hips = body_rotation(pitch, yaw, hip_bank, hip_twist)
         self.chest = body_rotation(pitch - .05 + arch, yaw, bank, chest_twist)
         self.head = body_rotation(pitch - .05 + arch if look is None else look,
                                   yaw + neck_yaw, bank, chest_twist * .7)
@@ -271,7 +273,7 @@ class Pose:
         for i, alignment in enumerate((-.11, .05, .09, .02, -.06, -.09), 1):
             name = f'spine_0{i}' if i <= 5 else 'neck_01'
             flex = arch * (1 - 1.9 * (i - 1) / 5)
-            orient = body_rotation(pitch + alignment + flex, yaw, bank,
+            orient = body_rotation(pitch + alignment + flex, yaw, bank + (hip_bank - bank) * (6 - i) / 5,
                                    mix(hip_twist, chest_twist, (i - 1) / 5))
             parent = parent + rotate(orient, Z) * rig.length[name]
             self.j[name] = parent

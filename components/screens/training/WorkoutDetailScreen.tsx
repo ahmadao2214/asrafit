@@ -8,11 +8,13 @@ import {
   ActionButton,
   Body,
   Display,
+  MAX_FONT_SCALE,
   Overline,
   SectionTitle,
   Supporting,
   SystemThemeProvider,
   TextAction,
+  useFontScale,
   useSystemRoles,
 } from '../../system'
 import {
@@ -53,7 +55,17 @@ const ROW_WORDS = {
   justifyContent: 'center',
 } as const
 
-/** One row of a session: a title, a line under it, and a tabular value on the right. */
+/**
+ * The least width a row's title and note keep beside the value, at 1× text. It
+ * holds the longest word of an exercise name ("Conventional");
+ * with less, the value goes under them, since a narrower column splits words.
+ */
+const WORDS_MIN_WIDTH = 112
+
+/**
+ * One row of a session: a title, a line under it, and a tabular value on the
+ * right, or under them when it is too long to leave the words their width.
+ */
 export function SessionRow({
   title,
   supporting,
@@ -80,28 +92,41 @@ export function SessionRow({
   testID: string
 }) {
   const roles = useSystemRoles()
+  // The words stop growing at their cap, so the width they need does too
+  const wordsWidth = WORDS_MIN_WIDTH * Math.min(useFontScale(), MAX_FONT_SCALE.running)
   const label = [title, valueLabel ?? value, supporting].filter(Boolean).join(', ')
   const words = (
     <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
-      <YStack flex={1} gap="$0.5">
-        <Body fontWeight="600">{title}</Body>
-        {supporting ? (
-          <Supporting numeric testID={`${testID}-supporting`}>
-            {supporting}
-          </Supporting>
+      <XStack
+        flex={1}
+        minW={0}
+        flexWrap="wrap"
+        items="center"
+        columnGap="$3"
+        rowGap="$1"
+        testID={`${testID}-words`}
+      >
+        <YStack grow={1} shrink={1} minW={0} gap="$0.5" style={{ flexBasis: wordsWidth }}>
+          <Body fontWeight="600">{title}</Body>
+          {supporting ? (
+            <Supporting numeric testID={`${testID}-supporting`}>
+              {supporting}
+            </Supporting>
+          ) : null}
+        </YStack>
+        {value ? (
+          <SectionTitle
+            numeric
+            accessibilityRole="text"
+            fontWeight="700"
+            // Shrinks only on its own line, where a value wider than the row wraps
+            shrink={1}
+            testID={`${testID}-value`}
+          >
+            {value}
+          </SectionTitle>
         ) : null}
-      </YStack>
-      {value ? (
-        <SectionTitle
-          numeric
-          accessibilityRole="text"
-          fontWeight="700"
-          shrink={0}
-          testID={`${testID}-value`}
-        >
-          {value}
-        </SectionTitle>
-      ) : null}
+      </XStack>
       {grip ? null : (
         <YStack aria-hidden>
           <ChevronRight size={18} color={roles.words} />

@@ -131,6 +131,47 @@ function readShowPassword() {
   return result.status === 0 ? (result.stdout || '').trim() : null
 }
 
+export const ANIMATION_SCALES = [
+  'window_animation_scale',
+  'transition_animation_scale',
+  'animator_duration_scale',
+]
+
+// Turns the device's animations off, as CI's emulator action does, and returns
+// a function that puts the device's own values back and lists any it could not.
+// The app then holds one pose, which the figure check in workout-equipment
+// compares (#466). `adb` takes the arguments and answers like spawnSync.
+export function turnAnimationsOff(adb) {
+  const read = (name) => {
+    const result = adb(['shell', 'settings', 'get', 'global', name])
+    return result.status === 0 ? String(result.stdout ?? '').trim() : null
+  }
+  const previous = ANIMATION_SCALES.map((name) => [name, read(name)])
+  const unread = previous.filter(([, value]) => value === null).map(([name]) => name)
+  if (unread.length > 0) throw new Error(`Could not read ${unread.join(', ')}.`)
+  const restore = () =>
+    previous
+      .filter(([name, value]) => {
+        if (read(name) === value) return false
+        // Android answers "null" when the setting is unset (device default).
+        adb(
+          value === 'null'
+            ? ['shell', 'settings', 'delete', 'global', name]
+            : ['shell', 'settings', 'put', 'global', name, value]
+        )
+        // `settings` can report a failure with exit 0, so read it back.
+        return read(name) !== value
+      })
+      .map(([name, value]) => `${name} to ${value}`)
+  for (const name of ANIMATION_SCALES) adb(['shell', 'settings', 'put', 'global', name, '0'])
+  const on = ANIMATION_SCALES.filter((name) => Number(read(name) ?? NaN) !== 0)
+  if (on.length > 0) {
+    restore()
+    throw new Error(`Could not turn off ${on.join(', ')}.`)
+  }
+  return restore
+}
+
 // Pure: true unless some flow's password scrub failed.
 export function evidenceScrubbed(results) {
   return !results.some((result) => /redact failed/.test(result.error || ''))
@@ -249,7 +290,11 @@ function runFlows(requested) {
     fail('Could not read Android password echo (show_password); refusing to type a password.')
   }
   let results
+  let restoreAnimations = () => []
   try {
+    restoreAnimations = turnAnimationsOff((args) =>
+      spawnSync('adb', args, { cwd: root, encoding: 'utf8' })
+    )
     if (needsPassword) {
       run('adb', ['shell', 'settings', 'put', 'system', 'show_password', '0'])
       if (!passwordEchoOff(readShowPassword())) {
@@ -264,6 +309,13 @@ function runFlows(requested) {
       artifact: 'e2e-android',
     }))
   } finally {
+    const unrestored = restoreAnimations()
+    if (unrestored.length > 0) {
+      console.error(
+        `[android] Could not restore ${unrestored.join(', ')}; set it back on the device.`
+      )
+      process.exitCode = 1
+    }
     if (needsPassword && !passwordEchoOff(previousEcho)) {
       // Android answers "null" when the setting is unset (device default).
       const restored = run(
