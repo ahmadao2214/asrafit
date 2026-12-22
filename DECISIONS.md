@@ -4,6 +4,12 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Builder · A check-in that starts a phase again adds an entry at its week 1 to a program's dated training days, and only when the program already has that record · the dates alone can't tell a repeat's weeks from the first run's when an athlete is ahead of the calendar. Old entries stay, so the streak judges past weeks by the days they had (#266, `convex/trainingDays.ts`).
+- 2026-12-21 · Lead · Days chosen for the next phase wait in their own field, `nextPhaseDays`, with no phase or date, and the check-in moves them into the record · in one list a choice for later could count as history or change the phase under way (Astra's review of #455).
+- 2026-12-21 · Builder · A check-in keeps copying the first training days to its new intake · they place the weeks before the record's first entry; the record decides every week after it (#266).
+- 2026-12-21 · Builder · A program with a dated record counts progress by its days, and one without keeps counting `preferredTrainingDaysPerWeek` · nothing may change for today's athletes, even where the two numbers disagree (#266).
+- 2026-12-21 · Builder · A week in which a change of days leaves nothing planned never ends the streak · the athlete had nothing to miss (#266).
+- 2026-12-21 · Builder · The calendar sends the current program week's days as `trainingDays` · installed apps read their number as this week's workouts (#266).
 - 2026-12-21 · Azhar · A finished workout shows once on the calendar, on the day it was done, and leaves its planned day free. A plan week keeps its planned dates (#266, `docs/profile-progression/TRAINING_DAYS.md`).
 - 2026-12-21 · Azhar · Show athlete names on a private founder page at app.asrafit.app/founders, for the two founders only · tapping a count should show who is behind it. Names are joined on our server and never sent to PostHog.
 - 2026-12-21 · Builder · The founder page is static files in `public/founders`, not an app route · it stays out of the phone apps and shares the web app's sign-in. It asks for an emailed code every 12 hours, reads finished workouts from Convex so athletes with analytics off still count, and shows Unknown when a service can't be checked (docs/FOUNDER_PAGE.md).
