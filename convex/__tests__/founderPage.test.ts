@@ -1,3 +1,4 @@
+import { internal } from '../_generated/api'
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import type { Id } from '../_generated/dataModel'
@@ -255,7 +256,7 @@ describe('what the founder page receives', () => {
     expect(mailbox('sam@example.test')).not.toBe(mailbox('sam@gmail.com'))
   })
 
-  it('never sends emails or what people wrote', async () => {
+  it('never sends account emails or what people wrote', async () => {
     const { get, athlete } = await setup()
     const text = await (await get(await session())).text()
     expect(text).not.toMatch(/PRIVATE|@example\.test|clerk_/)
@@ -270,6 +271,52 @@ describe('what the founder page receives', () => {
       },
     ])
     expect(body.help).toEqual([{ topic: 'support', at: expect.any(Number) }])
+  })
+
+  it('lists the waitlist newest first, with our own test sign-ups marked', async () => {
+    const { t, get, founder } = await setup()
+    await t.run(async (ctx) => {
+      await ctx.db.patch(founder, { email: 'founder@gmail.com' })
+      const signup = (email: string, createdAt: number, extra = {}) =>
+        ctx.db.insert('waitlist_signups', {
+          role: 'athlete_18_plus',
+          email,
+          intent: 'monthly',
+          source: 'PRIVATE SOURCE',
+          createdAt,
+          updatedAt: createdAt,
+          ...extra,
+        })
+      await signup('teen@example.com', 1, {
+        role: 'athlete_14_17',
+        parentEmail: 'parent@example.com',
+      })
+      await signup('founder+flyer@gmail.com', 2)
+      await signup('check@example.test', 3)
+      await signup('mum@example.com', 4, { role: 'parent' })
+    })
+    const text = await (await get(await session())).text()
+    expect(text).not.toContain('PRIVATE')
+    const none = { parentEmail: null }
+    expect(JSON.parse(text).waitlist).toEqual([
+      { ...none, role: 'parent', email: 'mum@example.com', ours: false, at: 4 },
+      { ...none, role: 'athlete_18_plus', email: 'check@example.test', ours: true, at: 3 },
+      { ...none, role: 'athlete_18_plus', email: 'founder+flyer@gmail.com', ours: true, at: 2 },
+      {
+        role: 'athlete_14_17',
+        email: 'teen@example.com',
+        parentEmail: 'parent@example.com',
+        ours: false,
+        at: 1,
+      },
+    ])
+  })
+
+  it('drops a help request from the page once it is closed', async () => {
+    const { t, get } = await setup()
+    const request = await t.run((ctx) => ctx.db.query('contact_requests').first())
+    await t.mutation(internal.contact.close, { id: request!._id })
+    expect((await (await get(await session())).json()).help).toEqual([])
   })
 
   it('says a service without a key is not connected, and still loads', async () => {
