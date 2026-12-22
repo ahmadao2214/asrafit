@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { StyleSheet, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { act, render } from '@testing-library/react-native'
-import { ToastProvider, ToastViewport, useToastController } from '@tamagui/toast'
+import { ToastProvider, ToastViewport, useToastController, useToastState } from '@tamagui/toast'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { contrastRatio } from '../../lib/contrast'
@@ -29,12 +29,19 @@ function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle 
     TextStyle
 }
 
+/** The sport and scheme the toast carries. Every sport paints alike, so colour can't show it. */
+function ToastSport() {
+  const theme = useToastState()?.customData?.sportTheme
+  return theme ? <Text testID="toast-sport">{`${theme.sport} ${theme.scheme}`}</Text> : null
+}
+
 function Toasts({ children }: { children: React.ReactNode }) {
   return (
     <TamaguiProvider config={config} defaultTheme="light">
       <ToastProvider swipeDirection="horizontal" duration={Infinity} native={[]}>
         {children}
         <CurrentToast />
+        <ToastSport />
         <ToastViewport />
       </ToastProvider>
     </TamaguiProvider>
@@ -103,21 +110,20 @@ describe('CurrentToast', () => {
   )
 
   it('takes the sport and scheme from the surrounding system theme when the sheet passes none', async () => {
-    const { title } = await renderToast(
+    const { title, getByTestId } = await renderToast(
       <SystemThemeProvider sport="soccer" scheme="chalkboard">
         <FeedbackToast />
       </SystemThemeProvider>
     )
 
+    expect(getByTestId('toast-sport')).toHaveTextContent('soccer chalkboard')
     expect(hex(title.color)).toBe(sportTheme('soccer', 'chalkboard').marker.hex.toLowerCase())
   })
 
   it('resolves a display name or legacy sport to its slug before it reaches the toast', async () => {
-    const { title } = await renderToast(<FeedbackToast sport="track" scheme="whiteboard" />)
+    const { getByTestId } = await renderToast(<FeedbackToast sport="track" scheme="whiteboard" />)
 
-    expect(hex(title.color)).toBe(
-      sportTheme('track-sprints-jumps', 'whiteboard').marker.hex.toLowerCase()
-    )
+    expect(getByTestId('toast-sport')).toHaveTextContent('track-sprints-jumps whiteboard')
   })
 
   it('paints a toast that carries no theme in the accent, for the device scheme', async () => {
