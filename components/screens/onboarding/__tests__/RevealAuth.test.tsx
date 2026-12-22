@@ -4,7 +4,7 @@ import { Svg } from 'react-native-svg'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { hexWithAlpha } from '../../../system'
 import { BugReporter } from '../../../feedback/BugAction'
 import { FirstRunLoading } from '../FirstRunLoading'
@@ -98,7 +98,8 @@ describe('SplashScreen', () => {
         fontSize: 14,
         lineHeight: 20,
       })
-      expect(flatStyle(rendered.getByText('Earn your spot.')).color).toBe(theme.marker.hex)
+      // the lead line matches the F in the mark above it, not the app's accent
+      expect(flatStyle(rendered.getByText('Earn your spot.')).color).toBe(LAUNCH_COPPER[scheme])
       expect(
         rendered.getByTestId('splash-mark', { includeHiddenElements: true }).props.source
       ).toBe(
