@@ -176,16 +176,15 @@ describe('founder page go/no-go', () => {
 })
 
 describe('founder page work', () => {
-  it('sorts issues by priority and drops pull requests', () => {
+  it('sorts issues by priority', () => {
     const issue = (number, ...labels) => ({
       number,
       title: 't',
-      labels: labels.map((name) => ({ name })),
+      labels,
     })
     const list = openIssues([
       issue(1),
       issue(2, 'P1', 'area:product'),
-      { ...issue(3, 'P0'), pull_request: {} },
       issue(4, 'P0', 'greg', 'needs review'),
     ])
     expect(list.map((i) => i.number)).toEqual([4, 2, 1])

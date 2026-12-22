@@ -28,14 +28,14 @@ export const DOMAIN = 'app.asrafit.app'
 const PROFILE = 'production'
 const ENV_MARK = 'OTA_ENV:'
 
-/** The private founder page: only its own files, Clerk's sign-in, our data and GitHub's public list. */
+/** The private founder page: only its own files, Clerk's sign-in and our data. */
 const FOUNDER_CSP = [
   "default-src 'none'",
   "script-src 'self' https://clerk.asrafit.app https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://img.clerk.com",
   "font-src 'self' data:",
-  "connect-src 'self' https://clerk.asrafit.app https://fleet-mallard-22.convex.site https://api.github.com",
+  "connect-src 'self' https://clerk.asrafit.app https://fleet-mallard-22.convex.site",
   'worker-src blob:',
   'frame-src https://challenges.cloudflare.com',
   "form-action 'self'",

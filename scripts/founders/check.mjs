@@ -5,7 +5,7 @@
  *   node scripts/founders/check.mjs                 # check
  *   node scripts/founders/check.mjs --out <folder>  # check, and keep screenshots and a video
  *
- * Clerk, Convex and GitHub are played here, so it needs no account and touches no real data. The
+ * Clerk and Convex are played here, so it needs no account and touches no real data. The
  * page runs with the same headers and routes as production.
  */
 import assert from 'node:assert/strict'
@@ -114,6 +114,24 @@ export function sampleData(now = Date.now()) {
     waitlist: { athletes: 10, parents: 1 },
     usage: { status: 'ok', data: usage },
     errors: { status: 'not_connected' },
+    work: {
+      status: 'ok',
+      data: {
+        issues: {
+          more: false,
+          items: [
+            {
+              number: 12,
+              title: 'Example: swap keeps the skipped lift',
+              labels: ['P1', 'area:product'],
+            },
+            { number: 14, title: 'Example: review warm-ups', labels: ['greg', 'area:programming'] },
+          ],
+        },
+        open: { more: false, items: [{ number: 15, title: 'Example: keyboard fix', draft: true }] },
+        merged: { more: true, items: [{ number: 13, title: 'Example: sign-in fix', at: now }] },
+      },
+    },
     launch: {
       status: 'ok',
       data: {
@@ -152,19 +170,6 @@ export function sampleData(now = Date.now()) {
   }
 }
 
-const SAMPLE_ISSUES = [
-  {
-    number: 12,
-    title: 'Example: swap keeps the skipped lift',
-    labels: [{ name: 'P1' }, { name: 'area:product' }],
-  },
-  {
-    number: 14,
-    title: 'Example: review warm-ups',
-    labels: [{ name: 'greg' }, { name: 'area:programming' }],
-  },
-]
-
 /** Stands in for Clerk's script: signed in, with a code still to confirm. */
 const FAKE_CLERK = `window.Clerk = {
   loaded: true, user: { id: 'u' }, load: async () => {}, addListener(fn) { window.__clerkChanged = fn }, signOut() { window.__signedOut = true },
@@ -196,28 +201,6 @@ async function play(context, state) {
     if (token !== 'Bearer fresh')
       return route.fulfill({ status: 403, headers, json: { error: 'needs_code' } })
     return route.fulfill({ headers, json: state.data })
-  })
-  await context.route('https://api.github.com/**', (route) => {
-    const url = new URL(route.request().url())
-    // Closed pull requests come in two pages, the way GitHub links them
-    const second = url.searchParams.get('page') === '2'
-    const next = url.searchParams.get('state') === 'closed' && !second
-    const pull = {
-      title: 'Example: keyboard fix',
-      html_url: 'https://github.com/',
-      updated_at: new Date().toISOString(),
-      merged_at: new Date().toISOString(),
-    }
-    route.fulfill({
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Expose-Headers': 'Link',
-        ...(next && { Link: `<${url}&page=2>; rel="next"` }),
-      },
-      json: url.pathname.endsWith('/issues')
-        ? SAMPLE_ISSUES.map((issue) => ({ ...issue, title: state.title ?? issue.title }))
-        : [{ ...pull, title: state.title ?? (second ? 'Example: from page two' : pull.title) }],
-    })
   })
 }
 
@@ -325,7 +308,8 @@ async function check(base, out) {
     await shot(page, '3-usage')
     await pause(page, 1600)
     await page.getByRole('tab', { name: 'Work' }).click()
-    await page.getByText('Example: from page two').waitFor()
+    await page.getByText('Example: sign-in fix').waitFor()
+    assert.equal(await page.getByText('GitHub has more than this page reads').count(), 1)
     await page.getByLabel('Search issues').fill('warm')
     assert.equal(await page.locator('#count').innerText(), '1 of 2')
     await shot(page, '4-work')
@@ -346,8 +330,10 @@ async function check(base, out) {
     const long = structuredClone(data)
     long.people[0].name = 'x'.repeat(50)
     long.launch.data.sections[0].groups[0].checks[1].text = 'convex/__tests__/'.repeat(8)
+    for (const { items } of Object.values(long.work.data))
+      for (const item of items) item.title = 'app/components/workout/'.repeat(8)
     const small = await open(
-      { data: long, answer: { json: long }, title: 'app/components/workout/'.repeat(8) },
+      { data: long, answer: { json: long } },
       { viewport: { width: 320, height: 700 } }
     )
     for (const name of ['Go/no-go', 'Overview', 'Work']) {
@@ -439,12 +425,19 @@ async function check(base, out) {
     await left15.context.close()
 
     // A service that fails reads as unknown, never as zero
-    const unknown = { ...data, usage: { status: 'failed' }, launch: { status: 'failed' } }
+    const unknown = {
+      ...data,
+      usage: { status: 'failed' },
+      launch: { status: 'failed' },
+      work: { status: 'failed' },
+    }
     const dark = await open({ data: unknown, answer: { json: unknown } }, { colorScheme: 'dark' })
     await dark.page.getByText('The Notion checklist isn’t showing').waitFor()
     await dark.page.getByRole('tab', { name: 'Overview' }).click()
     assert.match(await dark.page.locator('#metrics button').first().innerText(), /^Unknown/)
     await shot(dark.page, '5-unknown-dark')
+    await dark.page.getByRole('tab', { name: 'Work' }).click()
+    await dark.page.getByText('The work in progress isn’t showing').waitFor()
     assert.deepEqual(dark.problems, [])
     await dark.context.close()
   } finally {

@@ -53,7 +53,6 @@ const AWAY_MS = 15 * 60_000
 let clerk
 let data
 let lastUsed = 0
-let github
 
 function gate(html) {
   $('page').hidden = true
@@ -224,49 +223,6 @@ async function load({ freshToken = false } = {}) {
   data = body
   lastUsed = Date.now()
   render()
-  await loadGithub(turn)
-}
-
-const GITHUB_PAGES = 5
-
-/** Reads on until the list ends or `enough` says the rest isn't needed. `more`: it stopped early. */
-async function githubList(path, enough = () => false) {
-  const items = []
-  let url = `https://api.github.com/repos/${REPO}/${path}&per_page=100`
-  for (let page = 0; page < GITHUB_PAGES; page++) {
-    const response = await fetch(url, { credentials: 'omit' })
-    if (response.status !== 200) throw new Error(`GitHub ${response.status}`)
-    items.push(...(await response.json()))
-    url = /<(https:\/\/api\.github\.com\/[^>]+)>; rel="next"/.exec(
-      response.headers.get('link')
-    )?.[1]
-    if (!url || enough(items.at(-1))) return { items, more: false }
-  }
-  return { items, more: true }
-}
-
-/** The repository is public, so the browser reads it directly and needs no key. */
-async function loadGithub(turn) {
-  let next
-  try {
-    const [issues, open, closed] = await Promise.all([
-      githubList('issues?state=open'),
-      githubList(
-        'pulls?state=open&sort=updated&direction=desc',
-        (pull) => !recent(pull.updated_at, ACTIVE_DAYS)
-      ),
-      githubList(
-        'pulls?state=closed&sort=updated&direction=desc',
-        (pull) => !recent(pull.updated_at, MERGED_DAYS)
-      ),
-    ])
-    next = { issues, open, closed }
-  } catch {
-    next = { failed: true }
-  }
-  if (turn !== loading || !data) return
-  github = next
-  renderWork()
 }
 
 // ── The page ─────────────────────────────────────────────────────────────────
@@ -310,7 +266,7 @@ const SHELL = `
 <section><h2>Finished in both weeks</h2><div id="weeks"></div></section>
 <section><h2>Waitlist</h2><div id="waitlist"></div></section>
 </div>
-<div role="tabpanel" id="p3" aria-labelledby="t3"><p class="dim">Loading from GitHub…</p></div>
+<div role="tabpanel" id="p3" aria-labelledby="t3"></div>
 <button class="refresh" id="leave">Sign out</button>`
 
 function render() {
@@ -351,6 +307,7 @@ function render() {
   $('ours').firstChild.checked = view.withOurs
   renderLaunch()
   renderTiles()
+  renderWork()
   draw()
   showTab(view.tab)
 }
@@ -723,44 +680,35 @@ function plot(id, days, values, describe, onPick) {
 
 // ── Work, from GitHub ────────────────────────────────────────────────────────
 
-const ACTIVE_DAYS = 14
-const MERGED_DAYS = 7
-const recent = (iso, days) => iso && data.at - Date.parse(iso) < days * 86_400_000
-
 function renderWork() {
   const host = $('p3')
-  if (github.failed) {
-    host.innerHTML =
-      '<p>GitHub didn’t answer.</p><button class="btn" id="github-again">Try again</button>'
-    $('github-again').onclick = () => loadGithub(loading)
+  const { work } = data
+  if (work.status !== 'ok') {
+    host.innerHTML = `<p>The work in progress isn’t showing. ${UNKNOWN[work.status]}.</p>`
     return
   }
-  const { open, closed } = github
-  const issues = openIssues(github.issues.items)
+  const { open, merged } = work.data
+  const issues = openIssues(work.data.issues.items)
   const line = (item, note) =>
-    `<div class="line"><span>${link(item.html_url ?? `https://github.com/${REPO}/issues/${item.number}`, item.title)}</span><span class="dim">${esc(note)}</span></div>`
+    `<div class="line"><span>${link(`https://github.com/${REPO}/issues/${item.number}`, item.title)}</span><span class="dim">${esc(note)}</span></div>`
   const section = (title, { more }, lines) =>
     `<section><div class="bar-row"><h2>${title}</h2><span class="dim">${lines.length || more ? `${lines.length}${more ? '+' : ''}` : ''}</span></div><div class="scroll">${lines.join('')}</div>${more ? '<p class="dim">GitHub has more than this page reads.</p>' : lines.length ? '' : '<p class="dim">Nothing right now</p>'}</section>`
-  const active = open.items.filter((pull) => recent(pull.updated_at, ACTIVE_DAYS))
-  const merged = closed.items
-    .filter((pull) => recent(pull.merged_at, MERGED_DAYS))
-    .toSorted((a, b) => b.merged_at.localeCompare(a.merged_at))
   const review = issues.filter((issue) => issue.review || issue.greg)
   host.innerHTML = `
 ${section(
   'Waiting on a founder',
-  github.issues,
+  work.data.issues,
   review.map((issue) => line(issue, issue.greg ? 'Greg' : ''))
 )}
 ${section(
   'In progress',
   open,
-  active.map((pull) => line(pull, pull.draft ? 'Draft' : 'In review'))
+  open.items.map((pull) => line(pull, pull.draft ? 'Draft' : 'In review'))
 )}
 ${section(
   'Finished in the last 7 days',
-  closed,
-  merged.map((pull) => line(pull, dayLabel(dayOf(Date.parse(pull.merged_at)))))
+  merged,
+  merged.items.map((pull) => line(pull, dayLabel(dayOf(pull.at))))
 )}
 <section><h2>Open issues</h2><div class="filter"><input type="search" id="search" placeholder="Search title or number" aria-label="Search issues"><select id="area" aria-label="Area"><option value="">All</option></select></div><div class="dim" id="count" aria-live="polite"></div><div id="results"></div></section>`
   for (const area of [...new Set(issues.map((issue) => issue.area))].sort())
@@ -772,7 +720,7 @@ ${section(
         (!$('area').value || issue.area === $('area').value) &&
         `${issue.number} ${issue.title}`.toLowerCase().includes(query)
     )
-    const total = `${issues.length}${github.issues.more ? '+' : ''}`
+    const total = `${issues.length}${work.data.issues.more ? '+' : ''}`
     $('count').textContent =
       found.length === issues.length ? `${total} open` : `${found.length} of ${total}`
     $('results').innerHTML = found

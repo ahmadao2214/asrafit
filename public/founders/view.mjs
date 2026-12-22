@@ -135,7 +135,7 @@ export function launchState(sections) {
 
 const PRIORITY = /^P\d$/
 export function openIssue(issue) {
-  const labels = issue.labels.map((label) => label.name)
+  const { labels } = issue
   const area = labels.find((label) => label.startsWith('area:'))?.slice(5) ?? 'other'
   return {
     number: issue.number,
@@ -147,9 +147,8 @@ export function openIssue(issue) {
   }
 }
 
-/** Open issues, most urgent first. GitHub's list mixes pull requests in. */
+/** Open issues, most urgent first. */
 export const openIssues = (list) =>
   list
-    .filter((item) => !item.pull_request)
     .map(openIssue)
     .sort((a, b) => (a.priority || 'P9').localeCompare(b.priority || 'P9') || b.number - a.number)

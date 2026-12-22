@@ -11,6 +11,7 @@ import {
   readErrors,
   readLaunchList,
   readUsage,
+  readWork,
 } from '../founderSources'
 
 const modules = convexModules()
@@ -36,6 +37,7 @@ beforeEach(() => {
     'POSTHOG_QUERY_KEY',
     'SENTRY_READ_TOKEN',
     'NOTION_READ_TOKEN',
+    'GITHUB_READ_TOKEN',
   ])
     delete process.env[name]
   globalThis.fetch = jwksFetch([key]).fetcher
@@ -272,8 +274,10 @@ describe('what the founder page receives', () => {
 
   it('says a service without a key is not connected, and still loads', async () => {
     const { get } = await setup()
-    const { usage, errors, launch } = await (await get(await session())).json()
-    expect([usage, errors, launch]).toEqual([1, 2, 3].map(() => ({ status: 'not_connected' })))
+    const { usage, errors, launch, work } = await (await get(await session())).json()
+    expect([usage, errors, launch, work]).toEqual(
+      [1, 2, 3, 4].map(() => ({ status: 'not_connected' }))
+    )
   })
 })
 
@@ -489,5 +493,78 @@ describe('the Notion checklist', () => {
     expect(await readLaunchList(env, answer({ results: [], has_more: false }))).toEqual({
       status: 'failed',
     })
+  })
+})
+
+describe('the work in progress', () => {
+  const now = Date.parse('2026-12-21T20:00:00Z')
+  const ago = (days: number) => new Date(now - days * DAY).toISOString()
+  const env = { GITHUB_READ_TOKEN: 'k' }
+  const page = (nodes: object[], endCursor: string | null = null) => ({
+    data: { repository: { list: { nodes, pageInfo: { hasNextPage: !!endCursor, endCursor } } } },
+  })
+  /** Answers each list from its own pages, in order. */
+  const github = (pages: Record<'issues' | 'OPEN' | 'MERGED', object[]>) => {
+    const asked: string[] = []
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      const { query, variables } = JSON.parse(String(init.body))
+      const name = query.includes('issues(')
+        ? 'issues'
+        : query.includes('MERGED')
+          ? 'MERGED'
+          : 'OPEN'
+      asked.push(`${name}:${variables.after}`)
+      return new Response(JSON.stringify(pages[name as 'OPEN'][Number(variables.after ?? 0)]))
+    }) as unknown as typeof fetch
+    return { asked, fetcher }
+  }
+  const pull = (number: number, days: number, extra = {}) => ({
+    number,
+    title: `PR ${number}`,
+    isDraft: false,
+    updatedAt: ago(days),
+    mergedAt: ago(days),
+    ...extra,
+  })
+
+  it('reads on until the period is covered, and sends only what the page shows', async () => {
+    const { asked, fetcher } = github({
+      issues: [
+        page([{ number: 1, title: 'One', labels: { nodes: [{ name: 'P1' }] }, body: 'private' }]),
+      ],
+      OPEN: [page([pull(2, 1, { isDraft: true }), pull(3, 20)], '1')],
+      // An old merge with a fresh comment is not work finished this week
+      MERGED: [page([pull(4, 2), pull(5, 1, { mergedAt: ago(30) })], '1'), page([pull(6, 9)], '2')],
+    })
+    expect(await readWork(env, now, fetcher)).toEqual({
+      status: 'ok',
+      data: {
+        issues: { more: false, items: [{ number: 1, title: 'One', labels: ['P1'] }] },
+        open: { more: false, items: [{ number: 2, title: 'PR 2', draft: true }] },
+        merged: { more: false, items: [{ number: 4, title: 'PR 4', at: now - 2 * DAY }] },
+      },
+    })
+    expect(asked.sort()).toEqual(['MERGED:1', 'MERGED:null', 'OPEN:null', 'issues:null'])
+  })
+
+  it('says when a list goes on past what it reads', async () => {
+    const issue = { number: 1, title: 'One', labels: { nodes: [] } }
+    const { fetcher } = github({
+      issues: [1, 2, 3, 4, 5].map((next) => page([issue], String(next))),
+      OPEN: [page([])],
+      MERGED: [page([])],
+    })
+    const result = await readWork(env, now, fetcher)
+    expect(result.status === 'ok' && result.data.issues).toMatchObject({ more: true })
+    expect(result.status === 'ok' && result.data.issues.items).toHaveLength(5)
+  })
+
+  it.each([
+    ['an error beside the data', { ...page([]), errors: [{ message: 'x' }] }],
+    ['a refused repository', { data: { repository: null } }],
+    ['a next page it cannot reach', page([{}], '')],
+  ])('reports %s as failed, not as no work', async (name, body: any) => {
+    if (name.startsWith('a next')) body.data.repository.list.pageInfo.hasNextPage = true
+    expect(await readWork(env, now, answer(body))).toEqual({ status: 'failed' })
   })
 })

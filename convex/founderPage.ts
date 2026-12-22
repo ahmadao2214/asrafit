@@ -5,7 +5,7 @@ import { httpAction, internalQuery } from './_generated/server'
 import { identityCutoverOpen } from './authHelpers'
 import { bearerToken, issuerJwks } from './clerkOAuth'
 import { FOUNDER_ORIGIN, idList, mailbox, verifyFounderSession } from './founderAccess'
-import { readErrors, readLaunchList, readUsage } from './founderSources'
+import { readErrors, readLaunchList, readUsage, readWork } from './founderSources'
 
 /**
  * The data behind the private founder page (docs/FOUNDER_PAGE.md).
@@ -166,7 +166,7 @@ export const founderPage = httpAction(async (ctx, request) => {
   for (let i = 0; i < people.length; i += ACCOUNTS_PER_QUERY)
     groups.push(people.slice(i, i + ACCOUNTS_PER_QUERY).map((person) => person.id))
 
-  const [trained, inboxNow, usage, errors, launch] = await Promise.all([
+  const [trained, inboxNow, usage, errors, launch, work] = await Promise.all([
     Promise.all(
       groups.map((userIds) =>
         ctx.runQuery(internal.founderPage.training, { userIds, since: now - 29 * DAY_MS })
@@ -176,6 +176,7 @@ export const founderPage = httpAction(async (ctx, request) => {
     readUsage(process.env),
     readErrors(process.env),
     readLaunchList(process.env),
+    readWork(process.env, now),
   ])
   return reply(200, {
     at: now,
@@ -185,5 +186,6 @@ export const founderPage = httpAction(async (ctx, request) => {
     usage,
     errors,
     launch,
+    work,
   })
 })

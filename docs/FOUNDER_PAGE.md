@@ -22,7 +22,7 @@ The page's own files hold no data, so anyone can load the empty page. It stores 
 | Names, setup, finished workouts, bug reports, help requests, waitlist | Convex |
 | Screens and workout taps | PostHog, by account ID. Convex adds the name. |
 | App errors | Sentry, unresolved in the last 24 hours |
-| Issues and pull requests | GitHub's public API, read by the browser |
+| Issues and pull requests | GitHub, titles and labels only |
 
 - Go/no-go holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked. Smaller headings inside it count as part of it.
 - It loads when opened and on Refresh. It doesn't poll.
@@ -44,6 +44,7 @@ Convex production environment variables:
 | `POSTHOG_QUERY_KEY` | A PostHog personal API key with only Query: Read, on this project |
 | `SENTRY_READ_TOKEN` | A Sentry token with only `event:read` |
 | `NOTION_READ_TOKEN` | A Notion internal connection with only Read content, shared with the checklist page |
+| `GITHUB_READ_TOKEN` | A GitHub fine-grained token for this repository only, with read access to Issues and Pull requests |
 | `FOUNDER_LAUNCH_PAGE_ID` | The checklist page's ID |
 
 Merging puts the page's files live with the web app. The data needs a production Convex deploy, which stays manual.

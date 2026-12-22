@@ -289,3 +289,92 @@ export function readLaunchList(
     return { url: `https://app.notion.com/p/${page}`, sections }
   })
 }
+
+// ── GitHub ───────────────────────────────────────────────────────────────────
+
+const DAY_MS = 86_400_000
+/** How far back the Work tab goes, in days: open pull requests with a change, and merged ones. */
+const ACTIVE_DAYS = 14
+const MERGED_DAYS = 7
+const MAX_GITHUB_PAGES = 5
+
+/** `more`: the list goes on past what we read. */
+type Listed<T> = { items: T[]; more: boolean }
+export type Work = {
+  issues: Listed<{ number: number; title: string; labels: string[] }>
+  open: Listed<{ number: number; title: string; draft: boolean }>
+  merged: Listed<{ number: number; title: string; at: number }>
+}
+
+const BY_UPDATE = 'orderBy: {field: UPDATED_AT, direction: DESC}'
+const WORK_LISTS = {
+  issues:
+    'issues(states: OPEN, PAGE) { nodes { number title labels(first: 20) { nodes { name } } }',
+  open: `pullRequests(states: OPEN, ${BY_UPDATE}, PAGE) { nodes { number title isDraft updatedAt }`,
+  merged: `pullRequests(states: MERGED, ${BY_UPDATE}, PAGE) { nodes { number title mergedAt updatedAt }`,
+}
+
+export function readWork(env: Env, now: number, fetcher: Fetcher = fetch): Promise<Source<Work>> {
+  const token = env.GITHUB_READ_TOKEN
+  return source('GitHub', !!token, async () => {
+    /** Newest change first, until the list ends or the rest is older than `since`. */
+    const list = async (name: keyof typeof WORK_LISTS, since = 0): Promise<Listed<any>> => {
+      const items: any[] = []
+      let after: string | null = null
+      for (let page = 0; page < MAX_GITHUB_PAGES; page++) {
+        const query = `query($after: String) { repository(owner: "ahmadao2214", name: "asrafit") { list: ${WORK_LISTS[
+          name
+        ].replace('PAGE', 'first: 100, after: $after')} pageInfo { hasNextPage endCursor } } } }`
+        const { body } = await getJson(fetcher, 'https://api.github.com/graphql', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'User-Agent': 'founder-page',
+          },
+          body: JSON.stringify({ query, variables: { after } }),
+        })
+        const found: any = body?.data?.repository?.list
+        if (body?.errors || !Array.isArray(found?.nodes) || !found.pageInfo)
+          throw new Unavailable('incomplete result')
+        items.push(...found.nodes)
+        const { hasNextPage, endCursor }: any = found.pageInfo
+        if (hasNextPage === false || Date.parse(items.at(-1)?.updatedAt) < since)
+          return { items, more: false }
+        if (!endCursor) throw new Unavailable('incomplete result')
+        after = endCursor
+      }
+      return { items, more: true }
+    }
+    const active = now - ACTIVE_DAYS * DAY_MS
+    const recent = now - MERGED_DAYS * DAY_MS
+    const [issues, open, merged] = await Promise.all([
+      list('issues'),
+      list('open', active),
+      list('merged', recent),
+    ])
+    return {
+      issues: {
+        more: issues.more,
+        items: issues.items.map(({ number, title, labels }) => ({
+          number,
+          title,
+          labels: labels.nodes.map((label: { name: string }) => label.name),
+        })),
+      },
+      open: {
+        more: open.more,
+        items: open.items
+          .filter((pull) => Date.parse(pull.updatedAt) >= active)
+          .map(({ number, title, isDraft }) => ({ number, title, draft: isDraft })),
+      },
+      merged: {
+        more: merged.more,
+        items: merged.items
+          .map(({ number, title, mergedAt }) => ({ number, title, at: Date.parse(mergedAt) }))
+          .filter((pull) => pull.at >= recent)
+          .sort((a, b) => b.at - a.at),
+      },
+    }
+  })
+}
