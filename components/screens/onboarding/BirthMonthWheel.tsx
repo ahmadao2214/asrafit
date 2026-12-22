@@ -4,6 +4,7 @@ import {
   Pressable,
   ScrollView,
   View,
+  type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native'
@@ -134,6 +135,8 @@ export interface BirthMonthWheelProps {
 }
 
 const WEB_IDLE_MS = 140
+/** A turn of the wheel or a finger scrolls at once; later than this, the scroll was not theirs. */
+const HAND_MS = 400
 const NATIVE_SETTLE_MS = 90
 
 const NO_YEARS: readonly string[] = []
@@ -263,8 +266,14 @@ function Wheel({
   const draggingRef = React.useRef(false)
   /** Where the wheel is heading after our own scrollTo, so its scroll events aren't read as a pick. */
   const programmaticRef = React.useRef<number | null>(null)
-  /** Web: whether the athlete's own hand moved the wheel since our last scrollTo. */
-  const handRef = React.useRef(false)
+  /** Web: when the athlete's hand last moved the wheel, and whether it made the scroll under way. */
+  const handAtRef = React.useRef(-Infinity)
+  const byHandRef = React.useRef(false)
+  /** One gesture answers for one scroll, never for the next. */
+  const forgetHand = () => {
+    handAtRef.current = -Infinity
+    byHandRef.current = false
+  }
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedRef = React.useRef(selected)
   selectedRef.current = selected
@@ -297,7 +306,7 @@ function Wheel({
       const y = rowOf(index) * rowHeight
       if (Math.abs(offsetRef.current - y) < 1) return
       programmaticRef.current = y
-      handRef.current = false
+      forgetHand()
       if (!animated) offsetRef.current = y
       scrollRef.current?.scrollTo({ y, animated })
     },
@@ -318,6 +327,7 @@ function Wheel({
 
   const choose = (row: number, focus = false) => {
     clearTimer()
+    forgetHand()
     draggingRef.current = false
     setTyped('', false)
     setMoving(false)
@@ -352,18 +362,21 @@ function Wheel({
   const onScroll = (event: ScrollEvent) => {
     readOffset(event)
     if (Platform.OS !== 'web') return
+    if (!timerRef.current) byHandRef.current = Date.now() - handAtRef.current < HAND_MS
     setMoving(true)
     // Web has no drag events for wheel and trackpad scrolls: settle when idle.
     clearTimer()
     timerRef.current = setTimeout(() => {
       timerRef.current = null
+      const byHand = byHandRef.current
+      forgetHand()
       if (restedOnOwnScroll()) {
         setMoving(false)
         return
       }
       // The browser moved it (a hidden page coming back, a new layout): that is
       // nobody's answer, so go back to the one the wheel holds.
-      if (!handRef.current) {
+      if (!byHand) {
         setMoving(false)
         scrollToIndex(selectedRef.current, false)
         return
@@ -372,12 +385,13 @@ function Wheel({
     }, WEB_IDLE_MS)
   }
 
-  const byHand = () => {
-    handRef.current = true
+  const onHand = () => {
+    handAtRef.current = Date.now()
+    if (timerRef.current) byHandRef.current = true
   }
   const nativeScrollHandlers =
     Platform.OS === 'web'
-      ? { onWheel: byHand, onTouchMove: byHand }
+      ? { onWheel: onHand, onTouchMove: onHand }
       : {
           onScrollBeginDrag: (event: ScrollEvent) => {
             clearTimer()
@@ -409,6 +423,15 @@ function Wheel({
     choose(index, index > 0)
     // The rest of a month's name still belongs to it.
     if (read.state === 'match' && !wholeEntry) setTyped(read.text, false)
+  }
+
+  /**
+   * React Native Web also presses a row when Enter comes back up, whatever the
+   * key did going down. `keyHandler` has answered it by then, and an unfinished
+   * entry must not become the row that happens to have focus.
+   */
+  const onPressRow = (row: number) => (event?: { key?: string }) => {
+    if (event?.key === undefined) choose(row)
   }
 
   /** Web radiogroup keys on the focused row. */
@@ -577,7 +600,7 @@ function Wheel({
                     onKeyDown: keyHandler(row),
                   } as Record<string, unknown>)
                 : null)}
-              onPress={() => choose(row)}
+              onPress={onPressRow(row) as (event: GestureResponderEvent) => void}
               style={[
                 {
                   height: rowHeight,
