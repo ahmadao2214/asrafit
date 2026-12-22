@@ -478,6 +478,7 @@ export default defineSchema({
           week: v.number(), // The first program week with these days
           startDate: v.string(), // The day that week starts, YYYY-MM-DD
           days: v.array(v.number()), // One to seven different days, 0=Sun to 6=Sat
+          checkInAt: v.optional(v.number()), // When the check-in that set them was done
         })
       )
     ),

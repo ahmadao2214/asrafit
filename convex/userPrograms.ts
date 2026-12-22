@@ -20,11 +20,13 @@ import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './e
 import { isWarmupExercise } from '../lib/executionOrder'
 import {
   calendarWeeks,
+  changedSlots,
   daysAfterCheckIn,
   defaultTrainingDays,
   hasDayRecord,
   weeksOfWorkouts,
   workoutCounts,
+  type ChangedSlots,
   type WorkoutCounts,
 } from './trainingDays'
 import { loadProgramCompletion } from './programCompletion'
@@ -918,12 +920,13 @@ function completedInBlock(
     completedAt?: number
     redo?: boolean
     templateSnapshot?: { phase?: string; week?: number }
-    scalingSnapshot?: { slotKey?: string }
+    scalingSnapshot?: { slotKey?: string; workoutsInWeek?: number }
   }[],
   phase: 'GPP' | 'SPP' | 'SSP',
   blockStartedAt: number,
   weeksPerPhase: number,
-  runsInPlan?: ReadonlyMap<string, number>
+  runsInPlan?: ReadonlyMap<string, number>,
+  wasExtra?: ChangedSlots['wasExtra']
 ): number {
   // A workout counts as many times as the block plans it, no more: a redo
   // doesn't stand in for a workout that was skipped. With more than four
@@ -949,7 +952,8 @@ function completedInBlock(
       (s.completedAt ?? s.startedAt) >= blockStartedAt
     ) {
       done.set(s.templateId, (done.get(s.templateId) ?? 0) + 1)
-      const key = s.scalingSnapshot?.slotKey
+      const slot = s.scalingSnapshot?.slotKey
+      const key = slot && (wasExtra?.(s.scalingSnapshot) ? `extra ${slot}` : slot)
       if (key)
         slotsDone.set(s.templateId, (slotsDone.get(s.templateId) ?? new Set<string>()).add(key))
       else if (!s.redo) withoutSlot.set(s.templateId, (withoutSlot.get(s.templateId) ?? 0) + 1)
@@ -1097,7 +1101,8 @@ async function checkInCount(
     phase,
     program.phaseStartDate,
     counts.weeksPerPhase,
-    hasDayRecord(program) ? await runsInPlan(ctx, program, counts, phase) : undefined
+    hasDayRecord(program) ? await runsInPlan(ctx, program, counts, phase) : undefined,
+    changedSlots(program, intake)?.wasExtra
   )
   if (
     count < expected &&

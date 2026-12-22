@@ -10,7 +10,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import type { LayoutSlot } from './blockCompletion'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { athleteToday, type AthleteDay } from './athleteClock'
-import { trainingSchedule, type WorkoutSlot } from './trainingDays'
+import { hasDayRecord, trainingSchedule, type WorkoutSlot } from './trainingDays'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 import { athleteDoseProfile } from './doses'
 import type { DoseProfile } from './intensityScaling'
@@ -102,6 +102,8 @@ async function cascadeFor(
   // A shift only rewrites its own range. Older swaps outside it can still
   // determine which occurrence a completed session belongs to.
   const newSlotOverrides = (existingOverride?.slotOverrides ?? []).filter((o) => {
+    // A slot changed days dropped has no place in the order, but its side of a swap stays
+    if (hasDayRecord(program) && o.day > schedule.workoutsInWeek(o)) return true
     const index = schedule.position(o)
     return index < todayIndex || index > selectedIndex
   })

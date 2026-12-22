@@ -475,7 +475,9 @@ describe('check-ins with a record', () => {
     await s.change({ nextPhaseDays: [2, 5] })
     expect((await s.summary(39))?.weeksOnPlan).toBe(4)
     await s.checkIn(44)
-    expect((await s.program()).trainingDaySets).toEqual([set('SPP', 1, 44, [2, 5])])
+    expect((await s.program()).trainingDaySets).toEqual([
+      { ...set('SPP', 1, 44, [2, 5]), checkInAt: at(44, 18) },
+    ])
     expect((await s.summary(44))?.weeksOnPlan).toBe(4)
   })
 
@@ -519,7 +521,9 @@ describe('check-ins with a record', () => {
     expect(await s.summary(28)).toMatchObject(done)
     await s.change({ nextPhaseDays: [1, 3, 5] })
     await s.checkIn(28, 'repeat')
-    expect((await s.program()).trainingDaySets).toEqual([set('GPP', 1, 28, [1, 3, 5])])
+    expect((await s.program()).trainingDaySets).toEqual([
+      { ...set('GPP', 1, 28, [1, 3, 5]), checkInAt: at(28, 18) },
+    ])
     expect(await s.summary(28)).toMatchObject(done)
     expect(await s.summary(35)).toMatchObject(done)
     // The week after it asks for all three

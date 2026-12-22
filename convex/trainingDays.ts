@@ -21,7 +21,7 @@ import type { Doc } from './_generated/dataModel'
 import { anchorsAfterCheckIn, phaseAnchor, type CalendarAnchors } from './blockCompletion'
 import { isoDate } from './athleteClock'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
-import { dateToDayNumber, datesInWeek, toLocalDayNumber, weekOf } from '../lib/weeksOnPlan'
+import { datesInWeek, toLocalDayNumber, weekOf } from '../lib/weeksOnPlan'
 
 export type Phase = 'GPP' | 'SPP' | 'SSP'
 export type ProgramWeek = { phase: Phase; week: number }
@@ -230,7 +230,7 @@ export type TrainingSchedule = ReturnType<typeof trainingSchedule>
  */
 export function changedSlots(program: DaysProgram, intake: DaysIntake) {
   if (!hasDayRecord(program)) return undefined
-  const { workoutsInWeek } = trainingSchedule(program, intake)
+  const schedule = trainingSchedule(program, intake)
   type Slot = { phase: string; week: number; day: number }
   const weekOfSlot = (slot: Slot): ProgramWeek => ({ phase: slot.phase as Phase, week: slot.week })
   return {
@@ -239,11 +239,20 @@ export function changedSlots(program: DaysProgram, intake: DaysIntake) {
      * whatever the athlete trains, so a repeated template week can hold a
      * workout one of its weeks plans and the other doesn't.
      */
-    planned: (slot: Slot) => slot.day <= workoutsInWeek(weekOfSlot(slot)),
+    planned: (slot: Slot) => slot.day <= schedule.workoutsInWeek(weekOfSlot(slot)),
+    /**
+     * Whether a finished workout was an extra: its week, as it was then,
+     * didn't plan its slot. One that didn't save its week's number is from
+     * before days could change, so the first days apply.
+     */
+    wasExtra: ({ slotKey, workoutsInWeek }: { slotKey?: string; workoutsInWeek?: number } = {}) =>
+      !!slotKey && Number(slotKey.split('-')[2]) > (workoutsInWeek ?? intakeDays(intake).length),
     /** Whether its week comes after a change, so the change planned it. */
     afterChange: (slot: Slot) => daySetAt(program, weekOfSlot(slot)) !== undefined,
   }
 }
+
+export type ChangedSlots = NonNullable<ReturnType<typeof changedSlots>>
 
 /** A finished workout, as far as weeks need it. */
 type FinishedWorkout = {
@@ -288,19 +297,17 @@ export function calendarWeeks(
     from.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
   /**
    * Whether a check-in started this set in a week that already had a workout
-   * of the run before it. That workout's own week planned another number;
-   * it was done by the check-in's date, or the day after where the athlete's
-   * day is ahead of the server's.
+   * of the run before it, whose own week planned another number.
    */
-  const startedAfterTraining = (set: TrainingDaySet, week: number) =>
-    set.week === 1 &&
+  const startedAfterTraining = ({ checkInAt, days }: TrainingDaySet, week: number) =>
+    checkInAt !== undefined &&
     !!finished?.sessions.some((s) => {
-      const day = toLocalDayNumber(s.completedAt ?? s.startedAt, finished.timezoneOffsetMinutes)
+      const doneAt = s.completedAt ?? s.startedAt
       return (
         !s.redo &&
-        weekOf(day) === week &&
-        day <= dateToDayNumber(set.startDate) + 1 &&
-        (s.scalingSnapshot?.workoutsInWeek ?? intakeDays(intake).length) !== set.days.length
+        doneAt <= checkInAt &&
+        weekOf(toLocalDayNumber(doneAt, finished.timezoneOffsetMinutes)) === week &&
+        (s.scalingSnapshot?.workoutsInWeek ?? intakeDays(intake).length) !== days.length
       )
     })
   /**
@@ -385,7 +392,7 @@ export function daysAfterCheckIn(
     calendarAnchors,
     trainingDaySets: [
       ...(program.trainingDaySets ?? []),
-      { ...first, startDate, days: chosen ?? latest.days },
+      { ...first, startDate, days: chosen ?? latest.days, checkInAt: startedAt },
     ],
     // Clears the field
     nextPhaseDays: undefined,
