@@ -21,8 +21,8 @@ function hex(color: unknown): string {
   return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`
 }
 
-// The accent every other toast keeps (`$accent` in the light theme).
-const ACCENT = '#f97316'
+// The old flame orange (`$accent`), which no toast paints any more.
+const OLD_ACCENT = '#f97316'
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
   return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
@@ -88,7 +88,7 @@ describe('CurrentToast', () => {
 
       expect(hex(frame.backgroundColor)).toBe(tokens.instrumentBackground.hex.toLowerCase())
       expect(hex(frame.borderColor ?? frame.borderTopColor)).toBe(tokens.marker.hex.toLowerCase())
-      expect(hex(frame.backgroundColor)).not.toBe(ACCENT)
+      expect(hex(frame.backgroundColor)).not.toBe(OLD_ACCENT)
       expect(hex(title.color)).toBe(tokens.marker.hex.toLowerCase())
       const words = scheme === 'chalkboard' ? tokens.chalk : tokens.ink
       expect(hex(message.color)).toBe(words.hex.toLowerCase())
@@ -101,15 +101,6 @@ describe('CurrentToast', () => {
       }).toEqual({ pair: `${sport}/${scheme}`, passesAA: true })
     }
   )
-
-  it('gives two sports different title colors in the same scheme', async () => {
-    const basketball = await renderToast(<FeedbackToast sport="basketball" scheme="chalkboard" />)
-    const basketballTitle = basketball.title.color
-    basketball.unmount()
-    const soccer = await renderToast(<FeedbackToast sport="soccer" scheme="chalkboard" />)
-
-    expect(soccer.title.color).not.toBe(basketballTitle)
-  })
 
   it('takes the sport and scheme from the surrounding system theme when the sheet passes none', async () => {
     const { title } = await renderToast(
@@ -129,7 +120,7 @@ describe('CurrentToast', () => {
     )
   })
 
-  it('keeps the accent for a toast that carries no sport theme', async () => {
+  it('paints a toast that carries no theme in the accent, for the device scheme', async () => {
     const { getByTestId, getByText } = render(
       <Toasts>
         <PlainToast />
@@ -137,10 +128,11 @@ describe('CurrentToast', () => {
     )
     await act(async () => {})
 
-    expect(hex(flatStyle(getByTestId('current-toast')).backgroundColor)).toBe(ACCENT)
-    expect(hex(flatStyle(getByText('Saved')).color)).not.toBe(
-      sportTheme('basketball', 'whiteboard').instrumentBackground.hex.toLowerCase()
+    const theme = sportTheme('basketball', 'whiteboard')
+    expect(hex(flatStyle(getByTestId('current-toast')).backgroundColor)).toBe(
+      theme.instrumentBackground.hex
     )
+    expect(hex(flatStyle(getByText('Saved')).color)).toBe(theme.marker.hex)
   })
 })
 

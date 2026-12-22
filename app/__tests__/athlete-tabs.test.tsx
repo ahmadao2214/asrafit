@@ -23,14 +23,20 @@ jest.mock('../../components/AuthGuard', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }))
-jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
+jest.mock('../../hooks/useSportScheme', () => ({
+  useSportScheme: () => 'whiteboard',
+}))
 // The athlete's sport as useAthleteTheme gives it (#264): basketball unless a test says otherwise
 const mockTheme: { sport: string; sportPending: boolean } = {
   sport: 'basketball',
   sportPending: false,
 }
 jest.mock('../../hooks/useAthleteTheme', () => ({
-  useAthleteTheme: () => ({ ...mockTheme, scheme: 'whiteboard', program: undefined }),
+  useAthleteTheme: () => ({
+    ...mockTheme,
+    scheme: 'whiteboard',
+    program: undefined,
+  }),
 }))
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -96,7 +102,9 @@ describe('athlete tab layout', () => {
       { wrapper }
     )
     expect(getByTestId('athlete-tab-bar')).toBeTruthy()
-    expect(getByTestId(`tab-${tab}`).props.accessibilityState).toMatchObject({ selected: true })
+    expect(getByTestId(`tab-${tab}`).props.accessibilityState).toMatchObject({
+      selected: true,
+    })
     fireEvent.press(getByTestId('tab-program'))
     expect(navigateToTab).toHaveBeenCalledWith('program-key')
   })
@@ -129,24 +137,17 @@ describe('athlete tab layout', () => {
       mockTheme.sportPending = false
     })
 
-    it("paints the active tab in a soccer athlete's marker, not basketball's", () => {
-      mockTheme.sport = 'soccer'
-      const { getByTestId } = render(
-        <AthleteTabBar state={stateAt('history')} navigateToTab={jest.fn()} />,
-        { wrapper }
-      )
-      expect(labelColor(getByTestId)).toBe(sportTheme('soccer', 'whiteboard').marker.hex)
-      expect(labelColor(getByTestId)).not.toBe(sportTheme('basketball', 'whiteboard').marker.hex)
-    })
-
-    it('repaints when the sport changes, without a remount', () => {
+    it('paints the active tab the same for every sport', () => {
       const props = { state: stateAt('profile'), navigateToTab: jest.fn() }
-      const { getByTestId, rerender } = render(<AthleteTabBar {...props} />, { wrapper })
+      const { getByTestId, rerender } = render(<AthleteTabBar {...props} />, {
+        wrapper,
+      })
       const color = () => labelColor(getByTestId, 'profile')
-      expect(color()).toBe(sportTheme('basketball', 'whiteboard').marker.hex)
-      mockTheme.sport = 'track'
+      const accent = sportTheme('basketball', 'whiteboard').marker.hex
+      expect(color()).toBe(accent)
+      mockTheme.sport = 'soccer'
       rerender(<AthleteTabBar {...props} />)
-      expect(color()).toBe(sportTheme('track', 'whiteboard').marker.hex)
+      expect(color()).toBe(accent)
     })
 
     it('draws nothing while the sport is unknown, never the default sport', () => {

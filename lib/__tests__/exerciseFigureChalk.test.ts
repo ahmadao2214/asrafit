@@ -1,7 +1,8 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { ALL_SPORTS, sportTheme } from '../sportTokens'
 import { FIGURE_KEY_PHASE, teachingClipForSlug } from '../exerciseFigure/clips'
-import { hexRgb } from '../exerciseFigure/palette'
+import { hexRgb, oklabDeltaE } from '../exerciseFigure/palette'
+import { SKIN_TONES, skinToneHexes } from '../exerciseFigure/skinTone'
 import { chalkPalette, CHALK_PALETTE_FLOATS } from '../exerciseFigure/chalk/palette'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import { BONE_FLOATS, SCENE_FLOATS } from '../exerciseFigure/chalk/renderer'
@@ -27,10 +28,8 @@ describe('Warm skin and Chalk-Cel', () => {
         expect(rgb(p, 52)).toEqual([66, 102, 164])
       }
   })
-  it('separates solid and striped masks, preserves the sport hue, and leaves unassigned moves unlit', () => {
+  it('separates solid and striped masks, and leaves unassigned moves unlit', () => {
     const p = chalkPalette('goblet_squat', 'basketball', 'chalkboard')
-    expect(rgb(p, 4)).toEqual([157, 76, 23])
-    expect(rgb(p, 64)).toEqual([253, 158, 105])
     expect(Array.from(p.slice(8, 12))).toEqual([1, 1, 0, 0])
     expect(p[24 + 9]).toBe(1)
     expect(p[24 + 13]).toBe(1)
@@ -39,7 +38,24 @@ describe('Warm skin and Chalk-Cel', () => {
         .slice(8, 40)
         .every((v) => v === 0)
     ).toBe(true)
-    expect(rgb(chalkPalette('goblet_squat', 'soccer', 'chalkboard'), 4)).not.toEqual(rgb(p, 4))
+  })
+  it('paints working muscle in the chalkboard pen for every sport on both boards', () => {
+    const pen = hexRgb(sportTheme('basketball', 'chalkboard').marker.hex)
+    for (const sport of ALL_SPORTS)
+      for (const scheme of ['chalkboard', 'whiteboard'] as const) {
+        const p = chalkPalette('goblet_squat', sport, scheme)
+        expect(p.slice(4, 7)).toEqual(new Float32Array(pen))
+        expect(rgb(p, 64)).toEqual([255, 129, 98])
+      }
+  })
+  it('keeps working muscle clear of every skin tone', () => {
+    const pen = sportTheme('basketball', 'chalkboard').marker.hex
+    const close = SKIN_TONES.flatMap((tone) =>
+      skinToneHexes(tone)
+        .filter((skin) => oklabDeltaE(pen, skin) < 0.12)
+        .map((skin) => `${tone} ${skin}`)
+    )
+    expect(close).toEqual([])
   })
   it('uses the clear jump and step-down recording for both box jumps', () => {
     expect(teachingClipForSlug('box_jump')).toBe('box_jump_warmup')
