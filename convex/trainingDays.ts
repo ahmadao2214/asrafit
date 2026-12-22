@@ -22,7 +22,13 @@ import type { Doc } from './_generated/dataModel'
 import { anchorsAfterCheckIn, phaseAnchor, type CalendarAnchors } from './blockCompletion'
 import { isoDate } from './athleteClock'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
-import { datesInWeek, toLocalDayNumber, weekOf } from '../lib/weeksOnPlan'
+import {
+  dateToDayNumber,
+  datesInWeek,
+  toLocalDayNumber,
+  weekOf,
+  type PlannedWeeks,
+} from '../lib/weeksOnPlan'
 
 export type Phase = 'GPP' | 'SPP' | 'SSP'
 export type ProgramWeek = { phase: Phase; week: number }
@@ -302,7 +308,7 @@ export function weeksOfWorkouts(
 }
 
 /**
- * The calendar weeks (see lib/weeksOnPlan) of an athlete whose days changed.
+ * Sunday-to-Saturday weeks (see lib/weeksOnPlan) of an athlete whose days changed.
  * Undefined without a record. Pass the finished workouts to judge the weeks
  * that had one before a check-in.
  */
@@ -315,6 +321,8 @@ export function calendarWeeks(
   const sets = daySets(program)
   const daysOn = (date: string, from: readonly TrainingDaySet[] = sets) =>
     from.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
+  const isPlanned = (date: string, from = sets) =>
+    daysOn(date, from).includes(parseDate(date).getDay())
   /**
    * Whether a check-in started this set in a week that already had a workout
    * of the run before it, whose own week planned another number.
@@ -331,27 +339,34 @@ export function calendarWeeks(
       )
     })
   /**
-   * The workouts a week began with, whatever changed during it. A check-in
-   * can start new days on the week's first date, after that day's workout:
-   * the week still began with the days before it.
+   * The workouts a week began with, whatever changed after its first one: the
+   * days in force on the first date that plans a workout. So days that start
+   * on a Monday count for that whole week, unless the old ones had a workout
+   * on the Sunday. A check-in can also start new days on the date of a workout
+   * just done: that week still began with the days before it.
    */
   const atStart = (week: number) => {
     const before = sets.filter((set) => !startedAfterTraining(set, week))
-    return daysOn(datesInWeek(week)[0], before).length
+    const dates = datesInWeek(week)
+    return daysOn(dates.find((date) => isPlanned(date, before)) ?? dates[0], before).length
   }
-  return {
+  const weeks = {
     /**
      * The workouts due in a week, by the days in force on each date. A change
-     * during the week can lower that but never raise it: a check-in after the
-     * week's last workout can't add more to it.
+     * after the week's first workout can lower that but never raise it: a
+     * check-in after its last one can't add more to it.
      */
-    due: (week: number) => {
-      const byDate = datesInWeek(week).filter((date) =>
-        daysOn(date).includes(parseDate(date).getDay())
-      )
-      return Math.min(atStart(week), byDate.length)
+    due: (week: number) =>
+      Math.min(atStart(week), datesInWeek(week).filter((date) => isPlanned(date)).length),
+    /** `due` as a list, for History, which counts its weeks on the device. */
+    list: (): PlannedWeeks => {
+      const changes = sets.map((set) => weekOf(dateToDayNumber(set.startDate)))
+      const from = Math.min(...changes) - 1
+      const length = Math.max(...changes) + 2 - from
+      return { from, workouts: Array.from({ length }, (_, i) => weeks.due(from + i)) }
     },
   }
+  return weeks
 }
 
 /**

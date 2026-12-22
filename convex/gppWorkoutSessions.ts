@@ -2,7 +2,10 @@ import { workoutEquipmentArgs } from './equipmentValidators'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { slotKey, workoutSlotArgs, type LayoutSlot, type SlotRef } from './blockCompletion'
+import { calendarWeeks } from './trainingDays'
 import { advanceFinishedWorkout } from './userPrograms'
+import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
+import { toLocalDayNumber, weeklyTarget, weekOf, weekStart } from '../lib/weeksOnPlan'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { requireSlot, startDoseProfile } from './startPlan'
@@ -552,6 +555,131 @@ export const getHistory = query({
 })
 
 /**
+ * What History needs before it loads any workouts: where they begin, and the
+ * plan its streak and weekly target count against. The only workouts it reads
+ * are those just before a check-in that changed the training days, so its cost
+ * hardly grows with the athlete's history. Null with no program.
+ */
+export const getHistoryOutline = query({
+  args: {
+    /** The athlete's UTC offset (`Date#getTimezoneOffset()`). Apps from before it was asked for send none. */
+    timezoneOffsetMinutes: v.optional(v.number()),
+  },
+  handler: async (ctx, { timezoneOffsetMinutes }) => {
+    const user = await getContinuityUser(ctx)
+    if (!user) return null
+    const program = await ctx.db
+      .query('user_programs')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .first()
+    if (!program) return null
+
+    const finished = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_completedAt_startedAt', (q) =>
+        q.eq('userId', user._id).gte('completedAt', 0)
+      )
+      .first()
+    const started = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_completedAt_startedAt', (q) =>
+        q.eq('userId', user._id).eq('completedAt', undefined)
+      )
+      .first()
+    const starts = [finished?.completedAt, started?.startedAt].filter((t) => t !== undefined)
+
+    // A check-in's new days don't count in a week already trained in, so read
+    // that week's workouts from before it
+    const offset = timezoneOffsetMinutes ?? 0
+    const sundayBefore = (time: number) =>
+      weekStart(weekOf(toLocalDayNumber(time, offset))) * 24 * 60 * 60 * 1000 + offset * 60 * 1000
+    const weeksOfCheckIns = await Promise.all(
+      (program.trainingDaySets ?? []).map(({ checkInAt }) =>
+        checkInAt === undefined || timezoneOffsetMinutes === undefined
+          ? []
+          : ctx.db
+              .query('gpp_workout_sessions')
+              .withIndex('by_user_completedAt_startedAt', (q) =>
+                q
+                  .eq('userId', user._id)
+                  .gte('completedAt', sundayBefore(checkInAt))
+                  .lte('completedAt', checkInAt)
+              )
+              .collect()
+      )
+    )
+    const sessions = weeksOfCheckIns.flat().filter((s) => s.userProgramId === program._id)
+
+    const intake = program.intakeResponseId ? await ctx.db.get(program.intakeResponseId) : null
+    return {
+      userProgramId: program._id,
+      workoutsPerWeek: weeklyTarget(
+        intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3)
+      ),
+      /** Only once the athlete's days have changed, in place of `workoutsPerWeek`. */
+      plannedWeeks: calendarWeeks(
+        program,
+        intake,
+        timezoneOffsetMinutes === undefined ? undefined : { sessions, timezoneOffsetMinutes }
+      )?.list(),
+      pausedAt: program.pausedAt,
+      /** When the first session sits on the calendar. Null with none. */
+      firstAt: starts.length > 0 ? Math.min(...starts) : null,
+    }
+  },
+})
+
+/**
+ * The athlete's sessions between two instants, for History: finished ones by
+ * when they finished, the rest by when they started. Light rows only, with no
+ * exercise log. `from` is included and `to` is not. No limit on how far back
+ * it reads, but one call covers one block of History at most, which keeps it
+ * well inside what a query may read.
+ */
+export const getHistoryRange = query({
+  args: { from: v.number(), to: v.number() },
+  handler: async (ctx, { from, to }) => {
+    const user = await getContinuityUser(ctx)
+    if (!user || !(to > from)) return []
+    const end = Math.min(to, from + HISTORY_BLOCK_MS)
+
+    const finished = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_completedAt_startedAt', (q) =>
+        q.eq('userId', user._id).gte('completedAt', from).lt('completedAt', end)
+      )
+      .collect()
+    const started = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_completedAt_startedAt', (q) =>
+        q
+          .eq('userId', user._id)
+          .eq('completedAt', undefined)
+          .gte('startedAt', from)
+          .lt('startedAt', end)
+      )
+      .collect()
+
+    return Promise.all(
+      [...finished, ...started].map(async (s) => {
+        const template = s.templateSnapshot ? null : await ctx.db.get(s.templateId)
+        return {
+          _id: s._id,
+          userProgramId: s.userProgramId,
+          templateId: s.templateId,
+          status: s.status,
+          startedAt: s.startedAt,
+          completedAt: s.completedAt,
+          totalDurationSeconds: s.totalDurationSeconds,
+          name: s.templateSnapshot?.name || template?.name || 'Workout',
+          phase: s.templateSnapshot?.phase ?? template?.phase,
+        }
+      })
+    )
+  },
+})
+
+/**
  * What the session's scaling snapshot prescribes for one exercise, from the
  * exercise's metadata as it is now: how `startSession` sized its sets. Null
  * for older sessions saved before the snapshot existed. The catalog can change
@@ -742,7 +870,7 @@ export const getLastCompletedSessionForTemplate = query({
 
     return {
       _id: lastCompleted._id,
-      // The review's date, as History dates the session: the day it started
+      // The review shows the finish, as History does
       startedAt: lastCompleted.startedAt,
       completedAt: lastCompleted.completedAt,
       totalDurationSeconds: lastCompleted.totalDurationSeconds,
@@ -782,7 +910,7 @@ export const getCompletedSessionReview = query({
       hasTemplate: template !== null,
       // The name the athlete saw on the History row
       name: session.templateSnapshot?.name || template?.name || 'Workout',
-      // The review's date is the History row's: the day the session started
+      // The review shows the finish, as its History row does
       startedAt: session.startedAt,
       completedAt: session.completedAt,
       totalDurationSeconds: session.totalDurationSeconds,

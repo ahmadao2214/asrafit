@@ -4,6 +4,7 @@ import { api } from '../convex/_generated/api'
 import { ALLOWED } from './chatHandsFixture'
 import { convexModules } from './convexModules'
 import { isoDate } from '../convex/athleteClock'
+import { dateToDayNumber, plannedIn, toLocalDayNumber, weeksOnPlanByDay } from '../lib/weeksOnPlan'
 import type { Id } from '../convex/_generated/dataModel'
 import type { Phase, TrainingDaySet } from '../convex/trainingDays'
 
@@ -217,7 +218,28 @@ export async function setup(
       for (const session of await ctx.db.query('gpp_workout_sessions').collect())
         await ctx.db.patch(session._id, { scalingSnapshot: undefined })
     })
-  const summary = (day: number) => me.query(api.userPrograms.getProgressSummary, dayOf(day))
+  /** What Profile shows, once History's own count of the streak agrees with it. */
+  const summary = async (day: number) => {
+    const shown = await me.query(api.userPrograms.getProgressSummary, dayOf(day))
+    const { timezoneOffsetMinutes } = dayOf(day)
+    const plan = await me.query(api.gppWorkoutSessions.getHistoryOutline, { timezoneOffsetMinutes })
+    const rows = await me.query(api.gppWorkoutSessions.getHistoryRange, {
+      from: at(firstDay, 0),
+      to: at(day + 1, 0),
+    })
+    const { plannedWeeks, workoutsPerWeek } = plan!
+    const streak = weeksOnPlanByDay({
+      days: rows
+        .filter((row) => row.status === 'completed')
+        .map((row) => toLocalDayNumber(row.completedAt!, timezoneOffsetMinutes)),
+      workoutsPerWeek,
+      plannedInWeek: plannedWeeks && ((week) => plannedIn(plannedWeeks, week)),
+      today: dateToDayNumber(iso(day)),
+    })
+    if (streak !== shown?.weeksOnPlan)
+      throw new Error(`History counts ${streak} weeks on plan, Profile ${shown?.weeksOnPlan}`)
+    return shown
+  }
   return {
     t,
     me,

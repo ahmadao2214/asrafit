@@ -72,7 +72,7 @@ Weeks advance by finished workouts, dates by the calendar.
 
 ### Which dates a workout can move to
 
-Program only moves a workout within its Sunday to Saturday week, while the picker and the streak use Monday to Sunday. This spec does not change that. The Program hint promises only that a workout can be moved.
+Program only moves a workout within its Sunday to Saturday week, and the streak counts the same weeks since #456. The picker lists the days Monday to Sunday. This spec does not change that. The Program hint promises only that a workout can be moved.
 
 ## Not in this work
 

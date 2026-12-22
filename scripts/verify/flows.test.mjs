@@ -811,6 +811,7 @@ describe('sharding and affected-flow selection', () => {
       'app/(athlete)/workout/review/[id].tsx',
       'app/(athlete)/history.tsx',
       'components/screens/record/HistoryScreen.tsx',
+      'components/calendar/MonthCalendar.tsx',
       'components/screens/record/HistoryEmptyScreen.tsx',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({

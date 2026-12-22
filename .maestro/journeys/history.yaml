@@ -13,32 +13,47 @@ url: ${VERIFY_URL}
     timeout: 90000
 - takeScreenshot: 01-today
 - tapOn: "History"
-# History has no title (the tab bar names it); the summary line is its first row.
+# History has no title (the tab bar names it); the week leads it.
 - extendedWaitUntil:
     visible:
       id: history-supporting
     timeout: 30000
-# A session row's meta line ends with the phase as a word: date · minutes · Build.
+# A finished row has a drawn cross; Done is in its label, which the web reports as the id.
 - extendedWaitUntil:
-    visible: ".* · 45 min · Build"
+    visible:
+      id: "history-session-[^-]+|.*\\. Done\\. Open review\\."
     timeout: 30000
-# Done is the word in the words colour, not a chip.
-- assertVisible: "Done"
-- assertNotVisible: "Not finished"
+- assertNotVisible: "Not finished.*"
 - assertNotVisible:
     id: history-empty
 - assertNotVisible: "(?i)no workouts logged yet"
-# Progress lives on History as one line (design audit F06), with weeks on
-# plan once there are two. The count of weeks can read 3 when the local week
-# and the UTC week the persona was seeded in differ, near midnight on Sunday.
-- assertVisible: "15 workouts done · [23] weeks on plan"
+# Progress lives on History (design audit F06): this week, the weeks on plan
+# once there are two, and every workout. The runner's browser is on UTC, like
+# the days the persona is seeded on.
+- assertVisible: "\\d of 7 this week"
+- assertVisible: "2 weeks on plan"
+- assertVisible: "15 workouts.*"
+- assertVisible: "This week"
 - takeScreenshot: 02-history
 - assertNotVisible:
     id: "report-bug|Report a bug"
-# A finished row is a button: it opens that session's own review (by session
-# id, /workout/review/[id]), and Back returns to History.
+# Tapping a day shows only that day's workouts, under the day's own title.
 - tapOn:
-    text: "Done"
+    id: ".*, today\\. 1 workout done\\."
+- extendedWaitUntil:
+    visible: "(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, .*"
+    timeout: 10000
+- takeScreenshot: 02b-history-day
+- swipe:
+    start: 50%, 80%
+    end: 50%, 40%
+    duration: 500
+# The row's meta line ends with the phase as a word.
+- assertVisible: "45 min · Build"
+# A finished row is a button: it opens that session's own review (by session
+# id, /workout/review/[id]), and Back returns to History on the same day.
+- tapOn:
+    id: "history-session-[^-]+|.*\\. Done\\. Open review\\."
     index: 0
 - extendedWaitUntil:
     visible:
@@ -60,8 +75,19 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "workout-review-back|Back"
 - extendedWaitUntil:
-    visible:
-      id: history-supporting
+    visible: "45 min · Build"
     timeout: 30000
-- assertVisible: "15 workouts done · [23] weeks on plan"
+- swipe:
+    start: 50%, 30%
+    end: 50%, 80%
+    duration: 500
+- assertVisible: "15 workouts.*"
+# This week goes back to the week, and then has nothing left to do.
+- tapOn:
+    id: "history-calendar-return"
+- extendedWaitUntil:
+    notVisible:
+      id: "history-calendar-return"
+    timeout: 10000
+- assertVisible: "This week"
 - runFlow: ../subflows/_evidence-stop.yaml

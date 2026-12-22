@@ -3,7 +3,8 @@
  *
  * Decided with Azhar on 2026-11-16 (design audit F06). A streak counts weeks,
  * not days, so it means the same thing for a 2-day and a 7-day program:
- * - A week runs Monday to Sunday in the athlete's local time.
+ * - A week runs Sunday to Saturday in the athlete's local time, like the
+ *   schedule and History's calendar (Azhar, 2026-12-21; Monday to Sunday before).
  * - A week is on plan when the athlete completed at least as many workouts as
  *   they schedule per week, on any days. A Wednesday session done on Thursday
  *   still counts.
@@ -16,16 +17,17 @@
  * Nothing is stored. The query recomputes this from the sessions, so there is
  * no counter that can drift.
  *
- * Days are bucketed with the athlete's current UTC offset
- * (`Date#getTimezoneOffset()`, minutes, positive west of UTC). A session done
- * within an hour of midnight on the far side of a DST change can land on the
- * neighbouring day, which only matters on a Sunday night.
+ * History counts on the device (`weeksOnPlanByDay`), where each session's own
+ * day is known. `weeksOnPlan` is the same count for the server, which only has
+ * the athlete's current UTC offset (`Date#getTimezoneOffset()`, minutes,
+ * positive west of UTC): a session done within an hour of midnight on the far
+ * side of a DST change can land on the neighbouring day.
  */
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 const MS_PER_MINUTE = 60 * 1000
-/** 1970-01-01 was a Thursday; day 4 (Jan 5) was the first Monday */
-const FIRST_MONDAY = 4
+/** 1970-01-01 was a Thursday; day 3 (Jan 4) was the first Sunday */
+const FIRST_SUNDAY = 3
 
 export interface WeeksOnPlanInput {
   /** completedAt timestamps (ms) of the program's completed sessions */
@@ -58,16 +60,41 @@ export function dateToDayNumber(date: string): number {
   return Math.floor(Date.UTC(year, month - 1, day) / MS_PER_DAY)
 }
 
-/** Monday-to-Sunday week number of a day number */
+/** Sunday-to-Saturday week number of a day number (days since 1970-01-01) */
 export function weekOf(dayNumber: number): number {
-  return Math.floor((dayNumber - FIRST_MONDAY) / 7)
+  return Math.floor((dayNumber - FIRST_SUNDAY) / 7)
 }
 
-/** The "YYYY-MM-DD" dates of a week number, Monday to Sunday */
+/** The day number of the Sunday a week number starts on */
+export function weekStart(week: number): number {
+  return week * 7 + FIRST_SUNDAY
+}
+
+/** The workouts a week needs to be on plan: 1 to 7, and 1 when the plan doesn't say */
+export function weeklyTarget(workoutsPerWeek: number): number {
+  return Math.min(7, Math.max(1, Math.round(workoutsPerWeek) || 1))
+}
+
+/** The "YYYY-MM-DD" dates of a week number, Sunday to Saturday */
 export function datesInWeek(week: number): string[] {
   return Array.from({ length: 7 }, (_, i) =>
-    new Date((FIRST_MONDAY + week * 7 + i) * MS_PER_DAY).toISOString().slice(0, 10)
+    new Date((weekStart(week) + i) * MS_PER_DAY).toISOString().slice(0, 10)
   )
+}
+
+/**
+ * The workouts planned in each week for an athlete whose training days
+ * changed, as a list the server can send. It runs from `from`, the last week
+ * before the first change, to the first week after the last one: every week
+ * outside it plans what the nearest end does.
+ */
+export interface PlannedWeeks {
+  from: number
+  workouts: readonly number[]
+}
+
+export function plannedIn({ from, workouts }: PlannedWeeks, week: number): number {
+  return workouts[Math.max(0, Math.min(workouts.length - 1, week - from))]
 }
 
 /**
@@ -86,20 +113,17 @@ export function localDayArgs(now: Date = new Date()): {
   }
 }
 
-/** How many workouts fall in each Monday-to-Sunday week. */
-function countPerWeek(
-  completedAt: readonly number[],
-  timezoneOffsetMinutes: number
-): Map<number, number> {
+/** How many workouts fall in each week. */
+function countPerWeek(days: readonly number[]): Map<number, number> {
   const perWeek = new Map<number, number>()
-  for (const ts of completedAt) {
-    const week = weekOf(toLocalDayNumber(ts, timezoneOffsetMinutes))
+  for (const day of days) {
+    const week = weekOf(day)
     perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
   }
   return perWeek
 }
 
-/** Consecutive weeks on plan, up to and including this week if it's on plan */
+/** `weeksOnPlanByDay` from timestamps, all read with one UTC offset. */
 export function weeksOnPlan({
   completedAt,
   workoutsPerWeek,
@@ -108,19 +132,40 @@ export function weeksOnPlan({
   timezoneOffsetMinutes,
   pausedAt,
 }: WeeksOnPlanInput): number {
-  if (completedAt.length === 0) return 0
-  const target = (week: number) =>
-    Math.min(7, Math.max(1, Math.round(plannedInWeek?.(week) ?? workoutsPerWeek) || 1))
+  const local = (timestamp: number) => toLocalDayNumber(timestamp, timezoneOffsetMinutes)
+  return weeksOnPlanByDay({
+    days: completedAt.map(local),
+    workoutsPerWeek,
+    plannedInWeek,
+    today: dateToDayNumber(today),
+    pausedDay: pausedAt === undefined ? undefined : local(pausedAt),
+  })
+}
 
-  const perWeek = countPerWeek(completedAt, timezoneOffsetMinutes)
+/** Consecutive weeks on plan, up to and including this week if it's on plan */
+export function weeksOnPlanByDay({
+  days,
+  workoutsPerWeek,
+  plannedInWeek,
+  today,
+  pausedDay,
+}: Pick<WeeksOnPlanInput, 'workoutsPerWeek' | 'plannedInWeek'> & {
+  /** The local day number of each of the program's completed sessions */
+  days: readonly number[]
+  today: number
+  /** The day the program was paused, if it is paused now */
+  pausedDay?: number
+}): number {
+  if (days.length === 0) return 0
+  const target = (week: number) => weeklyTarget(plannedInWeek?.(week) ?? workoutsPerWeek)
+  const perWeek = countPerWeek(days)
 
   // Walk only the weeks with sessions, so the work is bounded by the session
   // count whatever dates the caller sends
   const weeks = [...perWeek.keys()].sort((a, b) => a - b)
   const firstWeek = weeks[0]
-  const currentWeek = weekOf(dateToDayNumber(today))
-  const pausedWeek =
-    pausedAt === undefined ? Infinity : weekOf(toLocalDayNumber(pausedAt, timezoneOffsetMinutes))
+  const currentWeek = weekOf(today)
+  const pausedWeek = pausedDay === undefined ? Infinity : weekOf(pausedDay)
   // A short week ends the run once it's over, unless the program was paused.
   // Sessions dated after "today" (clock skew) still count.
   const ends = (week: number) => week < currentWeek && week < pausedWeek

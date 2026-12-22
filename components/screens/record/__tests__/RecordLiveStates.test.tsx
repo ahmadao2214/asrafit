@@ -16,6 +16,7 @@ import {
 import { RecordLoadingScreen } from '../RecordLoadingScreen'
 import { TrainingScienceScreen } from '../TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../UnderstandingNumbersScreen'
+import { HISTORY_SESSIONS, historyData } from './fixtures/history'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
@@ -38,42 +39,22 @@ function renderIt(ui: React.ReactElement) {
 
 describe('History, with real-data states', () => {
   it('leaves a missing duration or phase off the meta line', () => {
+    const [done] = HISTORY_SESSIONS
     expect([
-      sessionMeta({
-        id: 'a',
-        name: 'A',
-        dateLabel: 'Tue, Nov 24',
-        minutes: null,
-        phase: 'Train',
-      }),
-      sessionMeta({
-        id: 'b',
-        name: 'B',
-        dateLabel: 'Tue, Nov 24',
-        minutes: 40,
-        phase: null,
-      }),
-      sessionMeta({ id: 'c', name: 'C', dateLabel: 'Tue, Nov 24' }),
-    ]).toEqual(['Tue, Nov 24 · Train', 'Tue, Nov 24 · 40 min', 'Tue, Nov 24'])
-  })
-
-  it('shows the summary it is given in place of the row count', () => {
-    const { getByTestId } = renderIt(
-      <HistoryScreen
-        sport="basketball"
-        scheme="chalkboard"
-        summary="15 workouts done · 2 weeks on plan"
-      />
-    )
-    expect(getByTestId('history-supporting')).toHaveTextContent(
-      '15 workouts done · 2 weeks on plan'
-    )
+      sessionMeta({ ...done, minutes: null, phase: 'Train' }),
+      sessionMeta({ ...done, minutes: 40, phase: null }),
+      sessionMeta({ ...done, minutes: null, phase: null }),
+    ]).toEqual(['Wed, Nov 25 · Train', 'Wed, Nov 25 · 40 min', 'Wed, Nov 25'])
   })
 
   it('draws no tab bar of its own when the host navigator draws one', () => {
-    const own = renderIt(<HistoryScreen sport="basketball" scheme="chalkboard" />)
+    const own = renderIt(
+      <HistoryScreen {...historyData()} sport="basketball" scheme="chalkboard" />
+    )
     expect(own.getByTestId('history-tab-bar')).toBeTruthy()
-    const hosted = renderIt(<HistoryScreen sport="basketball" scheme="chalkboard" hostTabBar />)
+    const hosted = renderIt(
+      <HistoryScreen {...historyData()} sport="basketball" scheme="chalkboard" hostTabBar />
+    )
     expect(hosted.queryByTestId('history-tab-bar')).toBeNull()
     const empty = renderIt(<HistoryEmptyScreen sport="basketball" scheme="chalkboard" hostTabBar />)
     expect(empty.queryByTestId('history-empty-tab-bar')).toBeNull()

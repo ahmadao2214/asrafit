@@ -11,7 +11,7 @@ import {
   type TrainingDaySet,
   type WorkoutSlot,
 } from '../trainingDays'
-import { dateToDayNumber, weekOf } from '../../lib/weeksOnPlan'
+import { dateToDayNumber, plannedIn, weekOf } from '../../lib/weeksOnPlan'
 
 /** January 2030: the 7th is a Monday, and the 21st starts week 3. */
 const date = (day: number, hour = 0) => new Date(2030, 0, day, hour)
@@ -341,7 +341,7 @@ describe('a check-in with a record', () => {
   })
 })
 
-describe('workouts planned in a Monday-to-Sunday week', () => {
+describe('workouts planned in a Sunday-to-Saturday week', () => {
   const planned = (over: Partial<Program>, day: number) =>
     calendarWeeks(program(over), MON_WED_FRI)!.due(weekOf(dateToDayNumber(iso(day))))
 
@@ -364,11 +364,34 @@ describe('workouts planned in a Monday-to-Sunday week', () => {
     expect([56, 63, 98].map((d) => planned({ trainingDaySets: cycle }, d))).toEqual([3, 1, 1])
   })
 
+  it('says the same as a list, for every week before, between and after the changes', () => {
+    const records = [
+      [set('GPP', 3, 25, [2, 5])],
+      [set('SSP', 1, 63, [1]), set('GPP', 1, 98, [1, 3, 5, 6])],
+      [set('GPP', 1, 32, [5, 6, 0])],
+    ]
+    for (const trainingDaySets of records) {
+      const weeks = calendarWeeks(program({ trainingDaySets }), MON_WED_FRI)!
+      const list = weeks.list()
+      const all = Array.from({ length: 30 }, (_, i) => weekOf(dateToDayNumber(iso(1))) - 3 + i)
+      expect(all.map((week) => plannedIn(list, week))).toEqual(all.map(weeks.due))
+    }
+  })
+
   it('says nothing for days that only wait for the next phase', () => {
     expect(calendarWeeks(program({ nextPhaseDays: [2] }), MON_WED_FRI)).toBeUndefined()
   })
 
-  it('a change during a week can lower what it asks for, never raise it', () => {
+  it('a week belongs to new days that start before its first workout', () => {
+    // Saturdays, then Monday, Wednesday, Thursday and Friday from Tuesday the 15th
+    const early = [set('GPP', 1, 7, [6]), set('GPP', 2, 15, [1, 3, 4, 5])]
+    expect(planned({ trainingDaySets: early }, 15)).toBe(3)
+    // Sundays, then the same from Monday the 14th: Sunday's came first
+    const late = [set('GPP', 1, 7, [0]), set('GPP', 2, 14, [1, 3, 4, 5])]
+    expect([15, 21].map((day) => planned({ trainingDaySets: late }, day))).toEqual([1, 4])
+  })
+
+  it('a change after a workout can lower what its week asks for, never raise it', () => {
     // From Friday, February 1 (32): Friday, Saturday and Sunday
     expect(planned({ trainingDaySets: [set('GPP', 1, 32, [5, 6, 0])] }, 28)).toBe(3)
     // From Friday: Mondays only, so just the Monday and Wednesday before it

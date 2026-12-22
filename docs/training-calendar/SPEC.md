@@ -117,7 +117,7 @@ PRs 1 and 2 don't touch each other and can be built in parallel.
 
 ## Notes for builders
 
-- **History data:** a query that takes the grid's first and last instant and returns light rows: finished sessions by `completedAt`, the rest by `startedAt`. `getHistory` stops at 20 sessions; leave it for installed apps. Month counts, this week's count and the average come from `getProgressSummary`, which already reads every session.
+- **History data:** a query that takes a stretch of time, twelve weeks at most, and returns light rows: finished sessions by `completedAt`, the rest by `startedAt`. History loads every stretch since the first workout and counts the month totals, this week, the average and the streak on the device, where each workout's own day is known. `getHistory` stops at 20 sessions; leave it for installed apps.
 - **Moves:** `moveWorkoutToDate` in `convex/workoutCalendar.ts`. Remove `isSameWeek` and the last-week exception. Reject dates that aren't real.
 - **Today:** `todayWorkoutFor` in `convex/scheduleOverrides.ts`. Return the slot and whether it is done. Use one shared helper for a slot's date, so Today and the calendar can't disagree.
 - **Locked phases:** reuse `anchorsAfterCheckIn` in `convex/blockCompletion.ts`.
