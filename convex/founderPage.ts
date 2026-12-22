@@ -18,8 +18,11 @@ export const FOUNDER_PATH = '/founders'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const WEEK_MS = 7 * DAY_MS
-/** Accounts per training query, to stay well inside Convex's read limit. */
-const ACCOUNTS_PER_QUERY = 20
+/**
+ * Accounts per training query. Each one's whole history is read, sets included, and Convex stops a
+ * query at 16 MB, so a few accounts at a time leaves room for hundreds of workouts each.
+ */
+const ACCOUNTS_PER_QUERY = 5
 
 export const isFounder = internalQuery({
   args: { clerkId: v.string() },

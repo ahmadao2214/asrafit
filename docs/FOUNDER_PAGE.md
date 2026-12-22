@@ -22,6 +22,7 @@ The page's own files hold no data, so anyone can load the empty page. It stores 
 | App errors | Sentry, unresolved in the last 24 hours |
 | Issues and pull requests | GitHub's public API, read by the browser |
 
+- Go/no-go holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked. Smaller headings inside it count as part of it.
 - It loads when opened and on Refresh. It doesn't poll.
 - Emails, report text and health answers are never sent to the page. Bug reports show who, when, how bad and which platform, with a link to Convex for the text.
 - Names are never sent to PostHog.

@@ -14,6 +14,7 @@ import {
   openIssues,
   personName,
   plural,
+  reports,
   timeOf,
   trainingNote,
   usageIn,
@@ -93,6 +94,7 @@ async function start() {
     if (next?.id === session) return
     session = next?.id
     // Names go before anything else happens: the next person may not be a founder
+    Object.assign(view, START)
     gate('<p class="dim">Loading…</p>')
     load()
   })
@@ -210,27 +212,40 @@ async function load({ freshToken = false } = {}) {
   await loadGithub(turn)
 }
 
-async function githubJson(path) {
-  const response = await fetch(`https://api.github.com/repos/${REPO}/${path}`, {
-    credentials: 'omit',
-  })
-  if (!response.ok) throw new Error(`GitHub ${response.status}`)
-  return response.json()
+const GITHUB_PAGES = 5
+
+/** Reads on until the list ends or `enough` says the rest isn't needed. `more`: it stopped early. */
+async function githubList(path, enough = () => false) {
+  const items = []
+  let url = `https://api.github.com/repos/${REPO}/${path}&per_page=100`
+  for (let page = 0; page < GITHUB_PAGES; page++) {
+    const response = await fetch(url, { credentials: 'omit' })
+    if (response.status !== 200) throw new Error(`GitHub ${response.status}`)
+    items.push(...(await response.json()))
+    url = /<(https:\/\/api\.github\.com\/[^>]+)>; rel="next"/.exec(
+      response.headers.get('link')
+    )?.[1]
+    if (!url || enough(items.at(-1))) return { items, more: false }
+  }
+  return { items, more: true }
 }
 
 /** The repository is public, so the browser reads it directly and needs no key. */
 async function loadGithub(turn) {
   let next
   try {
-    const pages = []
-    do {
-      pages.push(await githubJson(`issues?state=open&per_page=100&page=${pages.length + 1}`))
-    } while (pages.at(-1).length === 100 && pages.length < 5)
-    const [open, closed] = await Promise.all([
-      githubJson('pulls?state=open&sort=updated&direction=desc&per_page=50'),
-      githubJson('pulls?state=closed&sort=updated&direction=desc&per_page=50'),
+    const [issues, open, closed] = await Promise.all([
+      githubList('issues?state=open'),
+      githubList(
+        'pulls?state=open&sort=updated&direction=desc',
+        (pull) => !recent(pull.updated_at, ACTIVE_DAYS)
+      ),
+      githubList(
+        'pulls?state=closed&sort=updated&direction=desc',
+        (pull) => !recent(pull.updated_at, MERGED_DAYS)
+      ),
     ])
-    next = { issues: openIssues(pages.flat()), open, closed }
+    next = { issues, open, closed }
   } catch {
     next = { failed: true }
   }
@@ -255,7 +270,8 @@ const FEATURES = [
   ['Finished a workout', 'finished'],
   ['Left a workout', 'left'],
 ]
-const view = { tab: 0, range: 7, day: '', withOurs: false }
+const START = { tab: 0, range: 7, day: '', withOurs: false }
+const view = { ...START }
 
 const UNKNOWN = {
   not_connected: 'Not connected yet',
@@ -263,7 +279,7 @@ const UNKNOWN = {
 }
 
 const SHELL = `
-<div class="bar-row"><strong>AsraFit founders</strong><button class="refresh" id="refresh">${icon('again')}<span id="stamp" aria-live="polite"></span></button></div>
+<div class="bar-row"><strong>AsraFit founders</strong><button class="refresh" id="refresh">${icon('again')}<span class="hide">Refresh.</span><span id="stamp" aria-live="polite"></span></button></div>
 <nav role="tablist" aria-label="Pages"></nav>
 <label class="toggle" id="ours" hidden><input type="checkbox">Include founder and test accounts</label>
 <div role="tabpanel" id="p0" aria-labelledby="t0"></div>
@@ -303,6 +319,7 @@ function render() {
     $('ours').firstChild.onchange = (event) => {
       view.withOurs = event.target.checked
       draw()
+      renderTiles()
     }
     $('day').onchange = (event) => {
       view.day = event.target.value
@@ -385,9 +402,9 @@ function renderLaunch() {
       `<section><h1>Hold</h1><p>The Notion checklist isn’t showing. ${UNKNOWN[launch.status]}.</p></section>`
     return
   }
-  const { sections, clear } = launchState(launch.data.sections)
+  const { sections, clear, found } = launchState(launch.data.sections)
   $('p0').innerHTML =
-    `<section><div class="bar-row"><div><h1>${clear ? 'Every box is ticked' : 'Hold'}</h1><div class="dim">${clear ? 'You can both decide on invites' : 'No invites until every box before inviting is ticked'}</div></div>${link(launch.data.url, 'Tick boxes in Notion')}</div></section>` +
+    `<section><div class="bar-row"><div><h1>${clear ? 'Every box is ticked' : 'Hold'}</h1><div class="dim">${clear ? 'You can both decide on invites' : found ? 'No invites until every box before inviting is ticked' : 'The checklist needs one heading that starts with “Before inviting”'}</div></div>${link(launch.data.url, 'Tick boxes in Notion')}</div></section>` +
     sections
       .map(
         (section) =>
@@ -408,7 +425,8 @@ function renderLaunch() {
 }
 
 function renderTiles() {
-  const fresh = data.bugs.filter((bug) => bug.isNew)
+  const open = reports(data, view)
+  const fresh = open.filter((bug) => bug.isNew)
   const day = 86_400_000
   const late = data.help.filter((request) => data.at - request.at > day).length
   const { errors } = data
@@ -430,7 +448,7 @@ function renderTiles() {
     'bug',
     'Bug reports',
     `${fresh.length} new`,
-    `${data.bugs.length - fresh.length} already reviewed`,
+    `${open.length - fresh.length} already reviewed`,
     fresh.length > 0
   )
   const severity = { blocking: 'Blocks them', annoying: 'Annoying', minor: 'Minor' }
@@ -438,8 +456,8 @@ function renderTiles() {
   bugs.onclick = () =>
     openList(
       bugs,
-      plural(data.bugs.length, 'open bug report'),
-      data.bugs.map((bug) => {
+      plural(open.length, 'open bug report'),
+      open.map((bug) => {
         const note = `${bug.isNew ? 'New' : 'Reviewed'} · ${severity[bug.severity]} · ${platform[bug.platform]} · ${when(bug.at)}`
         return bug.userId ? personRow(bug.userId, note) : { title: 'Signed out', note }
       }),
@@ -477,6 +495,8 @@ function renderTiles() {
 }
 
 function draw() {
+  // The buttons are rebuilt, so the one in use gets its focus back
+  const inUse = document.activeElement?.dataset.key
   closeList()
   const people = audience(data, view)
   const days = lastDays(data.at, view.range)
@@ -491,6 +511,7 @@ function draw() {
       seg.replaceChildren(
         ...[7, 28].map((range) => {
           const button = element('button', '', `${range} days`)
+          button.dataset.key = `${seg.closest('[role=tabpanel]').id}-${range}`
           button.setAttribute('aria-pressed', range === view.range)
           button.onclick = () => {
             view.range = range
@@ -567,7 +588,8 @@ function draw() {
     (day) => [day.used ?? 0, day.finishers],
     (day) =>
       `${day.label}: ${day.used === null ? 'app use unknown' : `${day.used} used the app`}, ${day.finishers} finished a workout`,
-    () => $('metrics').firstChild.disabled || $('metrics').firstChild.click()
+    (day, training) =>
+      (training || usedButton.disabled ? $('metrics').lastChild : $('metrics').firstChild).click()
   )
   plot(
     'volume',
@@ -576,7 +598,12 @@ function draw() {
     (day) => `${day.label}: ${plural(day.workouts, 'workout')} finished`,
     (day) => {
       const rows = byPerson(finishesIn(audience(data, view), [day.iso]))
-      openList($('volume'), `${day.label} · ${plural(day.workouts, 'workout')}`, finishedRows(rows))
+      openList(
+        keyed(`volume-${day.iso}`),
+        `${day.label} · ${plural(day.workouts, 'workout')}`,
+        finishedRows(rows),
+        { after: $('volume') }
+      )
     }
   )
 
@@ -607,7 +634,10 @@ function draw() {
   bars('weeks', people, WEEKS)
   $('waitlist').innerHTML =
     `<div class="line"><span>Athletes</span><span>${data.waitlist.athletes}</span></div><div class="line"><span>Parents</span><span>${data.waitlist.parents}</span></div>`
+  if (inUse) keyed(inUse)?.focus({ preventScroll: true })
 }
+
+const keyed = (key) => $('page').querySelector(`[data-key="${key}"]`)
 
 function bars(id, people, steps) {
   $(id).replaceChildren(
@@ -634,7 +664,10 @@ function bars(id, people, steps) {
   )
 }
 
-/** Up to two bars a day: use, then training. A null value leaves its bar out. */
+/**
+ * Up to two bars a day: use, then training. A null value leaves its bar out. `onPick` hears which
+ * day was picked, and whether it was on the training bar.
+ */
 function plot(id, days, values, describe, onPick) {
   const top = Math.max(3, Math.ceil(Math.max(...days.flatMap(values)) / 3) * 3)
   const chart = $(id)
@@ -646,6 +679,7 @@ function plot(id, days, values, describe, onPick) {
     }),
     ...days.map((day, index) => {
       const button = element('button', 'col', '')
+      button.dataset.key = `${id}-${day.iso}`
       button.title = describe(day)
       button.setAttribute('aria-label', describe(day))
       button.setAttribute('aria-pressed', day.iso === view.day)
@@ -658,11 +692,12 @@ function plot(id, days, values, describe, onPick) {
       button.append(
         element('em', '', days.length === 7 ? day.weekday : index % 7 === 3 ? day.label : '')
       )
-      button.onclick = () => {
+      button.onclick = (event) => {
+        const training = event.target.classList.contains('t')
         const picked = view.day !== day.iso
         view.day = picked ? day.iso : ''
         draw()
-        if (picked) onPick(day)
+        if (picked) onPick(day, training)
       }
       return button
     })
@@ -671,6 +706,8 @@ function plot(id, days, values, describe, onPick) {
 
 // ── Work, from GitHub ────────────────────────────────────────────────────────
 
+const ACTIVE_DAYS = 14
+const MERGED_DAYS = 7
 const recent = (iso, days) => iso && data.at - Date.parse(iso) < days * 86_400_000
 
 function renderWork() {
@@ -681,19 +718,33 @@ function renderWork() {
     $('github-again').onclick = () => loadGithub(loading)
     return
   }
-  const { issues, open, closed } = github
+  const { open, closed } = github
+  const issues = openIssues(github.issues.items)
   const line = (item, note) =>
     `<div class="line"><span>${link(item.html_url ?? `https://github.com/${REPO}/issues/${item.number}`, item.title)}</span><span class="dim">${esc(note)}</span></div>`
-  const none = '<p class="dim">Nothing right now</p>'
-  const active = open.filter((pull) => recent(pull.updated_at, 14))
-  const merged = closed
-    .filter((pull) => recent(pull.merged_at, 7))
+  const section = (title, { more }, lines) =>
+    `<section><div class="bar-row"><h2>${title}</h2><span class="dim">${lines.length || more ? `${lines.length}${more ? '+' : ''}` : ''}</span></div><div class="scroll">${lines.join('')}</div>${more ? '<p class="dim">GitHub has more than this page reads.</p>' : lines.length ? '' : '<p class="dim">Nothing right now</p>'}</section>`
+  const active = open.items.filter((pull) => recent(pull.updated_at, ACTIVE_DAYS))
+  const merged = closed.items
+    .filter((pull) => recent(pull.merged_at, MERGED_DAYS))
     .toSorted((a, b) => b.merged_at.localeCompare(a.merged_at))
   const review = issues.filter((issue) => issue.review || issue.greg)
   host.innerHTML = `
-<section><h2>Waiting on a founder</h2>${review.map((issue) => line(issue, issue.greg ? 'Greg' : '')).join('') || none}</section>
-<section><h2>In progress</h2>${active.map((pull) => line(pull, pull.draft ? 'Draft' : 'In review')).join('') || none}</section>
-<section><h2>Finished in the last 7 days</h2>${merged.map((pull) => line(pull, dayLabel(dayOf(Date.parse(pull.merged_at))))).join('') || none}</section>
+${section(
+  'Waiting on a founder',
+  github.issues,
+  review.map((issue) => line(issue, issue.greg ? 'Greg' : ''))
+)}
+${section(
+  'In progress',
+  open,
+  active.map((pull) => line(pull, pull.draft ? 'Draft' : 'In review'))
+)}
+${section(
+  'Finished in the last 7 days',
+  closed,
+  merged.map((pull) => line(pull, dayLabel(dayOf(Date.parse(pull.merged_at)))))
+)}
 <section><h2>Open issues</h2><div class="filter"><input type="search" id="search" placeholder="Search title or number" aria-label="Search issues"><select id="area" aria-label="Area"><option value="">All</option></select></div><div class="dim" id="count" aria-live="polite"></div><div id="results"></div></section>`
   for (const area of [...new Set(issues.map((issue) => issue.area))].sort())
     $('area').add(new Option(area, area))
@@ -704,10 +755,9 @@ function renderWork() {
         (!$('area').value || issue.area === $('area').value) &&
         `${issue.number} ${issue.title}`.toLowerCase().includes(query)
     )
+    const total = `${issues.length}${github.issues.more ? '+' : ''}`
     $('count').textContent =
-      found.length === issues.length
-        ? `${issues.length} open`
-        : `${found.length} of ${issues.length}`
+      found.length === issues.length ? `${total} open` : `${found.length} of ${total}`
     $('results').innerHTML = found
       .map(
         (issue) =>

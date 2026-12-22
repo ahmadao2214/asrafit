@@ -41,6 +41,12 @@ export function audience(data, { withOurs }) {
     .map((person) => ({ ...person, ...training.get(person.id) }))
 }
 
+/** Bug reports from the accounts counted. Signed-out reports and deleted accounts stay in. */
+export function reports(data, { withOurs }) {
+  const ours = new Set(data.people.filter((person) => person.ours).map((person) => person.id))
+  return data.bugs.filter((bug) => withOurs || !ours.has(bug.userId))
+}
+
 /** One entry per finished workout in the given days. */
 export function finishesIn(people, days) {
   const wanted = new Set(days)
@@ -103,23 +109,27 @@ export function trainingNote(person) {
 }
 
 /**
- * Ticks per section, and whether invites are clear. That needs the list headed "Before inviting…"
- * to have boxes, and every box down to its end to be ticked. Anything else, such as a renamed
- * heading, holds.
+ * Ticks per section, and whether invites are clear. That needs exactly one heading starting with
+ * "Before inviting", boxes under it, and a tick in every box from the top of the page to the end of
+ * that part, smaller headings inside it included. Anything else holds.
  */
 export function launchState(sections) {
   const counted = sections.map((section) => {
     const checks = section.groups.flatMap((group) => group.checks)
     return { ...section, done: checks.filter((c) => c.done).length, total: checks.length }
   })
-  const gate = counted.findLastIndex((section) => /\binvit/i.test(section.title))
-  const upToGate = counted.slice(0, gate + 1)
+  const gates = counted.filter((section) => /^before inviting\b/i.test(section.title))
+  const found = gates.length === 1
+  const start = counted.indexOf(gates[0])
+  const next = counted.findIndex((section, i) => i > start && section.rank <= gates[0]?.rank)
+  const end = next < 0 ? counted.length : next
   return {
     sections: counted.filter((section) => section.total > 0),
+    found,
     clear:
-      gate >= 0 &&
-      counted[gate].total > 0 &&
-      upToGate.every((section) => section.done === section.total),
+      found &&
+      counted.slice(start, end).some((section) => section.total > 0) &&
+      counted.slice(0, end).every((section) => section.done === section.total),
   }
 }
 

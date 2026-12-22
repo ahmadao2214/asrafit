@@ -36,9 +36,10 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .four{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.four div{background:var(--soft);border-radius:10px;padding:10px;font-size:14px;font-weight:600}.four small{display:block;font-weight:400;color:var(--dim)}
 select,input{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#1f1f23);padding:0 12px;min-width:0}
 .filter{display:grid;grid-template-columns:1fr auto;gap:8px;margin:12px 0 4px}.issue{display:grid;grid-template-columns:30px 1fr;gap:8px;padding:11px 0;border-bottom:1px solid var(--line);text-decoration:none}.issue small{color:var(--dim)}.issue i{font-style:normal;font-size:13px;font-weight:600;color:var(--dim)}.issue i.P0,.issue i.P1{color:inherit}
-#results{max-height:440px;overflow:auto}
+#results,.scroll{max-height:440px;overflow:auto}
+.people li,.people header b,.check div,.issue span,.line span:first-child,h2,h3{overflow-wrap:anywhere;min-width:0}.line span:last-child{flex:none}
 [hidden]{display:none!important}
-@media(max-width:420px){.four{grid-template-columns:1fr 1fr}nav button{font-size:13px}}
+@media(max-width:420px){.four{grid-template-columns:1fr 1fr}nav button{font-size:13px;padding:0 2px;white-space:nowrap}}
 .btn{min-height:44px;padding:0 16px;border-radius:10px;background:light-dark(#242329,#ececf0);color:light-dark(#fff,#17171a);font-weight:600;text-align:center}.btn:disabled{opacity:.55;cursor:default}
 .refresh{display:flex;gap:8px;align-items:center;min-height:44px;font-size:13px;color:var(--dim)}.refresh svg{width:17px;height:17px}.refresh[aria-busy=true] svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
 .gate{max-width:360px;margin:14vh auto 0;display:grid;gap:12px}.gate form{display:grid;gap:12px}.gate input{width:100%;letter-spacing:.2em}.gate p{margin:0}.bad{color:light-dark(#b3261e,#ff9a90)}

@@ -108,6 +108,7 @@ export function sampleData(now = Date.now()) {
         at: now - DAY / 5,
       },
       { userId: null, isNew: false, severity: 'minor', platform: 'web', at: now - 3 * DAY },
+      { userId: people[7].id, isNew: true, severity: 'minor', platform: 'ios', at: now - DAY },
     ],
     help: [{ topic: 'support', at: now - 2 * DAY }],
     waitlist: { athletes: 10, parents: 1 },
@@ -120,6 +121,7 @@ export function sampleData(now = Date.now()) {
         sections: [
           {
             title: 'Before inviting friends and family',
+            rank: 2,
             groups: [
               {
                 title: 'Azhar',
@@ -141,6 +143,7 @@ export function sampleData(now = Date.now()) {
           },
           {
             title: 'Run the 48-hour test',
+            rank: 2,
             groups: [{ title: '', checks: [box('iPhone'), box('Android')] }],
           },
         ],
@@ -195,7 +198,10 @@ async function play(context, state) {
     return route.fulfill({ headers, json: state.data })
   })
   await context.route('https://api.github.com/**', (route) => {
-    const url = route.request().url()
+    const url = new URL(route.request().url())
+    // Closed pull requests come in two pages, the way GitHub links them
+    const second = url.searchParams.get('page') === '2'
+    const next = url.searchParams.get('state') === 'closed' && !second
     const pull = {
       title: 'Example: keyboard fix',
       html_url: 'https://github.com/',
@@ -203,8 +209,14 @@ async function play(context, state) {
       merged_at: new Date().toISOString(),
     }
     route.fulfill({
-      headers: { 'Access-Control-Allow-Origin': '*' },
-      json: url.includes('/issues') ? SAMPLE_ISSUES : [pull],
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': 'Link',
+        ...(next && { Link: `<${url}&page=2>; rel="next"` }),
+      },
+      json: url.pathname.endsWith('/issues')
+        ? SAMPLE_ISSUES.map((issue) => ({ ...issue, title: state.title ?? issue.title }))
+        : [{ ...pull, title: state.title ?? (second ? 'Example: from page two' : pull.title) }],
     })
   })
 }
@@ -232,8 +244,9 @@ async function check(base, out) {
     await page.goto(`${base}/founders`)
     return { context, page, problems }
   }
+  // A full-page picture resizes the page, which would show in the video
   const shot = (page, name) =>
-    out && page.screenshot({ path: path.join(out, `${name}.png`), fullPage: true })
+    out && page.screenshot({ path: path.join(out, `${name}.png`), fullPage: page.video() === null })
   const pause = (page, ms = 1100) => (out ? page.waitForTimeout(ms) : undefined)
   try {
     const data = sampleData()
@@ -271,15 +284,39 @@ async function check(base, out) {
     await pause(page, 1600)
     await finished.click()
     assert.equal(await people.count(), 0)
-    await page.getByRole('button', { name: /Bug reports/ }).click()
+    const bugs = page.getByRole('button', { name: /Bug reports/ })
+    assert.match(await bugs.innerText(), /1 new\s+1 already reviewed/)
+    await bugs.click()
     assert.deepEqual(await people.locator('b').allInnerTexts(), ['Jordan Example', 'Signed out'])
     await pause(page, 1600)
     assert.match(await page.getByRole('link', { name: /App errors/ }).innerText(), /Unknown/)
     await page.getByLabel('Include founder and test accounts').check()
     assert.match(await finished.innerText(), /^4/)
+    assert.match(await bugs.innerText(), /2 new/)
     await page.getByLabel('Include founder and test accounts').uncheck()
 
+    // Each bar opens its own list, and the button in use keeps its focus as the page redraws
+    const inUse = () => page.evaluate(() => document.activeElement?.dataset.key)
+    const today = page.locator('#active .col').last()
+    await today.locator('i.t').click()
+    assert.match(await page.locator('.people header').innerText(), /finished a workout/)
+    await today.click()
+    await today.focus()
+    await page.keyboard.press('Enter')
+    assert.match(await page.locator('.people header').innerText(), /used the app/)
+    assert.match(await inUse(), /^active-/)
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: /^Refresh/ }).waitFor()
+
     await page.getByRole('tab', { name: 'Usage' }).click()
+    const volume = page.locator('#volume .col').last()
+    await volume.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Close list' }).press('Enter')
+    assert.match(await inUse(), /^volume-/)
+    await volume.click()
+    await page.locator('#p2').getByRole('button', { name: '7 days' }).press('Enter')
+    assert.equal(await inUse(), 'p2-7')
     await page.locator('#p2').getByRole('button', { name: '28 days' }).click()
     await page.getByRole('button', { name: /^Today/ }).click()
     // Shown as text, not run
@@ -287,6 +324,7 @@ async function check(base, out) {
     await shot(page, '3-usage')
     await pause(page, 1600)
     await page.getByRole('tab', { name: 'Work' }).click()
+    await page.getByText('Example: from page two').waitFor()
     await page.getByLabel('Search issues').fill('warm')
     assert.equal(await page.locator('#count').innerText(), '1 of 2')
     await shot(page, '4-work')
@@ -302,6 +340,28 @@ async function check(base, out) {
     }
     assert.deepEqual(problems, [])
     await context.close()
+
+    // Long names and titles wrap on a small phone
+    const long = structuredClone(data)
+    long.people[0].name = 'x'.repeat(50)
+    long.launch.data.sections[0].groups[0].checks[1].text = 'convex/__tests__/'.repeat(8)
+    const small = await open(
+      { data: long, answer: { json: long }, title: 'app/components/workout/'.repeat(8) },
+      { viewport: { width: 320, height: 700 } }
+    )
+    for (const name of ['Go/no-go', 'Overview', 'Work']) {
+      await small.page.getByRole('tab', { name }).click()
+      if (name === 'Overview') await small.page.locator('#metrics button').nth(1).click()
+      if (name === 'Work') await small.page.getByLabel('Search issues').waitFor()
+      const wide = await small.page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll('.people ol, .scroll, #results')]
+          .filter((node) => node.scrollWidth > node.clientWidth)
+          .map((node) => node.className || node.id || 'page')
+      )
+      assert.deepEqual(wide, [], `long text overflows on ${name}`)
+      await shot(small.page, `6-long-${name.replace(/\W/g, '')}`)
+    }
+    await small.context.close()
 
     // What everyone else sees
     const cases = [
@@ -325,6 +385,8 @@ async function check(base, out) {
     await shared.page.getByLabel(/Code sent to/).fill('424242')
     await shared.page.getByRole('button', { name: 'Open the page' }).click()
     await shared.page.getByRole('tab', { name: 'Overview' }).click()
+    await shared.page.getByLabel('Include founder and test accounts').check()
+    await shared.page.locator('#p1').getByRole('button', { name: '28 days' }).click()
     await shared.page.locator('#metrics button').nth(1).click()
     await shared.page.getByText('Riley Sample').waitFor()
     swap.answer = { status: 401, body: '{"error":"signed_out"}' }
@@ -335,6 +397,16 @@ async function check(base, out) {
     assert.equal(left, false, 'names stayed on screen after the account changed')
     // Clerk still has a session, so its form would bounce back here forever
     await shared.page.getByRole('button', { name: 'Sign in again' }).waitFor()
+    // The next founder starts from the first tab, not from the last person's choices
+    swap.answer = undefined
+    await shared.page.evaluate(() => window.__clerkChanged({ session: { id: 'another-founder' } }))
+    await shared.page.getByRole('heading', { name: 'Hold' }).waitFor()
+    await shared.page.getByRole('tab', { name: 'Overview' }).click()
+    const start = await shared.page.evaluate(() => [
+      document.querySelector('#ours input').checked,
+      document.querySelector('#p1 [aria-pressed=true]').textContent,
+    ])
+    assert.deepEqual(start, [false, '7 days'])
     await shared.context.close()
 
     // A service that fails reads as unknown, never as zero

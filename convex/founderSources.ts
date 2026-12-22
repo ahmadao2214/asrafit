@@ -16,10 +16,11 @@ type Fetcher = typeof fetch
 
 const TIMEOUT_MS = 10_000
 
-async function getJson(fetcher: Fetcher, url: string, init: RequestInit): Promise<any> {
+async function getJson(fetcher: Fetcher, url: string, init: RequestInit) {
   const response = await fetcher(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
-  if (!response.ok) throw new Error(`status ${response.status}`)
-  return await response.json()
+  // Any other success, such as 202 or 206, means the answer isn't all there
+  if (response.status !== 200) throw new Error(`status ${response.status}`)
+  return { body: (await response.json()) as any, headers: response.headers }
 }
 
 async function source<T>(name: string, connected: boolean, read: () => Promise<T>) {
@@ -52,7 +53,7 @@ export const USAGE_COLUMNS = {
   history: screen('/history'),
   profile: screen('/profile'),
   settings: screen('/settings'),
-  science: screen('/training-science'),
+  science: screen('/training-science', '/training-science/index'),
   opened: action('workout_opened'),
   started: action('workout_started'),
   paused: action('workout_paused'),
@@ -65,6 +66,11 @@ export type UsageRow = {
   seenAt: number
   counts: Record<UsageKey, number>
 }
+
+const isDay = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
 
 const USAGE_KEYS = Object.keys(USAGE_COLUMNS) as UsageKey[]
 
@@ -82,19 +88,25 @@ GROUP BY distinct_id, day ORDER BY day DESC LIMIT ${MAX_USAGE_ROWS}`
 export function readUsage(env: Env, fetcher: Fetcher = fetch): Promise<Source<UsageRow[]>> {
   const key = env.POSTHOG_QUERY_KEY
   return source('PostHog', !!key, async () => {
-    const body = await getJson(fetcher, POSTHOG_QUERY_URL, {
+    const { body } = await getJson(fetcher, POSTHOG_QUERY_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: { kind: 'HogQLQuery', query: USAGE_QUERY } }),
     })
     // A cut-off answer would undercount without saying so
-    if (!Array.isArray(body?.results) || body.hasMore || body.results.length >= MAX_USAGE_ROWS)
+    if (
+      !Array.isArray(body?.results) ||
+      body.error ||
+      body.query_status?.complete === false ||
+      body.hasMore ||
+      body.results.length >= MAX_USAGE_ROWS
+    )
       throw new Error('incomplete result')
     return body.results.map((row: unknown[]): UsageRow => {
       const [userId, day, seenAt, ...counts] = row
       if (
         typeof userId !== 'string' ||
-        typeof day !== 'string' ||
+        !isDay(day) ||
         typeof seenAt !== 'number' ||
         counts.length !== USAGE_KEYS.length ||
         !counts.every((count) => typeof count === 'number')
@@ -128,11 +140,15 @@ export function readErrors(
 ): Promise<Source<{ count: number; more: boolean }>> {
   const token = env.SENTRY_READ_TOKEN
   return source('Sentry', !!token, async () => {
-    const issues = await getJson(fetcher, SENTRY_URL, {
+    const { body: issues, headers } = await getJson(fetcher, SENTRY_URL, {
       headers: { Authorization: `Bearer ${token}` },
     })
     if (!Array.isArray(issues)) throw new Error('unexpected answer')
-    return { count: issues.length, more: issues.length >= SENTRY_LIMIT }
+    const more =
+      issues.length >= SENTRY_LIMIT ||
+      /rel="next";\s*results="true"/.test(headers.get('link') ?? '')
+    if (more && issues.length === 0) throw new Error('incomplete result')
+    return { count: issues.length, more }
   })
 }
 
@@ -141,7 +157,8 @@ export function readErrors(
 /** `parent` boxes hold the boxes that follow them. */
 export type LaunchCheck = { text: string; done: boolean; parent: boolean }
 export type LaunchGroup = { title: string; checks: LaunchCheck[] }
-export type LaunchSection = { title: string; groups: LaunchGroup[] }
+/** A section with a higher `rank` than the one before it sits inside that one. */
+export type LaunchSection = { title: string; rank: number; groups: LaunchGroup[] }
 
 type Block = {
   id: string
@@ -182,31 +199,33 @@ export function launchSections(blocks: Block[]): LaunchSection[] {
   let owner = ''
 
   const add = (check: LaunchCheck) => {
-    if (sections.length === 0) sections.push({ title: '', groups: [] })
+    if (sections.length === 0) sections.push({ title: '', rank: 0, groups: [] })
     const { groups } = sections[sections.length - 1]
     let group = groups.find((g) => g.title === owner)
     if (!group) groups.push((group = { title: owner, checks: [] }))
     group.checks.push(check)
   }
 
-  const walk = (list: Block[]) => {
+  const walk = (list: Block[], depth = 0) => {
     for (const block of list) {
-      if (/^heading_\d$/.test(block.type)) {
-        sections.push({ title: plain(block).replace(/^\d+\s*·\s*/, ''), groups: [] })
+      const level = /^heading_(\d)$/.exec(block.type)?.[1]
+      if (level) {
+        sections.push({
+          title: plain(block).replace(/^\d+\s*[·.:)]\s*/, ''),
+          rank: depth * 10 + Number(level),
+          groups: [],
+        })
         owner = ''
-        walk(block.children ?? [])
       } else if (block.type === 'paragraph' && isBold(block)) {
         owner = plain(block)
-      } else if (block.type === 'to_do') {
+      }
+      if (block.type === 'to_do') {
         // A box with no words still has to be ticked
         const text = tidy(plain(block)) || 'Box with no text'
-        const inner = block.children ?? []
-        const parent = inner.some((child) => child.type === 'to_do')
+        const parent = (block.children ?? []).some((child) => child.type === 'to_do')
         add({ text, done: block.to_do.checked === true, parent })
-        walk(inner)
-      } else {
-        walk(block.children ?? [])
       }
+      walk(block.children ?? [], depth + 1)
     }
   }
   walk(blocks)
@@ -235,11 +254,19 @@ export function readLaunchList(
         if (++requests > MAX_NOTION_REQUESTS) throw new Error('page too large')
         const query = new URLSearchParams({ page_size: '100' })
         if (cursor) query.set('start_cursor', cursor)
-        const body = await getJson(
+        const { body } = await getJson(
           fetcher,
           `https://api.notion.com/v1/blocks/${encodeURIComponent(id)}/children?${query}`,
           { headers: { Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION } }
         )
+        // Missing any of these could hide a box that isn't ticked
+        if (
+          !Array.isArray(body?.results) ||
+          typeof body.has_more !== 'boolean' ||
+          (body.has_more && !body.next_cursor) ||
+          body.results.some((block: Block) => typeof block.has_children !== 'boolean')
+        )
+          throw new Error('incomplete result')
         blocks.push(...body.results)
         cursor = body.has_more ? body.next_cursor : null
       } while (cursor)

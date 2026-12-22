@@ -11,6 +11,7 @@ import {
   launchState,
   openIssues,
   personName,
+  reports,
   trainingNote,
   usageIn,
   usedApp,
@@ -110,6 +111,13 @@ describe('founder page people', () => {
     expect(usageIn({ usage: { status: 'failed' } }, data.people, ['2026-12-21'])).toBe(null)
   })
 
+  it('leaves our own bug reports out until asked, and keeps signed-out ones', () => {
+    const bugs = [{ userId: 'tester' }, { userId: 'bo' }, { userId: null }, { userId: 'gone' }]
+    const from = (withOurs) => reports({ ...data, bugs }, { withOurs }).map((bug) => bug.userId)
+    expect(from(false)).toEqual(['bo', null, 'gone'])
+    expect(from(true)).toHaveLength(4)
+  })
+
   it('describes each step a person reached', () => {
     const [ann, bo] = audience(data, { withOurs: false })
     expect(FUNNEL.map(([, test]) => [ann, bo].filter(test).length)).toEqual([2, 2, 1, 1])
@@ -122,6 +130,7 @@ describe('founder page people', () => {
 describe('founder page go/no-go', () => {
   const section = (title, ...done) => ({
     title,
+    rank: 2,
     groups: [{ title: '', checks: done.map((d) => ({ done: d })) }],
   })
 
@@ -140,6 +149,24 @@ describe('founder page go/no-go', () => {
       renamed: clear(section('Step one', true), section('Flyers', true)),
       above: clear(section('', false), section(before, true)),
     }).toEqual({ none: false, emptied: false, renamed: false, above: false })
+  })
+
+  it('counts smaller headings inside the part before inviting, and nothing after it', () => {
+    const under = (...done) => ({ ...section('Safety', ...done), rank: 3 })
+    expect({
+      open: clear(section(before, true), under(false), section('Flyers', false)),
+      ticked: clear(section(before, true), under(true), section('Flyers', false)),
+      onlyUnder: clear(section(before), under(true)),
+    }).toEqual({ open: false, ticked: true, onlyUnder: true })
+  })
+
+  it('holds when another heading mentions inviting, or two look like the one', () => {
+    expect({
+      after: clear(section(before), section('After inviting', true)),
+      onlyAfter: clear(section('After inviting', true)),
+      two: clear(section(before, true), section('Before inviting teams', true)),
+    }).toEqual({ after: false, onlyAfter: false, two: false })
+    expect(launchState([section('Step one', true)]).found).toBe(false)
   })
 
   it('lists only sections with boxes', () => {

@@ -284,6 +284,13 @@ describe('services beside Convex', () => {
   const row = ['user_a', '2026-12-21', 1797881029, ...columns.map((_, i) => i)]
   const env = { POSTHOG_QUERY_KEY: 'k', SENTRY_READ_TOKEN: 'k' }
 
+  it('counts the folder screens under both names the app sends', () => {
+    expect(USAGE_COLUMNS.today).toContain("'/(athlete)', '/(athlete)/index'")
+    expect(USAGE_COLUMNS.science).toContain(
+      "'/(athlete)/training-science', '/(athlete)/training-science/index'"
+    )
+  })
+
   it('reads PostHog rows by column', async () => {
     const result = await readUsage(env, answer({ results: [row], hasMore: false }))
     expect(result).toEqual({
@@ -302,6 +309,9 @@ describe('services beside Convex', () => {
   it.each([
     ['cut-off results', { results: [row], hasMore: true }, 200],
     ['a row of the wrong shape', { results: [row.slice(1)] }, 200],
+    ['an unfinished query', { results: [], query_status: { complete: false } }, 200],
+    ['a partial answer', { results: [] }, 206],
+    ['a day that is not a date', { results: [row.with(1, '2026-13-45')] }, 200],
     ['a refused key', {}, 403],
   ])('reports %s from PostHog as failed, not as zero', async (_name, body, status) => {
     expect(await readUsage(env, answer(body, status))).toEqual({ status: 'failed' })
@@ -316,6 +326,21 @@ describe('services beside Convex', () => {
       status: 'ok',
       data: { count: 100, more: true },
     })
+  })
+
+  it('reads Sentry’s next-page link, and never shows a partial answer as zero', async () => {
+    const linked = (issues: object[], status = 200) =>
+      (async () =>
+        new Response(JSON.stringify(issues), {
+          status,
+          headers: { link: '<https://sentry.io/x>; rel="next"; results="true"; cursor="0:100:0"' },
+        })) as unknown as typeof fetch
+    expect(await readErrors(env, linked([{}]))).toEqual({
+      status: 'ok',
+      data: { count: 1, more: true },
+    })
+    expect(await readErrors(env, linked([]))).toEqual({ status: 'failed' })
+    expect(await readErrors(env, answer([], 206))).toEqual({ status: 'failed' })
   })
 })
 
@@ -370,6 +395,7 @@ describe('the Notion checklist', () => {
     ).toEqual([
       {
         title: 'Before inviting',
+        rank: 2,
         groups: [
           {
             title: 'Azhar',
@@ -383,17 +409,45 @@ describe('the Notion checklist', () => {
       },
       {
         title: 'Run the test',
+        rank: 2,
         groups: [{ title: '', checks: [{ text: 'iPhone', done: false, parent: false }] }],
       },
       {
         title: 'Later',
+        rank: 2,
         groups: [{ title: '', checks: [{ text: 'Box with no text', done: false, parent: false }] }],
       },
       {
         title: 'Notes',
+        rank: 2,
         groups: [{ title: '', checks: [{ text: 'Tucked away', done: false, parent: false }] }],
       },
     ])
+  })
+
+  it('counts a box tucked under a bold name, and ranks a heading inside another below it', () => {
+    const sections = launchSections([
+      heading('Before inviting'),
+      box('first', true),
+      { ...bold('Greg'), children: [box('second')] },
+      { id: 't', type: 'toggle', children: [{ ...heading('Safety'), type: 'heading_1' }] },
+    ] as any)
+    expect(sections[0].groups.map((g) => [g.title, g.checks.length])).toEqual([
+      ['', 1],
+      ['Greg', 1],
+    ])
+    expect(sections[1].rank).toBeGreaterThan(sections[0].rank)
+  })
+
+  it.each([
+    ['says there is more without saying where', { has_more: true, next_cursor: null }],
+    ['does not say whether there is more', {}],
+    ['leaves out whether a box holds others', { has_more: false, drop: true }],
+  ])('reports a list that %s as failed', async (_name, { drop, ...rest }: any) => {
+    const { has_children, ...bare } = box('only', true)
+    const results = [drop ? bare : { ...bare, has_children }]
+    const env = { NOTION_READ_TOKEN: 'k', FOUNDER_LAUNCH_PAGE_ID: 'a'.repeat(32) }
+    expect(await readLaunchList(env, answer({ results, ...rest }))).toEqual({ status: 'failed' })
   })
 
   it('follows pages of blocks and nested boxes', async () => {
