@@ -171,10 +171,6 @@
       "slugs": ["trap_bar_carry"]
     },
     {
-      "clip": "trx_row",
-      "slugs": ["trx_row"]
-    },
-    {
       "clip": "wall_push_up",
       "slugs": ["wall_push_up"]
     },

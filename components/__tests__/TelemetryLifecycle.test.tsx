@@ -339,7 +339,7 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
     })
 
     it('never records for 14-17 or an unknown age, or before auth resolves', () => {
-      jest.replaceProperty(Platform, 'OS', 'android')
+      jest.replaceProperty(Platform, 'OS', 'ios')
       mockAuthState = loading
       const { rerender } = render(<TelemetryLifecycle />)
       mockAgeGroup = '14-17'
