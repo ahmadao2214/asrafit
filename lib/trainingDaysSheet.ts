@@ -253,12 +253,17 @@ export interface QuestionWords {
 export function questionWords({ week, workouts, answers }: DayConflict): QuestionWords {
   const asked = workouts.map(({ name, movedTo, reason, takenBy }) => {
     const workout = name ?? 'a workout'
-    const did = movedTo ? `you moved ${workout} to ${longDay(movedTo)}` : `you swapped in ${workout}`
+    const did = movedTo
+      ? `you moved ${workout} to ${longDay(movedTo)}`
+      : `you swapped in ${workout}`
     return reason === 'date_taken'
       ? `${did}, and your new days put ${takenBy ?? 'another workout'} there`
       : `${did}, and your new days have no place for it`
   })
-  const detail = (answer: DayConflict['answers'][number], other: DayConflict['answers'][number]) => {
+  const detail = (
+    answer: DayConflict['answers'][number],
+    other: DayConflict['answers'][number]
+  ) => {
     const theirs = new Set(other.week.map((w) => `${w.date} ${w.templateId}`))
     const own = answer.week.filter((w) => !theirs.has(`${w.date} ${w.templateId}`))
     const line = own.map((w) => `${w.name} on ${longDay(w.date)}`)

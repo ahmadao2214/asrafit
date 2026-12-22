@@ -97,7 +97,10 @@ export function useTrainingDays(userId: string | undefined) {
 
   const order = useMemo(
     () =>
-      dayOrder(savedPreview ?? preview, everyDay?.status === 'ready' ? everyDay.preview : undefined),
+      dayOrder(
+        savedPreview ?? preview,
+        everyDay?.status === 'ready' ? everyDay.preview : undefined
+      ),
     [savedPreview, preview, everyDay]
   )
   const question = draft && questionToShow(preview, draft.answered)

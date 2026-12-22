@@ -191,9 +191,7 @@ describe('Change training days from Profile', () => {
   it('saves what was shown, then Profile repeats when it starts', async () => {
     const { view, tap, pressSave, caption } = openSheet()
     tap('Sat')
-    expect(caption(6)).toHaveTextContent(
-      'Jan 26, added to your week'
-    )
+    expect(caption(6)).toHaveTextContent('Jan 26, added to your week')
     mockSave.mockImplementation(async () => {
       mockNow = {
         days: [1, 3, 5],
@@ -211,7 +209,9 @@ describe('Change training days from Profile', () => {
       fingerprint: expect.any(String),
     })
     expect(view.queryByTestId(`${SHEET}-week`)).toBeNull()
-    expect(view.getByTestId('profile-training-days-value')).toHaveTextContent('4 a week from Jan 21')
+    expect(view.getByTestId('profile-training-days-value')).toHaveTextContent(
+      '4 a week from Jan 21'
+    )
     const row = view.getByTestId('profile-training-days-explanation')
     expect(row).toHaveTextContent('New days start Mon, Jan 21: Mon, Wed, Fri and Sat.', {
       exact: false,

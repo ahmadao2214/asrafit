@@ -1,5 +1,13 @@
 import { api } from '../../convex/_generated/api'
-import { WEEKS_1_AND_2, at, clock, dayOf, set, setup, useClock } from '../../jest/trainingDaysFixture'
+import {
+  WEEKS_1_AND_2,
+  at,
+  clock,
+  dayOf,
+  set,
+  setup,
+  useClock,
+} from '../../jest/trainingDaysFixture'
 import {
   chosenDays,
   dayOrder,
