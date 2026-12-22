@@ -64,10 +64,11 @@ jest.mock('expo-auth-session', () => ({ makeRedirectUri: jest.fn(() => 'wanderfi
 
 const mockCreateUser = jest.fn(async (_args: unknown) => 'u1')
 const mockRecordTerms = jest.fn(async (_args: unknown) => null)
-const mockCompleteIntake = jest.fn(async (_args: unknown) => ({
+const mockSaved = async (_args: unknown) => ({
   keptExistingProgram: false,
   intakeResponseId: 'intake_1',
-}))
+})
+const mockCompleteIntake = jest.fn(mockSaved)
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: async () => null }),
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
@@ -185,6 +186,8 @@ const expectAskedAgain = async () => {
 const errors = jest.spyOn(console, 'error')
 beforeEach(() => {
   jest.clearAllMocks()
+  // Also an answer one test queued and never used.
+  mockCompleteIntake.mockReset().mockImplementation(mockSaved)
   errors.mockImplementation(() => {})
   mockClerk.signOut.mockImplementation(async () => become(null))
   ownSignIn.session = null
