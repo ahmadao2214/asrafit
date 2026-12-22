@@ -85,6 +85,7 @@ appId: com.offseason.asrafit
 # The same drag with the grips showing: only the strip under them is the list's
 - tapOn: 'Reorder exercises'
 - assertVisible: 'Reorder (?!exercises).+'
+- assertNotVisible: '${LAST_LIFT}'
 - takeScreenshot: native-detail-scroll-reorder
 - swipe:
     from:
@@ -106,10 +107,16 @@ appId: com.offseason.asrafit
           start: 60%, 65%
           end: 60%, 25%
 - assertVisible: '${LAST_LIFT}'
+# Back to the very top: scrolled a little, Done can sit under the status bar, and a tap
+# there opens Android's notifications
+- swipe:
+    start: 60%, 35%
+    end: 60%, 75%
 - repeat:
     times: 5
     while:
-      notVisible: 'Done reordering'
+      notVisible:
+        id: workout-detail-title
     commands:
       - swipe:
           start: 60%, 35%
