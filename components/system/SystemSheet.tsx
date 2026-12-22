@@ -659,11 +659,14 @@ export function SystemSheet({
                       // in the field that already has it.
                       onFocus: () => {
                         hasDragged.current = false
+                        if (revealThroughRef) scheduleReveal()
                       },
                       onLayout: (event) => {
                         scrollHeight.current = event.nativeEvent.layout.height
                         scheduleReveal()
                       },
+                      // An error under the field pushes the button down.
+                      onContentSizeChange: revealThroughRef ? scheduleReveal : undefined,
                     }
                   : null)}
                 {...(revealsThrough

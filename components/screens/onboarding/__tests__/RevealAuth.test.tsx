@@ -1,11 +1,11 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { StyleSheet, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { Svg } from 'react-native-svg'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
-import { hexWithAlpha } from '../../../system'
+import { hexWithAlpha, SystemSheet } from '../../../system'
 import { BugReporter } from '../../../feedback/BugAction'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
@@ -483,13 +483,39 @@ describe('SavePlanSheet sign-up steps', () => {
       <SavePlanSheet {...base} step="account" onCreateAccount={onCreateAccount} />,
       { wrapper: AllTheProviders }
     )
+    const password = account
+      .UNSAFE_getAllByType(TextInput)
+      .find((input) => input.props.testID === 'sheet-password')!
+    const focusPassword = (password.instance.focus = jest.fn())
     fireEvent.changeText(account.getByTestId('sheet-name'), 'Sam')
     fireEvent(account.getByTestId('sheet-name'), 'submitEditing')
+    expect(focusPassword).toHaveBeenCalledTimes(1)
     expect(onCreateAccount).not.toHaveBeenCalled()
     fireEvent.changeText(account.getByTestId('sheet-password'), 'a-long-password')
     fireEvent(account.getByTestId('sheet-password'), 'submitEditing')
     expect(onCreateAccount).toHaveBeenCalledWith({ name: 'Sam', password: 'a-long-password' })
   })
+
+  it('ignores the keyboard on the name and password steps while submitting', () => {
+    const onSubmitName = jest.fn()
+    const onCreateAccount = jest.fn()
+    const props = { ...base, isSubmitting: true, onSubmitName, onCreateAccount }
+    const view = render(<SavePlanSheet {...props} step="name" />, { wrapper: AllTheProviders })
+    fireEvent(view.getByTestId('sheet-name'), 'submitEditing')
+    view.rerender(<SavePlanSheet {...props} step="account" />)
+    fireEvent(view.getByTestId('sheet-password'), 'submitEditing')
+    expect(onSubmitName).not.toHaveBeenCalled()
+    expect(onCreateAccount).not.toHaveBeenCalled()
+  })
+
+  // Each step's button has to reach the sheet, or it sits behind the keyboard (#457).
+  it.each(['choose', 'name', 'account'] as const)(
+    'gives the sheet the %s button to keep above the keyboard',
+    (step) => {
+      const view = render(<SavePlanSheet {...base} step={step} />, { wrapper: AllTheProviders })
+      expect(view.UNSAFE_getByType(SystemSheet).props.revealThroughRef?.current).toBeTruthy()
+    }
+  )
 
   it('guards email submit and Change email while isSubmitting is true', () => {
     const onSubmitEmail = jest.fn()

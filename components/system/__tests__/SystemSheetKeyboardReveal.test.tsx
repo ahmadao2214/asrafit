@@ -370,17 +370,39 @@ describe('SystemSheet revealThroughRef', () => {
     expect(type('ios', 200).scrollTo).not.toHaveBeenCalled()
   })
 
-  it('follows an iPhone button that an error pushes down, until the athlete scrolls', () => {
-    const { scroll, scrollTo } = type('ios', 420)
-    const grow = () =>
-      act(() => {
-        scroll().props.onContentSizeChange(320, 800)
-      })
+  it('checks again when the athlete moves to another Android field', () => {
+    const { getByTestId, scrollTo, settle } = type('android', 420)
     scrollTo.mockClear()
-    grow()
-    expect(scrollTo).toHaveBeenCalledTimes(1)
-    fireEvent(scroll(), 'scrollBeginDrag')
-    grow()
-    expect(scrollTo).toHaveBeenCalledTimes(1)
+    fireEvent(getByTestId('field'), 'focus', { nativeEvent: {} })
+    settle()
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 420 - KEYBOARD, animated: false })
   })
+
+  it('adds no checks to an Android sheet without the ref', () => {
+    const { getByTestId, scroll, scrollTo, settle } = type('android', null)
+    scrollTo.mockClear()
+    fireEvent(getByTestId('field'), 'focus', { nativeEvent: {} })
+    settle()
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scroll().props.onContentSizeChange).toBeUndefined()
+  })
+
+  it.each(['ios', 'android'] as const)(
+    'follows a button that an error pushes down on %s, until the athlete scrolls',
+    (os) => {
+      const { scroll, scrollTo, settle } = type(os, 420)
+      const grow = () => {
+        act(() => {
+          scroll().props.onContentSizeChange(320, 800)
+        })
+        settle()
+      }
+      scrollTo.mockClear()
+      grow()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      fireEvent(scroll(), 'scrollBeginDrag')
+      grow()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+    }
+  )
 })

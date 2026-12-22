@@ -405,7 +405,7 @@ function SavePlanSheetInner({
   // keystroke dropped characters on iOS.
   const account = useRef({ name: '', password: '' })
   const passwordRef = useRef<TextInputInstance>(null)
-  /** The open step's button, kept above the iPhone keyboard with the field (#457). */
+  /** The open step's button, kept above the keyboard with the field (#457). */
   const submitRef = useRef<ViewInstance>(null)
 
   useEffect(() => {
