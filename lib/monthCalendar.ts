@@ -88,11 +88,13 @@ export function monthGrid(month: number): MonthGrid {
   }
 }
 
-/** The instants a month's grid runs between, days of the months beside it included. */
-export function gridRange(month: number): { from: number; to: number } {
-  const { top, weeks } = monthGrid(month)
-  return { from: startOf(top), to: startOf(top + weeks * 7) }
+/** The instants from the start of one local day to the end of another. */
+export function daysRange(first: number, last: number): { from: number; to: number } {
+  return { from: startOf(first), to: startOf(last + 1) }
 }
+
+/** How many marks there is room for on one day. */
+export const MARKS_A_DAY = 3
 
 /** `December 2026`, or `Dec 2026` where there is little room. */
 export function monthTitle(month: number, short = false): string {

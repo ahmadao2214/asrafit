@@ -7,7 +7,7 @@ import {
   dayLabel,
   dayOf,
   dayTitle,
-  gridRange,
+  daysRange,
   monthGrid,
   monthName,
   monthOf,
@@ -35,13 +35,19 @@ export function blockRange(block: number): { from: number; to: number } {
   return { from: block * HISTORY_BLOCK_MS, to: (block + 1) * HISTORY_BLOCK_MS }
 }
 
-/** Whether a month's grid needs a workout from one of these blocks. */
-export function monthNeedsBlock(month: number, blocks: readonly number[]): boolean {
-  const grid = gridRange(month)
+/** Whether one of these blocks holds part of these days, `first` and `last` included. */
+export function daysNeedBlock(first: number, last: number, blocks: readonly number[]): boolean {
+  const days = daysRange(first, last)
   return blocks.some((block) => {
     const { from, to } = blockRange(block)
-    return from < grid.to && to > grid.from
+    return from < days.to && to > days.from
   })
+}
+
+/** The same for a month's own dates, without the days beside them in its grid. */
+export function monthNeedsBlock(month: number, blocks: readonly number[]): boolean {
+  const { first, last } = monthGrid(month)
+  return daysNeedBlock(first, last, blocks)
 }
 
 /** One session in the calendar and the list under it. */
@@ -107,9 +113,12 @@ export function sessionMinutes(seconds: number | undefined): number | null {
   return Math.max(1, Math.round(seconds / 60))
 }
 
-/** When a session counts: when it finished, or when it started if it never did. */
+/**
+ * When a session counts: when it finished, or when it started if it never
+ * did. The status decides, in case one not finished carries a finish time.
+ */
 function placedAt(row: HistorySessionRow): number {
-  return row.completedAt ?? row.startedAt
+  return row.status === 'completed' ? (row.completedAt ?? row.startedAt) : row.startedAt
 }
 
 /**
@@ -217,7 +226,7 @@ export function historyOverview({
     heading,
     streak: !missing && streak >= 2 ? `${streak} weeks on plan` : null,
     total: missing ? null : totalLine(finished, placed.length - finished.length, today),
-    firstDay: missing ? dayOf(firstAt) : Math.min(...placed.map(({ day }) => day)),
+    firstDay: Math.min(...placed.map(({ day }) => day), ...(missing ? [dayOf(firstAt)] : [])),
     doneByMonth,
   }
 }

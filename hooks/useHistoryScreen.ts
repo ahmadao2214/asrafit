@@ -4,6 +4,7 @@ import { api } from '../convex/_generated/api'
 import type { HistoryScreenProps } from '../components/screens/record/HistoryScreen'
 import {
   blockRange,
+  daysNeedBlock,
   historyBlocks,
   historyList,
   historyOverview,
@@ -13,7 +14,9 @@ import {
   type HistorySession,
   type HistorySessionRow,
 } from '../lib/historyScreen'
-import { dayOf, monthGrid, monthOf } from '../lib/monthCalendar'
+import { MARKS_A_DAY, dayOf, monthGrid, monthOf } from '../lib/monthCalendar'
+import { weekOf, weekStart } from '../lib/weeksOnPlan'
+import { useAppInForeground } from './appForeground'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
 import { useCrossOff } from './useCrossOff'
@@ -81,6 +84,7 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   const { user, isLoading: authLoading } = useAuth()
   const { sport, scheme, sportPending } = useAthleteTheme()
   const focused = useScreenFocused()
+  const inFront = useAppInForeground()
   // The athlete's local day, so weeks follow their calendar
   const now = useCurrentDate()
   const today = dayOf(now.getTime())
@@ -96,18 +100,21 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   // day of a month moves on with the calendar
   const [chosenMonth, setChosenMonth] = useState<number | null>(null)
   const month = chosenMonth ?? thisMonth
-  const [pickedDay, setPickedDay] = useState<number | null>(null)
-  // A day the shown month has no room for isn't picked any more
+  const [selectedDay, setSelectedDay] = useState<number | null>(null)
+  // Midnight can move the calendar on from under a picked day: let go of it
   const grid = monthGrid(month)
-  const selectedDay =
-    pickedDay !== null && pickedDay >= grid.top && pickedDay < grid.top + grid.weeks * 7
-      ? pickedDay
-      : null
+  if (
+    selectedDay !== null &&
+    (selectedDay < grid.top || selectedDay >= grid.top + grid.weeks * 7)
+  ) {
+    setSelectedDay(null)
+  }
   const [choosing, setChoosing] = useState(false)
 
-  // This month is what History is for, so without it there is no screen. As
-  // useQuery does: the screen's error boundary takes it.
-  if (loaded?.error && monthNeedsBlock(thisMonth, loaded.failed)) throw loaded.error
+  // This month and this week are what History is for, so without them there is
+  // no screen. As useQuery does: the screen's error boundary takes it.
+  const needed = Math.min(monthGrid(thisMonth).first, weekStart(weekOf(today)))
+  if (loaded?.error && daysNeedBlock(needed, today, loaded.failed)) throw loaded.error
 
   // `now` changes when the app comes back to the front, so every workout is
   // put on its day again where the athlete is now
@@ -141,7 +148,13 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
       },
       doneIn: (m: number) =>
         monthNeedsBlock(m, failed) ? null : (overview.doneByMonth.get(m) ?? 0),
-      finishedToday: all.filter((s) => s.status === 'done' && s.day === today).map((s) => s.id),
+      /** A day of the month beside it can be missing where the month itself isn't. */
+      isLoaded: (day: number) => !daysNeedBlock(day, day, failed),
+      /** Those with a cross on the calendar. */
+      finishedToday: all
+        .filter((s) => s.status === 'done' && s.day === today)
+        .slice(0, MARKS_A_DAY)
+        .map((s) => s.id),
     }
   }, [outline, loaded, now, resumableId, today])
 
@@ -154,22 +167,22 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   const crossOff = useCrossOff({
     athleteId: user?._id,
     sessionIds: history?.finishedToday ?? NONE,
-    visible: focused && !loading && month === thisMonth && !choosing,
+    visible: focused && inFront && !loading && month === thisMonth && !choosing,
   })
   // It is still to come and the athlete left another month, or the list of
   // months, open: turn to it on arrival
-  const waiting = crossOff !== null && !crossOff.drawing
+  const waiting = crossOff !== null && crossOff.heldBack.length > 0
   useEffect(() => {
     if (!focused || !waiting) return
     setChosenMonth(null)
-    setPickedDay(null)
+    setSelectedDay(null)
     setChoosing(false)
   }, [focused, waiting])
 
   const onChangeMonth = useCallback(
     (next: number) => {
       setChosenMonth(next === thisMonth ? null : next)
-      setPickedDay((day) => {
+      setSelectedDay((day) => {
         const { first, last } = monthGrid(next)
         return day !== null && day >= first && day <= last ? day : null
       })
@@ -177,12 +190,12 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
     [thisMonth]
   )
   const onSelectDay = useCallback(
-    (day: number) => setPickedDay((was) => (was === day ? null : day)),
+    (day: number) => setSelectedDay((was) => (was === day ? null : day)),
     []
   )
   const onReturn = useCallback(() => {
     setChosenMonth(null)
-    setPickedDay(null)
+    setSelectedDay(null)
   }, [])
   const rows = loaded?.rows
   const onOpenSession = useCallback(
@@ -200,7 +213,7 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   } else if (!history) {
     state = { kind: 'empty' }
   } else {
-    const { overview, sessionsOf, doneIn } = history
+    const { overview, sessionsOf, doneIn, isLoaded } = history
     state = {
       kind: 'calendar',
       props: {
@@ -217,12 +230,13 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
         onSelectDay,
         onReturn,
         sessionsOf,
+        isLoaded,
         doneIn,
         list: historyList({
           month,
           today,
           selectedDay,
-          sessions: sessionsOf(month),
+          sessions: selectedDay === null || isLoaded(selectedDay) ? sessionsOf(month) : undefined,
           done: doneIn(month),
         }),
         crossOff,

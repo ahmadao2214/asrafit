@@ -1,4 +1,5 @@
 import React from 'react'
+import { AppState } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -382,6 +383,32 @@ describe('History tab', () => {
       expect(view.queryByText(/No workouts/)).toBeNull()
     })
 
+    // The block before the one with July 1 at 00:00 UTC in it ends in June or
+    // on July 1 where the test runs, and July's first row shows June 28 to 30
+    const july = (date: number) => {
+      const edge = new Date(2027, 6, 1).getTime()
+      mockSessions = [
+        session({ startedAt: new Date(2027, 6, date, 9).getTime() }),
+        session({ _id: 'may', startedAt: new Date(2027, 4, 5).getTime() }),
+      ]
+      jest.setSystemTime(new Date(2027, 6, date, 12))
+      mockBlock = (from, to) =>
+        from < edge && to <= edge + 24 * 60 * 60 * 1000 ? new Error('down') : undefined
+    }
+
+    it('shows this month when only the days beside it are missing, and says so on them', async () => {
+      july(14)
+      const view = await renderPage()
+      expect(view.getByTestId('history-heading')).toHaveTextContent('1 of 3 this week')
+      expect(
+        view.getByRole('button', { name: /^Wednesday, July 14, today\. 1 workout/ })
+      ).toBeTruthy()
+      const june = "Tuesday, June 29. These workouts didn't load."
+      fireEvent.press(view.getByRole('button', { name: june }))
+      expect(view.getByTestId('history-list-title')).toHaveTextContent('Tuesday, June 29')
+      expect(view.getByText("These workouts didn't load.")).toBeTruthy()
+    })
+
     it('leaves it to the error screen when this month is the one missing', async () => {
       mockSessions = longAgo()
       mockBlock = (from) => (from > at(6, 1) ? new Error('down') : undefined)
@@ -412,6 +439,9 @@ describe('History tab', () => {
     await act(async () => jest.advanceTimersByTime(2 * 60_000))
     expect(view.getByTestId('history-calendar-title')).toHaveTextContent('December 2026')
     expect(view.getByTestId('history-list-title')).toHaveTextContent('This week')
+    // And it doesn't come back with its month
+    fireEvent.press(view.getByTestId('history-calendar-previous'))
+    expect(view.getByTestId('history-list-title')).toHaveTextContent('1 workout in November')
   })
 
   describe("today's cross", () => {
@@ -420,6 +450,9 @@ describe('History tab', () => {
     })
     const drawing = (view: ReturnType<typeof render>) =>
       view.queryAllByTestId('calendar-cross-drawing', { includeHiddenElements: true }).length
+    const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms))
+    /** What the device was asked to remember, each time. */
+    const remembered = () => mockRemember.mock.calls.map(([, ids]) => ids)
 
     it('waits for the calendar itself, not just the screen', async () => {
       mockSessions = [session()]
@@ -429,6 +462,7 @@ describe('History tab', () => {
       expect(mockRemember).not.toHaveBeenCalled()
       mockCurrent = null
       view.rerender(<HistoryPage />)
+      await wait(450)
       expect(drawing(view)).toBe(1)
     })
 
@@ -442,24 +476,89 @@ describe('History tab', () => {
       mockFocused = true
       view.rerender(<HistoryPage />)
       expect(view.queryByTestId('history-calendar-months')).toBeNull()
+      await wait(450)
       expect(drawing(view)).toBe(1)
     })
 
-    it('draws every workout finished since the last visit, and only those', async () => {
+    it('is still to come when the list of months covers it before it starts', async () => {
+      mockSessions = [session(), session({ _id: 'oct', startedAt: at(10, 6) })]
+      const view = await renderPage()
+      await wait(100)
+      fireEvent.press(view.getByTestId('history-calendar-choose-month'))
+      await wait(2000)
+      expect([drawing(view), remembered()]).toEqual([0, []])
+      fireEvent.press(view.getByTestId('history-calendar-choose-month'))
+      await wait(450)
+      expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
+    })
+
+    it('waits for the app to come back to the front', async () => {
+      const { currentState, addEventListener } = AppState
+      const listeners = new Set<(state: string) => void>()
+      AppState.addEventListener = ((_event: string, listener: (state: string) => void) => {
+        listeners.add(listener)
+        return { remove: () => listeners.delete(listener) }
+      }) as never
+      const move = (state: string) =>
+        act(async () => {
+          Object.assign(AppState, { currentState: state })
+          listeners.forEach((listener) => listener(state))
+        })
+      try {
+        const view = await renderPage()
+        await move('background')
+        // Finished on another device, and synced while the app was away
+        mockSessions = [session()]
+        view.rerender(<HistoryPage />)
+        await wait(2000)
+        expect(remembered()).toEqual([])
+        await move('active')
+        await wait(450)
+        expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
+      } finally {
+        Object.assign(AppState, { currentState, addEventListener })
+      }
+    })
+
+    it('keeps the ones before it, so travel cannot bring one back', async () => {
+      mockCrossedOff = ['yesterday']
+      mockSessions = [session()]
+      await renderPage()
+      await wait(450)
+      expect(remembered()).toEqual([['session_1', 'yesterday']])
+    })
+
+    it('draws every workout finished since the last visit, one by one, and only those', async () => {
       const today = ['a', 'b', 'c'].map((_id, i) => session({ _id, startedAt: at(11, 25, 6 + i) }))
       mockCrossedOff = ['a']
       mockSessions = today
       const view = await renderPage()
-      expect(drawing(view)).toBe(2)
-      expect(mockRemember.mock.calls).toEqual([['user_1', ['c', 'b', 'a']]])
+      await wait(450)
+      expect([drawing(view), remembered()]).toEqual([1, [['c', 'a']]])
+      await wait(400)
+      expect([drawing(view), remembered().slice(1)]).toEqual([1, [['b', 'c', 'a']]])
+      await wait(1000)
+      expect([drawing(view), remembered().length]).toEqual([0, 2])
+    })
+
+    it('counts only the workouts there is room to cross off', async () => {
+      mockSessions = ['a', 'b', 'c', 'd'].map((_id, i) =>
+        session({ _id, startedAt: at(11, 25, 6 + i) })
+      )
+      const view = await renderPage()
+      let crosses = 0
+      for (let i = 0; i < 5; i++) {
+        await wait(400)
+        crosses += drawing(view)
+      }
+      expect([crosses, remembered().at(-1)]).toEqual([3, ['b', 'c', 'd']])
     })
 
     it('draws itself the first time, once, and is remembered for this athlete', async () => {
       mockSessions = [session()]
       const view = await renderPage()
-      expect(
-        view.getByTestId('calendar-cross-drawing', { includeHiddenElements: true })
-      ).toBeTruthy()
+      await wait(450)
+      expect(drawing(view)).toBe(1)
       expect(mockRemember.mock.calls).toEqual([['user_1', ['session_1']]])
       act(() => jest.advanceTimersByTime(2000))
       expect(
@@ -477,6 +576,7 @@ describe('History tab', () => {
       mockSessions = [session()]
       arrange()
       const view = await renderPage()
+      await wait(450)
       expect(view.getByTestId('history-calendar')).toBeTruthy()
       expect(
         view.queryByTestId('calendar-cross-drawing', { includeHiddenElements: true })
@@ -495,9 +595,8 @@ describe('History tab', () => {
       mockFocused = true
       view.rerender(<HistoryPage />)
       expect(view.getByTestId('history-calendar-title')).toHaveTextContent('November 2026')
-      expect(
-        view.getByTestId('calendar-cross-drawing', { includeHiddenElements: true })
-      ).toBeTruthy()
+      await wait(450)
+      expect(drawing(view)).toBe(1)
     })
   })
 

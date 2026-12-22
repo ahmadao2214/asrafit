@@ -72,16 +72,13 @@ export const RowMark = memo(function RowMark({ id, done }: { id: string; done: b
   )
 })
 
-/** A beat for the athlete to find the day, then two quick pulls of the hand. */
+/** Two quick pulls of the hand. */
 const PULLS = [
-  { delay: 420, duration: 130 },
-  { delay: 580, duration: 150 },
+  { delay: 0, duration: 130 },
+  { delay: 160, duration: 150 },
 ] as const
-/** How long a second cross waits for the first. */
-const NEXT_CROSS_MS = 380
-/** From mounting to the last finished cross, with a frame to spare. */
-export const crossOffMs = (crosses: number) =>
-  PULLS[1].delay + PULLS[1].duration + 50 + (crosses - 1) * NEXT_CROSS_MS
+/** From mounting to the finished cross, with a frame to spare. */
+export const CROSS_MS = PULLS[1].delay + PULLS[1].duration + 50
 
 const REACH = 20
 
@@ -94,14 +91,11 @@ export function CrossBeingDrawn({
   x,
   y,
   ground,
-  order,
 }: {
   strokes: readonly InkStroke[]
   x: number
   y: number
   ground: ColorTokens
-  /** Which one this is, when more than one is crossed off. */
-  order: number
 }) {
   return (
     <View
@@ -116,7 +110,7 @@ export function CrossBeingDrawn({
           x={x}
           y={y}
           ground={ground}
-          delay={PULLS[index].delay + order * NEXT_CROSS_MS}
+          delay={PULLS[index].delay}
           duration={PULLS[index].duration}
         />
       ))}

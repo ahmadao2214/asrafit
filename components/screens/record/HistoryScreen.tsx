@@ -71,6 +71,8 @@ export interface HistoryScreenProps {
   onReturn: () => void
   /** The sessions in a month's grid. Undefined when they didn't load. */
   sessionsOf: (month: number) => readonly HistorySession[] | undefined
+  /** Whether a day's workouts loaded. */
+  isLoaded: (day: number) => boolean
   doneIn: (month: number) => number | null
   list: HistoryList
   crossOff?: CrossOff | null
@@ -160,6 +162,7 @@ export function HistoryScreen({
   onSelectDay,
   onReturn,
   sessionsOf,
+  isLoaded,
   doneIn,
   list,
   crossOff = null,
@@ -214,7 +217,7 @@ export function HistoryScreen({
         returnLabel="This week"
         marksOf={sessionsOf}
         doneIn={doneIn}
-        labelOf={(day, marks) => historyDayLabel(day, today, marks)}
+        labelOf={(day, marks) => historyDayLabel(day, today, isLoaded(day) ? marks : undefined)}
         crossOff={crossOff}
         testID={`${testID}-calendar`}
       />

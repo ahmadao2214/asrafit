@@ -3,7 +3,7 @@ import {
   dayLabel,
   dayOf,
   dayTitle,
-  gridRange,
+  daysRange,
   monthGrid,
   monthOf,
   monthTitle,
@@ -65,9 +65,9 @@ describe('monthGrid', () => {
     expect(monthOf(leap.last)).toBe(month(2028, 2))
   })
 
-  it('covers its grid from local midnight to local midnight', () => {
-    const { from, to } = gridRange(month(2026, 11))
+  it('runs from local midnight to local midnight', () => {
+    const { from, to } = daysRange(day(2026, 11, 1), day(2026, 11, 30))
     expect(new Date(from)).toEqual(new Date(2026, 10, 1))
-    expect(new Date(to)).toEqual(new Date(2026, 11, 6))
+    expect(new Date(to)).toEqual(new Date(2026, 11, 1))
   })
 })

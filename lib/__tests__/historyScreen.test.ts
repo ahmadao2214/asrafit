@@ -1,6 +1,7 @@
 import {
   HISTORY_BLOCK_MS,
   blockRange,
+  daysNeedBlock,
   historyBlocks,
   historyDayLabel,
   historyList,
@@ -90,6 +91,20 @@ describe('toHistorySessions', () => {
       row({ ...times, completedAt: undefined, status: 'abandoned' }),
     ])
     expect(quit.dateLabel).toBe('Tue, Nov 24')
+  })
+
+  it('goes by the status when one not finished carries a finish time', () => {
+    const quit = row({ status: 'abandoned', startedAt: time(10, 1), completedAt: time(11, 1) })
+    expect(toHistorySessions([quit])[0].day).toBe(day(10, 1))
+    const overview = (firstAt?: number) =>
+      historyOverview({
+        rows: [quit],
+        plan: { userProgramId: 'now', workoutsPerWeek: 3 },
+        now: NOW,
+        firstAt,
+      })
+    expect(overview()?.firstDay).toBe(day(10, 1))
+    expect(overview(time(11, 1))?.firstDay).toBe(day(10, 1))
   })
 
   it('dates a row the way its review does', () => {
@@ -314,6 +329,16 @@ describe('the blocks History loads in', () => {
     expect(monthNeedsBlock(monthOf(dayOf(from)), [block])).toBe(true)
     expect(monthNeedsBlock(monthOf(dayOf(to)) + 2, [block])).toBe(false)
     expect(monthNeedsBlock(monthOf(dayOf(from)), [])).toBe(false)
+  })
+
+  it('leave out the month whose grid only borrows a day from them', () => {
+    // A block's last instant, and the first day after it
+    const block = historyBlocks(time(6, 15), time(6, 15))[0]
+    const { to } = blockRange(block)
+    const last = dayOf(to - 1)
+    expect(daysNeedBlock(last, last, [block])).toBe(true)
+    expect(daysNeedBlock(last + 1, last + 40, [block])).toBe(false)
+    expect(daysNeedBlock(last - 3, last + 40, [block])).toBe(true)
   })
 })
 

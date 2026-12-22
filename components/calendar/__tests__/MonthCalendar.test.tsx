@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { ScrollView } from 'react-native'
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -8,7 +9,8 @@ import { SystemThemeProvider, TextScalePreview } from '../../system'
 import { MonthCalendar, type CalendarMark, type MonthCalendarProps } from '../MonthCalendar'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/reanimatedMock'))
-jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+let mockReduced = true
+jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced }))
 
 const TODAY = dateToDayNumber('2026-12-17')
 const FIRST = dateToDayNumber('2025-11-12')
@@ -123,6 +125,114 @@ describe('MonthCalendar', () => {
     }
   })
 
+  describe('where the pages are', () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => {
+      jest.useRealTimers()
+      mockReduced = true
+    })
+    const pagerOf = (view: ReturnType<typeof render>) => {
+      const pager = view.getByTestId('calendar-pager')
+      const { instance } = view
+        .UNSAFE_getAllByType(ScrollView)
+        .find((node) => node.props.testID === 'calendar-pager')!
+      const scrollTo = instance.scrollTo as jest.Mock
+      scrollTo.mockClear()
+      return {
+        scrollTo,
+        resize: (width: number) =>
+          fireEvent(pager, 'layout', { nativeEvent: { layout: { width } } }),
+        scroll: (x: number) =>
+          fireEvent.scroll(pager, { nativeEvent: { contentOffset: { x, y: 0 } } }),
+        touch: () => {
+          fireEvent(pager, 'touchStart')
+          fireEvent(pager, 'touchEnd')
+        },
+        drag: () => fireEvent(pager, 'scrollBeginDrag'),
+      }
+    }
+    const shown = (view: ReturnType<typeof render>) => [
+      view.getByTestId('calendar-title').props.children,
+      view.getByTestId('calendar-page').props.style.width,
+    ]
+    const PAGES = DECEMBER - monthOf(FIRST)
+
+    it('slides one month, and jumps further or with Reduce Motion', () => {
+      mockReduced = false
+      const view = render(<Calendar />)
+      const { scrollTo, resize, scroll } = pagerOf(view)
+      resize(400)
+      scroll(PAGES * 400)
+      scrollTo.mockClear()
+      fireEvent.press(view.getByTestId('calendar-previous'))
+      expect(scrollTo.mock.calls).toEqual([[{ x: (PAGES - 1) * 400, animated: true }]])
+      scroll((PAGES - 1) * 400)
+      scrollTo.mockClear()
+      fireEvent.press(view.getByTestId('calendar-choose-month'))
+      fireEvent.press(view.getByTestId(`calendar-month-${monthOf(FIRST)}`))
+      expect(scrollTo.mock.calls).toEqual([[{ x: 0, animated: false }]])
+      scroll(0)
+      scrollTo.mockClear()
+      mockReduced = true
+      fireEvent.press(view.getByTestId('calendar-next'))
+      expect(scrollTo.mock.calls).toEqual([[{ x: 400, animated: false }]])
+    })
+
+    it('ends a turn exactly on its page when it stops short', () => {
+      mockReduced = false
+      const view = render(<Calendar />)
+      const { scrollTo, resize, scroll } = pagerOf(view)
+      resize(400)
+      scroll(PAGES * 400)
+      fireEvent.press(view.getByTestId('calendar-previous'))
+      scroll((PAGES - 0.94) * 400)
+      scrollTo.mockClear()
+      act(() => jest.advanceTimersByTime(1000))
+      expect(scrollTo.mock.calls).toEqual([[{ x: (PAGES - 1) * 400, animated: false }]])
+    })
+
+    it.each(['touch', 'drag'] as const)(
+      'stays on its month when a %s comes before a new width has settled',
+      (hand) => {
+        const view = render(<Calendar />)
+        const pager = pagerOf(view)
+        pager.resize(750)
+        pager.scroll(PAGES * 750)
+        pager.scrollTo.mockClear()
+        pager.resize(375)
+        expect(pager.scrollTo.mock.calls).toEqual([[{ x: PAGES * 375, animated: false }]])
+        pager[hand]()
+        act(() => jest.advanceTimersByTime(2000))
+        expect(shown(view)).toEqual(['Dec 2026', 375])
+      }
+    )
+
+    it.each(['touch', 'drag'] as const)(
+      'stays on its month when a %s comes as an earlier month appears',
+      (hand) => {
+        const view = render(<Calendar firstDay={TODAY} />)
+        const pager = pagerOf(view)
+        pager.resize(400)
+        pager.scrollTo.mockClear()
+        view.rerender(<Calendar firstDay={TODAY - 20} />)
+        expect(pager.scrollTo.mock.calls).toEqual([[{ x: 400, animated: false }]])
+        pager[hand]()
+        act(() => jest.advanceTimersByTime(2000))
+        expect(shown(view)).toEqual(['December 2026', 400])
+      }
+    )
+
+    it('never lands past the last month', () => {
+      const view = render(<Calendar />)
+      const pager = pagerOf(view)
+      pager.resize(400)
+      pager.drag()
+      pager.scroll((PAGES + 3) * 400)
+      act(() => jest.advanceTimersByTime(2000))
+      expect(shown(view)).toEqual(['December 2026', 400])
+    })
+  })
+
   describe('a swipe still settling', () => {
     beforeEach(() => jest.useFakeTimers())
     afterEach(() => jest.useRealTimers())
@@ -178,12 +288,27 @@ describe('MonthCalendar', () => {
       `day ${TODAY}, unknown marks`
     )
     fireEvent.press(view.getByTestId('calendar-choose-month'))
-    const december = view.getByRole('button', { name: 'December 2026, not loaded' })
-    // Native reads the state, the web only this attribute
-    expect(december.props['aria-pressed'] ?? december.props.accessibilityState).toBeTruthy()
+    expect(view.getByRole('button', { name: 'December 2026, not loaded' })).toBeTruthy()
   })
 
-  it('draws two crosses finished since the last visit, and holds both back until then', () => {
+  it('says which month is shown in the list, on the web too', () => {
+    const view = render(<Calendar />)
+    fireEvent.press(view.getByTestId('calendar-choose-month'))
+    // Native reads the state, the web only `aria-pressed`
+    const said = [DECEMBER, DECEMBER - 1].map((month) => {
+      const id = `calendar-month-${month}`
+      const [button] = view.UNSAFE_root.findAll(
+        (node) => node.props.testID === id && 'aria-pressed' in node.props
+      )
+      return [button.props['aria-pressed'], button.props.accessibilityState]
+    })
+    expect(said).toEqual([
+      [true, { selected: true }],
+      [false, { selected: false }],
+    ])
+  })
+
+  it('draws one cross at a time', () => {
     const marks: CalendarMark[] = ['a', 'b', 'c'].map((id) => ({ id, day: TODAY, status: 'done' }))
     const drawing = (crossOff: MonthCalendarProps['crossOff']) => {
       const view = render(<Calendar marksOf={() => marks} crossOff={crossOff} />)
@@ -192,8 +317,8 @@ describe('MonthCalendar', () => {
       view.unmount()
       return count
     }
-    expect(drawing({ sessionIds: ['a', 'b'], drawing: false })).toBe(0)
-    expect(drawing({ sessionIds: ['a', 'b'], drawing: true })).toBe(2)
+    expect(drawing({ heldBack: ['a', 'b'], drawing: null })).toBe(0)
+    expect(drawing({ heldBack: ['b'], drawing: 'a' })).toBe(1)
   })
 
   it('lists every month, newest year first, with what each finished', () => {

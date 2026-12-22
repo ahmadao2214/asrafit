@@ -50,6 +50,7 @@ export function historyData(overrides: Partial<HistoryData> = {}): HistoryData {
     onSelectDay: () => {},
     onReturn: () => {},
     sessionsOf: (shown) => (shown === month ? HISTORY_SESSIONS : []),
+    isLoaded: () => true,
     doneIn: (shown) => (shown === month ? 1 : 14),
     list: { title: 'This week', sessions: HISTORY_SESSIONS, empty: '', dated: true },
     onOpenSession: () => {},

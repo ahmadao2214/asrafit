@@ -1,17 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CrossOff } from '../components/calendar/MonthCalendar'
-import { crossOffMs } from '../components/calendar/CalendarMarks'
+import { CROSS_MS } from '../components/calendar/CalendarMarks'
 import { crossedOffStore } from '../lib/crossedOffStorage'
 import { useReducedMotion } from './useReducedMotion'
+
+/** A beat before each cross, for the athlete to find the day. Longer than a cross takes. */
+const BEAT_MS = 400
+/**
+ * How many the device remembers. Yesterday's stay on it, because travel can
+ * put a workout crossed off yesterday back on today.
+ */
+const REMEMBERED = 20
 
 /**
  * The one moment on History (#260): the first time the athlete sees a workout
  * they finished today, its cross draws itself. `sessionIds` are the workouts
- * finished today. It plays once per workout on this device, only while the
- * calendar is in front of them, and never under Reduce Motion. Two finished
- * since the last visit are crossed off one after the other.
+ * finished today that have a cross on the calendar. Each plays once on this
+ * device, only while the calendar is in front of the athlete, and never under
+ * Reduce Motion. Two finished since the last visit are drawn one after the
+ * other.
  *
- * Until it plays a cross is held back, so it can't show and then redraw.
+ * Until it plays a cross is held back, so it can't show and then redraw. It
+ * counts as played when its first stroke starts: one the athlete looked away
+ * from before that is still to come.
  */
 export function useCrossOff({
   athleteId,
@@ -20,7 +31,7 @@ export function useCrossOff({
 }: {
   athleteId: string | undefined
   sessionIds: readonly string[]
-  /** The calendar itself is on screen, on today's month. */
+  /** The calendar itself is in front of the athlete, on today's month. */
   visible: boolean
 }): CrossOff | null {
   const reduced = useReducedMotion()
@@ -30,7 +41,7 @@ export function useCrossOff({
     athleteId: string
     sessionIds: readonly string[] | 'unknown'
   }>()
-  const [drawing, setDrawing] = useState<readonly string[]>([])
+  const [drawing, setDrawing] = useState<string | null>(null)
 
   useEffect(() => {
     if (!athleteId) return
@@ -52,22 +63,32 @@ export function useCrossOff({
   )
 
   useEffect(() => {
-    if (!athleteId || !known || due.length === 0 || !visible || reduced === null) return
-    const today = key.split(' ')
-    setSeen({ athleteId, sessionIds: today })
-    void crossedOffStore.write(athleteId, today)
-    if (!reduced) setDrawing(due)
-  }, [athleteId, known, due, visible, reduced, key])
+    if (!athleteId || !known || known === 'unknown' || due.length === 0) return
+    if (!visible || reduced === null) return
+    const remember = (played: readonly string[]) => {
+      const all = [...played, ...known].slice(0, REMEMBERED)
+      setSeen({ athleteId, sessionIds: all })
+      void crossedOffStore.write(athleteId, all)
+    }
+    if (reduced) {
+      remember(due)
+      return
+    }
+    const timer = setTimeout(() => {
+      remember(due.slice(0, 1))
+      setDrawing(due[0])
+    }, BEAT_MS)
+    return () => clearTimeout(timer)
+  }, [athleteId, known, due, visible, reduced])
 
   useEffect(() => {
-    if (drawing.length === 0) return
-    const timer = setTimeout(() => setDrawing([]), crossOffMs(drawing.length))
+    if (drawing === null) return
+    const timer = setTimeout(() => setDrawing(null), CROSS_MS)
     return () => clearTimeout(timer)
   }, [drawing])
 
   return useMemo(() => {
-    if (reduced === true) return null
-    if (drawing.length > 0) return { sessionIds: drawing, drawing: true }
-    return athleteId && due.length > 0 ? { sessionIds: due, drawing: false } : null
+    if (reduced === true || !athleteId || (due.length === 0 && drawing === null)) return null
+    return { heldBack: due, drawing }
   }, [reduced, drawing, athleteId, due])
 }

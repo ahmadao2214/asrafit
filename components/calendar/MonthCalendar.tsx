@@ -24,7 +24,14 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@tamagui/luci
 import { XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { crossInk, ringInk } from '../../lib/calendarInk'
-import { dateOf, monthGrid, monthName, monthOf, monthTitle } from '../../lib/monthCalendar'
+import {
+  MARKS_A_DAY,
+  dateOf,
+  monthGrid,
+  monthName,
+  monthOf,
+  monthTitle,
+} from '../../lib/monthCalendar'
 import {
   Body,
   Caption,
@@ -46,10 +53,11 @@ export interface CalendarMark {
   status: 'done' | 'not-finished'
 }
 
-/** The workouts whose crosses are held back, then draw themselves (hooks/useCrossOff). */
+/** The finished workouts whose crosses draw themselves, one at a time (hooks/useCrossOff). */
 export interface CrossOff {
-  sessionIds: readonly string[]
-  drawing: boolean
+  /** Still to draw, so not shown yet. */
+  heldBack: readonly string[]
+  drawing: string | null
 }
 
 export interface MonthCalendarProps {
@@ -159,8 +167,8 @@ const MonthPage = memo(function MonthPage({
         const cell = day - top
         if (cell < 0 || cell >= weeks * 7) return []
         const { x, y, reach } = markPlace(size, rowHeight, Math.floor(cell / 7), cell % 7, width)
-        // Side by side, smaller, and a little uneven. A day has room for three.
-        const shown = all.slice(0, 3)
+        // Side by side, smaller, and a little uneven
+        const shown = all.slice(0, MARKS_A_DAY)
         const markSize = [reach, reach, 8.6, 6.2][shown.length]
         const apart = shown.length === 2 ? 22 : 15
         return shown.map((mark, i) => {
@@ -194,8 +202,10 @@ const MonthPage = memo(function MonthPage({
     })
   }, [today, top, weeks, size, rowHeight, width, roles.scheme])
 
-  const heldBack = crosses.filter((cross) => crossOff?.sessionIds.includes(cross.id))
-  const still = crosses.filter((cross) => !heldBack.includes(cross))
+  const drawing = crosses.find((cross) => cross.id === crossOff?.drawing)
+  const still = crosses.filter(
+    (cross) => cross !== drawing && !crossOff?.heldBack.includes(cross.id)
+  )
 
   return (
     <View
@@ -242,18 +252,15 @@ const MonthPage = memo(function MonthPage({
           />
           {ring ? <Ink strokes={[ring]} color={roles.words} ground={roles.boardSurface} /> : null}
         </Svg>
-        {crossOff?.drawing
-          ? heldBack.map(({ id, strokes, x, y }, order) => (
-              <CrossBeingDrawn
-                key={id}
-                strokes={strokes}
-                x={x}
-                y={y}
-                order={order}
-                ground={roles.boardSurface}
-              />
-            ))
-          : null}
+        {drawing ? (
+          <CrossBeingDrawn
+            key={drawing.id}
+            strokes={drawing.strokes}
+            x={drawing.x}
+            y={drawing.y}
+            ground={roles.boardSurface}
+          />
+        ) : null}
       </View>
     </View>
   )
@@ -593,7 +600,7 @@ function Pager({
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   /** Where a turn on its way is going. */
   const turning = useRef<number | null>(null)
-  const shown = useRef({ month, width, firstMonth, asked })
+  const shown = useRef({ month, width, firstMonth, count, asked })
   /** The web ignores `contentOffset`, so there the first page is set by the effect below. */
   const placed = useRef(Platform.OS !== 'web')
   const change = useRef(onChangeMonth)
@@ -609,8 +616,8 @@ function Pager({
       ref.current?.scrollTo({ x: target, animated: false })
       return
     }
-    const { month: was, width: page, firstMonth: from } = shown.current
-    const landed = from + Math.round(at.current / page)
+    const { month: was, width: page, firstMonth: from, count: pages } = shown.current
+    const landed = from + Math.max(0, Math.min(pages - 1, Math.round(at.current / page)))
     if (landed === was) return
     // The page is already there: record it so the effect below doesn't turn it again
     shown.current = { ...shown.current, month: landed }
@@ -629,7 +636,7 @@ function Pager({
   // width changes or an earlier month appears.
   useLayoutEffect(() => {
     const was = shown.current
-    shown.current = { month, width, firstMonth, asked }
+    shown.current = { month, width, firstMonth, count, asked }
     const sameSize = was.width === width && was.firstMonth === firstMonth
     const x = index * width
     const pages = Math.abs((turning.current ?? at.current) - x) / width
@@ -638,10 +645,13 @@ function Pager({
     const animated = placed.current && sameSize && reduced === false && pages <= 1.5
     placed.current = true
     turning.current = x
+    // A jump is there at once. Until its scroll event comes, `at` would still
+    // hold the place in the old width or the old first month.
+    if (!animated) at.current = x
     ref.current?.scrollTo({ x, animated })
     settleIn(TURN_MS)
     setPassing(index)
-  }, [month, width, firstMonth, asked, index, reduced, settleIn])
+  }, [month, width, firstMonth, count, asked, index, reduced, settleIn])
 
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -658,6 +668,8 @@ function Pager({
     },
     [count, width, settleIn]
   )
+  // A drag, not just a finger down: a touch alone moves nothing, so the turn
+  // under it still ends on its page. The web has no drag event.
   const byHand = () => {
     if (turning.current === null) return
     turning.current = null
@@ -674,7 +686,7 @@ function Pager({
       scrollEventThrottle={16}
       onScroll={onScroll}
       onScrollBeginDrag={byHand}
-      onTouchStart={byHand}
+      onTouchMove={Platform.OS === 'web' ? byHand : undefined}
       scrollEnabled={!hidden}
       style={{ height, opacity: hidden ? 0 : 1 }}
       testID={`${testID}-pager`}
