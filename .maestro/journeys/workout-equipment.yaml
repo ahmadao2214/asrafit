@@ -74,6 +74,31 @@ url: ${VERIFY_URL}
 # The control's text sits in a child Text, so match it as text, not with its id.
 - assertVisible: "Use Back Squat.*"
 - takeScreenshot: 03-swap
+# A lift Bodyweight swaps in has form tips too, down to the common fault (#450).
+- tapOn:
+    id: "workout-detail-lift-(?!sheet)[a-z0-9_]+|Bodyweight Squat, .+"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "workout-detail-lift-sheet-prescription-value|\\d+ sets? of .+"
+    timeout: 15000
+- repeat:
+    while:
+      notVisible: "The common fault is the knees caving in.*"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 85%
+          end: 50%, 55%
+          duration: 500
+- assertVisible: "The common fault is the knees caving in.*"
+- takeScreenshot: 03b-swap-tips
+- tapOn:
+    id: "workout-detail-lift-sheet-close|Close Bodyweight Squat"
+- extendedWaitUntil:
+    notVisible:
+      id: "workout-detail-lift-sheet-prescription-value|\\d+ sets? of .+"
+    timeout: 15000
 - tapOn:
     id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
 - assertVisible: "Use Bodyweight Squat.*"

@@ -2002,6 +2002,12 @@ function ensureSeeded({ env, host, previewName = '' }) {
       // seedAll skips exercises that exist, so a reused database keeps old links without this
       const synced = convexCli(['run', ...target, 'seed:syncExerciseProgressions', '{}'], env)
       if (synced.status !== 0) fail(`seed:syncExerciseProgressions exited ${synced.status ?? 1}`)
+      // And its old form tips without this
+      const filled = convexCli(
+        ['run', ...target, 'seed:fillExerciseInstructions', '{"dryRun":false}'],
+        env
+      )
+      if (filled.status !== 0) fail(`seed:fillExerciseInstructions exited ${filled.status ?? 1}`)
     },
     seedTemplates() {
       seedTemplates(env, previewName)

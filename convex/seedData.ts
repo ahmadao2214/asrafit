@@ -290,20 +290,31 @@ export const EQUIPMENT_GLOSSARY = [
 // Equipment should use values from EQUIPMENT_GLOSSARY above.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// Limit the one-time instruction backfill (#393, #394) to the existing rows
+// Limit the one-time instruction backfill (#393, #394, #450) to the existing rows
 // reviewed for dose neutrality. Future library additions do not expand it.
 export const INSTRUCTION_BACKFILL_SLUGS = [
   '90_90_hip_stretch',
+  'ab_bicycle',
+  'aggressive_dribble',
+  'arm_circles',
+  'bar_row',
+  'bear_crawl',
   'bird_dog',
   'box_jump',
   'broad_jump',
+  'burpee',
   'cable_woodchop',
   'cat_cow',
   'db_bench_press',
+  'db_lateral_raise',
   'db_row',
+  'db_shoulder_press',
   'dead_bug',
   'depth_jump',
+  'diamond_pushup',
+  'elbow_side_plank',
   'explosive_pushup',
+  'ez_curl_skullcrusher',
   'face_pull',
   'front_squat',
   'hanging_leg_raise',
@@ -312,29 +323,96 @@ export const INSTRUCTION_BACKFILL_SLUGS = [
   'hip_thrust',
   'incline_db_press',
   'inverted_row',
+  'jumping_jacks',
   'kettlebell_swing',
   'lat_pulldown',
+  'lateral_lean',
   'lateral_lunge',
+  'lateral_skip',
   'med_ball_chest_pass',
+  'med_ball_overhead_pass',
   'med_ball_rotational_throw',
   'med_ball_slam',
   'mountain_climbers',
   'overhead_press',
   'pallof_press',
+  'pike_pushup',
   'plank',
   'pull_up',
   'push_up',
+  'reverse_bear_crawl',
   'reverse_lunge',
+  'reverse_plank',
+  'side_plank',
   'single_leg_rdl',
+  'single_leg_squat_box',
+  'skater_hops',
   'skater_jump',
   'sled_pull',
   'sled_push',
   'sprint',
+  'tank_pull',
+  'tank_push',
   'thoracic_rotation',
   'trap_bar_deadlift',
+  'trx_row',
   'walking_lunge',
   'worlds_greatest_stretch',
 ]
+
+// The text each of these exercises had before #450 rewrote it. The backfill
+// replaces a live row only while it still says exactly this, so a coach's edit stays.
+export const REPLACED_INSTRUCTIONS: Record<string, string> = {
+  alternating_lunge_jump:
+    'From lunge position, jump and switch legs mid-air, landing in opposite lunge. Continuous alternating jumps.',
+  ascending_skater_jumps:
+    'Lateral bounds where each jump travels slightly forward and up, like skating uphill. Introduction to lateral plyometrics.',
+  assisted_pull_up:
+    'Use a resistance band or assisted pull-up machine to help complete the movement. Easier than standard pull-up.',
+  b_skip:
+    'Like A-skip but extend the leg out at the top, then paw it back to the ground. Develops hamstring activation and sprint mechanics.',
+  bird_dog_band:
+    'Standard bird dog but with band around working foot or hand for added resistance. Progresses basic bird dog.',
+  bird_dog_crunch:
+    'From bird dog position (opposite arm and leg extended), bring elbow and knee together under your body, then extend back out. Alternate sides.',
+  bodyweight_squat:
+    'Stand with feet shoulder-width apart. Squat down until thighs are parallel to ground, then stand.',
+  deceleration_skater_jump:
+    'Lateral bound with focus on controlled landing - stick each landing for 2 seconds before next jump. Trains deceleration/landing mechanics.',
+  feet_elevated_inverted_row:
+    'Standard inverted row but with feet elevated on box. Increases difficulty by changing body angle.',
+  front_rack_carry:
+    'Hold kettlebells in front rack position (resting on forearms at shoulders). Walk while maintaining upright posture against the forward load.',
+  goblet_carry:
+    'Hold a dumbbell or kettlebell at chest height (goblet position). Walk with controlled steps, keeping torso upright and core engaged.',
+  half_kneeling_press:
+    'From half-kneeling position (one knee down), press weight overhead. The position challenges hip stability while pressing.',
+  jog: 'Light jog at conversational pace. Focus on relaxed shoulders, quick turnover, and landing softly.',
+  jump_squat: 'Perform a squat, then explode upward into a jump. Land softly and repeat.',
+  knee_plank: 'Hold plank position with knees on the ground. Easier than standard plank.',
+  lateral_single_leg_bounds:
+    'Explosive lateral bounds, maximizing distance on each jump. Full power lateral plyometric movement.',
+  pallof_press_march:
+    'From Pallof press position, march in place while maintaining anti-rotation. Adds dynamic stability challenge.',
+  plank_shoulder_taps:
+    'From plank position, alternate tapping each shoulder while maintaining stable hips. Harder than standard plank.',
+  push_press:
+    'From front rack, dip knees slightly then drive up explosively while pressing weight overhead. Uses leg drive for heavier loads.',
+  sa_rotational_bench_press:
+    'Single arm bench press with intentional rotation through the pressing motion. Incorporates rotational power for throwing athletes.',
+  side_plank_hip_dip:
+    'From side plank, lower hip toward floor and lift back up. Adds dynamic movement to static side plank.',
+  squat_thrust:
+    'From standing, squat down, place hands on floor, jump feet back to plank, jump feet forward, stand. Burpee without the jump and push-up.',
+  walking_rdl_reach:
+    'Walk forward performing a single-leg RDL with each step, reaching toward the ground with opposite hand. Stand tall between reps.',
+  walking_spiderman:
+    'Step into a deep lunge position, place both hands on the ground, then rotate the lead-side arm toward the ceiling. Step through and repeat on the other side.',
+  weighted_pull_up:
+    'Perform pull-ups with additional weight (dumbbell between feet or weight belt). Harder than standard pull-up.',
+  zercher_carry:
+    'Cradle barbell in the crooks of your elbows. Walk with controlled steps, keeping torso upright against the challenging front load.',
+}
 
 const INTERVAL_CUE =
   ' Log the seconds you work each set, then rest. At RPE 6-7 you can say a short phrase. At 8 you can say only a few words.'
@@ -402,6 +480,8 @@ export const EXERCISES = [
     progressions: {
       harder: 'bulgarian_split_squat',
     },
+    instructions:
+      'Stand on one leg with a box or bench behind you, the other leg held straight out in front of you, arms forward for balance. Sit your hips back and down until you touch the box, knee in line with your toes. Push through your whole foot to stand back up. Finish your reps, then change legs. Feel it in the thigh and glute of the standing leg. The common fault is the knee caving in or dropping onto the box: use a higher box if that happens.',
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -478,7 +558,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Stand with feet shoulder-width apart. Squat down until thighs are parallel to ground, then stand.',
+      'Stand with your feet shoulder-width apart, toes turned out slightly. Sit your hips back and down until your thighs are parallel to the floor, chest up. Push through your whole foot to stand tall. Feel it in your thighs and glutes. The common fault is the knees caving in or the heels lifting: push your knees out over your toes.',
     progressions: {
       easier: 'assisted_squat',
       harder: 'jump_squat',
@@ -502,7 +582,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'squat', 'bilateral', 'plyometric', 'power', 'explosive'],
     equipment: ['bodyweight'],
     difficulty: 'intermediate' as const,
-    instructions: 'Perform a squat, then explode upward into a jump. Land softly and repeat.',
+    instructions:
+      'Stand with your feet shoulder-width apart. Squat down with your chest up, then jump as high as you can, swinging your arms overhead. Land softly with your knees bent and go straight into the next squat. Feel it in your thighs, glutes and calves. The common fault is landing on stiff legs or letting the knees cave in: jump lower if that happens.',
     progressions: {
       easier: 'bodyweight_squat',
     },
@@ -644,6 +725,8 @@ export const EXERCISES = [
       easier: 'half_kneeling_press',
       harder: 'overhead_press',
     },
+    instructions:
+      "Stand with your feet hip-width apart, a dumbbell in each hand at shoulder height. Squeeze your glutes and brace your abs. Press the dumbbells up until your arms are straight over your shoulders, then lower them back to shoulder height. Feel it in your shoulders and triceps. The common fault is leaning back and arching the low back: use lighter dumbbells if you can't stay tall.",
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -656,7 +739,7 @@ export const EXERCISES = [
     equipment: ['pull_up_bar', 'band'],
     difficulty: 'beginner' as const,
     instructions:
-      'Use a resistance band or assisted pull-up machine to help complete the movement. Easier than standard pull-up.',
+      'Loop a band over the bar and put a foot or knee in it, or use an assisted pull-up machine. Hang with straight arms, hands a little wider than your shoulders. Pull your elbows down toward your ribs until your chin is over the bar, then lower to straight arms. Feel it in your lats and biceps. The common fault is bouncing out of the band or stopping short of straight arms: use a thicker band if you need to.',
     progressions: {
       easier: 'negative_pull_up',
       harder: 'pull_up',
@@ -682,7 +765,7 @@ export const EXERCISES = [
     equipment: ['pull_up_bar', 'dumbbell'],
     difficulty: 'advanced' as const,
     instructions:
-      'Perform pull-ups with additional weight (dumbbell between feet or weight belt). Harder than standard pull-up.',
+      "Hang from the bar with straight arms, with a dumbbell held between your feet or a weight belt on. Pull your elbows down toward your ribs until your chin is over the bar. Lower yourself until your arms are straight again. Feel it in your lats and biceps. The common fault is swinging or cutting the bottom short: use less weight if you can't reach straight arms.",
     progressions: {
       easier: 'pull_up',
     },
@@ -737,7 +820,8 @@ export const EXERCISES = [
     tags: ['core', 'anti_extension', 'stability', 'isometric'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
-    instructions: 'Hold plank position with knees on the ground. Easier than standard plank.',
+    instructions:
+      'Put your forearms on the floor with your elbows under your shoulders, and your knees on the ground. Make a straight line from your head to your knees and brace your abs. Hold that line and keep breathing. Feel it in your abs. The common fault is the hips sagging or sticking up: squeeze your glutes to stay in line.',
     progressions: {
       harder: 'plank',
     },
@@ -762,7 +846,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'intermediate' as const,
     instructions:
-      'From plank position, alternate tapping each shoulder while maintaining stable hips. Harder than standard plank.',
+      'Start in a push-up position, hands under your shoulders and feet a little wider than your hips. Lift one hand, tap the opposite shoulder, and put it back. Switch hands every tap. Feel it in your abs and shoulders. The common fault is the hips rocking from side to side: widen your feet until they stay level.',
     progressions: {
       easier: 'plank',
     },
@@ -840,6 +924,8 @@ export const EXERCISES = [
       easier: 'knee_side_plank',
       harder: 'side_plank_hip_dip',
     },
+    instructions:
+      "Lie on your side with your elbow under your shoulder, forearm on the floor, legs straight and feet stacked. Lift your hips until your body makes one straight line from head to feet. Hold that line and keep breathing, then do the same on the other side. Feel it along the side of your waist nearest the floor. The common fault is the hips dropping or rolling forward: rest your bottom knee on the floor if you can't hold the line.",
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -1159,7 +1245,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'From bird dog position (opposite arm and leg extended), bring elbow and knee together under your body, then extend back out. Alternate sides.',
+      'Start on your hands and knees and reach one arm forward and the opposite leg back. Bring that elbow and knee together under your body, then extend back out. Alternate sides. Feel it in your abs, glutes and low back. The common fault is the hips tipping or the low back arching as you reach: only reach as far as you can stay level.',
   },
   {
     name: 'Glute Bridge March',
@@ -1224,7 +1310,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Walk forward performing a single-leg RDL with each step, reaching toward the ground with opposite hand. Stand tall between reps.',
+      'Stand tall, then step forward onto one leg with a soft knee. Push your hips back and reach toward the floor with the opposite hand as your back leg lifts behind you. Stand tall again, then step through onto the other leg. Feel a stretch down the back of the standing leg. The common fault is rounding your back or opening your hips to the side: reach only as low as you can with a flat back.',
   },
   {
     name: 'Walking Spiderman',
@@ -1233,7 +1319,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Step into a deep lunge position, place both hands on the ground, then rotate the lead-side arm toward the ceiling. Step through and repeat on the other side.',
+      'Step into a deep lunge and place both hands on the floor inside your front foot. Rotate the arm on the lead-leg side toward the ceiling and follow your hand with your eyes. Bring the hand down, step through and repeat on the other side. Feel it in the front of your back hip and through your upper back. The common fault is the back knee and hips sagging: keep the back leg long.',
   },
   {
     name: 'Lateral Shuffle',
@@ -1262,7 +1348,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Light jog at conversational pace. Focus on relaxed shoulders, quick turnover, and landing softly.',
+      "Light jog at conversational pace. Focus on relaxed shoulders, quick turnover, and landing softly. Swing your arms front to back, not across your body. The common fault is going too fast: slow down if you can't talk in full sentences.",
   },
   {
     name: 'Carioca',
@@ -1307,7 +1393,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Like A-skip but extend the leg out at the top, then paw it back to the ground. Develops hamstring activation and sprint mechanics.',
+      'Skip forward, driving one knee up to hip height with your toes pulled up. Extend that leg out in front, then paw it back to the ground under your hips. Swing your arms and keep a quick rhythm from leg to leg. Feel it in your hip flexors and hamstrings. The common fault is leaning back as the leg extends: stay tall.',
   },
   {
     name: 'High Knees Drill',
@@ -1405,6 +1491,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'mobility', 'frontal', 'hip', 'warmup'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      "Stand with your feet wide apart and flat on the floor, toes pointing forward. Bend one knee and sit your hips over that foot, keeping the opposite leg straight. Push back to the middle and lean the opposite way, alternating every rep. Feel a stretch along the inner thigh of the straight leg. The common fault is the heel lifting or the bent knee caving in: don't lean as far if that happens.",
   },
   {
     name: 'Lateral Skip',
@@ -1412,6 +1500,8 @@ export const EXERCISES = [
     tags: ['lower_body', 'warmup', 'agility', 'frontal', 'conditioning'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      "Stand sideways to the direction you're going, knees soft and chest up. Skip sideways, lifting your knee to hip height with each hop and swinging your arms. Land softly on the balls of your feet. Face the same way on the trip back, so both legs get to lead. Feel it in your calves and the outside of your hips. The common fault is turning your hips toward the direction of travel.",
   },
   {
     name: 'Jumping Jacks',
@@ -1419,6 +1509,8 @@ export const EXERCISES = [
     tags: ['full_body', 'warmup', 'conditioning', 'dynamic'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand tall with your feet together and your arms by your sides. Jump your feet out wider than your shoulders as you swing your arms overhead. Jump back to the start and keep a steady rhythm. Feel your calves and shoulders warm up. The common fault is landing flat-footed with stiff knees: stay on the balls of your feet and keep your knees soft.',
   },
 
   // Plyometric / Power
@@ -1431,6 +1523,8 @@ export const EXERCISES = [
     progressions: {
       easier: 'skater_jump',
     },
+    instructions:
+      'Stand on one leg with your hip and knee bent, chest over your thigh. Push off hard and hop sideways to the other foot, swinging your arms across your body. Land softly on a bent knee and go straight into the next hop. Feel it in your glutes and the outside of your hips. The common fault is the landing knee caving in: shorten the hop until it stays in line with your toes.',
   },
   {
     name: 'Sprint',
@@ -1476,6 +1570,8 @@ export const EXERCISES = [
     progressions: {
       easier: 'bear_crawl',
     },
+    instructions:
+      'Stand behind the tank and grip the handles, arms straight or slightly bent. Lean in so your body makes a straight line from your head to your back foot. Drive it forward with short, strong steps, pushing through the balls of your feet. Feel it in your quads, glutes and calves. The common fault is standing too upright or letting your hips sag.',
   },
   {
     name: 'Tank Pull',
@@ -1486,6 +1582,8 @@ export const EXERCISES = [
     progressions: {
       easier: 'reverse_bear_crawl',
     },
+    instructions:
+      'Face the tank and hold the strap or handles in front of you, elbows a little bent. Sit into a quarter squat, chest up and back flat. Walk backward with short steps, pushing through the front of each foot. Keep your elbows still, so the pull comes from your legs. Feel it in your quads. The common fault is rounding your back or yanking with your arms.',
   },
 
   // Conditioning machines (#394): done as timed intervals in the power day's
@@ -1551,6 +1649,8 @@ export const EXERCISES = [
     tags: ['full_body', 'power', 'explosive', 'shoulder'],
     equipment: ['medicine_ball'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand facing a wall rated for throws about 10 ft (3 m) away, feet shoulder-width apart, a light medicine ball held above your head with both hands. Brace your abs and take the ball just behind your head. Throw it hard into the wall, following through with your arms. Let the ball drop, then pick it up and reset your stance. Feel it in your lats, abs and shoulders. The common fault is arching your low back as the ball goes behind you: keep your ribs down.',
   },
 
   // Upper Body - Isolation
@@ -1563,6 +1663,8 @@ export const EXERCISES = [
     progressions: {
       easier: 'diamond_pushup',
     },
+    instructions:
+      'Lie on your back, on a bench if you have one, and hold the EZ bar over your shoulders with straight arms, hands on the angled grips. Keep your upper arms still and bend your elbows to lower the bar just past the top of your head. Straighten your arms to press it back up. Feel it in the back of your upper arms. The common fault is the elbows flaring out or drifting: use less weight if they move.',
   },
   {
     name: 'Dumbbell Lateral Raise',
@@ -1570,6 +1672,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'shoulder', 'isolation', 'frontal'],
     equipment: ['dumbbell'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand tall with a dumbbell in each hand by your sides, elbows slightly bent. Raise your arms out to the sides until your hands reach shoulder height. Lower the dumbbells back to your sides without letting them drop. Feel it in the sides of your shoulders. The common fault is swinging the weight or shrugging: use lighter dumbbells if you do.',
   },
   {
     name: 'Pike Push-Up',
@@ -1581,6 +1685,8 @@ export const EXERCISES = [
       easier: 'push_up',
       harder: 'wall_handstand_push_up',
     },
+    instructions:
+      'Start in a push-up position, then walk your feet in and lift your hips until your body makes an upside-down V. Bend your elbows and lower the top of your head toward the floor, just in front of your hands. Press the floor away to straight arms, hips still high. Feel it in your shoulders and triceps. The common fault is the hips dropping, which turns it into a regular push-up.',
   },
 
   // Upper Body - Pull
@@ -1593,6 +1699,8 @@ export const EXERCISES = [
     progressions: {
       easier: 'inverted_row',
     },
+    instructions:
+      'Hold the TRX handles and lean back with straight arms, body in one line from head to heels. Pull your chest to the handles, elbows close to your sides, and squeeze your shoulder blades together. Lower yourself until your arms are straight again. Feel it in your upper back, lats and biceps. Walk your feet forward to make it harder, or back to make it easier. The common fault is the hips sagging or the shoulders shrugging.',
   },
   {
     name: 'Inverted Bar Row',
@@ -1603,6 +1711,8 @@ export const EXERCISES = [
     progressions: {
       easier: 'inverted_row',
     },
+    instructions:
+      'Hang under a fixed bar at about waist height, hands a little wider than your shoulders, heels on the floor. Straighten your body from head to heels. Pull your chest to the bar and squeeze your shoulder blades together, then lower to straight arms. Feel it in your upper back, lats and biceps. The common fault is the hips sagging or the chin reaching for the bar.',
   },
 
   // Core
@@ -1612,6 +1722,8 @@ export const EXERCISES = [
     tags: ['core', 'isometric', 'posterior_chain', 'glute'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      "Sit with your legs straight and your hands on the floor just behind your hips. Press through your hands and heels to lift your hips until your body makes one straight line. Hold that line and keep breathing. Feel it in your glutes, hamstrings and the back of your shoulders. The common fault is the hips sagging: bend your knees and put your feet flat if you can't hold the line.",
   },
   {
     name: 'Elbow Side Plank',
@@ -1619,6 +1731,8 @@ export const EXERCISES = [
     tags: ['core', 'isometric', 'anti_lateral_flexion', 'frontal'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Lie on your side, propped on one forearm with your elbow under your shoulder, feet stacked. Press your forearm into the floor and lift your hips until your body is in one straight line. Hold it and keep breathing, then do the same on the other side. Feel it along the side of your waist nearest the floor. The common fault is sinking into the bottom shoulder or letting the hips drop: push the floor away.',
   },
   {
     name: 'Mountain Climbers',
@@ -1640,6 +1754,8 @@ export const EXERCISES = [
     tags: ['core', 'dynamic', 'rotation'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Lie on your back with your knees over your hips, hands lightly behind your head, shoulders off the floor. Bring one elbow toward the opposite knee as you straighten the other leg. Twist to the other side and keep a smooth rhythm, low back pressed into the floor. Feel it in your abs and the sides of your waist. The common fault is pulling on your neck: turn your ribs, not just your elbows.',
   },
 
   // Sport-Specific
@@ -1649,6 +1765,8 @@ export const EXERCISES = [
     tags: ['conditioning', 'basketball', 'sport_specific', 'agility'],
     equipment: ['basketball'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Get low: feet wide, knees bent, hips back, chest and eyes up. Pound the ball hard with your fingertips and keep it below your waist. Use your free arm to shield the ball. Do the same work with each hand. Feel it in your legs and forearms. The common fault is standing up or looking down at the ball.',
   },
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -1664,6 +1782,8 @@ export const EXERCISES = [
     progressions: {
       harder: 'sled_push',
     },
+    instructions:
+      'Start on your hands and knees, hands under your shoulders, then lift your knees just off the floor. Crawl forward in small steps, moving your opposite hand and foot together. Keep your back flat and your hips low and level. Feel it in your abs, shoulders and thighs. The common fault is the hips rocking or rising: take smaller steps.',
   },
   {
     name: 'Reverse Bear Crawl',
@@ -1674,6 +1794,8 @@ export const EXERCISES = [
     progressions: {
       harder: 'sled_pull',
     },
+    instructions:
+      'Start on your hands and knees, hands under your shoulders, then lift your knees just off the floor. Crawl backward in small steps, pushing the floor away with your hands as your opposite hand and foot move together. Keep your back flat and your hips low and level. Feel it in your shoulders, abs and thighs. The common fault is the hips shooting up: take smaller steps.',
   },
   {
     name: 'Explosive Push-Up',
@@ -1697,6 +1819,8 @@ export const EXERCISES = [
     progressions: {
       easier: 'squat_thrust',
     },
+    instructions:
+      'Stand with your feet shoulder-width apart. Squat down, put your hands on the floor and jump your feet back to a push-up position. Jump your feet back to your hands, then jump up with your arms overhead and land softly. Feel it in your legs, shoulders and lungs. The common fault is the hips sagging as your feet land back: brace your abs first.',
   },
   {
     name: 'Diamond Push-Up',
@@ -1708,6 +1832,8 @@ export const EXERCISES = [
       easier: 'push_up',
       harder: 'ez_curl_skullcrusher',
     },
+    instructions:
+      "Start in a push-up position with your hands together under your chest, thumbs and index fingers touching to make a diamond. Hold your body in one line from head to heels. Lower your chest to your hands with your elbows close to your sides, then press back to straight arms. Feel it in your triceps and chest. The common fault is the elbows flaring or the hips sagging: do them on your knees if you can't hold the line.",
   },
   {
     name: 'Arm Circles',
@@ -1715,6 +1841,8 @@ export const EXERCISES = [
     tags: ['upper_body', 'warmup', 'shoulder', 'mobility'],
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
+    instructions:
+      'Stand tall with your arms straight out to the sides at shoulder height. Make small circles, and let them grow bigger as your shoulders loosen up. Do half of your circles forward and half backward. Feel your shoulders and upper back warm up. The common fault is shrugging or arching your back: keep your shoulders down and your ribs still.',
   },
   {
     name: 'High Knees',
@@ -1839,7 +1967,7 @@ export const EXERCISES = [
     equipment: ['dumbbell', 'kettlebell'],
     difficulty: 'beginner' as const,
     instructions:
-      'Hold a dumbbell or kettlebell at chest height (goblet position). Walk with controlled steps, keeping torso upright and core engaged.',
+      "Hold a dumbbell or kettlebell against your chest with both hands, elbows close to your sides. Brace your abs and stand tall. Walk with short, even steps. Feel it in your abs, upper back and arms. The common fault is leaning back or letting the weight pull your shoulders forward: use less weight if you can't stay tall.",
     progressions: {
       harder: 'farmers_carry',
     },
@@ -1933,7 +2061,7 @@ export const EXERCISES = [
     equipment: ['kettlebell', 'barbell'],
     difficulty: 'intermediate' as const,
     instructions:
-      'Hold kettlebells in front rack position (resting on forearms at shoulders). Walk while maintaining upright posture against the forward load.',
+      "Hold the weight at the front of your shoulders, elbows up and in front of you. Brace your abs and stand tall. Walk with short, even steps, keeping your ribs down. Feel it in your abs and upper back. The common fault is leaning back or letting your elbows drop: use less weight if you can't stay tall.",
     progressions: {
       harder: 'zercher_carry',
     },
@@ -1945,7 +2073,7 @@ export const EXERCISES = [
     equipment: ['barbell'],
     difficulty: 'advanced' as const,
     instructions:
-      'Cradle barbell in the crooks of your elbows. Walk with controlled steps, keeping torso upright against the challenging front load.',
+      "Cradle the barbell in the crooks of your elbows, hands together in front of your chest. Brace your abs and stand tall. Walk with short, controlled steps, keeping the bar close to your body. Feel it in your abs, upper back and arms. The common fault is leaning back or rounding your upper back: use less weight if you can't stay upright.",
     progressions: {
       easier: 'front_rack_carry',
     },
@@ -2011,7 +2139,7 @@ export const EXERCISES = [
     equipment: ['dumbbell', 'bench'],
     difficulty: 'advanced' as const,
     instructions:
-      'Single arm bench press with intentional rotation through the pressing motion. Incorporates rotational power for throwing athletes.',
+      'Lie on a bench with one dumbbell at your chest and your feet flat on the floor. Press it up and let your shoulder and ribs rotate toward the opposite side as your arm straightens. Turn back as you lower the dumbbell to your chest. Finish your reps, then change arms. Feel it in your chest, triceps and the sides of your waist. The common fault is the hips lifting off the bench: keep them down and turn from your ribs.',
     progressions: {
       easier: 'sa_db_bench_press',
     },
@@ -2051,7 +2179,7 @@ export const EXERCISES = [
     equipment: ['dumbbell', 'kettlebell'],
     difficulty: 'beginner' as const,
     instructions:
-      'From half-kneeling position (one knee down), press weight overhead. The position challenges hip stability while pressing.',
+      "Kneel on one knee with the other foot flat in front of you, holding the weight at your shoulder. Squeeze the glute of the kneeling leg and brace your abs. Press the weight up until your arm is straight, then lower it back to your shoulder. Finish your reps, then change sides. Feel it in your shoulder, triceps and abs. The common fault is leaning back or arching your low back: use less weight if you can't stay tall.",
     progressions: {
       harder: 'db_shoulder_press',
     },
@@ -2072,7 +2200,7 @@ export const EXERCISES = [
     equipment: ['barbell', 'dumbbell'],
     difficulty: 'intermediate' as const,
     instructions:
-      'From front rack, dip knees slightly then drive up explosively while pressing weight overhead. Uses leg drive for heavier loads.',
+      'Hold the weight at the front of your shoulders, feet hip-width apart, abs braced. Dip your knees slightly with your chest tall, then drive up explosively and press the weight overhead until your arms are straight. Lower it back to your shoulders and reset before the next rep. Feel it in your legs, shoulders and triceps. The common fault is leaning forward in the dip or arching your back at the top.',
     progressions: {
       easier: 'overhead_press',
     },
@@ -2190,7 +2318,7 @@ export const EXERCISES = [
     equipment: ['barbell', 'rack', 'box'],
     difficulty: 'intermediate' as const,
     instructions:
-      'Standard inverted row but with feet elevated on box. Increases difficulty by changing body angle.',
+      "Hang under a racked bar with your heels on a box, hands a little wider than your shoulders, body in one straight line. Pull your chest to the bar and squeeze your shoulder blades together. Lower yourself until your arms are straight again. Feel it in your upper back, lats and biceps. The common fault is the hips sagging: put your feet back on the floor if you can't hold the line.",
     progressions: {
       easier: 'inverted_row',
     },
@@ -2400,7 +2528,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'intermediate' as const,
     instructions:
-      'From side plank, lower hip toward floor and lift back up. Adds dynamic movement to static side plank.',
+      'Set up in a side plank with your elbow under your shoulder and your hips lifted. Lower your bottom hip toward the floor, then lift it back up. Finish your reps, then change sides. Feel it along the side of your waist nearest the floor. The common fault is rolling forward or sinking into the shoulder: make the dip smaller if you do.',
     progressions: {
       easier: 'side_plank',
     },
@@ -2412,7 +2540,7 @@ export const EXERCISES = [
     equipment: ['cable_machine', 'band'],
     difficulty: 'intermediate' as const,
     instructions:
-      'From Pallof press position, march in place while maintaining anti-rotation. Adds dynamic stability challenge.',
+      'Stand side-on to the cable or band, holding it at your chest, then press it straight out in front of you. Keep your arms out and march in place, lifting one knee at a time to hip height. Finish your reps, then turn around and do the other side. Feel it in your abs and the sides of your waist. The common fault is twisting toward the cable or leaning as the knee lifts: use less weight if you do.',
     progressions: {
       easier: 'pallof_press',
     },
@@ -2424,7 +2552,7 @@ export const EXERCISES = [
     equipment: ['band', 'bodyweight'],
     difficulty: 'intermediate' as const,
     instructions:
-      'Standard bird dog but with band around working foot or hand for added resistance. Progresses basic bird dog.',
+      'Start on your hands and knees with the band looped around one foot and held under the hand on that same side. Reach the other arm forward and push the banded foot straight back until your body is in one line. Bring them back in under you, and do the same work on each side. Feel it in your glutes and abs. The common fault is arching your low back as the leg goes out: use a lighter band if you do.',
     progressions: {
       easier: 'bird_dog',
     },
@@ -2512,7 +2640,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'advanced' as const,
     instructions:
-      'From lunge position, jump and switch legs mid-air, landing in opposite lunge. Continuous alternating jumps.',
+      'Start in a lunge with both knees bent and your chest tall. Jump up and switch legs in the air, landing in a lunge on the other side. Land softly and go straight into the next jump, alternating every rep. Feel it in your quads and glutes. The common fault is the front knee caving in or the chest dropping: jump lower if that happens.',
     progressions: {
       easier: 'split_squat_jump',
     },
@@ -2576,7 +2704,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Lateral bounds where each jump travels slightly forward and up, like skating uphill. Introduction to lateral plyometrics.',
+      'Stand on one leg with your hip and knee bent. Bound sideways and slightly forward onto the other foot, like skating uphill. Start small and make each jump a little bigger than the last. Land softly on a bent knee. Feel it in your glutes and thighs. The common fault is the landing knee caving in: keep the jumps small until it stays in line with your toes.',
     progressions: {
       harder: 'deceleration_skater_jump',
     },
@@ -2588,7 +2716,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'intermediate' as const,
     instructions:
-      'Lateral bound with focus on controlled landing - stick each landing for 2 seconds before next jump. Trains deceleration/landing mechanics.',
+      'Lateral bound with focus on controlled landing - stick each landing for 2 seconds before next jump. Land on one bent leg with your hips back and your chest over your knee. Feel it in the glute and thigh of the landing leg. The common fault is the knee caving in or wobbling: jump a shorter distance until you can stick it.',
     progressions: {
       easier: 'ascending_skater_jumps',
       harder: 'lateral_single_leg_bounds',
@@ -2601,7 +2729,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'advanced' as const,
     instructions:
-      'Explosive lateral bounds, maximizing distance on each jump. Full power lateral plyometric movement.',
+      'Stand on one leg with your hip and knee bent. Push off hard and bound sideways as far as you can, landing on the other foot. Land softly on a bent knee with your hips back, then bound back the other way. Feel it in your glutes and thighs. The common fault is the landing knee caving in: shorten the jump until it stays in line with your toes.',
     progressions: {
       easier: 'deceleration_skater_jump',
     },
@@ -2659,7 +2787,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'From standing, squat down, place hands on floor, jump feet back to plank, jump feet forward, stand. Burpee without the jump and push-up.',
+      'Stand with your feet shoulder-width apart. Squat down and put your hands on the floor, then jump your feet back to a push-up position. Jump your feet back to your hands and stand up tall. Feel it in your legs, abs and shoulders. The common fault is the hips sagging as your feet land back: brace your abs first.',
     progressions: {
       easier: 'mountain_climbers',
       harder: 'burpee',
