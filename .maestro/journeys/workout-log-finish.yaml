@@ -149,6 +149,15 @@ url: ${VERIFY_URL}
     id: "workout-detail-lift-sheet-tempo-term|Tempo .+ What tempo means"
 - assertVisible: "Lower for \\d+ seconds?.+"
 - takeScreenshot: 01c-lift-sheet
+# A swipe up inside the sheet must not leave it lifted, with a pale strip showing below it
+# at the left of a wide window (#464). Compare the two screenshots: the sheet's top edge
+# stays where it was.
+- swipe:
+    start: "50%, 85%"
+    end: "50%, 45%"
+    duration: 400
+- waitForAnimationToEnd
+- takeScreenshot: 01d-lift-sheet-after-swipe
 - tapOn:
     id: "workout-detail-lift-sheet-close|Close .+"
 - extendedWaitUntil:

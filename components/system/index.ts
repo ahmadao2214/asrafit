@@ -41,4 +41,4 @@ export {
   type FactRowProps,
   type SurfaceCardProps,
 } from './Card'
-export { SheetCaretContext, SystemSheet, type SystemSheetProps } from './SystemSheet'
+export { SheetCaretContext, SystemSheet, type LineSpan, type SystemSheetProps } from './SystemSheet'
