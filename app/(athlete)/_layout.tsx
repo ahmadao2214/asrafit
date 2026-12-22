@@ -57,7 +57,8 @@ export function AthleteTabBar({
  *
  * Tabs keep no back history (`backBehavior="none"`): switching tabs never
  * leaves Today under Program. A screen opened from a tab goes back to it by
- * name (the workout's `from` param), and the workout stack pops to its top
+ * name (the workout's `from` param), also from Android's Back button
+ * (hooks/useAndroidBack), and the workout stack pops to its top
  * when the athlete leaves it, so no finished session's screen stays under
  * the next one.
  */

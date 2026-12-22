@@ -1,11 +1,11 @@
 import { BugReporter } from '../../../../components/feedback/BugAction'
 import { useCallback, useContext } from 'react'
-import { BackHandler } from 'react-native'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ReplayExcludedSurface } from '../../../../components/ReplayExcludedSurface'
 import { WorkoutReviewScreen } from '../../../../components/screens/training/WorkoutReviewScreen'
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
 import { useSessionReviewScreen } from '../../../../hooks/useSessionReviewScreen'
+import { useAndroidBack } from '../../../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../../../hooks/useAthleteTheme'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../../lib/athleteTabs'
 
@@ -37,18 +37,7 @@ function SessionReviewContent() {
   const handleBack = useCallback(() => {
     router.navigate(ATHLETE_TAB_ROUTES[origin] as never)
   }, [router, origin])
-
-  // Android hardware Back does the same, only while this screen is focused:
-  // a stack screen stays mounted under the next one
-  useFocusEffect(
-    useCallback(() => {
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        handleBack()
-        return true
-      })
-      return () => sub.remove()
-    }, [handleBack])
-  )
+  useAndroidBack(handleBack)
 
   const screen = useSessionReviewScreen(id)
   const reporter = useContext(BugReporter)

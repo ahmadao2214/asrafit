@@ -2,6 +2,7 @@ import React from 'react'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 import { analytics } from '../../lib/analytics'
 
 // Workout detail on the new screens: start, resume, a lift or the warm-up
@@ -756,5 +757,55 @@ describe('Workout detail', () => {
     // useQuery returns null for a missing template; undefined would be loading
     const { getByText } = renderRoute()
     expect(getByText('Workout not found')).toBeTruthy()
+  })
+
+  // Tabs keep no history, so an unhandled Back closes the app (#446)
+  describe('Android Back', () => {
+    let back: ReturnType<typeof mockAndroidBack>
+    beforeEach(() => {
+      back = mockAndroidBack()
+    })
+    afterEach(() => back.restore())
+
+    it.each([
+      [undefined, '/(athlete)'],
+      ['program', '/(athlete)/program'],
+    ])('returns to the screen the workout was opened from (%s)', (from, route) => {
+      mockParams = { id: 'template_1', from }
+      renderRoute()
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledTimes(1)
+      expect(mockNavigate).toHaveBeenCalledWith(route)
+    })
+
+    it('closes an open lift first, then leaves', () => {
+      const { getByTestId, queryByTestId } = renderRoute()
+      fireEvent.press(getByTestId('workout-detail-lift-goblet_squat'))
+      expect(back.press()).toBe(true)
+      expect(queryByTestId('workout-detail-lift-sheet-prescription-value')).toBeNull()
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+    })
+
+    it('closes the warm-up it arrived with first, then leaves', () => {
+      mockParams = { id: 'template_1', sheet: 'warmup' }
+      const { queryByTestId } = renderRoute()
+      expect(back.press()).toBe(true)
+      expect(queryByTestId('workout-detail-warmup-sheet-step-cat_cow')).toBeNull()
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+    })
+
+    it('leaves Back to the next screen once this one loses focus', () => {
+      const { rerender } = renderRoute()
+      mockFocused = false
+      rerender(<WorkoutDetailRoute />)
+      expect(back.press()).toBe(false)
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
   })
 })

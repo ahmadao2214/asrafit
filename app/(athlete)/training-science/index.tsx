@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
-import { BackHandler } from 'react-native'
+import { useCallback, useState } from 'react'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { RecordLoadingScreen } from '../../../components/screens/record/RecordLoadingScreen'
 import {
@@ -7,6 +6,7 @@ import {
   TrainingScienceScreen,
 } from '../../../components/screens/record/TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../../../components/screens/record/UnderstandingNumbersScreen'
+import { useAndroidBack } from '../../../hooks/useAndroidBack'
 import { useTrainingScienceScreen } from '../../../hooks/useTrainingScienceScreen'
 
 /**
@@ -31,15 +31,10 @@ export default function TrainingSciencePage() {
     }, [])
   )
 
-  // Android hardware Back inside Understanding your numbers returns to Training Science.
-  useEffect(() => {
-    if (!showNumbers) return
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setShowNumbers(false)
-      return true
-    })
-    return () => sub.remove()
-  }, [showNumbers])
+  // Dismissing a parent stack can land on Today. Profile owns this visit.
+  const toProfile = () => router.navigate('/(athlete)/profile')
+  const toScience = () => setShowNumbers(false)
+  useAndroidBack(showNumbers ? toScience : toProfile)
 
   if (screen.loading) {
     return (
@@ -57,7 +52,7 @@ export default function TrainingSciencePage() {
         sport={screen.sport}
         scheme={screen.scheme}
         oneRepMax={screen.backSquatMax}
-        onBack={() => setShowNumbers(false)}
+        onBack={toScience}
       />
     )
   }
@@ -73,8 +68,7 @@ export default function TrainingSciencePage() {
       categoryDescription={screen.category?.description}
       initialSection={isScienceLink(section) ? section : null}
       onOpenNumbers={() => setShowNumbers(true)}
-      // Dismissing a parent stack can land on Today. Profile owns this visit.
-      onBack={() => router.navigate('/(athlete)/profile')}
+      onBack={toProfile}
     />
   )
 }

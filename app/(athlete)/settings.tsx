@@ -7,6 +7,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { mcpAddress } from '../../lib/mcpAddress'
 import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import { useAuth } from '../../hooks/useAuth'
+import { useAndroidBack } from '../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
 import { useAssistantAccess } from '../../hooks/useAssistantAccess'
 import { useTelemetryPreferences } from '../../hooks/useTelemetryPreferences'
@@ -106,6 +107,8 @@ function useCopyAction(
 export default function AthleteSettingsScreen() {
   const address = mcpAddress(process.env.EXPO_PUBLIC_CONVEX_URL)
   const router = useRouter()
+  const toProfile = () => router.navigate('/(athlete)/profile')
+  useAndroidBack(toProfile)
   const { user, hasCompletedIntake } = useAuth()
   const { sport, scheme, program } = useAthleteTheme()
   const equipmentSetup = user && program?.equipmentSetup
@@ -200,7 +203,7 @@ export default function AthleteSettingsScreen() {
         showAccount={Boolean(user)}
         onDeleteAccount={() => setDeleteOpen(true)}
         // Explicit route: on web, back() can leave the app or land on Today
-        onBack={() => router.navigate('/(athlete)/profile')}
+        onBack={toProfile}
         overlay={
           <>
             {user && equipmentSetup ? (

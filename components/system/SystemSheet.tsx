@@ -9,6 +9,7 @@ import React, {
   type RefObject,
 } from 'react'
 import {
+  BackHandler,
   Dimensions,
   Keyboard,
   Platform,
@@ -155,6 +156,19 @@ export function SystemSheet({
   useEffect(() => {
     if (open) return registerSheet?.()
   }, [open, registerSheet])
+  // Android's Back closes the sheet, not the screen or the app under it
+  const latestOnOpenChange = useRef(onOpenChange)
+  useEffect(() => {
+    latestOnOpenChange.current = onOpenChange
+  })
+  useEffect(() => {
+    if (!open || Platform.OS !== 'android') return
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      latestOnOpenChange.current(false)
+      return true
+    })
+    return () => back.remove()
+  }, [open])
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const avoidKeyboard = revealFocusedInput && Platform.OS === 'android'
