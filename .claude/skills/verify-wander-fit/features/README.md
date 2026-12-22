@@ -38,6 +38,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Native Workout detail scroll](./workout-detail-scroll.md) covers scrolling Workout detail from a lift row on Android, without opening a lift or starting the workout (#407).
 - [Native workout reorder](./workout-reorder.md) covers drag-to-reorder on Workout detail and the Execute queue drawer, plus persistence across pause/resume.
 - [Profile](./profile.md) covers the redesign Profile: the name, core maxes, Max sheet, Training Science, App settings, and Feedback sheets.
+- [Profile experience](./profile-experience.md) covers correcting the training experience answer from Profile: what it changes, the save, and the finished workouts it keeps (#385).
 - [Reassessment](./reassessment.md) covers the three-step check-in, max updates, and automatic advancement to the next phase on Today.
 - [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week, and starting one week's copy of a repeated workout while the other stays open.
 - [Settings legal](./settings-legal.md) covers legal documents and account deletion controls in App settings.

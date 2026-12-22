@@ -107,6 +107,8 @@ export interface ProfileScreenProps {
   onChangeDays?: () => void
   /** The gender row shows only when this is wired. */
   onEditGender?: () => void
+  /** The Experience row opens the Experience sheet; without this it explains the answer. */
+  onEditExperience?: () => void
   /** The name (the title) opens the Name sheet. */
   onEditName?: () => void
   /** With a section, Training Science opens on it (a Training info row's link). */
@@ -442,6 +444,7 @@ export function ProfileScreen({
   onAddMaxes,
   onChangeDays,
   onEditGender,
+  onEditExperience,
   onEditName,
   onOpenTrainingScience,
   onOpenFeedback,
@@ -558,9 +561,11 @@ export function ProfileScreen({
                 label="Experience"
                 value={profile.experience}
                 numericValue
-                {...infoRow('experience', `${testID}-experience`)}
+                {...(onEditExperience
+                  ? { onPress: onEditExperience, testID: `${testID}-experience` }
+                  : infoRow('experience', `${testID}-experience`))}
               />
-              {explanation('experience', `${testID}-experience`)}
+              {onEditExperience ? null : explanation('experience', `${testID}-experience`)}
             </>
           ) : null}
           {profile.lastAssessment ? (

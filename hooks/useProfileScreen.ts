@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { useMutation, useQuery } from 'convex/react'
+import { ConvexError } from 'convex/values'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import type { CoreMax } from '../components/screens/record/maxes'
@@ -13,6 +14,7 @@ import {
   toProfileMaxes,
   type ProfileMaxWithDate,
 } from '../lib/profileScreen'
+import { yearsChoiceFor, type YearsChoice } from '../lib/firstRun'
 import { genderToSave, type Gender, type GenderAnswer } from '../lib/gender'
 import { programFeedbackContext } from '../lib/feedbackReportContext'
 import { useAthleteTheme } from './useAthleteTheme'
@@ -56,16 +58,20 @@ export function useProfileScreen() {
     coreLifts === undefined ||
     trainingDays.loading
 
-  const profile: ProfileFacts | null = loading
-    ? null
-    : toProfileFacts({
-        name: user?.name,
-        email: user?.email,
-        gender: user?.gender,
-        program,
-        intake: intakeHistory?.[0] ?? null,
-        trainingDays: trainingDays.facts,
-      })
+  const profile: ProfileFacts | null = useMemo(
+    () =>
+      loading
+        ? null
+        : toProfileFacts({
+            name: user?.name,
+            email: user?.email,
+            gender: user?.gender,
+            program,
+            intakes: intakeHistory ?? [],
+            trainingDays: trainingDays.facts,
+          }),
+    [loading, user?.name, user?.email, user?.gender, program, intakeHistory, trainingDays.facts]
+  )
   const maxes: ProfileMaxWithDate[] = useMemo(() => toProfileMaxes(coreLifts ?? []), [coreLifts])
 
   // The first save replaces the sheet opener with individual lift buttons.
@@ -136,6 +142,12 @@ export function useProfileScreen() {
   )
 
   const gender = useGenderSheet(user?._id, user?.gender ?? null)
+  const experience = useExperienceSheet(
+    user?._id,
+    program && intakeHistory?.[0]
+      ? { choice: yearsChoiceFor(intakeHistory[0].yearsOfExperience), level: program.skillLevel }
+      : null
+  )
   const name = useNameSheet(user?._id, user?.name ?? '')
 
   const single = sheetLifts.length === 1 ? sheetLifts[0] : null
@@ -161,6 +173,7 @@ export function useProfileScreen() {
     maxes,
     sheet,
     gender,
+    experience,
     name,
     trainingDays,
     editMax,
@@ -216,6 +229,91 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
 }
 
 /**
+ * The Experience sheet (#385). Like the name sheet, it saves with the account
+ * it opened for and its state belongs to that account: a save still in flight
+ * for the last account can't close, unlock or mark the next one's sheet. It can
+ * be closed mid-save, since Convex holds a save until the connection is back;
+ * opened again, it shows that save, or why it failed.
+ */
+function useExperienceSheet(
+  userId: Id<'users'> | undefined,
+  current: { choice: YearsChoice; level: string } | null
+) {
+  const changeExperience = useMutation(api.userPrograms.changeExperience)
+  const [openedFor, setOpenedFor] = useState<Id<'users'>>()
+  // The answer and level as the sheet opened, kept through the exit animation:
+  // the subscription updates before the save returns.
+  const [shown, setShown] = useState<{ choice: YearsChoice; level: string }>()
+  const [submitted, setSubmitted] = useState<YearsChoice>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const inFlight = useRef<object | null>(null)
+
+  useEffect(() => {
+    inFlight.current = null
+    setSubmitted(undefined)
+    setOpenedFor(undefined)
+    setSaving(false)
+    setError(null)
+  }, [userId])
+
+  return {
+    open: !!userId && openedFor === userId,
+    saved: shown?.choice ?? 'new',
+    level: shown?.level ?? '',
+    submitted,
+    saving,
+    error,
+    /** Remounts the editor per account, so a pick never carries across. */
+    key: `experience-${userId ?? 'signed-out'}`,
+    /** Undefined without a plan to change: the row then only explains the answer. */
+    edit:
+      userId && current
+        ? () => {
+            if (!inFlight.current) setShown(current)
+            setOpenedFor(userId)
+          }
+        : undefined,
+    close: () => {
+      setOpenedFor(undefined)
+      if (!inFlight.current) {
+        setError(null)
+        setSubmitted(undefined)
+      }
+    },
+    save: async (experience: YearsChoice) => {
+      const owner = openedFor
+      if (inFlight.current || !owner || owner !== userId) return
+      const token = {}
+      inFlight.current = token
+      setSubmitted(experience)
+      setSaving(true)
+      setError(null)
+      try {
+        await changeExperience({ experience, expectedUserId: owner })
+        if (inFlight.current === token) {
+          setSubmitted(undefined)
+          setOpenedFor(undefined)
+        }
+      } catch (e) {
+        // Production hides an ordinary Error's text but keeps a ConvexError's data
+        if (inFlight.current === token)
+          setError(
+            e instanceof ConvexError
+              ? String(e.data)
+              : 'Could not save. Check your connection and try again.'
+          )
+      } finally {
+        if (inFlight.current === token) {
+          inFlight.current = null
+          setSaving(false)
+        }
+      }
+    },
+  }
+}
+
+/**
  * The name sheet (#386). It opens on the live `users.name` and saves through
  * `users.setName` with the account it opened for, so the server refuses a save
  * that lands after another account signed in. A failed save keeps the draft for
@@ -249,7 +347,7 @@ function useNameSheet(userId: Id<'users'> | undefined, current: string) {
     saving,
     error,
     /** Remounts the editor per account, so a draft never carries across. */
-    key: userId ?? 'signed-out',
+    key: `name-${userId ?? 'signed-out'}`,
     edit: () => {
       if (!userId) return
       if (!inFlight.current) setSaved(current)

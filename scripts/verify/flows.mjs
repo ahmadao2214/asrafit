@@ -54,6 +54,8 @@ export function artifactName(flow, platform = 'web') {
 
 // The First Run makes its own account through the UI, at the end of the
 // intake. History signs in as a persona with completed GPP sessions.
+// Profile experience signs in as the same one: its finished workout must stay
+// done after the level changes.
 // Reassessment signs in at the end of a GPP block with the check-in pending.
 // Repeated week signs in at week 3 of a 5-week GPP block with weeks 1-2 done
 // except one week-2 workout, which week 3 repeats.
@@ -63,6 +65,7 @@ export function artifactName(flow, platform = 'web') {
 const flowPersonaModes = {
   'first-run': 'first-run',
   history: 'with-history',
+  'profile-experience': 'with-history',
   reassessment: 'phase-end',
   'repeated-week': 'repeated-week',
   'workout-equipment': 'equipment',
@@ -90,6 +93,7 @@ export const FLOW_DURATION_SECONDS = {
   'settings-telemetry': 33,
   profile: 30,
   'training-days': 40,
+  'profile-experience': 30,
   'sign-in': 28,
   'signed-in-no-plan': 25,
   history: 24,
@@ -152,6 +156,7 @@ const PROFILE_FLOWS = [
   'app-tour',
   'feedback',
   'profile',
+  'profile-experience',
   'settings-legal',
   'settings-telemetry',
   'sign-in',
@@ -211,6 +216,10 @@ const ROUTE_FLOW_RULES = [
     match:
       /^(components\/screens\/record\/TrainingDaysSheet\.tsx|hooks\/useTrainingDays\.ts|lib\/trainingDaysSheet\.ts)$/,
     flows: ['training-days'],
+  },
+  {
+    match: /^components\/screens\/record\/ExperienceSheet\.tsx$/,
+    flows: ['profile-experience'],
   },
   {
     // Workout detail and Execute: the journeys that start, log, leave and

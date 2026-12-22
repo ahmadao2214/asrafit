@@ -20,6 +20,7 @@ const INTAKE = {
   preferredTrainingDaysPerWeek: 4,
   yearsOfExperience: 2,
   completedAt: new Date(2026, 8, 28, 10).getTime(),
+  intakeType: 'initial',
 }
 
 describe('toProfileFacts', () => {
@@ -30,7 +31,7 @@ describe('toProfileFacts', () => {
         email: 'j@example.com',
         gender: 'female',
         program: PROGRAM,
-        intake: INTAKE,
+        intakes: [INTAKE],
       })
     ).toEqual({
       name: 'Jordan Lee',
@@ -48,12 +49,28 @@ describe('toProfileFacts', () => {
     })
   })
 
+  it('shows a corrected experience, but dates the assessment from the last real one', () => {
+    const correction = {
+      ...INTAKE,
+      yearsOfExperience: 0,
+      completedAt: new Date(2026, 10, 3, 10).getTime(),
+      intakeType: 'correction',
+    }
+    const facts = toProfileFacts({
+      name: 'Jordan Lee',
+      email: null,
+      program: PROGRAM,
+      intakes: [correction, INTAKE],
+    })
+    expect(facts).toMatchObject({ experience: 'New to training', lastAssessment: 'Sep 28' })
+  })
+
   it('leaves every program and intake fact null before they exist', () => {
     const facts = toProfileFacts({
       name: 'Jordan Lee',
       email: null,
       program: null,
-      intake: null,
+      intakes: [],
     })
     const { name, ...rest } = facts
     expect(name).toBe('Jordan Lee')
@@ -61,14 +78,14 @@ describe('toProfileFacts', () => {
   })
 
   it('names a blank account Athlete rather than showing an empty title', () => {
-    expect(toProfileFacts({ name: '  ', email: null, program: null, intake: null }).name).toBe(
+    expect(toProfileFacts({ name: '  ', email: null, program: null, intakes: [] }).name).toBe(
       'Athlete'
     )
   })
 
   it('keeps a very long name whole: the screen wraps it', () => {
     const name = 'Alexandra Montgomery-Okonkwo the Third'
-    expect(toProfileFacts({ name, email: null, program: null, intake: null }).name).toBe(name)
+    expect(toProfileFacts({ name, email: null, program: null, intakes: [] }).name).toBe(name)
   })
 })
 

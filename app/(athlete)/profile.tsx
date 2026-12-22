@@ -4,6 +4,7 @@ import { type Href, useRouter } from 'expo-router'
 import { BugReportSheet, FeatureRequestSheet, RatingFeedbackSheet } from '../../components/feedback'
 import { useAppTour } from '../../components/tour/targets'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
+import { ExperienceSheet } from '../../components/screens/record/ExperienceSheet'
 import { GenderSheet } from '../../components/screens/record/GenderSheet'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { NameSheet } from '../../components/screens/record/NameSheet'
@@ -38,7 +39,7 @@ export default function ProfilePage() {
     )
   }
 
-  const { sheet, gender, name, trainingDays } = screen
+  const { sheet, gender, experience, name, trainingDays } = screen
 
   return (
     <ReplayExcludedSurface>
@@ -52,6 +53,7 @@ export default function ProfilePage() {
         onAddMaxes={screen.addMaxes}
         onChangeDays={trainingDays.facts ? trainingDays.edit : undefined}
         onEditGender={gender.edit}
+        onEditExperience={experience.edit}
         onEditName={name.edit}
         onOpenTrainingScience={(section) =>
           router.push(
@@ -109,6 +111,21 @@ export default function ProfilePage() {
                 onSave={trainingDays.save}
               />
             ) : null}
+            <ExperienceSheet
+              key={experience.key}
+              open={experience.open}
+              onOpenChange={(open) => {
+                if (!open) experience.close()
+              }}
+              sport={screen.sport}
+              scheme={screen.scheme}
+              saved={experience.saved}
+              level={experience.level}
+              submitted={experience.submitted}
+              onSave={experience.save}
+              saving={experience.saving}
+              error={experience.error}
+            />
             <NameSheet
               key={name.key}
               open={name.open}

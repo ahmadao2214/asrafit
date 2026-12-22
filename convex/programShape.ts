@@ -20,6 +20,9 @@ export const ABOVE_LEVEL_MESSAGE = 'This workout is above your current level.'
 export const NO_STARTING_WORKOUT_MESSAGE =
   "Your first workout isn't available yet. Your answers are saved on this device. Please try again later."
 
+export const LEVEL_UNAVAILABLE_MESSAGE =
+  "That level's workouts aren't available yet. Nothing changed. Please try again later."
+
 /** Whether a workout comes from a harder plan than the athlete is on. */
 export function isAboveLevel(
   program: { skillLevel: string },
@@ -93,17 +96,23 @@ function anniversariesBetween(from: number, to: number): number {
 }
 
 /**
- * Years of training today: the years the athlete last told us, plus the
- * anniversaries of that answer since. Answers come oldest first, so of two at
- * the same time the later one counts. A check-in copies `yearsOfExperience` under a new `completedAt`, so
- * those records are skipped; counting from one would restart the clock every
- * phase.
+ * The athlete's own last answer about their years of training. Answers come
+ * oldest first, so of two at the same time the later one counts. A check-in
+ * copies `yearsOfExperience` under a new `completedAt`, so those records are
+ * skipped; counting from one would restart the clock every phase.
  */
+export function lastYearsAnswer<T extends TrainingYearsAnswer>(
+  records: readonly T[]
+): T | undefined {
+  return records
+    .filter((record) => record.completedPhase === undefined)
+    .reduce<T | undefined>((a, b) => (!a || b.completedAt >= a.completedAt ? b : a), undefined)
+}
+
+/** Years of training today: the last answer, plus its anniversaries since. */
 export function trainingYears(records: readonly TrainingYearsAnswer[], now: number): number {
-  const answers = records.filter((record) => record.completedPhase === undefined)
-  if (answers.length === 0) return 0
-  const last = answers.reduce((a, b) => (b.completedAt >= a.completedAt ? b : a))
-  return last.yearsOfExperience + anniversariesBetween(last.completedAt, now)
+  const last = lastYearsAnswer(records)
+  return last ? last.yearsOfExperience + anniversariesBetween(last.completedAt, now) : 0
 }
 
 /**
