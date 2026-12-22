@@ -63,11 +63,8 @@ export interface HistoryScreenProps {
   firstDay: number
   month: number
   onChangeMonth: (month: number) => void
-  onMoving?: (moving: boolean) => void
-  /** Today's square, and the scroll it sits in: whether the athlete can see it. */
-  todayRef?: MonthCalendarProps['todayRef']
   scrollRef?: RecordShellProps['scrollRef']
-  onScroll?: RecordShellProps['onScroll']
+  todayRef?: MonthCalendarProps['todayRef']
   /** The list of months is open. */
   choosing: boolean
   onChoosing: (open: boolean) => void
@@ -161,10 +158,8 @@ export function HistoryScreen({
   firstDay,
   month,
   onChangeMonth,
-  onMoving,
-  todayRef,
   scrollRef,
-  onScroll,
+  todayRef,
   choosing,
   onChoosing,
   selectedDay,
@@ -193,7 +188,6 @@ export function HistoryScreen({
       activeTab="history"
       hostTabBar={hostTabBar}
       scrollRef={scrollRef}
-      onScroll={onScroll}
       onSelectTab={onSelectTab}
       testID={testID}
     >
@@ -220,7 +214,6 @@ export function HistoryScreen({
         firstDay={firstDay}
         month={month}
         onChangeMonth={onChangeMonth}
-        onMoving={onMoving}
         todayRef={todayRef}
         choosing={choosing}
         onChoosing={onChoosing}

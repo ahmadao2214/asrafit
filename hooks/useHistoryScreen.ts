@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type {
-  HostInstance,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  ScrollViewInstance,
-} from 'react-native'
+import type { HostInstance, ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useQueries, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
@@ -83,37 +78,25 @@ function useSessions(firstAt: number | null | undefined, now: Date) {
   }, [key, results])
 }
 
-/**
- * Whether today's square lies still in front of the athlete. Refs, so a swipe
- * or a scroll doesn't redraw the screen under the finger.
- */
-function useTodayInView() {
+/** Where today's square is, for the cross to wait until the athlete sees it lie still. */
+function useTodayAt() {
   const { top: covered } = useSafeAreaInsets()
   const todayRef = useRef<HostInstance>(null)
-  const scroll = useRef<ScrollViewInstance | null>(null)
-  const scrolled = useRef(0)
-  const stillSince = useRef(0)
-  const scrollRef = useCallback((view: ScrollViewInstance | null) => {
-    scroll.current = view
-    scrolled.current = 0
-  }, [])
-  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrolled.current = event.nativeEvent.contentOffset.y
-    if (stillSince.current !== Infinity) stillSince.current = performance.now()
-  }, [])
-  const onMoving = useCallback((moving: boolean) => {
-    stillSince.current = moving ? Infinity : performance.now()
-  }, [])
-  const inView = useCallback(() => {
-    const square = todayRef.current?.getBoundingClientRect?.()
-    const frame = scroll.current?.getBoundingClientRect?.()
-    if (!scroll.current || !square || !frame) return true
-    // iOS moves these boxes only once a drag ends. The scroll events keep up,
-    // so take the square's place in the content and go by them.
-    const top = square.top - frame.top + scroll.current.scrollTop - scrolled.current
-    return top >= covered - 1 && top + square.height <= frame.height + 1
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const todayAt = useCallback(() => {
+    if (!todayRef.current || !scrollRef.current) return null
+    const square = todayRef.current.getBoundingClientRect?.()
+    const frame = scrollRef.current.getBoundingClientRect?.()
+    // No boxes to go by (tests): take it as seen
+    if (!square || !frame) return ''
+    const seen =
+      square.top >= frame.top + covered - 1 &&
+      square.bottom <= frame.bottom + 1 &&
+      square.left >= frame.left - 1 &&
+      square.right <= frame.right + 1
+    return seen ? `${Math.round(square.left)} ${Math.round(square.top)}` : null
   }, [covered])
-  return { stillSince, inView, props: { todayRef, scrollRef, onScroll, onMoving } }
+  return { todayRef, scrollRef, todayAt }
 }
 
 /**
@@ -204,13 +187,12 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
     outline === undefined ||
     resumable === undefined ||
     (outline !== null && !loaded)
-  const { stillSince, inView, props: viewProps } = useTodayInView()
+  const { todayRef, scrollRef, todayAt } = useTodayAt()
   const crossOff = useCrossOff({
     athleteId: user?._id,
     sessionIds: history?.finishedToday ?? NONE,
     visible: focused && inFront && !loading && month === thisMonth && !choosing,
-    stillSince,
-    inView,
+    todayAt,
   })
   // It is still to come and the athlete left another month, or the list of
   // months, open: turn to it on arrival
@@ -267,7 +249,8 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
         firstDay: overview.firstDay,
         month,
         onChangeMonth,
-        ...viewProps,
+        todayRef,
+        scrollRef,
         choosing,
         onChoosing: setChoosing,
         selectedDay,

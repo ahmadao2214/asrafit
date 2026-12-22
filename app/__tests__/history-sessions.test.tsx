@@ -511,104 +511,103 @@ describe('History tab', () => {
       expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
     })
 
+    /**
+     * Gives the calendar places on the screen: today's square is 300 to 356
+     * down the content, in a 600-point frame under a 44-point notch.
+     */
+    const lay = (view: ReturnType<typeof render>) => {
+      const page = view.getByTestId('history-calendar-page').props.style.width as number
+      const pager = view.getByTestId('history-calendar-pager')
+      const at = { x: pager.props.contentOffset.x as number, y: 0 }
+      const months = pager.props.contentOffset.x as number
+      const place = (testID: string, box: () => object) =>
+        view.UNSAFE_root.findAll(
+          (node) => node.props.testID === testID && node.instance?.measureInWindow
+        ).forEach(({ instance }) => (instance.getBoundingClientRect = box))
+      const today = view.UNSAFE_root.findAll((node) =>
+        node.props.accessibilityLabel?.startsWith?.('Wednesday, November 25')
+      )[0].props.testID
+      place('history-scroll', () => ({ left: 0, right: page, top: 0, bottom: 600 }))
+      place(today, () => {
+        const [left, top] = [months + page / 2 - at.x, 300 - at.y]
+        return { left, right: left + 48, top, bottom: top + 56 }
+      })
+      return {
+        /** Swipes the months to a page, counted from the first. */
+        swipeTo: (index: number) => {
+          at.x = index * page
+          fireEvent.scroll(pager, { nativeEvent: { contentOffset: { x: at.x, y: 0 } } })
+        },
+        scrollTo: (y: number) => (at.y = y),
+      }
+    }
+
     describe('while the pages move', () => {
       const open = async () => {
         mockSessions = [session(), session({ _id: 'oct', startedAt: at(10, 6) })]
         const view = await renderPage()
-        const pager = view.getByTestId('history-calendar-pager')
-        const page = view.getByTestId('history-calendar-page').props.style.width as number
         // November is the second page
-        return {
-          view,
-          scrollTo: (at: number) =>
-            fireEvent.scroll(pager, { nativeEvent: { contentOffset: { x: at * page, y: 0 } } }),
-        }
+        return { view, ...lay(view) }
       }
 
       it('is still to come when the athlete swipes to another month', async () => {
-        const { view, scrollTo } = await open()
+        const { view, swipeTo } = await open()
         await wait(180)
-        scrollTo(0.8)
+        swipeTo(0.8)
         await wait(100)
-        scrollTo(0.4)
+        swipeTo(0.4)
         await wait(80)
-        scrollTo(0)
+        swipeTo(0)
         await wait(100)
         await wait(2000)
         expect(view.getByTestId('history-calendar-title')).toHaveTextContent('October 2026')
         expect([drawing(view), remembered()]).toEqual([0, []])
         // Back by the arrow: the turn has to arrive before it plays
         fireEvent.press(view.getByTestId('history-calendar-next'))
-        scrollTo(0.5)
-        await wait(80)
-        scrollTo(1)
+        swipeTo(0.3)
+        await wait(390)
+        swipeTo(1)
         await wait(380)
         expect(remembered()).toEqual([])
-        await wait(40)
+        await wait(450)
         expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
       })
 
-      it('waits while a finger holds the page halfway, and plays once it is back', async () => {
-        const { view, scrollTo } = await open()
-        await wait(180)
-        scrollTo(0.7)
+      it('waits while a finger drags the page, and plays once it is back', async () => {
+        const { view, swipeTo } = await open()
+        // Today still in view, but moving
+        for (const at of [0.9, 0.8, 0.7, 0.8, 0.9]) {
+          await wait(200)
+          swipeTo(at)
+          await wait(200)
+        }
+        expect([drawing(view), remembered()]).toEqual([0, []])
+        swipeTo(0.45)
         await wait(2000)
         expect([drawing(view), remembered()]).toEqual([0, []])
-        scrollTo(1)
+        swipeTo(1)
+        await wait(100)
         await wait(1000)
         expect(remembered()).toEqual([['session_1']])
       })
     })
 
-    describe('while the screen is scrolled', () => {
-      /** Today's square is 300 to 356 down the content, in a 600-point frame under a 44-point notch. */
-      const open = async ({ recorded }: { recorded: (y: number) => number }) => {
-        mockSessions = [session()]
-        const view = await renderPage()
-        let y = 0
-        const scroll = view.getByTestId('history-scroll')
-        const place = (testID: string, box: () => object, rest = {}) =>
-          view.UNSAFE_root.findAll(
-            (node) => node.props.testID === testID && node.instance?.measureInWindow
-          ).forEach(({ instance }) => {
-            instance.getBoundingClientRect = box
-            Object.defineProperties(instance, rest)
-          })
-        place('history-scroll', () => ({ top: 0, height: 600 }), {
-          scrollTop: { get: () => recorded(y) },
-        })
-        const today = view
-          .getByTestId('history-calendar-page')
-          .findAll((node) =>
-            node.props.accessibilityLabel?.startsWith?.('Wednesday, November 25')
-          )[0].props.testID
-        place(today, () => ({ top: 300 - recorded(y), height: 56 }))
-        return {
-          view,
-          scrollTo: (to: number) => {
-            y = to
-            fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y } } })
-          },
-        }
-      }
-
-      it.each([
-        ['as it moves', (y: number) => y],
-        // iOS, while a finger holds it
-        ['only once it stops', () => 0],
-      ])('waits until today is back on it, with boxes recorded %s', async (_when, recorded) => {
-        const { view, scrollTo } = await open({ recorded })
-        await wait(180)
-        // Today is under the notch
-        scrollTo(280)
-        await wait(2000)
-        expect([drawing(view), remembered()]).toEqual([0, []])
-        scrollTo(200)
-        await wait(390)
-        expect(remembered()).toEqual([])
-        await wait(410)
-        expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
-      })
+    it.each([
+      ['under the notch', 280],
+      ['below the screen', -280],
+    ])('waits while today is scrolled %s', async (_where, y) => {
+      mockSessions = [session()]
+      const view = await renderPage()
+      const { scrollTo } = lay(view)
+      await wait(180)
+      scrollTo(y)
+      await wait(2000)
+      expect([drawing(view), remembered()]).toEqual([0, []])
+      scrollTo(200)
+      await wait(390)
+      expect(remembered()).toEqual([])
+      await wait(410)
+      expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
     })
 
     it('waits for the app to come back to the front', async () => {
@@ -714,13 +713,6 @@ describe('History tab', () => {
       mockFocused = true
       view.rerender(<HistoryPage />)
       expect(view.getByTestId('history-calendar-title')).toHaveTextContent('November 2026')
-      // The page turns first
-      const page = view.getByTestId('history-calendar-page').props.style.width as number
-      await wait(300)
-      expect(remembered()).toEqual([])
-      fireEvent.scroll(view.getByTestId('history-calendar-pager'), {
-        nativeEvent: { contentOffset: { x: page, y: 0 } },
-      })
       await wait(450)
       expect(drawing(view)).toBe(1)
     })

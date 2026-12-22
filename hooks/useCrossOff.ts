@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CrossOff } from '../components/calendar/MonthCalendar'
 import { CROSS_MS } from '../components/calendar/CalendarMarks'
 import { crossedOffStore } from '../lib/crossedOffStorage'
@@ -28,17 +28,14 @@ export function useCrossOff({
   athleteId,
   sessionIds,
   visible,
-  stillSince,
-  inView,
+  todayAt,
 }: {
   athleteId: string | undefined
   sessionIds: readonly string[]
   /** The calendar itself is in front of the athlete, on today's month. */
   visible: boolean
-  /** Since when the calendar lies still (`performance.now`). Infinity while it moves. */
-  stillSince: RefObject<number>
-  /** Today's square is on the screen, not scrolled out of it. Keep the same function. */
-  inView: () => boolean
+  /** Where today's square is on the screen. Null while any of it is out of view. Keep the same function. */
+  todayAt: () => string | null
 }): CrossOff | null {
   const reduced = useReducedMotion()
   // What this device has crossed off, once it has been read for this athlete.
@@ -80,12 +77,13 @@ export function useCrossOff({
       remember(due)
       return
     }
+    let was = todayAt()
     const play = () => {
-      // The month being swiped away is still the one shown until it lands
-      const still = stillSince.current + BEAT_MS - performance.now()
-      const left = inView() ? Math.min(BEAT_MS, still) : BEAT_MS
-      if (left > 0) {
-        timer = setTimeout(play, left)
+      // Scrolled away, or still moving under a swipe: look again in a beat
+      const at = todayAt()
+      if (at === null || at !== was) {
+        was = at
+        timer = setTimeout(play, BEAT_MS)
         return
       }
       remember(due.slice(0, 1))
@@ -93,7 +91,7 @@ export function useCrossOff({
     }
     let timer = setTimeout(play, BEAT_MS)
     return () => clearTimeout(timer)
-  }, [athleteId, known, due, visible, reduced, stillSince, inView])
+  }, [athleteId, known, due, visible, reduced, todayAt])
 
   useEffect(() => {
     if (drawing === null) return
