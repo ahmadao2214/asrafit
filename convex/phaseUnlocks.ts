@@ -28,9 +28,9 @@ export function isPhaseUnlocked(
 
 /**
  * The phase the athlete was in at `at`. Each unlock is the moment its phase
- * first began, and Peak's check-in either repeats Peak or starts a new cycle
+ * first began, and Sharpen's check-in either repeats Sharpen or starts a new cycle
  * and clears the unlocks. Undefined where those can't tell: a time before
- * Peak's latest check-in that may belong to an earlier cycle.
+ * Sharpen's latest check-in that may belong to an earlier cycle.
  */
 export function phaseAt(
   program: Pick<

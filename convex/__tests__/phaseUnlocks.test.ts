@@ -10,19 +10,19 @@ describe('phaseAt', () => {
       'GPP',
       'GPP',
     ])
-    // Train from 200, repeated from 300, then Peak from 400
+    // Train from 200, repeated from 300, then Sharpen from 400
     const train = { currentPhase: 'SPP' as const, phaseStartDate: 300, sppUnlockedAt: 200 }
     expect(phasesAt(train, [199, 200, 300])).toEqual(['GPP', 'SPP', 'SPP'])
-    const peak = {
+    const sharpen = {
       ...train,
       currentPhase: 'SSP' as const,
       phaseStartDate: 400,
       sspUnlockedAt: 400,
     }
-    expect(phasesAt(peak, [199, 399, 400])).toEqual(['GPP', 'SPP', 'SSP'])
+    expect(phasesAt(sharpen, [199, 399, 400])).toEqual(['GPP', 'SPP', 'SSP'])
   })
 
-  it("says nothing about a time that may belong to the cycle before Peak's check-in", () => {
+  it("says nothing about a time that may belong to the cycle before Sharpen's check-in", () => {
     // A new cycle from 500, which clears the unlocks, then its Train from 600
     const build = {
       currentPhase: 'GPP' as const,
@@ -37,7 +37,7 @@ describe('phaseAt', () => {
       sppUnlockedAt: 600,
     }
     expect(phasesAt(train, [450, 550, 600])).toEqual([undefined, 'GPP', 'SPP'])
-    // Peak from 400, repeated from 500: before Train, the cycle isn't known
+    // Sharpen from 400, repeated from 500: before Train, the cycle isn't known
     const repeated = {
       currentPhase: 'SSP' as const,
       phaseStartDate: 500,

@@ -450,7 +450,7 @@ describe('a redo is of the copy that was opened', () => {
     await expect(start(athlete, W2D1, gpp(3, 1))).rejects.toThrow(PAUSED_SESSION_MESSAGE)
   })
 
-  it("and week 2's once finished, in Train and in Peak", async () => {
+  it("and week 2's once finished, in Train and in Sharpen", async () => {
     const { athlete, W2D1, third, sessionId } = await redoneInTrain()
     await finish(athlete, sessionId)
     const reviews = async () => [
