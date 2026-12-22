@@ -1,8 +1,9 @@
 import React from 'react'
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native'
-import { act, render, screen } from '@testing-library/react-native'
+import { Dimensions, StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { act, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
+import { stageLayout } from '../../../../lib/firstRunStage'
 import { FirstRunShell, type FirstRunShellProps } from '../FirstRunShell'
 import { TextScalePreview } from '../../../system'
 import { ClearFirstRunStage, FirstRunStageProvider } from '../FirstRunStage'
@@ -140,7 +141,47 @@ describe('the First Run stage', () => {
     for (const { bar, lines } of [standard, large, at(3)])
       expect(bar - lines).toBeGreaterThanOrEqual(11)
     expect(large.cap).toBe(1.25)
-    expect(large.clear - standard.clear).toBe(large.bar - standard.bar)
+    // The page starts where the taller bar and its court end.
+    const { width, height: tall } = Dimensions.get('window')
+    for (const [sizes, fontScale] of [
+      [standard, 1],
+      [large, 1.5],
+    ] as const) {
+      const { court, total } = stageLayout({ width, height: tall, fontScale }, 1)
+      expect(sizes.clear).toBe(44 + total)
+      expect(sizes.clear).toBe(44 + 12 + sizes.bar + 8 + court + 8)
+    }
+  })
+
+  it('puts the answers on two rows on a phone too narrow for one at large text', () => {
+    const windowModule = require('react-native/Libraries/Utilities/useWindowDimensions')
+    const spy = jest
+      .spyOn(windowModule, 'default')
+      .mockReturnValue({ width: 360, height: 640, scale: 2, fontScale: 1 })
+    const draw = (scale: number) =>
+      render(
+        <TextScalePreview scale={scale}>
+          <App>
+            <Page name="a" />
+          </App>
+        </TextScalePreview>
+      )
+    try {
+      const standard = draw(1)
+      expect(screen.queryByTestId('first-run-progress-row-2')).toBeNull()
+      expect(height(screen.getByTestId('first-run-progress'))).toBe(44)
+      standard.unmount()
+
+      draw(1.5)
+      const second = within(screen.getByTestId('first-run-progress-row-2'))
+      for (const cell of ['days', 'gear', 'age'])
+        expect(second.getByTestId(`first-run-progress-val-${cell}`)).toBeTruthy()
+      expect(second.queryByTestId('first-run-progress-val-sport')).toBeNull()
+      // Both rows' lines, each with its room.
+      expect(height(screen.getByTestId('first-run-progress'))).toBe(102)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('draws the court in place without a provider', () => {

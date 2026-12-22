@@ -2,6 +2,7 @@ import {
   SCOREBUG_FONT_CAP,
   STAGE_BACK_HEIGHT,
   scorebugHeight,
+  scorebugRows,
   stageDrawnHeight,
   stageLayout,
 } from '../firstRunStage'
@@ -37,16 +38,38 @@ describe('stageLayout', () => {
   })
 
   it('keeps room for the scorebug at the size its text is drawn', () => {
-    expect(scorebugHeight(1)).toBe(44)
-    expect(scorebugHeight(0.85)).toBe(44)
-    // Both lines at the largest size they reach, and the room around them.
-    expect(scorebugHeight(1.5)).toBe((14 + 18) * SCOREBUG_FONT_CAP + 12)
-    expect(scorebugHeight(3)).toBe(scorebugHeight(1.5))
-    for (const step of STEPS) {
-      const large = stageLayout({ ...PHONE, fontScale: 1.5 }, step)
-      const standard = stageLayout(PHONE, step)
-      expect(large.court).toBe(standard.court)
-      expect(large.total - standard.total).toBe(scorebugHeight(1.5) - 44)
+    const row = (14 + 18) * SCOREBUG_FONT_CAP + 10
+    for (const window of [SMALL, PHONE, TABLET]) {
+      expect(scorebugHeight(window)).toBe(44)
+      expect(scorebugHeight({ ...window, fontScale: 0.85 })).toBe(44)
+      const large = { ...window, fontScale: 1.5 }
+      expect(scorebugHeight(large)).toBe(row * scorebugRows(large) + 2)
+      expect(scorebugHeight({ ...window, fontScale: 3 })).toBe(scorebugHeight(large))
+    }
+  })
+
+  it('gives the answers a second row where they no longer fit on one', () => {
+    const rows = (width: number, fontScale: number) => scorebugRows({ width, fontScale })
+    for (const { width } of [SMALL, PHONE, TABLET]) expect(rows(width, 1)).toBe(1)
+    // The narrowest phones have no room for one line at any size.
+    expect(rows(320, 1)).toBe(2)
+    // 360 wide is already full at standard text; 412 has a little to spare.
+    expect(rows(360, 1.1)).toBe(2)
+    expect(rows(412, 1.1)).toBe(1)
+    expect(rows(412, 1.5)).toBe(2)
+    expect(rows(820, 1.5)).toBe(1)
+  })
+
+  it('takes a taller scorebug out of the court first, never below its smallest', () => {
+    for (const window of [SMALL, PHONE]) {
+      const extra = scorebugHeight({ ...window, fontScale: 1.5 }) - 44
+      for (const step of STEPS) {
+        const standard = stageLayout(window, step)
+        const large = stageLayout({ ...window, fontScale: 1.5 }, step)
+        expect(large.total - large.court).toBe(standard.total - standard.court + extra)
+        expect(large.court).toBeGreaterThanOrEqual(124)
+        expect(large.court).toBeLessThanOrEqual(standard.court)
+      }
     }
   })
 

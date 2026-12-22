@@ -1,4 +1,5 @@
 import React from 'react'
+import { useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { contrastRatio } from '../../../lib/contrast'
 import {
@@ -13,7 +14,8 @@ import {
   SCOREBUG_LABEL,
   SCOREBUG_VALUE,
   scorebugHeight,
-  scorebugScale,
+  scorebugRows,
+  scorebugTile,
 } from '../../../lib/firstRunStage'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { EquipmentPreset } from '../../../lib/trainingEquipment'
@@ -55,7 +57,7 @@ export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
 
 /**
  * Broadcast Scorebug header for the First Run (play-final.html).
- * Persistent bar, 44pt at standard text and taller with larger: [1/6 → FINAL] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
+ * Persistent bar, 44pt at standard text; larger text makes it taller, and two rows where one is too narrow: [1/6 → FINAL] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
  * Fills live as each answer is locked, with a 3px marker underline on the active step.
  */
 export function FirstRunScorebug({
@@ -73,7 +75,9 @@ export function FirstRunScorebug({
   stepTestID = 'first-run-step',
 }: FirstRunScorebugProps) {
   const fontScale = useFontScale()
-  const height = scorebugHeight(fontScale)
+  const { width } = useWindowDimensions()
+  const height = scorebugHeight({ width, fontScale })
+  const twoRows = scorebugRows({ width, fontScale }) === 2
   const labelType = useScaledType(SCOREBUG_LABEL, SCOREBUG_FONT_CAP)
   const valueType = useScaledType(SCOREBUG_VALUE, SCOREBUG_FONT_CAP)
   const slug = resolveSportSlug(sport)
@@ -102,15 +106,22 @@ export function FirstRunScorebug({
   const ageValue = ageGroup ? ageGroup : '—'
 
   const cells = [
-    // Five cells share the bar: the sport name keeps its width, the short values give theirs up.
-    { key: 'sport', label: 'SPORT', value: sportValue, active: step === 1, done: true, flex: 1.35 },
+    // Each cell is as wide as its words; these share out what is left.
+    {
+      key: 'sport',
+      label: 'SPORT',
+      value: sportValue,
+      active: step === 1,
+      done: true,
+      spare: 1.35,
+    },
     {
       key: 'season',
       label: seasonLabel,
       value: seasonValue,
       active: step === 2,
       done: seasonValue !== '—',
-      flex: 0.92,
+      spare: 0.92,
     },
     {
       key: 'days',
@@ -118,7 +129,7 @@ export function FirstRunScorebug({
       value: daysValue,
       active: step === 3,
       done: daysValue !== '—',
-      flex: 0.66,
+      spare: 0.66,
     },
     {
       key: 'gear',
@@ -126,7 +137,7 @@ export function FirstRunScorebug({
       value: gearValue,
       active: step === 4,
       done: gearValue !== '—',
-      flex: 0.68,
+      spare: 0.68,
     },
     {
       key: 'age',
@@ -134,11 +145,63 @@ export function FirstRunScorebug({
       value: ageValue,
       active: step === 5,
       done: ageValue !== '—',
-      flex: 0.72,
+      spare: 0.72,
     },
   ] as const
 
   const summary = `Step ${step} of ${totalSteps}. Sport ${sportValue}, ${seasonLabel} ${seasonValue}, Days ${daysValue}, Gear ${gearValue}, Age ${ageValue}.`
+
+  const cellView = (cell: (typeof cells)[number]) => (
+    <YStack
+      key={cell.key}
+      testID={`${testID}-cell-${cell.key}`}
+      grow={cell.spare}
+      shrink={1}
+      flexBasis="auto"
+      minW={0}
+      borderLeftWidth={1}
+      borderColor={borderColor}
+      pl="$1.5"
+      pr={3}
+      pt={4}
+      pb={cell.active ? 5 : 4}
+      justify="center"
+      position="relative"
+      overflow="hidden"
+    >
+      <Text
+        fontFamily="$display"
+        fontWeight="700"
+        {...labelType}
+        maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
+        letterSpacing={0.5}
+        color={cell.active ? roles.marker : roles.words}
+        opacity={cell.active ? 1 : MUTED_OPACITY}
+        numberOfLines={1}
+        ellipsizeMode="tail"
+      >
+        {cell.label}
+      </Text>
+      <Text
+        testID={`${testID}-val-${cell.key}`}
+        fontFamily="$display"
+        fontWeight="700"
+        {...valueType}
+        maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
+        letterSpacing={0.3}
+        color={roles.words}
+        opacity={cell.done ? 1 : MUTED_OPACITY}
+        style={TABULAR_NUMS}
+        numberOfLines={1}
+        ellipsizeMode="tail"
+      >
+        {cell.value}
+      </Text>
+      {cell.active ? (
+        <YStack aria-hidden position="absolute" l={0} r={0} b={0} height={3} bg={roles.marker} />
+      ) : null}
+    </YStack>
+  )
 
   return (
     <XStack
@@ -157,7 +220,7 @@ export function FirstRunScorebug({
     >
       <YStack
         testID={`${testID}-tile`}
-        width={Math.round(48 * scorebugScale(fontScale))}
+        width={scorebugTile(fontScale)}
         shrink={0}
         items="center"
         justify="center"
@@ -178,63 +241,16 @@ export function FirstRunScorebug({
         </Text>
       </YStack>
 
-      {cells.map((cell) => (
-        <YStack
-          key={cell.key}
-          testID={`${testID}-cell-${cell.key}`}
-          flex={cell.flex}
-          minW={0}
-          borderLeftWidth={1}
-          borderColor={borderColor}
-          pl="$1.5"
-          pr="$1"
-          pt={4}
-          pb={cell.active ? 5 : 4}
-          justify="center"
-          position="relative"
-          overflow="hidden"
-        >
-          <Text
-            fontFamily="$display"
-            fontWeight="700"
-            {...labelType}
-            maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
-            letterSpacing={0.5}
-            color={cell.active ? roles.marker : roles.words}
-            opacity={cell.active ? 1 : MUTED_OPACITY}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {cell.label}
-          </Text>
-          <Text
-            testID={`${testID}-val-${cell.key}`}
-            fontFamily="$display"
-            fontWeight="700"
-            {...valueType}
-            maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
-            letterSpacing={0.3}
-            color={roles.words}
-            opacity={cell.done ? 1 : MUTED_OPACITY}
-            style={TABULAR_NUMS}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {cell.value}
-          </Text>
-          {cell.active ? (
-            <YStack
-              aria-hidden
-              position="absolute"
-              l={0}
-              r={0}
-              b={0}
-              height={3}
-              bg={roles.marker}
-            />
-          ) : null}
+      {twoRows ? (
+        <YStack flex={1} minW={0}>
+          <XStack flex={1}>{cells.slice(0, 2).map(cellView)}</XStack>
+          <XStack testID={`${testID}-row-2`} flex={1} borderTopWidth={1} borderColor={borderColor}>
+            {cells.slice(2).map(cellView)}
+          </XStack>
         </YStack>
-      ))}
+      ) : (
+        cells.map(cellView)
+      )}
     </XStack>
   )
 }
