@@ -181,6 +181,14 @@ url: ${VERIFY_URL}
 # Native can expose the accessible set button instead of the nested load.
 - assertVisible: "(?i)Bodyweight|Set 1, .*, Bodyweight, Current.*"
 - takeScreenshot: 07-locked
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - takeScreenshot:
+          path: 07a-figure
+          cropOn:
+            id: execute-figure-room
 # Log only reps from the editor (#390), leaving load untouched. The pinned
 # Log Set behind the sheet has no rep count in its accessibility label.
 - tapOn:
@@ -189,6 +197,7 @@ url: ${VERIFY_URL}
     visible:
       id: execute-set-edit-reps-value
     timeout: 10000
+- takeScreenshot: 07b-set-sheet
 - copyTextFrom:
     id: execute-set-edit-reps-value
 - evalScript: ${output.loggedReps = Number(maestro.copiedText) + 1}
@@ -214,6 +223,11 @@ url: ${VERIFY_URL}
     timeout: 10000
 - assertVisible:
     id: execute-set-1-done
+# Android once lost the figure as the sheet opened and never drew it again (#466).
+- runFlow:
+    when:
+      platform: Android
+    file: ../native/subflows/_figure-kept.yaml
 - tapOn:
     id: "execute-exit|Exit workout"
 - tapOn:
