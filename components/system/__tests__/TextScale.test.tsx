@@ -1,6 +1,6 @@
 import React from 'react'
-import { StyleSheet, TextInput } from 'react-native'
-import { render } from '@testing-library/react-native'
+import { Dimensions, PixelRatio, Platform, StyleSheet, TextInput } from 'react-native'
+import { act, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
@@ -216,5 +216,126 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
     }
     expect(chips(1)).toBe(88)
     expect(chips(3)).toBe(Math.round(88 * MAX_FONT_SCALE.running))
+  })
+})
+
+describe("Android's text size curve (#458)", () => {
+  // AOSP 16's FontScaleConverterFactory: the dp each sp size draws at
+  const SP = [8, 10, 12, 14, 18, 20, 24, 30, 100]
+  const DP: Record<string, number[]> = {
+    '1.15': [9.2, 11.5, 13.8, 16.4, 19.8, 21.8, 25.2, 30, 100],
+    '1.3': [10.4, 13, 15.6, 18.8, 21.6, 23.6, 26.4, 30, 100],
+    '1.5': [12, 15, 18, 22, 24, 26, 28, 30, 100],
+    '1.8': [14.4, 18, 21.6, 24.4, 27.6, 30.8, 32.8, 34.8, 100],
+    '2': [16, 20, 24, 26, 30, 34, 36, 38, 100],
+  }
+  const drawnAt = (sp: number, scale: string) => {
+    const i = SP.findIndex((size) => sp <= size)
+    const share = (sp - SP[i - 1]) / (SP[i] - SP[i - 1])
+    return DP[scale][i - 1] + share * (DP[scale][i] - DP[scale][i - 1])
+  }
+
+  const restores: (() => void)[] = []
+  let fontScale = 1
+
+  function phone(os: 'android' | 'ios' | 'web', version: number, scale: number) {
+    fontScale = scale
+    const platform = jest.replaceProperty(Platform, 'OS', os as typeof Platform.OS)
+    const versionSpy = jest.spyOn(Platform, 'Version', 'get').mockReturnValue(version as never)
+    const scaleSpy = jest.spyOn(PixelRatio, 'getFontScale').mockImplementation(() => fontScale)
+    restores.push(() => {
+      platform.restore()
+      versionSpy.mockRestore()
+      scaleSpy.mockRestore()
+    })
+  }
+
+  afterEach(() => {
+    restores.splice(0).forEach((restore) => restore())
+  })
+
+  const lineOf = (element: React.ReactElement) => {
+    const rendered = render(element, { wrapper: AllTheProviders })
+    const { fontSize, lineHeight } = flatStyle(rendered.getByTestId('text'))
+    rendered.unmount()
+    return { fontSize, lineHeight: lineHeight as number }
+  }
+
+  it.each(ROLES)('%s keeps a line that holds its tails at every size', (_name, Role, cap, type) => {
+    // Each font's own line plus 0.09: display is Barlow Condensed (1.2), the rest 1.26
+    const leading = type === TYPE_SCALE.display ? 1.29 : 1.35
+    phone('android', 36, 1)
+    for (const scale of Object.keys(DP)) {
+      fontScale = Number(scale)
+      const { fontSize, lineHeight } = lineOf(<Role testID="text">Birthday</Role>)
+      expect(fontSize).toBe(type.size)
+      const letters = Math.min(drawnAt(type.size, scale), type.size * cap)
+      const line = drawnAt(lineHeight, scale)
+      expect({ scale, holdsTails: line >= letters * leading - 0.001 }).toEqual({
+        scale,
+        holdsTails: true,
+      })
+      // Never shorter than the role's own line, and no taller than the tails need
+      expect(line).toBeCloseTo(Math.max(drawnAt(type.lineHeight, scale), letters * leading))
+    }
+  })
+
+  it.each([
+    ['the normal text size', 'android', 36, 1],
+    ['a smaller text size', 'android', 36, 0.85],
+    ['Android 13, which scales every size alike', 'android', 33, 1.5],
+    ['past 2x, where the curve ends', 'android', 36, 2.5],
+    ['iOS', 'ios', 36, 1.5],
+    ['web', 'web', 36, 1.5],
+  ] as const)("leaves each role's own metrics at %s", (_name, os, version, scale) => {
+    phone(os, version, scale)
+    for (const [name, Role, , type] of ROLES) {
+      expect({ name, ...lineOf(<Role testID="text">Birthday</Role>) }).toEqual({
+        name,
+        fontSize: type.size,
+        lineHeight: type.lineHeight,
+      })
+    }
+  })
+
+  it("leaves a caller's own lineHeight alone, and sizes the line for a caller's own size and cap", () => {
+    phone('android', 36, 1.5)
+    expect(
+      lineOf(
+        <SectionTitle testID="text" lineHeight={20}>
+          Birthday
+        </SectionTitle>
+      ).lineHeight
+    ).toBe(20)
+    // 20sp draws at 26dp, under this cap's 32dp
+    const own = lineOf(
+      <SectionTitle testID="text" fontSize={20} maxFontSizeMultiplier={1.6}>
+        Birthday
+      </SectionTitle>
+    )
+    expect(own.fontSize).toBe(20)
+    expect(drawnAt(own.lineHeight, '1.5')).toBeCloseTo(26 * 1.35)
+  })
+
+  it('follows a change of text size while the app is open', () => {
+    phone('android', 36, 1)
+    const listeners: (() => void)[] = []
+    const spy = jest.spyOn(Dimensions, 'addEventListener').mockImplementation(((
+      _type: string,
+      listener: () => void
+    ) => {
+      listeners.push(listener)
+      return { remove: () => {} }
+    }) as never)
+    restores.push(() => spy.mockRestore())
+    const rendered = render(<SectionTitle testID="text">Birthday</SectionTitle>, {
+      wrapper: AllTheProviders,
+    })
+    expect(flatStyle(rendered.getByTestId('text')).lineHeight).toBe(24)
+    act(() => {
+      fontScale = 1.5
+      listeners.forEach((listener) => listener())
+    })
+    expect(flatStyle(rendered.getByTestId('text')).lineHeight).toBeCloseTo(32.4)
   })
 })

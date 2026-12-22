@@ -1,0 +1,77 @@
+# Regression (#457): on Save your plan, "Send code" must stay above the keyboard with the
+# email field. Starts signed out and needs the software keyboard on (Simulator: I/O >
+# Keyboard > uncheck Connect Hardware Keyboard). The address is not a real one, so the tap
+# shows the field's error and no code is sent and no account is made. See features/first-run.md.
+appId: com.offseason.asrafit
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/_dismiss-anr.yaml
+- extendedWaitUntil:
+    visible:
+      id: first-run-start
+    timeout: 90000
+- tapOn:
+    id: first-run-start
+- extendedWaitUntil:
+    visible: "What sport are you training for?"
+    timeout: 30000
+- tapOn: "Basketball"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "When is your first game?"
+    timeout: 30000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Which days can you train?"
+    timeout: 30000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Tell us about your training"
+    timeout: 30000
+- tapOn:
+    id: birth-month-input
+- inputText: "1"
+- tapOn:
+    id: birth-year-input
+- inputText: "1995"
+# A number pad has no return key: a tap on the title closes it.
+- tapOn: "Tell us about your training"
+- scrollUntilVisible:
+    element:
+      id: years-choice-new
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: years-choice-new
+- tapOn: "See your play"
+- scrollUntilVisible:
+    element:
+      id: first-run-reveal-save-plan
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: first-run-reveal-save-plan
+- extendedWaitUntil:
+    visible:
+      id: save-plan-accept
+    timeout: 30000
+- tapOn:
+    id: save-plan-accept
+- scrollUntilVisible:
+    element:
+      id: save-plan-email-input
+    direction: DOWN
+- tapOn:
+    id: save-plan-email-input
+- inputText: "missing-domain"
+- waitForAnimationToEnd
+- takeScreenshot: save-plan-send-code-keyboard-open
+# No hideKeyboard and no scroll: the tap has to land with the keyboard still up. Behind the
+# keyboard it would type a letter, and no error would show.
+- tapOn:
+    id: save-plan-submit
+- extendedWaitUntil:
+    visible: "Enter a valid email address."
+    timeout: 10000
+- takeScreenshot: save-plan-send-code-tapped

@@ -135,11 +135,6 @@
       "prop_bone": "Ball"
     },
     {
-      "clip": "side_plank_hip_dip",
-      "slugs": ["side_plank_hip_dip"],
-      "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_037_Side_Plank_Hip_Lifts.FBX"
-    },
-    {
       "clip": "overhead_press",
       "slugs": ["overhead_press"],
       "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_006_Strict_Press.FBX",

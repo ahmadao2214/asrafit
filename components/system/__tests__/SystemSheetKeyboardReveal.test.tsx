@@ -1,5 +1,13 @@
 import React from 'react'
-import { Dimensions, Keyboard, Platform, StyleSheet, TextInput } from 'react-native'
+import {
+  Dimensions,
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  type ViewInstance,
+} from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -267,4 +275,158 @@ describe('SystemSheet focused-field reveal', () => {
     const style = StyleSheet.flatten(getByTestId('sheet-scroll').props.style)
     expect(style?.marginBottom ?? 0).toBe(0)
   })
+})
+
+// "Send code" sat behind the keyboard while the email field was in view (#457).
+describe('SystemSheet revealThroughRef', () => {
+  const FIELD = { y: 300, height: 50 }
+  const KEYBOARD = 300
+
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => {
+    jest.restoreAllMocks()
+    jest.useRealTimers()
+  })
+
+  /** Opens the keyboard over a 600 dp scroll area, with the button ending at `buttonBottom`. */
+  function type(os: 'ios' | 'android', buttonBottom: number | null, measures = true) {
+    jest.replaceProperty(Platform, 'OS', os)
+    const emit = captureKeyboard()
+    let bottom = buttonBottom ?? 0
+    const button = {
+      measureLayout: (_to: unknown, done: (...rect: number[]) => void, fail?: () => void) =>
+        measures ? done(0, bottom - 50, 320, 50) : fail?.(),
+    } as unknown as ViewInstance
+    const view = render(
+      <SystemSheet
+        open
+        onOpenChange={jest.fn()}
+        sport="basketball"
+        scheme="chalkboard"
+        title="Save your plan"
+        revealFocusedInput
+        revealThroughRef={buttonBottom === null ? undefined : { current: button }}
+        testID="sheet"
+      >
+        <TextInput testID="field" />
+      </SystemSheet>,
+      { wrapper: Providers }
+    )
+    jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({
+      measureLayout: (_to: unknown, done: (...rect: number[]) => void) =>
+        done(0, FIELD.y, 320, FIELD.height),
+    } as never)
+    const native = view.UNSAFE_getByType(ScrollView).instance
+    native.getInnerViewRef = () => ({})
+    const scrollTo = (native.scrollTo = jest.fn())
+    const scroll = () => view.getByTestId('sheet-scroll')
+    // Android shrinks the scroll area to end at the keyboard. iOS only insets it.
+    const layout = () =>
+      fireEvent(scroll(), 'layout', {
+        nativeEvent: { layout: { height: os === 'ios' ? 600 : 600 - KEYBOARD } },
+      })
+    if (os === 'ios') layout()
+    act(() => emit('keyboardDidShow', shown(KEYBOARD)))
+    if (os === 'android') layout()
+    const settle = () => act(() => jest.advanceTimersByTime(500))
+    settle()
+    const moveButton = (to: number) => {
+      bottom = to
+    }
+    return { ...view, emit, moveButton, scroll, scrollTo, settle }
+  }
+
+  it.each([
+    ['ios', 420, 420 + 12 - KEYBOARD],
+    ['android', 420, 420 - KEYBOARD],
+  ] as const)('scrolls the %s field and the button above the keyboard', (os, bottom, y) => {
+    const { scrollTo } = type(os, bottom)
+    expect(scrollTo).toHaveBeenLastCalledWith({ y, animated: false })
+  })
+
+  it.each([
+    ['ios', undefined],
+    // The field's own bottom edge.
+    ['android', FIELD.y + FIELD.height - KEYBOARD],
+  ] as const)('keeps the %s field when the button is too far below it', (os, y) => {
+    const { scrollTo } = type(os, 700)
+    expect(scrollTo.mock.lastCall?.[0].y).toBe(y)
+  })
+
+  it.each([
+    ['ios', undefined],
+    ['android', FIELD.y + FIELD.height - KEYBOARD],
+  ] as const)('reveals only the %s field in a sheet without the ref', (os, y) => {
+    const { scrollTo } = type(os, null)
+    expect(scrollTo.mock.lastCall?.[0].y).toBe(y)
+  })
+
+  it('still reveals the Android field when the button cannot be measured', () => {
+    const { scrollTo } = type('android', 420, false)
+    expect(scrollTo.mock.lastCall?.[0].y).toBe(FIELD.y + FIELD.height - KEYBOARD)
+  })
+
+  it('checks again when the iPhone sheet changes height under an open keyboard', () => {
+    const { scroll, scrollTo } = type('ios', 420)
+    scrollTo.mockClear()
+    fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: 560 } } })
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 420 + 12 - (560 - KEYBOARD), animated: false })
+  })
+
+  it('moves the iPhone sheet as the keyboard starts to open', () => {
+    const { emit, getByTestId, scrollTo } = type('ios', 420)
+    act(() => emit('keyboardDidHide'))
+    scrollTo.mockClear()
+    act(() => emit('keyboardWillShow', shown(KEYBOARD)))
+    fireEvent(getByTestId('field'), 'focus', { nativeEvent: {} })
+    expect(scrollTo).toHaveBeenCalledWith({ y: 420 + 12 - KEYBOARD, animated: false })
+  })
+
+  it('leaves the iPhone sheet alone when the button already shows', () => {
+    expect(type('ios', 200).scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('checks again when the athlete moves to another Android field', () => {
+    const { getByTestId, scrollTo, settle } = type('android', 420)
+    scrollTo.mockClear()
+    fireEvent(getByTestId('field'), 'focus', { nativeEvent: {} })
+    settle()
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 420 - KEYBOARD, animated: false })
+  })
+
+  it('adds no checks to an Android sheet without the ref', () => {
+    const { getByTestId, scroll, scrollTo, settle } = type('android', null)
+    scrollTo.mockClear()
+    fireEvent(getByTestId('field'), 'focus', { nativeEvent: {} })
+    settle()
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scroll().props.onContentSizeChange).toBeUndefined()
+  })
+
+  it.each([
+    ['ios', 12],
+    ['android', 0],
+  ] as const)(
+    'follows a button that an error pushes down on %s, until the athlete scrolls',
+    (os, gap) => {
+      const { moveButton, scroll, scrollTo, settle } = type(os, 420)
+      const first = 420 + gap - KEYBOARD
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: first, animated: false })
+      fireEvent(scroll(), 'scroll', { nativeEvent: { contentOffset: { y: first } } })
+      const pushTo = (bottom: number) => {
+        moveButton(bottom)
+        act(() => {
+          scroll().props.onContentSizeChange(320, 800)
+        })
+        settle()
+      }
+      scrollTo.mockClear()
+      pushTo(460)
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 460 + gap - KEYBOARD, animated: false })
+      fireEvent(scroll(), 'scrollBeginDrag')
+      pushTo(500)
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+    }
+  )
 })

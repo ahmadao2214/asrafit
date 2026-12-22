@@ -1,0 +1,113 @@
+import React from 'react'
+import { Text } from 'react-native'
+import { render, within } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../tamagui.config'
+import { buildFinishClapDeck } from '../../lib/workoutScreens'
+import { CoachSealBoard } from '../board/CoachSealBoard'
+import { SystemSheet } from '../system/SystemSheet'
+import {
+  __resetSessionReplayForTests,
+  activeSessionReplay,
+  syncSessionReplay,
+} from '../../lib/sessionReplay'
+
+// Screens that may be recorded still draw things Sentry can't mask by itself:
+// a Skia board with the workout's numbers, and sheets with the athlete's inputs.
+// The WebGPU figure is in ExerciseFigure.gpu.test.tsx, beside its GPU stand-in.
+
+jest.mock('@sentry/react-native', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native')
+  return { Mask: (props: object) => <View testID="replay-mask" {...props} /> }
+})
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('../../jest/reanimatedMock'),
+  useReducedMotion: () => true,
+}))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+
+const FLAG = 'EXPO_PUBLIC_SENTRY_MOBILE_REPLAY'
+const HIDDEN = { includeHiddenElements: true }
+
+const Providers = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+function Sheet({ open = true }: { open?: boolean }) {
+  return (
+    <SystemSheet
+      open={open}
+      onOpenChange={() => {}}
+      sport="basketball"
+      scheme="chalkboard"
+      testID="sheet"
+    >
+      <Text>185 lb</Text>
+    </SystemSheet>
+  )
+}
+
+function sheet() {
+  return render(<Sheet />, { wrapper: Providers })
+}
+
+function seal() {
+  return render(
+    <CoachSealBoard
+      sport="basketball"
+      scheme="chalkboard"
+      deck={buildFinishClapDeck({
+        workoutName: 'Lower Body Foundation',
+        setsLogged: 16,
+        totalWeightMoved: 7485,
+        topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
+      })}
+      testID="seal"
+    />,
+    { wrapper: Providers }
+  )
+}
+
+afterEach(() => {
+  __resetSessionReplayForTests()
+  delete process.env[FLAG]
+})
+
+describe('Replay masks on screens that may be recorded', () => {
+  it.each([
+    ['a sheet', sheet, 'sheet-dialog'],
+    ['the workout seal', seal, 'seal-static'],
+  ])('cover %s in a build with the switch', (_name, draw, content) => {
+    process.env[FLAG] = '1'
+    const mask = draw().getByTestId('replay-mask', HIDDEN)
+    expect(within(mask).getByTestId(content, HIDDEN)).toBeTruthy()
+  })
+
+  it.each([
+    ['a sheet', sheet, 'sheet-dialog'],
+    ['the workout seal', seal, 'seal-static'],
+  ])('add nothing to %s in every other build', (_name, draw, content) => {
+    const { getByTestId, queryByTestId } = draw()
+    expect(getByTestId(content, HIDDEN)).toBeTruthy()
+    expect(queryByTestId('replay-mask', HIDDEN)).toBeNull()
+  })
+})
+
+describe('An open sheet', () => {
+  it('stops the recording for as long as it is open, and when it unmounts open', () => {
+    syncSessionReplay('sentry', 'user_a')
+    const { rerender, unmount } = render(<Sheet open={false} />, { wrapper: Providers })
+    expect(activeSessionReplay()).toBe('sentry')
+    rerender(<Sheet />)
+    expect(activeSessionReplay()).toBe(null)
+    rerender(<Sheet open={false} />)
+    expect(activeSessionReplay()).toBe('sentry')
+    rerender(<Sheet />)
+    unmount()
+    expect(activeSessionReplay()).toBe('sentry')
+  })
+})

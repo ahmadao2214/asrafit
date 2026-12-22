@@ -3,6 +3,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -16,11 +17,23 @@ import {
   useWindowDimensions,
   type KeyboardMetrics,
   type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
+import {
+  Configuration,
+  ScrollView,
+  Sheet,
+  Text,
+  View,
+  XStack,
+  YStack,
+  useConfiguration,
+  type ColorTokens,
+} from 'tamagui'
 import { useAndroidBackSheet } from '../../hooks/useAndroidBackSheet'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { suspendSessionReplay } from '../../lib/sessionReplay'
 import { RADIUS_ROLES, SPACE } from '../../lib/spaceScale'
 import {
   MUTED_ALPHA,
@@ -30,8 +43,12 @@ import {
   type Sport,
 } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { reportingDriver } from './sheetDragDriver'
 import { useScaledType } from './textScale'
+import { ReplayMask } from '../ReplayMask'
 import { SystemThemeProvider } from './tokens'
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
@@ -44,21 +61,43 @@ const MIN_KEYBOARD_SPACE = 240
 const REVEAL_DELAY_MS = 80
 /** Space kept under the edited line, when there is room for it. */
 const LINE_GAP = 12
+/** The tallest Android navigation bar. */
+const MAX_NAVIGATION_BAR = 48
+/** DESIGN.md's phone width. The sheet stays this wide, and centred, in a wider window. */
+const MAX_SHEET_WIDTH = 402
 
 /** A vertical span, in dp from the top of the focused field. */
-export interface CaretLine {
+export interface LineSpan {
   top: number
   bottom: number
 }
 
+export interface CaretLine extends LineSpan {
+  /**
+   * The line across a nearby wrap. The field can wrap a little earlier or later than the
+   * copy the lines were measured in, and then draws the caret on this one.
+   */
+  neighbour?: LineSpan
+}
+
 /**
- * The line being edited in the focused field. A field taller than one line sets it,
- * so a sheet too short for the whole field can keep that line in view.
+ * How a field taller than one line tells the sheet which line is being edited, so a sheet
+ * too short for the whole field can keep that line in view.
  */
-export const SheetCaretContext = createContext<RefObject<CaretLine | null> | null>(null)
+export interface SheetCaret {
+  /** `measuring` until the lines of the current draft are known. `null` without such a field. */
+  report: (line: CaretLine | 'measuring' | null) => void
+}
+
+export const SheetCaretContext = createContext<SheetCaret | null>(null)
 
 /** Stands in when an event has no payload: the keyboard is up, but covers nothing. */
-const EMPTY_METRICS: KeyboardMetrics = { screenX: 0, screenY: 0, width: 0, height: 0 }
+const EMPTY_METRICS: KeyboardMetrics = {
+  screenX: 0,
+  screenY: 0,
+  width: 0,
+  height: 0,
+}
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 1
 
@@ -77,6 +116,16 @@ function keyboardOverlap(keyboard: KeyboardMetrics, inset: number, paneHeight: n
   if (inset < height - 1) return sum
   const toScreenBottom = Dimensions.get('screen').height - screenY
   if (near(sum, toScreenBottom)) return sum
+  // A hardware keyboard's toolbar can be as tall as the bar, and `screenY` can be from before
+  // the bar showed. No full keyboard is this short, and counting a bar too many only adds
+  // space, while one too few cuts Send off.
+  if (
+    near(inset, height) &&
+    near(height, toScreenBottom) &&
+    inset <= MAX_NAVIGATION_BAR + 1 &&
+    sum < paneHeight
+  )
+    return sum
   const insetHasKeyboard =
     near(inset, toScreenBottom) ||
     // Android lifted the split off the navigation bar, so only the keyboard is left.
@@ -85,6 +134,48 @@ function keyboardOverlap(keyboard: KeyboardMetrics, inset: number, paneHeight: n
     sum >= paneHeight
   return insetHasKeyboard ? inset : sum
 }
+
+/** An open keyboard and, once it has changed height, what it and the safe area were before. */
+interface OpenKeyboard {
+  metrics: KeyboardMetrics
+  before?: { metrics: KeyboardMetrics; inset: number }
+}
+
+/** The keyboard's new height, with the old one kept while the safe area still holds it. */
+function nextKeyboard(
+  open: OpenKeyboard | null,
+  metrics: KeyboardMetrics,
+  inset: number
+): OpenKeyboard {
+  if (!open || open.metrics.height === 0) return { metrics }
+  if (near(open.metrics.height, metrics.height)) return { ...open, metrics }
+  const { before } = open
+  // It changed height again before the safe area followed the first change.
+  if (before && near(before.inset, inset)) return { metrics, before }
+  return { metrics, before: { metrics: open.metrics, inset } }
+}
+
+/**
+ * Where the safe area holds the keyboard, a new height arrives before the safe area lets go
+ * of the old one (about 85 ms in Expo Go 58), and adding the two can cover the whole form.
+ * The old pair gives the navigation bar, so the new height needs only that bar added.
+ */
+function openKeyboardOverlap({ metrics, before }: OpenKeyboard, inset: number, paneHeight: number) {
+  const overlap = keyboardOverlap(metrics, inset, paneHeight)
+  if (!before) return overlap
+  const held = near(keyboardOverlap(before.metrics, before.inset, paneHeight), before.inset)
+  const bar = Math.max(0, before.inset - before.metrics.height)
+  if (!held || bar > MAX_NAVIGATION_BAR + 1) return overlap
+  const resized = metrics.height + bar
+  if (near(inset, resized)) return resized
+  if (!near(inset, before.inset)) return overlap
+  // The safe area moved first: it already ends at the keyboard's new top edge.
+  const isSettled =
+    !near(metrics.screenY, before.metrics.screenY) &&
+    near(inset, Dimensions.get('screen').height - metrics.screenY)
+  return isSettled ? overlap : resized
+}
+
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), [role="radio"]:not([aria-disabled="true"])'
 
@@ -119,8 +210,13 @@ export interface SystemSheetProps {
   snapPoints?: number[]
   /** Snap points while the software keyboard is visible on native. Default `[85]`. */
   keyboardSnapPoints?: number[]
-  /** Keep the Android scroll viewport above the keyboard for feedback inputs. */
+  /** Keep the line being typed, and the end of the form, above the native keyboard. */
   revealFocusedInput?: boolean
+  /**
+   * With `revealFocusedInput`: also keep this view, usually the button under the fields,
+   * above the keyboard. The field wins when there isn't room for both.
+   */
+  revealThroughRef?: RefObject<ViewInstance | null>
   dismissOnSnapToBottom?: boolean
   /** Stays in view under the scroll area, over the home indicator. Not for a sheet with inputs. */
   footer?: ReactNode
@@ -137,9 +233,10 @@ export interface SystemSheetProps {
  * - Grab handle: centered 36x4 pill in words at 0.4 opacity.
  * - Raises snap point on native while keyboard is visible; scrolls with
  *   `keyboardShouldPersistTaps="handled"` and `insets.bottom + 16` bottom padding.
- * - With `revealFocusedInput`, a short Android pane gives the sheet its full height
- *   below the status bar and scrolls the header with the content while the
- *   keyboard is open.
+ * - With `revealFocusedInput`, iOS insets the scroll area by the keyboard and scrolls to
+ *   the caret itself; `revealThroughRef` adds the button under the field. A short Android
+ *   pane gives the sheet its full height below the status bar and scrolls the header with
+ *   the content while the keyboard is open.
  */
 export function SystemSheet({
   open,
@@ -151,6 +248,7 @@ export function SystemSheet({
   snapPoints = DEFAULT_SNAP_POINTS,
   keyboardSnapPoints = DEFAULT_KEYBOARD_SNAP_POINTS,
   revealFocusedInput = false,
+  revealThroughRef,
   dismissOnSnapToBottom = true,
   footer,
   scrollViewRef,
@@ -158,19 +256,30 @@ export function SystemSheet({
   children,
 }: SystemSheetProps) {
   const insets = useSafeAreaInsets()
+  const { animationDriver } = useConfiguration()
   const registerSheet = useContext(RegisterSheet)
   useEffect(() => {
     if (open) return registerSheet?.()
   }, [open, registerSheet])
+  // Before paint, so no frame or touch on the sheet is ever recorded
+  useIsomorphicLayoutEffect(() => {
+    if (open) return suspendSessionReplay()
+  }, [open])
   useAndroidBackSheet(open, () => onOpenChange(false))
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const avoidKeyboard = revealFocusedInput && Platform.OS === 'android'
   // React Native only repeats keyboardDidShow when the height changes, so a sheet that
   // mounts with the keyboard already up has to ask for it.
-  const [keyboard, setKeyboard] = useState<KeyboardMetrics | null>(() =>
-    avoidKeyboard ? (Keyboard.metrics() ?? null) : null
-  )
+  const [openKeyboard, setOpenKeyboard] = useState<OpenKeyboard | null>(() => {
+    const metrics = avoidKeyboard ? Keyboard.metrics() : undefined
+    return metrics ? { metrics } : null
+  })
+  const keyboard = openKeyboard?.metrics ?? null
+  const insetRef = useRef(insets.bottom)
+  useLayoutEffect(() => {
+    insetRef.current = insets.bottom
+  }, [insets.bottom])
   const isKeyboardVisible = keyboard !== null
   const [viewportHeight, setViewportHeight] = useState(0)
   // On Android, React Native gets the app pane from WindowMetrics. Moving
@@ -178,8 +287,8 @@ export function SystemSheet({
   // portal inside it before or after keyboardDidShow, even between taps.
   const { height: paneHeight } = useWindowDimensions()
   const resizedBy = viewportHeight > 0 ? Math.max(0, paneHeight - viewportHeight) : 0
-  const isCovered = avoidKeyboard && keyboard !== null && keyboard.height > 0
-  const overlap = isCovered ? keyboardOverlap(keyboard, insets.bottom, paneHeight) : 0
+  const isCovered = avoidKeyboard && openKeyboard !== null && openKeyboard.metrics.height > 0
+  const overlap = isCovered ? openKeyboardOverlap(openKeyboard, insets.bottom, paneHeight) : 0
   const keyboardInset = Math.max(0, overlap - resizedBy)
   // In a short pane the header and the keyboard can leave no room for the form.
   // Then the sheet runs from the status bar to the keyboard with no padding, and
@@ -198,13 +307,18 @@ export function SystemSheet({
     if (Platform.OS === 'web') return
 
     const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
-      setKeyboard(event?.endCoordinates ?? EMPTY_METRICS)
+      const metrics = event?.endCoordinates ?? EMPTY_METRICS
+      const inset = insetRef.current
+      setOpenKeyboard((open) => nextKeyboard(open, metrics, inset))
     })
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboard(null)
+      setOpenKeyboard(null)
     })
     // It may have opened or closed between the first render and this subscription.
-    if (avoidKeyboard) setKeyboard(Keyboard.metrics() ?? null)
+    if (avoidKeyboard) {
+      const metrics = Keyboard.metrics()
+      setOpenKeyboard(metrics ? { metrics } : null)
+    }
 
     return () => {
       showSub.remove()
@@ -218,7 +332,9 @@ export function SystemSheet({
   const scrollRef = useRef<ScrollViewInstance | null>(null)
   const scrollOffset = useRef(0)
   const scrollHeight = useRef(0)
-  const caretLine = useRef<CaretLine | null>(null)
+  const caretLine = useRef<CaretLine | 'measuring' | null>(null)
+  /** The check ran before the lines were measured, so it runs again when they are. */
+  const awaitsLines = useRef(false)
   const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   /**
    * Once the athlete scrolls, for example to Send, leave them there until they move to
@@ -232,32 +348,118 @@ export function SystemSheet({
     if (!input || !content) return
     input.measureLayout(content, (_x, y, _width, height) => {
       const room = scrollHeight.current
-      const line = height > room ? caretLine.current : null
-      const gap = line ? Math.max(0, Math.min(LINE_GAP, room - (line.bottom - line.top))) : 0
-      const top = y + (line?.top ?? 0)
-      const bottom = y + (line?.bottom ?? height) + gap
-      const offset = Math.max(0, Math.min(top, Math.max(scrollOffset.current, bottom - room)))
-      if (offset !== scrollOffset.current) {
-        scrollRef.current?.scrollTo({ y: offset, animated: false })
+      const caret = caretLine.current
+      let span: LineSpan = { top: 0, bottom: height }
+      if (height > room && caret === 'measuring') {
+        awaitsLines.current = true
+        return
       }
+      if (height > room && caret !== null && caret !== 'measuring') {
+        const top = Math.min(caret.top, caret.neighbour?.top ?? caret.top)
+        const bottom = Math.max(caret.bottom, caret.neighbour?.bottom ?? caret.bottom)
+        const { top: lineTop, bottom: lineBottom } = bottom - top <= room ? { top, bottom } : caret
+        const gap = Math.max(0, Math.min(LINE_GAP, room - (lineBottom - lineTop)))
+        span = { top: lineTop, bottom: lineBottom + gap }
+      }
+      const reveal = (bottom: number) => {
+        const offset = Math.max(
+          0,
+          Math.min(y + span.top, Math.max(scrollOffset.current, bottom - room))
+        )
+        if (offset !== scrollOffset.current) {
+          scrollRef.current?.scrollTo({ y: offset, animated: false })
+        }
+      }
+      const revealField = () => reveal(y + span.bottom)
+      const through = revealThroughRef?.current
+      if (!through) {
+        revealField()
+        return
+      }
+      through.measureLayout(
+        content,
+        (_left, top, _w, throughHeight) => {
+          const bottom = top + throughHeight
+          if (bottom - (y + span.top) <= room) reveal(bottom)
+          else revealField()
+        },
+        revealField
+      )
     })
   }
-  const cancelReveal = () => clearTimeout(revealTimer.current)
+  const cancelReveal = () => {
+    clearTimeout(revealTimer.current)
+    awaitsLines.current = false
+  }
   const scheduleReveal = () => {
     cancelReveal()
     if (open && isCovered && !hasDragged.current)
       revealTimer.current = setTimeout(revealEditedLine, REVEAL_DELAY_MS)
   }
+  const [caretContext] = useState<SheetCaret>(() => ({
+    report: (line) => {
+      caretLine.current = line
+      if (!awaitsLines.current || line === 'measuring') return
+      awaitsLines.current = false
+      if (line) revealEditedLine()
+    },
+  }))
   useEffect(() => {
     hasDragged.current = false
   }, [open, isKeyboardVisible])
+  // The scroll area mounts again, at the top, when the sheet opens or its content switches
+  // between a form and plain text (see the ScrollView's key).
+  useLayoutEffect(() => {
+    scrollOffset.current = 0
+  }, [open, revealFocusedInput])
   useEffect(() => {
-    // The scroll area mounts again, at the top, each time the sheet opens.
-    if (!open) scrollOffset.current = 0
     scheduleReveal()
     return cancelReveal
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, keyboard, keyboardMargin, isTight, viewportHeight])
+  }, [open, openKeyboard, keyboardMargin, isTight, viewportHeight])
+
+  // iOS scrolls only to the field being typed in, which leaves the button under it behind
+  // the keyboard (#457).
+  const revealsThrough =
+    revealFocusedInput && revealThroughRef !== undefined && Platform.OS === 'ios'
+  const revealThrough = (keyboardHeight: number) => {
+    const input = TextInput.State.currentlyFocusedInput()
+    const content = scrollRef.current?.getInnerViewRef()
+    const through = revealThroughRef?.current
+    if (!open || !keyboardHeight || !input || !content || !through || hasDragged.current) return
+    // The scroll area ends at the bottom of the screen, so the keyboard covers its full height.
+    const room = scrollHeight.current - keyboardHeight
+    input.measureLayout(content, (_x, fieldTop) => {
+      through.measureLayout(content, (_left, top, _width, height) => {
+        const offset = top + height + LINE_GAP - room
+        if (offset > Math.max(0, scrollOffset.current) && offset <= fieldTop) {
+          scrollRef.current?.scrollTo({ y: offset, animated: reducedMotion === false })
+        }
+      })
+    })
+  }
+  // iOS announces the keyboard just before the field reports focus. Scrolling on focus, with
+  // the height it announced, moves the button along with the keyboard.
+  const announcedHeight = useRef(0)
+  useEffect(() => {
+    if (!revealsThrough) return
+    const showSub = Keyboard.addListener('keyboardWillShow', (event) => {
+      announcedHeight.current = event.endCoordinates.height
+    })
+    const hideSub = Keyboard.addListener('keyboardWillHide', () => {
+      announcedHeight.current = 0
+    })
+    return () => {
+      announcedHeight.current = 0
+      showSub.remove()
+      hideSub.remove()
+    }
+  }, [revealsThrough])
+  // Check again once the keyboard is up.
+  useEffect(() => {
+    if (revealsThrough) revealThrough(openKeyboard?.metrics.height ?? 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealsThrough, open, openKeyboard])
 
   // Web modal dialog focus management: move focus inside on open, contain Tab,
   // dismiss on Escape, and restore focus to the opener on close.
@@ -408,7 +610,7 @@ export function SystemSheet({
     </>
   )
 
-  return (
+  const sheet = (
     <Sheet
       modal
       open={open}
@@ -435,7 +637,8 @@ export function SystemSheet({
         borderBottomRightRadius={0}
         borderTopWidth={1}
         borderColor={mutedColor}
-        maxW={402}
+        disableHideBottomOverflow
+        maxW={MAX_SHEET_WIDTH}
         self="center"
         width="100%"
         px="$4"
@@ -450,78 +653,132 @@ export function SystemSheet({
         */}
         <SystemThemeProvider sport={sport} scheme={scheme}>
           {open ? (
-            <YStack
-              ref={dialogRef as never}
-              testID={testID ? `${testID}-dialog` : undefined}
-              role="dialog"
-              aria-modal
-              aria-label={title ?? 'Sheet'}
-              accessibilityViewIsModal
-              tabIndex={Platform.OS === 'web' ? -1 : undefined}
-              flex={1}
-              width="100%"
-            >
-              {isTight ? null : header}
-
-              <ScrollView
-                ref={scrollViewRef as never}
-                {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
-                {...(avoidKeyboard
-                  ? {
-                      ref: scrollRef as never,
-                      scrollEventThrottle: 16,
-                      onScroll: (event) => {
-                        scrollOffset.current = event.nativeEvent.contentOffset.y
-                      },
-                      onScrollBeginDrag: () => {
-                        hasDragged.current = true
-                        cancelReveal()
-                      },
-                      // Focus bubbles up from the fields. It doesn't fire again for a tap
-                      // in the field that already has it.
-                      onFocus: () => {
-                        hasDragged.current = false
-                      },
-                      onLayout: (event) => {
-                        scrollHeight.current = event.nativeEvent.layout.height
-                        scheduleReveal()
-                      },
-                    }
-                  : null)}
-                testID={testID ? `${testID}-scroll` : undefined}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
+            // Native twin of the frame's data-ph-no-capture
+            <ReplayMask style={{ flex: 1, width: '100%' }}>
+              <YStack
+                ref={dialogRef as never}
+                testID={testID ? `${testID}-dialog` : undefined}
+                role="dialog"
+                aria-modal
+                aria-label={title ?? 'Sheet'}
+                accessibilityViewIsModal
+                tabIndex={Platform.OS === 'web' ? -1 : undefined}
+                flex={1}
+                width="100%"
               >
-                {isTight ? header : null}
-                <YStack
-                  testID={testID ? `${testID}-content` : undefined}
-                  pb={isTight ? 0 : keyboardInset || footer ? 16 : insets.bottom + 16}
-                  gap="$4"
+                {isTight ? null : header}
+
+                <ScrollView
+                  key={revealFocusedInput ? 'form' : 'text'}
+                  ref={scrollViewRef as never}
+                  {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
+                  {...(avoidKeyboard
+                    ? {
+                        ref: scrollRef as never,
+                        scrollEventThrottle: 16,
+                        onScroll: (event) => {
+                          scrollOffset.current = event.nativeEvent.contentOffset.y
+                        },
+                        onScrollBeginDrag: () => {
+                          hasDragged.current = true
+                          cancelReveal()
+                        },
+                        // Focus bubbles up from the fields. It doesn't fire again for a tap
+                        // in the field that already has it.
+                        onFocus: () => {
+                          hasDragged.current = false
+                          if (revealThroughRef) scheduleReveal()
+                        },
+                        onLayout: (event) => {
+                          scrollHeight.current = event.nativeEvent.layout.height
+                          scheduleReveal()
+                        },
+                        // An error under the field pushes the button down.
+                        onContentSizeChange: revealThroughRef ? scheduleReveal : undefined,
+                      }
+                    : null)}
+                  {...(revealsThrough
+                    ? {
+                        ref: scrollRef as never,
+                        scrollEventThrottle: 16,
+                        onScroll: (event) => {
+                          scrollOffset.current = event.nativeEvent.contentOffset.y
+                        },
+                        onScrollBeginDrag: () => {
+                          hasDragged.current = true
+                        },
+                        onFocus: () => {
+                          hasDragged.current = false
+                          revealThrough(announcedHeight.current)
+                        },
+                        onLayout: (event) => {
+                          scrollHeight.current = event.nativeEvent.layout.height
+                          revealThrough(keyboard?.height ?? 0)
+                        },
+                        // An error under the field pushes the button down.
+                        onContentSizeChange: () => revealThrough(keyboard?.height ?? 0),
+                      }
+                    : null)}
+                  testID={testID ? `${testID}-scroll` : undefined}
+                  automaticallyAdjustKeyboardInsets={revealFocusedInput && Platform.OS === 'ios'}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
                 >
-                  <SheetCaretContext.Provider value={avoidKeyboard ? caretLine : null}>
-                    {children}
-                  </SheetCaretContext.Provider>
-                </YStack>
-              </ScrollView>
-              {footer ? (
-                // The line says the list goes on underneath
-                <YStack
-                  testID={testID ? `${testID}-footer` : undefined}
-                  mx={-SPACE[4]}
-                  px="$4"
-                  pt="$3"
-                  pb={insets.bottom + 16}
-                  gap="$3"
-                  borderTopWidth={1}
-                  borderColor={mutedColor}
-                >
-                  {footer}
-                </YStack>
-              ) : null}
-            </YStack>
+                  {isTight ? header : null}
+                  <YStack
+                    testID={testID ? `${testID}-content` : undefined}
+                    pb={isTight ? 0 : keyboardInset || footer ? 16 : insets.bottom + 16}
+                    gap="$4"
+                  >
+                    <SheetCaretContext.Provider value={avoidKeyboard ? caretContext : null}>
+                      {children}
+                    </SheetCaretContext.Provider>
+                  </YStack>
+                </ScrollView>
+                {footer ? (
+                  // The line says the list goes on underneath
+                  <YStack
+                    testID={testID ? `${testID}-footer` : undefined}
+                    mx={-SPACE[4]}
+                    px="$4"
+                    pt="$3"
+                    pb={insets.bottom + 16}
+                    gap="$3"
+                    borderTopWidth={1}
+                    borderColor={mutedColor}
+                  >
+                    {footer}
+                  </YStack>
+                ) : null}
+              </YStack>
+            </ReplayMask>
           ) : null}
         </SystemThemeProvider>
       </Sheet.Frame>
+      {/*
+        The ground below the sheet, seen when a drag or spring lifts it past its snap point.
+        Tamagui's own copies the frame, but `self` can't centre it there, so on a wide window
+        it showed at the left (#464).
+      */}
+      <XStack
+        testID={testID ? `${testID}-ground` : undefined}
+        position="absolute"
+        t="100%"
+        l={0}
+        r={0}
+        height="100%"
+        justify="center"
+        pointerEvents="none"
+      >
+        <View width="100%" maxW={MAX_SHEET_WIDTH} height="100%" bg={groundColor} />
+      </XStack>
     </Sheet>
+  )
+
+  // Only the web driver loses the drag. See `reportingDriver`.
+  return Platform.OS === 'web' && animationDriver ? (
+    <Configuration animationDriver={reportingDriver(animationDriver)}>{sheet}</Configuration>
+  ) : (
+    sheet
   )
 }

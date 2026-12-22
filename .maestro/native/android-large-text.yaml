@@ -1,0 +1,53 @@
+# Regression for #458 (Android 14 and later): above the normal text size, the tails
+# of "y" and "g" were cut off in section titles. Walks the signed-out intake to
+# "Birth month and year" and takes the screenshots to look at. Maestro can't set the
+# text size: set it with adb first and pass it as TEXT_SIZE, with VERIFY_URL=native.
+# See features/android-large-text.md. Nothing is saved.
+appId: com.offseason.asrafit
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/_dismiss-anr.yaml
+- extendedWaitUntil:
+    visible:
+      id: first-run-start
+    timeout: 90000
+- tapOn:
+    id: first-run-start
+- extendedWaitUntil:
+    visible: "What sport are you training for?"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sport-row-basketball
+- tapOn:
+    id: sport-row-basketball
+- takeScreenshot: android-large-text-${TEXT_SIZE}-sport
+- tapOn:
+    id: first-run-primary-cta
+- extendedWaitUntil:
+    visible: "When is your first game?"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: season-choice-none
+- tapOn:
+    id: season-choice-none
+- tapOn:
+    id: first-run-primary-cta
+# Mon, Wed and Fri come preselected.
+- extendedWaitUntil:
+    visible: "Which days can you train?"
+    timeout: 30000
+- takeScreenshot: android-large-text-${TEXT_SIZE}-days
+- tapOn:
+    id: first-run-primary-cta
+- extendedWaitUntil:
+    visible: "Tell us about your training"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Birth month and year"
+- takeScreenshot: android-large-text-${TEXT_SIZE}-about
+- scrollUntilVisible:
+    element: "Training experience"
+- takeScreenshot: android-large-text-${TEXT_SIZE}-experience
