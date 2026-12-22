@@ -88,10 +88,12 @@ async function start() {
   } catch {
     return gateWithRetry('Sign-in didn’t load. Check your connection.')
   }
-  let user = clerk.user?.id
-  clerk.addListener(({ user: next }) => {
-    if (next?.id === user) return
-    user = next?.id
+  let session = clerk.session?.id
+  clerk.addListener(({ session: next }) => {
+    if (next?.id === session) return
+    session = next?.id
+    // Names go before anything else happens: the next person may not be a founder
+    gate('<p class="dim">Loading…</p>')
     load()
   })
   await load()
@@ -104,6 +106,12 @@ function showSignIn() {
     withSignUp: false,
     forceRedirectUrl: '/founders',
   })
+}
+
+/** Our server refused the token though Clerk still has a session: start a new one. */
+function showSignInAgain() {
+  gate('<p>Your sign-in has expired.</p><button class="btn" id="out">Sign in again</button>')
+  $('out').onclick = () => clerk.signOut({ redirectUrl: '/founders' })
 }
 
 function showDenied() {
@@ -187,7 +195,8 @@ async function load({ freshToken = false } = {}) {
     response = null
   }
   if (turn !== loading) return
-  if (response?.status === 401) return showSignIn()
+  // Clerk's form sends anyone with a session back here, which would loop
+  if (response?.status === 401) return clerk.session ? showSignInAgain() : showSignIn()
   if (body?.error === 'not_founder') return showDenied()
   if (body?.error === 'needs_code') return showCode()
   if (!response?.ok) {
@@ -378,7 +387,7 @@ function renderLaunch() {
   }
   const { sections, clear } = launchState(launch.data.sections)
   $('p0').innerHTML =
-    `<section><div class="bar-row"><div><h1>${clear ? 'Every box is ticked' : 'Hold'}</h1><div class="dim">${clear ? 'You can both decide on invites' : 'No invites until every box in the first list is ticked'}</div></div>${link(launch.data.url, 'Tick boxes in Notion')}</div></section>` +
+    `<section><div class="bar-row"><div><h1>${clear ? 'Every box is ticked' : 'Hold'}</h1><div class="dim">${clear ? 'You can both decide on invites' : 'No invites until every box before inviting is ticked'}</div></div>${link(launch.data.url, 'Tick boxes in Notion')}</div></section>` +
     sections
       .map(
         (section) =>
@@ -709,5 +718,10 @@ function renderWork() {
   $('search').oninput = $('area').onchange = filter
   filter()
 }
+
+// The Back button can bring a page back as it was, names included
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) location.reload()
+})
 
 start()

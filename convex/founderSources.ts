@@ -173,7 +173,9 @@ const tidy = (text: string) => capital(text.replace(/^[·\s]+|(\s+and)?[\s,;.]*$
 /**
  * Reads the boxes out of the page. A heading starts a section, a bold line
  * names whose boxes follow. A box holding other boxes is one check too: it
- * needs its own tick, as the page asks for every box.
+ * needs its own tick, as the page asks for every box. Boxes count wherever
+ * they sit, and a section left without boxes stays in the list, so the page
+ * can tell an emptied section from a finished one.
  */
 export function launchSections(blocks: Block[]): LaunchSection[] {
   const sections: LaunchSection[] = []
@@ -190,29 +192,31 @@ export function launchSections(blocks: Block[]): LaunchSection[] {
   const walk = (list: Block[]) => {
     for (const block of list) {
       if (/^heading_\d$/.test(block.type)) {
-        // A collapsible heading holds notes for later, not launch checks
-        if (block.has_children) continue
         sections.push({ title: plain(block).replace(/^\d+\s*·\s*/, ''), groups: [] })
         owner = ''
+        walk(block.children ?? [])
       } else if (block.type === 'paragraph' && isBold(block)) {
         owner = plain(block)
       } else if (block.type === 'to_do') {
-        const text = tidy(plain(block))
+        // A box with no words still has to be ticked
+        const text = tidy(plain(block)) || 'Box with no text'
         const inner = block.children ?? []
         const parent = inner.some((child) => child.type === 'to_do')
-        if (text) add({ text, done: block.to_do.checked === true, parent })
+        add({ text, done: block.to_do.checked === true, parent })
         walk(inner)
-      } else if (block.type === 'column_list' || block.type === 'column') {
+      } else {
         walk(block.children ?? [])
       }
     }
   }
   walk(blocks)
-  return sections.filter((section) => section.groups.length > 0)
+  return sections
 }
 
 const NOTION_VERSION = '2022-06-28'
-const WALKED = new Set(['column_list', 'column', 'to_do'])
+/** Other pages keep their own boxes. */
+const OTHER_PAGES = new Set(['child_page', 'child_database'])
+const NOTION_AT_ONCE = 3
 const MAX_NOTION_REQUESTS = 60
 
 export function readLaunchList(
@@ -239,14 +243,18 @@ export function readLaunchList(
         blocks.push(...body.results)
         cursor = body.has_more ? body.next_cursor : null
       } while (cursor)
-      for (const block of blocks) {
-        // One at a time: Notion allows about three requests a second
-        if (block.has_children && WALKED.has(block.type)) block.children = await children(block.id)
-      }
+      const nested = blocks.filter((block) => block.has_children && !OTHER_PAGES.has(block.type))
+      // A few at a time: Notion allows about three requests a second
+      for (let i = 0; i < nested.length; i += NOTION_AT_ONCE)
+        await Promise.all(
+          nested.slice(i, i + NOTION_AT_ONCE).map(async (block) => {
+            block.children = await children(block.id)
+          })
+        )
       return blocks
     }
     const sections = launchSections(await children(page!))
-    if (sections.length === 0) throw new Error('no boxes found')
+    if (!sections.some((section) => section.groups.length > 0)) throw new Error('no boxes found')
     return { url: `https://app.notion.com/p/${page}`, sections }
   })
 }

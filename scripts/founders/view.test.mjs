@@ -120,16 +120,31 @@ describe('founder page people', () => {
 })
 
 describe('founder page go/no-go', () => {
-  const section = (...done) => ({
-    title: 's',
+  const section = (title, ...done) => ({
+    title,
     groups: [{ title: '', checks: done.map((d) => ({ done: d })) }],
   })
 
-  it('is clear only when every box in the first list is ticked', () => {
-    expect(launchState([section(true, true), section(false)]).clear).toBe(true)
-    expect(launchState([section(true, false), section(true)]).clear).toBe(false)
-    expect(launchState([]).clear).toBe(false)
-    expect(launchState([section()]).clear).toBe(false)
+  const before = 'Before inviting friends and family'
+  const clear = (...sections) => launchState(sections).clear
+
+  it('is clear only when every box before inviting is ticked', () => {
+    expect(clear(section(before, true, true), section('Flyers', false))).toBe(true)
+    expect(clear(section(before, true, false), section('Flyers', true))).toBe(false)
+  })
+
+  it('holds when the list is empty, renamed or missing, or a box sits above it', () => {
+    expect({
+      none: clear(),
+      emptied: clear(section(before), section('Flyers', true)),
+      renamed: clear(section('Step one', true), section('Flyers', true)),
+      above: clear(section('', false), section(before, true)),
+    }).toEqual({ none: false, emptied: false, renamed: false, above: false })
+  })
+
+  it('lists only sections with boxes', () => {
+    const { sections } = launchState([section(before, true), section('Notes')])
+    expect(sections.map((s) => [s.title, s.done, s.total])).toEqual([[before, 1, 1]])
   })
 })
 

@@ -359,7 +359,13 @@ describe('the Notion checklist', () => {
         { id: 'p', type: 'paragraph', paragraph: { rich_text: text('Hold for now') } },
         heading('2 · Run the test'),
         box('iPhone'),
-        { ...heading('Later', true), children: [box('hidden')] },
+        { ...heading('Later', true), children: [box(' ')] },
+        heading('Notes'),
+        {
+          id: 'tg',
+          type: 'toggle',
+          children: [{ id: 'li', type: 'bulleted_list_item', children: [box('tucked away')] }],
+        },
       ] as any)
     ).toEqual([
       {
@@ -378,6 +384,14 @@ describe('the Notion checklist', () => {
       {
         title: 'Run the test',
         groups: [{ title: '', checks: [{ text: 'iPhone', done: false, parent: false }] }],
+      },
+      {
+        title: 'Later',
+        groups: [{ title: '', checks: [{ text: 'Box with no text', done: false, parent: false }] }],
+      },
+      {
+        title: 'Notes',
+        groups: [{ title: '', checks: [{ text: 'Tucked away', done: false, parent: false }] }],
       },
     ])
   })

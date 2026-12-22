@@ -164,7 +164,7 @@ const SAMPLE_ISSUES = [
 
 /** Stands in for Clerk's script: signed in, with a code still to confirm. */
 const FAKE_CLERK = `window.Clerk = {
-  loaded: true, user: { id: 'u' }, load: async () => {}, addListener() {}, signOut() {},
+  loaded: true, user: { id: 'u' }, load: async () => {}, addListener(fn) { window.__clerkChanged = fn }, signOut() {},
   mountSignIn(node) { node.textContent = 'Clerk sign-in' },
   session: {
     getToken: async () => window.__token ?? 'stale',
@@ -317,6 +317,25 @@ async function check(base, out) {
       await other.page.getByText(text).waitFor()
       await other.context.close()
     }
+
+    // Another account takes over: names go at once, before the server answers
+    const swap = { data }
+    const shared = await open(swap)
+    await shared.page.getByRole('button', { name: 'Email me a code' }).click()
+    await shared.page.getByLabel(/Code sent to/).fill('424242')
+    await shared.page.getByRole('button', { name: 'Open the page' }).click()
+    await shared.page.getByRole('tab', { name: 'Overview' }).click()
+    await shared.page.locator('#metrics button').nth(1).click()
+    await shared.page.getByText('Riley Sample').waitFor()
+    swap.answer = { status: 401, body: '{"error":"signed_out"}' }
+    const left = await shared.page.evaluate(() => {
+      window.__clerkChanged({ session: { id: 'someone-else' } })
+      return document.body.textContent.includes('Riley')
+    })
+    assert.equal(left, false, 'names stayed on screen after the account changed')
+    // Clerk still has a session, so its form would bounce back here forever
+    await shared.page.getByRole('button', { name: 'Sign in again' }).waitFor()
+    await shared.context.close()
 
     // A service that fails reads as unknown, never as zero
     const unknown = { ...data, usage: { status: 'failed' }, launch: { status: 'failed' } }

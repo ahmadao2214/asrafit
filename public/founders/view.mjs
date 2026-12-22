@@ -102,14 +102,25 @@ export function trainingNote(person) {
   return person.opened ? 'Opened a workout, none finished' : 'Set up, no workout opened'
 }
 
-/** Ticks per section, and whether the first section, the one that gates invites, is complete. */
+/**
+ * Ticks per section, and whether invites are clear. That needs the list headed "Before inviting…"
+ * to have boxes, and every box down to its end to be ticked. Anything else, such as a renamed
+ * heading, holds.
+ */
 export function launchState(sections) {
   const counted = sections.map((section) => {
     const checks = section.groups.flatMap((group) => group.checks)
     return { ...section, done: checks.filter((c) => c.done).length, total: checks.length }
   })
-  const [gate] = counted
-  return { sections: counted, clear: !!gate && gate.total > 0 && gate.done === gate.total }
+  const gate = counted.findLastIndex((section) => /\binvit/i.test(section.title))
+  const upToGate = counted.slice(0, gate + 1)
+  return {
+    sections: counted.filter((section) => section.total > 0),
+    clear:
+      gate >= 0 &&
+      counted[gate].total > 0 &&
+      upToGate.every((section) => section.done === section.total),
+  }
 }
 
 const PRIORITY = /^P\d$/
