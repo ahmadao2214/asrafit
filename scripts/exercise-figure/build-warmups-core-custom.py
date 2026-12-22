@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic kinematic synthesis for warmup/core clips with no honest TricksUp match.
+"""Deterministic kinematic synthesis for warmup/core clips with no honest TricksUp match, and the TRX row.
 
 Pure analytic kinematics on Manny's measured bone lengths (goblet.wfm), reusing the rig,
 IK and encode/verify pipeline in generate-gaps.py. No TricksUp data is read here.
@@ -192,6 +192,78 @@ def side_plank_hold(rig, slug, theta):
                  -math.pi + .10 if slug == 'knee_side_plank' else 0,
                  roll=0 if slug == 'knee_side_plank' else 1.25)
     return p
+
+
+def side_plank_hip_dip(rig, slug, theta):
+    """The straight-leg side plank, with the hips dipping toward the floor and lifting back up.
+
+    The elbow and both feet stay planted. The pelvis keeps its angle, so both hips travel on the
+    same arc around the ankles and both legs keep one length; the waist does the bending.
+    """
+    dip = wave(theta)
+    a = rig.length['lowerarm_l']
+    elbow = V(0, -.07, .063)
+    hip_bank, reach = 1.36, .9925 * leg_len(rig)
+    ankle = V(-1.335, .02, .075)
+
+    def pose(x):
+        shoulder = V(x, 0, elbow.z + math.sqrt(a * a - elbow.y ** 2 - x * x))
+        kw = dict(bank=mix(1.40, .94, dip), hip_bank=hip_bank)
+        return Pose(rig, shoulder - Pose(rig, V(0, 0, 0), **kw).j['upperarm_l'], **kw)
+
+    # The shoulder rocks a little over the planted elbow, just enough to keep the legs straight.
+    lo, hi = -.15, .15
+    for _ in range(50):
+        x = (lo + hi) / 2
+        lo, hi = (lo, x) if (pose(x).j['thigh_l'] - ankle).length() > reach else (x, hi)
+    p = pose((lo + hi) / 2)
+    p.forearm_support('l', elbow - p.j['upperarm_l'] + Z * (p.j['upperarm_l'].z - elbow.z))
+    p.hand('r', p.j['thigh_r'] + V(.03, -.06, .10), V(-.2, .3, 1), V(-.3, -.3, -.9), V(0, -1, 0), .2)
+    p.leg('l', ankle, FRONT, pitch=0, roll=1.25)
+    shift = p.j['thigh_r'] - p.j['thigh_l']
+    p.leg_points('r', p.j['calf_l'] + shift, p.j['foot_l'] + shift, 0, roll=1.25)
+    return p
+
+
+PALM = .075  # wrist to the middle of a closed fist
+STRAP_X, STRAP_LENGTH = .20, 1.15
+
+
+def trx_row(rig, slug, theta):
+    """Lean back on straight arms, then row the chest to handles that hang still on their straps.
+
+    The athlete faces +y with the heels planted, so the left side is at -x. The whole body turns
+    around the ankles in one line, and each arm is solved from the shoulder to its own handle.
+    """
+    def body(lean):
+        kw = dict(pitch=-lean, yaw=math.pi, arch=-.02, look=.10 - lean)
+        ankle = V(0, .02, .0826)
+        hip = ankle + V(0, -math.sin(lean), math.cos(lean)) * (.995 * leg_len(rig))
+        p0 = Pose(rig, V(0, 0, 0), **kw)
+        return Pose(rig, hip - (p0.j['thigh_l'] + p0.j['thigh_r']) * .5, **kw)
+
+    low, high = .96, .60
+    start = body(low).j['upperarm_l']
+    # At the bottom the arm hangs straight along the strap.
+    side_gap = abs(start.x) - STRAP_X
+    pull = math.radians(25)
+    reach = math.sqrt((.994 * (arm_len(rig) + PALM)) ** 2 - side_gap ** 2)
+    handle = V(0, start.y + reach * math.cos(pull), start.z + reach * math.sin(pull))
+
+    p = body(mix(low, high, wave(theta)))
+    for side, sign in SIDES:
+        p.sole(side, -sign * .11, .02, .003, pole=Y)
+        shoulder = p.j['upperarm_' + side]
+        elbow, grip = g.ik(shoulder, handle + X * (-sign * STRAP_X), V(-sign * .12, -.8, -.75),
+                           rig.length['lowerarm_' + side], rig.length['hand_' + side] + PALM)
+        forearm = (grip - elbow).unit()
+        p.arm_points(side, elbow, grip - forearm * PALM, forearm, V(sign, 0, 0), .93)
+
+    # The lowbar primitive upside down: its two thin uprights run from the anchor to the handles.
+    tilt = math.radians(42)
+    down = V(0, -math.cos(tilt), -math.sin(tilt))
+    straps = (X, V(0, down.z, down.y), V(0, -down.y, down.z))
+    return p, ('lowbar', g.transform(straps, handle - down * STRAP_LENGTH), [STRAP_X, STRAP_LENGTH, .001, .012])
 
 
 def knee_hug_pose(sign, hug):
@@ -402,6 +474,8 @@ CLIPS = {
     'bear_crawl_hold': (bear_crawl_hold, 3.0, 64, 2),
     'knee_side_plank': (side_plank_hold, 3.0, 22, 2),
     'side_plank': (side_plank_hold, 3.0, 22, 2),
+    'side_plank_hip_dip': (side_plank_hip_dip, 3.0, 22, 2),
+    'trx_row': (trx_row, 2.4, 50, 1),
     'burpee': (keyed, 2.4, 64, 1.2),
     'walking_knee_hug': (keyed, 3.2, 40, 1),
     'squat_thrust': (squat_thrust, 1.8, 64, 1.25),
@@ -409,6 +483,9 @@ CLIPS = {
     'inchworm': (keyed, 4.4, 66, 2),
     'walking_spiderman': (keyed, 3.4, 40, 2),
 }
+
+# Clips whose teaching pose in lib/exerciseFigure/clips.ts isn't at KEY: the bottom of the dip, the top of the row.
+KEY_PHASE = {'side_plank_hip_dip': .441, 'trx_row': .41}
 
 
 def camera(frames, azimuth, aspect, env):
@@ -422,6 +499,16 @@ def camera(frames, azimuth, aspect, env):
         hi = max(p.dot(right) + r for p, r in pts)
         top = max(p.z + r for p, r in pts)
         cam.update(uc=(lo + hi) / 2, zc=(top - .08) / 2, ortho=max((hi - lo) * 1.12, (top + .13) * aspect * 1.07))
+    if env and env[0] == 'lowbar':
+        _, m, (dx, height, _, _) = env
+        rows, at = [V(*row[:3]) for row in m[:3]], V(*(row[3] for row in m[:3]))
+        pts = [(p, .10) for f in frames for p in f['joints'].values()]
+        pts += [(rotate(rows, V(x, y, z)) + at, .04)
+                for x in (-dx, dx) for y, z in ((-.24, 0), (.24, 0), (0, height))]
+        lo = min(p.dot(cam['right']) - r for p, r in pts)
+        hi = max(p.dot(cam['right']) + r for p, r in pts)
+        top = max(p.z + r for p, r in pts)
+        cam.update(uc=(lo + hi) / 2, zc=(top - .08) / 2, ortho=max((hi - lo) * 1.12, (top + .13) * aspect * 1.07))
     return cam
 
 
@@ -431,7 +518,7 @@ def make_clip(rig, name):
     count = round(seconds * fps)
     frames, env = [], None
     for i in range(count):
-        theta = TAU * (i / count - KEY)
+        theta = TAU * (i / count - KEY_PHASE.get(name, KEY))
         made = maker(rig, name, theta)
         pose, env = made if isinstance(made, tuple) else (made, None)
         frames.append(pose.frame())

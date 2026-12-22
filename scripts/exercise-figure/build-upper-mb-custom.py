@@ -401,16 +401,6 @@ def assisted_pull(t):
     return f
 
 
-def suspension_row(t):
-    rep = math.sin(math.pi * t) ** 2
-    f = new_pose([0, -.60 + .066 * rep, .59 + .19 * rep], -.72 + .16 * rep, math.pi)
-    for s, sign in SIDES:
-        place_leg(f, s, [sign * .14, .025, .0826], [0, 1., .4], yaw=math.pi)
-        place_arm(f, s, [sign * .225, -.45, 1.125], [sign * .42, -.78, -.65],
-                  [0, .44, 1], sign * ACROSS)
-    return f
-
-
 def walk_pose(t):
     # Paired stance and swing tracks in place. Ankle trajectories and exact
     # Manny limb lengths give toe clearance, leg exchange and a stable load.
@@ -579,11 +569,6 @@ procedural("assisted_pull_up", assisted_pull, env="highbar", matrix=rigid([0, -.
            dims=[.65, 1.75, .017, .028], az=45, key=.40)
 procedural("feet_elevated_inverted_row", elevated_row, prop="barbell", env="box",
            matrix=rigid([0, -1.31, 0]), dims=[.29, .24, .478, .018], az=78, aspect=2., key=.42)
-# Use the lowbar primitive inverted. Its thin uprights descend from ceiling
-# mounts to the athlete's neutral-grip position like suspension straps.
-procedural("trx_row", suspension_row, env="lowbar",
-           matrix=rigid([0, -.071, 2.00], rot_x(math.pi - .43)),
-           dims=[.225, .92, .001, .012], az=50, key=.41)
 
 for clip, variant, prop, prop2, az in (
     ("goblet_carry", "goblet", "kettlebell", None, 48),
