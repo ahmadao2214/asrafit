@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Lead · Program takes each plan week's first date from the calendar, by the rule the Training days sheet uses · after a change of training days the sheet and Program named different dates for the same week.
 - 2026-12-22 · Lead · The Training days row on Profile has one action, Change days, and no Training Science link while days can be changed · no Training Science section covers training days, so the link only opened the top of the page (#266).
 - 2026-12-22 · Lead · Closing the Training days sheet while a save is under way doesn't stop the save; if it then fails, Profile says so and the sheet reopens on the choice · offline, a save can wait for a long time and the athlete shouldn't be held in the sheet (#266).
 - 2026-12-22 · Lead · The question about a moved workout offers "Keep my change" and "Follow the new days", each with only the workouts that differ, in place of the prototype's "Keep week 3 as planned" · the server keeps the moved workout, not the whole week (#266).
