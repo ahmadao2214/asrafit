@@ -405,9 +405,12 @@ describe('MCP assistant access', () => {
     }
   )
 
-  it.each(['14-17', undefined] as const)(
+  it.each([
+    ['14-17', '14-17'],
+    ['not saved', undefined],
+  ] as const)(
     'lets an athlete whose age is %s read their workouts once access is on',
-    async (ageGroup) => {
+    async (_, ageGroup) => {
       const f = await fixture()
       await f.t.run(async (ctx) => {
         const program = (await ctx.db.query('user_programs').first())!
