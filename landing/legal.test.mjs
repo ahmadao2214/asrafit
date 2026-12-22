@@ -132,6 +132,7 @@ describe('policy and support pages', () => {
   })
 
   it('distinguishes Clerk identity sharing from adult-only workout access', () => {
+    expect(html('terms')).toContain('eligible adults may use the AsraFit connector')
     const privacy = html('privacy')
     expect(privacy).toContain('including athletes aged 14–17, can sign in through Clerk')
     expect(privacy).toContain(
