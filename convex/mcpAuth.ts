@@ -12,7 +12,7 @@ export const MCP_PATH = '/mcp'
 export const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource'
 
 // Clerk can share identity at sign-in. requireAssistantAccess separately checks
-// age and permission for every workout tool. Exclude the HTTP loopback issuer
+// the athlete's permission for every workout tool. Exclude the HTTP loopback issuer
 // that identityCutoverOpen allows for rehearsals.
 export function assistantAuthorizationReady(): boolean {
   return identityCutoverOpen() && !!process.env.CLERK_JWT_ISSUER_DOMAIN?.startsWith('https://')

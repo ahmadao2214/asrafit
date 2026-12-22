@@ -5,7 +5,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-22 · Azhar · ChatGPT may get the athlete's email address when they connect it; Claude gets the account ID only · ChatGPT's default setup asks for the email and fails without it. The live policy and the in-app disclosure already say a sign-in can share it (#307).
-- 2026-12-22 · Azhar · Adults whose account has no age on record get no way to add one, so they can't use assistant access on that account (#307).
+- 2026-12-22 · Azhar · Every athlete can turn on assistant access, at any age, 14–17 included. It stays off until they do · anyone who uses AsraFit and an assistant should be able to connect them. Ends the adults-only rule (#307).
 - 2026-12-22 · Azhar · The production Clerk application is named AsraFit, not WanderFit · athletes see the name when they approve an assistant.
 - 2026-12-21 · Builder · A swap stays a whole trade when the new days drop one of its slots: that slot keeps its side in `slotOverrides`, unseen, and shows it if the slot comes back. A leftover that belongs to no whole trade is dropped · otherwise one workout is there twice and another is gone (review of PR #460).
 - 2026-12-21 · Lead · A change of training days goes by the date at the athlete's UTC offset now, or the server's without one, never by the date sent · a save made just after midnight could rewrite the week that had just begun (review of PR #460).

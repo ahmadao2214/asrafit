@@ -86,7 +86,7 @@ async function callTool(
 }
 
 describe('MCP discovery', () => {
-  it('refuses an adult with a yes and a signed token while sign-in is paused', async () => {
+  it('refuses an athlete with a yes and a signed token while sign-in is paused', async () => {
     const { t } = await fixture()
     process.env.IDENTITY_CUTOVER_PAUSED = '1'
     const result = await rpc(t, await sign(key), 'tools/call', {
@@ -406,7 +406,7 @@ describe('MCP assistant access', () => {
   )
 
   it.each(['14-17', undefined] as const)(
-    'lets age %s connect and list tools but blocks every workout tool even with a saved yes',
+    'lets an athlete whose age is %s read their workouts once access is on',
     async (ageGroup) => {
       const f = await fixture()
       await f.t.run(async (ctx) => {
@@ -415,11 +415,9 @@ describe('MCP assistant access', () => {
         await ctx.db.patch(program.intakeResponseId, { ageGroup })
       })
       const token = await sign(key)
-      expect((await rpc(f.t, token, 'initialize')).status).toBe(200)
-      expect((await rpc(f.t, token, 'tools/list')).body.result.tools).toHaveLength(TOOLS.length)
-      await expectRefused(f, token)
-      const today = await f.asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
-      expect(today?._id).toBe(f.dayOne)
+      const result = await callTool(f.t, token, 'read_today')
+      expect(result.isError).toBe(false)
+      expect(result.structuredContent.templateId).toBe(f.dayOne)
     }
   )
 
@@ -435,21 +433,6 @@ describe('MCP assistant access', () => {
     const before = await changeable(f)
     const result = await callTool(f.t, token, 'commit_swap', { ...slots, version, accepted: true })
     expect(result.structuredContent).toEqual({ written: false, reason: 'stale' })
-    expect(await changeable(f)).toEqual(before)
-  })
-
-  it('refuses a change previewed before the athlete’s age record changed', async () => {
-    const f = await fixture()
-    const token = await sign(key)
-    const order = { sessionId: f.sessionId, exerciseOrder: [2, 1] }
-    const { version } = (await callTool(f.t, token, 'preview_reorder', order)).structuredContent
-    const before = await changeable(f)
-    await f.t.run(async (ctx) => {
-      const program = (await ctx.db.query('user_programs').first())!
-      await ctx.db.patch(program.intakeResponseId, { ageGroup: '14-17' })
-    })
-    const late = await callTool(f.t, token, 'commit_reorder', { ...order, version, accepted: true })
-    expect(late.isError).toBe(true)
     expect(await changeable(f)).toEqual(before)
   })
 
@@ -513,7 +496,7 @@ describe('MCP assistant access', () => {
         intakeCompletedAt: 1,
         assistantAccess: ALLOWED,
       })
-      // An adult with a program of their own, so only the session is off limits
+      // They have a program of their own, so only the session is off limits
       const program = (await ctx.db.query('user_programs').first())!
       const intake = (await ctx.db.get(program.intakeResponseId))!
       const { _id, _creationTime, ...answers } = intake

@@ -4,7 +4,6 @@ import { ConvexError, v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
 import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
-import { endAccessUnlessEligible } from './assistantAccess'
 import { genderValidator } from './schema'
 import { PROFILE_NAME_MAX, normalizeProfileName } from '../lib/profileName'
 
@@ -84,7 +83,6 @@ export const recordTermsAcceptance = mutation({
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     await ctx.db.patch(user._id, termsAcceptanceFields(args.termsAcceptance, Date.now()))
-    await endAccessUnlessEligible(ctx, user._id)
   },
 })
 
