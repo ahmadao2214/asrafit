@@ -71,45 +71,28 @@ export function calendarStart(program: ScheduleProgram): Date {
  * startedAt, the phases after it follow on, and earlier phases keep theirs.
  * A phase that starts early is placed right after the phase before it
  * instead, so phases never share dates (Today still offers it right away).
+ * `previousEnd` is when the phase before it ends, if the athlete's days say
+ * later than its anchor does (see daysAfterCheckIn in trainingDays.ts).
  */
 export function anchorsAfterCheckIn(
   program: ScheduleProgram,
   nextPhase: string,
   startedAt: number,
-  weeksPerPhase: number
+  weeksPerPhase: number,
+  previousEnd: number = -Infinity
 ): CalendarAnchors {
   const from = PHASES.indexOf(nextPhase)
   const previous = from > 0 ? phaseAnchor(program, PHASES[from - 1]).getTime() : -Infinity
-  const anchor = Math.max(startedAt - from * weeksPerPhase * 7 * DAY_MS, previous)
+  const anchor = Math.max(
+    Math.max(startedAt, previousEnd) - from * weeksPerPhase * 7 * DAY_MS,
+    previous
+  )
   const anchors: CalendarAnchors = {}
   PHASES.forEach((phase, index) => {
     anchors[phase as keyof CalendarAnchors] =
       index < from ? phaseAnchor(program, phase).getTime() : anchor
   })
   return anchors
-}
-
-/**
- * The slot on a date, given a lookup from one anchor. Each anchor only owns
- * its own phases, so a date in a past phase isn't read as a current one.
- * Where two phases share a date, the current phase and later ones win, then
- * the most recent past phase.
- */
-export function slotOnDate<S extends { phase: string }>(
-  program: ScheduleProgram,
-  find: (anchor: Date) => S | null
-): S | null {
-  const current = Math.max(0, PHASES.indexOf(program.currentPhase))
-  const order = [...PHASES.slice(current), ...PHASES.slice(0, current).reverse()]
-  const tried = new Set<number>()
-  for (const phase of order) {
-    const anchor = phaseAnchor(program, phase)
-    if (tried.has(anchor.getTime())) continue
-    tried.add(anchor.getTime())
-    const slot = find(anchor)
-    if (slot && phaseAnchor(program, slot.phase).getTime() === anchor.getTime()) return slot
-  }
-  return null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -135,11 +118,16 @@ export type LayoutOverride = { phase: string; week: number; day: number; templat
  * Every slot of the program in order (phase, user week, day), with the
  * workout it holds after slot overrides. Days are the template days of the
  * week, the same list Today walks.
+ *
+ * With `planned` (see plannedSlots in trainingDays.ts), a workout that some
+ * week plans is only held by the weeks that plan it. One that no week plans
+ * keeps its slots, so doing it twice still reads as a Redo.
  */
 export function programLayout(
   templates: readonly LayoutTemplate[],
   slotOverrides: readonly LayoutOverride[],
-  weeksPerPhase: number
+  weeksPerPhase: number,
+  planned?: (slot: SlotRef) => boolean
 ): LayoutSlot[] {
   const overrides = new Map(slotOverrides.map((o) => [slotKey(o), String(o.templateId)]))
   const layout: LayoutSlot[] = []
@@ -155,7 +143,9 @@ export function programLayout(
       }
     }
   }
-  return layout
+  if (!planned) return layout
+  const inPlan = new Set(layout.filter(planned).map((slot) => slot.templateId))
+  return layout.filter((slot) => planned(slot) || !inPlan.has(slot.templateId))
 }
 
 /**

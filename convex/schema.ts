@@ -468,6 +468,19 @@ export default defineSchema({
         SSP: v.optional(v.number()),
       })
     ),
+    // The days the athlete trains, from each program week they changed in.
+    // Missing until a change is saved: the intake's days apply to every week.
+    // Oldest first and only appended to; read through convex/trainingDays.ts.
+    trainingDaySets: v.optional(
+      v.array(
+        v.object({
+          phase: phaseValidator,
+          week: v.number(), // The first program week with these days
+          startDate: v.string(), // The day that week starts, YYYY-MM-DD
+          days: v.array(v.number()), // One to seven different days, 0=Sun to 6=Sat
+        })
+      )
+    ),
 
     // Pause/Freeze (2+ weeks absence = restart)
     pausedAt: v.optional(v.number()),

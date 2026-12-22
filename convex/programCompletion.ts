@@ -14,6 +14,7 @@ import {
 import { isAboveLevel } from './programShape'
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { userTrainingYears } from './userPrograms'
+import { hasDayRecord, plannedSlots } from './trainingDays'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 
 /**
@@ -54,6 +55,10 @@ export async function loadProgramCompletion(
   }
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
   const layoutTemplates = [...defaults.values()]
+  // The slots the athlete's days plan, when those days have changed
+  const planned = hasDayRecord(program)
+    ? plannedSlots(program, await ctx.db.get(program.intakeResponseId))
+    : undefined
   const defaultAt = (slot: SlotRef) =>
     defaults.get(slotKey({ ...slot, week: mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) }))
 
@@ -125,7 +130,7 @@ export async function loadProgramCompletion(
     const assigned = overrides.filter(
       (o) => recorded.get(slotKey(o))?.scalingSnapshot?.fallbackFor !== o.templateId
     )
-    const original = programLayout(layoutTemplates, assigned, weeksPerPhase)
+    const original = programLayout(layoutTemplates, assigned, weeksPerPhase, planned)
     const earned = match(original, recorded)
     const slotOverrides = assigned.filter(
       (o) =>
@@ -135,12 +140,14 @@ export async function loadProgramCompletion(
     )
     if (slotOverrides.length === assigned.length)
       return { layout: original, done: earned, slotOverrides }
-    const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase)
+    const layout = programLayout(layoutTemplates, slotOverrides, weeksPerPhase, planned)
     return { layout, done: match(layout, earned), slotOverrides }
   }
   const { layout, done, slotOverrides } = resolve(saved)
   const layoutByKey = new Map(
-    layout.map((slot) => [slotKey(slot), slot.templateId as Id<'program_templates'>])
+    layout
+      .filter((slot) => !planned || planned(slot))
+      .map((slot) => [slotKey(slot), slot.templateId as Id<'program_templates'>])
   )
   const templateAt = (slot: SlotRef) => layoutByKey.get(slotKey(slot))
 
@@ -149,7 +156,10 @@ export async function loadProgramCompletion(
     override,
     templates: [...byId.values()],
     currentWeekSlots: layout.filter(
-      (s) => s.phase === program.currentPhase && s.week === program.currentWeek
+      (s) =>
+        s.phase === program.currentPhase &&
+        s.week === program.currentWeek &&
+        (!planned || planned(s))
     ),
     defaultAt,
     workoutAt: (slot: SlotRef) => {

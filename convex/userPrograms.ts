@@ -18,7 +18,14 @@ import {
 } from './programShape'
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { isWarmupExercise } from '../lib/executionOrder'
-import { anchorsAfterCheckIn } from './blockCompletion'
+import {
+  daysAfterCheckIn,
+  defaultTrainingDays,
+  plannedSlots,
+  workoutCounts,
+  workoutsInCalendarWeek,
+  type WorkoutCounts,
+} from './trainingDays'
 import { loadProgramCompletion } from './programCompletion'
 import { endAccessUnlessEligible } from './assistantAccess'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
@@ -74,39 +81,6 @@ import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './auth
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
 
 const intakeTypeValidator = v.union(v.literal('initial'), v.literal('reassessment'))
-
-// ─────────────────────────────────────────────────────────────────────────────
-// HELPERS
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Get default training days based on days per week count
- * Used as fallback when selectedTrainingDays not provided (migration support)
- *
- * @param daysPerWeek - Number of training days (1-7)
- * @returns Array of day indices (0=Sun, 1=Mon, ..., 6=Sat)
- */
-function getDefaultTrainingDays(daysPerWeek: number): number[] {
-  // Common training patterns
-  switch (daysPerWeek) {
-    case 1:
-      return [1] // Monday
-    case 2:
-      return [1, 4] // Mon, Thu
-    case 3:
-      return [1, 3, 5] // Mon, Wed, Fri
-    case 4:
-      return [1, 2, 4, 5] // Mon, Tue, Thu, Fri
-    case 5:
-      return [1, 2, 3, 4, 5] // Mon-Fri
-    case 6:
-      return [1, 2, 3, 4, 5, 6] // Mon-Sat
-    case 7:
-      return [0, 1, 2, 3, 4, 5, 6] // Every day
-    default:
-      return [1, 3, 5] // Default to Mon, Wed, Fri
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // QUERIES
@@ -307,9 +281,9 @@ export const getProgressSummary = query({
     const trainingDaysPerWeek = intake?.preferredTrainingDaysPerWeek ?? 3
 
     // Calculate weeks and blocks completed
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    const weeksCompleted = Math.floor(completedSessions.length / trainingDaysPerWeek) || 0
-    const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
+    const counts = workoutCounts(program, intake, 3)
+    const weeksCompleted = counts.weeksFilledBy(completedSessions.length)
+    const blocksCompleted = Math.floor(weeksCompleted / counts.weeksPerPhase)
 
     return {
       // Scheduled workout pointer (HYBRID MODEL)
@@ -337,6 +311,7 @@ export const getProgressSummary = query({
       weeksOnPlan: weeksOnPlan({
         completedAt: completedSessions.map((s) => s.completedAt ?? s.startedAt),
         workoutsPerWeek: intake?.selectedTrainingDays?.length || trainingDaysPerWeek,
+        plannedInWeek: workoutsInCalendarWeek(program, intake),
         ...localDay,
         pausedAt: program.pausedAt,
       }),
@@ -552,7 +527,7 @@ export const completeIntake = mutation({
           yearsOfExperience: args.yearsOfExperience,
           preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
           selectedTrainingDays:
-            args.selectedTrainingDays ?? getDefaultTrainingDays(args.preferredTrainingDaysPerWeek),
+            args.selectedTrainingDays ?? defaultTrainingDays(args.preferredTrainingDaysPerWeek),
           weeksUntilSeason: args.weeksUntilSeason,
           // What the kept program actually runs, not what the answers would pick.
           assignedGppCategoryId: existingProgram.gppCategoryId,
@@ -594,7 +569,7 @@ export const completeIntake = mutation({
     // Generate default training days if not provided (based on count)
     // Common patterns: 3 days = Mon/Wed/Fri, 4 days = Mon/Tue/Thu/Fri, etc.
     const selectedTrainingDays =
-      args.selectedTrainingDays ?? getDefaultTrainingDays(args.preferredTrainingDaysPerWeek)
+      args.selectedTrainingDays ?? defaultTrainingDays(args.preferredTrainingDaysPerWeek)
     const equipmentSetup = normalizeEquipmentSetup(
       args.equipmentSetup ?? existingProgram?.equipmentSetup
     )
@@ -711,8 +686,10 @@ export async function advanceFinishedWorkout(
     return {}
   }
 
-  const days = intake?.preferredTrainingDaysPerWeek ?? 4
-  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  const counts = workoutCounts(program, intake)
+  const weeks = counts.weeksPerPhase
+  const daysIn = (week: number) => counts.workoutsInWeek({ phase: program.currentPhase, week })
+  const days = daysIn(program.currentWeek)
   const finished =
     program.currentWeek >= weeks &&
     (program.currentDay >= days || (await pendingCheckIn(ctx, program)) !== undefined)
@@ -720,7 +697,7 @@ export async function advanceFinishedWorkout(
     await ctx.db.patch(program._id, {
       ...activity,
       currentWeek: weeks,
-      currentDay: days,
+      currentDay: daysIn(weeks),
       reassessmentPendingForPhase: program.currentPhase,
     })
     return { triggerReassessment: true, completedPhase: program.currentPhase }
@@ -790,24 +767,24 @@ export const advanceToNextDay = mutation({
     }
     if (session._id !== latest?._id) return legacyAdvanceResult(program, false)
 
-    const days = intake?.preferredTrainingDaysPerWeek ?? 4
-    const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    const advancedSlots = (program.currentWeek - 1) * days + program.currentDay - 1
+    const counts = workoutCounts(program, intake)
+    const advancedSlots = counts.positionInPhase({
+      phase: program.currentPhase,
+      week: program.currentWeek,
+      day: program.currentDay,
+    })
     if (sessions.length <= advancedSlots) return legacyAdvanceResult(program, false)
 
     // The cursor counts workouts even when athletes complete them out of order.
     // Reconcile to the number of distinct earned slots so retries converge.
-    const completed = await completedBlockSlots(ctx, program, days, weeks, checkIn)
+    const completed = await completedBlockSlots(ctx, program, counts, checkIn)
     if (completed.length <= advancedSlots || !completed.some((s) => s._id === session._id)) {
       return legacyAdvanceResult(program, false)
     }
-    const pending = completed.length === days * weeks ? program.currentPhase : undefined
-    const next = Math.min(completed.length, days * weeks - 1)
-    const cursor = {
-      currentPhase: program.currentPhase,
-      currentWeek: Math.floor(next / days) + 1,
-      currentDay: (next % days) + 1,
-    }
+    const planned = counts.workoutsInPhase(program.currentPhase)
+    const pending = completed.length === planned ? program.currentPhase : undefined
+    const next = counts.slotAt(program.currentPhase, Math.min(completed.length, planned - 1))
+    const cursor = { currentPhase: next.phase, currentWeek: next.week, currentDay: next.day }
     const now = Date.now()
     await ctx.db.patch(program._id, {
       currentWeek: cursor.currentWeek,
@@ -931,19 +908,25 @@ function completedInBlock(
     status: string
     startedAt: number
     completedAt?: number
-    templateSnapshot?: { phase?: string; week?: number }
+    templateSnapshot?: { phase?: string; week?: number; day?: number }
   }[],
   phase: 'GPP' | 'SPP' | 'SSP',
   blockStartedAt: number,
-  weeksPerPhase: number
+  weeksPerPhase: number,
+  planned: ReturnType<typeof plannedSlots>
 ): number {
   // A workout counts as many times as the block plans it, no more: a redo
   // doesn't stand in for a workout that was skipped. With more than four
-  // weeks a phase, some template weeks run twice (see weekMapping).
-  const plannedRuns = new Map<number, number>()
-  for (let week = 1; week <= weeksPerPhase; week++) {
-    const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
-    plannedRuns.set(templateWeek, (plannedRuns.get(templateWeek) ?? 0) + 1)
+  // weeks a phase, some template weeks run twice (see weekMapping), and when
+  // the athlete's days changed between them, a workout may be in only one. One
+  // the block doesn't plan (picked from the plan by hand) counts once.
+  const plannedRuns = (templateWeek = 0, day = 0) => {
+    let runs = 0
+    for (let week = 1; week <= weeksPerPhase; week++) {
+      if (mapUserWeekToTemplateWeek(week, weeksPerPhase) !== templateWeek) continue
+      if (!planned || planned({ phase, week, day })) runs++
+    }
+    return Math.max(1, runs)
   }
   const done = new Map<string, number>()
   for (const s of sessions) {
@@ -959,7 +942,7 @@ function completedInBlock(
   for (const s of sessions) {
     const runs = done.get(s.templateId)
     if (runs === undefined) continue
-    count += Math.min(runs, plannedRuns.get(s.templateSnapshot?.week ?? 0) ?? 1)
+    count += Math.min(runs, plannedRuns(s.templateSnapshot?.week, s.templateSnapshot?.day))
     done.delete(s.templateId)
   }
   return count
@@ -1008,9 +991,8 @@ async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
   if (program.reassessmentPendingForPhase) return program.reassessmentPendingForPhase
   const intake = await ctx.db.get(program.intakeResponseId)
   const checkIn = blockCheckInCreationTime(program, intake)
-  const days = intake?.preferredTrainingDaysPerWeek ?? 4
-  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-  const expected = days * weeks
+  const counts = workoutCounts(program, intake)
+  const expected = counts.workoutsInPhase(program.currentPhase)
   const sessions = await ctx.db
     .query('gpp_workout_sessions')
     .withIndex('by_user_program', (q) =>
@@ -1029,29 +1011,27 @@ async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
     .take(expected)
   if (sessions.length < expected) return undefined
 
-  const completed = await completedBlockSlots(ctx, program, days, weeks, checkIn)
+  const completed = await completedBlockSlots(ctx, program, counts, checkIn)
   return completed.length === expected ? program.currentPhase : undefined
 }
 
 async function completedBlockSlots(
   ctx: QueryCtx,
   program: Doc<'user_programs'>,
-  days: number,
-  weeks: number,
+  counts: WorkoutCounts,
   checkIn: number
 ) {
   const { sessionFor } = await loadProgramCompletion(ctx, program, checkIn)
   const completed: Doc<'gpp_workout_sessions'>[] = []
   const recordedSlots = new Set<string>()
-  for (let week = 1; week <= weeks; week++) {
-    for (let day = 1; day <= days; day++) {
-      const session = sessionFor({ phase: program.currentPhase, week, day })
-      if (!session) continue
-      const key = session.scalingSnapshot?.slotKey
-      if (key && recordedSlots.has(key)) continue
-      if (key) recordedSlots.add(key)
-      completed.push(session)
-    }
+  const planned = counts.workoutsInPhase(program.currentPhase)
+  for (let position = 0; position < planned; position++) {
+    const session = sessionFor(counts.slotAt(program.currentPhase, position))
+    if (!session) continue
+    const key = session.scalingSnapshot?.slotKey
+    if (key && recordedSlots.has(key)) continue
+    if (key) recordedSlots.add(key)
+    completed.push(session)
   }
   return completed
 }
@@ -1059,10 +1039,11 @@ async function completedBlockSlots(
 async function checkInCount(
   ctx: QueryCtx,
   program: Doc<'user_programs'>,
-  phase: Doc<'user_programs'>['currentPhase'],
-  weeks: number,
-  expected: number
+  intake: Doc<'intake_responses'> | null,
+  phase: Doc<'user_programs'>['currentPhase']
 ) {
+  const counts = workoutCounts(program, intake)
+  const expected = counts.workoutsInPhase(phase)
   // Without a marker, pendingCheckIn already verified every scheduled slot.
   // Recounting snapshots would drop older completions with no snapshot.
   if (!program.reassessmentPendingForPhase) return expected
@@ -1070,7 +1051,13 @@ async function checkInCount(
     .query('gpp_workout_sessions')
     .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
     .collect()
-  const count = completedInBlock(sessions, phase, program.phaseStartDate, weeks)
+  const count = completedInBlock(
+    sessions,
+    phase,
+    program.phaseStartDate,
+    counts.weeksPerPhase,
+    plannedSlots(program, intake)
+  )
   if (
     count < expected &&
     sessions.some(
@@ -1081,9 +1068,8 @@ async function checkInCount(
         s.startedAt >= program.phaseStartDate
     )
   ) {
-    const intake = await ctx.db.get(program.intakeResponseId)
     const after = blockCheckInCreationTime(program, intake)
-    const earned = await completedBlockSlots(ctx, program, expected / weeks, weeks, after)
+    const earned = await completedBlockSlots(ctx, program, counts, after)
     return Math.max(count, earned.length)
   }
   return Math.min(expected, count)
@@ -1125,17 +1111,10 @@ export const getReassessmentStatus = query({
 
     // Calculate completion stats
     const intake = await ctx.db.get(program.intakeResponseId)
-    const preferredDays = intake?.preferredTrainingDaysPerWeek ?? 4
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    const expectedWorkouts = weeksPerPhase * preferredDays
+    const { weeksPerPhase, workoutsInPhase } = workoutCounts(program, intake)
+    const expectedWorkouts = workoutsInPhase(pendingPhase)
 
-    const completedCount = await checkInCount(
-      ctx,
-      program,
-      pendingPhase,
-      weeksPerPhase,
-      expectedWorkouts
-    )
+    const completedCount = await checkInCount(ctx, program, intake, pendingPhase)
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
 
     // Count completed reassessments for skill upgrade criteria
@@ -1221,17 +1200,9 @@ export const completeReassessment = mutation({
 
     // Calculate completion stats for the intake record
     const intake = await ctx.db.get(program.intakeResponseId)
-    const preferredDays = intake?.preferredTrainingDaysPerWeek ?? 4
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    const expectedWorkouts = weeksPerPhase * preferredDays
+    const expectedWorkouts = workoutCounts(program, intake).workoutsInPhase(completedPhase)
 
-    const completedCount = await checkInCount(
-      ctx,
-      program,
-      completedPhase,
-      weeksPerPhase,
-      expectedWorkouts
-    )
+    const completedCount = await checkInCount(ctx, program, intake, completedPhase)
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
 
     // Count already-completed reassessments
@@ -1262,7 +1233,10 @@ export const completeReassessment = mutation({
       userId: user._id,
       sportId: intake?.sportId ?? ('' as any), // Should always have intake
       yearsOfExperience: intake?.yearsOfExperience ?? 0,
-      preferredTrainingDaysPerWeek: preferredDays,
+      // The days the program began with, even when the program holds a dated
+      // record: they still place the weeks before its first entry, and never
+      // the ones after (see trainingDays.ts)
+      preferredTrainingDaysPerWeek: intake?.preferredTrainingDaysPerWeek ?? 4,
       selectedTrainingDays: intake?.selectedTrainingDays,
       equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
       weeksUntilSeason: intake?.weeksUntilSeason,
@@ -1299,12 +1273,7 @@ export const completeReassessment = mutation({
       currentWeek: 1,
       currentDay: 1,
       phaseStartDate: now,
-      calendarAnchors: anchorsAfterCheckIn(
-        program,
-        nextPhase,
-        now,
-        program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-      ),
+      ...daysAfterCheckIn(program, intake, nextPhase, now),
       reassessmentPendingForPhase: undefined,
       [reassessmentTimestampField]: now,
       updatedAt: now,
