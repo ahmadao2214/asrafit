@@ -151,7 +151,7 @@ beforeEach(() => {
   mockPlan = {}
   mockLoading = []
   mockWindow = { width: 402, height: 874, scale: 3, fontScale: 1 }
-  mockSave.mockReset().mockResolvedValue({ status: 'saved', exceptions: [] })
+  mockSave.mockReset().mockResolvedValue({ status: 'saved' })
 })
 
 describe('Change training days from Profile', () => {
@@ -216,8 +216,10 @@ describe('Change training days from Profile', () => {
         days: [1, 3, 5],
         waiting: [{ days: [1, 3, 5, 6], phase: 'GPP', week: 3, startDate: '2030-01-21' }],
       }
-      const exception = { week: 4, name: 'Upper Body A', date: '2030-01-31' }
-      return { status: 'saved', exceptions: [exception] }
+      mockPlan = {
+        dateOverrides: [{ phase: 'GPP', week: 4, day: 2, dateISO: '2030-01-31' }],
+      }
+      return { status: 'saved' }
     })
     await pressSave()
     expect(mockSave).toHaveBeenCalledWith({
@@ -236,6 +238,13 @@ describe('Change training days from Profile', () => {
       exact: false,
     })
     expect(row).toHaveTextContent('In week 4, Upper Body A is on Thu, Jan 31.', { exact: false })
+
+    // Moved back in Program
+    mockPlan = {}
+    view.rerender(page())
+    expect(view.getByTestId('profile-training-days-explanation')).not.toHaveTextContent('In week', {
+      exact: false,
+    })
   })
 
   it('keeps the last day on and says why', () => {

@@ -225,7 +225,8 @@ describe('Training days on Profile', () => {
       fingerprint: preview.fingerprint,
     })
     if (saved.status !== 'saved') throw new Error(saved.status)
-    expect(trainingDaysFacts(await now(athlete, 7), saved.exceptions)).toEqual({
+    const { exceptions } = await previewOf(athlete, 7, [1, 5])
+    expect(trainingDaysFacts(await now(athlete, 7), exceptions)).toEqual({
       value: '2 a week from Jan 14',
       lines: [
         'Your plan schedules 3 workouts a week: Mon, Wed and Fri.',

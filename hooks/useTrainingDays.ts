@@ -50,7 +50,8 @@ export function useTrainingDays(userId: string | undefined) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [exceptions, setExceptions] = useState<TrainingDaysPreview['exceptions']>([])
+  /** Days were saved since the app opened, so Profile names the moved workouts too. */
+  const [changed, setChanged] = useState(false)
   const inFlight = useRef<object | null>(null)
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export function useTrainingDays(userId: string | undefined) {
     setDraft(null)
     setSaving(false)
     setFailed(false)
-    setExceptions([])
+    setChanged(false)
   }, [userId])
 
   const savedDays = now ? chosenDays(now) : null
@@ -71,7 +72,7 @@ export function useTrainingDays(userId: string | undefined) {
   )
   const saved = useQuery(
     api.trainingDaysChange.previewTrainingDays,
-    active ? { ...clock, days: savedDays! } : 'skip'
+    active || (userId && changed && savedDays) ? { ...clock, days: savedDays! } : 'skip'
   )
   const savedPreview = saved?.status === 'ready' ? saved.preview : undefined
   // The check-in sets the date, so ask which weekday the first new week would start on
@@ -107,7 +108,7 @@ export function useTrainingDays(userId: string | undefined) {
 
   // A save that failed after the sheet closed is said on Profile
   const missed = failed && !open ? draft?.note : null
-  const facts = now ? trainingDaysFacts(now, exceptions) : null
+  const facts = now ? trainingDaysFacts(now, changed ? savedPreview?.exceptions : []) : null
   if (facts && missed) facts.lines.unshift(missed)
 
   const change = (next: Partial<Draft>) => {
@@ -187,7 +188,7 @@ export function useTrainingDays(userId: string | undefined) {
         })
         if (inFlight.current !== token) return
         if (result.status === 'saved') {
-          setExceptions(result.exceptions)
+          setChanged(true)
           setOpen(false)
         } else if (result.status === 'stale' || result.status === 'unanswered') {
           setFailed(true)

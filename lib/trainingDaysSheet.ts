@@ -313,7 +313,7 @@ export interface TrainingDaysFacts {
   lines: string[]
 }
 
-/** Profile's Training days row, now and after a change (`exceptions` come from the save). */
+/** Profile's Training days row, now and after a change (`exceptions` as they are now). */
 export function trainingDaysFacts(
   { days, waiting }: TrainingDaysNow,
   exceptions: readonly Exception[] = []
