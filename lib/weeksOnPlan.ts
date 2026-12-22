@@ -34,6 +34,13 @@ export interface WeeksOnPlanInput {
   completedAt: readonly number[]
   /** Workouts the athlete schedules per week (1–7) */
   workoutsPerWeek: number
+  /**
+   * The workouts planned in one week (its number, see `weekOf`), for an
+   * athlete whose training days changed. Used in place of `workoutsPerWeek`,
+   * so a past week is judged by the days it had. A week that planned none
+   * never ends the streak.
+   */
+  plannedInWeek?: (week: number) => number
   /** The athlete's local date today, "YYYY-MM-DD" */
   today: string
   /** The athlete's UTC offset, as returned by Date#getTimezoneOffset() */
@@ -68,6 +75,28 @@ export function weeklyTarget(workoutsPerWeek: number): number {
   return Math.min(7, Math.max(1, Math.round(workoutsPerWeek) || 1))
 }
 
+/** The "YYYY-MM-DD" dates of a week number, Sunday to Saturday */
+export function datesInWeek(week: number): string[] {
+  return Array.from({ length: 7 }, (_, i) =>
+    new Date((weekStart(week) + i) * MS_PER_DAY).toISOString().slice(0, 10)
+  )
+}
+
+/**
+ * The workouts planned in each week for an athlete whose training days
+ * changed, as a list the server can send. It runs from `from`, the last week
+ * before the first change, to the first week after the last one: every week
+ * outside it plans what the nearest end does.
+ */
+export interface PlannedWeeks {
+  from: number
+  workouts: readonly number[]
+}
+
+export function plannedIn({ from, workouts }: PlannedWeeks, week: number): number {
+  return workouts[Math.max(0, Math.min(workouts.length - 1, week - from))]
+}
+
 /**
  * The athlete's local date and UTC offset, as `getProgressSummary` takes them.
  * Passing the date also makes the query re-run when the day changes.
@@ -84,10 +113,45 @@ export function localDayArgs(now: Date = new Date()): {
   }
 }
 
+/** How many workouts fall in each week. */
+function countPerWeek(days: readonly number[]): Map<number, number> {
+  const perWeek = new Map<number, number>()
+  for (const day of days) {
+    const week = weekOf(day)
+    perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
+  }
+  return perWeek
+}
+
+/**
+ * How many whole weeks of training the workouts add up to, each one measured
+ * by the days planned in the week it was done. A workout in a week that
+ * planned none adds nothing.
+ */
+export function weeksOfWorkouts({
+  completedAt,
+  plannedInWeek,
+  timezoneOffsetMinutes,
+}: {
+  completedAt: readonly number[]
+  plannedInWeek: (week: number) => number
+  timezoneOffsetMinutes: number
+}): number {
+  const days = completedAt.map((ts) => toLocalDayNumber(ts, timezoneOffsetMinutes))
+  let weeks = 0
+  for (const [week, count] of countPerWeek(days)) {
+    const planned = plannedInWeek(week)
+    if (planned > 0) weeks += count / planned
+  }
+  // Thirds don't add up to exactly one
+  return Math.floor(weeks + 1e-9)
+}
+
 /** `weeksOnPlanByDay` from timestamps, all read with one UTC offset. */
 export function weeksOnPlan({
   completedAt,
   workoutsPerWeek,
+  plannedInWeek,
   today,
   timezoneOffsetMinutes,
   pausedAt,
@@ -96,6 +160,7 @@ export function weeksOnPlan({
   return weeksOnPlanByDay({
     days: completedAt.map(local),
     workoutsPerWeek,
+    plannedInWeek,
     today: dateToDayNumber(today),
     pausedDay: pausedAt === undefined ? undefined : local(pausedAt),
   })
@@ -105,24 +170,19 @@ export function weeksOnPlan({
 export function weeksOnPlanByDay({
   days,
   workoutsPerWeek,
+  plannedInWeek,
   today,
   pausedDay,
-}: {
+}: Pick<WeeksOnPlanInput, 'workoutsPerWeek' | 'plannedInWeek'> & {
   /** The local day number of each of the program's completed sessions */
   days: readonly number[]
-  workoutsPerWeek: number
   today: number
   /** The day the program was paused, if it is paused now */
   pausedDay?: number
 }): number {
   if (days.length === 0) return 0
-  const target = weeklyTarget(workoutsPerWeek)
-
-  const perWeek = new Map<number, number>()
-  for (const day of days) {
-    const week = weekOf(day)
-    perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
-  }
+  const target = (week: number) => weeklyTarget(plannedInWeek?.(week) ?? workoutsPerWeek)
+  const perWeek = countPerWeek(days)
 
   // Walk only the weeks with sessions, so the work is bounded by the session
   // count whatever dates the caller sends
@@ -133,13 +193,21 @@ export function weeksOnPlanByDay({
   // A short week ends the run once it's over, unless the program was paused.
   // Sessions dated after "today" (clock skew) still count.
   const ends = (week: number) => week < currentWeek && week < pausedWeek
+  // The first week from `from` that planned a workout. Only a week where the
+  // days changed can plan none, so this looks past very few.
+  const nextPlanned = (from: number, before: number) => {
+    let week = from
+    while (week < before && plannedInWeek?.(week) === 0) week++
+    return week
+  }
 
   let run = 0
   let previous = firstWeek - 1
   for (const week of weeks) {
     // An empty week between two trained ones
-    if (week - previous > 1 && ends(previous + 1)) run = 0
-    if ((perWeek.get(week) ?? 0) >= target) {
+    const empty = nextPlanned(previous + 1, week)
+    if (empty < week && ends(empty)) run = 0
+    if ((perWeek.get(week) ?? 0) >= target(week)) {
       run++
     } else if (week !== firstWeek && ends(week)) {
       run = 0
@@ -147,6 +215,6 @@ export function weeksOnPlanByDay({
     previous = week
   }
   // An empty week since the last trained one
-  if (ends(previous + 1)) run = 0
+  if (ends(nextPlanned(previous + 1, currentWeek))) run = 0
   return run
 }

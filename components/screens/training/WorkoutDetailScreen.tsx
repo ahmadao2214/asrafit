@@ -1,5 +1,5 @@
-import React from 'react'
-import { Platform, Pressable } from 'react-native'
+import React, { useState } from 'react'
+import { Platform, Pressable, View } from 'react-native'
 import { ChevronRight, GripVertical } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
@@ -46,6 +46,13 @@ const GRIP_WIDTH = 40
  */
 const DRAG_STRIP_WIDTH = GRIP_WIDTH + 8
 
+/** The part of a row beside its grip. */
+const ROW_WORDS = {
+  flex: 1,
+  minHeight: MIN_TOUCH + 16,
+  justifyContent: 'center',
+} as const
+
 /** One row of a session: a title, a line under it, and a tabular value on the right. */
 export function SessionRow({
   title,
@@ -65,6 +72,7 @@ export function SessionRow({
   /** Read aloud in place of `value`: "4 sets of 6 reps" for "4 × 6". */
   valueLabel?: string
   children?: React.ReactNode
+  /** The row is being put in order: it shows its grip and opens nothing. */
   grip: boolean
   selected?: boolean
   dragHandleProps?: Record<string, unknown>
@@ -72,6 +80,35 @@ export function SessionRow({
   testID: string
 }) {
   const roles = useSystemRoles()
+  const label = [title, valueLabel ?? value, supporting].filter(Boolean).join(', ')
+  const words = (
+    <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
+      <YStack flex={1} gap="$0.5">
+        <Body fontWeight="600">{title}</Body>
+        {supporting ? (
+          <Supporting numeric testID={`${testID}-supporting`}>
+            {supporting}
+          </Supporting>
+        ) : null}
+      </YStack>
+      {value ? (
+        <SectionTitle
+          numeric
+          accessibilityRole="text"
+          fontWeight="700"
+          shrink={0}
+          testID={`${testID}-value`}
+        >
+          {value}
+        </SectionTitle>
+      ) : null}
+      {grip ? null : (
+        <YStack aria-hidden>
+          <ChevronRight size={18} color={roles.words} />
+        </YStack>
+      )}
+    </XStack>
+  )
   return (
     <ListCard selected={selected} testID={testID}>
       <XStack items="center" minH={MIN_TOUCH + 16}>
@@ -97,44 +134,29 @@ export function SessionRow({
             </YStack>
           </Pressable>
         ) : null}
-        <Pressable
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={[title, valueLabel ?? value, supporting].filter(Boolean).join(', ')}
-          style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
-        >
-          <XStack
-            pl={grip ? '$2' : '$4'}
-            pr="$4"
-            py="$2"
-            gap="$3"
-            items="center"
-            pointerEvents="none"
+        {grip ? (
+          // Not a disabled button: while reordering, only the grips take focus
+          <View
+            accessible
+            // web: a plain div can't carry a label, so "2 × 12" would be read instead
+            {...(Platform.OS === 'web'
+              ? { role: 'group' as const }
+              : { accessibilityRole: 'text' as const })}
+            accessibilityLabel={label}
+            style={ROW_WORDS}
           >
-            <YStack flex={1} gap="$0.5">
-              <Body fontWeight="600">{title}</Body>
-              {supporting ? (
-                <Supporting numeric testID={`${testID}-supporting`}>
-                  {supporting}
-                </Supporting>
-              ) : null}
-            </YStack>
-            {value ? (
-              <SectionTitle
-                numeric
-                accessibilityRole="text"
-                fontWeight="700"
-                shrink={0}
-                testID={`${testID}-value`}
-              >
-                {value}
-              </SectionTitle>
-            ) : null}
-            <YStack aria-hidden>
-              <ChevronRight size={18} color={roles.words} />
-            </YStack>
-          </XStack>
-        </Pressable>
+            {words}
+          </View>
+        ) : (
+          <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            style={{ ...ROW_PRESS, ...ROW_WORDS }}
+          >
+            {words}
+          </Pressable>
+        )}
       </XStack>
       {children}
     </ListCard>
@@ -146,7 +168,7 @@ export interface WorkoutDetailScreenProps {
   scheme?: Scheme
   data: WorkoutDetailData
   equipment?: WorkoutEquipmentProps & { order: number[] }
-  /** Show the grips and the reorder hint. The lifts can be dragged into a new order. */
+  /** Offer Reorder beside the heading. The lifts can be dragged once it is on. */
   reorderable?: boolean
   /** Called when an athlete drags a lift from `fromIndex` to `toIndex`. */
   onReorder?: (fromIndex: number, toIndex: number) => void
@@ -192,6 +214,11 @@ function WorkoutDetailInner({
     WorkoutDetailScreenProps,
     'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'athlete'
   > & { hiddenFromAccessibility?: boolean }) {
+  // A drag that starts on a grip can't scroll the page, and a quick flick there
+  // swapped two lifts. So the grips show only while the athlete is reordering.
+  const [reorderOn, setReorderOn] = useState(false)
+  const canReorder = reorderable && data.lifts.length > 1
+  const reordering = canReorder && reorderOn && !starting
   return (
     <TrainingScreen
       sport={sport}
@@ -259,7 +286,18 @@ function WorkoutDetailInner({
       ) : null}
 
       <YStack gap="$2" testID={`${testID}-session`}>
-        <Overline>Session</Overline>
+        <XStack items="center" justify="space-between">
+          <Overline>Session</Overline>
+          {canReorder ? (
+            <TextAction
+              label={reordering ? 'Done' : 'Reorder'}
+              accessibilityLabel={reordering ? 'Done reordering' : 'Reorder exercises'}
+              onPress={() => setReorderOn(!reordering)}
+              disabled={starting}
+              testID={`${testID}-reorder`}
+            />
+          ) : null}
+        </XStack>
         {data.warmup ? (
           <SessionRow
             title="Warm-up"
@@ -278,7 +316,7 @@ function WorkoutDetailInner({
         <ReorderableList
           items={data.lifts}
           keyExtractor={(lift) => lift.id}
-          enabled={reorderable}
+          enabled={reordering}
           onReorder={onReorder}
           dragStripWidth={DRAG_STRIP_WIDTH}
           testID={`${testID}-lifts`}
@@ -291,7 +329,7 @@ function WorkoutDetailInner({
                 supporting={change?.skipped ? 'Skipped' : lift.note}
                 value={lift.prescription}
                 valueLabel={lift.prescriptionLabel}
-                grip={reorderable}
+                grip={reordering}
                 selected={isDragging || isDropTarget}
                 dragHandleProps={dragHandleProps}
                 onPress={() => onOpenLift?.(lift)}
@@ -302,7 +340,7 @@ function WorkoutDetailInner({
                     change={change}
                     disabled={starting}
                     // Lines up with the title
-                    indent={reorderable ? DRAG_STRIP_WIDTH : 16}
+                    indent={reordering ? DRAG_STRIP_WIDTH : 16}
                   />
                 ) : null}
               </SessionRow>

@@ -2,6 +2,7 @@ import { workoutEquipmentArgs } from './equipmentValidators'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { slotKey } from './blockCompletion'
+import { calendarWeeks } from './trainingDays'
 import { advanceFinishedWorkout } from './userPrograms'
 import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
 import { weeklyTarget } from '../lib/weeksOnPlan'
@@ -532,6 +533,8 @@ export const getHistoryOutline = query({
       workoutsPerWeek: weeklyTarget(
         intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3)
       ),
+      /** Only once the athlete's days have changed, in place of `workoutsPerWeek`. */
+      plannedWeeks: calendarWeeks(program, intake)?.list(),
       pausedAt: program.pausedAt,
       /** When the first session sits on the calendar. Null with none. */
       firstAt: starts.length > 0 ? Math.min(...starts) : null,

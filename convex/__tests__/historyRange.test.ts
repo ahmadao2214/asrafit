@@ -2,6 +2,7 @@ import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api } from '../_generated/api'
 import { convexModules } from '../../jest/convexModules'
+import { dateToDayNumber, weekOf } from '../../lib/weeksOnPlan'
 
 const modules = convexModules()
 const DAY = 24 * 60 * 60 * 1000
@@ -128,6 +129,20 @@ describe('getHistoryOutline', () => {
     expect(await plain.me.query(api.gppWorkoutSessions.getHistoryOutline, {})).toMatchObject({
       workoutsPerWeek: 3,
     })
+  })
+
+  it('says what each week planned once the training days have changed', async () => {
+    const { t, me } = await setup([])
+    await t.run(async (ctx) => {
+      for (const { _id } of await ctx.db.query('user_programs').collect())
+        await ctx.db.patch(_id, {
+          trainingDaySets: [{ phase: 'GPP', week: 2, startDate: '2026-11-09', days: [1, 4] }],
+        })
+    })
+    const outline = await me.query(api.gppWorkoutSessions.getHistoryOutline, {})
+    // Three a week, then two from Monday, November 9
+    const from = weekOf(dateToDayNumber('2026-11-01'))
+    expect(outline?.plannedWeeks).toEqual({ from, workouts: [3, 2, 2] })
   })
 
   it('is null when signed out', async () => {

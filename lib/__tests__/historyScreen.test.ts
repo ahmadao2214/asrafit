@@ -13,6 +13,7 @@ import {
   type HistorySessionRow,
 } from '../historyScreen'
 import { dayOf, monthOf } from '../monthCalendar'
+import { weekOf } from '../weeksOnPlan'
 import { workoutReviewData } from '../workoutScreens'
 
 const time = (month: number, date: number, hour = 9, minute = 0) =>
@@ -168,6 +169,28 @@ const overviewOf = (
   historyOverview({ rows, plan: { userProgramId: 'now', workoutsPerWeek: 3 }, now: NOW, ...extra })
 
 describe('historyOverview', () => {
+  it('counts each week against the days it had once they have changed', () => {
+    const say = (workouts: number[], finished: number[]) => {
+      const overview = historyOverview({
+        rows: finishes(finished),
+        plan: {
+          userProgramId: 'now',
+          workoutsPerWeek: 3,
+          plannedWeeks: { from: weekOf(TODAY) - workouts.length + 1, workouts },
+        },
+        now: NOW,
+      })
+      return [overview?.heading, overview?.streak]
+    }
+    const two = [time(11, 9), time(11, 11), time(11, 16), time(11, 18)]
+    // Two a week for the last three weeks, then as before
+    expect(say([2, 2, 2], two)).toEqual(['2 to go this week', '2 weeks on plan'])
+    expect(say([3, 3, 2], two)).toEqual(['2 to go this week', null])
+    // Nothing planned this week
+    expect(say([2, 2, 0], two)).toEqual(['Nothing planned this week', '2 weeks on plan'])
+    expect(say([2, 2, 0], [...two, time(11, 23)])[0]).toBe('1 this week')
+  })
+
   it('counts this week, Sunday to Saturday, against the plan', () => {
     const heading = (...finished: number[]) =>
       overviewOf(finishes([time(11, 2), ...finished]))?.heading

@@ -3,7 +3,7 @@ import type { ClipConsts } from '../types'
 import { meshesForClip } from './meshes'
 import { VERTEX_BYTES, VERTEX_FLOATS } from './sculpt'
 
-/** Developer orbit only. Project the whole loop so the camera stays still during a rep.
+/** For a figure turned by the athlete or in the developer viewer. Project the whole loop so the camera stays still during a rep.
  * Joint radii cover the skin, toes and crown. Include all eight corners of each
  * piece of equipment, especially long bars that turn end-on in the teaching view. */
 export function orbitBounds(motion: Motion, clip: ClipConsts) {

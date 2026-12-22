@@ -13,7 +13,7 @@ import {
   monthOf,
 } from './monthCalendar'
 import { phaseWord } from './sportScreen'
-import { weekOf, weekStart, weeksOnPlanByDay } from './weeksOnPlan'
+import { plannedIn, weekOf, weekStart, weeksOnPlanByDay, type PlannedWeeks } from './weeksOnPlan'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -150,6 +150,8 @@ export function toHistorySessions(
 export interface HistoryPlan {
   userProgramId: string
   workoutsPerWeek: number
+  /** Given once the athlete's training days have changed, in place of `workoutsPerWeek`. */
+  plannedWeeks?: PlannedWeeks
   pausedAt?: number
 }
 
@@ -202,14 +204,22 @@ export function historyOverview({
   const done = placed.filter(({ row }) => row.status === 'completed')
   const finished = done.map(({ day }) => day)
   const today = dayOf(now.getTime())
-  const target = plan.workoutsPerWeek
+  const { plannedWeeks } = plan
+  const planned = (week: number) =>
+    plannedWeeks ? plannedIn(plannedWeeks, week) : plan.workoutsPerWeek
+  const target = planned(weekOf(today))
   const thisWeek = finished.filter((day) => weekOf(day) === weekOf(today)).length
   const heading =
-    thisWeek > target
-      ? `${thisWeek} this week, target ${target}`
-      : thisWeek > 0
-        ? `${thisWeek} of ${target} this week`
-        : `${target} to go this week`
+    // A change of days can leave a week with nothing planned
+    target === 0
+      ? thisWeek > 0
+        ? `${thisWeek} this week`
+        : 'Nothing planned this week'
+      : thisWeek > target
+        ? `${thisWeek} this week, target ${target}`
+        : thisWeek > 0
+          ? `${thisWeek} of ${target} this week`
+          : `${target} to go this week`
 
   const doneByMonth = new Map<number, number>()
   for (const day of finished) {
@@ -217,7 +227,8 @@ export function historyOverview({
   }
   const streak = weeksOnPlanByDay({
     days: done.filter(({ row }) => row.userProgramId === plan.userProgramId).map(({ day }) => day),
-    workoutsPerWeek: target,
+    workoutsPerWeek: plan.workoutsPerWeek,
+    plannedInWeek: planned,
     today,
     pausedDay: plan.pausedAt === undefined ? undefined : dayOf(plan.pausedAt),
   })
