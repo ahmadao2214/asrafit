@@ -992,6 +992,35 @@ describe('Program week card and Week schedule agree', () => {
       ])
     })
 
+    it('dates a plan week from the day it starts when the calendar says so', () => {
+      // Weeks start on Tuesday the 24th, the day before the first session
+      const start = new Date(2026, 10, 24)
+      const weekStarts = Array.from({ length: 12 }, (_, i) =>
+        isoDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * i))
+      )
+      const state = { phase: 'GPP', week: 2, day: 1, weeksPerPhase: 4 }
+      const dated = seasonFrom({ today: new Date(2026, 11, 1, 9), state, calendar, weekStarts })
+      expect(seasonWeekCard(dated, 3).label).toBe('Week 3 · Dec 8 – Dec 14')
+      // Its first day is a rest day, and already this week
+      expect(seasonWeekCard(dated, 2).label).toBe('This week · Dec 1 – Dec 7')
+      // A session moved past the week still stretches it
+      const moved = { ...calendar, '2026-12-14': { workouts: [] } }
+      moved['2026-12-16'] = {
+        workouts: [...calendar['2026-12-14'].workouts, ...calendar['2026-12-16'].workouts],
+      }
+      const stretched = seasonFrom({ today, state, calendar: moved, weekStarts })
+      expect(seasonWeekCard(stretched, 3).label).toBe('Week 3 · Dec 8 – Dec 16')
+      const early = { ...calendar, '2026-12-09': { workouts: [] } }
+      early['2026-12-07'] = {
+        workouts: [...calendar['2026-12-07'].workouts, ...calendar['2026-12-09'].workouts],
+      }
+      const sooner = seasonFrom({ today, state, calendar: early, weekStarts })
+      expect(seasonWeekCard(sooner, 3).label).toBe('Week 3 · Dec 7 – Dec 14')
+      // A week with nothing on the calendar has its own dates too
+      const empty = seasonFrom({ today, state, calendar: {}, weekStarts })
+      expect(seasonWeekCard(empty, 12).label).toBe('Week 12 · Feb 9 – Feb 15')
+    })
+
     it("opens a later week's schedule on the calendar week of its first session, labelled as that week", () => {
       const week = openFromCard(season, 3, calendar, 4, today)
       expect(week.title).toBe('Dec 6 – 12, 2026')

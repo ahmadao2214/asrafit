@@ -19,6 +19,7 @@ import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
 import { liftList, noMaxesSet } from '../../../lib/profileScreen'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
+import type { TrainingDaysFacts } from '../../../lib/trainingDaysSheet'
 import {
   Body,
   Caption,
@@ -54,6 +55,8 @@ export interface ProfileFacts {
   /** Sport category name. The stored code stays off the screen. */
   category?: string | null
   daysPerWeek?: number | null
+  /** The days in words, with a change that hasn't started. Without them only the number shows. */
+  trainingDays?: TrainingDaysFacts | null
   experience?: string | null
   lastAssessment?: string | null
   email?: string | null
@@ -100,6 +103,8 @@ export interface ProfileScreenProps {
   onEditMax?: (slug: CoreMax['slug']) => void
   /** With no max set, the one "Add your maxes" row opens all three lifts at once. */
   onAddMaxes?: () => void
+  /** Opens the Training days sheet from the open row. */
+  onChangeDays?: () => void
   /** The gender row shows only when this is wired. */
   onEditGender?: () => void
   /** The Experience row opens the Experience sheet; without this it explains the answer. */
@@ -181,6 +186,7 @@ export function trainingInfoExplanation(
         section: 'category',
       }
     case 'days': {
+      if (profile.trainingDays) return { lines: profile.trainingDays.lines }
       const days = profile.daysPerWeek ?? 0
       return {
         lines: [
@@ -208,22 +214,30 @@ function TrainingInfoExplanation({
   row,
   profile,
   onOpenTrainingScience,
+  onChangeDays,
   testID,
 }: {
   row: TrainingInfoRow
   profile: ProfileFacts
   onOpenTrainingScience?: (section?: ScienceLink) => void
+  onChangeDays?: () => void
   testID: string
 }) {
   const { lines, section } = trainingInfoExplanation(row, profile)
+  const changesDays = row === 'days' && onChangeDays
   return (
     <YStack px="$4" pb="$3" gap="$2" testID={`${testID}-explanation`}>
-      {lines.map((line) => (
-        <Supporting key={line} text="left">
-          {line}
-        </Supporting>
-      ))}
-      {onOpenTrainingScience ? (
+      <YStack gap="$2" aria-live={changesDays ? 'polite' : undefined}>
+        {lines.map((line) => (
+          <Supporting key={line} text="left" numeric={row === 'days'}>
+            {line}
+          </Supporting>
+        ))}
+      </YStack>
+      {changesDays ? (
+        // Training Science has no section on training days, so the row's one action is this
+        <TextAction label="Change days" onPress={onChangeDays} testID={`${testID}-change`} />
+      ) : onOpenTrainingScience ? (
         <TextAction
           label="More in Training Science"
           onPress={() => onOpenTrainingScience(section)}
@@ -428,6 +442,7 @@ export function ProfileScreen({
   maxes = SAMPLE_MAXES,
   onEditMax,
   onAddMaxes,
+  onChangeDays,
   onEditGender,
   onEditExperience,
   onEditName,
@@ -456,6 +471,7 @@ export function ProfileScreen({
         row={row}
         profile={profile}
         onOpenTrainingScience={onOpenTrainingScience}
+        onChangeDays={onChangeDays}
         testID={rowTestID}
       />
     ) : null
@@ -531,7 +547,7 @@ export function ProfileScreen({
               <RecordRow
                 icon={CalendarDays}
                 label="Training days"
-                value={`${profile.daysPerWeek} a week`}
+                value={profile.trainingDays?.value ?? `${profile.daysPerWeek} a week`}
                 numericValue
                 {...infoRow('days', `${testID}-training-days`)}
               />
