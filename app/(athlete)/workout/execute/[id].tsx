@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BackHandler } from 'react-native'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { BugReportSheet } from '../../../../components/feedback'
 import { ExecuteScreen } from '../../../../components/screens/training/ExecuteScreen'
@@ -8,6 +7,7 @@ import { ExerciseDetailScreen } from '../../../../components/screens/training/Ex
 import { FinishStripScreen } from '../../../../components/screens/training/FinishStripScreen'
 import { WarmupScreen } from '../../../../components/screens/training/WarmupScreen'
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
+import { useAndroidBack } from '../../../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../../../hooks/useAthleteTheme'
 import { useExecuteScreen } from '../../../../hooks/useExecuteScreen'
 import { EXECUTE_ENTRY_DIRECT } from '../../../../lib/startWorkout'
@@ -90,9 +90,8 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     }),
     [router, from, direct, onLeave]
   )
-  const screen = useExecuteScreen(sessionId, navigation)
+  const screen = useExecuteScreen(sessionId, navigation, { covered: sportPending })
   const [report, setReport] = useState<typeof screen.report | null>(null)
-  const reportOpen = Boolean(report)
   // the lift's live form demo; undefined for a lift without a clip or on a device without WebGPU
   const figure = useExecuteDemoFigure(
     screen.info?.demoSlug,
@@ -103,14 +102,8 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   )
 
   // Catch Android hardware Back so overlays dismiss cleanly and Execute never leaves without pausing.
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!reportOpen) return screen.handleHardwareBack()
-      setReport(null)
-      return true
-    })
-    return () => sub.remove()
-  }, [reportOpen, screen.handleHardwareBack])
+  // The report is a sheet, which closes itself.
+  useAndroidBack(screen.handleHardwareBack)
 
   if (screen.status === 'loading' || sportPending) {
     return (

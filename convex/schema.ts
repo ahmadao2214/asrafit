@@ -472,6 +472,23 @@ export default defineSchema({
         SSP: v.optional(v.number()),
       })
     ),
+    // The days the athlete trains, from each program week they changed in.
+    // Missing until a change is saved: the intake's days apply to every week.
+    // Oldest first. Days that started stay; read through convex/trainingDays.ts.
+    trainingDaySets: v.optional(
+      v.array(
+        v.object({
+          phase: phaseValidator,
+          week: v.number(), // The first program week with these days
+          startDate: v.string(), // The day that week starts, YYYY-MM-DD
+          days: v.array(v.number()), // One to seven different days, 0=Sun to 6=Sat
+          checkInAt: v.optional(v.number()), // When the check-in that set them was done
+        })
+      )
+    ),
+    // Days chosen in a phase's last week. The check-in decides which phase
+    // comes next and when, so it dates them and moves them into the record.
+    nextPhaseDays: v.optional(v.array(v.number())),
 
     // Pause/Freeze (2+ weeks absence = restart)
     pausedAt: v.optional(v.number()),
@@ -604,6 +621,10 @@ export default defineSchema({
         // The scheduled occurrence selected at Start, including a fallback
         // when a saved swap was unavailable. Older sessions infer their slot.
         slotKey: v.optional(v.string()),
+        // How many workouts that slot's week planned, so a finished week adds
+        // up to one whatever the training days change to later. Missing on
+        // sessions from before days could change: the intake's days apply.
+        workoutsInWeek: v.optional(v.number()),
         // Only this unavailable pick was superseded by the default at Start.
         fallbackFor: v.optional(v.id('program_templates')),
         warmupPrescriptions: v.optional(
@@ -635,7 +656,10 @@ export default defineSchema({
     .index('by_template', ['templateId'])
     .index('by_template_status', ['templateId', 'status'])
     .index('by_user_template', ['userId', 'templateId'])
-    .index('by_user_program', ['userProgramId']),
+    .index('by_user_program', ['userProgramId'])
+    // History reads a stretch of time (getHistoryRange): finished sessions by
+    // when they finished, then, under no finish time, the rest by their start
+    .index('by_user_completedAt_startedAt', ['userId', 'completedAt', 'startedAt']),
 
   // ─────────────────────────────────────────────────────────────────────────────
   // PROGRESS TRACKING (New)

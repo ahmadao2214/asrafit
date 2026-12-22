@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { I18nManager, StyleSheet, Text, View } from 'react-native'
-import { act, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 
@@ -186,6 +186,9 @@ describe('ReorderableList on native', () => {
         }
       )
 
+      // No drag list, so nothing to claim a scroll, until the athlete asks to reorder
+      expect(mockLastProps).toBeNull()
+      fireEvent.press(getByTestId('workout-detail-reorder'))
       const strip = mockLastProps.dragHitSlop
       expect(strip).toEqual({
         [rtl ? 'right' : 'left']: 0,

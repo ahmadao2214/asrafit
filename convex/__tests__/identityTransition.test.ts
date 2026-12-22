@@ -495,7 +495,6 @@ describe('identity transition: old clients and old webhooks', () => {
     const t = setup()
     process.env.CLERK_JWT_ISSUER_DOMAIN = DEV_ISSUER
     process.env.CLERK_SECRET_KEY = 'sk_test_identity_transition_fake'
-    process.env.MCP_ADULT_VERIFIED_ISSUER = DEV_ISSUER
     process.env.MCP_RESOURCE_URL = 'https://fixture.example.com/mcp'
     const fetchMock = jest
       .spyOn(globalThis, 'fetch')
@@ -759,6 +758,12 @@ const CONTINUITY_READS: Record<string, (a: Returning) => Record<string, unknown>
   'gppWorkoutSessions:getSessionForTemplate': (a) => ({ templateId: a.templateId }),
   'gppWorkoutSessions:getById': (a) => ({ sessionId: a.pausedId }),
   'gppWorkoutSessions:getHistory': () => ({}),
+  'gppWorkoutSessions:getHistoryOutline': () => ({}),
+  // One block of History
+  'gppWorkoutSessions:getHistoryRange': () => ({
+    from: Date.now() - 86_400_000,
+    to: Date.now() + 1,
+  }),
   'gppWorkoutSessions:getCompletedSessionReview': (a) => ({ sessionId: a.sessionId }),
   'gppWorkoutSessions:getLastCompletedSessionForTemplate': (a) => ({ templateId: a.templateId }),
 }
@@ -770,6 +775,8 @@ const OPEN_ONLY_READS: Record<string, (a: Returning) => Record<string, unknown>>
   'onboarding:getOnboardingState': () => ({}),
   'onboarding:shouldShowOnboarding': () => ({}),
   'onboarding:getOnboardingData': () => ({}),
+  'trainingDaysChange:getTrainingDays': () => ({}),
+  'trainingDaysChange:previewTrainingDays': () => ({ days: [1, 3, 5] }),
   'userMaxes:getUserMaxes': () => ({}),
   'userMaxes:getMaxForExercise': (a) => ({ exerciseId: a.exerciseId }),
   'userMaxes:getMaxForExerciseBySlug': () => ({ exerciseSlug: 'back_squat' }),
@@ -872,6 +879,7 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   'onboarding:resetOnboardingForRevisit': () => ({}),
   'scheduleOverrides:setTodayFocus': (a) => ({ templateId: a.templateId }),
   'scheduleOverrides:clearTodayFocus': () => ({}),
+  'trainingDaysChange:saveTrainingDays': () => ({ days: [1, 3, 5], fingerprint: 'x' }),
   'workoutCalendar:moveWorkoutToDate': () => ({
     sourcePhase: 'GPP',
     sourceWeek: 1,
@@ -1282,7 +1290,6 @@ describe('controlled verification: MCP and webhooks', () => {
 
   it('holds both off in every mode but open, before any token or signature check', async () => {
     const { t, pin } = await verifying()
-    process.env.MCP_ADULT_VERIFIED_ISSUER = PROD_ISSUER
     process.env.MCP_RESOURCE_URL = 'https://fixture.example.com/mcp'
     const fetchSpy = jest.spyOn(globalThis, 'fetch')
     const post = (headers: Record<string, string> = {}) =>
@@ -1338,10 +1345,6 @@ describe('controlled verification: MCP and webhooks', () => {
       expect((await t.fetch(path, { method: 'GET' })).status).toBe(200)
     expect((await unsigned()).status).toBe(401)
     expect((await webhookDelete(t, pin.subject, OTHER_SECRET)).status).toBe(401)
-    // and MCP still needs this issuer's own adult check
-    process.env.MCP_ADULT_VERIFIED_ISSUER = DEV_ISSUER
-    expect((await post()).status).toBe(503)
-    expect((await t.fetch(DISCOVERY[0], { method: 'GET' })).status).toBe(404)
     expect(await everyRow(t)).toEqual(before)
     expect((await webhookDelete(t, pin.subject)).status).toBe(200)
     expect(await usersWithClerkId(t, pin.subject)).toEqual([])

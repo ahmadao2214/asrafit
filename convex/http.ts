@@ -10,7 +10,7 @@ import type { ActionCtx } from './_generated/server'
 import { internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { ACCESS_OFF_MESSAGE, isAccessOff } from './assistantAccess'
-import { handleMessage, PARSE_ERROR, type CallTool } from './mcpProtocol'
+import { handleMessage, PARSE_ERROR, ToolRefusal, type CallTool } from './mcpProtocol'
 import {
   CORS_HEADERS,
   MCP_PATH,
@@ -51,7 +51,7 @@ function toolsFor(ctx: ActionCtx, clerkId: string): CallTool {
       return await run(name, args)
     } catch (error) {
       // A tool error, not a 401: signing in again wouldn't help
-      if (isAccessOff(error)) throw new Error(ACCESS_OFF_MESSAGE, { cause: error })
+      if (isAccessOff(error)) throw new ToolRefusal(ACCESS_OFF_MESSAGE, { cause: error })
       throw error
     }
   }

@@ -124,9 +124,23 @@ describe('policy and support pages', () => {
     expect(html('support')).toContain('Leave out your birth date')
   })
 
-  it('explains account-wide assistant permission and how to withdraw it', () => {
+  it('keeps the previous assistant policy and its matching terms available', () => {
+    expect(standalone('privacy/2026-12-19')).toContain(
+      'assistant connections closed until we can limit sign-in to adults'
+    )
+    expect(standalone('terms/2026-12-19')).toContain('href="/privacy/2026-12-19"')
+  })
+
+  it('distinguishes Clerk identity sharing from adult-only workout access', () => {
+    expect(html('terms')).toContain('eligible adults may use the AsraFit connector')
     const privacy = html('privacy')
-    expect(privacy).toContain('assistant connections closed until we can limit sign-in to adults')
+    expect(privacy).toContain('including athletes aged 14–17, can sign in through Clerk')
+    expect(privacy).toContain(
+      'receives your account ID even if <strong>Assistant access</strong> is off'
+    )
+    expect(privacy).toContain('an assistant can’t read them, preview changes or save edits')
+    expect(privacy).toContain('Only eligible adults can turn on <strong>Assistant access</strong>')
+    expect(privacy).not.toContain('limit sign-in to adults')
     expect(privacy).toContain('permission applies to your whole AsraFit account')
     expect(privacy).toContain('turn off <strong>Assistant access</strong>')
     expect(privacy).toContain('The switch leaves their sign-ins in place')

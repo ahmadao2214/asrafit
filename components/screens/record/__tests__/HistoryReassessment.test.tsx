@@ -6,10 +6,11 @@ import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { CheckInScreen } from '../CheckInScreen'
 import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
-import { HistoryScreen, SAMPLE_HISTORY_WEEKS, sessionMeta } from '../HistoryScreen'
+import { HistoryScreen, sessionMeta } from '../HistoryScreen'
 import { SAMPLE_MAXES, parsePounds } from '../maxes'
 import { ReassessmentMaxesScreen } from '../ReassessmentMaxesScreen'
 import { ReassessmentScreen, reassessmentSummary, type NextStepChoice } from '../ReassessmentScreen'
+import { HISTORY_SESSIONS, historyData } from './fixtures/history'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
@@ -97,15 +98,14 @@ describe('HistoryEmptyScreen', () => {
 
 describe('HistoryScreen', () => {
   it('formats a session as date · minutes · phase', () => {
-    expect(sessionMeta(SAMPLE_HISTORY_WEEKS[0].sessions[0])).toBe('Wed, Nov 25 · 45 min · Build')
+    expect(sessionMeta(HISTORY_SESSIONS[0])).toBe('Wed, Nov 25 · 45 min · Build')
   })
 
   it.each(SCHEMES)(
-    'lists sessions on instrumentBackground with Done in the words colour on %s',
+    'puts the week, the streak in marker and the total over the calendar on %s',
     (scheme) => {
       const theme = sportTheme('soccer', scheme)
-      const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
-      const rendered = render(<HistoryScreen sport="soccer" scheme={scheme} />, {
+      const rendered = render(<HistoryScreen sport="soccer" scheme={scheme} {...historyData()} />, {
         wrapper: AllTheProviders,
       })
 
@@ -113,20 +113,14 @@ describe('HistoryScreen', () => {
         theme.instrumentBackground.hex
       )
       expect(boardsOf(rendered)).toHaveLength(0)
-      expect(rendered.getByText('6 workouts logged')).toBeTruthy()
-      expect(rendered.getByText('This week')).toBeTruthy()
-      expect(rendered.getByText('Last week')).toBeTruthy()
-      expect(rendered.getByTestId('history-session-s6-meta').props.children).toBe(
-        'Wed, Nov 25 · 45 min · Build'
+      expect(rendered.getByTestId('history-heading')).toHaveTextContent('1 of 3 this week')
+      const streak = rendered.getByTestId('history-streak')
+      expect(streak).toHaveTextContent('3 weeks on plan')
+      expect(flatStyle(streak).color).toBe(theme.marker.hex)
+      expect(rendered.getByTestId('history-supporting')).toHaveTextContent(
+        '43 workouts, 2.5 a week over the last 4 full weeks'
       )
-      expect(flatStyle(rendered.getByTestId('history-session-s6-meta')).fontVariant).toEqual([
-        'tabular-nums',
-      ])
-
-      const done = flatStyle(rendered.getByTestId('history-session-s6-status'))
-      expect(done.color).toBe(words)
-      expect(done.backgroundColor).toBeUndefined()
-      expect(rendered.getAllByText('Done')).toHaveLength(6)
+      expect(rendered.getByTestId('history-calendar-title')).toHaveTextContent('November 2026')
       expect(rendered.getByTestId('tab-history').props.accessibilityState).toMatchObject({
         selected: true,
       })
@@ -134,16 +128,17 @@ describe('HistoryScreen', () => {
     }
   )
 
-  it('uses the singular for one workout', () => {
+  it('leaves the streak out when there is none', () => {
     const rendered = render(
       <HistoryScreen
         sport="basketball"
         scheme="chalkboard"
-        weeks={[{ label: 'This week', sessions: [SAMPLE_HISTORY_WEEKS[0].sessions[0]] }]}
+        {...historyData({ streak: null, heading: '3 to go this week' })}
       />,
       { wrapper: AllTheProviders }
     )
-    expect(rendered.getByText('1 workout logged')).toBeTruthy()
+    expect(rendered.queryByTestId('history-streak')).toBeNull()
+    expect(rendered.queryByText(/on plan|streak/i)).toBeNull()
   })
 })
 

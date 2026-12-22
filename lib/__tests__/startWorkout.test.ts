@@ -1,3 +1,5 @@
+import { ConvexError } from 'convex/values'
+import { SLOT_MOVED_MESSAGE } from '../../convex/blockCompletion'
 import { PAUSED_SESSION_MESSAGE } from '../sessionTiming'
 import {
   LOCKED_PHASE_MESSAGE,
@@ -42,6 +44,10 @@ describe('startErrorMessage', () => {
 })
 
 describe('startErrorMessage for a locked phase', () => {
+  it('says when the workout has moved off the slot that was opened', () => {
+    expect(startErrorMessage(new ConvexError(SLOT_MOVED_MESSAGE))).toBe(SLOT_MOVED_MESSAGE)
+  })
+
   it("passes on the server's locked-phase refusal", () => {
     expect(
       startErrorMessage(

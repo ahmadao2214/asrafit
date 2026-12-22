@@ -563,12 +563,12 @@ export interface CompletedExercise {
 
 export function workoutReviewData(input: {
   name: string
-  /**
-   * When the session started: the review is dated by it, as its History row
-   * is, so a session left open overnight reads the same day in both.
-   */
+  /** Used for the date only when the finish isn't known. */
   startedAt?: number
-  /** Used for the date only when the start isn't known. */
+  /**
+   * When the session finished: the review is dated by it, as History's
+   * calendar is, so a session left open overnight reads the same day in both.
+   */
   completedAt?: number
   totalDurationSeconds?: number
   /** The completed session's main exercises, as logged. */
@@ -615,7 +615,8 @@ export function workoutReviewData(input: {
     0
   )
   const minutes = sessionMinutes(input.totalDurationSeconds)
-  const reviewDate = input.startedAt ?? input.completedAt
+  // The day it finished, the day History's calendar puts it on
+  const reviewDate = input.completedAt ?? input.startedAt
   const meta = [
     minutes !== null ? `${minutes} min` : null,
     `${plural(setsLogged, 'set', 'sets')} logged`,

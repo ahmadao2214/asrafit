@@ -4,6 +4,7 @@ import { v } from 'convex/values'
 import { checkEquipmentWorkout, equipmentFixtureIds, isEquipmentFixture } from './equipmentFixture'
 import { savedPrescriptions } from './doses'
 import { calculateWeeksPerPhase } from './weekMapping'
+import { weekOf, weekStart } from '../lib/weeksOnPlan'
 import { isWarmupExercise, mainTemplateIndices } from '../lib/executionOrder'
 import { isLoggedSet, sessionPrescription } from './gppWorkoutSessions'
 
@@ -27,12 +28,11 @@ const TRAINING_DAYS = [0, 1, 2, 3, 4, 5, 6]
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
-/** Noon UTC on each day of the two Monday-to-Sunday weeks (UTC) before `now`'s week */
+/** Noon UTC on each day of the two Sunday-to-Saturday weeks (UTC) before `now`'s week */
 function twoWeeksOnPlanBefore(now: number): number[] {
   const today = Math.floor(now / MS_PER_DAY)
-  // 1970-01-01 was a Thursday, so (day + 3) % 7 is days since Monday
-  const thisMonday = today - ((today + 3) % 7)
-  return Array.from({ length: 14 }, (_, i) => (thisMonday - 14 + i) * MS_PER_DAY + MS_PER_DAY / 2)
+  const thisSunday = weekStart(weekOf(today))
+  return Array.from({ length: 14 }, (_, i) => (thisSunday - 14 + i) * MS_PER_DAY + MS_PER_DAY / 2)
 }
 
 // The rows intake and commitment write for a user.
@@ -216,7 +216,8 @@ export const provision = internalMutation({
             ? now - 14 * MS_PER_DAY
             : now,
       ...(args.state === 'phase-end' ? { reassessmentPendingForPhase: 'GPP' as const } : {}),
-      createdAt: now,
+      // The calendar counts from here: week 3 day 1 is today, not in two weeks
+      createdAt: repeatedWeek ? now - 14 * MS_PER_DAY : now,
       updatedAt: now,
     })
 
@@ -279,9 +280,9 @@ export const provision = internalMutation({
           },
         })
       }
-      // Weeks on plan (lib/weeksOnPlan): every day of the two Monday-to-Sunday
+      // Weeks on plan (lib/weeksOnPlan): every day of the two Sunday-to-Saturday
       // weeks before this one, at noon UTC, so History shows
-      // "15 workouts done · 2 weeks on plan" for the 7-day persona
+      // "2 weeks on plan" and "15 workouts" for the 7-day persona
       for (const completedAt of twoWeeksOnPlanBefore(now)) {
         await completedSession(completedAt)
       }
@@ -289,7 +290,8 @@ export const provision = internalMutation({
     }
 
     if (repeatedWeek) {
-      // Every workout of template weeks 1 and 2, done once each, a day apart
+      // Every workout of template weeks 1 and 2, done once each, a day apart,
+      // but week 2's second one, missed: week 3 repeats it, so both copies are open
       const templates = await ctx.db
         .query('program_templates')
         .withIndex('by_assignment', (q) =>
@@ -305,6 +307,7 @@ export const provision = internalMutation({
         )
       }
       for (const [i, template] of done.entries()) {
+        if (template.week === 2 && template.day === 2) continue
         const completedAt = now - (14 - i) * MS_PER_DAY
         await ctx.db.insert('gpp_workout_sessions', {
           userId,
@@ -426,6 +429,9 @@ export const inspect = internalQuery({
           }
           return {
             status: session.status,
+            // The plan slot it fills ("GPP-3-1"), and whether it was a redo
+            slotKey: session.scalingSnapshot?.slotKey ?? null,
+            redo: session.redo ?? false,
             equipmentSetup: session.equipmentSetup ?? null,
             ...(fixture
               ? {

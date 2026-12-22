@@ -409,6 +409,35 @@ const swapReason = v.union(
 const sameSlot = (a: WorkoutSlotRef, b: WorkoutSlotRef) =>
   a.phase === b.phase && a.week === b.week && a.day === b.day
 
+// A completed workout can invalidate a preview without changing the schedule.
+async function swapState(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  slotA: WorkoutSlotRef,
+  slotB: WorkoutSlotRef
+) {
+  const { completion, existingOverride, templateA, templateB } = await resolveSlotPair(
+    ctx,
+    program,
+    slotA,
+    slotB
+  )
+  if (!templateA || !templateB) return null
+  const completed =
+    completion.isSlotDone(slotA) ||
+    completion.isSlotDone(slotB) ||
+    !completion.keepsDone(
+      swappedOverrides(existingOverride, slotA, slotB, templateA._id, templateB._id)
+    )
+  return {
+    templateA,
+    templateB,
+    version: completed
+      ? null
+      : swapVersion(existingOverride?.updatedAt ?? null, templateA._id, templateB._id),
+  }
+}
+
 export const previewSwap = internalQuery({
   args: { ...athlete, slotA: slotValidator, slotB: slotValidator },
   returns: v.object({
@@ -458,25 +487,10 @@ export const previewSwap = internalQuery({
     if (!inProgramRange(program, args.slotA) || !inProgramRange(program, args.slotB))
       return refuse('out_of_range')
 
-    const { completion, existingOverride, templateA, templateB } = await resolveSlotPair(
-      ctx,
-      program,
-      args.slotA,
-      args.slotB
-    )
-    if (!templateA || !templateB) return refuse('empty_slot')
-
-    // Same rule the swap itself enforces: a workout done in this block stays put.
-    if (completion.isSlotDone(args.slotA) || completion.isSlotDone(args.slotB)) {
-      return refuse('completed')
-    }
-    if (
-      !completion.keepsDone(
-        swappedOverrides(existingOverride, args.slotA, args.slotB, templateA._id, templateB._id)
-      )
-    ) {
-      return refuse('completed')
-    }
+    const state = await swapState(ctx, program, args.slotA, args.slotB)
+    if (!state) return refuse('empty_slot')
+    if (state.version === null) return refuse('completed')
+    const { templateA, templateB, version } = state
 
     const running = await ctx.db
       .query('gpp_workout_sessions')
@@ -487,7 +501,7 @@ export const previewSwap = internalQuery({
     return {
       valid: true,
       reason: 'ok' as const,
-      version: swapVersion(existingOverride?.updatedAt ?? null, templateA._id, templateB._id),
+      version,
       slotA: side(args.slotA, templateA.name, templateB.name),
       slotB: side(args.slotB, templateB.name, templateA.name),
       inProgressWorkout: runningTemplate?.name ?? null,
@@ -528,24 +542,13 @@ export const commitSwap = internalMutation({
       return { written: false, reason: 'not_accepted' as const }
     }
 
-    const slotA = args.slotA as WorkoutSlotRef
-    const slotB = args.slotB as WorkoutSlotRef
-    const { existingOverride, templateA, templateB } = await resolveSlotPair(
-      ctx,
-      program,
-      slotA,
-      slotB
-    )
-    if (!templateA || !templateB) {
-      return { written: false, reason: 'no_session' as const }
-    }
-
-    const current = swapVersion(existingOverride?.updatedAt ?? null, templateA._id, templateB._id)
-    if (current !== args.version) {
+    const state = await swapState(ctx, program, args.slotA, args.slotB)
+    if (!state) return { written: false, reason: 'no_session' as const }
+    if (state.version !== args.version) {
       return { written: false, reason: 'stale' as const }
     }
 
-    await applyWorkoutSwap(ctx, user, program, slotA, slotB)
+    await applyWorkoutSwap(ctx, user, program, args.slotA, args.slotB)
     return { written: true, reason: 'ok' as const }
   },
 })

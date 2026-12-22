@@ -40,6 +40,7 @@ export const ANDROID_FLOWS = {
   'sign-in': 'onboarded',
   'workout-equipment': 'equipment',
   'feedback-cursor': 'onboarded',
+  'android-back': 'onboarded',
 }
 
 function fail(message) {

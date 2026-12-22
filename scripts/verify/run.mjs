@@ -994,6 +994,25 @@ export function assertWorkoutLoop(output, email) {
   return { phase: parsed.phase, week: parsed.week, day: parsed.day, sessions }
 }
 
+// The repeated-week persona has a week-2 workout open that week 3 repeats. The
+// flow opens week 3's copy and finishes it, in week 3's slot for today or its own.
+// A session in week 2's slot, or saved as a redo, is the wrong copy.
+export function assertRepeatedWeek(output, email) {
+  const parsed = parseInspect(output)
+  const last = Array.isArray(parsed?.sessions) ? parsed.sessions.at(-1) : null
+  assertInspected(
+    parsed && {
+      ...parsed,
+      lastStatus: last?.status ?? null,
+      lastWeek: last?.slotKey?.split('-').slice(0, 2).join('-') ?? null,
+      lastRedo: last?.redo ?? null,
+    },
+    { found: true, lastStatus: 'completed', lastWeek: 'GPP-3', lastRedo: false },
+    `the repeated-week flow left ${email} without week 3's own copy finished`
+  )
+  return { lastStatus: last.status, lastSlot: last.slotKey, lastRedo: last.redo }
+}
+
 // The reassessment flow starts the phase-end persona at the end of GPP with
 // the check-in pending, answers Just right, skips the maxes, and confirms
 // Move on to Train (the check-in has no Repeat since 2026-12-02).
@@ -1044,6 +1063,7 @@ const inspectChecks = {
   'app-settings': assertSettingsEquipment,
   'workout-equipment': assertWorkoutEquipment,
   'workout-loop': assertWorkoutLoop,
+  'repeated-week': assertRepeatedWeek,
   reassessment: assertReassessment,
 }
 
@@ -1982,6 +2002,12 @@ function ensureSeeded({ env, host, previewName = '' }) {
       // seedAll skips exercises that exist, so a reused database keeps old links without this
       const synced = convexCli(['run', ...target, 'seed:syncExerciseProgressions', '{}'], env)
       if (synced.status !== 0) fail(`seed:syncExerciseProgressions exited ${synced.status ?? 1}`)
+      // And its old form tips without this
+      const filled = convexCli(
+        ['run', ...target, 'seed:fillExerciseInstructions', '{"dryRun":false}'],
+        env
+      )
+      if (filled.status !== 0) fail(`seed:fillExerciseInstructions exited ${filled.status ?? 1}`)
     },
     seedTemplates() {
       seedTemplates(env, previewName)

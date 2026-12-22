@@ -7,7 +7,7 @@ import { intakeArgs, revealProgram, type CompleteFirstRunAnswers } from '../../l
 import { newPlanAnchors } from '../userPrograms'
 import { NO_STARTING_WORKOUT_MESSAGE } from '../programShape'
 import { calendarStart } from '../blockCompletion'
-import { getWorkoutForDate } from '../workoutCalendar'
+import { trainingSchedule } from '../trainingDays'
 import { isoDate } from '../athleteClock'
 
 const modules = convexModules()
@@ -358,10 +358,14 @@ describe('a new plan starts on the athlete’s local day', () => {
     const [program] = (await rows(t, userId)).programs
     const start = calendarStart(program)
     // The first date the calendar puts GPP week 1 day 1 on, in the next week.
+    const schedule = trainingSchedule(program, {
+      preferredTrainingDaysPerWeek: 3,
+      selectedTrainingDays: [1, 3, 5],
+    })
     let first: string | null = null
     for (let i = -1; i <= 7 && first === null; i++) {
       const date = new Date(start.getTime() + i * DAY_MS)
-      const slot = getWorkoutForDate(start, [1, 3, 5], date, program.weeksPerPhase)
+      const slot = schedule.slotOn(date)
       if (slot?.phase === 'GPP' && slot.week === 1 && slot.day === 1) first = isoDate(date)
     }
     return { program, start: isoDate(start), first }

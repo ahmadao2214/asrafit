@@ -226,8 +226,8 @@ Convex binary used by the progression test. The launcher creates a fresh
 loopback database and two synthetic identity providers. It exercises signed
 HTTP requests and retained WebSockets across both mappings and reopening.
 Loopback uses HTTP, so MCP remains disabled even in open mode. The
-identity transition suite tests the positive MCP control with a verified
-HTTPS fixture issuer. The loopback test never uses a Clerk account. Real provider callbacks, the installed release
+identity transition suite tests the positive MCP control with an HTTPS
+fixture issuer. The loopback test never uses a Clerk account. Real provider callbacks, the installed release
 and recovery clients, old-client retirement, backups and the complete
 directory collision check still need separate proof.
 
@@ -353,8 +353,11 @@ the internal query and mutation in memory, including rollback.
 5. Run `bun run release:check-env` with `CONVEX_CLERK_ISSUER`. Verify a fresh
    sign-in, original History and account isolation on the selected build
    (#305). Confirm old sign-ins fail, including MCP OAuth tokens. Assistant
-   consent stays on the row. Keep MCP disabled until the new issuer passes
-   the adult check for `MCP_ADULT_VERIFIED_ISSUER`. Reconcile buffered webhook
+   workout opt-in stays on the row. MCP stays closed during the pause and
+   requires an HTTPS `CLERK_JWT_ISSUER_DOMAIN` plus open identity cutover.
+   Before reopening, follow `docs/ASSISTANT_DATA_ACCESS.md` to publish the
+   dated terms and privacy pages and check Clerk OAuth client setup, consent
+   and resource audience with disposable accounts. Reconcile buffered webhook
    events by issuer and ID before resuming traffic. Keep invitations on hold
    through #189.
 

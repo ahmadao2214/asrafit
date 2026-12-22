@@ -13,8 +13,8 @@ export const personaFile = path.join(artifactsDir, 'persona-latest.json')
 export const pendingFile = path.join(artifactsDir, 'persona-pending.json')
 
 export function expectedAssistantAccess(value) {
-  if (value === undefined || value === 'closed') return 'closed'
-  if (value === 'enabled') return value
+  if (value === undefined || value === 'enabled') return 'enabled'
+  if (value === 'closed') return value
   throw new Error('VERIFY_ASSISTANT_ACCESS must be closed or enabled')
 }
 
@@ -55,7 +55,8 @@ export function artifactName(flow, platform = 'web') {
 // The First Run makes its own account through the UI, at the end of the
 // intake. History signs in as a persona with completed GPP sessions.
 // Reassessment signs in at the end of a GPP block with the check-in pending.
-// Repeated week signs in at week 3 of a 5-week GPP block with weeks 1-2 done.
+// Repeated week signs in at week 3 of a 5-week GPP block with weeks 1-2 done
+// except one week-2 workout, which week 3 repeats.
 // Equipment uses the Moderate Football assignment with a fixture-only swap.
 // Every other flow signs in as an onboarded persona created before Maestro
 // runs.
@@ -91,7 +92,7 @@ export const FLOW_DURATION_SECONDS = {
   'sign-in': 28,
   'signed-in-no-plan': 25,
   history: 24,
-  'repeated-week': 21,
+  'repeated-week': 75,
 }
 
 export const DEFAULT_FLOW_SECONDS = 36
@@ -182,7 +183,7 @@ const ROUTE_FLOW_RULES = [
   },
   {
     match:
-      /^(app\/\(athlete\)\/history\.tsx$|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
+      /^(app\/\(athlete\)\/history\.tsx$|components\/calendar\/|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
     flows: ['app-tour', 'history'],
   },
   {

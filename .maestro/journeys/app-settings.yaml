@@ -206,8 +206,8 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "Skin tone, Medium dark"
 - takeScreenshot: 01e-skin-tone-default
-# The pilot deployment starts with OAuth closed. On an approved adult
-# deployment exercise consent, refusal and revocation as well.
+# The adult preview account can allow and revoke workout sharing by default.
+# Use the closed path for deployments where the connector is unavailable.
 - extendedWaitUntil:
     visible:
       id: settings-access-checked
@@ -315,10 +315,11 @@ url: ${VERIFY_URL}
                 duration: 600
       - assertVisible:
           id: "settings-copy-prompt|Copy setup prompt"
+      # The address can just fit at the bottom while its hint is still clipped.
       - repeat:
           while:
             notVisible:
-              id: settings-address
+              id: settings-address-hint
           times: 4
           commands:
             - swipe:

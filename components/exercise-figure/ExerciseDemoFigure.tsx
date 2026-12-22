@@ -29,6 +29,11 @@ export interface ExerciseDemoFigureProps {
   fallback: ReactNode
   /** Hide the decorative canvas from assistive tech. The fallback stays readable. */
   hideCanvasFromAccessibility?: boolean
+  /**
+   * Lets the athlete turn the figure with a sideways drag, and names it for a screen reader
+   * ("Goblet Squat"). Without it the figure takes no touches.
+   */
+  turnLabel?: string
   /** The figure stopped on a GPU error and `fallback` is showing in its place. */
   onUnavailable?: () => void
 }
@@ -52,6 +57,7 @@ export function ExerciseDemoFigure({
   maxHeight,
   fallback,
   hideCanvasFromAccessibility,
+  turnLabel,
   onUnavailable,
 }: ExerciseDemoFigureProps) {
   const enabled = useFigureInWorkout()
@@ -72,6 +78,7 @@ export function ExerciseDemoFigure({
       maxHeight={maxHeight}
       fallback={fallback}
       hideCanvasFromAccessibility={hideCanvasFromAccessibility}
+      turnLabel={turnLabel}
       onUnavailable={onUnavailable}
     />
   )

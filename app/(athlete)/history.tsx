@@ -7,8 +7,9 @@ import { useHistoryScreen } from '../../hooks/useHistoryScreen'
 
 /**
  * History tab. Before the first finished session it is the board screen with
- * the play already drawn (History empty); after, an instrument screen listing
- * sessions by week, with progress and weeks on plan under the title.
+ * the play already drawn (History empty); after, an instrument screen with a
+ * month calendar crossed off by hand, the week and the streak above it, and
+ * the workouts under it.
  *
  * A finished session opens its review; one not finished opens its workout's
  * detail, where Resume Workout or Start Workout picks it back up. Both carry
@@ -33,7 +34,7 @@ export default function HistoryPage() {
     }),
     [router]
   )
-  const { sport, scheme, state, onOpenSession } = useHistoryScreen(navigation)
+  const { sport, scheme, state } = useHistoryScreen(navigation)
 
   if (state.kind === 'loading') {
     return <RecordLoadingScreen sport={sport} scheme={scheme} testID="history-loading" />
@@ -50,14 +51,5 @@ export default function HistoryPage() {
     )
   }
 
-  return (
-    <HistoryScreen
-      sport={sport}
-      scheme={scheme}
-      hostTabBar
-      weeks={state.weeks}
-      summary={state.summary}
-      onOpenSession={onOpenSession}
-    />
-  )
+  return <HistoryScreen sport={sport} scheme={scheme} hostTabBar {...state.props} />
 }

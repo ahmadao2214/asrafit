@@ -473,6 +473,7 @@ function readNativeWorkoutSources() {
     'components/screens/training/ExecuteView.tsx',
     'components/screens/training/ExecutePauseScreen.tsx',
     'components/screens/training/ExecuteQueueScreen.tsx',
+    'components/exercise-figure/figureTurn.tsx',
   ]
     .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
     .join('\n')
@@ -563,17 +564,42 @@ describe('native Workout detail scroll flow (#407)', () => {
   it('starts its first drag on a lift row and checks the page moved', () => {
     const steps = parse(flowText.split(/^---$/m)[1])
     const drag = steps.findIndex((s) => s.swipe)
-    expect(steps.slice(0, drag)).toContainEqual({ assertVisible: { text: 'Reorder .+' } })
+    expect(steps.slice(0, drag)).toContainEqual({ assertVisible: 'Reorder exercises' })
     expect(steps[drag].swipe).toEqual({ from: { text: '${FIRST_LIFT}' }, direction: 'UP' })
     expect(steps.slice(0, drag)).toContainEqual({ assertNotVisible: '${LAST_LIFT}' })
-    expect(steps[drag + 1].runFlow).toEqual({
+    const moved = {
       when: { notVisible: '${LAST_LIFT}' },
       commands: [{ assertNotVisible: { id: 'workout-detail-title' } }],
-    })
+    }
+    expect(steps[drag + 1].runFlow).toEqual(moved)
+    // And again with the grips showing, before any other swipe can hide a failure
+    const reorder = steps.findIndex((s) => s.tapOn === 'Reorder exercises')
+    const second = steps.findIndex((s, i) => i > reorder && s.swipe)
+    expect(steps[second].swipe).toEqual(steps[drag].swipe)
+    expect(steps[second + 1].runFlow).toEqual(moved)
     expect(steps.slice(drag + 1)).toContainEqual({ assertVisible: '${LAST_LIFT}' })
     const down = steps.findIndex((s) => s.swipe?.direction === 'DOWN')
     expect(steps[down + 1].repeat.while).toEqual({ visible: '${LAST_LIFT}' })
     expect(steps[down + 2]).toEqual({ assertNotVisible: '${LAST_LIFT}' })
+  })
+})
+
+describe('Android Back flow (#446)', () => {
+  const steps = parse(
+    fs
+      .readFileSync(path.join(root, '.maestro/native/subflows/_back-from-screens.yaml'), 'utf8')
+      .split(/^---$/m)[1]
+  )
+
+  it('presses Back with the sheet open, then without it, and lands on details, then Today', () => {
+    const landings = steps.flatMap((step, i) =>
+      step === 'back' ? [steps.slice(i + 1, i + 3)] : []
+    )
+    expect(landings[0]).toEqual([
+      { extendedWaitUntil: { notVisible: { id: 'workout-detail-warmup-sheet' }, timeout: 15000 } },
+      { assertVisible: { id: 'workout-detail-primary' } },
+    ])
+    expect(landings[1][0].extendedWaitUntil.visible).toEqual({ id: 'today-open-workout' })
   })
 })
 
@@ -832,6 +858,7 @@ describe('sharding and affected-flow selection', () => {
       'app/(athlete)/workout/review/[id].tsx',
       'app/(athlete)/history.tsx',
       'components/screens/record/HistoryScreen.tsx',
+      'components/calendar/MonthCalendar.tsx',
       'components/screens/record/HistoryEmptyScreen.tsx',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({

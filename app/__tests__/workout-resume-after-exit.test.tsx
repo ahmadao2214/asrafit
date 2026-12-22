@@ -3,6 +3,7 @@ import { render, fireEvent, act } from '@testing-library/react-native'
 import { Alert, Platform } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 
 // Review round 2, finding A: Start → Back (pause) → Resume could lose work.
 // The workout stack keeps Execute mounted under Today, and the installed Expo
@@ -229,6 +230,68 @@ const loggedCount = (session: any, index: number) => {
   const exercises = session.exercises.filter((e: any) => e.exerciseId !== 'foam_roll_quads')
   return exercises[index].sets.filter((s: any) => s.completed && !s.skipped).length
 }
+
+describe('Back while the workout loads, then Resume before that pause lands (#446)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockFocus.clear()
+    mockParams = { id: 'session_1' }
+  })
+
+  /** Leaves while loading with the pause held back, then resumes with the session running. */
+  async function leaveAndResume() {
+    startSession(lifts)
+    const running = mockBackend.session
+    mockBackend.session = undefined
+    let settle!: (outcome: 'lands' | 'fails') => void
+    mockPause.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          settle = (outcome) => {
+            if (outcome === 'fails') return reject(new Error('offline'))
+            const pausedAt = Date.now()
+            mockBackend.set({ ...mockBackend.session, pausedAt, pauseReason: 'exit' })
+            resolve({ success: true, pausedAt } as never)
+          }
+        })
+    )
+    const back = mockAndroidBack()
+    const screen = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    await act(async () => {
+      back.press()
+    })
+    back.restore()
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    await reopen({ id: 'session_1' })
+    await act(async () => mockBackend.set(running))
+    expect(screen.getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+    return { settle }
+  }
+
+  it("ends the pause when it lands, so the clock doesn't stop", async () => {
+    const { settle } = await leaveAndResume()
+    expect(mockResume).not.toHaveBeenCalled()
+    await act(async () => settle('lands'))
+    expect(mockResume).toHaveBeenCalledTimes(1)
+    expect(mockBackend.session.pausedAt).toBeUndefined()
+
+    // An Exit on another device after that still stands
+    await act(async () =>
+      mockBackend.set({ ...mockBackend.session, pausedAt: Date.now() + 1, pauseReason: 'exit' })
+    )
+    expect(mockResume).toHaveBeenCalledTimes(1)
+    expect(mockBackend.session.pausedAt).toBeDefined()
+  })
+
+  it('leaves the running workout alone when the pause fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const { settle } = await leaveAndResume()
+    await act(async () => settle('fails'))
+    expect(mockResume).not.toHaveBeenCalled()
+    expect(mockBackend.session.pausedAt).toBeUndefined()
+    warn.mockRestore()
+  })
+})
 
 describe('a pause from another device, on an open workout screen', () => {
   beforeEach(() => {

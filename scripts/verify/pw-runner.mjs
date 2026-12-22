@@ -1259,6 +1259,8 @@ export async function runFlowFile({
     deviceScaleFactor: 1,
     serviceWorkers: 'block',
     locale: 'en-US',
+    // The personas are seeded on UTC days (convex/e2e.ts), so the athlete lives on them too
+    timezoneId: 'UTC',
   })
   const page = await context.newPage()
   page.on('console', (message) => consoleLines.push(scrub(`[${message.type()}] ${message.text()}`)))

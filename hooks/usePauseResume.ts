@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
+import { backgroundPauseOf } from '../lib/backgroundPause'
 
 /**
  * How long Exit waits for the pause before it gives up and keeps the athlete
@@ -168,6 +169,29 @@ export function usePauseResume<TSessionId, TProgress>({
     [resumeSession, claim]
   )
 
+  const onLatePause = useCallback(
+    (result: unknown) => {
+      const latePausedAt = pausedAtOf(result)
+      // A later Exit is pausing: it decides (see the failure path in `pause`)
+      if (endedRef.current) {
+        latePauseLandedRef.current = true
+        latePausedAtRef.current = latePausedAt
+        return
+      }
+      resumeAfterLatePause(latePausedAt)
+      scheduleSaveRef.current()
+    },
+    [endedRef, resumeAfterLatePause]
+  )
+
+  // The athlete left this workout and came back before that visit's pause landed: the pause is
+  // theirs to end, as if it had landed before they opened it
+  useEffect(() => {
+    if (sessionId !== undefined) backgroundPauseOf(String(sessionId))?.then(onLatePause, () => {})
+    // Once per visit: a pause sent later is this visit's own
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId])
+
   /**
    * Pause with the given progress. Resolves true when the pause is saved.
    * On failure it resolves false and the autosave is armed again, so the
@@ -201,20 +225,7 @@ export function usePauseResume<TSessionId, TProgress>({
           return true
         }
         console.warn(`Pause didn't settle within ${timeoutMs} ms`)
-        request.then(
-          (result) => {
-            const latePausedAt = pausedAtOf(result)
-            // A later Exit is pausing: it decides (see the failure path below)
-            if (endedRef.current) {
-              latePauseLandedRef.current = true
-              latePausedAtRef.current = latePausedAt
-              return
-            }
-            resumeAfterLatePause(latePausedAt)
-            scheduleSaveRef.current()
-          },
-          () => {}
-        )
+        request.then(onLatePause, () => {})
       } catch (error) {
         console.warn('Failed to pause workout:', error)
       } finally {
@@ -231,7 +242,7 @@ export function usePauseResume<TSessionId, TProgress>({
       scheduleSaveRef.current()
       return false
     },
-    [endedRef, cancelPendingSave, pauseSession, timeoutMs, resumeAfterLatePause]
+    [endedRef, cancelPendingSave, pauseSession, timeoutMs, resumeAfterLatePause, onLatePause]
   )
 
   return { pause, resumeIfPaused, claim }

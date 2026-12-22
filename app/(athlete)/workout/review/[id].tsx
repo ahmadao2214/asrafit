@@ -1,16 +1,18 @@
 import { BugReporter } from '../../../../components/feedback/BugAction'
 import { useCallback, useContext } from 'react'
-import { BackHandler } from 'react-native'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ReplayExcludedSurface } from '../../../../components/ReplayExcludedSurface'
 import { WorkoutReviewScreen } from '../../../../components/screens/training/WorkoutReviewScreen'
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
 import { useSessionReviewScreen } from '../../../../hooks/useSessionReviewScreen'
+import { useAndroidBack } from '../../../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../../../hooks/useAthleteTheme'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../../lib/athleteTabs'
+import { returnToProgram } from '../../../../lib/programReturn'
 
 /**
- * A finished session's review, by session id. History opens it from a row;
+ * A finished session's review, by session id. History opens it from a row, and
+ * Program's Week and Month from a redo;
  * the workout detail's review shows only a workout's latest session.
  *
  * Reading only: there is no Do again here. To train the workout again the
@@ -35,20 +37,11 @@ function SessionReviewContent() {
 
   // Back to the tab by name, not router.back(): tabs keep no history
   const handleBack = useCallback(() => {
+    // Program keeps its scrubbed week for this return only
+    if (origin === 'program') returnToProgram()
     router.navigate(ATHLETE_TAB_ROUTES[origin] as never)
   }, [router, origin])
-
-  // Android hardware Back does the same, only while this screen is focused:
-  // a stack screen stays mounted under the next one
-  useFocusEffect(
-    useCallback(() => {
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        handleBack()
-        return true
-      })
-      return () => sub.remove()
-    }, [handleBack])
-  )
+  useAndroidBack(handleBack)
 
   const screen = useSessionReviewScreen(id)
   const reporter = useContext(BugReporter)

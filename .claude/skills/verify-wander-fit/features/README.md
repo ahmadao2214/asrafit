@@ -27,19 +27,20 @@ This directory is the maintained source for verifying AsraFit on the web export.
 
 ## Features
 
+- [Android Back](./android-back.md) covers Android's Back button closing an open sheet first, then returning from Workout details, Settings and Training Science instead of closing the app (#446).
 - [App settings](./app-settings.md) covers opening App settings from Profile, saving Training equipment, choosing and resetting the exercise figure's skin tone, allowing, declining and turning off assistant access, and the connector setup it reveals.
 - [App tour](./app-tour.md) covers replay from Profile, live controls, Back and return to Today. First Run covers the invitation and Skip.
 - [Beta signup](./beta-signup.md) covers the signed-out beta waitlist/signup flow.
 - [Feedback](./feedback.md) covers opening Rate AsraFit, Report a bug, and Request a feature from Profile.
 - [First Run](./first-run.md) covers a signed-out athlete answering the intake with the persistent Broadcast Scorebug, seeing the reveal, creating the account with the program, and landing on the Program tab, checked with `persona inspect`.
 - [Save your plan on iPad](./save-plan-keyboard.md) covers the keyboard, validation and code entry.
-- [History](./history.md) covers a persona with completed GPP sessions seeing them listed on the History tab with progress stats.
+- [History](./history.md) covers a persona with completed GPP sessions seeing them crossed off on the History calendar, with this week, weeks on plan and the total.
 - [Native launch](./native-launch.md) covers the iOS 27 Release launch/relaunch regression on a dedicated simulator, and the Android sign-in return link (`oauth-return`).
 - [Native Workout detail scroll](./workout-detail-scroll.md) covers scrolling Workout detail from a lift row on Android, without opening a lift or starting the workout (#407).
 - [Native workout reorder](./workout-reorder.md) covers drag-to-reorder on Workout detail and the Execute queue drawer, plus persistence across pause/resume.
 - [Profile](./profile.md) covers the redesign Profile: the name, core maxes, Max sheet, Training Science, App settings, and Feedback sheets.
 - [Reassessment](./reassessment.md) covers the three-step check-in, max updates, and automatic advancement to the next phase on Today.
-- [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week.
+- [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week, and starting one week's copy of a repeated workout while the other stays open.
 - [Settings legal](./settings-legal.md) covers legal documents and account deletion controls in App settings.
 - [Settings telemetry](./settings-telemetry.md) covers analytics and crash-reporting preferences in App settings.
 - [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in via Email code or Google to Today, and signing out from Profile.

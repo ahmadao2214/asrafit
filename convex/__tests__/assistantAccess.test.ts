@@ -33,21 +33,25 @@ const setAges = ({ t }: Pick<Fixture, 't'>, program: Age, intake: Age) =>
 const savedEnv = { ...process.env }
 beforeEach(() => {
   process.env.CLERK_JWT_ISSUER_DOMAIN = 'https://issuer.example.com'
-  process.env.MCP_ADULT_VERIFIED_ISSUER = process.env.CLERK_JWT_ISSUER_DOMAIN
 })
 afterEach(() => {
   process.env = { ...savedEnv }
 })
 
 describe('assistant access', () => {
-  it('does not offer or grant access until the provider can refuse minors before sign-in', async () => {
-    delete process.env.MCP_ADULT_VERIFIED_ISSUER
-    const { asAthlete, saved } = await unanswered()
+  it('does not offer or grant access over a sign-in that is not HTTPS, while the app still works', async () => {
+    const issuer = 'http://127.0.0.1:3210'
+    process.env.CLERK_JWT_ISSUER_DOMAIN = issuer
+    const { t, saved } = await unanswered()
+    const asAthlete = t.withIdentity({ subject: 'clerk_athlete', issuer })
+    expect(await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})).not.toBeNull()
     expect(await asAthlete.query(api.assistantAccess.status, {})).toEqual({
       eligible: false,
       granted: false,
     })
-    await expect(asAthlete.mutation(api.assistantAccess.allow, { version })).rejects.toThrow()
+    await expect(asAthlete.mutation(api.assistantAccess.allow, { version })).rejects.toThrow(
+      /assistant_adults_only/
+    )
     expect(await saved()).toBeNull()
   })
 

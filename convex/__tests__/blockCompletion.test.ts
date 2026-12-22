@@ -1,4 +1,4 @@
-import { anchorsAfterCheckIn, calendarStart, phaseAnchor, slotOnDate } from '../blockCompletion'
+import { anchorsAfterCheckIn, calendarStart, phaseAnchor } from '../blockCompletion'
 
 const DAY = 24 * 60 * 60 * 1000
 const createdAt = new Date(2026, 0, 5).getTime()
@@ -66,22 +66,5 @@ describe('calendar anchors', () => {
       SPP: createdAt + 90 * DAY,
       SSP: createdAt + 90 * DAY,
     })
-  })
-
-  it('reads a date with the anchor that owns its phase, current phase first', () => {
-    const program = {
-      currentPhase: 'SPP',
-      createdAt,
-      calendarAnchors: { GPP: createdAt, SPP: createdAt + 14 * DAY, SSP: createdAt + 14 * DAY },
-    }
-    // From the SPP anchor this date is still GPP; only the GPP anchor may answer
-    const find = (anchor: Date) =>
-      anchor.getTime() === createdAt ? { phase: 'GPP', week: 4 } : { phase: 'GPP', week: 2 }
-    expect(slotOnDate(program, find)).toEqual({ phase: 'GPP', week: 4 })
-    // Where both own the date, the current phase wins
-    const both = (anchor: Date) =>
-      anchor.getTime() === createdAt ? { phase: 'GPP' } : { phase: 'SPP' }
-    expect(slotOnDate(program, both)).toEqual({ phase: 'SPP' })
-    expect(slotOnDate(program, () => null)).toBeNull()
   })
 })
