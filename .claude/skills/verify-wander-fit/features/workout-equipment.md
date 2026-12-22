@@ -29,7 +29,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passes. The E2E deployment h
 
 ## Gotchas
 
-- On Android the journey crops the figure to `07a-figure` before the set sheet opens and compares it after Log Set (`.maestro/native/subflows/_figure-kept.yaml`, #466). It needs animations off, as in CI: with motion on, the pose differs and the check fails. A view above a canvas must not switch between flattened and not (`jest/nativeFlattening.ts`).
+- On Android the journey crops the figure to `07a-figure` before the set sheet opens and compares it after Log Set (`.maestro/native/subflows/_figure-kept.yaml`, #466). It needs animations off, or the pose differs and the check fails. `scripts/verify/android.mjs run` turns them off and puts the device's values back; running the flow with `maestro test` directly does not. A view above a canvas must not switch between flattened and not (`jest/nativeFlattening.ts`).
 - The Today Start button bypasses the editable preview. Use the title row.
 - Provisioning fails if the seed loses either expected lift or the replacement. Do not edit shared templates or enable fixture pairings for ordinary athletes to get a pass.
 - The template includes warm-ups. Main prescription zero belongs to the first main lift, well after template index zero.

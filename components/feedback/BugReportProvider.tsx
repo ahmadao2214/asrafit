@@ -63,7 +63,7 @@ export function BugReportProvider({ children }: { children: ReactNode }) {
       <RegisterSheet.Provider value={registerSheet}>
         <View
           // Always a native view, so opening a sheet doesn't move the whole app to a new one.
-          // On Android that empties every canvas, the exercise figure included (#466).
+          // On Android that can empty a canvas, the exercise figure included (#466).
           collapsable={false}
           style={{ flex: 1 }}
           aria-hidden={covered || undefined}

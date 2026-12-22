@@ -1,13 +1,24 @@
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import type { ReactTestInstance } from 'react-test-renderer'
 
 /**
- * Whether React Native gives this view a native view of its own for a reason that can change
- * while the app runs: the accessibility and touch props in `ViewShadowNode::initialize`.
- * `collapsable={false}` settles it for good.
+ * Whether React Native gives this view a native view of its own that its children move into.
+ * Covers the reasons in `ViewShadowNode::initialize` a screen is likely to switch while it
+ * runs: accessibility, touch, fading, moving, stacking and clipping. The rest (filters, blend
+ * modes, shadows, event handlers) are not checked. `collapsable={false}` settles it for good.
  */
 function ownsNativeView({ props }: ReactTestInstance): boolean {
+  const style = StyleSheet.flatten(props.style as StyleProp<ViewStyle>) ?? {}
   return (
     props.collapsable === false ||
+    props.accessible === true ||
+    props.accessibilityViewIsModal === true ||
+    props['aria-modal'] === true ||
+    (style.opacity ?? 1) !== 1 ||
+    (style.transform ?? []).length > 0 ||
+    (style.zIndex !== undefined && style.position !== 'static') ||
+    (style.overflow ?? 'visible') !== 'visible' ||
+    style.display === 'none' ||
     props.pointerEvents === 'none' ||
     props.pointerEvents === 'box-only' ||
     props.accessibilityElementsHidden === true ||
