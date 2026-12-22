@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import {
@@ -7,6 +7,7 @@ import {
   NOT_SAVED,
   PLAN_MOVED_ON,
   STILL_LOADING,
+  STILL_SAVING,
   chosenDays,
   dayOrder,
   questionToShow,
@@ -24,7 +25,7 @@ import { localDayArgs } from '../lib/weeksOnPlan'
 import { useCurrentDate } from './useCurrentDate'
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
-/** How long a choice can go unanswered before the sheet says it is still loading. */
+/** How long the sheet waits on the server before it says so. */
 const SLOW_MS = 5000
 
 /** A choice being made in the sheet. */
@@ -43,7 +44,13 @@ interface Draft {
  */
 export function useTrainingDays(userId: string | undefined) {
   const clock = localDayArgs(useCurrentDate())
-  const now = useQuery(api.trainingDaysChange.getTrainingDays, userId ? clock : 'skip')
+  const live = useQuery(api.trainingDaysChange.getTrainingDays, userId ? clock : 'skip')
+  // A new day is a new question to the server. Until it answers, Profile keeps
+  // yesterday's days, so the page and its open sheets stay.
+  const [kept, setKept] = useState<{ userId?: string; now?: typeof live }>({})
+  if (live !== undefined && (live !== kept.now || userId !== kept.userId))
+    setKept({ userId, now: live })
+  const now = live === undefined && kept.userId === userId ? kept.now : live
   const save = useMutation(api.trainingDaysChange.saveTrainingDays)
 
   const [open, setOpen] = useState(false)
@@ -62,6 +69,11 @@ export function useTrainingDays(userId: string | undefined) {
     setFailed(false)
     setChanged(false)
   }, [userId])
+
+  // Nothing left to change: it must not open by itself when a program is back
+  useEffect(() => {
+    if (now === null) setOpen(false)
+  }, [now])
 
   const savedDays = now ? chosenDays(now) : null
   const active = Boolean(userId && open && draft && savedDays)
@@ -83,7 +95,14 @@ export function useTrainingDays(userId: string | undefined) {
 
   // The last answer stays on screen while the next one loads
   const [shown, setShown] = useState<TrainingDaysPreview>()
-  const latest = choice?.status === 'ready' ? choice.preview : undefined
+  // A refused save returns the plan as it is, which a subscription can miss:
+  // it isn't told that the day changed on the server
+  const [refused, setRefused] = useState<{
+    was: TrainingDaysPreview
+    now: TrainingDaysPreview
+  }>()
+  const answer = choice?.status === 'ready' ? choice.preview : undefined
+  const latest = answer && answer === refused?.was ? refused.now : answer
   if (latest && latest !== shown) setShown(latest)
   const preview = latest ?? shown
 
@@ -91,10 +110,10 @@ export function useTrainingDays(userId: string | undefined) {
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     setSlow(false)
-    if (!pending) return
+    if (!pending && !saving) return
     const timer = setTimeout(() => setSlow(true), SLOW_MS)
     return () => clearTimeout(timer)
-  }, [pending])
+  }, [pending, saving])
 
   // So does the order of the days
   const [order, setOrder] = useState<number[]>([])
@@ -103,13 +122,19 @@ export function useTrainingDays(userId: string | undefined) {
     everyDay?.status === 'ready' ? everyDay.preview : undefined
   )
   if (known.length > 0 && known[0] !== order[0]) setOrder(known)
-  const question = draft && questionToShow(preview, draft.answered)
+  // The next question comes with the preview, never from the one before
+  const question = draft && questionToShow(pending ? undefined : preview, draft.answered)
+  const asking = question ?? (draft && pending ? questionToShow(preview, []) : null)
   const unavailable = choice !== undefined && choice.status !== 'ready'
 
-  // A save that failed after the sheet closed is said on Profile
-  const missed = failed && !open ? draft?.note : null
-  const facts = now ? trainingDaysFacts(now, changed ? savedPreview?.exceptions : []) : null
-  if (facts && missed) facts.lines.unshift(missed)
+  // A save that failed or hangs after the sheet closed is said on Profile
+  const missed = open ? null : failed ? draft?.note : saving && slow ? STILL_SAVING : null
+  const exceptions = changed ? savedPreview?.exceptions : undefined
+  const facts = useMemo(() => {
+    if (!now) return null
+    const { value, lines } = trainingDaysFacts(now, exceptions)
+    return { value, lines: missed ? [missed, ...lines] : lines }
+  }, [now, exceptions, missed])
 
   const change = (next: Partial<Draft>) => {
     if (inFlight.current) return
@@ -145,13 +170,20 @@ export function useTrainingDays(userId: string | undefined) {
         pending: pending || unavailable,
         today: clock.today,
       }),
-      question: question && { ...questionWords(question.conflict), answer: question.answer },
+      question: asking && { ...questionWords(asking.conflict), answer: asking.answer },
+      /**
+       * Answers wait while the choice loads: it may not ask this question any
+       * more. Shown only once that is slow, so the options don't blink.
+       */
+      locked: pending && slow,
       /** Weeks answered before the question on screen. */
       earlier: draft.answered
-        .filter((a) => a.conflict.id !== question?.conflict.id)
+        .filter((a) => a.conflict.id !== asking?.conflict.id)
         .map((a) => a.conflict.week),
       saving,
-      note: draft.note ?? (unavailable ? CANNOT_CHANGE : slow ? STILL_LOADING : null),
+      note:
+        draft.note ??
+        (unavailable ? CANNOT_CHANGE : slow ? (saving ? STILL_SAVING : STILL_LOADING) : null),
       retry: draft.note === NOT_SAVED,
     },
     toggle: (day: number) => {
@@ -160,11 +192,12 @@ export function useTrainingDays(userId: string | undefined) {
       else change({ note: KEEP_ONE_DAY })
     },
     answer: (answer: ConflictChoice) => {
-      if (draft && question)
+      if (draft && question && !pending)
         change({ answered: withAnswer(draft.answered, question.conflict, answer) })
     },
     /** Ask an earlier week again, and the ones after it. */
     reask: (week: number) => {
+      if (pending) return
       const at = draft?.answered.findIndex((a) => a.conflict.week === week) ?? -1
       if (at >= 0) change({ answered: draft!.answered.slice(0, at) })
     },
@@ -192,6 +225,7 @@ export function useTrainingDays(userId: string | undefined) {
           setOpen(false)
         } else if (result.status === 'stale' || result.status === 'unanswered') {
           setFailed(true)
+          if (result.status === 'stale') setRefused({ was: latest, now: result.preview })
           setDraft({ ...draft, answered: [], note: PLAN_MOVED_ON })
         } else stop(CANNOT_CHANGE)
       } catch {

@@ -213,7 +213,7 @@ export function TrainingDaysSheet({
   onSave,
   testID = 'training-days-sheet',
 }: TrainingDaysSheetProps) {
-  const { words, question, earlier, saving, note, retry } = state
+  const { words, question, locked, earlier, saving, note, retry } = state
   const { height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const fontScale = useFontScale()
@@ -245,10 +245,10 @@ export function TrainingDaysSheet({
   const oneSentence = layout.tight || asked !== null
   const footer = (
     <>
+      {/* An alert speaks for itself, so it stays out of the live region */}
+      {note ? <FeedbackError testID={`${testID}-note`}>{note}</FeedbackError> : null}
       <YStack gap="$0.5" aria-live="polite" accessibilityLiveRegion="polite">
-        {note ? (
-          <FeedbackError testID={`${testID}-note`}>{note}</FeedbackError>
-        ) : oneSentence && words.gist ? (
+        {note ? null : oneSentence && words.gist ? (
           <Supporting numeric opacity={1} fontWeight="600" testID={`${testID}-gist`}>
             {words.gist}
           </Supporting>
@@ -323,6 +323,7 @@ export function TrainingDaysSheet({
             key={week}
             label={`Change your answer for week ${week}`}
             onPress={() => onReask(week)}
+            disabled={locked}
             testID={`${testID}-reask-${week}`}
           />
         ))}
@@ -343,6 +344,7 @@ export function TrainingDaysSheet({
                 supporting={detail}
                 selected={question.answer === answer}
                 onPress={() => onAnswer(answer)}
+                disabled={locked}
                 sport={sport}
                 scheme={scheme}
                 testID={`${testID}-answer-${answer}`}

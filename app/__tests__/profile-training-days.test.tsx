@@ -16,11 +16,14 @@ let mockNow: any
 let mockPlan: Partial<ChangeInput>
 /** Choices the server hasn't answered yet, as "1,5". */
 let mockLoading: string[]
+/** Answers the server hasn't worked with yet: a choice with this many of them. */
+let mockLoadingAnswers: number | null
 let mockWindow = { width: 402, height: 874, scale: 3, fontScale: 1 }
 const mockPreviews = new Map<string, unknown>()
 
 function mockPreview(args: { days: number[]; answers?: ChangeInput['answers']; today: string }) {
   if (mockLoading.includes(args.days.join())) return undefined
+  if (args.answers?.length === mockLoadingAnswers) return undefined
   const key = JSON.stringify([args, mockPlan])
   if (!mockPreviews.has(key)) {
     const { planTrainingDaysChange } = jest.requireActual('../../convex/trainingDaysChange')
@@ -107,6 +110,7 @@ jest.mock('../../components/feedback', () => ({
 }))
 
 import ProfilePage from '../(athlete)/profile'
+import { STILL_SAVING } from '../../lib/trainingDaysSheet'
 import { SCROLL_AFTER_MS } from '../../components/screens/record/TrainingDaysSheet'
 
 const page = () => (
@@ -150,6 +154,7 @@ beforeEach(() => {
   mockNow = { days: [1, 3, 5], waiting: [] }
   mockPlan = {}
   mockLoading = []
+  mockLoadingAnswers = null
   mockWindow = { width: 402, height: 874, scale: 3, fontScale: 1 }
   mockSave.mockReset().mockResolvedValue({ status: 'saved' })
 })
@@ -378,6 +383,109 @@ describe('Change training days from Profile', () => {
     mockLoading = []
     view.rerender(page())
     expect(save()).not.toBeDisabled()
+  })
+
+  it('takes no answer while the days it is about are loading', () => {
+    mockPlan = MOVED_IN_WEEK_3
+    const { view, tap, save } = openSheet()
+    tap('Wed')
+    mockLoading = ['1']
+    tap('Fri')
+    const keep = () => view.getByTestId(`${SHEET}-answer-keep`)
+    fireEvent.press(keep())
+    expect(keep().props.accessibilityState.selected).toBe(false)
+    mockLoading = []
+    view.rerender(page())
+    // The answer wasn't kept for the new days
+    expect(keep().props.accessibilityState.selected).toBe(false)
+    expect(save()).toBeDisabled()
+  })
+
+  it('keeps the answered question on screen until the next one is known', () => {
+    mockPlan = {
+      dateOverrides: [
+        ...MOVED_IN_WEEK_3.dateOverrides,
+        { phase: 'GPP', week: 4, day: 3, dateISO: '2030-02-02' },
+      ],
+    }
+    const { view, tap } = openSheet()
+    const question = () => view.getByTestId(`${SHEET}-question`)
+    const chosen = (answer: string) =>
+      view.getByTestId(`${SHEET}-answer-${answer}`).props.accessibilityState.selected
+    tap('Wed')
+    mockLoadingAnswers = 1
+    fireEvent.press(view.getByTestId(`${SHEET}-answer-keep`))
+    expect(question()).toHaveTextContent(/^In week 3/)
+    expect(chosen('keep')).toBe(true)
+    // Too early to be an answer about week 4, or another one about week 3
+    fireEvent.press(view.getByTestId(`${SHEET}-answer-plan`))
+    expect(chosen('keep')).toBe(true)
+    mockLoadingAnswers = null
+    view.rerender(page())
+    expect(question()).toHaveTextContent(/^In week 4/)
+    expect(chosen('keep')).toBe(false)
+    expect(chosen('plan')).toBe(false)
+  })
+
+  it('saves on the second try when the plan changed without telling the open sheet', async () => {
+    const { view, tap, save, pressSave } = openSheet()
+    tap('Wed')
+    const { preview } = mockPreview({
+      days: [1, 5],
+      today: '2030-01-15',
+    }) as any
+    const fresh = { ...preview, fingerprint: 'the plan as it is now' }
+    mockSave.mockResolvedValueOnce({ status: 'stale', preview: fresh })
+    await pressSave()
+    expect(view.getByTestId(`${SHEET}-note`)).toHaveTextContent(/Your plan changed/)
+    expect(save()).not.toBeDisabled()
+    await pressSave()
+    expect(mockSave.mock.calls[1][0].fingerprint).toBe('the plan as it is now')
+    expect(view.queryByTestId(`${SHEET}-week`)).toBeNull()
+  })
+
+  it('says when a save hangs, in the sheet and on Profile after it closed', async () => {
+    jest.useFakeTimers()
+    try {
+      mockSave.mockReturnValueOnce(new Promise(() => {}))
+      const { view, tap, pressSave } = openSheet()
+      tap('Wed')
+      await pressSave()
+      expect(view.queryByTestId(`${SHEET}-note`)).toBeNull()
+      act(() => jest.advanceTimersByTime(5000))
+      expect(view.getByTestId(`${SHEET}-note`)).toHaveTextContent(STILL_SAVING)
+      fireEvent.press(view.getByTestId(`${SHEET}-cancel`))
+      expect(view.getByTestId('profile-training-days-explanation')).toHaveTextContent(
+        STILL_SAVING,
+        { exact: false }
+      )
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('keeps Profile and the open choice while a new day loads', () => {
+    const { view, tap, spoken } = openSheet()
+    tap('Wed')
+    mockNow = undefined
+    view.rerender(page())
+    expect(spoken()).toHaveLength(2)
+    // But never shows one account's days to another
+    mockUser = { _id: 'user_2', name: 'Someone Else' }
+    view.rerender(page())
+    expect(view.queryByTestId('profile-training-days')).toBeNull()
+  })
+
+  it('stays closed when a program is back after there was none', () => {
+    const { view, tap } = openSheet()
+    tap('Wed')
+    const before = mockNow
+    mockNow = null
+    view.rerender(page())
+    expect(view.queryByTestId(`${SHEET}-week`)).toBeNull()
+    mockNow = before
+    view.rerender(page())
+    expect(view.queryByTestId(`${SHEET}-week`)).toBeNull()
   })
 
   it('shows no dates in a phase’s last week, where the check-in sets them', () => {

@@ -25,6 +25,8 @@ export const NOT_SAVED =
 export const PLAN_MOVED_ON =
   'Not saved. Your plan changed while this was open. Check the new dates, then save again.'
 export const CANNOT_CHANGE = 'Your training days can’t be changed right now.'
+export const STILL_SAVING =
+  'Still saving your training days. Check your connection and keep the app open.'
 export const STILL_LOADING = 'Still loading your workouts. Check your connection.'
 
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
