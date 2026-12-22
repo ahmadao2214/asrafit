@@ -56,6 +56,7 @@ const input = (over: Partial<ChangeInput> = {}, start = 7): ChangeInput => {
       currentWeek: 2,
       currentDay: 1,
       createdAt: at(start, 9),
+      phaseStartDate: at(start, 9),
       weeksPerPhase: 4,
     },
     intake: { preferredTrainingDaysPerWeek: 3, selectedTrainingDays: [1, 3, 5] },
@@ -1349,6 +1350,63 @@ describe('whole swaps, one workout a date, and possible days', () => {
     expect(
       await s.me.query(api.trainingDaysChange.previewTrainingDays, { days: FOUR, ...day })
     ).toMatchObject({ preview: { firstWeek: { week: 3 } } })
+  })
+
+  it('a save just after midnight is not judged by the day before', async () => {
+    const s = await athlete()
+    // Sunday the 13th, 11:59 pm in California, and two minutes later
+    clock.now = Date.UTC(2030, 0, 14, 7, 59)
+    const args = { days: [2, 4], today: '2030-01-13', timezoneOffsetMinutes: 480 }
+    const shown = await s.me.query(api.trainingDaysChange.previewTrainingDays, args)
+    if (shown.status !== 'ready') throw new Error(shown.status)
+    expect(shown.preview.firstWeek).toMatchObject({ week: 2, startDate: iso(14) })
+    clock.now += 2 * 60_000
+    const before = await s.everything()
+    const { fingerprint } = shown.preview
+    expect(
+      await s.me.mutation(api.trainingDaysChange.saveTrainingDays, { ...args, fingerprint })
+    ).toMatchObject({
+      status: 'stale',
+      preview: { firstWeek: { week: 3, startDate: iso(21) } },
+    })
+    expect(await s.everything()).toEqual(before)
+  })
+
+  it('leaves the date of a workout of the last phase that was moved into this one', async () => {
+    const s = await athlete({ weeksPerPhase: 2, start: 10, days: [1, 5] })
+    await s.trainAll([
+      ['W1D1', 11],
+      ['W1D2', 14],
+      ['W4D1', 18],
+      ['W4D3', 19],
+    ])
+    await s.checkIn(19)
+    const { fingerprint } = await s.preview([5, 6], 19)
+    await s.move(2, 2, 26, 19)
+    expect(await s.saveWith([5, 6], 19, fingerprint)).toMatchObject({ status: 'stale' })
+    await s.save([5, 6], 19)
+    const open = (await s.shown(19)).filter((w) => !w.isCompleted).map((w) => w.on)
+    expect(open).toContain(26)
+    expect(new Set(open).size).toBe(open.length)
+  })
+
+  it.each([
+    ['chosen at the check-in and again after it', [1, 3, 5]],
+    ['chosen only after it', undefined],
+  ])('days %s keep the streak of that week', async (_, atCheckIn) => {
+    const s = await athlete({ days: [1] })
+    await s.trainAll([
+      ['W1D1', 13],
+      ['W2D1', 20],
+      ['W3D1', 27],
+      ['W4D1', 34],
+    ])
+    if (atCheckIn) await s.save(atCheckIn, 34)
+    await s.checkIn(34)
+    expect(await s.summary(34)).toMatchObject({ weeksOnPlan: 4 })
+    await s.save([1, 2, 3, 5], 34)
+    expect(await s.summary(34)).toMatchObject({ weeksOnPlan: 4 })
+    expect(await s.summary(41)).toMatchObject({ weeksOnPlan: 4 })
   })
 
   it('a workout done the day after a check-in does not lower that week', async () => {

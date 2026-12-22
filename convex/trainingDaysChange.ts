@@ -49,7 +49,10 @@ export type ConflictAnswer = { id: string; answer: ConflictChoice }
 /** Everything a change depends on. */
 export type ChangeInput = {
   program: DaysProgram &
-    Pick<Doc<'user_programs'>, '_id' | 'currentWeek' | 'currentDay' | 'reassessmentPendingForPhase'>
+    Pick<
+      Doc<'user_programs'>,
+      '_id' | 'currentWeek' | 'currentDay' | 'phaseStartDate' | 'reassessmentPendingForPhase'
+    >
   intake: DaysIntake
   /** One to seven different days, sorted. */
   days: readonly number[]
@@ -316,7 +319,7 @@ function fitOverrides(
   const planned = new Map(slots.map((slot) => [slotKey(slot), isoDate(after.dateOf(slot))]))
   const plannedOn = new Map(slots.map((slot) => [planned.get(slotKey(slot))!, slot]))
   const inWeek = (week: ProgramWeek) => after.slots.filter((slot) => sameWeek(slot, week))
-  const { held, weekStarts } = datesHeld(input, after, first)
+  const { held, inPhase, weekStarts } = datesHeld(input, after, first)
 
   const workoutAt = (o: Overrides, slot: SlotRef) => {
     const swap = o.swaps.get(slotKey(slot))
@@ -505,7 +508,7 @@ function fitOverrides(
     conflicts,
     view: (week: ProgramWeek) => view(overrides, week),
     /** The date of the phase's last workout, which an earlier week can hold. */
-    endDate: [...held, ...dates.values()].sort().at(-1) ?? null,
+    endDate: [...inPhase, ...dates.values()].sort().at(-1) ?? null,
     slotOverrides: [
       ...slotOverrides,
       ...[...swaps]
@@ -530,16 +533,21 @@ function fitOverrides(
   }
 }
 
-/** The dates open workouts of earlier weeks are on, and where each new week starts. */
+/**
+ * The dates earlier open workouts are on, and where each new week starts. An
+ * earlier phase only holds the dates its workouts were moved to: on their own
+ * they come before this phase, or on an older program share dates with it.
+ */
 function datesHeld(input: ChangeInput, after: TrainingSchedule, first: ProgramWeek) {
   const { phase } = first
   const moved = new Map(input.dateOverrides.map((o) => [slotKey(o), o.dateISO]))
+  const open = after.slots.filter((s) => isBefore(s, first) && !input.isDone(s))
+  const inPhase = open
+    .filter((s) => s.phase === phase)
+    .map((s) => moved.get(slotKey(s)) ?? isoDate(after.dateOf(s)))
   return {
-    held: new Set(
-      after.slots
-        .filter((s) => s.phase === phase && isBefore(s, first) && !input.isDone(s))
-        .map((s) => moved.get(slotKey(s)) ?? isoDate(after.dateOf(s)))
-    ),
+    inPhase,
+    held: new Set([...inPhase, ...open.flatMap((s) => moved.get(slotKey(s)) ?? [])]),
     weekStarts: weeksFrom(first, after).map((week) => isoDate(after.weekStart(week))),
   }
 }
@@ -614,7 +622,18 @@ export function planTrainingDaysChange(input: ChangeInput) {
   const phase = program.currentPhase
   const startingAt = (first: ProgramWeek) => {
     const startDate = startDateOf(program, schedule, first)
-    const entry: TrainingDaySet = { ...first, startDate, days }
+    // A phase begun by a check-in can start in a week already trained in, and
+    // the streak judges that week by the days before it
+    const checkInAt =
+      first.week === 1 && program.phaseStartDate > program.createdAt
+        ? program.phaseStartDate
+        : undefined
+    const entry: TrainingDaySet = {
+      ...first,
+      startDate,
+      days,
+      ...(checkInAt !== undefined && { checkInAt }),
+    }
     // Days chosen before that never got to start make way for these
     const kept = (program.trainingDaySets ?? []).filter(
       (set) => set.startDate <= today || isBefore(set, first)

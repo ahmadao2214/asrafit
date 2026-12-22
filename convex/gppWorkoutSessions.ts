@@ -562,10 +562,10 @@ export const getHistory = query({
  */
 export const getHistoryOutline = query({
   args: {
-    /** The athlete's UTC offset (`Date#getTimezoneOffset()`). Apps from before it was asked for send none. */
+    /** `Date#getTimezoneOffset()` on the device. UTC when missing, as apps from before it was asked for send none. */
     timezoneOffsetMinutes: v.optional(v.number()),
   },
-  handler: async (ctx, { timezoneOffsetMinutes }) => {
+  handler: async (ctx, { timezoneOffsetMinutes = 0 }) => {
     const user = await getContinuityUser(ctx)
     if (!user) return null
     const program = await ctx.db
@@ -589,26 +589,34 @@ export const getHistoryOutline = query({
     const starts = [finished?.completedAt, started?.startedAt].filter((t) => t !== undefined)
 
     // A check-in's new days don't count in a week already trained in, so read
-    // that week's workouts from before it
-    const offset = timezoneOffsetMinutes ?? 0
-    const sundayBefore = (time: number) =>
-      weekStart(weekOf(toLocalDayNumber(time, offset))) * 24 * 60 * 60 * 1000 + offset * 60 * 1000
-    const weeksOfCheckIns = await Promise.all(
-      (program.trainingDaySets ?? []).map(({ checkInAt }) =>
-        checkInAt === undefined || timezoneOffsetMinutes === undefined
-          ? []
-          : ctx.db
-              .query('gpp_workout_sessions')
-              .withIndex('by_user_completedAt_startedAt', (q) =>
-                q
-                  .eq('userId', user._id)
-                  .gte('completedAt', sundayBefore(checkInAt))
-                  .lte('completedAt', checkInAt)
-              )
-              .collect()
-      )
-    )
-    const sessions = weeksOfCheckIns.flat().filter((s) => s.userProgramId === program._id)
+    // that week's workouts from before it. An older one can lack its finish
+    // time and goes by its start, as everywhere.
+    const beforeCheckIn = async (checkInAt: number) => {
+      const sunday = weekStart(weekOf(toLocalDayNumber(checkInAt, timezoneOffsetMinutes)))
+      const from = sunday * 24 * 60 * 60 * 1000 + timezoneOffsetMinutes * 60 * 1000
+      const mine = () => ctx.db.query('gpp_workout_sessions')
+      const [timed, untimed] = await Promise.all([
+        mine()
+          .withIndex('by_user_completedAt_startedAt', (q) =>
+            q.eq('userId', user._id).gte('completedAt', from).lte('completedAt', checkInAt)
+          )
+          .collect(),
+        mine()
+          .withIndex('by_user_completedAt_startedAt', (q) =>
+            q
+              .eq('userId', user._id)
+              .eq('completedAt', undefined)
+              .gte('startedAt', from)
+              .lte('startedAt', checkInAt)
+          )
+          .collect(),
+      ])
+      return [...timed, ...untimed]
+    }
+    const checkIns = (program.trainingDaySets ?? []).flatMap((set) => set.checkInAt ?? [])
+    const sessions = (await Promise.all(checkIns.map(beforeCheckIn)))
+      .flat()
+      .filter((s) => s.userProgramId === program._id && s.status === 'completed')
 
     const intake = program.intakeResponseId ? await ctx.db.get(program.intakeResponseId) : null
     return {
@@ -617,11 +625,7 @@ export const getHistoryOutline = query({
         intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3)
       ),
       /** Only once the athlete's days have changed, in place of `workoutsPerWeek`. */
-      plannedWeeks: calendarWeeks(
-        program,
-        intake,
-        timezoneOffsetMinutes === undefined ? undefined : { sessions, timezoneOffsetMinutes }
-      )?.list(),
+      plannedWeeks: calendarWeeks(program, intake, { sessions, timezoneOffsetMinutes })?.list(),
       pausedAt: program.pausedAt,
       /** When the first session sits on the calendar. Null with none. */
       firstAt: starts.length > 0 ? Math.min(...starts) : null,

@@ -5,6 +5,8 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-21 · Builder · A swap stays a whole trade when the new days drop one of its slots: that slot keeps its side in `slotOverrides`, unseen, and shows it if the slot comes back. A leftover that belongs to no whole trade is dropped · otherwise one workout is there twice and another is gone (review of PR #460).
+- 2026-12-21 · Lead · When the app sends its UTC offset, a change of training days goes by the date there now, not the date sent · a save made just after midnight could rewrite the week that had just begun (review of PR #460).
+- 2026-12-21 · Lead · An open workout of an earlier phase holds a date against new training days only if it was moved there · on older programs two phases can share planned dates, and the current one wins (review of PR #460).
 - 2026-12-21 · Lead · Once an athlete's training days have changed, each week starts on its recorded date: a later change can't touch a week from that day on, even before its first workout, and new weeks keep that start · a week that has begun stays as it is (#266).
 - 2026-12-21 · Lead · An answer about moved or swapped workouts never changes the workouts of a week already answered, so `plan` leaves a swap with such a week whole, and each answer lists the workouts it changes in other weeks · a later `plan` was undoing an earlier `keep` unseen (#266).
 - 2026-12-21 · Lead · New training days replace a choice that hasn't started; days that did start stay in the record · changing your mind shouldn't grow the record forever (#266).

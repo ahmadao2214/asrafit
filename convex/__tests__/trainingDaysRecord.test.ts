@@ -1,6 +1,7 @@
 import { api, internal } from '../_generated/api'
 import { SLOT_MOVED_MESSAGE } from '../blockCompletion'
 import { PAUSED_SESSION_MESSAGE } from '../../lib/sessionTiming'
+import { dateToDayNumber, plannedIn, weekOf } from '../../lib/weeksOnPlan'
 import {
   at,
   clock,
@@ -707,6 +708,24 @@ describe('check-ins with a record', () => {
     // The week after it asks for all three
     await s.train('W1D1', 35)
     expect((await s.summary(42))?.weeksOnPlan).toBe(0)
+  })
+
+  it('History keeps it too in an app that sends no offset, and for a finish without a time', async () => {
+    const s = await setup(undefined, { days: [1] })
+    for (const [week, day] of [7, 14, 21, 28].entries()) await s.train(`W${week + 1}D1`, day)
+    await s.change({ nextPhaseDays: [1, 3, 5] })
+    await s.checkIn(28, 'repeat')
+    const target = async (args: { timezoneOffsetMinutes?: number }) => {
+      const { plannedWeeks } = (await s.me.query(api.gppWorkoutSessions.getHistoryOutline, args))!
+      return plannedIn(plannedWeeks!, weekOf(dateToDayNumber(iso(28))))
+    }
+    const { timezoneOffsetMinutes } = dayOf(28)
+    expect(await target({})).toBe(1)
+    await s.t.run(async (ctx) => {
+      const last = (await ctx.db.query('gpp_workout_sessions').order('desc').first())!
+      await ctx.db.patch(last._id, { completedAt: undefined })
+    })
+    expect(await target({ timezoneOffsetMinutes })).toBe(1)
   })
 
   // The first day of a Sunday-to-Saturday week, and the last of a Monday one
