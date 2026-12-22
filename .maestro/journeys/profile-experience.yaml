@@ -1,0 +1,81 @@
+url: ${VERIFY_URL}
+---
+# An athlete corrects their experience from Profile (#385). Persona state
+# with-history: Novice, under a year of training, day 1 done today and 15
+# workouts in History. The sheet says what will change before anything is
+# saved, Close saves nothing, and after the switch the finished day still reads
+# Done in Program and History still counts all 15.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: 'Profile'
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 30000
+- assertVisible: 'Novice · Basketball'
+# The row opens the sheet on the saved answer, with nothing to save yet.
+- tapOn:
+    id: 'profile-experience|Experience, Under a year'
+- extendedWaitUntil:
+    visible: 'Your answer sets your skill level and the workouts in your plan\.'
+    timeout: 15000
+- assertVisible: 'New to training'
+- assertVisible: '1–2 years'
+- assertVisible: '3\+ years'
+- takeScreenshot: 01-experience-sheet
+# A pick says what it will change. Close leaves the plan alone.
+- tapOn:
+    id: 'experience-sheet-3\+'
+- extendedWaitUntil:
+    visible: 'Your plan goes from Novice to Advanced\.'
+    timeout: 10000
+- assertVisible: "Workouts you haven't started will change\\. Finished and open workouts, your maxes and your week stay as they are\\."
+- tapOn:
+    id: 'experience-sheet-close|Close'
+- extendedWaitUntil:
+    notVisible:
+      id: experience-sheet-preview
+    timeout: 15000
+- assertVisible: 'Novice · Basketball'
+- tapOn:
+    id: 'profile-experience|Experience, Under a year'
+- extendedWaitUntil:
+    visible: 'Your answer sets your skill level and the workouts in your plan\.'
+    timeout: 15000
+- tapOn:
+    id: experience-sheet-1-2
+- extendedWaitUntil:
+    visible: 'Your plan goes from Novice to Moderate\.'
+    timeout: 10000
+- takeScreenshot: 02-what-changes
+- tapOn:
+    id: 'experience-sheet-save|Switch to Moderate'
+- extendedWaitUntil:
+    notVisible:
+      id: experience-sheet-preview
+    timeout: 30000
+- extendedWaitUntil:
+    visible: 'Moderate · Basketball'
+    timeout: 30000
+- assertVisible:
+    id: 'profile-experience|Experience, 1–2 years'
+- takeScreenshot: 03-saved
+# The workout finished at the old level is still done in the plan.
+- tapOn:
+    id: 'tab-program|Program'
+- extendedWaitUntil:
+    visible:
+      id: '.*, Done\. Open workout\.'
+    timeout: 30000
+- takeScreenshot: 04-program-keeps-done
+- tapOn: 'History'
+- extendedWaitUntil:
+    visible: '15 workouts.*'
+    timeout: 30000
+- takeScreenshot: 05-history-kept
+- runFlow: ../subflows/_evidence-stop.yaml
