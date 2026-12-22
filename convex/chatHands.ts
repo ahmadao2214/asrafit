@@ -426,9 +426,7 @@ async function swapState(
   const completed =
     completion.isSlotDone(slotA) ||
     completion.isSlotDone(slotB) ||
-    !completion.keepsDone(
-      swappedOverrides(existingOverride, slotA, slotB, templateA._id, templateB._id)
-    )
+    !completion.keepsDone(swappedOverrides(completion, slotA, slotB))
   return {
     templateA,
     templateB,
