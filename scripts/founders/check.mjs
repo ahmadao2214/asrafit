@@ -1,0 +1,461 @@
+#!/usr/bin/env node
+/**
+ * Opens the founder page in Chromium with invented people and checks what a founder sees.
+ *
+ *   node scripts/founders/check.mjs                 # check
+ *   node scripts/founders/check.mjs --out <folder>  # check, and keep screenshots and a video
+ *
+ * Clerk and Convex are played here, so it needs no account and touches no real data. The
+ * page runs with the same headers and routes as production.
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { VERCEL_CONFIG } from '../release/deploy-web.mjs'
+
+const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public')
+const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css' }
+const DAY = 86_400_000
+
+/** Answers a request the way the Vercel routes do. */
+function serve() {
+  const server = http.createServer((req, res) => {
+    let url = new URL(req.url, 'http://x').pathname
+    for (const route of VERCEL_CONFIG.routes) {
+      if (route.handle || !new RegExp(`^${route.src}$`).test(url)) continue
+      for (const [name, value] of Object.entries(route.headers ?? {})) res.setHeader(name, value)
+      if (route.dest === '/founders/index.html') url = route.dest
+    }
+    const file = path.join(PUBLIC, url)
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404).end()
+      return
+    }
+    res.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream')
+    fs.createReadStream(file).pipe(res)
+  })
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)))
+}
+
+const FEATURES = 'screens today program history profile settings science opened started paused left'
+const counts = (values) =>
+  Object.fromEntries(FEATURES.split(' ').map((key) => [key, values[key] ?? 0]))
+
+/** Invented athletes. One name is an attack, to prove names are shown as text. */
+export function sampleData(now = Date.now()) {
+  const names = [
+    'Riley Sample',
+    'Jordan Example',
+    'Casey Placeholder',
+    'Avery Demo',
+    'Morgan Specimen',
+    '',
+    '<img src=x onerror=alert(1)>',
+    'Test Phone',
+  ]
+  const people = names.map((name, i) => ({
+    id: `sampleaccount${String(i).padStart(4, '0')}`,
+    name,
+    ours: name === 'Test Phone',
+    createdAt: now - (20 - i) * DAY,
+    setupAt: i === 5 ? null : now - (18 - i) * DAY,
+  }))
+  const finishes = [[0.05, 2, 4], [1, 3], [2], [], [], [], [], [0.1]]
+  const training = people.map((person, i) => ({
+    id: person.id,
+    opened: i < 4 ? finishes[i].length + 1 : 0,
+    week1: i < 3 ? 1 : 0,
+    week2: i < 2 ? 1 : 0,
+    finishes: finishes[i].map((ago) => now - ago * DAY),
+  }))
+  const pacificDay = (at) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(at)
+  const usage = [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+    [1, 2],
+    [2, 1],
+    [3, 0],
+    [3, 5],
+    [4, 3],
+    [6, 9],
+  ].map(([who, ago]) => ({
+    userId: people[who].id,
+    day: pacificDay(now - ago * DAY),
+    seenAt: now - ago * DAY,
+    counts: counts({
+      screens: 6 - who / 2,
+      today: 2,
+      program: who % 2,
+      history: ago % 2,
+      opened: 1,
+    }),
+  }))
+  const box = (text, done = false, parent = false) => ({ text, done, parent })
+  return {
+    at: now,
+    people,
+    training,
+    bugs: [
+      {
+        userId: people[1].id,
+        isNew: true,
+        severity: 'blocking',
+        platform: 'ios',
+        at: now - DAY / 5,
+      },
+      { userId: null, isNew: false, severity: 'minor', platform: 'web', at: now - 3 * DAY },
+      { userId: people[7].id, isNew: true, severity: 'minor', platform: 'ios', at: now - DAY },
+    ],
+    help: [{ topic: 'support', at: now - 2 * DAY }],
+    waitlist: { athletes: 10, parents: 1 },
+    usage: { status: 'ok', data: usage },
+    errors: { status: 'not_connected' },
+    work: {
+      status: 'ok',
+      data: {
+        issues: {
+          more: false,
+          items: [
+            {
+              number: 12,
+              title: 'Example: swap keeps the skipped lift',
+              labels: ['P1', 'area:product'],
+            },
+            { number: 14, title: 'Example: review warm-ups', labels: ['greg', 'area:programming'] },
+          ],
+        },
+        open: { more: false, items: [{ number: 15, title: 'Example: keyboard fix', draft: true }] },
+        merged: { more: true, items: [{ number: 13, title: 'Example: sign-in fix', at: now }] },
+      },
+    },
+    launch: {
+      status: 'ok',
+      data: {
+        url: 'https://app.notion.com/',
+        sections: [
+          {
+            title: 'Before inviting friends and family',
+            rank: 2,
+            groups: [
+              {
+                title: 'Azhar',
+                checks: [
+                  box('Fix installation', false, true),
+                  box('Open the TestFlight link on an iPad', true),
+                  box('Scan the QR and install on Android'),
+                ],
+              },
+              {
+                title: 'Greg',
+                checks: [
+                  box('Approve training', false, true),
+                  box('Timed drills', true),
+                  box('Warm-ups'),
+                ],
+              },
+            ],
+          },
+          {
+            title: 'Run the 48-hour test',
+            rank: 2,
+            groups: [{ title: '', checks: [box('iPhone'), box('Android')] }],
+          },
+        ],
+      },
+    },
+  }
+}
+
+/** Stands in for Clerk's script: signed in, with a code still to confirm. */
+const FAKE_CLERK = `window.Clerk = {
+  loaded: true, user: { id: 'u' }, load: async () => {}, addListener(fn) { window.__clerkChanged = fn }, signOut() { window.__signedOut = true },
+  mountSignIn(node) { node.textContent = 'Clerk sign-in' },
+  session: {
+    getToken: async () => window.__token ?? 'stale',
+    startVerification: async () => ({ supportedFirstFactors: [{ strategy: 'email_code', emailAddressId: 'e', safeIdentifier: 'f***@example.test' }] }),
+    prepareFirstFactorVerification: async () => {},
+    attemptFirstFactorVerification: async ({ code }) => { if (code !== '424242') throw new Error('wrong'); window.__token = 'fresh'; return { status: 'complete' } },
+  },
+}`
+
+async function play(context, state) {
+  await context.route('https://clerk.asrafit.app/**', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: state.signedOut ? `${FAKE_CLERK};window.Clerk.session = null` : FAKE_CLERK,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    })
+  )
+  await context.route('https://*.convex.site/founders', (route) => {
+    const token = route.request().headers().authorization
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization',
+    }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (state.answer) return route.fulfill({ ...state.answer, headers })
+    if (token !== 'Bearer fresh')
+      return route.fulfill({ status: 403, headers, json: { error: 'needs_code' } })
+    return route.fulfill({ headers, json: state.data })
+  })
+}
+
+async function check(base, out) {
+  const { chromium } = await import('playwright-core')
+  const browser = await chromium.launch()
+  const size = { width: 390, height: 844 }
+  const open = async (state, options = {}, fakeClock = false) => {
+    const context = await browser.newContext({
+      viewport: size,
+      timezoneId: 'Asia/Tokyo',
+      ...options,
+    })
+    await play(context, state)
+    const page = await context.newPage()
+    if (fakeClock) await page.clock.install()
+    const problems = []
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('dialog', () => problems.push('a name ran as code'))
+    page.on('console', (message) => {
+      // The sample refusals are expected; a blocked script or style is not
+      if (message.type() === 'error' && !/status of 40[13]/.test(message.text()))
+        problems.push(message.text())
+    })
+    await page.goto(`${base}/founders`)
+    return { context, page, problems }
+  }
+  // A full-page picture resizes the page, which would show in the video
+  const shot = (page, name) =>
+    out && page.screenshot({ path: path.join(out, `${name}.png`), fullPage: page.video() === null })
+  const pause = (page, ms = 1100) => (out ? page.waitForTimeout(ms) : undefined)
+  try {
+    const data = sampleData()
+    const video = out && { recordVideo: { dir: out, size } }
+    const { context, page, problems } = await open({ data }, video)
+
+    // The extra step, with a wrong code first
+    await page.getByRole('button', { name: 'Email me a code' }).click()
+    await page.getByLabel(/Code sent to/).fill('111111')
+    await page.getByRole('button', { name: 'Open the page' }).click()
+    await page.getByText('That code didn’t work').waitFor()
+    await pause(page)
+    assert.equal(await page.getByText('Riley').count(), 0)
+    await page.getByLabel(/Code sent to/).fill('424242')
+    await page.getByRole('button', { name: 'Open the page' }).click()
+
+    // Go/no-go opens first
+    await page.getByRole('heading', { name: 'Hold' }).waitFor()
+    assert.equal(await page.getByText('2 of 6 ticked').count(), 1)
+    await shot(page, '1-go-no-go')
+    await pause(page)
+
+    await page.getByRole('tab', { name: 'Overview' }).click()
+    await pause(page)
+    const finished = page.locator('#metrics button').nth(1)
+    assert.match(await finished.innerText(), /^3\s*Finished a workout/)
+    await finished.click()
+    const people = page.locator('.people li')
+    assert.deepEqual(await people.locator('b').allInnerTexts(), [
+      'Riley Sample',
+      'Jordan Example',
+      'Casey Placeholder',
+    ])
+    await shot(page, '2-overview')
+    await pause(page, 1600)
+    await finished.click()
+    assert.equal(await people.count(), 0)
+    const bugs = page.getByRole('button', { name: /Bug reports/ })
+    assert.match(await bugs.innerText(), /1 new\s+1 already reviewed/)
+    await bugs.click()
+    assert.deepEqual(await people.locator('b').allInnerTexts(), ['Jordan Example', 'Signed out'])
+    await pause(page, 1600)
+    assert.match(await page.getByRole('link', { name: /App errors/ }).innerText(), /Unknown/)
+    await page.getByLabel('Include founder and test accounts').check()
+    assert.match(await finished.innerText(), /^4/)
+    assert.match(await bugs.innerText(), /2 new/)
+    await page.getByLabel('Include founder and test accounts').uncheck()
+
+    // Each bar opens its own list, and the button in use keeps its focus as the page redraws
+    const inUse = () => page.evaluate(() => document.activeElement?.dataset.key)
+    const today = page.locator('#active .col').last()
+    await today.locator('i.t').click()
+    assert.match(await page.locator('.people header').innerText(), /finished a workout/)
+    await today.click()
+    await today.focus()
+    await page.keyboard.press('Enter')
+    assert.match(await page.locator('.people header').innerText(), /used the app/)
+    assert.match(await inUse(), /^active-/)
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: /^Refresh/ }).waitFor()
+
+    await page.getByRole('tab', { name: 'Usage' }).click()
+    const volume = page.locator('#volume .col').last()
+    await volume.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Close list' }).press('Enter')
+    assert.match(await inUse(), /^volume-/)
+    await volume.click()
+    await page.locator('#p2').getByRole('button', { name: '7 days' }).press('Enter')
+    assert.equal(await inUse(), 'p2-7')
+    await page.locator('#p2').getByRole('button', { name: '28 days' }).click()
+    await page.getByRole('button', { name: /^Today/ }).click()
+    // Shown as text, not run
+    assert.ok((await people.locator('b').allInnerTexts()).includes('<img src=x onerror=alert(1)>'))
+    await shot(page, '3-usage')
+    await pause(page, 1600)
+    await page.getByRole('tab', { name: 'Work' }).click()
+    await page.getByText('Example: sign-in fix').waitFor()
+    assert.equal(await page.getByText('GitHub has more than this page reads').count(), 1)
+    await page.getByLabel('Search issues').fill('warm')
+    assert.equal(await page.locator('#count').innerText(), '1 of 2')
+    await shot(page, '4-work')
+    await pause(page)
+
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const name of ['Go/no-go', 'Overview', 'Usage', 'Work']) {
+        await page.getByRole('tab', { name }).click()
+        const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        assert.ok(extra <= 0, `${name} is ${extra}px too wide at ${width}`)
+      }
+    }
+    assert.deepEqual(problems, [])
+    await context.close()
+
+    // Long names and titles wrap on a small phone
+    const long = structuredClone(data)
+    long.people[0].name = 'x'.repeat(50)
+    long.launch.data.sections[0].groups[0].checks[1].text = 'convex/__tests__/'.repeat(8)
+    for (const { items } of Object.values(long.work.data))
+      for (const item of items) item.title = 'app/components/workout/'.repeat(8)
+    const small = await open(
+      { data: long, answer: { json: long } },
+      { viewport: { width: 320, height: 700 } }
+    )
+    for (const name of ['Go/no-go', 'Overview', 'Work']) {
+      await small.page.getByRole('tab', { name }).click()
+      if (name === 'Overview') await small.page.locator('#metrics button').nth(1).click()
+      if (name === 'Work') await small.page.getByLabel('Search issues').waitFor()
+      const wide = await small.page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll('.people ol, .scroll, #results')]
+          .filter((node) => node.scrollWidth > node.clientWidth)
+          .map((node) => node.className || node.id || 'page')
+      )
+      assert.deepEqual(wide, [], `long text overflows on ${name}`)
+      await shot(small.page, `6-long-${name.replace(/\W/g, '')}`)
+    }
+    await small.context.close()
+
+    // What everyone else sees
+    const cases = [
+      [{ signedOut: true }, 'Clerk sign-in'],
+      [
+        { answer: { status: 403, body: '{"error":"not_founder"}' } },
+        'This page is for the founders',
+      ],
+      [{ answer: { status: 503, body: '{"error":"unavailable"}' } }, 'The page didn’t load'],
+    ]
+    for (const [state, text] of cases) {
+      const other = await open(state)
+      await other.page.getByText(text).waitFor()
+      await other.context.close()
+    }
+
+    // Another account takes over: names go at once, before the server answers
+    const swap = { data }
+    const shared = await open(swap)
+    await shared.page.getByRole('button', { name: 'Email me a code' }).click()
+    await shared.page.getByLabel(/Code sent to/).fill('424242')
+    await shared.page.getByRole('button', { name: 'Open the page' }).click()
+    await shared.page.getByRole('tab', { name: 'Overview' }).click()
+    await shared.page.getByLabel('Include founder and test accounts').check()
+    await shared.page.locator('#p1').getByRole('button', { name: '28 days' }).click()
+    await shared.page.locator('#metrics button').nth(1).click()
+    await shared.page.getByText('Riley Sample').waitFor()
+    swap.answer = { status: 401, body: '{"error":"signed_out"}' }
+    const left = await shared.page.evaluate(() => {
+      window.__clerkChanged({ session: { id: 'someone-else' } })
+      return document.body.textContent.includes('Riley')
+    })
+    assert.equal(left, false, 'names stayed on screen after the account changed')
+    // Clerk still has a session, so its form would bounce back here forever
+    await shared.page.getByRole('button', { name: 'Sign in again' }).waitFor()
+    // The next founder starts from the first tab, not from the last person's choices
+    swap.answer = undefined
+    await shared.page.evaluate(() => window.__clerkChanged({ session: { id: 'another-founder' } }))
+    await shared.page.getByRole('heading', { name: 'Hold' }).waitFor()
+    await shared.page.getByRole('tab', { name: 'Overview' }).click()
+    const start = await shared.page.evaluate(() => [
+      document.querySelector('#ours input').checked,
+      document.querySelector('#p1 [aria-pressed=true]').textContent,
+    ])
+    assert.deepEqual(start, [false, '7 days'])
+    await shared.context.close()
+
+    // Left open, the page closes by itself; a server that says no closes it too
+    const idle = { data, answer: { json: data } }
+    const left15 = await open(idle, {}, true)
+    const names = () => left15.page.evaluate(() => document.body.textContent.includes('Riley'))
+    const openNames = async () => {
+      await left15.page.getByRole('tab', { name: 'Overview' }).click()
+      await left15.page.locator('#metrics button').nth(1).click()
+      assert.equal(await names(), true)
+    }
+    await openNames()
+    await left15.page.clock.runFor('10:00')
+    await left15.page.keyboard.press('Shift')
+    await left15.page.clock.runFor('10:00')
+    assert.equal(await names(), true, 'the page closed while in use')
+    await left15.page.clock.runFor('06:00')
+    assert.equal(await names(), false, 'names stayed on screen while away')
+    await left15.page.getByRole('button', { name: 'Open again' }).click()
+    await openNames()
+    idle.answer = { status: 503, body: '{"error":"unavailable"}' }
+    await left15.page.getByRole('button', { name: /^Refresh/ }).click()
+    await left15.page.getByText('The page didn’t load').waitFor()
+    assert.equal(await names(), false, 'names stayed on screen after a refusal')
+    idle.answer = { json: data }
+    await left15.page.getByRole('button', { name: 'Try again' }).click()
+    await left15.page.getByRole('button', { name: 'Sign out' }).click()
+    assert.equal(await left15.page.evaluate(() => window.__signedOut), true)
+    await left15.context.close()
+
+    // A service that fails reads as unknown, never as zero
+    const unknown = {
+      ...data,
+      usage: { status: 'failed' },
+      launch: { status: 'failed' },
+      // As from a backend older than the page
+      work: undefined,
+    }
+    const dark = await open({ data: unknown, answer: { json: unknown } }, { colorScheme: 'dark' })
+    await dark.page.getByText('The Notion checklist isn’t showing').waitFor()
+    await dark.page.getByRole('tab', { name: 'Overview' }).click()
+    assert.match(await dark.page.locator('#metrics button').first().innerText(), /^Unknown/)
+    await shot(dark.page, '5-unknown-dark')
+    await dark.page.getByRole('tab', { name: 'Work' }).click()
+    await dark.page.getByText('The work in progress isn’t showing').waitFor()
+    assert.deepEqual(dark.problems, [])
+    await dark.context.close()
+  } finally {
+    await browser.close()
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const at = process.argv.indexOf('--out')
+  const out = at > 0 ? path.resolve(process.argv[at + 1]) : undefined
+  if (out) fs.mkdirSync(out, { recursive: true })
+  const server = await serve()
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    await check(base, out)
+    console.log('Founder page: every check passed')
+  } finally {
+    server.close()
+  }
+}

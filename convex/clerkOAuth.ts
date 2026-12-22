@@ -73,7 +73,7 @@ function parseJson(segment: string): Record<string, unknown> | null {
   }
 }
 
-const fail = (reason: Rejection): Verification => ({ ok: false, reason })
+const fail = (reason: Rejection): Extract<Verification, { ok: false }> => ({ ok: false, reason })
 
 export function bearerToken(authorization: string | null): string | null {
   if (!authorization) return null
@@ -81,10 +81,19 @@ export function bearerToken(authorization: string | null): string | null {
   return match ? match[1] : null
 }
 
-export async function verifyAccessToken(
+type SignedClaims =
+  | { ok: true; claims: Record<string, unknown> }
+  | Extract<Verification, { ok: false }>
+
+/**
+ * The claims of a Clerk JWT of one of `types`, once its signature, issuer and
+ * times hold. Audience and subject are the caller's to check.
+ */
+export async function verifySignedClaims(
   token: string | null,
-  options: VerifyOptions
-): Promise<Verification> {
+  types: ReadonlySet<string>,
+  options: Omit<VerifyOptions, 'audience'>
+): Promise<SignedClaims> {
   if (!token) return fail('missing')
   if (!JWT_SHAPE.test(token))
     return fail(token.startsWith('oat_') ? 'opaque_unsupported' : 'malformed')
@@ -93,7 +102,7 @@ export async function verifyAccessToken(
   // The header only chooses the key; nothing in it is trusted until the signature holds.
   const header = parseJson(headerPart)
   if (!header) return fail('malformed')
-  if (typeof header.typ !== 'string' || !ACCESS_TOKEN_TYPES.has(header.typ.toLowerCase())) {
+  if (typeof header.typ !== 'string' || !types.has(header.typ.toLowerCase())) {
     return fail('not_access_token')
   }
   if (header.alg !== 'RS256') return fail('bad_algorithm')
@@ -138,6 +147,17 @@ export async function verifyAccessToken(
   if (typeof claims.nbf === 'number' && claims.nbf - leeway > now) return fail('not_yet_valid')
   if (typeof claims.iat === 'number' && claims.iat - leeway > now) return fail('not_yet_valid')
 
+  return { ok: true, claims }
+}
+
+export async function verifyAccessToken(
+  token: string | null,
+  options: VerifyOptions
+): Promise<Verification> {
+  const verified = await verifySignedClaims(token, ACCESS_TOKEN_TYPES, options)
+  if (!verified.ok) return verified
+  const { claims } = verified
+
   const audiences =
     typeof claims.aud === 'string' ? [claims.aud] : Array.isArray(claims.aud) ? claims.aud : []
   if (!audiences.includes(options.audience)) return fail('wrong_audience')
@@ -154,7 +174,7 @@ export async function verifyAccessToken(
     subject: claims.sub,
     clientId: typeof claims.client_id === 'string' ? claims.client_id : null,
     scopes,
-    expiresAt: claims.exp,
+    expiresAt: claims.exp as number,
   }
 }
 
