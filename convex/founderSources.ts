@@ -2,8 +2,8 @@
  * Read-only lookups in the services the founder page shows next to Convex.
  *
  * Each one stands alone: a missing key or a failed request becomes a status
- * the page shows as unknown, never a zero. Errors are logged without the
- * response, which could hold private text.
+ * the page shows as unknown, never a zero. Only our own reasons are logged: a
+ * runtime error can quote the key or the response.
  */
 
 export type Source<T> =
@@ -16,10 +16,12 @@ type Fetcher = typeof fetch
 
 const TIMEOUT_MS = 10_000
 
+class Unavailable extends Error {}
+
 async function getJson(fetcher: Fetcher, url: string, init: RequestInit) {
   const response = await fetcher(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
   // Any other success, such as 202 or 206, means the answer isn't all there
-  if (response.status !== 200) throw new Error(`status ${response.status}`)
+  if (response.status !== 200) throw new Unavailable(`status ${response.status}`)
   return { body: (await response.json()) as any, headers: response.headers }
 }
 
@@ -30,7 +32,7 @@ async function source<T>(name: string, connected: boolean, read: () => Promise<T
   } catch (error) {
     console.error(
       `Founder page: ${name} unavailable:`,
-      error instanceof Error ? error.message : 'unknown error'
+      error instanceof Unavailable ? error.message : 'no usable answer'
     )
     return { status: 'failed' } as const
   }
@@ -101,7 +103,7 @@ export function readUsage(env: Env, fetcher: Fetcher = fetch): Promise<Source<Us
       body.hasMore ||
       body.results.length >= MAX_USAGE_ROWS
     )
-      throw new Error('incomplete result')
+      throw new Unavailable('incomplete result')
     return body.results.map((row: unknown[]): UsageRow => {
       const [userId, day, seenAt, ...counts] = row
       if (
@@ -111,7 +113,7 @@ export function readUsage(env: Env, fetcher: Fetcher = fetch): Promise<Source<Us
         counts.length !== USAGE_KEYS.length ||
         !counts.every((count) => typeof count === 'number')
       )
-        throw new Error('unexpected row')
+        throw new Unavailable('unexpected row')
       return {
         userId,
         day,
@@ -143,11 +145,11 @@ export function readErrors(
     const { body: issues, headers } = await getJson(fetcher, SENTRY_URL, {
       headers: { Authorization: `Bearer ${token}` },
     })
-    if (!Array.isArray(issues)) throw new Error('unexpected answer')
+    if (!Array.isArray(issues)) throw new Unavailable('unexpected answer')
     const more =
       issues.length >= SENTRY_LIMIT ||
       /rel="next";\s*results="true"/.test(headers.get('link') ?? '')
-    if (more && issues.length === 0) throw new Error('incomplete result')
+    if (more && issues.length === 0) throw new Unavailable('incomplete result')
     return { count: issues.length, more }
   })
 }
@@ -245,13 +247,14 @@ export function readLaunchList(
   const token = env.NOTION_READ_TOKEN
   const page = env.FOUNDER_LAUNCH_PAGE_ID?.replace(/-/g, '')
   return source('Notion', !!token && !!page, async () => {
-    if (!/^[0-9a-f]{32}$/i.test(page!)) throw new Error('FOUNDER_LAUNCH_PAGE_ID is not a page ID')
+    if (!/^[0-9a-f]{32}$/i.test(page!))
+      throw new Unavailable('FOUNDER_LAUNCH_PAGE_ID is not a page ID')
     let requests = 0
     const children = async (id: string): Promise<Block[]> => {
       const blocks: Block[] = []
       let cursor: string | null = null
       do {
-        if (++requests > MAX_NOTION_REQUESTS) throw new Error('page too large')
+        if (++requests > MAX_NOTION_REQUESTS) throw new Unavailable('page too large')
         const query = new URLSearchParams({ page_size: '100' })
         if (cursor) query.set('start_cursor', cursor)
         const { body } = await getJson(
@@ -266,7 +269,7 @@ export function readLaunchList(
           (body.has_more && !body.next_cursor) ||
           body.results.some((block: Block) => typeof block.has_children !== 'boolean')
         )
-          throw new Error('incomplete result')
+          throw new Unavailable('incomplete result')
         blocks.push(...body.results)
         cursor = body.has_more ? body.next_cursor : null
       } while (cursor)
@@ -281,7 +284,8 @@ export function readLaunchList(
       return blocks
     }
     const sections = launchSections(await children(page!))
-    if (!sections.some((section) => section.groups.length > 0)) throw new Error('no boxes found')
+    if (!sections.some((section) => section.groups.length > 0))
+      throw new Unavailable('no boxes found')
     return { url: `https://app.notion.com/p/${page}`, sections }
   })
 }

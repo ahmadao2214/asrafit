@@ -41,7 +41,9 @@ export async function verifyFounderSession(
 ): Promise<FounderSession> {
   const verified = await verifySignedClaims(token, SESSION_TOKEN_TYPES, options)
   if (!verified.ok) return verified
-  const { azp, sub, sid, sts, fva } = verified.claims
+  const { azp, sub, sid, sts, fva, act } = verified.claims
+  // Clerk marks a session someone opened as another user, from its dashboard or by key
+  if (act !== undefined) return { ok: false, reason: 'impersonated' }
   if (azp !== FOUNDER_ORIGIN) return { ok: false, reason: 'wrong_origin' }
   // Only session tokens carry a session ID; other Clerk JWTs are refused.
   if (typeof sid !== 'string' || !sid || (sts !== undefined && sts !== 'active'))

@@ -198,6 +198,7 @@ describe('who can open the founder page', () => {
       'another site': await session({ azp: 'https://asrafit.app' }),
       'no site': await session({ azp: undefined }),
       'no session': await session({ sid: undefined }),
+      'someone signed in as the founder': await session({ act: { sub: 'user_other' } }),
       'pending session': await session({ sts: 'pending' }),
       'another issuer': await session({ iss: 'https://other.example' }),
       'forged signature': await session({}, strangerKey),
@@ -289,6 +290,16 @@ describe('services beside Convex', () => {
     expect(USAGE_COLUMNS.science).toContain(
       "'/(athlete)/training-science', '/(athlete)/training-science/index'"
     )
+  })
+
+  it('logs a fixed reason, never a runtime error that could quote a key', async () => {
+    const logged: unknown[] = []
+    console.error = (...parts: unknown[]) => logged.push(...parts)
+    const broken = (async () => {
+      throw new TypeError("Header 'Authorization' has invalid value: 'Bearer secret-key'")
+    }) as unknown as typeof fetch
+    expect(await readErrors(env, broken)).toEqual({ status: 'failed' })
+    expect(logged.join(' ')).toBe('Founder page: Sentry unavailable: no usable answer')
   })
 
   it('reads PostHog rows by column', async () => {

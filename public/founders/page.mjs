@@ -47,8 +47,12 @@ const element = (tag, className, html) => {
 
 // ── Signing in ───────────────────────────────────────────────────────────────
 
+/** Names leave the screen after this long without a tap, a key or a scroll. */
+const AWAY_MS = 15 * 60_000
+
 let clerk
 let data
+let lastUsed = 0
 let github
 
 function gate(html) {
@@ -62,6 +66,15 @@ function gate(html) {
 function gateWithRetry(message) {
   gate(`<p>${message}</p><button class="btn" id="retry">Try again</button>`)
   $('retry').onclick = () => (clerk?.loaded ? load() : start())
+}
+
+const signOut = () => clerk.signOut({ redirectUrl: '/founders' })
+
+function closeIfAway() {
+  if (!data || Date.now() - lastUsed < AWAY_MS) return
+  loading++
+  gate('<p>Closed while you were away.</p><button class="btn" id="open">Open again</button>')
+  $('open').onclick = () => load()
 }
 
 function loadScript() {
@@ -113,14 +126,14 @@ function showSignIn() {
 /** Our server refused the token though Clerk still has a session: start a new one. */
 function showSignInAgain() {
   gate('<p>Your sign-in has expired.</p><button class="btn" id="out">Sign in again</button>')
-  $('out').onclick = () => clerk.signOut({ redirectUrl: '/founders' })
+  $('out').onclick = signOut
 }
 
 function showDenied() {
   gate(
     '<p>This page is for the founders. Your account can’t open it.</p><button class="btn" id="out">Use another account</button>'
   )
-  $('out').onclick = () => clerk.signOut({ redirectUrl: '/founders' })
+  $('out').onclick = signOut
 }
 
 /** The extra step: a fresh code to the account's email, on top of being signed in. */
@@ -202,12 +215,14 @@ async function load({ freshToken = false } = {}) {
   if (body?.error === 'not_founder') return showDenied()
   if (body?.error === 'needs_code') return showCode()
   if (!response?.ok) {
-    if (!data) return gateWithRetry('The page didn’t load.')
+    // Only a lost connection keeps what's there. A refusal from the server closes the page
+    if (!data || response) return gateWithRetry('The page didn’t load.')
     again?.setAttribute('aria-busy', 'false')
     $('stamp').textContent = `Refresh failed. From ${timeOf(data.at)}`
     return
   }
   data = body
+  lastUsed = Date.now()
   render()
   await loadGithub(turn)
 }
@@ -295,12 +310,14 @@ const SHELL = `
 <section><h2>Finished in both weeks</h2><div id="weeks"></div></section>
 <section><h2>Waitlist</h2><div id="waitlist"></div></section>
 </div>
-<div role="tabpanel" id="p3" aria-labelledby="t3"><p class="dim">Loading from GitHub…</p></div>`
+<div role="tabpanel" id="p3" aria-labelledby="t3"><p class="dim">Loading from GitHub…</p></div>
+<button class="refresh" id="leave">Sign out</button>`
 
 function render() {
   if ($('page').hidden || !$('refresh')) {
     $('page').innerHTML = SHELL
     $('refresh').onclick = () => load()
+    $('leave').onclick = signOut
     const nav = $('page').querySelector('nav')
     TABS.forEach((title, i) => {
       const tab = element('button', '', title)
@@ -768,6 +785,18 @@ ${section(
   $('search').oninput = $('area').onchange = filter
   filter()
 }
+
+for (const use of ['pointerdown', 'keydown', 'scroll'])
+  window.addEventListener(
+    use,
+    () => {
+      closeIfAway()
+      lastUsed = Date.now()
+    },
+    { capture: true, passive: true }
+  )
+document.addEventListener('visibilitychange', closeIfAway)
+setInterval(closeIfAway, 30_000)
 
 // The Back button can bring a page back as it was, names included
 window.addEventListener('pageshow', (event) => {

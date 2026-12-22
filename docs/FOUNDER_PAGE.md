@@ -10,6 +10,8 @@ A private, read-only page for the two founders at `https://app.asrafit.app/found
 2. The account is in `FOUNDER_USER_IDS`. An empty list lets nobody in.
 3. An emailed code or a sign-in within the last 12 hours.
 
+A session opened as someone else from Clerk's dashboard is refused. The page closes after 15 minutes without use, and has a Sign out button.
+
 The page's own files hold no data, so anyone can load the empty page. It stores nothing in the browser.
 
 ## What it shows

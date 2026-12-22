@@ -24,6 +24,9 @@ const WEEK_MS = 7 * DAY_MS
  */
 const ACCOUNTS_PER_QUERY = 5
 
+/** Older accounts could save a name of any length. */
+const MAX_NAME = 80
+
 export const isFounder = internalQuery({
   args: { clerkId: v.string() },
   handler: async (ctx, { clerkId }) => {
@@ -47,7 +50,7 @@ export const accounts = internalQuery({
     )
     return users.map((user) => ({
       id: user._id,
-      name: user.name.trim(),
+      name: user.name.trim().slice(0, MAX_NAME),
       ours: testers.has(user._id) || founderInboxes.has(mailbox(user.email)),
       createdAt: user.createdAt,
       setupAt: user.intakeCompletedAt ?? null,

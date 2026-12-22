@@ -167,7 +167,7 @@ const SAMPLE_ISSUES = [
 
 /** Stands in for Clerk's script: signed in, with a code still to confirm. */
 const FAKE_CLERK = `window.Clerk = {
-  loaded: true, user: { id: 'u' }, load: async () => {}, addListener(fn) { window.__clerkChanged = fn }, signOut() {},
+  loaded: true, user: { id: 'u' }, load: async () => {}, addListener(fn) { window.__clerkChanged = fn }, signOut() { window.__signedOut = true },
   mountSignIn(node) { node.textContent = 'Clerk sign-in' },
   session: {
     getToken: async () => window.__token ?? 'stale',
@@ -225,7 +225,7 @@ async function check(base, out) {
   const { chromium } = await import('playwright-core')
   const browser = await chromium.launch()
   const size = { width: 390, height: 844 }
-  const open = async (state, options = {}) => {
+  const open = async (state, options = {}, fakeClock = false) => {
     const context = await browser.newContext({
       viewport: size,
       timezoneId: 'Asia/Tokyo',
@@ -233,6 +233,7 @@ async function check(base, out) {
     })
     await play(context, state)
     const page = await context.newPage()
+    if (fakeClock) await page.clock.install()
     const problems = []
     page.on('pageerror', (error) => problems.push(error.message))
     page.on('dialog', () => problems.push('a name ran as code'))
@@ -408,6 +409,34 @@ async function check(base, out) {
     ])
     assert.deepEqual(start, [false, '7 days'])
     await shared.context.close()
+
+    // Left open, the page closes by itself; a server that says no closes it too
+    const idle = { data, answer: { json: data } }
+    const left15 = await open(idle, {}, true)
+    const names = () => left15.page.evaluate(() => document.body.textContent.includes('Riley'))
+    const openNames = async () => {
+      await left15.page.getByRole('tab', { name: 'Overview' }).click()
+      await left15.page.locator('#metrics button').nth(1).click()
+      assert.equal(await names(), true)
+    }
+    await openNames()
+    await left15.page.clock.runFor('10:00')
+    await left15.page.keyboard.press('Shift')
+    await left15.page.clock.runFor('10:00')
+    assert.equal(await names(), true, 'the page closed while in use')
+    await left15.page.clock.runFor('06:00')
+    assert.equal(await names(), false, 'names stayed on screen while away')
+    await left15.page.getByRole('button', { name: 'Open again' }).click()
+    await openNames()
+    idle.answer = { status: 503, body: '{"error":"unavailable"}' }
+    await left15.page.getByRole('button', { name: /^Refresh/ }).click()
+    await left15.page.getByText('The page didn’t load').waitFor()
+    assert.equal(await names(), false, 'names stayed on screen after a refusal')
+    idle.answer = { json: data }
+    await left15.page.getByRole('button', { name: 'Try again' }).click()
+    await left15.page.getByRole('button', { name: 'Sign out' }).click()
+    assert.equal(await left15.page.evaluate(() => window.__signedOut), true)
+    await left15.context.close()
 
     // A service that fails reads as unknown, never as zero
     const unknown = { ...data, usage: { status: 'failed' }, launch: { status: 'failed' } }
