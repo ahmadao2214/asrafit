@@ -776,6 +776,8 @@ const OPEN_ONLY_READS: Record<string, (a: Returning) => Record<string, unknown>>
   'onboarding:getOnboardingState': () => ({}),
   'onboarding:shouldShowOnboarding': () => ({}),
   'onboarding:getOnboardingData': () => ({}),
+  'trainingDaysChange:getTrainingDays': () => ({}),
+  'trainingDaysChange:previewTrainingDays': () => ({ days: [1, 3, 5] }),
   'userMaxes:getUserMaxes': () => ({}),
   'userMaxes:getMaxForExercise': (a) => ({ exerciseId: a.exerciseId }),
   'userMaxes:getMaxForExerciseBySlug': () => ({ exerciseSlug: 'back_squat' }),
@@ -878,6 +880,7 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   'onboarding:resetOnboardingForRevisit': () => ({}),
   'scheduleOverrides:setTodayFocus': (a) => ({ templateId: a.templateId }),
   'scheduleOverrides:clearTodayFocus': () => ({}),
+  'trainingDaysChange:saveTrainingDays': () => ({ days: [1, 3, 5], fingerprint: 'x' }),
   'workoutCalendar:moveWorkoutToDate': () => ({
     sourcePhase: 'GPP',
     sourceWeek: 1,

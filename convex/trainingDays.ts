@@ -6,7 +6,8 @@
  * Most programs have one list of days, on the linked intake, for every week.
  * A program can also hold a dated record (`user_programs.trainingDaySets`):
  * each entry starts in a program week and carries on until the next one. The
- * list only grows, oldest first, so past weeks keep the days they had.
+ * entries run oldest first and those that started stay, so past weeks keep the
+ * days they had. One that hasn't started makes way for a newer choice.
  *
  * One rule reads it: the last entry that starts at or before the week (or the
  * date) is in force. A check-in that starts a phase again appends an entry at
@@ -21,7 +22,13 @@ import type { Doc } from './_generated/dataModel'
 import { anchorsAfterCheckIn, phaseAnchor, type CalendarAnchors } from './blockCompletion'
 import { isoDate } from './athleteClock'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
-import { dateToDayNumber, datesInWeek, weekOf, type PlannedWeeks } from '../lib/weeksOnPlan'
+import {
+  dateToDayNumber,
+  datesInWeek,
+  toLocalDayNumber,
+  weekOf,
+  type PlannedWeeks,
+} from '../lib/weeksOnPlan'
 
 export type Phase = 'GPP' | 'SPP' | 'SSP'
 export type ProgramWeek = { phase: Phase; week: number }
@@ -30,7 +37,7 @@ export type TrainingDaySet = NonNullable<Doc<'user_programs'>['trainingDaySets']
 
 export const PHASES: readonly Phase[] = ['GPP', 'SPP', 'SSP']
 
-type DaysProgram = Pick<
+export type DaysProgram = Pick<
   Doc<'user_programs'>,
   | 'currentPhase'
   | 'createdAt'
@@ -39,7 +46,7 @@ type DaysProgram = Pick<
   | 'trainingDaySets'
   | 'nextPhaseDays'
 >
-type DaysIntake = Pick<
+export type DaysIntake = Pick<
   Doc<'intake_responses'>,
   'preferredTrainingDaysPerWeek' | 'selectedTrainingDays'
 > | null
@@ -60,15 +67,15 @@ export function defaultTrainingDays(daysPerWeek: number | undefined): number[] {
   return DEFAULT_TRAINING_DAYS[daysPerWeek ?? 3] ?? DEFAULT_TRAINING_DAYS[3]
 }
 
-const intakeDays = (intake: DaysIntake) =>
+export const intakeDays = (intake: DaysIntake) =>
   intake?.selectedTrainingDays ?? defaultTrainingDays(intake?.preferredTrainingDaysPerWeek)
 
 type DayRecord = Pick<DaysProgram, 'trainingDaySets' | 'nextPhaseDays'>
 
 /** The entries, without one that names no days: it can't place a workout. */
-const daySets = (program: DayRecord) =>
+export const daySets = (program: DayRecord) =>
   (program.trainingDaySets ?? []).filter((set) => set.days.length > 0)
-const nextDays = (program: DayRecord) =>
+export const nextDays = (program: DayRecord) =>
   program.nextPhaseDays?.length ? program.nextPhaseDays : undefined
 
 /**
@@ -83,13 +90,13 @@ function startOfDay(date: Date): Date {
   return result
 }
 
-function addDays(date: Date, days: number): Date {
+export function addDays(date: Date, days: number): Date {
   const result = new Date(date)
   result.setDate(result.getDate() + days)
   return result
 }
 
-function parseDate(iso: string): Date {
+export function parseDate(iso: string): Date {
   const [year, month, day] = iso.split('-').map(Number)
   return new Date(year, month - 1, day)
 }
@@ -131,11 +138,12 @@ function countsFrom(weeksPerPhase: number, workoutsInWeek: (at: ProgramWeek) => 
 }
 
 /** The set in force in a program week: the last one that starts at or before it. */
-function daySetAt(program: DaysProgram, at: ProgramWeek): TrainingDaySet | undefined {
+export function daySetAt(program: DaysProgram, at: ProgramWeek): TrainingDaySet | undefined {
   return daySets(program).findLast((set) => !isBefore(at, set))
 }
 
-function isBefore(a: ProgramWeek, b: ProgramWeek): boolean {
+/** Whether a program week comes before another, in program order. */
+export function isBefore(a: ProgramWeek, b: ProgramWeek): boolean {
   const phases = PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase)
   return phases < 0 || (phases === 0 && a.week < b.week)
 }
@@ -248,7 +256,7 @@ export function inProgram(
  */
 export function changedSlots(program: DaysProgram, intake: DaysIntake) {
   if (!hasDayRecord(program)) return undefined
-  const { workoutsInWeek } = trainingSchedule(program, intake)
+  const schedule = trainingSchedule(program, intake)
   type Slot = { phase: string; week: number; day: number }
   const weekOfSlot = (slot: Slot): ProgramWeek => ({ phase: slot.phase as Phase, week: slot.week })
   return {
@@ -257,46 +265,99 @@ export function changedSlots(program: DaysProgram, intake: DaysIntake) {
      * whatever the athlete trains, so a repeated template week can hold a
      * workout one of its weeks plans and the other doesn't.
      */
-    planned: (slot: Slot) => slot.day <= workoutsInWeek(weekOfSlot(slot)),
+    planned: (slot: Slot) => slot.day <= schedule.workoutsInWeek(weekOfSlot(slot)),
+    /**
+     * Whether a finished workout was an extra: its week, as it was then,
+     * didn't plan its slot. One that didn't save its week's number is from
+     * before days could change, so the first days apply.
+     */
+    wasExtra: ({ slotKey, workoutsInWeek }: { slotKey?: string; workoutsInWeek?: number } = {}) =>
+      !!slotKey && Number(slotKey.split('-')[2]) > (workoutsInWeek ?? intakeDays(intake).length),
     /** Whether its week comes after a change, so the change planned it. */
     afterChange: (slot: Slot) => daySetAt(program, weekOfSlot(slot)) !== undefined,
   }
 }
 
+export type ChangedSlots = NonNullable<ReturnType<typeof changedSlots>>
+
+/** A finished workout, as far as weeks need it. */
+type FinishedWorkout = {
+  startedAt: number
+  completedAt?: number
+  redo?: boolean
+  scalingSnapshot?: { workoutsInWeek?: number }
+}
+
 /**
- * Sunday-to-Saturday weeks (see lib/weeksOnPlan) of an athlete whose days
- * changed. Undefined without a record.
+ * How many whole program weeks finished workouts add up to. Each is a share
+ * of the program week it was planned in, so a week is one when it is done,
+ * whatever dates it ran on and however often a phase is repeated. A workout
+ * from before days could change didn't save its week's number: `perWeek`, by
+ * the first days, applies.
  */
-export function calendarWeeks(program: DaysProgram, intake: DaysIntake) {
+export function weeksOfWorkouts(
+  sessions: readonly Pick<FinishedWorkout, 'scalingSnapshot'>[],
+  perWeek: number
+): number {
+  const weeks = sessions.reduce(
+    (sum, session) => sum + 1 / Math.max(1, session.scalingSnapshot?.workoutsInWeek ?? perWeek),
+    0
+  )
+  // Thirds don't add up to exactly one
+  return Math.floor(weeks + 1e-9)
+}
+
+/**
+ * Sunday-to-Saturday weeks (see lib/weeksOnPlan) of an athlete whose days changed.
+ * Undefined without a record. Pass the finished workouts to judge the weeks
+ * that had one before a check-in.
+ */
+export function calendarWeeks(
+  program: DaysProgram,
+  intake: DaysIntake,
+  finished?: { sessions: readonly FinishedWorkout[]; timezoneOffsetMinutes: number }
+) {
   if (!hasDayRecord(program)) return undefined
   const sets = daySets(program)
-  const daysOn = (date: string) =>
-    sets.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
-  const isPlanned = (date: string) => daysOn(date).includes(parseDate(date).getDay())
+  const daysOn = (date: string, from: readonly TrainingDaySet[] = sets) =>
+    from.findLast((set) => set.startDate <= date)?.days ?? intakeDays(intake)
+  const isPlanned = (date: string, from = sets) =>
+    daysOn(date, from).includes(parseDate(date).getDay())
+  /**
+   * Whether a check-in started this set in a week that already had a workout
+   * of the run before it, whose own week planned another number.
+   */
+  const startedAfterTraining = ({ checkInAt, days }: TrainingDaySet, week: number) =>
+    checkInAt !== undefined &&
+    !!finished?.sessions.some((s) => {
+      const doneAt = s.completedAt ?? s.startedAt
+      return (
+        !s.redo &&
+        doneAt <= checkInAt &&
+        weekOf(toLocalDayNumber(doneAt, finished.timezoneOffsetMinutes)) === week &&
+        (s.scalingSnapshot?.workoutsInWeek ?? intakeDays(intake).length) !== days.length
+      )
+    })
   /**
    * The workouts a week began with, whatever changed after its first one: the
    * days in force on the first date that plans a workout. So days that start
    * on a Monday count for that whole week, unless the old ones had a workout
-   * on the Sunday.
+   * on the Sunday. A check-in can also start new days on the date of a workout
+   * just done: that week still began with the days before it.
    */
   const atStart = (week: number) => {
+    const before = sets.filter((set) => !startedAfterTraining(set, week))
     const dates = datesInWeek(week)
-    return daysOn(dates.find(isPlanned) ?? dates[0]).length
+    return daysOn(dates.find((date) => isPlanned(date, before)) ?? dates[0], before).length
   }
   const weeks = {
-    /**
-     * How many workouts a week held when one done on this day counts towards
-     * the weeks finished: the days in force on the Monday on or before it.
-     * Not the streak's Sunday, or a last workout of the old days on a Sunday
-     * would measure the whole week of the new ones after it.
-     */
-    sizeOn: (day: number) => daysOn(datesInWeek(weekOf(day - 1))[1]).length,
     /**
      * The workouts due in a week, by the days in force on each date. A change
      * after the week's first workout can lower that but never raise it: a
      * check-in after its last one can't add more to it.
      */
-    due: (week: number) => Math.min(atStart(week), datesInWeek(week).filter(isPlanned).length),
+    due: (week: number) =>
+      Math.min(atStart(week), datesInWeek(week).filter((date) => isPlanned(date)).length),
     /** `due` as a list, for History, which counts its weeks on the device. */
     list: (): PlannedWeeks => {
       const changes = sets.map((set) => weekOf(dateToDayNumber(set.startDate)))
@@ -366,7 +427,7 @@ export function daysAfterCheckIn(
     calendarAnchors,
     trainingDaySets: [
       ...(program.trainingDaySets ?? []),
-      { ...first, startDate, days: chosen ?? latest.days },
+      { ...first, startDate, days: chosen ?? latest.days, checkInAt: startedAt },
     ],
     // Clears the field
     nextPhaseDays: undefined,

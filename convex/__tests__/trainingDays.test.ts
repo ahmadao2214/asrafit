@@ -220,6 +220,12 @@ describe('a record of days', () => {
   })
 })
 
+/** The entry a check-in adds also says when it was done. */
+const checkedIn = (day: number, entry: TrainingDaySet) => ({
+  ...entry,
+  checkInAt: date(day, 18).getTime(),
+})
+
 describe('a check-in with a record', () => {
   const change = set('GPP', 3, 21, [1, 2, 4, 6])
   /** The program after a check-in on a day of January. */
@@ -261,7 +267,7 @@ describe('a check-in with a record', () => {
 
   it('a repeat runs the new days from week 1, on its own dates', () => {
     const again = checkIn(program({ trainingDaySets: [change] }), 'GPP', 42)
-    expect(again.trainingDaySets).toEqual([change, set('GPP', 1, 42, change.days)])
+    expect(again.trainingDaySets).toEqual([change, checkedIn(42, set('GPP', 1, 42, change.days))])
     const schedule = trainingSchedule(again, MON_WED_FRI)
     expect(datesOf(schedule, 'GPP', 1)).toEqual([42, 43, 45, 47])
     expect(datesOf(schedule, 'GPP', 3)).toEqual([56, 57, 59, 61])
@@ -315,22 +321,22 @@ describe('a check-in with a record', () => {
   it('days chosen for the next phase start on the check-in date', () => {
     const saved = program({ trainingDaySets: [change], nextPhaseDays: [2, 4] })
     const spp = checkIn(saved, 'SPP', 44)
-    expect(spp.trainingDaySets).toEqual([change, set('SPP', 1, 44, [2, 4])])
+    expect(spp.trainingDaySets).toEqual([change, checkedIn(44, set('SPP', 1, 44, [2, 4]))])
     expect(spp.nextPhaseDays).toBeUndefined()
     const schedule = trainingSchedule(spp, MON_WED_FRI)
     expect(datesOf(schedule, 'GPP', 4)).toEqual([28, 29, 31, 33])
     expect(datesOf(schedule, 'SPP', 1)).toEqual([45, 50])
     // Repeating the phase instead, or starting a new cycle: they apply there
     const again = checkIn(saved, 'GPP', 44)
-    expect(again.trainingDaySets).toEqual([change, set('GPP', 1, 44, [2, 4])])
+    expect(again.trainingDaySets).toEqual([change, checkedIn(44, set('GPP', 1, 44, [2, 4]))])
     expect(trainingSchedule(again, MON_WED_FRI).workoutsInPhase('GPP')).toBe(8)
     const cycle = checkIn({ ...saved, currentPhase: 'SSP' }, 'GPP', 98)
-    expect(cycle.trainingDaySets).toEqual([change, set('GPP', 1, 98, [2, 4])])
+    expect(cycle.trainingDaySets).toEqual([change, checkedIn(98, set('GPP', 1, 98, [2, 4]))])
   })
 
   it('a first choice made for the next phase starts the record', () => {
     const spp = checkIn(program({ nextPhaseDays: [2, 4] }), 'SPP', 44)
-    expect(spp.trainingDaySets).toEqual([set('SPP', 1, 44, [2, 4])])
+    expect(spp.trainingDaySets).toEqual([checkedIn(44, set('SPP', 1, 44, [2, 4]))])
     expect(datesOf(trainingSchedule(spp, MON_WED_FRI), 'GPP', 4)).toEqual([28, 30, 32])
   })
 })

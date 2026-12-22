@@ -5,10 +5,11 @@ import { slotKey, workoutSlotArgs, type LayoutSlot, type SlotRef } from './block
 import { calendarWeeks } from './trainingDays'
 import { advanceFinishedWorkout } from './userPrograms'
 import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
-import { weeklyTarget } from '../lib/weeksOnPlan'
+import { toLocalDayNumber, weeklyTarget, weekOf, weekStart } from '../lib/weeksOnPlan'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { requireSlot, startDoseProfile } from './startPlan'
+import { workoutCounts, type Phase as ProgramPhase } from './trainingDays'
 import { athleteDayArgs } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
 import { getActiveIdentity, getContinuityUser, getCurrentUser } from './authHelpers'
@@ -555,12 +556,16 @@ export const getHistory = query({
 
 /**
  * What History needs before it loads any workouts: where they begin, and the
- * plan its streak and weekly target count against. Reads no exercise logs, so
- * its cost doesn't grow with the athlete's history. Null with no program.
+ * plan its streak and weekly target count against. The only workouts it reads
+ * are those just before a check-in that changed the training days, so its cost
+ * hardly grows with the athlete's history. Null with no program.
  */
 export const getHistoryOutline = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    /** `Date#getTimezoneOffset()` on the device. UTC when missing, as apps from before it was asked for send none. */
+    timezoneOffsetMinutes: v.optional(v.number()),
+  },
+  handler: async (ctx, { timezoneOffsetMinutes = 0 }) => {
     const user = await getContinuityUser(ctx)
     if (!user) return null
     const program = await ctx.db
@@ -583,6 +588,36 @@ export const getHistoryOutline = query({
       .first()
     const starts = [finished?.completedAt, started?.startedAt].filter((t) => t !== undefined)
 
+    // A check-in's new days don't count in a week already trained in, so read
+    // that week's workouts from before it. An older one can lack its finish
+    // time and goes by its start, as everywhere.
+    const beforeCheckIn = async (checkInAt: number) => {
+      const sunday = weekStart(weekOf(toLocalDayNumber(checkInAt, timezoneOffsetMinutes)))
+      const from = sunday * 24 * 60 * 60 * 1000 + timezoneOffsetMinutes * 60 * 1000
+      const mine = () => ctx.db.query('gpp_workout_sessions')
+      const [timed, untimed] = await Promise.all([
+        mine()
+          .withIndex('by_user_completedAt_startedAt', (q) =>
+            q.eq('userId', user._id).gte('completedAt', from).lte('completedAt', checkInAt)
+          )
+          .collect(),
+        mine()
+          .withIndex('by_user_completedAt_startedAt', (q) =>
+            q
+              .eq('userId', user._id)
+              .eq('completedAt', undefined)
+              .gte('startedAt', from)
+              .lte('startedAt', checkInAt)
+          )
+          .collect(),
+      ])
+      return [...timed, ...untimed]
+    }
+    const checkIns = (program.trainingDaySets ?? []).flatMap((set) => set.checkInAt ?? [])
+    const sessions = (await Promise.all(checkIns.map(beforeCheckIn)))
+      .flat()
+      .filter((s) => s.userProgramId === program._id && s.status === 'completed')
+
     const intake = program.intakeResponseId ? await ctx.db.get(program.intakeResponseId) : null
     return {
       userProgramId: program._id,
@@ -590,7 +625,7 @@ export const getHistoryOutline = query({
         intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3)
       ),
       /** Only once the athlete's days have changed, in place of `workoutsPerWeek`. */
-      plannedWeeks: calendarWeeks(program, intake)?.list(),
+      plannedWeeks: calendarWeeks(program, intake, { sessions, timezoneOffsetMinutes })?.list(),
       pausedAt: program.pausedAt,
       /** When the first session sits on the calendar. Null with none. */
       firstAt: starts.length > 0 ? Math.min(...starts) : null,
@@ -1080,6 +1115,11 @@ export const startSession = mutation({
     const savedPick = (cascade?.slotOverrides ?? plan.completion.override?.slotOverrides)?.find(
       (pick) => slotKey(pick) === scheduledKey
     )
+    // The week of the slot the session is saved under, a Redo's included
+    const week = {
+      phase: (plan.slot?.phase as ProgramPhase | undefined) ?? userProgram.currentPhase,
+      week: plan.slot?.week ?? userProgram.currentWeek,
+    }
     const scalingSnapshot = {
       categoryId: profile.categoryId,
       yearsOfExperience: profile.yearsOfExperience,
@@ -1088,6 +1128,7 @@ export const startSession = mutation({
       // A Redo keeps its slot too: it fills nothing (`redo`), but that copy's
       // review can then show it
       slotKey: plan.slot && slotKey(plan.slot),
+      workoutsInWeek: workoutCounts(userProgram, plan.completion.intake).workoutsInWeek(week),
       fallbackFor: savedPick?.templateId !== template._id ? savedPick?.templateId : undefined,
       phase: template.phase,
       ageGroup: normalizeAgeGroup(profile.ageGroup),

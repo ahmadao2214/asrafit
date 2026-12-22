@@ -113,7 +113,10 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   const today = dayOf(now.getTime())
   const thisMonth = monthOf(today)
 
-  const outline = useQuery(api.gppWorkoutSessions.getHistoryOutline, user ? {} : 'skip')
+  const outline = useQuery(
+    api.gppWorkoutSessions.getHistoryOutline,
+    user ? { timezoneOffsetMinutes: now.getTimezoneOffset() } : 'skip'
+  )
   // The one session Today offers to resume; every other unfinished one is listed here
   const resumable = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
   const resumableId = resumable?._id ?? null

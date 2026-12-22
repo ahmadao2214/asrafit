@@ -111,18 +111,21 @@ export async function loadProgramCompletion(
   type Session = (typeof counted)[number]
   // An extra, done before the athlete's days planned that workout, is history:
   // it can't fill the slot a change of days has given the workout since. Its
-  // own slot tells. Older sessions didn't save one, and they all came before
-  // any change, so they can't fill a slot that only exists because of one.
+  // own slot tells, and how many workouts its week planned then. A slot the
+  // days no longer plan, from an earlier run of the phase, fills no repeat
+  // either. Older sessions saved no slot, and they all came before any change,
+  // so they can't fill a slot that only exists because of one.
   const isExtra = (session: Session, layout: LayoutSlot[]) => {
     if (!changed || !plannedKeys) return false
     const key = session.scalingSnapshot?.slotKey
-    if (key) return !plannedKeys.has(key)
+    if (key) return !plannedKeys.has(key) || changed.wasExtra(session.scalingSnapshot)
     const slots = layout.filter((slot) => slot.templateId === session.templateId)
     return slots.length > 0 && slots.every((s) => changed.planned(s) && changed.afterChange(s))
   }
   const recorded = new Map<string, Session>()
   for (const session of counted) {
     const key = session.scalingSnapshot?.slotKey
+    if (key && plannedKeys?.has(key) && changed?.wasExtra(session.scalingSnapshot)) continue
     if (key) recorded.set(key, session)
   }
 
@@ -268,7 +271,7 @@ export async function loadProgramCompletion(
       }
       return logged
         .filter((s) => s.redo && s.templateId === own.templateId && isHere(s))
-        .reduce((last, s) => (finishedAt(s) > finishedAt(last) ? s : last), own)
+        .reduce((last, s) => (finishedAt(s) >= finishedAt(last) ? s : last), own)
     },
     /** Done for where the athlete is now (see isWorkoutDone). */
     isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),
