@@ -17,6 +17,8 @@ jest.mock('../../lib/firstRunStorage', () => ({
     return jest.requireActual('../../jest/firstRunTestUtils').testDraft.current
   },
 }))
+// The real package keeps a port open, so Jest never exits.
+jest.mock('@clerk/clerk-expo', () => ({ useUser: () => ({ isLoaded: true, user: null }) }))
 jest.mock('convex/react', () => ({
   useQuery: (fn: unknown) =>
     jest.requireActual('convex/server').getFunctionName(fn) === 'sports:list'
