@@ -590,6 +590,7 @@ describe('Node test split between bun test and Jest', () => {
     for (const bad of ['0', '1.5', '--randomize', undefined]) {
       expect(() => takeProcesses(['--processes', bad])).toThrow('--processes needs')
     }
+    expect(() => takeProcesses(['--processes=4'])).toThrow('with a space')
   })
 
   it('fails when one of several processes fails, and still shows every log', () => {
@@ -606,6 +607,8 @@ describe('Node test split between bun test and Jest', () => {
     const bad = run('--processes', '2', '-t', 'exactly 3 core lifts', ...files)
     expect(bad.status).toBe(1)
     expect(bad.stdout).toContain('process 1 of 2')
+    // Bun's own output, not only the runner's headings.
+    expect(bad.stdout).toContain('should contain exactly 3 core lifts')
     expect(bad.stdout).toContain('FAILED in process 2 of 2')
   }, 30_000)
 })

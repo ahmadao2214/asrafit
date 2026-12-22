@@ -124,6 +124,9 @@ export function selectFiles(files, patterns) {
 
 // Takes our own `--processes <n>` out of the args; the rest goes to bun test.
 export function takeProcesses(argv) {
+  if (argv.some((arg) => arg.startsWith('--processes='))) {
+    throw new Error('Write --processes <n>, with a space.')
+  }
   const at = argv.indexOf('--processes')
   if (at === -1) return { processes: 1, rest: argv }
   const processes = Number(argv[at + 1])
@@ -141,10 +144,18 @@ export function splitFiles(files, count) {
   return groups
 }
 
-// Holds a process's output until it ends, so the logs don't mix.
+// Holds a process's output until it ends, so the logs don't mix. A hung process is
+// killed before the CI job's own 3-minute limit, so its log still gets printed.
+const PROCESS_TIMEOUT_MS = 90_000
+
 function runGroup(args) {
   return new Promise((resolve) => {
-    const child = spawn('bun', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn('bun', args, {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: PROCESS_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    })
     const chunks = []
     child.stdout.on('data', (chunk) => chunks.push(chunk))
     child.stderr.on('data', (chunk) => chunks.push(chunk))
