@@ -1,8 +1,8 @@
 import React from 'react'
-import { BackHandler } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 
 let mockProgram: any
 let mockCoreLifts: any[] | undefined = []
@@ -215,34 +215,21 @@ describe('TrainingSciencePage', () => {
     )
   })
 
-  it('handles Android hardware Back to close Understanding your numbers in place', () => {
-    const listeners: Array<() => boolean | null | undefined> = []
-    const spy = jest
-      .spyOn(BackHandler, 'addEventListener')
-      .mockImplementation((_event, handler) => {
-        const fn = handler as unknown as () => boolean | null | undefined
-        listeners.push(fn)
-        return {
-          remove: () => {
-            const idx = listeners.indexOf(fn)
-            if (idx >= 0) listeners.splice(idx, 1)
-          },
-        }
-      })
+  it('Android Back closes Understanding your numbers, then goes to Profile', () => {
+    const back = mockAndroidBack()
     try {
       const { getByTestId, queryByTestId } = renderPage()
       fireEvent.press(getByTestId('training-science-numbers-row'))
       expect(queryByTestId('training-science')).toBeNull()
-      expect(listeners).toHaveLength(1)
-      let handled: boolean | null | undefined = false
-      act(() => {
-        handled = listeners[0]()
-      })
-      expect(handled).toBe(true)
+      expect(back.press()).toBe(true)
       expect(getByTestId('training-science')).toBeTruthy()
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/profile')
       expect(mockBack).not.toHaveBeenCalled()
     } finally {
-      spy.mockRestore()
+      back.restore()
     }
   })
 

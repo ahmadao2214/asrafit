@@ -1,0 +1,34 @@
+# Regression for #446 (Android): Back closed the app from Workout details, with or
+# without a sheet open. Back closes an open sheet first, and with none open it goes
+# to the screen this one was opened from. Android only: iOS has no Back button.
+# The runner passes PERSONA_EMAIL for an onboarded persona and VERIFY_URL=native
+# (see sign-in.yaml). Nothing is started, logged or saved.
+appId: com.offseason.asrafit
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/_dismiss-anr.yaml
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- tapOn:
+    id: sign-in-email-input
+- inputText: ${PERSONA_EMAIL}
+- hideKeyboard
+- tapOn:
+    id: sign-in-send-code
+- extendedWaitUntil:
+    visible:
+      id: sign-in-code-input-digit-0
+    timeout: 30000
+- tapOn:
+    id: sign-in-code-input-digit-0
+- inputText: "424242"
+- hideKeyboard
+- tapOn:
+    id: sign-in-verify-code
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- runFlow: subflows/_back-from-screens.yaml
+- runFlow: ../subflows/_evidence-stop.yaml

@@ -3,6 +3,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react-
 import { TamaguiProvider } from 'tamagui'
 import { ConvexError } from 'convex/values'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 
 const mockReplace = jest.fn()
 const mockNavigate = jest.fn()
@@ -252,5 +253,20 @@ describe('App Settings: Delete account', () => {
       fireEvent.press(screen.getByTestId('delete-account-back'))
     })
     expect(screen.getByTestId('delete-account-step-explain')).toBeTruthy()
+  })
+})
+
+describe('App Settings: Android Back', () => {
+  let back: ReturnType<typeof mockAndroidBack>
+  beforeEach(() => {
+    jest.clearAllMocks()
+    back = mockAndroidBack()
+  })
+  afterEach(() => back.restore())
+
+  it('goes to Profile, like the on-screen Back', async () => {
+    await renderScreen()
+    expect(back.press()).toBe(true)
+    expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/profile')
   })
 })

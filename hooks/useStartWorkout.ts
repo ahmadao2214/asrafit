@@ -1,13 +1,15 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 import type { Doc, Id } from '../convex/_generated/dataModel'
 import { analytics } from '../lib/analytics'
+import { pauseInBackground } from '../lib/backgroundPause'
 import { PAUSED_SESSION_MESSAGE } from '../lib/sessionTiming'
 import { startErrorMessage } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
 import type { WorkoutSlot } from '../lib/workoutSlot'
+import { useScreenFocused } from './useScreenFocused'
 
 export interface StartWorkoutRequest {
   template: Pick<Doc<'program_templates'>, '_id' | 'phase' | 'week' | 'day'>
@@ -36,12 +38,23 @@ export interface StartWorkoutRequest {
  * the slot it now sits in when a slot was named (starting a later workout
  * moves it to today's). Shared
  * by Workout detail and Today's Start Workout, so both start the same way.
- * A failure warns and leaves the athlete where they are.
+ * A failure warns and leaves the athlete where they are. An athlete who leaves the screen before
+ * the session starts isn't pulled into it: it is paused, for them to resume.
  */
 export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlot) => void) {
   const [starting, setStarting] = useState(false)
   // A second press before the first settles is ignored
   const inFlight = useRef(false)
+  const focused = useScreenFocused()
+  const left = useRef(false)
+  useEffect(() => {
+    if (!focused) left.current = true
+    // Closing the screen is leaving it too (Back in a browser)
+    return () => {
+      left.current = true
+    }
+  }, [focused])
+  const pauseSession = useMutation(api.gppWorkoutSessions.pauseSession)
   const startSession = useMutation(api.gppWorkoutSessions.startSession)
   const setTodayFocus = useMutation(api.scheduleOverrides.setTodayFocus)
 
@@ -61,6 +74,7 @@ export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlo
         return
       }
       inFlight.current = true
+      left.current = false
       setStarting(true)
       try {
         const period = analytics.capturePeriod
@@ -87,8 +101,14 @@ export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlo
             has_custom_order: !!exerciseOrder?.length,
           })
         }
-        if (slot) toExecute(result.sessionId, result.slot ?? slot)
-        else toExecute(result.sessionId)
+        if (left.current) {
+          const { sessionId } = result
+          pauseInBackground(sessionId, () => pauseSession({ sessionId }))
+        } else if (slot) {
+          toExecute(result.sessionId, result.slot ?? slot)
+        } else {
+          toExecute(result.sessionId)
+        }
       } catch (error) {
         console.error('Failed to start workout')
         alert(startErrorMessage(error))
@@ -97,7 +117,7 @@ export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlo
         setStarting(false)
       }
     },
-    [setTodayFocus, startSession, toExecute]
+    [setTodayFocus, startSession, pauseSession, toExecute]
   )
 
   return { starting, start }
