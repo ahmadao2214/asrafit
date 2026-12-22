@@ -315,10 +315,11 @@ url: ${VERIFY_URL}
                 duration: 600
       - assertVisible:
           id: "settings-copy-prompt|Copy setup prompt"
+      # The address can just fit at the bottom while its hint is still clipped.
       - repeat:
           while:
             notVisible:
-              id: settings-address
+              id: settings-address-hint
           times: 4
           commands:
             - swipe:
