@@ -105,6 +105,25 @@ describe('pausing a workout from Exit', () => {
     jest.useRealTimers()
   })
 
+  it('keeps the saved sets when the pause sends no set log (#446)', async () => {
+    const { asAthlete, ids } = await setup()
+    const args = { sessionId: ids.sessionId }
+    const exercises = [
+      { exerciseId: ids.goblet, completed: false, skipped: false, sets: [logged(), fresh()] },
+      { exerciseId: ids.rdl, completed: false, skipped: false, sets: [fresh(), fresh()] },
+    ]
+    await asAthlete.mutation(api.gppWorkoutSessions.updateProgress, { ...args, exercises })
+    const before = await asAthlete.query(api.gppWorkoutSessions.getById, args)
+
+    // Back while the workout screen loads: it hasn't read the log yet
+    await asAthlete.mutation(api.gppWorkoutSessions.pauseSession, args)
+
+    const paused = await asAthlete.query(api.gppWorkoutSessions.getById, args)
+    expect(paused?.pausedAt).toBeDefined()
+    expect(paused?.exercises).toEqual(before?.exercises)
+    expect(paused?.exercises[0].sets[0].completed).toBe(true)
+  })
+
   it('keeps the logged sets when the athlete exits and resumes (regression)', async () => {
     const { asAthlete, ids } = await setup()
     const exercises = [

@@ -341,7 +341,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   )
 
   /** Exit pauses: the logged sets are saved and Today offers Resume. */
-  const { pauseAndExit } = execution
+  const { pauseAndExit, pauseUnloaded } = execution
   /**
    * The pause didn't save, so leaving would lose the sets not yet saved. Stay
    * on the workout and say so; saving has started again.
@@ -458,8 +458,8 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
    * Pause, and before the first lift pause and go back to the workout, so the
    * route is never left with the clock running. On the summary Back does
    * what Done does (the session is already completed); with the check-in
-   * offered, what "I'll do it later" does. While the session loads there is
-   * nothing to pause yet, so it goes to Today.
+   * offered, what "I'll do it later" does. While the session loads, it
+   * pauses and goes to Today.
    */
   const handleHardwareBack = useCallback(() => {
     if (editingSet !== null) setEditingSet(null)
@@ -467,8 +467,20 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
     else if (status === 'execute') setOverlay('pause')
     else if (status === 'warmup' || status === 'empty') void onLeaveToWorkout()
     else if (status === 'finished' && checkInPhase === undefined) void onDone()
-    else navigation.toToday()
-  }, [editingSet, overlay, status, onLeaveToWorkout, checkInPhase, navigation, onDone])
+    else {
+      if (status === 'loading') pauseUnloaded()
+      navigation.toToday()
+    }
+  }, [
+    editingSet,
+    overlay,
+    status,
+    onLeaveToWorkout,
+    checkInPhase,
+    navigation,
+    onDone,
+    pauseUnloaded,
+  ])
 
   // The editor may be correcting a different set from the one due next.
   const setIndex = editingSet ?? nextSetIndex(sets)

@@ -599,6 +599,19 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [pause, elapsedSecondsNow, completions, sessionId, currentPayload, exerciseOrder, template]
   )
 
+  /**
+   * Leaving before the session has loaded: stop its clock, which started with the session.
+   * It sends no set log, since this screen hasn't read one, so the saved sets stand. The
+   * athlete doesn't wait for it, and the session doesn't resume when it loads after this.
+   */
+  const pauseUnloaded = useCallback(() => {
+    if (!sessionId || session === null || session?.status === 'completed') return
+    endedRef.current = true
+    pauseSession({ sessionId: sessionId as SessionId }).catch((error) =>
+      console.warn('Failed to pause workout:', error)
+    )
+  }, [sessionId, session, pauseSession])
+
   const currentExercise = queue.current
   const previousSets = useMemo(
     () => previousSetsFor(lastCompletedSession?.exercises, currentExercise?.exerciseId),
@@ -651,5 +664,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     complete,
     saveState,
     pauseAndExit,
+    pauseUnloaded,
   }
 }

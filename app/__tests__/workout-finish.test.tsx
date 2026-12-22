@@ -40,6 +40,8 @@ let mockCalendar: any = null
 const mockComplete = jest.fn().mockResolvedValue({ success: true })
 const mockAdvance = jest.fn().mockResolvedValue({})
 const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
+const mockPause = jest.fn().mockResolvedValue({ success: true })
+const mockResume = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 
 jest.mock('convex/react', () => ({
@@ -50,6 +52,8 @@ jest.mock('convex/react', () => ({
       completeSession: mockComplete,
       advanceToNextDay: mockAdvance,
       updateProgress: mockUpdateProgress,
+      pauseSession: mockPause,
+      resumeSession: mockResume,
     })[name] ?? jest.fn().mockResolvedValue(undefined),
 }))
 
@@ -314,15 +318,46 @@ describe('Finishing a workout', () => {
     }
   })
 
-  it('Android Back goes to Today while the session loads, not out of the app', () => {
+  it('Android Back while the session loads stops its clock and goes to Today', async () => {
+    const { unmount } = renderLastLift()
+    const loaded = mockSession
+    unmount()
     mockSession = undefined
     const back = mockAndroidBack()
     try {
+      const view = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+      await act(async () => {
+        expect(back.press()).toBe(true)
+      })
+      // No set log: the screen hasn't read one, and an empty one would overwrite the saved sets
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_1' }]])
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+
+      // The screen stays mounted under Today: the session landing now must not start the clock
+      mockSession = { ...loaded, pausedAt: Date.now(), pauseReason: 'exit' }
+      await act(async () => {
+        view.rerender(<WorkoutExecutionScreen />)
+      })
+      expect(mockResume).not.toHaveBeenCalled()
+    } finally {
+      back.restore()
+    }
+  })
+
+  it('Android Back while the session loads still goes to Today when the pause fails', async () => {
+    mockSession = undefined
+    mockPause.mockRejectedValueOnce(new Error('offline'))
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const back = mockAndroidBack()
+    try {
       render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
-      expect(back.press()).toBe(true)
+      await act(async () => {
+        expect(back.press()).toBe(true)
+      })
       expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
     } finally {
       back.restore()
+      warn.mockRestore()
     }
   })
 
