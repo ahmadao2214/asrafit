@@ -308,8 +308,8 @@ export function useWorkoutDetailScreen(
               // Template order, like the saved records (see useSessionReviewScreen)
               plan: orderedMainExercises(templateExercises, mainTemplateIndices(templateExercises)),
             }),
-            // Redo, where the phase still allows it
-            onDoAgain: isPhaseUnlocked ? () => void start() : undefined,
+            // Redo, where the phase and the athlete's level still allow it
+            onDoAgain: isPhaseUnlocked && !template.aboveLevel ? () => void start() : undefined,
           }
         : null,
   }

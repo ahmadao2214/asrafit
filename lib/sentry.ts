@@ -7,6 +7,7 @@ import {
   sanitizeSentryUser,
   type ResolvedSentryConfig,
 } from './sentryPii'
+import { registerSentryReplay, sentryReplayIntegrations } from './sentryReplay'
 
 export interface BoundaryErrorContext {
   boundary: string
@@ -90,15 +91,17 @@ export function initSentry(): ResolvedSentryConfig {
     enableStallTracking: false,
     // Youth 14-17 privacy posture: never collect default PII, screenshots,
     // view hierarchies (which contain athlete names/notes), or Sentry replays.
+    // Replay for adults who said yes has its own native start (lib/sentryReplay.native.ts).
     sendDefaultPii: false,
     attachScreenshot: false,
     attachViewHierarchy: false,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
-    integrations: [Sentry.expoRouterIntegration()],
+    integrations: [Sentry.expoRouterIntegration(), ...sentryReplayIntegrations()],
     beforeSend: scrubSentryEvent,
     beforeBreadcrumb: scrubSentryBreadcrumb,
   })
+  registerSentryReplay(config)
 
   initialized = true
   return config

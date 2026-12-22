@@ -44,8 +44,12 @@ describe('sessionReplayGate', () => {
     expect(activeReplayProvider(ADULT_WEB)).toBe('posthog')
     expect(activeReplayProvider({ ...ADULT_WEB, ageGroup: '36+' })).toBe('posthog')
     expect(activeReplayProvider(ADULT_IOS)).toBe('sentry')
-    expect(activeReplayProvider({ ...ADULT_IOS, platform: 'android' })).toBe('sentry')
     expect(shouldRecordSessionReplay(ADULT_WEB)).toBe(true)
+  })
+
+  it('never records on Android, or offers it there, until a build can do it safely', () => {
+    expect(activeReplayProvider({ ...ADULT_IOS, platform: 'android' })).toBe(null)
+    expect(canShowSessionReplayOptIn({ ...SHOW_INPUT, platform: 'android' })).toBe(false)
   })
 
   it('never lets a yes to one provider start the other', () => {
@@ -99,7 +103,7 @@ describe('sessionReplayGate', () => {
 
   it('offers the Settings switch only to adults with intake done, analytics on, in a build with replay on', () => {
     expect(canShowSessionReplayOptIn(SHOW_INPUT)).toBe(true)
-    expect(canShowSessionReplayOptIn({ ...SHOW_INPUT, platform: 'android' })).toBe(true)
+    expect(canShowSessionReplayOptIn({ ...SHOW_INPUT, platform: 'ios' })).toBe(true)
     expect(canShowSessionReplayOptIn({ ...SHOW_INPUT, ageGroup: '14-17' })).toBe(false)
     expect(canShowSessionReplayOptIn({ ...SHOW_INPUT, ageGroup: undefined })).toBe(false)
     expect(canShowSessionReplayOptIn({ ...SHOW_INPUT, envEnabled: false })).toBe(false)

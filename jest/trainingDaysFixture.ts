@@ -55,7 +55,15 @@ export async function setup(
     nextPhaseDays,
     days = [1, 3, 5],
     start: firstDay = 7,
-  }: { weeksPerPhase?: number; nextPhaseDays?: number[]; days?: number[]; start?: number } = {}
+    otherLevels = [],
+  }: {
+    weeksPerPhase?: number
+    nextPhaseDays?: number[]
+    days?: number[]
+    start?: number
+    /** Levels beside the athlete's Moderate that have a plan too, named "Novice W1D2". */
+    otherLevels?: readonly ('Novice' | 'Advanced')[]
+  } = {}
 ) {
   clock.now = at(firstDay, 9)
   const t = convexTest(schema, modules)
@@ -104,29 +112,32 @@ export async function setup(
       tags: ['squat'],
     })
     const templates: Record<string, Id<'program_templates'>> = {}
-    for (const phase of ['GPP', 'SPP', 'SSP'] as const) {
-      for (let week = 1; week <= 4; week++) {
-        for (let day = 1; day <= 7; day++) {
-          const name = `${phase === 'GPP' ? '' : `${phase} `}W${week}D${day}`
-          templates[name] = await ctx.db.insert('program_templates', {
-            gppCategoryId: 2,
-            phase,
-            skillLevel: 'Moderate',
-            week,
-            day,
-            name,
-            estimatedDurationMinutes: 30,
-            exercises: [
-              {
-                exerciseId,
-                sets: 1,
-                reps: '10',
-                restSeconds: 60,
-                orderIndex: 0,
-                section: 'main' as const,
-              },
-            ],
-          })
+    for (const skillLevel of ['Moderate', ...otherLevels] as const) {
+      const level = skillLevel === 'Moderate' ? '' : `${skillLevel} `
+      for (const phase of ['GPP', 'SPP', 'SSP'] as const) {
+        for (let week = 1; week <= 4; week++) {
+          for (let day = 1; day <= 7; day++) {
+            const name = `${level}${phase === 'GPP' ? '' : `${phase} `}W${week}D${day}`
+            templates[name] = await ctx.db.insert('program_templates', {
+              gppCategoryId: 2,
+              phase,
+              skillLevel,
+              week,
+              day,
+              name,
+              estimatedDurationMinutes: 30,
+              exercises: [
+                {
+                  exerciseId,
+                  sets: 1,
+                  reps: '10',
+                  restSeconds: 60,
+                  orderIndex: 0,
+                  section: 'main' as const,
+                },
+              ],
+            })
+          }
         }
       }
     }

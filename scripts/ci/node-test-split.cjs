@@ -24,6 +24,8 @@ const JEST_RN_ROOTS = [
 const JEST_NODE_FILES = [
   // Real Chromium startup and five flows took 17s of the 30s serial Bun budget.
   'scripts/verify/pw-runner.test.mjs',
+  // Runs PostHog's recorder in real Chromium.
+  'lib/__tests__/webReplayPrivacy.test.ts',
   // The shipped landing demo also runs in real Chromium.
   'landing/workout.test.mjs',
   // @jest-environment jsdom

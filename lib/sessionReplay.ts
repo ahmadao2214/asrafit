@@ -14,7 +14,7 @@ const NOOP_RECORDER: ReplayRecorder = { start: () => {}, stop: () => {} }
 
 /**
  * Both recorders do nothing until their provider's integration registers one:
- * Sentry's for iOS and Android (#288), PostHog's for web (#289).
+ * Sentry's for iOS (#288), PostHog's for web (#289).
  */
 const recorders: Record<ReplayProvider, ReplayRecorder> = {
   sentry: NOOP_RECORDER,
@@ -28,6 +28,12 @@ interface ActiveRecording {
 }
 
 let active: ActiveRecording | null = null
+
+/** What the gate last allowed, so a recording can come back after a sheet closes. */
+let allowed: ActiveRecording | null = null
+
+/** Open sheets. Nothing records while there is one. */
+let suspensions = 0
 
 /**
  * Withdrawals waiting for the server. While a provider is held nothing starts
@@ -49,7 +55,12 @@ function stopActive() {
  * null. A different account stops the old recording before any new one starts.
  */
 export function syncSessionReplay(provider: ReplayProvider | null, accountId: string | null): void {
-  const next = provider && accountId && holds[provider] === 0 ? { provider, accountId } : null
+  allowed = provider && accountId && holds[provider] === 0 ? { provider, accountId } : null
+  apply()
+}
+
+function apply() {
+  const next = suspensions === 0 ? allowed : null
   if (active && next && active.provider === next.provider && active.accountId === next.accountId) {
     return
   }
@@ -69,12 +80,29 @@ export function holdSessionReplay(
   providers: readonly ReplayProvider[] = ['sentry', 'posthog']
 ): () => void {
   for (const provider of providers) holds[provider] += 1
-  if (active && holds[active.provider] > 0) stopActive()
+  if (allowed && holds[allowed.provider] > 0) allowed = null
+  apply()
   let released = false
   return () => {
     if (released) return
     released = true
     for (const provider of providers) holds[provider] -= 1
+  }
+}
+
+/**
+ * Stops recording while a sheet is open, and returns what ends that. A sheet
+ * can hold a feedback form or a set's numbers over a screen that may be recorded.
+ */
+export function suspendSessionReplay(): () => void {
+  suspensions += 1
+  apply()
+  let resumed = false
+  return () => {
+    if (resumed) return
+    resumed = true
+    suspensions -= 1
+    apply()
   }
 }
 
@@ -106,6 +134,8 @@ export function registerReplayRecorder(
 /** Test-only reset. */
 export function __resetSessionReplayForTests(): void {
   active = null
+  allowed = null
+  suspensions = 0
   holds.sentry = 0
   holds.posthog = 0
   recorders.sentry = NOOP_RECORDER
