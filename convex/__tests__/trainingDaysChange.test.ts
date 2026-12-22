@@ -1253,6 +1253,17 @@ describe('changing days again and again', () => {
       `W${mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)}D${slot.day}`
     const names = new Map(Object.entries(s.templates).map(([name, id]) => [String(id), name]))
     const shared = (list: { on: number }[]) => new Set(list.map((w) => w.on)).size < list.length
+    /** Start as the app does, naming the slot, or as an installed build that names none. */
+    const train = async ({ name, phase, week, day }: WorkoutSlot & { name: string }) => {
+      if (pick(3) === 0) return s.train(name, on)
+      clock.now = at(on)
+      const { sessionId } = await s.me.mutation(api.gppWorkoutSessions.startSession, {
+        templateId: s.templates[name],
+        slot: { phase, week, day },
+        ...dayOf(on),
+      })
+      return s.finish(sessionId)
+    }
     /** Refused moves, swaps and starts are the app's own rules at work. */
     const attempt = async (act: () => Promise<unknown>) => {
       try {
@@ -1279,7 +1290,7 @@ describe('changing days again and again', () => {
         if (kind < 3) {
           const next = list.find((w) => w.on >= on) ?? list[0]
           on = Math.max(on, next.on)
-          await s.train(next.name, on)
+          await train(next)
         } else if (kind === 3) {
           // Any workout of the catalog: early, or an extra
           await s.train(`W${1 + pick(4)}D${1 + pick(7)}`, on)
@@ -1360,7 +1371,7 @@ describe('changing days again and again', () => {
         return { wrong, saved: 1 }
       }
       on = Math.max(on, next.on)
-      await s.train(next.name, on)
+      await train(next)
     }
     const { sessions } = await s.everything()
     const counted = sessions.filter((x) => !x.redo && x.templateSnapshot?.phase === 'GPP').length

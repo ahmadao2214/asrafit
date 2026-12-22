@@ -952,11 +952,13 @@ function completedInBlock(
       (s.completedAt ?? s.startedAt) >= blockStartedAt
     ) {
       done.set(s.templateId, (done.get(s.templateId) ?? 0) + 1)
+      // A redo adds nothing here, though it is saved with its slot
+      if (s.redo) continue
       const slot = s.scalingSnapshot?.slotKey
       const key = slot && (wasExtra?.(s.scalingSnapshot) ? `extra ${slot}` : slot)
       if (key)
         slotsDone.set(s.templateId, (slotsDone.get(s.templateId) ?? new Set<string>()).add(key))
-      else if (!s.redo) withoutSlot.set(s.templateId, (withoutSlot.get(s.templateId) ?? 0) + 1)
+      else withoutSlot.set(s.templateId, (withoutSlot.get(s.templateId) ?? 0) + 1)
     }
   }
   let count = 0

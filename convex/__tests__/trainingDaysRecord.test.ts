@@ -459,6 +459,47 @@ describe('one copy of a repeated workout, with a record', () => {
     }).toEqual({ ...own, [week]: sessionId })
   })
 
+  it('an extra stays history when a start names the slot planned since', async () => {
+    const s = await setup(undefined)
+    await s.train('W4D4', 8)
+    await s.change({ trainingDaySets: [FOUR_FROM_WEEK_3] })
+    const { sessionId, slot } = await open(s, 'W4D4', gpp(4, 4), 33)
+    expect(slot).toEqual(gpp(4, 4))
+    expect(await s.t.run((ctx) => ctx.db.get(sessionId))).toMatchObject({
+      scalingSnapshot: { slotKey: 'GPP-4-4', workoutsInWeek: 4 },
+    })
+    await s.finish(sessionId)
+    expect((await s.t.run((ctx) => ctx.db.get(sessionId)))?.redo).not.toBe(true)
+    expect(await doneWeeks(s, 'W4D4', 33)).toEqual([4, 4])
+    // It moved the athlete on both times, so it counts both times
+    await s.endPhase('GPP')
+    expect((await s.status())?.completionStats).toMatchObject({ expected: 14, completed: 2 })
+  })
+
+  it('a named slot saves how many workouts its own week plans, for a redo too', async () => {
+    const s = await setup([FOUR_FROM_WEEK_3], { weeksPerPhase: 5 })
+    for (const [name, day] of WEEKS_1_AND_2) await s.train(name, day)
+    const saved = async (slot: Slot, day: number) => {
+      const { sessionId } = await open(s, 'W2D1', slot, day)
+      await s.finish(sessionId)
+      const session = (await s.t.run((ctx) => ctx.db.get(sessionId)))!
+      const { slotKey, workoutsInWeek } = session.scalingSnapshot!
+      return [slotKey, workoutsInWeek, !!session.redo]
+    }
+    expect(await saved(gpp(3, 1), 21)).toEqual(['GPP-3-1', 4, false])
+    expect(await saved(gpp(2, 1), 23)).toEqual(['GPP-2-1', 3, true])
+  })
+
+  it('a redo never stands for a skipped workout at the check-in', async () => {
+    const s = await setup(undefined)
+    await s.train('W1D1', 7)
+    await s.forgetSlots()
+    await s.change({ trainingDaySets: [FOUR_FROM_WEEK_3] })
+    await s.finish((await open(s, 'W1D1', gpp(1, 1), 8)).sessionId)
+    await s.endPhase('GPP')
+    expect((await s.status())?.completionStats).toMatchObject({ expected: 14, completed: 1 })
+  })
+
   it("an extra still open when the days change isn't the new week's copy", async () => {
     const s = await setup(undefined, { weeksPerPhase: 5 })
     const { sessionId } = await s.start('W2D4', 15)
