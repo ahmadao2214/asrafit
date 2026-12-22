@@ -12,7 +12,10 @@ import {
   earnedSkillLevel,
   NO_STARTING_WORKOUT_MESSAGE,
   isAboveLevel,
+  lastYearsAnswer,
+  LEVEL_UNAVAILABLE_MESSAGE,
   programShape,
+  skillLevelFromYears,
   trainingYears,
   type SkillLevel,
 } from './programShape'
@@ -32,10 +35,12 @@ import {
 } from './trainingDays'
 import { clearOfMoves } from './trainingDaysChange'
 import { loadProgramCompletion } from './programCompletion'
+import { slotKey } from './blockCompletion'
 import { endAccessUnlessEligible } from './assistantAccess'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
+import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
 import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
 import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
@@ -390,22 +395,26 @@ export const getIntakeHistory = query({
 // MUTATIONS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Day 1 must be startable using the same selection rules as a real session. */
+/** A new plan starts here; a level change starts where the athlete is. */
+const FIRST_WORKOUT = { phase: 'GPP' as Doc<'user_programs'>['currentPhase'], week: 1, day: 1 }
+
+/** The workout must be startable using the same selection rules as a real session. */
 async function hasStartingTemplate(
   ctx: MutationCtx,
   gppCategoryId: number,
   skillLevel: SkillLevel,
-  yearsOfExperience: number
+  yearsOfExperience: number,
+  at = FIRST_WORKOUT
 ): Promise<boolean> {
   const first = await ctx.db
     .query('program_templates')
     .withIndex('by_assignment', (q) =>
       q
         .eq('gppCategoryId', gppCategoryId)
-        .eq('phase', 'GPP')
+        .eq('phase', at.phase)
         .eq('skillLevel', skillLevel)
-        .eq('week', 1)
-        .eq('day', 1)
+        .eq('week', at.week)
+        .eq('day', at.day)
     )
     .first()
   if (!first || !first.exercises.some((row) => !isWarmupExercise(row))) return false
@@ -669,6 +678,157 @@ export const completeIntake = mutation({
           ? 'Program created successfully'
           : 'Skill level updated via re-assessment',
     }
+  },
+})
+
+/** The plan for a level holds a workout everywhere the athlete's plan does now. */
+async function levelFillsPlan(
+  ctx: MutationCtx,
+  program: Doc<'user_programs'>,
+  skillLevel: SkillLevel
+): Promise<boolean> {
+  const slotsAt = async (level: SkillLevel) => {
+    const templates = await ctx.db
+      .query('program_templates')
+      .withIndex('by_category_skill', (q) =>
+        q.eq('gppCategoryId', program.gppCategoryId).eq('skillLevel', level)
+      )
+      .collect()
+    return new Set(templates.map(slotKey))
+  }
+  const [now, next] = await Promise.all([slotsAt(program.skillLevel), slotsAt(skillLevel)])
+  return [...now].every((slot) => next.has(slot))
+}
+
+/**
+ * Carry the athlete's swaps, and today's pick, over to the same workouts at
+ * the new level. A pick already done or open is dropped: its session holds it.
+ */
+async function relevelPicks(
+  ctx: MutationCtx,
+  program: Doc<'user_programs'>,
+  skillLevel: SkillLevel
+) {
+  const completion = await loadProgramCompletion(ctx, program)
+  const { override } = completion
+  if (!override) return
+  const atLevel = async (id: Id<'program_templates'>) => {
+    const template = await ctx.db.get(id)
+    if (!template) return undefined
+    // The first one, as loadProgramCompletion picks a slot's own workout
+    const match = await ctx.db
+      .query('program_templates')
+      .withIndex('by_assignment', (q) =>
+        q
+          .eq('gppCategoryId', template.gppCategoryId)
+          .eq('phase', template.phase)
+          .eq('skillLevel', skillLevel)
+          .eq('week', template.week)
+          .eq('day', template.day)
+      )
+      .first()
+    return match?._id
+  }
+  const slotOverrides = await Promise.all(
+    override.slotOverrides.map(async (o) => {
+      const templateId = await atLevel(o.templateId)
+      return templateId ? [{ ...o, templateId }] : []
+    })
+  )
+  const picked = override.todayFocusTemplateId
+  const started =
+    picked !== undefined &&
+    (completion.isWorkoutDone(picked) ||
+      (await ctx.db
+        .query('gpp_workout_sessions')
+        .withIndex('by_user_status', (q) =>
+          q.eq('userId', program.userId).eq('status', 'in_progress')
+        )
+        .filter((q) => q.eq(q.field('templateId'), picked))
+        .first()) !== null)
+  const focus = picked && !started ? await atLevel(picked) : undefined
+  await ctx.db.patch(override._id, {
+    slotOverrides: slotOverrides.flat(),
+    todayFocusTemplateId: focus,
+    todayFocusSetAt: focus && override.todayFocusSetAt,
+    updatedAt: Date.now(),
+  })
+}
+
+/**
+ * Correct the experience answer from Profile (#385). The level follows from
+ * the answer by the First Run's own rule, so Advanced still needs the years
+ * (ADVANCED_MIN_TRAINING_YEARS).
+ *
+ * Every workout not started moves to the new level. A finished or open one
+ * stays as it is and keeps its slot (loadProgramCompletion), and the phase,
+ * week and day don't move. The answer is a record of its own, which
+ * `trainingYears` counts from; the program stays linked to its intake, whose
+ * sport, days, season and check-in still hold.
+ *
+ * Saving the answer already on file writes nothing, so a repeat is safe.
+ */
+export const changeExperience = mutation({
+  args: {
+    experience: v.union(v.literal('new'), v.literal('1-2'), v.literal('3+')),
+    // The account the sheet opened for: a save that lands after another account
+    // signed in is refused instead of changing that account's plan.
+    expectedUserId: v.id('users'),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    if (user._id !== args.expectedUserId) {
+      throw new ConvexError('This change was for another account.')
+    }
+    const program = await programForUser(ctx, user._id)
+    const intakes = await ctx.db
+      .query('intake_responses')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .collect()
+    const answer = lastYearsAnswer(intakes)
+    const intake = intakes.find((i) => i._id === program?.intakeResponseId) ?? answer
+    if (!program || !intake) {
+      throw new ConvexError('You need a training plan before you can change this.')
+    }
+
+    const previousSkillLevel = program.skillLevel
+    if (yearsChoiceFor((answer ?? intake).yearsOfExperience) === args.experience) {
+      return { changed: false, previousSkillLevel, skillLevel: previousSkillLevel }
+    }
+
+    const yearsOfExperience = yearsForChoice(args.experience)
+    const skillLevel = skillLevelFromYears(yearsOfExperience)
+    const now = Date.now()
+    if (skillLevel !== previousSkillLevel) {
+      const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+      const ready =
+        (await levelFillsPlan(ctx, program, skillLevel)) &&
+        (await hasStartingTemplate(ctx, program.gppCategoryId, skillLevel, yearsOfExperience, {
+          phase: program.currentPhase,
+          week: mapUserWeekToTemplateWeek(program.currentWeek, weeksPerPhase),
+          day: program.currentDay,
+        }))
+      if (!ready) throw new ConvexError(LEVEL_UNAVAILABLE_MESSAGE)
+      await relevelPicks(ctx, program, skillLevel)
+      await ctx.db.patch(program._id, { skillLevel, updatedAt: now })
+    }
+    await ctx.db.insert('intake_responses', {
+      userId: user._id,
+      sportId: intake.sportId,
+      yearsOfExperience,
+      preferredTrainingDaysPerWeek: intake.preferredTrainingDaysPerWeek,
+      selectedTrainingDays: intake.selectedTrainingDays,
+      equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
+      weeksUntilSeason: intake.weeksUntilSeason,
+      assignedGppCategoryId: program.gppCategoryId,
+      assignedSkillLevel: skillLevel,
+      ageGroup: intake.ageGroup ?? program.ageGroup,
+      intakeType: 'correction',
+      previousSkillLevel,
+      skillLevelChanged: skillLevel !== previousSkillLevel,
+      completedAt: now,
+    })
+    return { changed: true, previousSkillLevel, skillLevel }
   },
 })
 
@@ -1278,11 +1438,17 @@ export const completeReassessment = mutation({
     const newSkillLevel = earned ?? previousSkillLevel
     const skillLevelChanged = earned !== null
 
+    // The athlete can have corrected their experience since the linked intake
+    const answers = await ctx.db
+      .query('intake_responses')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .collect()
+
     // Create intake_responses record for this reassessment
     const intakeResponseId = await ctx.db.insert('intake_responses', {
       userId: user._id,
       sportId: intake?.sportId ?? ('' as any), // Should always have intake
-      yearsOfExperience: intake?.yearsOfExperience ?? 0,
+      yearsOfExperience: (lastYearsAnswer(answers) ?? intake)?.yearsOfExperience ?? 0,
       // The days the program began with, even when the program holds a dated
       // record: they still place the weeks before its first entry, and never
       // the ones after (see trainingDays.ts)

@@ -104,6 +104,24 @@ describe('Profile Training info rows (#384)', () => {
     expect(getByTestId('profile-experience-explanation')).toBeTruthy()
   })
 
+  it('opens the editor from Experience, not an explanation, once it can be changed (#385)', () => {
+    const onEditExperience = jest.fn()
+    const { getByTestId, queryByTestId } = render(
+      <ProfileScreen
+        sport="Basketball"
+        scheme="whiteboard"
+        profile={SAMPLE_PROFILE}
+        onEditExperience={onEditExperience}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    const row = getByTestId('profile-experience')
+    expect(row.props.accessibilityLabel).toBe('Experience, 1–2 years')
+    fireEvent.press(row)
+    expect(onEditExperience).toHaveBeenCalledTimes(1)
+    expect(queryByTestId('profile-experience-explanation')).toBeNull()
+  })
+
   it('drops the link when Training Science is not wired', () => {
     const { getByTestId, queryByTestId } = renderProfile()
     fireEvent.press(getByTestId('profile-category'))
