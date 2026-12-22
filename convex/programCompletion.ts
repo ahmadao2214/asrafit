@@ -143,6 +143,8 @@ export async function loadProgramCompletion(
     layout.map((slot) => [slotKey(slot), slot.templateId as Id<'program_templates'>])
   )
   const templateAt = (slot: SlotRef) => layoutByKey.get(slotKey(slot))
+  // Every workout logged in this block, Redos included
+  const logged = sessions.filter((s) => countsAsDone({ ...s, redo: undefined }, program))
 
   return {
     slotOverrides,
@@ -159,10 +161,32 @@ export async function loadProgramCompletion(
     /** Completed sessions that count as progress (no Redos, this block only). */
     sessions: counted,
     /** Every workout logged in this block, Redos included (for history). */
-    logged: sessions.filter((s) => countsAsDone({ ...s, redo: undefined }, program)),
+    logged,
     /** The session that did this slot, if it is done. */
     sessionFor: (slot: SlotRef) => done.get(slotKey(slot)),
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),
+    /** The slot, if it holds this workout now, after the athlete's own swaps. */
+    slotHolding: (slot: SlotRef, templateId: string) =>
+      layout.find((s) => slotKey(s) === slotKey(slot) && s.templateId === String(templateId)),
+    /**
+     * The latest time a done slot's workout was done there: its own session,
+     * or a Redo of it. A Redo saved without a slot repeats the copy finished
+     * last before it began.
+     */
+    lastSessionFor: (slot: SlotRef) => {
+      const own = done.get(slotKey(slot))
+      if (!own) return undefined
+      const finishedAt = (s: Session) => s.completedAt ?? s.startedAt
+      const copies = [...done]
+        .filter(([, s]) => s.templateId === own.templateId)
+        .sort(([, a], [, b]) => finishedAt(b) - finishedAt(a))
+      const redone = (redo: Session) =>
+        redo.scalingSnapshot?.slotKey ??
+        copies.find(([, s]) => finishedAt(s) <= redo.startedAt)?.[0]
+      return logged
+        .filter((s) => s.redo && s.templateId === own.templateId && redone(s) === slotKey(slot))
+        .reduce((last, s) => (finishedAt(s) > finishedAt(last) ? s : last), own)
+    },
     /** Done for where the athlete is now (see isWorkoutDone). */
     isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),
     /** A confirmed swap may put the open workout after another repeat. */

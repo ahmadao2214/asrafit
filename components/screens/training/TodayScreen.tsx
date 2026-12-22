@@ -5,6 +5,7 @@ import { Text, XStack, YStack } from 'tamagui'
 import { formatWorkoutClock } from '../../../hooks/useSessionClock'
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { pregameTicker } from '../../../lib/today'
+import type { WorkoutSlot } from '../../../lib/workoutSlot'
 import type {
   CheckInData,
   PhasePreviewRow,
@@ -68,7 +69,7 @@ export interface TodayScreenProps {
   /** The warm-up row on the board: opens the warm-up sheet. */
   onOpenWarmup?: () => void
   /** A row of the schedule under the board; Up next is the first. */
-  onOpenUpNext?: (templateId?: string) => void
+  onOpenUpNext?: (templateId?: string, slot?: WorkoutSlot) => void
   onOpenCheckIn?: () => void
   /** No program yet: start the setup. */
   onGetStarted?: () => void
@@ -337,7 +338,7 @@ function TodayInner({
                 sub: schedule[0].meta.split(' · ').find((part) => /\bmin\b/.test(part)) ?? null,
                 testID: `${testID}-up-next`,
                 ref: onOpenUpNext ? workoutRef : undefined,
-                onPress: () => onOpenUpNext?.(schedule[0].templateId),
+                onPress: () => onOpenUpNext?.(schedule[0].templateId, schedule[0].slot),
                 accessibilityLabel: `Up next: ${schedule[0].dayName} ${schedule[0].date}, ${schedule[0].name}, ${schedule[0].meta}`,
               }
             : null

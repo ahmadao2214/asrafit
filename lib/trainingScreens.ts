@@ -13,6 +13,7 @@ import { phaseStep, phaseWord, programWeek } from './sportScreen'
 import { activeSeconds } from './sessionTiming'
 import { countMainExercises, todayHeading } from './today'
 import type { PhaseName } from './todayScorebug'
+import type { WorkoutSlot } from './workoutSlot'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONTRACT
@@ -65,6 +66,8 @@ export interface UpNextData {
   /** "40 min · 5 exercises" */
   readonly meta: string
   readonly templateId?: string
+  /** Which week's copy of the workout, for a phase that repeats it. */
+  readonly slot?: WorkoutSlot
   /** For the OFF DAY readout. */
   readonly exerciseCount?: number
 }
@@ -169,6 +172,8 @@ export type SeasonWeekStatus = 'done' | 'current' | 'upcoming'
 export interface SeasonSession {
   readonly key: string
   readonly templateId: string
+  /** Which week's copy of the workout, for a phase that repeats it. */
+  readonly slot?: WorkoutSlot
   /** "WED" */
   readonly day: string
   readonly date: number
@@ -403,6 +408,8 @@ export interface TodayWorkoutInput {
   name: string
   estimatedDurationMinutes?: number
   exercises: readonly PrescriptionInput[]
+  /** The copy it is (an older backend sends none). */
+  slot?: WorkoutSlot | null
 }
 
 /** `api.gppWorkoutSessions.getCurrentSession` (and `getSessionForTemplate`). */
@@ -583,6 +590,11 @@ function toPhase(phase: Phase | string): Phase {
   return phase === 'SPP' || phase === 'SSP' ? phase : 'GPP'
 }
 
+/** A calendar workout's plan slot. */
+function slotOf(workout: Pick<CalendarWorkoutInput, 'phase' | 'week' | 'day'>): WorkoutSlot {
+  return { phase: toPhase(workout.phase), week: workout.week, day: workout.day }
+}
+
 function isMain(ex: { section?: string; notes?: string }): boolean {
   return ex.section !== 'warmup' && !(!ex.section && ex.notes === 'Warmup')
 }
@@ -635,17 +647,33 @@ export function workoutSlotsDone(
  * server only reports a completion that counts where the athlete is now), or
  * when its program slots are, from the calendar. The latest session alone
  * can't say: a redo the athlete discarded leaves an abandoned session on a
- * workout that is done, and Start would begin another redo.
+ * workout that is done, and Start would begin another redo. When the server
+ * names the copy, only that slot counts, not the workout's other weeks.
  */
 export function todayWorkoutDone(
-  workout: Pick<TodayWorkoutInput, '_id'>,
+  workout: Pick<TodayWorkoutInput, '_id' | 'slot'>,
   state: Pick<ProgramStateInput, 'phase' | 'week'>,
   session: { status: string } | null | undefined,
   calendar?: CalendarDataInput | null
 ): boolean {
   if (session?.status === 'in_progress') return false
   if (session?.status === 'completed') return true
+  if (workout.slot) return slotDone(calendar, workout.slot)
   return workoutSlotsDone(calendar, workout._id, state) === true
+}
+
+/** Whether one plan slot is done, from the program calendar. */
+function slotDone(calendar: CalendarDataInput | null | undefined, slot: WorkoutSlot): boolean {
+  return Object.values(calendar ?? {}).some((date) =>
+    date.workouts.some(
+      (w) =>
+        w.isCompleted &&
+        !w.loggedOnly &&
+        w.phase === slot.phase &&
+        w.week === slot.week &&
+        w.day === slot.day
+    )
+  )
 }
 
 /** Today's session as the route reads it: its status, and once logged, its totals. */
@@ -748,6 +776,7 @@ export function upcomingFrom(
         exerciseCount: workout.exerciseCount,
       }),
       templateId: workout.templateId,
+      slot: slotOf(workout),
       exerciseCount: workout.exerciseCount > 0 ? workout.exerciseCount : undefined,
     })
     if (out.length >= count) break
@@ -958,6 +987,7 @@ export function seasonFrom(input: {
       entry.sessions.push({
         key: `${iso}-${week}-${w.day}`,
         templateId: w.templateId,
+        slot: slotOf(w),
         day: DAY_SHORT[date.getDay()].toUpperCase(),
         date: date.getDate(),
         dateLabel: shortDateLabel(date),
@@ -1237,11 +1267,7 @@ export function weekScheduleFrom(input: {
         canMove: !fixed,
         ...(fixed ? { fixed } : {}),
         templateId: workout.templateId,
-        slot: {
-          phase: toPhase(workout.phase),
-          week: workout.week,
-          day: workout.day,
-        },
+        slot: slotOf(workout),
       })
     }
   }
@@ -1485,11 +1511,7 @@ export function monthScheduleFrom(input: {
         exerciseCount: workout.exerciseCount,
       }),
       templateId: workout.templateId,
-      slot: {
-        phase: toPhase(workout.phase),
-        week: workout.week,
-        day: workout.day,
-      },
+      slot: slotOf(workout),
       // The workout under way (or paused) stays on its day, as on the Week view.
       canMove:
         !workout.isCompleted && !workout.isLocked && !workout.isInProgress && iso >= todayISO,

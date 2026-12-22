@@ -51,7 +51,10 @@ const track = jest.spyOn(analytics, 'track')
 const mockSetFocus = jest.fn().mockResolvedValue(undefined)
 const mockPush = jest.fn()
 const mockNavigate = jest.fn()
-let mockParams: { id: string; from?: string; sheet?: string } = { id: 'template_1' }
+const mockSetParams = jest.fn()
+let mockParams: { id: string; from?: string; sheet?: string; slot?: string } = { id: 'template_1' }
+// Every call a query got, by name
+let mockArgs: Record<string, unknown[]> = {}
 const mockBack = jest.fn()
 
 jest.mock('convex/react', () => ({
@@ -59,6 +62,7 @@ jest.mock('convex/react', () => ({
     name: string,
     args: { equipmentSetup?: { mode: string }; restoreIndices?: number[] }
   ) => {
+    ;(mockArgs[name] ??= []).push(args)
     if (name === 'getWorkoutWithScaling' && args?.equipmentSetup?.mode === 'home') {
       return args.restoreIndices?.includes(1) ? mockQueries.original : mockQueries.home
     }
@@ -93,6 +97,7 @@ jest.mock('expo-router', () => ({
     back: mockBack,
     push: mockPush,
     navigate: mockNavigate,
+    setParams: mockSetParams,
     replace: jest.fn(),
     canGoBack: () => true,
     canDismiss: () => false,
@@ -123,6 +128,7 @@ import {
   openWorkoutFromProgram,
   resetProgramReturn,
 } from '../../lib/programReturn'
+import { PAUSED_SESSION_MESSAGE } from '../../lib/sessionTiming'
 import { athleteDayOf } from '../../lib/trainingScreens'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
@@ -137,6 +143,7 @@ describe('Workout detail', () => {
     jest.clearAllMocks()
     resetProgramReturn()
     mockParams = { id: 'template_1' }
+    mockArgs = {}
     mockQueries = {
       getWorkoutWithScaling: template,
       getUnlockedPhases: { phases: ['GPP'] },
@@ -407,6 +414,114 @@ describe('Workout detail', () => {
     mockQueries.getWorkoutWithScaling = { ...template, week: 4, scheduledWeek: 5 }
     const { getByTestId } = renderRoute()
     expect(getByTestId('workout-detail-context')).toHaveTextContent('Build · Week 5')
+  })
+
+  describe("one week's copy of a repeated workout", () => {
+    const week3 = { phase: 'GPP', week: 3, day: 1 }
+    const copy = { ...template, scheduledWeek: 3, slot: week3 }
+    const slotsSent = () =>
+      Object.fromEntries(
+        Object.entries(mockArgs).map(([name, calls]) => [
+          name,
+          calls.filter((args) => args !== 'skip' && (args as { slot?: unknown }).slot),
+        ])
+      )
+    const press = async (view: ReturnType<typeof renderRoute>, testID: string) => {
+      await act(async () => {
+        fireEvent.press(view.getByTestId(testID))
+      })
+    }
+
+    beforeEach(() => {
+      mockParams = { id: 'template_1', from: 'program', slot: 'GPP-3-1' }
+      mockQueries.getWorkoutWithScaling = copy
+    })
+
+    it("shows that week and names the copy in every call, Today's focus and Start included", async () => {
+      mockQueries.getTodayWorkout = { _id: 'template_2' }
+      mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false, slot: week3 })
+      const view = renderRoute()
+      expect(view.getByTestId('workout-detail-context')).toHaveTextContent('Build · Week 3')
+      const last = (name: string) => mockArgs[name].filter((args) => args !== 'skip').at(-1)
+      expect(last('getWorkoutWithScaling')).toMatchObject({ slot: week3 })
+      expect(last('getSessionForTemplate')).toEqual({ templateId: 'template_1', slot: week3 })
+      expect(last('getLastCompletedSessionForTemplate')).toEqual({
+        templateId: 'template_1',
+        slot: week3,
+      })
+      await press(view, 'workout-detail-primary')
+      expect(mockSetFocus).toHaveBeenCalledWith({ templateId: 'template_1', slot: week3 })
+      expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ slot: week3 }))
+      expect(mockSetParams).not.toHaveBeenCalled()
+    })
+
+    it('sends no slot to an older backend, and still starts the workout', async () => {
+      mockQueries.getTodayWorkout = { _id: 'template_2' }
+      mockQueries.getWorkoutWithScaling = template
+      const view = renderRoute()
+      await press(view, 'workout-detail-primary')
+      expect(Object.values(slotsSent()).flat()).toEqual([])
+      expect(mockSetFocus).toHaveBeenCalledWith({ templateId: 'template_1' })
+      expect(mockStart).toHaveBeenCalledWith({
+        ...athleteDayOf(new Date()),
+        templateId: 'template_1',
+        exerciseOrder: undefined,
+      })
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(mockSetParams).not.toHaveBeenCalled()
+    })
+
+    it('names no copy when none was opened (History)', async () => {
+      mockParams = { id: 'template_1' }
+      const view = renderRoute()
+      await press(view, 'workout-detail-primary')
+      expect(Object.values(slotsSent()).flat()).toEqual([])
+      expect(mockStart.mock.calls[0][0]).not.toHaveProperty('slot')
+    })
+
+    it('follows a workout that Start moved to today', async () => {
+      const today = { phase: 'GPP', week: 2, day: 2 }
+      mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false, slot: today })
+      const view = renderRoute()
+      await press(view, 'workout-detail-primary')
+      expect(mockSetParams).toHaveBeenCalledWith({ slot: 'GPP-2-2' })
+      expect(mockSetParams.mock.invocationCallOrder[0]).toBeLessThan(
+        mockPush.mock.invocationCallOrder[0]
+      )
+    })
+
+    it("resumes the open session's own copy when the link still names the slot it left", async () => {
+      const today = { phase: 'GPP', week: 2, day: 2 }
+      mockQueries.getWorkoutWithScaling = { ...copy, slot: today }
+      mockQueries.getSessionForTemplate = { _id: 'session_9', status: 'in_progress' }
+      mockQueries.getById = { template: copy }
+      const view = renderRoute()
+      expect(view.getAllByRole('button', { name: 'Resume Workout' })).toHaveLength(1)
+      await press(view, 'workout-detail-primary')
+      expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ slot: today }))
+    })
+
+    it("offers no Resume for another week's paused copy, and starts nothing over it", async () => {
+      mockQueries.getCurrentSession = {
+        _id: 'session_7',
+        templateId: 'template_1',
+        status: 'in_progress',
+        templateSnapshot: { name: 'Lower Body Foundation' },
+      }
+      mockQueries.getSessionForTemplate = null
+      const view = renderRoute()
+      expect(view.queryByRole('button', { name: 'Resume Workout' })).toBeNull()
+      const alertSpy = jest.fn()
+      const originalAlert = global.alert
+      global.alert = alertSpy
+      try {
+        await press(view, 'workout-detail-primary')
+      } finally {
+        global.alert = originalAlert
+      }
+      expect(alertSpy).toHaveBeenCalledWith(PAUSED_SESSION_MESSAGE)
+      expect(mockStart).not.toHaveBeenCalled()
+    })
   })
 
   it('lists the lifts with their scaled prescription and load, and the warm-up as one row', () => {

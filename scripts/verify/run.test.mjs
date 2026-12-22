@@ -10,6 +10,7 @@ import {
   archiveAttemptEvidence,
   assertFirstRun,
   assertReassessment,
+  assertRepeatedWeek,
   assertWorkoutLoop,
   cleanupPending,
   createSignupPersona,
@@ -630,6 +631,7 @@ describe('persona modes', () => {
     expect(needsInspect('workout-exit-resume')).toBe(false)
     expect(needsInspect('first-run')).toBe(true)
     expect(needsInspect('workout-loop')).toBe(true)
+    expect(needsInspect('repeated-week')).toBe(true)
     expect(needsInspect('reassessment')).toBe(true)
   })
 
@@ -776,6 +778,25 @@ describe('persona modes', () => {
       /sessionCount, sessionStatus, allMainExercisesLogged/
     )
     expect(() => assertWorkoutLoop('', email)).toThrow(/no inspect output/)
+  })
+
+  it("requires the last session to have finished week 3's own copy, not week 2's or a redo", () => {
+    const email = 'e2e.1+clerk_test@example.com'
+    const check = (last) =>
+      assertRepeatedWeek(
+        JSON.stringify({ found: true, sessions: [{ status: 'completed' }, last] }),
+        email
+      )
+    const finished = { status: 'completed', slotKey: 'GPP-3-1', redo: false }
+    expect(check(finished)).toEqual({
+      lastStatus: 'completed',
+      lastSlot: 'GPP-3-1',
+      lastRedo: false,
+    })
+    expect(() => check({ ...finished, slotKey: 'GPP-2-2' })).toThrow(/\(lastWeek\)/)
+    expect(() => check({ ...finished, redo: true })).toThrow(/\(lastRedo\)/)
+    expect(() => check({ ...finished, status: 'in_progress' })).toThrow(/\(lastStatus\)/)
+    expect(() => assertRepeatedWeek('', email)).toThrow(/no inspect output/)
   })
 
   it('requires a saved GPP week 1 day 1 program and the first launch after the First Run', () => {

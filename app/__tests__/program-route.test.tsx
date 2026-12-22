@@ -429,7 +429,7 @@ describe('Program route', () => {
     expect(getByTestId('program-month-date-25').props.accessibilityLabel).toBe('Wed, Nov 25, Today')
     expect(getByTestId('program-month-date-16').props.accessibilityLabel).toBe('Mon, Nov 16, Done')
     fireEvent.press(getByText('Upper Push/Pull'))
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5?from=program')
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5?from=program&slot=GPP-2-2')
   })
 
   it("opens a scrubbed week's schedule on the calendar week it falls in, and comes back to it", () => {
@@ -483,7 +483,7 @@ describe('Program route', () => {
     expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
     // A session opened from the card: Back from it finds the same week
     fireEvent.press(getByLabelText(/^Mon, Nov 30, Lower Body Foundation/))
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t7?from=program')
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t7?from=program&slot=GPP-3-1')
     blur()
     expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
     // Back from the workout's detail

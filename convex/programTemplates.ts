@@ -21,6 +21,8 @@ import {
 import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
 import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
+import { slotForClient, slotKey, workoutSlotArgs } from './blockCompletion'
+import { loadProgramCompletion } from './programCompletion'
 
 /**
  * Program Templates - The Logic Engine
@@ -532,6 +534,9 @@ export const getWorkoutWithScaling = query({
     templateId: v.id('program_templates'),
     // The athlete's day, as Start gets it, so a cascade lands the same way
     ...athleteDayArgs,
+    // The copy the athlete opened, when the phase repeats the workout. The
+    // answer's `slot` tells the app this backend takes one (useScaledWorkout)
+    ...workoutSlotArgs,
   },
   handler: async (ctx, args) => {
     const user = await getContinuityUser(ctx)
@@ -563,7 +568,16 @@ export const getWorkoutWithScaling = query({
       .query('gpp_workout_sessions')
       .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
       .first()
-    const open = openSession?.templateId === template._id ? openSession : null
+    const completion = await loadProgramCompletion(ctx, userProgram)
+    // A slot that no longer holds the workout is read as if none was named
+    const opened = args.slot && completion.slotHolding(args.slot, template._id)
+    const openSlot =
+      openSession?.templateId === template._id ? completion.openSlot(openSession) : undefined
+    const open =
+      openSession?.templateId === template._id &&
+      (!opened || (openSlot && slotKey(openSlot) === slotKey(opened)))
+        ? openSession
+        : null
     const { plan, profile: fresh } = await startDoseProfile(
       ctx,
       user._id,
@@ -571,10 +585,12 @@ export const getWorkoutWithScaling = query({
       template,
       args,
       // An open workout is resumed, which never cascades
-      { skipCascade: !!open }
+      { skipCascade: !!open, completion, slot: opened }
     )
     // The slot it fills: an open workout's own, as the calendar marks it
-    const slot = open ? plan.completion.openSlot(open) : plan.slot
+    const slot = open ? openSlot : plan.slot
+    // The copy on screen: the one opened, before Start moves it to today
+    const shown = opened ?? slot
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
     const ageGroup = normalizeAgeGroup(open?.scalingSnapshot?.ageGroup ?? fresh.ageGroup)
@@ -621,7 +637,8 @@ export const getWorkoutWithScaling = query({
         swapsForTemplate(template.exercises, equipment.swaps)
       ),
       // The plan week the workout is scheduled in (user week), for headings
-      scheduledWeek: slot?.week ?? template.week,
+      scheduledWeek: shown?.week ?? template.week,
+      slot: slotForClient(shown),
       // The length of the dose shown, not of the template's own numbers
       estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
       // Scaling context for reference (used internally)

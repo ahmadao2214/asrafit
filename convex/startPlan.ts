@@ -7,7 +7,14 @@
  */
 import type { QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
-import { slotOnDate, type LayoutSlot } from './blockCompletion'
+import { ConvexError } from 'convex/values'
+import {
+  SLOT_MOVED_MESSAGE,
+  slotOnDate,
+  type LayoutSlot,
+  type WorkoutSlot,
+} from './blockCompletion'
+import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { athleteToday, type AthleteDay } from './athleteClock'
 import { getWorkoutForDate } from './workoutCalendar'
@@ -15,13 +22,7 @@ import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMappin
 import { athleteDoseProfile } from './doses'
 import type { DoseProfile } from './intensityScaling'
 
-type CalendarPhase = 'GPP' | 'SPP' | 'SSP'
-
-interface WorkoutSlot {
-  phase: CalendarPhase
-  week: number
-  day: number
-}
+type CalendarPhase = WorkoutSlot['phase']
 
 const PHASE_ORDER: CalendarPhase[] = ['GPP', 'SPP', 'SSP']
 
@@ -51,11 +52,16 @@ export interface StartCascade {
   existingOverride: Doc<'user_schedule_overrides'> | null
   slotOverrides: Doc<'user_schedule_overrides'>['slotOverrides']
   affectedSlots: number
+  /** Today's slot, which takes the started workout. */
+  startsIn: WorkoutSlot
 }
 
 export interface StartPlan {
   completion: ProgramCompletion
-  /** Done for where the athlete is now: logged, fills no slot (see isWorkoutDone). */
+  /**
+   * Already done: logged, fills no slot. With a slot named, that slot is done;
+   * without one, the workout is for where the athlete is now (isWorkoutDone).
+   */
   redo: boolean
   /** The schedule change Start makes first, or null when it changes nothing. */
   cascade: StartCascade | null
@@ -66,17 +72,35 @@ export interface StartPlan {
 }
 
 /**
+ * The slot a start names, checked: in an unlocked phase of this program and
+ * holding that workout now. A done one is fine: starting it is a Redo of it.
+ */
+export function requireSlot(
+  program: Doc<'user_programs'>,
+  completion: ProgramCompletion,
+  slot: WorkoutSlot,
+  templateId: Id<'program_templates'>
+): LayoutSlot {
+  if (!isPhaseUnlocked(program, slot.phase)) throw new ConvexError(PHASE_LOCKED_MESSAGE)
+  const held = completion.slotHolding(slot, templateId)
+  if (!held) throw new ConvexError(SLOT_MOVED_MESSAGE)
+  return held
+}
+
+/**
  * Starting a workout scheduled later than today moves it to today's slot and
  * shifts the workouts in between down one slot ("Start = Swap"). Not over a
  * done slot or one moved to another date, and never when it would hand a
- * finished session to a different slot. Null when nothing moves.
+ * finished session to a different slot. Null when nothing moves. The workout
+ * comes from the slot named, or from the first one that holds it.
  */
 async function cascadeFor(
   ctx: QueryCtx,
   program: Doc<'user_programs'>,
   templateId: Id<'program_templates'>,
   completion: ProgramCompletion,
-  day: AthleteDay
+  day: AthleteDay,
+  opened?: LayoutSlot
 ): Promise<StartCascade | null> {
   const intake = await ctx.db.get(program.intakeResponseId)
   if (!intake) return null
@@ -105,7 +129,10 @@ async function cascadeFor(
 
   // Which slot currently holds the selected workout
   let selectedSlot: WorkoutSlot | null = null
-  for (const phase of PHASE_ORDER) {
+  if (opened && opened.day <= workoutsPerWeek) {
+    selectedSlot = { ...opened, phase: opened.phase as CalendarPhase }
+  }
+  for (const phase of opened ? [] : PHASE_ORDER) {
     for (let week = 1; week <= weeksPerPhase && !selectedSlot; week++) {
       for (let d = 1; d <= workoutsPerWeek; d++) {
         const slot: WorkoutSlot = { phase, week, day: d }
@@ -178,28 +205,34 @@ async function cascadeFor(
     existingOverride,
     slotOverrides: newSlotOverrides,
     affectedSlots: slotsInRange.length,
+    startsIn: slotsInRange[0],
   }
 }
 
 /**
  * The plan for starting this workout now. Pass `skipCascade` as Start does,
- * and the completion if it is loaded.
+ * and the completion if it is loaded. `slot` is the copy the athlete opened
+ * (see slotHolding): the start is about that copy and no other.
  */
 export async function planStart(
   ctx: QueryCtx,
   program: Doc<'user_programs'>,
   template: Pick<Doc<'program_templates'>, '_id' | 'phase' | 'week' | 'day'>,
   day: AthleteDay,
-  options: { skipCascade?: boolean; completion?: ProgramCompletion } = {}
+  options: { skipCascade?: boolean; completion?: ProgramCompletion; slot?: LayoutSlot } = {}
 ): Promise<StartPlan> {
   const completion = options.completion ?? (await loadProgramCompletion(ctx, program))
-  // A workout already done for where the athlete is now is a Redo: logged,
-  // but it doesn't fill a slot or move the program forward
-  const redo = completion.isWorkoutDone(template._id)
+  const opened = options.slot
+  // A copy already done is a Redo, and with no slot named so is a workout done
+  // for where the athlete is now: logged, but it doesn't fill a slot or move
+  // the program forward
+  const redo = opened ? completion.isSlotDone(opened) : completion.isWorkoutDone(template._id)
   const cascade = options.skipCascade
     ? null
-    : await cascadeFor(ctx, program, template._id, completion, day)
-  const slot = completion.slotFor(template._id, { redo, overrides: cascade?.slotOverrides })
+    : await cascadeFor(ctx, program, template._id, completion, day, opened)
+  const slot = opened
+    ? { ...opened, ...cascade?.startsIn }
+    : completion.slotFor(template._id, { redo, overrides: cascade?.slotOverrides })
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
   return {
     completion,
@@ -220,7 +253,7 @@ export async function startDoseProfile(
   program: Doc<'user_programs'>,
   template: Pick<Doc<'program_templates'>, '_id' | 'phase' | 'week' | 'day'>,
   day: AthleteDay,
-  options: { skipCascade?: boolean; completion?: ProgramCompletion } = {}
+  options: { skipCascade?: boolean; completion?: ProgramCompletion; slot?: LayoutSlot } = {}
 ): Promise<{
   plan: StartPlan
   profile: DoseProfile & { doseVersion: number; templateWeek: number }

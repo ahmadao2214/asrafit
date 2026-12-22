@@ -21,6 +21,7 @@ import {
 } from '../lib/trainingScreens'
 import { warmupSummary } from '../lib/workoutMeta'
 import type { PrescribedExercise } from '../lib/workoutScreens'
+import { workoutRoute, type WorkoutSlot } from '../lib/workoutSlot'
 import {
   warmupSheetDataOf,
   warmupStepsOf,
@@ -38,7 +39,7 @@ export interface TodayActions {
   /** The warm-up row: the warm-up sheet, over Today. */
   onOpenWarmup: () => void
   /** A schedule row under the board (Up next is the first): that workout's detail. */
-  onOpenUpNext: (templateId?: string) => void
+  onOpenUpNext: (templateId?: string, slot?: WorkoutSlot) => void
   onOpenCheckIn: () => void
   onGetStarted: () => void
   onSelectTab: (tab: AthleteTabId) => void
@@ -110,6 +111,8 @@ export function useTodayScreen(): TodayScreenModel {
   const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
   useRememberAthleteSport(Boolean(user), programState)
   const todayWorkout = useQuery(api.scheduleOverrides.getTodayWorkout, athleteDay)
+  // The copy Today means. Only a backend that takes a slot sends one
+  const todaySlot = todayWorkout?.slot ?? undefined
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)
   const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, athleteDay)
@@ -129,7 +132,7 @@ export function useTodayScreen(): TodayScreenModel {
   )
   const todaySession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
-    todayWorkout ? { templateId: todayWorkout._id } : 'skip'
+    todayWorkout ? { templateId: todayWorkout._id, ...(todaySlot && { slot: todaySlot }) } : 'skip'
   )
   const abandonSession = useMutation(api.gppWorkoutSessions.abandonSession)
   // A session left without Exit stops counting time once Today shows it
@@ -229,7 +232,7 @@ export function useTodayScreen(): TodayScreenModel {
     : null
   const startPending = !!todayWorkout && (todaySession === undefined || calendar === undefined)
   const openWorkout = () => {
-    if (todayWorkout) router.push(`/(athlete)/workout/${todayWorkout._id}`)
+    if (todayWorkout) router.push(workoutRoute(todayWorkout._id, { slot: todaySlot }) as never)
   }
 
   return {
@@ -258,14 +261,16 @@ export function useTodayScreen(): TodayScreenModel {
         )
         void start({
           template: todayWorkout,
+          slot: todaySlot,
           exerciseOrder: startOrderArg(order, templateExercises),
         })
       },
       onOpenWorkout: openWorkout,
       onOpenWarmup: () => setWarmupOpen(true),
-      onOpenUpNext: (templateId?: string) => {
+      onOpenUpNext: (templateId?: string, slot?: WorkoutSlot) => {
         const id = templateId ?? data.upNext?.templateId
-        if (id) router.push(`/(athlete)/workout/${id}`)
+        const copy = templateId ? slot : data.upNext?.slot
+        if (id) router.push(workoutRoute(id, { slot: copy }) as never)
       },
       onOpenCheckIn: () => router.push('/(reassessment)/celebration' as never),
       onGetStarted: () => router.replace('/'),

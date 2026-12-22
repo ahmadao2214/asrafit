@@ -1,3 +1,4 @@
+import { v, type Infer } from 'convex/values'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
 
 /**
@@ -127,6 +128,26 @@ export type SlotRef = { phase: string; week: number; day: number }
 export type LayoutSlot = SlotRef & { templateId: string }
 
 export const slotKey = (slot: SlotRef) => `${slot.phase}-${slot.week}-${slot.day}`
+
+/**
+ * Which copy of a workout a call means: the plan slot the athlete opened, for
+ * a phase that repeats it. Optional, and without it every call picks the copy
+ * itself, as it does for installed builds that don't send one.
+ */
+const workoutSlotValidator = v.object({
+  phase: v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP')),
+  week: v.number(),
+  day: v.number(),
+})
+export const workoutSlotArgs = { slot: v.optional(workoutSlotValidator) }
+export type WorkoutSlot = Infer<typeof workoutSlotValidator>
+
+/** A slot as queries hand it out, null for a workout no slot holds. */
+export const slotForClient = (slot: SlotRef | null | undefined): WorkoutSlot | null =>
+  slot ? { phase: slot.phase as WorkoutSlot['phase'], week: slot.week, day: slot.day } : null
+
+/** What a start says when the slot it names doesn't hold that workout (any more). */
+export const SLOT_MOVED_MESSAGE = 'This workout has moved. Open it again from Program.'
 
 export type LayoutTemplate = { _id: string; phase: string; week: number; day: number }
 export type LayoutOverride = { phase: string; week: number; day: number; templateId: string }

@@ -4,6 +4,11 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Builder · Starting a done copy of a repeated workout is a redo of that copy. A slot that no longer holds the workout, or is in a locked phase, is refused with a clear message and nothing is saved · the athlete asked for that week, so another one must not be filled quietly (training calendar PR 2).
+- 2026-12-21 · Builder · A paused session of one week's copy blocks starting the other copy, as any other paused workout does · resuming it from the wrong week would finish the wrong one.
+- 2026-12-21 · Builder · Workout details names the opened copy's week even when Start will move it to today, and shows the sets Start will give · the title says what was opened, the sets what will be done.
+- 2026-12-21 · Builder · Today's focus is saved by workout, not by week, so starting a copy Today would read as another week's saves no focus · Today shows the workout in progress anyway, and no schema change is needed.
+- 2026-12-21 · Builder · The new `slot` route param stays out of Expo Observe exports · it is the athlete's place in their program.
 - 2026-12-21 · Azhar · A finished workout shows once on the calendar, on the day it was done, and leaves its planned day free. A plan week keeps its planned dates (#266, `docs/profile-progression/TRAINING_DAYS.md`).
 - 2026-12-21 · Azhar · Show athlete names on a private founder page at app.asrafit.app/founders, for the two founders only · tapping a count should show who is behind it. Names are joined on our server and never sent to PostHog.
 - 2026-12-21 · Builder · The founder page is static files in `public/founders`, not an app route · it stays out of the phone apps and shares the web app's sign-in. It asks for an emailed code every 12 hours, reads finished workouts from Convex so athletes with analytics off still count, and shows Unknown when a service can't be checked (docs/FOUNDER_PAGE.md).
