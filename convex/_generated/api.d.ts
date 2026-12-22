@@ -56,6 +56,8 @@ import type * as seedData from "../seedData.js";
 import type * as sports from "../sports.js";
 import type * as startPlan from "../startPlan.js";
 import type * as telemetry from "../telemetry.js";
+import type * as trainingDays from "../trainingDays.js";
+import type * as trainingDaysChange from "../trainingDaysChange.js";
 import type * as userMaxes from "../userMaxes.js";
 import type * as userPrograms from "../userPrograms.js";
 import type * as users from "../users.js";
@@ -120,6 +122,8 @@ declare const fullApi: ApiFromModules<{
   sports: typeof sports;
   startPlan: typeof startPlan;
   telemetry: typeof telemetry;
+  trainingDays: typeof trainingDays;
+  trainingDaysChange: typeof trainingDaysChange;
   userMaxes: typeof userMaxes;
   userPrograms: typeof userPrograms;
   users: typeof users;

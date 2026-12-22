@@ -1,256 +1,18 @@
-import { convexTest } from 'convex-test'
-import schema from '../schema'
 import { api, internal } from '../_generated/api'
-import { ALLOWED } from '../../jest/chatHandsFixture'
-import { convexModules } from '../../jest/convexModules'
-import { isoDate } from '../athleteClock'
-import type { Id } from '../_generated/dataModel'
-import type { Phase, TrainingDaySet } from '../trainingDays'
+import {
+  at,
+  clock,
+  dayOf,
+  FOUR_FROM_WEEK_3,
+  iso,
+  set,
+  setup,
+  useClock,
+  WEEKS_1_AND_2,
+  WEEKS_3_AND_4,
+} from '../../jest/trainingDaysFixture'
 
-const modules = convexModules()
-
-/** January 2030: the 7th is a Monday, and the 21st starts week 3. */
-const at = (day: number, hour = 12) => new Date(2030, 0, day, hour).getTime()
-const iso = (day: number) => isoDate(new Date(at(day)))
-const dayOf = (day: number) => ({
-  today: iso(day),
-  timezoneOffsetMinutes: new Date(at(day)).getTimezoneOffset(),
-})
-const set = (phase: Phase, week: number, start: number, days: number[]): TrainingDaySet => ({
-  phase,
-  week,
-  startDate: iso(start),
-  days,
-})
-/** Three a week until week 3 of Build, then Mon, Tue, Thu and Sat. */
-const FOUR_FROM_WEEK_3 = set('GPP', 3, 21, [1, 2, 4, 6])
-
-let now = at(7, 9)
-beforeEach(() => {
-  jest.spyOn(Date, 'now').mockImplementation(() => now)
-})
-afterEach(() => {
-  jest.restoreAllMocks()
-})
-
-/**
- * An athlete who began on Monday, January 7, training Monday, Wednesday and
- * Friday. Templates hold seven days a week, as the real catalog does, and are
- * named by their slot, "W1D2".
- */
-async function setup(
-  trainingDaySets: TrainingDaySet[] | undefined,
-  {
-    weeksPerPhase = 4,
-    nextPhaseDays,
-    days = [1, 3, 5],
-    start: firstDay = 7,
-  }: { weeksPerPhase?: number; nextPhaseDays?: number[]; days?: number[]; start?: number } = {}
-) {
-  now = at(firstDay, 9)
-  const t = convexTest(schema, modules)
-  const { programId, templates } = await t.run(async (ctx) => {
-    const userId = await ctx.db.insert('users', {
-      email: 'd@example.com',
-      name: 'D',
-      clerkId: 'clerk_d',
-      role: 'client',
-      createdAt: now,
-      intakeCompletedAt: now,
-      assistantAccess: ALLOWED,
-    })
-    const sportId = await ctx.db.insert('sports', { name: 'Basketball', gppCategoryId: 2 })
-    const intakeResponseId = await ctx.db.insert('intake_responses', {
-      userId,
-      sportId,
-      yearsOfExperience: 2,
-      preferredTrainingDaysPerWeek: days.length,
-      selectedTrainingDays: days,
-      assignedGppCategoryId: 2,
-      assignedSkillLevel: 'Moderate',
-      ageGroup: '18-35',
-      intakeType: 'initial',
-      completedAt: now,
-    })
-    const programId = await ctx.db.insert('user_programs', {
-      userId,
-      intakeResponseId,
-      gppCategoryId: 2,
-      skillLevel: 'Moderate',
-      ageGroup: '18-35',
-      currentPhase: 'GPP',
-      currentWeek: 1,
-      currentDay: 1,
-      weeksPerPhase,
-      phaseStartDate: now,
-      trainingDaySets,
-      nextPhaseDays,
-      createdAt: now,
-      updatedAt: now,
-    })
-    const exerciseId = await ctx.db.insert('exercises', {
-      name: 'Goblet Squat',
-      slug: 'goblet_squat',
-      tags: ['squat'],
-    })
-    const templates: Record<string, Id<'program_templates'>> = {}
-    for (const phase of ['GPP', 'SPP', 'SSP'] as const) {
-      for (let week = 1; week <= 4; week++) {
-        for (let day = 1; day <= 7; day++) {
-          const name = `${phase === 'GPP' ? '' : `${phase} `}W${week}D${day}`
-          templates[name] = await ctx.db.insert('program_templates', {
-            gppCategoryId: 2,
-            phase,
-            skillLevel: 'Moderate',
-            week,
-            day,
-            name,
-            estimatedDurationMinutes: 30,
-            exercises: [
-              {
-                exerciseId,
-                sets: 1,
-                reps: '10',
-                restSeconds: 60,
-                orderIndex: 0,
-                section: 'main' as const,
-              },
-            ],
-          })
-        }
-      }
-    }
-    return { programId, templates }
-  })
-  const me = t.withIdentity({ subject: 'clerk_d', email: 'd@example.com' })
-
-  const program = async () => (await t.run((ctx) => ctx.db.get(programId)))!
-  const cursor = async () => {
-    const { currentPhase, currentWeek, currentDay } = await program()
-    return `${currentPhase} ${currentWeek}.${currentDay}`
-  }
-  const calendar = async (day: number) =>
-    (await me.query(api.workoutCalendar.getFullProgramCalendar, dayOf(day)))!
-  /** Every workout on the calendar with its day of January. */
-  const shown = async (day: number) =>
-    Object.entries((await calendar(day)).calendarData).flatMap(([date, { workouts }]) =>
-      workouts.map((w) => ({
-        ...w,
-        on: Math.round((new Date(`${date}T12:00`).getTime() - at(0)) / 86_400_000),
-      }))
-    )
-  /** "21 W3D1" for a phase's workouts, in date order. */
-  const lines = async (day: number, phase: Phase = 'GPP') =>
-    (await shown(day))
-      .filter((w) => w.phase === phase)
-      .map((w) => `${w.on} ${w.name}${w.isCompleted ? ' done' : ''}`)
-  const today = (day: number) => me.query(api.scheduleOverrides.getTodayWorkout, dayOf(day))
-  const start = async (name: string, day: number) => {
-    now = at(day)
-    return me.mutation(api.gppWorkoutSessions.startSession, {
-      templateId: templates[name],
-      ...dayOf(day),
-    })
-  }
-  const finish = async (sessionId: Id<'gpp_workout_sessions'>) => {
-    const session = (await t.run((ctx) => ctx.db.get(sessionId)))!
-    now += 60_000
-    return me.mutation(api.gppWorkoutSessions.completeSession, {
-      sessionId,
-      exercises: session.exercises,
-    })
-  }
-  const train = async (name: string, day: number) => finish((await start(name, day)).sessionId)
-  const move = (week: number, day: number, to: number, on: number) =>
-    me.mutation(api.workoutCalendar.moveWorkoutToDate, {
-      ...dayOf(on),
-      sourcePhase: 'GPP',
-      sourceWeek: week,
-      sourceDay: day,
-      targetDateISO: iso(to),
-    })
-  const status = () => me.query(api.userPrograms.getReassessmentStatus, {})
-  const checkIn = async (day: number, decision: 'move_on' | 'repeat' = 'move_on') => {
-    now = at(day, 18)
-    return me.mutation(api.userPrograms.completeReassessment, {
-      phaseDifficulty: 'just_right',
-      maxesUpdated: false,
-      decision,
-    })
-  }
-  /** Finish the rest of a phase at once: the marker the last workout leaves. */
-  const endPhase = async (phase: Phase) =>
-    t.run((ctx) =>
-      ctx.db.patch(programId, { currentPhase: phase, reassessmentPendingForPhase: phase })
-    )
-  const swap = (slots: Record<string, string>) =>
-    t.run(async (ctx) => {
-      const { userId } = (await ctx.db.get(programId))!
-      await ctx.db.insert('user_schedule_overrides', {
-        userId,
-        userProgramId: programId,
-        slotOverrides: Object.entries(slots).map(([slot, workout]) => ({
-          phase: 'GPP' as const,
-          week: Number(slot[1]),
-          day: Number(slot[3]),
-          templateId: templates[workout],
-        })),
-        createdAt: now,
-        updatedAt: now,
-      })
-    })
-  /** What saving a change will write (step 3 of the spec). */
-  const change = (fields: { trainingDaySets?: TrainingDaySet[]; nextPhaseDays?: number[] }) =>
-    t.run((ctx) => ctx.db.patch(programId, fields))
-  /** Make every session one from before sessions saved their slot. */
-  const forgetSlots = () =>
-    t.run(async (ctx) => {
-      for (const session of await ctx.db.query('gpp_workout_sessions').collect())
-        await ctx.db.patch(session._id, { scalingSnapshot: undefined })
-    })
-  const summary = (day: number) => me.query(api.userPrograms.getProgressSummary, dayOf(day))
-  return {
-    t,
-    me,
-    programId,
-    templates,
-    program,
-    cursor,
-    calendar,
-    shown,
-    lines,
-    today,
-    start,
-    train,
-    move,
-    status,
-    checkIn,
-    endPhase,
-    swap,
-    change,
-    forgetSlots,
-    summary,
-  }
-}
-
-const WEEKS_1_AND_2 = [
-  ['W1D1', 7],
-  ['W1D2', 9],
-  ['W1D3', 11],
-  ['W2D1', 14],
-  ['W2D2', 16],
-  ['W2D3', 18],
-] as const
-const WEEKS_3_AND_4 = [
-  ['W3D1', 21],
-  ['W3D2', 22],
-  ['W3D3', 24],
-  ['W3D4', 26],
-  ['W4D1', 28],
-  ['W4D2', 29],
-  ['W4D3', 31],
-  ['W4D4', 33],
-] as const
+useClock()
 
 describe('a phase that goes from three to four workouts a week', () => {
   it('Today, Start and the calendar agree each day, up to a check-in after 14', async () => {
@@ -258,7 +20,7 @@ describe('a phase that goes from three to four workouts a week', () => {
     const plan = [...WEEKS_1_AND_2, ...WEEKS_3_AND_4]
     const cursors: string[] = []
     for (const [index, [name, day]] of plan.entries()) {
-      now = at(day)
+      clock.now = at(day)
       expect(await s.status()).toMatchObject({ reassessmentPending: false })
       cursors.push(await s.cursor())
       expect((await s.today(day))?.name).toBe(name)
@@ -456,7 +218,7 @@ describe('a phase longer than four weeks, whose weeks share templates', () => {
       ['W4D4', 40],
     ] as const
     for (const [name, day] of plan) {
-      now = at(day)
+      clock.now = at(day)
       expect((await s.today(day))?.name).toBe(name)
       await s.train(name, day)
     }
@@ -488,7 +250,7 @@ describe('a phase longer than four weeks, whose weeks share templates', () => {
       ['W4D2', 38],
     ] as const
     for (const [name, day] of plan) {
-      now = at(day)
+      clock.now = at(day)
       expect((await s.today(day))?.name).toBe(name)
       await s.train(name, day)
     }
@@ -623,7 +385,7 @@ describe('check-ins with a record', () => {
       '50 SPP W1D4',
       '52 SPP W2D1',
     ])
-    now = at(45)
+    clock.now = at(45)
     expect((await s.today(45))?.name).toBe('SPP W1D1')
     expect(await s.start('SPP W1D1', 45)).toMatchObject({ cascadeApplied: false })
   })
@@ -658,7 +420,7 @@ describe('check-ins with a record', () => {
     const open = (await s.lines(35)).filter((line) => !line.endsWith('done'))
     expect(open).toHaveLength(16)
     expect(open.slice(0, 5)).toEqual(['35 W1D1', '36 W1D2', '38 W1D3', '40 W1D4', '42 W2D1'])
-    now = at(35)
+    clock.now = at(35)
     expect((await s.today(35))?.name).toBe('W1D1')
     // Three workouts no longer fill week 1
     for (const [name, day] of [
@@ -826,6 +588,19 @@ describe('the streak across a change', () => {
     expect((await s.summary(35))?.weeksOnPlan).toBe(0)
   })
 
+  it('a change that starts on a Monday counts, even with last week’s workout done that day', async () => {
+    const s = await setup([FOUR_FROM_WEEK_3])
+    for (const [name, day] of WEEKS_1_AND_2.slice(0, 5)) await s.train(name, day)
+    for (const [name, day] of [
+      ['W2D3', 21],
+      ['W3D1', 22],
+      ['W3D2', 24],
+    ] as const)
+      await s.train(name, day)
+    // Three of the four that week asks for
+    expect((await s.summary(28))?.weeksOnPlan).toBe(0)
+  })
+
   it('fewer days: two a week are enough only after the change', async () => {
     const s = await setup([set('GPP', 3, 21, [1, 4])])
     for (const [name, day] of [
@@ -891,7 +666,7 @@ describe('weeks completed across a change', () => {
     ).toMatchObject({ written: true })
     const session = (await s.t.run((ctx) => ctx.db.get(sessionId)))!
     expect(session.scalingSnapshot?.slotKey).toBe('GPP-3-1')
-    now = at(7, 13)
+    clock.now = at(7, 13)
     await s.me.mutation(api.gppWorkoutSessions.completeSession, {
       sessionId,
       exercises: session.exercises,

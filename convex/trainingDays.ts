@@ -30,7 +30,7 @@ export type TrainingDaySet = NonNullable<Doc<'user_programs'>['trainingDaySets']
 
 export const PHASES: readonly Phase[] = ['GPP', 'SPP', 'SSP']
 
-type DaysProgram = Pick<
+export type DaysProgram = Pick<
   Doc<'user_programs'>,
   | 'currentPhase'
   | 'createdAt'
@@ -39,7 +39,7 @@ type DaysProgram = Pick<
   | 'trainingDaySets'
   | 'nextPhaseDays'
 >
-type DaysIntake = Pick<
+export type DaysIntake = Pick<
   Doc<'intake_responses'>,
   'preferredTrainingDaysPerWeek' | 'selectedTrainingDays'
 > | null
@@ -60,15 +60,15 @@ export function defaultTrainingDays(daysPerWeek: number | undefined): number[] {
   return DEFAULT_TRAINING_DAYS[daysPerWeek ?? 3] ?? DEFAULT_TRAINING_DAYS[3]
 }
 
-const intakeDays = (intake: DaysIntake) =>
+export const intakeDays = (intake: DaysIntake) =>
   intake?.selectedTrainingDays ?? defaultTrainingDays(intake?.preferredTrainingDaysPerWeek)
 
 type DayRecord = Pick<DaysProgram, 'trainingDaySets' | 'nextPhaseDays'>
 
 /** The entries, without one that names no days: it can't place a workout. */
-const daySets = (program: DayRecord) =>
+export const daySets = (program: DayRecord) =>
   (program.trainingDaySets ?? []).filter((set) => set.days.length > 0)
-const nextDays = (program: DayRecord) =>
+export const nextDays = (program: DayRecord) =>
   program.nextPhaseDays?.length ? program.nextPhaseDays : undefined
 
 /**
@@ -83,13 +83,13 @@ function startOfDay(date: Date): Date {
   return result
 }
 
-function addDays(date: Date, days: number): Date {
+export function addDays(date: Date, days: number): Date {
   const result = new Date(date)
   result.setDate(result.getDate() + days)
   return result
 }
 
-function parseDate(iso: string): Date {
+export function parseDate(iso: string): Date {
   const [year, month, day] = iso.split('-').map(Number)
   return new Date(year, month - 1, day)
 }
@@ -131,11 +131,12 @@ function countsFrom(weeksPerPhase: number, workoutsInWeek: (at: ProgramWeek) => 
 }
 
 /** The set in force in a program week: the last one that starts at or before it. */
-function daySetAt(program: DaysProgram, at: ProgramWeek): TrainingDaySet | undefined {
+export function daySetAt(program: DaysProgram, at: ProgramWeek): TrainingDaySet | undefined {
   return daySets(program).findLast((set) => !isBefore(at, set))
 }
 
-function isBefore(a: ProgramWeek, b: ProgramWeek): boolean {
+/** Whether a program week comes before another, in program order. */
+export function isBefore(a: ProgramWeek, b: ProgramWeek): boolean {
   const phases = PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase)
   return phases < 0 || (phases === 0 && a.week < b.week)
 }

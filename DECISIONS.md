@@ -4,6 +4,11 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Builder · New training days start after every week with a planned workout finished, open or paused, and after a week the program is part of the way through; when a check-in is due they wait for it · days carry on through later weeks, so starting before one of those would change it (#266, `convex/trainingDaysChange.ts`).
+- 2026-12-21 · Builder · Changing a change that hasn't started keeps its start date · otherwise going back to the old days would leave every workout on other dates than before (#266).
+- 2026-12-21 · Builder · A moved or swapped workout the new days have no room for gets one question a week with two answers: `keep` (it stays, the week's last untouched workout makes way or they trade dates) or `plan` (the move or swap is undone) · asked only when the two differ, and shown as kept until answered (#266).
+- 2026-12-21 · Builder · A swap in a later phase is never asked about: it stays with its slots, or goes when one of them does · the calendar shows a later phase without its swaps, so the athlete could not have seen it (#266).
+- 2026-12-21 · Builder · A save is refused as out of date only when the result changed from its first new week on · finishing today's workout between the preview and the save shouldn't cost a second look (#266).
 - 2026-12-21 · Builder · A session saves how many workouts its program week planned, and "weeks completed" adds up those shares once an athlete's days have changed · a calendar week can hold two sets of days, a program week only one (#266).
 - 2026-12-21 · Builder · A check-in's new days don't count for the streak in a calendar week that already had a workout before it · the athlete can't add workouts to a week they finished under the old days (#266).
 - 2026-12-21 · Builder · A check-in that starts a phase again adds an entry at its week 1 to a program's dated training days, and only when the program already has that record · the dates alone can't tell a repeat's weeks from the first run's when an athlete is ahead of the calendar. Old entries stay, so the streak judges past weeks by the days they had (#266, `convex/trainingDays.ts`).
