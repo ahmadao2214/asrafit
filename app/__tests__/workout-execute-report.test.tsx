@@ -1,8 +1,8 @@
 import React from 'react'
-import { BackHandler } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 
 const exercise = (id: string, name: string, sets: number) => ({
   exerciseId: id,
@@ -105,8 +105,12 @@ jest.mock('../../hooks/useAthleteTheme', () => ({
 
 const mockBugSheet = jest.fn()
 jest.mock('../../components/feedback', () => ({
-  BugReportSheet: (props: unknown) => {
+  BugReportSheet: (props: { onOpenChange: (open: boolean) => void }) => {
     mockBugSheet(props)
+    // Closes on Back like the SystemSheet it stands in for
+    jest
+      .requireActual('../../hooks/useAndroidBackSheet')
+      .useAndroidBackSheet(true, () => props.onOpenChange(false))
     const { View } = jest.requireActual('react-native')
     return <View testID="report-open" />
   },
@@ -128,27 +132,21 @@ describe('Execute: report the lift in hand', () => {
   })
 
   it('dismisses the report on Back before pausing the workout', () => {
-    const listener = jest.spyOn(BackHandler, 'addEventListener')
+    const back = mockAndroidBack()
     try {
       const { getByTestId, queryByTestId } = render(<WorkoutExecutionScreen />, {
         wrapper: AllTheProviders,
       })
       fireEvent.press(getByTestId('execute-report'))
       expect(getByTestId('report-open')).toBeTruthy()
-      act(() => {
-        expect(
-          listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
-        ).toBe(true)
-      })
+      expect(back.press()).toBe(true)
       expect(queryByTestId('report-open')).toBeNull()
       expect(queryByTestId('execute-pause-primary')).toBeNull()
       expect(getByTestId('execute-set-2-hero')).toBeTruthy()
-      act(() => {
-        listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
-      })
+      expect(back.press()).toBe(true)
       expect(getByTestId('execute-pause-primary')).toBeTruthy()
     } finally {
-      listener.mockRestore()
+      back.restore()
     }
   })
 

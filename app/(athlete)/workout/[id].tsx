@@ -5,6 +5,7 @@ import { ReplayExcludedSurface } from '../../../components/ReplayExcludedSurface
 import { WorkoutDetailScreen } from '../../../components/screens/training/WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../../../components/screens/training/WorkoutReviewScreen'
 import { WorkoutStatusScreen } from '../../../components/screens/training/WorkoutStatusScreen'
+import { useAndroidBack } from '../../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../../hooks/useAthleteTheme'
 import { useWorkoutDetailScreen } from '../../../hooks/useWorkoutDetailScreen'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../lib/athleteTabs'
@@ -57,6 +58,7 @@ function WorkoutDetailContent() {
     if (origin === 'program') returnToProgram()
     router.navigate(ATHLETE_TAB_ROUTES[origin] as never)
   }, [router, origin])
+  useAndroidBack(handleBack)
 
   const navigation = useMemo(
     () => ({

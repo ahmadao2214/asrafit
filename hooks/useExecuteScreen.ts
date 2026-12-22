@@ -74,7 +74,12 @@ function tap() {
  * `useWorkoutExecution` into the props `ExecuteScreen` and `FinishStripScreen`
  * take, and holds what is open on top of the logger.
  */
-export function useExecuteScreen(sessionId: string | undefined, navigation: ExecuteNavigation) {
+export function useExecuteScreen(
+  sessionId: string | undefined,
+  navigation: ExecuteNavigation,
+  /** The route still shows its loading screen, whatever this session reads (the sport is unknown). */
+  { covered = false }: { covered?: boolean } = {}
+) {
   const execution = useWorkoutExecution(sessionId)
   const {
     session,
@@ -341,7 +346,7 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
   )
 
   /** Exit pauses: the logged sets are saved and Today offers Resume. */
-  const { pauseAndExit } = execution
+  const { pauseAndExit, pauseUnloaded } = execution
   /**
    * The pause didn't save, so leaving would lose the sets not yet saved. Stay
    * on the workout and say so; saving has started again.
@@ -458,32 +463,30 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
    * Pause, and before the first lift pause and go back to the workout, so the
    * route is never left with the clock running. On the summary Back does
    * what Done does (the session is already completed); with the check-in
-   * offered, what "I'll do it later" does.
+   * offered, what "I'll do it later" does. While the loading screen shows, it
+   * pauses and goes to Today.
    */
-  const handleHardwareBack = useCallback((): boolean => {
-    if (editingSet !== null) {
-      setEditingSet(null)
-      return true
-    }
-    if (overlay !== null) {
-      setOverlay(null)
-      return true
-    }
-    if (status === 'execute') {
-      setOverlay('pause')
-      return true
-    }
-    if (status === 'warmup' || status === 'empty') {
-      void onLeaveToWorkout()
-      return true
-    }
-    if (status === 'finished') {
-      if (checkInPhase !== undefined) navigation.toToday()
-      else void onDone()
-      return true
-    }
-    return false
-  }, [editingSet, overlay, status, onLeaveToWorkout, checkInPhase, navigation, onDone])
+  const handleHardwareBack = useCallback(() => {
+    if (status === 'loading' || covered) {
+      pauseUnloaded()
+      navigation.toToday()
+    } else if (editingSet !== null) setEditingSet(null)
+    else if (overlay !== null) setOverlay(null)
+    else if (status === 'execute') setOverlay('pause')
+    else if (status === 'warmup' || status === 'empty') void onLeaveToWorkout()
+    else if (status === 'finished' && checkInPhase === undefined) void onDone()
+    else navigation.toToday()
+  }, [
+    covered,
+    editingSet,
+    overlay,
+    status,
+    onLeaveToWorkout,
+    checkInPhase,
+    navigation,
+    onDone,
+    pauseUnloaded,
+  ])
 
   // The editor may be correcting a different set from the one due next.
   const setIndex = editingSet ?? nextSetIndex(sets)

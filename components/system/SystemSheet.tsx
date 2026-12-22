@@ -19,6 +19,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
+import { useAndroidBackSheet } from '../../hooks/useAndroidBackSheet'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { RADIUS_ROLES } from '../../lib/spaceScale'
 import {
@@ -155,6 +156,7 @@ export function SystemSheet({
   useEffect(() => {
     if (open) return registerSheet?.()
   }, [open, registerSheet])
+  useAndroidBackSheet(open, () => onOpenChange(false))
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const avoidKeyboard = revealFocusedInput && Platform.OS === 'android'

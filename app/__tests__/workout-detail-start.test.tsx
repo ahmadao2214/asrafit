@@ -2,6 +2,7 @@ import React from 'react'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 import { analytics } from '../../lib/analytics'
 
 // Workout detail on the new screens: start, resume, a lift or the warm-up
@@ -47,6 +48,7 @@ const template = {
 
 let mockQueries: Record<string, unknown>
 const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9', isExisting: false })
+const mockPause = jest.fn().mockResolvedValue({ success: true })
 const track = jest.spyOn(analytics, 'track')
 const mockSetFocus = jest.fn().mockResolvedValue(undefined)
 const mockPush = jest.fn()
@@ -69,7 +71,8 @@ jest.mock('convex/react', () => ({
     return mockQueries[name] ?? null
   },
   useMutation: (name: string) =>
-    ({ startSession: mockStart, setTodayFocus: mockSetFocus })[name] ?? jest.fn(),
+    ({ startSession: mockStart, pauseSession: mockPause, setTodayFocus: mockSetFocus })[name] ??
+    jest.fn(),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
@@ -81,6 +84,7 @@ jest.mock('../../convex/_generated/api', () => ({
       getCurrentSession: 'getCurrentSession',
       getById: 'getById',
       startSession: 'startSession',
+      pauseSession: 'pauseSession',
     },
     userPrograms: {
       getUnlockedPhases: 'getUnlockedPhases',
@@ -895,5 +899,95 @@ describe('Workout detail', () => {
     // useQuery returns null for a missing template; undefined would be loading
     const { getByText } = renderRoute()
     expect(getByText('Workout not found')).toBeTruthy()
+  })
+
+  // Tabs keep no history, so an unhandled Back closes the app (#446)
+  describe('Android Back', () => {
+    let back: ReturnType<typeof mockAndroidBack>
+    beforeEach(() => {
+      back = mockAndroidBack()
+    })
+    afterEach(() => back.restore())
+
+    it.each([
+      [undefined, '/(athlete)'],
+      ['program', '/(athlete)/program'],
+    ])('returns to the screen the workout was opened from (%s)', (from, route) => {
+      mockParams = { id: 'template_1', from }
+      renderRoute()
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledTimes(1)
+      expect(mockNavigate).toHaveBeenCalledWith(route)
+    })
+
+    it('closes an open lift first, then leaves', () => {
+      const { getByTestId, queryByTestId } = renderRoute()
+      fireEvent.press(getByTestId('workout-detail-lift-goblet_squat'))
+      expect(back.press()).toBe(true)
+      expect(queryByTestId('workout-detail-lift-sheet-prescription-value')).toBeNull()
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+    })
+
+    it('closes the warm-up it arrived with first, then leaves', () => {
+      mockParams = { id: 'template_1', sheet: 'warmup' }
+      const { queryByTestId } = renderRoute()
+      expect(back.press()).toBe(true)
+      expect(queryByTestId('workout-detail-warmup-sheet-step-cat_cow')).toBeNull()
+      expect(mockNavigate).not.toHaveBeenCalled()
+
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+    })
+
+    it("doesn't open the workout when the athlete left before it started, and pauses it", async () => {
+      let started!: (result: { sessionId: string; isExisting: boolean }) => void
+      mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+      mockParams = { id: 'template_1', from: 'program' }
+      const { getByTestId, rerender } = renderRoute()
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/program')
+      mockFocused = false
+      rerender(<WorkoutDetailRoute />)
+
+      await act(async () => started({ sessionId: 'session_9', isExisting: false }))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_9' }]])
+
+      // Back on the workout, it starts as usual
+      mockFocused = true
+      rerender(<WorkoutDetailRoute />)
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(mockPause).toHaveBeenCalledTimes(1)
+    })
+
+    it("doesn't open the workout when the screen closed before it started", async () => {
+      let started!: (result: { sessionId: string; isExisting: boolean }) => void
+      mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+      const { getByTestId, unmount } = renderRoute()
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      unmount()
+      await act(async () => started({ sessionId: 'session_9', isExisting: false }))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_9' }]])
+    })
+
+    it('leaves Back to the next screen once this one loses focus', () => {
+      const { rerender } = renderRoute()
+      mockFocused = false
+      rerender(<WorkoutDetailRoute />)
+      expect(back.press()).toBe(false)
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
   })
 })

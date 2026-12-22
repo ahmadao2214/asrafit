@@ -1,8 +1,8 @@
 import React from 'react'
-import { BackHandler } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 
 const prescribed = (id: string, name: string, section: 'main' | 'warmup' = 'main') => ({
   exerciseId: id,
@@ -90,8 +90,7 @@ jest.mock('../../convex/_generated/api', () => ({
 
 const mockNavigate = jest.fn()
 let mockParams: { id: string; from?: string } = { id: 'session_old', from: 'history' }
-// The cleanup useFocusEffect's effect returned: calling it is the screen's blur
-let mockBlur: (() => void) | undefined
+let mockFocused = true
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     navigate: mockNavigate,
@@ -100,13 +99,7 @@ jest.mock('expo-router', () => ({
     replace: jest.fn(),
   }),
   useLocalSearchParams: () => mockParams,
-  useFocusEffect: (effect: () => void | (() => void)) => {
-    const { useEffect } = jest.requireActual('react')
-    useEffect(() => {
-      const cleanup = effect()
-      mockBlur = typeof cleanup === 'function' ? cleanup : undefined
-    }, [effect])
-  },
+  useIsFocused: () => mockFocused,
 }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
@@ -142,7 +135,7 @@ describe('A History session review', () => {
     mockUser = { _id: 'user_1', name: 'Test Athlete' }
     mockNavigate.mockReset()
     mockOpenReport.mockReset()
-    mockBlur = undefined
+    mockFocused = true
     jest.restoreAllMocks()
   })
 
@@ -260,17 +253,18 @@ describe('A History session review', () => {
   })
 
   it('goes back to History, on screen and with Android Back', () => {
-    const addListener = jest.spyOn(BackHandler, 'addEventListener')
-    const { getByLabelText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
-    fireEvent.press(getByLabelText(/back/i))
-    expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
+    const back = mockAndroidBack()
+    try {
+      const { getByLabelText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+      fireEvent.press(getByLabelText(/back/i))
+      expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
 
-    mockNavigate.mockReset()
-    const handler = addListener.mock.calls.find(([event]) => event === 'hardwareBackPress')?.[1] as
-      | (() => boolean)
-      | undefined
-    expect(handler?.()).toBe(true)
-    expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
+      mockNavigate.mockReset()
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
+    } finally {
+      back.restore()
+    }
   })
 
   it('opened from Program, goes back there and keeps its week', () => {
@@ -283,19 +277,16 @@ describe('A History session review', () => {
   })
 
   it('stops handling Android Back once the review loses focus', () => {
-    const remove = jest.fn()
-    const addListener = jest
-      .spyOn(BackHandler, 'addEventListener')
-      .mockImplementation(
-        () => ({ remove }) as unknown as ReturnType<typeof BackHandler.addEventListener>
-      )
-    render(<SessionReviewRoute />, { wrapper: AllTheProviders })
-    expect(addListener.mock.calls.filter(([event]) => event === 'hardwareBackPress')).toHaveLength(
-      1
-    )
-    expect(remove).not.toHaveBeenCalled()
-    mockBlur?.()
-    expect(remove).toHaveBeenCalledTimes(1)
+    const back = mockAndroidBack()
+    try {
+      const { rerender } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+      mockFocused = false
+      rerender(<SessionReviewRoute />)
+      expect(back.press()).toBe(false)
+      expect(mockNavigate).not.toHaveBeenCalled()
+    } finally {
+      back.restore()
+    }
   })
 
   it('goes back to History when no tab is named', () => {

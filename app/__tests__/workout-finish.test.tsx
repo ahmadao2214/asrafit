@@ -1,10 +1,11 @@
 import React from 'react'
-import { Alert, BackHandler } from 'react-native'
+import { Alert } from 'react-native'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 
 // Finishing a workout: the last lift leads to the finish summary, which
@@ -39,6 +40,9 @@ let mockCalendar: any = null
 const mockComplete = jest.fn().mockResolvedValue({ success: true })
 const mockAdvance = jest.fn().mockResolvedValue({})
 const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
+let mockSportPending = false
+const mockPause = jest.fn().mockResolvedValue({ success: true })
+const mockResume = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 
 jest.mock('convex/react', () => ({
@@ -49,6 +53,8 @@ jest.mock('convex/react', () => ({
       completeSession: mockComplete,
       advanceToNextDay: mockAdvance,
       updateProgress: mockUpdateProgress,
+      pauseSession: mockPause,
+      resumeSession: mockResume,
     })[name] ?? jest.fn().mockResolvedValue(undefined),
 }))
 
@@ -89,6 +95,7 @@ jest.mock('../../hooks/useAthleteTheme', () => ({
       require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
     ).useSportScheme(),
     program: undefined,
+    sportPending: mockSportPending,
   }),
 }))
 
@@ -295,7 +302,7 @@ describe('Finishing a workout', () => {
   })
 
   it('Android Back on the summary goes to Today and keeps the one completion', async () => {
-    const listener = jest.spyOn(BackHandler, 'addEventListener')
+    const back = mockAndroidBack()
     try {
       const { getByTestId, findByTestId } = renderLastLift()
       await act(async () => {
@@ -304,14 +311,72 @@ describe('Finishing a workout', () => {
       await findByTestId('finish-title')
       expect(mockReplace).not.toHaveBeenCalled()
       await act(async () => {
-        expect(
-          listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
-        ).toBe(true)
+        expect(back.press()).toBe(true)
       })
       expect(mockComplete).toHaveBeenCalledTimes(1)
       expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
     } finally {
-      listener.mockRestore()
+      back.restore()
+    }
+  })
+
+  it('Android Back while the session loads stops its clock and goes to Today', async () => {
+    const { unmount } = renderLastLift()
+    const loaded = mockSession
+    unmount()
+    mockSession = undefined
+    const back = mockAndroidBack()
+    try {
+      const view = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+      await act(async () => {
+        expect(back.press()).toBe(true)
+      })
+      // No set log: the screen hasn't read one, and an empty one would overwrite the saved sets
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_1' }]])
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+
+      // The screen stays mounted under Today: the session landing now must not start the clock
+      mockSession = { ...loaded, pausedAt: Date.now(), pauseReason: 'exit' }
+      await act(async () => {
+        view.rerender(<WorkoutExecutionScreen />)
+      })
+      expect(mockResume).not.toHaveBeenCalled()
+    } finally {
+      back.restore()
+    }
+  })
+
+  it('Android Back leaves the loading screen when only the sport is still loading', async () => {
+    mockSportPending = true
+    const back = mockAndroidBack()
+    try {
+      const { getByTestId } = renderLastLift()
+      expect(getByTestId('execute-loading')).toBeTruthy()
+      await act(async () => {
+        expect(back.press()).toBe(true)
+      })
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_1' }]])
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    } finally {
+      back.restore()
+      mockSportPending = false
+    }
+  })
+
+  it('Android Back while the session loads still goes to Today when the pause fails', async () => {
+    mockSession = undefined
+    mockPause.mockRejectedValueOnce(new Error('offline'))
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const back = mockAndroidBack()
+    try {
+      render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+      await act(async () => {
+        expect(back.press()).toBe(true)
+      })
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    } finally {
+      back.restore()
+      warn.mockRestore()
     }
   })
 
@@ -334,7 +399,7 @@ describe('Finishing a workout', () => {
   it.each(['Done', 'Android Back'])(
     '%s leaves without retrying when the subscription confirms a failed local save',
     async (action) => {
-      const listener = jest.spyOn(BackHandler, 'addEventListener')
+      const back = mockAndroidBack()
       const error = jest.spyOn(console, 'error').mockImplementation(() => {})
       try {
         mockComplete.mockRejectedValueOnce(new Error('Session is not in progress'))
@@ -355,9 +420,7 @@ describe('Finishing a workout', () => {
         await act(async () => {
           if (action === 'Done') fireEvent.press(getByTestId('finish-primary'))
           else {
-            expect(
-              listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
-            ).toBe(true)
+            expect(back.press()).toBe(true)
           }
         })
         expect(mockReplace).toHaveBeenCalledTimes(1)
@@ -366,7 +429,7 @@ describe('Finishing a workout', () => {
         expect(mockAdvance).not.toHaveBeenCalled()
       } finally {
         error.mockRestore()
-        listener.mockRestore()
+        back.restore()
       }
     }
   )

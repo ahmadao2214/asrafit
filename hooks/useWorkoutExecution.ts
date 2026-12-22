@@ -5,6 +5,7 @@ import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
+import { pauseInBackground } from '../lib/backgroundPause'
 import { activeSeconds } from '../lib/sessionTiming'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { athleteDayOf } from '../lib/trainingScreens'
@@ -599,6 +600,17 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [pause, elapsedSecondsNow, completions, sessionId, currentPayload, exerciseOrder, template]
   )
 
+  /**
+   * Leaving before the session has loaded: stop its clock, which started with the session.
+   * It sends no set log, since this screen hasn't read one, so the saved sets stand. The
+   * athlete doesn't wait for it, and the session doesn't resume when it loads after this.
+   */
+  const pauseUnloaded = useCallback(() => {
+    if (!sessionId || session === null || session?.status === 'completed') return
+    endedRef.current = true
+    pauseInBackground(sessionId, () => pauseSession({ sessionId: sessionId as SessionId }))
+  }, [sessionId, session, pauseSession])
+
   const currentExercise = queue.current
   const previousSets = useMemo(
     () => previousSetsFor(lastCompletedSession?.exercises, currentExercise?.exerciseId),
@@ -651,5 +663,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     complete,
     saveState,
     pauseAndExit,
+    pauseUnloaded,
   }
 }

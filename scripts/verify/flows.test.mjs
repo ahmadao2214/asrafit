@@ -556,6 +556,25 @@ describe('native Workout detail scroll flow (#407)', () => {
   })
 })
 
+describe('Android Back flow (#446)', () => {
+  const steps = parse(
+    fs
+      .readFileSync(path.join(root, '.maestro/native/subflows/_back-from-screens.yaml'), 'utf8')
+      .split(/^---$/m)[1]
+  )
+
+  it('presses Back with the sheet open, then without it, and lands on details, then Today', () => {
+    const landings = steps.flatMap((step, i) =>
+      step === 'back' ? [steps.slice(i + 1, i + 3)] : []
+    )
+    expect(landings[0]).toEqual([
+      { extendedWaitUntil: { notVisible: { id: 'workout-detail-warmup-sheet' }, timeout: 15000 } },
+      { assertVisible: { id: 'workout-detail-primary' } },
+    ])
+    expect(landings[1][0].extendedWaitUntil.visible).toEqual({ id: 'today-open-workout' })
+  })
+})
+
 describe('native no-auto-advance flow', () => {
   const flowPath = path.join(root, '.maestro/native/workout-no-auto-advance.yaml')
   const flowText = fs.readFileSync(flowPath, 'utf8')
