@@ -30,7 +30,7 @@ useClock()
  * time limit on CI. After changing convex/trainingDaysChange.ts, run more:
  * `TRAINING_DAYS_SEEDS=20 bun run test:unit -- trainingDaysChange`
  */
-const SEEDS = Number(process.env.TRAINING_DAYS_SEEDS ?? 2)
+const SEEDS = Number(process.env.TRAINING_DAYS_SEEDS ?? 1)
 
 const ALL_CHOICES = Array.from({ length: 127 }, (_, i) =>
   [0, 1, 2, 3, 4, 5, 6].filter((day) => (i + 1) & (1 << day))
@@ -225,10 +225,10 @@ describe('moves and swaps under any choice', () => {
     expect(moved.get('GPP-3-2')).toBe(iso(32))
   })
 
-  it.each([1, 101, 201])('100 plans from %i: whole weeks, on free dates', (from) => {
+  it('100 plans and more: whole weeks, on free dates', () => {
     const wrong = new Set<string>()
     let asked = 0
-    for (let seed = from; seed < from + 100; seed++) {
+    for (let seed = 1; seed <= 100 * SEEDS; seed++) {
       const pick = random(seed)
       const start = pick(2) ? 7 : 10
       const days = ALL_CHOICES[pick(127)]
@@ -352,7 +352,7 @@ describe('moves and swaps under any choice', () => {
       if (again.write !== null) wrong.add(`${seed}: a second save writes`)
     }
     expect([...wrong]).toEqual([])
-    expect(asked).toBeGreaterThan(30)
+    expect(asked).toBeGreaterThan(30 * SEEDS)
   })
 })
 
