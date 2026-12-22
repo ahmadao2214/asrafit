@@ -1,4 +1,5 @@
 import React from 'react'
+import { processColor, StyleSheet } from 'react-native'
 import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -33,6 +34,10 @@ describe('Save your plan inputs', () => {
     })
     const field = screen.getByLabelText('Verification code')
     expect(field).toHaveStyle({ width: '100%', height: '100%' })
+    // Android reads the color 0 ('transparent') as unset and draws the code over the boxes.
+    const color = Number(processColor(StyleSheet.flatten(field.props.style).color))
+    expect(color).not.toBe(0)
+    expect(color >>> 24).toBe(0)
     expect(field.props.textContentType).toBe('oneTimeCode')
     expect(field.props.autoComplete).toBe('one-time-code')
     const boxes = screen.getAllByTestId(/^save-plan-code-digit-/, { includeHiddenElements: true })

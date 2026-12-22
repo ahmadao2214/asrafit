@@ -186,7 +186,13 @@ function VerificationCode({
           }}
           style={[
             StyleSheet.absoluteFill,
-            { width: '100%', height: '100%', color: 'transparent', backgroundColor: 'transparent' },
+            {
+              width: '100%',
+              height: '100%',
+              // Not 'transparent': Android reads that as no color and draws the text.
+              color: 'rgba(255, 255, 255, 0)',
+              backgroundColor: 'transparent',
+            },
           ]}
         />
       </View>
