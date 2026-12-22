@@ -618,7 +618,7 @@ describe('native set keypad flow (#390)', () => {
     )
     const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
     const missing = ids.filter((id) => {
-      if (id === 'execute-set-1-edit') return !sources.includes('-set-${set.number}`')
+      if (id === 'execute-set-1-edit') return !sources.includes('-set-${set.number}-edit`')
       const part = id.match(/^execute-set-edit(-.+)$/)?.[1]
       if (!part) return !hasScreenTestId(sources, id)
       // The load field is a Stepper: `${testID}-load`, then `${testID}-value` inside it
