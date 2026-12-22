@@ -102,6 +102,7 @@ describe('the installed Sentry SDK', () => {
       'startReplay',
       'startReplayBuffering',
       'stopReplay',
+      'getCurrentReplayId',
     ].filter((method) => !wrapper.includes(`${method}(`))
     expect(missing).toEqual([])
   })

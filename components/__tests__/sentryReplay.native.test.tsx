@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppState, Text, UIManager } from 'react-native'
+import { AppState, Platform, Text, TurboModuleRegistry, UIManager } from 'react-native'
 import { render } from '@testing-library/react-native'
 import { resolveSentryConfig } from '../../lib/sentryPii'
 import { __resetSessionReplayForTests, syncSessionReplay } from '../../lib/sessionReplay'
@@ -10,12 +10,18 @@ const mockNative = {
   startReplay: jest.fn(async () => {}),
   startReplayBuffering: jest.fn(async () => {}),
   stopReplay: jest.fn(async () => {}),
+  getCurrentReplayId: jest.fn((): string | null => null),
 }
 jest.mock('@sentry/react-native/dist/js/wrapper', () => ({ NATIVE: mockNative }))
 
 const mockReplayIntegration = jest.fn((options: object) => ({ name: 'MobileReplay', options }))
 const mockInit = jest.fn((_options: { integrations: { name: string }[] }) => {})
+/** The client's listeners, called in the order they were added, as Sentry does. */
+let mockListeners: ((context: { replay_id?: string }) => void)[] = []
 const mockCapture = jest.fn((_error: Error) => 'evt-1')
+const mockOn = (hook: string, listener: never) => {
+  if (hook === 'createDsc') mockListeners.push(listener)
+}
 jest.mock('@sentry/react-native', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native')
   return {
@@ -25,10 +31,20 @@ jest.mock('@sentry/react-native', () => {
     captureException: (error: Error) => mockCapture(error),
     withScope: (run: (scope: object) => void) =>
       run({ setTag: jest.fn(), setContext: jest.fn(), setLevel: jest.fn() }),
-    getClient: () => ({ getOptions: () => ({ enabled: true }), getTransport: () => ({}) }),
+    getClient: () => ({
+      getOptions: () => ({ enabled: true }),
+      getTransport: () => ({}),
+      on: mockOn,
+    }),
     Mask: (props: object) => <View testID="replay-mask" {...props} />,
   }
 })
+
+// The installed integration, which keeps the last replay ID it saw. Loaded here: a cold
+// load inside a test can outlast its five seconds.
+const { mobileReplayIntegration } = jest.requireActual<
+  typeof import('@sentry/react-native/dist/js/replay/mobilereplay')
+>('@sentry/react-native/dist/js/replay/mobilereplay')
 
 type NativeReplayModule = typeof import('../../lib/sentryReplay.native')
 type SentryModule = typeof import('../../lib/sentry')
@@ -60,11 +76,22 @@ function load() {
 }
 
 let canMask: jest.SpyInstance
+let controls: Record<string, unknown>
 let appState: (state: string) => void
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockListeners = []
   delete process.env[FLAG]
+  controls = {
+    initNativeSdk: () => {},
+    startReplay: () => {},
+    startReplayBuffering: () => {},
+    stopReplay: () => {},
+  }
+  jest
+    .spyOn(TurboModuleRegistry, 'get')
+    .mockImplementation((name) => (name === 'RNSentry' ? controls : null) as never)
   canMask = jest.spyOn(UIManager, 'hasViewManagerConfig').mockReturnValue(true)
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     appState = listener as never
@@ -78,7 +105,7 @@ afterEach(() => {
   for (const key of ENV_KEYS) delete process.env[key]
 })
 
-describe('Sentry replay on iOS and Android', () => {
+describe('Sentry replay on iOS', () => {
   it('adds nothing and records nothing in a build without the switch', async () => {
     const { registerSentryReplay, sentryReplayIntegrations, sync } = load()
     expect(sentryReplayIntegrations()).toEqual([])
@@ -120,6 +147,17 @@ describe('Sentry replay on iOS and Android', () => {
     expect(mockNative.stopReplay).toHaveBeenCalledTimes(2)
   })
 
+  it('does nothing on Android, whatever calls it', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    process.env[FLAG] = '1'
+    const { registerSentryReplay, sentryReplayIntegrations, sync } = load()
+    expect(sentryReplayIntegrations()).toEqual([])
+    registerSentryReplay(config())
+    sync('sentry', 'user_a')
+    await settle()
+    expect(mockNative.initNativeSdk).not.toHaveBeenCalled()
+  })
+
   it('records whole sessions only in the test environment', async () => {
     process.env[FLAG] = '1'
     const { registerSentryReplay, sync } = load()
@@ -138,6 +176,55 @@ describe('Sentry replay on iOS and Android', () => {
     sync('sentry', 'user_a')
     await settle()
     expect(mockNative.initNativeSdk).not.toHaveBeenCalled()
+  })
+
+  it.each(['startReplay', 'startReplayBuffering', 'stopReplay'])(
+    'refuses to record in a build without %s, which the SDK would report as done',
+    async (control) => {
+      process.env[FLAG] = '1'
+      delete controls[control]
+      const { registerSentryReplay, sync } = load()
+      registerSentryReplay(config())
+      sync('sentry', 'user_a')
+      await settle()
+      expect(mockNative.initNativeSdk).not.toHaveBeenCalled()
+    }
+  )
+
+  it('never puts one athlete’s replay ID on the next athlete’s errors', async () => {
+    process.env[FLAG] = '1'
+    mobileReplayIntegration({}).setup?.({
+      on: mockOn,
+      getOptions: () => ({}),
+    } as never)
+    const { registerSentryReplay, sync } = load()
+    registerSentryReplay(config())
+    const header = () => {
+      const context: { replay_id?: string } = {}
+      for (const listener of mockListeners) listener(context)
+      return context
+    }
+    expect(mockListeners).toHaveLength(2)
+
+    mockNative.getCurrentReplayId.mockReturnValue('replay-of-a')
+    sync('sentry', 'user_a')
+    await settle()
+    expect(header()).toEqual({ replay_id: 'replay-of-a' })
+
+    // Signed out: the integration alone still answers with A's ID
+    sync(null, null)
+    mockNative.getCurrentReplayId.mockReturnValue(null)
+    const alone: { replay_id?: string } = {}
+    mockListeners[0](alone)
+    expect(alone.replay_id).toBe('replay-of-a')
+    expect(header()).toEqual({})
+    await settle()
+    expect(header()).toEqual({})
+
+    mockNative.getCurrentReplayId.mockReturnValue('replay-of-b')
+    sync('sentry', 'user_b')
+    await settle()
+    expect(header()).toEqual({ replay_id: 'replay-of-b' })
   })
 
   it('never registers without a DSN', async () => {

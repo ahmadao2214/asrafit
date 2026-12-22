@@ -3,6 +3,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -21,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScrollView, Sheet, Text, View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useAndroidBackSheet } from '../../hooks/useAndroidBackSheet'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { suspendSessionReplay } from '../../lib/sessionReplay'
 import { RADIUS_ROLES } from '../../lib/spaceScale'
 import {
   MUTED_ALPHA,
@@ -33,6 +35,8 @@ import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
 import { useScaledType } from './textScale'
 import { ReplayMask } from '../ReplayMask'
 import { SystemThemeProvider } from './tokens'
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 const DEFAULT_SNAP_POINTS = [55]
 const DEFAULT_KEYBOARD_SNAP_POINTS = [85]
@@ -157,6 +161,10 @@ export function SystemSheet({
   useEffect(() => {
     if (open) return registerSheet?.()
   }, [open, registerSheet])
+  // Before paint, so no frame or touch on the sheet is ever recorded
+  useIsomorphicLayoutEffect(() => {
+    if (open) return suspendSessionReplay()
+  }, [open])
   useAndroidBackSheet(open, () => onOpenChange(false))
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)

@@ -6,6 +6,11 @@ import config from '../../tamagui.config'
 import { buildFinishClapDeck } from '../../lib/workoutScreens'
 import { CoachSealBoard } from '../board/CoachSealBoard'
 import { SystemSheet } from '../system/SystemSheet'
+import {
+  __resetSessionReplayForTests,
+  activeSessionReplay,
+  syncSessionReplay,
+} from '../../lib/sessionReplay'
 
 // Screens that may be recorded still draw things Sentry can't mask by itself:
 // a Skia board with the workout's numbers, and sheets with the athlete's inputs.
@@ -32,13 +37,22 @@ const Providers = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-function sheet() {
-  return render(
-    <SystemSheet open onOpenChange={() => {}} sport="basketball" scheme="chalkboard" testID="sheet">
+function Sheet({ open = true }: { open?: boolean }) {
+  return (
+    <SystemSheet
+      open={open}
+      onOpenChange={() => {}}
+      sport="basketball"
+      scheme="chalkboard"
+      testID="sheet"
+    >
       <Text>185 lb</Text>
-    </SystemSheet>,
-    { wrapper: Providers }
+    </SystemSheet>
   )
+}
+
+function sheet() {
+  return render(<Sheet />, { wrapper: Providers })
 }
 
 function seal() {
@@ -59,6 +73,7 @@ function seal() {
 }
 
 afterEach(() => {
+  __resetSessionReplayForTests()
   delete process.env[FLAG]
 })
 
@@ -79,5 +94,20 @@ describe('Replay masks on screens that may be recorded', () => {
     const { getByTestId, queryByTestId } = draw()
     expect(getByTestId(content, HIDDEN)).toBeTruthy()
     expect(queryByTestId('replay-mask', HIDDEN)).toBeNull()
+  })
+})
+
+describe('An open sheet', () => {
+  it('stops the recording for as long as it is open, and when it unmounts open', () => {
+    syncSessionReplay('sentry', 'user_a')
+    const { rerender, unmount } = render(<Sheet open={false} />, { wrapper: Providers })
+    expect(activeSessionReplay()).toBe('sentry')
+    rerender(<Sheet />)
+    expect(activeSessionReplay()).toBe(null)
+    rerender(<Sheet open={false} />)
+    expect(activeSessionReplay()).toBe('sentry')
+    rerender(<Sheet />)
+    unmount()
+    expect(activeSessionReplay()).toBe('sentry')
   })
 })

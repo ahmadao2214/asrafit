@@ -13,14 +13,14 @@ export interface NativeReplay {
 }
 
 export interface SentryReplayRecorder extends ReplayRecorder {
-  /** True only while frames may be captured. */
+  /** True once this recording has really started, until it is asked to stop. */
   isRecording(): boolean
   /** False while the app is in the background. */
   setForeground(foreground: boolean): void
 }
 
 /**
- * Sentry's session recorder for iOS and Android (#288).
+ * Sentry's session recorder for iOS (#288).
  *
  * Sentry's native side can start a recording by itself as soon as it starts, for
  * anyone. So it isn't started with the app: the first `start()` starts it, and
@@ -38,6 +38,10 @@ export function createSentryReplayRecorder(
   let foreground = true
   /** Asked to record. Stays true if `start` fails, so a stop still follows it. */
   let running = false
+  /** `start` answered, so the current replay ID belongs to this recording. */
+  let confirmed = false
+  let stopping = false
+  let turn = 0
   /** `broken`: a stop failed, so nothing may start again until the app restarts. */
   let sdk: 'off' | 'starting' | 'ready' | 'broken' = 'off'
 
@@ -52,11 +56,19 @@ export function createSentryReplayRecorder(
     }
   }
 
+  /** Stops now. The next recording starts only after this one is known to be over. */
   async function halt() {
-    if (await attempt(native.stop)) return
+    running = false
+    confirmed = false
+    stopping = true
+    const stopped = await attempt(native.stop)
+    stopping = false
+    if (stopped) {
+      sync()
+      return
+    }
     // It may still be recording. With its native side shut down, nothing can.
     sdk = 'broken'
-    running = false
     await attempt(native.close)
   }
 
@@ -67,27 +79,25 @@ export function createSentryReplayRecorder(
       ok = await native.init()
     })
     sdk = ok ? 'ready' : 'off'
-    if (!ok) return
-    // Android starts recording inside init. Drop that, then start only if it is
-    // still wanted: consent, account or route may have changed meanwhile.
-    void halt()
-    sync()
+    // Drops anything the SDK started by itself, then records if still wanted:
+    // consent, account or route may have changed meanwhile.
+    if (ok) void halt()
   }
 
-  // Native calls go out in order without waiting for each other, so a stop is
-  // never held up behind a start that hasn't answered.
+  // A stop never waits for a start that hasn't answered.
   function sync() {
     if (!wanted || !foreground) {
-      if (!running) return
-      running = false
-      void halt()
+      if (running) void halt()
       return
     }
-    if (running) return
+    if (running || stopping) return
     if (sdk === 'off') void launch()
     if (sdk !== 'ready') return
     running = true
-    void attempt(native.start)
+    const mine = ++turn
+    void attempt(native.start).then((ok) => {
+      if (ok && running && mine === turn) confirmed = true
+    })
   }
 
   return {
@@ -99,7 +109,7 @@ export function createSentryReplayRecorder(
       wanted = false
       sync()
     },
-    isRecording: () => running,
+    isRecording: () => confirmed,
     setForeground(next) {
       foreground = next
       sync()

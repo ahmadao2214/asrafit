@@ -34,7 +34,7 @@ export const SENTRY_REPLAY_PRIVACY: MobileReplayOptions = {
 }
 
 /**
- * Options for Sentry's native side, which runs for replay and nothing else. The
+ * Options for Sentry's native side on iOS, which runs for replay and nothing else. The
  * SDK can't pass `beforeSend` to native code, so our scrubber never sees what
  * native code collects. Every collector is off instead, and errors stay in the
  * JavaScript SDK (lib/sentry.ts).
@@ -58,22 +58,15 @@ export function nativeReplayOptions(input: {
     attachViewHierarchy: false,
     // Errors and crashes: JavaScript only
     enableNativeCrashHandling: false,
-    enableNdk: false,
     enableWatchdogTerminationTracking: false,
     enableAppHangTracking: false,
     enableCaptureFailedRequests: false,
     enableMetricKit: false,
     // Off so iOS never starts a replay by itself: sessions are its trigger
     enableAutoSessionTracking: false,
-    // Breadcrumbs, touches, requests and logs. Zero breadcrumbs also covers the
-    // Android ones that have no switch in the React Native SDK.
+    // Breadcrumbs, touches, requests and logs
     enableAutoBreadcrumbTracking: false,
     enableNetworkBreadcrumbs: false,
-    enableActivityLifecycleBreadcrumbs: false,
-    enableAppLifecycleBreadcrumbs: false,
-    enableAppComponentBreadcrumbs: false,
-    enableSystemEventBreadcrumbs: false,
-    enableNetworkEventBreadcrumbs: false,
     // iOS reads touches by swizzling
     enableSwizzling: false,
     enableLogs: false,

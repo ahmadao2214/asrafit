@@ -16,6 +16,9 @@ const SDK = join(__dirname, '../../node_modules/posthog-js/dist/array.full.no-ex
 const EXCLUDED = ['EXCLUDED-NAME', 'EXCLUDED-LABEL', 'EXCLUDED-INPUT', 'EXCLUDED-LATER']
 const MASKED = ['PLAIN-TEXT', 'PLAIN-LABEL', 'PLAIN-INPUT', 'PLAIN-SVG', 'PLAIN-LATER']
 
+// Only the excluded surface uses these: one from the start, one added later
+const EXCLUDED_TAGS = ['"tagName":"mark"', '"tagName":"output"']
+
 const PAGE = `<!doctype html><title>AsraFit</title><body>
   <main id="screen">
     <p>PLAIN-TEXT</p>
@@ -25,7 +28,7 @@ const PAGE = `<!doctype html><title>AsraFit</title><body>
     <canvas width="20" height="20"></canvas>
   </main>
   <section id="excluded" data-ph-no-capture="true">
-    <p aria-label="EXCLUDED-LABEL">EXCLUDED-NAME</p><input value="EXCLUDED-INPUT">
+    <mark aria-label="EXCLUDED-LABEL">EXCLUDED-NAME</mark><input value="EXCLUDED-INPUT">
   </section>`
 
 let browser: Browser
@@ -62,13 +65,13 @@ async function record(privacy: object | undefined) {
         ...session_recording,
         emit: (event: unknown) => events.push(event),
       })
-      const add = (id: string, text: string) => {
-        const node = document.createElement('p')
+      const add = (id: string, text: string, tag = 'p') => {
+        const node = document.createElement(tag)
         node.textContent = text
         document.getElementById(id)!.append(node)
       }
       add('screen', 'PLAIN-LATER')
-      add('excluded', 'EXCLUDED-LATER')
+      add('excluded', 'EXCLUDED-LATER', 'output')
       await new Promise((resolve) => setTimeout(resolve, 200))
       stop()
       return JSON.stringify(events)
@@ -85,6 +88,7 @@ describe('PostHog web replay', () => {
   it('ignores data-ph-no-capture by itself, so the excluded screens need our rules', async () => {
     const payload = await record(undefined)
     expect(found(payload, EXCLUDED)).toContain('EXCLUDED-NAME')
+    expect(found(payload, EXCLUDED_TAGS)).toEqual(EXCLUDED_TAGS)
   })
 
   it('records nothing from an excluded surface and no text, label or drawing elsewhere', async () => {
@@ -92,6 +96,8 @@ describe('PostHog web replay', () => {
     // It did record the page: the button is there, its label is not
     expect(payload).toContain('"tagName":"button"')
     expect(found(payload, [...EXCLUDED, ...MASKED])).toEqual([])
+    // Left out whole, not only masked: the elements inside aren't there either
+    expect(found(payload, EXCLUDED_TAGS)).toEqual([])
   })
 
   it('stays off in the client we ship, with our rules already set', () => {

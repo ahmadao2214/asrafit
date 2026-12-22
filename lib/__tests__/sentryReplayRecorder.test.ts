@@ -60,6 +60,57 @@ describe('Sentry replay recorder', () => {
     expect(calls).toEqual(['init', 'stop', 'start', 'stop', 'start'])
   })
 
+  it('starts the next recording only after the last one is known to be over', async () => {
+    const pending = deferred<void>()
+    let stops = 0
+    const { calls, recorder } = setup({
+      stop: () => {
+        stops += 1
+        return stops === 2 ? pending.promise : Promise.resolve()
+      },
+    })
+    recorder.start()
+    await settle()
+    recorder.stop()
+    recorder.start()
+    await settle()
+    expect(calls).toEqual(['init', 'stop', 'start', 'stop'])
+    expect(recorder.isRecording()).toBe(false)
+    pending.resolve()
+    await settle()
+    expect(calls).toEqual(['init', 'stop', 'start', 'stop', 'start'])
+  })
+
+  it('never starts again when that stop fails instead', async () => {
+    const pending = deferred<void>()
+    let stops = 0
+    const { calls, recorder } = setup({
+      stop: () => {
+        stops += 1
+        return stops === 2 ? pending.promise : Promise.resolve()
+      },
+    })
+    recorder.start()
+    await settle()
+    recorder.stop()
+    recorder.start()
+    pending.reject(new Error('stop failed'))
+    await settle()
+    expect(calls).toEqual(['init', 'stop', 'start', 'stop', 'close'])
+    expect(recorder.isRecording()).toBe(false)
+  })
+
+  it('says it is recording only once the start has answered', async () => {
+    const start = deferred<boolean>()
+    const { recorder } = setup({ start: () => start.promise })
+    recorder.start()
+    await settle()
+    expect(recorder.isRecording()).toBe(false)
+    start.resolve(true)
+    await settle()
+    expect(recorder.isRecording()).toBe(true)
+  })
+
   it('a stop while the native SDK is starting leaves nothing recording', async () => {
     const init = deferred<boolean>()
     const { calls, recorder } = setup({ init: () => init.promise })
@@ -87,8 +138,10 @@ describe('Sentry replay recorder', () => {
     await settle()
     recorder.stop()
     recorder.start()
+    await settle()
     first.reject(new Error('late'))
     await settle()
+    expect(recorder.isRecording()).toBe(true)
     recorder.stop()
     expect(calls).toEqual(['init', 'stop', 'start', 'stop', 'start', 'stop'])
   })
@@ -100,10 +153,12 @@ describe('Sentry replay recorder', () => {
     recorder.setForeground(false)
     expect(recorder.isRecording()).toBe(false)
     recorder.setForeground(true)
+    await settle()
     expect(calls).toEqual(['init', 'stop', 'start', 'stop', 'start'])
     recorder.setForeground(false)
     recorder.stop()
     recorder.setForeground(true)
+    await settle()
     expect(calls).toEqual(['init', 'stop', 'start', 'stop', 'start', 'stop'])
   })
 
@@ -190,6 +245,7 @@ describe('behind the gate', () => {
     ['an unfinished intake', { hasCompletedIntake: false }],
     ['a build without the switch', { envEnabled: false }],
     ['web', { platform: 'web' }],
+    ['Android', { platform: 'android' }],
     ['the start screen', { normalizedRoute: '/' }],
     ['sign-in', { normalizedRoute: '/(auth)/sign-in' }],
     ['First Run', { normalizedRoute: '/(first-run)/about' }],
@@ -208,6 +264,7 @@ describe('behind the gate', () => {
     const { calls, recorder } = drive([{ state: ADULT }])
     await settle()
     syncSessionReplay('sentry', 'user_b')
+    await settle()
     expect(calls).toEqual(['init', 'stop', 'start', 'stop', 'start'])
     syncSessionReplay(activeReplayProvider({ ...ADULT, ageGroup: '14-17' }), 'user_c')
     expect(calls.at(-1)).toBe('stop')
