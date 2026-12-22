@@ -519,11 +519,7 @@ function draw() {
     node.setAttribute('aria-expanded', 'false')
     return node
   }
-  const usedButton = metric(
-    '',
-    used ? used.length : 'Unknown',
-    used ? 'Used the app' : UNKNOWN[data.usage.status]
-  )
+  const usedButton = metric('', used ? used.length : 'Unknown', 'Used the app')
   usedButton.disabled = !used
   usedButton.onclick = () =>
     openList(
@@ -606,8 +602,35 @@ function draw() {
   )
   bars('funnel', people, FUNNEL)
   bars('weeks', people, WEEKS)
-  $('waitlist').innerHTML =
-    `<div class="line"><span>Athletes</span><span>${data.waitlist.athletes}</span></div><div class="line"><span>Parents</span><span>${data.waitlist.parents}</span></div>`
+  const signups = data.waitlist.filter((entry) => view.withOurs || !entry.ours)
+  $('waitlist').replaceChildren(
+    ...['Athletes', 'Parents'].map((title) => {
+      const rows = signups.filter((entry) => (entry.role === 'parent') === (title === 'Parents'))
+      const node = element(
+        'button',
+        'act',
+        `<span>${title}</span><b>${rows.length}</b>${icon('go')}`
+      )
+      node.setAttribute('aria-expanded', 'false')
+      node.onclick = () =>
+        openList(
+          node,
+          `Waitlist · ${title.toLowerCase()}`,
+          rows.map((entry) => ({
+            title: entry.email,
+            note: [
+              `Joined ${dayLabel(dayOf(entry.at))}`,
+              entry.role === 'athlete_14_17' && 'Age 14 to 17',
+              entry.parentEmail && `Parent: ${entry.parentEmail}`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            ours: entry.ours,
+          }))
+        )
+      return node
+    })
+  )
   if (inUse) keyed(inUse)?.focus({ preventScroll: true })
 }
 

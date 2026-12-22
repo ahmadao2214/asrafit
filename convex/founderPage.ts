@@ -1,7 +1,7 @@
 import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
-import { httpAction, internalQuery } from './_generated/server'
+import { httpAction, internalQuery, type QueryCtx } from './_generated/server'
 import { identityCutoverOpen } from './authHelpers'
 import { bearerToken, issuerJwks } from './clerkOAuth'
 import { FOUNDER_ORIGIN, idList, mailbox, verifyFounderSession } from './founderAccess'
@@ -11,8 +11,9 @@ import { readErrors, readLaunchList, readUsage, readWork } from './founderSource
  * The data behind the private founder page (docs/FOUNDER_PAGE.md).
  *
  * Names are joined here, on our server, and go only to a founder's browser.
- * PostHog keeps nothing but opaque account IDs. The page is read-only, and
- * emails, report text and health answers never leave this file.
+ * PostHog keeps nothing but opaque account IDs. The page is read-only. The
+ * waitlist's emails are the only ones it gets, because people left nothing else
+ * there; report text and health answers never leave this file.
  */
 export const FOUNDER_PATH = '/founders'
 
@@ -38,20 +39,27 @@ export const isFounder = internalQuery({
   },
 })
 
+/** Most test accounts are plus-addresses of a founder's own inbox. */
+async function founderInboxes(ctx: QueryCtx) {
+  const users = await Promise.all(
+    [...idList(process.env.FOUNDER_USER_IDS)].map((id) => {
+      const userId = ctx.db.normalizeId('users', id)
+      return userId && ctx.db.get(userId)
+    })
+  )
+  return new Set(users.flatMap((user) => (user ? [mailbox(user.email)] : [])))
+}
+
 export const accounts = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const founders = idList(process.env.FOUNDER_USER_IDS)
     const testers = idList(process.env.FOUNDER_TEST_USER_IDS)
+    const inboxes = await founderInboxes(ctx)
     const users = await ctx.db.query('users').collect()
-    // Most test accounts are plus-addresses of a founder's own inbox
-    const founderInboxes = new Set(
-      users.filter((user) => founders.has(user._id)).map((user) => mailbox(user.email))
-    )
     return users.map((user) => ({
       id: user._id,
       name: user.name.trim().slice(0, MAX_NAME),
-      ours: testers.has(user._id) || founderInboxes.has(mailbox(user.email)),
+      ours: testers.has(user._id) || inboxes.has(mailbox(user.email)),
       createdAt: user.createdAt,
       setupAt: user.intakeCompletedAt ?? null,
     }))
@@ -87,7 +95,7 @@ export const training = internalQuery({
   },
 })
 
-/** Open bug reports, help requests and alerts. Who and when, never what they wrote. */
+/** Open bug reports, help requests and the waitlist. Who and when, never what they wrote. */
 export const inbox = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -102,7 +110,12 @@ export const inbox = internalQuery({
       .query('contact_requests')
       .withIndex('by_status', (q) => q.eq('status', 'open'))
       .collect()
-    const waitlist = await ctx.db.query('waitlist_signups').collect()
+    const inboxes = await founderInboxes(ctx)
+    const waitlist = await ctx.db
+      .query('waitlist_signups')
+      .withIndex('by_created')
+      .order('desc')
+      .collect()
     return {
       bugs: open.map((bug) => ({
         userId: bug.userId ?? null,
@@ -112,10 +125,14 @@ export const inbox = internalQuery({
         at: bug.createdAt,
       })),
       help: help.map((request) => ({ topic: request.topic, at: request.createdAt })),
-      waitlist: {
-        athletes: waitlist.filter((entry) => entry.role !== 'parent').length,
-        parents: waitlist.filter((entry) => entry.role === 'parent').length,
-      },
+      waitlist: waitlist.map((entry) => ({
+        role: entry.role,
+        email: entry.email,
+        parentEmail: entry.parentEmail ?? null,
+        // `.test` is reserved, so it can only be one of our own checks
+        ours: entry.email.endsWith('.test') || inboxes.has(mailbox(entry.email)),
+        at: entry.createdAt,
+      })),
     }
   },
 })

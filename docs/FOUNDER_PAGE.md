@@ -26,11 +26,12 @@ The page's own files hold no data, so anyone can load the empty page. It stores 
 
 - Go/no-go holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked. Smaller headings inside it count as part of it.
 - It loads when opened and on Refresh. It doesn't poll.
-- Emails, report text and health answers are never sent to the page. Bug reports show who, when, how bad and which platform, with a link to Convex for the text.
+- The waitlist shows the emails people signed up with, because they left no name. Account emails, report text and health answers are never sent to the page. Bug reports show who, when, how bad and which platform, with a link to Convex for the text.
 - Names are never sent to PostHog.
 - A service that isn't connected or doesn't answer shows as unknown, never as zero.
 - PostHog has nothing from athletes who turned usage analytics off. Their finished workouts still count.
-- Counts leave out the founders' own accounts: every account on a founder's inbox, including plus-addresses, and `FOUNDER_TEST_USER_IDS`. A switch brings them back, marked "Ours".
+- Counts leave out the founders' own accounts: every account or waitlist sign-up on a founder's inbox, including plus-addresses, `FOUNDER_TEST_USER_IDS`, and sign-ups from a `.test` address. A switch brings them back, marked "Ours".
+- A help request stays open until someone runs `npx convex run --prod contact:close '{"id":"…"}'`. Convex deletes closed ones after 90 days.
 - Critical incidents aren't detected automatically, and the page says so.
 
 ## Setup

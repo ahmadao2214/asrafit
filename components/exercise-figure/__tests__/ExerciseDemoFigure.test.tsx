@@ -1,6 +1,6 @@
 import React from 'react'
 import { Text } from 'react-native'
-import { act, render } from '@testing-library/react-native'
+import { act, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { ExerciseDemoFigure } from '../ExerciseDemoFigure'
@@ -54,7 +54,9 @@ jest.mock('../ExerciseFigure', () => {
         },
       }
       if (!mockHost.canDraw || failed) return props.fallback
-      return ReactActual.createElement(MockView, { testID: 'mock-figure-host' })
+      return ReactActual.createElement(MockView, {
+        testID: 'mock-figure-host',
+      })
     },
   }
 })
@@ -159,7 +161,9 @@ describe('ExerciseDemoFigure', () => {
         fallback={null}
       />
     )
-    const view = render(limited('goblet_squat', 330), { wrapper: AllTheProviders })
+    const view = render(limited('goblet_squat', 330), {
+      wrapper: AllTheProviders,
+    })
     expect([mockHost.props?.width, mockHost.props?.height]).toEqual([200, 200])
     view.rerender(limited('plank', 330))
     expect([mockHost.props?.width, mockHost.props?.height]).toEqual([330, 165])
@@ -463,5 +467,184 @@ describe('the figure-in-workout switch', () => {
     expect(isFigureInWorkoutOn()).toBe(true)
     show('goblet_squat')
     expect(mockHost.props).not.toBeNull()
+  })
+})
+
+describe('turning the figure', () => {
+  const turnable = (slug = 'goblet_squat') => (
+    <ExerciseDemoFigure
+      slug={slug}
+      sport="soccer"
+      scheme="whiteboard"
+      width={240}
+      fallback={<Text>icon tile</Text>}
+      turnLabel="Goblet Squat"
+    />
+  )
+  const touch = (x: number, y: number, at: number) => ({
+    nativeEvent: { touches: [{}] },
+    touchHistory: {
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: at,
+      numberActiveTouches: 1,
+      touchBank: [
+        {
+          touchActive: true,
+          startTimeStamp: 1,
+          startPageX: 100,
+          startPageY: 100,
+          currentPageX: x,
+          currentPageY: y,
+          currentTimeStamp: at,
+          previousPageX: 100,
+          previousPageY: 100,
+          previousTimeStamp: 1,
+        },
+      ],
+    },
+  })
+  /** The camera's right vector: the first floats of the block after the bones. */
+  const camera = () => Array.from(mockHost.props!.getPacked(0).slice(BONE_FLOATS, BONE_FLOATS + 2))
+
+  // Not fireEvent: it takes a view that refuses a tap, as this one does, for disabled
+  const step = (actionName: string) =>
+    act(() =>
+      screen
+        .getByTestId('exercise-demo-turn')
+        .props.onAccessibilityAction({ nativeEvent: { actionName } })
+    )
+
+  beforeEach(() => setFigureInWorkout(true))
+
+  it('takes no touches where turning is not offered', () => {
+    const { queryByTestId } = show('goblet_squat')
+    expect(queryByTestId('exercise-demo-turn')).toBeNull()
+    expect(queryByTestId('exercise-demo-turn-hint')).toBeNull()
+  })
+
+  it('claims a sideways drag and leaves an up or down one to the sheet', () => {
+    const { getByTestId } = render(turnable(), { wrapper: AllTheProviders })
+    const area = getByTestId('exercise-demo-turn').props
+    const claims = (x: number, y: number) => {
+      area.onStartShouldSetResponderCapture?.(touch(100, 100, 1))
+      area.onMoveShouldSetResponderCapture?.(touch(x, y, 20))
+      return area.onMoveShouldSetResponder(touch(x, y, 20))
+    }
+    expect(claims(140, 110)).toBe(true)
+    expect(claims(110, 140)).toBe(false)
+    expect(claims(103, 100)).toBe(false)
+  })
+
+  /** A whole drag that starts at x = 100, through each x in turn. */
+  const drag = (xs: number[], between?: () => void) => {
+    const area = () => screen.getByTestId('exercise-demo-turn').props
+    const { onResponderGrant, onResponderMove, onResponderRelease } = area()
+    let granted = false
+    act(() => area().onStartShouldSetResponderCapture(touch(100, 100, 1)))
+    xs.forEach((x, i) => {
+      const event = touch(x, 100, 20 + i * 16)
+      if (i > 0) {
+        const bank = event.touchHistory.touchBank[0]
+        bank.previousPageX = xs[i - 1]
+        bank.previousTimeStamp = 20 + (i - 1) * 16
+      }
+      act(() => {
+        if (!granted) {
+          area().onMoveShouldSetResponderCapture(event)
+          granted = area().onMoveShouldSetResponder(event)
+          if (granted) onResponderGrant(event)
+        }
+        // React Native sends the move that claimed the drag to the new responder too
+        if (granted) onResponderMove(event)
+      })
+    })
+    between?.()
+    act(() => onResponderRelease(touch(xs[xs.length - 1], 100, 20 + xs.length * 16)))
+  }
+  const spoken = () => screen.getByTestId('exercise-demo-turn').props.accessibilityValue.text
+
+  // 100 points, less the 6 that claim the drag, at 0.7 degrees a point
+  it.each([[[200]], [[195, 200]], [[110, 150, 200]]])(
+    'turns by the whole drag, however few moves it arrives in: %j',
+    (xs) => {
+      const { queryByTestId } = render(turnable(), {
+        wrapper: AllTheProviders,
+      })
+      const start = camera()
+      drag(xs)
+      expect(camera()).not.toEqual(start)
+      expect(spoken()).toBe('Turned 66 degrees')
+      expect(queryByTestId('exercise-demo-turn-hint')).toBeNull()
+      // The next drag carries on from there, the other way
+      drag(xs.map((x) => 200 - x))
+      expect(spoken()).toBe('Starting view')
+    }
+  )
+
+  it('moves the near side of the figure with the finger', () => {
+    render(turnable(), { wrapper: AllTheProviders })
+    const [x, y] = camera()
+    // The figure's point nearest the camera, and where it is across the screen now
+    const nearSide = () => camera()[0] * y - camera()[1] * x
+    expect(nearSide()).toBeCloseTo(0)
+    drag([150, 180])
+    expect(nearSide()).toBeGreaterThan(0.5)
+    drag([50, 20])
+    drag([50, 20])
+    expect(nearSide()).toBeLessThan(-0.5)
+  })
+
+  it('keeps the angle on screen when Reduce Motion turns on mid-drag', () => {
+    const { rerender } = render(turnable(), { wrapper: AllTheProviders })
+    drag([150, 200], () => {
+      const turned = camera()
+      mockReducedMotion.value = true
+      rerender(turnable())
+      expect(camera()).toEqual(turned)
+    })
+    expect(spoken()).toBe('Turned 66 degrees')
+  })
+
+  it.each([false, true])('steps the view and drops the hint (Reduce Motion %s)', (reduced) => {
+    mockReducedMotion.value = reduced
+    const { getByTestId, queryByTestId } = render(turnable(), {
+      wrapper: AllTheProviders,
+    })
+    const start = camera()
+    const held = mockHost.props!.getPacked
+    expect(getByTestId('exercise-demo-turn-hint')).toBeTruthy()
+    expect(getByTestId('exercise-demo-turn').props.accessibilityValue.text).toBe('Starting view')
+
+    step('increment')
+    expect(queryByTestId('exercise-demo-turn-hint')).toBeNull()
+    expect(getByTestId('exercise-demo-turn').props.accessibilityValue.text).toBe(
+      'Turned 45 degrees'
+    )
+    // The spellings react-native-web reads
+    expect(getByTestId('exercise-demo-turn').props).toMatchObject({
+      'aria-valuenow': 45,
+      'aria-valuetext': 'Turned 45 degrees',
+    })
+    expect(camera()).not.toEqual(start)
+    // A held frame is redrawn only for a new source; the loop must not restart for one
+    expect(mockHost.props!.getPacked === held).toBe(!reduced)
+
+    step('decrement')
+    step('decrement')
+    expect(getByTestId('exercise-demo-turn').props.accessibilityValue.text).toBe(
+      'Turned 315 degrees'
+    )
+    step('increment')
+    expect(camera()).toEqual(start)
+  })
+
+  it('starts another exercise at its own view, with the hint back', () => {
+    const { getByTestId, rerender } = render(turnable(), {
+      wrapper: AllTheProviders,
+    })
+    step('increment')
+    rerender(turnable('back_squat'))
+    expect(getByTestId('exercise-demo-turn').props.accessibilityValue.text).toBe('Starting view')
+    expect(getByTestId('exercise-demo-turn-hint')).toBeTruthy()
   })
 })

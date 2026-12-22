@@ -2,7 +2,8 @@ import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
-import { calendarStart, phaseAnchor, type ScheduleProgram } from './blockCompletion'
+import { calendarStart, type ScheduleProgram } from './blockCompletion'
+import { PHASES, trainingSchedule, type Phase, type WorkoutSlot } from './trainingDays'
 import { loadProgramCompletion } from './programCompletion'
 import { MAX_DAY_SKEW_MS } from './userPrograms'
 import { athleteDate, athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
@@ -19,7 +20,7 @@ import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
  * Provides calendar-based view of the workout program, mapping
  * workout slots (phase, week, day) to actual calendar dates based on:
  * - phaseAnchor(program, phase): each phase's anchor date (convex/blockCompletion.ts)
- * - intake_responses.selectedTrainingDays (which days user trains)
+ * - the athlete's training days in each program week (convex/trainingDays.ts)
  *
  * UX Model: "Start = Swap"
  * - Tapping a workout → navigates to workout details
@@ -27,36 +28,6 @@ import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
  * - Starting a workout → auto-swap to today + cascade
  * - Completing a workout → shows on the day it was completed, and only there
  */
-
-// ─────────────────────────────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────────────────────────────
-
-type Phase = 'GPP' | 'SPP' | 'SSP'
-
-interface WorkoutSlot {
-  phase: Phase
-  week: number
-  day: number
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// CONSTANTS
-// ─────────────────────────────────────────────────────────────────────────────
-
-const PHASE_ORDER: Phase[] = ['GPP', 'SPP', 'SSP']
-const DEFAULT_WEEKS_PER_PHASE = 4 // Fallback for existing users without dynamic weeks
-
-// Default training days when none specified (common patterns)
-const DEFAULT_TRAINING_DAYS: Record<number, number[]> = {
-  1: [1], // Monday
-  2: [1, 4], // Mon, Thu
-  3: [1, 3, 5], // Mon, Wed, Fri
-  4: [1, 2, 4, 5], // Mon, Tue, Thu, Fri
-  5: [1, 2, 3, 4, 5], // Mon-Fri
-  6: [1, 2, 3, 4, 5, 6], // Mon-Sat
-  7: [0, 1, 2, 3, 4, 5, 6], // Every day
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DATE HELPERS (duplicated from lib for server-side use)
@@ -93,47 +64,6 @@ function isSameWeek(a: Date, b: Date): boolean {
   return isSameDay(startOfWeek(a), startOfWeek(b))
 }
 
-function findNextDayOfWeek(startDate: Date, dayOfWeek: number): Date {
-  const result = startOfDay(startDate)
-  const currentDay = result.getDay()
-  const daysUntil = (dayOfWeek - currentDay + 7) % 7
-  result.setDate(result.getDate() + daysUntil)
-  return result
-}
-
-/**
- * Find the soonest training day on or after the start date
- * This handles the case where the program is created mid-week
- *
- * @param startDate - The date to start looking from
- * @param trainingDays - Array of day indices (0=Sun, 6=Sat), must be sorted
- * @returns Object with the first training date and the index in trainingDays
- */
-function findFirstTrainingDate(
-  startDate: Date,
-  trainingDays: number[]
-): { date: Date; dayIndex: number } {
-  const start = startOfDay(startDate)
-  const startDayOfWeek = start.getDay()
-
-  // Find the first training day on or after startDayOfWeek
-  let dayIndex = trainingDays.findIndex((d) => d >= startDayOfWeek)
-
-  if (dayIndex === -1) {
-    // All training days are before startDayOfWeek in the week
-    // So we wrap to the first training day next week
-    dayIndex = 0
-    const daysUntil = (trainingDays[0] - startDayOfWeek + 7) % 7
-    const date = addDays(start, daysUntil === 0 ? 7 : daysUntil)
-    return { date, dayIndex }
-  }
-
-  // Found a training day in the current week
-  const daysUntil = trainingDays[dayIndex] - startDayOfWeek
-  const date = addDays(start, daysUntil)
-  return { date, dayIndex }
-}
-
 function formatDateISO(date: Date): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -144,138 +74,6 @@ function formatDateISO(date: Date): string {
 function parseDateISO(dateStr: string): Date {
   const [year, month, day] = dateStr.split('-').map(Number)
   return new Date(year, month - 1, day)
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// WORKOUT DATE MAPPING
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Get the date for a specific workout given program parameters
- * @param weeksPerPhase - Dynamic weeks per phase (defaults to 4 for backwards compatibility)
- */
-function getDateForWorkout(
-  programStartDate: Date,
-  trainingDays: number[],
-  slot: WorkoutSlot,
-  weeksPerPhase: number = DEFAULT_WEEKS_PER_PHASE
-): Date {
-  if (trainingDays.length === 0) {
-    throw new Error('trainingDays must not be empty')
-  }
-
-  const sortedDays = [...trainingDays].sort((a, b) => a - b)
-  const phaseIndex = PHASE_ORDER.indexOf(slot.phase)
-  if (phaseIndex === -1) {
-    throw new Error(`Invalid phase: ${slot.phase}`)
-  }
-
-  const workoutsPerWeek = sortedDays.length
-  const absoluteIndex =
-    phaseIndex * weeksPerPhase * workoutsPerWeek +
-    (slot.week - 1) * workoutsPerWeek +
-    (slot.day - 1)
-
-  const start = startOfDay(programStartDate)
-
-  // Use findFirstTrainingDate to handle mid-week program starts
-  // This ensures workouts start on the soonest training day (could be today)
-  const { date: firstTrainingDate, dayIndex: startDayIndex } = findFirstTrainingDate(
-    start,
-    sortedDays
-  )
-
-  let workoutCount = 0
-  let currentDate = firstTrainingDate
-  let currentDayIndex = startDayIndex
-
-  while (workoutCount < absoluteIndex) {
-    currentDayIndex = (currentDayIndex + 1) % sortedDays.length
-    if (currentDayIndex === 0) {
-      currentDate = addDays(currentDate, 7 - (sortedDays[sortedDays.length - 1] - sortedDays[0]))
-      currentDate = findNextDayOfWeek(currentDate, sortedDays[0])
-    } else {
-      const daysDiff = sortedDays[currentDayIndex] - sortedDays[currentDayIndex - 1]
-      currentDate = addDays(currentDate, daysDiff)
-    }
-    workoutCount++
-  }
-
-  return currentDate
-}
-
-/**
- * Get the workout slot for a given date
- * @param weeksPerPhase - Dynamic weeks per phase (defaults to 4 for backwards compatibility)
- */
-export function getWorkoutForDate(
-  programStartDate: Date,
-  trainingDays: number[],
-  date: Date,
-  weeksPerPhase: number = DEFAULT_WEEKS_PER_PHASE
-): WorkoutSlot | null {
-  const targetDate = startOfDay(date)
-  const targetDayOfWeek = targetDate.getDay()
-
-  const sortedDays = [...trainingDays].sort((a, b) => a - b)
-  if (!sortedDays.includes(targetDayOfWeek)) {
-    return null
-  }
-
-  const start = startOfDay(programStartDate)
-
-  // Use findFirstTrainingDate to handle mid-week program starts
-  // This ensures workouts start on the soonest training day (could be today)
-  const { date: firstTrainingDate, dayIndex: startDayIndex } = findFirstTrainingDate(
-    start,
-    sortedDays
-  )
-
-  if (targetDate < firstTrainingDate) {
-    return null
-  }
-
-  let workoutIndex = 0
-  let currentDate = firstTrainingDate
-  let currentDayIndex = startDayIndex
-
-  // Increase limit for longer programs (max 8 weeks × 3 phases × 7 days = 168)
-  const maxWorkouts = weeksPerPhase * PHASE_ORDER.length * sortedDays.length + 50
-
-  while (!isSameDay(currentDate, targetDate)) {
-    currentDayIndex = (currentDayIndex + 1) % sortedDays.length
-    if (currentDayIndex === 0) {
-      // Moving to next week - jump to the first training day
-      currentDate = addDays(currentDate, 7 - (sortedDays[sortedDays.length - 1] - sortedDays[0]))
-      currentDate = findNextDayOfWeek(currentDate, sortedDays[0])
-    } else {
-      const daysDiff = sortedDays[currentDayIndex] - sortedDays[currentDayIndex - 1]
-      currentDate = addDays(currentDate, daysDiff)
-    }
-    workoutIndex++
-
-    if (workoutIndex > maxWorkouts) {
-      return null
-    }
-  }
-
-  const workoutsPerWeek = sortedDays.length
-  const totalWorkoutsPerPhase = weeksPerPhase * workoutsPerWeek
-
-  const phaseIndex = Math.floor(workoutIndex / totalWorkoutsPerPhase)
-  if (phaseIndex >= PHASE_ORDER.length) {
-    return null
-  }
-
-  const withinPhaseIndex = workoutIndex % totalWorkoutsPerPhase
-  const week = Math.floor(withinPhaseIndex / workoutsPerWeek) + 1
-  const day = (withinPhaseIndex % workoutsPerWeek) + 1
-
-  return {
-    phase: PHASE_ORDER[phaseIndex],
-    week,
-    day,
-  }
 }
 
 /**
@@ -374,18 +172,17 @@ export const moveWorkoutToDate = mutation({
       throw new Error('Intake response not found')
     }
 
-    const trainingDays =
-      intakeResponse.selectedTrainingDays ??
-      DEFAULT_TRAINING_DAYS[intakeResponse.preferredTrainingDaysPerWeek] ??
-      DEFAULT_TRAINING_DAYS[3]
-
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+    const schedule = trainingSchedule(program, intakeResponse)
+    const { weeksPerPhase } = schedule
 
     // Validate source slot
     if (args.sourceWeek < 1 || args.sourceWeek > weeksPerPhase) {
       throw new Error('Invalid source week')
     }
-    if (args.sourceDay < 1 || args.sourceDay > trainingDays.length) {
+    if (
+      args.sourceDay < 1 ||
+      args.sourceDay > schedule.workoutsInWeek({ phase: args.sourcePhase, week: args.sourceWeek })
+    ) {
       throw new Error('Invalid source day')
     }
 
@@ -413,16 +210,11 @@ export const moveWorkoutToDate = mutation({
     const sourceCurrentDate =
       dateOverrideLookup.get(sourceKey) ??
       formatDateISO(
-        getDateForWorkout(
-          phaseAnchor(program, args.sourcePhase),
-          trainingDays,
-          {
-            phase: args.sourcePhase,
-            week: args.sourceWeek,
-            day: args.sourceDay,
-          },
-          weeksPerPhase
-        )
+        schedule.dateOf({
+          phase: args.sourcePhase,
+          week: args.sourceWeek,
+          day: args.sourceDay,
+        })
       )
 
     // If source is already on target date, nothing to do
@@ -442,17 +234,7 @@ export const moveWorkoutToDate = mutation({
     }
 
     // Calculate the last workout date in the program
-    const lastWorkoutSlot: WorkoutSlot = {
-      phase: 'SSP',
-      week: weeksPerPhase,
-      day: trainingDays.length,
-    }
-    const programEndDate = getDateForWorkout(
-      phaseAnchor(program, 'SSP'),
-      trainingDays,
-      lastWorkoutSlot,
-      weeksPerPhase
-    )
+    const programEndDate = schedule.dateOf(schedule.lastSlot)
     const isLastWeek = isSameWeek(sourceDate, programEndDate)
 
     if (isLastWeek) {
@@ -474,31 +256,22 @@ export const moveWorkoutToDate = mutation({
     // day it was done, so the day it was planned for is free (see doneDateISO).
     const completion = await loadProgramCompletion(ctx, program)
     let targetSlot: WorkoutSlot | null = null
-    for (const phase of PHASE_ORDER) {
-      if (!unlockedPhases.includes(phase)) continue // Only check unlocked phases
-      for (let week = 1; week <= weeksPerPhase; week++) {
-        for (let day = 1; day <= trainingDays.length; day++) {
-          const slot: WorkoutSlot = { phase, week, day }
-          const slotKey = `${phase}-${week}-${day}`
+    for (const slot of schedule.slots) {
+      if (!unlockedPhases.includes(slot.phase)) continue // Only check unlocked phases
+      const slotKey = `${slot.phase}-${slot.week}-${slot.day}`
 
-          // Skip if this is the source slot
-          if (slotKey === sourceKey) continue
+      // Skip if this is the source slot
+      if (slotKey === sourceKey) continue
 
-          const slotDate =
-            doneDateISO(completion.sessionFor(slot), program, args) ??
-            dateOverrideLookup.get(slotKey) ??
-            formatDateISO(
-              getDateForWorkout(phaseAnchor(program, slot.phase), trainingDays, slot, weeksPerPhase)
-            )
+      const slotDate =
+        doneDateISO(completion.sessionFor(slot), program, args) ??
+        dateOverrideLookup.get(slotKey) ??
+        formatDateISO(schedule.dateOf(slot))
 
-          if (slotDate === args.targetDateISO) {
-            targetSlot = slot
-            break
-          }
-        }
-        if (targetSlot) break
+      if (slotDate === args.targetDateISO) {
+        targetSlot = slot
+        break
       }
-      if (targetSlot) break
     }
 
     // A workout already on the target date trades places with it. Like every
@@ -642,31 +415,20 @@ export const getProgramCalendarMeta = query({
       return null
     }
 
-    const trainingDays =
-      intakeResponse.selectedTrainingDays ??
-      DEFAULT_TRAINING_DAYS[intakeResponse.preferredTrainingDaysPerWeek] ??
-      DEFAULT_TRAINING_DAYS[3]
-
-    // Get dynamic weeks per phase (fallback to 4 for existing users)
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+    const schedule = trainingSchedule(program, intakeResponse)
+    // The days in force this program week: installed apps read their number
+    // as the week's workouts
+    const trainingDays = schedule.trainingDays({
+      phase: program.currentPhase,
+      week: program.currentWeek,
+    })
 
     const programStartDate = calendarStart(program)
 
     // Calculate program end date
-    const lastWorkoutSlot: WorkoutSlot = {
-      phase: 'SSP',
-      week: weeksPerPhase,
-      day: trainingDays.length,
-    }
-    const programEndDate = getDateForWorkout(
-      phaseAnchor(program, 'SSP'),
-      trainingDays,
-      lastWorkoutSlot,
-      weeksPerPhase
-    )
+    const programEndDate = schedule.dateOf(schedule.lastSlot)
 
-    // Calculate total and completed workouts using dynamic weeksPerPhase
-    const totalWorkouts = PHASE_ORDER.length * weeksPerPhase * trainingDays.length
+    const totalWorkouts = schedule.slots.length
 
     const completedSessions = await ctx.db
       .query('gpp_workout_sessions')
@@ -734,29 +496,18 @@ export const getFullProgramCalendar = query({
       return null
     }
 
-    // Get training days
-    const trainingDays =
-      intakeResponse.selectedTrainingDays ??
-      DEFAULT_TRAINING_DAYS[intakeResponse.preferredTrainingDaysPerWeek] ??
-      DEFAULT_TRAINING_DAYS[3]
-
-    // Get dynamic weeks per phase (fallback to 4 for existing users)
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+    const schedule = trainingSchedule(program, intakeResponse)
+    // The days in force this program week: installed apps read their number
+    // as the week's workouts
+    const trainingDays = schedule.trainingDays({
+      phase: program.currentPhase,
+      week: program.currentWeek,
+    })
 
     const programStartDate = calendarStart(program)
 
     // Calculate program end date (last workout of SSP)
-    const lastWorkoutSlot: WorkoutSlot = {
-      phase: 'SSP',
-      week: weeksPerPhase,
-      day: trainingDays.length,
-    }
-    const programEndDate = getDateForWorkout(
-      phaseAnchor(program, 'SSP'),
-      trainingDays,
-      lastWorkoutSlot,
-      weeksPerPhase
-    )
+    const programEndDate = schedule.dateOf(schedule.lastSlot)
 
     // Get schedule overrides
     const scheduleOverride = await ctx.db
@@ -784,7 +535,7 @@ export const getFullProgramCalendar = query({
       equipment
     )
     const profiles = new Map<string, DoseProfile>()
-    for (const phase of PHASE_ORDER) {
+    for (const phase of PHASES) {
       profiles.set(phase, await athleteDoseProfile(ctx, user._id, program, phase))
     }
     // A workout's sets follow the week of the slot it sits in, so one that
@@ -898,77 +649,67 @@ export const getFullProgramCalendar = query({
     // This approach respects dateOverrides (workouts can be moved to any day).
     // A finished workout goes on the day it was done instead, and only there.
     const placedSessions = new Set<string>()
-    for (const phase of PHASE_ORDER) {
-      for (let week = 1; week <= weeksPerPhase; week++) {
-        for (let day = 1; day <= trainingDays.length; day++) {
-          const slot: WorkoutSlot = { phase, week, day }
-          const slotKey = `${phase}-${week}-${day}`
-          const isLocked = !unlockedPhases.includes(phase)
+    for (const slot of schedule.slots) {
+      const { phase, week, day } = slot
+      const slotKey = `${phase}-${week}-${day}`
+      const isLocked = !unlockedPhases.includes(phase)
 
-          // Determine effective date: check dateOverride first, then use default
-          let effectiveDate: Date
-          const dateOverride = dateOverrideLookup.get(slotKey)
-          if (dateOverride) {
-            effectiveDate = parseDateISO(dateOverride)
-          } else {
-            effectiveDate = getDateForWorkout(
-              phaseAnchor(program, slot.phase),
-              trainingDays,
-              slot,
-              weeksPerPhase
-            )
-          }
-          const plannedDateISO = formatDateISO(effectiveDate)
-          const doneBy = completion.sessionFor(slot)
-          const doneOn = doneDateISO(doneBy, program, args)
-          const effectiveDateISO = doneOn ?? plannedDateISO
+      // Determine effective date: check dateOverride first, then use default
+      let effectiveDate: Date
+      const dateOverride = dateOverrideLookup.get(slotKey)
+      if (dateOverride) {
+        effectiveDate = parseDateISO(dateOverride)
+      } else {
+        effectiveDate = schedule.dateOf(slot)
+      }
+      const plannedDateISO = formatDateISO(effectiveDate)
+      const doneBy = completion.sessionFor(slot)
+      const doneOn = doneDateISO(doneBy, program, args)
+      const effectiveDateISO = doneOn ?? plannedDateISO
 
-          if (effectiveDateISO < firstDateISO) continue
+      if (effectiveDateISO < firstDateISO) continue
 
-          const template = isLocked ? completion.defaultAt(slot) : completion.workoutAt(slot)
+      const template = isLocked ? completion.defaultAt(slot) : completion.workoutAt(slot)
 
-          if (template) {
-            if (doneBy && doneOn) placedSessions.add(doneBy._id)
-            const isCompleted = !!doneBy
-            const isTodayDate = effectiveDateISO === todayISO
-            // Every repeat of an open workout reads as in progress: none can
-            // move until it ends (see the move mutation's lock)
-            const isInProgress =
-              inProgressSession?.templateId.toString() === template._id.toString()
-            // The open session's own slot: the one it fills when finished
-            const openHere =
-              isInProgress && inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
-            const ownSession = doneBy ?? (openHere ? inProgressSession : null)
+      if (template) {
+        if (doneBy && doneOn) placedSessions.add(doneBy._id)
+        const isCompleted = !!doneBy
+        const isTodayDate = effectiveDateISO === todayISO
+        // Every repeat of an open workout reads as in progress: none can
+        // move until it ends (see the move mutation's lock)
+        const isInProgress = inProgressSession?.templateId.toString() === template._id.toString()
+        // The open session's own slot: the one it fills when finished
+        const openHere =
+          isInProgress && inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
+        const ownSession = doneBy ?? (openHere ? inProgressSession : null)
 
-            workoutsOn(effectiveDateISO).push({
-              templateId: template._id.toString(),
-              name: template.name,
-              phase: slot.phase,
-              week: slot.week,
-              day: slot.day,
-              exerciseCount: countMainExercises(template.exercises),
-              estimatedDurationMinutes: ownSession
-                ? sessionMinutesOf(ownSession, template)
-                : minutesOf(template, mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)),
-              isCompleted,
-              // isToday follows the date, not the slot - gradient shows on today's workout
-              isToday: isTodayDate && !isCompleted,
-              isInProgress,
-              isLocked,
-              completedOnDate: doneBy?.completedAt
-                ? formatDateISO(athleteDate(doneBy.completedAt, args))
-                : undefined,
-              plannedDate: effectiveDateISO === plannedDateISO ? undefined : plannedDateISO,
-            })
-          } else {
-            // Template not found - this usually means templates need to be regenerated
-            const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
-            console.warn(
-              `No template found for ${phase}-W${templateWeek}-D${day} ` +
-                `(userWeek: ${week}) - templates may need regeneration`
-            )
-          }
-        }
+        workoutsOn(effectiveDateISO).push({
+          templateId: template._id.toString(),
+          name: template.name,
+          phase: slot.phase,
+          week: slot.week,
+          day: slot.day,
+          exerciseCount: countMainExercises(template.exercises),
+          estimatedDurationMinutes: ownSession
+            ? sessionMinutesOf(ownSession, template)
+            : minutesOf(template, mapUserWeekToTemplateWeek(slot.week, schedule.weeksPerPhase)),
+          isCompleted,
+          // isToday follows the date, not the slot - gradient shows on today's workout
+          isToday: isTodayDate && !isCompleted,
+          isInProgress,
+          isLocked,
+          completedOnDate: doneBy?.completedAt
+            ? formatDateISO(athleteDate(doneBy.completedAt, args))
+            : undefined,
+          plannedDate: effectiveDateISO === plannedDateISO ? undefined : plannedDateISO,
+        })
+      } else {
+        // Template not found - this usually means templates need to be regenerated
+        const templateWeek = mapUserWeekToTemplateWeek(week, schedule.weeksPerPhase)
+        console.warn(
+          `No template found for ${phase}-W${templateWeek}-D${day} ` +
+            `(userWeek: ${week}) - templates may need regeneration`
+        )
       }
     }
 
@@ -1009,8 +750,7 @@ export const getFullProgramCalendar = query({
       }
     }
 
-    // Calculate totals using dynamic weeksPerPhase
-    const totalWorkouts = PHASE_ORDER.length * weeksPerPhase * trainingDays.length
+    const totalWorkouts = schedule.slots.length
 
     return {
       // In date order
@@ -1020,7 +760,7 @@ export const getFullProgramCalendar = query({
       programStartDate: formatDateISO(programStartDate),
       programEndDate: formatDateISO(programEndDate),
       trainingDays,
-      weeksPerPhase, // Include in response for UI to use
+      weeksPerPhase: schedule.weeksPerPhase, // Include in response for UI to use
       totalWorkouts,
       completedWorkouts: completion.sessions.length,
       currentPhase: program.currentPhase,

@@ -8,35 +8,14 @@
 import type { QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { ConvexError } from 'convex/values'
-import {
-  SLOT_MOVED_MESSAGE,
-  slotOnDate,
-  trainingDaysOf,
-  type LayoutSlot,
-  type WorkoutSlot,
-} from './blockCompletion'
+import { SLOT_MOVED_MESSAGE, type LayoutSlot } from './blockCompletion'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { athleteToday, type AthleteDay } from './athleteClock'
-import { getWorkoutForDate } from './workoutCalendar'
+import { trainingSchedule, type WorkoutSlot } from './trainingDays'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 import { athleteDoseProfile } from './doses'
 import type { DoseProfile } from './intensityScaling'
-
-type CalendarPhase = WorkoutSlot['phase']
-
-const PHASE_ORDER: CalendarPhase[] = ['GPP', 'SPP', 'SSP']
-
-function getAbsoluteIndex(
-  slot: WorkoutSlot,
-  workoutsPerWeek: number,
-  weeksPerPhase: number
-): number {
-  const phaseIdx = PHASE_ORDER.indexOf(slot.phase)
-  return (
-    phaseIdx * weeksPerPhase * workoutsPerWeek + (slot.week - 1) * workoutsPerWeek + (slot.day - 1)
-  )
-}
 
 /** The slot overrides a start would save, and the record they replace. */
 export interface StartCascade {
@@ -96,53 +75,29 @@ function cascadeFor(
   const { intake } = completion
   if (!intake) return null
 
-  const trainingDays = trainingDaysOf(intake)
-
   // The athlete's today, on their clock (see athleteClock)
   const today = athleteToday(day)
-  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-
   const existingOverride = completion.override
 
   // Today's slot, with the calendar's own mapping
-  const todaySlot = slotOnDate(program, (anchor) =>
-    getWorkoutForDate(anchor, trainingDays, today, weeksPerPhase)
-  )
+  const schedule = trainingSchedule(program, intake)
+  const todaySlot = schedule.slotOn(today)
   if (!todaySlot) return null
-
-  const workoutsPerWeek = trainingDays.length
-  const todayIndex = getAbsoluteIndex(todaySlot, workoutsPerWeek, weeksPerPhase)
+  const todayIndex = schedule.position(todaySlot)
 
   const { workoutAt: getTemplateForSlot, defaultAt: defaultTemplateForSlot } = completion
 
   // Which slot currently holds the selected workout
-  let selectedSlot: WorkoutSlot | null = null
-  if (opened) {
-    selectedSlot = { ...opened, phase: opened.phase as CalendarPhase }
-  }
-  for (const phase of opened ? [] : PHASE_ORDER) {
-    for (let week = 1; week <= weeksPerPhase && !selectedSlot; week++) {
-      for (let d = 1; d <= workoutsPerWeek; d++) {
-        const slot: WorkoutSlot = { phase, week, day: d }
-        if (getTemplateForSlot(slot)?._id.toString() === templateId.toString()) {
-          selectedSlot = slot
-          break
-        }
-      }
-    }
-    if (selectedSlot) break
-  }
-  if (!selectedSlot) return null
+  const selectedIndex = opened
+    ? schedule.position({ ...opened, phase: opened.phase as WorkoutSlot['phase'] })
+    : schedule.slots.findIndex(
+        (slot) => getTemplateForSlot(slot)?._id.toString() === templateId.toString()
+      )
 
   // Only a workout scheduled after today cascades
-  const selectedIndex = getAbsoluteIndex(selectedSlot, workoutsPerWeek, weeksPerPhase)
   if (selectedIndex <= todayIndex) return null
 
-  const allSlots: WorkoutSlot[] = []
-  for (const phase of PHASE_ORDER)
-    for (let week = 1; week <= weeksPerPhase; week++)
-      for (let d = 1; d <= workoutsPerWeek; d++) allSlots.push({ phase, week, day: d })
-  const slotsInRange = allSlots.slice(todayIndex, selectedIndex + 1)
+  const slotsInRange = schedule.slots.slice(todayIndex, selectedIndex + 1)
 
   // Don't cascade over a workout that's done, or over one the athlete moved
   // to another date on the calendar: the cascade follows slot order, not
@@ -174,11 +129,7 @@ function cascadeFor(
   // A shift only rewrites its own range. Older swaps outside it can still
   // determine which occurrence a completed session belongs to.
   const newSlotOverrides = (existingOverride?.slotOverrides ?? []).filter((o) => {
-    const index = getAbsoluteIndex(
-      { phase: o.phase as CalendarPhase, week: o.week, day: o.day },
-      workoutsPerWeek,
-      weeksPerPhase
-    )
+    const index = schedule.position(o)
     return index < todayIndex || index > selectedIndex
   })
   for (const assignment of newAssignments) {

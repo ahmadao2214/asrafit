@@ -1,4 +1,11 @@
-import { weeksOnPlan, localDayArgs, toLocalDayNumber, dateToDayNumber } from '../weeksOnPlan'
+import {
+  weeksOnPlan,
+  localDayArgs,
+  toLocalDayNumber,
+  dateToDayNumber,
+  datesInWeek,
+  weekOf,
+} from '../weeksOnPlan'
 
 // Mondays: 2026-10-26, 11-02, 11-09, 11-16, 11-23
 /** Noon UTC on a date, so the UTC tests never sit near midnight */
@@ -182,5 +189,40 @@ describe('day helpers', () => {
       today: '2026-11-16',
       timezoneOffsetMinutes: now.getTimezoneOffset(),
     })
+  })
+})
+
+describe('weeksOnPlan after the training days changed', () => {
+  const week = (monday: string) => weekOf(dateToDayNumber(monday))
+  /** Three a week, then two from November 9 */
+  const threeThenTwo = (w: number) => (w < week('2026-11-09') ? 3 : 2)
+  const twoAWeek = [at('2026-11-09'), at('2026-11-12'), at('2026-11-16'), at('2026-11-19')]
+  const run = (completedAt: number[], plannedInWeek: (week: number) => number, today: string) =>
+    weeksOnPlan({ completedAt, workoutsPerWeek: 3, plannedInWeek, today, ...utc })
+
+  it('judges each week by what it planned', () => {
+    const completedAt = [...monWedFri('2026-10-26'), ...monWedFri('2026-11-02'), ...twoAWeek]
+    expect(run(completedAt, threeThenTwo, '2026-11-24')).toBe(4)
+    // Two of three in the week before the change ends the run there
+    const short = completedAt.filter((ts) => ts !== at('2026-11-06'))
+    expect(run(short, threeThenTwo, '2026-11-24')).toBe(2)
+  })
+
+  it('a week that planned nothing never ends the streak', () => {
+    const planned = (empty: string) => (w: number) => (w === week(empty) ? 0 : 1)
+    const between = [at('2026-11-02'), at('2026-11-16')]
+    expect(run(between, planned('2026-11-09'), '2026-11-18')).toBe(2)
+    // The same gap with a workout planned in it does
+    expect(run(between, planned('2026-11-23'), '2026-11-18')).toBe(1)
+    const last = [at('2026-11-09'), at('2026-11-16')]
+    expect(run(last, planned('2026-11-23'), '2026-12-01')).toBe(2)
+    // The week after it is judged again
+    expect(run(last, planned('2026-11-23'), '2026-12-08')).toBe(0)
+  })
+
+  it('lists the dates of a week, Monday to Sunday', () => {
+    const dates = datesInWeek(week('2026-11-09'))
+    expect(dates).toHaveLength(7)
+    expect([dates[0], dates[6]]).toEqual(['2026-11-09', '2026-11-15'])
   })
 })

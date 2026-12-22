@@ -1,4 +1,5 @@
-import { slotKey, type WorkoutSlot } from '../convex/blockCompletion'
+import { slotKey } from '../convex/blockCompletion'
+import type { WorkoutSlot } from '../convex/trainingDays'
 
 export type { WorkoutSlot }
 

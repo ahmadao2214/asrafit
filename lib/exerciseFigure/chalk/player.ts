@@ -231,6 +231,8 @@ function createPlayer(clip: string, base64: string, athlete: Athlete) {
   const tail = athlete === 'female' ? createTailClock(clip, c, motion, rolls, period) : null
   let orbit: ReturnType<typeof orbitBounds> | undefined
   let previousAngle = NaN
+  /** How the motion is framed from any side. Measured once, over the whole loop. */
+  const framing = () => (orbit ??= orbitBounds(motion, c))
   function packed(t: number, azimuth = 0) {
     const angle = Number.isFinite(azimuth) ? azimuth : 0
     if (angle !== previousAngle) {
@@ -239,7 +241,7 @@ function createPlayer(clip: string, base64: string, athlete: Athlete) {
         y = Math.sin(a)
       // Blend out of the art-directed teaching crop as the camera turns.
       const blend = smooth(0, 12, Math.abs(angle - 360 * Math.round(angle / 360)))
-      const fit = blend ? (orbit ??= orbitBounds(motion, c))(x, y, slope, vertical) : view
+      const fit = blend ? framing()(x, y, slope, vertical) : view
       const cx = view.uc + (fit.uc - view.uc) * blend
       const cy = view.zc + (fit.zc - view.zc) * blend
       const width = view.width + (fit.width - view.width) * blend
@@ -274,5 +276,13 @@ function createPlayer(clip: string, base64: string, athlete: Athlete) {
   }
   const createRenderer: CreateFigureRenderer<Float32Array> = (device, opts) =>
     createChalkRenderer(device, opts, c, athlete)
-  return { motion, period, athlete, packed, createRenderer }
+  return {
+    motion,
+    period,
+    athlete,
+    packed,
+    /** Do the first turn's measuring ahead of it. */
+    prepareTurn: () => void framing(),
+    createRenderer,
+  }
 }
