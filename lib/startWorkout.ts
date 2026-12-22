@@ -1,4 +1,5 @@
 import { ConvexError } from 'convex/values'
+import { SLOT_MOVED_MESSAGE } from '../convex/blockCompletion'
 import { ABOVE_LEVEL_MESSAGE } from '../convex/programShape'
 import { mainTemplateIndices, type SectionedExercise } from './executionOrder'
 import { phaseWord } from './sportScreen'
@@ -53,5 +54,6 @@ export function startErrorMessage(error: unknown): string {
   if (text.includes(PAUSED_SESSION_MESSAGE)) return PAUSED_SESSION_MESSAGE
   if (text.includes(LOCKED_PHASE_MESSAGE)) return LOCKED_PHASE_MESSAGE
   if (text.includes(ABOVE_LEVEL_MESSAGE)) return ABOVE_LEVEL_MESSAGE
+  if (text.includes(SLOT_MOVED_MESSAGE)) return SLOT_MOVED_MESSAGE
   return 'Failed to start workout. Please try again.'
 }

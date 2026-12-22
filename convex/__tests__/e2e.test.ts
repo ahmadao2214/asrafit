@@ -351,7 +351,7 @@ describe('e2e inspect: a saved log against what the session allocated', () => {
 })
 
 describe('e2e repeated-week persona', () => {
-  it("sits at GPP week 3 of 5 with weeks 1-2 done, and Today offers week 2's first workout again", async () => {
+  it("sits at GPP week 3 of 5 with weeks 1-2 done but one, and Today offers week 2's first workout again", async () => {
     const t = newTest()
     await seedBasketball(t)
     await t.run(async (ctx) => {
@@ -383,7 +383,7 @@ describe('e2e repeated-week persona', () => {
       3,
       1,
     ])
-    expect(inspected.found && inspected.sessions.length).toBe(6)
+    expect(inspected.found && inspected.sessions.length).toBe(5)
     const program = await t.run((ctx) => ctx.db.query('user_programs').first())
     expect(program?.weeksPerPhase).toBe(5)
 
@@ -394,6 +394,29 @@ describe('e2e repeated-week persona', () => {
     expect(
       await asPersona.query(api.gppWorkoutSessions.getSessionForTemplate, {
         templateId: today!._id,
+      })
+    ).toBeNull()
+
+    // Then what the flow does: opens week 3's copy of the workout week 2 missed
+    // and starts it. It moves to today, and week 2's copy stays open.
+    const missed = await t.run(async (ctx) =>
+      (await ctx.db.query('program_templates').collect()).find((row) => row.name === 'W2D2')
+    )
+    const started = await asPersona.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: missed!._id,
+      slot: { phase: 'GPP', week: 3, day: 2 },
+    })
+    expect(started.slot).toEqual({ phase: 'GPP', week: 3, day: 1 })
+    const after = await t.query(internal.e2e.inspect, { email })
+    expect(after.found && after.sessions.at(-1)).toMatchObject({
+      status: 'in_progress',
+      slotKey: 'GPP-3-1',
+      redo: false,
+    })
+    expect(
+      await asPersona.query(api.gppWorkoutSessions.getSessionForTemplate, {
+        templateId: missed!._id,
+        slot: { phase: 'GPP', week: 2, day: 2 },
       })
     ).toBeNull()
   })

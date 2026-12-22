@@ -3,8 +3,11 @@ url: ${VERIFY_URL}
 # Regression for repeated weeks in long phases (PR #145): templates exist for
 # weeks 1-4 only, so a 5-week GPP block runs the week-2 workouts in both user
 # week 2 and user week 3. The persona (state repeated-week) is at GPP week 3
-# day 1 with every week-1 and week-2 workout done once. Today must offer week
-# 3's first workout to start, not show it done because week 2 did it.
+# day 1 with every week-1 and week-2 workout done once, except week 2's second
+# one. Today must offer week 3's first workout to start, not show it done
+# because week 2 did it. Then week 3's copy of the missed workout is opened from
+# Program, started and finished: week 3's reads Done and week 2's is still to do.
+# The runner's persona inspect checks the session filled week 3's slot.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -39,4 +42,82 @@ url: ${VERIFY_URL}
 - assertVisible: "Start Workout"
 - assertNotVisible: "View Workout"
 - takeScreenshot: 01-today-week-3
+
+# Program, week 3: the second row is week 3's copy of the workout missed in week
+# 2. A row is labelled "<date>, <name>, <meta>[, Done]. Open workout.", which web
+# reports as the id.
+- tapOn:
+    id: "tab-program|Program"
+- extendedWaitUntil:
+    visible:
+      id: "program-week-title|This week · .*"
+    timeout: 30000
+- takeScreenshot: 02-program-week-3
+- tapOn:
+    id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, .*Open workout\\."
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+# The opened copy's own week, and to do
+- assertVisible: "Build · Week 3"
+- takeScreenshot: 03-week-3-copy
+- tapOn:
+    id: "workout-detail-primary|Start Workout"
+- extendedWaitUntil:
+    visible:
+      id: "warmup-skip|Skip warm-up"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "warmup-skip|Skip warm-up"
+    commands:
+      - tapOn:
+          id: "warmup-skip|Skip warm-up"
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+    timeout: 30000
+- repeat:
+    times: 80
+    while:
+      notVisible:
+        id: "Finish Workout"
+    commands:
+      - tapOn:
+          id: "execute-primary|Log Set|Next Exercise"
+- tapOn:
+    id: "Finish Workout"
+- extendedWaitUntil:
+    visible: "Session complete"
+    timeout: 30000
+- takeScreenshot: 04-complete
+- tapOn:
+    id: "finish-primary|Done"
+
+# Back in Program: the finished copy is in week 3, marked Done
+- extendedWaitUntil:
+    visible:
+      id: "tab-program|Program"
+    timeout: 30000
+- tapOn:
+    id: "tab-program|Program"
+- extendedWaitUntil:
+    visible:
+      id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, .*, Done\\. Open workout\\."
+    timeout: 30000
+- takeScreenshot: 05-week-3-done
+# One tick left of the slider's fixed caret: week 2, whose copy is still to do
+- tapOn:
+    point: "47%,19%"
+- extendedWaitUntil:
+    visible:
+      id: "program-week-title|Week 2 · .*"
+    timeout: 10000
+- assertVisible:
+    id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, (?!.*, Done\\.).*Open workout\\."
+- takeScreenshot: 06-week-2-still-open
 - runFlow: ../subflows/_evidence-stop.yaml

@@ -24,6 +24,7 @@ import {
   type SeasonSession,
   type SeasonWeekCard,
 } from '../../../lib/trainingScreens'
+import type { WorkoutSlot } from '../../../lib/workoutSlot'
 import { useAppTour, useTourTarget } from '../../tour/targets'
 import { SeasonSlider } from '../../board/SeasonSlider'
 import {
@@ -56,7 +57,7 @@ export interface ProgramScreenProps {
   /** "Modify your schedule": opens the shown week's schedule, by plan week. */
   onOpenWeekSchedule?: (week: number) => void
   /** A session row: opens its workout. */
-  onOpenSession?: (templateId: string) => void
+  onOpenSession?: (templateId: string, slot?: WorkoutSlot) => void
   onSelectTab?: (tab: SystemTabId) => void
   testID?: string
 }
@@ -217,7 +218,7 @@ function SessionRow({
   session: SeasonSession
   muted: boolean
   targetRef?: React.Ref<React.ComponentRef<typeof Pressable>>
-  onOpen?: (templateId: string) => void
+  onOpen?: (templateId: string, slot?: WorkoutSlot) => void
   testID: string
 }) {
   const roles = useSystemRoles()
@@ -230,7 +231,7 @@ function SessionRow({
     <Pressable
       ref={targetRef}
       testID={testID}
-      onPress={onOpen ? () => onOpen(session.templateId) : undefined}
+      onPress={onOpen ? () => onOpen(session.templateId, session.slot) : undefined}
       disabled={!onOpen}
       accessibilityRole="button"
       accessibilityLabel={`${spoken}. Open workout.`}
@@ -354,7 +355,7 @@ function WeekBody({
   card: SeasonWeekCard
   sport: Sport | string
   scheme: Scheme
-  onOpenSession?: (templateId: string) => void
+  onOpenSession?: (templateId: string, slot?: WorkoutSlot) => void
   testID: string
 }) {
   const weekRef = useTourTarget(card.thisWeek && !card.locked && onOpenSession ? 'week' : undefined)

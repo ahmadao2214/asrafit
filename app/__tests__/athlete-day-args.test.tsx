@@ -52,7 +52,8 @@ const mockSetFocus = jest.fn().mockResolvedValue(undefined)
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string, args: unknown) => {
-    mockQueryArgs[name] = args
+    // Today's workout is asked for twice, the second time only once the first has answered
+    if (args !== 'skip' || !(name in mockQueryArgs)) mockQueryArgs[name] = args
     return undefined
   },
   useMutation: (name: string) =>
@@ -135,6 +136,25 @@ describe("the athlete's day on Today, Workout detail and Start", () => {
       exerciseOrder: [2, 1],
     })
     expect(toExecute).toHaveBeenCalledWith('session_9')
+  })
+
+  it("Start names the week's copy it was given, and hands on where it landed", async () => {
+    const opened = { phase: 'GPP', week: 3, day: 1 } as const
+    const landed = { phase: 'GPP', week: 2, day: 2 } as const
+    mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false, slot: landed })
+    const toExecute = jest.fn()
+    const { result } = renderHook(() => useStartWorkout(toExecute))
+    await act(async () => {
+      await result.current.start({ template, slot: opened, makeTodayFocus: true })
+    })
+    expect(mockSetFocus).toHaveBeenCalledWith({ templateId: 'template_1', slot: opened })
+    expect(mockStart).toHaveBeenCalledWith({
+      ...PACIFIC_DAY,
+      templateId: 'template_1',
+      slot: opened,
+      exerciseOrder: undefined,
+    })
+    expect(toExecute).toHaveBeenCalledWith('session_9', landed)
   })
 
   it('Start keeps a redo off the Today focus and still sends the day', async () => {
