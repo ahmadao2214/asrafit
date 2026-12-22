@@ -763,11 +763,35 @@ describe('seasonFrom', () => {
     const card = seasonWeekCard(shifted, 4)
     expect(card.sessions.map((s) => `${s.day} ${s.date}`)).toEqual(['MON 30', 'WED 2', 'SUN 6'])
     expect(card.label).toBe('Week 4 · Nov 30 – Dec 6')
-    // A slot listed twice (a done session on its completion date) counts once
+    // A slot listed twice (an older backend also lists a done session on its
+    // planned date) counts once
     calendar['2026-12-01'] = { workouts: [moved.workouts[0]] }
     expect(
       seasonWeekCard(seasonFrom({ today: NOW, state: SEASON_STATE, calendar }), 4).sessions
     ).toHaveLength(3)
+  })
+
+  it("keeps a week's dates when its workouts were done early or late", () => {
+    const calendar = { ...seasonCalendar() } as Record<string, { workouts: CalendarWorkoutInput[] }>
+    // Week 2 is planned for Nov 16, 18 and 20. The first was done the day
+    // before, the last the Monday after, next to week 3's own workout
+    const doneOn = (planned: string, on: string) => {
+      const [done] = calendar[planned].workouts
+      calendar[planned] = { workouts: [] }
+      calendar[on] = {
+        workouts: [
+          ...(calendar[on]?.workouts ?? []),
+          { ...done, isCompleted: true, plannedDate: planned },
+        ],
+      }
+    }
+    doneOn('2026-11-16', '2026-11-15')
+    doneOn('2026-11-20', '2026-11-23')
+    const shown = seasonFrom({ today: NOW, state: SEASON_STATE, calendar })
+    const card = seasonWeekCard(shown, 2)
+    expect(card.label).toBe('Week 2 · Nov 16 – Nov 22')
+    expect(card.sessions.map((s) => `${s.day} ${s.date}`)).toEqual(['SUN 15', 'WED 18', 'MON 23'])
+    expect(seasonWeekCard(shown, 3).sessions).toHaveLength(3)
   })
 
   it('clamps a week outside the season to its ends', () => {

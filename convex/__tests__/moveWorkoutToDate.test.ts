@@ -260,6 +260,8 @@ describe('moveWorkoutToDate', () => {
 
   it('refuses a swap with a workout that is done', async () => {
     const { t, ids, asAthlete } = await setup()
+    // Wednesday's workout, done on Tuesday: it is on Tuesday now
+    const doneAt = MONDAY.getTime() + 24 * 60 * 60 * 1000
     await t.run(async (ctx) => {
       const exerciseId = await ctx.db.insert('exercises', {
         name: 'Goblet Squat',
@@ -282,15 +284,15 @@ describe('moveWorkoutToDate', () => {
         userId: ids.userId,
         templateId,
         userProgramId: ids.programId,
-        startedAt: MONDAY.getTime(),
-        completedAt: MONDAY.getTime(),
+        startedAt: doneAt,
+        completedAt: doneAt,
         status: 'completed',
         templateSnapshot: {
           name: 'W1D2',
           phase: 'GPP',
           week: 1,
           day: 2,
-          workoutDate: MONDAY.getTime(),
+          workoutDate: doneAt,
         },
         exercises: [],
       })
@@ -298,10 +300,11 @@ describe('moveWorkoutToDate', () => {
     await expect(
       asAthlete.mutation(api.workoutCalendar.moveWorkoutToDate, {
         ...TODAY,
+        today: on(1),
         sourcePhase: 'GPP',
         sourceWeek: 1,
         sourceDay: 1,
-        targetDateISO: on(2),
+        targetDateISO: on(1),
       })
     ).rejects.toThrow('Cannot swap with a completed workout')
   })

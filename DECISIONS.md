@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Azhar · A finished workout shows once on the calendar, on the day it was done, and leaves its planned day free. A plan week keeps its planned dates (#266, `docs/profile-progression/TRAINING_DAYS.md`).
 - 2026-12-20 · #250 · Keep the figure skin tone on the device per athlete (SecureStore, localStorage on web), not in Convex · It is a display preference; on-device storage needs no schema change or migration and never leaves the phone. Tones A–E run lightest first with B second; A, C, D, E are first-pass values awaiting the on-board visual check.
 - 2026-12-20 · Azhar · During the #303 verification window one returning founder can read the original plan and History. Athlete writes stay blocked through verification and the rollback check.
 - 2026-12-20 · #282 · Keep one test for each distinct failure. Prefer a real screen or Convex operation over a test that copies its logic.

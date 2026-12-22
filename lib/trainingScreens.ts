@@ -432,6 +432,8 @@ export interface CalendarWorkoutInput {
   isToday?: boolean
   isInProgress?: boolean
   isLocked?: boolean
+  /** The day a finished workout was planned for, when it was done on another one. */
+  plannedDate?: string
 }
 
 /** `getFullProgramCalendar().calendarData`: ISO date → that day's workouts. */
@@ -886,10 +888,11 @@ export function phaseUnlockWhy(phase: Phase | string): string {
  * Every week of the plan, Build to Sharpen, for Program's season slider and
  * its week card. A week's sessions are its program slots wherever the
  * calendar put them (a moved session stays in its plan week). Its dates run
- * from its first session for seven days, longer when a session was moved
- * later. A week with nothing on the calendar takes its dates from the
- * nearest week that has some. Weeks before the athlete's own are done; a
- * phase not unlocked yet locks its weeks.
+ * from its first planned session for seven days, longer when a session was
+ * moved later; a workout done early or late doesn't change them. A week with
+ * nothing on the calendar takes its dates from the nearest week that has
+ * some. Weeks before the athlete's own are done; a phase not unlocked yet
+ * locks its weeks.
  */
 export function seasonFrom(input: {
   today: Date
@@ -940,12 +943,14 @@ export function seasonFrom(input: {
       const week = programWeek(phase, w.week, weeksPerPhase)
       // A locked session is never today's: Today can't offer it.
       const locked = !!w.isLocked || !open.includes(phase)
+      const planned = w.plannedDate ? fromISO(w.plannedDate) : date
       const entry = byWeek.get(week) ?? {
         sessions: [],
-        first: date,
-        last: date,
+        first: planned,
+        last: planned,
       }
-      entry.last = date
+      if (planned < entry.first) entry.first = planned
+      if (planned > entry.last) entry.last = planned
       entry.sessions.push({
         key: `${iso}-${week}-${w.day}`,
         templateId: w.templateId,

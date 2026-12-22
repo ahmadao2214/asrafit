@@ -2,9 +2,9 @@ import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
-import { calendarStart, phaseAnchor } from './blockCompletion'
+import { calendarStart, phaseAnchor, type ScheduleProgram } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
-import { athleteDate, athleteDayArgs, athleteToday } from './athleteClock'
+import { athleteDate, athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { countMainExercises } from '../lib/today'
 import { v } from 'convex/values'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
@@ -24,7 +24,7 @@ import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
  * - Tapping a workout → navigates to workout details
  * - Drag-drop → manual swap for planning
  * - Starting a workout → auto-swap to today + cascade
- * - Completing a workout → shows on the day it was completed
+ * - Completing a workout → shows on the day it was completed, and only there
  */
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -277,6 +277,21 @@ export function getWorkoutForDate(
   }
 }
 
+/**
+ * The day a finished workout shows on: the day it was done, whatever day it
+ * was planned for. Undefined for one done before this calendar began (an
+ * earlier cycle's phase still counts as done): its slot keeps its planned day.
+ */
+function doneDateISO(
+  session: { completedAt?: number } | undefined,
+  program: ScheduleProgram,
+  day: AthleteDay
+): string | undefined {
+  if (!session?.completedAt) return undefined
+  const dateISO = formatDateISO(athleteDate(session.completedAt, day))
+  return dateISO >= formatDateISO(calendarStart(program)) ? dateISO : undefined
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // QUERIES
 // ─────────────────────────────────────────────────────────────────────────────
@@ -441,7 +456,9 @@ export const moveWorkoutToDate = mutation({
       }
     }
 
-    // Find if any slot is currently on the target date
+    // Find if any slot is currently on the target date. A done one is on the
+    // day it was done, so the day it was planned for is free (see doneDateISO).
+    const completion = await loadProgramCompletion(ctx, program)
     let targetSlot: WorkoutSlot | null = null
     for (const phase of PHASE_ORDER) {
       if (!unlockedPhases.includes(phase)) continue // Only check unlocked phases
@@ -454,6 +471,7 @@ export const moveWorkoutToDate = mutation({
           if (slotKey === sourceKey) continue
 
           const slotDate =
+            doneDateISO(completion.sessionFor(slot), program, args) ??
             dateOverrideLookup.get(slotKey) ??
             formatDateISO(
               getDateForWorkout(phaseAnchor(program, slot.phase), trainingDays, slot, weeksPerPhase)
@@ -477,7 +495,6 @@ export const moveWorkoutToDate = mutation({
     }
 
     // Neither workout may be one that's done
-    const completion = await loadProgramCompletion(ctx, program)
     if (
       completion.isSlotDone({ phase: args.sourcePhase, week: args.sourceWeek, day: args.sourceDay })
     ) {
@@ -833,6 +850,8 @@ export const getFullProgramCalendar = query({
           isInProgress: boolean
           isLocked: boolean // Phase not yet unlocked (visible but not draggable)
           completedOnDate?: string
+          /** The day it was planned for, when it was done on another one. */
+          plannedDate?: string
         }>
       }
     > = {}
@@ -854,7 +873,9 @@ export const getFullProgramCalendar = query({
     }
 
     // Iterate through all workout slots and place them on their effective dates
-    // This approach respects dateOverrides (workouts can be moved to any day)
+    // This approach respects dateOverrides (workouts can be moved to any day).
+    // A finished workout goes on the day it was done instead, and only there.
+    const placedSessions = new Set<string>()
     for (const phase of PHASE_ORDER) {
       for (let week = 1; week <= weeksPerPhase; week++) {
         for (let day = 1; day <= trainingDays.length; day++) {
@@ -875,7 +896,10 @@ export const getFullProgramCalendar = query({
               weeksPerPhase
             )
           }
-          const effectiveDateISO = formatDateISO(effectiveDate)
+          const plannedDateISO = formatDateISO(effectiveDate)
+          const doneBy = completion.sessionFor(slot)
+          const doneOn = doneDateISO(doneBy, program, args)
+          const effectiveDateISO = doneOn && calendarData[doneOn] ? doneOn : plannedDateISO
 
           // Skip if date is outside our range
           if (!calendarData[effectiveDateISO]) continue
@@ -883,7 +907,7 @@ export const getFullProgramCalendar = query({
           const template = isLocked ? completion.defaultAt(slot) : completion.workoutAt(slot)
 
           if (template) {
-            const doneBy = completion.sessionFor(slot)
+            if (doneBy && effectiveDateISO === doneOn) placedSessions.add(doneBy._id)
             const isCompleted = !!doneBy
             const isTodayDate = effectiveDateISO === todayISO
             // Every repeat of an open workout reads as in progress: none can
@@ -913,6 +937,7 @@ export const getFullProgramCalendar = query({
               completedOnDate: doneBy?.completedAt
                 ? formatDateISO(athleteDate(doneBy.completedAt, args))
                 : undefined,
+              plannedDate: effectiveDateISO === plannedDateISO ? undefined : plannedDateISO,
             })
           } else {
             // Template not found - this usually means templates need to be regenerated
@@ -926,10 +951,10 @@ export const getFullProgramCalendar = query({
       }
     }
 
-    // Add workouts completed on specific dates (even if not currently scheduled there)
-    // Redos included: a workout logged on a day shows on that day
+    // Add the logged workouts no slot above shows on their day: Redos, and
+    // ones whose slot now holds another workout
     for (const session of completion.logged) {
-      if (session.completedAt) {
+      if (session.completedAt && !placedSessions.has(session._id)) {
         const completionDateISO = formatDateISO(athleteDate(session.completedAt, args))
         if (calendarData[completionDateISO]) {
           const alreadyAdded = calendarData[completionDateISO].workouts.some(
