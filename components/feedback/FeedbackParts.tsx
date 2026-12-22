@@ -7,6 +7,7 @@ import {
   type TextInputProps,
   type TextLayoutEvent,
   type TextStyle,
+  View,
 } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../lib/spaceScale'
@@ -67,19 +68,25 @@ function CaretLineProbe({
   }, [caretLineRef, lines, caret, paddingTop])
   if (!caretLineRef) return null
   return (
-    <NativeText
-      testID="caret-line-probe"
+    // Android ignores pointerEvents on text itself. Without this view, a tap on a line
+    // under the probe counts as a tap outside the field, and the sheet closes the keyboard.
+    <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       aria-hidden
       pointerEvents="none"
-      textBreakStrategy="simple"
-      maxFontSizeMultiplier={MAX_FONT_SCALE.running}
-      onTextLayout={(event) => setLines(event.nativeEvent.lines)}
-      style={{ ...style, position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
+      style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
     >
-      {text + ZERO_WIDTH_SPACE}
-    </NativeText>
+      <NativeText
+        testID="caret-line-probe"
+        textBreakStrategy="simple"
+        maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+        onTextLayout={(event) => setLines(event.nativeEvent.lines)}
+        style={style}
+      >
+        {text + ZERO_WIDTH_SPACE}
+      </NativeText>
+    </View>
   )
 }
 

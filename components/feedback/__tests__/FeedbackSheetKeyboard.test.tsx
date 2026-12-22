@@ -515,6 +515,19 @@ describe('feedback sheets with the Android keyboard open', () => {
       expect(FIELD.y + 13 + 4 * 24).toBeLessThanOrEqual(y + ROOM - 4)
     })
 
+    it('lets taps through the hidden copy of the draft to the field', () => {
+      const { getByTestId, caretOnLine, open } = editRating()
+      caretOnLine(3)
+      open()
+      const probe = getByTestId('caret-line-probe', { includeHiddenElements: true })
+      // Android drops pointerEvents on text, so a view around it has to carry it.
+      const blocksTaps = (node: typeof probe | null): boolean =>
+        !node ||
+        (!(String(node.type) === 'View' && node.props.pointerEvents === 'none') &&
+          blocksTaps(node.parent))
+      expect(blocksTaps(probe)).toBe(false)
+    })
+
     // Text without spaces wraps in the middle: a long link, or Chinese.
     it.each([
       ['a link', 'https://exam', 'ple.com/a/lo', 'ng/path/to/a', '/page\u200B'],
