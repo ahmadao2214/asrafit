@@ -221,7 +221,10 @@ describe('a record of days', () => {
 })
 
 /** The entry a check-in adds also says when it was done. */
-const checkedIn = (day: number, entry: TrainingDaySet) => ({ ...entry, checkInAt: date(day, 18).getTime() })
+const checkedIn = (day: number, entry: TrainingDaySet) => ({
+  ...entry,
+  checkInAt: date(day, 18).getTime(),
+})
 
 describe('a check-in with a record', () => {
   const change = set('GPP', 3, 21, [1, 2, 4, 6])
