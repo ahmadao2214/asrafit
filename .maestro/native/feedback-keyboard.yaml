@@ -1,0 +1,153 @@
+# #388: Gboard covered the lower multiline field in the feedback sheets.
+# Android only. Signs in an onboarded persona (PERSONA_EMAIL, Clerk test code),
+# opens Rating, Report a bug and Request a feature, and moves focus between fields with
+# the keyboard open. A field left under the keyboard turns the next tap into a
+# keystroke, so each typed line must land in the field it was meant for.
+# Nothing is sent. See features/feedback.md.
+appId: com.offseason.asrafit
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/_dismiss-anr.yaml
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- tapOn:
+    id: sign-in-email-input
+- inputText: ${PERSONA_EMAIL}
+- hideKeyboard
+- tapOn:
+    id: sign-in-send-code
+- extendedWaitUntil:
+    visible:
+      id: sign-in-code-input-digit-0
+    timeout: 30000
+- tapOn:
+    id: sign-in-code-input-digit-0
+- inputText: "424242"
+- hideKeyboard
+- tapOn:
+    id: sign-in-verify-code
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 60000
+- tapOn: "Profile"
+# Check the lower lines with the real keyboard visible before scrolling.
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-rate
+    direction: DOWN
+- tapOn:
+    id: profile-feedback-rate
+- extendedWaitUntil:
+    visible:
+      id: rating-note-input
+    timeout: 15000
+- tapOn:
+    id: rating-note-input
+- inputText: "The first part of the workout was clear. After the last exercise I went back to look at the workout again. This is the last line of the rating note."
+- assertVisible:
+    id: rating-note-input
+    text: ".*last line of the rating note.*"
+- takeScreenshot: native-feedback-rating-focused
+# Hide the keyboard and tap the note again. Its line must come back above Gboard.
+- hideKeyboard
+- tapOn:
+    id: rating-note-input
+- waitForAnimationToEnd
+- takeScreenshot: native-feedback-rating-retapped
+- assertVisible:
+    id: rating-note-input
+    text: ".*last line of the rating note.*"
+- scrollUntilVisible:
+    element:
+      id: rating-submit-button
+    direction: DOWN
+- hideKeyboard
+- tapOn:
+    id: rating-feedback-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: rating-note-input
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-bug
+    direction: DOWN
+
+# Bug: title, then details with the keyboard already open, then back.
+- tapOn:
+    id: profile-feedback-bug
+- extendedWaitUntil:
+    visible:
+      id: bug-title-input
+    timeout: 15000
+- tapOn:
+    id: bug-title-input
+- inputText: "Keyboard title"
+- tapOn:
+    id: bug-details-input
+- inputText: "I opened the workout and looked at the list of exercises. I went back to look at the instructions one more time. This is the last line of the bug note."
+- takeScreenshot: native-feedback-bug-details-focused
+- assertVisible:
+    id: bug-title-input
+    text: "Keyboard title"
+- assertVisible:
+    id: bug-details-input
+    text: ".*last line of the bug note.*"
+- tapOn:
+    id: bug-title-input
+- eraseText
+- inputText: "Check summary"
+- assertVisible:
+    id: bug-title-input
+    text: "Check summary"
+- tapOn:
+    id: bug-details-input
+# Send stays reachable by scrolling with the keyboard open. Not pressed.
+- scrollUntilVisible:
+    element:
+      id: bug-submit-button
+    direction: DOWN
+- takeScreenshot: native-feedback-bug-send-reachable
+- hideKeyboard
+- tapOn:
+    id: bug-report-sheet-close
+
+# Idea: the same move on the feature request sheet.
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-feature
+    direction: DOWN
+- tapOn:
+    id: profile-feedback-feature
+- extendedWaitUntil:
+    visible:
+      id: feature-title-input
+    timeout: 15000
+- tapOn:
+    id: feature-title-input
+- inputText: "Keyboard idea"
+- tapOn:
+    id: feature-details-input
+- inputText: "I opened the workout and looked at the list of exercises. I went back to look at the instructions one more time. This is the last line of the idea note."
+- takeScreenshot: native-feedback-idea-details-focused
+- assertVisible:
+    id: feature-title-input
+    text: "Keyboard idea"
+- assertVisible:
+    id: feature-details-input
+    text: ".*last line of the idea note.*"
+- scrollUntilVisible:
+    element:
+      id: feature-submit-button
+    direction: DOWN
+- takeScreenshot: native-feedback-idea-send-reachable
+- hideKeyboard
+- tapOn:
+    id: feature-request-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: feature-title-input
+    timeout: 10000
+- runFlow: ../subflows/_evidence-stop.yaml
