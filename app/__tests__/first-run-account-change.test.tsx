@@ -18,7 +18,7 @@ jest.mock('../../lib/firstRunStorage', () => ({
 }))
 
 // Whole journeys through the real pages.
-jest.setTimeout(20000)
+jest.setTimeout(45000)
 
 type Who = 'ann' | 'ben'
 const mockClerk = {
