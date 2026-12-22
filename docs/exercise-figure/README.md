@@ -23,8 +23,8 @@ All three use the bundled motion files offline.
   skips mesh generation. Other equipment is built per clip.
 - `chalk/muscles.ts` maps exercise slugs to primary and supporting regions. These are editorial
   movement profiles, not measured activation. Ambiguous drills and unsupported regions stay unlit.
-- `chalk/palette.ts` uses each sport's marker hue for the solid primary fill and striped supporting
-  regions. The skin ramp is identical on both boards. Dark contours separate the athlete from the
+- `chalk/palette.ts` fills primary regions with the chalkboard accent, on both boards and for every sport, and
+  stripes supporting regions a step lighter. The skin ramp is identical on both boards. Dark contours separate the athlete from the
   paper on Whiteboard. A palette change updates a uniform and redraws a held frame.
 - `chalk/renderer.ts` and `chalk/shader.ts` run two passes. The first deforms the triangle mesh
   and shades four samples per pixel. The second combines depth, material and coverage to draw the
