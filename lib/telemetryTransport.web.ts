@@ -11,6 +11,7 @@ import {
   WEB_POSTHOG_PROPERTY_DENYLIST,
   type WebPayloadFilterState,
 } from './telemetryWebPayload'
+import { WEB_REPLAY_PRIVACY } from './webReplayPrivacy'
 
 export function buildWebPostHogConfig(
   host: string,
@@ -27,6 +28,7 @@ export function buildWebPostHogConfig(
     capture_exceptions: false,
     capture_performance: false,
     disable_session_recording: true,
+    session_recording: WEB_REPLAY_PRIVACY,
     enable_recording_console_log: false,
     save_referrer: false,
     save_campaign_params: false,

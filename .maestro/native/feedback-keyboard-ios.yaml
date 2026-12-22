@@ -1,0 +1,127 @@
+# #440: the iPhone keyboard covered the typed line and Send in the feedback sheets.
+# iOS only, with the software keyboard on (Simulator: I/O > Keyboard > uncheck Connect
+# Hardware Keyboard). Signs in an onboarded persona (PERSONA_EMAIL, Clerk test code) and
+# types a long note in Bug, Idea and Rating. Maestro can't tell that the keyboard covers a
+# view, so check the typed line and Send in the screenshots. In Bug it also taps a severity
+# just above Send with the keyboard open: under the keyboard that tap would only type.
+# Nothing is sent. See features/feedback.md.
+appId: com.offseason.asrafit
+---
+- launchApp:
+    clearState: true
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- tapOn:
+    id: sign-in-email-input
+- inputText: ${PERSONA_EMAIL}
+- tapOn:
+    id: sign-in-send-code
+- extendedWaitUntil:
+    visible:
+      id: sign-in-code-input-digit-0
+    timeout: 30000
+- tapOn:
+    id: sign-in-code-input-digit-0
+- inputText: "424242"
+- tapOn:
+    id: sign-in-verify-code
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 60000
+- tapOn: "Profile"
+
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-bug
+    direction: DOWN
+- tapOn:
+    id: profile-feedback-bug
+- extendedWaitUntil:
+    visible:
+      id: bug-title-input
+    timeout: 15000
+- tapOn:
+    id: bug-title-input
+- inputText: "Keyboard title"
+- tapOn:
+    id: bug-details-input
+- inputText: "Line one\nLine two\nLine three\nLine four\nLine five\nThis is the last line of the bug note."
+- waitForAnimationToEnd
+- takeScreenshot: ios-feedback-bug-last-line
+- scrollUntilVisible:
+    element:
+      id: bug-submit-button
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: bug-severity-blocking
+- assertVisible:
+    id: bug-severity-blocking
+    selected: true
+- assertVisible:
+    id: bug-details-input
+    text: ".*last line of the bug note."
+- takeScreenshot: ios-feedback-bug-send-reachable
+- tapOn:
+    id: bug-report-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: bug-title-input
+    timeout: 10000
+
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-feature
+    direction: DOWN
+- tapOn:
+    id: profile-feedback-feature
+- extendedWaitUntil:
+    visible:
+      id: feature-title-input
+    timeout: 15000
+- tapOn:
+    id: feature-details-input
+- inputText: "Line one\nLine two\nLine three\nLine four\nLine five\nThis is the last line of the idea note."
+- waitForAnimationToEnd
+- takeScreenshot: ios-feedback-idea-last-line
+- scrollUntilVisible:
+    element:
+      id: feature-submit-button
+    direction: DOWN
+- takeScreenshot: ios-feedback-idea-send-reachable
+- tapOn:
+    id: feature-request-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: feature-title-input
+    timeout: 10000
+
+- scrollUntilVisible:
+    element:
+      id: profile-feedback-rate
+    direction: DOWN
+- tapOn:
+    id: profile-feedback-rate
+- extendedWaitUntil:
+    visible:
+      id: rating-note-input
+    timeout: 15000
+- tapOn:
+    id: rating-note-input
+- inputText: "Line one\nLine two\nLine three\nLine four\nLine five\nThis is the last line of the rating note."
+- waitForAnimationToEnd
+- takeScreenshot: ios-feedback-rating-last-line
+# Without a star, Send stays off.
+- scrollUntilVisible:
+    element:
+      id: rating-submit-button
+    direction: DOWN
+- takeScreenshot: ios-feedback-rating-send-reachable
+- tapOn:
+    id: rating-feedback-sheet-close
+- extendedWaitUntil:
+    notVisible:
+      id: rating-note-input
+    timeout: 10000
+- runFlow: ../subflows/_evidence-stop.yaml

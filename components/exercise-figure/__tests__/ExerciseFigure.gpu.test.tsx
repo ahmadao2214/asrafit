@@ -23,6 +23,10 @@ const mockContext = {
   getCurrentTexture: () => ({ createView: () => ({}) }),
   present: jest.fn(),
 }
+jest.mock('@sentry/react-native', () => {
+  const { View: MockView } = jest.requireActual<typeof import('react-native')>('react-native')
+  return { Mask: (props: object) => <MockView testID="replay-mask" {...props} /> }
+})
 jest.mock('../loadWebGPU', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react')
   const { View: MockView } = jest.requireActual<typeof import('react-native')>('react-native')
@@ -351,6 +355,38 @@ describe('ExerciseFigure on a GPU', () => {
     await act(async () => gpu.fire('uncapturederror', { error: { message: 'device broke' } }))
     // found without includeHiddenElements
     expect(view.getByText('icon tile')).toBeTruthy()
+  })
+
+  it('hides the canvas from replays, and only in a build with the replay switch', async () => {
+    installGpu()
+    const { createRenderer } = makeRenderers()
+    const figure = (
+      <ExerciseFigure
+        palette={PALETTE}
+        createRenderer={createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={330}
+      />
+    )
+    const plain = render(figure)
+    await flush()
+    expect(plain.queryByTestId('replay-mask')).toBeNull()
+    plain.unmount()
+
+    process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY = '1'
+    try {
+      const view = render(figure)
+      await flush()
+      // The mask fills the figure, so a frame never shows which athlete is drawn
+      expect(view.getByTestId('replay-mask').props.style).toEqual({ width: 330, height: 330 })
+      expect(view.getByTestId('replay-mask').props.children.props.style).toEqual({
+        width: 330,
+        height: 330,
+      })
+    } finally {
+      delete process.env.EXPO_PUBLIC_SENTRY_MOBILE_REPLAY
+    }
   })
 
   it('leaves a canvas that is not decorative to assistive tech', async () => {

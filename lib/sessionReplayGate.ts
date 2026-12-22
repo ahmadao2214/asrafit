@@ -15,6 +15,15 @@ export function replayProviderFor(platform: TelemetryPlatform): ReplayProvider {
 }
 
 /**
+ * Android waits for a native build (docs/SESSION_REPLAY.md). There, Sentry's
+ * native side also sends reports of past app hangs, which could be another
+ * athlete's, and only the app's native manifest can turn that off.
+ */
+export function replaySupportedOn(platform: TelemetryPlatform): boolean {
+  return platform !== 'android'
+}
+
+/**
  * The athlete's saved consent, one per provider (Convex `users`): a yes to one
  * never turns on the other.
  */
@@ -74,6 +83,7 @@ export function canShowSessionReplayOptIn(input: {
   analyticsOptOut: boolean
 }): boolean {
   return (
+    replaySupportedOn(input.platform) &&
     input.envEnabled &&
     input.isAuthenticated &&
     input.hasCompletedIntake &&
@@ -86,7 +96,7 @@ export function canShowSessionReplayOptIn(input: {
  * The recorder that may run right now, or null when none may.
  *
  * A recorder runs only when every condition holds:
- * 1. The build switch for this platform's provider is on.
+ * 1. The platform can record safely, and the build switch for its provider is on.
  * 2. The athlete is signed in and has finished intake.
  * 3. Their age group is a verified adult one ('14-17' and unknown never record).
  * 4. They share usage analytics and said yes to this provider's replay.
@@ -94,6 +104,7 @@ export function canShowSessionReplayOptIn(input: {
  */
 export function activeReplayProvider(state: SessionReplayGateState): ReplayProvider | null {
   const provider = replayProviderFor(state.platform)
+  if (!replaySupportedOn(state.platform)) return null
   if (!state.envEnabled) return null
   if (!state.isAuthenticated) return null
   if (!state.hasCompletedIntake) return null

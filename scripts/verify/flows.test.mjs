@@ -575,6 +575,29 @@ describe('Android Back flow (#446)', () => {
   })
 })
 
+describe('native Save your plan keyboard flow (#457)', () => {
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+  const flowText = read('.maestro/native/save-plan-send-code.yaml')
+
+  it('only uses save-plan testIDs that exist in the sheet', () => {
+    const sheet = read('components/screens/onboarding/SavePlanSheet.tsx')
+    const ids = [...flowText.matchAll(/id: save-plan-(\S+)/g)].map((m) => m[1])
+    expect(ids.length).toBeGreaterThan(0)
+    expect(ids.filter((id) => !sheet.includes(`\${testID}-${id}`))).toEqual([])
+  })
+
+  it('taps Send code straight after typing, with the keyboard still open', () => {
+    const steps = parse(flowText.split(/^---$/m)[1])
+    const typed = steps.findIndex((s) => s.inputText === 'missing-domain')
+    const sent = steps.findIndex((s) => s.tapOn?.id === 'save-plan-submit')
+    expect(typed).toBeGreaterThan(0)
+    expect(steps.slice(typed + 1, sent)).toEqual([
+      'waitForAnimationToEnd',
+      { takeScreenshot: 'save-plan-send-code-keyboard-open' },
+    ])
+  })
+})
+
 describe('native no-auto-advance flow', () => {
   const flowPath = path.join(root, '.maestro/native/workout-no-auto-advance.yaml')
   const flowText = fs.readFileSync(flowPath, 'utf8')
@@ -601,6 +624,44 @@ describe('native no-auto-advance flow', () => {
     const nextIndex = steps.findIndex((s) => s.tapOn?.id === 'execute-next')
     expect(steps[waitIndex + 1].assertVisible.text).toBe('${maestro.copiedText}')
     expect(nextIndex).toBeGreaterThan(waitIndex)
+  })
+})
+
+describe('native set keypad flow (#390)', () => {
+  const flowText = fs.readFileSync(
+    path.join(root, '.maestro/native/workout-set-keypad.yaml'),
+    'utf8'
+  )
+
+  it('only uses testIDs that exist in the screens it drives', () => {
+    const sources = readNativeWorkoutSources()
+    const editor = fs.readFileSync(
+      path.join(root, 'components/screens/training/SetEditScreen.tsx'),
+      'utf8'
+    )
+    const ids = [...new Set([...flowText.matchAll(/id: (\S+)/g)].map((m) => m[1]))]
+    const missing = ids.filter((id) => {
+      if (id === 'execute-set-1-edit') return !sources.includes('-set-${set.number}-edit`')
+      const part = id.match(/^execute-set-edit(-.+)$/)?.[1]
+      if (!part) return !hasScreenTestId(sources, id)
+      // The load field is a Stepper: `${testID}-load`, then `${testID}-value` inside it
+      const names = part === '-load-value' ? ['-load', '-value'] : [part]
+      return names.some((name) => !editor.includes(`\${testID}${name}`))
+    })
+    expect(missing).toEqual([])
+  })
+
+  it('taps Log Set with the number pad still open, then checks the set is done', () => {
+    const steps = parse(flowText.split(/^---$/m)[1])
+    const focus = steps.findIndex((s) => s.tapOn?.id === 'execute-set-edit-load-value')
+    const log = steps.findIndex((s) => s.tapOn?.id === 'execute-set-edit-primary')
+    expect(focus).toBeGreaterThan(0)
+    expect(log).toBeGreaterThan(focus)
+    const between = steps.slice(focus + 1, log)
+    expect(between.filter((s) => s === 'hideKeyboard' || s.tapOn || s.pressKey)).toEqual([])
+    expect(steps[log + 1]).toEqual({
+      assertVisible: 'Set 1, .*, (no load|Bodyweight), Done.*',
+    })
   })
 })
 

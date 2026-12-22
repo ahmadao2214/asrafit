@@ -16,10 +16,16 @@ let mockInsets = { top: 0, bottom: 34, left: 0, right: 0 }
 
 jest.mock('convex/react', () => ({ useMutation: () => jest.fn() }))
 jest.mock('../../../convex/_generated/api', () => ({ api: { feedback: {} } }))
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => mockInsets }))
-jest.mock('@tamagui/toast', () => ({ useToastController: () => ({ show: jest.fn() }) }))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => mockInsets,
+}))
+jest.mock('@tamagui/toast', () => ({
+  useToastController: () => ({ show: jest.fn() }),
+}))
 jest.mock('../../../lib/haptics', () => ({ selectionFeedback: jest.fn() }))
-jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+jest.mock('../../../hooks/useReducedMotion', () => ({
+  useReducedMotion: () => true,
+}))
 
 import { BugReportSheet } from '../BugReportSheet'
 import { FeatureRequestSheet } from '../FeatureRequestSheet'
@@ -28,7 +34,11 @@ import { RatingFeedbackSheet } from '../RatingFeedbackSheet'
 // Sheet mount + Tamagui animations take ~5s on a cold CI runner.
 jest.setTimeout(20000)
 
-const common = { open: true, onOpenChange: jest.fn(), scheme: 'chalkboard' } as const
+const common = {
+  open: true,
+  onOpenChange: jest.fn(),
+  scheme: 'chalkboard',
+} as const
 
 const SHEETS = {
   Bug: {
@@ -58,7 +68,9 @@ type Name = keyof typeof SHEETS
 type Node = ReturnType<ReturnType<typeof render>['getByTestId']>
 
 const styleOf = (node: Node) =>
-  (StyleSheet.flatten(node.props.style) ?? {}) as ViewStyle & { lineHeight?: number }
+  (StyleSheet.flatten(node.props.style) ?? {}) as ViewStyle & {
+    lineHeight?: number
+  }
 const num = (value: unknown) => (typeof value === 'number' ? value : 0)
 /** The views under a node. Skips component wrappers, which repeat their view's style. */
 const hostChildren = (node: Node): Node[] =>
@@ -73,7 +85,12 @@ const SCREEN = 1000
  * Android lifted it.
  */
 const shown = (height: number, bar: number, lifted = 0) => ({
-  endCoordinates: { height, screenY: SCREEN - lifted - height - bar, screenX: 0, width: 400 },
+  endCoordinates: {
+    height,
+    screenY: SCREEN - lifted - height - bar,
+    screenX: 0,
+    width: 400,
+  },
 })
 
 /** Space a node takes in a column, from its rendered styles. Jest has no layout engine. */
@@ -367,7 +384,9 @@ describe('feedback sheets with the Android keyboard open', () => {
   it('never counts a keyboard twice over the whole pane, even with an old screen position', () => {
     mockInsets = { top: 0, bottom: 332, left: 0, right: 0 }
     const { margin } = openWithKeyboard('Bug', 390, 0)
-    emit('keyboardDidShow', { endCoordinates: { ...shown(284, 0).endCoordinates, screenY: 0 } })
+    emit('keyboardDidShow', {
+      endCoordinates: { ...shown(284, 0).endCoordinates, screenY: 0 },
+    })
     expect(margin()).toBe(332)
   })
 
@@ -377,15 +396,109 @@ describe('feedback sheets with the Android keyboard open', () => {
     expect(openWithKeyboard('Idea', 900, toolbar).margin()).toBe(48 + toolbar + 12)
   })
 
-  it('adds the navigation bar to an open toolbar when the pane reaches the bottom', () => {
-    mockInsets = { top: 24, bottom: 0, left: 0, right: 0 }
-    const { layout, margin, setInset } = openWithKeyboard('Idea', 450, 40)
-    expect(margin()).toBe(40 + 12)
-    // The toolbar's height is unchanged, so React Native repeats no keyboard event.
-    resize(900)
-    layout(900)
-    setInset(48)
-    expect(margin()).toBe(100)
+  it.each([
+    [40, 'pane first'],
+    [48, 'pane first'],
+    [48, 'inset first'],
+  ] as const)(
+    'adds the navigation bar to an open %i dp toolbar when the pane reaches the bottom (%s)',
+    (toolbar, order) => {
+      mockInsets = { top: 24, bottom: 0, left: 0, right: 0 }
+      const { layout, margin, setInset, expectSendReachable } = openWithKeyboard(
+        'Idea',
+        450,
+        toolbar
+      )
+      expect(margin()).toBe(toolbar + 12)
+      // The toolbar's height is unchanged, so React Native repeats no keyboard event and
+      // screenY stays as it was before the bar.
+      if (order === 'inset first') setInset(48)
+      resize(900)
+      layout(900)
+      if (order === 'pane first') setInset(48)
+      expect(margin()).toBe(toolbar + 48 + 12)
+      expectSendReachable(900 - toolbar - 48)
+    }
+  )
+
+  // Measured in Expo Go on Android 16: the new height arrives about 85 ms before the safe
+  // area lets go of the old keyboard. The old sum left the form no room.
+  describe.each([
+    ['a short pane', 491],
+    ['a tall pane', 900],
+  ])('when an open keyboard changes height in %s', (_where, pane) => {
+    it.each([
+      ['grows', 284, 344, 48],
+      ['shrinks', 344, 284, 48],
+      ['grows with no navigation bar', 284, 344, 0],
+      ['shrinks with no navigation bar', 344, 284, 0],
+    ])('counts it once as it %s', (_how, from, to, bar) => {
+      for (const isStale of [false, true]) {
+        mockInsets = { top: 0, bottom: bar, left: 0, right: 0 }
+        const view = openWithKeyboard('Bug', pane, from)
+        view.setInset(from + bar)
+        const gap = view.margin() - from - bar
+        const { endCoordinates } = shown(to, bar)
+        const { screenY } = shown(isStale ? from : to, bar).endCoordinates
+        emit('keyboardDidShow', {
+          endCoordinates: { ...endCoordinates, screenY },
+        })
+        for (const inset of [from + bar, to + bar]) {
+          view.setInset(inset)
+          expect(view.margin()).toBe(to + bar + gap)
+          view.expectSendReachable(pane - to - bar)
+        }
+        view.unmount()
+        listeners = {}
+      }
+    })
+
+    it('counts it once through two quick changes', () => {
+      mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
+      const { margin, setInset } = openWithKeyboard('Bug', pane, 284)
+      setInset(332)
+      const gap = margin() - 332
+      emit('keyboardDidShow', shown(344, 48))
+      emit('keyboardDidShow', shown(300, 48))
+      expect(margin()).toBe(348 + gap)
+      setInset(348)
+      expect(margin()).toBe(348 + gap)
+    })
+  })
+
+  it('counts a keyboard once when a lifted split follows its new height', () => {
+    mockInsets = { top: 0, bottom: 146, left: 0, right: 0 }
+    const { margin, setInset } = openWithKeyboard('Rating', 630, 0)
+    emit('keyboardDidHide')
+    emit('keyboardDidShow', shown(146, 0, 190))
+    expect(margin()).toBe(146 + 12)
+    for (const height of [206, 86]) {
+      emit('keyboardDidShow', shown(height, 0, 190))
+      expect(margin()).toBe(height + 12)
+      setInset(height)
+      expect(margin()).toBe(height + 12)
+    }
+  })
+
+  it('trusts the safe area when it follows a new height first', () => {
+    mockInsets = { top: 0, bottom: 0, left: 0, right: 0 }
+    const { margin, setInset } = openWithKeyboard('Bug', 491, 284)
+    setInset(284)
+    setInset(320)
+    emit('keyboardDidShow', shown(320, 0))
+    expect(margin()).toBe(320)
+  })
+
+  // The installed app: the safe area only ever holds the navigation bar.
+  it.each([
+    [284, 344],
+    [344, 284],
+    [48, 284],
+  ])('still adds the bar when the keyboard goes from %i to %i dp outside it', (from, to) => {
+    mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
+    const { margin } = openWithKeyboard('Bug', 900, from)
+    emit('keyboardDidShow', shown(to, 48))
+    expect(margin()).toBe(to + 48 + 12)
   })
 
   // The recorded miss: the header joins the scroll area as the keyboard opens, after
@@ -408,19 +521,29 @@ describe('feedback sheets with the Android keyboard open', () => {
       const scrollTo = (native.scrollTo = jest.fn())
       const scroll = () => view.getByTestId('rating-feedback-sheet-sheet-scroll')
       const scrolledBy = (y: number) =>
-        fireEvent(scroll(), 'scroll', { nativeEvent: { contentOffset: { y } } })
+        fireEvent(scroll(), 'scroll', {
+          nativeEvent: { contentOffset: { y } },
+        })
       const open = () => {
         emit('keyboardDidShow', shown(284, 48))
-        fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: ROOM } } })
+        fireEvent(scroll(), 'layout', {
+          nativeEvent: { layout: { height: ROOM } },
+        })
       }
       const wrap = (...lines: string[]) =>
         fireEvent(
           view.getByTestId('caret-line-probe', { includeHiddenElements: true }),
           'textLayout',
-          { nativeEvent: { lines: lines.map((text, i) => ({ text, y: i * 24, height: 24 })) } }
+          {
+            nativeEvent: {
+              lines: lines.map((text, i) => ({ text, y: i * 24, height: 24 })),
+            },
+          }
         )
       const moveTo = (end: number) =>
-        fireEvent(field, 'selectionChange', { nativeEvent: { selection: { start: end, end } } })
+        fireEvent(field, 'selectionChange', {
+          nativeEvent: { selection: { start: end, end } },
+        })
       /** Puts the caret on this line of a draft with one character a line, from 0. */
       const caretOnLine = (line: number) => {
         fireEvent(field, 'focus', { nativeEvent: {} })
@@ -491,7 +614,9 @@ describe('feedback sheets with the Android keyboard open', () => {
       caretOnLine(3)
       open()
       fireEvent(scroll(), 'scrollBeginDrag', { nativeEvent: {} })
-      fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: ROOM - 4 } } })
+      fireEvent(scroll(), 'layout', {
+        nativeEvent: { layout: { height: ROOM - 4 } },
+      })
       settle()
       expect(scrollTo).not.toHaveBeenCalled()
       // The next time the keyboard opens, the edited line comes back as usual.
@@ -508,7 +633,9 @@ describe('feedback sheets with the Android keyboard open', () => {
       fireEvent(scroll(), 'scrollBeginDrag', { nativeEvent: {} })
       // On Android the new field's focus event bubbles up to the scroll area.
       fireEvent(scroll(), 'focus', { nativeEvent: {} })
-      fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: ROOM - 4 } } })
+      fireEvent(scroll(), 'layout', {
+        nativeEvent: { layout: { height: ROOM - 4 } },
+      })
       settle()
       expect(scrollTo).toHaveBeenCalledTimes(1)
       const { y } = scrollTo.mock.calls[0][0]
@@ -519,7 +646,9 @@ describe('feedback sheets with the Android keyboard open', () => {
       const { getByTestId, caretOnLine, open } = editRating()
       caretOnLine(3)
       open()
-      const probe = getByTestId('caret-line-probe', { includeHiddenElements: true })
+      const probe = getByTestId('caret-line-probe', {
+        includeHiddenElements: true,
+      })
       // Android drops pointerEvents on text, so a view around it has to carry it.
       const blocksTaps = (node: typeof probe | null): boolean =>
         !node ||
@@ -554,22 +683,123 @@ describe('feedback sheets with the Android keyboard open', () => {
       expect(top + 24).toBeLessThanOrEqual(y + ROOM)
     })
 
-    it('puts a caret at a wrap on the line it is drawn on, and the end on the last line', () => {
-      const { field, open, wrap, moveTo, scrollTo, settle } = editRating()
-      fireEvent(field, 'focus', { nativeEvent: {} })
-      fireEvent.changeText(field, 'aaaabbbbcccc')
-      wrap('aaaa', 'bbbb', 'cccc\u200B')
-      const shownAt = (caret: number) => {
-        scrollTo.mockClear()
+    // The field and the hidden copy once wrapped one character apart on the emulator.
+    describe('near a wrap', () => {
+      const LINE = (index: number) => ({
+        top: FIELD.y + 13 + index * 24,
+        bottom: FIELD.y + 13 + (index + 1) * 24,
+      })
+
+      it.each<[string, string[], number, number, number[]]>([
+        ['at the wrap', ['aaaa', 'bbbb', 'cccc\u200B'], 4, 300, [0, 1]],
+        ['one past the wrap', ['aaaa', 'bbbb', 'cccc\u200B'], 5, 300, [0, 1]],
+        ['one before the wrap', ['aaaa', 'bbbb', 'cccc\u200B'], 3, 0, [0, 1]],
+        ['at the end', ['aaaa', 'bbbb', 'cccc\u200B'], 12, 0, [2]],
+        ['in the first word of a line', ['one two ', 'three four\u200B'], 11, 300, [0, 1]],
+        ['in the last word of a line', ['one two ', 'three four\u200B'], 5, 0, [0, 1]],
+      ])('keeps both lines in view %s', (_where, lines, caret, offset, visible) => {
+        const { field, open, wrap, moveTo, scrolledBy, scrollTo, settle } = editRating()
+        fireEvent(field, 'focus', { nativeEvent: {} })
+        fireEvent.changeText(field, lines.join('').replace('\u200B', ''))
+        wrap(...lines)
         moveTo(caret)
-        emit('keyboardDidHide')
+        scrolledBy(offset)
         open()
         settle()
-        return scrollTo.mock.calls[0]?.[0].y
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        const { y } = scrollTo.mock.calls[0][0]
+        for (const line of visible) {
+          expect(LINE(line).top).toBeGreaterThanOrEqual(y)
+          expect(LINE(line).bottom).toBeLessThanOrEqual(y + ROOM)
+        }
+      })
+
+      it.each([
+        ['away from the wrap', ['one two ', 'three four\u200B'], 15],
+        ['after a line break', ['one two\n', 'three four\u200B'], 8],
+      ])('shows just the edited line %s', (_where, lines, caret) => {
+        const { field, open, wrap, moveTo, scrolledBy, scrollTo, settle } = editRating()
+        fireEvent(field, 'focus', { nativeEvent: {} })
+        fireEvent.changeText(field, lines.join('').replace('\u200B', ''))
+        wrap(...lines)
+        moveTo(caret)
+        scrolledBy(300)
+        open()
+        settle()
+        expect(scrollTo).toHaveBeenCalledWith({
+          y: LINE(1).top,
+          animated: false,
+        })
+      })
+
+      it('keeps the edited line when there is no room for both', () => {
+        const { field, open, wrap, moveTo, scroll, scrolledBy, scrollTo, settle } = editRating()
+        fireEvent(field, 'focus', { nativeEvent: {} })
+        fireEvent.changeText(field, 'aaaabbbb')
+        wrap('aaaa', 'bbbb\u200B')
+        moveTo(4)
+        scrolledBy(300)
+        open()
+        fireEvent(scroll(), 'layout', {
+          nativeEvent: { layout: { height: 40 } },
+        })
+        settle()
+        expect(scrollTo).toHaveBeenCalledWith({
+          y: LINE(1).top,
+          animated: false,
+        })
+      })
+    })
+
+    describe('when its lines are measured late', () => {
+      const lateLines = () => {
+        const view = editRating()
+        fireEvent(view.field, 'focus', { nativeEvent: {} })
+        fireEvent.changeText(view.field, 'a\nb\nc\nd')
+        view.moveTo(6)
+        return view
       }
-      const [atWrap, nextLine, atEnd] = [shownAt(4), shownAt(5), shownAt(12)]
-      expect(atWrap).toBe(nextLine)
-      expect(atEnd).toBe(atWrap + 24)
+      const LAST_LINE = FIELD.y + 13 + 4 * 24
+
+      it('waits for them, then brings the line back once', () => {
+        const { open, wrap, scrollTo, settle } = lateLines()
+        open()
+        settle()
+        expect(scrollTo).not.toHaveBeenCalled()
+        wrap('a\n', 'b\n', 'c\n', 'd\u200B')
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        const { y } = scrollTo.mock.calls[0][0]
+        expect(LAST_LINE).toBeLessThanOrEqual(y + ROOM)
+        expect(LAST_LINE - 24).toBeGreaterThanOrEqual(y)
+        // Typing measures the draft again. That isn't a reason to scroll.
+        wrap('a\n', 'b\n', 'c\n', 'd\u200B')
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+      })
+
+      it('ignores lines from the draft before this one', () => {
+        const { field, open, wrap, moveTo, scrollTo, settle } = lateLines()
+        wrap('a\n', 'b\n', 'c\n', 'd\u200B')
+        fireEvent.changeText(field, 'a\nb\nc\nd\ne')
+        moveTo(8)
+        open()
+        settle()
+        // A late event for the old draft doesn't count either.
+        wrap('a\n', 'b\n', 'c\n', 'd\u200B')
+        expect(scrollTo).not.toHaveBeenCalled()
+        wrap('a\n', 'b\n', 'c\n', 'd\n', 'e\u200B')
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        expect(LAST_LINE + 24).toBeLessThanOrEqual(scrollTo.mock.calls[0][0].y + ROOM)
+      })
+
+      it('leaves the athlete where they scrolled meanwhile', () => {
+        const { open, wrap, scroll, scrollTo, settle } = lateLines()
+        open()
+        settle()
+        fireEvent(scroll(), 'scrollBeginDrag', { nativeEvent: {} })
+        wrap('a\n', 'b\n', 'c\n', 'd\u200B')
+        settle()
+        expect(scrollTo).not.toHaveBeenCalled()
+      })
     })
   })
 
@@ -601,5 +831,35 @@ describe('feedback sheets with the Android keyboard open', () => {
     expect(getByTestId('bug-details-input')).toBe(field)
     expect(scroll().queryByTestId('bug-report-sheet-close')).toBeNull()
     expect(getByTestId('bug-report-sheet-close')).toBeTruthy()
+  })
+})
+
+// iOS scrolls to the caret itself, given an inset for the keyboard and a field that leaves
+// the scrolling to the sheet (#440).
+describe('feedback sheets on iPhone', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it.each<Name>(['Bug', 'Idea', 'Rating'])(
+    '%s insets its scroll area by the keyboard and lets its note grow',
+    (name) => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+      const { id, field, sheet } = SHEETS[name]
+      const { getByTestId, queryByTestId } = render(
+        <TamaguiProvider config={config}>{sheet}</TamaguiProvider>
+      )
+      expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBe(true)
+      expect(getByTestId(field).props.scrollEnabled).toBe(false)
+      // iOS measures the field at no more than this many lines, and would cut the rest off.
+      expect(getByTestId(field).props.numberOfLines).toBeUndefined()
+      expect(queryByTestId('caret-line-probe', { includeHiddenElements: true })).toBeNull()
+    }
+  )
+
+  it.each<Name>(['Bug', 'Idea', 'Rating'])('%s leaves both alone on Android', (name) => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    const { id, field, sheet } = SHEETS[name]
+    const { getByTestId } = render(<TamaguiProvider config={config}>{sheet}</TamaguiProvider>)
+    expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBeFalsy()
+    expect(getByTestId(field).props.scrollEnabled).toBeUndefined()
   })
 })

@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Platform, Pressable, type GestureResponderEvent } from 'react-native'
+import {
+  Platform,
+  Pressable,
+  View,
+  type GestureResponderEvent,
+  type TextInputInstance,
+  type ViewInstance,
+} from 'react-native'
 import { Input, Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -397,6 +404,9 @@ function SavePlanSheetInner({
   // Name and password stay uncontrolled: re-rendering the sheet on every
   // keystroke dropped characters on iOS.
   const account = useRef({ name: '', password: '' })
+  const passwordRef = useRef<TextInputInstance>(null)
+  /** The open step's button, kept above the keyboard with the field (#457). */
+  const submitRef = useRef<ViewInstance>(null)
 
   useEffect(() => {
     setEmail(initialEmail)
@@ -420,6 +430,12 @@ function SavePlanSheetInner({
     }
     setError('')
     onSubmitEmail?.(email.trim())
+  }
+  const submitName = () => {
+    if (!isSubmitting) onSubmitName?.(account.current.name)
+  }
+  const createAccount = () => {
+    if (!isSubmitting) onCreateAccount?.({ ...account.current })
   }
 
   if (disclaimer) {
@@ -461,6 +477,8 @@ function SavePlanSheetInner({
       title={step === 'code' ? 'Check your email' : 'Save your plan'}
       snapPoints={step === 'choose' && signedInAs ? [75] : [88]}
       keyboardSnapPoints={[88]}
+      revealFocusedInput
+      revealThroughRef={submitRef}
       dismissOnSnapToBottom={step !== 'saving'}
       testID={testID}
       headerAction={
@@ -620,13 +638,15 @@ function SavePlanSheetInner({
                 ) : null}
               </YStack>
 
-              <ActionButton
-                testID={`${testID}-submit`}
-                label="Send code"
-                disabled={!accepted}
-                onPress={handleSubmit}
-                loading={isSubmitting}
-              />
+              <View ref={submitRef} collapsable={false}>
+                <ActionButton
+                  testID={`${testID}-submit`}
+                  label="Send code"
+                  disabled={!accepted}
+                  onPress={handleSubmit}
+                  loading={isSubmitting}
+                />
+              </View>
               {accountExists ? (
                 <TextAction
                   testID={`${testID}-sign-in`}
@@ -651,15 +671,16 @@ function SavePlanSheetInner({
               autoComplete="given-name"
               textContentType="givenName"
               returnKeyType="done"
+              onSubmitEditing={submitName}
             />
-            <ActionButton
-              testID={`${testID}-name-continue`}
-              label="Send code"
-              loading={isSubmitting}
-              onPress={() => {
-                if (!isSubmitting) onSubmitName?.(account.current.name)
-              }}
-            />
+            <View ref={submitRef} collapsable={false}>
+              <ActionButton
+                testID={`${testID}-name-continue`}
+                label="Send code"
+                loading={isSubmitting}
+                onPress={submitName}
+              />
+            </View>
             <TextAction
               testID={`${testID}-change-email`}
               label="Change email"
@@ -682,8 +703,11 @@ function SavePlanSheetInner({
               autoComplete="given-name"
               textContentType="givenName"
               returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => passwordRef.current?.focus()}
             />
             <SheetField
+              ref={passwordRef as never}
               testID={`${testID}-password`}
               label="Password"
               error={fieldErrors.password ?? fieldErrors.email}
@@ -697,20 +721,21 @@ function SavePlanSheetInner({
               autoComplete="new-password"
               textContentType="newPassword"
               returnKeyType="done"
+              onSubmitEditing={createAccount}
             />
             <TextAction
               testID={`${testID}-show-password`}
               label={showPassword ? 'Hide password' : 'Show password'}
               onPress={() => setShowPassword((shown) => !shown)}
             />
-            <ActionButton
-              testID={`${testID}-create`}
-              label="Create account"
-              loading={isSubmitting}
-              onPress={() => {
-                if (!isSubmitting) onCreateAccount?.({ ...account.current })
-              }}
-            />
+            <View ref={submitRef} collapsable={false}>
+              <ActionButton
+                testID={`${testID}-create`}
+                label="Create account"
+                loading={isSubmitting}
+                onPress={createAccount}
+              />
+            </View>
             {accountExists ? (
               <TextAction
                 testID={`${testID}-sign-in`}
@@ -747,15 +772,17 @@ function SavePlanSheetInner({
               autoComplete="one-time-code"
               textContentType="oneTimeCode"
             />
-            <ActionButton
-              testID={`${testID}-verify`}
-              label="Verify and save"
-              loading={isSubmitting}
-              disabled={code.length < CODE_LENGTH}
-              onPress={() => {
-                if (!isSubmitting) onSubmitCode?.(code)
-              }}
-            />
+            <View ref={submitRef} collapsable={false}>
+              <ActionButton
+                testID={`${testID}-verify`}
+                label="Verify and save"
+                loading={isSubmitting}
+                disabled={code.length < CODE_LENGTH}
+                onPress={() => {
+                  if (!isSubmitting) onSubmitCode?.(code)
+                }}
+              />
+            </View>
             <TextAction
               testID={`${testID}-resend`}
               label="Resend code"
