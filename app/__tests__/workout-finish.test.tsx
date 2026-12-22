@@ -1,10 +1,11 @@
 import React from 'react'
-import { Alert, BackHandler } from 'react-native'
+import { Alert } from 'react-native'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { mockAndroidBack } from '../../jest/androidBack'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 
 // Finishing a workout: the last lift leads to the finish summary, which
@@ -295,7 +296,7 @@ describe('Finishing a workout', () => {
   })
 
   it('Android Back on the summary goes to Today and keeps the one completion', async () => {
-    const listener = jest.spyOn(BackHandler, 'addEventListener')
+    const back = mockAndroidBack()
     try {
       const { getByTestId, findByTestId } = renderLastLift()
       await act(async () => {
@@ -304,14 +305,24 @@ describe('Finishing a workout', () => {
       await findByTestId('finish-title')
       expect(mockReplace).not.toHaveBeenCalled()
       await act(async () => {
-        expect(
-          listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
-        ).toBe(true)
+        expect(back.press()).toBe(true)
       })
       expect(mockComplete).toHaveBeenCalledTimes(1)
       expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
     } finally {
-      listener.mockRestore()
+      back.restore()
+    }
+  })
+
+  it('Android Back goes to Today while the session loads, not out of the app', () => {
+    mockSession = undefined
+    const back = mockAndroidBack()
+    try {
+      render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+      expect(back.press()).toBe(true)
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    } finally {
+      back.restore()
     }
   })
 
@@ -334,7 +345,7 @@ describe('Finishing a workout', () => {
   it.each(['Done', 'Android Back'])(
     '%s leaves without retrying when the subscription confirms a failed local save',
     async (action) => {
-      const listener = jest.spyOn(BackHandler, 'addEventListener')
+      const back = mockAndroidBack()
       const error = jest.spyOn(console, 'error').mockImplementation(() => {})
       try {
         mockComplete.mockRejectedValueOnce(new Error('Session is not in progress'))
@@ -355,9 +366,7 @@ describe('Finishing a workout', () => {
         await act(async () => {
           if (action === 'Done') fireEvent.press(getByTestId('finish-primary'))
           else {
-            expect(
-              listener.mock.calls.at(-1)?.[1]({ type: 'hardwareBackPress', timeStamp: Date.now() })
-            ).toBe(true)
+            expect(back.press()).toBe(true)
           }
         })
         expect(mockReplace).toHaveBeenCalledTimes(1)
@@ -366,7 +375,7 @@ describe('Finishing a workout', () => {
         expect(mockAdvance).not.toHaveBeenCalled()
       } finally {
         error.mockRestore()
-        listener.mockRestore()
+        back.restore()
       }
     }
   )

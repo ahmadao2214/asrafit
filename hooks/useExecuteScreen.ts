@@ -458,31 +458,16 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
    * Pause, and before the first lift pause and go back to the workout, so the
    * route is never left with the clock running. On the summary Back does
    * what Done does (the session is already completed); with the check-in
-   * offered, what "I'll do it later" does.
+   * offered, what "I'll do it later" does. While the session loads there is
+   * nothing to pause yet, so it goes to Today.
    */
-  const handleHardwareBack = useCallback((): boolean => {
-    if (editingSet !== null) {
-      setEditingSet(null)
-      return true
-    }
-    if (overlay !== null) {
-      setOverlay(null)
-      return true
-    }
-    if (status === 'execute') {
-      setOverlay('pause')
-      return true
-    }
-    if (status === 'warmup' || status === 'empty') {
-      void onLeaveToWorkout()
-      return true
-    }
-    if (status === 'finished') {
-      if (checkInPhase !== undefined) navigation.toToday()
-      else void onDone()
-      return true
-    }
-    return false
+  const handleHardwareBack = useCallback(() => {
+    if (editingSet !== null) setEditingSet(null)
+    else if (overlay !== null) setOverlay(null)
+    else if (status === 'execute') setOverlay('pause')
+    else if (status === 'warmup' || status === 'empty') void onLeaveToWorkout()
+    else if (status === 'finished' && checkInPhase === undefined) void onDone()
+    else navigation.toToday()
   }, [editingSet, overlay, status, onLeaveToWorkout, checkInPhase, navigation, onDone])
 
   // The editor may be correcting a different set from the one due next.

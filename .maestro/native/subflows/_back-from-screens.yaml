@@ -36,6 +36,24 @@ appId: com.offseason.asrafit
       id: today-open-workout
     timeout: 15000
 - takeScreenshot: 03-today-after-back
+# Opened from Program, it goes back to Program
+- tapOn: "Program"
+- extendedWaitUntil:
+    visible: ".*Open workout\\."
+    timeout: 30000
+- tapOn:
+    text: ".*Open workout\\."
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible:
+      id: program-sessions
+    timeout: 15000
+- takeScreenshot: 04-program-after-back
 # Settings and Training Science go back to Profile
 - tapOn: "Profile"
 - extendedWaitUntil:
@@ -74,4 +92,4 @@ appId: com.offseason.asrafit
     visible:
       id: profile-app-settings
     timeout: 15000
-- takeScreenshot: 04-profile-after-back
+- takeScreenshot: 05-profile-after-back

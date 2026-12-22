@@ -10,7 +10,7 @@ Regression for #446: on Android, the Back button or gesture closed the app from 
 
 ## How to get to it (user POV)
 
-On an Android phone, open a workout from Today, tap Warm-up, and press Back twice. Then open Training Science and App settings from Profile and press Back in each.
+On an Android phone, open a workout from Today, tap Warm-up, and press Back twice. Open one from Program and press Back. Then open Training Science and App settings from Profile and press Back in each.
 
 ## Driving it with Maestro
 
@@ -18,7 +18,7 @@ Preconditions: an Android emulator or phone with a build targeting the E2E backe
 
 - `node scripts/verify/android.mjs run android-back` runs `.maestro/native/android-back.yaml` on the E2E release APK with an onboarded persona. It is also in the nightly `ANDROID_FLOWS`. Evidence goes to `e2e-artifacts/android/android-back/`.
 - On a build that is already signed in, start on Today and run `.maestro/native/subflows/_back-from-screens.yaml`.
-- `app/__tests__/workout-detail-start.test.tsx`, `settings.test.tsx`, `training-science.test.tsx` and `components/system/__tests__/SystemSheetAndroidBack.test.tsx` cover the order the handlers run in, a workout opened from Program, and a screen that arrives with a sheet already open.
+- `app/__tests__/workout-detail-start.test.tsx`, `settings.test.tsx`, `training-science.test.tsx` and `components/system/__tests__/SystemSheetAndroidBack.test.tsx` cover a sheet closing before its screen, whichever listened first, a workout opened from Program, and a screen that arrives with a sheet already open. `workout-finish.test.tsx` and `workout-execute-report.test.tsx` cover Back in Execute, where it opens Pause.
 
 ## Gotchas
 
