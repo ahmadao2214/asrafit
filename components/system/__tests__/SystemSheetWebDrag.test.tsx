@@ -125,8 +125,12 @@ describe('SystemSheet dragged on web', () => {
   })
 
   it('has one ground below it, centred and as wide as the sheet', () => {
-    const { getByTestId, queryByTestId, getAllByTestId } = openSheet()
-    expect(queryByTestId('ensure-sheet-cover-not-overlapping')).toBeNull()
+    const { getByTestId, getAllByTestId, UNSAFE_root } = openSheet()
+    // Tamagui marks its own ground with the web attribute, which queryByTestId can't see.
+    const tamaguiGround = UNSAFE_root.findAll(
+      (node) => node.props['data-testid'] === 'ensure-sheet-cover-not-overlapping'
+    )
+    expect(tamaguiGround).toHaveLength(0)
     expect(getAllByTestId('sheet-ground')).toHaveLength(1)
     const ground = getByTestId('sheet-ground')
     expect(styleOf(ground)).toMatchObject({
