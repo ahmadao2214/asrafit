@@ -57,7 +57,7 @@ const ROW_WORDS = {
 
 /**
  * The least width a row's title and note keep beside the value, at 1× text. It
- * holds the longest word of an exercise name ("Conventional", "Weightlifting");
+ * holds the longest word of an exercise name ("Conventional");
  * with less, the value goes under them, since a narrower column splits words.
  */
 const WORDS_MIN_WIDTH = 112
