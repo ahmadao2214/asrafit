@@ -47,14 +47,13 @@ url: ${VERIFY_URL}
     visible:
       id: profile-title
     timeout: 15000
-# Experience links past the Age explanation to its own part of Your profile
-# factors, so its text must be on screen with no swipe on Training Science.
-# Opening Experience closes Category; the short swipe on Profile only brings
-# the link above the tab bar.
+# Last assessment explains itself too, and links to Your profile factors.
+# Opening it closes Category; the short swipe on Profile only brings the link
+# above the tab bar. (Experience opens an editor: profile-experience.yaml.)
 - tapOn:
-    id: 'profile-experience|Experience, .*'
+    id: 'profile-assessment|Last assessment, .*'
 - extendedWaitUntil:
-    visible: 'Your assessment answer: .*'
+    visible: 'You last answered the assessment on .*'
     timeout: 15000
 - swipe:
     start: 50%, 70%
@@ -65,13 +64,13 @@ url: ${VERIFY_URL}
     visible:
       id: training-science-factors-body
     timeout: 30000
-- assertVisible: 'Your years of training experience determine where you start.*'
-- takeScreenshot: 01d-experience-in-training-science
+- assertVisible: 'Beyond your sport, two factors.*'
+- takeScreenshot: 01d-factors-in-training-science
 - tapOn: 'Back'
 # Profile keeps the scroll from the swipe above. Check the open row first,
 # then bring the title and the maxes card back into view.
 - extendedWaitUntil:
-    visible: 'Your assessment answer: .*'
+    visible: 'You last answered the assessment on .*'
     timeout: 15000
 - swipe:
     start: 50%, 30%
@@ -82,7 +81,7 @@ url: ${VERIFY_URL}
       id: profile-title
     timeout: 15000
 - tapOn:
-    id: 'profile-experience|Experience, .*'
+    id: 'profile-assessment|Last assessment, .*'
 - assertNotVisible: 'More in Training Science'
 - tapOn:
     id: profile-add-maxes
