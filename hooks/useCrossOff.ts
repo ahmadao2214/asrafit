@@ -29,13 +29,16 @@ export function useCrossOff({
   sessionIds,
   visible,
   stillSince,
+  inView,
 }: {
   athleteId: string | undefined
   sessionIds: readonly string[]
   /** The calendar itself is in front of the athlete, on today's month. */
   visible: boolean
-  /** Since when the pages lie still (`performance.now`). Infinity while they move. */
+  /** Since when the calendar lies still (`performance.now`). Infinity while it moves. */
   stillSince: RefObject<number>
+  /** Today's square is on the screen, not scrolled out of it. Keep the same function. */
+  inView: () => boolean
 }): CrossOff | null {
   const reduced = useReducedMotion()
   // What this device has crossed off, once it has been read for this athlete.
@@ -79,7 +82,8 @@ export function useCrossOff({
     }
     const play = () => {
       // The month being swiped away is still the one shown until it lands
-      const left = Math.min(BEAT_MS, stillSince.current + BEAT_MS - performance.now())
+      const still = stillSince.current + BEAT_MS - performance.now()
+      const left = inView() ? Math.min(BEAT_MS, still) : BEAT_MS
       if (left > 0) {
         timer = setTimeout(play, left)
         return
@@ -89,7 +93,7 @@ export function useCrossOff({
     }
     let timer = setTimeout(play, BEAT_MS)
     return () => clearTimeout(timer)
-  }, [athleteId, known, due, visible, reduced, stillSince])
+  }, [athleteId, known, due, visible, reduced, stillSince, inView])
 
   useEffect(() => {
     if (drawing === null) return

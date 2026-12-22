@@ -15,6 +15,7 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
+  type HostInstance,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -70,6 +71,8 @@ export interface MonthCalendarProps {
   onChangeMonth: (month: number) => void
   /** The pages started or stopped moving. Called often: keep it cheap. */
   onMoving?: (moving: boolean) => void
+  /** Today's square, on its own month's page. */
+  todayRef?: React.Ref<HostInstance>
   /** The list of months is open, over the calendar. */
   choosing: boolean
   onChoosing: (open: boolean) => void
@@ -133,6 +136,7 @@ interface MonthPageProps {
   marks: readonly CalendarMark[] | undefined
   labelOf: MonthCalendarProps['labelOf']
   crossOff: CrossOff | null
+  todayRef: MonthCalendarProps['todayRef']
   testID: string
 }
 
@@ -148,6 +152,7 @@ const MonthPage = memo(function MonthPage({
   marks,
   labelOf,
   crossOff,
+  todayRef,
   testID,
 }: MonthPageProps) {
   const roles = useSystemRoles()
@@ -224,6 +229,8 @@ const MonthPage = memo(function MonthPage({
             return (
               <DayCell
                 key={day}
+                // The page before can end with today too
+                ref={day === today && day >= first && day <= last ? todayRef : undefined}
                 day={day}
                 size={size}
                 outside={day < first || day > last}
@@ -269,6 +276,7 @@ const MonthPage = memo(function MonthPage({
 })
 
 const DayCell = memo(function DayCell({
+  ref,
   day,
   size,
   outside,
@@ -280,6 +288,7 @@ const DayCell = memo(function DayCell({
   label,
   testID,
 }: {
+  ref?: React.Ref<HostInstance>
   day: number
   size: GridSize
   outside: boolean
@@ -332,6 +341,7 @@ const DayCell = memo(function DayCell({
   }
   return (
     <Pressable
+      ref={ref}
       style={({ pressed }) => [styles.day, styles.tappable, pressed ? { opacity: PRESSED } : null]}
       disabled={!live}
       onPress={() => onSelect(day)}
@@ -359,6 +369,7 @@ export function MonthCalendar({
   month,
   onChangeMonth,
   onMoving,
+  todayRef,
   choosing,
   onChoosing,
   selectedDay,
@@ -509,6 +520,7 @@ export function MonthCalendar({
               marks={marksOf(shown)}
               labelOf={labelOf}
               crossOff={crossOff}
+              todayRef={todayRef}
               testID={testID}
             />
           )}

@@ -10,7 +10,7 @@ import {
   type HistorySession,
 } from '../../../lib/historyScreen'
 import { RowMark } from '../../calendar/CalendarMarks'
-import { MonthCalendar, type CrossOff } from '../../calendar/MonthCalendar'
+import { MonthCalendar, type CrossOff, type MonthCalendarProps } from '../../calendar/MonthCalendar'
 import {
   Body,
   Display,
@@ -21,7 +21,7 @@ import {
   type SystemTabId,
 } from '../../system'
 import { useTourTarget } from '../../tour/targets'
-import { RecordShell } from './RecordShell'
+import { RecordShell, type RecordShellProps } from './RecordShell'
 
 export type { HistorySession } from '../../../lib/historyScreen'
 
@@ -64,6 +64,10 @@ export interface HistoryScreenProps {
   month: number
   onChangeMonth: (month: number) => void
   onMoving?: (moving: boolean) => void
+  /** Today's square, and the scroll it sits in: whether the athlete can see it. */
+  todayRef?: MonthCalendarProps['todayRef']
+  scrollRef?: RecordShellProps['scrollRef']
+  onScroll?: RecordShellProps['onScroll']
   /** The list of months is open. */
   choosing: boolean
   onChoosing: (open: boolean) => void
@@ -158,6 +162,9 @@ export function HistoryScreen({
   month,
   onChangeMonth,
   onMoving,
+  todayRef,
+  scrollRef,
+  onScroll,
   choosing,
   onChoosing,
   selectedDay,
@@ -185,6 +192,8 @@ export function HistoryScreen({
       scheme={scheme}
       activeTab="history"
       hostTabBar={hostTabBar}
+      scrollRef={scrollRef}
+      onScroll={onScroll}
       onSelectTab={onSelectTab}
       testID={testID}
     >
@@ -212,6 +221,7 @@ export function HistoryScreen({
         month={month}
         onChangeMonth={onChangeMonth}
         onMoving={onMoving}
+        todayRef={todayRef}
         choosing={choosing}
         onChoosing={onChoosing}
         selectedDay={selectedDay}

@@ -1,5 +1,12 @@
 import React, { type ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+  type ScrollViewProps,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
 import { Pencil } from '@tamagui/lucide-icons'
@@ -33,6 +40,7 @@ export interface RecordShellProps {
   supporting?: string
   /** The scroll view, for a screen that brings a linked part into view. */
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
+  onScroll?: ScrollViewProps['onScroll']
   /** Keep navigation visible when opening the page at a linked section. */
   pinTopRow?: boolean
   /** Renders a flush-left Back text action above the title. */
@@ -65,6 +73,7 @@ function RecordShellInner({
   titleAction,
   supporting,
   scrollRef,
+  onScroll,
   pinTopRow = false,
   onBack,
   backLabel = 'Back',
@@ -117,6 +126,8 @@ function RecordShellInner({
         ) : null}
         <ScrollView
           ref={scrollRef}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           testID={`${testID}-scroll`}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"

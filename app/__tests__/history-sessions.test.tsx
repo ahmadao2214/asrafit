@@ -560,6 +560,57 @@ describe('History tab', () => {
       })
     })
 
+    describe('while the screen is scrolled', () => {
+      /** Today's square is 300 to 356 down the content, in a 600-point frame under a 44-point notch. */
+      const open = async ({ recorded }: { recorded: (y: number) => number }) => {
+        mockSessions = [session()]
+        const view = await renderPage()
+        let y = 0
+        const scroll = view.getByTestId('history-scroll')
+        const place = (testID: string, box: () => object, rest = {}) =>
+          view.UNSAFE_root.findAll(
+            (node) => node.props.testID === testID && node.instance?.measureInWindow
+          ).forEach(({ instance }) => {
+            instance.getBoundingClientRect = box
+            Object.defineProperties(instance, rest)
+          })
+        place('history-scroll', () => ({ top: 0, height: 600 }), {
+          scrollTop: { get: () => recorded(y) },
+        })
+        const today = view
+          .getByTestId('history-calendar-page')
+          .findAll((node) =>
+            node.props.accessibilityLabel?.startsWith?.('Wednesday, November 25')
+          )[0].props.testID
+        place(today, () => ({ top: 300 - recorded(y), height: 56 }))
+        return {
+          view,
+          scrollTo: (to: number) => {
+            y = to
+            fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y } } })
+          },
+        }
+      }
+
+      it.each([
+        ['as it moves', (y: number) => y],
+        // iOS, while a finger holds it
+        ['only once it stops', () => 0],
+      ])('waits until today is back on it, with boxes recorded %s', async (_when, recorded) => {
+        const { view, scrollTo } = await open({ recorded })
+        await wait(180)
+        // Today is under the notch
+        scrollTo(280)
+        await wait(2000)
+        expect([drawing(view), remembered()]).toEqual([0, []])
+        scrollTo(200)
+        await wait(390)
+        expect(remembered()).toEqual([])
+        await wait(410)
+        expect([drawing(view), remembered()]).toEqual([1, [['session_1']]])
+      })
+    })
+
     it('waits for the app to come back to the front', async () => {
       const { currentState, addEventListener } = AppState
       const listeners = new Set<(state: string) => void>()
