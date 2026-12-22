@@ -1,6 +1,9 @@
 import { api } from '../_generated/api'
-import type { Phase } from '../trainingDays'
-import { clock, at, dayOf, iso, setup, useClock } from '../../jest/trainingDaysFixture'
+import { isoDate } from '../athleteClock'
+import { slotKey } from '../blockCompletion'
+import { daysAfterCheckIn, trainingSchedule, type Phase } from '../trainingDays'
+import { clearOfMoves } from '../trainingDaysChange'
+import { at, clock, dayOf, iso, setup, useClock } from '../../jest/trainingDaysFixture'
 
 useClock()
 
@@ -33,7 +36,10 @@ async function athlete(options: { days?: number[]; nextPhaseDays?: number[] } = 
       return dates.filter((date, i) => dates.indexOf(date) !== i)
     },
     dateOverrides: () =>
-      s.t.run(async (ctx) => (await ctx.db.query('user_schedule_overrides').first())?.dateOverrides ?? null),
+      s.t.run(
+        async (ctx) =>
+          (await ctx.db.query('user_schedule_overrides').first())?.dateOverrides ?? null
+      ),
     moveSlot: (phase: Phase, week: number, day: number, to: number, on: number) =>
       s.me.mutation(api.workoutCalendar.moveWorkoutToDate, {
         ...dayOf(on),
@@ -107,7 +113,11 @@ describe('a check-in with a workout moved into the next phase', () => {
     const answers = conflicts.map(({ id }) => ({ id, answer: 'keep' as const }))
     const { fingerprint } = shown.preview
     expect(
-      await s.me.mutation(api.trainingDaysChange.saveTrainingDays, { ...args, answers, fingerprint })
+      await s.me.mutation(api.trainingDaysChange.saveTrainingDays, {
+        ...args,
+        answers,
+        fingerprint,
+      })
     ).toMatchObject({ status: 'saved' })
     expect(await s.left(19, 'GPP')).toEqual(['25 W4D2'])
     expect((await s.left(19, 'SPP'))[0]).toBe('26 SPP W1D1')
@@ -130,6 +140,56 @@ describe('a week with no free date', () => {
       '29 SPP W1D5',
       '30 SPP W1D6',
     ])
+  })
+
+  it('six days a week with two moved workouts does not', async () => {
+    const s = await athlete({ days: [1, 2, 3, 4, 5, 6] })
+    await s.endPhase('GPP')
+    await s.move(2, 5, 25, 20)
+    await s.move(2, 6, 26, 20)
+    await s.checkIn(20)
+    expect(await s.shared(20)).toEqual([])
+    // From the 27th, a Sunday
+    expect((await s.left(20, 'SPP')).slice(0, 2)).toEqual(['28 SPP W1D1', '29 SPP W1D2'])
+    expect(await s.left(20, 'SPP')).toHaveLength(12)
+    expect(await s.dateOverrides()).toHaveLength(2)
+  })
+
+  it('every choice of days keeps each workout on a date of its own', () => {
+    const wrong: string[] = []
+    const intake = { preferredTrainingDaysPerWeek: 2, selectedTrainingDays: [1, 5] }
+    for (let choice = 1; choice < 128; choice++) {
+      const days = EVERY_DAY.filter((day) => choice & (1 << day))
+      const build = {
+        currentPhase: 'GPP' as Phase,
+        createdAt: at(10, 9),
+        weeksPerPhase: 2,
+        nextPhaseDays: days,
+      }
+      const strength = (notBefore?: Date) => ({
+        ...build,
+        ...daysAfterCheckIn(build, intake, 'SPP', at(19), notBefore),
+        currentPhase: 'SPP' as Phase,
+      })
+      for (const to of [[25], [25, 26]]) {
+        const dateOverrides = to.map((date, i) => ({
+          phase: 'GPP' as const,
+          week: 2,
+          day: i + 1,
+          dateISO: iso(date),
+        }))
+        const clear = clearOfMoves(strength(), intake, { dateOverrides, isDone: () => false })
+        const schedule = trainingSchedule(strength(clear.startOn), intake)
+        const moved = new Map(clear.moved?.map((o) => [slotKey(o), o.dateISO]))
+        const dates = schedule.slots
+          .filter((slot) => slot.phase !== 'GPP')
+          .map((slot) => moved.get(slotKey(slot)) ?? isoDate(schedule.dateOf(slot)))
+        const all = [...dates, ...to.map(iso)]
+        if (dates.length !== days.length * 4 || new Set(all).size !== all.length)
+          wrong.push(`${days} with ${to}`)
+      }
+    }
+    expect(wrong).toEqual([])
   })
 
   it.each([
