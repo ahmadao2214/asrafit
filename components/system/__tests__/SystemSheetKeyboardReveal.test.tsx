@@ -289,12 +289,12 @@ describe('SystemSheet revealThroughRef', () => {
   })
 
   /** Opens the keyboard over a 600 dp scroll area, with the button ending at `buttonBottom`. */
-  function type(os: 'ios' | 'android', buttonBottom: number | null) {
+  function type(os: 'ios' | 'android', buttonBottom: number | null, measures = true) {
     jest.replaceProperty(Platform, 'OS', os)
     const emit = captureKeyboard()
     const button = {
-      measureLayout: (_to: unknown, done: (...rect: number[]) => void) =>
-        done(0, (buttonBottom ?? 0) - 50, 320, 50),
+      measureLayout: (_to: unknown, done: (...rect: number[]) => void, fail?: () => void) =>
+        measures ? done(0, (buttonBottom ?? 0) - 50, 320, 50) : fail?.(),
     } as unknown as ViewInstance
     const view = render(
       <SystemSheet
@@ -355,6 +355,18 @@ describe('SystemSheet revealThroughRef', () => {
   ] as const)('reveals only the %s field in a sheet without the ref', (os, y) => {
     const { scrollTo } = type(os, null)
     expect(scrollTo.mock.lastCall?.[0].y).toBe(y)
+  })
+
+  it('still reveals the Android field when the button cannot be measured', () => {
+    const { scrollTo } = type('android', 420, false)
+    expect(scrollTo.mock.lastCall?.[0].y).toBe(FIELD.y + FIELD.height - KEYBOARD)
+  })
+
+  it('checks again when the iPhone sheet changes height under an open keyboard', () => {
+    const { scroll, scrollTo } = type('ios', 420)
+    scrollTo.mockClear()
+    fireEvent(scroll(), 'layout', { nativeEvent: { layout: { height: 560 } } })
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 420 + 12 - (560 - KEYBOARD), animated: false })
   })
 
   it('moves the iPhone sheet as the keyboard starts to open', () => {

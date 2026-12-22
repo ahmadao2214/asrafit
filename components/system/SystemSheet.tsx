@@ -356,15 +356,21 @@ export function SystemSheet({
           scrollRef.current?.scrollTo({ y: offset, animated: false })
         }
       }
+      const revealField = () => reveal(y + span.bottom)
       const through = revealThroughRef?.current
       if (!through) {
-        reveal(y + span.bottom)
+        revealField()
         return
       }
-      through.measureLayout(content, (_left, top, _w, throughHeight) => {
-        const bottom = top + throughHeight
-        reveal(bottom - (y + span.top) <= room ? bottom : y + span.bottom)
-      })
+      through.measureLayout(
+        content,
+        (_left, top, _w, throughHeight) => {
+          const bottom = top + throughHeight
+          if (bottom - (y + span.top) <= room) reveal(bottom)
+          else revealField()
+        },
+        revealField
+      )
     })
   }
   const cancelReveal = () => {
@@ -387,9 +393,12 @@ export function SystemSheet({
   useEffect(() => {
     hasDragged.current = false
   }, [open, isKeyboardVisible])
+  // The scroll area mounts again, at the top, when the sheet opens or its content switches
+  // between a form and plain text (see the ScrollView's key).
+  useLayoutEffect(() => {
+    scrollOffset.current = 0
+  }, [open, revealFocusedInput])
   useEffect(() => {
-    // The scroll area mounts again, at the top, each time the sheet opens.
-    if (!open) scrollOffset.current = 0
     scheduleReveal()
     return cancelReveal
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -409,7 +418,7 @@ export function SystemSheet({
     input.measureLayout(content, (_x, fieldTop) => {
       through.measureLayout(content, (_left, top, _width, height) => {
         const offset = top + height + LINE_GAP - room
-        if (offset > scrollOffset.current && offset <= fieldTop) {
+        if (offset > Math.max(0, scrollOffset.current) && offset <= fieldTop) {
           scrollRef.current?.scrollTo({ y: offset, animated: reducedMotion === false })
         }
       })
@@ -427,6 +436,7 @@ export function SystemSheet({
       announcedHeight.current = 0
     })
     return () => {
+      announcedHeight.current = 0
       showSub.remove()
       hideSub.remove()
     }
@@ -643,6 +653,7 @@ export function SystemSheet({
               {isTight ? null : header}
 
               <ScrollView
+                key={revealFocusedInput ? 'form' : 'text'}
                 {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
                 {...(avoidKeyboard
                   ? {
@@ -685,6 +696,7 @@ export function SystemSheet({
                       },
                       onLayout: (event) => {
                         scrollHeight.current = event.nativeEvent.layout.height
+                        revealThrough(keyboard?.height ?? 0)
                       },
                       // An error under the field pushes the button down.
                       onContentSizeChange: () => revealThrough(keyboard?.height ?? 0),

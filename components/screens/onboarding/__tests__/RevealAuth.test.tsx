@@ -1,5 +1,12 @@
 import React from 'react'
-import { StyleSheet, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import {
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native'
 import { Svg } from 'react-native-svg'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
@@ -506,6 +513,19 @@ describe('SavePlanSheet sign-up steps', () => {
     fireEvent(view.getByTestId('sheet-password'), 'submitEditing')
     expect(onSubmitName).not.toHaveBeenCalled()
     expect(onCreateAccount).not.toHaveBeenCalled()
+  })
+
+  // Both views share one sheet. In a shared scroll area the disclaimer opened at the form's
+  // offset, and the sheet lost track of where the form was.
+  it('gives the disclaimer and the form their own scroll areas', () => {
+    const view = render(<SavePlanSheet {...base} />, { wrapper: AllTheProviders })
+    const area = () => view.UNSAFE_getByType(ScrollView).instance
+    const form = area()
+    fireEvent.press(view.getByTestId('sheet-link-disclaimer'))
+    const disclaimer = area()
+    expect(disclaimer).not.toBe(form)
+    fireEvent.press(view.getByTestId('sheet-disclaimer-back'))
+    expect(area()).not.toBe(disclaimer)
   })
 
   // Each step's button has to reach the sheet, or it sits behind the keyboard (#457).
