@@ -529,7 +529,7 @@ describe('SavePlanSheet sign-up steps', () => {
   })
 
   // Each step's button has to reach the sheet, or it sits behind the keyboard (#457).
-  it.each(['choose', 'name', 'account'] as const)(
+  it.each(['choose', 'name', 'account', 'code'] as const)(
     'gives the sheet the %s button to keep above the keyboard',
     (step) => {
       const view = render(<SavePlanSheet {...base} step={step} />, { wrapper: AllTheProviders })
