@@ -141,6 +141,7 @@ describe('Profile', () => {
     ]
     mockUser = {
       _id: 'user_1',
+      clerkId: 'clerk_1',
       name: 'Test Athlete',
       email: 'athlete@example.com',
     }
@@ -173,7 +174,7 @@ describe('Profile', () => {
     expect(view.getByTestId('gender-sheet-save')).toBeDisabled()
     fireEvent.press(view.getByTestId('gender-sheet-female'))
     await act(async () => fireEvent.press(view.getByTestId('gender-sheet-save')))
-    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female' }]])
+    expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female', expectedClerkId: 'clerk_1' }]])
     expect(view.queryByTestId('gender-sheet-save')).toBeNull()
   })
 
@@ -187,7 +188,10 @@ describe('Profile', () => {
     await act(async () => fireEvent.press(view.getByTestId('gender-sheet-save')))
     expect(view.getByTestId('gender-sheet-error')).toBeTruthy()
     await act(async () => fireEvent.press(view.getByTestId('gender-sheet-save')))
-    expect(mockSetGender.mock.calls).toEqual([[{ gender: null }], [{ gender: null }]])
+    expect(mockSetGender.mock.calls).toEqual([
+      [{ gender: null, expectedClerkId: 'clerk_1' }],
+      [{ gender: null, expectedClerkId: 'clerk_1' }],
+    ])
     expect(view.queryByTestId('gender-sheet-save')).toBeNull()
   })
 

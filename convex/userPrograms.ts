@@ -27,7 +27,12 @@ import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
 import { strengthTrainingExperienceValidator } from './intakeValidators'
-import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
+import {
+  getActiveIdentity,
+  getContinuityUser,
+  requireCurrentUser,
+  requireExpectedAccount,
+} from './authHelpers'
 
 /**
  * User Programs - Active State Management
@@ -518,12 +523,15 @@ export const completeIntake = mutation({
     // The athlete's local date and UTC offset (lib/weeksOnPlan localDayArgs),
     // so a new plan's calendar starts on the athlete's day, not the UTC day.
     ...athleteDayArgs,
+    // The account the app is saving to. Builds from before the check don't send it.
+    expectedClerkId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
+    requireExpectedAccount(identity, args.expectedClerkId)
 
     const user = await ctx.db
       .query('users')

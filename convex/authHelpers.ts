@@ -1,3 +1,5 @@
+import { ConvexError } from 'convex/values'
+import { ACCOUNT_MISMATCH } from '../lib/accountMismatch'
 import type { QueryCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 
@@ -112,12 +114,31 @@ export async function getCurrentUser(ctx: QueryCtx): Promise<Doc<'users'> | null
     .first()
 }
 
-/** The caller's users row; throws when unauthenticated or missing. */
-export async function requireCurrentUser(ctx: QueryCtx): Promise<Doc<'users'>> {
+/**
+ * Refuses a write the app meant for another account: one queued offline is sent
+ * as whoever is signed in by then. `expectedClerkId` only ever refuses. Who the
+ * caller is still comes from the identity alone, and an app that doesn't send
+ * it (an older build) is treated as before.
+ */
+export function requireExpectedAccount(
+  identity: { subject: string },
+  expectedClerkId: string | undefined
+) {
+  if (expectedClerkId !== undefined && expectedClerkId !== identity.subject) {
+    throw new ConvexError(ACCOUNT_MISMATCH)
+  }
+}
+
+/** The caller's users row; throws when unauthenticated, missing, or not the account expected. */
+export async function requireCurrentUser(
+  ctx: QueryCtx,
+  expectedClerkId?: string
+): Promise<Doc<'users'>> {
   const identity = await getActiveIdentity(ctx)
   if (!identity) {
     throw new Error('Not authenticated')
   }
+  requireExpectedAccount(identity, expectedClerkId)
 
   const user = await ctx.db
     .query('users')

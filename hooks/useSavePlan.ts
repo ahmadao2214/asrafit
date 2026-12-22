@@ -5,6 +5,7 @@ import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { useAuth } from './useAuth'
 import { useFirstRunDraft } from './useFirstRunDraft'
+import { isAccountMismatch } from '../lib/accountMismatch'
 import { intakeArgs, isComplete } from '../lib/firstRun'
 import { genderToSave, type GenderAnswer } from '../lib/gender'
 import { TERMS_VERSION } from '../lib/legal'
@@ -34,7 +35,10 @@ export class AccountChangedError extends Error {
  *
  * `clerkId` is the account the athlete chose. Every write takes its caller
  * from the live session, and another tab can change that between two of them,
- * so the session is compared with it before each one.
+ * so the session is compared with it before each one. A write can also wait
+ * offline and go out as someone else, so each one names the account and the
+ * server refuses it for any other. A server too old to know the name refuses
+ * it too: the save fails and the draft stays, never a save without the check.
  */
 export function useSavePlan() {
   const { draft, ageCheckMatches } = useFirstRunDraft()
@@ -66,6 +70,7 @@ export function useSavePlan() {
       gender?: GenderAnswer
     }): Promise<SavePlanResult> => {
       if (!draft || !isComplete(draft.answers)) throw new Error('Your answers are incomplete.')
+      const expectedClerkId = account.clerkId
       if (!(await waitFor(() => authed.current)))
         throw new Error('Sign-in is taking too long. Try again.')
 
@@ -96,13 +101,13 @@ export function useSavePlan() {
           created = true
         } catch (error) {
           // A retry after a dropped connection finds the user already there.
-          if (!String((error as Error)?.message).includes('User already exists')) throw error
+          if (!String((error as Error)?.message).includes('User already exists')) rethrow(error)
         }
       }
       // An account made before this save (or on a retry) records it here.
       if (!created) {
         requireReady()
-        await recordTermsAcceptance({ termsAcceptance })
+        await recordTermsAcceptance({ termsAcceptance, expectedClerkId }).catch(rethrow)
       }
 
       requireReady()
@@ -113,6 +118,7 @@ export function useSavePlan() {
         ...args,
         sportId: args.sportId as Id<'sports'>,
         firstLaunchAt: draft.firstLaunchAt,
+        expectedClerkId,
       }
       let result
       try {
@@ -121,9 +127,9 @@ export function useSavePlan() {
       } catch (error) {
         // The app ships before the server (docs/BUILDS.md): an older
         // completeIntake rejects the day fields, so save without them.
-        if (!rejectsLocalDayArgs(error)) throw error
+        if (!rejectsLocalDayArgs(error)) rethrow(error)
         requireReady()
-        result = await completeIntake(base)
+        result = await completeIntake(base).catch(rethrow)
         // An old server can keep a half-saved program without repairing it.
         // State requires the completion marker, the calendar requires the intake.
         if (result.keptExistingProgram) {
@@ -138,7 +144,7 @@ export function useSavePlan() {
       // even on a server without setGender; Profile can set it later.
       // An account that changed during the save gets no one else's answer.
       if (account.gender && isSameAccount() && ageCheckMatches(draft)) {
-        setGender({ gender: genderToSave(account.gender) }).catch(() =>
+        setGender({ gender: genderToSave(account.gender), expectedClerkId }).catch(() =>
           console.error('Saving the optional profile answer failed')
         )
       }
@@ -166,6 +172,11 @@ export function useSavePlan() {
       saveStrengthTrainingExperience,
     ]
   )
+}
+
+/** The server's own refusal, as the error the sheet explains. */
+function rethrow(error: unknown): never {
+  throw isAccountMismatch(error) ? new AccountChangedError() : error
 }
 
 /** True only for an older server's validator refusing `today` or `timezoneOffsetMinutes`. */

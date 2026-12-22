@@ -135,7 +135,7 @@ export function useProfileScreen() {
     [editing, sheetLifts, setMaxBySlug, setMultipleMaxes]
   )
 
-  const gender = useGenderSheet(user?._id, user?.gender ?? null)
+  const gender = useGenderSheet(user, user?.gender ?? null)
   const name = useNameSheet(user?._id, user?.name ?? '')
 
   const single = sheetLifts.length === 1 ? sheetLifts[0] : null
@@ -170,7 +170,11 @@ export function useProfileScreen() {
 }
 
 /** The gender sheet: what it opened on, and the save. A failed save keeps the answer for a retry. */
-function useGenderSheet(userId: string | undefined, current: Gender | null) {
+function useGenderSheet(
+  user: { _id: string; clerkId: string } | null | undefined,
+  current: Gender | null
+) {
+  const userId = user?._id
   const setGender = useMutation(api.users.setGender)
   const [open, setOpen] = useState(false)
   // The value as the sheet opened, kept through the exit animation.
@@ -197,12 +201,13 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
       if (!submitting.current) setOpen(false)
     },
     save: async (answer: GenderAnswer) => {
-      if (submitting.current) return
+      if (submitting.current || !user) return
       submitting.current = true
       setSaving(true)
       setError(null)
       try {
-        await setGender({ gender: genderToSave(answer) })
+        // A save queued offline must not land on whoever signs in next.
+        await setGender({ gender: genderToSave(answer), expectedClerkId: user.clerkId })
         setOpen(false)
       } catch {
         setError('Could not save. Check your connection and try again.')
