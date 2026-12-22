@@ -4,6 +4,7 @@ import { query, mutation } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 import { calendarStart, phaseAnchor, type ScheduleProgram } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
+import { MAX_DAY_SKEW_MS } from './userPrograms'
 import { athleteDate, athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { countMainExercises } from '../lib/today'
 import { v } from 'convex/values'
@@ -278,22 +279,27 @@ export function getWorkoutForDate(
 }
 
 /**
+ * When this run of the calendar began. A new plan's calendar counts from the
+ * athlete's own date (newPlanAnchors), which can read hours after the plan was
+ * made, so the plan's own time is used until a check-in restarts the calendar.
+ */
+function calendarBeganAt(program: ScheduleProgram): number {
+  const start = calendarStart(program).getTime()
+  return start - program.createdAt <= MAX_DAY_SKEW_MS ? Math.min(start, program.createdAt) : start
+}
+
+/**
  * The day a finished workout shows on: the day it was done, whatever day it
- * was planned for. Undefined for one done before this calendar began (an
+ * was planned for. Undefined for one done before this run of the calendar (an
  * earlier cycle's phase still counts as done): its slot keeps its planned day.
- * The start can read as a day after the athlete's own (a plan made in the
- * evening, on the server's next day), so either clock may say it had begun.
  */
 function doneDateISO(
   session: { completedAt?: number } | undefined,
   program: ScheduleProgram,
   day: AthleteDay
 ): string | undefined {
-  if (!session?.completedAt) return undefined
-  const dateISO = formatDateISO(athleteDate(session.completedAt, day))
-  const start = calendarStart(program)
-  const begun = session.completedAt >= start.getTime() || dateISO >= formatDateISO(start)
-  return begun ? dateISO : undefined
+  if (!session?.completedAt || session.completedAt < calendarBeganAt(program)) return undefined
+  return formatDateISO(athleteDate(session.completedAt, day))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -504,7 +510,12 @@ export const moveWorkoutToDate = mutation({
     ) {
       throw new Error('Cannot move a completed workout')
     }
-    if (targetSlot && completion.isSlotDone(targetSlot)) {
+    // ...nor may the target date hold one, beside an open workout or logged
+    // there with no slot of its own (a Redo): the calendar shows it that day
+    const doneOnTarget = completion.logged.some(
+      (s) => s.completedAt && formatDateISO(athleteDate(s.completedAt, args)) === args.targetDateISO
+    )
+    if (doneOnTarget || (targetSlot && completion.isSlotDone(targetSlot))) {
       throw new Error('Cannot swap with a completed workout')
     }
 
@@ -856,6 +867,12 @@ export const getFullProgramCalendar = query({
           completedOnDate?: string
           /** The day it was planned for, when it was done on another one. */
           plannedDate?: string
+          /**
+           * A logged workout that is not one of the plan's slots: a Redo, or
+           * one whose slot holds another workout now. Its week and day are its
+           * template's, so it never stands for the slot there.
+           */
+          loggedOnly?: boolean
         }>
       }
     > = {}
@@ -863,7 +880,14 @@ export const getFullProgramCalendar = query({
     // Generate dates from 2 weeks before program start to 2 weeks after end
     const bufferDays = 14
     const startDate = addDays(programStartDate, -bufferDays)
-    const endDate = addDays(programEndDate, bufferDays)
+    // Later when a workout was done later than that
+    const lastDone = Math.max(0, ...completion.logged.map((s) => s.completedAt ?? 0))
+    const endDate = new Date(
+      Math.max(
+        addDays(programEndDate, bufferDays).getTime(),
+        addDays(startOfDay(athleteDate(lastDone, args)), 1).getTime()
+      )
+    )
 
     // Initialize calendar with empty days
     let currentDate = startDate
@@ -903,7 +927,7 @@ export const getFullProgramCalendar = query({
           const plannedDateISO = formatDateISO(effectiveDate)
           const doneBy = completion.sessionFor(slot)
           const doneOn = doneDateISO(doneBy, program, args)
-          const effectiveDateISO = doneOn && calendarData[doneOn] ? doneOn : plannedDateISO
+          const effectiveDateISO = doneOn ?? plannedDateISO
 
           // Skip if date is outside our range
           if (!calendarData[effectiveDateISO]) continue
@@ -911,7 +935,7 @@ export const getFullProgramCalendar = query({
           const template = isLocked ? completion.defaultAt(slot) : completion.workoutAt(slot)
 
           if (template) {
-            if (doneBy && effectiveDateISO === doneOn) placedSessions.add(doneBy._id)
+            if (doneBy && doneOn) placedSessions.add(doneBy._id)
             const isCompleted = !!doneBy
             const isTodayDate = effectiveDateISO === todayISO
             // Every repeat of an open workout reads as in progress: none can
@@ -962,7 +986,7 @@ export const getFullProgramCalendar = query({
         const completionDateISO = formatDateISO(athleteDate(session.completedAt, args))
         if (calendarData[completionDateISO]) {
           const alreadyAdded = calendarData[completionDateISO].workouts.some(
-            (w) => w.templateId === session.templateId.toString()
+            (w) => w.isCompleted && w.templateId === session.templateId.toString()
           )
           if (!alreadyAdded) {
             const template = templates.find(
@@ -983,6 +1007,7 @@ export const getFullProgramCalendar = query({
                 isInProgress: false,
                 isLocked: false, // Completed workouts are never locked
                 completedOnDate: completionDateISO,
+                loggedOnly: true,
               })
             }
           }

@@ -18,7 +18,7 @@ const dayOf = (date: number) => ({
 })
 
 type Slot = { week: number; day: number }
-type Done = { workout: string; on: number; redo?: boolean }
+type Done = { workout: string; on: number; redo?: boolean; hour?: number }
 
 /**
  * Trains Monday, Wednesday and Friday from Monday, January 7: week 1 is
@@ -31,9 +31,14 @@ async function setup(
     weeksPerPhase?: number
     dateOverrides?: (Slot & { dateISO: string })[]
     currentPhase?: 'GPP' | 'SPP'
+    /** "slot holds workout" swaps, as `{ W1D1: 'W1D2' }`. */
+    swaps?: Record<string, string>
+    /** When the calendar restarted: a check-in that wrapped to Build again. */
+    restartedAt?: number
   } = {}
 ) {
   const { weeksPerPhase = 4, dateOverrides = [], currentPhase = 'GPP' } = options
+  const { swaps = {}, restartedAt } = options
   const t = convexTest(schema, modules)
   const start = at(7, 9)
   await t.run(async (ctx) => {
@@ -66,16 +71,19 @@ async function setup(
       currentWeek: 1,
       currentDay: 1,
       weeksPerPhase,
-      phaseStartDate: start,
+      phaseStartDate: restartedAt ?? start,
       sppUnlockedAt: start,
-      createdAt: start,
+      createdAt: restartedAt ? at(7 - 84, 9) : start,
+      ...(restartedAt
+        ? { calendarAnchors: { GPP: restartedAt, SPP: restartedAt, SSP: restartedAt } }
+        : {}),
       updatedAt: start,
     })
     const templates: Record<string, Id<'program_templates'>> = {}
-    for (const phase of ['GPP', 'SPP'] as const) {
+    for (const phase of ['GPP', 'SPP', 'SSP'] as const) {
       for (let week = 1; week <= 4; week++) {
         for (let day = 1; day <= 3; day++) {
-          const name = `${phase === 'SPP' ? 'SPP ' : ''}W${week}D${day}`
+          const name = `${phase === 'GPP' ? '' : `${phase} `}W${week}D${day}`
           templates[name] = await ctx.db.insert('program_templates', {
             gppCategoryId: 2,
             phase,
@@ -89,24 +97,32 @@ async function setup(
         }
       }
     }
-    if (dateOverrides.length > 0) {
+    if (dateOverrides.length > 0 || Object.keys(swaps).length > 0) {
       await ctx.db.insert('user_schedule_overrides', {
         userId,
         userProgramId,
-        slotOverrides: [],
+        slotOverrides: Object.entries(swaps).map(([slot, workout]) => {
+          const [, phase = 'GPP', week, day] = slot.match(/^(?:(\w+) )?W(\d)D(\d)$/)!
+          return {
+            phase: phase as 'GPP' | 'SPP' | 'SSP',
+            week: Number(week),
+            day: Number(day),
+            templateId: templates[workout],
+          }
+        }),
         dateOverrides: dateOverrides.map((o) => ({ phase: 'GPP' as const, ...o })),
         createdAt: start,
         updatedAt: start,
       })
     }
-    for (const { workout, on, redo } of done) {
+    for (const { workout, on, redo, hour = 12 } of done) {
       const template = (await ctx.db.get(templates[workout]))!
       await ctx.db.insert('gpp_workout_sessions', {
         userId,
         templateId: template._id,
         userProgramId,
-        startedAt: at(on, 11),
-        completedAt: at(on),
+        startedAt: at(on, hour - 1),
+        completedAt: at(on, hour),
         status: 'completed',
         ...(redo ? { redo } : {}),
         templateSnapshot: {
@@ -114,7 +130,7 @@ async function setup(
           phase: template.phase,
           week: template.week,
           day: template.day,
-          workoutDate: at(on),
+          workoutDate: at(on, hour),
         },
         exercises: [],
       })
@@ -244,6 +260,67 @@ describe('a finished workout shows once, on the day it was done', () => {
   })
 })
 
+describe('a finished workout and the rest of the calendar', () => {
+  it('one from the cycle that ended today keeps its name and stays history', async () => {
+    // Sharpen's last two workouts were swapped; the last one done is W4D2, in
+    // slot 3, at noon. The check-in at 15:00 starts Build again
+    const { shown } = await setup([{ workout: 'SSP W4D2', on: 7 }], {
+      restartedAt: at(7, 15),
+      swaps: { 'SSP W4D2': 'SSP W4D3', 'SSP W4D3': 'SSP W4D2' },
+    })
+    const today = (await shown(7)).filter((w) => w.date === iso(7) && w.phase === 'SSP')
+    expect(today.map((w) => [w.name, w.isCompleted, w.isLocked, w.loggedOnly])).toEqual([
+      ['SSP W4D2', true, false, true],
+    ])
+  })
+
+  it('a block restarted in the evening shows its first workout once', async () => {
+    // 03:00 on the server's 8th is the evening of the 7th for the athlete
+    const { shown } = await setup([{ workout: 'W1D1', on: 8, hour: 4 }], { restartedAt: at(8, 3) })
+    const rows = await shown(7, {
+      timezoneOffsetMinutes: new Date(2030, 0, 7).getTimezoneOffset() + 8 * 60,
+    })
+    expect(rows.filter((w) => w.name === 'W1D1').map((w) => w.date)).toEqual([iso(7)])
+  })
+
+  it('one done long after the plan’s last day still shows on its day', async () => {
+    // The plan ends on March 29; this is April 13, past the two weeks after it
+    const { shown } = await setup([{ workout: 'W1D1', on: 103 }])
+    const rows = (await shown(103)).filter((w) => w.name === 'W1D1')
+    expect(rows.map((w) => w.date)).toEqual(['2030-04-13'])
+  })
+
+  it('marks a Redo as history, so it can’t stand in for a planned workout', async () => {
+    const { shown } = await setup(
+      [
+        { workout: 'W1D2', on: 7 },
+        { workout: 'W1D2', on: 9, redo: true },
+        { workout: 'W1D1', on: 10 },
+      ],
+      { swaps: { W1D1: 'W1D2', W1D2: 'W1D1' } }
+    )
+    const rows = (await shown(10)).filter((w) => w.date <= iso(10))
+    expect(rows.map((w) => [w.date, w.name, w.loggedOnly ?? false])).toEqual([
+      [iso(7), 'W1D2', false],
+      [iso(9), 'W1D2', true],
+      [iso(10), 'W1D1', false],
+    ])
+  })
+
+  it('shows a Redo on a day that also holds the same workout still to do', async () => {
+    // W2D1 again on the 21st, where week 3 repeats it, not done yet
+    const { shown } = await setup(
+      [
+        { workout: 'W2D1', on: 14 },
+        { workout: 'W2D1', on: 21, redo: true },
+      ],
+      { weeksPerPhase: 5 }
+    )
+    const rows = (await shown(21)).filter((w) => w.date === iso(21))
+    expect(rows.map((w) => w.isCompleted).sort()).toEqual([false, true])
+  })
+})
+
 describe('moving a workout, with one done off its planned day', () => {
   const doneEarly: Done[] = [
     { workout: 'W1D1', on: 7 },
@@ -260,6 +337,26 @@ describe('moving a workout, with one done off its planned day', () => {
   it('refuses the day the workout was really done', async () => {
     const { move } = await setup(doneEarly)
     await expect(move({ week: 1, day: 3 }, 8, 8)).rejects.toThrow(
+      'Cannot swap with a completed workout'
+    )
+  })
+
+  it('refuses a day that holds a Redo', async () => {
+    const { move } = await setup([
+      { workout: 'W1D1', on: 7 },
+      { workout: 'W1D2', on: 8 },
+      { workout: 'W1D2', on: 9, redo: true },
+    ])
+    await expect(move({ week: 1, day: 3 }, 9, 9)).rejects.toThrow(
+      'Cannot swap with a completed workout'
+    )
+  })
+
+  it('refuses a day that holds a done workout beside an open one', async () => {
+    const { move } = await setup([{ workout: 'W1D3', on: 8 }], {
+      dateOverrides: [{ week: 1, day: 1, dateISO: iso(8) }],
+    })
+    await expect(move({ week: 1, day: 2 }, 8, 8)).rejects.toThrow(
       'Cannot swap with a completed workout'
     )
   })

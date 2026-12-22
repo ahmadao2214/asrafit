@@ -434,6 +434,8 @@ export interface CalendarWorkoutInput {
   isLocked?: boolean
   /** The day a finished workout was planned for, when it was done on another one. */
   plannedDate?: string
+  /** A logged workout that is not one of the plan's slots (a Redo): history only. */
+  loggedOnly?: boolean
 }
 
 /** `getFullProgramCalendar().calendarData`: ISO date → that day's workouts. */
@@ -617,9 +619,11 @@ export function workoutSlotsDone(
   state: Pick<ProgramStateInput, 'phase' | 'week'>
 ): boolean | undefined {
   if (!calendar) return undefined
-  const slots = Object.keys(calendar)
-    .sort()
-    .flatMap((iso) => calendar[iso].workouts.filter((w) => w.templateId === templateId))
+  // In program order: a done workout can sit on a later date than the open
+  // one that repeats it
+  const slots = Object.values(calendar)
+    .flatMap((date) => date.workouts.filter((w) => w.templateId === templateId && !w.loggedOnly))
+    .sort((a, b) => phaseStep(a.phase) - phaseStep(b.phase) || a.week - b.week || a.day - b.day)
   if (slots.length === 0) return undefined
   const due = slots.filter((w) => w.phase === state.phase && w.week <= state.week)
   return (due.length > 0 ? due : [slots[0]]).every((w) => w.isCompleted)
@@ -938,7 +942,7 @@ export function seasonFrom(input: {
     for (const w of calendar[iso].workouts) {
       const phase = toPhase(w.phase)
       const slot = `${phase}-${w.week}-${w.day}`
-      if (seen.has(slot) || w.week < 1 || w.week > weeksPerPhase) continue
+      if (w.loggedOnly || seen.has(slot) || w.week < 1 || w.week > weeksPerPhase) continue
       seen.add(slot)
       const week = programWeek(phase, w.week, weeksPerPhase)
       // A locked session is never today's: Today can't offer it.
@@ -1111,7 +1115,7 @@ export function weekOffsetFor(input: {
   let firstOpen: string | null = null
   for (const iso of Object.keys(calendar).sort()) {
     for (const w of calendar[iso]?.workouts ?? []) {
-      if (String(w.phase) !== String(input.phase) || w.week !== phaseWeek) continue
+      if (w.loggedOnly || String(w.phase) !== String(input.phase) || w.week !== phaseWeek) continue
       first ??= iso
       if (!w.isCompleted) firstOpen ??= iso
     }
@@ -1379,10 +1383,11 @@ export function applyScheduleMove(
 ): CalendarDataInput {
   const from = calendar[move.fromISO]?.workouts ?? []
   const to = calendar[move.toISO]?.workouts ?? []
-  const moving = from.find((w) => w.templateId === move.templateId)
+  // The same workout can already be done on that date, where a week repeats it
+  const moving = from.find((w) => w.templateId === move.templateId && !w.isCompleted)
   if (!moving) return calendar
   const swapped = move.swapTemplateId
-    ? to.find((w) => w.templateId === move.swapTemplateId)
+    ? to.find((w) => w.templateId === move.swapTemplateId && !w.isCompleted)
     : undefined
   return {
     ...calendar,
