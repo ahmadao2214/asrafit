@@ -34,7 +34,7 @@ All three use the bundled motion files offline.
 ## In the workout
 
 Execute (`app/(athlete)/workout/execute/[id].tsx`, under the lift's name) and Exercise detail
-(the **Form demo** card) show the figure, in release and development builds, when all of these
+(the form demo card) show the figure, in release and development builds, when all of these
 hold (`useLiveDemo` in `figureSwitch.ts`):
 
 - the figure switch is on. It is on by default. A development build lets a developer turn it

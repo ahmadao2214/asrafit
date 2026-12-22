@@ -1,9 +1,9 @@
 import React from 'react'
-import { fireEvent, render } from '@testing-library/react-native'
+import { AccessibilityInfo, Platform } from 'react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import type { ExerciseDetailData } from '../../../../lib/workoutScreens'
-import { RPE_EXPLANATION } from '../ExerciseDetailScreen'
+import { RPE_EXPLANATION, type ExerciseDetailData } from '../../../../lib/workoutScreens'
 import { LiftSheet } from '../WorkoutDetailSheets'
 import * as workout from './fixtures/workout'
 
@@ -80,7 +80,7 @@ describe('LiftSheet form demo', () => {
     ['back_squat', 'live back_squat'],
     ['bench_press', 'live bench_press'],
     ['trap_bar_deadlift', 'live trap_bar_deadlift'],
-  ])('shows the figure for the main lift %s, above the prescription', (slug, clip) => {
+  ])('shows the figure for the main lift %s, under the prescription', (slug, clip) => {
     const view = render(sheet({ demoSlug: slug }), { wrapper: AllTheProviders })
     expect(view.getByTestId(`${TEST_ID}-figure`)).toBeTruthy()
     layOut(view)
@@ -88,9 +88,12 @@ describe('LiftSheet form demo', () => {
     expect(view.getByText(clip)).toBeTruthy()
     expect(view.queryAllByText(/^live /)).toHaveLength(1)
     const tree = JSON.stringify(view.toJSON())
-    expect(tree.indexOf(`"${TEST_ID}-figure"`)).toBeLessThan(
-      tree.indexOf(`"${TEST_ID}-prescription"`)
+    // the numbers come first: under the figure they sat below the fold on a phone
+    const order = ['prescription', 'figure', 'cues'].map((part) =>
+      tree.indexOf(`"${TEST_ID}-${part}"`)
     )
+    expect(order).not.toContain(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 
   it("draws the athlete's own figure", () => {
@@ -135,40 +138,94 @@ describe('LiftSheet form demo', () => {
   })
 })
 
-describe('LiftSheet RPE explanation', () => {
-  const withRpe: ExerciseDetailData = {
+describe('LiftSheet terms', () => {
+  const TEMPO = 'Lower for 2 seconds, pause for 1, lift for 2.'
+  const withTerms: ExerciseDetailData = {
     ...workout.EXERCISE_DETAIL,
     prescription: '3 × 10',
     prescriptionLabel: '3 sets of 10 reps',
-    detail: 'RPE 7 · Rest 1:30',
-    explainsRpe: true,
+    terms: [
+      { id: 'rpe', text: 'RPE 7', explanation: RPE_EXPLANATION },
+      { id: 'tempo', text: 'Tempo 2-1-2', label: 'Tempo 2, 1, 2', explanation: TEMPO },
+      { id: 'rest', text: 'Rest 1:30' },
+    ],
   }
 
-  it('opens and closes the one-line explanation by tap', () => {
-    const view = render(sheet({ data: withRpe }), { wrapper: AllTheProviders })
-    expect(view.queryByText(RPE_EXPLANATION)).toBeNull()
-    fireEvent.press(view.getByTestId(`${TEST_ID}-rpe-term`))
-    expect(view.getByText(RPE_EXPLANATION)).toBeTruthy()
-    fireEvent.press(view.getByTestId(`${TEST_ID}-rpe-term`))
-    expect(view.queryByText(RPE_EXPLANATION)).toBeNull()
+  it('shows effort, tempo and rest with the prescription, before any tap', () => {
+    const view = render(sheet({ data: withTerms }), { wrapper: AllTheProviders })
+    const card = within(view.getByTestId(`${TEST_ID}-prescription`))
+    for (const text of ['3 sets of 10 reps', 'RPE 7', 'Tempo 2-1-2', 'Rest 1:30']) {
+      expect(card.getByText(text)).toBeTruthy()
+    }
   })
 
-  it('is a button VoiceOver can find and activate, and says whether it is open', () => {
-    const view = render(sheet({ data: withRpe }), { wrapper: AllTheProviders })
-    const term = view.getByRole('button', { name: 'RPE 7 · Rest 1:30. What RPE means' })
+  it.each([
+    ['rpe', RPE_EXPLANATION],
+    ['tempo', TEMPO],
+  ])('opens and closes what %s means by tap', (id, explanation) => {
+    const view = render(sheet({ data: withTerms }), { wrapper: AllTheProviders })
+    expect(view.queryByText(explanation)).toBeNull()
+    fireEvent.press(view.getByTestId(`${TEST_ID}-${id}-term`))
+    expect(view.getByText(explanation)).toBeTruthy()
+    fireEvent.press(view.getByTestId(`${TEST_ID}-${id}-term`))
+    expect(view.queryByText(explanation)).toBeNull()
+  })
+
+  it('opens one explanation at a time', () => {
+    const view = render(sheet({ data: withTerms }), { wrapper: AllTheProviders })
+    fireEvent.press(view.getByTestId(`${TEST_ID}-rpe-term`))
+    fireEvent.press(view.getByTestId(`${TEST_ID}-tempo-term`))
+    expect(view.queryByText(RPE_EXPLANATION)).toBeNull()
+    expect(view.getByText(TEMPO)).toBeTruthy()
+  })
+
+  it.each([
+    ['RPE 7. What RPE means', RPE_EXPLANATION],
+    ['Tempo 2, 1, 2. What tempo means', TEMPO],
+  ])('has a screen reader button "%s" that says whether it is open', (name, explanation) => {
+    // The React Native preset already mocks it, and its calls outlive each test
+    const announce = jest.mocked(AccessibilityInfo.announceForAccessibility)
+    announce.mockClear()
+    const view = render(sheet({ data: withTerms }), { wrapper: AllTheProviders })
+    const term = view.getByRole('button', { name })
     expect(term).toHaveStyle({ minWidth: 44, minHeight: 44 })
     expect(term.props.accessibilityState).toEqual(expect.objectContaining({ expanded: false }))
     fireEvent.press(term)
-    expect(view.getByText(RPE_EXPLANATION)).toBeTruthy()
-    expect(
-      view.getByRole('button', { name: 'RPE 7 · Rest 1:30. What RPE means' }).props
-        .accessibilityState
-    ).toEqual(expect.objectContaining({ expanded: true }))
+    expect(view.getByRole('button', { name }).props.accessibilityState).toEqual(
+      expect.objectContaining({ expanded: true })
+    )
+    // Jest runs as iOS, which has no live region
+    expect(announce).toHaveBeenCalledWith(explanation)
+    fireEvent.press(view.getByRole('button', { name }))
+    expect(announce).toHaveBeenCalledTimes(1)
   })
 
-  it('stays plain text when the detail names no RPE', () => {
-    const view = render(sheet({}), { wrapper: AllTheProviders })
+  it('leaves the announcement on Android to a polite live region that is there before the tap', () => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'android')
+    try {
+      const announce = jest.mocked(AccessibilityInfo.announceForAccessibility)
+      announce.mockClear()
+      const view = render(sheet({ data: withTerms }), { wrapper: AllTheProviders })
+      const region = () => view.getByTestId(`${TEST_ID}-explanation`)
+      expect(region().props.accessibilityLiveRegion).toBe('polite')
+      expect(region()).toHaveTextContent('')
+      fireEvent.press(view.getByTestId(`${TEST_ID}-tempo-term`))
+      expect(region()).toHaveTextContent(TEMPO)
+      fireEvent.press(view.getByTestId(`${TEST_ID}-rpe-term`))
+      expect(region()).toHaveTextContent(RPE_EXPLANATION)
+      expect(announce).not.toHaveBeenCalled()
+    } finally {
+      platform.restore()
+    }
+  })
+
+  it('leaves tempo out where the lift has none, and rest is plain text', () => {
+    const view = render(
+      sheet({ data: { ...withTerms, terms: [{ id: 'rest', text: 'Rest 2:00' }] } }),
+      { wrapper: AllTheProviders }
+    )
     expect(view.getByText('Rest 2:00')).toBeTruthy()
-    expect(view.queryByTestId(`${TEST_ID}-rpe-term`)).toBeNull()
+    expect(view.queryByText(/Tempo/)).toBeNull()
+    expect(view.queryByRole('button', { name: /means$/ })).toBeNull()
   })
 })
