@@ -445,6 +445,7 @@ function readNativeWorkoutSources() {
     'components/screens/training/ExecuteView.tsx',
     'components/screens/training/ExecutePauseScreen.tsx',
     'components/screens/training/ExecuteQueueScreen.tsx',
+    'components/exercise-figure/figureTurn.tsx',
   ]
     .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
     .join('\n')
@@ -538,10 +539,16 @@ describe('native Workout detail scroll flow (#407)', () => {
     expect(steps.slice(0, drag)).toContainEqual({ assertVisible: 'Reorder exercises' })
     expect(steps[drag].swipe).toEqual({ from: { text: '${FIRST_LIFT}' }, direction: 'UP' })
     expect(steps.slice(0, drag)).toContainEqual({ assertNotVisible: '${LAST_LIFT}' })
-    expect(steps[drag + 1].runFlow).toEqual({
+    const moved = {
       when: { notVisible: '${LAST_LIFT}' },
       commands: [{ assertNotVisible: { id: 'workout-detail-title' } }],
-    })
+    }
+    expect(steps[drag + 1].runFlow).toEqual(moved)
+    // And again with the grips showing, before any other swipe can hide a failure
+    const reorder = steps.findIndex((s) => s.tapOn === 'Reorder exercises')
+    const second = steps.findIndex((s, i) => i > reorder && s.swipe)
+    expect(steps[second].swipe).toEqual(steps[drag].swipe)
+    expect(steps[second + 1].runFlow).toEqual(moved)
     expect(steps.slice(drag + 1)).toContainEqual({ assertVisible: '${LAST_LIFT}' })
     const down = steps.findIndex((s) => s.swipe?.direction === 'DOWN')
     expect(steps[down + 1].repeat.while).toEqual({ visible: '${LAST_LIFT}' })

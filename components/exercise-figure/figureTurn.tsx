@@ -40,10 +40,12 @@ export function useFigureTurn(
   enabled: boolean
 ): FigureTurn {
   const angle = useRef({ player, degrees: 0 })
-  const [shown, setShown] = useState({ player, degrees: 0, used: false })
+  const [shown, setShown] = useState({ player, held, degrees: 0, used: false })
   // Another exercise or athlete starts at its own teaching view
   if (angle.current.player !== player) angle.current = { player, degrees: 0 }
-  if (shown.player !== player) setShown({ player, degrees: 0, used: false })
+  if (shown.player !== player) setShown({ player, held, degrees: 0, used: false })
+  // Reduce Motion turned on or off mid-drag: carry on from the angle on screen
+  else if (shown.held !== held) setShown({ ...shown, held, degrees: angle.current.degrees })
 
   // The first turn measures the whole motion to frame it from every side. Do that once the
   // sheet has settled, so the first drag doesn't wait for it.
@@ -58,7 +60,7 @@ export function useFigureTurn(
     () => (t: number) => player.packed(t, heldAngle ?? angle.current.degrees),
     [player, heldAngle]
   )
-  const show = () => setShown({ player, degrees: angle.current.degrees, used: true })
+  const show = () => setShown({ player, held, degrees: angle.current.degrees, used: true })
   return {
     getPacked,
     current: () => angle.current.degrees,
@@ -89,13 +91,19 @@ export function FigureTurner({
   const latest = useRef(turn)
   latest.current = turn
   const from = useRef(0)
+  const claimed = useRef(0)
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, { dx, dy }) =>
-          Math.abs(dx) > DRAG_START && Math.abs(dx) > Math.abs(dy),
+        onMoveShouldSetPanResponder: (_event, { dx, dy }) => {
+          claimed.current = dx - Math.sign(dx) * DRAG_START
+          return Math.abs(dx) > DRAG_START && Math.abs(dx) > Math.abs(dy)
+        },
+        // PanResponder counts `dx` from here and skips the move that claimed the drag. A
+        // fast drag can be that one move, so what it covered past the threshold counts.
         onPanResponderGrant: () => {
-          from.current = latest.current.current()
+          from.current = latest.current.current() + claimed.current * TURN_PER_POINT
+          latest.current.to(from.current)
         },
         onPanResponderMove: (_event, { dx }) =>
           latest.current.to(from.current + dx * TURN_PER_POINT),
@@ -106,6 +114,7 @@ export function FigureTurner({
       }),
     []
   )
+  const spoken = turn.settled === 0 ? 'Starting view' : `Turned ${turn.settled} degrees`
   const step = (by: number) => {
     turn.to(turn.current() + by)
     turn.settle()
@@ -129,12 +138,12 @@ export function FigureTurner({
       accessibilityRole="adjustable"
       accessibilityLabel={`${label} form demo`}
       accessibilityHint="Turns the figure"
-      accessibilityValue={{
-        min: 0,
-        max: 359,
-        now: turn.settled,
-        text: turn.settled === 0 ? 'Starting view' : `Turned ${turn.settled} degrees`,
-      }}
+      accessibilityValue={{ min: 0, max: 359, now: turn.settled, text: spoken }}
+      // react-native-web reads only the aria-* spellings
+      aria-valuemin={0}
+      aria-valuemax={359}
+      aria-valuenow={turn.settled}
+      aria-valuetext={spoken}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(event: AccessibilityActionEvent) =>
         step(event.nativeEvent.actionName === 'decrement' ? -TURN_STEP : TURN_STEP)

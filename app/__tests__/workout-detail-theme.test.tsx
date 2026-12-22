@@ -121,16 +121,16 @@ describe('Workout detail on the sport theme', () => {
   )
 
   it('shows the grips only while reordering, and opens a lift only while not', () => {
-    const { getByRole, getByTestId, queryAllByTestId, queryByTestId, queryByRole } = render(
-      <WorkoutDetailScreen />,
-      { wrapper: AllTheProviders }
-    )
+    const { getByLabelText, getByRole, getByTestId, queryAllByTestId, queryByTestId, queryByRole } =
+      render(<WorkoutDetailScreen />, { wrapper: AllTheProviders })
     const grips = () => queryAllByTestId(/workout-detail-lift-.*-grip$/)
     expect(grips()).toHaveLength(0)
 
     fireEvent.press(getByRole('button', { name: 'Reorder exercises' }))
     expect(grips()).toHaveLength(2)
     expect(queryByRole('button', { name: /^Goblet Squat, / })).toBeNull()
+    // Nor is it a stop that does nothing: a Pressable takes focus even with no onPress
+    expect(getByLabelText(/^Goblet Squat, /).props.focusable).not.toBe(true)
     expect(queryByTestId('workout-detail-lift-sheet')).toBeNull()
 
     fireEvent.press(getByRole('button', { name: 'Done reordering' }))

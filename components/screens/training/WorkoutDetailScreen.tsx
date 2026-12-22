@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Platform, Pressable } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 import { ChevronRight, GripVertical } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
@@ -46,6 +46,13 @@ const GRIP_WIDTH = 40
  */
 const DRAG_STRIP_WIDTH = GRIP_WIDTH + 8
 
+/** The part of a row beside its grip. */
+const ROW_WORDS = {
+  flex: 1,
+  minHeight: MIN_TOUCH + 16,
+  justifyContent: 'center',
+} as const
+
 /** One row of a session: a title, a line under it, and a tabular value on the right. */
 export function SessionRow({
   title,
@@ -73,6 +80,35 @@ export function SessionRow({
   testID: string
 }) {
   const roles = useSystemRoles()
+  const label = [title, valueLabel ?? value, supporting].filter(Boolean).join(', ')
+  const words = (
+    <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
+      <YStack flex={1} gap="$0.5">
+        <Body fontWeight="600">{title}</Body>
+        {supporting ? (
+          <Supporting numeric testID={`${testID}-supporting`}>
+            {supporting}
+          </Supporting>
+        ) : null}
+      </YStack>
+      {value ? (
+        <SectionTitle
+          numeric
+          accessibilityRole="text"
+          fontWeight="700"
+          shrink={0}
+          testID={`${testID}-value`}
+        >
+          {value}
+        </SectionTitle>
+      ) : null}
+      {grip ? null : (
+        <YStack aria-hidden>
+          <ChevronRight size={18} color={roles.words} />
+        </YStack>
+      )}
+    </XStack>
+  )
   return (
     <ListCard selected={selected} testID={testID}>
       <XStack items="center" minH={MIN_TOUCH + 16}>
@@ -98,46 +134,21 @@ export function SessionRow({
             </YStack>
           </Pressable>
         ) : null}
-        <Pressable
-          onPress={grip ? undefined : onPress}
-          accessibilityRole={grip ? 'text' : 'button'}
-          accessibilityLabel={[title, valueLabel ?? value, supporting].filter(Boolean).join(', ')}
-          style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
-        >
-          <XStack
-            pl={grip ? '$2' : '$4'}
-            pr="$4"
-            py="$2"
-            gap="$3"
-            items="center"
-            pointerEvents="none"
+        {grip ? (
+          // Not a disabled button: while reordering, only the grips take focus
+          <View accessible accessibilityRole="text" accessibilityLabel={label} style={ROW_WORDS}>
+            {words}
+          </View>
+        ) : (
+          <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            style={{ ...ROW_PRESS, ...ROW_WORDS }}
           >
-            <YStack flex={1} gap="$0.5">
-              <Body fontWeight="600">{title}</Body>
-              {supporting ? (
-                <Supporting numeric testID={`${testID}-supporting`}>
-                  {supporting}
-                </Supporting>
-              ) : null}
-            </YStack>
-            {value ? (
-              <SectionTitle
-                numeric
-                accessibilityRole="text"
-                fontWeight="700"
-                shrink={0}
-                testID={`${testID}-value`}
-              >
-                {value}
-              </SectionTitle>
-            ) : null}
-            {grip ? null : (
-              <YStack aria-hidden>
-                <ChevronRight size={18} color={roles.words} />
-              </YStack>
-            )}
-          </XStack>
-        </Pressable>
+            {words}
+          </Pressable>
+        )}
       </XStack>
       {children}
     </ListCard>

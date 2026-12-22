@@ -90,6 +90,13 @@ appId: com.offseason.asrafit
     from:
       text: '${FIRST_LIFT}'
     direction: UP
+# Again, prove the row's own drag moved the page before any other swipe
+- runFlow:
+    when:
+      notVisible: '${LAST_LIFT}'
+    commands:
+      - assertNotVisible:
+          id: workout-detail-title
 - repeat:
     times: 5
     while:
@@ -127,3 +134,15 @@ appId: com.offseason.asrafit
       - tapOn: 'Tempo .+ What tempo means'
       - assertVisible: 'Lower for .+|x means .+'
       - takeScreenshot: native-detail-scroll-tempo
+
+# A sideways drag turns the figure: the hint goes, and the sheet neither closes nor scrolls
+- assertVisible: 'Drag to turn'
+- swipe:
+    from:
+      id: exercise-demo-turn
+    direction: LEFT
+- assertNotVisible: 'Drag to turn'
+- assertVisible:
+    id: workout-detail-lift-sheet
+- assertVisible: '\d+ sets? of .+'
+- takeScreenshot: native-detail-figure-turned
