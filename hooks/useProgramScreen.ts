@@ -331,11 +331,19 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       : undefined
     setMoving(pickedUp?.key ?? null)
   }
-  const openTemplate = (templateId: string | undefined, slot?: WorkoutSlot) => {
+  const openTemplate = (
+    templateId: string | undefined,
+    slot?: WorkoutSlot,
+    /** A logged workout (a Redo) opens its own session's review. */
+    sessionId?: string
+  ) => {
     // Back from the workout returns here (see workoutOriginTab), on the same week
     if (!templateId) return
     openWorkoutFromProgram()
-    router.push(workoutRoute(templateId, { from: 'program', slot }) as never)
+    const route = sessionId
+      ? `/(athlete)/workout/review/${sessionId}?from=program`
+      : workoutRoute(templateId, { from: 'program', slot })
+    router.push(route as never)
   }
 
   return {
@@ -348,7 +356,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     month,
     actions: {
       onOpenWeekSchedule: openPlanWeek,
-      onOpenSession: openTemplate,
+      onOpenSession: (templateId, slot) => openTemplate(templateId, slot),
       onShowWeek: (planWeek) =>
         setScrubbed(planWeek === currentWeek ? null : { week: planWeek, from: currentWeek }),
       onBack: () => {
@@ -403,9 +411,10 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       },
       onNotice: setWeekNotice,
       onOpenWorkout: (day) => {
-        if (day.kind === 'session') openTemplate(day.templateId, day.slot)
+        if (day.kind === 'session') openTemplate(day.templateId, day.slot, day.sessionId)
       },
-      onOpenMonthWorkout: () => openTemplate(month.selected?.templateId, month.selected?.slot),
+      onOpenMonthWorkout: () =>
+        openTemplate(month.selected?.templateId, month.selected?.slot, month.selected?.sessionId),
       // The selected workout is picked up on the month itself; the free dates
       // from today on become the places it can go.
       onReschedule: () => {

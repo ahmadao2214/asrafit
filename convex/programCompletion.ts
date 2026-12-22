@@ -3,6 +3,7 @@ import type { QueryCtx } from './_generated/server'
 import {
   countsAsDone,
   doneSlots,
+  inProgram,
   isWorkoutDone,
   occurrenceSlot,
   programLayout,
@@ -10,6 +11,7 @@ import {
   type LayoutOverride,
   type LayoutSlot,
   type SlotRef,
+  type WorkoutSlot,
 } from './blockCompletion'
 import { isAboveLevel } from './programShape'
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
@@ -26,7 +28,7 @@ export async function loadProgramCompletion(
   program: Doc<'user_programs'>,
   currentBlockAfter?: number
 ) {
-  const [templates, override, sessions] = await Promise.all([
+  const [templates, override, sessions, intake] = await Promise.all([
     ctx.db
       .query('program_templates')
       .withIndex('by_category_skill', (q) =>
@@ -42,6 +44,7 @@ export async function loadProgramCompletion(
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
       .filter((q) => q.eq(q.field('status'), 'completed'))
       .collect(),
+    ctx.db.get(program.intakeResponseId),
   ])
 
   // Match intake's by_assignment.first() if a catalog contains duplicate slots.
@@ -146,6 +149,37 @@ export async function loadProgramCompletion(
   // Every workout logged in this block, Redos included
   const logged = sessions.filter((s) => countsAsDone({ ...s, redo: undefined }, program))
 
+  const finishedAt = (s: Session) => s.completedAt ?? s.startedAt
+  /**
+   * The slot of a Redo saved without one, by the rule Start picks it with: the
+   * latest slot due. A Redo repeats finished work, so only copies done before
+   * it began count, and the answer stays the same once later ones are done.
+   */
+  function unkeyedRedoSlot(redo: Session) {
+    const current = layout.findLastIndex(
+      (s) => s.phase === program.currentPhase && s.week === program.currentWeek
+    )
+    const copies = layout.flatMap((slot, index) => {
+      const session = slot.templateId === redo.templateId && done.get(slotKey(slot))
+      return session && finishedAt(session) <= redo.startedAt ? [{ slot, index }] : []
+    })
+    return (copies.findLast(({ index }) => index <= current) ?? copies[0])?.slot
+  }
+  /**
+   * The slot a session belongs to, open or finished: the one it recorded, if
+   * that still holds its workout (a confirmed swap may put it after another
+   * repeat), else the one Start would pick.
+   */
+  function slotOf(session: Session) {
+    const key = session.scalingSnapshot?.slotKey
+    return (
+      layout.find((slot) => slotKey(slot) === key && slot.templateId === session.templateId) ??
+      (session.redo ? unkeyedRedoSlot(session) : undefined) ??
+      occurrenceSlot(layout, done, session.templateId, program, !!session.redo)
+    )
+  }
+  const planned = (slot: SlotRef) => inProgram(slot, program, intake)
+
   return {
     slotOverrides,
     override,
@@ -165,40 +199,41 @@ export async function loadProgramCompletion(
     /** The session that did this slot, if it is done. */
     sessionFor: (slot: SlotRef) => done.get(slotKey(slot)),
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),
-    /** The slot, if it holds this workout now, after the athlete's own swaps. */
+    /**
+     * The slot, if it is in the athlete's program and holds this workout now,
+     * after their own swaps. A client naming any other slot is refused.
+     */
     slotHolding: (slot: SlotRef, templateId: string) =>
-      layout.find((s) => slotKey(s) === slotKey(slot) && s.templateId === String(templateId)),
+      planned(slot)
+        ? layout.find((s) => slotKey(s) === slotKey(slot) && s.templateId === String(templateId))
+        : undefined,
+    /**
+     * A slot as queries hand it out, for the client to name back. Null for a
+     * workout no slot of the program holds: its Start names none.
+     */
+    slotForClient: (slot: SlotRef | undefined): WorkoutSlot | null =>
+      slot && planned(slot)
+        ? { phase: slot.phase as WorkoutSlot['phase'], week: slot.week, day: slot.day }
+        : null,
     /**
      * The latest time a done slot's workout was done there: its own session,
-     * or a Redo of it. A Redo saved without a slot repeats the copy finished
-     * last before it began.
+     * or a Redo of it.
      */
     lastSessionFor: (slot: SlotRef) => {
       const own = done.get(slotKey(slot))
       if (!own) return undefined
-      const finishedAt = (s: Session) => s.completedAt ?? s.startedAt
-      const copies = [...done]
-        .filter(([, s]) => s.templateId === own.templateId)
-        .sort(([, a], [, b]) => finishedAt(b) - finishedAt(a))
-      const redone = (redo: Session) =>
-        redo.scalingSnapshot?.slotKey ??
-        copies.find(([, s]) => finishedAt(s) <= redo.startedAt)?.[0]
+      const isHere = (redo: Session) => {
+        const at = slotOf(redo)
+        return !!at && slotKey(at) === slotKey(slot)
+      }
       return logged
-        .filter((s) => s.redo && s.templateId === own.templateId && redone(s) === slotKey(slot))
+        .filter((s) => s.redo && s.templateId === own.templateId && isHere(s))
         .reduce((last, s) => (finishedAt(s) > finishedAt(last) ? s : last), own)
     },
     /** Done for where the athlete is now (see isWorkoutDone). */
     isWorkoutDone: (templateId: string) => isWorkoutDone(layout, done, templateId, program),
-    /** A confirmed swap may put the open workout after another repeat. */
-    openSlot: (session: Session) => {
-      const key = session.scalingSnapshot?.slotKey
-      const recordedSlot =
-        key &&
-        layout.find((slot) => slotKey(slot) === key && slot.templateId === session.templateId)
-      return (
-        recordedSlot || occurrenceSlot(layout, done, session.templateId, program, !!session.redo)
-      )
-    },
+    /** The slot an open session is for (see slotOf). */
+    openSlot: slotOf,
     /**
      * The slot a session of this workout fills (see occurrenceSlot): with
      * `overrides`, after saving them, as a start's cascade would; a Redo

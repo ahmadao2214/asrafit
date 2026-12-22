@@ -11,6 +11,7 @@ import { ConvexError } from 'convex/values'
 import {
   SLOT_MOVED_MESSAGE,
   slotOnDate,
+  trainingDaysOf,
   type LayoutSlot,
   type WorkoutSlot,
 } from './blockCompletion'
@@ -25,16 +26,6 @@ import type { DoseProfile } from './intensityScaling'
 type CalendarPhase = WorkoutSlot['phase']
 
 const PHASE_ORDER: CalendarPhase[] = ['GPP', 'SPP', 'SSP']
-
-export const DEFAULT_TRAINING_DAYS: Record<number, number[]> = {
-  1: [1],
-  2: [1, 4],
-  3: [1, 3, 5],
-  4: [1, 2, 4, 5],
-  5: [1, 2, 3, 4, 5],
-  6: [1, 2, 3, 4, 5, 6],
-  7: [0, 1, 2, 3, 4, 5, 6],
-}
 
 function getAbsoluteIndex(
   slot: WorkoutSlot,
@@ -72,8 +63,9 @@ export interface StartPlan {
 }
 
 /**
- * The slot a start names, checked: in an unlocked phase of this program and
- * holding that workout now. A done one is fine: starting it is a Redo of it.
+ * The slot a start names, checked: in an unlocked phase, one of the program's
+ * own days, and holding that workout now (see slotHolding). A done one is
+ * fine: starting it is a Redo of it.
  */
 export function requireSlot(
   program: Doc<'user_programs'>,
@@ -105,10 +97,7 @@ async function cascadeFor(
   const intake = await ctx.db.get(program.intakeResponseId)
   if (!intake) return null
 
-  const trainingDays =
-    intake.selectedTrainingDays ??
-    DEFAULT_TRAINING_DAYS[intake.preferredTrainingDaysPerWeek] ??
-    DEFAULT_TRAINING_DAYS[3]
+  const trainingDays = trainingDaysOf(intake)
 
   // The athlete's today, on their clock (see athleteClock)
   const today = athleteToday(day)
@@ -129,7 +118,7 @@ async function cascadeFor(
 
   // Which slot currently holds the selected workout
   let selectedSlot: WorkoutSlot | null = null
-  if (opened && opened.day <= workoutsPerWeek) {
+  if (opened) {
     selectedSlot = { ...opened, phase: opened.phase as CalendarPhase }
   }
   for (const phase of opened ? [] : PHASE_ORDER) {

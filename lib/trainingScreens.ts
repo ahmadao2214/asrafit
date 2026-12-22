@@ -292,6 +292,8 @@ export type ScheduleDay =
       templateId?: string
       /** The plan slot, which the move mutation names. */
       slot?: { phase: Phase; week: number; day: number }
+      /** A logged workout's session (a Redo): it opens that review. */
+      sessionId?: string
     }
 
 /** One calendar week of the schedule. */
@@ -341,6 +343,8 @@ export interface MonthSelectedDay {
   readonly templateId?: string
   /** The plan slot, which the move mutation names. */
   readonly slot?: { phase: Phase; week: number; day: number }
+  /** A logged workout's session (a Redo): it opens that review. */
+  readonly sessionId?: string
   /** True when this workout can be rescheduled: not done, not locked, not past. */
   readonly canMove?: boolean
 }
@@ -443,6 +447,8 @@ export interface CalendarWorkoutInput {
   plannedDate?: string
   /** A logged workout that is not one of the plan's slots (a Redo): history only. */
   loggedOnly?: boolean
+  /** The session of a `loggedOnly` row; an older backend sends none. */
+  sessionId?: string
 }
 
 /** `getFullProgramCalendar().calendarData`: ISO date → that day's workouts. */
@@ -593,6 +599,14 @@ function toPhase(phase: Phase | string): Phase {
 /** A calendar workout's plan slot. */
 function slotOf(workout: Pick<CalendarWorkoutInput, 'phase' | 'week' | 'day'>): WorkoutSlot {
   return { phase: toPhase(workout.phase), week: workout.week, day: workout.day }
+}
+
+/**
+ * What a schedule row opens: its slot's workout, or for a logged workout (a
+ * Redo) that session, whose week and day here are only its template's.
+ */
+function opensOf(workout: CalendarWorkoutInput): { slot?: WorkoutSlot; sessionId?: string } {
+  return workout.loggedOnly ? { sessionId: workout.sessionId } : { slot: slotOf(workout) }
 }
 
 function isMain(ex: { section?: string; notes?: string }): boolean {
@@ -1267,7 +1281,7 @@ export function weekScheduleFrom(input: {
         canMove: !fixed,
         ...(fixed ? { fixed } : {}),
         templateId: workout.templateId,
-        slot: slotOf(workout),
+        ...opensOf(workout),
       })
     }
   }
@@ -1511,7 +1525,7 @@ export function monthScheduleFrom(input: {
         exerciseCount: workout.exerciseCount,
       }),
       templateId: workout.templateId,
-      slot: slotOf(workout),
+      ...opensOf(workout),
       // The workout under way (or paused) stays on its day, as on the Week view.
       canMove:
         !workout.isCompleted && !workout.isLocked && !workout.isInProgress && iso >= todayISO,

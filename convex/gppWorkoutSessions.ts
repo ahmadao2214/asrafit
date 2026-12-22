@@ -1,13 +1,7 @@
 import { workoutEquipmentArgs } from './equipmentValidators'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
-import {
-  slotForClient,
-  slotKey,
-  workoutSlotArgs,
-  type LayoutSlot,
-  type SlotRef,
-} from './blockCompletion'
+import { slotKey, workoutSlotArgs, type LayoutSlot, type SlotRef } from './blockCompletion'
 import { advanceFinishedWorkout } from './userPrograms'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
@@ -308,8 +302,8 @@ function isOpenHere(
  * undefined values to gracefully fail instead of throwing validation errors.
  *
  * With a slot, only that copy's session counts: the open one if it fills this
- * slot, or the one that did it. A slot that no longer holds the workout reads
- * as if none was named.
+ * slot, or the one that did it. Null for a slot that doesn't hold the workout
+ * (any more), whatever its other copies have.
  */
 export const getSessionForTemplate = query({
   args: { templateId: v.optional(v.id('program_templates')), ...workoutSlotArgs },
@@ -350,9 +344,9 @@ export const getSessionForTemplate = query({
           .first()
         if (program) {
           const completion = await loadProgramCompletion(ctx, program)
-          const slot = args.slot && completion.slotHolding(args.slot, userSession.templateId)
-          if (slot) {
-            userSession = copySession(completion, slot, userSession)
+          if (args.slot) {
+            const slot = completion.slotHolding(args.slot, userSession.templateId)
+            userSession = slot ? copySession(completion, slot, userSession) : null
           } else if (
             userSession.status === 'completed' &&
             !completion.isWorkoutDone(userSession.templateId)
@@ -360,6 +354,8 @@ export const getSessionForTemplate = query({
             return null
           }
           if (!userSession) return null
+        } else if (args.slot) {
+          return null
         }
       }
 
@@ -685,7 +681,8 @@ async function reviewedLifts(
  * Used to show comparison on workout detail screen and inline during execution
  *
  * With a slot, it is the last time that copy was done (see lastSessionFor),
- * null if it isn't. Execute's "last time" names no slot: any copy counts.
+ * null if it isn't or the slot doesn't hold the workout. Execute's "last time"
+ * names no slot: any copy counts.
  */
 export const getLastCompletedSessionForTemplate = query({
   args: { templateId: v.id('program_templates'), ...workoutSlotArgs },
@@ -705,16 +702,15 @@ export const getLastCompletedSessionForTemplate = query({
       .filter((q) => q.eq(q.field('status'), 'completed'))
       .first()
 
-    const program =
-      args.slot &&
-      (await ctx.db
+    if (args.slot) {
+      const program = await ctx.db
         .query('user_programs')
         .withIndex('by_user', (q) => q.eq('userId', user._id))
-        .first())
-    if (args.slot && program) {
+        .first()
+      if (!program) return null
       const completion = await loadProgramCompletion(ctx, program)
       const slot = completion.slotHolding(args.slot, args.templateId)
-      if (slot) lastCompleted = completion.lastSessionFor(slot) ?? null
+      lastCompleted = (slot && completion.lastSessionFor(slot)) ?? null
     }
 
     if (!lastCompleted) {
@@ -851,14 +847,17 @@ export const startSession = mutation({
       .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
       .first()
 
+    // Checked before anything else: a slot the workout has left is refused, and
+    // never resumes the session of the slot it is in now
     const completion = args.slot ? await loadProgramCompletion(ctx, userProgram) : undefined
+    const opened = args.slot && requireSlot(userProgram, completion!, args.slot, args.templateId)
 
     if (existingSession) {
       // A paused workout isn't dropped to start another, nor another week's
       // copy of the same one: the athlete resumes or discards it from Today first
       if (
         existingSession.templateId !== args.templateId ||
-        (args.slot && !isOpenHere(completion!, args.slot, existingSession))
+        (opened && !isOpenHere(completion!, opened, existingSession))
       ) {
         throw new Error(PAUSED_SESSION_MESSAGE)
       }
@@ -900,8 +899,6 @@ export const startSession = mutation({
     if (isAboveLevel(userProgram, template)) {
       throw new ConvexError(ABOVE_LEVEL_MESSAGE)
     }
-
-    const opened = args.slot && requireSlot(userProgram, completion!, args.slot, args.templateId)
 
     // What starting now does (see planStart): whether it is a Redo, the
     // cascade a future workout triggers, and the slot it lands in. The
@@ -977,9 +974,9 @@ export const startSession = mutation({
       yearsOfExperience: profile.yearsOfExperience,
       doseVersion: profile.doseVersion,
       templateWeek: profile.templateWeek,
-      // A Redo of a named copy keeps its slot too: it fills nothing (`redo`),
-      // but that copy's review can then show it
-      slotKey: scheduledKey ?? (opened && slotKey(opened)),
+      // A Redo keeps its slot too: it fills nothing (`redo`), but that copy's
+      // review can then show it
+      slotKey: plan.slot && slotKey(plan.slot),
       fallbackFor: savedPick?.templateId !== template._id ? savedPick?.templateId : undefined,
       phase: template.phase,
       ageGroup: normalizeAgeGroup(profile.ageGroup),
@@ -1041,7 +1038,7 @@ export const startSession = mutation({
       cascadeApplied,
       cascadeAffectedSlots,
       // Where the workout sits now: today's slot after a cascade
-      slot: slotForClient(plan.slot),
+      slot: plan.completion.slotForClient(plan.slot),
     }
   },
 })

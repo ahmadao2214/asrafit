@@ -1,5 +1,5 @@
 import { v, type Infer } from 'convex/values'
-import { mapUserWeekToTemplateWeek } from './weekMapping'
+import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 
 /**
  * Which completed sessions still mark a workout as done.
@@ -142,9 +142,45 @@ const workoutSlotValidator = v.object({
 export const workoutSlotArgs = { slot: v.optional(workoutSlotValidator) }
 export type WorkoutSlot = Infer<typeof workoutSlotValidator>
 
-/** A slot as queries hand it out, null for a workout no slot holds. */
-export const slotForClient = (slot: SlotRef | null | undefined): WorkoutSlot | null =>
-  slot ? { phase: slot.phase as WorkoutSlot['phase'], week: slot.week, day: slot.day } : null
+/** The days of the week for athletes who gave a number of days only (0=Sun to 6=Sat). */
+const DEFAULT_TRAINING_DAYS: Record<number, number[]> = {
+  1: [1],
+  2: [1, 4],
+  3: [1, 3, 5],
+  4: [1, 2, 4, 5],
+  5: [1, 2, 3, 4, 5],
+  6: [1, 2, 3, 4, 5, 6],
+  7: [0, 1, 2, 3, 4, 5, 6],
+}
+type TrainingDays = { selectedTrainingDays?: number[]; preferredTrainingDaysPerWeek: number }
+
+/** The days of the week the athlete trains, as the calendar places workouts. */
+export const trainingDaysOf = (intake: TrainingDays): number[] =>
+  intake.selectedTrainingDays ??
+  DEFAULT_TRAINING_DAYS[intake.preferredTrainingDaysPerWeek] ??
+  DEFAULT_TRAINING_DAYS[3]
+
+/**
+ * Whether the athlete's own program has this slot. The catalog, and so the
+ * layout, holds seven days for every week; the program holds one workout per
+ * training day. Every check of a slot a client names comes here, so a count
+ * that differs by week changes this function only.
+ */
+export function inProgram(
+  slot: SlotRef,
+  program: { weeksPerPhase?: number },
+  intake: TrainingDays | null
+): boolean {
+  if (!intake) return false
+  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  return (
+    PHASES.includes(slot.phase) &&
+    slot.week >= 1 &&
+    slot.week <= weeks &&
+    slot.day >= 1 &&
+    slot.day <= trainingDaysOf(intake).length
+  )
+}
 
 /** What a start says when the slot it names doesn't hold that workout (any more). */
 export const SLOT_MOVED_MESSAGE = 'This workout has moved. Open it again from Program.'

@@ -3,7 +3,7 @@ import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
-import { slotForClient, slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
+import { slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
 import { requireSlot, startDoseProfile } from './startPlan'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
@@ -164,7 +164,12 @@ export const getWeekSchedule = query({
  * 4. Scheduled workout for current day
  */
 export const getTodayWorkout = query({
-  args: athleteDayArgs,
+  args: {
+    ...athleteDayArgs,
+    // The app names this answer's `slot` at Start. Without it the sets are the
+    // ones a start with no slot gives, so an installed build shows what it starts
+    namesSlot: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const user = await getContinuityUser(ctx)
     if (!user) return null
@@ -175,10 +180,14 @@ export const getTodayWorkout = query({
 /**
  * Today's workout for one athlete, by Clerk user id. The app's query and the
  * chat connector both read today through this, so they cannot disagree. The
- * answer's `slot` is the copy it means, for Start to name; its sets are the
- * ones that start gives.
+ * answer's `slot` is the copy it means. With `namesSlot` its sets are the ones
+ * a start naming that slot gives, else the ones a start naming none gives.
  */
-export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: AthleteDay = {}) {
+export async function todayWorkoutFor(
+  ctx: QueryCtx,
+  clerkId: string,
+  day: AthleteDay & { namesSlot?: boolean } = {}
+) {
   const user = await ctx.db
     .query('users')
     .withIndex('by_clerk', (q) => q.eq('clerkId', clerkId))
@@ -220,7 +229,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
       )
       return {
         ...inProgressTemplate,
-        slot: slotForClient(completion.openSlot(inProgressSession)),
+        slot: completion.slotForClient(completion.openSlot(inProgressSession)),
         equipmentSetup: inProgressSession.equipmentSetup,
         exercises,
         estimatedDurationMinutes: estimateSessionMinutes(exercises),
@@ -237,15 +246,16 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   // Helper to get template with exercise details
   const getTemplateWithExercises = async (
     template: Doc<'program_templates'>,
-    slot: LayoutSlot | undefined,
+    held: LayoutSlot | undefined,
     flags: { isFocusOverride?: boolean; isSlotOverride?: boolean; isFirstIncomplete?: boolean }
   ) => {
     const equipment = workoutEquipment(user, program.equipmentSetup)
     const exerciseMap = await loadTemplateExercises(ctx, [template], [], equipment)
+    const slot = completion.slotForClient(held)
     // The week of the slot the workout fills, as startSession will save it
     const { profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
-      slot,
+      slot: day.namesSlot && slot ? held : undefined,
     })
     let exercises
     try {
@@ -262,7 +272,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     }
     return {
       ...template,
-      slot: slotForClient(slot),
+      slot,
       exercises,
       equipmentSetup: equipment.setup,
       // The length of the dose the athlete will see

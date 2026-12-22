@@ -881,6 +881,8 @@ export const getFullProgramCalendar = query({
            * template's, so it never stands for the slot there.
            */
           loggedOnly?: boolean
+          /** The session of a `loggedOnly` row, for its review. */
+          sessionId?: string
         }>
       }
     > = {}
@@ -999,6 +1001,7 @@ export const getFullProgramCalendar = query({
                 isLocked: false, // Completed workouts are never locked
                 completedOnDate: completionDateISO,
                 loggedOnly: true,
+                sessionId: session._id.toString(),
               })
             }
           }

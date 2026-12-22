@@ -21,7 +21,7 @@ import {
 import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
 import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
-import { slotForClient, slotKey, workoutSlotArgs } from './blockCompletion'
+import { slotKey, workoutSlotArgs } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
 
 /**
@@ -569,13 +569,14 @@ export const getWorkoutWithScaling = query({
       .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
       .first()
     const completion = await loadProgramCompletion(ctx, userProgram)
-    // A slot that no longer holds the workout is read as if none was named
+    // Undefined for a slot that doesn't hold the workout (any more): the answer
+    // then has no slot, and no other copy's open session
     const opened = args.slot && completion.slotHolding(args.slot, template._id)
     const openSlot =
       openSession?.templateId === template._id ? completion.openSlot(openSession) : undefined
     const open =
       openSession?.templateId === template._id &&
-      (!opened || (openSlot && slotKey(openSlot) === slotKey(opened)))
+      (!args.slot || (opened && openSlot && slotKey(openSlot) === slotKey(opened)))
         ? openSession
         : null
     const { plan, profile: fresh } = await startDoseProfile(
@@ -590,7 +591,7 @@ export const getWorkoutWithScaling = query({
     // The slot it fills: an open workout's own, as the calendar marks it
     const slot = open ? openSlot : plan.slot
     // The copy on screen: the one opened, before Start moves it to today
-    const shown = opened ?? slot
+    const shown = args.slot ? opened : slot
     const categoryId = userProgram.gppCategoryId as CategoryId
     const phase = template.phase as Phase
     const ageGroup = normalizeAgeGroup(open?.scalingSnapshot?.ageGroup ?? fresh.ageGroup)
@@ -637,8 +638,9 @@ export const getWorkoutWithScaling = query({
         swapsForTemplate(template.exercises, equipment.swaps)
       ),
       // The plan week the workout is scheduled in (user week), for headings
-      scheduledWeek: shown?.week ?? template.week,
-      slot: slotForClient(shown),
+      scheduledWeek: (shown ?? args.slot)?.week ?? template.week,
+      // Null for a slot that was named but doesn't hold the workout: it has moved
+      slot: completion.slotForClient(shown),
       // The length of the dose shown, not of the template's own numbers
       estimatedDurationMinutes: estimateSessionMinutes(scaledExercises),
       // Scaling context for reference (used internally)

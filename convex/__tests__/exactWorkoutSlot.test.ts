@@ -28,9 +28,15 @@ afterEach(() => warn.mockRestore())
 /**
  * An athlete in a 5-week Build, two workouts a week, whose calendar puts today
  * in `currentWeek`. Today is a rest day unless `trainsToday`, so a start
- * shifts nothing. `done` names the slots finished so far.
+ * shifts nothing. `done` names the slots finished so far. The real catalog has
+ * more days a week than the athlete trains; `catalogDays` adds them.
  */
-async function setup(options: { currentWeek: number; done: string[]; trainsToday?: boolean }) {
+async function setup(options: {
+  currentWeek: number
+  done: string[]
+  trainsToday?: boolean
+  catalogDays?: number
+}) {
   const t = convexTest(schema, modules)
   const ids = await t.run(async (ctx) => {
     const now = Date.now()
@@ -81,7 +87,7 @@ async function setup(options: { currentWeek: number; done: string[]; trainsToday
     const templates: Record<string, Id<'program_templates'>> = {}
     for (const phase of ['GPP', 'SPP'] as const) {
       for (let week = 1; week <= 4; week++) {
-        for (let day = 1; day <= 2; day++) {
+        for (let day = 1; day <= (options.catalogDays ?? 2); day++) {
           const name = `${phase === 'GPP' ? '' : 'SPP '}W${week}D${day}`
           templates[name] = await ctx.db.insert('program_templates', {
             gppCategoryId: 2,
@@ -155,6 +161,28 @@ const reviewOf = ({ asAthlete }: Setup, templateId: Id<'program_templates'>, slo
     templateId,
     ...(slot && { slot }),
   })
+
+/** Today as the app asks for it, or as an installed build does: naming no slot. */
+const today = ({ asAthlete }: Setup, namesSlot?: true) =>
+  asAthlete.query(api.scheduleOverrides.getTodayWorkout, { ...(namesSlot && { namesSlot }) })
+
+/** The athlete swaps two workouts, as the schedule saves it. */
+const swap = (
+  { t, ids }: Setup,
+  slotOverrides: (Slot & { templateId: Id<'program_templates'> })[]
+) =>
+  t.run((ctx) =>
+    ctx.db.insert('user_schedule_overrides', {
+      userId: ids.userId,
+      userProgramId: ids.programId,
+      slotOverrides,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    })
+  )
+
+const setsOf = (workout: { exercises: { scaledSets?: number }[] } | null) =>
+  workout?.exercises.map((row) => row.scaledSets)
 
 /** Everything a start could write. */
 const written = ({ t }: Setup) =>
@@ -256,16 +284,32 @@ describe('what the workout screen reads for one copy', () => {
     expect((await sessionOf(athlete, W2D1, gpp(3, 1)))?._id).toBe(sessionId)
   })
 
-  it('a slot that no longer holds the workout reads as if none was named', async () => {
+  it('a slot that no longer holds the workout reads as no copy, not as another one', async () => {
     const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2', 'W2D1'] })
     const { W2D1 } = athlete.ids.templates
-    expect(await preview(athlete, W2D1, gpp(4, 1))).toEqual(await preview(athlete, W2D1))
-    expect(await sessionOf(athlete, W2D1, gpp(4, 1))).toEqual(await sessionOf(athlete, W2D1))
-    expect(await reviewOf(athlete, W2D1, gpp(4, 1))).toEqual(await reviewOf(athlete, W2D1))
+    expect((await preview(athlete, W2D1, gpp(4, 1)))?.slot).toBeNull()
+    expect(await sessionOf(athlete, W2D1, gpp(4, 1))).toBeNull()
+    expect(await reviewOf(athlete, W2D1, gpp(4, 1))).toBeNull()
   })
 })
 
 describe('a redo is of the copy that was opened', () => {
+  it("shows on the calendar as its own session, not as the workout's first week", async () => {
+    const athlete = await setup({ currentWeek: 3, done: ['W1D1', 'W1D2', 'W2D1'] })
+    const { W2D1 } = athlete.ids.templates
+    const third = await start(athlete, W2D1, gpp(3, 1))
+    await finish(athlete, third.sessionId)
+    const redo = await start(athlete, W2D1, gpp(3, 1))
+    await finish(athlete, redo.sessionId)
+    // The redo was done the day after
+    await athlete.t.run((ctx) => ctx.db.patch(redo.sessionId, { completedAt: Date.now() + DAY }))
+    const calendar = await athlete.asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const logged = Object.values(calendar!.calendarData)
+      .flatMap((date) => date.workouts)
+      .filter((w) => w.loggedOnly)
+    expect(logged.map((w) => w.sessionId)).toEqual([redo.sessionId])
+  })
+
   it("redoes week 2's while week 3's stays open, and shows it in week 2's review", async () => {
     const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2', 'W2D1'] })
     const { W2D1 } = athlete.ids.templates
@@ -288,7 +332,50 @@ describe('a redo is of the copy that was opened', () => {
     expect(await sessionOf(athlete, W2D1, gpp(2, 1))).toBeNull()
   })
 
-  it('a redo saved by an installed build, with no slot, is of the copy finished last', async () => {
+  it("an installed build's redo, with no slot, keeps the copy Start gave it", async () => {
+    // Week 3's copy is done first, then week 2's
+    const athlete = await setup({ currentWeek: 3, done: ['W1D1', 'W1D2'] })
+    const { W2D1 } = athlete.ids.templates
+    const third = await start(athlete, W2D1, gpp(3, 1))
+    await finish(athlete, third.sessionId)
+    const second = await start(athlete, W2D1, gpp(2, 1))
+    await finish(athlete, second.sessionId)
+
+    const redo = await start(athlete, W2D1)
+    expect(redo.slot).toEqual(gpp(3, 1))
+    expect((await today(athlete))?.slot).toEqual(gpp(3, 1))
+    expect((await finish(athlete, redo.sessionId)).redo).toBe(true)
+    expect((await reviewOf(athlete, W2D1, gpp(3, 1)))?._id).toBe(redo.sessionId)
+    expect((await reviewOf(athlete, W2D1, gpp(2, 1)))?._id).toBe(second.sessionId)
+  })
+
+  it('one saved before slots were kept reads as the same copy, open and finished', async () => {
+    const athlete = await setup({ currentWeek: 3, done: ['W1D1', 'W1D2'] })
+    const { W2D1 } = athlete.ids.templates
+    await finish(athlete, (await start(athlete, W2D1, gpp(3, 1))).sessionId)
+    await finish(athlete, (await start(athlete, W2D1, gpp(2, 1))).sessionId)
+    const { sessionId } = await start(athlete, W2D1)
+    await athlete.t.run(async (ctx) => {
+      const { scalingSnapshot } = (await ctx.db.get(sessionId))!
+      await ctx.db.patch(sessionId, {
+        scalingSnapshot: { ...scalingSnapshot!, slotKey: undefined },
+      })
+    })
+    expect((await today(athlete))?.slot).toEqual(gpp(3, 1))
+    await finish(athlete, sessionId)
+    expect((await reviewOf(athlete, W2D1, gpp(3, 1)))?._id).toBe(sessionId)
+    // And still once the athlete is in the next phase
+    await athlete.t.run((ctx) =>
+      ctx.db.patch(athlete.ids.programId, {
+        currentPhase: 'SPP',
+        currentWeek: 1,
+        sppUnlockedAt: Date.now(),
+      })
+    )
+    expect((await reviewOf(athlete, W2D1, gpp(3, 1)))?._id).toBe(sessionId)
+  })
+
+  it('a redo saved with no slot is of the only copy done', async () => {
     const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2', 'W2D1'] })
     const { W2D1 } = athlete.ids.templates
     const { sessionId } = await start(athlete, W2D1)
@@ -317,21 +404,40 @@ describe('a start the slot does not allow writes nothing', () => {
     }
   })
 
+  it("refuses a day the catalog has but the athlete's program doesn't", async () => {
+    // Two workouts a week, from a catalog with a third day
+    const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'], catalogDays: 3 })
+    const { W2D3 } = athlete.ids.templates
+    expect(await refusal(athlete, W2D3, gpp(3, 3))).toContain(SLOT_MOVED_MESSAGE)
+    expect((await preview(athlete, W2D3, gpp(3, 3)))?.slot).toBeNull()
+    await expect(
+      athlete.asAthlete.mutation(api.scheduleOverrides.setTodayFocus, {
+        templateId: W2D3,
+        slot: gpp(3, 3),
+      })
+    ).rejects.toThrow(SLOT_MOVED_MESSAGE)
+  })
+
+  it('Today never names a day outside the program, so what it offers still starts', async () => {
+    const athlete = await setup({
+      currentWeek: 2,
+      done: ['W1D1', 'W1D2', 'W2D1', 'W2D2'],
+      catalogDays: 3,
+    })
+    const offered = (await today(athlete, true))!
+    expect([offered._id, offered.slot]).toEqual([athlete.ids.templates.W2D3, null])
+    const { sessionId } = await start(athlete, offered._id)
+    expect((await today(athlete, true))?.slot).toBeNull()
+    expect((await start(athlete, offered._id)).sessionId).toBe(sessionId)
+  })
+
   it("refuses a slot the athlete's own swap gave to another workout", async () => {
     const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
     const { W2D1, W2D2 } = athlete.ids.templates
-    await athlete.t.run((ctx) =>
-      ctx.db.insert('user_schedule_overrides', {
-        userId: athlete.ids.userId,
-        userProgramId: athlete.ids.programId,
-        slotOverrides: [
-          { ...gpp(3, 1), templateId: W2D2 },
-          { ...gpp(3, 2), templateId: W2D1 },
-        ],
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      })
-    )
+    await swap(athlete, [
+      { ...gpp(3, 1), templateId: W2D2 },
+      { ...gpp(3, 2), templateId: W2D1 },
+    ])
     expect(await refusal(athlete, W2D1, gpp(3, 1))).toContain(SLOT_MOVED_MESSAGE)
     await finish(athlete, (await start(athlete, W2D1, gpp(3, 2))).sessionId)
     expect(await doneSlots(athlete)).toEqual(['W1D1', 'W1D2', 'W3D2'])
@@ -348,6 +454,24 @@ describe('a start the slot does not allow writes nothing', () => {
 })
 
 describe('an open session belongs to one copy', () => {
+  it("an old link to a slot the workout left doesn't show or resume another week's", async () => {
+    const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
+    const { W2D1, W2D2 } = athlete.ids.templates
+    await swap(athlete, [
+      { ...gpp(3, 1), templateId: W2D2 },
+      { ...gpp(3, 2), templateId: W2D1 },
+    ])
+    const { sessionId } = await start(athlete, W2D1, gpp(2, 1))
+    // The link opened before the swap still says week 3, day 1
+    expect(await sessionOf(athlete, W2D1, gpp(3, 1))).toBeNull()
+    expect((await preview(athlete, W2D1, gpp(3, 1)))?.slot).toBeNull()
+    const before = await written(athlete)
+    await expect(start(athlete, W2D1, gpp(3, 1))).rejects.toThrow(SLOT_MOVED_MESSAGE)
+    expect(await written(athlete)).toEqual(before)
+    // Week 2's own link still resumes it
+    expect((await start(athlete, W2D1, gpp(2, 1))).sessionId).toBe(sessionId)
+  })
+
   it("week 3's copy doesn't show, resume or replace week 2's paused session", async () => {
     const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
     const { W2D1 } = athlete.ids.templates
@@ -474,6 +598,28 @@ describe("Today's focus", () => {
 })
 
 describe('an installed build, which names no slot', () => {
+  it('sees on Today the sets its own Start gives, as before slots', async () => {
+    // Week 4, with week 2's copy of W2D1 still open and week 3's swapped into week 4
+    const athlete = await setup({ currentWeek: 4, done: ['W1D1', 'W1D2', 'W2D2'] })
+    const { W2D1, W3D1 } = athlete.ids.templates
+    await swap(athlete, [
+      { ...gpp(3, 1), templateId: W3D1 },
+      { ...gpp(4, 1), templateId: W2D1 },
+    ])
+    // Week 2's sets with no slot named, as on main
+    const old = (await today(athlete))!
+    expect([old._id, setsOf(old)]).toEqual([W2D1, [5]])
+    expect(setsOf(await preview(athlete, W2D1))).toEqual([5])
+    // Week 4's for the slot the app names
+    const app = (await today(athlete, true))!
+    expect([app._id, app.slot, setsOf(app)]).toEqual([W2D1, gpp(4, 1), [6]])
+    expect(setsOf(await preview(athlete, W2D1, gpp(4, 1)))).toEqual([6])
+    expect(old.estimatedDurationMinutes).toBeLessThan(app.estimatedDurationMinutes)
+
+    const started = await finish(athlete, (await start(athlete, W2D1)).sessionId)
+    expect(started.exercises.map((row) => row.sets.length)).toEqual(setsOf(old))
+  })
+
   it('still starts and finishes the earliest open copy', async () => {
     const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
     const { W2D1 } = athlete.ids.templates
@@ -485,8 +631,7 @@ describe('an installed build, which names no slot', () => {
     const week2 = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2', 'W2D1'] })
     const redo = await finish(week2, (await start(week2, week2.ids.templates.W2D1)).sessionId)
     expect(redo.redo).toBe(true)
-    // As before, a Redo with no slot saves none
-    expect(redo.scalingSnapshot?.slotKey).toBeUndefined()
+    expect(redo.scalingSnapshot?.slotKey).toBe('GPP-2-1')
 
     const week3 = await setup({ currentWeek: 3, done: ['W1D1', 'W1D2', 'W2D1', 'W2D2'] })
     await finish(week3, (await start(week3, week3.ids.templates.W2D1)).sessionId)

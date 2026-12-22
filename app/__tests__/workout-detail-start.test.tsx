@@ -128,6 +128,7 @@ import {
   openWorkoutFromProgram,
   resetProgramReturn,
 } from '../../lib/programReturn'
+import { SLOT_MOVED_MESSAGE } from '../../convex/blockCompletion'
 import { PAUSED_SESSION_MESSAGE } from '../../lib/sessionTiming'
 import { athleteDayOf } from '../../lib/trainingScreens'
 
@@ -490,15 +491,38 @@ describe('Workout detail', () => {
       )
     })
 
-    it("resumes the open session's own copy when the link still names the slot it left", async () => {
-      const today = { phase: 'GPP', week: 2, day: 2 }
-      mockQueries.getWorkoutWithScaling = { ...copy, slot: today }
+    it('says the workout moved when its slot no longer holds it, and offers no start', () => {
+      // Another week's copy is open: this link must not resume it
+      mockQueries.getWorkoutWithScaling = { ...copy, slot: null }
+      mockQueries.getSessionForTemplate = null
+      mockQueries.getCurrentSession = { _id: 'session_7', templateId: 'template_1' }
+      const view = renderRoute()
+      expect(view.getByText(SLOT_MOVED_MESSAGE)).toBeTruthy()
+      expect(view.queryByTestId('workout-detail-primary')).toBeNull()
+    })
+
+    it("names the link's own slot on Resume, never the open session's", async () => {
+      // An answer that lags the swap still says another slot
+      mockQueries.getWorkoutWithScaling = { ...copy, slot: { phase: 'GPP', week: 2, day: 1 } }
       mockQueries.getSessionForTemplate = { _id: 'session_9', status: 'in_progress' }
       mockQueries.getById = { template: copy }
       const view = renderRoute()
-      expect(view.getAllByRole('button', { name: 'Resume Workout' })).toHaveLength(1)
       await press(view, 'workout-detail-primary')
-      expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ slot: today }))
+      expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ slot: week3 }))
+    })
+
+    it("doesn't say so while its own Start is moving it to today", async () => {
+      let started: (result: unknown) => void = () => {}
+      mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+      const view = renderRoute()
+      await press(view, 'workout-detail-primary')
+      // The schedule changes before the route has the new slot
+      mockQueries.getWorkoutWithScaling = { ...copy, slot: null }
+      view.rerender(<WorkoutDetailRoute />)
+      expect(view.queryByText(SLOT_MOVED_MESSAGE)).toBeNull()
+      const today = { phase: 'GPP', week: 2, day: 2 }
+      await act(async () => started({ sessionId: 'session_9', isExisting: false, slot: today }))
+      expect(mockSetParams).toHaveBeenCalledWith({ slot: 'GPP-2-2' })
     })
 
     it("offers no Resume for another week's paused copy, and starts nothing over it", async () => {

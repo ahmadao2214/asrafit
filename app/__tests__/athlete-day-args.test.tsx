@@ -52,7 +52,8 @@ const mockSetFocus = jest.fn().mockResolvedValue(undefined)
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string, args: unknown) => {
-    mockQueryArgs[name] = args
+    // Today's workout is asked for twice, the second time only once the first has answered
+    if (args !== 'skip' || !(name in mockQueryArgs)) mockQueryArgs[name] = args
     return undefined
   },
   useMutation: (name: string) =>

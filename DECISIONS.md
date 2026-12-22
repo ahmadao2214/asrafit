@@ -4,6 +4,10 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Builder · A link to a week that no longer holds the workout says it has moved and offers no start, even while another week's copy is paused. Only the screen that pressed Start follows the workout to its new day · it must never show or resume another week's session (review of PR #454).
+- 2026-12-21 · Builder · A slot counts only if the athlete's program has it: one of their weeks, and one of that week's training days (`inProgram`). A workout Today offers from an extra catalog day still starts, with no slot named · the catalog holds seven days a week for everyone.
+- 2026-12-21 · Builder · A redo from an installed app now records the copy Start picked for it, the latest one due · it stays that week's redo while open and after it is finished.
+- 2026-12-21 · Builder · A redo on Program's Week and Month opens its own review, as a History row does, so without Do again. The done workout's own row keeps it · a row's week can't tell two redos apart.
 - 2026-12-21 · Builder · Starting a done copy of a repeated workout is a redo of that copy. A slot that no longer holds the workout, or is in a locked phase, is refused with a clear message and nothing is saved · the athlete asked for that week, so another one must not be filled quietly (training calendar PR 2).
 - 2026-12-21 · Builder · A paused session of one week's copy blocks starting the other copy, as any other paused workout does · resuming it from the wrong week would finish the wrong one.
 - 2026-12-21 · Builder · Workout details names the opened copy's week even when Start will move it to today, and shows the sets Start will give · the title says what was opened, the sets what will be done.

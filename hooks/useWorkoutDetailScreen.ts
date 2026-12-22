@@ -7,7 +7,7 @@ import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
-import { slotKey } from '../convex/blockCompletion'
+import { SLOT_MOVED_MESSAGE, slotKey } from '../convex/blockCompletion'
 import type { WorkoutSlot } from '../lib/workoutSlot'
 import { useScaledWorkout } from './useScaledWorkout'
 import { useWorkoutEquipment } from './useWorkoutEquipment'
@@ -44,7 +44,8 @@ const NO_EXERCISES: SessionExercise[] = []
  * locked one can be read but not started.
  *
  * With a slot, the screen is about that week's copy: its week, its session,
- * its review, and Start starts it. Without one (History) it is about the
+ * its review, and Start starts it. A slot that no longer holds the workout
+ * says so and starts nothing. Without one (History) it is about the
  * workout, as the server picks the copy.
  */
 export function useWorkoutDetailScreen(
@@ -107,7 +108,10 @@ export function useWorkoutDetailScreen(
   const isPhaseUnlocked =
     (unlockedPhases?.phases as readonly Phase[] | undefined)?.includes(template?.phase as Phase) ??
     false
-  const canStart = isPhaseUnlocked && !isCompleted
+  // The slot in the link doesn't hold this workout (any more). Not while this
+  // screen's own Start is moving it to today: the route follows that itself
+  const moved = !!slot && scaled?.slot === null && !isStarting
+  const canStart = isPhaseUnlocked && !isCompleted && !moved
 
   // A paused or finished workout shows the dose its own session started
   // with, as Execute did; the fresh preview is for a start or a redo
@@ -168,9 +172,7 @@ export function useWorkoutDetailScreen(
     await startWorkout({
       equipment: equipment.startArgs,
       template,
-      // Resume names the open session's own slot: a copy opened by a slot it
-      // has left since (its start moved it to today) still resumes
-      slot: slot && isPaused ? (template.slot ?? slot) : slot,
+      slot,
       isRedo: session?.status === 'completed',
       // Template indices; left out when the order is the template's own
       exerciseOrder: startOrderArg(order, templateExercises),
@@ -191,13 +193,15 @@ export function useWorkoutDetailScreen(
     equipment,
     session?.status,
     slot,
-    isPaused,
   ])
 
-  const notice: WorkoutNotice | null =
-    !template || isPhaseUnlocked
-      ? null
-      : lockedPhaseNotice(template.phase, !!reassessmentStatus?.reassessmentPending)
+  const notice: WorkoutNotice | null = !template
+    ? null
+    : !isPhaseUnlocked
+      ? lockedPhaseNotice(template.phase, !!reassessmentStatus?.reassessmentPending)
+      : moved
+        ? { text: SLOT_MOVED_MESSAGE }
+        : null
 
   const detail = template
     ? workoutDetailData({
