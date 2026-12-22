@@ -46,7 +46,9 @@ so each one waits for his tap.
 - **Backend first.** The plan reads production Convex's function list. If the
   app calls something production doesn't have, nothing ships and the run says
   what's missing. Deploy Convex (Azhar's yes each time); the next run ships it,
-  or re-run the workflow from its page on GitHub.
+  or re-run the workflow from its page on GitHub. The check compares function
+  names only, never arguments: an app that sends a new argument to a function
+  production already has is not held (`scripts/release/backend-check.mjs`).
 - **Approving a build.** GitHub shows "Review deployments" on the run's
   `Approve build` job, and on the GitHub app. Approving it lets `Start builds`
   push the tags (`testflight-…` and/or `android-preview-…`); the Expo GitHub app
@@ -241,6 +243,24 @@ Each step needs production approval, in this order:
 3. Update the App Store privacy answers: gender, linked to the athlete, used
    for app functionality, not for tracking. Update Play's data safety form too.
 4. Release the app.
+
+### First Run save rollout
+
+The app names the account in every plan save (`expectedClerkId`), so a save that
+waited offline can't land on whoever signed in meanwhile. An older server
+refuses the argument. The app doesn't retry without it: the save fails and the
+answers stay on the device.
+
+1. Deploy Convex from the merged commit (Azhar's yes). It adds
+   `userPrograms.saveStrengthTrainingExperience`, one optional intake field and
+   the optional `expectedClerkId` argument, with no data change. Installed apps
+   don't send the argument and save as before.
+2. The app follows by itself. Until step 1 the release holds, because production
+   lacks `saveStrengthTrainingExperience`. That name is all the hold checks: a
+   backend deployed from an earlier commit of the branch, with the function but
+   not the argument, would pass it and new sign-ups could not save.
+3. Don't roll Convex back past this once the app is out. Plan saves and the
+   Profile gender save would fail.
 
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
