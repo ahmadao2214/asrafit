@@ -15,8 +15,10 @@ appId: com.offseason.asrafit
     commands:
       - tapOn:
           id: warmup-skip
-- assertVisible:
-    id: execute-title
+- extendedWaitUntil:
+    visible:
+      id: execute-set-1-edit
+    timeout: 15000
 - tapOn:
     id: execute-set-1-edit
 - tapOn:
@@ -28,6 +30,6 @@ appId: com.offseason.asrafit
 # No hideKeyboard first: the tap has to land with the number pad still up
 - tapOn:
     id: execute-set-edit-primary
-- assertVisible:
-    id: execute-set-1-done
+# iPhone reads the set row as one button, so its Done tick has no id there
+- assertVisible: "Set 1, .*, no load, Done.*"
 - takeScreenshot: native-set-keypad-logged
