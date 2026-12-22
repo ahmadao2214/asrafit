@@ -8,9 +8,11 @@ import { useSessionReviewScreen } from '../../../../hooks/useSessionReviewScreen
 import { useAndroidBack } from '../../../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../../../hooks/useAthleteTheme'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../../lib/athleteTabs'
+import { returnToProgram } from '../../../../lib/programReturn'
 
 /**
- * A finished session's review, by session id. History opens it from a row;
+ * A finished session's review, by session id. History opens it from a row, and
+ * Program's Week and Month from a redo;
  * the workout detail's review shows only a workout's latest session.
  *
  * Reading only: there is no Do again here. To train the workout again the
@@ -35,6 +37,8 @@ function SessionReviewContent() {
 
   // Back to the tab by name, not router.back(): tabs keep no history
   const handleBack = useCallback(() => {
+    // Program keeps its scrubbed week for this return only
+    if (origin === 'program') returnToProgram()
     router.navigate(ATHLETE_TAB_ROUTES[origin] as never)
   }, [router, origin])
   useAndroidBack(handleBack)
