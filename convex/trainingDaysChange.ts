@@ -588,7 +588,7 @@ export function clearOfMoves(
   program: DaysProgram,
   intake: DaysIntake,
   moves: SavedMoves
-): { moved: DateOverride[]; startOn?: undefined } | { startOn: Date } {
+): { moved: DateOverride[]; startOn?: undefined } | { startOn: Date; moved?: undefined } {
   const schedule = trainingSchedule(program, intake)
   const first: ProgramWeek = { phase: program.currentPhase, week: 1 }
   const { held, weekStarts } = datesHeld(moves, schedule, first)
