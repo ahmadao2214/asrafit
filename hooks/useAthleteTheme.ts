@@ -9,11 +9,11 @@ import { useSportScheme } from './useSportScheme'
 
 /**
  * The athlete's sport and the device scheme, for the redesigned screens.
- * The sport comes from the program and follows it live (a change to the program sport repaints every screen without a restart); before there is a
+ * The sport comes from the program and follows it live (a change to the program sport reaches every screen without a restart); before there is a
  * program it is the default. While the program loads, the sport the athlete
  * last had stands in, and with none `sportPending` is true: the sport is not
  * known yet, so a screen shows its loading state instead of the default
- * sport's colour (#264).
+ * sport's court or mark (#264). The colours are the same for every sport.
  * Also returns the program state, which Convex shares with any other screen
  * that asks for it, and the athlete the exercise figure draws, which follows
  * the optional gender on Profile (`athleteForGender`). That value reveals
