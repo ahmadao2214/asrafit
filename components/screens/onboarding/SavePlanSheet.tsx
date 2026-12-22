@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Platform,
   Pressable,
@@ -69,6 +69,8 @@ export interface SavePlanFieldErrors {
 
 export interface SavePlanSheetProps {
   ageGroup?: AgeGroup
+  /** A new number when the sheet is for someone else: what was typed or agreed to goes. */
+  person?: number
   open: boolean
   onOpenChange: (open: boolean) => void
   sport?: Sport | string
@@ -443,6 +445,7 @@ function GenderField({
 
 function SavePlanSheetInner({
   ageGroup,
+  person = 0,
   open,
   onOpenChange,
   sport,
@@ -474,12 +477,16 @@ function SavePlanSheetInner({
   Omit<SavePlanSheetProps, 'open' | 'onOpenChange' | 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
   const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
-  const [accepted, setAccepted] = useState(false)
+  // The tick is kept with who agreed and to which wording, so no render can
+  // show one person's agreement as the next one's.
+  const agreement = `${person} ${ageGroup}`
+  const [acceptedFor, setAcceptedFor] = useState<string | null>(null)
+  const accepted = acceptedFor === agreement
   const [disclaimer, setDisclaimer] = useState(false)
   useEffect(() => {
-    setAccepted(false)
+    setAcceptedFor(null)
     setDisclaimer(false)
-  }, [open, ageGroup, signedInAs])
+  }, [open, agreement])
   const [email, setEmail] = useState(initialEmail)
   const [error, setError] = useState(initialError)
   const [code, setCode] = useState('')
@@ -487,6 +494,15 @@ function SavePlanSheetInner({
   // Name and password stay uncontrolled: re-rendering the sheet on every
   // keystroke dropped characters on iOS.
   const account = useRef({ name: '', password: '' })
+  const typedBy = useRef(person)
+  useLayoutEffect(() => {
+    if (typedBy.current === person) return
+    typedBy.current = person
+    account.current = { name: '', password: '' }
+    setEmail('')
+    setCode('')
+    setShowPassword(false)
+  }, [person])
 
   useEffect(() => {
     setEmail(initialEmail)
@@ -600,13 +616,14 @@ function SavePlanSheetInner({
             ageGroup={ageGroup}
             checked={accepted}
             onToggle={() => {
-              if (!isSubmitting) setAccepted((value) => !value)
+              if (!isSubmitting) setAcceptedFor(accepted ? null : agreement)
             }}
             onDisclaimer={() => setDisclaimer(true)}
           />
         ) : null}
         {step === 'choose' && onSelectGender ? (
           <GenderField
+            key={person}
             value={gender}
             onSelect={onSelectGender}
             disabled={!accepted || isSubmitting}

@@ -1,11 +1,13 @@
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { ConvexError } from 'convex/values'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { resetRouter, router } from '../../jest/firstRunRouteMocks'
 import { checkMonth, dayLabel, firstTrainingDate, seasonStartForWeeks } from '../../lib/firstRun'
 import { GENDER_REASON } from '../../lib/gender'
 import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
+import { ACCOUNT_MISMATCH } from '../../lib/accountMismatch'
 import * as appleSignIn from '../../lib/appleSignIn'
 import { ACCOUNT_CHANGED, ENROLLMENT_BLOCKED } from '../../hooks/useSavePlanSheet'
 
@@ -28,6 +30,8 @@ const mockClerk: {
 } = { user: null, session: null, signOut: jest.fn(async () => {}) }
 // The signed-in user the sheet sees through useUser
 let mockSignedIn: null | { id?: string; primaryEmailAddress: { emailAddress: string } } = null
+const mockUserListeners = new Set<() => void>()
+const mockClerkChanged = () => mockUserListeners.forEach((listener) => listener())
 const mockSignUp = {
   create: jest.fn(async (_args: unknown) => ({})),
   prepareEmailAddressVerification: jest.fn(async (_args: unknown) => ({})),
@@ -51,7 +55,16 @@ const mockStartSSOFlow = jest.fn()
 jest.mock('@clerk/clerk-expo', () => ({
   useSignUp: () => ({ isLoaded: true, signUp: mockSignUp, setActive: mockSetActive }),
   useSSO: () => ({ startSSOFlow: mockStartSSOFlow }),
-  useUser: () => ({ user: mockSignedIn }),
+  // Clerk tells its hooks when the user changes; `mockClerkChanged` does here.
+  useUser: () => ({
+    user: jest.requireActual('react').useSyncExternalStore(
+      (listener: () => void) => {
+        mockUserListeners.add(listener)
+        return () => mockUserListeners.delete(listener)
+      },
+      () => mockSignedIn
+    ),
+  }),
   useClerk: () => mockClerk,
 }))
 jest.mock('expo-auth-session', () => ({ makeRedirectUri: jest.fn(() => 'wanderfit://oauth') }))
@@ -687,6 +700,274 @@ describe('Save your plan', () => {
       expect(mockSetGender).not.toHaveBeenCalled()
       expect(mockSaveStrength).not.toHaveBeenCalled()
       await expectKept()
+    })
+  })
+
+  // Alice fills in the sheet, then Lee is the one signed in. The plan answers
+  // stay for Lee to save; nothing about Alice may.
+  describe('when someone else is signed in after the sheet was filled in', () => {
+    // Lee's own users row, when Lee already has one.
+    let leeRow: typeof mockAccount = null
+    const errors = jest.spyOn(console, 'error')
+    beforeEach(() => {
+      errors.mockImplementation(() => {})
+      leeRow = null
+      mockSetActive.mockImplementation(async ({ session }) => become('alice', session))
+      mockClerk.signOut.mockImplementation(async () => become('nobody'))
+    })
+    afterEach(() => {
+      mockSetActive.mockImplementation(async ({ session }) => signIn(session))
+      mockClerk.signOut.mockImplementation(async () => {})
+    })
+    afterAll(() => errors.mockRestore())
+
+    /** Clerk's live object and the user it renders with, together. */
+    function become(who: 'alice' | 'lee' | 'nobody', session = `sess_${who}`) {
+      if (who === 'nobody') {
+        mockClerk.session = null
+        mockClerk.user = null
+        mockSignedIn = null
+        return mockClerkChanged()
+      }
+      signIn(session)
+      mockAccount = who === 'lee' ? leeRow : null
+      if (who === 'lee')
+        mockClerk.user = {
+          id: 'user_2',
+          primaryEmailAddress: { emailAddress: 'lee@b.co' },
+          fullName: 'Lee Park',
+          firstName: 'Lee',
+        }
+      // The Clerk instance collects no name for an email sign-up.
+      else mockClerk.user = { ...mockClerk.user!, fullName: '', firstName: '' }
+      mockSignedIn = mockClerk.user
+      mockClerkChanged()
+    }
+    const becomes = (who: 'lee' | 'nobody') => act(async () => become(who))
+    const pickFemale = async () => {
+      await press('save-plan-accept')
+      await press('save-plan-gender')
+      await press('save-plan-gender-female')
+    }
+    const failOnce = () => mockCompleteIntake.mockRejectedValueOnce(new Error('offline'))
+    /** Alice's own account is made and her first save fails, so all her answers wait. */
+    const aliceWaits = async () => {
+      failOnce()
+      await pickFemale()
+      await signUpWithEmailCode('a@b.co', 'Alice')
+      expect(screen.getByText('Signed in as a@b.co')).toBeTruthy()
+      jest.clearAllMocks()
+    }
+    const sso = (
+      provider: string,
+      who: 'alice' | 'lee',
+      names = { firstName: '', lastName: '' }
+    ) => {
+      mockStartSSOFlow.mockImplementationOnce(async () => ({
+        createdSessionId: 'sess_sso',
+        setActive: async ({ session }: { session: string }) =>
+          become(who, who === 'lee' && provider !== 'own' ? 'sess_lee' : session),
+        signUp: { emailAddress: 'x@b.co', ...names },
+        authSessionResult: { type: 'success', url: 'wanderfit://oauth?rotating_token_nonce=n' },
+      }))
+    }
+
+    const routes: [string, () => Promise<void>][] = [
+      [
+        'the email code',
+        async () => {
+          mockSetActive.mockImplementationOnce(async () => become('lee'))
+          await pickFemale()
+          await signUpWithEmailCode('a@b.co', 'Alice')
+          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
+        },
+      ],
+      [
+        'the email code, with Lee on screen before it is done',
+        async () => {
+          mockSetActive.mockImplementationOnce(async () => {
+            become('lee')
+            await new Promise((resolve) => setTimeout(resolve, 0))
+          })
+          await pickFemale()
+          await signUpWithEmailCode('a@b.co', 'Alice')
+          await act(async () => new Promise((resolve) => setTimeout(resolve, 5)))
+          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
+        },
+      ],
+      ...['google', 'apple'].map((provider): [string, () => Promise<void>] => [
+        `${provider}, after starting with email`,
+        async () => {
+          sso(provider, 'lee', { firstName: 'Alice', lastName: 'Ray' })
+          await pickFemale()
+          await submitEmail()
+          await type('save-plan-name', 'Alice')
+          await press('save-plan-name-continue')
+          await press('save-plan-change-email')
+          await press(`save-plan-${provider}`)
+          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
+        },
+      ]),
+      [
+        'the check between two writes',
+        async () => {
+          await aliceWaits()
+          mockCreateUser.mockImplementationOnce(async () => {
+            become('lee')
+            return 'u1'
+          })
+          await press('save-plan-signed-in')
+          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
+        },
+      ],
+      [
+        'the server refusing the write',
+        async () => {
+          await aliceWaits()
+          mockCreateUser.mockImplementationOnce(async () => {
+            become('lee')
+            throw new ConvexError(ACCOUNT_MISMATCH)
+          })
+          await press('save-plan-signed-in')
+          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
+        },
+      ],
+      [
+        'a save that finished for Alice',
+        async () => {
+          await aliceWaits()
+          mockCompleteIntake.mockImplementationOnce(async () => {
+            become('lee')
+            return { keptExistingProgram: false, intakeResponseId: 'intake_1' }
+          })
+          await press('save-plan-signed-in')
+          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
+        },
+      ],
+      [
+        'Use a different account',
+        async () => {
+          await aliceWaits()
+          await press('save-plan-switch-account')
+          expect(screen.getByTestId('save-plan-email-input').props.value).toBe('')
+          await becomes('lee')
+        },
+      ],
+      [
+        'another tab, straight from Alice',
+        async () => {
+          await aliceWaits()
+          await becomes('lee')
+        },
+      ],
+      [
+        'another tab, before Alice has an account',
+        async () => {
+          await pickFemale()
+          await submitEmail()
+          await type('save-plan-name', 'Alice')
+          await press('save-plan-name-continue')
+          await becomes('lee')
+        },
+      ],
+    ]
+
+    describe.each(routes)('through %s', (_route, takeOver) => {
+      const leeTakesOver = async (row: typeof mockAccount) => {
+        leeRow = row
+        const enabled = jest.spyOn(appleSignIn, 'isAppleSignInEnabled').mockReturnValue(true)
+        await show()
+        await takeOver()
+        enabled.mockRestore()
+        jest.clearAllMocks()
+        // Nothing of Alice's is on screen, and her tick isn't Lee's.
+        expect(screen.getByText('Signed in as lee@b.co')).toBeTruthy()
+        expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(false)
+        expect(screen.queryByTestId('save-plan-gender-value')).toBeNull()
+        expect(screen.queryByTestId('save-plan-gender-female')).toBeNull()
+        await press('save-plan-signed-in')
+        expect(mockCreateUser).not.toHaveBeenCalled()
+        expect(mockRecordTerms).not.toHaveBeenCalled()
+      }
+
+      it('makes a new account with its own name and no gender', async () => {
+        await leeTakesOver(null)
+        await press('save-plan-accept')
+        await press('save-plan-signed-in')
+        expect(mockCreateUser.mock.calls).toEqual([
+          [expect.objectContaining({ clerkId: 'user_2', email: 'lee@b.co', name: 'Lee Park' })],
+        ])
+        expect(mockCompleteIntake.mock.calls).toEqual([
+          [expect.objectContaining({ sportId: 'basketball', expectedClerkId: 'user_2' })],
+        ])
+        expect(mockSetGender).not.toHaveBeenCalled()
+        expect(router.replace).toHaveBeenCalled()
+      })
+
+      it('leaves an existing account its own name and gender', async () => {
+        await leeTakesOver({ _id: 'u2' })
+        await press('save-plan-accept')
+        await press('save-plan-signed-in')
+        expect(mockCreateUser).not.toHaveBeenCalled()
+        expect(mockRecordTerms.mock.calls).toEqual([
+          [expect.objectContaining({ expectedClerkId: 'user_2' })],
+        ])
+        expect(mockSetGender).not.toHaveBeenCalled()
+        expect(router.replace).toHaveBeenCalled()
+      })
+    })
+
+    it('keeps the name, gender and agreement for a retry on the same account', async () => {
+      await show()
+      await aliceWaits()
+      expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(true)
+      await press('save-plan-signed-in')
+      expect(mockCreateUser).toHaveBeenCalledWith(
+        expect.objectContaining({ clerkId: 'user_1', name: 'Alice' })
+      )
+      expect(mockSetGender.mock.calls).toEqual([[{ gender: 'female', expectedClerkId: 'user_1' }]])
+      expect(router.replace).toHaveBeenCalled()
+    })
+
+    it('retries a Google account under its own name, not one typed for email before', async () => {
+      await show()
+      await press('save-plan-accept')
+      await submitEmail()
+      await type('save-plan-name', 'Alice')
+      await press('save-plan-name-continue')
+      await press('save-plan-change-email')
+      sso('own', 'lee')
+      failOnce()
+      await press('save-plan-google')
+      await press('save-plan-signed-in')
+      expect(mockCreateUser.mock.calls.map(([args]) => (args as { name: string }).name)).toEqual([
+        'Lee Park',
+        'Lee Park',
+      ])
+    })
+
+    it('starts the name and password empty for whoever signs up next', async () => {
+      mockSignUp.create.mockResolvedValue({ missingFields: ['password'] })
+      try {
+        await show()
+        await submitEmail()
+        await type('save-plan-name', 'Alice')
+        await type('save-plan-password', 'alice-secret')
+        await press('save-plan-show-password')
+        await becomes('lee')
+        await press('save-plan-switch-account')
+        await submitEmail('new@b.co')
+        expect(screen.getByTestId('save-plan-name').props.defaultValue).toBe('')
+        expect(screen.getByTestId('save-plan-password').props.defaultValue).toBe('')
+        expect(screen.getByTestId('save-plan-password').props.secureTextEntry).toBe(true)
+        await press('save-plan-create')
+        expect(mockSignUp.create).toHaveBeenCalledTimes(2)
+        expect(mockSignUp.create).not.toHaveBeenCalledWith(
+          expect.objectContaining({ password: 'alice-secret' })
+        )
+      } finally {
+        mockSignUp.create.mockResolvedValue({})
+      }
     })
   })
 

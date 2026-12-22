@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Builder · What is typed, picked or ticked on Save your plan belongs to one person. It stays for a retry on the account made there and is wiped when anyone else is signed in, they sign out, or a save is refused for the account · The next account got the first person's name and gender. The plan answers stay, the age group included; whether that should ask again is open.
 - 2026-12-21 · Builder · `createUser`, `recordTermsAcceptance`, `completeIntake` and `setGender` refuse a write that names another account than the caller's (`expectedClerkId`, optional) · Convex sends a write queued offline as whoever is signed in by then. The new app always sends it and never retries without it; the release hold covers the order (docs/BUILDS.md, First Run save rollout).
 - 2026-12-21 · Builder · Tests that need React Native Web run in a third Jest project, `browser` (`*.browser.test.tsx`) · The birth wheel's Enter key picked a year on key up, which only the real web build of `Pressable` does.
 - 2026-12-21 · First Run · One court stays up through every question and finishes by itself over a short summary (`FIRST_RUN_SPEC.md`). Edits from that summary come straight back and send no step analytics, so they don't count as a second trip through the funnel. Gear is step four; about and reveal move up one analytics index.

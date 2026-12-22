@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useClerk, useSignUp, useSSO, useUser } from '@clerk/clerk-expo'
@@ -59,13 +59,39 @@ export function useSavePlanSheet({
   const completedFor = useRef<string | null>(null)
   const wasOpen = useRef(false)
   const hasDraft = !!draft
-  // The answer belongs to whoever was signed in, so it goes when they do, even
-  // from another tab. One picked signed out stays for the account made here.
+  const reset = () => {
+    setError('')
+    setFieldErrors({})
+    setAccountExists(false)
+  }
+
+  // What was typed, picked and agreed to belongs to one person: the account
+  // signed in, or whoever is making one here. It goes when anyone else is
+  // signed in or they sign out, even from another tab. The plan draft stays.
   const accountId = clerkUser?.id
-  const lastAccount = useRef(accountId)
-  useEffect(() => {
-    if (lastAccount.current && lastAccount.current !== accountId) setGender(undefined)
-    lastAccount.current = accountId
+  const owner = useRef(accountId)
+  const sessionMadeHere = useRef<string | null>(null)
+  const [person, setPerson] = useState(0)
+  const forgetPerson = () => {
+    owner.current = clerk.user?.id
+    sessionMadeHere.current = null
+    setPerson((n) => n + 1)
+    setEmail('')
+    setCodeSentTo('')
+    setName('')
+    setGender(undefined)
+    // A save under way still ends by itself.
+    setStep((now) => (now === 'saving' ? now : 'choose'))
+    reset()
+  }
+  // Before anything can be pressed: no render shows the next account with the
+  // last one's fields.
+  useLayoutEffect(() => {
+    if (owner.current === accountId) return
+    const madeHere = !owner.current && !!accountId && clerk.session?.id === sessionMadeHere.current
+    if (!madeHere) forgetPerson()
+    owner.current = accountId
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new account matters
   }, [accountId])
   useEffect(() => {
     if (open && !wasOpen.current) analytics.trackFirstRunSaveSheetOpened({ has_draft: hasDraft })
@@ -94,12 +120,6 @@ export function useSavePlanSheet({
       !!draft && status?.restricted === false && isComplete(draft.answers) && ageCheckMatches(draft)
     if (!allowed) setError(ENROLLMENT_BLOCKED)
     return !allowed
-  }
-
-  const reset = () => {
-    setError('')
-    setFieldErrors({})
-    setAccountExists(false)
   }
 
   /**
@@ -147,6 +167,7 @@ export function useSavePlanSheet({
       await clear()
     } catch (err) {
       console.error('Saving the plan failed')
+      if (err instanceof AccountChangedError) return showAccountChanged()
       setError(savePlanErrorMessage(err))
       // The account exists by now, so the first step offers "Save to this account" to retry.
       setStep('choose')
@@ -161,6 +182,7 @@ export function useSavePlanSheet({
     makeActive: (params: { session: string | null }) => Promise<void>,
     session: string | null
   ): Promise<string> => {
+    sessionMadeHere.current = session
     await makeActive({ session })
     const id = session && clerk.session?.id === session ? clerk.user?.id : undefined
     if (!id) throw new AccountChangedError()
@@ -168,6 +190,7 @@ export function useSavePlanSheet({
   }
 
   const showAccountChanged = () => {
+    forgetPerson()
     setError(ACCOUNT_CHANGED)
     // "Save to this account" is there, with the account that is signed in now.
     setStep('choose')
@@ -189,9 +212,12 @@ export function useSavePlanSheet({
       }
       const clerkId = await activate(result.setActive!, sessionId)
       const su = result.signUp
+      const ssoName = `${su?.firstName ?? ''} ${su?.lastName ?? ''}`.trim()
+      // Also for a retry, in place of a name typed for an email sign-up before.
+      setName(ssoName)
       await finish(strategy === 'oauth_google' ? 'google' : 'apple', clerkId, {
         email: su?.emailAddress ?? undefined,
-        name: `${su?.firstName ?? ''} ${su?.lastName ?? ''}`.trim() || undefined,
+        name: ssoName || undefined,
       })
     } catch (err) {
       if (err instanceof AccountChangedError) return showAccountChanged()
@@ -305,6 +331,7 @@ export function useSavePlanSheet({
 
   return {
     open,
+    person,
     gender,
     onSelectGender: setGender,
     ageGroup: draft?.answers.ageGroup,
@@ -314,7 +341,8 @@ export function useSavePlanSheet({
       if (step === 'saving') return
       setOpen(next)
     },
-    step,
+    // The sign-up steps are for someone without an account.
+    step: clerkUser && !busy && step !== 'saving' ? 'choose' : step,
     initialEmail: email,
     codeSentTo: codeSentTo || email,
     initialError: error,
