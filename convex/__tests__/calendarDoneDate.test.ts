@@ -329,12 +329,28 @@ describe('a finished workout and the rest of the calendar', () => {
     expect(rows.map((w) => w.date)).toEqual(['2030-04-13'])
   })
 
+  it('one done exactly two weeks after the plan ends still shows', async () => {
+    // The last workout is planned for day 88
+    for (const on of [101, 102, 103]) {
+      const { shown } = await setup([{ workout: 'W1D1', on }])
+      const rows = (await shown(on)).filter((w) => w.name === 'W1D1')
+      expect(rows.map((w) => w.date)).toEqual([iso(on)])
+    }
+  })
+
+  it('sends only days that hold a workout, in date order', async () => {
+    const { shown } = await setup([{ workout: 'W1D1', on: 20 }])
+    const dates = (await shown(20)).map((w) => w.date)
+    expect(dates).toEqual([...dates].sort())
+    expect(dates).toContain(iso(20))
+  })
+
   it('one done years later adds its own day, not every day until then', async () => {
     // A Convex object holds at most 1,024 fields
     const { shown, dayCount } = await setup([{ workout: 'W1D1', on: 7 + 3 * 365 }])
     const rows = (await shown(7 + 3 * 365)).filter((w) => w.name === 'W1D1')
     expect(rows.map((w) => w.date)).toEqual([iso(7 + 3 * 365)])
-    expect(await dayCount(7 + 3 * 365)).toBeLessThan(200)
+    expect(await dayCount(7 + 3 * 365)).toBe(36)
   })
 
   it('marks a Redo as history, so it can’t stand in for a planned workout', async () => {

@@ -855,7 +855,7 @@ export const getFullProgramCalendar = query({
       ? `${inProgressSlot.phase}-${inProgressSlot.week}-${inProgressSlot.day}`
       : undefined
 
-    // Build calendar data for ALL dates
+    // Build calendar data
     const calendarData: Record<
       string,
       {
@@ -885,27 +885,12 @@ export const getFullProgramCalendar = query({
       }
     > = {}
 
-    // Generate dates from 2 weeks before program start to 2 weeks after end
-    const bufferDays = 14
-    const startDate = addDays(programStartDate, -bufferDays)
-    const endDate = addDays(programEndDate, bufferDays)
-
-    // Initialize calendar with empty days
-    let currentDate = startDate
-    while (currentDate <= endDate) {
-      const dateISO = formatDateISO(currentDate)
-      calendarData[dateISO] = {
-        date: dateISO,
-        workouts: [],
-      }
-      currentDate = addDays(currentDate, 1)
-    }
-    // Work done after the last of those days adds just the day it was done
-    for (const { completedAt } of completion.logged) {
-      if (!completedAt) continue
-      const date = formatDateISO(athleteDate(completedAt, args))
-      if (date > formatDateISO(endDate)) calendarData[date] ??= { date, workouts: [] }
-    }
+    // Only days that hold a workout are sent, and screens read any other day as
+    // empty: a Convex object holds at most 1,024 fields, fewer than the days
+    // from a plan's start to work done years later. Nothing shows from more
+    // than two weeks before the start.
+    const firstDateISO = formatDateISO(addDays(programStartDate, -14))
+    const workoutsOn = (date: string) => (calendarData[date] ??= { date, workouts: [] }).workouts
 
     // Iterate through all workout slots and place them on their effective dates
     // This approach respects dateOverrides (workouts can be moved to any day).
@@ -936,8 +921,7 @@ export const getFullProgramCalendar = query({
           const doneOn = doneDateISO(doneBy, program, args)
           const effectiveDateISO = doneOn ?? plannedDateISO
 
-          // Skip if date is outside our range
-          if (!calendarData[effectiveDateISO]) continue
+          if (effectiveDateISO < firstDateISO) continue
 
           const template = isLocked ? completion.defaultAt(slot) : completion.workoutAt(slot)
 
@@ -954,7 +938,7 @@ export const getFullProgramCalendar = query({
               isInProgress && inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
             const ownSession = doneBy ?? (openHere ? inProgressSession : null)
 
-            calendarData[effectiveDateISO].workouts.push({
+            workoutsOn(effectiveDateISO).push({
               templateId: template._id.toString(),
               name: template.name,
               phase: slot.phase,
@@ -991,8 +975,8 @@ export const getFullProgramCalendar = query({
     for (const session of completion.logged) {
       if (session.completedAt && !placedSessions.has(session._id)) {
         const completionDateISO = formatDateISO(athleteDate(session.completedAt, args))
-        if (calendarData[completionDateISO]) {
-          const alreadyAdded = calendarData[completionDateISO].workouts.some(
+        if (completionDateISO >= firstDateISO) {
+          const alreadyAdded = calendarData[completionDateISO]?.workouts.some(
             (w) => w.isCompleted && w.templateId === session.templateId.toString()
           )
           if (!alreadyAdded) {
@@ -1000,7 +984,7 @@ export const getFullProgramCalendar = query({
               (t) => t._id.toString() === session.templateId.toString()
             )
             if (template) {
-              calendarData[completionDateISO].workouts.push({
+              workoutsOn(completionDateISO).push({
                 templateId: template._id.toString(),
                 name: template.name,
                 phase: template.phase as Phase,
@@ -1026,7 +1010,10 @@ export const getFullProgramCalendar = query({
     const totalWorkouts = PHASE_ORDER.length * weeksPerPhase * trainingDays.length
 
     return {
-      calendarData,
+      // In date order
+      calendarData: Object.fromEntries(
+        Object.entries(calendarData).sort(([a], [b]) => (a < b ? -1 : 1))
+      ),
       programStartDate: formatDateISO(programStartDate),
       programEndDate: formatDateISO(programEndDate),
       trainingDays,
