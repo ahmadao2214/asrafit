@@ -1,11 +1,21 @@
-import React, { useState } from 'react'
-import { Platform, Pressable, TextInput, type TextInputProps } from 'react-native'
+import React, { useContext, useEffect, useState } from 'react'
+import {
+  Platform,
+  Pressable,
+  Text as NativeText,
+  TextInput,
+  type TextInputProps,
+  type TextLayoutEvent,
+  type TextStyle,
+  View,
+} from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../lib/spaceScale'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
 import {
   Caption,
   MUTED_OPACITY,
+  SheetCaretContext,
   Supporting,
   hexWithAlpha,
   spaceActivates,
@@ -20,6 +30,63 @@ export function FieldLabel({ children, nativeID }: { children: string; nativeID?
     <Supporting fontWeight="600" nativeID={nativeID}>
       {children}
     </Supporting>
+  )
+}
+
+/** Keeps an empty last line, or an empty draft, as a line of its own. */
+const ZERO_WIDTH_SPACE = '\u200B'
+
+/**
+ * Tells the sheet which line of a long field the caret is on. Android has no event for
+ * it, so this lays out the whole draft, unseen, in the field's own type and width, and
+ * counts characters through the lines it wrapped into. Counting works for text without
+ * spaces too, such as Chinese or a long link.
+ */
+function CaretLineProbe({
+  text,
+  caret,
+  style,
+}: {
+  text: string
+  caret: number
+  style: TextStyle & { paddingTop: number }
+}) {
+  const caretLineRef = useContext(SheetCaretContext)
+  const [lines, setLines] = useState<TextLayoutEvent['nativeEvent']['lines']>([])
+  const { paddingTop } = style
+  useEffect(() => {
+    if (!caretLineRef) return
+    let end = 0
+    // At a wrap, the caret is drawn at the start of the next line.
+    const line = lines.find(({ text: drawn }) => caret < (end += drawn.length)) ?? lines.at(-1)
+    caretLineRef.current = line
+      ? { top: paddingTop + line.y, bottom: paddingTop + line.y + line.height }
+      : null
+    return () => {
+      caretLineRef.current = null
+    }
+  }, [caretLineRef, lines, caret, paddingTop])
+  if (!caretLineRef) return null
+  return (
+    // Android ignores pointerEvents on text itself. Without this view, a tap on a line
+    // under the probe counts as a tap outside the field, and the sheet closes the keyboard.
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      pointerEvents="none"
+      style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
+    >
+      <NativeText
+        testID="caret-line-probe"
+        textBreakStrategy="simple"
+        maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+        onTextLayout={(event) => setLines(event.nativeEvent.lines)}
+        style={style}
+      >
+        {text + ZERO_WIDTH_SPACE}
+      </NativeText>
+    </View>
   )
 }
 
@@ -65,6 +132,8 @@ export function FeedbackField({
   const type = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.running)
   const [focused, setFocused] = useState(false)
   const [initialValue] = useState(value)
+  const [caret, setCaret] = useState(0)
+  const tracksCaret = Platform.OS === 'android' && androidUncontrolled && multiline
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
   const stroke = focused ? 2 : 1
   const remaining = maxLength === undefined ? undefined : maxLength - value.length
@@ -86,10 +155,15 @@ export function FeedbackField({
         accessibilityLabel={label}
         aria-label={label}
         multiline={multiline}
-        numberOfLines={multiline ? 4 : 1}
+        // On Android this is a cap. Longer text would scroll inside the field, which then keeps
+        // drags from the sheet and moves its lines. minHeight already gives four lines.
+        numberOfLines={tracksCaret ? undefined : multiline ? 4 : 1}
         textAlignVertical={multiline ? 'top' : 'center'}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
+        onSelectionChange={
+          tracksCaret ? (event) => setCaret(event.nativeEvent.selection.end) : undefined
+        }
         maxFontSizeMultiplier={MAX_FONT_SCALE.running}
         {...inputProps}
         style={{
@@ -108,6 +182,20 @@ export function FeedbackField({
           ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
         }}
       />
+      {tracksCaret && focused ? (
+        <CaretLineProbe
+          text={value}
+          caret={caret}
+          style={{
+            // The field's stroke and padding together, which stay the same on focus
+            paddingHorizontal: SPACE[4] + 1,
+            paddingTop: SPACE[3] + 1,
+            fontFamily: 'PlusJakartaSans',
+            fontSize: type.fontSize,
+            lineHeight: type.lineHeight,
+          }}
+        />
+      ) : null}
       {countdownFrom !== undefined && remaining !== undefined && remaining <= countdownFrom ? (
         <Caption numeric text="right" testID={`${testID}-remaining`}>
           {`${remaining} characters left`}

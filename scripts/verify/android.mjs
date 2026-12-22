@@ -34,6 +34,7 @@ const nativeFlowDir = path.join(root, '.maestro/native')
 // starts signed out. Seeded modes go through persona create, like the web
 // runner. The other native flows join once their setup is automated.
 export const ANDROID_FLOWS = {
+  'feedback-keyboard': 'onboarded',
   'native-launch': null,
   'oauth-return': null,
   'sign-in': 'onboarded',
