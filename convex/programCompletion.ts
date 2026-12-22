@@ -291,6 +291,16 @@ export async function loadProgramCompletion(
       const id = templateAt(slot)
       return id ? byId.get(id) : undefined
     },
+    /**
+     * The workout to save when this slot's moves to another slot. An open
+     * workout from before a level change moves with its session; the pick is
+     * the same workout at the level now, for when the athlete discards it.
+     */
+    pickToSave: (slot: SlotRef): Id<'program_templates'> | undefined => {
+      const id = templateAt(slot)
+      const held = id && heldByLevel.has(slotKey(slot)) ? byId.get(id) : undefined
+      return (held && defaults.get(slotKey(held))?._id) ?? id
+    },
     /** Completed sessions that count as progress (no Redos, this block only). */
     sessions: counted,
     /** Every workout logged in this block, Redos included (for history). */

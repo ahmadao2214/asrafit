@@ -1,5 +1,5 @@
 import { ConvexError } from 'convex/values'
-import { api } from '../_generated/api'
+import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { LEVEL_UNAVAILABLE_MESSAGE, skillLevelFromYears } from '../programShape'
 import { YEARS_CHOICES, yearsForChoice, type YearsChoice } from '../../lib/firstRun'
@@ -280,6 +280,51 @@ describe('changeExperience: what stays', () => {
     await athlete.changeTo('new')
     await athlete.me.mutation(api.gppWorkoutSessions.abandonSession, { sessionId })
     expect((await athlete.today(8))?.name).toBe('Novice W1D1')
+  })
+
+  describe.each(['3+', 'new'] as const)('a swap of the open workout after a move to %s', (to) => {
+    const level = skillLevelFromYears(yearsForChoice(to))
+    const swapOpen = async () => {
+      const athlete = await setup()
+      const { sessionId } = await athlete.start('W1D1', 7)
+      await athlete.changeTo(to)
+      const swap = {
+        clerkId: 'clerk_d',
+        slotA: { phase: 'GPP' as const, week: 1, day: 1 },
+        slotB: { phase: 'GPP' as const, week: 1, day: 2 },
+      }
+      const { version } = await athlete.t.query(internal.chatHands.previewSwap, swap)
+      const saved = await athlete.t.mutation(internal.chatHands.commitSwap, {
+        ...swap,
+        version: version!,
+        accepted: true,
+      })
+      expect(saved.written).toBe(true)
+      return { ...athlete, sessionId }
+    }
+
+    it('moves it with its slot, and finishes it there', async () => {
+      const athlete = await swapOpen()
+      expect(await firstWeek(athlete, 8)).toEqual([`7 ${level} W1D2`, '9 W1D1', `11 ${level} W1D3`])
+      await athlete.finish(athlete.sessionId)
+      expect(await firstWeek(athlete, 8)).toEqual([
+        `7 ${level} W1D2`,
+        '8 W1D1 done',
+        `11 ${level} W1D3`,
+      ])
+    })
+
+    it('keeps the swap at the new level once it is discarded', async () => {
+      const athlete = await swapOpen()
+      const { sessionId } = athlete
+      await athlete.me.mutation(api.gppWorkoutSessions.abandonSession, { sessionId })
+      expect(await firstWeek(athlete, 8)).toEqual([
+        `7 ${level} W1D2`,
+        `9 ${level} W1D1`,
+        `11 ${level} W1D3`,
+      ])
+      expect((await athlete.shown(8)).filter((w) => !w.name.startsWith(level))).toEqual([])
+    })
   })
 
   it("keeps the athlete's swaps, with the same workouts at the new level", async () => {
