@@ -251,8 +251,10 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
     const mine = cached && isTheirs(cached, account) ? withoutStaleAge(cached) : null
     let next = stored ?? mine ?? cached ?? fresh()
     if (mine && stored) {
-      if (!isTheirs(stored, account)) next = mine
-      else if (unread) {
+      if (!isTheirs(stored, account)) {
+        // The same start time means these answers are already the other account's.
+        if (mine.account || mine.firstLaunchAt !== stored.firstLaunchAt) next = mine
+      } else if (unread) {
         // Storage is back: keep what it holds, plus anything answered meanwhile.
         next = { ...stored, answers: { ...stored.answers, ...mine.answers } }
         if (mine.ageCheckedAfter) next.ageCheckedAfter = mine.ageCheckedAfter

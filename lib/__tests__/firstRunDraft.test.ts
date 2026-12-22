@@ -303,6 +303,16 @@ describe('answers that belong to one account', () => {
     expect(stored()).toEqual(mine)
   })
 
+  it('doesn’t give a second tab’s copy to the next account once somebody has taken it', async () => {
+    const { open, stored } = device()
+    const [tab, asleep] = [open(), open()]
+    await tab.save(alice, null)
+    await asleep.load(null)
+    await tab.load('alice')
+    expect(isTheirs(await asleep.load('bob'), 'bob')).toBe(false)
+    expect(stored()).toMatchObject({ ...alice, account: 'alice' })
+  })
+
   it('takes nothing from the first account once the next one has started', async () => {
     const { open, stored } = device()
     const store = open()
