@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect } from 'react'
 import { scheduleOnRN } from 'react-native-worklets'
 import { MOTION } from '../../lib/motion'
-import { sportTheme } from '../../lib/sportTokens'
+import { LAUNCH_COPPER, sportTheme } from '../../lib/sportTokens'
 import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import { SplashMark, useSplashDraw } from './SplashMark'
 import Svg, { Path } from 'react-native-svg'
@@ -25,9 +25,9 @@ import Animated, {
  * null = Daybreak only. Both exits run 180 ms; the parent unmounts afterwards.
  */
 
-const brand = sportTheme('basketball', 'chalkboard')
-const BASE = brand.instrumentBackground.hex
-const COPPER = brand.marker.hex
+const BASE = sportTheme('basketball', 'chalkboard').instrumentBackground.hex
+// The strands leave the drawn F, so they match its copper, not the app's accent.
+const COPPER = LAUNCH_COPPER.chalkboard
 
 export const LAUNCH_EXIT_MS = MOTION.instrumentMs
 

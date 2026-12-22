@@ -1,11 +1,11 @@
 import { maxChroma, oklchToHex } from '../../oklch'
-import { resolveSportSlug, sportTheme, type Scheme } from '../../sportTokens'
+import { DEFAULT_SPORT, resolveSportSlug, sportTheme, type Scheme } from '../../sportTokens'
 import { hexRgb } from '../palette'
 import { DEFAULT_SKIN_TONE, skinToneHexes, type SkinTone } from '../skinTone'
 import { musclesForExercise, CHALK_MUSCLE_REGIONS } from './muscles'
 
 /** Display-referred sRGB in the shader's Palette order. Skin and kit stay
- * constant across boards. Only the outline needs to change on white paper. */
+ * constant across boards. Only the outline changes on white paper. */
 export const CHALK_PALETTE_FLOATS = 19 * 4
 
 function pigment(lightness: number, chroma: number, hue: number) {
@@ -23,6 +23,12 @@ const kit = [
 const trim = pigment(0.19, 0.03, 262)
 const sole = pigment(0.965, 0.009, 242)
 
+// Working muscle is the chalkboard pen on both boards, so it stands clear of every
+// skin tone and the navy kit. The hatch is a step lighter, over dark fabric.
+const pen = sportTheme(DEFAULT_SPORT, 'chalkboard').marker
+const primary = hexRgb(pen.hex)
+const hatch = pigment(0.74, 0.16, pen.h)
+
 export function chalkPalette(
   slug: string,
   sport: string,
@@ -30,14 +36,11 @@ export function chalkPalette(
   skinTone: SkinTone = DEFAULT_SKIN_TONE
 ): Float32Array {
   const athlete = [...skinToneHexes(skinTone).map(hexRgb), ...kit]
-  const { instrumentBackground, marker } = sportTheme(resolveSportSlug(sport), scheme)
+  const { instrumentBackground } = sportTheme(resolveSportSlug(sport), scheme)
   const paper = scheme === 'whiteboard'
   const muscles = musclesForExercise(slug)
   const flags = (names: readonly string[]) =>
     CHALK_MUSCLE_REGIONS.map((name) => Number(names.includes(name)))
-  // Muscle paint follows the sport pen's hue. The hatch sits over dark fabric.
-  const primary = pigment(paper ? 0.46 : 0.51, 0.124, marker.h)
-  const hatch = pigment(0.785, 0.133, marker.h)
   return new Float32Array([
     ...hexRgb(instrumentBackground.hex),
     Number(paper),

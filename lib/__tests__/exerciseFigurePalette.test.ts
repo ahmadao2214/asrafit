@@ -1,4 +1,4 @@
-import { blendHex, ALL_SPORTS, HUE, SCHEMES, sportTheme } from '../sportTokens'
+import { blendHex, ALL_SPORTS, SCHEMES, sportTheme } from '../sportTokens'
 import { channels } from '../oklch'
 import {
   DARK_SEAM_LUMA,
@@ -12,21 +12,6 @@ import {
   PALETTE_FLOATS,
   slotLuma,
 } from '../exerciseFigure/palette'
-
-/** The sports whose plain jersey reads too close to the skin on the Chalkboard (spec §4.3). */
-const BOOSTED = [
-  'basketball',
-  'baseball',
-  'cricket',
-  'football',
-  'pickleball',
-  'softball',
-  'tennis',
-  'track-sprints-jumps',
-  'ultimate-frisbee',
-  'weightlifting',
-  'wrestling',
-]
 
 const combos = SCHEMES.flatMap((scheme) => ALL_SPORTS.map((sport) => [sport, scheme] as const))
 
@@ -85,32 +70,7 @@ describe('deriveFigurePalette', () => {
     )
   })
 
-  it('boosts exactly the warm and tan sports on the Chalkboard, and none on the Whiteboard', () => {
-    const boosted = (scheme: (typeof SCHEMES)[number]) =>
-      ALL_SPORTS.filter((sport) => {
-        const theme = sportTheme(sport, scheme)
-        const raw = lerpHex(theme.marker.hex, '#ffffff', scheme === 'chalkboard' ? 0.14 : 0.08)
-        return deriveFigurePalette(sport, scheme).top !== raw
-      }).sort()
-    expect(boosted('chalkboard')).toEqual([...BOOSTED].sort())
-    expect(boosted('whiteboard')).toEqual([])
-  })
-
-  it('gives a boosted sport its own hue, slate shorts and a matching sole', () => {
-    const hues = new Set<number>()
-    for (const sport of BOOSTED) {
-      const p = deriveFigurePalette(sport, 'chalkboard')
-      expect([sport, p.shorts, p.sole]).toEqual([sport, '#303642', p.top])
-      const h = channels(p.top).h
-      // within a few degrees of the sport's hue (hex rounding)
-      const diff = Math.abs(((h - HUE[sport as keyof typeof HUE] + 540) % 360) - 180)
-      expect([sport, diff < 3]).toEqual([sport, true])
-      hues.add(Math.round(h))
-    }
-    expect(hues.size).toBe(BOOSTED.length)
-  })
-
-  it('takes an unboosted sport from its marker: lifted jersey, deepened shorts, marker sole', () => {
+  it('takes the kit from the accent: lifted jersey, deepened shorts, accent sole', () => {
     const theme = sportTheme('soccer', 'whiteboard')
     const p = deriveFigurePalette('soccer', 'whiteboard')
     expect(p.top).toBe(lerpHex(theme.marker.hex, '#ffffff', 0.08))
@@ -156,13 +116,18 @@ describe('deriveFigurePalette', () => {
       sole: '#456789',
       sock: '#56789a',
     }
-    expect(deriveFigurePalette('basketball', 'chalkboard', kit)).toEqual({ ...base, ...kit })
+    expect(deriveFigurePalette('basketball', 'chalkboard', kit)).toEqual({
+      ...base,
+      ...kit,
+    })
     expect(deriveFigurePalette('basketball', 'chalkboard', { shoe: '#ff0000' })).toEqual({
       ...base,
       shoe: '#ff0000',
     })
     // explicit undefined in overrides must preserve derived defaults and pack cleanly
-    const withUndef = deriveFigurePalette('basketball', 'chalkboard', { shoe: undefined })
+    const withUndef = deriveFigurePalette('basketball', 'chalkboard', {
+      shoe: undefined,
+    })
     expect(withUndef).toEqual(base)
     expect(() => packPalette(withUndef)).not.toThrow()
   })
