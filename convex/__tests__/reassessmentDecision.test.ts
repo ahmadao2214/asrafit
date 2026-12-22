@@ -487,10 +487,11 @@ describe('end-of-block check-in', () => {
     })
 
     const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+    // The planned date: a done workout shows on the day it was done
     const dateOf = (phase: string) =>
-      Object.values(calendar!.calendarData).find((d) =>
-        d.workouts.some((w) => w.phase === phase && w.week === 1 && w.day === 1)
-      )!.date
+      Object.values(calendar!.calendarData)
+        .flatMap((d) => d.workouts.map((w) => ({ ...w, planned: w.plannedDate ?? d.date })))
+        .find((w) => w.phase === phase && w.week === 1 && w.day === 1)!.planned
     const startOfToday = new Date()
     startOfToday.setHours(0, 0, 0, 0)
     const daysFromToday = (iso: string) =>

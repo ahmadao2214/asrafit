@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-21 · Azhar · A finished workout shows once on the calendar, on the day it was done, and leaves its planned day free. A plan week keeps its planned dates (#266, `docs/profile-progression/TRAINING_DAYS.md`).
 - 2026-12-21 · Azhar · Show athlete names on a private founder page at app.asrafit.app/founders, for the two founders only · tapping a count should show who is behind it. Names are joined on our server and never sent to PostHog.
 - 2026-12-21 · Builder · The founder page is static files in `public/founders`, not an app route · it stays out of the phone apps and shares the web app's sign-in. It asks for an emailed code every 12 hours, reads finished workouts from Convex so athletes with analytics off still count, and shows Unknown when a service can't be checked (docs/FOUNDER_PAGE.md).
 - 2026-12-20 · #250 · Keep the figure skin tone on the device per athlete (SecureStore, localStorage on web), not in Convex · It is a display preference; on-device storage needs no schema change or migration and never leaves the phone. Tones A–E run lightest first with B second; A, C, D, E are first-pass values awaiting the on-board visual check.
