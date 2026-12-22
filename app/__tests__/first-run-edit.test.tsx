@@ -12,6 +12,7 @@ jest.mock('../../lib/firstRunStorage', () => ({
 }))
 jest.mock('convex/react', () => ({
   useQuery: () => jest.requireActual('../../jest/firstRunTestUtils').SPORTS,
+  useQueries: () => ({}),
 }))
 jest.mock('@clerk/clerk-expo', () => ({ useUser: () => ({ isLoaded: true, user: null }) }))
 jest.mock('react-native-safe-area-context', () => ({
@@ -97,7 +98,8 @@ describe('editing from the finish', () => {
     await press('first-run-primary-cta')
 
     expect(stackPath()).toEqual(['reveal?edit'])
-    expect(front().getByTestId('first-run-title').props.children).toBe('Your soccer plan')
+    expect(front().getByTestId('first-run-reveal-sport-value').props.children).toBe('Soccer')
+    expect(front().getByTestId('first-run-reveal-category').props.children).toBe('ENDURANCE')
     expect(answers()).toMatchObject({
       years: '3+',
       ageGroup: '18-35',

@@ -91,6 +91,7 @@ jest.mock('convex/react', () => ({
     if (name === 'userPrograms:getCurrentProgramState') return { hasLinkedIntake: true }
     return jest.requireActual('../../jest/firstRunTestUtils').SPORTS
   },
+  useQueries: () => ({}),
   useMutation: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
     if (name === 'users:createUser') return mockCreateUser

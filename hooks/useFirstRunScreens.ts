@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, Keyboard } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
-import { useQuery } from 'convex/react'
+import { useQueries, useQuery, type RequestForQueries } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import type {
   FirstRunAboutScreenProps,
@@ -22,7 +23,9 @@ import {
   hasCurrentAgeCheck,
   isComplete,
   seasonWeeksArg,
+  skillLevelLabel,
 } from '../lib/firstRun'
+import { categoryFor } from '../lib/firstRunPayoff'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
@@ -208,6 +211,35 @@ function useFirstRunBase() {
   }
 }
 
+/**
+ * The sport's category and its plan's first week, for the screens that show
+ * the workouts. The week only fills in real names and lengths: the screens
+ * draw without it, so nothing waits for it, and a server that can't answer
+ * leaves them as they are.
+ */
+function useFirstRunWeek({ draft, sports, sport }: ReturnType<typeof useFirstRunBase>) {
+  const sportId = draft?.answers.sportId ?? sportIdForSlug(sports, sport)
+  const categoryId = categoryFor(sports?.find((row) => row._id === sportId)?.gppCategoryId)
+  const loaded = !!draft && !!sports
+  const skillLevel = skillLevelLabel(draft?.answers.years ?? 'new')
+  // useQueries hands back an error where useQuery throws it at the error boundary.
+  const queries = useMemo(
+    (): RequestForQueries =>
+      loaded
+        ? {
+            week: {
+              query: api.programTemplates.getWeekOverview,
+              args: { gppCategoryId: categoryId, phase: 'GPP', skillLevel, week: 1 },
+            },
+          }
+        : {},
+    [loaded, categoryId, skillLevel]
+  )
+  const week: FunctionReturnType<typeof api.programTemplates.getWeekOverview> | Error | undefined =
+    useQueries(queries).week
+  return { categoryId, templates: week instanceof Error ? undefined : week }
+}
+
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
   const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo, primaryLabel } =
     useFirstRunBase()
@@ -290,7 +322,11 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
 }
 
 export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
-  const { scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } = useFirstRunBase()
+  const base = useFirstRunBase()
+  const { scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } = base
+  const { categoryId, templates } = useFirstRunWeek(base)
+  // The rows name dates, so they move on at midnight.
+  const now = useCurrentDate()
   const advance = useReachStep('days', ready)
   const { answer, change, submit, cancelAdvance } = useLatestAnswer(
     shownTrainingDays(draft?.answers.trainingDays),
@@ -303,8 +339,14 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
     props: {
       sport,
       scheme,
-      scorebug,
+      scorebug: { ...scorebug, now },
       trainingDays: answer,
+      seasonStart: draft.answers.seasonStart ?? null,
+      categoryId,
+      equipmentPreset: equipmentAnswer(draft.answers).preset,
+      years: draft.answers.years,
+      templates,
+      now,
       onChangeTrainingDays: (next: number[]) => change(shownTrainingDays(next)),
       onContinue: () =>
         // Stores the preselected days too, if the athlete kept them.
@@ -541,7 +583,9 @@ export type AdaptedReveal =
  * Save plan sheet.
  */
 export function useFirstRunReveal(): AdaptedReveal {
-  const { router, scheme, draft, sport, ready, scorebug } = useFirstRunBase()
+  const base = useFirstRunBase()
+  const { router, scheme, draft, sport, ready, scorebug } = base
+  const { categoryId, templates } = useFirstRunWeek(base)
   const now = useCurrentDate()
   const complete = !!draft && isComplete(draft.answers)
   useReachStep('reveal', ready && complete)
@@ -571,6 +615,9 @@ export function useFirstRunReveal(): AdaptedReveal {
       // A draft from before the equipment step trained at the gym.
       equipment: equipmentAnswer(answers),
       years: answers.years,
+      categoryId,
+      templates,
+      now,
       onBack: () => (router.canGoBack() ? router.back() : router.replace(href(STEP_ROUTES.about))),
       onEditSport: edit('sport'),
       seasonStart: answers.seasonStart,

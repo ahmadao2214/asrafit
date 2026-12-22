@@ -40,6 +40,16 @@ const AnimatedG = Animated.createAnimatedComponent(G)
 /** The pen's curve (MOTION.easeOut), the same as every other board. */
 const PEN = Easing.bezier(0.45, 0, 0.25, 1)
 const SHOT_MS = 420
+/** A replayed play: a beat, then one run from the start to the finish. */
+const REPLAY_DELAY_MS = 260
+const REPLAY_RUN_MS = 1900
+/** What is left of the marks around a highlighted leg or day. */
+const LEG_DIM = 0.3
+const DAY_DIM = 0.28
+const LEG_BOLD = 4.4
+const DAY_BOLD = 4.5
+const HALO_R = 13
+const HALO_WIDTH = 2.5
 const RING_STEP = 5
 const RING_WIDTH = 1.6
 
@@ -52,6 +62,17 @@ export interface TripBoardProps {
   dayMarks?: readonly number[]
   /** Extra rings around the athlete. */
   rings?: number
+  /** Picks out one leg (0 Build, 1 Train, 2 Sharpen) and dims the others. */
+  highlightedLeg?: number | null
+  /** Rings one stamped weekday (0 = Sunday) in the words colour and dims the other days. */
+  highlightedDay?: number | null
+  /**
+   * Each new number above 0 plays the route from the start to `trip`, the
+   * first one on mount included. Back to 0 (or left out) settles at `trip` at once.
+   */
+  replayKey?: number
+  /** The replayed play has reached `trip`. At once with Reduce Motion. */
+  onFinaleComplete?: () => void
   /** Drawn size in points. The board keeps its shape inside it. */
   width: number
   height: number
@@ -71,6 +92,10 @@ export function TripBoard({
   trip,
   dayMarks = [],
   rings = 0,
+  highlightedLeg = null,
+  highlightedDay = null,
+  replayKey = 0,
+  onFinaleComplete,
   width,
   height,
   testID = 'first-run-board',
@@ -83,6 +108,12 @@ export function TripBoard({
     boardSurface: theme.boardSurface.hex,
   }
   const label = tripLabel(slug, trip)
+  // Kept in a ref, so a new callback never restarts the play or redraws the board.
+  const complete = useRef(onFinaleComplete)
+  useEffect(() => {
+    complete.current = onFinaleComplete
+  })
+  const [onPlayed] = useState(() => () => complete.current?.())
   const last = useRef({ slug, label })
   const [spoken, setSpoken] = useState({ text: '', seq: 0 })
   useEffect(() => {
@@ -127,6 +158,10 @@ export function TripBoard({
             trip={trip}
             dayKey={dayMarks.join('.')}
             rings={rings}
+            highlightedLeg={highlightedLeg}
+            highlightedDay={highlightedDay}
+            replayKey={replayKey}
+            onPlayed={onPlayed}
             width={width}
             height={height}
           />
@@ -154,19 +189,29 @@ interface TripClock {
   words: SharedValue<number>
 }
 
-/** The shared values every part of the drawing reads, moved on by each new target. */
-function useTripClock(trip: TripTarget, fieldMs: number): TripClock {
+/**
+ * The shared values every part of the drawing reads, moved on by each new
+ * target, or run from the start by a new `replayKey`.
+ */
+function useTripClock(
+  trip: TripTarget,
+  fieldMs: number,
+  replayKey: number,
+  onPlayed: () => void
+): TripClock {
   const reduced = useReducedMotion()
   const { pen: penTo, runner: runTo, finished, scores } = trip
   const shotTo = finished && scores ? 1 : 0
   const wordsTo = finished ? 1 : 0
   // Only an untouched board draws its field in; a relaunch mid-way finds it drawn.
   const [entersEmpty] = useState(() => penTo === 0 && reduced !== true)
+  // One that mounts to be played starts at the beginning, so the end never flashes.
+  const [entersPlaying] = useState(() => replayKey > 0 && reduced !== true)
   const field = useSharedValue(entersEmpty ? 0 : fieldMs)
-  const pen = useSharedValue(penTo)
-  const runner = useSharedValue(runTo)
-  const shot = useSharedValue(shotTo)
-  const words = useSharedValue(wordsTo)
+  const pen = useSharedValue(entersPlaying ? 0 : penTo)
+  const runner = useSharedValue(entersPlaying ? 0 : runTo)
+  const shot = useSharedValue(entersPlaying ? 0 : shotTo)
+  const words = useSharedValue(entersPlaying ? 0 : wordsTo)
 
   useEffect(() => {
     if (reduced === null) return
@@ -177,14 +222,56 @@ function useTripClock(trip: TripTarget, fieldMs: number): TripClock {
   }, [reduced, entersEmpty, field, fieldMs])
 
   const at = useRef({ pen: penTo, runner: runTo })
+  const playing = useRef(false)
   useEffect(() => {
     const from = at.current
     at.current = { pen: penTo, runner: runTo }
-    if (reduced !== false) {
+    const settle = () => {
       pen.value = penTo
       runner.value = runTo
       shot.value = shotTo
       words.value = wordsTo
+    }
+    if (replayKey > 0) {
+      // Not known yet whether to move: hold still, and play once it is.
+      if (reduced === null) return
+      if (reduced) {
+        settle()
+        onPlayed()
+        return
+      }
+      playing.current = true
+      const run = { duration: REPLAY_RUN_MS, easing: PEN }
+      // The pen runs on with the athlete, so the two stay together past a finish line.
+      const legs = Math.max(penTo, runTo)
+      pen.value = 0
+      runner.value = 0
+      shot.value = 0
+      words.value = 0
+      pen.value = withDelay(REPLAY_DELAY_MS, withTiming(legs, run))
+      runner.value = withDelay(REPLAY_DELAY_MS, withTiming(runTo, run))
+      words.value = withDelay(
+        REPLAY_DELAY_MS,
+        withTiming(wordsTo, { duration: MOTION.drawOnMs, easing: PEN })
+      )
+      if (shotTo)
+        shot.value = withDelay(
+          REPLAY_DELAY_MS + REPLAY_RUN_MS,
+          withTiming(1, { duration: SHOT_MS, easing: PEN })
+        )
+      const done = setTimeout(
+        () => {
+          playing.current = false
+          onPlayed()
+        },
+        REPLAY_DELAY_MS + REPLAY_RUN_MS + (shotTo ? SHOT_MS : 0)
+      )
+      return () => clearTimeout(done)
+    }
+    // A play cut short finishes at once.
+    if (reduced !== false || playing.current) {
+      playing.current = false
+      settle()
       return
     }
     const runMs = tripMoveMs(from.runner, runTo)
@@ -199,7 +286,7 @@ function useTripClock(trip: TripTarget, fieldMs: number): TripClock {
       duration: wordsTo ? MOTION.drawOnMs : DAY_CROSS_OUT_MS,
       easing: PEN,
     })
-  }, [penTo, runTo, shotTo, wordsTo, reduced, pen, runner, shot, words])
+  }, [penTo, runTo, shotTo, wordsTo, reduced, replayKey, onPlayed, pen, runner, shot, words])
 
   return { field, pen, runner, shot, words }
 }
@@ -210,6 +297,10 @@ const TripDrawing = memo(function TripDrawing({
   trip,
   dayKey,
   rings,
+  highlightedLeg,
+  highlightedDay,
+  replayKey,
+  onPlayed,
   width,
   height,
 }: {
@@ -218,12 +309,19 @@ const TripDrawing = memo(function TripDrawing({
   trip: TripTarget
   dayKey: string
   rings: number
+  highlightedLeg: number | null
+  highlightedDay: number | null
+  replayKey: number
+  onPlayed: () => void
   width: number
   height: number
 }) {
-  const clock = useTripClock(trip, g.base.totalMs)
+  const clock = useTripClock(trip, g.base.totalMs, replayKey, onPlayed)
   const { base } = g
   const chosen = new Set(dayKey === '' ? [] : dayKey.split('.').map(Number))
+  const stamped = (day: number) => trip.days && chosen.has(day)
+  const dimLeg = (i: number) => highlightedLeg !== null && highlightedLeg !== i
+  const halo = g.days.find(({ day }) => day === highlightedDay && stamped(day))
   return (
     <>
       <Svg
@@ -236,19 +334,48 @@ const TripDrawing = memo(function TripDrawing({
       >
         <Field geometry={g} colors={colors} clock={clock.field} />
         {g.legs.map((leg, i) => (
-          <RouteLeg key={leg.id} node={leg} index={i} color={colors.marker} pen={clock.pen} />
+          <RouteLeg
+            key={leg.id}
+            node={leg}
+            index={i}
+            color={colors.marker}
+            pen={clock.pen}
+            bold={highlightedLeg === i}
+            dim={dimLeg(i)}
+          />
         ))}
         {g.ends.map((end, i) => (
-          <LegEnd key={end.id} node={end} index={i} color={colors.marker} pen={clock.pen} />
+          <LegEnd
+            key={end.id}
+            node={end}
+            index={i}
+            color={colors.marker}
+            pen={clock.pen}
+            dim={dimLeg(i)}
+          />
         ))}
+        {/* Under every cross, so the ring never covers the day beside it. */}
+        {halo ? (
+          <Circle
+            testID="trip-day-halo"
+            cx={halo.pt.x}
+            cy={halo.pt.y}
+            r={HALO_R}
+            fill={colors.boardSurface}
+            stroke={colors.words}
+            strokeWidth={HALO_WIDTH}
+          />
+        ) : null}
         {g.days.map(({ day, at, node }) => (
           <DayStamp
             key={day}
             node={node}
             at={at}
-            on={trip.days && chosen.has(day)}
+            on={stamped(day)}
             color={colors.marker}
             pen={clock.pen}
+            bold={highlightedDay === day}
+            dim={highlightedDay !== null && highlightedDay !== day}
           />
         ))}
         {g.phases.map((node, i) => (
@@ -259,6 +386,7 @@ const TripDrawing = memo(function TripDrawing({
             shown={clock.words}
             pen={clock.pen}
             at={i}
+            dim={dimLeg(i)}
           />
         ))}
         <TripWord node={g.finish} colors={colors} shown={clock.shot} />
@@ -331,16 +459,21 @@ function RouteLeg({
   index,
   color,
   pen,
+  bold,
+  dim,
 }: {
   node: StrokeNode
   index: number
   color: string
   pen: SharedValue<number>
+  bold: boolean
+  dim: boolean
 }) {
   const { length } = node
+  const full = dim ? LEG_DIM : 1
   const animatedProps = useAnimatedProps(() => {
     const drawn = Math.min(1, Math.max(0, pen.value - index))
-    return { strokeDashoffset: length * (1 - drawn), strokeOpacity: drawn > 0 ? 1 : 0 }
+    return { strokeDashoffset: length * (1 - drawn), strokeOpacity: drawn > 0 ? full : 0 }
   })
   return (
     <AnimatedPath
@@ -348,7 +481,7 @@ function RouteLeg({
       d={node.d}
       fill="none"
       stroke={color}
-      strokeWidth={ROUTE_WIDTH}
+      strokeWidth={bold ? LEG_BOLD : ROUTE_WIDTH}
       strokeLinecap="round"
       strokeLinejoin="round"
       strokeDasharray={[length, length]}
@@ -363,17 +496,21 @@ function LegEnd({
   index,
   color,
   pen,
+  dim,
 }: {
   node: StrokeNode
   index: number
   color: string
   pen: SharedValue<number>
+  dim: boolean
 }) {
+  const full = dim ? LEG_DIM : 1
   const animatedProps = useAnimatedProps(() => ({
-    strokeOpacity: Math.min(1, Math.max(0, (pen.value - index - 0.94) / 0.06)),
+    strokeOpacity: full * Math.min(1, Math.max(0, (pen.value - index - 0.94) / 0.06)),
   }))
   return (
     <AnimatedPath
+      testID={`trip-${node.id}`}
       d={node.d}
       fill="none"
       stroke={color}
@@ -396,12 +533,16 @@ function DayStamp({
   on,
   color,
   pen,
+  bold,
+  dim,
 }: {
   node: StrokeNode
   at: number
   on: boolean
   color: string
   pen: SharedValue<number>
+  bold: boolean
+  dim: boolean
 }) {
   const reduced = useReducedMotion()
   const stamp = useSharedValue(on ? 1 : 0)
@@ -418,13 +559,14 @@ function DayStamp({
           })
         : to
   }, [on, reduced, stamp])
-  const { width } = node
+  const width = bold ? DAY_BOLD : node.width
+  const full = dim ? DAY_DIM : 1
   const animatedProps = useAnimatedProps(() => {
     const passed = Math.min(1, Math.max(0, (pen.value - at) * 12))
     const shown = Math.min(stamp.value, passed)
     return {
       strokeDashoffset: on ? DAY_CROSS_ARM * (1 - shown) : 0,
-      strokeOpacity: on ? Math.min(1, shown * 4) : shown,
+      strokeOpacity: full * (on ? Math.min(1, shown * 4) : shown),
       strokeWidth: width + (on ? (1 - shown) * 2.2 : 0),
     }
   })
@@ -448,16 +590,19 @@ function TripWord({
   shown,
   pen,
   at = 0,
+  dim = false,
 }: {
   node: LabelNode
   colors: BoardColors
   shown: SharedValue<number>
   pen?: SharedValue<number>
   at?: number
+  dim?: boolean
 }) {
+  const full = dim ? LEG_DIM : 1
   const animatedProps = useAnimatedProps(() => {
     const reached = pen ? Math.min(1, Math.max(0, (pen.value - at - 0.4) * 4)) : 1
-    return { opacity: shown.value * reached }
+    return { opacity: full * shown.value * reached }
   })
   return (
     <AnimatedG testID={`trip-${node.id}`} animatedProps={animatedProps}>

@@ -92,6 +92,7 @@ jest.mock('convex/react', () => ({
       ? jest.requireActual('../../jest/firstRunTestUtils').SPORTS
       : undefined
   },
+  useQueries: () => ({}),
   useMutation: (fn: unknown) => {
     const name = jest.requireActual('convex/server').getFunctionName(fn)
     if (name === 'users:createUser') return mockCreateUser

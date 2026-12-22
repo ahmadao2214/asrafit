@@ -5,7 +5,7 @@ import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
-import { TextScalePreview, hexWithAlpha } from '../../../system'
+import { hexWithAlpha, TextScalePreview } from '../../../system'
 import { BugReporter } from '../../../feedback/BugAction'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
@@ -153,8 +153,8 @@ describe('FirstRunRevealScreen', () => {
         { wrapper: AllTheProviders }
       )
       expect(flatStyle(rendered.getByTestId('reveal')).backgroundColor).toBe(theme.boardSurface.hex)
-      expect(rendered.getByText('FINAL')).toBeTruthy()
-      expect(rendered.getByTestId('first-run-title').props.children).toBe('Your soccer plan')
+      expect(flatStyle(rendered.getByTestId('reveal')).paddingTop).toBe(44)
+      expect(flatStyle(rendered.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
       // The play is already finished for a screen reader too, in one sentence.
       expect(rendered.getByTestId('first-run-board').props.accessibilityLabel).toMatch(/soccer/i)
 
@@ -192,25 +192,44 @@ describe('FirstRunRevealScreen', () => {
     )
   })
 
-  it('puts each answer under its label at large text', () => {
-    const layout = (scale: number) => {
-      const rendered = render(
-        <TextScalePreview scale={scale}>
-          <FirstRunRevealScreen {...REVEAL} sport="soccer" scheme="whiteboard" testID="reveal" />
-        </TextScalePreview>,
-        { wrapper: AllTheProviders }
-      )
-      const rows = ['sport', 'season', 'days', 'equipment'].map(
-        (id) => flatStyle(rendered.getByTestId(`reveal-${id}-answer`)).flexDirection
-      )
-      const { width } = flatStyle(rendered.getByText('Equipment'))
-      rendered.unmount()
-      return { rows, width }
+  it('wraps the four answers at large text, with nothing cut short', () => {
+    const gear = ['dumbbell', 'kettlebell', 'band', 'medicine_ball', 'box']
+    const at = (scale: number) => (
+      <TextScalePreview scale={scale}>
+        <FirstRunRevealScreen
+          {...REVEAL}
+          trainingDays={[1, 2, 3, 4, 5, 6]}
+          equipment={{ preset: 'home', gear }}
+          sport="soccer"
+          scheme="chalkboard"
+          testID="reveal"
+        />
+      </TextScalePreview>
+    )
+    const rendered = render(at(1), { wrapper: AllTheProviders })
+    const size = () => Number(flatStyle(rendered.getByTestId('reveal-equipment-value')).fontSize)
+    const standard = size()
+    rendered.rerender(at(1.35))
+    expect(size()).toBeCloseTo(standard * 1.35)
+
+    // Jest has no layout, so this holds what lets the pills wrap: a wrapping
+    // row, pills no wider than it, and text free to take more lines.
+    expect(flatStyle(rendered.getByTestId('reveal-answers')).flexWrap).toBe('wrap')
+    const values = {
+      sport: 'Soccer',
+      season: 'No set season',
+      days: 'Mon / Tue / Wed / Thu / Fri / Sat',
+      equipment: equipmentSummary({ preset: 'home', gear }),
     }
-    expect(layout(1)).toEqual({ rows: Array(4).fill('row'), width: 84 })
-    // The label's column grows with its text until the row stacks.
-    expect(layout(1.2)).toEqual({ rows: Array(4).fill('row'), width: 101 })
-    expect(layout(1.5)).toEqual({ rows: Array(4).fill('column'), width: undefined })
+    for (const [id, words] of Object.entries(values)) {
+      const pill = flatStyle(rendered.getByTestId(`reveal-${id}`))
+      expect(pill).toMatchObject({ maxWidth: '100%', minHeight: 44 })
+      expect(pill.height).toBeUndefined()
+      const value = rendered.getByTestId(`reveal-${id}-value`)
+      expect(value).toHaveTextContent(words)
+      expect(value.props.numberOfLines).toBeUndefined()
+      expect(flatStyle(value).flexShrink).toBe(1)
+    }
   })
 
   it('names the saved gear', () => {

@@ -1,15 +1,28 @@
 import React from 'react'
-import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
-import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import {
+  AccessibilityInfo,
+  Platform,
+  StyleSheet,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native'
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native'
 import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { DEFAULT_TRAINING_DAYS, YEARS_CHOICES, formatSeasonDate } from '../../../../lib/firstRun'
 import { ALL_SPORTS, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { SPORT_MARKS } from '../../../../lib/sportMarks'
-import { hexWithAlpha } from '../../../system'
+import { hexWithAlpha, TextScalePreview } from '../../../system'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
-import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
+import {
+  FirstRunDaysScreen,
+  MIN_LIST,
+  MIN_LIST_WITH_COURT,
+  TRAINING_WEEKDAYS,
+  daysLayout,
+} from '../FirstRunDaysScreen'
 import { FirstRunEquipmentScreen } from '../FirstRunEquipmentScreen'
 import { FirstRunSeasonScreen } from '../FirstRunSeasonScreen'
 import {
@@ -23,8 +36,10 @@ jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/
 
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 
+const mockNotch = { top: 44, bottom: 34, left: 0, right: 0 }
+let mockInsets = mockNotch
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+  useSafeAreaInsets: () => mockInsets,
 }))
 
 jest.mock('../../../../hooks/useReducedMotion', () => ({
@@ -489,8 +504,15 @@ describe('First Run Intake (Steps 1–5)', () => {
 
       const monday = getByTestId('day-toggle-1')
       expect(monday.props['aria-pressed']).toBe(true)
-      expect(flatStyle(monday).borderWidth).toBe(2)
-      expect(flatStyle(monday).borderColor).toBe(theme.marker.hex)
+      // The marker outlines the day's tile, not the row it presses with.
+      expect(flatStyle(monday).borderWidth).toBeUndefined()
+      expect(flatStyle(getByTestId('day-toggle-1-tile'))).toMatchObject({
+        width: 52,
+        borderWidth: 2,
+        borderColor: theme.marker.hex,
+        backgroundColor: 'transparent',
+      })
+      expect(flatStyle(getByTestId('day-toggle-2-tile')).borderWidth).toBe(1)
       expect(flatStyle(getByTestId('day-toggle-1-label')).color).toBe(theme.marker.hex)
 
       const tuesday = getByTestId('day-toggle-2')
@@ -523,6 +545,273 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
       fireEvent.press(getByTestId('first-run-primary-cta'))
       expect(onContinue).toHaveBeenCalledTimes(1)
+    })
+
+    // A Tuesday.
+    const now = new Date(2026, 11, 22, 9)
+    const hidden = { includeHiddenElements: true }
+    function Days(props: Partial<React.ComponentProps<typeof FirstRunDaysScreen>>) {
+      const [days, setDays] = React.useState(props.trainingDays ?? [1, 3, 5])
+      return (
+        <FirstRunDaysScreen
+          sport="soccer"
+          scheme="chalkboard"
+          seasonStart={null}
+          now={now}
+          onContinue={jest.fn()}
+          {...props}
+          trainingDays={days}
+          onChangeTrainingDays={setDays}
+        />
+      )
+    }
+    const show = (props: React.ComponentProps<typeof Days> = {}) =>
+      render(<Days {...props} />, { wrapper: AllTheProviders })
+    const rowTop = (day: number) => {
+      const { transform } = flatStyle(screen.getByTestId(`day-workout-${day}`, hidden))
+      return (transform as unknown as { translateY: number }[])[0].translateY
+    }
+    const press = (id: string) => fireEvent.press(screen.getByTestId(id, hidden))
+    /** The animation mock reads a value on the render after it is set. */
+    const settle = (view: ReturnType<typeof show>) => view.rerender(<Days />)
+
+    it('lists Monday to Sunday, with each workout on its day and Rest on the others', () => {
+      show()
+      const toggles = screen.getAllByTestId(/^day-toggle-\d$/)
+      expect(toggles.map((toggle) => toggle.props.accessibilityLabel)).toEqual(
+        TRAINING_WEEKDAYS.map(({ full }) => full)
+      )
+      const card = (day: number) => within(screen.getByTestId(`day-workout-${day}`, hidden))
+      // The first workout is on the first training day from today, as the plan saves it.
+      expect(card(3).getByText('Lower Body A', hidden)).toBeTruthy()
+      expect(card(3).getByText(/^Wed, Dec 23 · ~\d+ min$/, hidden)).toBeTruthy()
+      expect(card(5).getByText('Upper Body A', hidden)).toBeTruthy()
+      expect(card(1).getByText('Power & Conditioning', hidden)).toBeTruthy()
+      expect(screen.getAllByText('Rest', hidden)).toHaveLength(4)
+      expect(screen.getByTestId('day-toggle-3').props.accessibilityValue.text).toMatch(
+        /^Lower Body A, Wed, Dec 23, about \d+ minutes$/
+      )
+      expect(screen.getByTestId('day-toggle-4').props.accessibilityValue.text).toBe('Rest')
+    })
+
+    it('slides the workouts between the rows as days change, without taking touches', () => {
+      const view = show()
+      const overlay = screen.getByTestId('training-days-workouts', hidden)
+      expect(overlay.props.pointerEvents).toBe('none')
+      const pitch = rowTop(3) / 2
+      expect([rowTop(1), rowTop(3), rowTop(5)]).toEqual([0, 2 * pitch, 4 * pitch])
+      // Today joins the week, so the first workout moves up to it.
+      press('day-toggle-2')
+      settle(view)
+      expect(
+        within(screen.getByTestId('day-workout-2', hidden)).getByText('Lower Body A', hidden)
+      ).toBeTruthy()
+      expect(rowTop(2)).toBe(pitch)
+      expect(screen.getAllByText('Rest', hidden)).toHaveLength(3)
+      press('day-toggle-2')
+      expect(screen.queryByTestId('day-workout-2', hidden)).toBeNull()
+    })
+
+    it('makes each whole row one button, with no second stop hidden behind it', () => {
+      show()
+      // Everything drawn that takes a press, hidden from a screen reader or not.
+      const buttons = screen
+        .getByTestId('training-days-grid')
+        .findAll(({ type, props }) => typeof type === 'string' && !!props.onClick)
+      expect(buttons.map(({ props }) => props.testID)).toEqual(
+        TRAINING_WEEKDAYS.map(({ day }) => `day-toggle-${day}`)
+      )
+      expect(
+        buttons.filter(({ props }) => props['aria-hidden'] || props.accessible === false)
+      ).toEqual([])
+      const row = flatStyle(screen.getByTestId('day-toggle-2'))
+      expect(row.width).toBe('100%')
+      expect(row.height).toBeGreaterThanOrEqual(48)
+      expect(within(screen.getByTestId('day-toggle-2')).getByText('Rest')).toBeTruthy()
+    })
+
+    it('keeps the total and the days in the footer, over Continue', () => {
+      show()
+      const footer = within(screen.getByTestId('first-run-footer'))
+      const page = within(screen.getByTestId('first-run-scroll'))
+      for (const id of [
+        'training-days-runway-strip',
+        'training-days-total',
+        'training-days-summary',
+        'training-days-list',
+      ]) {
+        expect(footer.getByTestId(id, hidden)).toBeTruthy()
+        expect(page.queryByTestId(id, hidden)).toBeNull()
+      }
+      expect(footer.getByTestId('first-run-primary-cta')).toBeTruthy()
+      expect(page.getByTestId('training-days-grid')).toBeTruthy()
+    })
+
+    it('draws one column for every week of the longest plan, inside a 320pt phone', () => {
+      show({ seasonStart: '2027-12-01' })
+      const strip = screen.getByTestId('training-days-runway-strip', hidden)
+      expect(screen.getByTestId('training-days-total').props.accessibilityLabel).toMatch(/^72 /)
+      expect(strip.props.children).toHaveLength(24)
+      const gaps = Number(flatStyle(strip).gap) * 23
+      expect((320 - 2 * 16 - gaps) / 24).toBeGreaterThanOrEqual(8)
+    })
+
+    it('uses the plan’s own workouts once they load', () => {
+      show({
+        templates: [{ day: 1, name: 'Aerobic Base - Foundation', estimatedDurationMinutes: 27 }],
+      })
+      const card = within(screen.getByTestId('day-workout-3', hidden))
+      expect(card.getByText('Aerobic Base', hidden)).toBeTruthy()
+      expect(card.getByText('Wed, Dec 23 · ~27 min', hidden)).toBeTruthy()
+    })
+
+    it('keeps the last day on, and says so in its row', () => {
+      jest.useFakeTimers()
+      const announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => {})
+      try {
+        show({ trainingDays: [3] })
+        expect(screen.queryByText('Keep at least one day.', hidden)).toBeNull()
+        press('day-toggle-3')
+        expect(screen.getByTestId('day-toggle-3').props['aria-pressed']).toBe(true)
+        expect(
+          within(screen.getByTestId('day-workout-3', hidden)).getByText(
+            'Keep at least one day.',
+            hidden
+          )
+        ).toBeTruthy()
+        expect(announce).toHaveBeenCalledWith('Keep at least one day.')
+        expect(screen.getByTestId('training-days-summary').props.children).toBe('1 session a week')
+        act(() => jest.advanceTimersByTime(5000))
+        expect(screen.queryByText('Keep at least one day.', hidden)).toBeNull()
+      } finally {
+        announce.mockRestore()
+        jest.useRealTimers()
+      }
+    })
+
+    it('counts the plan’s workouts as days change', () => {
+      const view = show({ seasonStart: '2027-03-16' })
+      const total = () => screen.getByTestId('training-days-total').props.accessibilityLabel
+      expect(total()).toBe('36 workouts before your first game')
+      expect(flatStyle(screen.getByTestId('training-days-total-count')).fontVariant).toEqual([
+        'tabular-nums',
+      ])
+      press('day-toggle-2')
+      expect(total()).toBe('48 workouts before your first game')
+      expect(screen.getByTestId('training-days-list').props.children).toBe('Mon / Tue / Wed / Fri')
+      expect(screen.getByTestId('training-days-runway-strip', hidden).props.children).toHaveLength(
+        12
+      )
+      expectNoForbiddenCopy(view.toJSON())
+      view.unmount()
+
+      const block = show({ seasonStart: null })
+      expect(screen.getByText('workouts · 12-week block')).toBeTruthy()
+      expectNoForbiddenCopy(block.toJSON())
+    })
+  })
+
+  describe('Step 3 on short windows and at large text', () => {
+    const NOTCH = { top: 47, bottom: 34 }
+    const SE = { top: 20, bottom: 0 }
+    const WEB = { top: 0, bottom: 0 }
+    const CASES = [
+      // width, height, text size, insets, court folded, pinned, room for the days
+      [390, 844, 1, NOTCH, false, 'all', 226],
+      [1024, 625, 1, WEB, true, 'all', 319],
+      [320, 568, 1.35, SE, true, 'total', 185],
+      [320, 568, 1.5, SE, true, 'total', 178],
+      [667, 375, 1, WEB, true, 'none', 182],
+    ] as const
+
+    const hidden = { includeHiddenElements: true }
+    const windowModule = require('react-native/Libraries/Utilities/useWindowDimensions')
+    let windowSpy: jest.SpyInstance
+    beforeEach(() => {
+      windowSpy = jest.spyOn(windowModule, 'default')
+    })
+    afterEach(() => {
+      windowSpy.mockRestore()
+      mockInsets = mockNotch
+    })
+
+    it.each(CASES)(
+      '%i×%i at %f× leaves the days their room',
+      (width, height, fontScale, insets, collapsed, pinned, listHeight) => {
+        expect(daysLayout({ width, height, fontScale }, insets)).toEqual({
+          collapsed,
+          pinned,
+          listHeight,
+        })
+        expect(listHeight).toBeGreaterThanOrEqual(collapsed ? MIN_LIST : MIN_LIST_WITH_COURT)
+      }
+    )
+
+    it.each(CASES)(
+      '%i×%i at %f× draws every part once, in its place',
+      (width, height, fontScale, insets, collapsed, pinned) => {
+        windowSpy.mockReturnValue({ width, height, scale: 2, fontScale: 1 })
+        mockInsets = { ...insets, left: 0, right: 0 }
+        const onChangeTrainingDays = jest.fn()
+        const onContinue = jest.fn()
+        render(
+          <TextScalePreview scale={fontScale}>
+            <FirstRunDaysScreen
+              sport="soccer"
+              scheme="chalkboard"
+              trainingDays={[1, 3, 5]}
+              onChangeTrainingDays={onChangeTrainingDays}
+              onContinue={onContinue}
+            />
+          </TextScalePreview>,
+          { wrapper: AllTheProviders }
+        )
+
+        expect(screen.getAllByTestId('first-run-board', hidden)).toHaveLength(1)
+        expect(screen.queryAllByTestId('first-run-board')).toHaveLength(collapsed ? 0 : 1)
+
+        const footer = within(screen.getByTestId('first-run-footer'))
+        const page = within(screen.getByTestId('first-run-scroll'))
+        const expectIn = (ids: readonly string[], inFooter: boolean) => {
+          for (const id of ids) {
+            expect([id, screen.getAllByTestId(id, hidden).length]).toEqual([id, 1])
+            expect([id, footer.queryAllByTestId(id, hidden).length]).toEqual([id, inFooter ? 1 : 0])
+            expect([id, page.queryAllByTestId(id, hidden).length]).toEqual([id, inFooter ? 0 : 1])
+          }
+        }
+        expectIn(['training-days-runway-strip', 'training-days-total'], pinned !== 'none')
+        expectIn(['training-days-summary', 'training-days-list'], pinned === 'all')
+        expectIn(['first-run-primary-cta'], true)
+        expectIn(
+          TRAINING_WEEKDAYS.map(({ day }) => `day-toggle-${day}`),
+          false
+        )
+
+        fireEvent.press(screen.getByTestId('day-toggle-2'))
+        expect(onChangeTrainingDays).toHaveBeenCalledWith([1, 2, 3, 5])
+        fireEvent.press(screen.getByTestId('first-run-primary-cta'))
+        expect(onContinue).toHaveBeenCalledTimes(1)
+      }
+    )
+
+    it('never leaves the days less than their least room on a supported window', () => {
+      const short: string[] = []
+      for (const [width, height, insets] of [
+        [320, 568, SE],
+        [360, 640, { top: 24, bottom: 48 }],
+        [375, 667, SE],
+        [390, 844, NOTCH],
+        [667, 375, WEB],
+        [844, 390, { top: 0, bottom: 21 }],
+        [1024, 625, WEB],
+      ] as const)
+        for (const fontScale of [0.85, 1, 1.12, 1.24, 1.35, 1.5, 2, 3.5]) {
+          const { listHeight } = daysLayout({ width, height, fontScale }, insets)
+          if (listHeight < MIN_LIST) short.push(`${width}×${height} at ${fontScale}: ${listHeight}`)
+        }
+      expect(short).toEqual([])
     })
   })
 

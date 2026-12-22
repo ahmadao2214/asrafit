@@ -2,7 +2,7 @@ import { MOTION } from '../motion'
 import type { YearsChoice } from '../firstRun'
 import { resolveSportSlug, type Sport, type SportSlug } from '../sportTokens'
 import { boardAccessibilityLabel, boardSpecFor } from './index'
-import { buildBoard, dayTickArcs, DAY_ORDER, routeLegs } from './build'
+import { buildBoard, dayTickArcs, dayTickPoints, DAY_ORDER, routeLegs } from './build'
 import type { BallProp, BoardGeometry, LabelNode, Pt, StrokeNode } from './types'
 
 /**
@@ -68,8 +68,8 @@ export interface TripGeometry {
   legs: StrokeNode[]
   /** The arrow or screen at the end of each leg. */
   ends: StrokeNode[]
-  /** A cross for every weekday, and where on the route it sits, in legs. */
-  days: { day: number; at: number; node: StrokeNode }[]
+  /** A cross for every weekday, where on the route it sits, in legs, and its point on the board. */
+  days: { day: number; at: number; pt: Pt; node: StrokeNode }[]
   shot: StrokeNode | null
   phases: LabelNode[]
   finish: LabelNode
@@ -93,9 +93,11 @@ export function tripGeometry(sport: Sport | string | null | undefined): TripGeom
   const route = routeLegs(spec)
 
   const arcs = dayTickArcs(route)
+  const points = dayTickPoints(route)
   const days = DAY_ORDER.map((day, i) => ({
     day,
     at: arcs[i] <= route[0].L ? arcs[i] / route[0].L : 1 + (arcs[i] - route[0].L) / route[1].L,
+    pt: { x: points[i].x, y: points[i].y },
     node: played.marks.find((m) => m.id === `day-${day}`)!,
   }))
 

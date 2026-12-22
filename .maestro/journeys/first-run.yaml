@@ -62,30 +62,19 @@ url: ${VERIFY_URL}
     id: "report-bug|Report a bug"
 - takeScreenshot: 03-season
 - tapOn: "Continue"
-# Mon, Wed and Fri come preselected; their summary sits below the 625px web viewport.
+# Mon, Wed and Fri come preselected. The days scroll; the plan's total and the
+# summary stay over Continue.
 - extendedWaitUntil:
     visible: "Which days can you train?"
     timeout: 30000
-# Stop at the summary so Tuesday stays visible above the footer.
-- repeat:
-    while:
-      notVisible: "Mon / Wed / Fri"
-    times: 4
-    commands:
-      - swipe:
-          start: 50%, 76%
-          end: 50%, 67%
-          duration: 350
-- extendedWaitUntil:
-    visible: "3 sessions a week"
-    timeout: 30000
-- assertVisible: "Mon / Wed / Fri"
 # Keyboard (#181): a tap adds Tuesday, and one Space takes it away again.
+# Nothing scrolls between them, so Tuesday keeps the focus.
 - tapOn:
     id: "day-toggle-2|Tuesday"
 - extendedWaitUntil:
     visible: "4 sessions a week"
     timeout: 15000
+- assertVisible: "Mon / Tue / Wed / Fri"
 - inputText: " "
 - extendedWaitUntil:
     visible: "3 sessions a week"
@@ -164,19 +153,53 @@ url: ${VERIFY_URL}
     id: "report-bug|Report a bug"
 - takeScreenshot: 05-about
 - tapOn: "Continue"
-# The play finishes by itself over the sport, the first game, the days and the gear.
+# The play finishes by itself, over the plan: its category, its level, three
+# phases, one athlete on a stage, and the first week.
 - extendedWaitUntil:
-    visible: "Your pickleball plan"
+    visible: "ROTATION"
     timeout: 60000
-- assertVisible: "FINAL"
-- assertVisible:
-    id: "first-run-reveal-season|First game: No set season. Edit"
-- assertVisible: "Mon / Wed / Fri"
-- assertVisible: "Bodyweight"
+- assertVisible: "Novice · starting level"
 - assertNotVisible: "See your play"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 06-reveal
+# A workout changes the athlete on the stage, which stays pinned over the list.
+- repeat:
+    while:
+      notVisible: "Upper Body A"
+    times: 6
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 55%
+          duration: 400
+- tapOn: "Upper Body A"
+- extendedWaitUntil:
+    visible:
+      id: "first-run-reveal-back-to-phases|Back to phases"
+    timeout: 15000
+- takeScreenshot: 06a-reveal-workout
+- tapOn:
+    id: "first-run-reveal-back-to-phases|Back to phases"
+- extendedWaitUntil:
+    notVisible:
+      id: "first-run-reveal-back-to-phases|Back to phases"
+    timeout: 15000
+# The answers sit under the week.
+- repeat:
+    while:
+      notVisible:
+        id: "first-run-reveal-equipment|Equipment: .*"
+    times: 6
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 55%
+          duration: 400
+- assertVisible:
+    id: "first-run-reveal-season|First game: No set season. Edit"
+- assertVisible: "Mon / Wed / Fri"
+- assertVisible: "Bodyweight"
 # Edit opens that question, and Done comes straight back.
 - tapOn:
     id: "first-run-reveal-days|Days: .*"
@@ -185,9 +208,9 @@ url: ${VERIFY_URL}
     timeout: 30000
 - tapOn: "Done"
 - extendedWaitUntil:
-    visible: "Your pickleball plan"
+    visible:
+      id: "first-run-reveal-days|Days: Mon / Wed / Fri. Edit"
     timeout: 30000
-- assertVisible: "Mon / Wed / Fri"
 - takeScreenshot: 06b-reveal-edited
 # The first game is edited the same way.
 - tapOn:
@@ -197,7 +220,8 @@ url: ${VERIFY_URL}
     timeout: 30000
 - tapOn: "Done"
 - extendedWaitUntil:
-    visible: "Your pickleball plan"
+    visible:
+      id: "first-run-reveal-season|First game: No set season. Edit"
     timeout: 30000
 - tapOn: "Save my plan"
 - extendedWaitUntil:

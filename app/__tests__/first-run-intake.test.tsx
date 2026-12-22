@@ -22,6 +22,7 @@ jest.mock('convex/react', () => ({
         : undefined
     return undefined
   },
+  useQueries: () => ({}),
 }))
 jest.mock('expo-router', () => jest.requireActual('../../jest/firstRunRouteMocks').expoRouterMock())
 // Signed out unless a test signs in. The opener reads Clerk's user.

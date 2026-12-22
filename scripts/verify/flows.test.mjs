@@ -227,6 +227,8 @@ describe('web flows', () => {
       'id: "Basketball"',
       'id: "Pickleball"',
       'tapOn: "No set season"',
+      'id: "day-toggle-2|Tuesday"',
+      'visible: "4 sessions a week"',
       'visible: "3 sessions a week"',
       'visible: "What can you train with?"',
       'assertVisible: "4/6"',
@@ -240,8 +242,10 @@ describe('web flows', () => {
       'inputText: "1995"',
       'id: "years-choice-new|Years of pickleball training, under 1 year"',
       'id: "strength-years-choice-1-2|Years of strength training, 1–2 years"',
-      'visible: "Your pickleball plan"',
-      'assertVisible: "FINAL"',
+      'visible: "ROTATION"',
+      'assertVisible: "Novice · starting level"',
+      'tapOn: "Upper Body A"',
+      'id: "first-run-reveal-back-to-phases|Back to phases"',
       'id: "first-run-reveal-season|First game: No set season. Edit"',
       'assertVisible: "Bodyweight"',
       'id: "first-run-reveal-days|Days: .*"',
@@ -279,6 +283,13 @@ describe('web flows', () => {
     const outOfOrder = order.filter((needle, i) => i > 0 && positions[i] <= positions[i - 1])
     expect(outOfOrder).toEqual([])
     expect(flow.indexOf('launchApp')).toBeLessThan(positions[0])
+    // One Space takes Tuesday away again, and nothing scrolls the focus off it first (#181).
+    const between = (from, to) => flow.slice(flow.indexOf(from), flow.indexOf(to))
+    const added = between('id: "day-toggle-2|Tuesday"', 'visible: "4 sessions a week"')
+    const removed = between('visible: "4 sessions a week"', 'visible: "3 sessions a week"')
+    expect(removed.match(/^- inputText: " "$/gm)).toHaveLength(1)
+    expect(added).not.toContain('inputText')
+    expect(added + removed).not.toMatch(/^\s*- (swipe|scroll|tapOn)/m)
   })
 
   it('has an upload step in the checks workflow for every web flow', () => {
