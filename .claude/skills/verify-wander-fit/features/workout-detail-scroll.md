@@ -5,7 +5,7 @@ Regression for #407: on Android, Workout detail scrolled only when the drag star
 ## Sub-features
 
 - `workout-detail-scroll-from-row`: a vertical drag that starts on a lift row scrolls the page, up and down, to the last lift and back.
-- `workout-detail-scroll-no-activation`: that drag opens no lift, starts no workout, and moves no lift. A plain tap still opens the lift sheet.
+- `workout-detail-scroll-no-activation`: that drag opens no lift, starts no workout, and moves no lift. A plain tap still opens the lift sheet, with the prescription on screen before any scroll.
 - `workout-detail-grip-still-drags`: a drag that starts on the grip still reorders (see [Native workout reorder](./workout-reorder.md)).
 
 ## How to get to it (user POV)
@@ -16,8 +16,8 @@ Open an unlocked, uncompleted workout with more lifts than fit on the screen, fr
 
 Preconditions: an Android emulator or phone with a build targeting the E2E backend, signed in as a seeded E2E athlete, at the top of Workout detail. The grips must be showing. Use a small screen or a large font if the workout fits without scrolling.
 
-- Run `.maestro/native/workout-detail-scroll.yaml` with `FIRST_LIFT` and `LAST_LIFT` set to regexes for the first and last lift rows.
-- It leaves `native-detail-scroll-top`, `native-detail-scroll-bottom` and `native-detail-scroll-tap`.
+- Run `.maestro/native/workout-detail-scroll.yaml` with `FIRST_LIFT` and `LAST_LIFT` set to regexes for the first and last lift rows. Add `FIRST_LIFT_TEMPO=1` when the first lift has a tempo, to check that it is on screen before any scroll and says what it means.
+- It leaves `native-detail-scroll-top`, `native-detail-scroll-bottom`, `native-detail-scroll-tap` and, with a tempo, `native-detail-scroll-tempo`.
 - Run it on iOS too, for comparison.
 - Then drag a grip with `agent-device` (`gesture pan`), to check that reordering still works.
 - Record the Android version and the build tested.

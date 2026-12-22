@@ -82,8 +82,8 @@ describe('ExerciseDemoCard', () => {
   it('shows the demo card by default for an exercise with a motion', () => {
     const view = card('goblet_squat')
     expect(view.getByTestId('exercise-demo')).toBeTruthy()
-    expect(view.getByText('Form demo')).toBeTruthy()
-    // nothing on the card claims the demo is playing
+    // the figure needs no caption, and nothing claims the demo is playing
+    expect(view.queryByText('Form demo')).toBeNull()
     expect(view.queryByText('Live')).toBeNull()
   })
 

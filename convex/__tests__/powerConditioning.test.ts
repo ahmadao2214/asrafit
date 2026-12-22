@@ -174,7 +174,7 @@ describe('Power & Conditioning', () => {
         workoutName: 'Power & Conditioning',
         primaryLabel: null,
       })
-      expect(detail.detail).toBe('RPE 7–8 · Rest 2:00')
+      expect(detail.terms.map((term) => term.text)).toEqual(['RPE 7–8', 'Rest 2:00'])
       expect(detail.cues.join(' ')).toContain('few words')
       expect(setEditData({ exercise: shown, sets: [], setIndex: 0 })).toMatchObject({
         countLabel: 'seconds',
