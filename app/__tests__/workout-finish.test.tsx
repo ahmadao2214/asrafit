@@ -40,6 +40,7 @@ let mockCalendar: any = null
 const mockComplete = jest.fn().mockResolvedValue({ success: true })
 const mockAdvance = jest.fn().mockResolvedValue({})
 const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
+let mockSportPending = false
 const mockPause = jest.fn().mockResolvedValue({ success: true })
 const mockResume = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
@@ -94,6 +95,7 @@ jest.mock('../../hooks/useAthleteTheme', () => ({
       require('../../hooks/useSportScheme') as typeof import('../../hooks/useSportScheme')
     ).useSportScheme(),
     program: undefined,
+    sportPending: mockSportPending,
   }),
 }))
 
@@ -341,6 +343,23 @@ describe('Finishing a workout', () => {
       expect(mockResume).not.toHaveBeenCalled()
     } finally {
       back.restore()
+    }
+  })
+
+  it('Android Back leaves the loading screen when only the sport is still loading', async () => {
+    mockSportPending = true
+    const back = mockAndroidBack()
+    try {
+      const { getByTestId } = renderLastLift()
+      expect(getByTestId('execute-loading')).toBeTruthy()
+      await act(async () => {
+        expect(back.press()).toBe(true)
+      })
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_1' }]])
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    } finally {
+      back.restore()
+      mockSportPending = false
     }
   })
 

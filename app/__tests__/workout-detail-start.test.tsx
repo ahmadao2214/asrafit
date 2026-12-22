@@ -969,6 +969,19 @@ describe('Workout detail', () => {
       expect(mockPause).toHaveBeenCalledTimes(1)
     })
 
+    it("doesn't open the workout when the screen closed before it started", async () => {
+      let started!: (result: { sessionId: string; isExisting: boolean }) => void
+      mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+      const { getByTestId, unmount } = renderRoute()
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      unmount()
+      await act(async () => started({ sessionId: 'session_9', isExisting: false }))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_9' }]])
+    })
+
     it('leaves Back to the next screen once this one loses focus', () => {
       const { rerender } = renderRoute()
       mockFocused = false

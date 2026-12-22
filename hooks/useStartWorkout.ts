@@ -49,6 +49,10 @@ export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlo
   const left = useRef(false)
   useEffect(() => {
     if (!focused) left.current = true
+    // Closing the screen is leaving it too (Back in a browser)
+    return () => {
+      left.current = true
+    }
   }, [focused])
   const pauseSession = useMutation(api.gppWorkoutSessions.pauseSession)
   const startSession = useMutation(api.gppWorkoutSessions.startSession)

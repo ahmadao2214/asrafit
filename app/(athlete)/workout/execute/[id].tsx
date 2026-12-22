@@ -90,7 +90,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     }),
     [router, from, direct, onLeave]
   )
-  const screen = useExecuteScreen(sessionId, navigation)
+  const screen = useExecuteScreen(sessionId, navigation, { covered: sportPending })
   const [report, setReport] = useState<typeof screen.report | null>(null)
   // the lift's live form demo; undefined for a lift without a clip or on a device without WebGPU
   const figure = useExecuteDemoFigure(

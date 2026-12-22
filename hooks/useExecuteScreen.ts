@@ -74,7 +74,12 @@ function tap() {
  * `useWorkoutExecution` into the props `ExecuteScreen` and `FinishStripScreen`
  * take, and holds what is open on top of the logger.
  */
-export function useExecuteScreen(sessionId: string | undefined, navigation: ExecuteNavigation) {
+export function useExecuteScreen(
+  sessionId: string | undefined,
+  navigation: ExecuteNavigation,
+  /** The route still shows its loading screen, whatever this session reads (the sport is unknown). */
+  { covered = false }: { covered?: boolean } = {}
+) {
   const execution = useWorkoutExecution(sessionId)
   const {
     session,
@@ -458,20 +463,21 @@ export function useExecuteScreen(sessionId: string | undefined, navigation: Exec
    * Pause, and before the first lift pause and go back to the workout, so the
    * route is never left with the clock running. On the summary Back does
    * what Done does (the session is already completed); with the check-in
-   * offered, what "I'll do it later" does. While the session loads, it
+   * offered, what "I'll do it later" does. While the loading screen shows, it
    * pauses and goes to Today.
    */
   const handleHardwareBack = useCallback(() => {
-    if (editingSet !== null) setEditingSet(null)
+    if (status === 'loading' || covered) {
+      pauseUnloaded()
+      navigation.toToday()
+    } else if (editingSet !== null) setEditingSet(null)
     else if (overlay !== null) setOverlay(null)
     else if (status === 'execute') setOverlay('pause')
     else if (status === 'warmup' || status === 'empty') void onLeaveToWorkout()
     else if (status === 'finished' && checkInPhase === undefined) void onDone()
-    else {
-      if (status === 'loading') pauseUnloaded()
-      navigation.toToday()
-    }
+    else navigation.toToday()
   }, [
+    covered,
     editingSet,
     overlay,
     status,
