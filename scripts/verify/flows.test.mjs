@@ -868,6 +868,7 @@ describe('sharding and affected-flow selection', () => {
           'app-tour',
           'feedback',
           'profile',
+          'profile-experience',
           'settings-legal',
           'settings-telemetry',
           'sign-in',
@@ -877,6 +878,9 @@ describe('sharding and affected-flow selection', () => {
     expect(
       selectAffectedFlows(['components/screens/record/MaxSheet.tsx'], { available }).flows
     ).toEqual(['profile'])
+    expect(
+      selectAffectedFlows(['components/screens/record/ExperienceSheet.tsx'], { available }).flows
+    ).toEqual(['profile-experience'])
     // Shared workout pieces and the workout stack's layout run the full PR suite.
     expect(
       selectAffectedFlows(['components/screens/training/WorkoutReviewScreen.tsx'], { available })
