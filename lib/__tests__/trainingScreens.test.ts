@@ -300,6 +300,26 @@ describe('Today', () => {
     expect(workoutSlotsDone(calendar, 'missing', { phase: 'GPP', week: 1 })).toBeUndefined()
   })
 
+  it('reads slots in program order, wherever done ones show, and not history rows', () => {
+    // Week 2's workout was done after the day week 3 repeats it
+    const calendar: CalendarDataInput = {
+      '2026-11-21': { workouts: [workout({ templateId: 'rep', week: 3, day: 1 })] },
+      '2026-11-22': {
+        workouts: [workout({ templateId: 'rep', week: 2, day: 1, isCompleted: true })],
+      },
+    }
+    expect(workoutSlotsDone(calendar, 'rep', { phase: 'GPP', week: 1 })).toBe(true)
+    const redone: CalendarDataInput = {
+      '2026-11-20': {
+        workouts: [
+          workout({ templateId: 'rep', week: 1, day: 1, isCompleted: true, loggedOnly: true }),
+        ],
+      },
+      '2026-11-21': { workouts: [workout({ templateId: 'rep', week: 3, day: 1 })] },
+    }
+    expect(workoutSlotsDone(redone, 'rep', { phase: 'GPP', week: 1 })).toBe(false)
+  })
+
   it("finds Up next after today, skipping today's workout, done ones, and locked phases", () => {
     const calendar: CalendarDataInput = {
       ...WEEK,
@@ -763,11 +783,50 @@ describe('seasonFrom', () => {
     const card = seasonWeekCard(shifted, 4)
     expect(card.sessions.map((s) => `${s.day} ${s.date}`)).toEqual(['MON 30', 'WED 2', 'SUN 6'])
     expect(card.label).toBe('Week 4 · Nov 30 – Dec 6')
-    // A slot listed twice (a done session on its completion date) counts once
+    // A slot listed twice (an older backend also lists a done session on its
+    // planned date) counts once
     calendar['2026-12-01'] = { workouts: [moved.workouts[0]] }
     expect(
       seasonWeekCard(seasonFrom({ today: NOW, state: SEASON_STATE, calendar }), 4).sessions
     ).toHaveLength(3)
+  })
+
+  it("keeps a week's dates when its workouts were done early or late", () => {
+    const calendar = { ...seasonCalendar() } as Record<string, { workouts: CalendarWorkoutInput[] }>
+    // Week 2 is planned for Nov 16, 18 and 20. The first was done the day
+    // before, the last the Monday after, next to week 3's own workout
+    const doneOn = (planned: string, on: string) => {
+      const [done] = calendar[planned].workouts
+      calendar[planned] = { workouts: [] }
+      calendar[on] = {
+        workouts: [
+          ...(calendar[on]?.workouts ?? []),
+          { ...done, isCompleted: true, plannedDate: planned },
+        ],
+      }
+    }
+    doneOn('2026-11-16', '2026-11-15')
+    doneOn('2026-11-20', '2026-11-23')
+    const shown = seasonFrom({ today: NOW, state: SEASON_STATE, calendar })
+    const card = seasonWeekCard(shown, 2)
+    expect(card.label).toBe('Week 2 · Nov 16 – Nov 22')
+    expect(card.sessions.map((s) => `${s.day} ${s.date}`)).toEqual(['SUN 15', 'WED 18', 'MON 23'])
+    expect(seasonWeekCard(shown, 3).sessions).toHaveLength(3)
+  })
+
+  it('lists only the plan’s own workouts, not a Redo logged that week', () => {
+    const calendar = { ...seasonCalendar() } as Record<string, { workouts: CalendarWorkoutInput[] }>
+    // Week 2's first two workouts were swapped, the first redone on the 17th
+    const [first] = calendar['2026-11-16'].workouts
+    calendar['2026-11-17'] = {
+      workouts: [{ ...first, name: 'Redo', day: 2, isCompleted: true, loggedOnly: true }],
+    }
+    const card = seasonWeekCard(seasonFrom({ today: NOW, state: SEASON_STATE, calendar }), 2)
+    expect(card.sessions.map((s) => s.name)).toEqual([
+      'Lower Body Foundation',
+      'Upper Push/Pull',
+      'Power & Conditioning',
+    ])
   })
 
   it('clamps a week outside the season to its ends', () => {
@@ -1365,6 +1424,17 @@ describe('moveRefusal', () => {
 })
 
 describe('applyScheduleMove', () => {
+  it('moves the open repeat, not the same workout already done that day', () => {
+    const done = workout({ templateId: 'rep', week: 2, isCompleted: true })
+    const open = workout({ templateId: 'rep', week: 3 })
+    const next = applyScheduleMove(
+      { '2026-11-25': { workouts: [done, open] } },
+      { fromISO: '2026-11-25', toISO: '2026-11-26', templateId: 'rep' }
+    )
+    expect(next['2026-11-25'].workouts).toEqual([done])
+    expect(next['2026-11-26'].workouts).toEqual([open])
+  })
+
   it('moves a workout to a free day', () => {
     const next = applyScheduleMove(WEEK, {
       fromISO: '2026-11-25',

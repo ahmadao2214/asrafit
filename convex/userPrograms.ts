@@ -443,7 +443,7 @@ async function hasStartingTemplate(
   }
 }
 
-const MAX_DAY_SKEW_MS = 48 * 60 * 60 * 1000
+export const MAX_DAY_SKEW_MS = 48 * 60 * 60 * 1000
 
 /**
  * Where a new plan's calendar counts from. The calendar reads dates with the
