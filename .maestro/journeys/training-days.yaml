@@ -61,6 +61,10 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: 'First week: .* to .*\. This week stays as is\.'
     timeout: 15000
+# The totals of this choice: the last one's stay on screen until they load
+- extendedWaitUntil:
+    visible: '.*28 to 16 workouts.*'
+    timeout: 15000
 - takeScreenshot: 03-three-days
 - tapOn: 'Save (Mon|Wed|Fri), (Mon|Wed|Fri), (Mon|Wed|Fri)'
 # Profile repeats when the new days start.
