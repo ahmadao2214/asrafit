@@ -36,13 +36,15 @@ No `eas.json` profile uses `replay-test`, and a test keeps it that way. `preview
 
 "Errors only" keeps about the last minute on the phone and sends it when an error is reported. After that error, Sentry keeps sending until the athlete opens a sheet, reaches an excluded screen, leaves the app or turns it off.
 
-**Between athletes.** A new recording starts only after the last one is known to have stopped. Sentry's integration remembers the last replay ID and would add it to later errors, even after a sign-out, so `lib/sentryReplay.native.ts` removes it unless a recording is running.
+**Between athletes.** A new recording starts only after the last one has stopped. iOS answers a stop before it has run, but it runs stops and starts on the same queue, in the order we ask, so the stop always comes first. Sentry's integration remembers the last replay ID and would add it to later errors, even after a sign-out, so `lib/sentryReplay.native.ts` removes it unless a recording is running.
 
-**If replay fails,** errors still report. A failed start is tried again next time. A failed stop shuts Sentry's native side down until the app restarts. If the build lacks the mask view or a replay control, nothing records.
+**If replay fails,** errors still report. A failed start is tried again next time. If a stop reports a failure, Sentry's native side shuts down until the app restarts, but iOS doesn't report a stop that fails after it answered. If the build lacks the mask view or a replay control, nothing records.
 
 **What a replay sends beyond the masked frames.** The privacy page (#309) has to cover these. The list comes from reading the SDK source, not from a captured payload, so check it against a real one first:
 
 - a random ID per install
+- a device ID that stays the same between recordings: a hash of Apple's vendor ID, the phone model and the app's bundle ID
+- whether the phone looks jailbroken, and when the app started
 - phone model, system version, app version and build
 - language, region, calendar, 12 or 24-hour clock and time zone
 - memory, storage and screen details, battery level and charging, orientation, heat and low power mode

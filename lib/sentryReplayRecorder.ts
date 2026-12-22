@@ -56,7 +56,10 @@ export function createSentryReplayRecorder(
     }
   }
 
-  /** Stops now. The next recording starts only after this one is known to be over. */
+  /**
+   * Stops now. The next recording waits for the answer. iOS answers before the
+   * stop has run, but runs it before any later start: both use the main queue.
+   */
   async function halt() {
     running = false
     confirmed = false
@@ -67,7 +70,8 @@ export function createSentryReplayRecorder(
       sync()
       return
     }
-    // It may still be recording. With its native side shut down, nothing can.
+    // It may still be recording. With its native side shut down, nothing can. iOS
+    // doesn't report a stop that fails after it answered, so this is a backstop.
     sdk = 'broken'
     await attempt(native.close)
   }

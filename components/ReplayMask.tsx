@@ -5,8 +5,9 @@ import { replayBuildEnabled } from '../lib/sessionReplayGate'
 type SentryModule = typeof import('@sentry/react-native')
 
 /**
- * Hides everything inside it from Sentry's replays on iOS, whatever it draws. Sentry's own masking covers text, images and SVG only, not a WebGPU
- * or Skia canvas.
+ * Hides everything inside it from Sentry's replays on iOS, whatever it draws.
+ * Sentry's own masking covers text, images and SVG only, not a WebGPU or Skia
+ * canvas.
  *
  * Adds a native view only in an iOS build with the replay switch. Everything else
  * renders just the children. On web, WEB_REPLAY_PRIVACY hides the same

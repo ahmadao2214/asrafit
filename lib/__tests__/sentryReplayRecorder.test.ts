@@ -146,6 +146,35 @@ describe('Sentry replay recorder', () => {
     expect(calls).toEqual(['init', 'stop', 'start', 'stop', 'start', 'stop'])
   })
 
+  it('a start that answers after the stop does not count as recording', async () => {
+    const start = deferred<boolean>()
+    const { recorder } = setup({ start: () => start.promise })
+    recorder.start()
+    await settle()
+    recorder.stop()
+    start.resolve(true)
+    await settle()
+    expect(recorder.isRecording()).toBe(false)
+  })
+
+  it('a late answer from the last start does not count for the next one', async () => {
+    const first = deferred<boolean>()
+    const second = deferred<boolean>()
+    const starts = [first.promise, second.promise]
+    const { recorder } = setup({ start: () => starts.shift()! })
+    recorder.start()
+    await settle()
+    recorder.stop()
+    recorder.start()
+    await settle()
+    first.resolve(true)
+    await settle()
+    expect(recorder.isRecording()).toBe(false)
+    second.resolve(true)
+    await settle()
+    expect(recorder.isRecording()).toBe(true)
+  })
+
   it('stops in the background and comes back only if still wanted', async () => {
     const { calls, recorder } = setup()
     recorder.start()

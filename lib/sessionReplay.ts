@@ -14,7 +14,7 @@ const NOOP_RECORDER: ReplayRecorder = { start: () => {}, stop: () => {} }
 
 /**
  * Both recorders do nothing until their provider's integration registers one:
- * Sentry's for iOS and Android (#288), PostHog's for web (#289).
+ * Sentry's for iOS (#288), PostHog's for web (#289).
  */
 const recorders: Record<ReplayProvider, ReplayRecorder> = {
   sentry: NOOP_RECORDER,
