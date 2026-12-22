@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { AppState, Keyboard } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
+import { useUser } from '@clerk/clerk-expo'
 import { useQuery } from 'convex/react'
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import type {
@@ -370,6 +379,9 @@ export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
 /** Shown for a birth month or year that can't be real; nothing is restricted. */
 export const BIRTH_INVALID_MESSAGE = 'Check your birth month and year.'
 
+/** Under "Birth month and year": the age went with the account it belonged to. */
+export const AGE_DROPPED_MESSAGE = 'The account changed, so please enter yours.'
+
 /**
  * The About step. The birth month and year live in this hook's state only:
  * never in the draft, analytics, logs or the network. On Continue they become
@@ -393,6 +405,16 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
   const [birthError, setBirthError] = useState<string | undefined>()
   const [restrictedUntil, setRestrictedUntil] = useState<number | null | undefined>(undefined)
   const checking = useRef(false)
+  // Birth values on the wheels are one person's. They go with the account.
+  const accountId = useUser().user?.id
+  const account = useRef(accountId)
+  useLayoutEffect(() => {
+    if (account.current === accountId) return
+    account.current = accountId
+    setBirthMonth('')
+    setBirthYear('')
+    setBirthError(undefined)
+  }, [accountId])
   useEffect(() => {
     let live = true
     const refresh = async () => {
@@ -453,6 +475,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
       birthMonth,
       birthYear,
       birthError,
+      birthReason: draft.ageDropped ? AGE_DROPPED_MESSAGE : undefined,
       restrictedUntil,
       onChangeBirthMonth: (text) => {
         setBirthError(undefined)
@@ -474,8 +497,11 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
       onContinue: async () => {
         if (!years || !strengthTrainingExperience || checking.current) return
         checking.current = true
+        const pressedBy = account.current
         try {
           const status = await ageCheckRestriction.status()
+          // Somebody else is signed in now: these aren't their answers.
+          if (account.current !== pressedBy) return
           if (status.restricted) {
             clearBirth()
             setRestrictedUntil(status.retryAt)

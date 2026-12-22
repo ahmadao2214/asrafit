@@ -1,6 +1,12 @@
 import { webAgeCheckEpoch, webRestrictionValue } from './webAgeCheckRecord'
 import { AGE_CHECK_RESTRICTION_KEY } from './ageCheckRestriction'
-import { createDraftStore, DRAFT_KEY, invalidateDraftAge, parseDraft } from './firstRunDraft'
+import {
+  createDraftStore,
+  DRAFT_KEY,
+  invalidateDraftAge,
+  parseDraft,
+  withoutAge,
+} from './firstRunDraft'
 
 const UNCHECKED_KEY = DRAFT_KEY + '.unchecked'
 
@@ -51,6 +57,13 @@ export function createWebDraftStore() {
       checkedAfter = epoch
       if (pending === null || window.localStorage.getItem(key) === pending) {
         window.localStorage.setItem(key, value)
+      }
+    },
+    // The shared copy can differ from this tab's, and is what a new tab opens.
+    dropStoredAge: async () => {
+      const shared = parseDraft(window.localStorage.getItem(DRAFT_KEY))
+      if (shared?.answers.ageGroup) {
+        window.localStorage.setItem(DRAFT_KEY, JSON.stringify(withoutAge(shared)))
       }
     },
     removeItem: async (key) => {

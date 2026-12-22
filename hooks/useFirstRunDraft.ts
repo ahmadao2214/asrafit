@@ -25,6 +25,7 @@ export function useFirstRunDraft() {
   )
   const reach = useCallback((lastStep: FirstRunStep) => firstRunDraft.save({ lastStep }), [])
   const clear = useCallback(() => firstRunDraft.clear(), [])
+  const dropAge = useCallback(() => firstRunDraft.dropAge(), [])
 
-  return { draft, save, reach, clear, ageCheckMatches: firstRunDraft.ageCheckMatches }
+  return { draft, save, reach, clear, dropAge, ageCheckMatches: firstRunDraft.ageCheckMatches }
 }

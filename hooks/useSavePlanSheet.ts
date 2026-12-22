@@ -18,6 +18,7 @@ import { isComplete } from '../lib/firstRun'
 import type { GenderAnswer } from '../lib/gender'
 import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
+import { ownSignIn } from './useAgeFollowsAccount'
 import { useFirstRunDraft } from './useFirstRunDraft'
 import { AccountChangedError, useSavePlan } from './useSavePlan'
 
@@ -41,7 +42,7 @@ export function useSavePlanSheet({
   const { startSSOFlow } = useSSO()
   const { user: clerkUser } = useUser()
   const clerk = useClerk()
-  const { clear, draft, ageCheckMatches } = useFirstRunDraft()
+  const { clear, draft, dropAge, ageCheckMatches } = useFirstRunDraft()
   const savePlan = useSavePlan()
 
   const [open, setOpen] = useState(false)
@@ -67,14 +68,16 @@ export function useSavePlanSheet({
 
   // What was typed, picked and agreed to belongs to one person: the account
   // signed in, or whoever is making one here. It goes when anyone else is
-  // signed in or they sign out, even from another tab. The plan draft stays.
+  // signed in or they sign out, even from another tab. The plan draft stays,
+  // without the age (`useAgeFollowsAccount`), which sends them to About.
   const accountId = clerkUser?.id
   const owner = useRef(accountId)
-  const sessionMadeHere = useRef<string | null>(null)
+  const changes = useRef(0)
   const [person, setPerson] = useState(0)
   const forgetPerson = () => {
     owner.current = clerk.user?.id
-    sessionMadeHere.current = null
+    ownSignIn.session = null
+    changes.current++
     setPerson((n) => n + 1)
     setEmail('')
     setCodeSentTo('')
@@ -88,7 +91,7 @@ export function useSavePlanSheet({
   // last one's fields.
   useLayoutEffect(() => {
     if (owner.current === accountId) return
-    const madeHere = !owner.current && !!accountId && clerk.session?.id === sessionMadeHere.current
+    const madeHere = !owner.current && !!accountId && clerk.session?.id === ownSignIn.session
     if (!madeHere) forgetPerson()
     owner.current = accountId
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new account matters
@@ -132,6 +135,7 @@ export function useSavePlanSheet({
     account: { email?: string; name?: string }
   ) => {
     reset()
+    const change = changes.current
     if (await enrollmentBlocked()) return
     setStep('saving')
     // Not capturePeriod: a new sign-up reaches here while capture waits for
@@ -167,7 +171,7 @@ export function useSavePlanSheet({
       await clear()
     } catch (err) {
       console.error('Saving the plan failed')
-      if (err instanceof AccountChangedError) return showAccountChanged()
+      if (err instanceof AccountChangedError) return accountChanged(change)
       setError(savePlanErrorMessage(err))
       // The account exists by now, so the first step offers "Save to this account" to retry.
       setStep('choose')
@@ -182,22 +186,29 @@ export function useSavePlanSheet({
     makeActive: (params: { session: string | null }) => Promise<void>,
     session: string | null
   ): Promise<string> => {
-    sessionMadeHere.current = session
+    ownSignIn.session = session
     await makeActive({ session })
     const id = session && clerk.session?.id === session ? clerk.user?.id : undefined
     if (!id) throw new AccountChangedError()
     return id
   }
 
-  const showAccountChanged = () => {
-    forgetPerson()
-    setError(ACCOUNT_CHANGED)
-    // "Save to this account" is there, with the account that is signed in now.
+  /**
+   * The account is somebody else's now, or the server says so. The finish goes
+   * to About, which says why. A change this screen already saw since `change`
+   * has done this, and the next person may have given their own age by now.
+   */
+  const accountChanged = (change: number) => {
+    if (changes.current === change) {
+      forgetPerson()
+      void dropAge()
+    }
     setStep('choose')
   }
 
   const sso = async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
     reset()
+    const change = changes.current
     if (await enrollmentBlocked()) return
     try {
       const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
@@ -220,7 +231,7 @@ export function useSavePlanSheet({
         name: ssoName || undefined,
       })
     } catch (err) {
-      if (err instanceof AccountChangedError) return showAccountChanged()
+      if (err instanceof AccountChangedError) return accountChanged(change)
       console.error(`${label} sign-in failed`)
       setError(`${label} sign-in didn't finish. Try again, or continue with email.`)
     }
@@ -304,6 +315,7 @@ export function useSavePlanSheet({
   const submitCode = async (code: string) => {
     if (!isLoaded) return
     reset()
+    const change = changes.current
     if (await enrollmentBlocked()) return
     try {
       const attempt = await signUp.attemptEmailAddressVerification({ code })
@@ -314,7 +326,7 @@ export function useSavePlanSheet({
       const clerkId = await activate(setActive, attempt.createdSessionId)
       await finish('email', clerkId, { email, name })
     } catch (err) {
-      if (err instanceof AccountChangedError) return showAccountChanged()
+      if (err instanceof AccountChangedError) return accountChanged(change)
       setError(getVerificationErrorMessage(err))
     }
   }
@@ -335,7 +347,10 @@ export function useSavePlanSheet({
     gender,
     onSelectGender: setGender,
     ageGroup: draft?.answers.ageGroup,
-    show: () => setOpen(true),
+    show: () => {
+      ownSignIn.elsewhere = false
+      setOpen(true)
+    },
     // Saving can't be cancelled halfway.
     onOpenChange: (next: boolean) => {
       if (step === 'saving') return
@@ -369,6 +384,7 @@ export function useSavePlanSheet({
     onSignInInstead: () => {
       if (inFlight.current) return
       setOpen(false)
+      ownSignIn.elsewhere = true
       router.push('/(auth)/sign-in' as Href)
     },
   }
@@ -378,12 +394,8 @@ export const ENROLLMENT_BLOCKED = 'Go back and answer every question before savi
 
 export const SAVE_PLAN_FAILED = "We couldn't save your plan. Check your connection and try again."
 
-export const ACCOUNT_CHANGED =
-  'The signed-in account changed while your plan was saving. Your answers are still here. Check the account, then save again.'
-
 /** The server's own words when the plan has no workout to start on; connection advice otherwise. */
 export function savePlanErrorMessage(error: unknown): string {
-  if (error instanceof AccountChangedError) return ACCOUNT_CHANGED
   if (error instanceof ConvexError) {
     const data = error.data as unknown
     const message =

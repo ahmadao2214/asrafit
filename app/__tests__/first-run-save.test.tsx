@@ -9,13 +9,17 @@ import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import { ACCOUNT_MISMATCH } from '../../lib/accountMismatch'
 import * as appleSignIn from '../../lib/appleSignIn'
-import { ACCOUNT_CHANGED, ENROLLMENT_BLOCKED } from '../../hooks/useSavePlanSheet'
+import { ownSignIn, useAgeFollowsAccount } from '../../hooks/useAgeFollowsAccount'
+import { ENROLLMENT_BLOCKED } from '../../hooks/useSavePlanSheet'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
     return jest.requireActual('../../jest/firstRunTestUtils').testDraft.current
   },
 }))
+
+// Whole sign-ups, some through two people.
+jest.setTimeout(20000)
 
 // Clerk: a sign-up that verifies, and a session whose user appears on setActive.
 const mockClerk: {
@@ -57,6 +61,7 @@ jest.mock('@clerk/clerk-expo', () => ({
   useSSO: () => ({ startSSOFlow: mockStartSSOFlow }),
   // Clerk tells its hooks when the user changes; `mockClerkChanged` does here.
   useUser: () => ({
+    isLoaded: true,
     user: jest.requireActual('react').useSyncExternalStore(
       (listener: () => void) => {
         mockUserListeners.add(listener)
@@ -136,6 +141,8 @@ const answers = {
   ageCheckedMonth: checkMonth(),
   years: 'new' as const,
 }
+/** A draft from before the Equipment step has no answer for it, and is asked. */
+const GYM = { equipmentSetup: { mode: 'gym' as const, gear: [] }, equipmentPreset: 'gym' as const }
 const now = new Date()
 const NEXT = dayLabel(firstTrainingDate([1, 3, 5], now), now)
 const track = jest.spyOn(analytics, 'track')
@@ -160,9 +167,24 @@ function delayAgeCheck() {
   return { status, finish: (restricted = false) => act(async () => release({ restricted })) }
 }
 
+/** The finish under the layout's account watch. */
+function Finish() {
+  useAgeFollowsAccount()
+  return <FirstRunReveal />
+}
+
+/** The age is gone, so the finish hands over to About, which asks whoever is there now. */
+function expectAskedForAge() {
+  expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)/about?edit=1')
+  const { answers: left, ageDropped } = testDraft.current.current()!
+  expect(ageDropped).toBe(true)
+  expect(left.ageGroup).toBeUndefined()
+  expect(left).toMatchObject({ sportId: 'basketball', trainingDays: [1, 3, 5], years: 'new' })
+}
+
 /** The reveal, with Save my plan pressed. */
 async function show() {
-  render(<FirstRunReveal />, { wrapper })
+  render(<Finish />, { wrapper })
   await act(async () => {})
   await press('first-run-reveal-save-plan')
 }
@@ -188,6 +210,8 @@ beforeEach(async () => {
   mockClerk.user = null
   mockClerk.session = null
   mockSignedIn = null
+  ownSignIn.session = null
+  ownSignIn.elsewhere = false
   mockAccount = null
   mockRestrictionData.clear()
   mockRestriction = mockNewRestriction()
@@ -463,9 +487,13 @@ describe('Save your plan', () => {
     await press('save-plan-gender-male')
     mockSignedIn = { id: 'user_2', primaryEmailAddress: { emailAddress: 'c@d.co' } }
     mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
-    screen.rerender(<FirstRunReveal />)
+    screen.rerender(<Finish />)
     await act(async () => {})
-    // The next account accepts the agreement for itself.
+    // The next account gives its own age and accepts the agreement for itself.
+    await act(async () => {
+      await testDraft.current.save({ answers: { ageGroup: '18-35', ageCheck: 1 } })
+    })
+    await press('first-run-reveal-save-plan')
     await press('save-plan-accept')
     await press('save-plan-signed-in')
     expect(router.replace).toHaveBeenCalled()
@@ -485,7 +513,7 @@ describe('Save your plan', () => {
     const errors = jest.spyOn(console, 'error')
     beforeEach(async () => {
       errors.mockImplementation(() => {})
-      await testDraft.current.save({ answers: { strengthTrainingExperience: '1-2' } })
+      await testDraft.current.save({ answers: { ...GYM, strengthTrainingExperience: '1-2' } })
       mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'a@b.co' } }
       signIn()
     })
@@ -502,7 +530,7 @@ describe('Save your plan', () => {
     async function expectKept() {
       expect(router.replace).not.toHaveBeenCalled()
       expect(completed()).toEqual([])
-      expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
+      expectAskedForAge()
       expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
     }
 
@@ -704,13 +732,14 @@ describe('Save your plan', () => {
   })
 
   // Alice fills in the sheet, then Lee is the one signed in. The plan answers
-  // stay for Lee to save; nothing about Alice may.
+  // stay for Lee to save; nothing about Alice may, her age included.
   describe('when someone else is signed in after the sheet was filled in', () => {
     // Lee's own users row, when Lee already has one.
     let leeRow: typeof mockAccount = null
     const errors = jest.spyOn(console, 'error')
-    beforeEach(() => {
+    beforeEach(async () => {
       errors.mockImplementation(() => {})
+      await testDraft.current.save({ answers: GYM })
       leeRow = null
       mockSetActive.mockImplementation(async ({ session }) => become('alice', session))
       mockClerk.signOut.mockImplementation(async () => become('nobody'))
@@ -779,7 +808,6 @@ describe('Save your plan', () => {
           mockSetActive.mockImplementationOnce(async () => become('lee'))
           await pickFemale()
           await signUpWithEmailCode('a@b.co', 'Alice')
-          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
         },
       ],
       [
@@ -792,7 +820,6 @@ describe('Save your plan', () => {
           await pickFemale()
           await signUpWithEmailCode('a@b.co', 'Alice')
           await act(async () => new Promise((resolve) => setTimeout(resolve, 5)))
-          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
         },
       ],
       ...['google', 'apple'].map((provider): [string, () => Promise<void>] => [
@@ -805,7 +832,6 @@ describe('Save your plan', () => {
           await press('save-plan-name-continue')
           await press('save-plan-change-email')
           await press(`save-plan-${provider}`)
-          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
         },
       ]),
       [
@@ -817,7 +843,6 @@ describe('Save your plan', () => {
             return 'u1'
           })
           await press('save-plan-signed-in')
-          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
         },
       ],
       [
@@ -829,7 +854,6 @@ describe('Save your plan', () => {
             throw new ConvexError(ACCOUNT_MISMATCH)
           })
           await press('save-plan-signed-in')
-          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
         },
       ],
       [
@@ -841,7 +865,6 @@ describe('Save your plan', () => {
             return { keptExistingProgram: false, intakeResponseId: 'intake_1' }
           })
           await press('save-plan-signed-in')
-          expect(screen.getByText(ACCOUNT_CHANGED)).toBeTruthy()
         },
       ],
       [
@@ -849,7 +872,7 @@ describe('Save your plan', () => {
         async () => {
           await aliceWaits()
           await press('save-plan-switch-account')
-          expect(screen.getByTestId('save-plan-email-input').props.value).toBe('')
+          expectAskedForAge()
           await becomes('lee')
         },
       ],
@@ -872,6 +895,15 @@ describe('Save your plan', () => {
       ],
     ]
 
+    /** Lee answers About as an adult; Alice is 14–17. */
+    const leeGivesAge = async () => {
+      expectAskedForAge()
+      await act(async () => {
+        await testDraft.current.save({ answers: { ageGroup: '18-35', ageCheck: 1 } })
+      })
+      await press('first-run-reveal-save-plan')
+    }
+
     describe.each(routes)('through %s', (_route, takeOver) => {
       const leeTakesOver = async (row: typeof mockAccount) => {
         leeRow = row
@@ -880,6 +912,7 @@ describe('Save your plan', () => {
         await takeOver()
         enabled.mockRestore()
         jest.clearAllMocks()
+        await leeGivesAge()
         // Nothing of Alice's is on screen, and her tick isn't Lee's.
         expect(screen.getByText('Signed in as lee@b.co')).toBeTruthy()
         expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(false)
@@ -895,10 +928,23 @@ describe('Save your plan', () => {
         await press('save-plan-accept')
         await press('save-plan-signed-in')
         expect(mockCreateUser.mock.calls).toEqual([
-          [expect.objectContaining({ clerkId: 'user_2', email: 'lee@b.co', name: 'Lee Park' })],
+          [
+            expect.objectContaining({
+              clerkId: 'user_2',
+              email: 'lee@b.co',
+              name: 'Lee Park',
+              termsAcceptance: { termsVersion: TERMS_VERSION, ageGroup: '18-35' },
+            }),
+          ],
         ])
         expect(mockCompleteIntake.mock.calls).toEqual([
-          [expect.objectContaining({ sportId: 'basketball', expectedClerkId: 'user_2' })],
+          [
+            expect.objectContaining({
+              sportId: 'basketball',
+              expectedClerkId: 'user_2',
+              ageGroup: '18-35',
+            }),
+          ],
         ])
         expect(mockSetGender).not.toHaveBeenCalled()
         expect(router.replace).toHaveBeenCalled()
@@ -910,7 +956,12 @@ describe('Save your plan', () => {
         await press('save-plan-signed-in')
         expect(mockCreateUser).not.toHaveBeenCalled()
         expect(mockRecordTerms.mock.calls).toEqual([
-          [expect.objectContaining({ expectedClerkId: 'user_2' })],
+          [
+            {
+              expectedClerkId: 'user_2',
+              termsAcceptance: { termsVersion: TERMS_VERSION, ageGroup: '18-35' },
+            },
+          ],
         ])
         expect(mockSetGender).not.toHaveBeenCalled()
         expect(router.replace).toHaveBeenCalled()
@@ -955,7 +1006,9 @@ describe('Save your plan', () => {
         await type('save-plan-password', 'alice-secret')
         await press('save-plan-show-password')
         await becomes('lee')
+        await leeGivesAge()
         await press('save-plan-switch-account')
+        await leeGivesAge()
         await submitEmail('new@b.co')
         expect(screen.getByTestId('save-plan-name').props.defaultValue).toBe('')
         expect(screen.getByTestId('save-plan-password').props.defaultValue).toBe('')

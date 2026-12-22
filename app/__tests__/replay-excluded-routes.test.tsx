@@ -59,6 +59,11 @@ jest.mock('../../components/ReplayExcludedSurface', () => {
   }
 })
 
+const mockAgeFollowsAccount = jest.fn()
+jest.mock('../../hooks/useAgeFollowsAccount', () => ({
+  useAgeFollowsAccount: () => mockAgeFollowsAccount(),
+}))
+
 // eslint-disable-next-line import/first
 import FirstRunLayout from '../(first-run)/_layout'
 // eslint-disable-next-line import/first
@@ -87,6 +92,11 @@ describe('Replay-excluded routes', () => {
   ])('catches errors in %s with a boundary tagged %s', (_name, Layout, flowName) => {
     const { getByTestId } = render(<Layout />, { wrapper: AllTheProviders })
     expect(within(getByTestId(`flow-boundary-${flowName}`)).getByTestId('stack')).toBeTruthy()
+  })
+
+  it('watches for a different account on every First Run page', () => {
+    render(<FirstRunLayout />, { wrapper: AllTheProviders })
+    expect(mockAgeFollowsAccount).toHaveBeenCalled()
   })
 
   it("draws History's session review inside the replay-excluded surface", () => {

@@ -25,6 +25,10 @@ export interface FirstRunDraft {
   answers: FirstRunAnswers
   /** Web only. The last pause already lifted when this age was checked. */
   ageCheckedAfter?: string
+  /** The age went with the account it belonged to. About says so until it has a new one. */
+  ageDropped?: true
+  /** The account last signed in with this draft, by its opaque Clerk id. */
+  account?: string
   lastStep: FirstRunStep
   /** Milliseconds since epoch. Set on the first load and never changed. */
   firstLaunchAt: number
@@ -37,6 +41,8 @@ export interface DraftStorage {
   removeItem(key: string): Promise<void>
   /** Web checks the shared pause on every restore, including suspended tabs. */
   ageCheckEpoch?(): string | null | undefined
+  /** Web can keep a second copy of the draft, which loses its age too. */
+  dropStoredAge?(): Promise<void>
 }
 
 /** SecureStore keys allow only letters, digits, ".", "-" and "_". */
@@ -108,6 +114,18 @@ export function invalidateDraftAge(draft: FirstRunDraft) {
   if (draft.lastStep === 'reveal') draft.lastStep = 'about'
 }
 
+/**
+ * The draft without the age of the person who gave it. Its step stays, so a
+ * finished athlete answers About as an edit and returns to the finish.
+ */
+export function withoutAge(draft: FirstRunDraft): FirstRunDraft {
+  if (!draft.answers.ageGroup) return draft
+  const next: FirstRunDraft = { ...draft, answers: { ...draft.answers }, ageDropped: true }
+  delete next.ageCheckedAfter
+  clearAgeCheck(next.answers)
+  return next
+}
+
 function clearAgeCheck(answers: FirstRunAnswers) {
   delete answers.ageGroup
   delete answers.ageCheck
@@ -132,6 +150,8 @@ export function parseDraft(json: string | null): FirstRunDraft | null {
     if (draft.answers.ageGroup && typeof raw.ageCheckedAfter === 'string') {
       draft.ageCheckedAfter = raw.ageCheckedAfter
     }
+    if (raw.ageDropped === true && !draft.answers.ageGroup) draft.ageDropped = true
+    if (typeof raw.account === 'string' && raw.account) draft.account = raw.account
     return draft
   } catch {
     return null
@@ -141,15 +161,21 @@ export function parseDraft(json: string | null): FirstRunDraft | null {
 export interface DraftStore {
   /** Loads the draft, creating it (with `firstLaunchAt` = now) if there is none. */
   load(): Promise<FirstRunDraft>
-  /** Merges answers and moves `lastStep`. `firstLaunchAt` can't be changed. */
+  /**
+   * Merges answers, moves `lastStep` and remembers the account (null for
+   * nobody). `firstLaunchAt` can't be changed.
+   */
   save(patch: {
     answers?: Partial<FirstRunAnswers>
     lastStep?: FirstRunStep
+    account?: string | null
   }): Promise<FirstRunDraft>
   /** Check the captured draft even if a storage event has not arrived yet. */
   ageCheckMatches(draft: FirstRunDraft): boolean
   /** Resolve only once the device can no longer restore a pre-pause age check. */
   invalidateAgeCheck(): Promise<void>
+  /** Forgets the age at once, for a different person. The other answers stay. */
+  dropAge(): Promise<void>
   /** Removes the draft, after the program is saved. */
   clear(): Promise<void>
   /** The draft as last loaded or saved, or null before the first load. */
@@ -194,6 +220,8 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
   // True while storage has failed to read: the cached draft is a stand-in,
   // and the next read tries storage again before anything is written.
   let unread = false
+  // True until an age drop has reached storage that could be read.
+  let droppingAge = false
 
   async function read(): Promise<FirstRunDraft> {
     if (cached && !unread) {
@@ -215,6 +243,7 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         invalidateDraftAge(stored)
         await write(stored)
       }
+      if (stored && droppingAge) stored = withoutAge(stored)
     } catch (error) {
       console.warn('First Run draft not loaded:', error)
       // Storage that failed to read may still hold the athlete's answers, so
@@ -229,6 +258,7 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
       const standIn = withoutStaleAge(cached)
       cached = stored ? { ...stored, answers: { ...stored.answers, ...standIn.answers } } : standIn
       if (standIn.ageCheckedAfter) cached.ageCheckedAfter = standIn.ageCheckedAfter
+      if (cached.answers.ageGroup) delete cached.ageDropped
       if (!stored) await write(cached)
       return cached
     }
@@ -266,6 +296,9 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
           lastStep: patch.lastStep ?? current.lastStep,
           firstLaunchAt: current.firstLaunchAt,
         }
+        const account = patch.account === undefined ? current.account : patch.account
+        if (account) next.account = account
+        if (current.ageDropped && !next.answers.ageGroup) next.ageDropped = true
         if (next.answers.ageGroup && storage.ageCheckEpoch) {
           const epoch = patch.answers?.ageCheck ? checkedAfter : current.ageCheckedAfter
           if (epoch === null || epoch !== storage.ageCheckEpoch()) invalidateDraftAge(next)
@@ -305,6 +338,27 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         // the device couldn't persist this invalidation.
         await storage.setItem(DRAFT_KEY, JSON.stringify(next))
       }),
+    dropAge: () => {
+      droppingAge = true
+      // On screen now: nobody can save with it while storage is slow.
+      if (cached) {
+        cached = withoutAge(cached)
+        notify()
+      }
+      return enqueue(async () => {
+        const next = withoutAge(await read())
+        cached = next
+        notify()
+        if (unread) return
+        await write(next)
+        try {
+          await storage.dropStoredAge?.()
+          droppingAge = false
+        } catch (error) {
+          console.warn('Age not cleared from the stored First Run draft:', error)
+        }
+      })
+    },
     clear: () =>
       enqueue(async () => {
         cached = null

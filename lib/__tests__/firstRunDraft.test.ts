@@ -246,6 +246,102 @@ describe('createDraftStore', () => {
   })
 })
 
+describe('dropping the age for a different person', () => {
+  const finished = {
+    answers: {
+      sportId: 'soccer',
+      trainingDays: [2, 4],
+      years: '1-2' as const,
+      ageGroup: '18-35' as const,
+      ageCheck: 1,
+    },
+    lastStep: 'reveal' as const,
+  }
+  const plan = { sportId: 'soccer', trainingDays: [2, 4], years: '1-2' }
+
+  it('keeps the plan and the step, says why, and survives a relaunch', async () => {
+    const data = new Map<string, string>()
+    const storage: DraftStorage = {
+      getItem: async (key) => data.get(key) ?? null,
+      setItem: async (key, value) => void data.set(key, value),
+      removeItem: async (key) => void data.delete(key),
+    }
+    const store = createDraftStore(storage, () => 1000)
+    await store.save(finished)
+    await store.dropAge()
+    const dropped = { answers: plan, lastStep: 'reveal', firstLaunchAt: 1000, ageDropped: true }
+    expect(store.current()).toEqual(dropped)
+    const relaunched = createDraftStore(storage)
+    expect(await relaunched.load()).toEqual(dropped)
+    // An answer that isn't an age still needs one; an age settles it.
+    expect((await relaunched.save({ answers: { years: '3+' } })).ageDropped).toBe(true)
+    const answered = await relaunched.save({ answers: { ageGroup: '36+', ageCheck: 1 } })
+    expect(answered.ageDropped).toBeUndefined()
+  })
+
+  it('takes the age off screen at once, before slow storage writes', async () => {
+    const data = new Map<string, string>()
+    const release: (() => void)[] = []
+    let slow = false
+    const store = createDraftStore({
+      getItem: async (key) => data.get(key) ?? null,
+      setItem: async (key, value) => {
+        if (slow) await new Promise<void>((resolve) => release.push(resolve))
+        data.set(key, value)
+      },
+      removeItem: async () => {},
+    })
+    await store.save(finished)
+    slow = true
+    const earlier = store.save({ lastStep: 'reveal' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const dropped = store.dropAge()
+    expect(store.current()?.answers).toEqual(plan)
+    // The next person's age is saved after the drop, so it stays.
+    const next = store.save({ answers: { ageGroup: '14-17', ageCheck: 1 } })
+    slow = false
+    release.forEach((done) => done())
+    await Promise.all([earlier, dropped, next])
+    expect(store.current()?.answers.ageGroup).toBe('14-17')
+  })
+
+  it('does not bring the age back once storage it could not read is back', async () => {
+    const data = new Map<string, string>()
+    let broken = false
+    const storage: DraftStorage = {
+      getItem: async (key) => {
+        if (broken) throw new Error('locked')
+        return data.get(key) ?? null
+      },
+      setItem: async (key, value) => void data.set(key, value),
+      removeItem: async () => {},
+    }
+    await createDraftStore(storage).save(finished)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    broken = true
+    const store = createDraftStore(storage)
+    await store.load()
+    await store.dropAge()
+    broken = false
+    const draft = await store.load()
+    warn.mockRestore()
+    expect(draft.answers).toEqual(plan)
+    expect(draft.ageDropped).toBe(true)
+  })
+
+  it('leaves a draft without an age as it is', async () => {
+    const store = createDraftStore({
+      getItem: async () => null,
+      setItem: async () => {},
+      removeItem: async () => {},
+    })
+    await store.save({ answers: plan as never, lastStep: 'days' })
+    const before = store.current()
+    await store.dropAge()
+    expect(store.current()).toEqual(before)
+  })
+})
+
 describe('parseDraft', () => {
   it('drops answers that are not well formed', () => {
     const draft = parseDraft(

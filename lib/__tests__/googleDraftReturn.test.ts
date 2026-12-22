@@ -294,3 +294,44 @@ it('never overwrites a fresh check during overlapping expiry without Web Locks',
     else Reflect.deleteProperty(globalThis, 'window')
   }
 })
+
+it.each([
+  ['before any pause', false],
+  ['after a pause has ended', true],
+])('takes a dropped age out of the shared draft a new tab opens, %s', async (_when, paused) => {
+  const localStorage = storage()
+  const sessionStorage = storage()
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage, sessionStorage },
+  })
+  try {
+    const { createWebDraftStore } =
+      require('../firstRunStorage.web') as typeof import('../firstRunStorage.web')
+    const { createWebAgeCheckRestriction } =
+      require('../ageCheckRestrictionStorage.web') as typeof import('../ageCheckRestrictionStorage.web')
+    const { retryAtFor } =
+      require('../ageCheckRestriction') as typeof import('../ageCheckRestriction')
+    const store = createWebDraftStore()
+    if (paused) {
+      const gate = createWebAgeCheckRestriction(store.invalidateAgeCheck)
+      await gate.restrict(1000)
+      await gate.status(retryAtFor(1000))
+    }
+    await store.save({
+      answers: { sportId: 'soccer', years: 'new', ageGroup: '18-35', ageCheck: 1 },
+      lastStep: 'reveal',
+    })
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)!).answers.ageGroup).toBe('18-35')
+    await store.dropAge()
+    // Another tab has its own session storage and only the shared draft.
+    Object.assign(globalThis.window, { sessionStorage: storage() })
+    const opened = await createWebDraftStore().load()
+    expect(opened.answers).toEqual({ sportId: 'soccer', years: 'new' })
+    expect(opened).toMatchObject({ lastStep: 'reveal', ageDropped: true })
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})
