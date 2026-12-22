@@ -42,6 +42,21 @@ export function athleteToday(day: AthleteDay, now: number = Date.now()): Date {
   return local
 }
 
+/**
+ * The day as sent if it can be true: an offset some place has (UTC+14 to
+ * UTC-12) and a date that is today somewhere on Earth. Otherwise nothing, so
+ * the server's day applies.
+ */
+export function possibleDay(day: AthleteDay, now: number = Date.now()): AthleteDay {
+  const { today, timezoneOffsetMinutes: offset } = day
+  const dateAt = (minutes: number) =>
+    new Date(now - minutes * MS_PER_MINUTE).toISOString().slice(0, 10)
+  const offsetExists = offset === undefined || (offset >= -840 && offset <= 720)
+  // The two ends are 26 hours apart, so a third date can lie between them
+  const dateExists = today === undefined || [720, 0, -840].some((at) => dateAt(at) === today)
+  return offsetExists && dateExists ? day : {}
+}
+
 /** YYYY-MM-DD of a Date, read with local getters. */
 export function isoDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0')

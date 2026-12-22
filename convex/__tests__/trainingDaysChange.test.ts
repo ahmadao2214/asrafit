@@ -1,7 +1,9 @@
 import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { isoDate } from '../athleteClock'
-import { slotKey } from '../blockCompletion'
+import { slotKey, type SlotRef } from '../blockCompletion'
+import { mapUserWeekToTemplateWeek } from '../weekMapping'
+import { applyWorkoutSwap } from '../scheduleOverrides'
 import { trainingSchedule, type Phase, type WorkoutSlot } from '../trainingDays'
 import {
   planTrainingDaysChange,
@@ -26,6 +28,11 @@ useClock()
 const ALL_CHOICES = Array.from({ length: 127 }, (_, i) =>
   [0, 1, 2, 3, 4, 5, 6].filter((day) => (i + 1) & (1 << day))
 )
+/** Repeatable random numbers from 0 to `below`. */
+const random = (seed: number) => (below: number) => {
+  seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9
+  return ((seed ^ (seed >>> 12)) >>> 0) % below
+}
 const weekday = (day: number) => new Date(at(day)).getDay()
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -37,6 +44,7 @@ const template = (name: string) => name as Id<'program_templates'>
 const input = (over: Partial<ChangeInput> = {}, start = 7): ChangeInput => {
   const base: ChangeInput = {
     program: {
+      _id: 'program' as Id<'user_programs'>,
       currentPhase: 'GPP',
       currentWeek: 2,
       currentDay: 1,
@@ -170,12 +178,6 @@ describe('every choice of days', () => {
 })
 
 describe('moves and swaps under any choice', () => {
-  /** Repeatable random numbers from 0 to `below`. */
-  const random = (seed: number) => (below: number) => {
-    seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9
-    return ((seed ^ (seed >>> 12)) >>> 0) % below
-  }
-
   it.each([1, 101, 201])('100 plans from %i: whole weeks, on free dates', (from) => {
     const wrong = new Set<string>()
     let asked = 0
@@ -265,13 +267,8 @@ describe('moves and swaps under any choice', () => {
       }
       if (place.some((p) => p.week >= first && p.date <= base.today))
         wrong.add(`${seed}: a new workout in the past`)
-      const shared = place.filter((p, i) => place.some((q, j) => j < i && q.date === p.date))
-      // Only the unchanged week before the first new one can share a date: with
-      // `plan` the new week follows its days, and with seven a week none is free
-      const allowed = place.filter((p) => p.week < first).map((p) => p.date)
-      if (shared.some((p) => !allowed.includes(p.date))) wrong.add(`${seed}: a shared date`)
-      if (answer === 'keep' && days.length < 6 && shared.length > 0)
-        wrong.add(`${seed}: a shared date with a free one left`)
+      const open = place.filter((p) => p.week > 1)
+      if (new Set(open.map((p) => p.date)).size !== open.length) wrong.add(`${seed}: a shared date`)
       if (
         preview.exceptions.some(
           (e) => !place.some((p) => p.workout === e.templateId && p.date === e.date)
@@ -291,6 +288,96 @@ describe('moves and swaps under any choice', () => {
     }
     expect([...wrong]).toEqual([])
     expect(asked).toBeGreaterThan(30)
+  })
+})
+
+describe('an answer changes only what it was asked about', () => {
+  it.each([4, 5, 8])('swaps and moves in %i weeks', (weeksPerPhase) => {
+    const wrong = new Set<string>()
+    let undone = 0
+    for (let seed = 1; seed <= 80; seed++) {
+      const pick = random(seed)
+      const days = ALL_CHOICES[pick(127)]
+      const oldDays = ALL_CHOICES[pick(127)]
+      const intake = { preferredTrainingDaysPerWeek: 0, selectedTrainingDays: oldDays }
+      const base = input({ days, intake, today: iso(7), isDone: () => false }, pick(2) ? 7 : 10)
+      base.finishedWeeks = new Set([1])
+      base.program = { ...base.program, weeksPerPhase }
+      // As in the catalog, weeks of a longer phase repeat a template week
+      const own = (slot: SlotRef) =>
+        slotKey({ ...slot, week: mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) })
+      base.defaultAt = (slot) => ({ templateId: template(own(slot)), name: own(slot) })
+      const before = trainingSchedule(base.program, intake)
+      const build = before.slots.filter((s) => s.phase === 'GPP' && s.week > 1)
+      const free = [...build]
+      const take = () => free.splice(pick(free.length), 1)[0]
+      const pairs: [WorkoutSlot, WorkoutSlot][] = []
+      const kinds = new Set<string>()
+      for (let i = 1 + pick(4); i > 0 && free.length > 1; i--) {
+        const pair: [WorkoutSlot, WorkoutSlot] = [take(), take()]
+        // Two trades of the same two workouts can't be told apart
+        const kind = pair.map(own).sort().join()
+        if (own(pair[0]) === own(pair[1]) || kinds.has(kind)) continue
+        kinds.add(kind)
+        pairs.push(pair)
+      }
+      base.slotOverrides = pairs.flatMap(([a, b]) => [
+        { ...a, templateId: template(own(b)) },
+        { ...b, templateId: template(own(a)) },
+      ])
+      base.activeSwaps = base.slotOverrides
+      // Moves to a rest day of the workout's own week
+      const used = new Set(build.map((s) => isoDate(before.dateOf(s))))
+      for (const slot of build.filter(() => pick(6) === 0)) {
+        const to = new Date(before.weekStart(slot))
+        to.setDate(to.getDate() + pick(7))
+        if (used.has(isoDate(to))) continue
+        used.add(isoDate(to))
+        base.dateOverrides = [...base.dateOverrides, { ...slot, dateISO: isoDate(to) }]
+      }
+      for (const answer of ['keep', 'plan'] as const) {
+        const plan = { ...base, answers: [] as ChangeInput['answers'] }
+        let { preview } = planTrainingDaysChange(plan)
+        if (preview.waitsForCheckIn) continue
+        while (preview.conflicts.length > 0) {
+          plan.answers = [...plan.answers, { id: preview.conflicts[0].id, answer }]
+          preview = planTrainingDaysChange(plan).preview
+        }
+        const first = preview.firstWeek.week
+        const after = written(plan)
+        const isLeft = (s: WorkoutSlot) => s.week >= first && s.day > days.length
+        const holds = new Map(after.slotOverrides.map((o) => [slotKey(o), String(o.templateId)]))
+        const at = (s: WorkoutSlot) => holds.get(slotKey(s)) ?? own(s)
+        for (const [a, b] of pairs) {
+          const whole = answer === 'keep' || !(isLeft(a) || isLeft(b))
+          const crosses = Math.min(a.week, b.week) < first
+          if (!whole) undone++
+          for (const [x, y] of [
+            [a, b],
+            [b, a],
+          ])
+            if (!isLeft(x) && at(x) !== (whole || crosses ? own(y) : own(x)))
+              wrong.add(`${seed} ${answer}: ${slotKey(a)} and ${slotKey(b)}`)
+        }
+        const dates = new Map(after.dateOverrides.map((o) => [slotKey(o), o.dateISO]))
+        const plannedOn = new Set(
+          after.schedule.slots
+            .filter((s) => s.phase === 'GPP' && s.week >= first)
+            .map((s) => isoDate(after.schedule.dateOf(s)))
+        )
+        for (const move of base.dateOverrides) {
+          const stays = answer === 'keep' || !plannedOn.has(move.dateISO)
+          if (
+            !isLeft(move) &&
+            (stays || move.week < first) &&
+            dates.get(slotKey(move)) !== move.dateISO
+          )
+            wrong.add(`${seed} ${answer}: the move of ${slotKey(move)}`)
+        }
+      }
+    }
+    expect([...wrong]).toEqual([])
+    expect(undone).toBeGreaterThan(20)
   })
 })
 
@@ -753,7 +840,8 @@ describe('moved and swapped workouts', () => {
     const before = await overrides(s)
     const preview = await s.preview([1, 3, 6], 8)
     expect(preview.conflicts).toEqual([])
-    expect(preview.workouts[0]).toMatchObject({
+    // In date order: the second workout now comes before the first
+    expect(preview.workouts[1]).toMatchObject({
       name: 'W2D1',
       chosenDay: 1,
       date: iso(17),
@@ -891,24 +979,6 @@ describe('moved and swapped workouts', () => {
     })
   })
 
-  it('a workout this week, moved onto a new day, keeps its date', async () => {
-    // Weeks run Fri, Mon, Wed. Week 1's last moves from the 16th to Saturday the 19th
-    const s = await athlete({ start: 10 })
-    await s.move(1, 3, 19, 11)
-    const before = await overrides(s)
-    const [conflict] = (await s.preview([1, 6], 11)).conflicts
-    expect(conflict).toMatchObject({
-      week: 2,
-      workouts: [{ week: 1, name: 'W1D3', reason: 'date_taken', takenBy: 'W2D1' }],
-    })
-    await s.save([1, 6], 11, 'keep')
-    expect((await s.lines(11)).slice(2, 5)).toEqual(['19 W1D3', '20 W2D1', '21 W2D2'])
-    expect((await overrides(s)).dateOverrides).toEqual([
-      ...before.dateOverrides!,
-      { phase: 'GPP', week: 2, day: 1, dateISO: iso(20) },
-    ])
-  })
-
   it('asks once a week, soonest first, and an answer leaves the rest', async () => {
     const s = await athlete()
     await s.move(3, 3, 26, 8)
@@ -1034,4 +1104,289 @@ describe('what can’t be saved', () => {
       reason: 'program_paused',
     })
   })
+})
+
+describe('Astra’s review of the first version', () => {
+  it.each([4, 5, 8])(
+    'a dropped day that comes back, in %i weeks, holds each workout once',
+    async (weeksPerPhase) => {
+      const s = await athlete({ weeksPerPhase })
+      await s.move(2, 3, 19, 8)
+      await s.save([1, 4], 8, 'keep')
+      await s.save([1, 3, 5], 8, 'keep')
+      const week2 = (await s.shown(8)).filter((w) => w.phase === 'GPP' && w.week === 2)
+      expect(week2.map((w) => w.name).sort()).toEqual(['W2D1', 'W2D2', 'W2D3'])
+    }
+  )
+
+  it.each([
+    [
+      5,
+      { W2D1: 'W4D2', W5D2: 'W2D1', W3D1: 'W3D3', W4D3: 'W2D1' },
+      4,
+      { W2D1: 'W4D2', W5D2: 'W2D1' },
+    ],
+    [
+      8,
+      { W2D1: 'W4D2', W8D2: 'W1D1', W3D1: 'W3D3', W5D3: 'W2D1' },
+      5,
+      { W2D1: 'W4D2', W8D2: 'W1D1' },
+    ],
+  ] as const)(
+    'in %i weeks, plan undoes only the swap that lost its slot',
+    async (weeksPerPhase, swaps, week, left) => {
+      const s = await athlete({ weeksPerPhase })
+      await s.swap(swaps)
+      const { conflicts } = await s.preview([1, 4], 8)
+      expect(conflicts.map((c) => c.week)).toEqual([week])
+      await s.save([1, 4], 8, 'plan')
+      const { slotOverrides } = (await s.everything()).overrides[0]
+      expect(
+        Object.fromEntries(slotOverrides.map((o) => [`W${o.week}D${o.day}`, o.templateId]))
+      ).toEqual(
+        Object.fromEntries(Object.entries(left).map(([slot, name]) => [slot, s.templates[name]]))
+      )
+    }
+  )
+
+  it.each(['keep', 'plan'] as const)(
+    'a workout moved out of this week keeps its date alone (%s)',
+    async (answer) => {
+      const s = await athlete({ start: 10 })
+      await s.move(1, 3, 19, 11)
+      expect((await s.preview([1, 6], 11)).conflicts).toEqual([])
+      await s.save([1, 6], 11, answer)
+      expect((await s.lines(11)).slice(2, 5)).toEqual(['19 W1D3', '20 W2D1', '21 W2D2'])
+    }
+  )
+
+  it('with no free date in the first new week, the change starts a week later', async () => {
+    const s = await athlete({ start: 10 })
+    await s.move(1, 3, 19, 11)
+    expect((await s.preview([0, 1, 2, 3, 4, 5], 11)).firstWeek.week).toBe(2)
+    expect((await s.preview([0, 1, 2, 3, 4, 5, 6], 11)).firstWeek.week).toBe(3)
+    await s.save([0, 1, 2, 3, 4, 5, 6], 11)
+    const dates = (await s.shown(11)).filter((w) => w.phase === 'GPP').map((w) => w.on)
+    expect(new Set(dates).size).toBe(dates.length)
+  })
+
+  it('an extra finished after the preview stays history, and its new slot stays open', async () => {
+    const s = await athlete()
+    const { fingerprint } = await s.preview(FOUR, 8)
+    await s.train('W4D4', 8)
+    expect(await s.saveWith(FOUR, 8, fingerprint)).toMatchObject({ status: 'saved' })
+    expect((await s.lines(8)).filter((line) => line.includes('W4D4'))).toEqual([
+      '8 W4D4 done',
+      '33 W4D4',
+    ])
+  })
+
+  it.each([
+    ['yesterday’s date', { today: '2030-01-13', timezoneOffsetMinutes: 0 }],
+    ['an offset no place has', { timezoneOffsetMinutes: 1300 }],
+    ['both', { today: '2030-01-13', timezoneOffsetMinutes: 1300 }],
+    ['a date that does not exist', { today: '2030-01-00', timezoneOffsetMinutes: 0 }],
+  ])('%s does not reach the week under way', async (_, day) => {
+    const s = await athlete()
+    clock.now = Date.UTC(2030, 0, 14, 18)
+    expect(
+      await s.me.query(api.trainingDaysChange.previewTrainingDays, { days: FOUR, ...day })
+    ).toMatchObject({ preview: { firstWeek: { week: 3 } } })
+  })
+
+  it('a workout done the day after a check-in does not lower that week', async () => {
+    const s = await athlete({ days: [1] })
+    await s.trainAll([
+      ['W1D1', 7],
+      ['W2D1', 14],
+      ['W3D1', 21],
+    ])
+    await s.save([1, 3, 5], 28)
+    await s.train('W4D1', 28)
+    await s.checkIn(35)
+    await s.save([1], 35)
+    await s.train('SPP W2D1', 36)
+    expect(await s.summary(42)).toMatchObject({ weeksOnPlan: 0 })
+  })
+
+  it('two answers to one question count as none', async () => {
+    const s = await athlete()
+    await s.move(2, 3, 19, 8)
+    const { conflicts, fingerprint } = await s.preview([1, 4], 8)
+    const both = (['keep', 'plan'] as const).map((answer) => ({ id: conflicts[0].id, answer }))
+    expect(await s.saveWith([1, 4], 8, fingerprint, both)).toMatchObject({ status: 'unanswered' })
+    const twice = [both[1], both[1]]
+    expect(await s.saveWith([1, 4], 8, fingerprint, twice)).toMatchObject({ status: 'saved' })
+  })
+
+  it('lists the first week in date order, with the day each workout belongs to', async () => {
+    const s = await athlete()
+    await s.move(2, 1, 17, 8)
+    const { workouts } = await s.preview([1, 3, 6], 8)
+    expect(workouts.map((w) => [w.name, w.date, w.chosenDay])).toEqual([
+      ['W2D2', iso(16), 3],
+      ['W2D1', iso(17), 1],
+      ['W2D3', iso(19), 6],
+    ])
+  })
+})
+
+describe('changing days again and again', () => {
+  const FROM = 1
+  const RUNS = 15
+
+  /**
+   * One athlete, driven at random through the app's own functions: workouts,
+   * extras, moves, swaps and two to four changes of days, checked after each.
+   */
+  async function run(seed: number, weeksPerPhase: number) {
+    const pick = random(seed)
+    const start = pick(2) ? 7 : 10
+    const original = ALL_CHOICES[pick(127)]
+    const s = await athlete({ weeksPerPhase, start, days: original })
+    const wrong: string[] = []
+    let on = start
+    const build = async () => (await s.shown(on)).filter((w) => w.phase === 'GPP')
+    const open = async () => (await build()).filter((w) => !w.isCompleted)
+    const overrides = async () => (await s.everything()).overrides[0]
+    const own = (slot: SlotRef) =>
+      `W${mapUserWeekToTemplateWeek(slot.week, weeksPerPhase)}D${slot.day}`
+    const names = new Map(Object.entries(s.templates).map(([name, id]) => [String(id), name]))
+    const shared = (list: { on: number }[]) => new Set(list.map((w) => w.on)).size < list.length
+    /** Refused moves, swaps and starts are the app's own rules at work. */
+    const attempt = async (act: () => Promise<unknown>) => {
+      try {
+        await act()
+      } catch (error) {
+        const text = String(error)
+        if (!/cannot|can only|within the same|finish or end/i.test(text)) throw error
+      }
+    }
+    const swap = (a: WorkoutSlot, b: WorkoutSlot) =>
+      attempt(() =>
+        s.t.run(async (ctx) => {
+          const program = (await ctx.db.get(s.programId))!
+          await applyWorkoutSwap(ctx, (await ctx.db.get(program.userId))!, program, a, b)
+        })
+      )
+
+    for (let saves = 2 + pick(3); saves > 0; saves--) {
+      for (let acts = 2 + pick(5); acts > 0; acts--) {
+        const list = await open()
+        if (list.length < 2 || (await s.status())?.reassessmentPending) break
+        const some = () => list[pick(list.length)]
+        const kind = pick(8)
+        if (kind < 3) {
+          const next = list.find((w) => w.on >= on) ?? list[0]
+          on = Math.max(on, next.on)
+          await s.train(next.name, on)
+        } else if (kind === 3) {
+          // Any workout of the catalog: early, or an extra
+          await s.train(`W${1 + pick(4)}D${1 + pick(7)}`, on)
+        } else if (kind < 6) {
+          const { week, day, on: from } = some()
+          const sunday = from - weekday(from)
+          await attempt(() => s.move(week, day, sunday + pick(7), on))
+        } else await swap(some(), some())
+      }
+      clock.now = Math.max(clock.now, at(on, 13))
+      const [before, raw] = [await build(), await overrides()]
+      if (shared(before.filter((w) => !w.isCompleted))) return { wrong, saved: 0 }
+      const days = pick(3) === 0 ? original : ALL_CHOICES[pick(127)]
+      let shown = await s.preview(days, on)
+      const answers: { id: string; answer: ConflictChoice }[] = []
+      while (shown.conflicts.length > 0) {
+        answers.push({ id: shown.conflicts[0].id, answer: pick(2) ? 'keep' : 'plan' })
+        shown = await s.preview(days, on, answers)
+      }
+      const result = await s.saveWith(days, on, shown.fingerprint, answers)
+      const check = (what: string, ok: boolean) => {
+        if (!ok) wrong.push(`seed ${seed}, ${weeksPerPhase} weeks, save ${saves}: ${what}`)
+      }
+      check('saved', result.status === 'saved')
+      const [after, rawAfter] = [await build(), await overrides()]
+      const first = shown.waitsForCheckIn ? Infinity : shown.firstWeek.week
+      const earlier = <T extends { week: number; phase: string }>(list: readonly T[] = []) =>
+        JSON.stringify(list.filter((w) => w.phase === 'GPP' && w.week < first))
+      const slots = (list: typeof after) => list.filter((w) => !w.loggedOnly)
+      check('weeks before', earlier(slots(after)) === earlier(slots(before)))
+      check('saved moves before', earlier(rawAfter?.dateOverrides) === earlier(raw?.dateOverrides))
+      check('saved swaps before', earlier(rawAfter?.slotOverrides) === earlier(raw?.slotOverrides))
+      check('a shared date', !shared(after.filter((w) => !w.isCompleted)))
+      // Whole weeks. What they hold, with the unseen side of each trade, is
+      // exactly what those slots began with
+      const inPlan = new Set(slots(after).map(slotKey))
+      const unseen = (rawAfter?.slotOverrides ?? []).filter(
+        (o) => o.phase === 'GPP' && !inPlan.has(slotKey(o))
+      )
+      check(
+        'each workout as often as planned',
+        [...slots(after).map((w) => w.name), ...unseen.map((o) => names.get(o.templateId)!)]
+          .sort()
+          .join() === [...slots(after), ...unseen].map(own).sort().join()
+      )
+      if (!shown.waitsForCheckIn) {
+        const week = (n: number) => slots(after).filter((w) => w.week === n)
+        for (let n = first; n <= weeksPerPhase; n++)
+          check(`week ${n} is whole`, week(n).length === days.length)
+        const line = (w: { name: string; date?: string | null; on?: number }) =>
+          `${w.date ?? iso(w.on!)} ${w.name}`
+        check(
+          'the preview',
+          shown.workouts.map(line).join() === week(first).map(line).sort().join()
+        )
+        const placed = new Set(slots(after).map((w) => `${slotKey(w)} ${line(w)}`))
+        check(
+          'the exceptions',
+          shown.exceptions.every((e) => placed.has(`${slotKey(e)} ${line(e)}`))
+        )
+        const last = Math.max(
+          ...week(weeksPerPhase).map((w) => w.on),
+          ...slots(after)
+            .filter((w) => w.week >= first)
+            .map((w) => w.on)
+        )
+        check('the end date', shown.phaseTotal.endDate === iso(last))
+      }
+    }
+
+    // To the check-in, whatever was done on the way
+    for (let left = 80; !(await s.status())?.reassessmentPending; left--) {
+      // In program order, as Today offers them: a repeat of a workout done
+      // ahead of its week is a Redo
+      const [next] = (await open()).sort((a, b) => a.week - b.week || a.day - b.day)
+      if (!next || left === 0) {
+        wrong.push(`seed ${seed}, ${weeksPerPhase} weeks: no check-in`)
+        return { wrong, saved: 1 }
+      }
+      on = Math.max(on, next.on)
+      await s.train(next.name, on)
+    }
+    const { sessions } = await s.everything()
+    const counted = sessions.filter((x) => !x.redo && x.templateSnapshot?.phase === 'GPP').length
+    const stats = (await s.status())!.completionStats!
+    if (stats.completed !== stats.expected || stats.expected !== counted)
+      wrong.push(
+        `seed ${seed}, ${weeksPerPhase} weeks: ${stats.completed} of ${stats.expected}, ${counted} done`
+      )
+    return { wrong, saved: 1 }
+  }
+
+  it.each([4, 5, 8])(
+    'in %i weeks',
+    async (weeksPerPhase) => {
+      const wrong: string[] = []
+      let saved = 0
+      for (let seed = FROM; seed < FROM + RUNS; seed++) {
+        const result = await run(seed, weeksPerPhase).catch((error: unknown) => {
+          throw new Error(`seed ${seed}, ${weeksPerPhase} weeks`, { cause: error })
+        })
+        wrong.push(...result.wrong)
+        saved += result.saved
+      }
+      expect(wrong).toEqual([])
+      expect(saved).toBeGreaterThan(RUNS / 2)
+    },
+    30_000
+  )
 })
