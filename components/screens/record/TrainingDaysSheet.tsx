@@ -245,28 +245,34 @@ export function TrainingDaysSheet({
   const oneSentence = layout.tight || asked !== null
   const footer = (
     <>
-      {/* An alert speaks for itself, so it stays out of the live region */}
-      {note ? <FeedbackError testID={`${testID}-note`}>{note}</FeedbackError> : null}
-      <YStack gap="$0.5" aria-live="polite" accessibilityLiveRegion="polite">
-        {note ? null : oneSentence && words.gist ? (
-          <Supporting numeric opacity={1} fontWeight="600" testID={`${testID}-gist`}>
-            {words.gist}
-          </Supporting>
-        ) : layout.tight ? null : (
-          words.totals.map(({ label, value }, i) => (
-            <XStack key={i} justify="space-between" flexWrap="wrap" columnGap="$3">
-              <Supporting numeric>{label}</Supporting>
-              <Supporting
-                numeric
-                opacity={1}
-                fontWeight="600"
-                testID={`${testID}-total-${i === 0 ? 'week' : 'phase'}`}
-              >
-                {value}
-              </Supporting>
-            </XStack>
-          ))
-        )}
+      {/* Android reads both out from here. On web the note is an alert, which speaks
+          for itself, so only the rest is in a live region. */}
+      <YStack
+        accessibilityLiveRegion={Platform.OS === 'web' ? undefined : 'polite'}
+        testID={`${testID}-status`}
+      >
+        {note ? <FeedbackError testID={`${testID}-note`}>{note}</FeedbackError> : null}
+        <YStack gap="$0.5" aria-live={Platform.OS === 'web' ? 'polite' : undefined}>
+          {note ? null : oneSentence && words.gist ? (
+            <Supporting numeric opacity={1} fontWeight="600" testID={`${testID}-gist`}>
+              {words.gist}
+            </Supporting>
+          ) : layout.tight ? null : (
+            words.totals.map(({ label, value }, i) => (
+              <XStack key={i} justify="space-between" flexWrap="wrap" columnGap="$3">
+                <Supporting numeric>{label}</Supporting>
+                <Supporting
+                  numeric
+                  opacity={1}
+                  fontWeight="600"
+                  testID={`${testID}-total-${i === 0 ? 'week' : 'phase'}`}
+                >
+                  {value}
+                </Supporting>
+              </XStack>
+            ))
+          )}
+        </YStack>
       </YStack>
       <ActionButton
         label={retry ? 'Try again' : words.save}

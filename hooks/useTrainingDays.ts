@@ -101,8 +101,8 @@ export function useTrainingDays(userId: string | undefined) {
     was: TrainingDaysPreview
     now: TrainingDaysPreview
   }>()
-  const answer = choice?.status === 'ready' ? choice.preview : undefined
-  const latest = answer && answer === refused?.was ? refused.now : answer
+  const told = choice?.status === 'ready' ? choice.preview : undefined
+  const latest = told && told === refused?.was ? refused.now : told
   if (latest && latest !== shown) setShown(latest)
   const preview = latest ?? shown
 
@@ -192,8 +192,12 @@ export function useTrainingDays(userId: string | undefined) {
       else change({ note: KEEP_ONE_DAY })
     },
     answer: (answer: ConflictChoice) => {
-      if (draft && question && !pending)
-        change({ answered: withAnswer(draft.answered, question.conflict, answer) })
+      if (!draft || !question || pending || inFlight.current) return
+      const { days } = draft
+      const answered = withAnswer(draft.answered, question.conflict, answer)
+      setFailed(false)
+      // A day tapped just before asks anew, so the answer isn't for it
+      setDraft((d) => (d?.days === days ? { ...d, answered, note: null } : d))
     },
     /** Ask an earlier week again, and the ones after it. */
     reask: (week: number) => {
@@ -225,7 +229,7 @@ export function useTrainingDays(userId: string | undefined) {
           setOpen(false)
         } else if (result.status === 'stale' || result.status === 'unanswered') {
           setFailed(true)
-          if (result.status === 'stale') setRefused({ was: latest, now: result.preview })
+          if (result.status === 'stale' && told) setRefused({ was: told, now: result.preview })
           setDraft({ ...draft, answered: [], note: PLAN_MOVED_ON })
         } else stop(CANNOT_CHANGE)
       } catch {

@@ -427,20 +427,35 @@ describe('Change training days from Profile', () => {
     expect(chosen('plan')).toBe(false)
   })
 
-  it('saves on the second try when the plan changed without telling the open sheet', async () => {
+  it('takes no answer with a day tapped in the same moment', async () => {
+    mockPlan = MOVED_IN_WEEK_3
+    const { view, tap, pressSave } = openSheet()
+    tap('Wed')
+    act(() => {
+      fireEvent.press(view.getByTestId(`${SHEET}-day-${DAY.Sat}`))
+      fireEvent.press(view.getByTestId(`${SHEET}-answer-keep`))
+    })
+    // Saturday has a place for the moved workout, so there is nothing to ask
+    expect(view.queryByTestId(`${SHEET}-question`)).toBeNull()
+    await pressSave()
+    expect(mockSave.mock.calls[0][0]).toMatchObject({ days: [1, 5, 6], answers: [] })
+  })
+
+  it('saves the plan each refusal returned when the open sheet was never told of it', async () => {
     const { view, tap, save, pressSave } = openSheet()
     tap('Wed')
-    const { preview } = mockPreview({
-      days: [1, 5],
-      today: '2030-01-15',
-    }) as any
-    const fresh = { ...preview, fingerprint: 'the plan as it is now' }
-    mockSave.mockResolvedValueOnce({ status: 'stale', preview: fresh })
+    const { preview } = mockPreview({ days: [1, 5], today: '2030-01-15' }) as any
+    for (const fingerprint of ['second', 'third']) {
+      mockSave.mockResolvedValueOnce({ status: 'stale', preview: { ...preview, fingerprint } })
+      await pressSave()
+      expect(view.getByTestId(`${SHEET}-note`)).toHaveTextContent(/Your plan changed/)
+      // Android reads the note out because it is in here
+      expect(view.getByTestId(`${SHEET}-status`).props.accessibilityLiveRegion).toBe('polite')
+      expect(save()).not.toBeDisabled()
+    }
     await pressSave()
-    expect(view.getByTestId(`${SHEET}-note`)).toHaveTextContent(/Your plan changed/)
-    expect(save()).not.toBeDisabled()
-    await pressSave()
-    expect(mockSave.mock.calls[1][0].fingerprint).toBe('the plan as it is now')
+    const sent = mockSave.mock.calls.map(([args]) => args.fingerprint)
+    expect(sent).toEqual([preview.fingerprint, 'second', 'third'])
     expect(view.queryByTestId(`${SHEET}-week`)).toBeNull()
   })
 
