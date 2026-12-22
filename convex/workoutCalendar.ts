@@ -281,6 +281,8 @@ export function getWorkoutForDate(
  * The day a finished workout shows on: the day it was done, whatever day it
  * was planned for. Undefined for one done before this calendar began (an
  * earlier cycle's phase still counts as done): its slot keeps its planned day.
+ * The start can read as a day after the athlete's own (a plan made in the
+ * evening, on the server's next day), so either clock may say it had begun.
  */
 function doneDateISO(
   session: { completedAt?: number } | undefined,
@@ -289,7 +291,9 @@ function doneDateISO(
 ): string | undefined {
   if (!session?.completedAt) return undefined
   const dateISO = formatDateISO(athleteDate(session.completedAt, day))
-  return dateISO >= formatDateISO(calendarStart(program)) ? dateISO : undefined
+  const start = calendarStart(program)
+  const begun = session.completedAt >= start.getTime() || dateISO >= formatDateISO(start)
+  return begun ? dateISO : undefined
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

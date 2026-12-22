@@ -201,6 +201,16 @@ describe('a finished workout shows once, on the day it was done', () => {
     expect(lines(rows, 11)).toEqual(['7 W1D1', '9 W1D2 done', '11 W1D3'])
   })
 
+  it('done the evening of signing up, when the server’s day is already the next', async () => {
+    // A plan with no saved anchors starts on the server's day: the 7th here,
+    // while the athlete, 13 hours behind, trains late on the 6th
+    const { shown } = await setup([{ workout: 'W1D1', on: 7 }])
+    const rows = await shown(6, {
+      timezoneOffsetMinutes: new Date(2030, 0, 6).getTimezoneOffset() + 13 * 60,
+    })
+    expect(lines(rows, 9)).toEqual(['6 W1D1 done', '9 W1D2'])
+  })
+
   it('a Redo is its own workout: it shows on its day too', async () => {
     const { shown } = await setup([
       { workout: 'W1D1', on: 8 },
