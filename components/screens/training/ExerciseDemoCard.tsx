@@ -74,6 +74,8 @@ function DemoFigureTile({
           style={{
             borderRadius: 12,
             overflow: 'hidden',
+            // A figure that turns takes the drag across the whole row
+            alignSelf: turnLabel === undefined ? 'auto' : 'stretch',
             backgroundColor: figureBoardHex(sport, scheme),
           }}
           testID={`${testID}-tile`}

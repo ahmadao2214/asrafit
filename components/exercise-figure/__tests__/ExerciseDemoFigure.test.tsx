@@ -581,6 +581,19 @@ describe('turning the figure', () => {
     }
   )
 
+  it('moves the near side of the figure with the finger', () => {
+    render(turnable(), { wrapper: AllTheProviders })
+    const [x, y] = camera()
+    // The figure's point nearest the camera, and where it is across the screen now
+    const nearSide = () => camera()[0] * y - camera()[1] * x
+    expect(nearSide()).toBeCloseTo(0)
+    drag([150, 180])
+    expect(nearSide()).toBeGreaterThan(0.5)
+    drag([50, 20])
+    drag([50, 20])
+    expect(nearSide()).toBeLessThan(-0.5)
+  })
+
   it('keeps the angle on screen when Reduce Motion turns on mid-drag', () => {
     const { rerender } = render(turnable(), { wrapper: AllTheProviders })
     drag([150, 200], () => {

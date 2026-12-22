@@ -17,7 +17,7 @@ export function wholeTurn(degrees: number): number {
 
 export interface FigureTurn {
   getPacked: (tSeconds: number) => Float32Array
-  /** The angle now, degrees from the teaching view. Read it outside render. */
+  /** The angle now, degrees to the right of the teaching view. Read it outside render. */
   current: () => number
   /** Turn the figure to an angle. */
   to: (degrees: number) => void
@@ -57,7 +57,8 @@ export function useFigureTurn(
 
   const heldAngle = held ? shown.degrees : null
   const getPacked = useMemo(
-    () => (t: number) => player.packed(t, heldAngle ?? angle.current.degrees),
+    // The camera goes the other way round, so the side facing the athlete follows the finger
+    () => (t: number) => player.packed(t, -(heldAngle ?? angle.current.degrees)),
     [player, heldAngle]
   )
   const show = () => setShown({ player, held, degrees: angle.current.degrees, used: true })
