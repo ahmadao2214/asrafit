@@ -144,6 +144,10 @@ url: ${VERIFY_URL}
     timeout: 15000
 - assertVisible:
     text: "\\d+ sets? of .+"
+# The tempo says what it means when tapped. The persona's first lift always has one.
+- tapOn:
+    id: "workout-detail-lift-sheet-tempo-term|Tempo .+ What tempo means"
+- assertVisible: "Lower for \\d+ seconds?.+"
 - takeScreenshot: 01c-lift-sheet
 - tapOn:
     id: "workout-detail-lift-sheet-close|Close .+"

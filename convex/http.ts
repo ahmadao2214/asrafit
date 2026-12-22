@@ -1,5 +1,6 @@
 import { identityCutoverOpen } from './authHelpers'
 import { cleanContact } from './contact'
+import { FOUNDER_PATH, founderPage, founderPreflight } from './founderPage'
 import { bugRateKey, parseSignedOutBug } from './bugIntake'
 import { cleanSignup } from './waitlist'
 import { verifySvixSignature } from './clerkWebhook'
@@ -218,6 +219,9 @@ http.route({
   method: 'GET',
   handler: authServerMetadata,
 })
+
+http.route({ path: FOUNDER_PATH, method: 'GET', handler: founderPage })
+http.route({ path: FOUNDER_PATH, method: 'OPTIONS', handler: founderPreflight })
 
 const MAX_BODY_BYTES = 4096
 
