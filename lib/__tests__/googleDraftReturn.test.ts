@@ -295,41 +295,33 @@ it('never overwrites a fresh check during overlapping expiry without Web Locks',
   }
 })
 
-it.each([
-  ['before any pause', false],
-  ['after a pause has ended', true],
-])('takes a dropped age out of the shared draft a new tab opens, %s', async (_when, paused) => {
+it('leaves another account’s shared draft alone when a suspended tab wakes', async () => {
   const localStorage = storage()
-  const sessionStorage = storage()
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: { localStorage, sessionStorage },
+    value: { localStorage, sessionStorage: storage() },
   })
   try {
     const { createWebDraftStore } =
       require('../firstRunStorage.web') as typeof import('../firstRunStorage.web')
-    const { createWebAgeCheckRestriction } =
-      require('../ageCheckRestrictionStorage.web') as typeof import('../ageCheckRestrictionStorage.web')
-    const { retryAtFor } =
-      require('../ageCheckRestriction') as typeof import('../ageCheckRestriction')
-    const store = createWebDraftStore()
-    if (paused) {
-      const gate = createWebAgeCheckRestriction(store.invalidateAgeCheck)
-      await gate.restrict(1000)
-      await gate.status(retryAtFor(1000))
-    }
-    await store.save({
-      answers: { sportId: 'soccer', years: 'new', ageGroup: '18-35', ageCheck: 1 },
-      lastStep: 'reveal',
-    })
-    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)!).answers.ageGroup).toBe('18-35')
-    await store.dropAge()
-    // Another tab has its own session storage and only the shared draft.
-    Object.assign(globalThis.window, { sessionStorage: storage() })
-    const opened = await createWebDraftStore().load()
-    expect(opened.answers).toEqual({ sportId: 'soccer', years: 'new' })
-    expect(opened).toMatchObject({ lastStep: 'reveal', ageDropped: true })
+    const suspended = createWebDraftStore()
+    await suspended.save({ answers: { sportId: 'soccer' }, lastStep: 'reveal' }, 'alice')
+    // Bob starts over in another tab and answers.
+    const other = createWebDraftStore()
+    await other.load('bob')
+    await other.save({ lastStep: 'promise' }, 'bob')
+    await other.save({ answers: { sportId: 'golf' }, lastStep: 'season' }, 'bob')
+    const bobs = localStorage.getItem(DRAFT_KEY)
+
+    // The tab wakes still believing Alice is there.
+    await suspended.save({ answers: { years: 'new' } }, 'alice')
+    await suspended.clear('alice')
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(bobs)
+    // Then Clerk tells it: Bob finds the answers he already gave.
+    await suspended.save({ lastStep: 'promise' }, 'bob')
+    expect(suspended.current()).toMatchObject({ answers: { sportId: 'golf' }, account: 'bob' })
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)!).answers).toEqual({ sportId: 'golf' })
   } finally {
     if (previous) Object.defineProperty(globalThis, 'window', previous)
     else Reflect.deleteProperty(globalThis, 'window')

@@ -1,6 +1,12 @@
 import { checkMonth } from '../firstRun'
 import { AGE_CHECK_RESTRICTION_KEY } from '../ageCheckRestriction'
-import { createDraftStore, DRAFT_KEY, parseDraft, type DraftStorage } from '../firstRunDraft'
+import {
+  createDraftStore,
+  DRAFT_KEY,
+  isTheirs,
+  parseDraft,
+  type DraftStorage,
+} from '../firstRunDraft'
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
@@ -246,99 +252,92 @@ describe('createDraftStore', () => {
   })
 })
 
-describe('dropping the age for a different person', () => {
-  const finished = {
-    answers: {
-      sportId: 'soccer',
-      trainingDays: [2, 4],
-      years: '1-2' as const,
-      ageGroup: '18-35' as const,
-      ageCheck: 1,
-    },
+describe('answers that belong to one account', () => {
+  const alice = {
+    answers: { sportId: 'soccer', trainingDays: [2, 4] },
     lastStep: 'reveal' as const,
   }
-  const plan = { sportId: 'soccer', trainingDays: [2, 4], years: '1-2' }
-
-  it('keeps the plan and the step, says why, and survives a relaunch', async () => {
+  const empty = { answers: {}, lastStep: 'promise', firstLaunchAt: 1000 }
+  function device() {
     const data = new Map<string, string>()
-    const storage: DraftStorage = {
-      getItem: async (key) => data.get(key) ?? null,
-      setItem: async (key, value) => void data.set(key, value),
-      removeItem: async (key) => void data.delete(key),
-    }
-    const store = createDraftStore(storage, () => 1000)
-    await store.save(finished)
-    await store.dropAge()
-    const dropped = { answers: plan, lastStep: 'reveal', firstLaunchAt: 1000, ageDropped: true }
-    expect(store.current()).toEqual(dropped)
-    const relaunched = createDraftStore(storage)
-    expect(await relaunched.load()).toEqual(dropped)
-    // An answer that isn't an age still needs one; an age settles it.
-    expect((await relaunched.save({ answers: { years: '3+' } })).ageDropped).toBe(true)
-    const answered = await relaunched.save({ answers: { ageGroup: '36+', ageCheck: 1 } })
-    expect(answered.ageDropped).toBeUndefined()
-  })
-
-  it('takes the age off screen at once, before slow storage writes', async () => {
-    const data = new Map<string, string>()
-    const release: (() => void)[] = []
-    let slow = false
-    const store = createDraftStore({
-      getItem: async (key) => data.get(key) ?? null,
-      setItem: async (key, value) => {
-        if (slow) await new Promise<void>((resolve) => release.push(resolve))
-        data.set(key, value)
-      },
-      removeItem: async () => {},
-    })
-    await store.save(finished)
-    slow = true
-    const earlier = store.save({ lastStep: 'reveal' })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const dropped = store.dropAge()
-    expect(store.current()?.answers).toEqual(plan)
-    // The next person's age is saved after the drop, so it stays.
-    const next = store.save({ answers: { ageGroup: '14-17', ageCheck: 1 } })
-    slow = false
-    release.forEach((done) => done())
-    await Promise.all([earlier, dropped, next])
-    expect(store.current()?.answers.ageGroup).toBe('14-17')
-  })
-
-  it('does not bring the age back once storage it could not read is back', async () => {
-    const data = new Map<string, string>()
-    let broken = false
+    const state = { broken: false }
     const storage: DraftStorage = {
       getItem: async (key) => {
-        if (broken) throw new Error('locked')
+        if (state.broken) throw new Error('locked')
         return data.get(key) ?? null
       },
       setItem: async (key, value) => void data.set(key, value),
-      removeItem: async () => {},
+      removeItem: async (key) => void data.delete(key),
     }
-    await createDraftStore(storage).save(finished)
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-    broken = true
-    const store = createDraftStore(storage)
-    await store.load()
-    await store.dropAge()
-    broken = false
-    const draft = await store.load()
-    warn.mockRestore()
-    expect(draft.answers).toEqual(plan)
-    expect(draft.ageDropped).toBe(true)
+    return {
+      state,
+      open: () => createDraftStore(storage, () => 1000),
+      stored: () => parseDraft(data.get(DRAFT_KEY) ?? null),
+    }
+  }
+
+  it('goes to the first account that signs in, with everything in it', async () => {
+    const { open, stored } = device()
+    const store = open()
+    await store.save(alice, null)
+    expect(stored()?.account).toBeUndefined()
+    expect(await store.load('alice')).toMatchObject({ ...alice, account: 'alice' })
+    expect(stored()).toMatchObject({ ...alice, account: 'alice' })
   })
 
-  it('leaves a draft without an age as it is', async () => {
-    const store = createDraftStore({
-      getItem: async () => null,
-      setItem: async () => {},
-      removeItem: async () => {},
-    })
-    await store.save({ answers: plan as never, lastStep: 'days' })
-    const before = store.current()
-    await store.dropAge()
-    expect(store.current()).toEqual(before)
+  it.each([
+    ['another account', 'bob'],
+    ['nobody', null],
+  ])('starts empty for %s, from the opening screen only', async (_who, account) => {
+    const { open, stored } = device()
+    await open().save(alice, 'alice')
+    const store = open()
+    expect(isTheirs(await store.load(account), account)).toBe(false)
+    // A late write for them, or their late cleanup, leaves it alone.
+    await store.save({ answers: { sportId: 'golf' }, lastStep: 'reveal' }, account)
+    await store.clear(account)
+    expect(stored()).toMatchObject({ ...alice, account: 'alice' })
+
+    const mine = account ? { ...empty, account } : empty
+    expect(await store.save({ lastStep: 'promise' }, account)).toEqual(mine)
+    expect(stored()).toEqual(mine)
+  })
+
+  it('takes nothing from the first account once the next one has started', async () => {
+    const { open, stored } = device()
+    const store = open()
+    await store.save(alice, 'alice')
+    await store.save({ lastStep: 'promise' }, 'bob')
+    await store.save({ answers: { sportId: 'golf' }, lastStep: 'sport' }, 'bob')
+    await store.save({ answers: { trainingDays: [6] }, lastStep: 'days' }, 'alice')
+    await store.clear('alice')
+    expect(await store.load('bob')).toMatchObject({ answers: { sportId: 'golf' } })
+    expect(stored()?.answers).toEqual({ sportId: 'golf' })
+  })
+
+  it('discards nothing while the account is unknown', async () => {
+    const { open, stored } = device()
+    await open().save(alice, 'alice')
+    expect(await open().load(undefined)).toMatchObject({ ...alice, account: 'alice' })
+    expect(stored()).toMatchObject({ ...alice, account: 'alice' })
+  })
+
+  it('never merges another account’s draft when storage it could not read is back', async () => {
+    const { open, state, stored } = device()
+    await open().save(alice, 'alice')
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    state.broken = true
+    const store = open()
+    await store.load('bob')
+    await store.save({ answers: { years: '3+' } }, 'bob')
+    expect(stored()?.account).toBe('alice')
+    state.broken = false
+    const bobs = { ...empty, answers: { years: '3+' }, account: 'bob' }
+    // An expired pause reads without an account, and must not merge them either.
+    await store.invalidateAgeCheck()
+    expect(stored()).toEqual(bobs)
+    expect(await store.load('bob')).toEqual(bobs)
+    warn.mockRestore()
   })
 })
 

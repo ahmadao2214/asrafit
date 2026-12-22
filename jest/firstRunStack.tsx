@@ -47,7 +47,8 @@ const stackRouter = {
 }
 const useStackFocus = (effect: () => void | (() => void)) => {
   const page = useContext(StackPage)
-  const front = stack.entries.at(-1)?.key === page?.key
+  // Outside a page (the layout, the root index) is always in front.
+  const front = !page || stack.entries.at(-1)?.key === page.key
   useEffect(() => (front ? effect() : undefined), [effect, front])
 }
 /** The expo-router mock: focus follows the page in front, Redirect replaces it. */

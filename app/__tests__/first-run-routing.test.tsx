@@ -13,6 +13,9 @@ const mockAuth = {
   user: null as null | { intakeCompletedAt?: number },
 }
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
+jest.mock('@clerk/clerk-expo', () => ({
+  useUser: () => ({ isLoaded: true, user: mockAuth.isAuthenticated ? { id: 'user_1' } : null }),
+}))
 
 let mockProgramState: { hasLinkedIntake?: boolean } | null | undefined
 jest.mock('convex/react', () => ({ useQuery: () => mockProgramState }))

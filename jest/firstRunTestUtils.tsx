@@ -35,8 +35,8 @@ export const testDraft = {
     return createDraftStore(memoryStorage).load()
   },
   /** Writes a draft as if an earlier session had. */
-  seed(patch: Parameters<DraftStore['save']>[0]) {
-    return createDraftStore(memoryStorage, () => 1000).save(patch)
+  seed(...args: Parameters<DraftStore['save']>) {
+    return createDraftStore(memoryStorage, () => 1000).save(...args)
   },
 }
 

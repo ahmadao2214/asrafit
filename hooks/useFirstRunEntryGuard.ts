@@ -1,9 +1,10 @@
-import { useRef } from 'react'
-import { useSegments } from 'expo-router'
+import { useEffect, useRef } from 'react'
+import { useRouter, useSegments, type Href } from 'expo-router'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import { useAuth } from './useAuth'
-import { firstRunEntry, hasUsableProgram } from '../lib/firstRunRoutes'
+import { useFirstRunDraft } from './useFirstRunDraft'
+import { firstRunEntry, hasUsableProgram, STEP_ROUTES } from '../lib/firstRunRoutes'
 
 type Verdict = ReturnType<typeof firstRunEntry>
 
@@ -30,7 +31,11 @@ export function useFirstRunAccount() {
  * browser Back/Forward does after sign-in or from a workout. The verdict is
  * taken once per entry (see `firstRunEntry`), so an account that gets its
  * program while a First Run screen is up keeps the screen until the save
- * navigates away. The draft is never touched.
+ * navigates away.
+ *
+ * When the draft turns out to be another account's, the person here has just
+ * arrived too: the verdict is taken again, and whoever stays goes to the
+ * opening screen, which starts an empty draft for them.
  *
  * An account marked done whose program lost its intake (Program says "No
  * program yet") stays, so the First Run can rebuild the plan.
@@ -41,18 +46,24 @@ export function useFirstRunAccount() {
 export function useFirstRunEntryGuard(): Verdict {
   const segments = useSegments() as string[]
   const account = useFirstRunAccount()
+  const router = useRouter()
+  const { anothers } = useFirstRunDraft()
   const entry = useRef<{ key: string; verdict: Verdict } | null>(null)
 
-  if (segments[0] !== '(first-run)') {
+  const here = segments[0] === '(first-run)'
+  if (here) {
+    const key = segments.join('/')
+    if (entry.current?.key !== key || anothers) entry.current = { key, verdict: 'wait' }
+    if (entry.current.verdict === 'wait') entry.current.verdict = firstRunEntry(account)
+  } else {
     // Elsewhere (this layout can stay mounted under the tabs): forget the
     // verdict so coming back through history decides again.
     entry.current = null
-    return 'stay'
   }
-  const key = segments.join('/')
-  if (entry.current?.key !== key) entry.current = { key, verdict: 'wait' }
-  if (entry.current.verdict === 'wait') {
-    entry.current.verdict = firstRunEntry(account)
-  }
-  return entry.current.verdict
+  const verdict = entry.current?.verdict ?? 'stay'
+  const startOver = here && anothers && verdict === 'stay' && segments.length > 1
+  useEffect(() => {
+    if (startOver) router.dismissTo(STEP_ROUTES.promise as Href)
+  }, [startOver, router])
+  return verdict
 }

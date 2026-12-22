@@ -6,7 +6,6 @@ import { FirstRunLoading } from '../../components/screens/onboarding/FirstRunLoa
 import { FirstRunStageProvider } from '../../components/screens/onboarding/FirstRunStage'
 import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
-import { useAgeFollowsAccount } from '../../hooks/useAgeFollowsAccount'
 import { useFirstRunEntryGuard } from '../../hooks/useFirstRunEntryGuard'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useSportScheme } from '../../hooks/useSportScheme'
@@ -41,7 +40,6 @@ export default function FirstRunLayout() {
   const isDark = scheme === 'chalkboard'
   const ground = sportTheme(DEFAULT_SPORT, scheme).boardSurface.hex
   const entry = useFirstRunEntryGuard()
-  useAgeFollowsAccount()
 
   if (entry === 'wait') return <FirstRunLoading scheme={scheme} />
   if (entry === 'leave') return <Redirect href={ATHLETE_HOME as Href} />

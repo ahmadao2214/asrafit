@@ -9,8 +9,7 @@ import { TERMS_VERSION } from '../../lib/legal'
 import { analytics } from '../../lib/analytics'
 import { ACCOUNT_MISMATCH } from '../../lib/accountMismatch'
 import * as appleSignIn from '../../lib/appleSignIn'
-import { ownSignIn, useAgeFollowsAccount } from '../../hooks/useAgeFollowsAccount'
-import { ENROLLMENT_BLOCKED } from '../../hooks/useSavePlanSheet'
+import { ENROLLMENT_BLOCKED, SAVE_PLAN_FAILED } from '../../hooks/useSavePlanSheet'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -167,24 +166,19 @@ function delayAgeCheck() {
   return { status, finish: (restricted = false) => act(async () => release({ restricted })) }
 }
 
-/** The finish under the layout's account watch. */
-function Finish() {
-  useAgeFollowsAccount()
-  return <FirstRunReveal />
-}
-
-/** The age is gone, so the finish hands over to About, which asks whoever is there now. */
-function expectAskedForAge() {
-  expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)/about?edit=1')
-  const { answers: left, ageDropped } = testDraft.current.current()!
-  expect(ageDropped).toBe(true)
-  expect(left.ageGroup).toBeUndefined()
-  expect(left).toMatchObject({ sportId: 'basketball', trainingDays: [1, 3, 5], years: 'new' })
+/** Whoever is here now answers from the opening screen, and opens the sheet. */
+async function startOver(account: string | null) {
+  const theirs = { ...answers, ...GYM, ageCheckedMonth: undefined, ageGroup: '18-35' as const }
+  await act(async () => {
+    await testDraft.current.save({ lastStep: 'promise' }, account)
+    await testDraft.current.save({ answers: theirs, lastStep: 'reveal' }, account)
+  })
+  await press('first-run-reveal-save-plan')
 }
 
 /** The reveal, with Save my plan pressed. */
 async function show() {
-  render(<Finish />, { wrapper })
+  render(<FirstRunReveal />, { wrapper })
   await act(async () => {})
   await press('first-run-reveal-save-plan')
 }
@@ -210,8 +204,6 @@ beforeEach(async () => {
   mockClerk.user = null
   mockClerk.session = null
   mockSignedIn = null
-  ownSignIn.session = null
-  ownSignIn.elsewhere = false
   mockAccount = null
   mockRestrictionData.clear()
   mockRestriction = mockNewRestriction()
@@ -487,13 +479,10 @@ describe('Save your plan', () => {
     await press('save-plan-gender-male')
     mockSignedIn = { id: 'user_2', primaryEmailAddress: { emailAddress: 'c@d.co' } }
     mockClerk.user = { ...mockClerk.user!, id: 'user_2' }
-    screen.rerender(<Finish />)
+    screen.rerender(<FirstRunReveal />)
     await act(async () => {})
-    // The next account gives its own age and accepts the agreement for itself.
-    await act(async () => {
-      await testDraft.current.save({ answers: { ageGroup: '18-35', ageCheck: 1 } })
-    })
-    await press('first-run-reveal-save-plan')
+    // The next account answers and accepts the agreement for itself.
+    await startOver('user_2')
     await press('save-plan-accept')
     await press('save-plan-signed-in')
     expect(router.replace).toHaveBeenCalled()
@@ -530,7 +519,7 @@ describe('Save your plan', () => {
     async function expectKept() {
       expect(router.replace).not.toHaveBeenCalled()
       expect(completed()).toEqual([])
-      expectAskedForAge()
+      expect(screen.getByText(SAVE_PLAN_FAILED)).toBeTruthy()
       expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
     }
 
@@ -731,8 +720,8 @@ describe('Save your plan', () => {
     })
   })
 
-  // Alice fills in the sheet, then Lee is the one signed in. The plan answers
-  // stay for Lee to save; nothing about Alice may, her age included.
+  // Alice fills in the sheet, then Lee is the one signed in. Nothing Alice
+  // typed, picked or ticked there may stay for Lee.
   describe('when someone else is signed in after the sheet was filled in', () => {
     // Lee's own users row, when Lee already has one.
     let leeRow: typeof mockAccount = null
@@ -872,7 +861,6 @@ describe('Save your plan', () => {
         async () => {
           await aliceWaits()
           await press('save-plan-switch-account')
-          expectAskedForAge()
           await becomes('lee')
         },
       ],
@@ -895,15 +883,6 @@ describe('Save your plan', () => {
       ],
     ]
 
-    /** Lee answers About as an adult; Alice is 14–17. */
-    const leeGivesAge = async () => {
-      expectAskedForAge()
-      await act(async () => {
-        await testDraft.current.save({ answers: { ageGroup: '18-35', ageCheck: 1 } })
-      })
-      await press('first-run-reveal-save-plan')
-    }
-
     describe.each(routes)('through %s', (_route, takeOver) => {
       const leeTakesOver = async (row: typeof mockAccount) => {
         leeRow = row
@@ -912,7 +891,10 @@ describe('Save your plan', () => {
         await takeOver()
         enabled.mockRestore()
         jest.clearAllMocks()
-        await leeGivesAge()
+        // Answers Alice signed in with are gone from the page, sheet and all.
+        if (testDraft.current.current()?.account === 'user_1')
+          expect(screen.queryByTestId('first-run-reveal-save-plan')).toBeNull()
+        await startOver('user_2')
         // Nothing of Alice's is on screen, and her tick isn't Lee's.
         expect(screen.getByText('Signed in as lee@b.co')).toBeTruthy()
         expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(false)
@@ -1006,9 +988,8 @@ describe('Save your plan', () => {
         await type('save-plan-password', 'alice-secret')
         await press('save-plan-show-password')
         await becomes('lee')
-        await leeGivesAge()
         await press('save-plan-switch-account')
-        await leeGivesAge()
+        await startOver(null)
         await submitEmail('new@b.co')
         expect(screen.getByTestId('save-plan-name').props.defaultValue).toBe('')
         expect(screen.getByTestId('save-plan-password').props.defaultValue).toBe('')

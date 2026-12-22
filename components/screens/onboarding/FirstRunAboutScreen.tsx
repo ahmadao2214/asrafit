@@ -43,8 +43,6 @@ export interface FirstRunAboutScreenProps {
   birthYear: string
   onChangeBirthMonth: (text: string) => void
   onChangeBirthYear: (text: string) => void
-  /** Why the birth month is asked for again, after the account changed. */
-  birthReason?: string
   /** A birth month or year that can't be real. */
   birthError?: string
   /** True once a checked age group exists and the wheels are blank, so Continue can go on. */
@@ -215,7 +213,6 @@ export function FirstRunAboutScreen({
   birthYear,
   onChangeBirthMonth,
   onChangeBirthYear,
-  birthReason,
   birthError,
   ageAnswered,
   restrictedUntil,
@@ -278,7 +275,6 @@ export function FirstRunAboutScreen({
       <YStack gap="$4">
         <YStack gap="$2" testID="about-birth">
           <SectionTitle>Birth month and year</SectionTitle>
-          {birthReason ? <Supporting testID="birth-reason">{birthReason}</Supporting> : null}
           <XStack gap="$3">
             <YStack flex={3}>
               <BirthMonthWheel

@@ -25,9 +25,7 @@ export interface FirstRunDraft {
   answers: FirstRunAnswers
   /** Web only. The last pause already lifted when this age was checked. */
   ageCheckedAfter?: string
-  /** The age went with the account it belonged to. About says so until it has a new one. */
-  ageDropped?: true
-  /** The account last signed in with this draft, by its opaque Clerk id. */
+  /** Whose answers these are, by opaque Clerk id. None: nobody has signed in with them yet. */
   account?: string
   lastStep: FirstRunStep
   /** Milliseconds since epoch. Set on the first load and never changed. */
@@ -41,8 +39,6 @@ export interface DraftStorage {
   removeItem(key: string): Promise<void>
   /** Web checks the shared pause on every restore, including suspended tabs. */
   ageCheckEpoch?(): string | null | undefined
-  /** Web can keep a second copy of the draft, which loses its age too. */
-  dropStoredAge?(): Promise<void>
 }
 
 /** SecureStore keys allow only letters, digits, ".", "-" and "_". */
@@ -114,16 +110,15 @@ export function invalidateDraftAge(draft: FirstRunDraft) {
   if (draft.lastStep === 'reveal') draft.lastStep = 'about'
 }
 
+/** The signed-in Clerk id, null when nobody is, undefined while Clerk is still loading. */
+export type DraftAccount = string | null | undefined
+
 /**
- * The draft without the age of the person who gave it. Its step stays, so a
- * finished athlete answers About as an edit and returns to the finish.
+ * Answers belong to one account. Answers nobody has signed in with are usable
+ * by whoever is here, and the first account to sign in takes them.
  */
-export function withoutAge(draft: FirstRunDraft): FirstRunDraft {
-  if (!draft.answers.ageGroup) return draft
-  const next: FirstRunDraft = { ...draft, answers: { ...draft.answers }, ageDropped: true }
-  delete next.ageCheckedAfter
-  clearAgeCheck(next.answers)
-  return next
+export function isTheirs(draft: FirstRunDraft, account: DraftAccount): boolean {
+  return account === undefined || !draft.account || draft.account === account
 }
 
 function clearAgeCheck(answers: FirstRunAnswers) {
@@ -150,7 +145,6 @@ export function parseDraft(json: string | null): FirstRunDraft | null {
     if (draft.answers.ageGroup && typeof raw.ageCheckedAfter === 'string') {
       draft.ageCheckedAfter = raw.ageCheckedAfter
     }
-    if (raw.ageDropped === true && !draft.answers.ageGroup) draft.ageDropped = true
     if (typeof raw.account === 'string' && raw.account) draft.account = raw.account
     return draft
   } catch {
@@ -159,25 +153,27 @@ export function parseDraft(json: string | null): FirstRunDraft | null {
 }
 
 export interface DraftStore {
-  /** Loads the draft, creating it (with `firstLaunchAt` = now) if there is none. */
-  load(): Promise<FirstRunDraft>
   /**
-   * Merges answers, moves `lastStep` and remembers the account (null for
-   * nobody). `firstLaunchAt` can't be changed.
+   * Loads the draft, creating it (with `firstLaunchAt` = now) if there is none.
+   * The account takes it if nobody has. It can come back as someone else's:
+   * check `isTheirs`.
    */
-  save(patch: {
-    answers?: Partial<FirstRunAnswers>
-    lastStep?: FirstRunStep
-    account?: string | null
-  }): Promise<FirstRunDraft>
+  load(account?: DraftAccount): Promise<FirstRunDraft>
+  /**
+   * Merges answers and moves `lastStep`. `firstLaunchAt` can't be changed.
+   * Someone else's draft is left alone, except on the opening screen
+   * (`promise`), which starts an empty one in its place.
+   */
+  save(
+    patch: { answers?: Partial<FirstRunAnswers>; lastStep?: FirstRunStep },
+    account?: DraftAccount
+  ): Promise<FirstRunDraft>
   /** Check the captured draft even if a storage event has not arrived yet. */
   ageCheckMatches(draft: FirstRunDraft): boolean
   /** Resolve only once the device can no longer restore a pre-pause age check. */
   invalidateAgeCheck(): Promise<void>
-  /** Forgets the age at once, for a different person. The other answers stay. */
-  dropAge(): Promise<void>
-  /** Removes the draft, after the program is saved. */
-  clear(): Promise<void>
+  /** Removes the account's draft, after the program is saved. */
+  clear(account?: DraftAccount): Promise<void>
   /** The draft as last loaded or saved, or null before the first load. */
   current(): FirstRunDraft | null
   /** Called after every load, save and clear. Returns an unsubscribe. */
@@ -220,11 +216,12 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
   // True while storage has failed to read: the cached draft is a stand-in,
   // and the next read tries storage again before anything is written.
   let unread = false
-  // True until an age drop has reached storage that could be read.
-  let droppingAge = false
 
-  async function read(): Promise<FirstRunDraft> {
-    if (cached && !unread) {
+  const fresh = (): FirstRunDraft => ({ answers: {}, lastStep: 'promise', firstLaunchAt: now() })
+
+  async function read(account: DraftAccount = cached?.account): Promise<FirstRunDraft> {
+    // A tab can wake to a new account, whose own draft another tab has stored.
+    if (cached && !unread && (account === undefined || (cached.account ?? null) === account)) {
       cached = withoutStaleAge(cached)
       return cached
     }
@@ -243,32 +240,30 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         invalidateDraftAge(stored)
         await write(stored)
       }
-      if (stored && droppingAge) stored = withoutAge(stored)
     } catch (error) {
       console.warn('First Run draft not loaded:', error)
       // Storage that failed to read may still hold the athlete's answers, so
       // don't write over it.
       unread = true
-      cached ??= { answers: {}, lastStep: 'promise', firstLaunchAt: now() }
+      cached ??= fresh()
       return cached
     }
-    if (unread && cached) {
-      // Storage is back: keep what it holds, plus anything answered meanwhile.
-      unread = false
-      const standIn = withoutStaleAge(cached)
-      cached = stored ? { ...stored, answers: { ...stored.answers, ...standIn.answers } } : standIn
-      if (standIn.ageCheckedAfter) cached.ageCheckedAfter = standIn.ageCheckedAfter
-      if (cached.answers.ageGroup) delete cached.ageDropped
-      if (!stored) await write(cached)
-      return cached
+    const mine = cached && isTheirs(cached, account) ? withoutStaleAge(cached) : null
+    let next = stored ?? mine ?? cached ?? fresh()
+    if (mine && stored) {
+      if (!isTheirs(stored, account)) next = mine
+      else if (unread) {
+        // Storage is back: keep what it holds, plus anything answered meanwhile.
+        next = { ...stored, answers: { ...stored.answers, ...mine.answers } }
+        if (mine.ageCheckedAfter) next.ageCheckedAfter = mine.ageCheckedAfter
+      } else if (!stored.account) next = mine
     }
-    if (stored) {
-      cached = stored
-      return stored
-    }
-    const fresh: FirstRunDraft = { answers: {}, lastStep: 'promise', firstLaunchAt: now() }
-    await write(fresh)
-    return fresh
+    unread = false
+    if (account && !next.account) next = { ...next, account }
+    // Someone else's draft stays as it is until the opening screen replaces it.
+    if (next !== stored && (mine || next !== cached)) await write(next)
+    cached = next
+    return next
   }
 
   return {
@@ -280,25 +275,28 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         listeners.delete(listener)
       }
     },
-    load: () =>
+    load: (account) =>
       enqueue(async () => {
-        const draft = await read()
+        const draft = await read(account)
         notify()
         return draft
       }),
-    save: (patch) => {
+    save: (patch, account) => {
       // Bind a new check at the tap, before an older queued write can delay it.
       const checkedAfter = patch.answers?.ageCheck ? storage.ageCheckEpoch?.() : undefined
       return enqueue(async () => {
-        const current = await read()
+        let current = await read(account)
+        if (!isTheirs(current, account)) {
+          if (patch.lastStep !== 'promise') return current
+          current = fresh()
+        }
         const next: FirstRunDraft = {
           answers: { ...current.answers, ...patch.answers },
           lastStep: patch.lastStep ?? current.lastStep,
           firstLaunchAt: current.firstLaunchAt,
         }
-        const account = patch.account === undefined ? current.account : patch.account
-        if (account) next.account = account
-        if (current.ageDropped && !next.answers.ageGroup) next.ageDropped = true
+        const owner = account ?? current.account
+        if (owner) next.account = owner
         if (next.answers.ageGroup && storage.ageCheckEpoch) {
           const epoch = patch.answers?.ageCheck ? checkedAfter : current.ageCheckedAfter
           if (epoch === null || epoch !== storage.ageCheckEpoch()) invalidateDraftAge(next)
@@ -338,36 +336,16 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         // the device couldn't persist this invalidation.
         await storage.setItem(DRAFT_KEY, JSON.stringify(next))
       }),
-    dropAge: () => {
-      droppingAge = true
-      // On screen now: nobody can save with it while storage is slow.
-      if (cached) {
-        cached = withoutAge(cached)
-        notify()
-      }
-      return enqueue(async () => {
-        const next = withoutAge(await read())
-        cached = next
-        notify()
-        if (unread) return
-        await write(next)
-        try {
-          await storage.dropStoredAge?.()
-          droppingAge = false
-        } catch (error) {
-          console.warn('Age not cleared from the stored First Run draft:', error)
-        }
-      })
-    },
-    clear: () =>
+    clear: (account) =>
       enqueue(async () => {
+        if (!isTheirs(await read(account), account)) return
         cached = null
         try {
           await storage.removeItem(DRAFT_KEY)
         } catch (error) {
           console.warn('First Run draft not cleared:', error)
           // Don't let a later load bring the cleared answers back.
-          await write({ answers: {}, lastStep: 'promise', firstLaunchAt: now() })
+          await write(fresh())
         }
         notify()
       }),
