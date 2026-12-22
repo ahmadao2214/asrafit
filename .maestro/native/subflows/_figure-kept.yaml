@@ -1,0 +1,12 @@
+# The figure on Execute looks as it did in 07a-figure, taken before the sheet
+# opened (#466). assertScreenshot finds that picture in this run's own
+# takeScreenshot folder, so there is no stored image to keep up to date. It
+# needs a held frame: the Android runner turns animations off, and the app then
+# holds one pose.
+appId: com.offseason.asrafit
+---
+- assertScreenshot:
+    path: 07a-figure
+    cropOn:
+      id: execute-figure-room
+    thresholdPercentage: 99

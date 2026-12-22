@@ -1,9 +1,11 @@
 import React from 'react'
 import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { render } from '@testing-library/react-native'
+import { act, render } from '@testing-library/react-native'
 import type { ReactTestInstance } from 'react-test-renderer'
 import { TamaguiProvider } from 'tamagui'
+import { nativeViewsAbove } from '../../../../jest/nativeFlattening'
 import config from '../../../../tamagui.config'
+import { BugReportProvider } from '../../../feedback/BugReportProvider'
 import { ExecuteScreen } from '../ExecuteScreen'
 import * as workout from './fixtures/workout'
 
@@ -11,6 +13,9 @@ jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
+jest.mock('expo-router', () => ({ useSegments: () => ['(athlete)', 'workout', 'execute', '[id]'] }))
+jest.mock('../../../../hooks/useAuth', () => ({ useAuth: () => ({ user: null, clerkUser: null }) }))
+jest.mock('convex/react', () => ({ useMutation: () => jest.fn() }))
 jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
@@ -68,5 +73,40 @@ describe("the room under the lift's name on Execute", () => {
       wrapper: AllTheProviders,
     })
     expect(spaceUnderName(view)).toEqual({ padding: 0, total: 64 })
+  })
+})
+
+// Android empties a canvas that leaves the window, and under Reduce Motion nothing draws it
+// again: the figure went blank when a sheet opened (#466).
+describe('the figure when something opens over Execute', () => {
+  const over = (props: Partial<React.ComponentProps<typeof ExecuteScreen>>) => (
+    // every sheet also hides the whole app from the provider at its root
+    <BugReportProvider>
+      <ExecuteScreen
+        data={workout.EXECUTE}
+        figure={<Text testID="figure">figure</Text>}
+        setEdit={{ open: false, data: workout.SET_EDIT }}
+        {...props}
+      />
+    </BugReportProvider>
+  )
+  const covers: [string, Partial<React.ComponentProps<typeof ExecuteScreen>>][] = [
+    ['the set sheet', { setEdit: { open: true, data: workout.SET_EDIT } }],
+    ['the queue drawer', { queue: { data: workout.EXECUTE_QUEUE } }],
+    ['the pause dialog', { pause: {} }],
+  ]
+
+  it.each(covers)('keeps its place in the native view tree under %s', async (_, props) => {
+    const view = render(over({}), { wrapper: AllTheProviders })
+    const figure = () => view.getByTestId('figure', { includeHiddenElements: true })
+    const closed = nativeViewsAbove(figure())
+    view.rerender(over(props))
+    await act(async () => {})
+    // it is covered now, or this proves nothing
+    expect(view.queryByTestId('figure')).toBeNull()
+    expect(nativeViewsAbove(figure())).toEqual(closed)
+    view.rerender(over({}))
+    await act(async () => {})
+    expect(nativeViewsAbove(figure())).toEqual(closed)
   })
 })

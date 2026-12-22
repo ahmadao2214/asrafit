@@ -62,6 +62,9 @@ export function BugReportProvider({ children }: { children: ReactNode }) {
     <BugReporter.Provider value={{ ...history, rememberView, open, reporting }}>
       <RegisterSheet.Provider value={registerSheet}>
         <View
+          // Always a native view, so opening a sheet doesn't move the whole app to a new one.
+          // On Android that empties every canvas, the exercise figure included (#466).
+          collapsable={false}
           style={{ flex: 1 }}
           aria-hidden={covered || undefined}
           accessibilityElementsHidden={covered}
