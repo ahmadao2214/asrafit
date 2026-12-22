@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import {
@@ -95,14 +95,13 @@ export function useTrainingDays(userId: string | undefined) {
     return () => clearTimeout(timer)
   }, [pending])
 
-  const order = useMemo(
-    () =>
-      dayOrder(
-        savedPreview ?? preview,
-        everyDay?.status === 'ready' ? everyDay.preview : undefined
-      ),
-    [savedPreview, preview, everyDay]
+  // So does the order of the days
+  const [order, setOrder] = useState<number[]>([])
+  const known = dayOrder(
+    savedPreview ?? preview,
+    everyDay?.status === 'ready' ? everyDay.preview : undefined
   )
+  if (known.length > 0 && known[0] !== order[0]) setOrder(known)
   const question = draft && questionToShow(preview, draft.answered)
   const unavailable = choice !== undefined && choice.status !== 'ready'
 
@@ -127,6 +126,7 @@ export function useTrainingDays(userId: string | undefined) {
       // A save under way, or one that failed unseen, opens as it was left
       if (!inFlight.current && !failed) {
         setShown(undefined)
+        setOrder([])
         setDraft({ days: [...savedDays], answered: [], note: null })
       }
       setOpen(true)

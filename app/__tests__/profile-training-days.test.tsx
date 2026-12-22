@@ -171,6 +171,23 @@ describe('Change training days from Profile', () => {
     expect(save()).toBeDisabled()
   })
 
+  it('lists no day until it knows the order, so none moves under a finger', () => {
+    mockPlan = { intake: { preferredTrainingDaysPerWeek: 3, selectedTrainingDays: [2, 4, 6] } }
+    mockNow = { days: [2, 4, 6], waiting: [] }
+    mockLoading = ['2,4,6']
+    const { view, save } = openSheet()
+    const days = () =>
+      view
+        .queryAllByTestId(new RegExp(`^${SHEET}-day-\\d$`))
+        .map((row) => row.props.accessibilityLabel.split(',')[0].slice(0, 3))
+    expect(days()).toEqual([])
+    expect(save()).toBeDisabled()
+
+    mockLoading = []
+    view.rerender(page())
+    expect(days()).toEqual(['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'])
+  })
+
   it('updates the workouts, dates and totals on a tap', () => {
     const { view, tap, save, spoken, caption } = openSheet()
     tap('Wed')

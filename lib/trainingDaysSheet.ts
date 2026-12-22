@@ -61,12 +61,13 @@ export const chosenDays = (now: TrainingDaysNow) => now.waiting.at(-1)?.days ?? 
 /**
  * The seven days in the order the first new week runs through them, so its
  * dates only go down the list. `everyDay` is the preview of all seven: it
- * tells the order when a check-in sets the date.
+ * tells the order when a check-in sets the date. Empty until it is known, so
+ * the days never change places under a finger.
  */
 export function dayOrder(preview?: TrainingDaysPreview, everyDay?: TrainingDaysPreview): number[] {
   const startDate = preview?.firstWeek.startDate
-  const first = startDate ? fromISO(startDate).getDay() : (everyDay?.workouts[0]?.weekday ?? 1)
-  return ALL_DAYS.map((i) => (first + i) % 7)
+  const first = startDate ? fromISO(startDate).getDay() : everyDay?.workouts[0]?.weekday
+  return first === undefined ? [] : ALL_DAYS.map((i) => (first + i) % 7)
 }
 
 export interface DayRow {

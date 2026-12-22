@@ -114,6 +114,16 @@ describe('Training days sheet', () => {
     expect(words.intro).toBe('Changes start Fri, Jan 11.')
   })
 
+  it('has no order for the days until the server gives the first one', async () => {
+    const athlete = await setup(undefined)
+    expect(dayOrder(undefined, undefined)).toEqual([])
+    expect(dayOrder(await previewOf(athlete, 7, [1, 3, 5]))).toEqual([1, 2, 3, 4, 5, 6, 0])
+    // A check-in sets the date, so the first day is still to come
+    const waiting = await previewOf(await setup(undefined, { weeksPerPhase: 1 }), 7, [1, 3, 5])
+    expect(waiting.firstWeek.startDate).toBeNull()
+    expect(dayOrder(waiting)).toEqual([])
+  })
+
   it('gives no date in a last week, where the check-in sets it', async () => {
     const athlete = await setup(undefined, { weeksPerPhase: 1 })
     const { words, order } = await sheet(athlete, 7, [1, 5])
