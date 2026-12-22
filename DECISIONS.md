@@ -5,6 +5,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-21 · Builder · A swap stays a whole trade when the new days drop one of its slots: that slot keeps its side in `slotOverrides`, unseen, and shows it if the slot comes back. A leftover that belongs to no whole trade is dropped · otherwise one workout is there twice and another is gone (review of PR #460).
+- 2026-12-21 · Lead · Once an athlete's training days have changed, each week starts on its recorded date: a later change can't touch a week from that day on, even before its first workout, and new weeks keep that start · a week that has begun stays as it is (#266).
+- 2026-12-21 · Lead · An answer about moved or swapped workouts never changes the workouts of a week already answered, so `plan` leaves a swap with such a week whole, and each answer lists the workouts it changes in other weeks · a later `plan` was undoing an earlier `keep` unseen (#266).
+- 2026-12-21 · Lead · New training days replace a choice that hasn't started; days that did start stay in the record · changing your mind shouldn't grow the record forever (#266).
 - 2026-12-21 · Builder · `plan` can't undo a swap with a week before the change, so that swap stays whole and only its dropped slot goes unseen · earlier weeks never change (#266).
 - 2026-12-21 · Builder · New days start a week later when a workout moved out of an earlier week leaves no free date for one of theirs · two workouts never share a date (review of PR #460).
 - 2026-12-21 · Builder · The date a new workout gets because its own is taken is saved like a move, so a later change of days keeps it there · nothing in the record tells it from the athlete's own move, and the save names it as an exception (#266).

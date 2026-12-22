@@ -185,6 +185,18 @@ describe('every choice of days', () => {
 })
 
 describe('moves and swaps under any choice', () => {
+  it('the phase ends with the last workout, also when an earlier week moved it there', () => {
+    // Week 3 runs Fri 25, Mon 28, Wed 30; week 4 has only Friday, February 1
+    const plan = input({ days: [5], today: iso(25), finishedWeeks: new Set([1, 2]) }, 10)
+    plan.program = { ...plan.program, currentWeek: 3 }
+    const { preview } = planTrainingDaysChange(plan)
+    expect(preview).toMatchObject({ firstWeek: { week: 4 }, phaseTotal: { endDate: iso(32) } })
+    plan.dateOverrides = [{ phase: 'GPP', week: 3, day: 3, dateISO: iso(33) }]
+    const moved = planTrainingDaysChange(plan).preview
+    expect(moved.phaseTotal.endDate).toBe(iso(33))
+    expect(moved.fingerprint).not.toBe(preview.fingerprint)
+  })
+
   it('finds the last free date when two workouts of a full week traded theirs', () => {
     const move = (week: number, day: number, to: number) => ({
       phase: 'GPP' as const,
@@ -263,11 +275,24 @@ describe('moves and swaps under any choice', () => {
       let { preview } = planTrainingDaysChange(plan)
       if (preview.waitsForCheckIn) continue
       const print = preview.fingerprint
+      // What each answered week was said to hold, by day
+      const said = new Map<number, Map<number, { templateId: string; date: string }>>()
       for (let round = 0; preview.conflicts.length > 0; round++) {
         asked++
         const [question, ...rest] = preview.conflicts
         if (rest.some((c) => c.week <= question.week)) wrong.add(`${seed}: not soonest first`)
-        plan.answers = [...plan.answers, { id: question.id, answer }]
+        // Both kinds of answers, mixed
+        const chosen = round === 0 ? answer : pick(2) ? 'keep' : 'plan'
+        plan.answers = [...plan.answers, { id: question.id, answer: chosen }]
+        const { week, otherWeeks } = question.answers.find((a) => a.answer === chosen)!
+        // A later answer can free a date in a week already answered, and says so
+        for (const other of otherWeeks) {
+          const was = said.get(other.week)?.get(other.day)
+          if (was && was.templateId !== other.templateId)
+            wrong.add(`${seed}: an answer changed the workouts of week ${other.week}`)
+          said.get(other.week)?.set(other.day, other)
+        }
+        said.set(question.week, new Map(week.map((w) => [w.day, w])))
         preview = planTrainingDaysChange(plan).preview
         if (preview.fingerprint !== print) wrong.add(`${seed}: an answer moved the fingerprint`)
         if (round > 4) {
@@ -296,6 +321,11 @@ describe('moves and swaps under any choice', () => {
       for (let week = first; week <= 4; week++) {
         const inWeek = place.filter((p) => p.week === week)
         if (inWeek.length !== days.length) wrong.add(`${seed}: week ${week} count`)
+        const got = inWeek.map((p) => `${p.date} ${p.workout}`).sort()
+        const answered = said.get(week)
+        const want = [...(answered?.values() ?? [])].map((w) => `${w.date} ${w.templateId}`)
+        if (answered && want.sort().join() !== got.join())
+          wrong.add(`${seed}: week ${week} isn't what its answer said`)
         if (new Set(inWeek.map((p) => p.workout)).size !== inWeek.length)
           wrong.add(`${seed}: week ${week} has a workout twice`)
       }
@@ -373,7 +403,9 @@ describe('an answer changes only what it was asked about', () => {
         const plan = { ...base, answers: [] as ChangeInput['answers'] }
         let { preview } = planTrainingDaysChange(plan)
         if (preview.waitsForCheckIn) continue
+        const asked = new Set<number>()
         while (preview.conflicts.length > 0) {
+          asked.add(preview.conflicts[0].week)
           plan.answers = [...plan.answers, { id: preview.conflicts[0].id, answer }]
           preview = planTrainingDaysChange(plan).preview
         }
@@ -384,7 +416,10 @@ describe('an answer changes only what it was asked about', () => {
         const at = (s: WorkoutSlot) => holds.get(slotKey(s)) ?? own(s)
         for (const [a, b] of pairs) {
           const whole = answer === 'keep' || !(isLeft(a) || isLeft(b))
-          const crosses = Math.min(a.week, b.week) < first
+          // The other side is in a week that stays: before the change, or answered
+          const [soon, late] = a.week < b.week ? [a, b] : [b, a]
+          const crosses =
+            soon.week < first || (soon.week < late.week && asked.has(soon.week) && !isLeft(soon))
           if (!whole) undone++
           for (const [x, y] of [
             [a, b],
@@ -411,7 +446,7 @@ describe('an answer changes only what it was asked about', () => {
       }
     }
     expect([...wrong]).toEqual([])
-    expect(undone).toBeGreaterThan(5 * SEEDS)
+    expect(undone).toBeGreaterThan(3 * SEEDS)
   })
 })
 
@@ -610,11 +645,10 @@ describe('saving again', () => {
     ])
     expect(second.current.waiting).toMatchObject([{ days: [2] }])
     await s.save([4], 15)
-    expect((await s.program()).trainingDaySets).toEqual([
-      set('GPP', 3, 21, [2]),
-      set('GPP', 3, 21, [4]),
-    ])
+    // A choice that never started leaves no trace, however often it changes
+    expect((await s.program()).trainingDaySets).toEqual([set('GPP', 3, 21, [4])])
     await s.save([1, 3, 5], 15)
+    expect((await s.program()).trainingDaySets).toEqual([set('GPP', 3, 21, [1, 3, 5])])
     expect(await s.lines(15)).toEqual(original)
     expect(await s.days(15)).toEqual({ days: [1, 3, 5], waiting: [] })
   })
@@ -624,11 +658,45 @@ describe('saving again', () => {
     await s.save([2], 15)
     await s.trainAll([...WEEKS_1_AND_2, ['W3D1', 22]])
     const { firstWeek } = await s.preview([1, 5], 23)
-    expect(firstWeek).toMatchObject({ week: 4, startDate: iso(29) })
+    expect(firstWeek).toMatchObject({ week: 4, startDate: iso(28) })
     await s.save([1, 5], 23)
-    expect((await s.lines(23)).slice(6)).toEqual(['22 W3D1 done', '32 W4D1', '35 W4D2'])
+    expect((await s.lines(23)).slice(6)).toEqual(['22 W3D1 done', '28 W4D1', '32 W4D2'])
     expect(await s.days(23)).toMatchObject({ days: [2], waiting: [{ days: [1, 5], week: 4 }] })
-    expect(await s.days(29)).toEqual({ days: [1, 5], waiting: [] })
+    expect(await s.days(28)).toEqual({ days: [1, 5], waiting: [] })
+    // The days that did start stay in the record
+    expect((await s.program()).trainingDaySets).toEqual([
+      set('GPP', 3, 21, [2]),
+      set('GPP', 4, 28, [1, 5]),
+    ])
+  })
+
+  it('a week trained ahead of its date keeps the days chosen for it', async () => {
+    const s = await athlete()
+    await s.trainAll(WEEKS_1_AND_2.slice(0, 3))
+    await s.save([2, 4], 11)
+    await s.train('W2D1', 12)
+    await s.save([1, 3, 5], 12)
+    expect((await s.program()).trainingDaySets).toEqual([
+      set('GPP', 2, 14, [2, 4]),
+      set('GPP', 3, 21, [1, 3, 5]),
+    ])
+  })
+
+  it('a week that began under the last change keeps its days, before its first workout too', async () => {
+    const s = await athlete()
+    await s.trainAll(WEEKS_1_AND_2.slice(0, 3))
+    await s.save([2, 4], 11)
+    const { firstWeek, phaseTotal } = await s.preview([1, 3, 5], 14)
+    expect(firstWeek).toMatchObject({ week: 3, startDate: iso(21) })
+    expect(phaseTotal.workouts).toBe(11)
+    await s.save([1, 3, 5], 14)
+    expect((await s.lines(14)).slice(3, 8)).toEqual([
+      '15 W2D1',
+      '17 W2D2',
+      '21 W3D1',
+      '23 W3D2',
+      '25 W3D3',
+    ])
   })
 })
 
@@ -1031,6 +1099,33 @@ describe('moved and swapped workouts', () => {
     expect(other.conflicts).toHaveLength(2)
   })
 
+  it('a later `plan` leaves a week answered `keep` alone', async () => {
+    const s = await athlete()
+    await s.swap({ W2D3: 'W3D3', W3D3: 'W2D3' })
+    const answers: { id: string; answer: ConflictChoice }[] = []
+    for (const answer of ['keep', 'plan'] as const) {
+      const [{ id }] = (await s.preview([1, 4], 8, answers)).conflicts
+      answers.push({ id, answer })
+    }
+    const { conflicts, fingerprint } = await s.preview([1, 4], 8, answers)
+    expect(conflicts).toEqual([])
+    await s.saveWith([1, 4], 8, fingerprint, answers)
+    expect((await s.lines(8)).slice(3, 7)).toEqual(['14 W2D1', '17 W3D3', '21 W3D1', '24 W3D2'])
+  })
+
+  it('says which workouts of other weeks an answer changes', async () => {
+    const s = await athlete()
+    await s.swap({ W2D1: 'W3D3', W3D3: 'W2D1' })
+    const [conflict] = (await s.preview([1, 4], 8)).conflicts
+    expect(conflict.week).toBe(3)
+    expect(conflict.answers).toMatchObject([
+      { answer: 'keep', otherWeeks: [{ week: 2, day: 1, name: 'W3D3', date: iso(14) }] },
+      { answer: 'plan', otherWeeks: [{ week: 2, day: 1, name: 'W2D1', date: iso(14) }] },
+    ])
+    await s.save([1, 4], 8, 'plan')
+    expect((await s.lines(8)).slice(3, 7)).toEqual(['14 W2D1', '17 W2D2', '21 W3D1', '24 W3D2'])
+  })
+
   it('never brings back a swap from a week that lost it', async () => {
     const s = await athlete()
     await s.swap({ W2D1: 'W2D3', W2D3: 'W2D1' })
@@ -1383,6 +1478,7 @@ describe('changing days again and again', () => {
       }
       clock.now = Math.max(clock.now, at(on, 13))
       const [before, raw] = [await build(), await overrides()]
+      const recorded = (await s.program()).trainingDaySets ?? []
       if (shared(before.filter((w) => !w.isCompleted))) return { wrong, saved: 0 }
       const days = pick(3) === 0 ? original : ALL_CHOICES[pick(127)]
       let shown = await s.preview(days, on)
@@ -1417,7 +1513,19 @@ describe('changing days again and again', () => {
           .sort()
           .join() === [...slots(after), ...unseen].map(own).sort().join()
       )
+      const record = (await s.program()).trainingDaySets ?? []
+      check(
+        'the record is in order',
+        record.every((e, i) => i === 0 || record[i - 1].startDate < e.startDate)
+      )
       if (!shown.waitsForCheckIn) {
+        // Under days that changed before, a week runs from its recorded date
+        const set = recorded.findLast((e) => e.week <= first)
+        const planned = set && new Date(`${set.startDate}T12:00`)
+        planned?.setDate(planned.getDate() + (first - set!.week) * 7)
+        const { startDate } = shown.firstWeek
+        check('starts after today', !!startDate && startDate > iso(on))
+        check('keeps the start of its week', !planned || startDate === isoDate(planned))
         const week = (n: number) => slots(after).filter((w) => w.week === n)
         for (let n = first; n <= weeksPerPhase; n++)
           check(`week ${n} is whole`, week(n).length === days.length)
@@ -1433,9 +1541,8 @@ describe('changing days again and again', () => {
           shown.exceptions.every((e) => placed.has(`${slotKey(e)} ${line(e)}`))
         )
         const last = Math.max(
-          ...week(weeksPerPhase).map((w) => w.on),
           ...slots(after)
-            .filter((w) => w.week >= first)
+            .filter((w) => !w.isCompleted)
             .map((w) => w.on)
         )
         check('the end date', shown.phaseTotal.endDate === iso(last))

@@ -6,7 +6,8 @@
  * Most programs have one list of days, on the linked intake, for every week.
  * A program can also hold a dated record (`user_programs.trainingDaySets`):
  * each entry starts in a program week and carries on until the next one. The
- * list only grows, oldest first, so past weeks keep the days they had.
+ * entries run oldest first and those that started stay, so past weeks keep the
+ * days they had. One that hasn't started makes way for a newer choice.
  *
  * One rule reads it: the last entry that starts at or before the week (or the
  * date) is in force. A check-in that starts a phase again appends an entry at

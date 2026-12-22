@@ -470,7 +470,7 @@ export default defineSchema({
     ),
     // The days the athlete trains, from each program week they changed in.
     // Missing until a change is saved: the intake's days apply to every week.
-    // Oldest first and only appended to; read through convex/trainingDays.ts.
+    // Oldest first. Days that started stay; read through convex/trainingDays.ts.
     trainingDaySets: v.optional(
       v.array(
         v.object({
