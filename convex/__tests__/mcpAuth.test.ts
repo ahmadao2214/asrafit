@@ -52,35 +52,38 @@ describe('MCP sign-in discovery', () => {
     )
   })
 
-  it.each([undefined, 'https://other.example.com'])(
-    'withholds discovery and refuses tokens before the current issuer is verified (%s)',
-    async (verified) => {
-      process.env.CLERK_JWT_ISSUER_DOMAIN = issuer
-      process.env.CONVEX_SITE_URL = site
-      if (verified) process.env.MCP_ADULT_VERIFIED_ISSUER = verified
-      else delete process.env.MCP_ADULT_VERIFIED_ISSUER
-      const { t } = await fixture()
-      for (const path of [
-        '/.well-known/oauth-authorization-server',
-        '/.well-known/oauth-protected-resource',
-        '/.well-known/oauth-protected-resource/mcp',
-      ]) {
-        const response = await t.fetch(path, { method: 'GET' })
-        expect(response.status).toBe(404)
-        expect(await response.text()).not.toContain(issuer)
-      }
-      for (const headers of [{}, { Authorization: 'Bearer token' }] as Record<string, string>[]) {
-        const response = await t.fetch('/mcp', { method: 'POST', headers, body: '{}' })
-        expect(response.status).toBe(503)
-        expect(response.headers.get('WWW-Authenticate')).toBeNull()
-      }
+  it.each([
+    ['is not a URL', 'example-instance.clerk.accounts.dev', '0'],
+    ['has only a scheme', 'https://', '0'],
+    ['has a path', `${issuer}/oauth`, '0'],
+    ['has a trailing slash', `${issuer}/`, '0'],
+    ['is not HTTPS', 'http://example-instance.clerk.accounts.dev', '0'],
+    ['is the HTTP loopback rehearsal', 'http://127.0.0.1:3210', '0'],
+    ['is valid but sign-in is paused', issuer, '1'],
+  ])('withholds discovery and refuses tokens when the issuer %s', async (_, configured, paused) => {
+    process.env.CLERK_JWT_ISSUER_DOMAIN = configured
+    process.env.IDENTITY_CUTOVER_PAUSED = paused
+    process.env.CONVEX_SITE_URL = site
+    const { t } = await fixture()
+    for (const path of [
+      '/.well-known/oauth-authorization-server',
+      '/.well-known/oauth-protected-resource',
+      '/.well-known/oauth-protected-resource/mcp',
+    ]) {
+      const response = await t.fetch(path, { method: 'GET' })
+      expect(response.status).toBe(404)
+      expect(await response.text()).not.toContain(configured)
     }
-  )
+    for (const headers of [{}, { Authorization: 'Bearer token' }] as Record<string, string>[]) {
+      const response = await t.fetch('/mcp', { method: 'POST', headers, body: '{}' })
+      expect(response.status).toBe(503)
+      expect(response.headers.get('WWW-Authenticate')).toBeNull()
+    }
+  })
 
   it('serves the metadata and a 401 that links to it', async () => {
     process.env.CONVEX_SITE_URL = site
     process.env.CLERK_JWT_ISSUER_DOMAIN = issuer
-    process.env.MCP_ADULT_VERIFIED_ISSUER = issuer
     const { t } = await fixture()
 
     for (const path of [
