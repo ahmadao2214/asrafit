@@ -669,7 +669,7 @@ export const getFullProgramCalendar = query({
 
       if (effectiveDateISO < firstDateISO) continue
 
-      const template = isLocked ? completion.defaultAt(slot) : completion.workoutAt(slot)
+      const template = isLocked && !doneBy ? completion.defaultAt(slot) : completion.workoutAt(slot)
 
       if (template) {
         if (doneBy && doneOn) placedSessions.add(doneBy._id)
