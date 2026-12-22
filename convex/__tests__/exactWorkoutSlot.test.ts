@@ -551,6 +551,90 @@ describe('a start the slot does not allow writes nothing', () => {
   })
 })
 
+describe("another athlete's session linked to this program by mistake", () => {
+  /** Athlete B's finished session of the workout, saved with athlete A's program. */
+  const linkAnothers = (
+    { t, ids }: Setup,
+    templateId: Id<'program_templates'>,
+    saved: { slotKey?: string; redo?: boolean } = {}
+  ) =>
+    t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', {
+        email: 'b@example.com',
+        name: 'B',
+        clerkId: 'clerk_b',
+        role: 'client',
+        createdAt: Date.now(),
+      })
+      return await ctx.db.insert('gpp_workout_sessions', {
+        userId,
+        templateId,
+        userProgramId: ids.programId,
+        startedAt: Date.now(),
+        completedAt: Date.now() + 1,
+        status: 'completed',
+        redo: saved.redo,
+        templateSnapshot: { name: 'B', phase: 'GPP', week: 2, day: 1, workoutDate: Date.now() },
+        scalingSnapshot: {
+          categoryId: 2,
+          yearsOfExperience: 2,
+          phase: 'GPP',
+          ageGroup: '18-35',
+          slotKey: saved.slotKey,
+        },
+        exercises: [
+          {
+            exerciseId: ids.exerciseId,
+            completed: true,
+            skipped: false,
+            sets: [{ completed: true, skipped: false, repsCompleted: 99 }],
+          },
+        ],
+      })
+    })
+  const idsRead = async (athlete: Setup, slot?: Slot) => {
+    const { W2D1 } = athlete.ids.templates
+    return [(await sessionOf(athlete, W2D1, slot))?._id, (await reviewOf(athlete, W2D1, slot))?._id]
+  }
+
+  it.each([
+    ['with its slot', { slotKey: 'GPP-2-1' }],
+    ['without one', {}],
+  ])('fills no slot of theirs, saved %s, when they have none', async (_saved, saved) => {
+    const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
+    const { W2D1 } = athlete.ids.templates
+    await linkAnothers(athlete, W2D1, saved)
+    expect(await idsRead(athlete, gpp(2, 1))).toEqual([undefined, undefined])
+    expect(await idsRead(athlete)).toEqual([undefined, undefined])
+    expect(await doneSlots(athlete)).toEqual(['W1D1', 'W1D2'])
+    expect((await today(athlete, true))?.slot).toEqual(gpp(2, 1))
+    // So their own start is new work, not a redo of B's
+    const own = await finish(athlete, (await start(athlete, W2D1, gpp(2, 1))).sessionId)
+    expect(own.redo).toBeUndefined()
+    expect(await idsRead(athlete, gpp(2, 1))).toEqual([own._id, own._id])
+  })
+
+  it.each([
+    ['the same slot', { slotKey: 'GPP-2-1' }],
+    ['a redo of it', { slotKey: 'GPP-2-1', redo: true }],
+    ['no slot', {}],
+  ])('never replaces their own session, saved with %s', async (_saved, saved) => {
+    const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
+    const { W2D1 } = athlete.ids.templates
+    const { sessionId } = await start(athlete, W2D1, gpp(2, 1))
+    await finish(athlete, sessionId)
+    await linkAnothers(athlete, W2D1, saved)
+    expect(await idsRead(athlete, gpp(2, 1))).toEqual([sessionId, sessionId])
+    expect(await idsRead(athlete)).toEqual([sessionId, sessionId])
+    expect(await idsRead(athlete, gpp(3, 1))).toEqual([undefined, undefined])
+    expect(await doneSlots(athlete)).toEqual(['W1D1', 'W1D2', 'W2D1'])
+    // Nor shows as a workout they logged, with a review to open
+    const calendar = await athlete.asAthlete.query(api.workoutCalendar.getFullProgramCalendar, {})
+    const logged = Object.values(calendar!.calendarData).flatMap((date) => date.workouts)
+    expect(logged.filter((w) => w.loggedOnly)).toEqual([])
+  })
+})
+
 describe('an open session belongs to one copy', () => {
   it("an old link to a slot the workout left doesn't show or resume another week's", async () => {
     const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })

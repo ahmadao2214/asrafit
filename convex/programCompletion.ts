@@ -42,7 +42,11 @@ export async function loadProgramCompletion(
     ctx.db
       .query('gpp_workout_sessions')
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-      .filter((q) => q.eq(q.field('status'), 'completed'))
+      // The athlete's own only: slots hand these sessions out to be reviewed,
+      // and the link alone doesn't say whose they are
+      .filter((q) =>
+        q.and(q.eq(q.field('status'), 'completed'), q.eq(q.field('userId'), program.userId))
+      )
       .collect(),
     ctx.db.get(program.intakeResponseId),
   ])
