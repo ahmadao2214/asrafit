@@ -230,6 +230,7 @@ export async function setup(
     lines,
     today,
     start,
+    finish,
     train,
     move,
     status,

@@ -9,6 +9,8 @@ import { useAthleteTheme } from '../../../hooks/useAthleteTheme'
 import { useWorkoutDetailScreen } from '../../../hooks/useWorkoutDetailScreen'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../lib/athleteTabs'
 import { leaveProgramWorkout, returnToProgram } from '../../../lib/programReturn'
+import { slotFromParam, type WorkoutSlot } from '../../../lib/workoutSlot'
+import { slotKey } from '../../../convex/blockCompletion'
 
 /**
  * Workout detail.
@@ -36,7 +38,14 @@ function WorkoutDetailContent() {
   // The athlete's sport, live; while it is unknown the route stays on its loading screen (#264)
   // `athlete` follows the gender on Profile: the lift sheet's form demo draws the same figure as Execute
   const { sport, scheme, athlete, sportPending } = useAthleteTheme()
-  const { id, from, sheet } = useLocalSearchParams<{ id: string; from?: string; sheet?: string }>()
+  // `slot` (GPP-3-1): which week's copy was opened, for a workout the phase repeats
+  const {
+    id,
+    from,
+    sheet,
+    slot: slotParam,
+  } = useLocalSearchParams<{ id: string; from?: string; sheet?: string; slot?: string }>()
+  const slot = useMemo(() => slotFromParam(slotParam), [slotParam])
   // The tab the workout was opened from: Program passes `from=program`
   const origin = workoutOriginTab(from)
 
@@ -51,7 +60,12 @@ function WorkoutDetailContent() {
 
   const navigation = useMemo(
     () => ({
-      toExecute: (sessionId: string) => {
+      toExecute: (sessionId: string, startedIn?: WorkoutSlot) => {
+        // Starting a later workout moves it to today's slot: this screen, still
+        // under Execute, follows it, so Back finds the workout that was started
+        if (startedIn && slotKey(startedIn) !== slotParam) {
+          router.setParams({ slot: slotKey(startedIn) })
+        }
         // Started: Program's next visit opens on the athlete's own week
         leaveProgramWorkout()
         router.push({
@@ -61,9 +75,9 @@ function WorkoutDetailContent() {
       },
       toCheckIn: () => router.push('/(reassessment)/celebration' as never),
     }),
-    [router, origin]
+    [router, origin, slotParam]
   )
-  const screen = useWorkoutDetailScreen(id, navigation, { openWarmup: sheet === 'warmup' })
+  const screen = useWorkoutDetailScreen(id, navigation, { openWarmup: sheet === 'warmup', slot })
   const [report, setReport] = useState<{
     workout: NonNullable<typeof screen.report>
     review: boolean

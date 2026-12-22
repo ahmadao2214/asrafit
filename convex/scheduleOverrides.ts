@@ -2,10 +2,10 @@ import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
-import { loadProgramCompletion } from './programCompletion'
-import { slotKey } from './blockCompletion'
+import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
+import { slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
+import { requireSlot, startDoseProfile } from './startPlan'
 import { workoutCounts } from './trainingDays'
-import { startDoseProfile } from './startPlan'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
@@ -165,7 +165,12 @@ export const getWeekSchedule = query({
  * 4. Scheduled workout for current day
  */
 export const getTodayWorkout = query({
-  args: athleteDayArgs,
+  args: {
+    ...athleteDayArgs,
+    // The app names this answer's `slot` at Start. Without it the sets are the
+    // ones a start with no slot gives, so an installed build shows what it starts
+    namesSlot: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const user = await getContinuityUser(ctx)
     if (!user) return null
@@ -175,9 +180,15 @@ export const getTodayWorkout = query({
 
 /**
  * Today's workout for one athlete, by Clerk user id. The app's query and the
- * chat connector both read today through this, so they cannot disagree.
+ * chat connector both read today through this, so they cannot disagree. The
+ * answer's `slot` is the copy it means. With `namesSlot` its sets are the ones
+ * a start naming that slot gives, else the ones a start naming none gives.
  */
-export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: AthleteDay = {}) {
+export async function todayWorkoutFor(
+  ctx: QueryCtx,
+  clerkId: string,
+  day: AthleteDay & { namesSlot?: boolean } = {}
+) {
   const user = await ctx.db
     .query('users')
     .withIndex('by_clerk', (q) => q.eq('clerkId', clerkId))
@@ -191,6 +202,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     .first()
 
   if (!program) return null
+
+  const completion = await loadProgramCompletion(ctx, program)
 
   // PRIORITY 1: Check for in-progress session first
   // If user is in the middle of a workout, that IS today's focus
@@ -217,6 +230,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
       )
       return {
         ...inProgressTemplate,
+        slot: completion.slotForClient(completion.openSlot(inProgressSession)),
         equipmentSetup: inProgressSession.equipmentSetup,
         exercises,
         estimatedDurationMinutes: estimateSessionMinutes(exercises),
@@ -228,19 +242,21 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     }
   }
 
-  const completion = await loadProgramCompletion(ctx, program)
   const overrideRecord = completion.override
 
   // Helper to get template with exercise details
   const getTemplateWithExercises = async (
     template: Doc<'program_templates'>,
+    held: LayoutSlot | undefined,
     flags: { isFocusOverride?: boolean; isSlotOverride?: boolean; isFirstIncomplete?: boolean }
   ) => {
     const equipment = workoutEquipment(user, program.equipmentSetup)
     const exerciseMap = await loadTemplateExercises(ctx, [template], [], equipment)
+    const slot = completion.slotForClient(held)
     // The week of the slot the workout fills, as startSession will save it
     const { profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
+      slot: day.namesSlot && slot ? held : undefined,
     })
     let exercises
     try {
@@ -257,6 +273,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
     }
     return {
       ...template,
+      slot,
       exercises,
       equipmentSetup: equipment.setup,
       // The length of the dose the athlete will see
@@ -288,7 +305,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
       !isAboveLevel(program, focusTemplate) &&
       isPhaseUnlocked(program, focusTemplate.phase)
     ) {
-      const focus = await getTemplateWithExercises(focusTemplate, { isFocusOverride: true })
+      const slot = focusSlot(completion, focusTemplate._id)
+      const focus = await getTemplateWithExercises(focusTemplate, slot, { isFocusOverride: true })
       if (focus) return focus
     }
   }
@@ -300,7 +318,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   )
   const movedTemplate = movedToToday && completion.workoutAt(movedToToday)
   if (movedTemplate && !isAboveLevel(program, movedTemplate)) {
-    const moved = await getTemplateWithExercises(movedTemplate, { isSlotOverride: true })
+    const slot = completion.slotHolding(movedToToday, movedTemplate._id)
+    const moved = await getTemplateWithExercises(movedTemplate, slot, { isSlotOverride: true })
     if (moved) return moved
   }
 
@@ -320,7 +339,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
       //   (e.g., Day 1 is incomplete and schedule says Day 1 - normal case)
       // This helps UI distinguish: show "first available" badge vs "scheduled today" badge
       const isFirstIncomplete = day !== program.currentDay
-      const workout = await getTemplateWithExercises(template, {
+      const workout = await getTemplateWithExercises(template, slot, {
         isSlotOverride: hasSlotOverride,
         isFirstIncomplete,
       })
@@ -331,16 +350,26 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Athle
   if (remaining.length) return null
 
   // All workouts in current week are completed, return the scheduled slot
-  const scheduledTemplate = completion.workoutAt({
+  const scheduled = {
     phase: program.currentPhase,
     week: program.currentWeek,
     day: program.currentDay,
-  })
+  }
+  const scheduledTemplate = completion.workoutAt(scheduled)
   if (scheduledTemplate) {
-    return getTemplateWithExercises(scheduledTemplate, { isSlotOverride: false })
+    const slot = completion.slotHolding(scheduled, scheduledTemplate._id)
+    return getTemplateWithExercises(scheduledTemplate, slot, { isSlotOverride: false })
   }
 
   return null
+}
+
+/**
+ * The copy a picked workout stands for. The pick is saved by workout, not by
+ * slot, so it is the earliest open copy, or the latest one due once done.
+ */
+function focusSlot(completion: ProgramCompletion, templateId: Id<'program_templates'>) {
+  return completion.slotFor(templateId, { redo: completion.isWorkoutDone(templateId) })
 }
 
 /**
@@ -472,10 +501,15 @@ export const getPhaseOverviewWithOverrides = query({
 /**
  * Set today's workout focus
  * Temporarily overrides what workout to show/do today
+ *
+ * With a slot, the same checks as Start. The pick is saved by workout, so when
+ * Today would read it as another copy (see focusSlot), nothing is saved: Today
+ * shows the workout anyway while it is in progress.
  */
 export const setTodayFocus = mutation({
   args: {
     templateId: v.id('program_templates'),
+    ...workoutSlotArgs,
   },
   handler: async (ctx, args) => {
     const identity = await getActiveIdentity(ctx)
@@ -523,8 +557,13 @@ export const setTodayFocus = mutation({
 
     // Prevent setting completed workout as today's focus (done in this block)
     const completion = await loadProgramCompletion(ctx, program)
-    if (completion.isWorkoutDone(args.templateId)) {
+    const slot = args.slot && requireSlot(program, completion, args.slot, args.templateId)
+    if (slot ? completion.isSlotDone(slot) : completion.isWorkoutDone(args.templateId)) {
       throw new Error("Cannot set completed workout as today's focus")
+    }
+    const picked = focusSlot(completion, args.templateId)
+    if (slot && (!picked || slotKey(picked) !== slotKey(slot))) {
+      return { success: true, templateId: args.templateId }
     }
 
     const now = Date.now()
@@ -707,12 +746,11 @@ export async function applyWorkoutSwap(
           ? slotA
           : null
     if (destination) {
-      const intake = await ctx.db.get(program.intakeResponseId)
       await ctx.db.patch(open._id, {
         scalingSnapshot: {
           ...snapshot,
           slotKey: slotKey(destination),
-          workoutsInWeek: workoutCounts(program, intake).workoutsInWeek(destination),
+          workoutsInWeek: workoutCounts(program, completion.intake).workoutsInWeek(destination),
           fallbackFor: undefined,
         },
       })

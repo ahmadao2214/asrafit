@@ -1,4 +1,6 @@
 import { api, internal } from '../_generated/api'
+import { SLOT_MOVED_MESSAGE } from '../blockCompletion'
+import { PAUSED_SESSION_MESSAGE } from '../../lib/sessionTiming'
 import {
   at,
   clock,
@@ -367,6 +369,109 @@ describe('a phase longer than four weeks, whose weeks share templates', () => {
     await s.train('W1D5', 8)
     const again = await s.start('W1D5', 9)
     expect((await s.t.run((ctx) => ctx.db.get(again.sessionId)))?.redo).toBe(true)
+  })
+})
+
+describe('one copy of a repeated workout, with a record', () => {
+  const gpp = (week: number, day: number) => ({ phase: 'GPP' as const, week, day })
+  type Slot = ReturnType<typeof gpp>
+  type Program = Awaited<ReturnType<typeof setup>>
+  const open = (s: Program, name: string, slot: Slot | undefined, day: number) => {
+    clock.now = at(day)
+    return s.me.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: s.templates[name],
+      ...(slot && { slot }),
+      ...dayOf(day),
+    })
+  }
+  const preview = (s: Program, name: string, slot: Slot | undefined, day: number) =>
+    s.me.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: s.templates[name],
+      ...(slot && { slot }),
+      ...dayOf(day),
+    })
+  const review = async (s: Program, name: string, slot: Slot) =>
+    (
+      await s.me.query(api.gppWorkoutSessions.getLastCompletedSessionForTemplate, {
+        templateId: s.templates[name],
+        slot,
+      })
+    )?._id
+  const doneWeeks = async (s: Program, name: string, day: number) =>
+    (await s.shown(day)).filter((w) => w.name === name && w.isCompleted).map((w) => w.week)
+
+  it('only a week whose days plan the workout has a copy of it', async () => {
+    const s = await setup([FOUR_FROM_WEEK_3], { weeksPerPhase: 5 })
+    for (const [name, day] of WEEKS_1_AND_2) await s.train(name, day)
+    // Week 2 has three workouts and week 3 four, from the same week 2 templates
+    await expect(open(s, 'W2D4', gpp(2, 4), 26)).rejects.toThrow(SLOT_MOVED_MESSAGE)
+    expect((await preview(s, 'W2D4', gpp(2, 4), 26))?.slot).toBeNull()
+    expect((await preview(s, 'W2D4', gpp(3, 4), 26))?.slot).toEqual(gpp(3, 4))
+    await s.finish((await open(s, 'W2D4', gpp(3, 4), 26)).sessionId)
+    expect(await doneWeeks(s, 'W2D4', 26)).toEqual([3])
+  })
+
+  it("shifts the weeks on both sides of the change when a later week's copy starts", async () => {
+    const s = await setup([FOUR_FROM_WEEK_3], { weeksPerPhase: 5 })
+    for (const [name, day] of WEEKS_1_AND_2.slice(0, 3)) await s.train(name, day)
+    // Week 3's second workout, on the day of week 2's first
+    const { sessionId, slot } = await open(s, 'W2D2', gpp(3, 2), 14)
+    expect(slot).toEqual(gpp(2, 1))
+    expect((await s.lines(14)).slice(3, 9)).toEqual([
+      '14 W2D2',
+      '16 W2D1',
+      '18 W2D2',
+      '21 W2D3',
+      '22 W2D1',
+      '24 W2D3',
+    ])
+    await s.finish(sessionId)
+    expect(await doneWeeks(s, 'W2D2', 14)).toEqual([2])
+  })
+
+  it.each([
+    ['Train', 2],
+    ['Build', 3],
+  ])('a redo with no slot, begun in %s, is of week %i', async (begun, week) => {
+    const s = await setup([FOUR_FROM_WEEK_3], { weeksPerPhase: 5 })
+    for (const [name, day] of WEEKS_1_AND_2) await s.train(name, day)
+    await s.train('W2D1', 21)
+    const own = { 2: await review(s, 'W2D1', gpp(2, 1)), 3: await review(s, 'W2D1', gpp(3, 1)) }
+    const moveOn = async () => {
+      await s.endPhase('GPP')
+      await s.checkIn(41)
+    }
+    if (begun === 'Train') await moveOn()
+    const { sessionId } = await open(s, 'W2D1', undefined, begun === 'Train' ? 42 : 22)
+    await s.t.run(async (ctx) => {
+      const { scalingSnapshot } = (await ctx.db.get(sessionId))!
+      await ctx.db.patch(sessionId, {
+        scalingSnapshot: { ...scalingSnapshot!, slotKey: undefined },
+      })
+    })
+    if (begun === 'Build') await moveOn()
+    expect((await s.today(42))?.slot).toEqual(gpp(week, 1))
+    expect((await preview(s, 'W2D1', undefined, 42))?.scheduledWeek).toBe(week)
+    await s.finish(sessionId)
+    expect({
+      2: await review(s, 'W2D1', gpp(2, 1)),
+      3: await review(s, 'W2D1', gpp(3, 1)),
+    }).toEqual({ ...own, [week]: sessionId })
+  })
+
+  it("an extra still open when the days change isn't the new week's copy", async () => {
+    const s = await setup(undefined, { weeksPerPhase: 5 })
+    const { sessionId } = await s.start('W2D4', 15)
+    await s.change({ trainingDaySets: [FOUR_FROM_WEEK_3] })
+    const shown = await preview(s, 'W2D4', undefined, 15)
+    expect([shown?.scheduledWeek, shown?.slot]).toEqual([2, null])
+    expect((await s.today(15))?.slot).toBeNull()
+    await expect(open(s, 'W2D4', gpp(3, 4), 15)).rejects.toThrow(PAUSED_SESSION_MESSAGE)
+    // Today names no slot, and that resumes it
+    expect((await open(s, 'W2D4', undefined, 15)).sessionId).toBe(sessionId)
+    await s.finish(sessionId)
+    const planned = (await s.shown(16)).filter((w) => w.name === 'W2D4' && !w.loggedOnly)
+    expect(planned.map((w) => [w.week, w.isCompleted])).toEqual([[3, false]])
   })
 })
 

@@ -7,9 +7,15 @@ import { analytics } from '../lib/analytics'
 import { PAUSED_SESSION_MESSAGE } from '../lib/sessionTiming'
 import { startErrorMessage } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
+import type { WorkoutSlot } from '../lib/workoutSlot'
 
 export interface StartWorkoutRequest {
   template: Pick<Doc<'program_templates'>, '_id' | 'phase' | 'week' | 'day'>
+  /**
+   * The copy to start, for a workout the phase repeats. Only for a backend
+   * that takes it: one whose own answer carries a `slot` (see useScaledWorkout).
+   */
+  slot?: WorkoutSlot
   equipment?: {
     equipmentSetup: EquipmentSetup
     restoreIndices: number[]
@@ -26,11 +32,13 @@ export interface StartWorkoutRequest {
 }
 
 /**
- * Start (or resume) a workout and hand the new session to `toExecute`. Shared
+ * Start (or resume) a workout and hand the new session to `toExecute`, with
+ * the slot it now sits in when a slot was named (starting a later workout
+ * moves it to today's). Shared
  * by Workout detail and Today's Start Workout, so both start the same way.
  * A failure warns and leaves the athlete where they are.
  */
-export function useStartWorkout(toExecute: (sessionId: string) => void) {
+export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlot) => void) {
   const [starting, setStarting] = useState(false)
   // A second press before the first settles is ignored
   const inFlight = useRef(false)
@@ -40,6 +48,7 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
   const start = useCallback(
     async ({
       template,
+      slot,
       isRedo = false,
       equipment,
       exerciseOrder,
@@ -57,12 +66,13 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
         const period = analytics.capturePeriod
         const templateId = template._id
         // Keep Today in step with the workout the athlete is actually doing
-        if (makeTodayFocus) await setTodayFocus({ templateId })
+        if (makeTodayFocus) await setTodayFocus({ templateId, ...(slot && { slot }) })
         // The athlete's day at the press: a future workout cascades into
         // their today, not the server's (UTC) one
         const result = await startSession({
           ...athleteDayOf(new Date()),
           templateId,
+          ...(slot && { slot }),
           exerciseOrder,
           ...equipment,
         })
@@ -77,7 +87,8 @@ export function useStartWorkout(toExecute: (sessionId: string) => void) {
             has_custom_order: !!exerciseOrder?.length,
           })
         }
-        toExecute(result.sessionId)
+        if (slot) toExecute(result.sessionId, result.slot ?? slot)
+        else toExecute(result.sessionId)
       } catch (error) {
         console.error('Failed to start workout')
         alert(startErrorMessage(error))

@@ -145,17 +145,21 @@ describe('Today scoreboard: PRE-GAME', () => {
         name: /^Then: Saturday 28, Power & Conditioning - Foundation/,
       })
     )
-    expect(onOpenUpNext.mock.calls).toEqual([[undefined], [undefined]])
+    expect(onOpenUpNext).toHaveBeenCalledTimes(2)
     const withIds = render(
       <TodayScreen
         {...TODAY}
-        upcoming={TODAY.upcoming!.map((u, i) => ({ ...u, templateId: `t${i}` }))}
+        upcoming={TODAY.upcoming!.map((u, i) => ({
+          ...u,
+          templateId: `t${i}`,
+          slot: { phase: 'GPP', week: 3, day: i + 1 },
+        }))}
         onOpenUpNext={onOpenUpNext}
       />,
       { wrapper }
     )
     fireEvent.press(withIds.getByTestId('today-up-next-2'))
-    expect(onOpenUpNext).toHaveBeenLastCalledWith('t1')
+    expect(onOpenUpNext).toHaveBeenLastCalledWith('t1', { phase: 'GPP', week: 3, day: 2 })
   })
 
   it('keeps the shipping Up next row when only it is known', () => {
@@ -296,7 +300,7 @@ describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
     expect(within(rendered.getByTestId('today-rest')).getByText(next.name)).toBeTruthy()
     expect(ticker.props.accessibilityRole).toBe('button')
     fireEvent.press(ticker)
-    expect(onOpenUpNext).toHaveBeenCalledWith(next.templateId)
+    expect(onOpenUpNext).toHaveBeenCalledWith(next.templateId, next.slot)
     // Named once on the whole screen
     expect(rendered.getAllByText(next.name)).toHaveLength(1)
     // The list under the board starts at the session after it

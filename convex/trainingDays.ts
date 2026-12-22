@@ -224,6 +224,25 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
 export type TrainingSchedule = ReturnType<typeof trainingSchedule>
 
 /**
+ * Whether the athlete's own program has this slot. The catalog holds seven
+ * days for every week; the program holds the workouts that week's days plan.
+ * Every slot a client names is checked here. Without the athlete's own intake
+ * there is no saying which days those are.
+ */
+export function inProgram(
+  program: DaysProgram,
+  intake: DaysIntake,
+  slot: { phase: string; week: number; day: number }
+): slot is WorkoutSlot {
+  if (!intake || !(PHASES as readonly string[]).includes(slot.phase)) return false
+  const { weeksPerPhase, workoutsInWeek } = trainingSchedule(program, intake)
+  const at = { phase: slot.phase as Phase, week: slot.week }
+  return (
+    slot.week >= 1 && slot.week <= weeksPerPhase && slot.day >= 1 && slot.day <= workoutsInWeek(at)
+  )
+}
+
+/**
  * How a changed program's slots differ from the template days. Undefined
  * without a record: every week has the same days then, and all seven template
  * days stay in the layout.
