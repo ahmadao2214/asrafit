@@ -136,7 +136,15 @@ export function SessionRow({
         ) : null}
         {grip ? (
           // Not a disabled button: while reordering, only the grips take focus
-          <View accessible accessibilityRole="text" accessibilityLabel={label} style={ROW_WORDS}>
+          <View
+            accessible
+            // web: a plain div can't carry a label, so "2 × 12" would be read instead
+            {...(Platform.OS === 'web'
+              ? { role: 'group' as const }
+              : { accessibilityRole: 'text' as const })}
+            accessibilityLabel={label}
+            style={ROW_WORDS}
+          >
             {words}
           </View>
         ) : (
