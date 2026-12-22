@@ -120,10 +120,30 @@ describe('Workout detail on the sport theme', () => {
     }
   )
 
-  it('moves a lift down from the grip without a drag', () => {
+  it('shows the grips only while reordering, and opens a lift only while not', () => {
+    const { getByRole, getByTestId, queryAllByTestId, queryByTestId, queryByRole } = render(
+      <WorkoutDetailScreen />,
+      { wrapper: AllTheProviders }
+    )
+    const grips = () => queryAllByTestId(/workout-detail-lift-.*-grip$/)
+    expect(grips()).toHaveLength(0)
+
+    fireEvent.press(getByRole('button', { name: 'Reorder exercises' }))
+    expect(grips()).toHaveLength(2)
+    expect(queryByRole('button', { name: /^Goblet Squat, / })).toBeNull()
+    expect(queryByTestId('workout-detail-lift-sheet')).toBeNull()
+
+    fireEvent.press(getByRole('button', { name: 'Done reordering' }))
+    expect(grips()).toHaveLength(0)
+    fireEvent.press(getByRole('button', { name: /^Goblet Squat, / }))
+    expect(getByTestId('workout-detail-lift-sheet')).toBeTruthy()
+  })
+
+  it('moves a lift down from the grip without a drag, and keeps the order after Done', () => {
     const { getByTestId, getAllByTestId } = render(<WorkoutDetailScreen />, {
       wrapper: AllTheProviders,
     })
+    fireEvent.press(getByTestId('workout-detail-reorder'))
     const grip = getByTestId('workout-detail-lift-goblet_squat-grip')
     expect(grip.props.accessibilityActions).toEqual([
       { name: 'decrement', label: 'Move up' },
@@ -133,6 +153,10 @@ describe('Workout detail on the sport theme', () => {
     fireEvent(grip, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } })
     const after = getAllByTestId(/workout-detail-lift-.*-grip$/).map((node) => node.props.testID)
     expect(after).toEqual([before[1], before[0]])
+
+    fireEvent.press(getByTestId('workout-detail-reorder'))
+    const rows = getAllByTestId(/workout-detail-lift-.*-value$/).map((node) => node.props.testID)
+    expect(rows).toEqual([before[1], before[0]].map((id) => id.replace(/-grip$/, '-value')))
   })
 
   it('names the locked phase as a word', () => {
@@ -145,6 +169,7 @@ describe('Workout detail on the sport theme', () => {
       expect(queryByText(/GPP|SPP|SSP/)).toBeNull()
       // A locked workout can be read but not started
       expect(queryByTestId('workout-detail-primary')).toBeNull()
+      expect(queryByTestId('workout-detail-reorder')).toBeNull()
     } finally {
       mockTemplate = { ...mockTemplate, phase: 'SPP' }
     }

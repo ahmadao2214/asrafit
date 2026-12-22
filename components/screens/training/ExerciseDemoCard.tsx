@@ -51,6 +51,7 @@ function DemoFigureTile({
   scheme,
   athlete,
   maxWidth,
+  turnLabel,
   onUnavailable,
   testID,
 }: {
@@ -59,6 +60,7 @@ function DemoFigureTile({
   scheme: Scheme
   athlete?: Athlete
   maxWidth: number
+  turnLabel?: string
   onUnavailable: () => void
   testID: string
 }) {
@@ -83,6 +85,7 @@ function DemoFigureTile({
             athlete={athlete}
             width={Math.min(maxWidth, room)}
             fallback={null}
+            turnLabel={turnLabel}
             onUnavailable={onUnavailable}
           />
         </View>
@@ -113,9 +116,13 @@ export function ExerciseDemoCard({
   sport,
   scheme,
   athlete,
+  turnLabel,
   testID = 'exercise-demo',
   onUnavailable,
-}: ExerciseDemoCardProps) {
+}: ExerciseDemoCardProps & {
+  /** The exercise's name. With it, a sideways drag turns the figure to see it from any side. */
+  turnLabel?: string
+}) {
   const { live, fail } = useDrawableDemo(slug)
   if (!live) return null
   return (
@@ -128,6 +135,7 @@ export function ExerciseDemoCard({
           scheme={scheme}
           athlete={athlete}
           maxWidth={CARD_FIGURE_WIDTH}
+          turnLabel={turnLabel}
           onUnavailable={onUnavailable ?? fail}
           testID={testID}
         />

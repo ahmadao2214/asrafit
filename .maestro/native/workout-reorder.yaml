@@ -5,7 +5,7 @@
 # rows were already reordered so FIRST_EXERCISE is no longer the template's
 # first main exercise. Maestro can't make that drag: the grip needs a 150 ms
 # long press before moving, and Maestro's swipe moves at once. Drag with
-# agent-device (`gesture pan` slow enough to hold first); see
+# agent-device (tap Reorder, then `gesture pan` slow enough to hold first); see
 # .claude/skills/verify-wander-fit/features/workout-reorder.md.
 #
 # FIRST_EXERCISE and SECOND_EXERCISE are the first two rows after the reorder,

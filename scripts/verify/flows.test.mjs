@@ -535,7 +535,7 @@ describe('native Workout detail scroll flow (#407)', () => {
   it('starts its first drag on a lift row and checks the page moved', () => {
     const steps = parse(flowText.split(/^---$/m)[1])
     const drag = steps.findIndex((s) => s.swipe)
-    expect(steps.slice(0, drag)).toContainEqual({ assertVisible: { text: 'Reorder .+' } })
+    expect(steps.slice(0, drag)).toContainEqual({ assertVisible: 'Reorder exercises' })
     expect(steps[drag].swipe).toEqual({ from: { text: '${FIRST_LIFT}' }, direction: 'UP' })
     expect(steps.slice(0, drag)).toContainEqual({ assertNotVisible: '${LAST_LIFT}' })
     expect(steps[drag + 1].runFlow).toEqual({

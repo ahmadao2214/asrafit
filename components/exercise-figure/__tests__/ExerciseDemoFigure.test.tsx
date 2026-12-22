@@ -1,6 +1,6 @@
 import React from 'react'
 import { Text } from 'react-native'
-import { act, render } from '@testing-library/react-native'
+import { act, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { ExerciseDemoFigure } from '../ExerciseDemoFigure'
@@ -463,5 +463,105 @@ describe('the figure-in-workout switch', () => {
     expect(isFigureInWorkoutOn()).toBe(true)
     show('goblet_squat')
     expect(mockHost.props).not.toBeNull()
+  })
+})
+
+describe('turning the figure', () => {
+  const turnable = (slug = 'goblet_squat') => (
+    <ExerciseDemoFigure
+      slug={slug}
+      sport="soccer"
+      scheme="whiteboard"
+      width={240}
+      fallback={<Text>icon tile</Text>}
+      turnLabel="Goblet Squat"
+    />
+  )
+  const touch = (x: number, y: number, at: number) => ({
+    nativeEvent: { touches: [{}] },
+    touchHistory: {
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: at,
+      numberActiveTouches: 1,
+      touchBank: [
+        {
+          touchActive: true,
+          startTimeStamp: 1,
+          startPageX: 100,
+          startPageY: 100,
+          currentPageX: x,
+          currentPageY: y,
+          currentTimeStamp: at,
+          previousPageX: 100,
+          previousPageY: 100,
+          previousTimeStamp: 1,
+        },
+      ],
+    },
+  })
+  /** The camera's right vector: the first floats of the block after the bones. */
+  const camera = () => Array.from(mockHost.props!.getPacked(0).slice(BONE_FLOATS, BONE_FLOATS + 2))
+
+  // Not fireEvent: it takes a view that refuses a tap, as this one does, for disabled
+  const step = (actionName: string) =>
+    act(() =>
+      screen
+        .getByTestId('exercise-demo-turn')
+        .props.onAccessibilityAction({ nativeEvent: { actionName } })
+    )
+
+  beforeEach(() => setFigureInWorkout(true))
+
+  it('takes no touches where turning is not offered', () => {
+    const { queryByTestId } = show('goblet_squat')
+    expect(queryByTestId('exercise-demo-turn')).toBeNull()
+    expect(queryByTestId('exercise-demo-turn-hint')).toBeNull()
+  })
+
+  it('claims a sideways drag and leaves an up or down one to the sheet', () => {
+    const { getByTestId } = render(turnable(), { wrapper: AllTheProviders })
+    const area = getByTestId('exercise-demo-turn').props
+    const claims = (x: number, y: number) => {
+      area.onStartShouldSetResponderCapture?.(touch(100, 100, 1))
+      area.onMoveShouldSetResponderCapture?.(touch(x, y, 20))
+      return area.onMoveShouldSetResponder(touch(x, y, 20))
+    }
+    expect(claims(140, 110)).toBe(true)
+    expect(claims(110, 140)).toBe(false)
+    expect(claims(103, 100)).toBe(false)
+  })
+
+  it.each([false, true])('steps the view and drops the hint (Reduce Motion %s)', (reduced) => {
+    mockReducedMotion.value = reduced
+    const { getByTestId, queryByTestId } = render(turnable(), { wrapper: AllTheProviders })
+    const start = camera()
+    const held = mockHost.props!.getPacked
+    expect(getByTestId('exercise-demo-turn-hint')).toBeTruthy()
+    expect(getByTestId('exercise-demo-turn').props.accessibilityValue.text).toBe('Starting view')
+
+    step('increment')
+    expect(queryByTestId('exercise-demo-turn-hint')).toBeNull()
+    expect(getByTestId('exercise-demo-turn').props.accessibilityValue.text).toBe(
+      'Turned 45 degrees'
+    )
+    expect(camera()).not.toEqual(start)
+    // A held frame is redrawn only for a new source; the loop must not restart for one
+    expect(mockHost.props!.getPacked === held).toBe(!reduced)
+
+    step('decrement')
+    step('decrement')
+    expect(getByTestId('exercise-demo-turn').props.accessibilityValue.text).toBe(
+      'Turned 315 degrees'
+    )
+    step('increment')
+    expect(camera()).toEqual(start)
+  })
+
+  it('starts another exercise at its own view, with the hint back', () => {
+    const { getByTestId, rerender } = render(turnable(), { wrapper: AllTheProviders })
+    step('increment')
+    rerender(turnable('back_squat'))
+    expect(getByTestId('exercise-demo-turn').props.accessibilityValue.text).toBe('Starting view')
+    expect(getByTestId('exercise-demo-turn-hint')).toBeTruthy()
   })
 })

@@ -3,7 +3,7 @@
 # started on a lift row, so the page never moved.
 #
 # Starts at the top of Workout detail for an unlocked, uncompleted workout whose
-# lifts run below the fold (the grips must show; a locked workout has no reorder
+# lifts run below the fold (Reorder must show; a locked workout has no reorder
 # list and can't catch this). Seeded E2E account only. See
 # .claude/skills/verify-wander-fit/features/workout-detail-scroll.md.
 #
@@ -13,8 +13,9 @@ appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: workout-detail-title
-- assertVisible:
-    text: "Reorder .+"
+- assertVisible: 'Reorder exercises'
+# No grips ("Reorder Goblet Squat") until Reorder is on: a flick on one swapped two lifts
+- assertNotVisible: 'Reorder (?!exercises).+'
 - assertVisible: '${FIRST_LIFT}'
 - assertNotVisible: '${LAST_LIFT}'
 - takeScreenshot: native-detail-scroll-top
@@ -80,6 +81,34 @@ appId: com.offseason.asrafit
 - assertVisible:
     id: workout-detail-title
 - assertNotVisible: '${LAST_LIFT}'
+
+# The same drag with the grips showing: only the strip under them is the list's
+- tapOn: 'Reorder exercises'
+- assertVisible: 'Reorder (?!exercises).+'
+- takeScreenshot: native-detail-scroll-reorder
+- swipe:
+    from:
+      text: '${FIRST_LIFT}'
+    direction: UP
+- repeat:
+    times: 5
+    while:
+      notVisible: '${LAST_LIFT}'
+    commands:
+      - swipe:
+          start: 60%, 65%
+          end: 60%, 25%
+- assertVisible: '${LAST_LIFT}'
+- repeat:
+    times: 5
+    while:
+      notVisible: 'Done reordering'
+    commands:
+      - swipe:
+          start: 60%, 35%
+          end: 60%, 75%
+- tapOn: 'Done reordering'
+- assertNotVisible: 'Reorder (?!exercises).+'
 
 # A plain tap on the same row still opens the lift
 - tapOn: '${FIRST_LIFT}'

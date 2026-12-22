@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Platform, Pressable } from 'react-native'
 import { ChevronRight, GripVertical } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
@@ -65,6 +65,7 @@ export function SessionRow({
   /** Read aloud in place of `value`: "4 sets of 6 reps" for "4 × 6". */
   valueLabel?: string
   children?: React.ReactNode
+  /** The row is being put in order: it shows its grip and opens nothing. */
   grip: boolean
   selected?: boolean
   dragHandleProps?: Record<string, unknown>
@@ -98,8 +99,8 @@ export function SessionRow({
           </Pressable>
         ) : null}
         <Pressable
-          onPress={onPress}
-          accessibilityRole="button"
+          onPress={grip ? undefined : onPress}
+          accessibilityRole={grip ? 'text' : 'button'}
           accessibilityLabel={[title, valueLabel ?? value, supporting].filter(Boolean).join(', ')}
           style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH + 16, justifyContent: 'center' }}
         >
@@ -130,9 +131,11 @@ export function SessionRow({
                 {value}
               </SectionTitle>
             ) : null}
-            <YStack aria-hidden>
-              <ChevronRight size={18} color={roles.words} />
-            </YStack>
+            {grip ? null : (
+              <YStack aria-hidden>
+                <ChevronRight size={18} color={roles.words} />
+              </YStack>
+            )}
           </XStack>
         </Pressable>
       </XStack>
@@ -146,7 +149,7 @@ export interface WorkoutDetailScreenProps {
   scheme?: Scheme
   data: WorkoutDetailData
   equipment?: WorkoutEquipmentProps & { order: number[] }
-  /** Show the grips and the reorder hint. The lifts can be dragged into a new order. */
+  /** Offer Reorder beside the heading. The lifts can be dragged once it is on. */
   reorderable?: boolean
   /** Called when an athlete drags a lift from `fromIndex` to `toIndex`. */
   onReorder?: (fromIndex: number, toIndex: number) => void
@@ -192,6 +195,11 @@ function WorkoutDetailInner({
     WorkoutDetailScreenProps,
     'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'athlete'
   > & { hiddenFromAccessibility?: boolean }) {
+  // A drag that starts on a grip can't scroll the page, and a quick flick there
+  // swapped two lifts. So the grips show only while the athlete is reordering.
+  const [reorderOn, setReorderOn] = useState(false)
+  const canReorder = reorderable && data.lifts.length > 1
+  const reordering = canReorder && reorderOn && !starting
   return (
     <TrainingScreen
       sport={sport}
@@ -259,7 +267,18 @@ function WorkoutDetailInner({
       ) : null}
 
       <YStack gap="$2" testID={`${testID}-session`}>
-        <Overline>Session</Overline>
+        <XStack items="center" justify="space-between">
+          <Overline>Session</Overline>
+          {canReorder ? (
+            <TextAction
+              label={reordering ? 'Done' : 'Reorder'}
+              accessibilityLabel={reordering ? 'Done reordering' : 'Reorder exercises'}
+              onPress={() => setReorderOn(!reordering)}
+              disabled={starting}
+              testID={`${testID}-reorder`}
+            />
+          ) : null}
+        </XStack>
         {data.warmup ? (
           <SessionRow
             title="Warm-up"
@@ -278,7 +297,7 @@ function WorkoutDetailInner({
         <ReorderableList
           items={data.lifts}
           keyExtractor={(lift) => lift.id}
-          enabled={reorderable}
+          enabled={reordering}
           onReorder={onReorder}
           dragStripWidth={DRAG_STRIP_WIDTH}
           testID={`${testID}-lifts`}
@@ -291,7 +310,7 @@ function WorkoutDetailInner({
                 supporting={change?.skipped ? 'Skipped' : lift.note}
                 value={lift.prescription}
                 valueLabel={lift.prescriptionLabel}
-                grip={reorderable}
+                grip={reordering}
                 selected={isDragging || isDropTarget}
                 dragHandleProps={dragHandleProps}
                 onPress={() => onOpenLift?.(lift)}
@@ -302,7 +321,7 @@ function WorkoutDetailInner({
                     change={change}
                     disabled={starting}
                     // Lines up with the title
-                    indent={reorderable ? DRAG_STRIP_WIDTH : 16}
+                    indent={reordering ? DRAG_STRIP_WIDTH : 16}
                   />
                 ) : null}
               </SessionRow>
