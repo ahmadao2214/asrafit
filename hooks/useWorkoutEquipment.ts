@@ -6,7 +6,9 @@ import type { Id } from '../convex/_generated/dataModel'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 import { isWarmupExercise } from '../lib/executionOrder'
 import { athleteDayOf } from '../lib/trainingScreens'
-import { useScaledWorkout } from './useScaledWorkout'
+import { slotKey } from '../convex/blockCompletion'
+import type { WorkoutSlot } from '../lib/workoutSlot'
+import type { useScaledWorkout } from './useScaledWorkout'
 
 type Choices = { restore: number[]; skip: number[] }
 
@@ -33,14 +35,17 @@ function toggle(indices: number[], index: number) {
 /**
  * A draft belongs to one visit to an unstarted workout. Only Start persists it.
  * Leaving a setup and coming back in the same visit keeps its Restores and Skips.
+ * `base` is the workout before any change (useScaledWorkout); `slot` its copy,
+ * only for a backend that takes one.
  */
 export function useWorkoutEquipment(
   id: Id<'program_templates'> | undefined,
   now: Date,
-  locked: boolean
+  locked: boolean,
+  base: ReturnType<typeof useScaledWorkout>['workout'],
+  slot?: WorkoutSlot
 ) {
   const focused = useScreenFocused()
-  const base = useScaledWorkout(id, now)
   const [draft, setDraft] = useState<Selection>()
   const selection = !locked && draft?.id === id ? draft : undefined
   const chosen = selection
@@ -52,6 +57,7 @@ export function useWorkoutEquipment(
       ? {
           templateId: id,
           ...athleteDayOf(now),
+          ...(slot && { slot }),
           equipmentSetup: selection.setup,
           restoreIndices: chosen.restore,
         }
@@ -61,11 +67,12 @@ export function useWorkoutEquipment(
   useEffect(() => {
     if (preview) setPrevious(preview)
   }, [preview])
+  const copy = slot && slotKey(slot)
   // Back switches tabs without necessarily unmounting this workout.
   useEffect(() => {
     setDraft(undefined)
     setPrevious(undefined)
-  }, [id, locked, focused])
+  }, [id, copy, locked, focused])
   const updating = !!selection && !!base?.equipmentSetup && preview === undefined
   const template =
     selection && base?.equipmentSetup

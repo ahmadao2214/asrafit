@@ -7,6 +7,9 @@ import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
+import { SLOT_MOVED_MESSAGE, slotKey } from '../convex/blockCompletion'
+import type { WorkoutSlot } from '../lib/workoutSlot'
+import { useScaledWorkout } from './useScaledWorkout'
 import { useWorkoutEquipment } from './useWorkoutEquipment'
 import { orderedMainExercises } from '../lib/workoutExecution'
 import {
@@ -27,7 +30,8 @@ type Phase = 'GPP' | 'SPP' | 'SSP'
 
 /** Where the Workout detail route can send the athlete. The route owns the router. */
 export interface WorkoutDetailNavigation {
-  toExecute: (sessionId: string) => void
+  /** `slot`: where the started copy sits now, when the route named one. */
+  toExecute: (sessionId: string, slot?: WorkoutSlot) => void
   toCheckIn: () => void
 }
 
@@ -38,12 +42,21 @@ const NO_EXERCISES: SessionExercise[] = []
  * detail itself, the lift or warm-up sheet opened over it, and the review of
  * a completed workout. Only Start Workout starts. Any workout in an unlocked phase can be started from here; a
  * locked one can be read but not started.
+ *
+ * With a slot, the screen is about that week's copy: its week, its session,
+ * its review, and Start starts it. A slot that no longer holds the workout
+ * says so and starts nothing. Without one (History) it is about the
+ * workout, as the server picks the copy.
  */
 export function useWorkoutDetailScreen(
   templateId: string | undefined,
   navigation: WorkoutDetailNavigation,
-  /** Arrived from Today's warm-up row: the warm-up sheet opens with the detail. */
-  options: { openWarmup?: boolean } = {}
+  options: {
+    /** Arrived from Today's warm-up row: the warm-up sheet opens with the detail. */
+    openWarmup?: boolean
+    /** The copy that was opened (the route's `slot`). */
+    slot?: WorkoutSlot
+  } = {}
 ) {
   const { user } = useAuth()
   const now = useCurrentDate()
@@ -53,18 +66,22 @@ export function useWorkoutDetailScreen(
   const [liftOpen, setLiftOpen] = useState(false)
   const [warmupOpen, setWarmupOpen] = useState(options.openWarmup === true)
   // Local reordered template indices before the session starts (reset when template changes)
-  const [localOrder, setLocalOrder] = useState<{ templateId: string; order: number[] } | null>(null)
+  const [localOrder, setLocalOrder] = useState<{ copy: string; order: number[] } | null>(null)
 
   const id = templateId as Id<'program_templates'> | undefined
   const [redoPreview, setRedoPreview] = useState<string>()
+  const { workout: scaled, takesSlot } = useScaledWorkout(id, now, options.slot)
+  // The copy every call names. Its session waits until the backend says it takes one
+  const slot = takesSlot ? options.slot : undefined
+  const copyArgs =
+    id && (!options.slot || takesSlot !== undefined)
+      ? { templateId: id, ...(slot && { slot }) }
+      : 'skip'
   // The athlete's session for this workout: its status and its exercise order
-  const session = useQuery(
-    api.gppWorkoutSessions.getSessionForTemplate,
-    id ? { templateId: id } : 'skip'
-  )
+  const session = useQuery(api.gppWorkoutSessions.getSessionForTemplate, copyArgs)
   const lastCompletedSession = useQuery(
     api.gppWorkoutSessions.getLastCompletedSessionForTemplate,
-    id ? { templateId: id } : 'skip'
+    copyArgs
   )
   const unlockedPhases = useQuery(api.userPrograms.getUnlockedPhases, user ? {} : 'skip')
   // A check-in that is due gates the next phase's workouts
@@ -77,17 +94,24 @@ export function useWorkoutDetailScreen(
   // A workout paused elsewhere has to be resumed or discarded first
   const currentSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
 
-  const isCompleted = session?.status === 'completed' && redoPreview !== id
+  const copy = `${id}:${slot ? slotKey(slot) : ''}`
+  const isCompleted = session?.status === 'completed' && redoPreview !== copy
   // Exit pauses a session, so this workout may be waiting to be resumed
   const isPaused = session?.status === 'in_progress'
-  const equipment = useWorkoutEquipment(id, now, isPaused)
+  const equipment = useWorkoutEquipment(id, now, isPaused, scaled, slot)
   const { template } = equipment
+  // Another workout's session, or another week's copy of this one
   const pausedElsewhere =
-    !!currentSession && !!template && currentSession.templateId !== template._id
+    !!currentSession &&
+    !!template &&
+    (currentSession.templateId !== template._id || (!!slot && session !== undefined && !isPaused))
   const isPhaseUnlocked =
     (unlockedPhases?.phases as readonly Phase[] | undefined)?.includes(template?.phase as Phase) ??
     false
-  const canStart = isPhaseUnlocked && !isCompleted
+  // The slot in the link doesn't hold this workout (any more). Not while this
+  // screen's own Start is moving it to today: the route follows that itself
+  const moved = !!slot && scaled?.slot === null && !isStarting
+  const canStart = isPhaseUnlocked && !isCompleted && !moved
 
   // A paused or finished workout shows the dose its own session started
   // with, as Execute did; the fresh preview is for a start or a redo
@@ -103,9 +127,7 @@ export function useWorkoutDetailScreen(
   // The main exercises' template indices, in the athlete's saved or dragged order
   const savedOrder = session?.exerciseOrder as number[] | undefined
   const activeLocalOrder =
-    localOrder && template && localOrder.templateId === String(template._id)
-      ? localOrder.order
-      : undefined
+    localOrder && template && localOrder.copy === copy ? localOrder.order : undefined
   const order = useMemo(() => {
     const raw = activeLocalOrder ?? savedOrder
     return raw
@@ -131,9 +153,9 @@ export function useWorkoutDetailScreen(
       const next = [...order]
       const [moved] = next.splice(fromIndex, 1)
       next.splice(toIndex, 0, moved)
-      setLocalOrder({ templateId: String(template._id), order: next })
+      setLocalOrder({ copy, order: next })
     },
-    [template, canStart, isPaused, order]
+    [template, copy, canStart, isPaused, order]
   )
 
   const warmupSheet = useMemo(() => warmupSheetDataOf(templateExercises), [templateExercises])
@@ -144,12 +166,13 @@ export function useWorkoutDetailScreen(
     if (!template || equipment.updating) return
     // Home shows what it would change first, as Today does; Gym starts right away
     if (isCompleted && template.equipmentSetup?.mode === 'home') {
-      setRedoPreview(id)
+      setRedoPreview(copy)
       return
     }
     await startWorkout({
       equipment: equipment.startArgs,
       template,
+      slot,
       isRedo: session?.status === 'completed',
       // Template indices; left out when the order is the template's own
       exerciseOrder: startOrderArg(order, templateExercises),
@@ -166,15 +189,19 @@ export function useWorkoutDetailScreen(
     isCompleted,
     todayWorkout,
     pausedElsewhere,
-    id,
+    copy,
     equipment,
     session?.status,
+    slot,
   ])
 
-  const notice: WorkoutNotice | null =
-    !template || isPhaseUnlocked
-      ? null
-      : lockedPhaseNotice(template.phase, !!reassessmentStatus?.reassessmentPending)
+  const notice: WorkoutNotice | null = !template
+    ? null
+    : !isPhaseUnlocked
+      ? lockedPhaseNotice(template.phase, !!reassessmentStatus?.reassessmentPending)
+      : moved
+        ? { text: SLOT_MOVED_MESSAGE }
+        : null
 
   const detail = template
     ? workoutDetailData({
@@ -204,6 +231,7 @@ export function useWorkoutDetailScreen(
     ? 'signed-out'
     : template === undefined ||
         unlockedPhases === undefined ||
+        (!!slot && session === undefined) ||
         (isCompleted && lastCompletedSession === undefined) ||
         (!!ownSessionId && ownSession === undefined)
       ? 'loading'

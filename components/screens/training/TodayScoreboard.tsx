@@ -35,6 +35,7 @@ import { formatWorkoutClock, useSessionClock } from '../../../hooks/useSessionCl
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { SessionClockData, UpNextData } from '../../../lib/trainingScreens'
+import type { WorkoutSlot } from '../../../lib/workoutSlot'
 import {
   Body,
   Caption,
@@ -547,7 +548,7 @@ export function ScheduleRows({
   shownOnBoard = 0,
 }: {
   upcoming: readonly UpNextData[]
-  onOpen?: (templateId?: string) => void
+  onOpen?: (templateId?: string, slot?: WorkoutSlot) => void
   idPrefix: string
   /**
    * How many sessions the board above already shows. On a rest day the board
@@ -567,7 +568,7 @@ export function ScheduleRows({
         return (
           <Pressable
             key={`${u.dayShort}-${u.date}`}
-            onPress={() => onOpen?.(u.templateId)}
+            onPress={() => onOpen?.(u.templateId, u.slot)}
             testID={i === 0 ? `${idPrefix}-up-next` : `${idPrefix}-up-next-${i + 1}`}
             accessibilityRole="button"
             accessibilityLabel={`${i === 0 ? 'Up next' : 'Then'}: ${u.dayName} ${u.date}, ${u.name}${u.meta ? `, ${u.meta}` : ''}`}

@@ -71,6 +71,18 @@ const FULL_SATURDAY_CALENDAR = {
     '2026-11-28': { workouts: [entry('t6', 'Power & Conditioning', 2, 3)] },
   },
 }
+// Tue Nov 24 holds a redo of week 3's copy: its week and day are its template's
+const redo = (sessionId?: string) => ({
+  ...BASE_CALENDAR,
+  calendarData: {
+    ...BASE_CALENDAR.calendarData,
+    '2026-11-24': {
+      workouts: [
+        { ...entry('t4', 'Redo', 2, 1, true), loggedOnly: true, ...(sessionId && { sessionId }) },
+      ],
+    },
+  },
+})
 let mockCalendar: typeof BASE_CALENDAR | null | undefined = BASE_CALENDAR
 const mockTodayWorkout = {
   _id: 't5',
@@ -429,7 +441,23 @@ describe('Program route', () => {
     expect(getByTestId('program-month-date-25').props.accessibilityLabel).toBe('Wed, Nov 25, Today')
     expect(getByTestId('program-month-date-16').props.accessibilityLabel).toBe('Mon, Nov 16, Done')
     fireEvent.press(getByText('Upper Push/Pull'))
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5?from=program')
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5?from=program&slot=GPP-2-2')
+  })
+
+  it.each([
+    // The redo's own session, not the review of the week its template names
+    ['its own review', 'session_9', '/(athlete)/workout/review/session_9?from=program'],
+    // An older backend sends no id: no slot either, since the row stands for none
+    ['the workout, with no slot', undefined, '/(athlete)/workout/t4?from=program'],
+  ])('opens a redo from Week and Month as %s', (_name, sessionId, route) => {
+    mockCalendar = redo(sessionId)
+    const { getByTestId, getByText } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByText('Redo'))
+    fireEvent.press(getByTestId('program-week-view-month'))
+    fireEvent.press(getByTestId('program-month-date-24'))
+    fireEvent.press(getByText('Redo'))
+    expect(mockPush.mock.calls).toEqual([[route], [route]])
   })
 
   it("opens a scrubbed week's schedule on the calendar week it falls in, and comes back to it", () => {
@@ -483,7 +511,7 @@ describe('Program route', () => {
     expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
     // A session opened from the card: Back from it finds the same week
     fireEvent.press(getByLabelText(/^Mon, Nov 30, Lower Body Foundation/))
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t7?from=program')
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t7?from=program&slot=GPP-3-1')
     blur()
     expect(getByTestId('program-season').props.accessibilityValue.now).toBe(3)
     // Back from the workout's detail

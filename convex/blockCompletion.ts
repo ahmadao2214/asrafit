@@ -1,4 +1,5 @@
-import { mapUserWeekToTemplateWeek } from './weekMapping'
+import { v } from 'convex/values'
+import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 
 /**
  * Which completed sessions still mark a workout as done.
@@ -110,6 +111,21 @@ export type SlotRef = { phase: string; week: number; day: number }
 export type LayoutSlot = SlotRef & { templateId: string }
 
 export const slotKey = (slot: SlotRef) => `${slot.phase}-${slot.week}-${slot.day}`
+
+/**
+ * Which copy of a workout a call means: the plan slot the athlete opened, for
+ * a phase that repeats it. Optional, and without it every call picks the copy
+ * itself, as it does for installed builds that don't send one.
+ */
+const workoutSlotValidator = v.object({
+  phase: v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP')),
+  week: v.number(),
+  day: v.number(),
+})
+export const workoutSlotArgs = { slot: v.optional(workoutSlotValidator) }
+
+/** What a start says when the slot it names doesn't hold that workout (any more). */
+export const SLOT_MOVED_MESSAGE = 'This workout has moved. Open it again from Program.'
 
 export type LayoutTemplate = { _id: string; phase: string; week: number; day: number }
 export type LayoutOverride = { phase: string; week: number; day: number; templateId: string }

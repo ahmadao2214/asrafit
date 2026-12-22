@@ -300,6 +300,24 @@ describe('Today', () => {
     expect(workoutSlotsDone(calendar, 'missing', { phase: 'GPP', week: 1 })).toBeUndefined()
   })
 
+  it("reads only the copy the server names, not the workout's other weeks", () => {
+    const calendar: CalendarDataInput = {
+      '2026-11-09': {
+        workouts: [workout({ templateId: 'rep', week: 2, day: 1, isCompleted: true })],
+      },
+      '2026-11-16': { workouts: [workout({ templateId: 'rep', week: 3, day: 1 })] },
+    }
+    const copy = (week: number) => ({
+      _id: 'rep',
+      slot: { phase: 'GPP' as const, week, day: 1 },
+    })
+    const week2 = { phase: 'GPP', week: 2 }
+    expect(todayWorkoutDone(copy(2), week2, null, calendar)).toBe(true)
+    expect(todayWorkoutDone(copy(3), week2, null, calendar)).toBe(false)
+    // An older backend names no copy: done for where the athlete is now
+    expect(todayWorkoutDone({ _id: 'rep' }, week2, null, calendar)).toBe(true)
+  })
+
   it('reads slots in program order, wherever done ones show, and not history rows', () => {
     // Week 2's workout was done after the day week 3 repeats it
     const calendar: CalendarDataInput = {
@@ -335,6 +353,7 @@ describe('Today', () => {
       name: 'Power & Conditioning',
       meta: '35 min · 5 exercises',
       templateId: 't5',
+      slot: { phase: 'GPP', week: 4, day: 5 },
       exerciseCount: 5,
     })
     expect(upNextFrom(WEEK, NOW, 't3')?.date).toBe(27)

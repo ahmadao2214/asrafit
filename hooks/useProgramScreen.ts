@@ -15,6 +15,7 @@ import {
 } from '../lib/programReturn'
 import { resolveSportSlug, type SportSlug } from '../lib/sportTokens'
 import type { Phase } from '../types'
+import { workoutRoute, type WorkoutSlot } from '../lib/workoutSlot'
 import {
   applyScheduleMove,
   athleteDayOf,
@@ -46,7 +47,7 @@ export interface ProgramActions {
   /** The week card's "Week schedule", by plan week: opens that week's schedule. */
   onOpenWeekSchedule: (planWeek: number) => void
   /** A session row on the week card: opens its workout. */
-  onOpenSession: (templateId: string) => void
+  onOpenSession: (templateId: string, slot?: WorkoutSlot) => void
   /** The season slider moved to another plan week. */
   onShowWeek: (planWeek: number) => void
   onBack: () => void
@@ -164,7 +165,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   )
   const upNextSession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
-    upNext ? { templateId: upNext._id } : 'skip'
+    upNext ? { templateId: upNext._id, ...(upNext.slot && { slot: upNext.slot }) } : 'skip'
   )
   const moveWorkoutToDate = useMutation(api.workoutCalendar.moveWorkoutToDate)
 
@@ -330,11 +331,19 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       : undefined
     setMoving(pickedUp?.key ?? null)
   }
-  const openTemplate = (templateId: string | undefined) => {
+  const openTemplate = (
+    templateId: string | undefined,
+    slot?: WorkoutSlot,
+    /** A logged workout (a Redo) opens its own session's review. */
+    sessionId?: string
+  ) => {
     // Back from the workout returns here (see workoutOriginTab), on the same week
     if (!templateId) return
     openWorkoutFromProgram()
-    router.push(`/(athlete)/workout/${templateId}?from=program`)
+    const route = sessionId
+      ? `/(athlete)/workout/review/${sessionId}?from=program`
+      : workoutRoute(templateId, { from: 'program', slot })
+    router.push(route as never)
   }
 
   return {
@@ -347,7 +356,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     month,
     actions: {
       onOpenWeekSchedule: openPlanWeek,
-      onOpenSession: openTemplate,
+      onOpenSession: (templateId, slot) => openTemplate(templateId, slot),
       onShowWeek: (planWeek) =>
         setScrubbed(planWeek === currentWeek ? null : { week: planWeek, from: currentWeek }),
       onBack: () => {
@@ -401,8 +410,11 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
         void moveInWeek(source, target)
       },
       onNotice: setWeekNotice,
-      onOpenWorkout: (day) => openTemplate(day.kind === 'session' ? day.templateId : undefined),
-      onOpenMonthWorkout: () => openTemplate(month.selected?.templateId),
+      onOpenWorkout: (day) => {
+        if (day.kind === 'session') openTemplate(day.templateId, day.slot, day.sessionId)
+      },
+      onOpenMonthWorkout: () =>
+        openTemplate(month.selected?.templateId, month.selected?.slot, month.selected?.sessionId),
       // The selected workout is picked up on the month itself; the free dates
       // from today on become the places it can go.
       onReschedule: () => {

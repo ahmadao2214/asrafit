@@ -121,6 +121,7 @@ jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboa
 import SessionReviewRoute from '../(athlete)/workout/review/[id]'
 import { BugReporter } from '../../components/feedback/BugAction'
 import { sessionDateLabel } from '../../lib/historyScreen'
+import { consumeProgramReturn, openWorkoutFromProgram } from '../../lib/programReturn'
 
 const mockOpenReport = jest.fn()
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
@@ -270,6 +271,15 @@ describe('A History session review', () => {
       | undefined
     expect(handler?.()).toBe(true)
     expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
+  })
+
+  it('opened from Program, goes back there and keeps its week', () => {
+    mockParams = { id: 'session_old', from: 'program' }
+    openWorkoutFromProgram()
+    const { getByLabelText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(getByLabelText(/back/i))
+    expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/program')
+    expect(consumeProgramReturn()).toBe(true)
   })
 
   it('stops handling Android Back once the review loses focus', () => {

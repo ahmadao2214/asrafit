@@ -216,7 +216,8 @@ export const provision = internalMutation({
             ? now - 14 * MS_PER_DAY
             : now,
       ...(args.state === 'phase-end' ? { reassessmentPendingForPhase: 'GPP' as const } : {}),
-      createdAt: now,
+      // The calendar counts from here: week 3 day 1 is today, not in two weeks
+      createdAt: repeatedWeek ? now - 14 * MS_PER_DAY : now,
       updatedAt: now,
     })
 
@@ -289,7 +290,8 @@ export const provision = internalMutation({
     }
 
     if (repeatedWeek) {
-      // Every workout of template weeks 1 and 2, done once each, a day apart
+      // Every workout of template weeks 1 and 2, done once each, a day apart,
+      // but week 2's second one, missed: week 3 repeats it, so both copies are open
       const templates = await ctx.db
         .query('program_templates')
         .withIndex('by_assignment', (q) =>
@@ -305,6 +307,7 @@ export const provision = internalMutation({
         )
       }
       for (const [i, template] of done.entries()) {
+        if (template.week === 2 && template.day === 2) continue
         const completedAt = now - (14 - i) * MS_PER_DAY
         await ctx.db.insert('gpp_workout_sessions', {
           userId,
@@ -426,6 +429,9 @@ export const inspect = internalQuery({
           }
           return {
             status: session.status,
+            // The plan slot it fills ("GPP-3-1"), and whether it was a redo
+            slotKey: session.scalingSnapshot?.slotKey ?? null,
+            redo: session.redo ?? false,
             equipmentSetup: session.equipmentSetup ?? null,
             ...(fixture
               ? {

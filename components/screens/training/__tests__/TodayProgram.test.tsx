@@ -269,7 +269,7 @@ describe('ProgramScreen', () => {
           'Wed, Nov 25, Upper Push/Pull, 40 min · 5 exercises, Today. Open workout.'
         )
       )
-      expect(onOpenSession).toHaveBeenCalledWith('t-4-2')
+      expect(onOpenSession).toHaveBeenCalledWith('t-4-2', { phase: 'GPP', week: 4, day: 2 })
       expectNoForbiddenCopy(rendered)
     }
   )
@@ -1528,7 +1528,7 @@ describe('Program worst cases', () => {
     )
     expect(flatStyle(rendered.getByText('Lower Body Foundation')).opacity).toBe(0.72)
     fireEvent.press(row)
-    expect(onOpenSession).toHaveBeenCalledWith('t-9-1')
+    expect(onOpenSession).toHaveBeenCalledWith('t-9-1', { phase: 'SSP', week: 1, day: 1 })
     expectNoForbiddenCopy(rendered)
   })
 
