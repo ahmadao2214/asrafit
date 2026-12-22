@@ -77,11 +77,11 @@ const ANDROID_DP: readonly (readonly [scale: number, dp: readonly number[]])[] =
 
 /**
  * The shortest line, as a multiple of the letters' size, that holds a whole
- * "y" or "g". The fonts' own lines are 1.26 (Plus Jakarta Sans) and 1.2 (Barlow
- * Condensed). Android rounds each part to whole pixels, and at 1.3 that could
- * still cost a pixel.
+ * "y" or "g": the font's own line, 1.26 for Plus Jakarta Sans and 1.2 for Barlow
+ * Condensed (display), plus 0.09. Android rounds each part to whole pixels, and
+ * with only 0.04 to spare that could still cost a pixel.
  */
-const MIN_ANDROID_LEADING = 1.35
+const minAndroidLeading = (role: TypeRole) => (role === 'display' ? 1.29 : 1.35)
 
 /** Reads `x` off the line through the points (`from`, `to`). */
 function interpolate(x: number, from: readonly number[], to: readonly number[]): number {
@@ -94,11 +94,12 @@ function interpolate(x: number, from: readonly number[], to: readonly number[]):
 
 /** The role's leading, or the shortest one that keeps its tails at this Android text size. */
 function androidLineHeight(
+  role: TypeRole,
   size: number,
-  leading: number,
   cap: number | null | undefined,
   fontScale: number
 ): number {
+  const leading: number = TYPE_SCALE[role].lineHeight
   const scales = ANDROID_DP.map(([scale]) => scale)
   if (fontScale <= 1 || fontScale > scales[scales.length - 1]) return leading
   const dp = ANDROID_SP.map((_, i) =>
@@ -110,7 +111,7 @@ function androidLineHeight(
   )
   // React Native caps the letters (a cap under 1 is no cap), never the line
   const drawn = Math.min(interpolate(size, ANDROID_SP, dp), cap && cap >= 1 ? size * cap : Infinity)
-  return Math.max(leading, interpolate(drawn * MIN_ANDROID_LEADING, dp, ANDROID_SP))
+  return Math.max(leading, interpolate(drawn * minAndroidLeading(role), dp, ANDROID_SP))
 }
 
 /** Android 13 and earlier scale every size alike, so a line keeps its room there. */
@@ -155,7 +156,7 @@ function useRoleType(
     }
     return {
       fontSize: size,
-      lineHeight: androidLineHeight(size, TYPE_SCALE[role].lineHeight, cap, fontScale),
+      lineHeight: androidLineHeight(role, size, cap, fontScale),
     }
   }
   const factor = cap ? Math.min(preview, cap) : preview

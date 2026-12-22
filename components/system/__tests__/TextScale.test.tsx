@@ -261,25 +261,24 @@ describe("Android's text size curve (#458)", () => {
     return { fontSize, lineHeight: lineHeight as number }
   }
 
-  it.each(ROLES)(
-    '%s keeps a line of 1.35 times its letters at every size',
-    (_name, Role, cap, type) => {
-      phone('android', 36, 1)
-      for (const scale of Object.keys(DP)) {
-        fontScale = Number(scale)
-        const { fontSize, lineHeight } = lineOf(<Role testID="text">Birthday</Role>)
-        expect(fontSize).toBe(type.size)
-        const letters = Math.min(drawnAt(type.size, scale), type.size * cap)
-        const line = drawnAt(lineHeight, scale)
-        expect({ scale, holdsTails: line >= letters * 1.35 - 0.001 }).toEqual({
-          scale,
-          holdsTails: true,
-        })
-        // Never shorter than the role's own line, and no taller than the tails need
-        expect(line).toBeCloseTo(Math.max(drawnAt(type.lineHeight, scale), letters * 1.35))
-      }
+  it.each(ROLES)('%s keeps a line that holds its tails at every size', (_name, Role, cap, type) => {
+    // Each font's own line plus 0.09: display is Barlow Condensed (1.2), the rest 1.26
+    const leading = type === TYPE_SCALE.display ? 1.29 : 1.35
+    phone('android', 36, 1)
+    for (const scale of Object.keys(DP)) {
+      fontScale = Number(scale)
+      const { fontSize, lineHeight } = lineOf(<Role testID="text">Birthday</Role>)
+      expect(fontSize).toBe(type.size)
+      const letters = Math.min(drawnAt(type.size, scale), type.size * cap)
+      const line = drawnAt(lineHeight, scale)
+      expect({ scale, holdsTails: line >= letters * leading - 0.001 }).toEqual({
+        scale,
+        holdsTails: true,
+      })
+      // Never shorter than the role's own line, and no taller than the tails need
+      expect(line).toBeCloseTo(Math.max(drawnAt(type.lineHeight, scale), letters * leading))
     }
-  )
+  })
 
   it.each([
     ['the normal text size', 'android', 36, 1],
