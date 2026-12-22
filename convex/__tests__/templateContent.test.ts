@@ -3,7 +3,10 @@ import { convexModules } from '../../jest/convexModules'
 import { internal } from '../_generated/api'
 import schema from '../schema'
 import { getExerciseDose } from '../intensityScaling'
-import { EXERCISES, INSTRUCTION_BACKFILL_SLUGS } from '../seedData'
+import { EXERCISES, INSTRUCTION_BACKFILL_SLUGS, REPLACED_INSTRUCTIONS } from '../seedData'
+import { HOME_SWAPS, POWER_DAY_SWAPS } from '../equipmentCatalog'
+import { alternatives } from '../exerciseSelection'
+import { coachingCues } from '../../lib/workoutScreens'
 import {
   COOLDOWN_BY_DAY_TYPE,
   DAYS,
@@ -44,6 +47,29 @@ describe('exercise descriptions in the plans', () => {
         if (!text?.trim()) missing.add(row.exerciseSlug)
       }
     expect([...missing].sort()).toEqual([])
+  })
+
+  it('gives every exercise a program can prescribe at least three form tips', () => {
+    // The template's own exercise, then the version picked for the athlete's
+    // level, then what a Home setup swaps in for either
+    const picked = new Set<string>()
+    for (const template of everyTemplate())
+      for (const { exerciseSlug: slug } of template.exercises) {
+        const { easier, harder } =
+          (bySlug.get(slug) as { progressions?: { easier?: string; harder?: string } })
+            ?.progressions ?? {}
+        for (const one of [slug, easier, harder, ...(alternatives[slug] ?? [])])
+          if (one) picked.add(one)
+      }
+    const reachable = new Set(picked)
+    for (const slug of picked)
+      for (const swaps of [HOME_SWAPS, POWER_DAY_SWAPS])
+        for (const target of swaps[slug] ?? []) reachable.add(target)
+
+    const short = [...reachable].filter(
+      (slug) => coachingCues(bySlug.get(slug)?.instructions).length < 3
+    )
+    expect(short.sort()).toEqual([])
   })
 
   it('names Box Jump and Lat Pulldown, the two Greg found blank', () => {
@@ -130,7 +156,9 @@ describe('cooldown by body region', () => {
 
 describe('instructions for existing exercise rows', () => {
   it('preserves the dose, including tempo and per-side timing, across every profile', () => {
-    for (const slug of INSTRUCTION_BACKFILL_SLUGS) {
+    // Against no text for a blank row, and against the old text for a rewritten one
+    const slugs = [...INSTRUCTION_BACKFILL_SLUGS, ...Object.keys(REPLACED_INSTRUCTIONS)]
+    for (const slug of slugs) {
       const exercise = bySlug.get(slug)!
       expect(exercise.instructions?.trim()).toBeTruthy()
       for (const categoryId of CATEGORIES)
@@ -140,7 +168,7 @@ describe('instructions for existing exercise rows', () => {
               const profile = { categoryId, phase, ageGroup, yearsOfExperience }
               const before = getExerciseDose({
                 ...profile,
-                exercise: { ...exercise, instructions: undefined },
+                exercise: { ...exercise, instructions: REPLACED_INSTRUCTIONS[slug] },
               })
               const after = getExerciseDose({ ...profile, exercise })
               expect({ slug, ...after }).toEqual({ slug, ...before })
@@ -167,6 +195,27 @@ describe('instructions for existing exercise rows', () => {
     await t.mutation(fill, { dryRun: false })
     const instructions = bySlug.get('box_jump')!.instructions
     expect(await read()).toEqual(before.map((row, i) => (i < 2 ? { ...row, instructions } : row)))
+    expect((await t.mutation(fill, { dryRun: false })).changed).toEqual([])
+  })
+  it('replaces the old seed text of a rewritten exercise, and leaves a coach edit', async () => {
+    const t = convexTest(schema, convexModules())
+    const jog = { name: 'Jog', slug: 'jog', tags: [] }
+    const old = REPLACED_INSTRUCTIONS.jog
+    const ids = await t.run(async (ctx) => [
+      await ctx.db.insert('exercises', { ...jog, instructions: old }),
+      await ctx.db.insert('exercises', jog),
+      await ctx.db.insert('exercises', { ...jog, instructions: `${old} Coach notes.` }),
+    ])
+    const read = () =>
+      t.run((ctx) =>
+        Promise.all(ids.map(async (id) => (await ctx.db.get(id))?.instructions ?? null))
+      )
+    const fill = internal.seed.fillExerciseInstructions
+    expect((await t.mutation(fill, {})).changed).toEqual(['jog', 'jog'])
+    expect(await read()).toEqual([old, null, `${old} Coach notes.`])
+    await t.mutation(fill, { dryRun: false })
+    const now = bySlug.get('jog')!.instructions
+    expect(await read()).toEqual([now, now, `${old} Coach notes.`])
     expect((await t.mutation(fill, { dryRun: false })).changed).toEqual([])
   })
 })

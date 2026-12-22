@@ -5,6 +5,7 @@ import {
   SPORTS,
   EXERCISES,
   INSTRUCTION_BACKFILL_SLUGS,
+  REPLACED_INSTRUCTIONS,
   SAMPLE_TEMPLATE,
   EXAMPLE_INTAKE,
 } from './seedData'
@@ -173,15 +174,16 @@ export const seedExercises = internalMutation({
 })
 
 /**
- * Normal seeding skips existing exercises. Preview by default and fill only
- * blank descriptions, including duplicate imports. Keep coach edits intact.
+ * Normal seeding skips existing exercises. Preview by default. Fill blank
+ * descriptions, including duplicate imports, and replace one only while it is
+ * still the old seed text (#450). Keep coach edits intact.
  */
 export const fillExerciseInstructions = internalMutation({
   args: { dryRun: v.optional(v.boolean()) },
   handler: async (ctx, { dryRun = true }) => {
     const changed: string[] = []
     const instructionsBySlug = new Map(EXERCISES.map((e) => [e.slug, e.instructions]))
-    for (const slug of INSTRUCTION_BACKFILL_SLUGS) {
+    for (const slug of [...INSTRUCTION_BACKFILL_SLUGS, ...Object.keys(REPLACED_INSTRUCTIONS)]) {
       const instructions = instructionsBySlug.get(slug)
       if (!instructions?.trim()) throw new Error(`No seed instructions for ${slug}`)
       const rows = await ctx.db
@@ -189,7 +191,8 @@ export const fillExerciseInstructions = internalMutation({
         .withIndex('by_slug', (q) => q.eq('slug', slug))
         .collect()
       for (const row of rows) {
-        if (row.instructions?.trim()) continue
+        const current = row.instructions?.trim()
+        if (current && current !== REPLACED_INSTRUCTIONS[slug]) continue
         changed.push(slug)
         if (!dryRun) await ctx.db.patch(row._id, { instructions })
       }
