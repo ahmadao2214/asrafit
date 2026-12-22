@@ -632,9 +632,9 @@ export default defineSchema({
     .index('by_template_status', ['templateId', 'status'])
     .index('by_user_template', ['userId', 'templateId'])
     .index('by_user_program', ['userProgramId'])
-    // History's calendar reads one month at a time (getHistoryRange)
-    .index('by_user_completedAt', ['userId', 'completedAt'])
-    .index('by_user_startedAt', ['userId', 'startedAt']),
+    // History reads a stretch of time (getHistoryRange): finished sessions by
+    // when they finished, then, under no finish time, the rest by their start
+    .index('by_user_completedAt_startedAt', ['userId', 'completedAt', 'startedAt']),
 
   // ─────────────────────────────────────────────────────────────────────────────
   // PROGRESS TRACKING (New)

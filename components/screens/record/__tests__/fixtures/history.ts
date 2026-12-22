@@ -44,6 +44,8 @@ export function historyData(overrides: Partial<HistoryData> = {}): HistoryData {
     firstDay: dateToDayNumber('2026-09-08'),
     month,
     onChangeMonth: () => {},
+    choosing: false,
+    onChoosing: () => {},
     selectedDay: null,
     onSelectDay: () => {},
     onReturn: () => {},

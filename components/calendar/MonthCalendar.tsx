@@ -46,9 +46,9 @@ export interface CalendarMark {
   status: 'done' | 'not-finished'
 }
 
-/** The workout whose cross is held back, then draws itself (hooks/useCrossOff). */
+/** The workouts whose crosses are held back, then draw themselves (hooks/useCrossOff). */
 export interface CrossOff {
-  sessionId: string
+  sessionIds: readonly string[]
   drawing: boolean
 }
 
@@ -60,17 +60,20 @@ export interface MonthCalendarProps {
   /** The month shown (`monthOf`). */
   month: number
   onChangeMonth: (month: number) => void
+  /** The list of months is open, over the calendar. */
+  choosing: boolean
+  onChoosing: (open: boolean) => void
   selectedDay: number | null
   onSelectDay: (day: number) => void
   /** Back to this month with no day picked. */
   onReturn: () => void
   returnLabel: string
-  /** A month's marks, days of the months beside it included. Undefined while they load. */
+  /** A month's marks, days of the months beside it included. Undefined when they aren't loaded. */
   marksOf: (month: number) => readonly CalendarMark[] | undefined
-  /** Finished workouts in a month, for the month list. */
-  doneIn: (month: number) => number
-  /** What a screen reader hears for a day. */
-  labelOf: (day: number, marks: readonly CalendarMark[]) => string
+  /** Finished workouts in a month, for the month list. Null when they aren't loaded. */
+  doneIn: (month: number) => number | null
+  /** What a screen reader hears for a day. No marks at all when they aren't loaded. */
+  labelOf: (day: number, marks: readonly CalendarMark[] | undefined) => string
   crossOff?: CrossOff | null
   testID?: string
 }
@@ -191,8 +194,8 @@ const MonthPage = memo(function MonthPage({
     })
   }, [today, top, weeks, size, rowHeight, width, roles.scheme])
 
-  const heldBack = crosses.find((cross) => cross.id === crossOff?.sessionId)
-  const still = crosses.filter((cross) => cross !== heldBack)
+  const heldBack = crosses.filter((cross) => crossOff?.sessionIds.includes(cross.id))
+  const still = crosses.filter((cross) => !heldBack.includes(cross))
 
   return (
     <View
@@ -217,7 +220,7 @@ const MonthPage = memo(function MonthPage({
                 live={live}
                 selected={day === selectedDay}
                 onSelect={onSelectDay}
-                label={labelOf(day, byDay.get(day) ?? [])}
+                label={labelOf(day, marks ? (byDay.get(day) ?? []) : undefined)}
                 testID={`${testID}-day-${day}`}
               />
             )
@@ -239,9 +242,18 @@ const MonthPage = memo(function MonthPage({
           />
           {ring ? <Ink strokes={[ring]} color={roles.words} ground={roles.boardSurface} /> : null}
         </Svg>
-        {heldBack && crossOff?.drawing ? (
-          <CrossBeingDrawn {...heldBack} ground={roles.boardSurface} />
-        ) : null}
+        {crossOff?.drawing
+          ? heldBack.map(({ id, strokes, x, y }, order) => (
+              <CrossBeingDrawn
+                key={id}
+                strokes={strokes}
+                x={x}
+                y={y}
+                order={order}
+                ground={roles.boardSurface}
+              />
+            ))
+          : null}
       </View>
     </View>
   )
@@ -337,6 +349,8 @@ export function MonthCalendar({
   firstDay,
   month,
   onChangeMonth,
+  choosing,
+  onChoosing,
   selectedDay,
   onSelectDay,
   onReturn,
@@ -352,7 +366,9 @@ export function MonthCalendar({
   const [measured, setMeasured] = useState<number | null>(null)
   const width = measured ?? window.width
   const size = useGridSize()
-  const [picking, setPicking] = useState(false)
+  // Counts the turns asked for by a control, so one always wins over a swipe
+  // still settling, even back to the month it started from
+  const [asked, setAsked] = useState(0)
 
   const firstMonth = Math.min(monthOf(firstDay), month)
   const lastMonth = monthOf(today)
@@ -368,21 +384,23 @@ export function MonthCalendar({
   }, [month])
 
   const title = monthTitle(month, width < 380)
-  const step = (by: 1 | -1) => {
-    setPicking(false)
-    onChangeMonth(month + by)
+  const turnTo = (turn: () => void) => {
+    onChoosing(false)
+    setAsked((count) => count + 1)
+    turn()
   }
+  const step = (by: 1 | -1) => turnTo(() => onChangeMonth(month + by))
 
   return (
     <YStack gap="$1" testID={testID}>
       <XStack minH={44} items="center" justify="space-between" flexWrap="wrap">
         {many ? (
           <Pressable
-            onPress={() => setPicking((open) => !open)}
+            onPress={() => onChoosing(!choosing)}
             accessibilityRole="button"
             accessibilityLabel={`${monthTitle(month)}. Choose a month`}
-            accessibilityState={{ expanded: picking }}
-            aria-expanded={picking}
+            accessibilityState={{ expanded: choosing }}
+            aria-expanded={choosing}
             style={({ pressed }) => [styles.title, pressed ? { opacity: PRESSED } : null]}
             testID={`${testID}-choose-month`}
           >
@@ -394,7 +412,7 @@ export function MonthCalendar({
             >
               {title}
             </SectionTitle>
-            {picking ? (
+            {choosing ? (
               <ChevronUp size={18} color={roles.words} />
             ) : (
               <ChevronDown size={18} color={roles.words} />
@@ -409,10 +427,7 @@ export function MonthCalendar({
           {month !== lastMonth || selectedDay !== null ? (
             <TextAction
               label={returnLabel}
-              onPress={() => {
-                setPicking(false)
-                onReturn()
-              }}
+              onPress={() => turnTo(onReturn)}
               testID={`${testID}-return`}
             />
           ) : null}
@@ -467,7 +482,8 @@ export function MonthCalendar({
           count={months.length}
           width={width}
           height={size.height}
-          hidden={picking}
+          hidden={choosing}
+          asked={asked}
           onChangeMonth={onChangeMonth}
           renderPage={(shown) => (
             <MonthPage
@@ -476,7 +492,7 @@ export function MonthCalendar({
               size={size}
               today={today}
               firstDay={firstDay}
-              live={shown === month && !picking}
+              live={shown === month && !choosing}
               selectedDay={selectedDay}
               onSelectDay={onSelectDay}
               marks={marksOf(shown)}
@@ -487,15 +503,12 @@ export function MonthCalendar({
           )}
           testID={testID}
         />
-        {picking ? (
+        {choosing ? (
           <MonthList
             months={months}
             month={month}
             doneIn={doneIn}
-            onPick={(picked) => {
-              setPicking(false)
-              onChangeMonth(picked)
-            }}
+            onPick={(picked) => turnTo(() => onChangeMonth(picked))}
             testID={testID}
           />
         ) : null}
@@ -534,12 +547,16 @@ function StepButton({
 
 /** How long after the last scroll event the page counts as at rest. */
 const REST_MS = 90
-/** A turn asked for by a button is given this long to land before a swipe counts again. */
+/** A turn asked for by a control is given this long to start moving. */
 const TURN_MS = 800
 
 /**
  * The months side by side, one screen each. Only the month in view and the
  * ones beside it are drawn; the rest hold their place.
+ *
+ * Two things move it: a turn asked for by a control, and the athlete's hand.
+ * A turn drops any swipe still settling, is not taken for one on its way, and
+ * always ends on its page. A swipe sets the month where it comes to rest.
  */
 function Pager({
   month,
@@ -548,6 +565,7 @@ function Pager({
   width,
   height,
   hidden,
+  asked,
   onChangeMonth,
   renderPage,
   testID,
@@ -558,6 +576,8 @@ function Pager({
   width: number
   height: number
   hidden: boolean
+  /** Goes up each time a control asks for a month. */
+  asked: number
   onChangeMonth: (month: number) => void
   renderPage: (month: number) => React.ReactNode
   testID: string
@@ -568,53 +588,80 @@ function Pager({
   // The page under the finger while it moves, so the next one is already drawn
   const [passing, setPassing] = useState(index)
   const [start] = useState(() => ({ x: index * width, y: 0 }))
+  /** How far across the months it is scrolled. */
+  const at = useRef(index * width)
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  /** Where a turn we asked for is heading. Scroll events on the way there aren't the athlete's. */
-  const heading = useRef<{ index: number; until: number } | null>(null)
-  const shown = useRef({ month, width, firstMonth })
+  /** Where a turn on its way is going. */
+  const turning = useRef<number | null>(null)
+  const shown = useRef({ month, width, firstMonth, asked })
+  /** The web ignores `contentOffset`, so there the first page is set by the effect below. */
+  const placed = useRef(Platform.OS !== 'web')
+  const change = useRef(onChangeMonth)
+  useLayoutEffect(() => {
+    change.current = onChangeMonth
+  }, [onChangeMonth])
 
-  // Turn to a month asked for by the arrows or the list, and stay on the
-  // month when the width changes or an earlier month appears.
+  const settle = useCallback(() => {
+    const target = turning.current
+    if (target !== null) {
+      turning.current = null
+      at.current = target
+      ref.current?.scrollTo({ x: target, animated: false })
+      return
+    }
+    const { month: was, width: page, firstMonth: from } = shown.current
+    const landed = from + Math.round(at.current / page)
+    if (landed === was) return
+    // The page is already there: record it so the effect below doesn't turn it again
+    shown.current = { ...shown.current, month: landed }
+    change.current(landed)
+  }, [])
+  const settleIn = useCallback(
+    (ms: number) => {
+      clearTimeout(rest.current)
+      rest.current = setTimeout(settle, ms)
+    },
+    [settle]
+  )
+  useEffect(() => () => clearTimeout(rest.current), [])
+
+  // Turn to a month asked for by a control, and stay on the month when the
+  // width changes or an earlier month appears.
   useLayoutEffect(() => {
     const was = shown.current
-    shown.current = { month, width, firstMonth }
-    const inPlace = was.month === month && was.width === width && was.firstMonth === firstMonth
-    // The web ignores `contentOffset`, so its first page is set here too
-    if (inPlace && Platform.OS !== 'web') return
-    heading.current = { index, until: Date.now() + TURN_MS }
-    const next = was.width === width && was.firstMonth === firstMonth
-    ref.current?.scrollTo({
-      x: index * width,
-      animated: next && reduced === false && Math.abs(was.month - month) === 1,
-    })
+    shown.current = { month, width, firstMonth, asked }
+    const sameSize = was.width === width && was.firstMonth === firstMonth
+    const x = index * width
+    const pages = Math.abs((turning.current ?? at.current) - x) / width
+    const still = (was.month === month && was.asked === asked) || pages === 0
+    if (placed.current && sameSize && still) return
+    const animated = placed.current && sameSize && reduced === false && pages <= 1.5
+    placed.current = true
+    turning.current = x
+    ref.current?.scrollTo({ x, animated })
+    settleIn(TURN_MS)
     setPassing(index)
-  }, [month, width, firstMonth, index, reduced])
-  useEffect(() => () => clearTimeout(rest.current), [])
+  }, [month, width, firstMonth, asked, index, reduced, settleIn])
 
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const x = event.nativeEvent.contentOffset.x
-      const at = Math.max(0, Math.min(count - 1, Math.round(x / width)))
-      const turn = heading.current
-      if (turn) {
-        if (at === turn.index && Math.abs(x - at * width) <= 1) heading.current = null
-        if (Date.now() < turn.until) return
-        heading.current = null
+      const x = Math.max(0, Math.min((count - 1) * width, event.nativeEvent.contentOffset.x))
+      at.current = x
+      if (turning.current !== null && Math.abs(x - turning.current) <= 1) {
+        turning.current = null
+        clearTimeout(rest.current)
+        return
       }
-      setPassing(at)
-      clearTimeout(rest.current)
-      rest.current = setTimeout(() => {
-        const landed = firstMonth + at
-        if (landed === shown.current.month) return
-        // The page is already there: record it so the effect above doesn't turn it again
-        shown.current = { ...shown.current, month: landed }
-        onChangeMonth(landed)
-      }, REST_MS)
+      settleIn(REST_MS)
+      if (turning.current !== null) return
+      setPassing(Math.round(x / width))
     },
-    [count, width, firstMonth, onChangeMonth]
+    [count, width, settleIn]
   )
   const byHand = () => {
-    heading.current = null
+    if (turning.current === null) return
+    turning.current = null
+    settleIn(REST_MS)
   }
 
   return (
@@ -653,7 +700,7 @@ function MonthList({
 }: {
   months: readonly number[]
   month: number
-  doneIn: (month: number) => number
+  doneIn: (month: number) => number | null
   onPick: (month: number) => void
   testID: string
 }) {
@@ -682,8 +729,9 @@ function MonthList({
                       key={m}
                       onPress={() => onPick(m)}
                       accessibilityRole="button"
-                      accessibilityLabel={`${monthTitle(m)}, ${done} ${done === 1 ? 'workout' : 'workouts'} done`}
+                      accessibilityLabel={`${monthTitle(m)}, ${done === null ? 'not loaded' : `${done} ${done === 1 ? 'workout' : 'workouts'} done`}`}
                       accessibilityState={{ selected: current }}
+                      aria-pressed={current}
                       style={({ pressed }) => [
                         styles.month,
                         current ? { backgroundColor: roles.buttonFace as string } : null,
@@ -695,7 +743,7 @@ function MonthList({
                         {monthName(m, true)}
                       </Body>
                       <Caption numeric text="left" color={color} opacity={current ? 1 : undefined}>
-                        {done > 0 ? `${done} done` : 'None'}
+                        {done === null ? 'Not loaded' : done > 0 ? `${done} done` : 'None'}
                       </Caption>
                     </Pressable>
                   )

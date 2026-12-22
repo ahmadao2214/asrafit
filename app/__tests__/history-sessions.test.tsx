@@ -4,73 +4,63 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
 type Row = { startedAt: number; completedAt?: number; status: string } & Record<string, unknown>
-/** Every session the athlete has. Undefined while the month loads. */
+/** Every session the athlete has. Undefined while they load. */
 let mockSessions: Row[] | undefined = []
-let mockProgress: 'loading' | 'none' | undefined
-let mockWeeksOnPlan = 0
+let mockOutline: 'loading' | 'none' | undefined
+/** Answers in place of the block that starts here. */
+let mockBlock: ((from: number, to: number) => Error | undefined) | undefined
+const mockAsked = new Set<string>()
 let mockProgram: { sportName?: string | null } | null | undefined = null
 // The session Today offers to resume (`getCurrentSession`)
 let mockCurrent: { _id: string } | null | undefined = null
-let mockCrossedOff: string | null | 'unknown' = null
+let mockCrossedOff: string[] | 'unknown' = []
 let mockFocused = true
-const mockProgressArgs: unknown[] = []
 const mockRemember = jest.fn()
 const mockNavigate = jest.fn()
 const mockPush = jest.fn()
 
-const mockPlacedAt = (row: Row) =>
-  row.status === 'completed' ? (row.completedAt ?? row.startedAt) : row.startedAt
+const mockPlacedAt = (row: Row) => row.completedAt ?? row.startedAt
 
-/** What `getProgressSummary` counts from the sessions. */
-const mockSummary = () => {
-  if (mockProgress === 'loading') return undefined
-  if (mockProgress === 'none') return null
-  const rows = mockSessions ?? []
+/** `getHistoryOutline`, for an athlete on three a week. */
+const mockOutlineOf = () => {
+  if (mockOutline === 'loading') return undefined
+  if (mockOutline === 'none') return null
+  const starts = (mockSessions ?? []).map(mockPlacedAt)
   return {
-    weeksOnPlan: mockWeeksOnPlan,
-    history: {
-      workoutsPerWeek: 3,
-      finishedAt: rows
-        .filter((row) => row.status === 'completed')
-        .map(mockPlacedAt)
-        .sort((a, b) => a - b),
-      unfinished: rows
-        .filter((row) => row.status !== 'completed')
-        .map((row) => ({ id: row._id, startedAt: row.startedAt })),
-    },
+    userProgramId: 'program_1',
+    workoutsPerWeek: 3,
+    firstAt: starts.length > 0 ? Math.min(...starts) : null,
   }
 }
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string, args: unknown) => {
     if (args === 'skip') return undefined
-    if (name === 'userPrograms.getProgressSummary') {
-      mockProgressArgs.push(args)
-      return mockSummary()
-    }
+    if (name === 'gppWorkoutSessions.getHistoryOutline') return mockOutlineOf()
     if (name === 'userPrograms.getCurrentProgramState') return mockProgram
     if (name === 'gppWorkoutSessions.getCurrentSession') return mockCurrent
     return undefined
   },
   useQueries: (queries: Record<string, { args: { from: number; to: number } }>) =>
     Object.fromEntries(
-      Object.entries(queries).map(([key, { args }]) => [
-        key,
-        mockSessions?.filter(
+      Object.entries(queries).map(([key, { args }]) => {
+        mockAsked.add(key)
+        const rows = mockSessions?.filter(
           (row) => mockPlacedAt(row) >= args.from && mockPlacedAt(row) < args.to
-        ),
-      ])
+        )
+        return [key, mockBlock?.(args.from, args.to) ?? rows]
+      })
     ),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     gppWorkoutSessions: {
+      getHistoryOutline: 'gppWorkoutSessions.getHistoryOutline',
       getHistoryRange: 'gppWorkoutSessions.getHistoryRange',
       getCurrentSession: 'gppWorkoutSessions.getCurrentSession',
     },
     userPrograms: {
-      getProgressSummary: 'userPrograms.getProgressSummary',
       getCurrentProgramState: 'userPrograms.getCurrentProgramState',
     },
   },
@@ -120,9 +110,13 @@ const at = (month: number, date: number, hour = 9) =>
 /** A finished session by default, this morning. */
 const session = ({ startedAt = at(11, 25), ...overrides }: Record<string, unknown> = {}): Row => ({
   _id: 'session_1',
+  userProgramId: 'program_1',
   templateId: 'template_1',
   startedAt: startedAt as number,
-  completedAt: (startedAt as number) + 45 * 60_000,
+  completedAt:
+    overrides.status && overrides.status !== 'completed'
+      ? undefined
+      : (startedAt as number) + 45 * 60_000,
   status: 'completed',
   name: 'Lower Body Foundation',
   phase: 'GPP',
@@ -147,14 +141,14 @@ describe('History tab', () => {
   beforeEach(() => {
     jest.useFakeTimers({ now: NOW })
     mockSessions = []
-    mockProgress = undefined
-    mockWeeksOnPlan = 0
+    mockOutline = undefined
+    mockBlock = undefined
+    mockAsked.clear()
     mockProgram = null
     mockCurrent = null
-    mockCrossedOff = null
+    mockCrossedOff = []
     mockFocused = true
     mockReduced = true
-    mockProgressArgs.length = 0
     mockRemember.mockReset()
     mockNavigate.mockReset()
     mockPush.mockReset()
@@ -163,8 +157,8 @@ describe('History tab', () => {
   afterEach(() => jest.useRealTimers())
 
   describe('loading and empty', () => {
-    it('shows the loading state until the counts and the month arrive', async () => {
-      mockProgress = 'loading'
+    it('shows the loading state until the outline and the workouts arrive', async () => {
+      mockOutline = 'loading'
       const view = await renderPage()
       expect(view.getByTestId('history-loading')).toBeTruthy()
       expect(view.queryByTestId('history')).toBeNull()
@@ -240,30 +234,18 @@ describe('History tab', () => {
   })
 
   describe('the words above the calendar', () => {
-    it("asks for them by the athlete's local day", async () => {
-      await renderPage()
-      expect(mockProgressArgs[0]).toEqual({
-        today: '2026-11-25',
-        timezoneOffsetMinutes: new Date().getTimezoneOffset(),
-      })
-    })
-
     it('lead with this week, then the streak, then every workout', async () => {
-      mockWeeksOnPlan = 3
-      mockSessions = [
-        session(),
-        session({ _id: 's2', startedAt: at(11, 23) }),
-        session({ _id: 's3', startedAt: at(11, 11) }),
-        session({ _id: 's4', startedAt: at(11, 3) }),
-      ]
+      const days = [25, 23, 20, 18, 16, 13, 11, 9, 6, 4, 2]
+      mockSessions = days.map((date) => session({ _id: `s${date}`, startedAt: at(11, date) }))
       const view = await renderPage()
       expect(view.getByTestId('history-heading')).toHaveTextContent('2 of 3 this week')
       expect(view.getByTestId('history-streak')).toHaveTextContent('3 weeks on plan')
-      expect(view.getByTestId('history-supporting')).toHaveTextContent(/^4 workouts, /)
+      expect(view.getByTestId('history-supporting')).toHaveTextContent(
+        '11 workouts, 3 a week over the last 2 full weeks'
+      )
     })
 
     it('leave the streak out until there are two weeks, with no zero or lost-streak copy', async () => {
-      mockWeeksOnPlan = 1
       mockSessions = [session()]
       const view = await renderPage()
       expect(view.queryByTestId('history-streak')).toBeNull()
@@ -384,9 +366,92 @@ describe('History tab', () => {
     })
   })
 
+  describe('when a block does not load', () => {
+    const longAgo = () => [session(), session({ _id: 'jan', startedAt: at(1, 6) })]
+
+    it('keeps the rest of History, and claims nothing it cannot count', async () => {
+      mockSessions = longAgo()
+      mockBlock = (from) => (from < at(2, 1) ? new Error('down') : undefined)
+      const view = await renderPage()
+      expect(view.getByTestId('history-heading')).toHaveTextContent('1 of 3 this week')
+      expect(view.queryByTestId('history-supporting')).toBeNull()
+      fireEvent.press(view.getByTestId('history-calendar-choose-month'))
+      fireEvent.press(view.getByRole('button', { name: 'January 2026, not loaded' }))
+      expect(view.getByTestId('history-list-title')).toHaveTextContent('January')
+      expect(view.getByText("These workouts didn't load.")).toBeTruthy()
+      expect(view.queryByText(/No workouts/)).toBeNull()
+    })
+
+    it('leaves it to the error screen when this month is the one missing', async () => {
+      mockSessions = longAgo()
+      mockBlock = (from) => (from > at(6, 1) ? new Error('down') : undefined)
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        await expect(renderPage()).rejects.toThrow('down')
+      } finally {
+        error.mockRestore()
+      }
+    })
+  })
+
+  it('asks for nothing more however many months are opened', async () => {
+    mockSessions = [session(), session({ _id: 'jan', startedAt: at(1, 6) })]
+    const view = await renderPage()
+    const before = mockAsked.size
+    for (let i = 0; i < 10; i++) fireEvent.press(view.getByTestId('history-calendar-previous'))
+    expect(view.getByTestId('history-calendar-title')).toHaveTextContent('January 2026')
+    expect(mockAsked.size).toBe(before)
+  })
+
+  it('lets go of a picked day when midnight turns the month under it', async () => {
+    jest.setSystemTime(new Date(2026, 10, 30, 23, 59))
+    mockSessions = [session({ startedAt: at(11, 1) })]
+    const view = await renderPage()
+    fireEvent.press(view.getByRole('button', { name: 'Sunday, November 1. 1 workout done.' }))
+    expect(view.getByTestId('history-list-title')).toHaveTextContent('Sunday, November 1')
+    await act(async () => jest.advanceTimersByTime(2 * 60_000))
+    expect(view.getByTestId('history-calendar-title')).toHaveTextContent('December 2026')
+    expect(view.getByTestId('history-list-title')).toHaveTextContent('This week')
+  })
+
   describe("today's cross", () => {
     beforeEach(() => {
       mockReduced = false
+    })
+    const drawing = (view: ReturnType<typeof render>) =>
+      view.queryAllByTestId('calendar-cross-drawing', { includeHiddenElements: true }).length
+
+    it('waits for the calendar itself, not just the screen', async () => {
+      mockSessions = [session()]
+      mockCurrent = undefined
+      const view = await renderPage()
+      await act(async () => jest.advanceTimersByTime(3000))
+      expect(mockRemember).not.toHaveBeenCalled()
+      mockCurrent = null
+      view.rerender(<HistoryPage />)
+      expect(drawing(view)).toBe(1)
+    })
+
+    it('closes a list of months left open, so it is seen', async () => {
+      mockSessions = [session({ _id: 'oct', startedAt: at(10, 6) })]
+      const view = await renderPage()
+      fireEvent.press(view.getByTestId('history-calendar-choose-month'))
+      mockFocused = false
+      mockSessions = [session(), ...mockSessions]
+      view.rerender(<HistoryPage />)
+      mockFocused = true
+      view.rerender(<HistoryPage />)
+      expect(view.queryByTestId('history-calendar-months')).toBeNull()
+      expect(drawing(view)).toBe(1)
+    })
+
+    it('draws every workout finished since the last visit, and only those', async () => {
+      const today = ['a', 'b', 'c'].map((_id, i) => session({ _id, startedAt: at(11, 25, 6 + i) }))
+      mockCrossedOff = ['a']
+      mockSessions = today
+      const view = await renderPage()
+      expect(drawing(view)).toBe(2)
+      expect(mockRemember.mock.calls).toEqual([['user_1', ['c', 'b', 'a']]])
     })
 
     it('draws itself the first time, once, and is remembered for this athlete', async () => {
@@ -395,7 +460,7 @@ describe('History tab', () => {
       expect(
         view.getByTestId('calendar-cross-drawing', { includeHiddenElements: true })
       ).toBeTruthy()
-      expect(mockRemember.mock.calls).toEqual([['user_1', 'session_1']])
+      expect(mockRemember.mock.calls).toEqual([['user_1', ['session_1']]])
       act(() => jest.advanceTimersByTime(2000))
       expect(
         view.queryByTestId('calendar-cross-drawing', { includeHiddenElements: true })
@@ -404,7 +469,7 @@ describe('History tab', () => {
     })
 
     it.each([
-      ['it was already crossed off', () => (mockCrossedOff = 'session_1')],
+      ['it was already crossed off', () => (mockCrossedOff = ['session_1'])],
       ['the device cannot say', () => (mockCrossedOff = 'unknown')],
       ['Reduce Motion is on', () => (mockReduced = true)],
       ['the workout was yesterday', () => (mockSessions = [session({ startedAt: at(11, 24) })])],

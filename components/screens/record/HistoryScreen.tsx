@@ -3,7 +3,12 @@ import { Platform, Pressable, View } from 'react-native'
 import { ChevronRight } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { historyDayLabel, type HistoryList, type HistorySession } from '../../../lib/historyScreen'
+import {
+  NOT_LOADED,
+  historyDayLabel,
+  type HistoryList,
+  type HistorySession,
+} from '../../../lib/historyScreen'
 import { RowMark } from '../../calendar/CalendarMarks'
 import { MonthCalendar, type CrossOff } from '../../calendar/MonthCalendar'
 import {
@@ -51,19 +56,22 @@ export interface HistoryScreenProps {
   heading: string
   /** `3 weeks on plan`, or null when there is no streak to show. */
   streak: string | null
-  /** `43 workouts, 2.5 a week over the last 4 full weeks` */
-  total: string
+  /** `43 workouts, 2.5 a week over the last 4 full weeks`, or null when some workouts didn't load. */
+  total: string | null
   /** Day numbers and months: lib/monthCalendar. */
   today: number
   firstDay: number
   month: number
   onChangeMonth: (month: number) => void
+  /** The list of months is open. */
+  choosing: boolean
+  onChoosing: (open: boolean) => void
   selectedDay: number | null
   onSelectDay: (day: number) => void
   onReturn: () => void
-  /** The sessions in a month's grid. Undefined while they load. */
+  /** The sessions in a month's grid. Undefined when they didn't load. */
   sessionsOf: (month: number) => readonly HistorySession[] | undefined
-  doneIn: (month: number) => number
+  doneIn: (month: number) => number | null
   list: HistoryList
   crossOff?: CrossOff | null
   /**
@@ -146,6 +154,8 @@ export function HistoryScreen({
   firstDay,
   month,
   onChangeMonth,
+  choosing,
+  onChoosing,
   selectedDay,
   onSelectDay,
   onReturn,
@@ -183,9 +193,11 @@ export function HistoryScreen({
           </SectionTitle>
         ) : null}
         <View ref={completed ? undefined : historyRef} collapsable={false}>
-          <Supporting numeric testID={`${testID}-supporting`}>
-            {total}
-          </Supporting>
+          {total ? (
+            <Supporting numeric testID={`${testID}-supporting`}>
+              {total}
+            </Supporting>
+          ) : null}
         </View>
       </YStack>
 
@@ -194,6 +206,8 @@ export function HistoryScreen({
         firstDay={firstDay}
         month={month}
         onChangeMonth={onChangeMonth}
+        choosing={choosing}
+        onChoosing={onChoosing}
         selectedDay={selectedDay}
         onSelectDay={onSelectDay}
         onReturn={onReturn}
@@ -210,7 +224,7 @@ export function HistoryScreen({
           {list.title}
         </SectionTitle>
         {list.sessions === undefined ? (
-          <Supporting pt="$2">Loading…</Supporting>
+          <Supporting pt="$2">{NOT_LOADED}</Supporting>
         ) : list.sessions.length === 0 ? (
           <Supporting pt="$2">{list.empty}</Supporting>
         ) : (

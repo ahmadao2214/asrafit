@@ -62,7 +62,7 @@ describe('History rows', () => {
     expect(getByTestId('history-session-done-meta')).toHaveTextContent('45 min · Build')
   })
 
-  it('says what an empty list means, and that a month is still loading', () => {
+  it('says what an empty list means, and that a month did not load', () => {
     const empty = renderIt({
       list: {
         title: 'This week',
@@ -73,10 +73,10 @@ describe('History rows', () => {
     })
     expect(empty.getByText('Your next workout goes here.')).toBeTruthy()
     empty.unmount()
-    const loading = renderIt({
+    const missing = renderIt({
       list: { title: 'October', sessions: undefined, empty: 'None', dated: true },
     })
-    expect(loading.getByText('Loading…')).toBeTruthy()
-    expect(loading.queryByText('None')).toBeNull()
+    expect(missing.getByText("These workouts didn't load.")).toBeTruthy()
+    expect(missing.queryByText('None')).toBeNull()
   })
 })

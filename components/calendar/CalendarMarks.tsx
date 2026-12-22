@@ -77,8 +77,11 @@ const PULLS = [
   { delay: 420, duration: 130 },
   { delay: 580, duration: 150 },
 ] as const
-/** From mounting to the finished cross, with a frame to spare. */
-export const CROSS_OFF_MS = PULLS[1].delay + PULLS[1].duration + 50
+/** How long a second cross waits for the first. */
+const NEXT_CROSS_MS = 380
+/** From mounting to the last finished cross, with a frame to spare. */
+export const crossOffMs = (crosses: number) =>
+  PULLS[1].delay + PULLS[1].duration + 50 + (crosses - 1) * NEXT_CROSS_MS
 
 const REACH = 20
 
@@ -91,11 +94,14 @@ export function CrossBeingDrawn({
   x,
   y,
   ground,
+  order,
 }: {
   strokes: readonly InkStroke[]
   x: number
   y: number
   ground: ColorTokens
+  /** Which one this is, when more than one is crossed off. */
+  order: number
 }) {
   return (
     <View
@@ -104,7 +110,15 @@ export function CrossBeingDrawn({
       testID="calendar-cross-drawing"
     >
       {strokes.map((stroke, index) => (
-        <Pull key={index} stroke={stroke} x={x} y={y} ground={ground} {...PULLS[index]} />
+        <Pull
+          key={index}
+          stroke={stroke}
+          x={x}
+          y={y}
+          ground={ground}
+          delay={PULLS[index].delay + order * NEXT_CROSS_MS}
+          duration={PULLS[index].duration}
+        />
       ))}
     </View>
   )

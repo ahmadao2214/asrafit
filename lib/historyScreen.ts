@@ -1,11 +1,48 @@
 /**
- * Maps the History tab's Convex data (`gppWorkoutSessions.getHistoryRange`
- * and `userPrograms.getProgressSummary`) onto the props of `HistoryScreen`.
- * Pure, so the node tests can cover it.
+ * Maps the History tab's Convex data (`gppWorkoutSessions.getHistoryOutline`
+ * and `getHistoryRange`) onto the props of `HistoryScreen`. Pure, so the node
+ * tests can cover it.
  */
-import { dayLabel, dayOf, dayTitle, monthGrid, monthName, monthOf } from './monthCalendar'
+import {
+  dayLabel,
+  dayOf,
+  dayTitle,
+  gridRange,
+  monthGrid,
+  monthName,
+  monthOf,
+} from './monthCalendar'
 import { phaseWord } from './sportScreen'
-import { weekOf, weekStart } from './weeksOnPlan'
+import { weekOf, weekStart, weeksOnPlanByDay } from './weeksOnPlan'
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+/**
+ * History loads every workout in blocks of twelve weeks, counted from
+ * 1970-01-01 UTC. A block never moves, so an old one is read once and stays
+ * cached however the athlete travels, and one block is always a small read.
+ */
+export const HISTORY_BLOCK_MS = 84 * MS_PER_DAY
+
+/** The blocks from the first workout to now, and tomorrow in case the phone's clock runs behind. */
+export function historyBlocks(firstAt: number, now: number): number[] {
+  const first = Math.floor(Math.min(firstAt, now) / HISTORY_BLOCK_MS)
+  const last = Math.floor((now + MS_PER_DAY) / HISTORY_BLOCK_MS)
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i)
+}
+
+export function blockRange(block: number): { from: number; to: number } {
+  return { from: block * HISTORY_BLOCK_MS, to: (block + 1) * HISTORY_BLOCK_MS }
+}
+
+/** Whether a month's grid needs a workout from one of these blocks. */
+export function monthNeedsBlock(month: number, blocks: readonly number[]): boolean {
+  const grid = gridRange(month)
+  return blocks.some((block) => {
+    const { from, to } = blockRange(block)
+    return from < grid.to && to > grid.from
+  })
+}
 
 /** One session in the calendar and the list under it. */
 export interface HistorySession {
@@ -26,6 +63,7 @@ export interface HistorySession {
 /** The fields of a `getHistoryRange` row that History reads. */
 export interface HistorySessionRow {
   _id: string
+  userProgramId?: string
   /** The workout the session is for; a row not finished opens it. */
   templateId?: string
   startedAt: number
@@ -69,9 +107,9 @@ export function sessionMinutes(seconds: number | undefined): number | null {
   return Math.max(1, Math.round(seconds / 60))
 }
 
-/** When a session counts: a finished one when it finished, any other when it started. */
+/** When a session counts: when it finished, or when it started if it never did. */
 function placedAt(row: HistorySessionRow): number {
-  return row.status === 'completed' ? (row.completedAt ?? row.startedAt) : row.startedAt
+  return row.completedAt ?? row.startedAt
 }
 
 /**
@@ -99,14 +137,11 @@ export function toHistorySessions(
     }))
 }
 
-/** `getProgressSummary().history`, plus the streak beside it. */
-export interface HistoryProgress {
-  weeksOnPlan: number
-  history: {
-    workoutsPerWeek: number
-    finishedAt: readonly number[]
-    unfinished: readonly { id: string; startedAt: number }[]
-  }
+/** The fields of `getHistoryOutline` the words above the calendar count against. */
+export interface HistoryPlan {
+  userProgramId: string
+  workoutsPerWeek: number
+  pausedAt?: number
 }
 
 export interface HistoryOverview {
@@ -114,8 +149,8 @@ export interface HistoryOverview {
   heading: string
   /** `3 weeks on plan`, from two weeks up. Null otherwise: never a zero, never "lost". */
   streak: string | null
-  /** `43 workouts, 2.5 a week over the last 4 full weeks` */
-  total: string
+  /** `43 workouts, 2.5 a week over the last 4 full weeks`. Null when some didn't load. */
+  total: string | null
   /** The day of the athlete's first session, where the calendar begins. */
   firstDay: number
   /** Finished workouts per month (`monthOf`). */
@@ -125,22 +160,40 @@ export interface HistoryOverview {
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 /**
- * The words above the calendar and what its month list counts. Null when the
- * athlete has nothing to show yet (the one session Today resumes aside).
+ * The words above the calendar and what its month list counts, from every
+ * session the athlete has. Null when there is nothing to show yet (the one
+ * session Today resumes aside).
+ *
+ * Workouts from before the athlete started over stay on the calendar and in
+ * the total. The streak is about the current program only.
  */
-export function historyOverview(
-  { weeksOnPlan, history }: HistoryProgress,
-  now: Date,
+export function historyOverview({
+  rows,
+  plan,
+  now,
+  resumableId,
+  firstAt,
+}: {
+  rows: readonly HistorySessionRow[]
+  plan: HistoryPlan
+  now: Date
   resumableId?: string | null
-): HistoryOverview | null {
-  const finished = history.finishedAt.map(dayOf)
-  const unfinished = history.unfinished
-    .filter((session) => session.id !== resumableId)
-    .map((session) => dayOf(session.startedAt))
-  if (finished.length + unfinished.length === 0) return null
+  /**
+   * Given only when some workouts didn't load: where the calendar begins
+   * then. The total and the streak would be wrong, so they are left out.
+   */
+  firstAt?: number
+}): HistoryOverview | null {
+  const placed = rows
+    .filter((row) => !(row.status === 'in_progress' && row._id === resumableId))
+    .map((row) => ({ row, day: dayOf(placedAt(row)) }))
+  const missing = firstAt !== undefined
+  if (placed.length === 0 && !missing) return null
 
+  const done = placed.filter(({ row }) => row.status === 'completed')
+  const finished = done.map(({ day }) => day)
   const today = dayOf(now.getTime())
-  const target = history.workoutsPerWeek
+  const target = plan.workoutsPerWeek
   const thisWeek = finished.filter((day) => weekOf(day) === weekOf(today)).length
   const heading =
     thisWeek > target
@@ -153,12 +206,18 @@ export function historyOverview(
   for (const day of finished) {
     doneByMonth.set(monthOf(day), (doneByMonth.get(monthOf(day)) ?? 0) + 1)
   }
+  const streak = weeksOnPlanByDay({
+    days: done.filter(({ row }) => row.userProgramId === plan.userProgramId).map(({ day }) => day),
+    workoutsPerWeek: target,
+    today,
+    pausedDay: plan.pausedAt === undefined ? undefined : dayOf(plan.pausedAt),
+  })
 
   return {
     heading,
-    streak: weeksOnPlan >= 2 ? `${weeksOnPlan} weeks on plan` : null,
-    total: totalLine(finished, unfinished.length, today),
-    firstDay: Math.min(...finished.slice(0, 1), ...unfinished),
+    streak: !missing && streak >= 2 ? `${streak} weeks on plan` : null,
+    total: missing ? null : totalLine(finished, placed.length - finished.length, today),
+    firstDay: missing ? dayOf(firstAt) : Math.min(...placed.map(({ day }) => day)),
     doneByMonth,
   }
 }
@@ -193,7 +252,7 @@ export function weeklyAverage(
 
 export interface HistoryList {
   title: string
-  /** Undefined while the month is still loading. */
+  /** Undefined when the month didn't load. */
   sessions: readonly HistorySession[] | undefined
   /** What the list says when it has none. */
   empty: string
@@ -215,10 +274,10 @@ export function historyList({
   month: number
   today: number
   selectedDay: number | null
-  /** Every session in the shown month's grid, newest first. Undefined while it loads. */
+  /** Every session in the shown month's grid, newest first. Undefined when it didn't load. */
   sessions: readonly HistorySession[] | undefined
-  /** How many the shown month finished, from the summary. */
-  done: number
+  /** How many the shown month finished, or null when it didn't load. */
+  done: number | null
 }): HistoryList {
   if (selectedDay !== null) {
     return {
@@ -238,24 +297,29 @@ export function historyList({
   }
   const { first, last } = monthGrid(month)
   return {
-    title: done > 0 ? `${plural(done, 'workout')} in ${monthName(month)}` : monthName(month),
+    title: done ? `${plural(done, 'workout')} in ${monthName(month)}` : monthName(month),
     sessions: sessions?.filter((session) => session.day >= first && session.day <= last),
     empty: 'No workouts this month.',
     dated: true,
   }
 }
 
+/** In place of a month's workouts when they didn't load. */
+export const NOT_LOADED = "These workouts didn't load."
+
 /** What a screen reader hears for a day: `Thursday, December 17, today. 1 workout done.` */
 export function historyDayLabel(
   day: number,
   today: number,
-  sessions: readonly Pick<HistorySession, 'status'>[]
+  sessions: readonly Pick<HistorySession, 'status'>[] | undefined
 ): string {
+  const title = `${dayTitle(day)}${day === today ? ', today' : ''}`
+  if (!sessions) return `${title}. ${NOT_LOADED}`
   const done = sessions.filter((session) => session.status === 'done').length
   const open = sessions.length - done
   const said = [
     done > 0 ? `${plural(done, 'workout')} done` : null,
     open > 0 ? `${open} not finished` : null,
   ].filter(Boolean)
-  return `${dayTitle(day)}${day === today ? ', today' : ''}. ${said.join(', ') || 'No workouts'}.`
+  return `${title}. ${said.join(', ') || 'No workouts'}.`
 }

@@ -28,11 +28,10 @@ url: ${VERIFY_URL}
     id: history-empty
 - assertNotVisible: "(?i)no workouts logged yet"
 # Progress lives on History (design audit F06): this week, the weeks on plan
-# once there are two, and every workout. The count of weeks can read 3 when the
-# local week and the UTC week the persona was seeded in differ, near midnight
-# on Saturday.
+# once there are two, and every workout. The runner's browser is on UTC, like
+# the days the persona is seeded on.
 - assertVisible: "\\d of 7 this week"
-- assertVisible: "[23] weeks on plan"
+- assertVisible: "2 weeks on plan"
 - assertVisible: "15 workouts.*"
 - assertVisible: "This week"
 - takeScreenshot: 02-history

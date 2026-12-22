@@ -1,11 +1,14 @@
 import {
+  HISTORY_BLOCK_MS,
+  blockRange,
+  historyBlocks,
   historyDayLabel,
   historyList,
   historyOverview,
   historySessionTarget,
+  monthNeedsBlock,
   toHistorySessions,
   weeklyAverage,
-  type HistoryProgress,
   type HistorySessionRow,
 } from '../historyScreen'
 import { dayOf, monthOf } from '../monthCalendar'
@@ -83,7 +86,9 @@ describe('toHistorySessions', () => {
     }
     const [overnight] = toHistorySessions([row(times)])
     expect(overnight.dateLabel).toBe('Wed, Nov 25')
-    const [quit] = toHistorySessions([row({ ...times, status: 'abandoned' })])
+    const [quit] = toHistorySessions([
+      row({ ...times, completedAt: undefined, status: 'abandoned' }),
+    ])
     expect(quit.dateLabel).toBe('Tue, Nov 24')
   })
 
@@ -123,29 +128,34 @@ describe('toHistorySessions', () => {
   it('sorts newest first, by the day each one counts', () => {
     const ids = toHistorySessions([
       row({ _id: 'early', startedAt: time(11, 20), completedAt: time(11, 26) }),
-      row({ _id: 'quit', status: 'abandoned', startedAt: time(11, 25, 18) }),
+      row({
+        _id: 'quit',
+        status: 'abandoned',
+        startedAt: time(11, 25, 18),
+        completedAt: undefined,
+      }),
       row({ _id: 'old', completedAt: time(11, 21) }),
     ]).map((s) => s.id)
     expect(ids).toEqual(['early', 'quit', 'old'])
   })
 })
 
-/** An athlete on three a week who finished at these times. */
-const progress = (
-  finishedAt: number[],
-  extra: Partial<HistoryProgress['history']> & { weeksOnPlan?: number } = {}
-): HistoryProgress => {
-  const { weeksOnPlan = 0, ...history } = extra
-  return {
-    weeksOnPlan,
-    history: { workoutsPerWeek: 3, finishedAt, unfinished: [], ...history },
-  }
-}
+/** A session per finish time, all of the current program. */
+const finishes = (times: number[], extra: Partial<HistorySessionRow> = {}) =>
+  times.map((completedAt, i) =>
+    row({ _id: `f${i}`, userProgramId: 'now', startedAt: completedAt, completedAt, ...extra })
+  )
+/** What History says to an athlete on three a week. */
+const overviewOf = (
+  rows: HistorySessionRow[],
+  extra: Partial<Parameters<typeof historyOverview>[0]> = {}
+) =>
+  historyOverview({ rows, plan: { userProgramId: 'now', workoutsPerWeek: 3 }, now: NOW, ...extra })
 
 describe('historyOverview', () => {
   it('counts this week, Sunday to Saturday, against the plan', () => {
     const heading = (...finished: number[]) =>
-      historyOverview(progress([time(11, 2), ...finished]), NOW)?.heading
+      overviewOf(finishes([time(11, 2), ...finished]))?.heading
     expect(heading(time(11, 21))).toBe('3 to go this week')
     expect(heading(time(11, 22))).toBe('1 of 3 this week')
     expect(heading(time(11, 22), time(11, 23), time(11, 25))).toBe('3 of 3 this week')
@@ -154,14 +164,38 @@ describe('historyOverview', () => {
     )
   })
 
+  const weekFrom = (month: number, sunday: number) =>
+    [1, 3, 6].map((later) => time(month, sunday + later))
+
   it('shows the streak from two weeks, and never a zero or a loss', () => {
-    const streak = (weeksOnPlan: number) =>
-      historyOverview(progress([time(11, 25)], { weeksOnPlan }), NOW)?.streak
-    expect([streak(0), streak(1), streak(2)]).toEqual([null, null, '2 weeks on plan'])
+    const streak = (...weeks: number[][]) => overviewOf(finishes(weeks.flat()))?.streak
+    expect([
+      streak([time(11, 25)]),
+      streak(weekFrom(11, 15)),
+      streak(weekFrom(11, 8), weekFrom(11, 15)),
+    ]).toEqual([null, null, '2 weeks on plan'])
+  })
+
+  it('keeps workouts from before the athlete started over, but not in the streak', () => {
+    const before = finishes([...weekFrom(11, 8), ...weekFrom(11, 15)], { userProgramId: 'old' })
+    const overview = overviewOf(before)
+    expect([overview?.streak, overview?.total]).toEqual([
+      null,
+      '6 workouts, 3 a week over the last full week',
+    ])
+  })
+
+  it('holds the streak while the program is paused', () => {
+    const rows = finishes([...weekFrom(10, 18), ...weekFrom(10, 25)])
+    const plan = { userProgramId: 'now', workoutsPerWeek: 3 }
+    expect(overviewOf(rows)?.streak).toBeNull()
+    expect(overviewOf(rows, { plan: { ...plan, pausedAt: time(11, 2) } })?.streak).toBe(
+      '2 weeks on plan'
+    )
   })
 
   it('says how many workouts there are and the average, once there is one', () => {
-    const total = (finished: number[]) => historyOverview(progress(finished), NOW)?.total
+    const total = (finished: number[]) => overviewOf(finishes(finished))?.total
     expect(total([time(11, 25)])).toBe('Your first workout is on the calendar.')
     expect(total([time(11, 23), time(11, 25)])).toBe('2 workouts')
     expect(total([time(11, 10), time(11, 16), time(11, 18), time(11, 25)])).toBe(
@@ -172,10 +206,7 @@ describe('historyOverview', () => {
   })
 
   it('counts each month by the day a workout finished', () => {
-    const overview = historyOverview(
-      progress([time(10, 31, 23, 59), time(11, 1, 0, 1), time(11, 25)]),
-      NOW
-    )
+    const overview = overviewOf(finishes([time(10, 31, 23, 59), time(11, 1, 0, 1), time(11, 25)]))
     expect([...(overview?.doneByMonth ?? [])]).toEqual([
       [monthOf(day(10, 31)), 1],
       [monthOf(day(11, 1)), 2],
@@ -184,21 +215,105 @@ describe('historyOverview', () => {
   })
 
   it('starts the calendar at an unfinished workout when that came first', () => {
-    const overview = historyOverview(
-      progress([time(11, 25)], {
-        unfinished: [{ id: 'quit', startedAt: time(11, 20) }],
-      }),
-      NOW
-    )
-    expect(overview?.firstDay).toBe(day(11, 20))
+    const quit = row({ status: 'abandoned', startedAt: time(11, 20), completedAt: undefined })
+    expect(overviewOf([...finishes([time(11, 25)]), quit])?.firstDay).toBe(day(11, 20))
   })
 
   it('has nothing to show when the only session is the one Today resumes', () => {
-    const only = progress([], {
-      unfinished: [{ id: 's1', startedAt: time(11, 25) }],
+    const only = [row({ status: 'in_progress', completedAt: undefined })]
+    expect(overviewOf(only, { resumableId: 's1' })).toBeNull()
+    expect(overviewOf(only)?.total).toBe('1 workout logged')
+  })
+
+  it('leaves out the total and the streak when some workouts did not load', () => {
+    const rows = finishes([...weekFrom(11, 8), ...weekFrom(11, 15), time(11, 25)])
+    expect(overviewOf(rows, { firstAt: time(3, 4) })).toMatchObject({
+      heading: '1 of 3 this week',
+      streak: null,
+      total: null,
+      firstDay: day(3, 4),
     })
-    expect(historyOverview(only, NOW, 's1')).toBeNull()
-    expect(historyOverview(only, NOW, null)?.total).toBe('1 workout logged')
+    // Not the empty screen, even when nothing else loaded
+    expect(overviewOf([], { firstAt: time(3, 4) })?.heading).toBe('3 to go this week')
+  })
+
+  describe('across clock changes and time zones', () => {
+    /** Reads every date where the athlete is. Changing TZ while tests run isn't reliable. */
+    const from = (timeZone: string) => {
+      const format = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+      })
+      const part = (date: Date, type: string) =>
+        Number(format.formatToParts(date.getTime()).find((p) => p.type === type)?.value)
+      const read = (name: 'getFullYear' | 'getMonth' | 'getDate', type: string, less = 0) =>
+        jest.spyOn(Date.prototype, name).mockImplementation(function (this: Date) {
+          return part(this, type) - less
+        })
+      read('getFullYear', 'year')
+      read('getMonth', 'month', 1)
+      read('getDate', 'day')
+    }
+    afterEach(() => jest.restoreAllMocks())
+
+    it('keeps a Saturday night workout in its own week after the clocks change', () => {
+      from('America/Los_Angeles')
+      // Two a week. The clocks go forward on Sunday, March 8, after a finish
+      // at 11:30 on Saturday night.
+      const rows = finishes(
+        ['2026-02-25T17:00Z', '2026-02-27T17:00Z', '2026-03-03T17:00Z', '2026-03-08T07:30Z'].map(
+          Date.parse
+        )
+      )
+      const overview = overviewOf(rows, {
+        plan: { userProgramId: 'now', workoutsPerWeek: 2 },
+        now: new Date('2026-03-09T19:00Z'),
+      })
+      expect(overview?.streak).toBe('2 weeks on plan')
+    })
+
+    it('moves a workout to its day where the athlete is now', () => {
+      const rows = finishes([Date.parse('2026-10-05T18:00Z'), Date.parse('2026-11-01T05:30Z')])
+      const month = 2026 * 12 + 10
+      const november = (timeZone: string) => {
+        from(timeZone)
+        const done = overviewOf(rows)?.doneByMonth.get(month) ?? 0
+        const listed = toHistorySessions(rows).filter((s) => monthOf(s.day) === month).length
+        jest.restoreAllMocks()
+        return [done, listed]
+      }
+      expect([november('America/Los_Angeles'), november('America/New_York')]).toEqual([
+        [0, 0],
+        [1, 1],
+      ])
+    })
+  })
+})
+
+describe('the blocks History loads in', () => {
+  it('run without a gap from the first workout to now', () => {
+    const first = time(1, 5)
+    const blocks = historyBlocks(first, NOW.getTime())
+    const ranges = blocks.map(blockRange)
+    expect(ranges[0].from <= first && ranges[ranges.length - 1].to > NOW.getTime()).toBe(true)
+    expect(ranges.slice(1).map((r) => r.from)).toEqual(ranges.slice(0, -1).map((r) => r.to))
+    expect(blocks).toHaveLength(5)
+  })
+
+  it('include the next one a day early, for a phone whose clock runs behind', () => {
+    const edge = 250 * HISTORY_BLOCK_MS
+    expect(historyBlocks(edge - 1000, edge - 1000)).toEqual([249, 250])
+    expect(historyBlocks(edge + 5, edge - 2 * 24 * 60 * 60 * 1000)).toEqual([249])
+  })
+
+  it('say which months need them', () => {
+    const [block] = historyBlocks(time(6, 15), time(6, 15))
+    const { from, to } = blockRange(block)
+    expect(monthNeedsBlock(monthOf(dayOf(from)), [block])).toBe(true)
+    expect(monthNeedsBlock(monthOf(dayOf(to)) + 2, [block])).toBe(false)
+    expect(monthNeedsBlock(monthOf(dayOf(from)), [])).toBe(false)
   })
 })
 
@@ -278,10 +393,10 @@ describe('historyList', () => {
     expect([list.title, ids(list)]).toEqual(['3 workouts in November', ['wed', 'sun', 'sat']])
   })
 
-  it('knows a month is still loading, and still names it', () => {
+  it('names a month that did not load without counting it', () => {
     const month = monthOf(day(10, 1))
-    expect(historyList({ ...base, month, sessions: undefined, done: 1 })).toMatchObject({
-      title: '1 workout in October',
+    expect(historyList({ ...base, month, sessions: undefined, done: null })).toMatchObject({
+      title: 'October',
       sessions: undefined,
     })
     expect(historyList({ ...base, month, sessions: [], done: 0 }).title).toBe('October')
@@ -299,6 +414,9 @@ describe('historyDayLabel', () => {
       'Saturday, November 21. 2 workouts done, 1 not finished.'
     )
     expect(historyDayLabel(day(11, 20), TODAY, [])).toBe('Friday, November 20. No workouts.')
+    expect(historyDayLabel(day(11, 20), TODAY, undefined)).toBe(
+      "Friday, November 20. These workouts didn't load."
+    )
   })
 })
 

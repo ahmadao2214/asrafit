@@ -17,10 +17,11 @@
  * Nothing is stored. The query recomputes this from the sessions, so there is
  * no counter that can drift.
  *
- * Days are bucketed with the athlete's current UTC offset
- * (`Date#getTimezoneOffset()`, minutes, positive west of UTC). A session done
- * within an hour of midnight on the far side of a DST change can land on the
- * neighbouring day, which only matters on a Saturday night.
+ * History counts on the device (`weeksOnPlanByDay`), where each session's own
+ * day is known. `weeksOnPlan` is the same count for the server, which only has
+ * the athlete's current UTC offset (`Date#getTimezoneOffset()`, minutes,
+ * positive west of UTC): a session done within an hour of midnight on the far
+ * side of a DST change can land on the neighbouring day.
  */
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
@@ -83,7 +84,7 @@ export function localDayArgs(now: Date = new Date()): {
   }
 }
 
-/** Consecutive weeks on plan, up to and including this week if it's on plan */
+/** `weeksOnPlanByDay` from timestamps, all read with one UTC offset. */
 export function weeksOnPlan({
   completedAt,
   workoutsPerWeek,
@@ -91,12 +92,35 @@ export function weeksOnPlan({
   timezoneOffsetMinutes,
   pausedAt,
 }: WeeksOnPlanInput): number {
-  if (completedAt.length === 0) return 0
+  const local = (timestamp: number) => toLocalDayNumber(timestamp, timezoneOffsetMinutes)
+  return weeksOnPlanByDay({
+    days: completedAt.map(local),
+    workoutsPerWeek,
+    today: dateToDayNumber(today),
+    pausedDay: pausedAt === undefined ? undefined : local(pausedAt),
+  })
+}
+
+/** Consecutive weeks on plan, up to and including this week if it's on plan */
+export function weeksOnPlanByDay({
+  days,
+  workoutsPerWeek,
+  today,
+  pausedDay,
+}: {
+  /** The local day number of each of the program's completed sessions */
+  days: readonly number[]
+  workoutsPerWeek: number
+  today: number
+  /** The day the program was paused, if it is paused now */
+  pausedDay?: number
+}): number {
+  if (days.length === 0) return 0
   const target = weeklyTarget(workoutsPerWeek)
 
   const perWeek = new Map<number, number>()
-  for (const ts of completedAt) {
-    const week = weekOf(toLocalDayNumber(ts, timezoneOffsetMinutes))
+  for (const day of days) {
+    const week = weekOf(day)
     perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
   }
 
@@ -104,9 +128,8 @@ export function weeksOnPlan({
   // count whatever dates the caller sends
   const weeks = [...perWeek.keys()].sort((a, b) => a - b)
   const firstWeek = weeks[0]
-  const currentWeek = weekOf(dateToDayNumber(today))
-  const pausedWeek =
-    pausedAt === undefined ? Infinity : weekOf(toLocalDayNumber(pausedAt, timezoneOffsetMinutes))
+  const currentWeek = weekOf(today)
+  const pausedWeek = pausedDay === undefined ? Infinity : weekOf(pausedDay)
   // A short week ends the run once it's over, unless the program was paused.
   // Sessions dated after "today" (clock skew) still count.
   const ends = (week: number) => week < currentWeek && week < pausedWeek

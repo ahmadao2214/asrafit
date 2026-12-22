@@ -3,6 +3,8 @@ import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { slotKey } from './blockCompletion'
 import { advanceFinishedWorkout } from './userPrograms'
+import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
+import { weeklyTarget } from '../lib/weeksOnPlan'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion } from './programCompletion'
 import { startDoseProfile } from './startPlan'
@@ -494,45 +496,86 @@ export const getHistory = query({
   handler: async (ctx, args) => loadHistory(ctx, await getContinuityUser(ctx), args.limit || 20),
 })
 
-/** The longest a month's grid can be: six weeks, plus a day for clock changes. */
-const MAX_HISTORY_RANGE_MS = 43 * 24 * 60 * 60 * 1000
+/**
+ * What History needs before it loads any workouts: where they begin, and the
+ * plan its streak and weekly target count against. Reads no exercise logs, so
+ * its cost doesn't grow with the athlete's history. Null with no program.
+ */
+export const getHistoryOutline = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await getContinuityUser(ctx)
+    if (!user) return null
+    const program = await ctx.db
+      .query('user_programs')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .first()
+    if (!program) return null
+
+    const finished = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_completedAt_startedAt', (q) =>
+        q.eq('userId', user._id).gte('completedAt', 0)
+      )
+      .first()
+    const started = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_completedAt_startedAt', (q) =>
+        q.eq('userId', user._id).eq('completedAt', undefined)
+      )
+      .first()
+    const starts = [finished?.completedAt, started?.startedAt].filter((t) => t !== undefined)
+
+    const intake = program.intakeResponseId ? await ctx.db.get(program.intakeResponseId) : null
+    return {
+      userProgramId: program._id,
+      workoutsPerWeek: weeklyTarget(
+        intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3)
+      ),
+      pausedAt: program.pausedAt,
+      /** When the first session sits on the calendar. Null with none. */
+      firstAt: starts.length > 0 ? Math.min(...starts) : null,
+    }
+  },
+})
 
 /**
- * The athlete's sessions between two instants, for one month of History's
- * calendar: finished ones by when they finished, the rest by when they
- * started. Light rows only, with no exercise log. `from` is included and `to`
- * is not. Unlike `getHistory` it has no limit on how far back it reads.
+ * The athlete's sessions between two instants, for History: finished ones by
+ * when they finished, the rest by when they started. Light rows only, with no
+ * exercise log. `from` is included and `to` is not. No limit on how far back
+ * it reads, but one call covers one block of History at most, which keeps it
+ * well inside what a query may read.
  */
 export const getHistoryRange = query({
   args: { from: v.number(), to: v.number() },
   handler: async (ctx, { from, to }) => {
     const user = await getContinuityUser(ctx)
     if (!user || !(to > from)) return []
-    const end = Math.min(to, from + MAX_HISTORY_RANGE_MS)
+    const end = Math.min(to, from + HISTORY_BLOCK_MS)
 
     const finished = await ctx.db
       .query('gpp_workout_sessions')
-      .withIndex('by_user_completedAt', (q) =>
+      .withIndex('by_user_completedAt_startedAt', (q) =>
         q.eq('userId', user._id).gte('completedAt', from).lt('completedAt', end)
       )
       .collect()
     const started = await ctx.db
       .query('gpp_workout_sessions')
-      .withIndex('by_user_startedAt', (q) =>
-        q.eq('userId', user._id).gte('startedAt', from).lt('startedAt', end)
+      .withIndex('by_user_completedAt_startedAt', (q) =>
+        q
+          .eq('userId', user._id)
+          .eq('completedAt', undefined)
+          .gte('startedAt', from)
+          .lt('startedAt', end)
       )
       .collect()
 
-    const rows = [
-      ...finished.filter((s) => s.status === 'completed'),
-      // A finished session with no finish time counts from its start
-      ...started.filter((s) => s.status !== 'completed' || s.completedAt === undefined),
-    ]
     return Promise.all(
-      rows.map(async (s) => {
+      [...finished, ...started].map(async (s) => {
         const template = s.templateSnapshot ? null : await ctx.db.get(s.templateId)
         return {
           _id: s._id,
+          userProgramId: s.userProgramId,
           templateId: s.templateId,
           status: s.status,
           startedAt: s.startedAt,

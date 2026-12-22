@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { fireEvent, render, within } from '@testing-library/react-native'
+import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { monthGrid, monthOf } from '../../../lib/monthCalendar'
@@ -17,6 +17,7 @@ const day = (date: string) => `calendar-day-${dateToDayNumber(date)}`
 
 function Calendar({ scale = 1, ...props }: Partial<MonthCalendarProps> & { scale?: number }) {
   const [month, setMonth] = useState(DECEMBER)
+  const [choosing, setChoosing] = useState(false)
   return (
     <TamaguiProvider config={config}>
       <TextScalePreview scale={scale}>
@@ -26,13 +27,15 @@ function Calendar({ scale = 1, ...props }: Partial<MonthCalendarProps> & { scale
             firstDay={FIRST}
             month={month}
             onChangeMonth={setMonth}
+            choosing={choosing}
+            onChoosing={setChoosing}
             selectedDay={null}
             onSelectDay={() => {}}
             onReturn={() => setMonth(DECEMBER)}
             returnLabel="This week"
             marksOf={() => []}
             doneIn={() => 0}
-            labelOf={(d, marks) => `day ${d}, ${marks.length} marks`}
+            labelOf={(d, marks) => `day ${d}, ${marks?.length ?? 'unknown'} marks`}
             {...props}
           />
         </SystemThemeProvider>
@@ -118,6 +121,79 @@ describe('MonthCalendar', () => {
     } finally {
       jest.useRealTimers()
     }
+  })
+
+  describe('a swipe still settling', () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => jest.useRealTimers())
+
+    /** The calendar on October, with a swipe to September just let go. */
+    const swiping = (props: Partial<MonthCalendarProps> = {}) => {
+      const view = render(<Calendar {...props} />)
+      fireEvent.press(view.getByTestId('calendar-previous'))
+      fireEvent.press(view.getByTestId('calendar-previous'))
+      act(() => jest.advanceTimersByTime(1000))
+      const pager = view.getByTestId('calendar-pager')
+      const width = view.getByTestId('calendar-page').props.style.width as number
+      const first = monthOf(props.firstDay ?? FIRST)
+      const scrollTo = (month: number) =>
+        fireEvent.scroll(pager, {
+          nativeEvent: { contentOffset: { x: (month - first) * width, y: 0 } },
+        })
+      fireEvent(pager, 'scrollBeginDrag')
+      scrollTo(DECEMBER - 3)
+      return { view, scrollTo }
+    }
+    const title = (view: ReturnType<typeof render>) => view.getByTestId('calendar-title')
+
+    it('gives way to This week', () => {
+      const { view, scrollTo } = swiping()
+      fireEvent.press(view.getByTestId('calendar-return'))
+      scrollTo(DECEMBER)
+      act(() => jest.advanceTimersByTime(2000))
+      expect(title(view)).toHaveTextContent('December 2026')
+    })
+
+    it('gives way to an earlier first month, and stays on the month shown', () => {
+      const { view } = swiping()
+      view.rerender(<Calendar firstDay={FIRST - 90} />)
+      act(() => jest.advanceTimersByTime(2000))
+      expect(title(view)).toHaveTextContent('October 2026')
+    })
+
+    it('counts from where it stops when it interrupts a turn', () => {
+      const { view, scrollTo } = swiping()
+      fireEvent.press(view.getByTestId('calendar-return'))
+      // Caught on the way back, and let go on November
+      fireEvent(view.getByTestId('calendar-pager'), 'scrollBeginDrag')
+      scrollTo(DECEMBER - 1)
+      act(() => jest.advanceTimersByTime(200))
+      expect(title(view)).toHaveTextContent('November 2026')
+    })
+  })
+
+  it('never calls a day empty when its month did not load', () => {
+    const view = render(<Calendar marksOf={() => undefined} doneIn={() => null} />)
+    expect(view.getByTestId(day('2026-12-17')).props.accessibilityLabel).toBe(
+      `day ${TODAY}, unknown marks`
+    )
+    fireEvent.press(view.getByTestId('calendar-choose-month'))
+    const december = view.getByRole('button', { name: 'December 2026, not loaded' })
+    // Native reads the state, the web only this attribute
+    expect(december.props['aria-pressed'] ?? december.props.accessibilityState).toBeTruthy()
+  })
+
+  it('draws two crosses finished since the last visit, and holds both back until then', () => {
+    const marks: CalendarMark[] = ['a', 'b', 'c'].map((id) => ({ id, day: TODAY, status: 'done' }))
+    const drawing = (crossOff: MonthCalendarProps['crossOff']) => {
+      const view = render(<Calendar marksOf={() => marks} crossOff={crossOff} />)
+      const hidden = { includeHiddenElements: true }
+      const count = view.queryAllByTestId('calendar-cross-drawing', hidden).length
+      view.unmount()
+      return count
+    }
+    expect(drawing({ sessionIds: ['a', 'b'], drawing: false })).toBe(0)
+    expect(drawing({ sessionIds: ['a', 'b'], drawing: true })).toBe(2)
   })
 
   it('lists every month, newest year first, with what each finished', () => {

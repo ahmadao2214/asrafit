@@ -22,7 +22,7 @@ import { anchorsAfterCheckIn } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
 import { endAccessUnlessEligible } from './assistantAccess'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
-import { weeklyTarget, weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
+import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
@@ -265,17 +265,13 @@ export const getProgressSummary = query({
 
     if (!program) return null
 
-    // Every session the athlete has. Starting over keeps the old program's
-    // sessions, and History's calendar shows them, so its totals count them
-    // too. Everything else here is about the current program.
-    const allSessions = await ctx.db
+    // Get completed sessions
+    const sessions = await ctx.db
       .query('gpp_workout_sessions')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
       .collect()
 
-    const completedSessions = allSessions.filter(
-      (s) => s.userProgramId === program._id && s.status === 'completed'
-    )
+    const completedSessions = sessions.filter((s) => s.status === 'completed')
     const localDay =
       args.today && /^\d{4}-\d{2}-\d{2}$/.test(args.today)
         ? {
@@ -309,7 +305,6 @@ export const getProgressSummary = query({
     // Get intake record for training days per week
     const intake = program.intakeResponseId ? await ctx.db.get(program.intakeResponseId) : null
     const trainingDaysPerWeek = intake?.preferredTrainingDaysPerWeek ?? 3
-    const workoutsPerWeek = intake?.selectedTrainingDays?.length || trainingDaysPerWeek
 
     // Calculate weeks and blocks completed
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
@@ -341,24 +336,10 @@ export const getProgressSummary = query({
       // (lib/weeksOnPlan). user_progress is never written, so it isn't read.
       weeksOnPlan: weeksOnPlan({
         completedAt: completedSessions.map((s) => s.completedAt ?? s.startedAt),
-        workoutsPerWeek,
+        workoutsPerWeek: intake?.selectedTrainingDays?.length || trainingDaysPerWeek,
         ...localDay,
         pausedAt: program.pausedAt,
       }),
-
-      // What History counts from (lib/historyScreen). Times, not counts per
-      // day: the app puts each one on the athlete's own day, clock changes
-      // included, so the totals always match the calendar it draws.
-      history: {
-        workoutsPerWeek: weeklyTarget(workoutsPerWeek),
-        finishedAt: allSessions
-          .filter((s) => s.status === 'completed')
-          .map((s) => s.completedAt ?? s.startedAt)
-          .sort((a, b) => a - b),
-        unfinished: allSessions
-          .filter((s) => s.status !== 'completed')
-          .map((s) => ({ id: s._id, startedAt: s.startedAt })),
-      },
 
       // Pause status
       isPaused: !!program.pausedAt,

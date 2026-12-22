@@ -1,68 +1,73 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CrossOff } from '../components/calendar/MonthCalendar'
-import { CROSS_OFF_MS } from '../components/calendar/CalendarMarks'
+import { crossOffMs } from '../components/calendar/CalendarMarks'
 import { crossedOffStore } from '../lib/crossedOffStorage'
 import { useReducedMotion } from './useReducedMotion'
 
 /**
  * The one moment on History (#260): the first time the athlete sees a workout
- * they finished today, its cross draws itself. `sessionId` is that workout,
- * or null when there is none. It plays once per workout on this device, only
- * while the screen is in front of them, and never under Reduce Motion.
+ * they finished today, its cross draws itself. `sessionIds` are the workouts
+ * finished today. It plays once per workout on this device, only while the
+ * calendar is in front of them, and never under Reduce Motion. Two finished
+ * since the last visit are crossed off one after the other.
  *
- * Until it plays the cross is held back, so it can't show and then redraw.
+ * Until it plays a cross is held back, so it can't show and then redraw.
  */
 export function useCrossOff({
   athleteId,
-  sessionId,
+  sessionIds,
   visible,
 }: {
   athleteId: string | undefined
-  sessionId: string | null
-  /** The screen is focused and the day is on it. */
+  sessionIds: readonly string[]
+  /** The calendar itself is on screen, on today's month. */
   visible: boolean
 }): CrossOff | null {
   const reduced = useReducedMotion()
-  // What this device last crossed off, once it has been read for this athlete
-  const [last, setLast] = useState<{
+  // What this device has crossed off, once it has been read for this athlete.
+  // `unknown` can't be read: skip the moment rather than play it on every visit.
+  const [seen, setSeen] = useState<{
     athleteId: string
-    sessionId: string | null
+    sessionIds: readonly string[] | 'unknown'
   }>()
-  const [drawing, setDrawing] = useState<string | null>(null)
-  // Unreadable: skip the moment rather than risk playing it on every visit
-  const [unknown, setUnknown] = useState(false)
+  const [drawing, setDrawing] = useState<readonly string[]>([])
 
   useEffect(() => {
     if (!athleteId) return
     let active = true
     void crossedOffStore.read(athleteId).then((value) => {
-      if (!active) return
-      setUnknown(value === 'unknown')
-      setLast({ athleteId, sessionId: value })
+      if (active) setSeen({ athleteId, sessionIds: value })
     })
     return () => {
       active = false
     }
   }, [athleteId])
 
-  const known = last !== undefined && last.athleteId === athleteId
-  const due = known && !unknown && sessionId !== null && last.sessionId !== sessionId
+  const key = sessionIds.join(' ')
+  const known = seen !== undefined && seen.athleteId === athleteId ? seen.sessionIds : null
+  // Still to play. All of today's until the device has answered.
+  const due = useMemo(
+    () => (key && known !== 'unknown' ? key.split(' ').filter((id) => !known?.includes(id)) : []),
+    [key, known]
+  )
 
   useEffect(() => {
-    if (!due || !visible || reduced === null || !athleteId) return
-    setLast({ athleteId, sessionId })
-    void crossedOffStore.write(athleteId, sessionId)
-    if (!reduced) setDrawing(sessionId)
-  }, [due, visible, reduced, athleteId, sessionId])
+    if (!athleteId || !known || due.length === 0 || !visible || reduced === null) return
+    const today = key.split(' ')
+    setSeen({ athleteId, sessionIds: today })
+    void crossedOffStore.write(athleteId, today)
+    if (!reduced) setDrawing(due)
+  }, [athleteId, known, due, visible, reduced, key])
 
   useEffect(() => {
-    if (!drawing) return
-    const timer = setTimeout(() => setDrawing(null), CROSS_OFF_MS)
+    if (drawing.length === 0) return
+    const timer = setTimeout(() => setDrawing([]), crossOffMs(drawing.length))
     return () => clearTimeout(timer)
   }, [drawing])
 
-  if (sessionId === null || reduced === true) return null
-  if (drawing === sessionId) return { sessionId, drawing: true }
-  if (athleteId && (!known || due)) return { sessionId, drawing: false }
-  return null
+  return useMemo(() => {
+    if (reduced === true) return null
+    if (drawing.length > 0) return { sessionIds: drawing, drawing: true }
+    return athleteId && due.length > 0 ? { sessionIds: due, drawing: false } : null
+  }, [reduced, drawing, athleteId, due])
 }

@@ -14,7 +14,10 @@ type Session = {
   snapshot?: boolean
 }
 
-async function setup(sessions: Session[]) {
+async function setup(
+  sessions: Session[],
+  { selectedTrainingDays, pausedAt }: { selectedTrainingDays?: number[]; pausedAt?: number } = {}
+) {
   const t = convexTest(schema, modules)
   await t.run(async (ctx) => {
     const sportId = await ctx.db.insert('sports', { name: 'Basketball', gppCategoryId: 2 })
@@ -30,6 +33,7 @@ async function setup(sessions: Session[]) {
         sportId,
         yearsOfExperience: 2,
         preferredTrainingDaysPerWeek: 3,
+        selectedTrainingDays,
         assignedGppCategoryId: 2,
         assignedSkillLevel: 'Moderate',
         intakeType: 'initial',
@@ -46,6 +50,7 @@ async function setup(sessions: Session[]) {
         phaseStartDate: 0,
         createdAt: 0,
         updatedAt: 0,
+        pausedAt,
       })
       return { userId, userProgramId }
     }
@@ -93,6 +98,44 @@ async function setup(sessions: Session[]) {
   return { t, me: t.withIdentity({ subject: 'clerk_me' }) }
 }
 
+describe('getHistoryOutline', () => {
+  it('says where History begins, whichever kind of session came first', async () => {
+    const finished = {
+      startedAt: at('2026-10-06T09:00:00Z'),
+      completedAt: at('2026-10-06T10:00:00Z'),
+    }
+    const quit = { startedAt: at('2026-09-01T09:00:00Z'), status: 'abandoned' as const }
+    const firstAt = async (sessions: Session[]) => {
+      const { me } = await setup(sessions)
+      return (await me.query(api.gppWorkoutSessions.getHistoryOutline, {}))?.firstAt
+    }
+    expect([await firstAt([finished]), await firstAt([finished, quit])]).toEqual([
+      finished.completedAt,
+      quit.startedAt,
+    ])
+    expect(await firstAt([])).toBeNull()
+  })
+
+  it('gives the plan the streak counts against', async () => {
+    const { me } = await setup([], { selectedTrainingDays: [1, 3, 5, 6], pausedAt: 5 })
+    expect(await me.query(api.gppWorkoutSessions.getHistoryOutline, {})).toEqual({
+      userProgramId: expect.any(String),
+      workoutsPerWeek: 4,
+      pausedAt: 5,
+      firstAt: null,
+    })
+    const plain = await setup([])
+    expect(await plain.me.query(api.gppWorkoutSessions.getHistoryOutline, {})).toMatchObject({
+      workoutsPerWeek: 3,
+    })
+  })
+
+  it('is null when signed out', async () => {
+    const { t } = await setup([])
+    expect(await t.query(api.gppWorkoutSessions.getHistoryOutline, {})).toBeNull()
+  })
+})
+
 const november = {
   from: at('2026-11-01T00:00:00Z'),
   to: at('2026-12-06T00:00:00Z'),
@@ -110,6 +153,7 @@ describe('getHistoryRange', () => {
     expect(rows).toEqual([
       {
         _id: expect.any(String),
+        userProgramId: expect.any(String),
         templateId: expect.any(String),
         status: 'completed',
         startedAt: at('2026-11-10T09:00:00Z'),
@@ -185,10 +229,10 @@ describe('getHistoryRange', () => {
     expect([row.name, row.phase]).toEqual(['Upper Push/Pull', 'SPP'])
   })
 
-  it('never reads more than a month of days, and nothing for a backwards range', async () => {
+  it('never reads more than one block, and nothing for a backwards range', async () => {
     const { me } = await setup([
       { startedAt: november.from, completedAt: november.from + DAY },
-      { startedAt: november.from, completedAt: november.from + 60 * DAY },
+      { startedAt: november.from, completedAt: november.from + 90 * DAY },
     ])
     const ask = (from: number, to: number) =>
       me.query(api.gppWorkoutSessions.getHistoryRange, { from, to })

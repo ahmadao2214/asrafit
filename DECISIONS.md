@@ -6,6 +6,7 @@ Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-21 · Azhar · History is a month calendar the athlete crosses off, with no line through the streak. Weeks run Sunday to Saturday everywhere, weeks on plan included (#236, #260, `docs/training-calendar/SPEC.md`).
 - 2026-12-21 · Lead · A workout sits on the day it finished, on the calendar and in its review; the review used the start before · the two must agree, and weeks on plan already counts the finish. An unfinished one sits on the day it started.
+- 2026-12-21 · Lead · History loads every workout up front in fixed twelve-week blocks and counts on the device, instead of a query per month beside a summary of everything · days stay right after travel and clock changes, no read grows with the athlete's history, and one failed block can't take the screen down (Astra review of #456).
 - 2026-12-21 · Lead · History's total counts every workout, also from before starting over, and the streak only the current program's · the calendar shows them all, and the plan's target belongs to one program.
 - 2026-12-21 · Azhar · A finished workout shows once on the calendar, on the day it was done, and leaves its planned day free. A plan week keeps its planned dates (#266, `docs/profile-progression/TRAINING_DAYS.md`).
 - 2026-12-21 · Azhar · Show athlete names on a private founder page at app.asrafit.app/founders, for the two founders only · tapping a count should show who is behind it. Names are joined on our server and never sent to PostHog.
