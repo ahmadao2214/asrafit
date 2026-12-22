@@ -446,3 +446,4 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-22 · Builder · #385 · After any level change, check-ins included, a finished or open workout keeps its slot at the level it was started at. Before, a promotion made that program's finished workouts look undone in the calendar. Nothing is rewritten: the saved session holds the slot when the plan is read.
 - 2026-12-22 · Azhar · One accent, Ember, for every sport in both schemes, on neutral boards. Each sport keeps its own court, mark and words. This replaces the color-per-sport themes and the toggle proposed in #235.
 - 2026-12-22 · Azhar · The app icon and launch art keep their copper F until the next planned native build, so the color change ships over the air.
+- 2026-12-22 · Azhar · The Bun unit test job may take 60 seconds instead of 45. In 26 recent runs it took 25 to 49 seconds for the same tests, depending on the GitHub machine, and 7 went over 45. Every test still runs.

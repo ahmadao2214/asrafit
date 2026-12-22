@@ -37,7 +37,7 @@ jobs:
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Run Bun unit tests (budgeted)
-        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Bun)" --max-seconds 45 -- bun run test:unit --randomize
+        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Bun)" --max-seconds 60 -- bun run test:unit --randomize
 
   # Jest: components and screens (jest-expo), plus the Node tests listed in
   # scripts/ci/node-test-split.cjs. Four shards in parallel, transform cache kept.

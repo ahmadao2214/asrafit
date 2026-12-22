@@ -168,7 +168,7 @@ describe('CI workflow speed and budgets', () => {
     expect(bun.name).toBe('Unit tests (Bun)')
     const bunRun = bun.steps.find((s) => (s.run || '').includes('test:unit'))
     expect(bunRun.run).toContain('run-budgeted.mjs')
-    expect(bunRun.run).toContain('--max-seconds 45 -- bun run test:unit --randomize')
+    expect(bunRun.run).toContain('--max-seconds 60 -- bun run test:unit --randomize')
 
     const rn = checks.jobs['unit-rn']
     expect(rn.name).toBe('Unit tests (Jest RN ${{ matrix.shard }}/4)')
