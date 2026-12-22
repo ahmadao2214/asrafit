@@ -2,9 +2,9 @@ import React, { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Image, type HostInstance } from 'react-native'
 import { WelcomeMarkContext } from '../../launch/LaunchContext'
-import { XStack, YStack } from 'tamagui'
+import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { APP_NAME, APP_WORDMARK } from '../../../lib/appName'
-import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { DEFAULT_SPORT, LAUNCH_COPPER, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
 import {
   ActionButton,
@@ -141,7 +141,10 @@ function SplashScreenInner({
         >
           {tagline === SPLASH_TAGLINE ? (
             <>
-              <Supporting color="marker" opacity={1}>
+              <Supporting
+                color={direction === 'mark' ? (LAUNCH_COPPER[scheme] as ColorTokens) : 'marker'}
+                opacity={1}
+              >
                 {TAGLINE_LEAD}
               </Supporting>{' '}
               {TAGLINE_CLOSE}

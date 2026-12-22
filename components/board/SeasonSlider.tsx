@@ -70,6 +70,8 @@ export const EDGE_FADE = 18
  * read (phase names, week numbers) keep the muted 0.72, which clears AA on
  * every board; the marks are drawn fainter.
  */
+/** An unlocked phase you aren't looking at. Every phase ink stays at 3:1 on the board. */
+export const RESTING_RAIL = 0.8
 const LOCKED_TEXT = MUTED_ALPHA
 const LOCKED_RAIL = { active: 0.44, rest: 0.28 } as const
 const LOCKED_TICK = 0.36
@@ -233,7 +235,7 @@ function TapeArt({
             : LOCKED_RAIL.rest
           : isActive
             ? 1
-            : MUTED_ALPHA
+            : RESTING_RAIL
         const labelOpacity = phase.locked ? LOCKED_TEXT : isActive ? 1 : MUTED_ALPHA
         const label = boardLettering(phase.word)
         const hatches = phase.locked

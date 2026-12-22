@@ -5,15 +5,7 @@
  * The renderer takes these as a uniform (`FigureRenderer.setPalette`), so a sport, scheme or
  * earned-kit change never recompiles a shader.
  */
-import {
-  HUE,
-  maxChroma,
-  resolveSportSlug,
-  sportTheme,
-  type Scheme,
-  type Sport,
-} from '../sportTokens'
-import { oklchToHex } from '../oklch'
+import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../sportTokens'
 
 export interface FigurePalette {
   /** True on the Whiteboard (dry-erase wash, dark ink lines); false on the Chalkboard. */
@@ -57,9 +49,6 @@ export const FILL_SLOTS = [
 
 /** Floats in the packed Palette uniform: 12 vec4f (192 bytes). */
 export const PALETTE_FLOATS = 48
-
-/** Below this composited OKLab distance from the skin, a jersey is boosted to its sport's hue. */
-export const JERSEY_MIN_DELTA_E = 0.105
 
 /** Above this sRGB luma, a fill's seams are charcoal on the Chalkboard (white shoes, socks). */
 export const DARK_SEAM_LUMA = 0.85
@@ -129,9 +118,8 @@ export function jerseySkinDeltaE(
 }
 
 /**
- * The figure's colours for a sport (slug, display name or legacy alias) on a scheme. A jersey
- * too close to the skin (the warm and tan sports on the Chalkboard) is lifted to its sport's own
- * hue at full lightness, with slate shorts; `overrides` (earned kit) apply last.
+ * The figure's colours for a sport (slug, display name or legacy alias) on a scheme:
+ * the accent as the kit, with `overrides` (earned kit) applied last.
  */
 export function deriveFigurePalette(
   sport: Sport | string,
@@ -145,23 +133,6 @@ export function deriveFigurePalette(
   const marker = theme.marker.hex
   const skin = dark ? '#eab992' : '#dfaa82'
 
-  const rawTop = lerpHex(marker, '#ffffff', dark ? 0.14 : 0.08)
-  const needsBoost =
-    jerseySkinDeltaE({ bg, top: rawTop, skin, lightBg: !dark }) < JERSEY_MIN_DELTA_E
-  let top: string
-  let shorts: string
-  let sole: string
-  if (!needsBoost) {
-    top = rawTop
-    shorts = lerpHex(marker, dark ? '#110c08' : '#1a1613', dark ? 0.48 : 0.34)
-    sole = marker
-  } else {
-    const h = HUE[slug]
-    top = oklchToHex(0.68, 0.96 * maxChroma(0.68, h), h)
-    shorts = dark ? '#303642' : '#282d38'
-    sole = top
-  }
-
   return {
     lightBg: !dark,
     bg,
@@ -169,10 +140,10 @@ export function deriveFigurePalette(
     inner: dark ? theme.chalk.hex : theme.ink.hex,
     ground: dark ? '#3a332b' : '#b8afa4',
     skin,
-    top: overrides?.top ?? top,
-    shorts: overrides?.shorts ?? shorts,
+    top: overrides?.top ?? lerpHex(marker, '#ffffff', dark ? 0.14 : 0.08),
+    shorts: overrides?.shorts ?? lerpHex(marker, dark ? '#110c08' : '#1a1613', dark ? 0.48 : 0.34),
     shoe: overrides?.shoe ?? '#ffffff',
-    sole: overrides?.sole ?? sole,
+    sole: overrides?.sole ?? marker,
     sock: overrides?.sock ?? '#f8f4ee',
     load: dark ? '#9a9186' : '#58524b',
     handle: dark ? '#c4bcb0' : '#7a746c',
