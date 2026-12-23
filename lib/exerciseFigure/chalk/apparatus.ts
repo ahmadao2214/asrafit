@@ -1195,22 +1195,19 @@ function venue(m: Geometry, kind: SportVenue): void {
       slab(m, [0, 2.92, 0.02], [0.03, 0.4, 0.02], MAT_FRAME)
       // Each pedal is a wedge that rises along Y, under a raised heel.
       for (const [x, y] of pedals) {
-        // Its corners by side, front or back, and bottom or top.
-        const corners = [
-          [-1, 0, 0],
-          [1, 0, 0],
-          [1, 1, 0],
-          [-1, 1, 0],
-          [1, 1, 1],
-          [-1, 1, 1],
-        ].map(([side, back, up]): Vec3 => [x + side * 0.06, y - 0.05 + back * 0.22, up * 0.17])
+        // For each side: its front foot, its back foot and its top.
+        const at = [x - 0.06, x + 0.06].flatMap((sx): Vec3[] => [
+          [sx, y - 0.05, 0],
+          [sx, y + 0.17, 0],
+          [sx, y + 0.17, 0.17],
+        ])
         for (const face of [
-          [0, 1, 4, 5],
-          [2, 3, 5, 4],
-          [1, 2, 4],
-          [3, 0, 5],
+          [0, 3, 5, 2],
+          [4, 1, 2, 5],
+          [3, 4, 5],
+          [1, 0, 2],
         ]) {
-          const pts = face.map((k) => corners[k])
+          const pts = face.map((k) => at[k])
           const n = unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])))
           const [a, b, c, d = c] = pts.map((p) => m.vertex(p, n, [BONE_ENV, BONE_ENV, 0], MAT_NAVY))
           // Even: the GPU takes 16-bit indices in pairs.
