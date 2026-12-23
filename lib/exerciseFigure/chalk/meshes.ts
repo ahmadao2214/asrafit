@@ -79,7 +79,7 @@ export function meshesForClip(clip: ClipConsts, athlete: Athlete = 'standard') {
 /** The two held pieces of a sequence that swaps them, which share a bone: only one is drawn. */
 export function swappedMeshes(clip: ClipConsts) {
   return {
-    first: (primary ??= unpack(bell)),
-    then: equipment({ ...clip, prop2: null, env: null }).buffers(),
+    opening: (primary ??= unpack(bell)),
+    own: equipment({ ...clip, prop2: null, env: null }).buffers(),
   }
 }

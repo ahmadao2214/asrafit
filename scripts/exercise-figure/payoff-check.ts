@@ -160,8 +160,8 @@ function strikers(skin: Skin, by: Striker): number[] {
     const [a, , , part] = skin.bytes.subarray(k * VERTEX_BYTES + 32, k * VERTEX_BYTES + 36)
     if (by === 'gear') return a === BONE_PROP
     const name = JOINT_NAMES[a] ?? ''
-    if (by === 'boot') return skin.mesh.v[k * VERTEX_FLOATS + 3] > 2.5 && /_r$/.test(name)
-    return (part === 1 || part === 2) && (by === 'hands' || /_r$/.test(name))
+    if (by === 'boot') return skin.mesh.v[k * VERTEX_FLOATS + 3] > 2.5 && name.endsWith('_r')
+    return (part === 1 || part === 2) && (by === 'hands' || name.endsWith('_r'))
   }
   const out: number[] = []
   const { i } = skin.mesh
@@ -255,7 +255,7 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
         spec.by !== 'gear'
           ? body
           : player.consts.opens
-            ? swappedMeshes(player.consts).then
+            ? swappedMeshes(player.consts).own
             : meshesForClip(player.consts, athlete)[1]
       )
       const frames: { t: number; feet: Record<'l' | 'r', Vec3> }[] = []
@@ -279,8 +279,9 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
             const d = sub(palm, held.at)
             const [x, y, z] = held.axes.map((a) => dot(d, a))
             const g = (grips[s] ??= { z: [], r: [] })
-            if (sport === 'weightlifting') (g.z.push(x), g.r.push(Math.hypot(y, z - 0.20195)))
-            else (g.z.push(z), g.r.push(Math.hypot(x, y)))
+            const bar = sport === 'weightlifting'
+            g.z.push(bar ? x : z)
+            g.r.push(bar ? Math.hypot(y, z - 0.20195) : Math.hypot(x, y))
           }
       }
       // The finish and both its joins are judged. The opening moves and the stance the athlete
@@ -328,9 +329,15 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
         const fine = make()
         let t = 0
         const block = () => fine.player.packed(fine.t + t)
-        while (t < struck - 0.05) (block(), (t += FRAME))
+        while (t < struck - 0.05) {
+          block()
+          t += FRAME
+        }
         let at = block()
-        while (fine.player.getPhaseInfo().beat !== spec.strike) ((t += 1 / 960), (at = block()))
+        while (fine.player.getPhaseInfo().beat !== spec.strike) {
+          t += 1 / 960
+          at = block()
+        }
         const tris = strikers(skin, spec.by)
         const cm =
           spec.by === 'hands'

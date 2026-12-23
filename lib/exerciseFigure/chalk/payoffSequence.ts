@@ -447,8 +447,9 @@ const DIRECTIONS = {
         [0, 0.9],
         [0.9, 1.2],
         [1.3, 0.75],
-        [2.1, 0],
-        [2.7, -0.3],
+        [1.75, 0.6],
+        [2.25, -0.25],
+        [2.7, -0.25],
       ]),
       track([
         [0, 1.05],
@@ -707,10 +708,12 @@ const hop = track([
 ])
 const hopping: Track = (t) => hop(t % HOP)
 /** Joins the squat on its way up, at the same knee bend and hip height. */
+/** The feet hop in to the jump's width: without `hop` they are dragged there across the floor. */
 const JUMP_IN = {
   clip: 'jump_squat',
   at: 1.36,
   blend: 0.28,
+  hop: 0.05,
   cameraAt: 1.28,
   cameraBlend: 0.72,
 } as const
@@ -780,6 +783,7 @@ const OPENERS = {
         clip: 'woodchop',
         at: 1.15,
         blend: 0.4,
+        hop: 0.03,
         cameraAt: 1.1,
         cameraBlend: 0.7,
         time: track([
@@ -804,6 +808,7 @@ const OPENERS = {
         clip: 'broad_jump',
         at: 1.36,
         blend: 0.26,
+        hop: 0.04,
         cameraAt: 1.28,
         cameraBlend: 0.7,
         // Still in flight as the next move takes over.
@@ -1317,6 +1322,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
         clip: 'woodchop',
         at: 1.15,
         blend: 0.4,
+        hop: 0.03,
         cameraAt: 1.1,
         cameraBlend: 0.7,
         time: track([
@@ -1381,6 +1387,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
         clip: 'broad_jump',
         at: 1.36,
         blend: 0.26,
+        hop: 0.04,
         cameraAt: 1.28,
         cameraBlend: 0.7,
         time: track([
@@ -2129,7 +2136,7 @@ export function createPayoffSequencePlayer({
     return M
   }
 
-  function writeEnv(s: Sample, bar: number[][] | null) {
+  function writeEnv(s: Sample, held: number[][] | null) {
     const flags = BONE_FLOATS + 64
     block[flags] = 0
     block[BONE_FLOATS + SCENE_HAIR + 1] = 0
@@ -2157,7 +2164,7 @@ export function createPayoffSequencePlayer({
       const amount =
         s.a && holdsProp(s.a) && !holdsProp(s.b) ? 1 - smooth(0, 0.2, s.u) : propAmount(s)
       if (amount > 0.002) {
-        M = bar
+        M = held
         block[BONE_FLOATS + SCENE_HAIR + 1] = 1 - amount
       }
     } else if (chain.env) {
@@ -2166,6 +2173,7 @@ export function createPayoffSequencePlayer({
       const gone = 1 - smooth(0.72, 0.97, s.framing.venue)
       if (gone < 0.998) {
         M = envM
+        if (chain.env === 'soccer_goal') writeMatrix(block, PROP2_MATRIX, netPush(held))
         block[BONE_FLOATS + SCENE_HAIR + 1] = gone
       }
     }
@@ -2236,11 +2244,7 @@ export function createPayoffSequencePlayer({
     const size = chain.env === 'loaded_bar' ? 1 : amount
     writeMatrix(block, PROP_MATRIX, held && scaled(held, size, grip))
     const ball = frame.prop2M && chain.prop2 && amount > 0.002 ? frame.prop2M : null
-    writeMatrix(
-      block,
-      PROP2_MATRIX,
-      chain.env === 'soccer_goal' ? netPush(held) : ball && scaled(ball, amount, [0, 0, 0])
-    )
+    writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, amount, [0, 0, 0]))
     block[BONE_FLOATS + 65] = (amount > 0.999 && kind && GRIP[kind]) || 0
     opening = kind !== null && kind === chain.opens
     writeEnv(s, frame.propM)

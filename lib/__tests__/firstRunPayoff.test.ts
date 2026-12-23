@@ -182,15 +182,15 @@ describe('payoffCueLine', () => {
 
   it('names the move of every sport that has its own, with a season or not', () => {
     const lines = {
-      soccer: 'Put it upper 90.',
+      soccer: 'Put it in the upper 90.',
       volleyball: 'Rise above the net.',
       pickleball: 'Drop it in the kitchen.',
       football: 'Go up and get it.',
       weightlifting: 'Lock it overhead.',
       'general-fitness': 'Explode onto the box.',
-      'track-sprints-jumps': 'Finish through the line.',
+      'track-sprints-jumps': 'Explode out of the blocks.',
       'track-distance': 'Finish through the line.',
-      tennis: 'Rip the winner.',
+      tennis: 'Hit the winner.',
       baseball: 'Send it over the fence.',
       softball: 'Send it over the fence.',
       badminton: 'Smash it down.',

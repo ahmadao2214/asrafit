@@ -83,7 +83,7 @@ export function createChalkRenderer(
   }
   const meshes = meshesForClip(clip, athlete).map(mesh)
   const swapped = clip.opens ? swappedMeshes(clip) : null
-  const held = swapped && { first: mesh(swapped.first), then: mesh(swapped.then) }
+  const held = swapped && { opening: mesh(swapped.opening), own: mesh(swapped.own) }
   let opening = false
 
   const module = device.createShaderModule({
@@ -191,7 +191,7 @@ export function createChalkRenderer(
       })
       draw.setPipeline(geometry)
       draw.setBindGroup(0, geometryGroup)
-      const shown = held ? [...meshes, opening ? held.first : held.then] : meshes
+      const shown = held ? [...meshes, opening ? held.opening : held.own] : meshes
       for (const { vb, ib, count } of shown) {
         draw.setVertexBuffer(0, vb)
         draw.setIndexBuffer(ib, 'uint16')
