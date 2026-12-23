@@ -21,7 +21,8 @@ _spec = importlib.util.spec_from_file_location('gaps', Path(__file__).with_name(
 gaps = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gaps)
 V, X, Y, Z, ZERO, FRONT, SIDES = (getattr(gaps, n) for n in ('V', 'X', 'Y', 'Z', 'ZERO', 'FRONT', 'SIDES'))
-Pose, rotate, rx, rz, transform, mix = (getattr(gaps, n) for n in ('Pose', 'rotate', 'rx', 'rz', 'transform', 'mix'))
+Pose, rotate, rx, rz, transform, matrix, mix = (
+    getattr(gaps, n) for n in ('Pose', 'rotate', 'rx', 'rz', 'transform', 'matrix', 'mix'))
 
 MANIFEST = Path(__file__).with_name('manifest-machines.json')
 FPS = 30
@@ -158,10 +159,120 @@ def rower(rig, phase):
     return frame
 
 
+# -------------------------------------------------------------------------------------- ski erg
+# Metres in the machine's frame (rig/constants.ts SKI_ERG): athlete facing -Y, floor at z = 0.
+DECK = .02                    # the platform the athlete stands on
+SKI_FOOT = V(.135, .06, 0)    # ankle, seen from above
+PULLEY = V(.25, -.70, 2.06)
+PULL = .36                    # share of the loop spent pulling
+SKI_LEAN = (7, 45, 33)        # hip-to-shoulder line at the top, at its lowest and at the finish
+SKI_KNEE = (171, 139, 146)     # at the same three points, like the next line
+SKI_HIP_BACK = (-.045, .175, .115)
+# At the top and at the finish: the upper arm against the trunk, the elbow, how wide the wrists are,
+# and how far the wrist gives towards the cord. The elbow tucks in by SKI_TUCK halfway down.
+SKI_SHOULDER = (105, -20)
+SKI_ELBOW = (110, 130)
+SKI_TUCK = 46
+SKI_WRIST_X = (.20, .275)
+SKI_WRIST = (-33, 18)
+ELBOW_OUT = .085              # each elbow sits this far outside its shoulder
+HANDLE_TILT = (34, -8)        # how far the handle's top leans to the knuckles as it swivels in the fist
+
+
+def crunch(phase):
+    """How far down the trunk is and how far it has eased back up, then the knees, then the arms."""
+    if phase <= PULL:
+        p = phase / PULL
+        return ease(p / .62), ease((p - .60) / .40), ease((p - .10) / .55), ease((p - .12) / .85), ease((p - .42) / .56)
+    q = (phase - PULL) / (1 - PULL)
+    up = 1 - ease(q / .74)
+    return up, up, 1 - ease(q / .68), 1 - ease((q - .06) / .88), 1 - ease((q - .02) / .84)
+
+
+def three(values, down, eased):
+    top, low, finish = values
+    return top + (low - top) * down + (finish - low) * eased
+
+
+def ski_erg(rig, phase):
+    down, eased, knees, swing, reach = crunch(phase)
+    thigh, shin = rig.length['calf_l'], rig.length['foot_l']
+    thighs = (rig.offset['thigh_l'] + rig.offset['thigh_r']) * .5
+    ankle = V(SKI_FOOT.x, SKI_FOOT.y, DECK + gaps.BALL_TO_SOLE - rig.shoe['l'].z)
+
+    # Flat feet; the knee angle and how far the hips sit back give the hip's height.
+    leg = third_side(thigh, shin, three(SKI_KNEE, knees, eased))
+    spread = SKI_FOOT.x - abs(rig.offset['thigh_l'].x)
+    back = three(SKI_HIP_BACK, down, eased)
+    hip = V(0, ankle.y + back, ankle.z + math.sqrt(leg ** 2 - spread ** 2 - back ** 2))
+
+    lean = three(SKI_LEAN, down, eased)
+
+    def standing(pitch):
+        return Pose(rig, hip - rotate(rx(pitch), thighs), pitch, look=.1 * pitch)
+
+    def measured(p):
+        s = (p.j['upperarm_l'] + p.j['upperarm_r']) * .5 - hip
+        return math.atan2(-s.y, s.z)
+    pitch = rad(lean)
+    for _ in range(3):
+        pitch += rad(lean) - measured(standing(pitch))
+    p = standing(pitch)
+    for side, sign in SIDES:
+        p.leg(side, V(sign * ankle.x, ankle.y, ankle.z), V(sign * .12, -1, .1))
+
+    # Arms as joint angles, so the hands travel in arcs. The shoulder angle is the upper arm's, from
+    # hanging along the trunk (0) to straight ahead of it (90).
+    shoulder = p.j['upperarm_l']
+    upper, fore = rig.length['lowerarm_l'], rig.length['hand_l']
+    swing_deg = SKI_SHOULDER[0] + (SKI_SHOULDER[1] - SKI_SHOULDER[0]) * swing
+    dip = math.sin(math.pi * swing) ** 2
+    elbow_deg = SKI_ELBOW[0] + (SKI_ELBOW[1] - SKI_ELBOW[0]) * reach - SKI_TUCK * dip * (1 - reach)
+    wrist_x = SKI_WRIST_X[0] + (SKI_WRIST_X[1] - SKI_WRIST_X[0]) * swing
+
+    def side_view(angle):
+        """0 points down, 90 ahead, 180 up."""
+        return V(0, -math.sin(rad(angle)), -math.cos(rad(angle)))
+    raised = swing_deg - lean
+    elbow = shoulder + X * ELBOW_OUT + side_view(raised) * math.sqrt(upper ** 2 - ELBOW_OUT ** 2)
+    inward = wrist_x - elbow.x
+    # Flex the forearm until the real angle at the elbow is the one asked for.
+    flex = 180 - elbow_deg
+    for _ in range(12):
+        fore_dir = X * inward + side_view(raised + flex) * math.sqrt(fore ** 2 - inward ** 2)
+        got = math.degrees(math.acos(gaps.clamp((shoulder - elbow).unit().dot(fore_dir.unit()), -1, 1)))
+        flex += got - elbow_deg
+    wrist = elbow + fore_dir
+    # The wrist gives a little towards the cord at each end of the pull.
+    bend = SKI_WRIST[0] + (SKI_WRIST[1] - SKI_WRIST[0]) * swing
+    along = side_view(raised + flex + bend)
+    tilt = rad(HANDLE_TILT[0] + (HANDLE_TILT[1] - HANDLE_TILT[0]) * swing)
+    grips = {}
+    for side, sign in SIDES:
+        def flip(v):
+            return V(sign * v.x, v.y, v.z)
+        # The rig's two arms differ by a hair, so build each on its own shoulder and lengths.
+        at_elbow = p.j['upperarm_' + side] + flip(elbow - shoulder).unit() * rig.length['lowerarm_' + side]
+        at_wrist = at_elbow + flip(fore_dir).unit() * rig.length['hand_' + side]
+        p.arm_points(side, at_elbow, at_wrist, along, -X * sign, .93)
+        thumb = (-X * sign).cross(along) * sign
+        axis = thumb * math.cos(tilt) + along * math.sin(tilt)
+        at = at_wrist + along * PALM_ALONG - X * sign * PALM_DEPTH
+        grips[side] = transform(matrix((X, axis.cross(X), axis)), at)
+    p.prop = grips['l']
+    frame = p.frame()
+    frame['prop2M'] = grips['r']
+    return frame
+
+
 MACHINES = {
     'rower': dict(
         pose=rower, prop='rower_handle', prop2='rower_seat', env='rower',
         envDims=[SEAT_TOP, -BALL.y, BALL.z, FOOT_X],
+    ),
+    'ski_erg': dict(
+        pose=ski_erg, prop='ski_handle', prop2='ski_handle', env='ski_erg',
+        envDims=[PULLEY.z, -PULLEY.y, PULLEY.x, DECK],
     ),
 }
 

@@ -181,6 +181,7 @@ export const MUSCLE_PROFILES = {
 
   // Conditioning machines
   rower: profile(['quads', 'glutes', 'upper_back'], ['hamstrings', 'lats', 'lower_back']),
+  skiErg: profile(['lats', 'core'], ['triceps', 'glutes', 'hamstrings']),
 
   // Mobility and stretches (the stretched or mobilised region)
   worldsGreatestStretch: profile(
@@ -417,6 +418,7 @@ export const MUSCLE_PROFILE_BY_SLUG: Readonly<Record<string, MuscleProfileName>>
   walking_quad_stretch: 'quadStretch',
   // Conditioning machines
   rower: 'rower',
+  ski_erg: 'skiErg',
 }
 
 /** The regions the figure lights for an exercise; empty lists for an unknown slug. */
