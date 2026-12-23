@@ -51,6 +51,7 @@ describe('backend check', () => {
       write('components/Card.stories.tsx', 'useQuery(api.story.only)')
       write('convex/today.ts', 'api.internal.only')
       write('scripts/x.ts', 'api.script.only')
+      write('e2e-artifacts/scratch.ts', 'api.scratch.only')
       expect(appSourceFiles(dir).map((file) => path.relative(dir, file))).toEqual([
         'hooks/useToday.ts',
       ])
