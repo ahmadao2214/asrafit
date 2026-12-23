@@ -14,7 +14,7 @@ Nothing is installed globally and no user-level config changes. In Claude Code, 
 
 ## What was generated
 
-`.claude/skills/verify-wander-fit/` is the output of `create-verification-skill` for this repo: `SKILL.md` (Launch, Doctor, Drive, Evidence, Cleanup) and `features/` (one file per `.maestro/web/` flow, plus the native-only features). It is the one copy. `.cursor/skills/verify-wander-fit` and `.agents/skills/verify-wander-fit` are symlinks to it, so Cursor, Claude Code and Codex read the same files. `scripts/verify/feature-map.test.mjs` fails when a web flow has no feature file, a file breaks the four-section format, or a symlink stops resolving.
+`.claude/skills/verify-wander-fit/` is the output of `create-verification-skill` for this repo: `SKILL.md` (Launch, Doctor, Drive, Evidence, Cleanup) and `features/` (one file per `.maestro/web/` flow, plus landing, native-only and flowless features). It is the one copy. `.cursor/skills/verify-wander-fit` and `.agents/skills/verify-wander-fit` are symlinks to it, so Cursor, Claude Code and Codex read the same files. `scripts/verify/feature-map.test.mjs` fails when a web flow has no feature file, a file breaks the four-section format, or a symlink stops resolving.
 
 ## Updating from upstream
 
@@ -31,7 +31,7 @@ Copy the changed files over, keep the provenance comment, update the version and
 
 A nightly run of `/maintain-verification-skill` keeps the map in step with the app. It ends one of three ways: **clean** (no PR), **changed** (one PR of feature-map or harness corrections), or **blocked** (a report of what stopped it). By the skill's edit scope it touches only `.claude/skills/verify-wander-fit/` and the harness it owns, never product code. Product regressions it finds go in its report, not the PR.
 
-It runs as a T3 Code scheduled task on the founder's Mac, because that machine has the env files, Maestro, Java and Chrome, and needs no new CI secrets. The task is named "Nightly verify-map maintenance" and was created **paused**; switch it on once this skill is on `main`. Its prompt:
+It runs as a T3 Code scheduled task on the founder's Mac, because that machine has the env files and Chrome, and needs no new CI secrets. The task is named "Nightly verify-map maintenance". Its state is in T3 Code, not here. Its prompt:
 
 ```text
 /maintain-verification-skill
@@ -55,4 +55,4 @@ Finish with exactly one outcome: clean (no branch, no PR), changed (one non-draf
 
 To recreate it from any T3 Code thread, call `schedule_task` with that prompt, `schedule: { type: "fixed_time", timeOfDay: "03:00" }`, `bindToCurrentThread: false`, `freshSession: true`.
 
-Each run costs one agent session and roughly one full web suite (about 10 minutes of Maestro), plus the E2E backend calls; it opens at most one PR.
+Each run costs one agent session and roughly one full web suite, plus the E2E backend calls; it opens at most one PR.
