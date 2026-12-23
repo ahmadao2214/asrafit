@@ -111,6 +111,26 @@ function doneDateISO(
   return formatDateISO(athleteDate(session.completedAt, day))
 }
 
+/** A last week's workout can go this many days past its date. */
+const LAST_WEEK_BUFFER_DAYS = 7
+
+/**
+ * The dates a workout may move to: today or later, in its own calendar week.
+ * One in the program's last week can also go up to seven days forward.
+ * `to` is before `from` when there are none.
+ */
+export function moveWindow(dateISO: string, schedule: TrainingSchedule, day: AthleteDay) {
+  const date = parseDateISO(dateISO)
+  const weekFrom = startOfWeek(date)
+  const isLastWeek = isSameWeek(date, schedule.dateOf(schedule.lastSlot))
+  const today = athleteToday(day)
+  return {
+    from: formatDateISO(isLastWeek || weekFrom < today ? today : weekFrom),
+    to: formatDateISO(isLastWeek ? addDays(date, LAST_WEEK_BUFFER_DAYS) : addDays(weekFrom, 6)),
+    isLastWeek,
+  }
+}
+
 /**
  * The date of every slot: `planned`, after the athlete's own moves, and
  * `shown`, where the calendar puts it (a finished workout is on the day it was

@@ -14,7 +14,6 @@ import type { MutationCtx, QueryCtx } from './_generated/server'
 import { v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate } from './athleteClock'
-import { slotKey } from './blockCompletion'
 import {
   agreed,
   assistantAthlete,
@@ -29,6 +28,7 @@ import {
   setupShown,
   setupValidator,
   WEEKDAYS,
+  workoutOn,
   openSession,
   phaseValidator,
   previewChange,
@@ -148,20 +148,15 @@ export const readDay = internalQuery({
     const empty = { ...noWorkout, locked: false, date: null, logged: null }
     const found = await assistantAthlete(ctx, args.clerkId)
     if (!found) return empty
-    const { user, program } = found
+    const { program } = found
     if (!isPhaseUnlocked(program, slot.phase)) return { ...empty, locked: true }
 
     const completion = await loadProgramCompletion(ctx, program)
-    const template = hasSlot(found, completion, slot) && completion.workoutAt(slot)
-    if (!template) return empty
-
-    const done = completion.lastSessionFor(slot)
-    // Weeks can repeat a workout: an open one counts only on its own slot
-    const open = done ? null : await openSession(ctx, user)
-    const openSlot = open?.templateId === template._id && completion.openSlot(open)
-    const running = openSlot && slotKey(openSlot) === slotKey(slot) ? open : null
-    // One finished before sessions saved their choices shows the plan's rows
-    const session = done?.scalingSnapshot?.prescriptions ? done : running
+    const workout =
+      hasSlot(found, completion, slot) &&
+      workoutOn(completion, slot, await openSession(ctx, found.user))
+    if (!workout) return empty
+    const { template, session, done, status } = workout
     const rows = await resolvedRows(ctx, found, template, { session, week: slot.week })
     const schedule = trainingSchedule(program, completion.intake)
     return {
@@ -169,11 +164,7 @@ export const readDay = internalQuery({
       date: slotDates(program, schedule, completion, args).shown(slot),
       templateId: template._id,
       name: template.name,
-      status: done
-        ? ('finished' as const)
-        : running
-          ? ('in_progress' as const)
-          : ('not_started' as const),
+      status,
       minutes: estimateSessionMinutes(rows),
       equipment: setupShown(session ? session.equipmentSetup : program.equipmentSetup),
       ...dayExercises(rows, session?.exerciseOrder),

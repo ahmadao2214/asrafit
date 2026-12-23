@@ -15,6 +15,7 @@ import type * as blockCompletion from "../blockCompletion.js";
 import type * as bugIntake from "../bugIntake.js";
 import type * as chatHands from "../chatHands.js";
 import type * as chatHandsCore from "../chatHandsCore.js";
+import type * as chatPlan from "../chatPlan.js";
 import type * as clerkOAuth from "../clerkOAuth.js";
 import type * as clerkWebhook from "../clerkWebhook.js";
 import type * as contact from "../contact.js";
@@ -81,6 +82,7 @@ declare const fullApi: ApiFromModules<{
   bugIntake: typeof bugIntake;
   chatHands: typeof chatHands;
   chatHandsCore: typeof chatHandsCore;
+  chatPlan: typeof chatPlan;
   clerkOAuth: typeof clerkOAuth;
   clerkWebhook: typeof clerkWebhook;
   contact: typeof contact;

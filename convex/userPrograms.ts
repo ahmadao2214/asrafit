@@ -230,6 +230,34 @@ export const getCurrentProgramState = query({
  */
 export const getWorkoutLookupParams = getCurrentProgramState
 
+type LocalDay = { today: string; timezoneOffsetMinutes: number }
+
+/** The athlete's day as the streak reads it. Without a real date, the server's. */
+export function localDayOf({ today, timezoneOffsetMinutes }: AthleteDay): LocalDay {
+  if (!today || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return localDayArgs()
+  const offset = Number.isFinite(timezoneOffsetMinutes) ? (timezoneOffsetMinutes ?? 0) : 0
+  // Real offsets run from UTC-12 to UTC+14
+  return { today, timezoneOffsetMinutes: Math.min(720, Math.max(-840, offset)) }
+}
+
+/** Consecutive weeks on plan, from the program's finished workouts (lib/weeksOnPlan). */
+export function weeksOnPlanOf(
+  program: Doc<'user_programs'>,
+  intake: Doc<'intake_responses'> | null,
+  sessions: readonly Doc<'gpp_workout_sessions'>[],
+  localDay: LocalDay
+): number {
+  const { timezoneOffsetMinutes } = localDay
+  return weeksOnPlan({
+    completedAt: sessions.map((s) => s.completedAt ?? s.startedAt),
+    workoutsPerWeek:
+      intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3),
+    plannedInWeek: calendarWeeks(program, intake, { sessions, timezoneOffsetMinutes })?.due,
+    ...localDay,
+    pausedAt: program.pausedAt,
+  })
+}
+
 /**
  * Get user's progress summary with all metrics
  *
@@ -261,20 +289,7 @@ export const getProgressSummary = query({
       .collect()
 
     const completedSessions = sessions.filter((s) => s.status === 'completed')
-    const localDay =
-      args.today && /^\d{4}-\d{2}-\d{2}$/.test(args.today)
-        ? {
-            today: args.today,
-            // Real offsets run from UTC-12 to UTC+14
-            timezoneOffsetMinutes: Math.min(
-              720,
-              Math.max(
-                -840,
-                Number.isFinite(args.timezoneOffsetMinutes) ? (args.timezoneOffsetMinutes ?? 0) : 0
-              )
-            ),
-          }
-        : localDayArgs()
+    const localDay = localDayOf(args)
 
     // Determine unlocked phases (Sequential Access)
     const unlockedPhases: ('GPP' | 'SPP' | 'SSP')[] = ['GPP']
@@ -296,13 +311,8 @@ export const getProgressSummary = query({
     const trainingDaysPerWeek = intake?.preferredTrainingDaysPerWeek ?? 3
 
     // Calculate weeks and blocks completed
-    const completedAt = completedSessions.map((s) => s.completedAt ?? s.startedAt)
-    const changedWeeks = calendarWeeks(program, intake, {
-      sessions: completedSessions,
-      timezoneOffsetMinutes: localDay.timezoneOffsetMinutes,
-    })
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    const weeksCompleted = changedWeeks
+    const weeksCompleted = hasDayRecord(program)
       ? weeksOfWorkouts(completedSessions, trainingDaysPerWeek)
       : Math.floor(completedSessions.length / trainingDaysPerWeek) || 0
     const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
@@ -330,13 +340,7 @@ export const getProgressSummary = query({
 
       // Consistency: consecutive weeks on plan, derived from the sessions
       // (lib/weeksOnPlan). user_progress is never written, so it isn't read.
-      weeksOnPlan: weeksOnPlan({
-        completedAt,
-        workoutsPerWeek: intake?.selectedTrainingDays?.length || trainingDaysPerWeek,
-        plannedInWeek: changedWeeks?.due,
-        ...localDay,
-        pausedAt: program.pausedAt,
-      }),
+      weeksOnPlan: weeksOnPlanOf(program, intake, completedSessions, localDay),
 
       // Pause status
       isPaused: !!program.pausedAt,

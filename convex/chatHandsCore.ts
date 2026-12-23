@@ -7,6 +7,8 @@ import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { requireAssistantAccess } from './assistantAccess'
+import { isoDate } from './athleteClock'
+import { slotKey } from './blockCompletion'
 import {
   athleteDoseProfile,
   dosedRows,
@@ -18,7 +20,7 @@ import { isLoggedSet, reviewedLifts } from './gppWorkoutSessions'
 import type { ProgramCompletion } from './programCompletion'
 import type { WorkoutSlotRef } from './scheduleOverrides'
 import { fingerprintOf } from './trainingDaysChange'
-import { inProgram } from './trainingDays'
+import { inProgram, parseDate } from './trainingDays'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
 import { workoutEquipment } from './workoutEquipment'
 import { isWarmupExercise, normalizeExerciseOrder } from '../lib/executionOrder'
@@ -296,6 +298,37 @@ export const statusValidator = v.union(
   v.literal('in_progress'),
   v.literal('finished')
 )
+
+/** A date that exists, as YYYY-MM-DD. */
+export const isRealDate = (date: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(date) && isoDate(parseDate(date)) === date
+
+/**
+ * The workout on a slot, its status, and the session whose own choices it
+ * shows. Weeks can repeat a workout: an open one counts only on its own slot.
+ */
+export function workoutOn(
+  completion: ProgramCompletion,
+  slot: WorkoutSlotRef,
+  open: Doc<'gpp_workout_sessions'> | null
+) {
+  const template = completion.workoutAt(slot)
+  if (!template) return null
+  const done = completion.lastSessionFor(slot)
+  const openSlot = open?.templateId === template._id && completion.openSlot(open)
+  const running = !done && openSlot && slotKey(openSlot) === slotKey(slot) ? open : null
+  return {
+    template,
+    done,
+    // One finished before sessions saved their choices shows the plan's rows
+    session: done?.scalingSnapshot?.prescriptions ? done : running,
+    status: done
+      ? ('finished' as const)
+      : running
+        ? ('in_progress' as const)
+        : ('not_started' as const),
+  }
+}
 
 /** The athlete's open workout, paused ones included. */
 export const openSession = (ctx: QueryCtx, user: Doc<'users'>) =>

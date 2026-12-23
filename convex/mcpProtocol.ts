@@ -45,6 +45,11 @@ const day = {
   },
 } as const
 
+const range = {
+  from: { type: 'string', description: 'First date (YYYY-MM-DD)' },
+  to: { type: 'string', description: 'Last date (YYYY-MM-DD), included' },
+} as const
+
 const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const
 const write = {
   readOnlyHint: false,
@@ -96,6 +101,43 @@ export const TOOLS = [
       type: 'object',
       properties: { slot, ...day },
       required: ['slot'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'read_schedule',
+    title: 'Read the schedule',
+    description:
+      'The plan by date, up to 6 weeks a call: each workout with its name, slot, minutes and status. Leave out from and to for the next two weeks. canMove gives the dates preview_move accepts for it, or null when it has to stay. locked: true means that phase is not unlocked yet; say so and do not describe it. A date not listed is a rest day.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...range, ...day },
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'read_history',
+    title: 'Read past workouts',
+    description:
+      'Finished workouts by date, newest first, up to 12 weeks a call, with the sets, reps, weight and effort (rpe, out of 10) the athlete logged for each lift. Leave out from and to for the last four weeks. A lift with no sets was not logged. finishedInPlan and weeksOnPlan count the whole plan: weeksOnPlan is the number of weeks in a row with every planned workout done.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...range, ...day },
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'read_exercise',
+    title: 'Read form tips',
+    description:
+      "The app's own form tips for one exercise. Take exerciseId from another tool's answer.",
+    inputSchema: {
+      type: 'object',
+      properties: { exerciseId: { type: 'string' } },
+      required: ['exerciseId'],
       additionalProperties: false,
     },
     annotations: read,

@@ -532,7 +532,13 @@ describe('chat hands', () => {
   })
 
   it('does not read a locked phase', async () => {
-    const { t, asAthlete } = await fixture()
+    const { t, dayOne } = await fixture()
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      await ctx.db.patch(program._id, { weeksPerPhase: 1 })
+      const { _id, _creationTime, ...template } = (await ctx.db.get(dayOne))!
+      await ctx.db.insert('program_templates', { ...template, phase: 'SPP', name: 'Secret' })
+    })
     const day = await t.query(internal.chatHands.readDay, {
       clerkId: 'clerk_athlete',
       slot: { phase: 'SPP', week: 1, day: 1 },
@@ -540,6 +546,10 @@ describe('chat hands', () => {
     expect(day.locked).toBe(true)
     expect(day.main).toEqual([])
     expect(day.warmup).toEqual([])
+    const { workouts } = await t.query(internal.chatPlan.readSchedule, { clerkId: 'clerk_athlete' })
+    expect(workouts.filter((workout) => workout.locked).length).toBeGreaterThan(0)
+    expect(JSON.stringify(workouts)).toContain('Lower Body')
+    expect(JSON.stringify(workouts)).not.toMatch(/Secret|SPP/)
   })
 
   it('has nothing to read before intake', async () => {
