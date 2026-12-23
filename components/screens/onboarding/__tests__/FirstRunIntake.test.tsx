@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo, Platform } from 'react-native'
+import { AccessibilityInfo, Keyboard, Platform, ScrollView, type KeyboardEvent } from 'react-native'
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -78,6 +78,26 @@ describe('Step 1, the sport', () => {
     expect(screen.getByTestId('sport-row-cross-country')).toBeTruthy()
     search('no-such-sport')
     expect(screen.getByText('No sports match that search.')).toBeTruthy()
+  })
+
+  it('keeps the search field at the top while the keyboard is up, so its matches show', () => {
+    const listen = jest.spyOn(Keyboard, 'addListener')
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    const scrollTo = screen.UNSAFE_getByType(ScrollView).instance.scrollTo as jest.Mock
+    const lay = (element: ReturnType<typeof screen.getByTestId>, y: number) =>
+      fireEvent(element, 'layout', { nativeEvent: { layout: { x: 0, y, width: 361, height: 48 } } })
+    lay(screen.getByTestId('sport-radio-group'), 40)
+    lay(screen.getByLabelText('Search sports'), 330)
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    fireEvent(screen.getByLabelText('Search sports'), 'focus')
+    scrollTo.mockClear()
+    listen.mock.calls.find(([event]) => event === 'keyboardDidShow')?.[1]({} as KeyboardEvent)
+    expect(scrollTo.mock.calls).toEqual([[{ y: 362 }]])
+    // Fewer matches make a shorter page.
+    search('tennis')
+    expect(scrollTo).toHaveBeenCalledTimes(2)
+    listen.mockRestore()
   })
 
   it('leaves out a sport the backend cannot save, from the tiles and from search', () => {

@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, TextInput, useWindowDimensions, View as RNView } from 'react-native'
+import {
+  Keyboard,
+  Platform,
+  type ScrollView,
+  TextInput,
+  useWindowDimensions,
+  View as RNView,
+  type LayoutChangeEvent,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
@@ -321,6 +329,33 @@ function useSearchEditing() {
 }
 
 /**
+ * Holds the search field at the top while a phone's keyboard is up. Its
+ * matches are listed under it, and would otherwise sit behind the footer.
+ */
+function useSearchOnTop(editing: boolean, query: string) {
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  const group = useRef(0)
+  const field = useRef(0)
+  useEffect(() => {
+    if (!editing || Platform.OS === 'web') return
+    const toTop = () => scrollRef.current?.scrollTo({ y: group.current + field.current - SPACE[2] })
+    toTop()
+    // There is only room to scroll that far once the keyboard is up.
+    const shown = Keyboard.addListener('keyboardDidShow', toTop)
+    return () => shown.remove()
+  }, [editing, query])
+  return {
+    scrollRef,
+    onGroupLayout: (event: LayoutChangeEvent) => {
+      group.current = event.nativeEvent.layout.y
+    },
+    onFieldLayout: (event: LayoutChangeEvent) => {
+      field.current = event.nativeEvent.layout.y
+    },
+  }
+}
+
+/**
  * First Run step 1: sport selection with search, across every sport the backend has.
  */
 export function FirstRunSportScreen({
@@ -341,6 +376,7 @@ export function FirstRunSportScreen({
   const [query, setQuery] = useState(initialQuery)
   const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const { editing, startEditing, stopEditing } = useSearchEditing()
+  const { scrollRef, onGroupLayout, onFieldLayout } = useSearchOnTop(editing, query)
   const pick = (next: SportSlug) => {
     if (editing) {
       searchRef.current?.blur()
@@ -402,9 +438,16 @@ export function FirstRunSportScreen({
       primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
       onBack={onBack}
+      scrollRef={scrollRef}
       testID={testID}
     >
-      <YStack gap="$3" role="radiogroup" accessibilityLabel="Sports" testID="sport-radio-group">
+      <YStack
+        gap="$3"
+        role="radiogroup"
+        accessibilityLabel="Sports"
+        testID="sport-radio-group"
+        onLayout={onGroupLayout}
+      >
         <Overline testID="sport-popular-label">Popular</Overline>
         <SportGrid>
           {pinnedSports.map((slug, i) => (
@@ -431,6 +474,7 @@ export function FirstRunSportScreen({
         <Overline testID="sport-all-label">All sports</Overline>
         <TextInput
           ref={searchRef}
+          onLayout={onFieldLayout}
           testID="sport-search-input"
           onFocus={startEditing}
           onBlur={() => stopEditing()}

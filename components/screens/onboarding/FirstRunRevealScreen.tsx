@@ -274,14 +274,12 @@ function RuledRow({ first, ...rest }: { first: boolean } & GetProps<typeof YStac
 function PreviewRow({
   title,
   detail,
-  value,
   dot,
   first,
   testID,
 }: {
   title: string
   detail: string
-  value?: string
   dot?: string
   first: boolean
   testID: string
@@ -296,11 +294,6 @@ function PreviewRow({
           <Body fontWeight="600">{title}</Body>
           <Supporting numeric>{detail}</Supporting>
         </YStack>
-        {value ? (
-          <Supporting numeric opacity={1}>
-            {value}
-          </Supporting>
-        ) : null}
       </XStack>
     </RuledRow>
   )
@@ -321,14 +314,13 @@ function WeekPreview({
   return (
     <>
       <YStack testID={`${testID}-week`}>
-        {sessions.map(({ slotIndex, name, isSoon, whenWord, dateLabel, minutes }, i) => (
+        {sessions.map(({ slotIndex, name, isSoon, whenWord, dateLabel }, i) => (
           <PreviewRow
             key={slotIndex}
             testID={`${testID}-workout-${i}`}
             first={i === 0}
             title={name}
             detail={isSoon ? `${whenWord} · ${dateLabel}` : dateLabel}
-            value={`~${minutes} min`}
           />
         ))}
       </YStack>

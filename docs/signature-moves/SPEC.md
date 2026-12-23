@@ -2,7 +2,7 @@
 
 Status: approved by Azhar on 2026-12-22, with two changes. All 12 sports in PR #502 are built together, so there is no Soccer and Tennis pilot first. The foot-slide mark skips the 0.3 s fade after a Sharpen tap. The other 15 sports follow in a new PR stacked on #502. Council on 2026-12-22: Claude Opus 5.6 gave 6, then 8. Gemini 4 Neon gave 6, then 9 and approved. GPT-6.3 Astra ran out of usage and gave no score.
 
-`scripts/exercise-figure/payoff-check.ts` measures marks 1, 2 and 5. The flash tests in `payoffSequence.test.ts` measure mark 4.
+`scripts/exercise-figure/payoff-check.ts` measures marks 1, 2 and 5. The flash tests in `payoffSequenceGlow.test.ts` measure mark 4.
 
 Code facts were read on PR #448's branch (`t3/first-week-intake-journal`, head `bc635334`). The payoff player exists only there.
 
@@ -97,7 +97,7 @@ A script measures marks 1, 2 and 5 on what the player draws, at 60 frames a seco
 | 1 | A planted foot slides 1 cm or less | Largest move of the ball of the foot during each plant, joins included. A foot is planted while its ball is within 1.5 cm of standing height. Pivoting on it is fine. Azhar agreed: on a Sharpen tap, measuring starts after the 0.3 s fade into the move. |
 | 2 | Contact is within 1 cm, and the hand stays on the racket | Gap from the drawn shoe or strings to the ball's surface at contact. The hand drifts 1 cm or less along or off the handle. |
 | 3 | 3 of 3 fresh reviewers name the sport and the move | Three AI reviewers with no context watch a silent clip with no caption or file name. Accepted answers are written down first. |
-| 4 | No more than three flashes a second | The flash test in `payoffSequence.test.ts`, extended. Today it checks only the shorts. It needs the jersey, all five skin tones and red flashes. The athlete's colours are the same on both boards. #500 reuses this check. |
+| 4 | No more than three flashes a second | The flash test in `payoffSequenceGlow.test.ts`, extended. Today it checks only the shorts. It needs the jersey, all five skin tones and red flashes. The athlete's colours are the same on both boards. #500 reuses this check. |
 | 5 | 15 KB or less added per sport | The motion module plus that sport's own equipment code, minified and before compression |
 | 6 | As smooth as the dunk on Azhar's Android phone | He plays the dunk and both finishes in Chrome, from a web build of the PR on the review site. After release he checks again in the installed app. If a finish stutters there, its sport comes off the list. |
 
@@ -125,7 +125,7 @@ The change is JavaScript only, so it should go out over the air without a new bu
 
 ## Tests
 
-- Extend `lib/__tests__/payoffSequence.test.ts`: each finish reaches its named moments in order, joins the opening without a jump, shows its equipment only when needed, and leaves other sports unchanged.
+- Extend the `lib/__tests__/payoffSequence*.test.ts` files: each finish reaches its named moments in order, joins the opening without a jump, shows its equipment only when needed, and leaves other sports unchanged.
 - A sport with no finish still plays its category ending. Today's tests use Soccer and Tennis as the examples for two categories, so those move to sports without a finish. `FirstRunPayoffFigure.test.tsx` uses Soccer the same way. `firstRunPayoff.test.ts` expects Soccer's old caption and changes too.
 - Going back and picking another sport shows that sport's finish and equipment, with nothing left over.
 - Update the first-run entry in `.claude/skills/verify-wander-fit/features/` and any Maestro flow that reads the caption.
