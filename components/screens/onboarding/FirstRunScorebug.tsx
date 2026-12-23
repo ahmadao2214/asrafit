@@ -1,5 +1,6 @@
 import React from 'react'
 import { useWindowDimensions, View } from 'react-native'
+import { ChevronLeft } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { contrastRatio } from '../../../lib/contrast'
 import {
@@ -21,6 +22,7 @@ import {
   SCOREBUG_VALUE,
   scorebugHeight,
   scorebugRows,
+  scorebugScale,
   scorebugTile,
 } from '../../../lib/firstRunStage'
 import { boardSpecFor } from '../../../lib/sportBoards'
@@ -39,6 +41,10 @@ import { ChoicePressable } from './FirstRunChoice'
 
 /** The least a finger needs. */
 const TOUCH = 44
+/** Back's chevron. The icon's own side bearings come off, so it sits beside the step. */
+const CHEVRON = 20
+/** The bar clips what it holds, so on web a focused button's ring sits inside it. */
+const RING_INSET = -3
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
 
 export interface FirstRunScorebugSummary {
@@ -60,6 +66,8 @@ export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
   sport: Sport | string
   scheme: Scheme
   step: FirstRunQuestionStep
+  /** The step tile's press. */
+  onBack?: () => void
   testID?: string
   stepTestID?: string
 }
@@ -78,7 +86,7 @@ interface Cell {
 /**
  * Broadcast Scorebug header for the First Run (play-final.html).
  * One row at standard text; larger text makes it taller, and two rows where one is too narrow: [1/6] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
- * Fills live as each answer is locked, with a 3px marker underline on the active step. An answered cell opens its question.
+ * Fills live as each answer is locked, with a 3px marker underline on the active step. An answered cell opens its question, and the step tile goes back.
  */
 export function FirstRunScorebug({
   sport,
@@ -90,6 +98,7 @@ export function FirstRunScorebug({
   ageGroup,
   now,
   onOpenQuestion,
+  onBack,
   testID = 'first-run-progress',
   stepTestID = 'first-run-step',
 }: FirstRunScorebugProps) {
@@ -217,6 +226,7 @@ export function FirstRunScorebug({
       paddingRight: 3,
       justifyContent: 'center',
       overflow: 'hidden',
+      outlineOffset: RING_INSET,
     } as const
     return onOpenQuestion && done && !active ? (
       <ChoicePressable
@@ -245,6 +255,8 @@ export function FirstRunScorebug({
     )
   }
 
+  const chevron = CHEVRON * scorebugScale(fontScale)
+
   return (
     <XStack
       testID={testID}
@@ -257,18 +269,30 @@ export function FirstRunScorebug({
       borderWidth={1}
       borderColor={borderColor}
     >
-      <YStack
-        testID={`${testID}-tile`}
-        // The bar in words. The cells beside it are buttons of their own.
-        accessible
-        role="img"
-        accessibilityLabel={`Step ${step} of ${FIRST_RUN_TOTAL_STEPS}. ${cells.map(said).join('. ')}.`}
-        width={scorebugTile(fontScale)}
-        shrink={0}
-        items="center"
-        justify="center"
-        bg={roles.marker}
+      <ChoicePressable
+        testID="first-run-back"
+        role="button"
+        accessibilityRole="button"
+        // The way back, then the bar in words. The cells beside it are buttons of their own.
+        accessibilityLabel={`Back. Step ${step} of ${FIRST_RUN_TOTAL_STEPS}. ${cells.map(said).join('. ')}.`}
+        onPress={onBack}
+        style={{
+          width: scorebugTile(fontScale),
+          flexShrink: 0,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: String(roles.marker),
+          outlineOffset: RING_INSET,
+        }}
       >
+        <ChevronLeft
+          size={chevron}
+          strokeWidth={2.75}
+          color={tileInk}
+          ml={-chevron * 0.3}
+          mr={-chevron * 0.14}
+        />
         <Text
           testID={stepTestID}
           fontFamily="$display"
@@ -282,7 +306,7 @@ export function FirstRunScorebug({
         >
           {`${step}/${FIRST_RUN_TOTAL_STEPS}`}
         </Text>
-      </YStack>
+      </ChoicePressable>
 
       {twoRows ? (
         <YStack flex={1} minW={0}>

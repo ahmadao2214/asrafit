@@ -1,5 +1,5 @@
 /**
- * Month arithmetic for the calendar on History (and Modify your schedule).
+ * Month arithmetic for the calendar on History.
  *
  * A day is a day number: days since 1970-01-01, read off the athlete's own
  * calendar date, so a day is a day whatever the clocks do. A month is

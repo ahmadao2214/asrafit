@@ -29,7 +29,6 @@ configureObserve({
 // on their first render.
 primeReducedMotion()
 
-// Import Google Fonts
 import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue'
 import {
   BarlowCondensed_600SemiBold,
@@ -60,10 +59,10 @@ const launchGround = sportTheme('basketball', 'chalkboard').instrumentBackground
 function RootLayout() {
   const [laidOut, setLaidOut] = useState(false)
   const [fontsLoaded, fontError] = useFonts({
-    // Display font - Bebas Neue for headers
+    // Bebas Neue (tamagui.config.ts `heading`); the app's screens use `display`
     BebasNeue: BebasNeue_400Regular,
 
-    // Redesign display font - Barlow Condensed (tamagui.config.ts `display`)
+    // Display font - Barlow Condensed (tamagui.config.ts `display`)
     BarlowCondensedSemiBold: BarlowCondensed_600SemiBold,
     BarlowCondensedBold: BarlowCondensed_700Bold,
     BarlowCondensedExtraBold: BarlowCondensed_800ExtraBold,
@@ -105,7 +104,7 @@ function RootLayoutNav() {
   const colorScheme = useAppColorScheme()
   const navigationTheme = useMemo(() => {
     // React Navigation paints the ground behind every screen and transition.
-    // Its stock white and black were the old theme showing between screens.
+    // Its stock white and black would show between screens.
     const dark = colorScheme === 'dark'
     const base = dark ? DarkTheme : DefaultTheme
     const theme = sportTheme('basketball', dark ? 'chalkboard' : 'whiteboard')
@@ -139,7 +138,6 @@ function RootLayoutNav() {
                 }}
               />
 
-              {/* Auth routes (sign in, sign up) */}
               <Stack.Screen
                 name="(auth)"
                 options={{
@@ -155,7 +153,6 @@ function RootLayoutNav() {
                 }}
               />
 
-              {/* Main athlete dashboard */}
               <Stack.Screen
                 name="(athlete)"
                 options={{
@@ -164,7 +161,6 @@ function RootLayoutNav() {
                 }}
               />
 
-              {/* Index/landing page */}
               <Stack.Screen
                 name="index"
                 options={{

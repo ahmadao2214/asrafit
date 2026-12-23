@@ -49,7 +49,8 @@ if ad wait 'id=sign-in-email-input' 1500; then
 fi
 # On the promise that first tap lands on "Choose your sport" instead; go back.
 if ad wait 'id=first-run-back' 1500; then
-  ad press 'id=first-run-back' || fail "back to the promise"
+  # By position: agent-device takes the bar for covered, since it floats over the pages.
+  ad press 40 97 || fail "back to the promise"
 fi
 ad wait 'id=first-run-start' 10000 || fail "promise screen"
 ad wait 1000

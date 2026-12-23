@@ -1,7 +1,7 @@
 /**
- * First Run rules the redesigned screens share: the week in Monday-first
- * order, the days summary, the season calendar's month grid, the plain-English
- * phases, and helpers the Program tab still uses. Pure functions only.
+ * Rules the First Run and Training days screens share: the week in
+ * Monday-first order, the days summary, and the season calendar's month grid.
+ * Pure functions only.
  */
 import type { Phase } from '../types'
 
@@ -105,11 +105,9 @@ export function workoutShortName(name: string): string {
   return name.split(' - ')[0].trim()
 }
 
-// ─── Program header ─────────────────────────────────────────────────────────
-// Kept from the old First Run plan band, which the Program tab's header still
-// matches. They move with that header when the Program slice replaces it.
+// ─── Plan band ──────────────────────────────────────────────────────────────
 
-/** The phase bar's height in the Program tab's header. */
+/** The phase bar's height in the band. */
 export const PHASE_BAR_HEIGHT = 60
 
 /** "weeks 1 to 4", or "week 1" for a one-week phase, for a phase segment read aloud. */
@@ -119,7 +117,7 @@ export function spokenWeeks(index: number, weeksPerPhase: number): string {
   return from === to ? `week ${from}` : `weeks ${from} to ${to}`
 }
 
-/** The header band's height below the safe area. */
+/** The band's height below the safe area. */
 export const BAND_BELOW_INSET = 190
 
 export function bandHeight(insetTop: number): number {

@@ -24,7 +24,7 @@ describe('activeSeconds', () => {
     ).toBe(300)
   })
 
-  // Founder, iPhone 17: a workout finished ~15 days after its start read about
+  // A workout finished ~15 days after its start read about
   // 21,000 minutes. Back from the warm-up left without pausing, so the clock
   // ran the whole time away. Leaving pauses now; resuming adds the time away.
   it('counts only the workout when the athlete left at the warm-up and came back days later', () => {

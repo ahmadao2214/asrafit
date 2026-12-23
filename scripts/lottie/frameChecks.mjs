@@ -1,4 +1,4 @@
-// Pixel checks on rendered frames. Pure, so Jest can test them without the
+// Pixel checks on rendered frames. Pure, so a test can run them without the
 // WASM player; check.mjs renders the frames and calls checkFrames.
 
 import { CANVAS, SAFE_RADIUS } from './motion.mjs'

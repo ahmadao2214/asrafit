@@ -1,9 +1,7 @@
 /**
- * The rig: one posed frame -> the packed block the figure shader reads (CONTRACT.md).
+ * The rig: one posed frame -> the packed block the figure shader reads.
  *
- * A port of `pack_frame()` in runtime_fig/dump_inputs.py and the parts of the approved
- * build script it packs (`body_prims`, `frame_of`, `spine_fit`, `Prim.bbox`, the finger
- * cones, the clothing fields, `head_matrix`, `frame_setup`, `GROUP_ATTACH`), BUILD 'r5', reshaped into the
+ * A port of the approved Python build script (BUILD 'r5', not in this repo), reshaped into the
  * locked Wedge silhouette (`WEDGE_RIG` in constants.ts; the joints are unchanged).
  * Every number is the script's. Doubles throughout; the output rounds to float32.
  *
@@ -377,7 +375,7 @@ function invert4(m: number[][]): void {
 // ---------------------------------------------------------------- the rig
 /**
  * Pack one frame. Returns `out` (or a new Float32Array of PACKED_FLOATS) filled with the
- * 610-vec4 block described in CONTRACT.md.
+ * packed block; its offsets are the `OFF_*` constants.
  */
 export function packFrame(inputs: FrameInputs, clip: ClipConsts, out?: Float32Array): Float32Array {
   const dst = out ?? new Float32Array(PACKED_FLOATS)

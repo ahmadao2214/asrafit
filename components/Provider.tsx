@@ -27,14 +27,7 @@ export function Provider({ children, ...rest }: Omit<TamaguiProviderProps, 'conf
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <TamaguiProvider config={config} defaultTheme={colorScheme} {...rest}>
-          <ToastProvider
-            swipeDirection="horizontal"
-            duration={6000}
-            native={[
-              // uncomment the next line to do native toasts on mobile. NOTE: it'll require you making a dev build and won't work with Expo Go
-              // 'mobile'
-            ]}
-          >
+          <ToastProvider swipeDirection="horizontal" duration={6000} native={[]}>
             <ClerkProvider
               publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
               tokenCache={tokenCache}

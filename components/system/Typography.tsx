@@ -136,9 +136,8 @@ function useCurvedFontScale(): number {
  * The size, leading and cap a role draws with. In the app these are the
  * role's own numbers (the OS scales them, up to the cap), with a taller line
  * where Android would cut the tails off; a caller's own lineHeight is left
- * alone. Under a story's
- * TextScalePreview they are multiplied as iOS would, a caller's own
- * fontSize or lineHeight included, so a story can show the capped size.
+ * alone. Under a test's TextScalePreview they are multiplied as iOS would, a
+ * caller's own fontSize or lineHeight included.
  */
 function useRoleType(
   role: TypeRole,

@@ -1,8 +1,8 @@
 import { SPORT_BOARDS } from '../../drawingSlots'
 import type { FieldLine, SportBoardSpec } from '../types'
 
-// Vertical six-lane oval from play-reference.html: the finish line on the
-// home straight, at the top of the right-hand side.
+// Vertical six-lane oval: the finish line on the home straight, at the top of
+// the right-hand side.
 const cx = 170
 const top = 166
 const bot = 300

@@ -37,7 +37,6 @@ export interface FirstRunShellProps {
   primaryLoading?: boolean
   primaryTestID?: string
   onBack?: () => void
-  backLabel?: string
   children: React.ReactNode
   /** For a page that scrolls itself. */
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
@@ -57,7 +56,6 @@ function FirstRunShellInner({
   primaryLoading = false,
   primaryTestID = 'first-run-primary-cta',
   onBack,
-  backLabel = 'Back',
   children,
   scrollRef,
   testID = 'first-run-shell',
@@ -73,7 +71,6 @@ function FirstRunShellInner({
     step,
     scorebug: scorebug ?? {},
     onBack,
-    backLabel,
   }
   // The stage lies over the page, so the page keeps its height clear.
   const clear = { height: insets.top + stageHeight(window) }

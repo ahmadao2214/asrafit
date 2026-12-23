@@ -15,7 +15,7 @@ export interface HistoryEmptyScreenProps {
   scheme: Scheme
   onStartWorkout?: () => void
   onSelectTab?: (tab: SystemTabId) => void
-  /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
+  /** The host navigator draws the tab bar under this screen, so the screen does not. */
   hostTabBar?: boolean
   testID?: string
 }

@@ -33,7 +33,7 @@ export interface TelemetryPreferencesInput {
 }
 
 /**
- * The athlete's privacy preferences for App settings (ADR 0005): usage
+ * The athlete's privacy preferences for App settings: usage
  * analytics for everyone signed in, and the session replay switch for this
  * platform's provider (Sentry on iOS and Android, PostHog on web), offered
  * only to adults who finished intake, in a build with replay switched on,

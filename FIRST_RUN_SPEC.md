@@ -4,7 +4,7 @@ What Azhar agreed on December 21 and 22, 2026. It replaces the first-week reveal
 
 ## The stage
 
-The question gets the screen. One overlay stays up through steps 1–5 (`components/screens/onboarding/FirstRunStage.tsx`): the scorebug, and Back under it. Nothing else sits above the question: no court, no logo and no sport mark. The AF logo is on the opening screen.
+The question gets the screen. One overlay stays up through steps 1–5 (`components/screens/onboarding/FirstRunStage.tsx`): the scorebug, with Back in its step tile (`‹ 2/6`). Nothing else sits above the question: no Back row, no court, no logo and no sport mark. The AF logo is on the opening screen.
 
 | Step  | Question                                                                              |
 | ----- | ------------------------------------------------------------------------------------- |
@@ -19,7 +19,7 @@ The question gets the screen. One overlay stays up through steps 1–5 (`compone
 
 - An answered cell is a button that opens its question. The current step and unanswered cells are not. A screen reader hears "Sport, Basketball. Edit".
 - Opening an earlier question loses nothing: later answers stay in the bar and stay tappable, and Continue goes on from there. When the question was opened from the finish, Done goes back to the finish.
-- The step tile reads the whole bar out in one line.
+- The step tile is Back: one step, or to the finish when the question was opened from there. On step 1 it goes to the opening screen. A screen reader hears "Back", then the whole bar in one line.
 - It grows with the athlete's text size, and puts the answers on two rows where one line can't hold them.
 
 ## The questions

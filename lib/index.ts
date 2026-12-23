@@ -4,15 +4,12 @@
  * Pure utility functions extracted for testability and reuse.
  */
 
-// Intake calculations
 export { getSkillLevel, getTrainingPhase } from './calculations'
 export type { TrainingPhase } from './calculations'
 
-// Intake UI utilities
 export { getExperienceSliderColor, getSportInitials, getSportSlug } from './intakeUI'
 export type { IntensityColorToken } from './intakeUI'
 
-// Workout utilities
 export {
   parseReps,
   normalizeTrackedSets,
@@ -22,7 +19,6 @@ export {
 } from './workout'
 export type { IntensityLevel, BackendIntensity } from './workout'
 
-// Auth state logic
 export { computeAuthState, isTrainer, isAthlete, hasCompletedIntake } from './authState'
 export type { AuthInputState, ComputedAuthState } from './authState'
 

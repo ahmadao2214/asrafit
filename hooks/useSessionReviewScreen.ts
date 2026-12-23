@@ -50,7 +50,7 @@ export function useSessionReviewScreen(sessionId: string | undefined): {
     if (!review) return null
     return workoutReviewData({
       name: review.name,
-      // Dated like its History row: the day it started
+      // Dated like its History row: the day it finished, else the day it started
       startedAt: review.startedAt,
       completedAt: review.completedAt,
       totalDurationSeconds: review.totalDurationSeconds,

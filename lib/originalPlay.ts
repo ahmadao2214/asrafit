@@ -1,6 +1,6 @@
 import { sportTheme, type Scheme } from './sportTokens'
 
-// Basketball route from play-final.html. The 8-week legs are the file's short set.
+// The first basketball route, as three legs at two lengths. `short` is for an 8-week plan.
 export const ORIGINAL_PLAY = {
   viewBox: '0 0 340 700',
   basketball: {
