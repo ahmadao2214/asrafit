@@ -193,7 +193,11 @@ describe('end-of-block check-in', () => {
       const [templateId] = ids.templateIds
       const planned = { phase: 'GPP' as const, week: 1, day: 1, templateId, exerciseOrder: [0] }
       await ctx.db.insert('user_schedule_overrides', {
-        ...{ userId, userProgramId: ids.programId, slotOverrides: [], createdAt: 1, updatedAt: 1 },
+        userId,
+        userProgramId: ids.programId,
+        slotOverrides: [],
+        createdAt: 1,
+        updatedAt: 1,
         plannedOrders: [planned],
       })
     })

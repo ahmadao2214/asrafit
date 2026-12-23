@@ -7,7 +7,7 @@
  */
 import { HOME_GEAR } from '../lib/trainingEquipment'
 
-export const SERVER_INFO = { name: 'wander-fit', version: '0.1.0' } as const
+export const SERVER_INFO = { name: 'asrafit', version: '0.2.0' } as const
 
 /** Newest first. A client asking for a version not listed gets the newest. */
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
@@ -19,9 +19,10 @@ export const INSTRUCTIONS = [
   'Sets, reps, target weights and maxes come from the app. Report them as returned; do not work out your own. All weights are in pounds.',
   'If a tool says assistant access is off, tell the athlete where to turn it on and stop. Do not call another tool until they say it is on.',
   'If read_program returns no program, say intake is not finished and stop. Do not invent a program.',
-  'To change a day: call the preview tool, show the athlete the day as it will look, and wait for a clear yes.',
-  'Call a commit tool with accepted: true only after that yes. If it returns stale, read the day again and show the new preview.',
-  'Logging sets, choosing easier or harder versions, and changing phase or skill stay in the app.',
+  'To change anything: call the preview tool, show the athlete what it returned, and wait for a clear yes.',
+  'Call the matching commit tool with the same arguments, version unchanged, and accepted: true only after that yes. If it returns stale, something changed since: preview again and show the new result. Any other reason means nothing was saved: say so.',
+  'Dates and weekdays come from the tools. Do not work out which date a weekday falls on; read_schedule lists them.',
+  'These stay in the app: logging sets, saving a max, starting or finishing a workout, changing sets, reps or weights, easier or harder versions, skill level, phase, and the check-in.',
 ].join('\n')
 
 const phase = { type: 'string', enum: ['GPP', 'SPP', 'SSP'] } as const

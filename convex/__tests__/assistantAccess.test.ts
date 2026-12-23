@@ -62,15 +62,26 @@ describe('assistant access', () => {
     // A new or renamed tool may share something the athlete never agreed to.
     // Check ASSISTANT_DISCLOSURE, bump the version, then update both here.
     expect({ version, tools: TOOLS.map((tool) => tool.name) }).toEqual({
-      version: '2026-12-16.3',
+      version: '2026-12-22.1',
       tools: [
         'read_program',
         'read_today',
         'read_day',
+        'read_schedule',
+        'read_history',
+        'read_exercise',
         'preview_reorder',
         'commit_reorder',
         'preview_swap',
         'commit_swap',
+        'preview_move',
+        'commit_move',
+        'preview_training_days',
+        'commit_training_days',
+        'preview_equipment',
+        'commit_equipment',
+        'preview_today',
+        'commit_today',
       ],
     })
   })

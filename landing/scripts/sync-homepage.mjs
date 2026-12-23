@@ -7,7 +7,7 @@ import { renderQrSvg } from '../qr.mjs'
 
 const home = new URL('../index.html', import.meta.url)
 const pages = ['privacy', 'terms', 'refunds', 'delete-account']
-const policyVersion = '2026-12-22'
+const policyVersion = '2026-12-22.1'
 const docPaths = new Map(
   pages.map((page) => [
     ['privacy', 'terms'].includes(page) ? `${page}/${policyVersion}` : page,

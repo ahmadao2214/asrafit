@@ -138,6 +138,14 @@ describe('policy and support pages', () => {
     )
   })
 
+  it('says an assistant can read sets, weights, maxes and logged sets, which the last policy did not', () => {
+    expect(standalone('privacy/2026-12-22')).toContain('each exercise reorder or swap')
+    const privacy = html('privacy')
+    expect(privacy).toContain('exercises, sets, reps and suggested weights')
+    expect(privacy).toContain('your maxes, the workouts you finished and when')
+    expect(privacy).toContain('It can’t read notes you typed')
+  })
+
   it('distinguishes Clerk identity sharing from workout access, which every athlete can turn on', () => {
     expect(html('terms')).toContain('you may use the AsraFit connector')
     const privacy = html('privacy')
