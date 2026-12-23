@@ -6,6 +6,13 @@ import {
   recordMockCanvasCalls,
 } from '../../../jest/skiaMock'
 import { ALL_SPORTS, SCHEMES, type SportSlug } from '../../../lib/sportTokens'
+import * as kits from '../../../lib/brokenKit'
+
+const mockReport = jest.fn()
+jest.mock('../../../lib/sentry', () => ({
+  captureBoundaryError: (...args: unknown[]) => mockReport(...args),
+}))
+
 import { BrokenKit } from '../BrokenKit'
 import type { BrokenKitProps } from '../brokenKitProps'
 
@@ -15,7 +22,10 @@ const kit = (props: Partial<BrokenKitProps> & { sport: SportSlug }) => (
 )
 
 describe('BrokenKit', () => {
-  beforeEach(() => recordMockCanvasCalls(true))
+  beforeEach(() => {
+    mockReport.mockClear()
+    recordMockCanvasCalls(true)
+  })
   afterEach(() => {
     recordMockCanvasCalls(false)
     jest.useRealTimers()
@@ -32,20 +42,56 @@ describe('BrokenKit', () => {
     expect(undrawn).toEqual([])
   })
 
+  /** Whether anything is drawn in the next stretch of time. */
+  const draws = (ms = 200) => {
+    clearMockCanvasCalls()
+    act(() => jest.advanceTimersByTime(ms))
+    return mockCanvasCalls().length > 0
+  }
+
   it('draws once when still, and every frame when it moves, until it is gone', () => {
     jest.useFakeTimers()
-    const pictures = () => {
-      const before = mockCanvasCalls().length
-      act(() => jest.advanceTimersByTime(200))
-      return mockCanvasCalls().length > before
-    }
-    const view = render(kit({ sport: 'tennis' }))
+    const view = render(kit({ sport: 'swimming' }))
     expect(mockCanvasCalls()).toContain('drawPath')
-    expect(pictures()).toBe(false)
-    view.rerender(kit({ sport: 'tennis', still: false }))
-    expect(pictures()).toBe(true)
+    expect(draws()).toBe(false)
+    view.rerender(kit({ sport: 'swimming', still: false }))
+    expect(draws()).toBe(true)
     view.unmount()
-    expect(pictures()).toBe(false)
+    expect(draws()).toBe(false)
+  })
+
+  it('stops drawing once the kit is at rest, unless something in it keeps moving', () => {
+    jest.useFakeTimers()
+    const rested = render(kit({ sport: 'tennis', still: false }))
+    draws(kits.KIT_REST_MS + 100)
+    expect(draws()).toBe(false)
+    // And again for the mend
+    rested.rerender(kit({ sport: 'tennis', still: false, fixing: true }))
+    expect(draws()).toBe(true)
+    rested.unmount()
+    render(kit({ sport: 'swimming', still: false }))
+    draws(kits.KIT_REST_MS + 100)
+    expect(draws()).toBe(true)
+  })
+
+  it.each([
+    ['the first frame', 1],
+    ['a later frame', 4],
+  ])('reports a drawing that throws on %s once, and the screen stays', (_, frame) => {
+    jest.useFakeTimers()
+    let count = 0
+    const draw = jest.spyOn(kits, 'drawBrokenKit').mockImplementation(() => {
+      if (++count >= frame) throw new Error('no such shape')
+    })
+    const view = render(kit({ sport: 'tennis', still: false }))
+    draws()
+    view.rerender(kit({ sport: 'tennis', still: false, fixing: true }))
+    draws()
+    expect(mockReport.mock.calls).toEqual([
+      [expect.objectContaining({ message: 'no such shape' }), { boundary: 'broken-kit' }],
+    ])
+    expect(screen.getByTestId('broken-kit', { includeHiddenElements: true })).toBeTruthy()
+    draw.mockRestore()
   })
 
   it('is hidden from screen readers: the words say what happened', () => {

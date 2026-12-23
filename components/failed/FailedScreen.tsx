@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -52,6 +53,13 @@ export function FailedScreen({
   const [fixing, setFixing] = useState(false)
   // Unknown Reduce Motion (native's first tick) counts as reduced
   const still = !focused || reduced !== false
+
+  // `role="alert"` speaks up in the browser only
+  useEffect(() => {
+    if (focused && Platform.OS !== 'web') {
+      AccessibilityInfo.announceForAccessibility(`${title}. ${message}`)
+    }
+  }, [focused, title, message])
 
   const retry = useRef(onRetry)
   useEffect(() => {

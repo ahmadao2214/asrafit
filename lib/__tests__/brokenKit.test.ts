@@ -1,7 +1,7 @@
 import { BOARD_INK } from '../boardInk/pen'
 import type { Pen } from '../boardInk/pen'
 import type { KitBoard, KitMoment } from '../brokenKit'
-import { KIT_FIX_MS, drawBrokenKit } from '../brokenKit'
+import { KIT_FIX_MS, KIT_REST_MS, drawBrokenKit } from '../brokenKit'
 import type { SportSlug } from '../sportTokens'
 import { ALL_SPORTS } from '../sportTokens'
 
@@ -325,6 +325,39 @@ describe('drawBrokenKit', () => {
       )
     expect(SPORTS.filter((sport) => leftToMove(sport, KIT_FIX_MS) > 0.75)).toEqual([])
     expect(SPORTS.some((sport) => leftToMove(sport, KIT_FIX_MS - 200) > 0.75)).toBe(true)
+  })
+
+  // the cross-country sign's swing is still fading out, by a tenth of a point
+  it('stands still after KIT_REST_MS, unless the kit reads the clock', () => {
+    const asksForClock = (sport: SportSlug, fixing: boolean) => {
+      let asked = false
+      const moment = {
+        ms: KIT_REST_MS,
+        fixing,
+        still: false,
+        get clock() {
+          asked = true
+          return 0
+        },
+      }
+      drawBrokenKit(new RecordingPen(), sport, PHONE, moment)
+      return asked
+    }
+    for (const fixing of [false, true]) {
+      const resting = SPORTS.filter((sport) => !asksForClock(sport, fixing))
+      expect(resting).toContain('tennis')
+      expect(resting).not.toContain('swimming')
+      const changed = resting.filter((sport) =>
+        [KIT_REST_MS + 50, 7_300, 60_000].some(
+          (ms) =>
+            movedBetween(
+              record(sport, { fixing, ms: KIT_REST_MS }),
+              record(sport, { fixing, ms, clock: ms })
+            ) > 0.25
+        )
+      )
+      expect(changed).toEqual([])
+    }
   })
 
   it('draws the same picture for the same moment', () => {

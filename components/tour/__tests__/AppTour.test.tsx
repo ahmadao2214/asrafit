@@ -427,6 +427,53 @@ describe('app tour', () => {
     expect(mockClaim).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a won claim for the next visit when the plan fails to load meanwhile', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    let complete!: (won: boolean) => void
+    mockClaim.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        complete = resolve
+      })
+    )
+    render(app())
+    await opens()
+    mockProgram = new Error('failed')
+    screen.rerender(app())
+    mockUser.appTour = 'offered'
+    await act(async () => {
+      complete(true)
+    })
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    mockSegments = ['(athlete)']
+    mockProgram = { hasLinkedIntake: true }
+    screen.rerender(app())
+    mockSegments = ['(athlete)', 'program']
+    screen.rerender(app())
+    await opens()
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes when the plan fails to load, and does not come back by itself', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    render(app())
+    await opens()
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    mockUser.appTour = 'offered'
+    mockProgram = new Error('failed')
+    screen.rerender(app())
+    await act(async () => {})
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    mockSegments = ['(athlete)']
+    mockProgram = { hasLinkedIntake: true }
+    screen.rerender(app())
+    mockSegments = ['(athlete)', 'program']
+    screen.rerender(app())
+    await opens()
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+  })
+
   it('stays closed when another device won the claim', async () => {
     mockClaim.mockResolvedValue(false)
     render(app())

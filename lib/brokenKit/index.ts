@@ -70,6 +70,12 @@ const KITS: Readonly<Record<SportSlug, Kit>> = {
  */
 export const KIT_FIX_MS = 2400
 
+/**
+ * When every kit has finished breaking or mending. After it, only a kit that reads
+ * `clock` still moves enough to see.
+ */
+export const KIT_REST_MS = 4000
+
 /** Below this there is no room for any of the drawings, such as before the first layout. */
 const SMALLEST_BOARD = { width: 120, floor: 40 }
 

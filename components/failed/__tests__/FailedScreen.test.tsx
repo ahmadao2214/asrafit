@@ -1,4 +1,5 @@
 import React from 'react'
+import { AccessibilityInfo } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -109,6 +110,17 @@ describe('FailedScreen', () => {
     view.unmount()
     act(() => jest.advanceTimersByTime(FIX_SHOWS_MS))
     expect(onRetry).not.toHaveBeenCalled()
+  })
+
+  it('tells a screen reader what happened, once the athlete is on that screen', () => {
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation()
+    mockFocused = false
+    const view = show()
+    expect(say).not.toHaveBeenCalled()
+    mockFocused = true
+    view.rerender(failed())
+    expect(say.mock.calls).toEqual([['History didn’t load. Nothing you’ve saved is lost.']])
+    say.mockRestore()
   })
 
   it('opens a bug report about an error, where there is one to open', () => {

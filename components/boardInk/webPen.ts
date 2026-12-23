@@ -50,7 +50,16 @@ export function webPen(
     bezierCurveTo: (ax, ay, bx, by, x, y) => path.bezierCurveTo(ax, ay, bx, by, x, y),
     arc: (x, y, radius, from, to, anticlockwise) => path.arc(x, y, radius, from, to, anticlockwise),
     ellipse: (x, y, rx, ry, turn, from, to) => path.ellipse(x, y, rx, ry, turn, from, to),
-    roundRect: (x, y, width, height, radius) => path.roundRect(x, y, width, height, radius),
+    // Not `path.roundRect`, which browsers before 2022–23 lack
+    roundRect: (x, y, width, height, radius) => {
+      const r = Math.min(radius, width / 2, height / 2)
+      path.moveTo(x + r, y)
+      path.arcTo(x + width, y, x + width, y + height, r)
+      path.arcTo(x + width, y + height, x, y + height, r)
+      path.arcTo(x, y + height, x, y, r)
+      path.arcTo(x, y, x + width, y, r)
+      path.closePath()
+    },
     closePath: () => path.closePath(),
     svgPath: (d) => {
       path = new Path2D(d)
