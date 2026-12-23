@@ -840,11 +840,12 @@ describe('Finishing a workout', () => {
           fireEvent.press(getByTestId('finish-primary'))
         })
         expect(alert).not.toHaveBeenCalled()
-        mockUpdateProgress.mockClear()
+        mockPause.mockClear()
         await act(async () => fail(new Error('server')))
-        // The sets logged just before Finish go out as plain progress
-        expect(mockUpdateProgress).toHaveBeenCalledTimes(1)
-        expect(mockUpdateProgress.mock.calls[0][0].exercises[0].sets).toHaveLength(2)
+        // The sets logged just before Finish go out with a pause, so the
+        // workout nobody has open stops counting time
+        expect(mockPause).toHaveBeenCalledTimes(1)
+        expect(mockPause.mock.calls[0][0].exercises[0].sets).toHaveLength(2)
         expect(alert.mock.calls).toEqual([[FINISH_FAILED_LATER_TITLE, FINISH_FAILED_LATER]])
       } finally {
         alert.mockRestore()
@@ -867,6 +868,7 @@ describe('Finishing a workout', () => {
             fireEvent.press(getByTestId('finish-primary'))
           })
           unmount()
+          mockPause.mockClear()
           mockUpdateProgress.mockClear()
           mockUpdateProgress.mockRejectedValue(new Error(SERVER_ERROR))
           mockReadSession.mockResolvedValue({ status })
@@ -876,6 +878,7 @@ describe('Finishing a workout', () => {
           })
           expect(alert.mock.calls).toEqual(told)
           expect(mockUpdateProgress).not.toHaveBeenCalled()
+          expect(mockPause).not.toHaveBeenCalled()
         } finally {
           mockReadSession.mockReset()
           mockUpdateProgress.mockReset().mockResolvedValue({ success: true })
@@ -967,8 +970,8 @@ describe('Finishing a workout', () => {
         await act(async () => {
           fireEvent.press(getByTestId('finish-primary'))
         })
-        mockUpdateProgress.mockClear()
-        mockUpdateProgress.mockRejectedValue(new Error('server'))
+        mockPause.mockClear()
+        mockPause.mockRejectedValue(new Error('server'))
         await act(async () => fail(new Error('server')))
         const ending = renderHook(() => useSessionEnding('session_1'))
         expect(ending.result.current).toBe('finishing')
@@ -976,11 +979,11 @@ describe('Finishing a workout', () => {
         await act(async () => {
           await jest.advanceTimersByTimeAsync(22_000)
         })
-        expect(mockUpdateProgress).toHaveBeenCalledTimes(4)
+        expect(mockPause).toHaveBeenCalledTimes(4)
         expect(alert.mock.calls).toEqual([[FINISH_FAILED_LATER_TITLE, FINISH_FAILED_SETS_UNSAVED]])
         expect(ending.result.current).toBeUndefined()
       } finally {
-        mockUpdateProgress.mockReset().mockResolvedValue({ success: true })
+        mockPause.mockReset().mockResolvedValue({ success: true })
         alert.mockRestore()
         error.mockRestore()
       }

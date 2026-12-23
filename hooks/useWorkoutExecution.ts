@@ -577,8 +577,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   /**
    * The athlete left the summary with its save still going. If that save then
    * fails, the sets logged just before it exist only here, and Resume would
-   * load a log without them: save them as plain progress, unless the workout
-   * ended on another device. Today holds Resume until this settles.
+   * load a log without them: save them with a pause, as Exit does, so the clock
+   * stops too, unless the workout ended on another device. Today holds Resume
+   * until this settles.
    */
   const finishInBackground = useCallback((): Promise<BackgroundFinish> => {
     const work = (async (): Promise<BackgroundFinish> => {
@@ -590,7 +591,11 @@ export function useWorkoutExecution(sessionId: string | undefined) {
         if (status === 'completed') return 'finished'
         if (status === 'abandoned') return 'discarded'
         try {
-          await saveProgress({ exercises: currentPayload(), exerciseOrder })
+          await savePause({
+            sessionId: sessionId as SessionId,
+            exercises: currentPayload(),
+            exerciseOrder,
+          })
           return 'sets-saved'
         } catch (error) {
           if (isConflict(error)) break
@@ -600,7 +605,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     })()
     if (sessionId) trackSessionEnding(sessionId, 'finishing', work)
     return work
-  }, [complete, readStatus, saveProgress, currentPayload, exerciseOrder, sessionId])
+  }, [complete, readStatus, savePause, currentPayload, exerciseOrder, sessionId])
 
   /**
    * Exit: pause the session with what is logged. The caller navigates after.
