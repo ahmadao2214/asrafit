@@ -267,7 +267,7 @@ export const BALL_RADIUS = {
 export const VENUE = {
   volleyball_net: {
     y: -1.268,
-    x: [-1.75, 2.125],
+    x: [-1.75, 2.375],
     top: 2.24,
     bottom: 1.24,
     mesh: 0.125,
