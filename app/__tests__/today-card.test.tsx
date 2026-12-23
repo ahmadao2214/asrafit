@@ -97,6 +97,7 @@ const mockCalendar = {
 }
 let mockWorkoutLoading = false
 let mockHome = false
+let mockPlannedOrder: number[] | undefined
 // The copy today's workout is; an older backend names none
 let mockSlot: { phase: string; week: number; day: number } | undefined
 // The answer with that copy's own sets is still on its way
@@ -130,8 +131,8 @@ jest.mock('convex/react', () => ({
             ? { ...todayWorkout, equipmentSetup: { mode: 'home', gear: [] } }
             : mockSlot
               ? { ...todayWorkout, slot: mockSlot }
-              : todayWorkout,
-      getWorkoutWithScaling: todayWorkout,
+              : { ...todayWorkout, plannedOrder: mockPlannedOrder },
+      getWorkoutWithScaling: { ...todayWorkout, plannedOrder: mockPlannedOrder },
       getReassessmentStatus: mockReassessment,
       getFullProgramCalendar: mockCalendarValue,
       getCurrentSession: mockCurrentSession,
@@ -234,6 +235,7 @@ describe('Today route', () => {
     track = jest.spyOn(analytics, 'track')
     mockHome = false
     mockSlot = undefined
+    mockPlannedOrder = undefined
     mockSlotDoseLoading = false
     mockAccount = 'ready'
     mockCalendarValue = mockCalendar
@@ -326,6 +328,17 @@ describe('Today route', () => {
     fireEvent.press(getByTestId('today-primary'))
     expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
     expect(mockStart).not.toHaveBeenCalled()
+  })
+
+  it('starts in the planned order, not the one a discarded try left', async () => {
+    mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false })
+    mockPlannedOrder = [2, 1]
+    mockSessionForTemplate = { status: 'abandoned', exerciseOrder: [1, 2] }
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('today-primary'))
+    })
+    expect(mockStart.mock.lastCall![0].exerciseOrder).toEqual([2, 1])
   })
 
   it('starts the workout from Start Workout and lands in execution', async () => {

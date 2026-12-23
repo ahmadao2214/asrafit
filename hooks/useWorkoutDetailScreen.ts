@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
-import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
+import { mainTemplateIndices, normalizeExerciseOrder, savedOrderOf } from '../lib/executionOrder'
 import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { useSessionEnding } from '../lib/endingSessions'
 import { useCheckInSaving } from '../lib/pendingCheckIn'
@@ -134,7 +134,7 @@ export function useWorkoutDetailScreen(
   const templateExercises = (dosed?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES
 
   // The main exercises' template indices, in the athlete's saved or dragged order
-  const savedOrder = session?.exerciseOrder as number[] | undefined
+  const savedOrder = savedOrderOf(template, session)
   const activeLocalOrder =
     localOrder && template && localOrder.copy === copy ? localOrder.order : undefined
   const order = useMemo(() => {

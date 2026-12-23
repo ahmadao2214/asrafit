@@ -57,6 +57,18 @@ export function normalizeExerciseOrder(
   return order
 }
 
+/**
+ * The saved order a workout opens in: its own once it has started, else the
+ * one planned for it (by an assistant), else the one a discarded try left.
+ */
+export function savedOrderOf(
+  workout: { plannedOrder?: number[] } | null | undefined,
+  session: { status?: string; exerciseOrder?: number[] } | null | undefined
+): number[] | undefined {
+  if (session?.status === 'in_progress') return session.exerciseOrder
+  return workout?.plannedOrder ?? session?.exerciseOrder
+}
+
 /** Positions among the main exercises (what drag-reorder works in) → template indices. */
 export function mainOrderToTemplateOrder(
   mainOrder: readonly number[],

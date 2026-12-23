@@ -62,3 +62,11 @@ export function isoDate(date: Date): string {
   const dayOfMonth = String(date.getDate()).padStart(2, '0')
   return `${date.getFullYear()}-${month}-${dayOfMonth}`
 }
+
+/** A date that exists, as YYYY-MM-DD: 2026-02-31 doesn't. */
+export function isRealDate(date: string): boolean {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!parts) return false
+  const [year, month, day] = parts.slice(1).map(Number)
+  return isoDate(new Date(year, month - 1, day)) === date
+}

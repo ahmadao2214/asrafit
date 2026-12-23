@@ -17,9 +17,8 @@ import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMappin
 import { athleteDoseProfile } from './doses'
 import type { DoseProfile } from './intensityScaling'
 
-/** The slot overrides a start would save, and the record they replace. */
+/** The slot overrides a start would save. */
 export interface StartCascade {
-  existingOverride: Doc<'user_schedule_overrides'> | null
   slotOverrides: Doc<'user_schedule_overrides'>['slotOverrides']
   affectedSlots: number
   /** Today's slot, which takes the started workout. */
@@ -37,6 +36,10 @@ export interface StartPlan {
   cascade: StartCascade | null
   /** The slot the session fills (a Redo: the latest one due), undefined if none holds it. */
   slot: LayoutSlot | undefined
+  /** The slot it is in before any cascade. */
+  from: LayoutSlot | undefined
+  /** An order set for it before starting. The app sends it; Start never adds it by itself. */
+  plannedOrder: number[] | undefined
   /** The template week (1-4) whose sets the session gets. */
   doseWeek: number
 }
@@ -143,7 +146,6 @@ function cascadeFor(
   if (!completion.keepsDone(newSlotOverrides)) return null
 
   return {
-    existingOverride,
     slotOverrides: newSlotOverrides,
     affectedSlots: slotsInRange.length,
     startsIn: slotsInRange[0],
@@ -174,12 +176,15 @@ export async function planStart(
   const slot = opened
     ? { ...opened, ...cascade?.startsIn }
     : completion.slotFor(template._id, { redo, overrides: cascade?.slotOverrides })
+  const from = opened ?? completion.slotFor(template._id, { redo })
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
   return {
     completion,
     redo,
     cascade,
     slot,
+    from,
+    plannedOrder: from && completion.plannedOrder(from, template._id),
     doseWeek: slot ? mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) : template.week,
   }
 }

@@ -40,7 +40,7 @@ import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
-import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
+import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
 import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
 
@@ -121,11 +121,19 @@ export const setEquipmentSetup = mutation({
     const program = await programForUser(ctx, user._id)
     if (!program) throw new Error('Program not found')
 
-    const equipmentSetup = normalizeEquipmentSetup(args.equipmentSetup)
-    await ctx.db.patch(program._id, { equipmentSetup, updatedAt: Date.now() })
-    return equipmentSetup
+    return await saveEquipmentSetup(ctx, program, args.equipmentSetup)
   },
 })
+
+export async function saveEquipmentSetup(
+  ctx: MutationCtx,
+  program: Doc<'user_programs'>,
+  setup: EquipmentSetup
+) {
+  const equipmentSetup = normalizeEquipmentSetup(setup)
+  await ctx.db.patch(program._id, { equipmentSetup, updatedAt: Date.now() })
+  return equipmentSetup
+}
 
 /**
  * Get user program by user ID
@@ -139,6 +147,29 @@ export const getByUserId = internalQuery({
       .first()
   },
 })
+
+/** The athlete's own linked intake, their sport and when their season starts. */
+export async function sportAndSeason(
+  ctx: QueryCtx,
+  user: Doc<'users'>,
+  program: Doc<'user_programs'>
+) {
+  const linked = await ctx.db.get(program.intakeResponseId)
+  const intake = linked?.userId === user._id ? linked : null
+  const sport = intake?.sportId ? await ctx.db.get(intake.sportId) : null
+  // The first game stays on the initial intake, not a later check-in that
+  // copies the same weeks
+  const intakes = await ctx.db
+    .query('intake_responses')
+    .withIndex('by_user', (q) => q.eq('userId', user._id))
+    .collect()
+  const supplied = seasonSource(intakes)
+  return {
+    intake,
+    sportName: sport?.name ?? null,
+    seasonStartsAt: supplied && seasonStartsAt(supplied.completedAt, supplied.weeksUntilSeason),
+  }
+}
 
 /**
  * Get current program state (for workout lookup)
@@ -161,22 +192,7 @@ export const getCurrentProgramState = query({
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
       .first()
 
-    // Get intake response for sport info. The first game stays on the
-    // initial intake, not a later check-in that copies the same weeks.
-    const linked = await ctx.db.get(program.intakeResponseId)
-    const intake = linked?.userId === user._id ? linked : null
-    const intakes = await ctx.db
-      .query('intake_responses')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .collect()
-    const supplied = seasonSource(intakes)
-
-    // Get sport name
-    let sportName: string | null = null
-    if (intake?.sportId) {
-      const sport = await ctx.db.get(intake.sportId)
-      sportName = sport?.name ?? null
-    }
+    const { intake, sportName, seasonStartsAt } = await sportAndSeason(ctx, user, program)
 
     // Get GPP category info
     let categoryName: string | null = null
@@ -204,9 +220,7 @@ export const getCurrentProgramState = query({
       totalProgramWeeks: program.totalProgramWeeks ?? null,
       weeksPerPhase: program.weeksPerPhase ?? null,
       // When the first game is, from the intake that set the season; null with no set season
-      seasonStartsAt: supplied
-        ? seasonStartsAt(supplied.completedAt, supplied.weeksUntilSeason)
-        : null,
+      seasonStartsAt,
       // Sport and category info
       sportName,
       categoryName,
@@ -223,6 +237,34 @@ export const getCurrentProgramState = query({
  * @deprecated Use getCurrentProgramState instead
  */
 export const getWorkoutLookupParams = getCurrentProgramState
+
+type LocalDay = { today: string; timezoneOffsetMinutes: number }
+
+/** The athlete's day as the streak reads it. Without a real date, the server's. */
+export function localDayOf({ today, timezoneOffsetMinutes }: AthleteDay): LocalDay {
+  if (!today || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return localDayArgs()
+  const offset = Number.isFinite(timezoneOffsetMinutes) ? (timezoneOffsetMinutes ?? 0) : 0
+  // Real offsets run from UTC-12 to UTC+14
+  return { today, timezoneOffsetMinutes: Math.min(720, Math.max(-840, offset)) }
+}
+
+/** Consecutive weeks on plan, from the program's finished workouts (lib/weeksOnPlan). */
+export function weeksOnPlanOf(
+  program: Doc<'user_programs'>,
+  intake: Doc<'intake_responses'> | null,
+  sessions: readonly Doc<'gpp_workout_sessions'>[],
+  localDay: LocalDay
+): number {
+  const { timezoneOffsetMinutes } = localDay
+  return weeksOnPlan({
+    completedAt: sessions.map((s) => s.completedAt ?? s.startedAt),
+    workoutsPerWeek:
+      intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3),
+    plannedInWeek: calendarWeeks(program, intake, { sessions, timezoneOffsetMinutes })?.due,
+    ...localDay,
+    pausedAt: program.pausedAt,
+  })
+}
 
 /**
  * Get user's progress summary with all metrics
@@ -255,20 +297,7 @@ export const getProgressSummary = query({
       .collect()
 
     const completedSessions = sessions.filter((s) => s.status === 'completed')
-    const localDay =
-      args.today && /^\d{4}-\d{2}-\d{2}$/.test(args.today)
-        ? {
-            today: args.today,
-            // Real offsets run from UTC-12 to UTC+14
-            timezoneOffsetMinutes: Math.min(
-              720,
-              Math.max(
-                -840,
-                Number.isFinite(args.timezoneOffsetMinutes) ? (args.timezoneOffsetMinutes ?? 0) : 0
-              )
-            ),
-          }
-        : localDayArgs()
+    const localDay = localDayOf(args)
 
     // Determine unlocked phases (Sequential Access)
     const unlockedPhases: ('GPP' | 'SPP' | 'SSP')[] = ['GPP']
@@ -290,13 +319,8 @@ export const getProgressSummary = query({
     const trainingDaysPerWeek = intake?.preferredTrainingDaysPerWeek ?? 3
 
     // Calculate weeks and blocks completed
-    const completedAt = completedSessions.map((s) => s.completedAt ?? s.startedAt)
-    const changedWeeks = calendarWeeks(program, intake, {
-      sessions: completedSessions,
-      timezoneOffsetMinutes: localDay.timezoneOffsetMinutes,
-    })
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    const weeksCompleted = changedWeeks
+    const weeksCompleted = hasDayRecord(program)
       ? weeksOfWorkouts(completedSessions, trainingDaysPerWeek)
       : Math.floor(completedSessions.length / trainingDaysPerWeek) || 0
     const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
@@ -324,13 +348,7 @@ export const getProgressSummary = query({
 
       // Consistency: consecutive weeks on plan, derived from the sessions
       // (lib/weeksOnPlan). user_progress is never written, so it isn't read.
-      weeksOnPlan: weeksOnPlan({
-        completedAt,
-        workoutsPerWeek: intake?.selectedTrainingDays?.length || trainingDaysPerWeek,
-        plannedInWeek: changedWeeks?.due,
-        ...localDay,
-        pausedAt: program.pausedAt,
-      }),
+      weeksOnPlan: weeksOnPlanOf(program, intake, completedSessions, localDay),
 
       // Pause status
       isPaused: !!program.pausedAt,
@@ -1176,7 +1194,8 @@ export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Pro
   return trainingYears(records, Date.now())
 }
 
-async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
+/** The phase whose check-in is due, if one is. */
+export async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
   if (program.reassessmentPendingForPhase) return program.reassessmentPendingForPhase
   const intake = await ctx.db.get(program.intakeResponseId)
   const checkIn = blockCheckInCreationTime(program, intake)
@@ -1541,6 +1560,7 @@ export const completeReassessment = mutation({
         todayFocusTemplateId: undefined,
         todayFocusSetAt: undefined,
         dateOverrides,
+        plannedOrders: undefined,
         updatedAt: now,
       })
     }

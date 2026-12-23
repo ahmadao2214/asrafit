@@ -682,6 +682,25 @@ describe('Workout detail', () => {
     expect(mockPause).not.toHaveBeenCalled()
   })
 
+  it('starts in the order planned for it, not the one a discarded try left, unless dragged back', async () => {
+    mockQueries.getWorkoutWithScaling = { ...template, plannedOrder: [2, 1] }
+    mockQueries.getSessionForTemplate = { status: 'abandoned', exerciseOrder: [1, 2] }
+    const { getByTestId, getAllByTestId } = renderRoute()
+    const start = async () => {
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      return mockStart.mock.lastCall![0].exerciseOrder
+    }
+    expect(await start()).toEqual([2, 1])
+    fireEvent.press(getByTestId('workout-detail-reorder'))
+    fireEvent(getAllByTestId(/workout-detail-lift-.*-grip$/)[0], 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    })
+    // The template's own order
+    expect(await start()).toBeUndefined()
+  })
+
   it('reports a new session with a custom order without exposing the order or template', async () => {
     mockQueries.getSessionForTemplate = { status: 'abandoned', exerciseOrder: [2, 1] }
     const { getByTestId } = renderRoute()

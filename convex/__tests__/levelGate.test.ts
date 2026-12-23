@@ -349,7 +349,7 @@ describe('a workout above the athlete’s level', () => {
     await t.run((ctx) => ctx.db.patch(third, { exercises: unavailable }))
     expect(await read()).toBeNull()
     expect(
-      (await t.query(internal.chatHands.readToday, { clerkId: 'clerk_0', today })).source
+      (await t.query(internal.chatHands.readToday, { clerkId: 'clerk_0', today })).status
     ).toBe('none')
   })
 

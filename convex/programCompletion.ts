@@ -307,6 +307,11 @@ export async function loadProgramCompletion(
     /** The session that did this slot, if it is done. */
     sessionFor: (slot: SlotRef) => done.get(slotKey(slot)),
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),
+    /** The order set for this workout before starting it, while the slot still holds it. */
+    plannedOrder: (slot: SlotRef, templateId: Id<'program_templates'>) =>
+      override?.plannedOrders?.find(
+        (o) => slotKey(o) === slotKey(slot) && o.templateId === templateId
+      )?.exerciseOrder,
     /**
      * The slot, if it is in the athlete's program and holds this workout now,
      * after their own swaps. A client naming any other slot is refused.
