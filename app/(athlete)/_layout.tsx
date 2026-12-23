@@ -8,6 +8,8 @@ import { AppTourProvider } from '../../components/tour/AppTourProvider'
 import { AthleteOnlyRoute } from '../../components/AuthGuard'
 import { QuietErrorBoundary, ScreenErrorBoundary } from '../../components/ScreenErrorBoundary'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
+// Reads the device at launch, so an athlete who hasn't been to App settings still gets the next dot
+import '../../lib/whatsNewStorage'
 
 /** A screen that throws is replaced on its own; the other tabs keep working. */
 export const unstable_settings = { screenErrorBoundary: ScreenErrorBoundary }
@@ -16,7 +18,7 @@ export const unstable_settings = { screenErrorBoundary: ScreenErrorBoundary }
  * The system tab bar for tab routes that don't draw their own (`history`,
  * `profile`). Today and Program draw it inside the screen on their own ground
  * (DESIGN.md: the tab bar has no fill and sits on the screen's ground), and
- * non-tab routes (`workout`, `training-science`, `settings`) never show a tab bar.
+ * non-tab routes (`workout`, `training-science`, `settings`, `whats-new`) never show a tab bar.
  * It is there while the screen above it loads: every sport paints it the same.
  */
 export function AthleteTabBar(props: AthleteTabBarProps) {
@@ -30,7 +32,7 @@ export function AthleteTabBar(props: AthleteTabBarProps) {
  * The main navigation for authenticated athletes who have completed intake.
  *
  * Tabs: Today, Program, History, Profile (the system TabBar,
- * components/system/TabBar). Workout, Training Science, and Settings are routes
+ * components/system/TabBar). Workout, Training Science, Settings and What's new are routes
  * in the navigator with no tab of their own; Workout detail screens are a Stack
  * in app/(athlete)/workout/_layout.tsx, following Expo Router's pattern for
  * stacks inside tabs.
@@ -65,6 +67,8 @@ export default function AthleteLayout() {
           <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
           {/* App Settings - opened from Profile, not a tab. */}
           <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+          {/* What's new - opened from App settings, not a tab. */}
+          <Tabs.Screen name="whats-new" options={{ title: 'What’s new' }} />
         </Tabs>
       </AppTourProvider>
     </AthleteOnlyRoute>

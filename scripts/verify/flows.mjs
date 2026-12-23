@@ -91,6 +91,7 @@ export const FLOW_DURATION_SECONDS = {
   'app-settings': 75,
   'settings-legal': 60,
   'settings-telemetry': 33,
+  'whats-new': 30,
   profile: 30,
   'training-days': 40,
   'profile-experience': 30,
@@ -161,6 +162,7 @@ const PROFILE_FLOWS = [
   'settings-telemetry',
   'sign-in',
   'training-days',
+  'whats-new',
 ]
 
 const ROUTE_FLOW_RULES = [
@@ -201,7 +203,19 @@ const ROUTE_FLOW_RULES = [
   {
     match: /^(app\/\(athlete\)\/settings\.tsx$|components\/settings\/)/,
     // Replay app tour starts here, and Sign out ends the sign-in journey.
-    flows: ['app-settings', 'app-tour', 'settings-telemetry', 'settings-legal', 'sign-in'],
+    flows: [
+      'app-settings',
+      'app-tour',
+      'settings-telemetry',
+      'settings-legal',
+      'sign-in',
+      'whats-new',
+    ],
+  },
+  {
+    match:
+      /^(app\/\(athlete\)\/whats-new\.tsx|components\/screens\/record\/WhatsNewScreen\.tsx|hooks\/useHasNewChanges\.ts)$/,
+    flows: ['whats-new'],
   },
   {
     // Profile hosts the maxes, the training answers and the App settings row.

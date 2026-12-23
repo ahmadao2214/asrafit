@@ -983,7 +983,14 @@ describe('sharding and affected-flow selection', () => {
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
-        flows: ['app-settings', 'app-tour', 'settings-legal', 'settings-telemetry', 'sign-in'],
+        flows: [
+          'app-settings',
+          'app-tour',
+          'settings-legal',
+          'settings-telemetry',
+          'sign-in',
+          'whats-new',
+        ],
       })
     }
     // A journey's own files run that journey and nothing else.
@@ -1011,6 +1018,7 @@ describe('sharding and affected-flow selection', () => {
           'settings-telemetry',
           'sign-in',
           'training-days',
+          'whats-new',
         ],
       })
     }
@@ -1026,6 +1034,12 @@ describe('sharding and affected-flow selection', () => {
     expect(
       selectAffectedFlows(['components/screens/record/ExperienceSheet.tsx'], { available }).flows
     ).toEqual(['profile-experience'])
+    expect(
+      selectAffectedFlows(
+        ['app/(athlete)/whats-new.tsx', 'components/screens/record/WhatsNewScreen.tsx'],
+        { available }
+      ).flows
+    ).toEqual(['whats-new'])
     // Shared workout pieces and the workout stack's layout run the full PR suite.
     expect(
       selectAffectedFlows(['components/screens/training/WorkoutReviewScreen.tsx'], { available })

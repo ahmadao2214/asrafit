@@ -1,0 +1,50 @@
+url: ${VERIFY_URL}
+---
+# What's new (#265): its row in App settings, the list, and the way back. The
+# browser starts empty, as for a new athlete, so the row has no dot.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: 'Profile'
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 30000
+- runFlow: ../subflows/_open-app-settings.yaml
+- repeat:
+    while:
+      notVisible:
+        id: 'settings-whats-new|What’s new'
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: '50%, 45%'
+          duration: 500
+- assertNotVisible:
+    id: settings-whats-new-dot
+- takeScreenshot: 01-whats-new-row
+- tapOn:
+    id: 'settings-whats-new|What’s new'
+- extendedWaitUntil:
+    visible:
+      id: whats-new-title
+    timeout: 30000
+# An entry that stays in the list as newer ones go above it
+- assertVisible: 'Change your training days'
+- assertVisible: 'Pick the days that suit you. Your workouts move to fit.'
+- takeScreenshot: 02-whats-new
+- tapOn:
+    id: 'whats-new-back|Back'
+- extendedWaitUntil:
+    visible:
+      id: settings-title
+    timeout: 15000
+- assertNotVisible:
+    id: whats-new-title
+- takeScreenshot: 03-back-in-settings
+- runFlow: ../subflows/_evidence-stop.yaml

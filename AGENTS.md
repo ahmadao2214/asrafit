@@ -138,6 +138,10 @@ bun run typecheck                # tsgo --noEmit over the whole project, tests i
 
 Before opening a PR, `bun run test:ci`, `bun run typecheck`, `bun run lint` and `bun run format:check` should pass. CI blocks a merge on all four and on the web flows (`Web E2E (advisory)`, required despite its name). In CI (`.github/workflows/checks.yml`) the unit tests run as `Unit tests (Bun)` plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`). Never delete or regenerate `bun.lock`: that moves every dependency at once. Patch the entries you need and pin new ones.
 
+### What's new
+
+A pull request that changes something an athlete would notice adds one entry at the top of `WHATS_NEW` in `lib/whatsNew.ts`: the day it ships, a short title, and one line in words an athlete would use. No version numbers. Leave out fixes nobody would notice. The entry is part of the app, so it never names something that version doesn't have.
+
 ### EAS builds
 
 - Builds cost money (Starter plan: $2 iOS, $1 Android, $45 credit a cycle that resets on the 13th). The rules are in `docs/BUILDS.md`.

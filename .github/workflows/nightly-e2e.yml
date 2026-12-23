@@ -208,6 +208,14 @@ jobs:
           path: e2e-artifacts/settings-legal/web/
           if-no-files-found: warn
           retention-days: 30
+      - name: Upload whats-new evidence
+        if: always() && hashFiles('e2e-artifacts/whats-new/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-web-whats-new
+          path: e2e-artifacts/whats-new/web/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload profile evidence
         if: always() && hashFiles('e2e-artifacts/profile/web/.scrubbed') != ''
         uses: actions/upload-artifact@v7
