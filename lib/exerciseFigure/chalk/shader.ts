@@ -302,8 +302,8 @@ fn deform(v:In)->Out{
     let q=abs(p.xy-scene.equipment[2][3].xy);
     if(all(q<=scene.dims.xy) && p.z>scene.dims.z-.025){level=scene.dims.z;}
    }
-${gear ? '   if(scene.flags.x==3. && sole.y<0.){level=-9.;}\n' : ''}   let bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
-   if(t>0.){
+   ${gear ? 'var' : 'let'} bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
+${gear ? '   if(scene.flags.x==3.){bend*=smoothstep(-.25,0.,sole.y);}\n' : ''}   if(t>0.){
     let h=v.point.z+.9605;
     p=sole+fwd*(cos(bend)*t-sin(bend)*h)+up*(sin(bend)*t+cos(bend)*h);
     let u=dot(n,up);let f=dot(n,fwd);

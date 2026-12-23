@@ -1429,7 +1429,7 @@ function venue(m: Geometry, kind: SportVenue): void {
         ],
         0.016,
         MAT_WHITE,
-        true,
+        false,
         8,
         BONE_ENV
       )

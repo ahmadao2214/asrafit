@@ -6,10 +6,24 @@ import { CASES, FRAME, faded, play, playTo, waterAt } from './support/payoff'
 
 /** The sports whose body does the move: it folds, flips or lies down, so a tap can find it anywhere. */
 const BODY = CASES.slice(-9)
+/** When the opening starts the sport's own move. */
+const MOVE = 2.1
 const OVER_WATER = ['diving', 'swimming']
-const PARTS = ['head', 'calf_l', 'calf_r', 'ball_l', 'ball_r'] as const
-/** The most a part may move against the hips in one frame, metres. The kick's own foot does 0.35. */
-const MOST = { head: 0.2, calf_l: 0.45, calf_r: 0.45, ball_l: 0.45, ball_r: 0.45, tail: 0.09 }
+const PARTS = ['head', 'calf_l', 'calf_r', 'ball_l', 'ball_r', 'hand_l', 'hand_r'] as const
+/**
+ * The most a part may move against the hips in one frame, metres. The kick's own foot does 0.35, and a
+ * gymnast's hands 0.46 when Train catches them overhead.
+ */
+const MOST = {
+  head: 0.2,
+  calf_l: 0.45,
+  calf_r: 0.45,
+  ball_l: 0.45,
+  ball_r: 0.45,
+  hand_l: 0.48,
+  hand_r: 0.48,
+  tail: 0.09,
+}
 
 const at = (b: Float32Array, name: (typeof PARTS)[number] | 'pelvis') =>
   apply(b, JOINT_NAMES.indexOf(name), REST[name])
@@ -26,15 +40,25 @@ function read(b: Float32Array) {
   return [...parts, tip]
 }
 
-/** Taps at `tap`. Returns how near anything came to its limit, and what: over 1 is a snap. */
-function tapped(sport: string, categoryId: number | null, to: string, tap: number) {
+/**
+ * Taps at `tap`, on the opening's clock. The move is reached from a tap on Sharpen, which starts it at
+ * once: playing the opening before every tap takes twice as long. With
+ * `again`, Replay is tapped that many frames later. Returns how near anything came to its limit, and what: over 1 is a snap. */
+function tapped(
+  sport: string,
+  categoryId: number | null,
+  to: string,
+  tap: number,
+  again = Infinity
+) {
   const player = createPayoffSequencePlayer({ sport, categoryId, athlete: 'female' })
-  const t = playTo(player, tap)
+  player.selectPhase('sharpen')
+  const t = playTo(player, tap - MOVE)
   let last = read(player.packed(t))
   if (to === 'replay') player.replay()
   else player.selectPhase(to as (typeof PAYOFF_PHASES)[number])
   let worst = { by: 0, what: '' }
-  play(player, t, 0.36, (b, s) => {
+  const watch = (b: Float32Array, s: number) => {
     const now = read(b)
     const say = (by: number, what: string) => {
       if (by > worst.by)
@@ -50,7 +74,13 @@ function tapped(sport: string, categoryId: number | null, to: string, tap: numbe
       for (const name of ['ball_l', 'ball_r'] as const)
         if (at(b, name)[2] < -0.01) say(2, `${name} under the floor`)
     last = now
-  })
+  }
+  let from = t
+  if (again < Infinity) {
+    from = play(player, t, again * FRAME, watch)
+    player.replay()
+  }
+  play(player, from, 0.36, watch)
   return worst
 }
 
@@ -69,5 +99,14 @@ describe('a tap in the middle of a move', () => {
       if (process.env.TAPS) console.log(worst.by.toFixed(2), worst.what)
       expect(worst.by > 1 ? worst.what : 'calm').toBe('calm')
     }
+  })
+
+  it('a kick tapped twice in a row does not snap either', () => {
+    const snaps: string[] = []
+    for (let tap = 2.95; tap < 3.35; tap += FRAME) {
+      const got = tapped('martial-arts', 4, 'build', tap, 5)
+      if (got.by > 1) snaps.push(got.what)
+    }
+    expect(snaps).toEqual([])
   })
 })

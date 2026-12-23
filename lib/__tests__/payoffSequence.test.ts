@@ -416,8 +416,7 @@ describe('payoff apparatus', () => {
   it('winds every closed piece outward, or the near side is hidden and the far side shows', () => {
     const wrong: string[] = []
     let closed = 0
-    // Pickleball's paddle was wound inside out before this check existed, and is left as it shipped.
-    for (const [chain, sport, categoryId] of CASES.filter(([c]) => c !== 'pickleball')) {
+    for (const [chain, sport, categoryId] of CASES) {
       const { consts } = createPayoffSequencePlayer({ sport, categoryId })
       const gear = consts.opens ? [swappedMeshes(consts).own] : meshesForClip(consts).slice(1)
       for (const mesh of gear)
@@ -1017,8 +1016,8 @@ describe('payoff gear', () => {
   it('gives only the new gear the longer shader', () => {
     expect(CHALK_GEAR_SHADER).toContain('if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}')
     // One added statement is enough for a GPU to round a demo's pixel differently.
-    // At the deck's edge the whole shoe bends as one: the level is its sole's, not each vertex's.
-    expect(CHALK_GEAR_SHADER).toContain('if(scene.flags.x==3. && sole.y<0.){level=-9.;}')
+    // Past the deck's edge the toes straighten as one, over 25 cm: by the sole, not by each vertex.
+    expect(CHALK_GEAR_SHADER).toContain('if(scene.flags.x==3.){bend*=smoothstep(-.25,0.,sole.y);}')
     expect(CHALK_SHADER).not.toMatch(/gear|16\.5|26\.5|\.998/i)
     const needs = CASES.map(([chain, sport, categoryId]) => [
       chain,

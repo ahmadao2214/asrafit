@@ -2233,7 +2233,7 @@ const UPENDED: Partial<Record<ClipId, readonly [number, number]>> = {
   back_tuck: [0.9, 1.65],
   platform_dive: [0.95, Infinity],
   block_dive: [1.25, Infinity],
-  roundhouse: [0.95, 1.1],
+  roundhouse: [0.9, 1.2],
 }
 const upended = ({ clip, time }: Moment) => {
   const [from, to] = UPENDED[clip.id] ?? [Infinity, Infinity]
