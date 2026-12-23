@@ -305,7 +305,7 @@ export function FirstRunScorebug({
             strokeWidth={2.75}
             color={tileInk}
             ml={-chevron * 0.3}
-            mr={-chevron * 0.2}
+            mr={-chevron * 0.14}
           />
           {stepText}
         </ChoicePressable>
