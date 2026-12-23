@@ -2,7 +2,7 @@
 
 [The landing page](https://asrafit.app/) and [the web app](https://app.asrafit.app/) use separate Vercel projects. Each old Vercel address redirects to the matching AsraFit domain. See [Domains and rollback](#domains-and-rollback).
 
-Merging here doesn't publish the landing page. That is a separate manual deploy, described in [Publish](#publish). The web app does deploy on every merge to main (`docs/BUILDS.md`).
+Merging here doesn't publish the landing page. That is a separate manual deploy, described in [Publish](#publish). The web app does deploy when a merge to main changes it (`docs/BUILDS.md`).
 
 ## Preview locally
 
@@ -44,7 +44,7 @@ Upload the public HTML with its directories, stylesheets, `contact.mjs`, `sw.js`
 
 Keep the `immutable` cache header on `/assets/exercises/(.*)` and on hashed fonts, with a route on `^/fonts/[^/]+\.[0-9a-f]{16}\.woff2$` before `handle: filesystem`. Never give `sw.js` or `index.html` a long cache.
 
-Publish new policy pages and check their URLs before releasing an app that records that revision.
+Publish new policy pages and check their URLs before releasing an app that records that revision. Keep the line about approximate location in the privacy policy until older app versions are retired and the PostHog settings are checked.
 
 ## Domains and rollback
 

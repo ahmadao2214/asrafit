@@ -43,6 +43,8 @@ so each one waits for his tap.
   was held for a Convex deploy. It never asks for a build; a merge does, and so
   does **Run workflow** on the workflow's GitHub page (the way to ask again).
   A commit that is already live is never published or deployed twice.
+- **Only the pipeline deploys the web app.** The Vercel project's Git link is
+  disconnected on purpose. Don't reconnect it.
 - **Backend first.** The plan reads production Convex's function list. If the
   app calls something production doesn't have, nothing ships and the run says
   what's missing. Deploy Convex (Azhar's yes each time); the next run ships it,

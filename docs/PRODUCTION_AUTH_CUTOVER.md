@@ -237,6 +237,10 @@ match the issuer and subject, and the subject must resolve to exactly one
 `users` row with that ID. Keep the record in deployment settings, never in the
 repo.
 
+`CLERK_JWT_ISSUER_DOMAIN` must also be set to the exact origin, over HTTPS and
+with no trailing slash, or traffic is closed whatever the table says. The
+record's `issuer` must equal it.
+
 In every mode except open, MCP requests and the Clerk webhook return 503, and
 MCP discovery returns 404.
 

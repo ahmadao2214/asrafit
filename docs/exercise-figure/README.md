@@ -73,8 +73,9 @@ analytics, Sentry or the assistant connector.
 
 - `chalk/female.ts` slims the standard body and brings the shoulders in. It solves the elbows
   again, so hands, feet, grips and equipment stay where the motion file puts them.
-- `chalk/ponytail.ts` simulates the ponytail live at a fixed 60 steps a second. With the JIT off
-  on a Mac, a stand-in for Hermes, a step took 0.8 ms (median, 2026-12-17).
+- `chalk/ponytail.ts` simulates the ponytail live at a fixed 60 steps a second. The
+  prototype step, before equipment collisions, took 0.8 ms (median) on a Mac with the JIT off, a
+  stand-in for Hermes.
 - `bun scripts/exercise-figure/ponytail-gate.ts` plays every clip for six laps and checks the
   tail for whip, floor, equipment and stability. A clip that can't pass goes in
   `PONYTAIL_HELD_BACK_REASONS` and gets the standard athlete. The list is empty today.
