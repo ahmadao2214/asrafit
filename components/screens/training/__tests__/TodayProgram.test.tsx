@@ -193,6 +193,10 @@ beforeEach(() => {
   mockReduced.value = false
 })
 
+// React Native's Jest setup already mocks sendAccessibilityEvent. Restoring a
+// spy on it keeps its calls, so another test's move would count as this one's.
+beforeEach(() => jest.clearAllMocks())
+
 describe('ProgramScreen', () => {
   it.each(SCHEMES)(
     'draws the scorebug, the season slider and this week on boardSurface on %s',
