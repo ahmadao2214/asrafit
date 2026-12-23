@@ -402,8 +402,7 @@ function testFaults(
   it('has every check fail for at least one fault', () => {
     const caught = faults.flatMap(caughtBy)
     expect([...ran].filter((name) => !caught.includes(name))).toEqual([])
-    // Every check against every fault: the ski erg's took over five seconds on CI.
-  }, 20_000)
+  })
 }
 
 describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
@@ -735,19 +734,32 @@ function skinAt(
 }
 type Skin = ReturnType<typeof skinAt>[number]
 
+/** Each skin's points in one flat array: `toSkin` reads them millions of times. */
+const FLAT = new WeakMap<Skin, Float64Array>()
+function flat(skin: Skin) {
+  let xyz = FLAT.get(skin)
+  if (!xyz) FLAT.set(skin, (xyz = Float64Array.from(skin.flatMap(({ p }) => p))))
+  return xyz
+}
+
 /** From a point to the nearest drawn skin, negative inside it. */
 function toSkin(skin: Skin, q: Vec3) {
+  const xyz = flat(skin)
+  const [x, y, z] = q
   let best = Infinity
-  let near = skin[0]
-  for (const s of skin) {
-    const d = (s.p[0] - q[0]) ** 2 + (s.p[1] - q[1]) ** 2 + (s.p[2] - q[2]) ** 2
+  let near = 0
+  for (let k = 0; k < xyz.length; k += 3) {
+    const dx = xyz[k] - x
+    const dy = xyz[k + 1] - y
+    const dz = xyz[k + 2] - z
+    const d = dx * dx + dy * dy + dz * dz
     if (d < best) {
       best = d
-      near = s
+      near = k
     }
   }
-  const d = sub(q, near.p)
-  return Math.sign(dot(d, near.n)) * Math.sqrt(best)
+  const { p, n } = skin[near / 3]
+  return Math.sign(dot(sub(q, p), n)) * Math.sqrt(best)
 }
 
 const SKI_LOOP = samples('ski_erg', 'standard').loop.length
@@ -780,6 +792,13 @@ const SKI_SKIN = Object.fromEntries(
   Athlete,
   { cord: Skin[]; head: number[][]; thighs: Skin[]; hands: Record<string, Vec3[][]> }
 >
+
+const REMEMBERED = new Map<string, number[]>()
+function remember(key: string, work: () => number[]) {
+  const known = REMEMBERED.get(key) ?? work()
+  REMEMBERED.set(key, known)
+  return known
+}
 
 function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?: Set<string>) {
   const { failed, need } = report(ran)
@@ -828,19 +847,22 @@ function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?:
       const axis = unit(sub(at(grip, [0, 0, 1]), middle))
       need('the cords never go thin', Math.min(dot(line, axis), dot(line, slope)) > 0.5, i)
       if (i % 2 === 0) {
-        for (let d = 0; d < len(cord); d += 0.03) {
-          const gap = toSkin(skins[i], add(collar, mul(line, d))) - SKI_ERG.cordR
-          need('the cords clear the body', gap > 0, gap)
-        }
-        for (const [z, r] of [
-          [SKI_HANDLE.bottom, SKI_HANDLE.footR],
-          [SKI_HANDLE.top, SKI_HANDLE.r],
-        ]) {
-          const gap = toSkin(skins[i], at(grip, [0, 0, z])) - r
-          need('the handles clear the body', gap > 0, gap)
-        }
+        // The skin never changes, so a handle that a fault leaves alone keeps its distances.
+        const held = `${athlete} ${i} ${s} ${grip.join()}`
+        const steps = Array.from({ length: Math.ceil(len(cord) / 0.03) }, (_, k) => k * 0.03)
+        const cords = remember(`cord ${held}`, () =>
+          steps.map((d) => toSkin(skins[i], add(collar, mul(line, d))) - SKI_ERG.cordR)
+        )
+        for (const gap of cords) need('the cords clear the body', gap > 0, gap)
+        const ends = remember(`ends ${held}`, () => [
+          toSkin(skins[i], at(grip, [0, 0, SKI_HANDLE.bottom])) - SKI_HANDLE.footR,
+          toSkin(skins[i], at(grip, [0, 0, SKI_HANDLE.top])) - SKI_HANDLE.r,
+        ])
+        for (const gap of ends) need('the handles clear the body', gap > 0, gap)
         if (middle[2] < hips(j)[2] + 0.1) {
-          const gap = Math.min(...hands[s][i].map((p) => toSkin(thighs[i], at(grip, p))))
+          const [gap] = remember(`fingers ${held}`, () => [
+            Math.min(...hands[s][i].map((p) => toSkin(thighs[i], at(grip, p)))),
+          ])
           need('fingers stay out of the thighs', gap > 0 && gap < 1, gap)
         }
       }
