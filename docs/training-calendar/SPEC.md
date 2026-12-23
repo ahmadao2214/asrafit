@@ -33,7 +33,7 @@ Week and Month use the same rules, and the server enforces them.
 - A workout can move to today or any later day, in any week or month.
 - On a day with another unfinished workout, the two trade places.
 - These stay put: finished workouts, the workout in progress or paused, and workouts in a locked phase.
-- A day with a finished workout takes nothing more (since #443).
+- A day with a finished workout takes nothing more (since #443), so an unfinished one beside it can move away but not trade.
 - A missed workout can move to a free day but can't swap. A swap would put the other workout on a day that has passed.
 - Swaps stay within one phase, as now.
 - If a workout lands on or after a locked phase's first day, that phase is drawn from the next training day after it. Later phases follow. This is worked out when the calendar is read and nothing is stored. The check-in still sets the real dates.

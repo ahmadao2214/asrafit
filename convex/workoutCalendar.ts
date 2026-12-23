@@ -116,13 +116,18 @@ export async function planMove(
   // A day with a finished workout takes no other, whether that one has a slot
   // or was only logged there (a Redo): the calendar shows it that day
   const shownTemplates = new Set(completion.templates.map((t) => t._id))
-  const doneThere = completion.logged.some(
-    (s) =>
-      s.completedAt &&
-      shownTemplates.has(s.templateId) &&
-      isoDate(athleteDate(s.completedAt, day)) === toDate
-  )
-  if (doneThere || (swappedWith && completion.isSlotDone(swappedWith))) {
+  const hasFinished = (date: string) =>
+    completion.logged.some(
+      (s) =>
+        s.completedAt &&
+        shownTemplates.has(s.templateId) &&
+        isoDate(athleteDate(s.completedAt, day)) === date
+    )
+  // A trade also puts a workout on the day this one leaves
+  if (
+    hasFinished(toDate) ||
+    (swappedWith && (completion.isSlotDone(swappedWith) || hasFinished(fromDate)))
+  ) {
     return refuse('date_completed')
   }
   // A missed workout can move to a free day. A trade would put the other

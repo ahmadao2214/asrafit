@@ -122,6 +122,15 @@ describe('what stays where it is, and why, in words that reach the phone', () =>
         return s.move(2, 1, 8, 8)
       },
     ],
+    [
+      'a trade that puts a workout on the day another was finished',
+      /completed workout/,
+      async (s) => {
+        // Monday's, done on Wednesday, beside Wednesday's own
+        await s.train('W1D1', 9)
+        return s.move(1, 2, 11, 9)
+      },
+    ],
     ['a missed workout onto a day with another', /past date/, (s) => s.move(1, 1, 23, 10)],
     [
       'a trade with an open workout of another phase',
@@ -140,6 +149,13 @@ describe('what stays where it is, and why, in words that reach the phone', () =>
     expect(said).toMatch(words)
     expect((await before())?.dateOverrides ?? []).toEqual([])
   })
+})
+
+it('a workout beside a finished one still moves to a free day', async () => {
+  const s = await setup(undefined)
+  await s.train('W1D1', 9)
+  await s.move(1, 2, 10, 9)
+  expect((await s.lines(9)).slice(0, 3)).toEqual(['9 W1D1 done', '10 W1D2', '11 W1D3'])
 })
 
 describe('a workout moved into a locked phase', () => {
@@ -208,6 +224,17 @@ describe('a workout moved into a locked phase', () => {
     expect((await s.status())?.reassessmentPending).toBe(true)
     await s.checkIn(41)
     expect(await first(s, 'SPP', 41)).toBe('42 SPP W1D1')
+  })
+
+  it('a last workout done late pushes Train from the day it was done, not its planned one', async () => {
+    const s = await setup(undefined, { weeksPerPhase: 1 })
+    for (const [name, day] of [
+      ['W1D1', 7],
+      ['W1D2', 9],
+      ['W1D3', 18],
+    ] as const)
+      await s.train(name, day)
+    expect(await first(s, 'SPP', 18)).toBe('21 SPP W1D1')
   })
 })
 

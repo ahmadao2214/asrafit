@@ -63,6 +63,32 @@ describe('what Today shows, first match first', () => {
     expect(await says(s, 18)).toBe('W1D2')
   })
 
+  it('4: the last of two finished today', async () => {
+    const s = await setup(undefined)
+    await s.train('W1D2', 9)
+    clock.now = at(9, 15)
+    const { sessionId } = await s.me.mutation(api.gppWorkoutSessions.startSession, {
+      ...dayOf(9),
+      templateId: s.templates.W1D1,
+    })
+    await s.finish(sessionId)
+    expect(await s.today(9)).toMatchObject({ name: 'W1D1', done: true })
+  })
+
+  it("4: the last phase's workout, on the day its check-in opened the next one", async () => {
+    const s = await setup(undefined, { weeksPerPhase: 1 })
+    for (const [name, day] of [
+      ['W1D1', 7],
+      ['W1D2', 9],
+      ['W1D3', 11],
+    ] as const)
+      await s.train(name, day)
+    await s.checkIn(11)
+    expect(await says(s, 11)).toBe('W1D3 done')
+    // Train starts on its own first day
+    expect([await says(s, 12), await says(s, 14)]).toEqual(['rest', 'SPP W1D1'])
+  })
+
   it('4: doing a finished workout again is not the one for today', async () => {
     const s = await setup(undefined)
     await s.train('W1D1', 7)
@@ -200,6 +226,21 @@ describe('Today follows a moved workout', () => {
   })
 })
 
+it("the assistant's equipment preview names the oldest one missed, from any week", async () => {
+  const s = await setup(undefined)
+  await s.train('W1D1', 7)
+  // Week 1's Wednesday was missed, and the plan has moved on to week 2
+  await s.train('W1D3', 11)
+  await s.train('W2D1', 14)
+  await s.t.run((ctx) => ctx.db.patch(s.programId, { currentWeek: 2, currentDay: 2 }))
+  clock.now = at(15)
+  const preview = await s.t.query(internal.chatChanges.previewEquipment, {
+    clerkId: 'clerk_d',
+    setup: 'bodyweight',
+  })
+  expect(preview).toMatchObject({ valid: true, nextWorkout: { name: 'W1D2' } })
+})
+
 describe('a workout that repeats: weeks 2 and 3 of a five-week phase', () => {
   /** Week 1 done, and week 2's first workout moved behind week 3's copy of it. */
   const moved = async () => {
@@ -238,6 +279,31 @@ describe('a workout that repeats: weeks 2 and 3 of a five-week phase', () => {
     await s.finish((await startSlot(s, 'W2D1', build(2, 1), 20)).sessionId)
     expect(await s.today(20)).toMatchObject({ slot: build(2, 1), done: true })
     expect(await openCopies(s, 20)).toEqual(['21 week 3'])
+  })
+
+  it("a workout picked and finished today stays done: the pick isn't the next week's copy", async () => {
+    const s = await setup(undefined, { weeksPerPhase: 5 })
+    for (const [name, day] of [
+      ['W1D1', 7],
+      ['W1D2', 9],
+      ['W1D3', 11],
+      ['W2D1', 14],
+      // Wednesday's, on Friday
+      ['W2D2', 18],
+    ] as const)
+      await s.train(name, day)
+    // Then Friday's own, from Program: the app also picks it for today
+    await s.me.mutation(api.scheduleOverrides.setTodayFocus, { templateId: s.templates.W2D3 })
+    const pickedAt = clock.now
+    const { sessionId } = await s.me.mutation(api.gppWorkoutSessions.startSession, {
+      ...dayOf(18),
+      templateId: s.templates.W2D3,
+      slot: build(2, 3),
+    })
+    await s.finish(sessionId)
+    expect(clock.now).toBeGreaterThan(pickedAt)
+    expect(await s.today(18)).toMatchObject({ name: 'W2D3', slot: build(2, 3), done: true })
+    expect(await says(s, 21)).toBe('W2D1')
   })
 
   it('an older app that names no slot still starts and finishes it', async () => {

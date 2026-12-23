@@ -299,7 +299,12 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     ) {
       const slot = focusSlot(completion, focusTemplate._id)
       const focus = await getTemplateWithExercises(focusTemplate, slot, { isFocusOverride: true })
-      if (focus) return focus
+      // Finished since it was picked, the pick can come to mean a later week's
+      // copy, still open. That one wasn't picked: the finished one shows below.
+      const spent =
+        day.pick === undefined &&
+        completion.logged.some((s) => s.templateId === focusId && s.completedAt! >= focusSetAt!)
+      if (focus && (focus.done || !spent)) return focus
     }
   }
 
