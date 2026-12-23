@@ -14,8 +14,7 @@
  * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
  * 14 board line, 15 net, 16 shooter's square. From 17 up they are the other payoff sports'
  * (`gearPaint`): 17 to 23 balls whose marks are drawn per pixel, 24 wood, 25 navy, 26 white,
- * 27 cord (nets and strings, too thin for an inner outline), 28 a cricket ball's red, 29 a racquetball's
- * blue.
+ * 27 cord (nets and strings, too thin for an inner outline), 28 a cricket ball's red.
  */
 import { loadPropSdf } from '../props'
 import {
@@ -83,7 +82,6 @@ const MAT_NAVY = 25
 const MAT_WHITE = 26
 const MAT_CORD = 27
 const MAT_CHERRY = 28
-const MAT_BLUE = 29
 
 /** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
 interface Cached {
@@ -693,8 +691,6 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   golf_ball: true,
   cricket_bat: true,
   cricket_ball: true,
-  racquetball_racquet: true,
-  racquetball: true,
   field_hockey_stick: true,
   field_hockey_ball: true,
   ice_hockey_stick: true,
@@ -712,7 +708,6 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   finish_line: true,
   golf_tee: true,
   stumps: true,
-  front_wall: true,
   field_hockey_goal: true,
   ice_rink: true,
   lacrosse_goal: true,
@@ -939,42 +934,6 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         grip: 0.0145,
       })
       return
-    case 'racquetball_racquet': {
-      // A wide teardrop that starts right above the hand: the strings run down almost to the grip.
-      const at = (a: number): Vec3 => [
-        0.178 * Math.sin(a) * Math.sin(Math.abs(a) / 2),
-        0,
-        0.27 - 0.19 * Math.cos(a),
-      ]
-      const line = (r: number, ...pts: Vec3[]) =>
-        tube(m, pts, r, r > 0.005 ? MAT_RIM : MAT_CORD, false, r > 0.005 ? 10 : 5, bone, [0, 1, 0])
-      line(0.0085, ...Array.from({ length: 49 }, (_, k) => at((Math.PI * (k - 24)) / 24)))
-      for (let k = 4; k < 23; k++) {
-        const [x, , z] = at(Math.acos(1 - k / 12))
-        line(0.0013, [-x, 0, z], [x, 0, z])
-      }
-      for (let k = -4; k < 5; k++) {
-        const x = k * 0.026
-        const on = Array.from({ length: 180 }, (_, i) => at((Math.PI * i) / 180)).filter(
-          (p) => p[0] > Math.abs(x)
-        )
-        line(0.0013, [x, 0, on[0][2]], [x, 0, on[on.length - 1][2]])
-      }
-      lathe(
-        m,
-        bone,
-        [
-          [-0.064, 0.004],
-          [-0.064, 0.0205],
-          [-0.05, 0.0165],
-          [0.075, 0.0152],
-          [0.09, 0.0085],
-        ],
-        MAT_NAVY,
-        14
-      )
-      return
-    }
     case 'field_hockey_stick': {
       // The shaft, then the J: it turns up away from the player, its flat face at the goal (+Y).
       const hook = Array.from({ length: 11 }, (_, k): Vec3 => {
@@ -1202,9 +1161,6 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       )
       return
     }
-    case 'racquetball':
-      sphere(m, bone, [0, 0, 0], BALL_RADIUS.racquetball, MAT_BLUE, 24, 14)
-      return
     case 'cricket_ball':
       sphere(m, bone, [0, 0, 0], BALL_RADIUS.cricket_ball, MAT_CHERRY, 24, 14)
       rod(m, bone, [0, 0, 0], [0, 0, 1], -0.0045, 0.0045, 0.0428, 0.002, MAT_WHITE, 24)
@@ -1595,20 +1551,6 @@ function venue(m: Geometry, kind: SportVenue): void {
         return [middle + crease * Math.cos(a), y + crease * Math.sin(a), 0.004]
       })
       tube(m, ring.slice(0, 48), 0.014, MAT_LINE, true, 6)
-      return
-    }
-    case 'front_wall': {
-      // The front corner of a closed court, by its edges: a solid wall would hide the board. The
-      // side wall runs on out of the picture.
-      const { x, y, top, from } = VENUE.front_wall
-      const [middle, half] = [(x + from[0]) / 2, (x - from[0]) / 2]
-      const [along, long] = [(y + from[1]) / 2, (from[1] - y) / 2]
-      for (const z of [0.012, top]) {
-        slab(m, [middle, y, z], [half, 0.012, 0.012], MAT_LINE)
-        slab(m, [x, along, z], [0.012, long, 0.012], MAT_LINE)
-      }
-      for (const side of [from[0], x])
-        slab(m, [side, y, top / 2], [0.012, 0.012, top / 2], MAT_LINE)
       return
     }
     case 'golf_tee': {

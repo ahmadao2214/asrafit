@@ -55,7 +55,6 @@ const SHARPEN_LINES: Partial<Record<Sport, string>> = {
   'general-fitness': 'Explode onto the box.',
   golf: 'Split the fairway.',
   pickleball: 'Drop it in the kitchen.',
-  racquetball: 'Kill it low.',
   soccer: 'Put it in the upper 90.',
   softball: 'Send it over the fence.',
   tennis: 'Hit the winner.',

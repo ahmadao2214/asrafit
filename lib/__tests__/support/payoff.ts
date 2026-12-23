@@ -14,11 +14,10 @@ export const SKIN = 40
 export const SHORTS = 14 * 4
 export const CASES: [PayoffChainId, string, number | null][] = [
   ['basketball', 'basketball', null],
-  // Sports with no move of their own show their training category's chain. Every Rotation sport
-  // has one, so a sport the app doesn't know stands in.
-  ['endurance', 'curling', 1],
+  // Sports with no move of their own show their training category's chain.
+  ['endurance', 'rugby', 1],
   ['power', 'gymnastics', 2],
-  ['rotation', 'curling', 3],
+  ['rotation', 'racquetball', 3],
   ['strength', 'wrestling', 4],
   ['soccer', 'soccer', 1],
   ['volleyball', 'volleyball', 2],
@@ -34,7 +33,6 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['badminton', 'badminton', 3],
   ['golf', 'golf', 3],
   ['cricket', 'cricket', 3],
-  ['racquetball', 'racquetball', 3],
   ['field-hockey', 'field-hockey', 1],
   ['ice-hockey', 'ice-hockey', 4],
   ['lacrosse', 'lacrosse', 1],
@@ -68,7 +66,6 @@ export const MOVES: {
   },
   { sport: 'golf', clip: 'golf_drive', base: 'lunge', into: 2.08, land: 2.25 },
   { sport: 'cricket', clip: 'cricket_drive', base: 'lunge', into: 1.95, land: 2.25 },
-  { sport: 'racquetball', clip: 'racquetball_kill', base: 'lunge', into: 1.95, land: 2.25 },
   { sport: 'field-hockey', clip: 'field_hockey_hit', base: 'lunge', into: 2.02, land: 2.25 },
   { sport: 'ice-hockey', clip: 'slap_shot', base: 'bodyweight_squat', into: 2.5, land: 2.25 },
   { sport: 'lacrosse', clip: 'lacrosse_shot', base: 'lunge', into: 2.02, land: 2.25 },
