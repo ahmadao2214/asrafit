@@ -14,7 +14,7 @@ import { musclesForExercise } from '../exerciseFigure/chalk/muscles'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import { BONE_FLOATS, SCENE_HAIR } from '../exerciseFigure/chalk/renderer'
 import { CHALK_SHADER } from '../exerciseFigure/chalk/shader'
-import { FIGURE_CLIP_BY_SLUG, teachingClipForSlug } from '../exerciseFigure/clips'
+import { FIGURE_CLIP_BY_SLUG, FIGURE_KEY_PHASE, teachingClipForSlug } from '../exerciseFigure/clips'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
 
 const both: Effort = {
@@ -39,7 +39,8 @@ const alternating: Effort = {
     [0.9, 0],
   ],
 }
-/** The spec's list (docs/muscle-glow/SPEC.md), by clip. A star lights one side at a time. */
+/** The spec's list (docs/muscle-glow/SPEC.md), by clip, and the two machines it left for later:
+ * rower and ski erg. A star lights one side at a time. */
 const SPEC: Readonly<Record<EffortKind, string>> = {
   rep: `
     goblet lunge* rdl back_squat pull_up push_press front_squat hip_thrust trap_bar_deadlift
@@ -58,7 +59,8 @@ const SPEC: Readonly<Record<EffortKind, string>> = {
     adapt_db_bench_press adapt_db_row* adapt_face_pull adapt_hamstring_curl
     adapt_incline_bench_press adapt_incline_db_press adapt_lat_pulldown
     adapt_sa_db_bench_press* adapt_sa_rotational_bench_press* adapt_single_arm_cable_row*
-    adapt_straight_arm_pulldown`,
+    adapt_straight_arm_pulldown
+    rower ski_erg`,
   jump: `
     jump_squat box_jump_warmup kettlebell_swing skater_jump* split_squat_jump*
     vertical_jump_warmup alternating_lunge_jump* broad_jump consecutive_broad_jumps
@@ -130,6 +132,15 @@ function pulsesInASecond(effort: Effort, period: number): number {
   }
   // Two rises exactly a second apart are not in the same second.
   return Math.max(0, ...rises.map((t) => rises.filter((u) => u >= t && u < t + 1 - STEP).length))
+}
+
+/** Seconds of playback after a still at `phase` before the side it leaves dark starts to light. */
+function untilOtherSide(effort: Effort, phase: number, period: number): number {
+  const STEP = 1 / 1000
+  const other = stillGlow(effort, phase)[0] ? 1 : 0
+  for (let t = 0; t < period; t += STEP)
+    if (movingGlow(effort, phase + t / period)[other] > 0) return t
+  return Infinity
 }
 
 describe('glow curves', () => {
@@ -252,6 +263,7 @@ describe('the entries', () => {
       return primary.length + supporting.length > 0
     })
     const clips = new Set(lit.map((slug) => teachingClipForSlug(slug)))
+    expect(clips.size).toBe(165)
     expect(Object.keys(EFFORT_BY_CLIP).sort()).toEqual([...clips].sort())
   })
 
@@ -287,6 +299,20 @@ describe('the entries', () => {
     expect(pulsesInASecond(alternating, 0.5)).toBe(4)
     const busy = entries.filter(([clip, effort]) => pulsesInASecond(effort, PERIODS[clip]) > 3)
     expect(busy.map(([clip]) => clip)).toEqual([])
+  })
+
+  // The still's side has to be out by then, so with less time it would snap off.
+  it('leaves a still 0.1 s to fade before the other side lights', () => {
+    expect(untilOtherSide(alternating, 0.45, 1)).toBeCloseTo(0.45 + 0.1, 2)
+    expect(untilOtherSide(alternating, 0.35, 1)).toBeCloseTo(0.15, 2)
+    const abrupt = entries
+      .filter(([, effort]) => effort.right)
+      .flatMap(([clip, effort]) =>
+        [0, FIGURE_KEY_PHASE[clip] ?? 0]
+          .filter((phase) => untilOtherSide(effort, phase, PERIODS[clip]) < 0.1)
+          .map((phase) => `${clip} at ${phase}`)
+      )
+    expect(abrupt).toEqual([])
   })
 
   it('reaches full in every clip that is not a stretch, and stays soft in a stretch', () => {

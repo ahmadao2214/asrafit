@@ -75,6 +75,10 @@ const bothSides = (part: (f: FrameInputs, s: Side) => number): Signal => {
 const hipHeight: Signal = (f) => f.joints.pelvis[2]
 const chestHeight: Signal = (f) => f.joints.spine_05[2]
 const handHeight = bothSides(({ joints: j }, s) => j[`hand_${s}`][2])
+/** How far back the hands are. The athlete faces -y. */
+const handsBack = bothSides(({ joints: j }, s) => j[`hand_${s}`][1])
+/** Down past the hips and then back, as the hands go on a ski pull. */
+const handsDownAndBack: Signal = (f) => handsBack(f) - handHeight(f)
 const upright: Signal = ({ joints: j }) => angle(j.neck_01, j.pelvis, below(j.pelvis))
 const below = (p: Vec3): Vec3 => [p[0], p[1], p[2] - 1]
 const handsAway = bothSides(reach)
@@ -112,6 +116,8 @@ interface RepRecipe {
   start: number
   /** Glow on the way back. */
   back?: number
+  /** Like `PAUSE`, for a stroke that eases into its ends while still pulling. */
+  pause?: number
   side?: SideRule
 }
 interface JumpRecipe {
@@ -261,6 +267,9 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   adapt_single_arm_cable_row: oneArmPull,
   scapular_pull_up: rep(hipHeight, DIM, 1),
   adapt_straight_arm_pulldown: rep((f) => -handHeight(f), DIM, 1),
+  // Machines. Only a light cord draws the handle back, so nothing is lowered on the return.
+  rower: rep(handsBack, 0, 0, { back: 0, pause: 0.02 }),
+  ski_erg: rep(handsDownAndBack, 0, 0, { back: 0, pause: 0.02 }),
   // Core reps
   toes_to_bar: rep(legsRaised, 0, 1),
   hanging_leg_raise: rep(legsRaised, DIM, 1),
@@ -532,8 +541,8 @@ interface Reading {
 }
 
 /** Where the signal goes from one end to the other, and back. */
-function strokes(signal: number[]): { from: number; to: number; up: boolean }[] {
-  const zone = signal.map((u) => (u >= 1 - PAUSE ? 1 : u <= PAUSE ? -1 : 0))
+function strokes(signal: number[], pause = PAUSE): { from: number; to: number; up: boolean }[] {
+  const zone = signal.map((u) => (u >= 1 - pause ? 1 : u <= pause ? -1 : 0))
   const out: { from: number; to: number; up: boolean }[] = []
   const first = zone.findIndex((z, i) => z && !zone[wrap(i + 1)])
   let [end, last] = [first, zone[first]]
@@ -550,7 +559,7 @@ function strokes(signal: number[]): { from: number; to: number; up: boolean }[] 
 function readRep(clip: Clip, recipe: RepRecipe): Reading {
   const signal = scaled(clip.poses.map(recipe.drive))
   const notes: string[] = []
-  const runs = strokes(signal).flatMap(({ from, to, up }): Run[] => {
+  const runs = strokes(signal, recipe.pause).flatMap(({ from, to, up }): Run[] => {
     // The deepest pose of this rep, where the working side shows best.
     const side = recipe.side && sideAt(clip, up ? from : to, recipe.side)
     return [
