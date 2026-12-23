@@ -6,10 +6,7 @@ import { v } from 'convex/values'
  *
  * Maps user's sport selection to a GPP Category (1-4) during intake.
  * Also provides GPP category metadata for UI display.
- *
- * RESEARCH CONSIDERATION: Sports can map to multiple GPP categories based on position.
- * Example: Football could be Category 2 (Explosive - Linebacker) or Category 3 (Rotational - QB)
- * This is captured as an open question for future iteration.
+ * Each sport has one category, whatever the athlete's position.
  */
 
 // ─────────────────────────────────────────────────────────────────────────────

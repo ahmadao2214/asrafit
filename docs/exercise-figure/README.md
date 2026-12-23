@@ -1,6 +1,6 @@
 # Runtime exercise figure
 
-The app draws **Chalk-Cel with Warm skin (B)** on a WebGPU canvas. The same character,
+The app draws the **Chalk-Cel** character on a WebGPU canvas. The same character,
 navy sleeveless kit and cross-trainers appear in Execute, Exercise detail and the developer viewer.
 All three use the bundled motion files offline.
 
@@ -24,7 +24,7 @@ All three use the bundled motion files offline.
 - `chalk/muscles.ts` maps exercise slugs to primary and supporting regions. These are editorial
   movement profiles, not measured activation. Ambiguous drills and unsupported regions stay unlit.
 - `chalk/palette.ts` fills primary regions with the chalkboard accent, on both boards and for every sport, and
-  stripes supporting regions a step lighter. The skin ramp is identical on both boards. Dark contours separate the athlete from the
+  stripes supporting regions a step lighter. The skin follows the tone the athlete picked in App settings (`skinTone.ts`, Warm by default) and is the same on both boards. Dark contours separate the athlete from the
   paper on Whiteboard. A palette change updates a uniform and redraws a held frame.
 - `chalk/renderer.ts` and `chalk/shader.ts` run two passes. The first deforms the triangle mesh
   and shades four samples per pixel. The second combines depth, material and coverage to draw the
@@ -64,6 +64,24 @@ plank with figures; hip thrust and a stretch without):
 
 A simulator draws with the Mac's GPU. Frame rate on a real device is still to measure.
 
+## The female athlete
+
+An athlete who chose Female in Profile sees a woman in the figure. Everyone else, including
+"Prefer not to say" and no answer, sees the standard athlete. The gender row is the only control
+(`lib/exerciseFigure/athlete.ts`). The athlete value reveals gender, so it never goes to
+analytics, Sentry or the assistant connector.
+
+- `chalk/female.ts` slims the standard body and brings the shoulders in. It solves the elbows
+  again, so hands, feet, grips and equipment stay where the motion file puts them.
+- `chalk/ponytail.ts` simulates the ponytail live at a fixed 60 steps a second. The
+  prototype step, before equipment collisions, took 0.8 ms (median) on a Mac with the JIT off, a
+  stand-in for Hermes.
+- `bun scripts/exercise-figure/ponytail-gate.ts` plays every clip for six laps and checks the
+  tail for whip, floor, equipment and stability. A clip that can't pass goes in
+  `PONYTAIL_HELD_BACK_REASONS` and gets the standard athlete. The list is empty today.
+- Still to measure on an iPhone: the tail step should stay under 2 ms at p99. If it doesn't, use
+  fewer solver passes first, then move the step to a WebGPU compute pass.
+
 ## Earlier renderer
 
 The prior Wedge player, signed-distance renderer and rig remain for reference tests and tooling.
@@ -73,7 +91,7 @@ Their six-pass timings and silhouette comparisons do not measure the current cha
 
 | File | Size | What |
 |---|---|---|
-| `goblet.wfm`, `lunge.wfm`, `rdl.wfm`, `plank.wfm`, `wgs.wfm` | 1225, 1137, 1568, 570, 1847 B | Motion files. Format: `motion-format.md`. |
+| `goblet.wfm`, `lunge.wfm`, `rdl.wfm`, `plank.wfm`, `wgs.wfm` | 1225, 1200, 1568, 570, 1847 B | The first five of 179 motion files. Format: `motion-format.md`. |
 | `kettlebell.sdf.ts` | 40,920 B (55 KB as base64) | The kettlebell's distance grid, 7 mm voxels. Shipped once per prop. |
 
 Synthesized clips (`build-warmups-core-custom.py` and its siblings) are checked as code before anyone looks at a render: `python3 scripts/exercise-figure/pose-gates.py knee_plank snap_down` measures the coaching points (joint angles, contacts, alignment) on every frame and exits non-zero on a miss. Make a motion file with `node scripts/exercise-figure/encode-motion.mjs`, and a prop grid with
@@ -130,36 +148,10 @@ cp "$OUT"/assets/{rower,ski_erg}.wfm* assets/exercise-figure/
 bun run test -- exerciseFigureMachines
 ```
 
-## Historical gates for the signed-distance renderer
+## Reference tests
 
-The gates need the approved frames and Blender, which are not in the repo. They live with the
-character work in `.demo-work/character/runtime_fig/harness/` and draw with this repo's renderer
-through Dawn in Node (the `webgpu` package), headless.
-
-| Gate | Command | Passes when |
-|---|---|---|
-| Rig matches the approved script | `bun run test -- exerciseFigureRig` | every float within 1e-5 on 20 frames (4 per clip) |
-| Motion file reproduces the recording | `bun run test -- exerciseFigureMotion` | joints within 1 mm, files under 3 KB |
-| Every frame against the approved frame | `score_loop.py <clip> --packed <dir>` | see the numbers below |
-| Hits sit on the approved field at any camera angle | `verify_hits.py <clip> <frame> 0 <angles>` | no missed rays; far-off hits only at clothing edges |
-| No ray through the barbell is dropped | `bun barbell_check.ts <t> <angles>` | every ray that meets the barbell shows it, at ten camera angles |
-
-Numbers on 2026-11-30, the whole runtime path (motion file, rig, shader) against the approved
-frames at exercise-card width (330 px):
-
-| Clip | Frames | Silhouette IoU mean / min | Stroke F1 mean / min | Fill IoU mean / min |
-|---|---|---|---|---|
-| Goblet | 74 | 0.977 / 0.976 | 0.954 / 0.936 | 0.997 / 0.991 |
-| Lunge | 75 | 0.972 / 0.923 | 0.950 / 0.936 | 0.995 / 0.992 |
-| RDL | 83 | 0.974 / 0.971 | 0.967 / 0.950 | 0.996 / 0.993 |
-| Plank | 149 | 0.981 / 0.979 | 0.953 / 0.938 | 0.993 / 0.988 |
-| Stretch | 122 | 0.980 / 0.976 | 0.949 / 0.928 | 0.991 / 0.983 |
-
-The lunge's 0.923 is frame 8: a raised foot and the ground line enclose a gap, and the scorer
-fills it in one image and not the other. The figure matches.
-
-The ground line's ends are found by the player from the shapes near the floor. They land within
-6 px (at 720) of the approved line's ends on every clip; the ends fade over 12 px.
+`bun run test -- exerciseFigureRig exerciseFigureMotion` checks the older rig to 1e-5, joints to
+1 mm and motion files to 3 KB.
 
 ## Not done yet
 
@@ -170,4 +162,4 @@ The ground line's ends are found by the player from the shapes near the floor. T
 - Have a coach review the muscle assignments and check rear views before release.
 - Repair the original box jump motion and verify foot contact before restoring it in place of the warm-up recording.
 - A still frame for lists. One live canvas per list row is too many. (Reduce Motion holds one frame of the live figure.)
-- Android: the config plugin raises `minSdkVersion` to 26. Not yet run on a device.
+- Android: the config plugin raises `minSdkVersion` to 26. It draws on an emulator; frame time on a phone is not measured.

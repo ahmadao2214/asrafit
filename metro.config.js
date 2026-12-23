@@ -8,8 +8,8 @@ const { withTamagui } = require('@tamagui/metro-plugin')
 const config = getSentryExpoConfig(__dirname, {
   // [Web-only]: Enables CSS support in Metro.
   isCSSEnabled: true,
-  // Session replays and in-app feedback are handled outside Sentry; exclude
-  // those web sub-packages to keep bundle size lean and avoid capturing youth UI input.
+  // Web session replays and in-app feedback are handled outside Sentry. Leaving out
+  // its web packages keeps the bundle small and avoids capturing young athletes' input.
   includeWebReplay: false,
   includeWebFeedback: false,
 })
