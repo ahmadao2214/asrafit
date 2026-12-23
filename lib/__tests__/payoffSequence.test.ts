@@ -5,6 +5,7 @@ import {
   createPayoffSequencePlayer,
   payoffChainFor,
   payoffClips,
+  type PayoffPhase,
   type PayoffPhaseInfo,
   type PayoffSequencePlayer,
 } from '../exerciseFigure/chalk/payoffSequence'
@@ -977,14 +978,16 @@ describe('payoff gear', () => {
     ]) {
       const own = createPayoffSequencePlayer({ sport })
       const swing = turn(own, playTo(own, 2.7), 1.6)
-      const flips: number[] = []
-      for (let tap = 2.7; tap < 4.3; tap += 0.05) {
-        const player = createPayoffSequencePlayer({ sport })
-        const t = playTo(player, tap)
-        player.selectPhase('sharpen')
-        // The arms may hurry back, but not faster than a swing. A flip is 90 degrees and more.
-        if (turn(player, t, 0.35) > Math.max(swing, 40) + 3) flips.push(+tap.toFixed(2))
-      }
+      const flips: [PayoffPhase, number][] = []
+      const equipped = EQUIPMENT.some(([name]) => name === sport)
+      for (const phase of equipped ? PAYOFF_PHASES : (['sharpen'] as const))
+        for (let tap = 2.7; tap < 4.3; tap += 0.05) {
+          const player = createPayoffSequencePlayer({ sport })
+          const t = playTo(player, tap)
+          player.selectPhase(phase)
+          // The arms may hurry back, but not faster than a swing. A flip is 90 degrees and more.
+          if (turn(player, t, 0.35) > Math.max(swing, 40) + 3) flips.push([phase, +tap.toFixed(2)])
+        }
       expect([sport, flips]).toEqual([sport, []])
     }
   }, 30_000)

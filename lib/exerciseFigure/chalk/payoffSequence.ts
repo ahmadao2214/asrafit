@@ -1771,13 +1771,21 @@ function toQuat([a, b, c]: Rows): Quat {
   return q.map((v) => v / l) as Quat
 }
 
-function rotationMix(a: Rows, b: Rows, u: number): [Vec3, Vec3, Vec3] {
-  const p = toQuat(a)
-  const q = toQuat(b)
-  const d = p.reduce((s, v, i) => s + v * q[i], 0)
-  const th = Math.acos(Math.min(1, Math.abs(d)))
+/** With `last`, what it mixed last frame, it keeps to the side it set out on. */
+function rotationMix(a: Rows, b: Rows, u: number, last?: Quat[]): [Vec3, Vec3, Vec3] {
+  let p = toQuat(a)
+  let q = toQuat(b)
+  const along = (v: Quat, w: Quat) => v.reduce((s, x, i) => s + x * w[i], 0)
+  const facing = (v: Quat, w: Quat) => (along(v, w) < 0 ? (v.map((x) => -x) as Quat) : v)
+  if (last) {
+    p = facing(p, last[0] ?? p)
+    q = facing(q, last[1] ?? p)
+    last.splice(0, 2, p, q)
+  }
+  const d = along(p, q)
+  const th = Math.acos(Math.min(1, last ? d : Math.abs(d)))
   const k0 = th < 1e-4 ? 1 - u : Math.sin((1 - u) * th) / Math.sin(th)
-  const k1 = (th < 1e-4 ? u : Math.sin(u * th) / Math.sin(th)) * (d < 0 ? -1 : 1)
+  const k1 = (th < 1e-4 ? u : Math.sin(u * th) / Math.sin(th)) * (d < 0 && !last ? -1 : 1)
   const r = p.map((v, i) => v * k0 + q[i] * k1)
   const l = Math.hypot(...r)
   const [w, x, y, z] = r.map((v) => v / l)
@@ -1794,6 +1802,22 @@ interface Way {
   long: boolean
 }
 type Ways = Map<string, Way>
+
+/** What each hand mixed last frame, left then right. */
+type Hands = [Quat[], Quat[]]
+const FINGER = /^(thumb|index|middle|ring|pinky)_/
+
+/**
+ * One hand in a blend. The hand turns as one piece and its fingers bend inside it: turned one by
+ * one, some knuckles go one way round and some the other, and a stick in the hand flips.
+ */
+function palm(A: FrameInputs, B: FrameInputs, s: 'l' | 'r', u: number, last: Quat[]) {
+  const [a, b] = [handOf(A, s), handOf(B, s)]
+  const now = rotationMix(a, b, u, last)
+  const into = (axes: Rows) => (v: Vec3) => axes.map((axis) => dot(axis as Vec3, v)) as Vec3
+  const out = (v: Vec3) => [0, 1, 2].map((r) => v.reduce((t, x, i) => t + x * now[i][r], 0)) as Vec3
+  return { a: into(a), b: into(b), out }
+}
 
 /**
  * Turn unit `a` toward unit `b`. Nearly opposite directions swing through the front.
@@ -1843,9 +1867,11 @@ function blendPose(
   u: number,
   out: FrameInputs,
   step?: { height: number; x: number },
-  ways?: Ways
+  ways?: Ways,
+  hands?: Hands
 ): FrameInputs {
   const J = out.joints
+  const palms = hands && (['l', 'r'] as const).map((s, i) => palm(A, B, s, u, hands[i]))
   // The feet rise softly and come down as feet do, so they are still off the floor while they
   // have ground to cover. The hips only lift a little, and the legs are solved in between.
   const x = step?.x ?? 0
@@ -1862,7 +1888,10 @@ function blendPose(
     const da = sub(a, A.joints[parent])
     const db = sub(b, B.joints[parent])
     const l = lerp(len(da), len(db), u)
-    const d = turn(unit(da), unit(db), u, ways, name)
+    const hand = palms && FINGER.test(name) && palms[name.endsWith('_l') ? 0 : 1]
+    const d = hand
+      ? hand.out(turn(hand.a(unit(da)), hand.b(unit(db)), u))
+      : turn(unit(da), unit(db), u, ways, name)
     const o = J[parent]
     J[name] = [o[0] + d[0] * l, o[1] + d[1] * l, o[2] + d[2] * l]
   }
@@ -2197,9 +2226,12 @@ function writeMatrix(block: Float32Array, offset: number, m: Rows | null) {
 
 const identity = (): number[][] => [0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) => Number(r === c)))
 
-/** The right hand as axes: across the knuckles, out of the palm and along the fingers. */
-const handOf = ({ joints: j }: FrameInputs) =>
-  basis(sub(mix(j.middle_01_r, j.ring_01_r, 0.5), j.hand_r), sub(j.index_01_r, j.pinky_01_r))
+/** A hand as axes: across the knuckles, out of the palm and along the fingers. */
+const handOf = ({ joints: j }: FrameInputs, s: 'l' | 'r' = 'r') =>
+  basis(
+    sub(mix(j[`middle_01_${s}`], j[`ring_01_${s}`], 0.5), j[`hand_${s}`]),
+    sub(j[`index_01_${s}`], j[`pinky_01_${s}`])
+  )
 
 /** Where `from`'s prop is once the hand that holds it has moved to its place in `to`. */
 function carried(from: FrameInputs, to: FrameInputs): number[][] {
@@ -2377,6 +2409,7 @@ export function createPayoffSequencePlayer({
   let previous: Sample | null = null
   /** Which way round each bone turns in the blend out of a tap. */
   const ways: Ways = new Map()
+  const hands: Hands = [[], []]
   /** The last frame held the opening's piece, not the sport's own. */
   let opening = false
 
@@ -2466,6 +2499,7 @@ export function createPayoffSequencePlayer({
     clock = 0
     pending = null
     ways.clear()
+    hands.forEach((hand) => hand.splice(0))
   }
 
   function heldSample(): Sample {
@@ -2645,8 +2679,17 @@ export function createPayoffSequencePlayer({
       const after = frame
       // The moves themselves are drawn as they were approved: only a tap can meet any two poses.
       const tapped = from !== null && clock < ENTRY
-      frame = blendPose(before, after, s.u, blended, s.step, tapped ? ways : undefined)
       const again = replays(s)
+      const whole = tapped && !again && s.a.clip.id in PUT_AWAY
+      frame = blendPose(
+        before,
+        after,
+        s.u,
+        blended,
+        s.step,
+        tapped ? ways : undefined,
+        whole ? hands : undefined
+      )
       if (again) {
         const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]
         // It stays with its own hands: two swings can face opposite ways, and mixing them flips it.
