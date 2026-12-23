@@ -54,6 +54,11 @@ export function dateOf(day: number): {
   }
 }
 
+/** `2026-12-17` */
+export function isoOf(day: number): string {
+  return new Date(day * MS_PER_DAY).toISOString().slice(0, 10)
+}
+
 /** The instant a day begins where the athlete is. */
 function startOf(day: number): number {
   const { year, month, date } = dateOf(day)

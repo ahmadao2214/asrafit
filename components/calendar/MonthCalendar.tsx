@@ -15,6 +15,7 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
+  type GestureResponderEvent,
   type HostInstance,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -36,12 +37,14 @@ import {
 import {
   Body,
   Caption,
+  DIVIDER_OPACITY,
   MAX_FONT_SCALE,
   MUTED_OPACITY,
   SectionTitle,
   Supporting,
   TextAction,
   useFontScale,
+  hexWithAlpha,
   useSystemRoles,
 } from '../system'
 import { CrossBeingDrawn, Ink } from './CalendarMarks'
@@ -61,8 +64,33 @@ export interface CrossOff {
   drawing: string | null
 }
 
+/**
+ * What "Modify your schedule" adds to the calendar: the workouts ahead, and
+ * moving them. History has none of it.
+ */
+export interface CalendarSchedule {
+  /** The last day that can be tapped; the calendar ends with its month. */
+  lastDay: number
+  /** One word for a day with a workout still to do. `faded` when it can't be moved. */
+  wordOf: (day: number) => { word: string; faded: boolean } | null
+  /** Workouts still to do in a month, for the month list. */
+  plannedIn: (month: number) => number
+  /** The day of the workout being moved: the others then show whether they take it. */
+  source: number | null
+  takes: (day: number) => boolean
+  /** The day under a held workout. */
+  over: number | null
+  /** A workout is held: pages turn only when asked, and its own page stays drawn. */
+  held: boolean
+  onHold: (day: number, event: GestureResponderEvent) => void
+  onLetGo: () => void
+  /** Around the pages, with the drag's handlers and the held workout's card. */
+  frame: (pages: React.ReactNode) => React.ReactNode
+}
+
 export interface MonthCalendarProps {
-  /** Today, as a day number. The calendar ends with today's month. */
+  schedule?: CalendarSchedule | null
+  /** Today, as a day number. Without a schedule the calendar ends with its month. */
   today: number
   /** The first day that can be tapped; the calendar starts with its month. */
   firstDay: number
@@ -99,6 +127,12 @@ export const DATE_TOP = 3
 /** A five-week month's row. A six-week month fits the same height, so the list below never jumps. */
 const ROW_HEIGHT = 56
 const PRESSED = 0.6
+/** A day that won't take the workout being moved. */
+const NO_MOVE_OPACITY = 0.4
+/** A planned workout's word is held to its column, seven to a phone. */
+const WORD_SCALE = 1.15
+/** A press this long picks a workout up. */
+const HOLD_MS = 300
 
 /** The sizes a page is drawn at. The date grows with the phone's text, and the rows with it. */
 export function useGridSize() {
@@ -135,7 +169,37 @@ interface MonthPageProps {
   labelOf: MonthCalendarProps['labelOf']
   crossOff: CrossOff | null
   todayRef: MonthCalendarProps['todayRef']
+  schedule: CalendarSchedule | null
   testID: string
+}
+
+/** The day at a point on a month's page, or null off the page. */
+export function dayAtPoint(
+  month: number,
+  { width, height }: { width: number; height: number },
+  x: number,
+  y: number
+): number | null {
+  const { top, weeks } = monthGrid(month)
+  if (x < 0 || x > width || y < 0 || y >= height) return null
+  // The page's side margins belong to the first and last column
+  const column = Math.floor(((x - CALENDAR_SIDE) * 7) / (width - CALENDAR_SIDE * 2))
+  return top + Math.floor((y * weeks) / height) * 7 + Math.max(0, Math.min(6, column))
+}
+
+/** Where a day's square is on its month's page: the middle of its top edge. */
+export function pointOfDay(
+  month: number,
+  { width, height }: { width: number; height: number },
+  day: number
+): { x: number; y: number } | null {
+  const { top, weeks } = monthGrid(month)
+  const cell = day - top
+  if (cell < 0 || cell >= weeks * 7) return null
+  return {
+    x: CALENDAR_SIDE + (((cell % 7) + 0.5) * (width - CALENDAR_SIDE * 2)) / 7,
+    y: (Math.floor(cell / 7) * height) / weeks,
+  }
 }
 
 const MonthPage = memo(function MonthPage({
@@ -151,6 +215,7 @@ const MonthPage = memo(function MonthPage({
   labelOf,
   crossOff,
   todayRef,
+  schedule,
   testID,
 }: MonthPageProps) {
   const roles = useSystemRoles()
@@ -174,6 +239,21 @@ const MonthPage = memo(function MonthPage({
         const { x, y, reach } = markPlace(size, rowHeight, Math.floor(cell / 7), cell % 7, width)
         // Side by side, smaller, and a little uneven
         const shown = all.slice(0, MARKS_A_DAY)
+        // The word takes the place under the date, so a cross goes beside it
+        if (schedule?.wordOf(day)) {
+          const [mark] = shown
+          const at = {
+            x: x + 12 * size.scale + 6,
+            y: Math.floor(cell / 7) * rowHeight + DATE_TOP + size.date / 2,
+          }
+          const strokes = crossInk(mark.id, {
+            ...at,
+            size: 5,
+            done: mark.status === 'done',
+            scheme: roles.scheme,
+          })
+          return [{ id: mark.id, outside: day < first || day > last, ...at, strokes }]
+        }
         const markSize = [reach, reach, 8.6, 6.2][shown.length]
         const apart = shown.length === 2 ? 22 : 15
         return shown.map((mark, i) => {
@@ -194,7 +274,7 @@ const MonthPage = memo(function MonthPage({
           }
         })
       }),
-    [byDay, top, weeks, size, rowHeight, width, first, last, roles.scheme]
+    [byDay, top, weeks, size, rowHeight, width, first, last, roles.scheme, schedule]
   )
   const ring = useMemo(() => {
     const cell = today - top
@@ -212,6 +292,8 @@ const MonthPage = memo(function MonthPage({
     (cross) => cross !== drawing && !crossOff?.heldBack.includes(cross.id)
   )
 
+  const moving = schedule != null && schedule.source !== null
+
   return (
     <View
       style={{ width, height: size.height, paddingHorizontal: CALENDAR_SIDE }}
@@ -224,6 +306,7 @@ const MonthPage = memo(function MonthPage({
         <XStack key={row} height={rowHeight}>
           {WEEKDAY_LETTERS.map((_letter, column) => {
             const day = top + row * 7 + column
+            const planned = schedule?.wordOf(day)
             return (
               <DayCell
                 key={day}
@@ -233,9 +316,22 @@ const MonthPage = memo(function MonthPage({
                 size={size}
                 outside={day < first || day > last}
                 nameMonth={(day < first || day > last) && (day === top || dateOf(day).date === 1)}
-                active={day >= firstDay && day <= today}
+                active={day >= firstDay && day <= (schedule?.lastDay ?? today)}
                 live={live}
-                selected={day === selectedDay}
+                selected={day === selectedDay && !moving}
+                word={planned?.word}
+                faded={planned?.faded}
+                move={
+                  !moving
+                    ? undefined
+                    : day === schedule.source || day === schedule.over
+                      ? 'marked'
+                      : schedule.takes(day)
+                        ? 'takes'
+                        : 'no'
+                }
+                onHold={schedule?.onHold}
+                onLetGo={schedule?.onLetGo}
                 onSelect={onSelectDay}
                 label={labelOf(day, marks ? (byDay.get(day) ?? []) : undefined)}
                 testID={`${testID}-day-${day}`}
@@ -250,12 +346,13 @@ const MonthPage = memo(function MonthPage({
             strokes={still.filter((c) => c.outside).flatMap((c) => c.strokes)}
             color={roles.words}
             ground={roles.boardSurface}
-            opacity={0.42}
+            opacity={0.42 * (moving ? NO_MOVE_OPACITY : 1)}
           />
           <Ink
             strokes={still.filter((c) => !c.outside).flatMap((c) => c.strokes)}
             color={roles.words}
             ground={roles.boardSurface}
+            opacity={moving ? NO_MOVE_OPACITY : 1}
           />
           {ring ? <Ink strokes={[ring]} color={roles.words} ground={roles.boardSurface} /> : null}
         </Svg>
@@ -284,6 +381,11 @@ const DayCell = memo(function DayCell({
   selected,
   onSelect,
   label,
+  word,
+  faded,
+  move,
+  onHold,
+  onLetGo,
   testID,
 }: {
   ref?: React.Ref<HostInstance>
@@ -297,13 +399,21 @@ const DayCell = memo(function DayCell({
   selected: boolean
   onSelect: (day: number) => void
   label: string
+  /** The planned workout's word, muted when it can't be moved. */
+  word?: string
+  faded?: boolean
+  /** While a workout is being moved: its own day or the one under it, a day that takes it, or neither. */
+  move?: 'marked' | 'takes' | 'no'
+  onHold?: CalendarSchedule['onHold']
+  onLetGo?: CalendarSchedule['onLetGo']
   testID: string
 }) {
   const roles = useSystemRoles()
   const { month, date } = dateOf(day)
   // At large text there is only room for the date; the label still says the month
   const named = nameMonth && size.scale <= 1.2
-  const text = (
+  const strong = word !== undefined && !faded
+  const number = (
     <View
       style={[
         styles.date,
@@ -317,6 +427,7 @@ const DayCell = memo(function DayCell({
         fontSize={named ? 12 : undefined}
         // Smaller text centers higher: back on the dates' baseline
         t={named ? 1 : undefined}
+        fontWeight={strong ? '700' : undefined}
         color={selected ? 'buttonLabel' : 'words'}
         opacity={selected || (active && !outside) ? 1 : MUTED_OPACITY}
         numberOfLines={1}
@@ -325,10 +436,33 @@ const DayCell = memo(function DayCell({
       </Supporting>
     </View>
   )
+  const text =
+    word === undefined ? (
+      number
+    ) : (
+      <>
+        {number}
+        <Caption
+          width="100%"
+          text="center"
+          mt="$1"
+          fontSize={12}
+          lineHeight={16}
+          letterSpacing={-0.2}
+          fontWeight={strong ? '600' : '400'}
+          opacity={strong && !outside ? 1 : MUTED_OPACITY}
+          maxFontSizeMultiplier={WORD_SCALE}
+          numberOfLines={1}
+          testID={`${testID}-word`}
+        >
+          {word}
+        </Caption>
+      </>
+    )
   if (!active) {
     return (
       <View
-        style={styles.day}
+        style={[styles.day, move ? { opacity: NO_MOVE_OPACITY } : null]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         aria-hidden
@@ -340,15 +474,39 @@ const DayCell = memo(function DayCell({
   return (
     <Pressable
       ref={ref}
-      style={({ pressed }) => [styles.day, styles.tappable, pressed ? { opacity: PRESSED } : null]}
+      style={({ pressed }) => [
+        styles.day,
+        styles.tappable,
+        move === 'no' ? { opacity: NO_MOVE_OPACITY } : null,
+        pressed ? { opacity: PRESSED } : null,
+      ]}
       disabled={!live}
       onPress={() => onSelect(day)}
+      onLongPress={onHold ? (event) => onHold(day, event) : undefined}
+      onPressOut={onLetGo}
+      delayLongPress={onHold ? HOLD_MS : undefined}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
       aria-pressed={selected}
       testID={testID}
     >
+      {move === 'marked' || move === 'takes' ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.outline,
+            move === 'marked'
+              ? { borderWidth: 2, borderColor: roles.marker as string }
+              : {
+                  borderWidth: 1,
+                  borderStyle: 'dashed',
+                  borderColor: hexWithAlpha(roles.words, DIVIDER_OPACITY) as string,
+                },
+          ]}
+          testID={`${testID}-${move}`}
+        />
+      ) : null}
       {text}
     </Pressable>
   )
@@ -377,6 +535,7 @@ export function MonthCalendar({
   doneIn,
   labelOf,
   crossOff = null,
+  schedule = null,
   testID = 'calendar',
 }: MonthCalendarProps) {
   const roles = useSystemRoles()
@@ -389,7 +548,7 @@ export function MonthCalendar({
   const [asked, setAsked] = useState(0)
 
   const firstMonth = Math.min(monthOf(firstDay), month)
-  const lastMonth = monthOf(today)
+  const lastMonth = monthOf(schedule?.lastDay ?? today)
   const months = Array.from({ length: lastMonth - firstMonth + 1 }, (_, i) => firstMonth + i)
   const many = months.length > 1
 
@@ -408,6 +567,38 @@ export function MonthCalendar({
     turn()
   }
   const step = (by: 1 | -1) => turnTo(() => onChangeMonth(month + by))
+  const pages = (
+    <Pager
+      month={month}
+      firstMonth={firstMonth}
+      count={months.length}
+      width={width}
+      height={size.height}
+      hidden={choosing}
+      asked={asked}
+      kept={schedule?.held && schedule.source !== null ? monthOf(schedule.source) : null}
+      onChangeMonth={onChangeMonth}
+      renderPage={(shown) => (
+        <MonthPage
+          month={shown}
+          width={width}
+          size={size}
+          today={today}
+          firstDay={firstDay}
+          live={shown === month && !choosing}
+          selectedDay={selectedDay}
+          onSelectDay={onSelectDay}
+          marks={marksOf(shown)}
+          labelOf={labelOf}
+          crossOff={crossOff}
+          todayRef={todayRef}
+          schedule={schedule}
+          testID={testID}
+        />
+      )}
+      testID={testID}
+    />
+  )
 
   return (
     <YStack gap="$1" testID={testID}>
@@ -442,7 +633,7 @@ export function MonthCalendar({
           </SectionTitle>
         )}
         <XStack items="center">
-          {month !== lastMonth || selectedDay !== null ? (
+          {month !== monthOf(today) || (selectedDay !== null && !schedule) ? (
             <TextAction
               label={returnLabel}
               onPress={() => turnTo(onReturn)}
@@ -494,39 +685,13 @@ export function MonthCalendar({
             </Caption>
           ))}
         </XStack>
-        <Pager
-          month={month}
-          firstMonth={firstMonth}
-          count={months.length}
-          width={width}
-          height={size.height}
-          hidden={choosing}
-          asked={asked}
-          onChangeMonth={onChangeMonth}
-          renderPage={(shown) => (
-            <MonthPage
-              month={shown}
-              width={width}
-              size={size}
-              today={today}
-              firstDay={firstDay}
-              live={shown === month && !choosing}
-              selectedDay={selectedDay}
-              onSelectDay={onSelectDay}
-              marks={marksOf(shown)}
-              labelOf={labelOf}
-              crossOff={crossOff}
-              todayRef={todayRef}
-              testID={testID}
-            />
-          )}
-          testID={testID}
-        />
+        {schedule ? schedule.frame(pages) : pages}
         {choosing ? (
           <MonthList
             months={months}
             month={month}
             doneIn={doneIn}
+            plannedIn={schedule?.plannedIn}
             onPick={(picked) => turnTo(() => onChangeMonth(picked))}
             testID={testID}
           />
@@ -585,6 +750,7 @@ function Pager({
   height,
   hidden,
   asked,
+  kept,
   onChangeMonth,
   renderPage,
   testID,
@@ -597,6 +763,11 @@ function Pager({
   hidden: boolean
   /** Goes up each time a control asks for a month. */
   asked: number
+  /**
+   * The month whose page a held workout came from. It stays drawn, because
+   * a touch dies with the view it started on, and swipes wait.
+   */
+  kept: number | null
   onChangeMonth: (month: number) => void
   renderPage: (month: number) => React.ReactNode
   testID: string
@@ -698,14 +869,14 @@ function Pager({
       scrollEventThrottle={16}
       onScroll={onScroll}
       onScrollBeginDrag={byHand}
-      onTouchMove={Platform.OS === 'web' ? byHand : undefined}
-      scrollEnabled={!hidden}
+      onTouchMove={Platform.OS === 'web' && kept === null ? byHand : undefined}
+      scrollEnabled={!hidden && kept === null}
       style={{ height, opacity: hidden ? 0 : 1 }}
       testID={`${testID}-pager`}
     >
       {Array.from({ length: count }, (_, i) => (
         <View key={firstMonth + i} style={{ width, height }}>
-          {Math.abs(i - index) <= 1 || Math.abs(i - passing) <= 1
+          {Math.abs(i - index) <= 1 || Math.abs(i - passing) <= 1 || firstMonth + i === kept
             ? renderPage(firstMonth + i)
             : null}
         </View>
@@ -714,17 +885,19 @@ function Pager({
   )
 }
 
-/** Every month since the first workout, newest year first, with what each finished. */
+/** Every month since the first workout, newest year first, with what each finished or has planned. */
 function MonthList({
   months,
   month,
   doneIn,
+  plannedIn,
   onPick,
   testID,
 }: {
   months: readonly number[]
   month: number
   doneIn: (month: number) => number | null
+  plannedIn?: (month: number) => number
   onPick: (month: number) => void
   testID: string
 }) {
@@ -746,14 +919,16 @@ function MonthList({
                 .filter((m) => Math.floor(m / 12) === year)
                 .map((m) => {
                   const current = m === month
-                  const done = doneIn(m)
+                  const planned = plannedIn?.(m) ?? 0
+                  const count = planned > 0 ? planned : doneIn(m)
+                  const what = planned > 0 ? 'planned' : 'done'
                   const color = current ? 'buttonLabel' : 'words'
                   return (
                     <Pressable
                       key={m}
                       onPress={() => onPick(m)}
                       accessibilityRole="button"
-                      accessibilityLabel={`${monthTitle(m)}, ${done === null ? 'not loaded' : `${done} ${done === 1 ? 'workout' : 'workouts'} done`}`}
+                      accessibilityLabel={`${monthTitle(m)}, ${count === null ? 'not loaded' : `${count} ${count === 1 ? 'workout' : 'workouts'} ${what}`}`}
                       accessibilityState={{ selected: current }}
                       aria-pressed={current}
                       style={({ pressed }) => [
@@ -767,7 +942,7 @@ function MonthList({
                         {monthName(m, true)}
                       </Body>
                       <Caption numeric text="left" color={color} opacity={current ? 1 : undefined}>
-                        {done === null ? 'Not loaded' : done > 0 ? `${done} done` : 'None'}
+                        {count === null ? 'Not loaded' : count > 0 ? `${count} ${what}` : 'None'}
                       </Caption>
                     </Pressable>
                   )
@@ -799,6 +974,7 @@ const styles = StyleSheet.create({
   },
   day: { flex: 1, alignItems: 'center', paddingTop: DATE_TOP },
   tappable: { ...pointer },
+  outline: { position: 'absolute', top: 0, right: 1, bottom: 3, left: 1, borderRadius: 9 },
   date: {
     minWidth: 24,
     paddingHorizontal: 4,

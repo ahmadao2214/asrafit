@@ -6,7 +6,14 @@ import config from '../../../tamagui.config'
 import { monthGrid, monthOf } from '../../../lib/monthCalendar'
 import { dateToDayNumber } from '../../../lib/weeksOnPlan'
 import { SystemThemeProvider, TextScalePreview } from '../../system'
-import { MonthCalendar, type CalendarMark, type MonthCalendarProps } from '../MonthCalendar'
+import {
+  MonthCalendar,
+  dayAtPoint,
+  pointOfDay,
+  type CalendarMark,
+  type CalendarSchedule,
+  type MonthCalendarProps,
+} from '../MonthCalendar'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/reanimatedMock'))
 let mockReduced = true
@@ -356,5 +363,95 @@ describe('MonthCalendar', () => {
     expect([monthGrid(august).weeks, monthGrid(DECEMBER).weeks]).toEqual([6, 5])
     expect(height({ month: august })).toBe(height({ month: DECEMBER }))
     expect(height({ scale: 2 })).toBeGreaterThan(height({ scale: 1 }))
+  })
+})
+
+describe('MonthCalendar with a schedule', () => {
+  const at = (date: string) => dateToDayNumber(date)
+  const schedule = (props: Partial<CalendarSchedule> = {}): CalendarSchedule => ({
+    lastDay: at('2027-02-28'),
+    wordOf: (d) =>
+      d === at('2026-12-18')
+        ? { word: 'Upper', faded: false }
+        : d === at('2026-12-21')
+          ? { word: 'Lower', faded: true }
+          : null,
+    plannedIn: (month) => (month === DECEMBER + 1 ? 3 : 0),
+    source: null,
+    takes: () => false,
+    over: null,
+    held: false,
+    onHold: jest.fn(),
+    onLetGo: jest.fn(),
+    frame: (pages) => pages,
+    ...props,
+  })
+
+  it('goes on past today to the schedule’s last day, with a word on each planned one', () => {
+    const onSelectDay = jest.fn()
+    const view = render(<Calendar schedule={schedule()} onSelectDay={onSelectDay} />)
+    fireEvent.press(view.getByTestId(day('2026-12-18')))
+    expect(onSelectDay).toHaveBeenCalledWith(at('2026-12-18'))
+    expect(view.getByTestId(`${day('2026-12-18')}-word`)).toHaveTextContent('Upper')
+    expect(view.queryByTestId(`${day('2026-12-19')}-word`)).toBeNull()
+    fireEvent.press(view.getByTestId('calendar-next'))
+    expect(view.getByTestId('calendar-title')).toHaveTextContent('January 2027')
+    fireEvent.press(view.getByTestId('calendar-choose-month'))
+    expect(view.getByRole('button', { name: 'January 2027, 3 workouts planned' })).toBeTruthy()
+  })
+
+  it('shows the way back only on another month: the listed day is always there', () => {
+    const view = render(<Calendar schedule={schedule()} selectedDay={TODAY} returnLabel="Today" />)
+    expect(view.queryByTestId('calendar-return')).toBeNull()
+    fireEvent.press(view.getByTestId('calendar-next'))
+    fireEvent.press(view.getByTestId('calendar-return'))
+    expect(view.getByTestId('calendar-title')).toHaveTextContent('December 2026')
+    expect(view.queryByTestId('calendar-return')).toBeNull()
+  })
+
+  it('marks the moving workout’s day and the one under it, and outlines the days that take it', () => {
+    const view = render(
+      <Calendar
+        selectedDay={at('2026-12-18')}
+        schedule={schedule({
+          source: at('2026-12-18'),
+          over: at('2026-12-20'),
+          takes: (d) => d > at('2026-12-18'),
+        })}
+      />
+    )
+    expect(view.getByTestId(`${day('2026-12-18')}-marked`)).toBeTruthy()
+    expect(view.getByTestId(`${day('2026-12-20')}-marked`)).toBeTruthy()
+    expect(view.getByTestId(`${day('2026-12-19')}-takes`)).toBeTruthy()
+    expect(view.queryByTestId(`${day('2026-12-16')}-takes`)).toBeNull()
+    // The picked day's fill makes way for the outlines
+    expect(view.getByTestId(day('2026-12-18')).props.accessibilityState.selected).toBe(false)
+  })
+
+  it('stops swipes and keeps the held workout’s page drawn while pages turn', () => {
+    const held = schedule({ source: at('2026-12-18'), held: true })
+    const view = render(<Calendar schedule={held} />)
+    const hidden = { includeHiddenElements: true }
+    expect(view.getByTestId('calendar-pager').props.scrollEnabled).toBe(false)
+    fireEvent.press(view.getByTestId('calendar-next'))
+    fireEvent.press(view.getByTestId('calendar-next'))
+    expect(view.getByTestId('calendar-title')).toHaveTextContent('February 2027')
+    expect(view.getByTestId(day('2026-12-18'), hidden)).toBeTruthy()
+    view.rerender(<Calendar schedule={schedule()} />)
+    expect(view.queryByTestId(day('2026-12-18'), hidden)).toBeNull()
+  })
+
+  it('finds the day at a point, and the point of a day', () => {
+    const size = { width: 402, height: 280 }
+    for (const date of ['2026-11-29', '2026-12-05', '2026-12-17', '2027-01-02']) {
+      const point = pointOfDay(DECEMBER, size, at(date))!
+      expect(dayAtPoint(DECEMBER, size, point.x, point.y + 20)).toBe(at(date))
+    }
+    // The margins belong to the first and last column; above and below is no day
+    expect(dayAtPoint(DECEMBER, size, 2, 10)).toBe(at('2026-11-29'))
+    expect(dayAtPoint(DECEMBER, size, 400, 10)).toBe(at('2026-12-05'))
+    expect(dayAtPoint(DECEMBER, size, 200, -1)).toBeNull()
+    expect(dayAtPoint(DECEMBER, size, 200, 280)).toBeNull()
+    expect(pointOfDay(DECEMBER, size, at('2027-01-03'))).toBeNull()
   })
 })

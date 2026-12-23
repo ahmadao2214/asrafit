@@ -2,11 +2,13 @@ import type { WarmupSheetData } from '../../WorkoutDetailSheets'
 import { PHASES } from '../../../../../lib/phase'
 import {
   isoDate,
+  monthScheduleFrom,
   programFrom,
   type CalendarDataInput,
   type MonthScheduleData,
   type ProgramData,
-  type ScheduleDay,
+  type ScheduleMoveState,
+  type ScheduleSession,
   type ScorebugData,
   type TodayData,
   type TodayPausedData,
@@ -307,7 +309,6 @@ export const PROGRAM_LONGEST_NAMES: ProgramData = programFrom({
 export const WEEK_SCHEDULE: WeekScheduleData = {
   title: 'Nov 22 – 28, 2026',
   supporting: 'Week 4 of 4',
-  moving: false,
   days: [
     {
       kind: 'rest',
@@ -316,7 +317,7 @@ export const WEEK_SCHEDULE: WeekScheduleData = {
       date: 22,
       dateISO: '2026-11-22',
       dateLabel: 'Sun, Nov 22',
-      free: false,
+      past: true,
     },
     {
       kind: 'session',
@@ -328,7 +329,7 @@ export const WEEK_SCHEDULE: WeekScheduleData = {
       name: 'Power & Conditioning',
       meta: '35 min',
       status: 'done',
-      canMove: false,
+      past: true,
       fixed: 'done',
       templateId: 't-4-1',
       slot: { phase: 'GPP', week: 4, day: 1 },
@@ -343,7 +344,7 @@ export const WEEK_SCHEDULE: WeekScheduleData = {
       name: 'Upper Push/Pull',
       meta: '40 min',
       status: 'done',
-      canMove: false,
+      past: true,
       fixed: 'done',
       templateId: 't-4-2',
       slot: { phase: 'GPP', week: 4, day: 2 },
@@ -358,7 +359,7 @@ export const WEEK_SCHEDULE: WeekScheduleData = {
       name: 'Lower Body Foundation',
       meta: '45 min · 5 exercises',
       status: 'today',
-      canMove: true,
+      past: false,
       templateId: 't-4-3',
       slot: { phase: 'GPP', week: 4, day: 3 },
     },
@@ -369,7 +370,7 @@ export const WEEK_SCHEDULE: WeekScheduleData = {
       date: 26,
       dateISO: '2026-11-26',
       dateLabel: 'Thu, Nov 26',
-      free: true,
+      past: false,
     },
     {
       kind: 'session',
@@ -381,7 +382,7 @@ export const WEEK_SCHEDULE: WeekScheduleData = {
       name: 'Upper Push/Pull',
       meta: '40 min',
       status: 'scheduled',
-      canMove: true,
+      past: false,
       templateId: 't-4-4',
       slot: { phase: 'GPP', week: 4, day: 4 },
     },
@@ -395,149 +396,72 @@ export const WEEK_SCHEDULE: WeekScheduleData = {
       name: 'Power & Conditioning',
       meta: '35 min',
       status: 'scheduled',
-      canMove: true,
+      past: false,
       templateId: 't-4-5',
       slot: { phase: 'GPP', week: 4, day: 5 },
     },
   ],
 }
 
+/** Wednesday's workout, today's. */
+export const WEDNESDAY = WEEK_SCHEDULE.days[3] as ScheduleSession
+
 /**
  * Today's workout picked up with Move: Thursday takes it, and Friday's and
  * Saturday's workouts would trade places with it.
  */
-export const WEEK_SCHEDULE_MOVING: WeekScheduleData = {
-  ...WEEK_SCHEDULE,
-  moving: true,
-  movingKey: '2026-11-25',
-  noTarget: false,
+export const PICKED_WEDNESDAY: ScheduleMoveState = {
+  picked: WEDNESDAY,
+  notice: null,
+  saving: false,
 }
 
 /** Today's workout held mid-drag, over Saturday's: "Swap with Power & Conditioning". */
 export const WEEK_SCHEDULE_HELD_SWAP = {
   sourceKey: '2026-11-25',
-  overKey: '2026-11-28',
+  overISO: '2026-11-28',
   offsetY: 196,
 } as const
-
-/** Today's workout held mid-drag, over the free Thursday: "Move to Thu, Nov 26". */
-export const WEEK_SCHEDULE_HELD_MOVE = {
-  sourceKey: '2026-11-25',
-  overKey: '2026-11-26',
-  offsetY: 62,
-} as const
-
-/** A drop that didn't take: the reason, under the helper. */
-export const WEEK_SCHEDULE_REFUSED: WeekScheduleData = {
-  ...WEEK_SCHEDULE,
-  notice: 'Upper Push/Pull is done, so it stays on its day.',
-}
 
 /** Today's workout is under way (or paused), so it stays put and nothing swaps with it. */
 export const WEEK_SCHEDULE_IN_PROGRESS: WeekScheduleData = {
   ...WEEK_SCHEDULE,
   days: WEEK_SCHEDULE.days.map((day) =>
-    day.kind === 'session' && day.date === 25
-      ? { ...day, canMove: false, fixed: 'in-progress' as const }
-      : day
+    day === WEDNESDAY ? { ...WEDNESDAY, fixed: 'in-progress' as const } : day
   ),
 }
 
-/**
- * The week after a move, as the app would show it: a free day takes the
- * workout and its old day goes free; a swap trades the two workouts and each
- * day keeps its date.
- */
-export function weekAfterMove(
-  data: WeekScheduleData,
-  source: ScheduleDay,
-  target: ScheduleDay
-): WeekScheduleData {
-  if (source.kind !== 'session') return data
-  const dated = (day: ScheduleDay, on: ScheduleDay): ScheduleDay => ({
-    ...day,
-    key: on.key,
-    day: on.day,
-    date: on.date,
-    dateISO: on.dateISO,
-    dateLabel: on.dateLabel,
-    ...(day.kind === 'session' ? { status: 'scheduled' as const } : {}),
-  })
-  return {
-    ...data,
-    moving: false,
-    movingKey: null,
-    notice: null,
-    days: data.days.map((day) => {
-      if (day.key === target.key) return dated(source, target)
-      if (day.key !== source.key) return day
-      return target.kind === 'session'
-        ? dated(target, source)
-        : {
-            kind: 'rest',
-            key: source.key,
-            day: source.day,
-            date: source.date,
-            dateISO: source.dateISO,
-            dateLabel: source.dateLabel,
-            free: true,
-          }
-    }),
-  }
+const planned = (name: string, day: number, isCompleted = false, phase = 'GPP') => ({
+  workouts: [
+    {
+      templateId: `t-4-${day}`,
+      name,
+      phase,
+      week: 4,
+      day,
+      exerciseCount: 5,
+      estimatedDurationMinutes: 45,
+      isCompleted,
+      isLocked: phase !== 'GPP',
+    },
+  ],
+})
+
+/** The same week in its plan: Train starts, locked, on Monday Nov 30. */
+export const MONTH_CALENDAR: CalendarDataInput = {
+  '2026-11-19': planned('Missed Mobility', 6),
+  '2026-11-23': planned('Power & Conditioning', 1, true),
+  '2026-11-24': planned('Upper Push/Pull', 2, true),
+  '2026-11-25': planned('Lower Body Foundation', 3),
+  '2026-11-27': planned('Upper Push/Pull', 4),
+  '2026-11-28': planned('Power & Conditioning', 5),
+  '2026-11-30': planned('Lower Body Strength', 1, false, 'SPP'),
 }
 
-/** A week with no sessions, such as the week before the plan starts. */
-export const WEEK_SCHEDULE_EMPTY: WeekScheduleData = {
-  title: 'Nov 8 – 14, 2026',
-  supporting: 'No sessions this week',
-  moving: false,
-  days: ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].map((day, i) => ({
-    kind: 'rest' as const,
-    key: `2026-11-${String(8 + i).padStart(2, '0')}`,
-    day,
-    date: 8 + i,
-  })),
-}
-
-/** November 2026 starts on a Sunday and has 30 days. */
-export const MONTH: MonthScheduleData = {
-  label: 'November 2026',
-  monthShort: 'Nov',
-  phaseLabel: 'Build phase',
-  firstWeekday: 0,
-  days: 30,
-  today: 25,
-  done: [2, 3, 4, 6, 7, 9, 10, 11, 13, 14, 16, 17, 18, 20, 21, 23, 24],
-  upcoming: { 27: 'Push/Pull', 28: 'Power' },
-  selected: {
-    label: 'Wed, Nov 25 · Today',
-    name: 'Lower Body Foundation',
-    meta: '45 min · 5 exercises',
-  },
-}
-
-/** The month with today's workout picked up: free dates from today on, in its own week, take a tap. */
-export const MONTH_MOVING: MonthScheduleData = {
-  ...MONTH,
-  selectedDate: 25,
-  selected: { ...MONTH.selected!, canMove: true },
-  moving: true,
-  dropDates: { 26: '2026-11-26' },
-  moveHint: 'Tap a free day this week (Sun–Sat) to move it.',
-}
-
-/** Moving a workout whose week's free days are all in December: the Week view shows them. */
-export const MONTH_MOVING_NO_FREE_DAY: MonthScheduleData = {
-  ...MONTH,
-  selectedDate: 28,
-  selected: {
-    label: 'Sat, Nov 28',
-    name: 'Power & Conditioning',
-    meta: '35 min · 4 exercises',
-    canMove: true,
-  },
-  moving: true,
-  dropDates: {},
-  moveHint: 'No free day this week in November.',
-  moveInWeekView: true,
-}
+/** November 2026, on Wednesday the 25th. */
+export const MONTH: MonthScheduleData = monthScheduleFrom({
+  calendar: MONTH_CALENDAR,
+  today: new Date(2026, 10, 25, 9),
+  month: 2026 * 12 + 10,
+  selectedDay: null,
+})
