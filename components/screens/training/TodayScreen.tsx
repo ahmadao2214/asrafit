@@ -30,7 +30,7 @@ import {
 } from '../../system'
 import { TourTarget, useTourTarget } from '../../tour/targets'
 import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
-import { ScheduleRows, Scoreboard, type ReadoutCell } from './TodayScoreboard'
+import { ScheduleRows, Scoreboard, spokenDay, type ReadoutCell } from './TodayScoreboard'
 import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 
 export interface TodayScreenProps {
@@ -175,9 +175,9 @@ function offDayCells(next: UpNextData | undefined, testID: string): ReadoutCell[
   if (!next) return []
   return [
     {
-      title: `Next · ${next.dayShort}`,
+      title: `Next · ${next.month ?? next.dayShort}`,
       value: String(next.date),
-      label: `Next session ${next.dayName} the ${next.date}`,
+      label: `Next session ${spokenDay(next)}`,
       testID: `${testID}-next-date`,
     },
     ...(next.exerciseCount
@@ -341,7 +341,6 @@ function TodayInner({
         status="off"
         titleRef={canOpenNext ? undefined : workoutRef}
         title="Rest day"
-        note="No session today. Recover and come back for the next one."
         cells={offDayCells(schedule[0], testID)}
         // The next session sits on the board and opens its workout; the list
         // under the board then starts at the session after it.
@@ -354,7 +353,7 @@ function TodayInner({
                 testID: `${testID}-up-next`,
                 ref: onOpenUpNext ? workoutRef : undefined,
                 onPress: () => onOpenUpNext?.(schedule[0].templateId, schedule[0].slot),
-                accessibilityLabel: `Up next: ${schedule[0].dayName} ${schedule[0].date}, ${schedule[0].name}, ${schedule[0].meta}`,
+                accessibilityLabel: `Up next: ${spokenDay(schedule[0])}, ${schedule[0].name}, ${schedule[0].meta}`,
               }
             : null
         }

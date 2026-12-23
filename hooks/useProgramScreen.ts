@@ -8,6 +8,7 @@ import { useAuth } from './useAuth'
 import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useCurrentDate } from './useCurrentDate'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
+import { dayLabel } from '../lib/firstRun'
 import {
   consumeProgramReturn,
   isProgramWorkoutOpen,
@@ -23,6 +24,7 @@ import {
   athleteDayOf,
   calendarWeekOffset,
   canMove,
+  fromISO,
   monthScheduleFrom,
   moveDoneSpoken,
   moveFailureNotice,
@@ -30,6 +32,7 @@ import {
   planWeekSchedule,
   programFrom,
   programNotice,
+  upcomingFrom,
   WEEK_SAVING,
   weekScheduleFrom,
   weekStart,
@@ -154,13 +157,9 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   const athleteDay = athleteDayOf(now)
   const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, user ? athleteDay : 'skip')
   // Only the welcome visit names the next workout.
-  const upNext = useQuery(
+  const todayWorkout = useQuery(
     api.scheduleOverrides.getTodayWorkout,
     user && welcome && !kept ? athleteDay : 'skip'
-  )
-  const upNextSession = useQuery(
-    api.gppWorkoutSessions.getSessionForTemplate,
-    upNext ? { templateId: upNext._id, ...(upNext.slot && { slot: upNext.slot }) } : 'skip'
   )
   const moveWorkoutToDate = useMutation(api.workoutCalendar.moveWorkoutToDate)
 
@@ -191,16 +190,21 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   // One count for the slider, its card and the Week schedule.
   const weeksPerPhase = calendar.weeksPerPhase ?? programState.weeksPerPhase ?? 4
   const weekAnchor = new Date(now.getFullYear(), now.getMonth(), now.getDate() + weekOffset * 7)
-  const upNextName =
-    upNext && upNextSession !== undefined && upNextSession?.status !== 'completed'
-      ? upNext.name
-      : null
+  // Today's workout, or on a rest day or once it is done, the calendar's next one
+  // on its own day: the plan's first day, which `next` names, is not it
+  const following =
+    todayWorkout === null || todayWorkout?.done
+      ? upcomingFrom(calendarData, now, programState.phase, todayWorkout?.slot, 1)[0]
+      : undefined
+  const upNext = following
+    ? { next: dayLabel(fromISO(following.dateISO), now), upNextName: following.name }
+    : { next, upNextName: todayWorkout?.done ? null : todayWorkout?.name }
 
   const board = programFrom({
     now,
     state: programState,
     calendar: calendarData,
-    notice: programNotice({ welcome, kept, next, upNextName }),
+    notice: programNotice({ welcome, kept, ...upNext }),
     unlockedPhases: calendar.unlockedPhases,
     weeksPerPhase,
     weekStarts: calendar.weekStarts,
