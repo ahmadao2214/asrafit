@@ -16,7 +16,7 @@ import { HistoryScreen } from '../../screens/record/HistoryScreen'
 import { ProfileScreen } from '../../screens/record/ProfileScreen'
 import { TextScalePreview } from '../../system'
 import { BugReporter } from '../../feedback/BugAction'
-import { AppTourProvider } from '../AppTourProvider'
+import { AppTourProvider, TOUR_OPEN_DELAY_MS } from '../AppTourProvider'
 import { useAppTour } from '../targets'
 import * as placement from '../placement'
 const { locate } = placement
@@ -162,6 +162,12 @@ function advance(ms: number) {
     jest.advanceTimersByTime(ms)
   })
 }
+/** The plan has been on screen long enough, and the claim has settled. */
+async function opens() {
+  await act(async () => {})
+  advance(TOUR_OPEN_DELAY_MS)
+  await act(async () => {})
+}
 
 describe('app tour', () => {
   beforeEach(() => {
@@ -195,8 +201,7 @@ describe('app tour', () => {
       mockMotion.reduced = reduced
       const timing = jest.spyOn(Animated, 'timing')
       render(app())
-      await act(async () => {})
-      tap('tour-offer')
+      await opens()
       expect(screen.getByTestId('tour-outline', { includeHiddenElements: true })).toBeTruthy()
       expect(screen.queryByText('Your training week')).toBeNull()
       box = rect(140, 64)
@@ -215,8 +220,7 @@ describe('app tour', () => {
 
   it('lets the athlete skip while the next tab has no measured target', async () => {
     render(app())
-    await act(async () => {})
-    tap('tour-offer')
+    await opens()
     box = rect(0, 64)
     next('week')
     expect(screen.queryByTestId('tour-hint-workout')).toBeNull()
@@ -243,14 +247,15 @@ describe('app tour', () => {
     mockProgram = { hasLinkedIntake: true }
     screen.rerender(app({ loading: true }))
     expect(mockClaim).not.toHaveBeenCalled()
-    await act(async () => {
-      screen.rerender(app())
-    })
-    expect(mockClaim).toHaveBeenCalledTimes(1)
+    screen.rerender(app())
+    // The plan is on its own first, and nothing scrolls under the athlete.
+    advance(TOUR_OPEN_DELAY_MS - 1)
+    expect(mockClaim).not.toHaveBeenCalled()
     expect(screen.queryByTestId('tour-hint-week')).toBeNull()
     expect(placement.locate).not.toHaveBeenCalled()
+    await opens()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
     expect(mockNavigate).not.toHaveBeenCalled()
-    tap('tour-offer')
     expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
     advance(40)
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
@@ -310,14 +315,13 @@ describe('app tour', () => {
     screen.rerender(app())
     expect(mockClaim).not.toHaveBeenCalled()
     mockSession = null
-    await act(async () => {
-      screen.rerender(app())
-    })
-    expect(screen.getByTestId('tour-offer')).toBeTruthy()
+    screen.rerender(app())
+    await opens()
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
     expect(mockClaim).toHaveBeenCalledTimes(1)
   })
 
-  it('defers an invitation behind a report and keeps the tour free of report controls', async () => {
+  it('waits behind a report and keeps the tour free of report controls', async () => {
     const open = jest.fn()
     const view = (reporting: boolean) => (
       <BugReporter.Provider value={{ current: 'program', reporting, open }}>
@@ -331,16 +335,17 @@ describe('app tour', () => {
       })
     )
     render(view(true))
+    await opens()
     expect(mockClaim).not.toHaveBeenCalled()
     screen.rerender(view(false))
+    await opens()
     expect(mockClaim).toHaveBeenCalledTimes(1)
     screen.rerender(view(true))
     await act(async () => {
       complete(true)
     })
-    expect(screen.queryByTestId('tour-offer')).toBeNull()
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
     screen.rerender(view(false))
-    tap('tour-offer')
     expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
     expect(screen.queryByTestId('tour-report-bug')).toBeNull()
     expect(open).not.toHaveBeenCalled()
@@ -354,6 +359,8 @@ describe('app tour', () => {
       })
     )
     render(app())
+    await opens()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
     mockUser = { _id: 'another', intakeCompletedAt: 1 }
     screen.rerender(app())
     await act(async () => {
@@ -363,7 +370,20 @@ describe('app tour', () => {
     expect(mockFinish).not.toHaveBeenCalled()
   })
 
-  it('drops a stale claim after leaving Program, and ignores a lost claim', async () => {
+  it('spends nothing on a glance: leaving before the tour opens keeps it for the next visit', async () => {
+    render(app())
+    advance(TOUR_OPEN_DELAY_MS - 1)
+    mockSegments = ['(athlete)']
+    screen.rerender(app())
+    advance(5000)
+    expect(mockClaim).not.toHaveBeenCalled()
+    mockSegments = ['(athlete)', 'program']
+    screen.rerender(app())
+    await opens()
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+  })
+
+  it('opens on the way back to Program when the athlete left as the claim was won', async () => {
     let complete!: (won: boolean) => void
     mockClaim.mockReturnValueOnce(
       new Promise<boolean>((resolve) => {
@@ -371,19 +391,42 @@ describe('app tour', () => {
       })
     )
     render(app())
+    await opens()
     mockSegments = ['(athlete)']
     screen.rerender(app())
+    mockUser.appTour = 'offered'
     await act(async () => {
       complete(true)
     })
     expect(screen.queryByTestId('tour-skip')).toBeNull()
     mockSegments = ['(athlete)', 'program']
-    mockClaim.mockResolvedValueOnce(false)
-    await act(async () => {
-      screen.rerender(app())
-    })
-    expect(mockClaim).toHaveBeenCalledTimes(2)
-    expect(screen.queryByTestId('tour-offer')).toBeNull()
+    screen.rerender(app())
+    await act(async () => {})
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays closed when another device won the claim', async () => {
+    mockClaim.mockResolvedValue(false)
+    render(app())
+    await opens()
+    advance(5000)
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+  })
+
+  it('counts a replay from Profile as the automatic tour when it has not opened yet', async () => {
+    mockSegments = ['(athlete)', 'profile']
+    render(app())
+    tap('profile-replay-tour')
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+    mockUser.appTour = 'offered'
+    screen.rerender(app())
+    tap('tour-skip')
+    expect(mockFinish).toHaveBeenCalledWith({ outcome: 'skipped' })
+    await opens()
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the winning claim across the live user update, then gets out of the way of a new session', async () => {
@@ -394,12 +437,12 @@ describe('app tour', () => {
       })
     )
     render(app())
+    await opens()
     mockUser.appTour = 'offered'
     screen.rerender(app())
     await act(async () => {
       complete(true)
     })
-    tap('tour-offer')
     expect(screen.getByTestId('tour-skip')).toBeTruthy()
     mockSession = { status: 'in_progress', pausedAt: 1 }
     screen.rerender(app())
@@ -440,8 +483,7 @@ describe('app tour', () => {
 
   it('walks only the tabs and anchors to the existing private report action', async () => {
     render(app())
-    await act(async () => {})
-    tap('tour-offer')
+    await opens()
     next('week')
     next('workout')
     next('history')
@@ -464,8 +506,7 @@ describe('app tour', () => {
 
   it('keeps all four stops with no upcoming or finished sessions and can stay on Profile', async () => {
     render(app({ rest: true, fallback: true }))
-    await act(async () => {})
-    tap('tour-offer')
+    await opens()
     next('week')
     expect(screen.getByTestId('tour-hint-workout')).toHaveTextContent(/Check Program/)
     next('workout')
@@ -480,8 +521,7 @@ describe('app tour', () => {
 
   it('shows the next session on a rest day and skips the absent Start in both directions', async () => {
     render(app({ rest: true, empty: true }))
-    await act(async () => {})
-    tap('tour-offer')
+    await opens()
     next('week')
     expect(screen.getByTestId('tour-hint-workout').props.children).toMatch(/next scheduled/)
     next('workout')

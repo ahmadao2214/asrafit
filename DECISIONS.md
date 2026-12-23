@@ -4,6 +4,8 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Azhar · The app tour opens by itself for a new account, in place of the "Take a quick tour" link · the link was easy to miss and was gone after one look (#259).
+- 2026-12-22 · Lead · The tour opens 0.8 s after the saved plan shows, and only then counts as given. Replaying it from Profile first counts too · the athlete sees their plan before anything covers it, and leaving early doesn't lose the tour (#259).
 - 2026-12-22 · Builder · After a check-in, an open workout moved into the new phase keeps its date. The new phase's workout planned there gets a free date in its own week by the rule a save of training days uses, saved like a move · one workout a date, and the athlete's own move wins (#462).
 - 2026-12-22 · Builder · When a week of the new phase has no free date for that (seven days a week, or six with two moved workouts), the phase starts the day after the last moved workout · a few days' later start loses no workout and leaves nothing to move, where a save waits a whole week because its weeks already have dates (#462).
 - 2026-12-22 · Builder · Open means open as the calendar shows it after the check-in · a later save of training days judges it the same way, so the two can't disagree (#462).

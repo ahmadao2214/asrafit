@@ -98,6 +98,7 @@ export function TourOverlay({
   last,
 }: Props) {
   const scheme = useSportScheme()
+  const reduced = useReducedMotion()
   const roles = systemRoles(DEFAULT_SPORT, scheme)
   const shade = hexWithAlpha(roles.scrimColor, SCRIM_OPACITY)
   const message = useRef<HostInstance>(null)
@@ -123,7 +124,8 @@ export function TourOverlay({
   return (
     <Modal
       transparent
-      animationType="none"
+      // Once, as the tour opens: the stops change inside this one modal
+      animationType={reduced === false ? 'fade' : 'none'}
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onSkip}

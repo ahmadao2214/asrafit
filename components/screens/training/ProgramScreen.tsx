@@ -25,7 +25,7 @@ import {
   type SeasonWeekCard,
 } from '../../../lib/trainingScreens'
 import type { WorkoutSlot } from '../../../lib/workoutSlot'
-import { useAppTour, useTourTarget } from '../../tour/targets'
+import { useTourTarget } from '../../tour/targets'
 import { SeasonSlider } from '../../board/SeasonSlider'
 import {
   Body,
@@ -403,7 +403,6 @@ function ProgramInner({
 }: Required<Pick<ProgramScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<ProgramScreenProps, 'sport' | 'scheme' | 'testID'>) {
   // Uncontrolled when the route doesn't keep the week (stories, tests).
-  const tour = useAppTour()
   const [ownWeek, setOwnWeek] = useState(season.currentWeek)
   // Keyboard and screen-reader steps swap the card with no fade.
   const [stepped, setStepped] = useState(false)
@@ -498,14 +497,7 @@ function ProgramInner({
           chevron={false}
           testID={`${testID}-scorebug`}
         />
-        {notice || tour.start ? (
-          <XStack items="center" gap="$3" flexWrap="wrap">
-            {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
-            {tour.start ? (
-              <TextAction testID="tour-offer" label="Take a quick tour" onPress={tour.start} />
-            ) : null}
-          </XStack>
-        ) : null}
+        {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
       </YStack>
 
       <SeasonSlider
