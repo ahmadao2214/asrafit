@@ -7,7 +7,7 @@ Built on [#502](https://github.com/ahmadao2214/asrafit/pull/502), which sits on 
 
 The exercise figure's muscles glow when they work, so an athlete can see which part of the rep is the effort. Today they are lit all the time.
 
-176 clips are shown in the app. 163 light muscles and get a glow curve. 13 light nothing and stay as they are. *The rower and the ski erg came later and have a curve too, so it is now 165 of 178.*
+176 clips are shown in the app. 163 light muscles and get a glow curve. 13 light nothing and stay as they are. *The rower, the ski erg and the air bike came later and have a curve too, so it is now 166 of 179.*
 
 ## What Azhar decided (2026-12-22)
 
@@ -47,7 +47,7 @@ Every clip is listed by kind at the end, with the one-sided ones marked.
 
 **The fade.** A brighter level builds over the whole of its effort. A dimmer one eases off from where the effort ends, for at least 0.6 s or half the way back, whichever is longer. Where a jump leaves less room, the glow starts to change a little before the movement does. Where the legs switch, the next one starts a little later, so the first has 0.45 s to ease off.
 
-**Fast drills.** Running and skipping drills, the sled and tank push, jumping jacks and pogo hops are too fast to fade on every step. Both legs start at 0.3, build to full over three quarters of about 3.2 seconds, and ease back over the rest. That is four strides of the jog. The build lasts a whole number of loops so that it joins up, which makes it 2.3 s (jumping jacks) to 4.3 s (shuttle sprint).
+**Fast drills.** Running and skipping drills, the sled and tank push, the air bike, jumping jacks and pogo hops are too fast to fade on every step. Both legs start at 0.3, build to full over three quarters of about 3.2 seconds, and ease back over the rest. That is four strides of the jog. The build lasts a whole number of loops so that it joins up, which makes it 2.3 s (jumping jacks) to 4.3 s (shuttle sprint).
 
 ## Values
 
@@ -149,7 +149,6 @@ One side setting can't show different muscles working on opposite sides, so thes
 - A pause button ([#501](https://github.com/ahmadao2214/asrafit/issues/501)).
 - Changes to which muscles each exercise lights.
 - Different timing for different muscles in one exercise.
-- The air bike (#497). Whichever ships second adds its glow entry. The rower and the ski erg are in: builds through the pull, off on the way back, because the handle carries no load then.
 - The new Step 6 finishes (#498), which keep their own glow.
 
 ## Every clip, by kind
@@ -160,6 +159,6 @@ One side setting can't show different muscles working on opposite sides, so thes
 - **Jumps and throws (20):** jump squat, box jump warmup, kettlebell swing, skater jump*, split squat jump*, vertical jump warmup, alternating lunge jump*, broad jump, consecutive broad jumps, depth jump, pogo hops, burpee, squat thrust, explosive pushup, med ball chest pass, med ball overhead pass, med ball overhead throw warmup, med ball rotational throw, med ball slam, rotational med ball slam.
 - **Lowering-led (5):** drop landing, snap down, negative pull up, nordic curl, deceleration skater jump*.
 - **Steady at full (32):** plank, glute bridge march, plank shoulder taps, bear crawl hold, side plank, hollow body hold, knee plank, knee side plank, reverse plank, single arm plank, stability ball plank, double overhead carry, farmers carry, front rack carry, goblet carry, overhead plate carry, single arm overhead carry*, suitcase carry*, trap bar carry, zercher carry, bear crawl, quadruped belly lift, reverse bear crawl, tall kneeling pallof hold, dead bug, dead bug with reach, bird dog, bird dog band, bird dog crunch, pallof press, pallof press march, mountain climbers.
-- **Gait and fast drills (16):** lateral shuffle, high knees, jumping jacks, a skip, b skip, butt kicks, carioca, heel toe walk, jog, lateral skip, power skip, shuttle sprint, skip, sled push, sprint, tank push.
+- **Gait and fast drills (16):** lateral shuffle, high knees, jumping jacks, a skip, b skip, butt kicks, carioca, heel toe walk, jog, lateral skip, power skip, shuttle sprint, skip, sled push, sprint, tank push. Added later: air bike.
 - **Stretches and mobility (15):** world's greatest stretch (wgs), hip 90 90, hip circles, standing rotation reach, walking knee hug*, walking spiderman, arm circles, hip flexor stretch*, thoracic rotation, arm cross body stretch*, cat cow, scorpion stretch*, shoulder pass through, walking cradle stretch*, walking quad stretch*.
 - **Unlit (13):** lateral lean, aggressive dribble, ankle circles, foam roll adductors, foam roll calves, foam roll glutes, foam roll hamstrings, foam roll it band, foam roll lats, foam roll quads, foam roll thoracic, sled pull, tank pull.

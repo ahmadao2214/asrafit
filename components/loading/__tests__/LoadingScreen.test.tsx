@@ -1,28 +1,28 @@
 import React from 'react'
 import { act, render, screen } from '@testing-library/react-native'
-import { AccessibilityInfo, Image, Platform } from 'react-native'
-import { Image as SvgImage, Path } from 'react-native-svg'
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import {
-  DRAW_IN_MS,
   LOADING_MARK_DELAY_MS,
-  LOADING_MARK_VARIANTS,
   rememberAthleteSport,
+  resetLoadingMarkHandover,
 } from '../../../lib/loadingMark'
-import { SPORT_MARKS } from '../../../lib/sportMarks'
+import { LANES_LOOP_MS } from '../../../lib/loadingLanes'
 import { sportTheme } from '../../../lib/sportTokens'
+import { LanesMark } from '../LanesMark'
 import { LoadingScreen } from '../LoadingScreen'
+import { SmallLoadingMark } from '../SmallLoadingMark'
 import { FirstRunLoading } from '../../screens/onboarding/FirstRunLoading'
 
 // the mark is hidden from screen readers, so queries must ask for hidden elements
 const HIDDEN = { includeHiddenElements: true }
 
 const mockAnimation = {
-  drawings: 0,
+  /** How long each loop's first, part-way pass runs. */
+  firstPasses: [] as number[],
   repeats: 0,
   cancels: 0,
-  delays: [] as number[],
   /** Animations Reanimated would skip if Reduce Motion was on when the app started. */
   followsStartup: 0,
 }
@@ -37,8 +37,13 @@ jest.mock('react-native-reanimated', () => {
     ...actual,
     withTiming: (to: number, config: { duration: number; reduceMotion?: string }) => {
       follow(config.reduceMotion)
-      if (to === 660 && config.duration === 660) mockAnimation.drawings += 1
-      return to
+      return { to, duration: config.duration }
+    },
+    // The pen's place in the loop stays where it was: only the clocks are under test
+    withSequence: (reduceMotion: string, first: { duration: number }) => {
+      follow(reduceMotion)
+      mockAnimation.firstPasses.push(first.duration)
+      return 0
     },
     withRepeat: <T,>(
       to: T,
@@ -53,11 +58,6 @@ jest.mock('react-native-reanimated', () => {
     },
     cancelAnimation: () => {
       mockAnimation.cancels += 1
-    },
-    withDelay: <T,>(ms: number, to: T, reduceMotion?: string) => {
-      follow(reduceMotion)
-      mockAnimation.delays.push(ms)
-      return to
     },
   }
 })
@@ -75,58 +75,28 @@ jest.mock('expo-router', () => ({
     return mockFocused
   },
 }))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
 
-function renderIt(ui: React.ReactElement) {
-  return render(<TamaguiProvider config={config}>{ui}</TamaguiProvider>)
-}
-
-interface PathProps {
-  d: string
-  stroke?: string
-  strokeWidth?: number
-  strokeDasharray?: unknown
-  strokeDashoffset?: number
-  strokeOpacity?: number
-  fill?: string
-  fillOpacity?: number
-  fillRule?: string
-}
-
-function paths() {
-  return screen.UNSAFE_queryAllByType(Path).map((node) => node.props as PathProps)
-}
-
-/** What a path looks like on screen: a fully offered dash of 0 offset is a solid line. */
-function looks(path: PathProps) {
-  const dashed = typeof path.strokeDasharray === 'string' ? path.strokeDasharray : undefined
-  return {
-    d: path.d,
-    stroke: path.stroke ?? 'none',
-    strokeWidth: path.stroke && path.stroke !== 'none' ? path.strokeWidth : undefined,
-    dash: dashed,
-    strokeOpacity: path.strokeOpacity ?? 1,
-    fill: path.fill ?? 'none',
-    fillOpacity: path.fill && path.fill !== 'none' ? (path.fillOpacity ?? 1) : undefined,
-    fillRule: path.fill && path.fill !== 'none' ? (path.fillRule ?? 'nonzero') : undefined,
-  }
-}
-
-function flatStyle(style: unknown): Record<string, unknown> {
-  return Array.isArray(style)
-    ? Object.assign({}, ...style.flat(Infinity))
-    : (style as Record<string, unknown>)
-}
+const app = (ui: React.ReactElement) => <TamaguiProvider config={config}>{ui}</TamaguiProvider>
+const renderIt = (ui: React.ReactElement) => render(app(ui))
+const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms))
+/** What the mark on screen was asked to draw. */
+const mark = () => screen.UNSAFE_getByType(LanesMark).props
+const flatStyle = (testID: string) =>
+  StyleSheet.flatten(screen.getByTestId(testID, HIDDEN).props.style)
 
 beforeEach(() => {
   jest.useFakeTimers()
   mockReduced = false
   mockFocused = undefined
   mockAnimation.followsStartup = 0
-  mockAnimation.drawings = 0
   mockAnimation.repeats = 0
   mockAnimation.cancels = 0
-  mockAnimation.delays = []
+  mockAnimation.firstPasses = []
   rememberAthleteSport(null)
+  resetLoadingMarkHandover()
 })
 
 afterEach(() => {
@@ -158,13 +128,13 @@ describe('LoadingScreen', () => {
       act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
       expect(screen.getByText('Loading workout…')).toBeTruthy()
       expect(announce.mock.calls).toEqual([['Loading workout…']])
-      const mark = screen.getByTestId('loading-mark', HIDDEN)
-      expect(mark.props['aria-hidden']).toBe(true)
-      const height = flatStyle(mark.props.style).height
+      const drawn = screen.getByTestId('loading-mark', HIDDEN)
+      expect(drawn.props['aria-hidden']).toBe(true)
+      const height = flatStyle('loading-mark').height
       act(() => rememberAthleteSport('Soccer'))
       const sport = screen.getByTestId('loading-mark', HIDDEN)
       expect(sport.props['aria-hidden']).toBe(true)
-      expect(flatStyle(sport.props.style).height).toBe(height)
+      expect(flatStyle('loading-mark').height).toBe(height)
       expect(announce).toHaveBeenCalledTimes(1)
       expect(screen.getAllByText(/Loading/)).toHaveLength(1)
     } finally {
@@ -187,11 +157,83 @@ describe('LoadingScreen', () => {
     }
   })
 
-  it('keeps the ground line at 40% opacity when the mark is at rest', () => {
-    mockReduced = true
-    renderIt(<LoadingScreen scheme="whiteboard" markSport="football" delayMs={0} />)
-    const line = screen.getByTestId('loading-mark-ground', HIDDEN)
-    expect(flatStyle(line.props.style).opacity).toBeCloseTo(0.4)
+  describe('when another loading screen takes over', () => {
+    const screenFor = (testID: string, scheme: 'chalkboard' | 'whiteboard') =>
+      app(<LoadingScreen key={testID} testID={testID} scheme={scheme} />)
+
+    it('carries the pen on at once, from where it was', () => {
+      rememberAthleteSport('Soccer')
+      const view = render(screenFor('guard', 'chalkboard'))
+      wait(LOADING_MARK_DELAY_MS)
+      expect(mark().startMs).toBe(0)
+      wait(900)
+      view.rerender(screenFor('tab', 'whiteboard'))
+      expect(screen.getByTestId('tab')).toBeTruthy()
+      expect(mark()).toMatchObject({ sport: 'soccer', scheme: 'whiteboard', startMs: 900 })
+      // It finishes the loop it came in on before it goes round again
+      expect(mockAnimation.firstPasses).toEqual([LANES_LOOP_MS, LANES_LOOP_MS - 900])
+    })
+
+    it('carries the pen across a redirect, with a moment between the screens', () => {
+      const view = render(screenFor('root', 'chalkboard'))
+      wait(LOADING_MARK_DELAY_MS)
+      wait(LANES_LOOP_MS)
+      view.unmount()
+      wait(100)
+      render(screenFor('tab', 'chalkboard'))
+      expect(mark().startMs).toBe(LANES_LOOP_MS + 100)
+      expect(mockAnimation.firstPasses[1]).toBe(LANES_LOOP_MS - 100)
+    })
+
+    it('says the same words once, and new words when they change', () => {
+      const announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => {})
+      announce.mockClear()
+      try {
+        const view = render(screenFor('root', 'chalkboard'))
+        wait(LOADING_MARK_DELAY_MS)
+        view.unmount()
+        wait(100)
+        const next = render(screenFor('tab', 'chalkboard'))
+        expect(mark()).toBeTruthy()
+        expect(announce.mock.calls).toEqual([['Loading…']])
+        next.rerender(
+          app(<LoadingScreen key="own" message="Loading workout…" scheme="chalkboard" />)
+        )
+        expect(announce.mock.calls).toEqual([['Loading…'], ['Loading workout…']])
+        next.unmount()
+        wait(1000)
+        render(screenFor('later', 'chalkboard'))
+        wait(LOADING_MARK_DELAY_MS)
+        expect(announce).toHaveBeenCalledTimes(3)
+      } finally {
+        announce.mockRestore()
+      }
+    })
+
+    it('holds the carried mark still under Reduce Motion', () => {
+      mockReduced = true
+      const view = render(screenFor('root', 'chalkboard'))
+      wait(LOADING_MARK_DELAY_MS)
+      view.unmount()
+      render(screenFor('tab', 'chalkboard'))
+      expect(mark().still).toBe(true)
+      expect(mockAnimation.repeats).toBe(0)
+    })
+
+    it('waits out the delay as usual after a mark that never showed, or left a while ago', () => {
+      const early = render(screenFor('root', 'chalkboard'))
+      early.unmount()
+      const late = render(screenFor('tab', 'chalkboard'))
+      expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
+      wait(LOADING_MARK_DELAY_MS)
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      late.unmount()
+      wait(1000)
+      render(screenFor('later', 'chalkboard'))
+      expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
+    })
   })
 
   it('says Loading… when the caller names nothing', () => {
@@ -199,188 +241,74 @@ describe('LoadingScreen', () => {
     expect(screen.getByText('Loading…', HIDDEN)).toBeTruthy()
   })
 
-  it('stands on the instrument ground, or the board ground when asked', () => {
-    const { rerender } = renderIt(<LoadingScreen scheme="whiteboard" testID="wait" />)
-    expect(flatStyle(screen.getByTestId('wait').props.style).backgroundColor).toBe(
-      sportTheme('basketball', 'whiteboard').instrumentBackground.hex
-    )
-    rerender(
-      <TamaguiProvider config={config}>
-        <LoadingScreen scheme="whiteboard" ground="board" testID="wait" />
-      </TamaguiProvider>
-    )
-    expect(flatStyle(screen.getByTestId('wait').props.style).backgroundColor).toBe(
-      sportTheme('basketball', 'whiteboard').boardSurface.hex
-    )
+  it('stands on the instrument ground, with the words clear of the home indicator', () => {
+    renderIt(<LoadingScreen scheme="whiteboard" testID="wait" />)
+    expect(flatStyle('wait')).toMatchObject({
+      backgroundColor: sportTheme('basketball', 'whiteboard').instrumentBackground.hex,
+      paddingBottom: 34 + 34,
+    })
   })
 
-  it.each(['chalkboard', 'whiteboard'] as const)(
-    'draws the %s splash logo once, then holds it until unmount',
-    (scheme) => {
-      const view = renderIt(<LoadingScreen scheme={scheme} delayMs={0} />)
-      const ink = screen.UNSAFE_getByType(SvgImage)
-      expect(ink.props.href).toEqual(
-        scheme === 'chalkboard'
-          ? require('../../../assets/images/splash-icon.png')
-          : require('../../../assets/images/splash-whiteboard.png')
+  it('fits the mark to the screen it is on, once that is measured', () => {
+    renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} testID="wait" />)
+    const measured = (width: number, height: number) =>
+      act(() =>
+        screen
+          .getByTestId('wait')
+          .props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height } } })
       )
-      expect(paths().map((path) => path.strokeOpacity)).toEqual([0, 0, 0, 0])
-      expect(mockAnimation.drawings).toBe(0)
-      act(() => ink.props.onLoad())
-      act(() => ink.props.onLoad())
-      expect(mockAnimation.drawings).toBe(1)
-      expect(mockAnimation.repeats).toBe(0)
-      view.rerender(
-        <TamaguiProvider config={config}>
-          <LoadingScreen scheme={scheme} delayMs={0} />
-        </TamaguiProvider>
-      )
-      expect(paths().map((path) => path.strokeDashoffset)).toEqual([0, 0, 0, 0])
-      const before = mockAnimation.cancels
-      view.unmount()
-      expect(mockAnimation.cancels).toBeGreaterThan(before)
-    }
-  )
+    measured(400, 800)
+    expect(mark()).toMatchObject({ width: 400, height: 800, size: 288, centerY: 344 })
+    // A screen with no size keeps the last one
+    measured(0, 0)
+    expect(mark()).toMatchObject({ width: 400, height: 800 })
+    // On its side the height is what runs out
+    measured(800, 400)
+    expect(mark()).toMatchObject({ width: 800, height: 400, size: 200 })
+  })
 
-  it.each([true, null])('shows a complete logo when Reduce Motion is %s', (reduced) => {
+  it.each([true, null])('stands the finished mark still when Reduce Motion is %s', (reduced) => {
     mockReduced = reduced
     renderIt(<LoadingScreen scheme="whiteboard" delayMs={0} />)
-    expect(screen.UNSAFE_getByType(Image).props.source).toEqual(
-      require('../../../assets/images/splash-whiteboard.png')
-    )
-    expect(paths()).toEqual([])
-    expect(mockAnimation.drawings).toBe(0)
+    expect(mark().still).toBe(true)
     expect(mockAnimation.repeats).toBe(0)
   })
 
-  it("draws the athlete's remembered sport in its own marker", () => {
-    rememberAthleteSport('Soccer')
-    renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
-    const drawn = paths()
-    expect(drawn.map((p) => p.d)).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
-    expect(drawn[0].stroke).toBe(sportTheme('soccer', 'chalkboard').marker.hex)
-  })
-
-  it('redraws in the athlete sport when their program arrives during a long wait', () => {
+  it("draws the athlete's remembered sport, and changes to it if it arrives during the wait", () => {
     renderIt(<LoadingScreen scheme="chalkboard" />)
-    act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
-    expect(screen.UNSAFE_getByType(SvgImage).props.href).toEqual(
-      require('../../../assets/images/splash-icon.png')
-    )
-    act(() => screen.UNSAFE_getByType(SvgImage).props.onLoad())
-    expect(mockAnimation.drawings).toBe(1)
-    const before = mockAnimation.cancels
+    wait(LOADING_MARK_DELAY_MS)
+    expect(mark().sport).toBeNull()
     act(() => rememberAthleteSport('Soccer'))
-    expect(mockAnimation.cancels).toBeGreaterThan(before)
-    expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
+    expect(mark().sport).toBe('soccer')
+    // The pen keeps going: one clock, never restarted
     expect(mockAnimation.repeats).toBe(1)
-    expect(paths().map((p) => p.d)).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
   })
 
   it('never shows the First Run a sport remembered from an account that signed out', () => {
     rememberAthleteSport('Soccer')
     const { rerender } = renderIt(<FirstRunLoading scheme="chalkboard" />)
-    act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
-    expect(screen.UNSAFE_getByType(SvgImage).props.href).toEqual(
-      require('../../../assets/images/splash-icon.png')
-    )
-    rerender(
-      <TamaguiProvider config={config}>
-        <FirstRunLoading scheme="chalkboard" sport="football" />
-      </TamaguiProvider>
-    )
-    expect(paths().map((p) => p.d)).toEqual(SPORT_MARKS.football.map((layer) => layer.d))
+    wait(LOADING_MARK_DELAY_MS)
+    expect(mark().sport).toBeNull()
+    rerender(app(<FirstRunLoading scheme="chalkboard" sport="football" />))
+    expect(mark().sport).toBe('football')
   })
 
-  it('falls back to AsraFit for a sport the app does not know, or none at all', () => {
+  it.each(['Quidditch', null])('falls back to AsraFit when the sport is %s', (markSport) => {
     rememberAthleteSport('Soccer')
-    const { rerender } = renderIt(
-      <LoadingScreen scheme="chalkboard" markSport="Quidditch" delayMs={0} />
-    )
-    expect(screen.UNSAFE_getByType(SvgImage).props.href).toEqual(
-      require('../../../assets/images/splash-icon.png')
-    )
-    rerender(
-      <TamaguiProvider config={config}>
-        <LoadingScreen scheme="chalkboard" markSport={null} delayMs={0} />
-      </TamaguiProvider>
-    )
-    expect(screen.UNSAFE_getByType(SvgImage).props.href).toEqual(
-      require('../../../assets/images/splash-icon.png')
-    )
+    renderIt(<LoadingScreen scheme="chalkboard" markSport={markSport} delayMs={0} />)
+    expect(mark().sport).toBeNull()
   })
 
-  it.each(LOADING_MARK_VARIANTS)(
-    'loops the %s mark while it waits and stops it when the content arrives',
-    (variant) => {
-      rememberAthleteSport('Basketball')
-      const view = renderIt(<LoadingScreen scheme="chalkboard" variant={variant} delayMs={0} />)
-      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
-      expect(mockAnimation.repeats).toBe(1)
-      expect(paths().length).toBeGreaterThan(0)
-      const before = mockAnimation.cancels
-      view.unmount()
-      expect(mockAnimation.cancels).toBeGreaterThan(before)
-    }
-  )
-
-  it.each(LOADING_MARK_VARIANTS)('holds the %s mark still under Reduce Motion', (variant) => {
-    mockReduced = true
-    rememberAthleteSport('Basketball')
-    renderIt(<LoadingScreen scheme="chalkboard" variant={variant} delayMs={0} />)
-    expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
-    expect(mockAnimation.repeats).toBe(0)
-    // the still mark is the whole drawing, not an empty frame
-    expect(paths().map((p) => p.d)).toEqual(
-      expect.arrayContaining(SPORT_MARKS.basketball.map((l) => l.d))
-    )
-  })
-
-  it('ships Draw → Hop: draws the mark in once, then loops the hop after it', () => {
-    rememberAthleteSport('Soccer')
-    renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
-    expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
-    expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
+  it('loops while it waits and stops when the content arrives', () => {
+    const view = renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
     expect(mockAnimation.repeats).toBe(1)
+    const before = mockAnimation.cancels
+    view.unmount()
+    expect(mockAnimation.cancels).toBeGreaterThan(before)
   })
-
-  it.each(['soccer', 'cricket', 'weightlifting', 'track-sprints-jumps'])(
-    "ends the %s draw-in on the hop's resting mark: same paths, colours, weights and fills",
-    (sport) => {
-      rememberAthleteSport(sport)
-      // a fresh element each time, so React renders it again rather than bailing out
-      const drawHop = () => (
-        <TamaguiProvider config={config}>
-          <LoadingScreen scheme="whiteboard" variant="draw-hop" delayMs={0} />
-        </TamaguiProvider>
-      )
-      const { rerender } = render(drawHop())
-      // The stand-in reads animated props at render. The first render is the
-      // draw-in's first frame: nothing on the page yet.
-      const first = paths().map(looks)
-      const visible = first.filter(
-        (p) =>
-          (p.stroke !== 'none' && p.strokeOpacity > 0) ||
-          (p.fill !== 'none' && (p.fillOpacity ?? 0) > 0)
-      )
-      expect(visible).toEqual([])
-      // The effect has run the clocks to their end: the next render is the last draw-in frame.
-      rerender(drawHop())
-      const drawnIn = paths().map(looks)
-      // every pen stroke is all the way in: its dash starts where the path does
-      const offset = paths().filter((p) => (p.strokeDashoffset ?? 0) !== 0)
-      expect(offset).toEqual([])
-      rerender(
-        <TamaguiProvider config={config}>
-          <LoadingScreen scheme="whiteboard" variant="hop" delayMs={0} />
-        </TamaguiProvider>
-      )
-      expect(drawnIn).toEqual(paths().map(looks))
-    }
-  )
 
   describe('in a tab that stays mounted behind the focused one', () => {
-    const wait = (delayMs?: number) => (
+    const waiting = (delayMs?: number) => (
       <TamaguiProvider config={config}>
         <LoadingScreen scheme="chalkboard" message="Loading…" testID="wait" delayMs={delayMs} />
       </TamaguiProvider>
@@ -397,14 +325,14 @@ describe('LoadingScreen', () => {
 
     it('says and moves nothing until focused, then waits out the delay', () => {
       mockFocused = false
-      const { rerender } = render(wait())
+      const { rerender } = render(waiting())
       act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS * 10))
       expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
       expect(announce).not.toHaveBeenCalled()
       expect(mockAnimation.repeats).toBe(0)
 
       mockFocused = true
-      rerender(wait())
+      rerender(waiting())
       act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS - 1))
       expect(announce).not.toHaveBeenCalled()
       act(() => jest.advanceTimersByTime(1))
@@ -415,10 +343,10 @@ describe('LoadingScreen', () => {
 
     it('drops the wait when focus leaves inside the delay', () => {
       mockFocused = true
-      const { rerender } = render(wait())
+      const { rerender } = render(waiting())
       act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS / 2))
       mockFocused = false
-      rerender(wait())
+      rerender(waiting())
       act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
       expect(announce).not.toHaveBeenCalled()
       expect(mockAnimation.repeats).toBe(0)
@@ -426,25 +354,25 @@ describe('LoadingScreen', () => {
 
     it('stops the clocks when focus leaves, and moves and speaks again on return', () => {
       mockFocused = true
-      const { rerender } = render(wait())
+      const { rerender } = render(waiting())
       act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
       expect(mockAnimation.repeats).toBe(1)
       const before = mockAnimation.cancels
       mockFocused = false
-      rerender(wait())
+      rerender(waiting())
       expect(mockAnimation.cancels).toBeGreaterThan(before)
       act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS * 10))
       expect(mockAnimation.repeats).toBe(1)
       expect(announce).toHaveBeenCalledTimes(1)
       mockFocused = true
-      rerender(wait())
+      rerender(waiting())
       expect(mockAnimation.repeats).toBe(2)
       expect(announce).toHaveBeenCalledTimes(2)
     })
 
     it('stays quiet and still with no delay too', () => {
       mockFocused = false
-      render(wait(0))
+      render(waiting(0))
       expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
       expect(announce).not.toHaveBeenCalled()
       expect(mockAnimation.repeats).toBe(0)
@@ -454,10 +382,10 @@ describe('LoadingScreen', () => {
       const os = jest.replaceProperty(Platform, 'OS', 'web')
       try {
         mockFocused = false
-        const { rerender } = render(wait(0))
+        const { rerender } = render(waiting(0))
         expect(screen.queryByText('Loading…', HIDDEN)).toBeNull()
         mockFocused = true
-        rerender(wait(0))
+        rerender(waiting(0))
         expect(screen.getByText('Loading…')).toBeTruthy()
       } finally {
         os.restore()
@@ -467,41 +395,19 @@ describe('LoadingScreen', () => {
 
   // Reanimated reads Reduce Motion once, at startup. An animation that follows
   // that answer is skipped for an athlete who turned the setting off since.
-  it.each(LOADING_MARK_VARIANTS)(
-    'starts the %s clocks when Reduce Motion turns off after startup',
-    (variant) => {
-      rememberAthleteSport('Soccer')
-      const wait = () => (
-        <TamaguiProvider config={config}>
-          <LoadingScreen scheme="chalkboard" variant={variant} />
-        </TamaguiProvider>
-      )
-      mockReduced = true
-      const { rerender } = render(wait())
-      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
-      expect(mockAnimation.repeats).toBe(0)
-      mockReduced = false
-      rerender(wait())
-      expect(mockAnimation.repeats).toBe(1)
-      expect(mockAnimation.followsStartup).toBe(0)
-      mockReduced = true
-      rerender(wait())
-      expect(mockAnimation.repeats).toBe(1)
-    }
-  )
-
-  it('draws the logo when Reduce Motion turns off after startup', () => {
+  it('starts the clocks when Reduce Motion turns off after startup', () => {
     mockReduced = true
-    const { rerender } = renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
+    const { rerender } = renderIt(<LoadingScreen scheme="chalkboard" />)
+    wait(LOADING_MARK_DELAY_MS)
+    expect(mockAnimation.repeats).toBe(0)
     mockReduced = false
-    rerender(
-      <TamaguiProvider config={config}>
-        <LoadingScreen scheme="chalkboard" delayMs={0} />
-      </TamaguiProvider>
-    )
-    act(() => screen.UNSAFE_getByType(SvgImage).props.onLoad())
-    expect(mockAnimation.drawings).toBe(1)
+    rerender(app(<LoadingScreen scheme="chalkboard" />))
+    expect(mockAnimation.repeats).toBe(1)
     expect(mockAnimation.followsStartup).toBe(0)
+    mockReduced = true
+    rerender(app(<LoadingScreen scheme="chalkboard" />))
+    expect(mockAnimation.repeats).toBe(1)
+    expect(mark().still).toBe(true)
   })
 
   it('never shows the mark if the content arrives inside the delay', () => {
@@ -510,5 +416,37 @@ describe('LoadingScreen', () => {
     view.unmount()
     act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
     expect(mockAnimation.repeats).toBe(0)
+  })
+})
+
+describe('SmallLoadingMark', () => {
+  const small = () => app(<SmallLoadingMark scheme="chalkboard" size={96} />)
+
+  it('draws from its first frame, in finer chalk', () => {
+    rememberAthleteSport('Tennis')
+    render(small())
+    expect(mark()).toMatchObject({ sport: 'tennis', width: 96, height: 96, detail: 0.5 })
+    expect(mockAnimation.repeats).toBe(1)
+  })
+
+  it.each([true, null])('starts nothing when Reduce Motion is %s', (reduced) => {
+    mockReduced = reduced
+    render(small())
+    expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+    expect(mockAnimation.repeats).toBe(0)
+  })
+
+  it('stops on a tab the athlete has left, and draws again on return', () => {
+    mockFocused = true
+    const view = render(small())
+    expect(mockAnimation.repeats).toBe(1)
+    const before = mockAnimation.cancels
+    mockFocused = false
+    view.rerender(small())
+    expect(mockAnimation.cancels).toBeGreaterThan(before)
+    expect(mockAnimation.repeats).toBe(1)
+    mockFocused = true
+    view.rerender(small())
+    expect(mockAnimation.repeats).toBe(2)
   })
 })

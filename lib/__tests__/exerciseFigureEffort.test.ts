@@ -40,8 +40,8 @@ const alternating: Effort = {
     [0.9, 0],
   ],
 }
-/** The spec's list (docs/muscle-glow/SPEC.md), by clip, and the two machines it left for later:
- * rower and ski erg. A star lights one side at a time. */
+/** The spec's list (docs/muscle-glow/SPEC.md), by clip, and the three machines added later:
+ * rower, ski erg and air bike. A star lights one side at a time. */
 const SPEC: Readonly<Record<EffortKind, string>> = {
   rep: `
     goblet lunge* rdl back_squat pull_up push_press front_squat hip_thrust trap_bar_deadlift
@@ -80,7 +80,7 @@ const SPEC: Readonly<Record<EffortKind, string>> = {
     pallof_press_march mountain_climbers`,
   gait: `
     lateral_shuffle high_knees jumping_jacks a_skip b_skip butt_kicks carioca heel_toe_walk
-    jog lateral_skip power_skip shuttle_sprint skip sled_push sprint tank_push`,
+    jog lateral_skip power_skip shuttle_sprint skip sled_push sprint tank_push air_bike`,
   stretch: `
     wgs hip_90_90 hip_circles standing_rotation_reach walking_knee_hug* walking_spiderman
     adapt_arm_circles adapt_hip_flexor_stretch* adapt_thoracic_rotation
@@ -318,7 +318,7 @@ describe('the entries', () => {
       return primary.length + supporting.length > 0
     })
     const clips = new Set(lit.map((slug) => teachingClipForSlug(slug)))
-    expect(clips.size).toBe(165)
+    expect(clips.size).toBe(166)
     expect(Object.keys(EFFORT_BY_CLIP).sort()).toEqual([...clips].sort())
   })
 

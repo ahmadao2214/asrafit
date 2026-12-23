@@ -1,6 +1,13 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import machines from '../../scripts/exercise-figure/manifest-machines.json'
-import { BONE_ENV, BONE_PROP, BONE_PROP2, equipment } from '../exerciseFigure/chalk/apparatus'
+import {
+  BONE_CRANK,
+  BONE_ENV,
+  BONE_PROP,
+  BONE_PROP2,
+  equipment,
+} from '../exerciseFigure/chalk/apparatus'
+import { crankMatrix, pedalUnder } from '../exerciseFigure/chalk/crank'
 import { narrow } from '../exerciseFigure/chalk/female'
 import { meshesForClip } from '../exerciseFigure/chalk/meshes'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
@@ -18,7 +25,7 @@ import {
   sub,
   unit,
 } from '../exerciseFigure/chalk/pose'
-import { SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import { SCENE_CRANK, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { figureClipForSlug } from '../exerciseFigure/clips'
 import {
@@ -29,6 +36,8 @@ import {
   sampleMotion,
 } from '../exerciseFigure/motion'
 import {
+  AIR_BIKE,
+  AIR_BIKE_ARM,
   ROWER,
   ROWER_HANDLE,
   ROWER_SEAT,
@@ -38,7 +47,7 @@ import {
   WEDGE_RIG,
 } from '../exerciseFigure/rig/constants'
 import type { Athlete } from '../exerciseFigure/athlete'
-import type { ClipConsts, Vec3 } from '../exerciseFigure/types'
+import type { ClipConsts, FrameInputs, Vec3 } from '../exerciseFigure/types'
 
 // The scripted machine demos (#497), measured from the shipped bytes against the technique checklist
 // in docs/exercise-figure/machine-demos-spec.md. Each check has a name; the second half breaks the
@@ -680,7 +689,7 @@ describe('rower equipment', () => {
   })
 })
 
-describe.each(['rower', 'ski_erg'])('%s ponytail', (clip) => {
+describe.each(['rower', 'ski_erg', 'air_bike'])('%s ponytail', (clip) => {
   // The tail settles from rest whenever the figure starts or comes back from a pause. With her head
   // tipped forward it settled folded over the top of her head. #504 has the general fix: until then a
   // few starting points between these still fold on the ski erg.
@@ -1148,6 +1157,431 @@ describe('ski erg equipment', () => {
         expect(dot(unit(radial), [v[o], v[o + 1], v[o + 2]])).toBeCloseTo(1, 4)
       }
     }
+  })
+})
+
+// -------------------------------------------------------------------------------------- air bike
+
+/** The bike's checks also read the drawn skin, so a fault can move it into the machine. */
+type BikeSample = Sample & { skin: { legs: Vec3[]; shoes: Vec3[]; hands: Vec3[]; body: Skin } }
+
+function bikeSamples(athlete: Athlete) {
+  const { consts, loop } = samples('air_bike', athlete)
+  const n = loop.length
+  // Every few points are plenty: the closest pair the checks look for is 7 mm apart.
+  const points = (parts: number[], bones: RegExp, every = 3) =>
+    skinAt('air_bike', athlete, n, parts, bones).map((skin) =>
+      skin.filter((_, k) => k % every === 0).map(({ p }) => p)
+    )
+  // The top of the thigh sits on the seat, so the legs start at the knee end of the shorts.
+  const legs = points([4], /^(calf|foot)/)
+  const shoes = points([0], /^(foot|ball)/)
+  const hands = points([1, 2], /./, 8)
+  const body = skinAt('air_bike', athlete, n, [3, 4], /^(pelvis|spine|thigh|calf)/).map((skin) =>
+    skin.filter((_, k) => k % 4 === 0)
+  )
+  for (const list of [legs, shoes, hands, body]) if (list[0].length < 50) throw Error('no skin')
+  return {
+    consts,
+    loop: loop.map((f, i): BikeSample => ({
+      ...f,
+      skin: { legs: legs[i], shoes: shoes[i], hands: hands[i], body: body[i] },
+    })),
+  }
+}
+
+/** From a point to a box beam between two points of a side view, [y, z] each. */
+function toBeam(
+  p: Vec3,
+  x: number,
+  a: readonly number[],
+  b: readonly number[],
+  half: readonly number[]
+) {
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long]
+  const d = [p[1] - (a[0] + b[0]) / 2, p[2] - (a[1] + b[1]) / 2]
+  const q = [
+    Math.abs(p[0] - x) - half[0],
+    Math.abs(d[1] * u[0] - d[0] * u[1]) - half[1],
+    Math.abs(d[0] * u[0] + d[1] * u[1]) - long / 2,
+  ]
+  return Math.hypot(...q.map((v) => Math.max(v, 0))) + Math.min(0, Math.max(...q))
+}
+/** From a point to a drum about a level axle through [y, z]. */
+function toDrum(p: Vec3, y: number, z: number, r: number, half: number) {
+  const q = [Math.hypot(p[1] - y, p[2] - z) - r, Math.abs(p[0]) - half]
+  return Math.hypot(...q.map((v) => Math.max(v, 0))) + Math.min(0, Math.max(...q))
+}
+
+function toFrame(p: Vec3, axleZ: number) {
+  const { fan, housing, spine, beamHalf, post, pivot, frontFoot, rearFoot } = AIR_BIKE
+  return Math.min(
+    toDrum(p, fan.y, fan.z, fan.r + 0.005, fan.half + 0.008),
+    toDrum(p, 0, axleZ, housing.r, housing.half + 0.004),
+    toBeam(p, 0, spine[0], spine[1], beamHalf),
+    toBeam(p, 0, spine[1], spine[2], beamHalf),
+    // The seat tube and its stay, up to where the thighs close over the seat.
+    toBeam(p, 0, [0.04, 0.26], [0.2, 0.75], beamHalf),
+    toBeam(p, 0, [0.12, 0.5], [rearFoot.y, 0.05], beamHalf),
+    ...[-1, 1].flatMap((s) => [
+      toBeam(p, s * post.x, [frontFoot.y, 0.03], pivot, post.half),
+      toBeam(p, s * post.x, pivot, post.bar, post.half),
+    ])
+  )
+}
+/** From a point to the tube of one arm, short of its grip. */
+function toArm(p: Vec3, m: Matrix, side: number) {
+  const { x, bend, grip, half } = AIR_BIKE_ARM
+  const flat = (q: readonly number[]) => at(m, [0, q[0], q[1]]).slice(1)
+  const [a, b, c] = [[0, 0], bend, grip.at.slice(1)].map(flat)
+  return Math.min(toBeam(p, side * x, a, b, half), toBeam(p, side * x, b, c, half))
+}
+
+const SKIN_GAPS = new WeakMap<
+  BikeSample['skin'],
+  { frame: number; body: number; monitor: number }
+>()
+/** From the drawn skin to what doesn't move, and to itself: worked out once unless a fault moves it. */
+function skinGaps(skin: BikeSample['skin'], axleZ: number) {
+  const known = SKIN_GAPS.get(skin)
+  if (known) return known
+  const { legs, shoes, hands, body } = skin
+  const { monitor } = AIR_BIKE
+  const toMonitor = (p: Vec3) =>
+    Math.max(
+      ...sub(p, [0, monitor.y, monitor.z]).map(
+        (d, k) => Math.abs(d) - Math.max(monitor.half[k], 0.06)
+      )
+    )
+  const gaps = {
+    frame: Math.min(...[...legs, ...shoes].map((p) => toFrame(p, axleZ))),
+    body: Math.min(...hands.map((p) => toSkin(body, p))),
+    monitor: Math.min(...hands.map(toMonitor)),
+  }
+  SKIN_GAPS.set(skin, gaps)
+  return gaps
+}
+
+function checkAirBike(consts: ClipConsts, loop: Sample[], ran?: Set<string>) {
+  const { failed, need } = report(ran)
+  const [seatTop, axleZ, crankLength, pedalX] = consts.envDims!
+  const n = loop.length
+  /** Degrees each pedal has turned past the top, forward and down. */
+  const turned = { l: [] as number[], r: [] as number[] }
+  const back = { l: [] as number[], r: [] as number[] }
+
+  for (const [i, f] of loop.entries()) {
+    const { j, up } = f
+    const { skin } = f as BikeSample
+    const { legs, shoes } = skin
+    checkBody(need, f)
+    const crank = crankMatrix({ joints: j, footUpL: up.l, footUpR: up.r } as FrameInputs, consts)!
+    for (const s of SIDES) {
+      const side = s === 'l' ? 1 : -1
+      // Feet, pedals and cranks.
+      const under = pedalUnder(j['ball_' + s], up[s])
+      const pedal = at(crank, [side * pedalX, 0, side * crankLength])
+      need('feet stay on the pedals', len(sub(under, pedal)) < 0.004, len(sub(under, pedal)))
+      turned[s].push(Math.atan2(-under[1], under[2] - axleZ) * DEG)
+      const toesDown = Math.atan2(-up[s][1], up[s][2]) * DEG
+      need('soles tip gently', toesDown >= 0 && toesDown <= 35, toesDown)
+      const shin = sub(j['calf_' + s], j['foot_' + s])
+      const bend = Math.atan2(-shin[1], shin[2]) * DEG - toesDown
+      need('ankles stay in range', bend <= 32 && bend >= -25, bend)
+
+      // Hands, handles and the arms they turn.
+      const arm = s === 'l' ? f.prop : f.prop2
+      const [gx, gy, gz] = AIR_BIKE_ARM.grip.at
+      const grip = at(arm, [side * gx, gy, gz])
+      const off = len(sub(fist(j, s), grip))
+      need('hands stay on the handles', off < 0.004, off)
+      const axle = at(arm, [0, 0, 0])
+      const slip = len(sub(axle, [0, ...AIR_BIKE.pivot]))
+      need('each arm turns on its own axle', slip < 0.001 && arm[0][0] > 0.99999, slip)
+      back[s].push(grip[1])
+      const wrist = angle(j['lowerarm_' + s], j['hand_' + s], j['middle_01_' + s])
+      need('wrists stay nearly straight', wrist >= 155, wrist)
+    }
+    // The seat carries the hips, and they don't rock.
+    const hip = hips(j)
+    need('hips stay on the seat', Math.abs(hip[2] - seatTop - 0.076) < 0.005, hip[2])
+    const still = Math.max(...SIDES.map((s) => len(sub(j['thigh_' + s], loop[0].j['thigh_' + s]))))
+    need('hips stay still', still < 0.005, still)
+    need('leaning a little forward', lean(j) >= 15 && lean(j) <= 25, lean(j))
+    const square = Math.atan2(j.upperarm_l[1] - j.upperarm_r[1], j.upperarm_l[0] - j.upperarm_r[0])
+    need('shoulders stay square', Math.abs(square * DEG) <= 3, square * DEG)
+
+    if (i % 3) continue
+    // Drawn surfaces, not bones.
+    const nearest = (points: Vec3[], to: (p: Vec3) => number) => Math.min(...points.map(to))
+    const clear = (name: string, gap: number) => need(name, gap > 0 && gap < 1, gap)
+    const toArms = (p: Vec3) => Math.min(toArm(p, f.prop, 1), toArm(p, f.prop2, -1))
+    const fixed = skinGaps(skin, axleZ)
+    clear('legs clear the frame', fixed.frame)
+    clear('hands clear the body', fixed.body)
+    clear('hands clear the monitor', fixed.monitor)
+    clear('knees clear the arms', nearest(legs, toArms))
+    const flat = (z: number) => at(crank, [0, 0, z]).slice(1)
+    clear(
+      'shoes clear the cranks',
+      nearest(shoes, (p) => {
+        const s = Math.sign(p[0])
+        return toBeam(p, s * AIR_BIKE.crank.x, flat(0), flat(s * crankLength), AIR_BIKE.crank.half)
+      })
+    )
+  }
+
+  // Technique.
+  const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
+  for (const s of SIDES) {
+    const step = 360 / n
+    for (let i = 0; i < n; i++) {
+      const by = wrap(turned[s][(i + 1) % n] - turned[s][i])
+      need('pedals turn forward at a steady speed', by > step * 0.9 && by < step * 1.1, by)
+      const apart = Math.abs(wrap(turned.l[i] - turned.r[i]))
+      need('pedals stay half a turn apart', apart > 178, apart)
+    }
+    const leg = loop.map(({ j }) => knee(j, s))
+    const [most, least] = [Math.max(...leg), Math.min(...leg)]
+    need('bottom: knee slightly bent', most >= 140 && most <= 155, most)
+    need('top: knee not cramped', least >= 65, least)
+    const [far, near] = [Math.max(...back[s]), Math.min(...back[s])]
+    need('handles travel', far - near >= 0.25, far - near)
+    const pulled = turned[s][back[s].indexOf(far)]
+    need('handles are back as their pedal drives down', Math.abs(wrap(pulled - 135)) <= 15, pulled)
+    const pushed = turned[s][back[s].indexOf(near)]
+    need('handles are forward half a turn later', Math.abs(wrap(pushed + 45)) <= 15, pushed)
+    const elbows = loop.map(({ j }) => elbow(j, s))
+    const [open, shut] = [Math.max(...elbows), Math.min(...elbows)]
+    need('arms push out', open >= 135, open)
+    need('arms pull in', shut <= 100, shut)
+  }
+  return failed
+}
+
+describe.each(ATHLETES)('air bike, %s athlete', (athlete) => {
+  const { consts, loop } = bikeSamples(athlete)
+
+  it('pedals and pushes with sound technique', () => {
+    expect(consts).toMatchObject({ prop: 'air_bike_arm', prop2: 'air_bike_arm', env: 'air_bike' })
+    expect(checkAirBike(consts, loop)).toEqual({})
+  })
+
+  const n = loop.length
+  const once = (at: number, edit: (f: BikeSample) => void) => (f: Sample, i: number) => {
+    if (i !== at) return
+    const g = f as BikeSample
+    // `copy` shares the skin, so give this fault its own.
+    g.skin = { ...g.skin }
+    edit(g)
+  }
+  const shift = (points: Vec3[], by: Vec3) => points.map((p) => add(p, by))
+  /** Take the feet, or an arm and its hand, from another moment of the loop. */
+  function borrowFeet(f: Sample, from: Sample, sides: readonly ('l' | 'r')[] = SIDES) {
+    for (const s of sides) {
+      for (const k of ['calf_', 'foot_', 'ball_']) f.j[k + s] = [...from.j[k + s]] as Vec3
+      f.up[s] = from.up[s]
+    }
+  }
+  function borrowArms(f: Sample, from: Sample) {
+    for (const name of JOINT_NAMES)
+      if (/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(name))
+        f.j[name] = [...from.j[name]] as Vec3
+    f.prop = from.prop
+    f.prop2 = from.prop2
+  }
+
+  testFaults(
+    loop,
+    [
+      [
+        'a foot off its pedal',
+        'feet stay on the pedals',
+        once(20, (f) => (f.j.ball_r = add(f.j.ball_r, [0, 0.01, 0]))),
+      ],
+      [
+        'pedaling backwards',
+        'pedals turn forward at a steady speed',
+        (f, i) => borrowFeet(f, loop[(n - i) % n]),
+      ],
+      [
+        'pedaling in lurches',
+        'pedals turn forward at a steady speed',
+        (f, i) => borrowFeet(f, loop[Math.floor(i / 3) * 3]),
+      ],
+      [
+        'a crank slipped round its axle',
+        'pedals stay half a turn apart',
+        (f, i) => borrowFeet(f, loop[(i + 4) % n], ['l']),
+      ],
+      ['a toe pointed at the floor', 'soles tip gently', once(9, (f) => (f.up.l = [0, -1, 0.5]))],
+      ['a heel jammed down', 'ankles stay in range', once(0, (f) => (f.up.l = unit([0, 0.5, 1])))],
+      [
+        'a hand off its handle',
+        'hands stay on the handles',
+        once(40, (f) => (f.j.hand_l = add(f.j.hand_l, [0, 0, 0.01]))),
+      ],
+      [
+        'an arm off its axle',
+        'each arm turns on its own axle',
+        once(8, (f) => (f.prop2[2][3] += 0.01)),
+      ],
+      [
+        'a cocked wrist',
+        'wrists stay nearly straight',
+        once(48, (f) => (f.j.middle_01_l = add(f.j.middle_01_l, [0, 0.02, 0.08]))),
+      ],
+      [
+        'standing on the pedals',
+        'hips stay on the seat',
+        (f) => SIDES.forEach((s) => (f.j['thigh_' + s][2] += 0.05)),
+      ],
+      [
+        'rocking hips',
+        'hips stay still',
+        (f) => {
+          const tip = 0.01 * Math.sin(2 * Math.PI * f.phase)
+          f.j.thigh_l[2] += tip
+          f.j.thigh_r[2] -= tip
+        },
+      ],
+      [
+        'hunching over the handles',
+        'leaning a little forward',
+        (f) => SIDES.forEach((s) => (f.j['upperarm_' + s][1] -= 0.15)),
+      ],
+      [
+        'a body that twists with the arms',
+        'shoulders stay square',
+        (f) => (f.j.upperarm_l[1] -= 0.04 * Math.sin(2 * Math.PI * f.phase)),
+      ],
+      [
+        'a fan too close to the feet',
+        'legs clear the frame',
+        once(24, (f) => (f.skin.shoes = f.skin.shoes.map(([x, y, z]) => [x * 0.6, y - 0.25, z]))),
+      ],
+      [
+        'a knee swung out into an arm',
+        'knees clear the arms',
+        once(33, (f) => (f.skin.legs = shift(f.skin.legs, [0.1, -0.4, 0]))),
+      ],
+      [
+        'shoes against the cranks',
+        'shoes clear the cranks',
+        once(
+          24,
+          (f) => (f.skin.shoes = f.skin.shoes.map(([x, y, z]) => [x - Math.sign(x) * 0.04, y, z]))
+        ),
+      ],
+      [
+        'hands dragged across the thighs',
+        'hands clear the body',
+        once(
+          33,
+          (f) => (f.skin.hands = f.skin.hands.map(([x, y, z]) => [x * 0.5, y + 0.1, z - 0.05]))
+        ),
+      ],
+      [
+        'hands on the monitor',
+        'hands clear the monitor',
+        once(
+          0,
+          (f) => (f.skin.hands = f.skin.hands.map(([x, y, z]) => [x * 0.3, y - 0.05, z - 0.12]))
+        ),
+      ],
+      [
+        'a seat set too low',
+        'bottom: knee slightly bent',
+        (f) => SIDES.forEach((s) => (f.j['calf_' + s][1] -= 0.06)),
+      ],
+      [
+        'a seat right down',
+        'top: knee not cramped',
+        (f) => SIDES.forEach((s) => (f.j['thigh_' + s][2] -= 0.05)),
+      ],
+      ['arms held still', 'handles travel', (f) => borrowArms(f, loop[0])],
+      ['arms held still, elbows bent', 'arms push out', (f) => borrowArms(f, loop[25])],
+      ['arms held still, reaching', 'arms pull in', (f) => borrowArms(f, loop[70])],
+      [
+        'arms out of time with the pedals',
+        'handles are back as their pedal drives down',
+        (f, i) => borrowArms(f, loop[(i + Math.round(n / 4)) % n]),
+      ],
+      [
+        'arms swapped with the legs',
+        'handles are forward half a turn later',
+        (f, i) => borrowArms(f, loop[(i + n / 2) % n]),
+      ],
+      ['a foot through the floor', 'above the floor', once(30, (f) => (f.j.ball_r[2] = -0.01))],
+      ['a locked elbow', 'elbows never lock', once(10, (f) => flatten(f, LEFT_ARM, false))],
+      ['a locked knee', 'knees never lock', once(60, (f) => flatten(f, LEFT_LEG, false))],
+      [
+        'an elbow bent backwards',
+        'elbows bend the right way',
+        once(30, (f) => flatten(f, LEFT_ARM, true)),
+      ],
+      [
+        'a knee bent backwards',
+        'knees bend the right way',
+        once(10, (f) => flatten(f, LEFT_LEG, true)),
+      ],
+    ],
+    (l, ran) => checkAirBike(consts, l, ran)
+  )
+})
+
+describe('air bike equipment', () => {
+  const player = createChalkPlayer('air_bike', MOTION_BASE64.air_bike)
+
+  it('hands the renderer the cranks the shoes are turning', () => {
+    const { motion, period } = player
+    const f = createFrameInputs(motion)
+    for (const t of [0, 0.2, 0.55, 0.9]) {
+      const block = player.packed(t * period)
+      sampleMotion(motion, t * period, f)
+      const want = crankMatrix(f, motion.consts)!
+      const got = block.subarray(BONE_FLOATS + SCENE_CRANK, BONE_FLOATS + SCENE_CRANK + 16)
+      for (let r = 0; r < 4; r++)
+        for (let c = 0; c < 4; c++) expect(got[c * 4 + r]).toBeCloseTo(want[r][c], 6)
+    }
+  })
+
+  it('leaves the cranks out of every other clip', () => {
+    const rower = createChalkPlayer('rower', MOTION_BASE64.rower)
+    const at0 = BONE_FLOATS + SCENE_CRANK
+    expect([...rower.packed(0).subarray(at0, at0 + 16)].every((v) => v === 0)).toBe(true)
+    const { v } = equipment(rower.motion.consts).buffers()
+    const bytes = new Uint8Array(v.buffer)
+    for (let o = 32; o < bytes.length; o += VERTEX_BYTES) expect(bytes[o]).not.toBe(BONE_CRANK)
+  })
+
+  it('draws the right arm and pedal as mirror images of the left', () => {
+    const { v } = equipment(player.motion.consts).buffers()
+    const bytes = new Uint8Array(v.buffer)
+    const reach = (bone: number, pick: (p: Vec3) => number) => {
+      let best = -Infinity
+      for (let k = 0; k < v.length / VERTEX_FLOATS; k++)
+        if (bytes[k * VERTEX_BYTES + 32] === bone)
+          best = Math.max(
+            best,
+            pick([...v.subarray(k * VERTEX_FLOATS, k * VERTEX_FLOATS + 3)] as Vec3)
+          )
+      return best
+    }
+    const { grip } = AIR_BIKE_ARM
+    expect(reach(BONE_PROP, (p) => p[0])).toBeCloseTo(grip.at[0] + grip.half + 0.004, 4)
+    expect(reach(BONE_PROP2, (p) => -p[0])).toBeCloseTo(
+      reach(BONE_PROP, (p) => p[0]),
+      6
+    )
+    // The left pedal is at the top of the piece and the right one at the bottom.
+    const [, , long] = player.motion.consts.envDims!
+    for (const s of [1, -1])
+      expect(reach(BONE_CRANK, (p) => (p[0] * s > 0.12 ? p[2] * s : -1))).toBeCloseTo(
+        long + AIR_BIKE.pedal.r,
+        4
+      )
   })
 })
 

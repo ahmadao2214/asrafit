@@ -8,13 +8,17 @@ import { firstRunEntry, hasUsableProgram, STEP_ROUTES } from '../lib/firstRunRou
 
 type Verdict = ReturnType<typeof firstRunEntry>
 
-/** The root route and browser history must agree on whether a plan needs repair. */
-export function useFirstRunAccount() {
+/**
+ * The root route and browser history must agree on whether a plan needs repair.
+ * `ask` false leaves the program unread: a hidden route that reads it would
+ * throw when it can't be read, and take the whole app down with it (#396).
+ */
+export function useFirstRunAccount(ask = true) {
   const { isLoading, isAuthenticated, user } = useAuth()
   const intakeCompleted = !!user?.intakeCompletedAt
   const programState = useQuery(
     api.userPrograms.getCurrentProgramState,
-    intakeCompleted ? {} : 'skip'
+    ask && intakeCompleted ? {} : 'skip'
   )
   const usable = hasUsableProgram(intakeCompleted, programState)
   return {
@@ -45,12 +49,12 @@ export function useFirstRunAccount() {
  */
 export function useFirstRunEntryGuard(): Verdict {
   const segments = useSegments() as string[]
-  const account = useFirstRunAccount()
+  const here = segments[0] === '(first-run)'
+  const account = useFirstRunAccount(here)
   const router = useRouter()
   const { anothers } = useFirstRunDraft()
   const entry = useRef<{ key: string; verdict: Verdict } | null>(null)
 
-  const here = segments[0] === '(first-run)'
   if (here) {
     const key = segments.join('/')
     if (entry.current?.key !== key || anothers) entry.current = { key, verdict: 'wait' }

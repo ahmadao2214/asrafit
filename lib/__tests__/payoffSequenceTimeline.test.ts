@@ -5,17 +5,31 @@ import {
 } from '../exerciseFigure/chalk/payoffSequence'
 import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
-import { CASES, ATHLETES, play, firstBad, yaw, slot, shown } from './support/payoff'
+import {
+  CASES,
+  ATHLETES,
+  LEAVERS,
+  faded,
+  play,
+  playTo,
+  firstBad,
+  yaw,
+  slot,
+  shown,
+} from './support/payoff'
 
-/** Every bone stays a rotation, and the hips never jump on screen. */
-function watchBody() {
+/**
+ * Every bone stays a rotation, and the hips never jump on screen. Someone who sprints out of the
+ * picture crosses it at up to 7.4 m/s, or 0.124 m a frame.
+ */
+function watchBody(leaves: boolean) {
   const pelvis = JOINT_NAMES.indexOf('pelvis') * 16
   let last: number | null = null
   let step = 0
   let skew = 0
   let low = Infinity
   return {
-    see(b: Float32Array) {
+    see(b: Float32Array, clock: number) {
       for (let o = 0; o < BONE_FLOATS; o += 16) {
         const dot = (p: number, q: number) =>
           b[o + p] * b[o + q] + b[o + p + 1] * b[o + q + 1] + b[o + p + 2] * b[o + q + 2]
@@ -24,11 +38,18 @@ function watchBody() {
       // where the hips are on screen, metres
       const [x, y, z] = b.subarray(pelvis + 12, pelvis + 15)
       const at = x * b[BONE_FLOATS] + y * b[BONE_FLOATS + 1] - b[BONE_FLOATS + 3]
-      if (last !== null) step = Math.max(step, Math.abs(at - last))
+      if (last !== null && faded(b) < 0.5) {
+        const running = leaves && clock > 3 && clock < 4.2
+        step = Math.max(step, Math.abs(at - last) / (running ? 0.13 : 0.05))
+      }
       last = at
       low = Math.min(low, z)
     },
-    wrong: () => ({ skewed: skew > 1e-5, jumped: step > 0.05, sunk: !(low > 0.3) }),
+    wrong: () => ({
+      skewed: skew > 1e-5,
+      jumped: step > 1,
+      sunk: !(low > 0.3),
+    }),
   }
 }
 
@@ -49,7 +70,8 @@ function watchTail() {
       root = Math.max(root, Math.hypot(...from(point(0))))
       const now = from(point(9))
       reach = Math.max(reach, Math.hypot(...now))
-      if (tip) step = Math.max(step, Math.hypot(...now.map((v, r) => v - tip![r])))
+      if (tip && faded(b) < 0.5)
+        step = Math.max(step, Math.hypot(...now.map((v, r) => v - tip![r])))
       tip = now
     },
     wrong: () => ({ loose: root > 0.02, stretched: reach > 0.42, whipped: step > 0.09 }),
@@ -74,12 +96,12 @@ describe('payoff timeline', () => {
         const { glow } = player.getInk()
         if (!(glow >= 0 && glow <= 1)) bad ??= `${label} glow ${glow}`
       }
-      const body = watchBody()
+      const body = watchBody(LEAVERS.includes(sport))
       const tail = athlete === 'female' ? watchTail() : null
       const opening = check('open')
       let t = play(player, 0, 8, (block, at) => {
         opening(block, at)
-        body.see(block)
+        body.see(block, at)
         tail?.see(block)
         if (tail && block[BONE_FLOATS + SCENE_HAIR] !== 1) bad ??= `no hair @${at.toFixed(3)}`
       })
@@ -104,6 +126,18 @@ describe('payoff timeline', () => {
       expect(frames).toBeGreaterThan(1300)
     }
   )
+
+  it('keeps the ponytail calm when a move is tapped again while it plays', () => {
+    for (const [, sport, categoryId] of CASES)
+      for (const tap of [2.65, 3.2]) {
+        const player = createPayoffSequencePlayer({ sport, categoryId, athlete: 'female' })
+        const t = playTo(player, tap)
+        player.selectPhase('sharpen')
+        const tail = watchTail()
+        play(player, t, 0.6, (b) => tail.see(b))
+        expect([sport, tap, tail.wrong().whipped]).toEqual([sport, tap, false])
+      }
+  })
 
   it('films the dunk from the front of the board and never shows its back', () => {
     const player = createPayoffSequencePlayer({ sport: 'basketball' })

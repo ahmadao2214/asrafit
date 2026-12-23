@@ -400,7 +400,8 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   ...Object.fromEntries(
     (
       'high_knees a_skip b_skip skip power_skip carioca lateral_shuffle sprint butt_kicks ' +
-      'shuttle_sprint jumping_jacks jog lateral_skip sled_push tank_push heel_toe_walk'
+      'shuttle_sprint jumping_jacks jog lateral_skip sled_push tank_push heel_toe_walk ' +
+      'air_bike'
     )
       .split(' ')
       .map((clip) => [clip, building])

@@ -40,7 +40,7 @@ export interface ReassessmentScreenProps {
   maxesUpdated?: boolean
   /** The skill level moving on raises the athlete to, if it does. */
   skillLevelUp?: string | null
-  /** The move is saving: the confirm button shows its spinner. */
+  /** The move is saving: the confirm button shows it is loading. */
   saving?: boolean
   /** Shown above the button when the save failed, or is slow. */
   error?: string | null

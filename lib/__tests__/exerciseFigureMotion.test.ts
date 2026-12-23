@@ -298,8 +298,8 @@ describe('decodeMotion rejects bad files', () => {
 describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
   const allClips = Object.keys(MOTION_BASE64)
 
-  it('ships 179 motions, each matching its .wfm file and fitting in 3 KB', () => {
-    expect(allClips.length).toBe(179)
+  it('ships 180 motions, each matching its .wfm file and fitting in 3 KB', () => {
+    expect(allClips.length).toBe(180)
     for (const clip of allClips) {
       const disk = new Uint8Array(
         fs.readFileSync(path.join(ROOT, `assets/exercise-figure/${clip}.wfm`))

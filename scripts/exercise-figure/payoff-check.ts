@@ -27,6 +27,7 @@ import {
   mul,
   sub,
 } from '../../lib/exerciseFigure/chalk/pose'
+import { SCENE_HAIR } from '../../lib/exerciseFigure/chalk/renderer'
 import {
   VERTEX_BYTES,
   VERTEX_FLOATS,
@@ -203,6 +204,13 @@ function catchGap(skin: Skin, tris: number[], block: Float32Array): number {
   return 100 * Math.max(best.l, best.r)
 }
 
+interface Seen {
+  t: number
+  feet: Record<'l' | 'r', Vec3>
+  /** Faded out: a run has left the picture, and the base has yet to come in. */
+  gone: boolean
+}
+
 interface Plant {
   foot: string
   from: number
@@ -211,7 +219,7 @@ interface Plant {
 }
 
 /** The largest move of each planted foot, over each stretch on the floor. */
-function plants(blocks: { t: number; feet: Record<'l' | 'r', Vec3> }[], standing: number): Plant[] {
+function plants(blocks: Seen[], standing: number): Plant[] {
   const out: Plant[] = []
   for (const side of ['l', 'r'] as const) {
     let run: { t: number; p: Vec3 }[] = []
@@ -222,8 +230,8 @@ function plants(blocks: { t: number; feet: Record<'l' | 'r', Vec3> }[], standing
       if (run.length > 1) out.push({ foot: side, from: run[0].t, to: run[run.length - 1].t, cm })
       run = []
     }
-    for (const { t, feet } of blocks) {
-      if (feet[side][2] - standing < PLANTED) run.push({ t, p: feet[side] })
+    for (const { t, feet, gone } of blocks) {
+      if (feet[side][2] - standing < PLANTED && !gone) run.push({ t, p: feet[side] })
       else close()
     }
     close()
@@ -275,14 +283,18 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
             ? swappedMeshes(player.consts).own
             : meshesForClip(player.consts, athlete)[1]
       )
-      const frames: { t: number; feet: Record<'l' | 'r', Vec3> }[] = []
+      const frames: Seen[] = []
       const grips: Record<string, { z: number[]; r: number[] }> = {}
       let struck = NaN
       let landed = Infinity
       for (let k = 0; k * FRAME < 6; k++) {
         const t = k * FRAME
         const block = player.packed(start + t)
-        frames.push({ t, feet: { l: joint(block, 'ball_l'), r: joint(block, 'ball_r') } })
+        frames.push({
+          t,
+          feet: { l: joint(block, 'ball_l'), r: joint(block, 'ball_r') },
+          gone: block[BONE_FLOATS + SCENE_HAIR + 2] > 0.9,
+        })
         const { beat } = player.getPhaseInfo()
         if (Number.isNaN(struck) && beat === spec.strike) struck = t
         if (beat === 'land' && t > 0.5 && landed === Infinity) landed = t

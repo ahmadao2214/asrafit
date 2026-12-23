@@ -119,21 +119,23 @@ fn gearPaint(k:i32,q:vec3f)->vec3f{
  * material/depth samples and draws the silhouette at a constant screen width.
  * `scene.hair.x` is 1 for the female athlete: her kit, her hair and the ponytail lofted from
  * `scene.tail`. At 0 every value is computed exactly as before she existed.
- * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1.
+ * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1. In the
+ * gear program `scene.hair.z` is the same for the athlete and what they hold.
  * The gear program's depth range reaches 5 m each way, not 4: a long run-up starts that far out, and
  * so does the goal seen from behind the ball. That program also keeps a flat foot's
  * toe bend off exactly zero, where a software renderer returned a wrong angle and folded the toe.
  * `paint.marker.w` is how far the working muscle has faded into skin and kit, 0 (inked in full,
  * as in every exercise demo) to 1 (no pigment, edge or contour at all).
- * `scene.hair.z` and `.w` do the same for the athlete's left and right side (`effort.ts`). Either
- * both sides hold the same fade, or one is fully faded: that resting side is drawn with no
- * working muscle, except the core and lower back, which work on both sides at once. */
+ * Outside the gear program `scene.hair.z` and `.w` do the same for the athlete's left and right side
+ * (`effort.ts`). Either both sides hold the same fade, or one is fully faded: that resting side is
+ * drawn with no working muscle, except the core and lower back, which work on both sides at once. */
 const chalkShader = (gear: boolean) => /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
  equipment:array<mat4x4f,3>,
  dims:vec4f, flags:vec4f,
  hair:vec4f, tail:array<vec4f,${TAIL_POINTS}>,
+ crank:mat4x4f,
  viewport:vec4f
 }
 struct Palette {
@@ -245,9 +247,10 @@ fn jointSide(j:u32)->i32{
  return select(select(0,-1,(r[w]&bit)!=0u),1,(l[w]&bit)!=0u);
 }
 // How far each side has faded: left, right.
-fn sideFade()->vec2f{return max(vec2f(paint.marker.w),scene.hair.zw);}
+fn sideFade()->vec2f{return ${gear ? 'vec2f(paint.marker.w)' : 'max(vec2f(paint.marker.w),scene.hair.zw)'};}
 fn matrix(j:u32)->mat4x4f {
  if(j<55u){return bone[j];}
+ if(j==58u){return scene.crank;}
  return scene.equipment[j-55u];
 }
 fn deform(v:In)->Out{
@@ -305,7 +308,7 @@ fn deform(v:In)->Out{
  let supp=dot(v.m0,paint.support[0])+dot(v.m1,paint.support[1])+dot(v.m2,paint.support[2])+dot(v.m3,paint.support[3]);
  out.mat=vec4f(v.point.w,v.normal.w,select(prim,0.,v.joints.w==2u),select(supp,0.,v.joints.w==2u));
  out.facing=dot(xf[1].xyz,scene.dir.xyz);out.local=local;out.world=p;out.hand=v.joints.w;
- out.gone=select(0.,scene.hair.y,v.joints.x==57u);
+ out.gone=select(${gear ? 'scene.hair.z' : '0.'},scene.hair.y,v.joints.x==57u);
  // The core and the lower back alone, for the side at rest.
  let middle=vec2f(dot(v.m3.yz,paint.primary[3].yz),dot(v.m3.yz,paint.support[3].yz));
  out.middle=select(middle,vec2f(0.),v.joints.w==2u);
