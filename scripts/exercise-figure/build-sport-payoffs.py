@@ -37,6 +37,7 @@ TAIL = .45     # the base motion's own frames after the landing, for the player'
 AWAY = 2.08    # when a run has left the picture
 AFTER = .1     # its frames after that
 CLOSE = 26     # frames of the way back to frame 0
+GOLF_FROM, GOLF_FRAMES = 84, 332   # the recording's frames that are used
 
 
 def load(name, file):
@@ -59,7 +60,16 @@ def dump(name):
     def add(p, prop=None, ball=None):
         out.append(dict(joints=p.j, footUpL=p.up['l'], footUpR=p.up['r'], headR=p.head, prop=prop, ball=ball))
 
-    if name in ('soccer', 'baseball'):
+    if name == 'golf':
+        # The recording itself, by its own 120 Hz frame, with the shaft read off the club's markers.
+        import common as m
+        marks = m.take.load('64_04markers')
+        for f in range(GOLF_FRAMES + 8):
+            a, b, c = (m.V(*marks['WEP' + k][f][:3]) for k in '123')
+            d = c - a if marks['WEP3'][f][3] >= 0 else b - a
+            p = m.take.pose('64_04', f, m.pi, 110)
+            add(p, ((p.j['hand_l'] + p.j['hand_r']) * .5, m.V(-d.x, -d.y, d.z).unit(), m.X))
+    elif name in ('soccer', 'baseball'):
         import moves as m
         if name == 'baseball' and not hasattr(m, 'swing25'):
             exec(open('baseball.py').read(), m.__dict__)
@@ -220,20 +230,32 @@ def off_floor(f, sweet, rx, rz, clear=.015, soft=.02):
     f['propM'] = m.transform(m.mm(r, axes), wrist + rotate(r, grip - wrist))
 
 
+def dumped(source):
+    env = {**os.environ, 'PAYOFF_SOURCE': str(SOURCE)}
+    return json.loads(subprocess.check_output([sys.executable, __file__, '--dump', source], env=env))
+
+
+def square(j, side):
+    """Which way a knee bends, square to the line from hip to ankle."""
+    hip, line = j['thigh_' + side], (j['foot_' + side] - j['thigh_' + side]).unit()
+    out = j['calf_' + side] - hip
+    return (out - line * out.dot(line)).unit()
+
+
 class Reel:
     """One website reel, turned and moved to land in `base` at `land` seconds."""
 
     def __init__(self, spec, base):
         self.s, self.base = spec, base
-        raw = json.loads(subprocess.check_output([sys.executable, __file__, '--dump', spec['source']], env={**os.environ, 'PAYOFF_SOURCE': str(SOURCE)}))
         self.first = spec.get('first', 0)
-        self.turn = m.rz(spec['turn'])
+        self.turn = m.rz(spec.get('turn', 0))
         self.clock = curve(spec['clock'])
         self.exit = spec.get('exit')
         self.land = self.exit or spec['land']
         r = lambda q: rotate(self.turn, V(*q))
-        self.raw = []
-        for f in raw:
+        # A move posed here already stands in the app's world.
+        self.raw = spec['pose'](base.rig) if 'pose' in spec else []
+        for f in [] if 'pose' in spec else dumped(spec['source']):
             g = dict(joints={k: r(q) for k, q in f['joints'].items()}, headR=m.mm(self.turn, [V(*q) for q in f['headR']]),
                      footUpL=r(f['footUpL']), footUpR=r(f['footUpR']))
             if f['prop']:
@@ -282,7 +304,19 @@ class Reel:
         settle = self.s.get('settle', (0, 1))
         w = ease(*settle)
         to = goal['joints'] if goal else src
-        body = blend_dirs(rig, {**src, 'pelvis': mix(src['pelvis'], to['pelvis'], ease(*self.s.get('hips', settle)))}, to, w)
+        hips = mix(src['pelvis'], to['pelvis'], ease(*self.s.get('hips', settle)))
+        if 'far' in self.s:
+            # The base stands a stride away: turn the body where it is, then carry it over whole.
+            body = {k: q + hips - src['pelvis'] for k, q in blend_dirs(rig, src, to, w).items()}
+        else:
+            body = blend_dirs(rig, {**src, 'pelvis': hips}, to, w)
+        if 'arms' in self.s:
+            # The arms come up last, once the player has put away what they hold.
+            late = {k for k in rig.order if any(q in k for q in ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky'))}
+            slow = blend_dirs(rig, {**src, 'pelvis': body['pelvis']}, to, ease(*self.s['arms']))
+            for k in rig.order[1:]:
+                if k in late:
+                    body[k] = body[rig.parents[k]] + (slow[k] - slow[rig.parents[k]])
         out = dict(joints=body, headR=ortho([mix(p, q, w) for p, q in zip(s['headR'], goal['headR'] if goal else s['headR'])]))
         for side, _ in SIDES:
             a, b, lift = self.s['feet'][side] if goal else (0, 1, 0)
@@ -297,6 +331,10 @@ class Reel:
             ball = V(ball.x, ball.y, max(ball.z, low))
             hip = body['thigh_' + side]
             bend = mix((src['calf_' + side] - src['thigh_' + side]).unit(), (to['calf_' + side] - to['thigh_' + side]).unit(), w)
+            if 'far' in self.s:
+                # The back leg comes through under the hips: only the knee's own bend counts, square to
+                # the leg, or the knee snaps over as the leg swings under the hips.
+                bend = mix(square(src, side), square(to, side), w)
             ankle = ball - shoe
             # Where a leg can't reach its contact the hips give way, never the foot.
             knee, reached = m.ik(hip, ankle, bend, rig.length['calf_' + side], rig.length['foot_' + side])
@@ -447,8 +485,494 @@ def pitched(sweet, radius, slow, fast, rise):
     return place
 
 
+def waiting(along, out, radius, velocity, floor=0):
+    """A ball that waits where the stick will meet it, `along` the stick and `out` from it to the
+    face, and leaves at `velocity`."""
+    def place(reel, t, _):
+        if not hasattr(reel, 'mark'):
+            hit = reel.body(reel.s['hit'])['propM']
+            reel.mark = column(hit, 3) + column(hit, 2) * along + column(hit, 1) * (out + radius)
+            print('the ball waits at', [round(c, 3) for c in reel.mark])
+        a = max(0, t - reel.s['hit'])
+        c = reel.mark + velocity * a - Z * (.5 * G * a * a)
+        return (X, Y, Z), V(c.x, max(-5.5, c.y), clamp(c.z, floor, 5))
+    return place
+
+
+# The back of VENUE.field_hockey_goal in the app's constants.
+HOCKEY_GOAL = -2.0
+
+
+def scored(along, out, radius, velocity, back):
+    """A ball or puck that waits for the stick, flies into the goal and drops off the back of it."""
+    fly = waiting(along, out, radius, velocity, radius)
+
+    def place(reel, t, _):
+        axes, at = fly(reel, t, _)
+        late = (back + radius - at.y) / -velocity.y
+        if late > 0:
+            in_at = max(0, (reel.mark.y - back - radius) / -velocity.y)
+            high = max(radius, reel.mark.z + velocity.z * in_at - .5 * G * in_at ** 2)
+            # It comes off slowly and is still before the goal goes.
+            at = V(reel.mark.x + velocity.x * in_at, back + radius + .3 * (1 - math.exp(-3 * late)), max(radius, high - .5 * G * late ** 2))
+        return axes, at
+    return place
+
+
+# Where the shot goes in, and how far it carries before the net holds it: VENUE.lacrosse_goal.
+TOP_CORNER = V(.14, -1.95, 1.2)
+
+
+def pocketed(along, out, flight):
+    """Lacrosse: in the pocket until the stick lets it go, into the top corner, and down the net."""
+    def place(reel, t, _):
+        a = t - reel.s['hit']
+        m = reel.body(min(t, reel.s['hit']))['propM']
+        at = column(m, 3) + column(m, 2) * along + column(m, 1) * out
+        if a > 0:
+            u = min(1, a / flight)
+            at = mix(at, TOP_CORNER, u) + Z * (.5 * G * flight * flight * u * (1 - u))
+            b = max(0, a - flight)
+            at = at - Y * .1 * (1 - math.exp(-20 * b))
+            at = V(at.x, at.y, max(.032, at.z - .5 * G * max(0, b - .05) ** 2))
+        return (X, Y, Z), at
+    return place
+
+
+def bowled(along, out, radius, speed, up, away):
+    """Cricket: in from the bowler, off the pitch `up` seconds before the bat, and away along the
+    ground."""
+    still = waiting(along, out, radius, ZERO)
+
+    def place(reel, t, _):
+        axes, _ = still(reel, 0, _)
+        mark, a = reel.mark, t - reel.s['hit']
+        if a < 0:
+            rise = (mark.z - radius + .5 * G * up * up) / up
+            b = a + up
+            z = radius + (rise * b if b > 0 else -3.4 * b) - .5 * G * b * b
+            c = V(mark.x - .10 * a, mark.y + speed * a, z)
+        else:
+            c = mark + away * a - Z * (.5 * G * a * a)
+            c = V(c.x, c.y, max(c.z, radius))
+        return spun(V(c.x, max(-5.5, c.y), min(c.z, 5)), (9 if a < 0 else 16) * clamp(a, -.6, .6))
+    return place
+
+
+ZERO = V(0, 0, 0)
 QUARTER = -math.pi / 2
 STEP = (0, 1, 0)
+
+# ---------------------------------------------------------------- two hands on one stick
+
+def facing(yaw, pitch=0, bank=0):
+    """Turned to `yaw` (0 faces -Y, a right-hander's side-on stance is -pi/2), then bent forward and
+    to the athlete's left in their own frame."""
+    return m.mm(m.rz(yaw), m.mm(m.ry(bank), m.rx(pitch)))
+
+
+def stand(rig, f, side, ball, yaw, heel=0, lift=0):
+    """Puts one foot down with its ball at `ball`, the toes at `yaw` and the heel tipped up."""
+    j, r = f['joints'], facing(yaw, heel)
+    shoe, up = rotate(r, rig.shoe[side]), rotate(r, Z)
+    out = rotate(m.rz(yaw), V(.2 if side == 'l' else -.2, -1, 0))
+    plant(rig, j, side, V(ball[0], ball[1], .0075 * up.z + .002 + lift), shoe * -1, out)
+    f['footUp' + side.upper()] = up
+
+
+class Grip:
+    """How one hand sits on a stick, in the stick's own frame (z along it, y its face): the distance
+    along it, the turn of the palm about it, and the lean of the knuckles down it."""
+
+    def __init__(self, at, roll, lean=1.05):
+        self.at, self.roll, self.lean = at, roll, lean
+
+    def axes(self, side, d, n):
+        """(along the hand, out of the palm, the way the fingers cross the stick)."""
+        palm = n * math.cos(self.roll) + n.cross(d) * math.sin(self.roll)
+        over = d.cross(palm) if side == 'l' else palm.cross(d)
+        return d * math.cos(self.lean) + over * math.sin(self.lean), palm, over
+
+    def wrist(self, side, g, d, n):
+        along, palm, _ = self.axes(side, d, n)
+        return g + d * self.at - along * .078 - palm * .026
+
+
+def close_hand(rig, j, side, elbow, wrist, grip, g, d, n):
+    """The hand closed round the stick."""
+    along, palm, over = grip.axes(side, d, n)
+    p = m.Pose.__new__(m.Pose)
+    p.rig, p.j = rig, j
+    p.arm_points(side, elbow, wrist, along, palm, 1)
+    at = g + d * grip.at
+    for f in ('index', 'middle', 'ring', 'pinky'):
+        a, b, c = (f'{f}_0{i}_{side}' for i in (1, 2, 3))
+        j[b] = j[a] + (palm + over * .31).unit() * rig.length[b]
+        j[c] = j[b] + (palm * .39 - over).unit() * rig.length[c]
+    a, b, c = (f'thumb_0{i}_{side}' for i in (1, 2, 3))
+    j[b] = j[a] + (at + d * .03 - over * .033 + palm * .016 - j[a]).unit() * rig.length[b]
+    j[c] = j[b] + (at + d * .018 - over * .005 + palm * .031 - j[b]).unit() * rig.length[c]
+
+
+def arm_of(rig, side):
+    return rig.length['lowerarm_' + side] + rig.length['hand_' + side]
+
+
+def reach(rig, j, side, wrist, pole):
+    """Shoulder, elbow and wrist for a hand at `wrist`. A far reach brings the shoulder with it."""
+    collar, sh = j['clavicle_' + side], j['upperarm_' + side]
+    far = smooth(((wrist - sh).length() / arm_of(rig, side) - .86) / .2)
+    if far:
+        sh = collar + slerp(sh - collar, wrist - collar, .38 * far) * rig.length['upperarm_' + side]
+    elbow, end = m.ik(sh, wrist, pole, rig.length['lowerarm_' + side], rig.length['hand_' + side])
+    return sh, elbow, end
+
+
+def strain(side, sh, elbow, wrist, along, palm):
+    """How far a wrist is from comfortable: bent past 25 degrees, or a forearm turned past 80."""
+    fore, upper = (wrist - elbow).unit(), (elbow - sh).unit()
+    bend = math.acos(clamp(fore.dot(along), -1, 1))
+    wide = (palm.cross(along) * (1 if side == 'l' else -1))
+    up, thumb = fore * upper.dot(fore) - upper, wide - fore * wide.dot(fore)
+    twist = math.acos(clamp(up.unit().dot(thumb.unit()), -1, 1)) if min(up.length(), thumb.length()) > .05 else 0
+    return .1 * bend ** 2 + 4 * max(0, bend - .45) ** 2 + 6 * up.length() * max(0, twist - 1.4) ** 2
+
+
+def through_arm(g, d, sh, elbow, wrist, ends):
+    """How far a stick that runs from `ends[0]` to `ends[1]` cuts into the arm, squared."""
+    total = 0
+    for a, b, us, r in ((sh, elbow, (.5, .8), .07), (elbow, wrist, (0, .25, .5, .75), .062)):
+        for u in us:
+            p = mix(a, b, u)
+            total += max(0, r - (p - g - d * clamp((p - g).dot(d), *ends)).length()) ** 2
+    return total
+
+
+def take_hold(rig, frames, grips, poles, square, ends=None):
+    """Closes both hands on the stick in every frame. `f['stick']` is (grip, along). The stick's roll
+    is free except where `square` names it, `(frame, face normal)`: elsewhere it takes the roll that
+    is easiest on both wrists and changes smoothly."""
+    N, OFTEN = 72, 7
+    hit, face = square
+
+    def frame_of(d, k):
+        ref = (face - d * face.dot(d))
+        ref = ref.unit() if ref.length() > .2 else (Z - d * d.z).unit()
+        return rotate(turned(d, 2 * math.pi * k / N), ref)
+
+    # A normal that is carried along the swing without twisting, so the roll is measured from it.
+    carried, n = [None] * len(frames), None
+    for step in (1, -1):
+        n = frame_of(frames[hit]['stick'][1], 0)
+        for i in range(hit, len(frames) if step > 0 else -1, step):
+            d = frames[i]['stick'][1]
+            n = (n - d * n.dot(d)).unit()
+            carried[i] = n
+    rolled = lambda i, k: rotate(turned(frames[i]['stick'][1], 2 * math.pi * k / N), carried[i])
+
+    def cost(i, k):
+        f, n, total = frames[i], rolled(i, k), 0
+        g, d = f['stick']
+        for side, grip in grips.items():
+            wrist = grip.wrist(side, g, d, n)
+            along, palm, _ = grip.axes(side, d, n)
+            arm = reach(rig, f['joints'], side, wrist, poles(i, side, f))
+            total += strain(side, *arm, along, palm)
+            if ends:
+                total += 900 * through_arm(g, d, *arm, ends)
+        return total
+
+    marks = sorted({*range(0, len(frames), OFTEN), hit, len(frames) - 1})
+    best, back = {}, []
+    for a, i in enumerate(marks):
+        costs = [cost(i, k - N // 2) for k in range(N)]
+        if i == hit:
+            costs = [0 if k == N // 2 else 1e9 for k in range(N)]
+        now, came = [], []
+        for k in range(N):
+            if not a:
+                now.append(costs[k])
+                came.append(0)
+                continue
+            span = (marks[a] - marks[a - 1]) / OFTEN
+            v, q = min((best[q] + .012 * (q - k) ** 2 / max(span, .2), q) for q in range(max(0, k - 14), min(N, k + 15)))
+            now.append(v + costs[k])
+            came.append(q)
+        best = dict(enumerate(now))
+        back.append(came)
+    k = min(best, key=best.get)
+    roll = [k]
+    for came in reversed(back[1:]):
+        roll.append(came[roll[-1]])
+    roll.reverse()
+    at = curve_of([(i, k - N // 2) for i, k in zip(marks, roll)])
+    for i, f in enumerate(frames):
+        j, (g, d), n = f['joints'], f['stick'], rolled(i, at(i))
+        # A stick held out of reach comes in until both arms get there, so no hand slides on it.
+        for _ in range(12):
+            for side, grip in grips.items():
+                sh, elbow, end = reach(rig, j, side, grip.wrist(side, g, d, n), poles(i, side, f))
+                g = g + (sh - end).unit() * max(0, (grip.wrist(side, g, d, n) - sh).length() - .985 * arm_of(rig, side))
+        for side, grip in grips.items():
+            sh, elbow, wrist = reach(rig, j, side, grip.wrist(side, g, d, n), poles(i, side, f))
+            j['upperarm_' + side] = sh
+            close_hand(rig, j, side, elbow, wrist, grip, g, d, n)
+        f['prop'] = [g, d, n]
+    return frames
+
+
+def curve_of(keys):
+    """A smooth curve through `(frame, value)` keys."""
+    return lambda t: flow(t, *((a, V(b, 0, 0)) for a, b in keys)).x
+
+
+def torso(rig, root, hips, chest, head):
+    """Hips, spine, shoulders and head from three `(yaw, pitch, bank)` turns. Arms and legs follow."""
+    j, at = {'pelvis': root}, root
+    for i, curl in enumerate((-.11, .05, .09, .02, -.06, -.09), 1):
+        name = f'spine_0{i}' if i <= 5 else 'neck_01'
+        yaw, pitch, bank = (lerp(a, b, (i - 1) / 5) for a, b in zip(hips, chest))
+        at = at + rotate(facing(yaw, pitch + curl, bank), Z) * rig.length[name]
+        j[name] = at
+    headR = facing(*head)
+    for name in ('neck_02', 'head'):
+        at = at + rotate(headR, V(0, -.11, 1).unit()) * rig.length[name]
+        j[name] = at
+    for side, _ in SIDES:
+        for joint, parent, turn in (('thigh_', 'pelvis', hips), ('clavicle_', 'spine_05', chest), ('upperarm_', 'clavicle_' + side, chest)):
+            j[joint + side] = j[parent] + rotate(facing(*turn), rig.offset[joint + side])
+    return dict(joints=j, headR=headR)
+
+
+def keyed(keys):
+    """`(time, *values)` rows as one smooth curve of tuples."""
+    n = (len(keys[0]) - 1 + 2) // 3
+    rows = [(k[0], *(V(*(list(k[1:]) + [0, 0])[3 * i:3 * i + 3]) for i in range(n))) for k in keys]
+    return lambda t: [v for i in range(n) for v in flow(t, *((r[0], r[1 + i]) for r in rows))][:len(keys[0]) - 1]
+
+
+def strokes(rig, s, seconds=2.4):
+    """A swing from its keys: where the hips are, how hips, chest and head are turned, where each
+    foot stands, and the stick (middle of the grip, then the way it points)."""
+    at = {k: keyed(s[k]) for k in ('root', 'hips', 'chest', 'head', 'grip', 'along', 'foot_l', 'foot_r', 'pole_l', 'pole_r')}
+    frames = []
+    for i in range(round(seconds * FPS) + 1):
+        t = i / FPS
+        f = torso(rig, V(*at['root'](t)), at['hips'](t), at['chest'](t), at['head'](t))
+        for side, _ in SIDES:
+            x, y, yaw, heel, lift = at['foot_' + side](t)
+            stand(rig, f, side, (x, y), yaw, max(-.35, heel), max(0, lift))
+        f['stick'] = V(*at['grip'](t)), V(*at['along'](t)).unit()
+        f['pole'] = {q: V(*at['pole_' + q](t)) for q in 'lr'}
+        frames.append(f)
+    if 'chest_off' in s:
+        off_chest(frames, *s['chest_off'])
+    take_hold(rig, frames, s['hands'], lambda i, side, f: f['pole'][side], (round(s['hit'] * FPS), V(*s['face']).unit()), s.get('ends'))
+    # A hand that holds nothing goes where its own keys send it, half open.
+    for side, keys in s.get('free', {}).items():
+        to = keyed(keys)
+        for i, f in enumerate(frames):
+            j = f['joints']
+            sh, elbow, wrist = reach(rig, j, side, V(*to(i / FPS)), f['pole'][side])
+            j['upperarm_' + side] = sh
+            p = m.Pose.__new__(m.Pose)
+            p.rig, p.j = rig, j
+            fore = (wrist - elbow).unit()
+            palm = (V(0, 0, -1) + fore * fore.z).unit()
+            p.arm_points(side, elbow, wrist, fore, palm, .45)
+    return frames
+
+
+COVER = V(-.55, -.83, 0)
+
+
+def off_chest(frames, above, below, keep):
+    """Moves a long stick straight out from the chest until the part `above` and `below` the middle of
+    the grip is `keep` clear of the spine. It moves in and out smoothly."""
+    def short(f, s):
+        (g, d), j = f['stick'], f['joints']
+        spine = [j[k] for k in ('pelvis', 'spine_02', 'spine_04', 'spine_05', 'neck_01')]
+        near = 9
+        for q in range(9):
+            p = g + f['out'] * s + d * lerp(-above, below, q / 8)
+            for a, b in zip(spine, spine[1:]):
+                u = clamp((p - a).dot(b - a) / (b - a).dot(b - a), 0, 1)
+                near = min(near, (p - mix(a, b, u)).length())
+        return keep - near
+
+    need = []
+    for f in frames:
+        j = f['joints']
+        across = j['upperarm_l'] - j['upperarm_r']
+        f['out'] = V(across.y, -across.x, 0).unit()
+        need.append(next((s / 100 for s in range(60) if short(f, s / 100) <= 0), .6))
+    wide = 7
+    top = [max(need[max(0, i - wide):i + wide + 1]) for i in range(len(need))]
+    for i, f in enumerate(frames):
+        near = [(math.exp(-(k / wide) ** 2 * 2), top[clamp(i + k, 0, len(top) - 1)]) for k in range(-wide, wide + 1)]
+        g, d = f['stick']
+        f['stick'] = g + f['out'] * (sum(w * v for w, v in near) / sum(w for w, _ in near)), d
+
+
+def cover_drive(rig):
+    """Cricket: a long stride to the pitch of the ball, the bat straight down past the front pad, and
+    a checked finish with the front elbow high. No recording has this, and a baseball swing is wrong."""
+    return strokes(rig, dict(
+        hit=1.35, face=COVER,
+        hands=dict(l=Grip(-.066, math.pi), r=Grip(.05, 0)),
+        root=((0, .17, .19, .84), (.42, .17, .19, .83), (.72, .16, .15, .83), (.98, .12, -.02, .76), (1.18, .10, -.12, .70), (1.35, .08, -.17, .685), (1.6, .07, -.18, .70), (2.4, .07, -.18, .72)),
+        hips=((0, -1.5, .34, 0), (.5, -1.55, .36, 0), (.85, -1.55, .36, .08), (1.18, -1.25, .36, .16), (1.35, -1.05, .34, .16), (1.65, -.85, .24, .06), (2.4, -.8, .2, .02)),
+        chest=((0, -1.45, .56, .02), (.5, -1.6, .55, .02), (.85, -1.8, .50, .16), (1.12, -1.6, .55, .30), (1.35, -1.12, .62, .26), (1.6, -.85, .36, .12), (1.8, -.8, .24, .05), (2.4, -.8, .2, .02)),
+        head=((0, -.62, .22, 0), (.8, -.55, .22, 0), (1.12, -.75, .55, .05), (1.38, -.95, .72, .05), (1.62, -.75, .34, 0), (2.4, -.5, .1, 0)),
+        # (ball of the foot, toes, heel, height)
+        foot_l=((0, -.02, .03, -1.45, 0, 0), (.62, -.02, .03, -1.45, 0, 0), (.70, -.02, .02, -1.40, .22, .01), (.86, -.03, -.22, -1.05, .05, .10), (1.02, -.04, -.45, -.82, -.12, .012), (1.07, -.04, -.46, -.80, 0, 0), (2.4, -.04, -.46, -.80, 0, 0)),
+        foot_r=((0, 0, .42, -1.6, 0, 0), (1.0, 0, .42, -1.6, 0, 0), (1.35, 0, .42, -1.35, .42, 0), (1.62, 0, .42, -.95, .82, 0), (2.4, 0, .42, -.8, .85, 0)),
+        grip=((0, -.27, .10, .84), (.45, -.27, .10, .85), (.70, -.24, .18, .98), (.92, -.22, .20, 1.10), (1.10, -.27, .02, 1.02), (1.23, -.30, -.30, .87), (1.35, -.29, -.58, .84), (1.45, -.36, -.76, .97), (1.58, -.38, -.78, 1.24), (1.74, -.32, -.66, 1.44), (2.4, -.3, -.6, 1.45)),
+        along=((0, .02, .42, -.90), (.45, .02, .42, -.90), (.62, .05, .85, -.40), (.76, .08, .92, .34), (.95, .12, .55, .82), (1.08, .10, .85, .50), (1.18, .06, .98, -.18), (1.27, .04, .66, -.75), (1.35, .02, .14, -.99), (1.42, -.26, -.45, -.86), (1.50, -.46, -.82, -.34), (1.60, -.45, -.76, .46), (1.76, -.20, -.30, .93), (2.4, -.1, -.2, .97)),
+        pole_l=((0, -.4, -.6, .1), (.9, -.7, -.5, .1), (1.35, -.35, -.8, .75), (1.6, .1, -.9, .8), (2.4, .4, -.6, .2)),
+        pole_r=((0, .1, .7, -.6), (1.35, .3, .6, -.8), (1.6, -.7, .2, -.8), (2.4, -.7, .3, -.8)),
+    ))
+
+
+def low_shot(rig):
+    """Field Hockey: the hit on goal, bent low over the ball, right hand well down the stick, and a
+    follow-through that stays below the shoulder."""
+    return strokes(rig, dict(
+        hit=1.35, face=(.3, -1, 0),
+        hands=dict(l=Grip(-.15, math.pi), r=Grip(.15, 0)),
+        root=((0, .10, .20, .80), (.5, .11, .22, .77), (.8, .09, .12, .73), (1.1, .06, -.04, .66), (1.35, .04, -.12, .61), (1.6, .04, -.16, .62), (2.0, .04, -.15, .68), (2.4, .05, -.15, .72)),
+        hips=((0, -1.35, .5, 0), (.5, -1.5, .5, 0), (.9, -1.5, .5, .05), (1.15, -1.25, .52, .08), (1.35, -.95, .5, .06), (1.65, -.6, .4, 0), (2.4, -.5, .25, 0)),
+        chest=((0, -1.35, .85, 0), (.5, -1.7, .82, 0), (.9, -1.95, .82, .02), (1.15, -1.65, .92, .05), (1.35, -1.1, 1.0, .04), (1.55, -.65, .85, 0), (1.8, -.4, .6, 0), (2.4, -.4, .3, 0)),
+        head=((0, -1.0, .75, 0), (.9, -1.05, .72, 0), (1.38, -1.0, .85, 0), (1.62, -.5, .5, 0), (2.4, -.3, .12, 0)),
+        foot_l=((0, -.02, -.04, -1.4, 0, 0), (.55, -.02, -.04, -1.4, 0, 0), (.64, -.02, -.06, -1.35, .2, .01), (.82, -.03, -.28, -1.05, .05, .09), (.99, -.04, -.50, -.85, -.12, .012), (1.04, -.04, -.51, -.83, 0, 0), (2.4, -.04, -.51, -.83, 0, 0)),
+        foot_r=((0, 0, .42, -1.6, 0, 0), (.95, 0, .42, -1.6, 0, 0), (1.35, 0, .42, -1.3, .45, 0), (1.65, 0, .42, -.9, .85, 0), (2.4, 0, .42, -.8, .85, 0)),
+        grip=((0, -.42, .02, .66), (.45, -.40, .08, .68), (.70, -.34, .24, .74), (.92, -.28, .32, .78), (1.10, -.32, .22, .72), (1.23, -.42, -.05, .62), (1.35, -.46, -.36, .618), (1.45, -.42, -.62, .65), (1.58, -.28, -.80, .74), (1.76, -.12, -.84, .86), (2.4, -.05, -.74, .92)),
+        along=((0, -.52, -.05, -.85), (.45, -.50, .15, -.84), (.70, -.40, .85, -.35), (.92, -.22, .97, .10), (1.10, -.30, .92, -.12), (1.23, -.50, .55, -.66), (1.35, -.52, .02, -.85), (1.45, -.48, -.62, -.62), (1.58, -.25, -.95, -.10), (1.76, 0, -.96, .26), (2.4, .1, -.9, .35)),
+        pole_l=((0, -.2, -.8, .1), (.9, -.5, -.7, .1), (1.35, -.1, -.9, .3), (1.65, .7, -.3, .1), (2.4, .8, .1, -.4)),
+        pole_r=((0, .2, .7, -.6), (.9, .2, .55, -.85), (1.35, .1, .7, -.7), (1.65, -.7, .5, -.4), (2.4, -.8, .2, -.6)),
+    ))
+
+
+def overhand_shot(rig):
+    """Lacrosse: a step in with the hands high and away from the body, the head of the stick back over
+    the shoulder, and a shot let go above the head that finishes low across the front hip."""
+    return strokes(rig, dict(
+        hit=1.35, face=(0, -1, -.25),
+        hands=dict(l=Grip(-.2, math.pi), r=Grip(.17, 0)), ends=(-.24, .8),
+        root=((0, .12, .18, .84), (.5, .13, .22, .83), (.8, .12, .17, .82), (1.1, .08, .0, .78), (1.35, .05, -.13, .76), (1.6, .04, -.19, .74), (2.0, .04, -.18, .74), (2.4, .05, -.16, .74)),
+        hips=((0, -1.4, .2, 0), (.5, -1.6, .2, 0), (.9, -1.55, .15, .02), (1.12, -1.15, .14, .04), (1.35, -.6, .2, .04), (1.65, -.3, .3, 0), (2.4, -.35, .22, 0)),
+        chest=((0, -1.4, .22, 0), (.5, -1.85, .16, 0), (.9, -2.1, .06, .04), (1.12, -1.65, .05, .08), (1.35, -.65, .30, .08), (1.55, 0, .55, 0), (1.8, 0, .46, 0), (2.4, 0, .36, 0)),
+        head=((0, -.7, .1, 0), (.9, -.75, .06, 0), (1.2, -.5, .1, 0), (1.4, -.25, .2, 0), (1.65, -.1, .25, 0), (2.4, -.2, .12, 0)),
+        foot_l=((0, -.02, -.04, -1.4, 0, 0), (.55, -.02, -.04, -1.4, 0, 0), (.64, -.02, -.06, -1.3, .2, .01), (.82, -.03, -.28, -.9, .05, .10), (.99, -.04, -.50, -.6, -.14, .012), (1.05, -.04, -.51, -.55, 0, 0), (2.4, -.04, -.51, -.55, 0, 0)),
+        foot_r=((0, 0, .42, -1.6, 0, 0), (.95, 0, .42, -1.6, 0, 0), (1.35, 0, .42, -1.1, .5, 0), (1.62, 0, .42, -.7, .85, 0), (2.4, 0, .42, -.6, .85, 0)),
+        grip=((0, -.32, .20, 1.16), (.45, -.32, .24, 1.18), (.75, -.31, .33, 1.28), (1.0, -.28, .30, 1.37), (1.15, -.26, .05, 1.48), (1.27, -.24, -.32, 1.50), (1.35, -.18, -.50, 1.40), (1.45, .02, -.74, 1.16), (1.56, .17, -.78, .99), (1.76, .22, -.73, .93), (2.4, .22, -.73, .93)),
+        along=((0, -.10, .45, .88), (.45, -.08, .55, .83), (.75, .05, .80, .58), (1.0, .16, .88, .40), (1.15, .14, .70, .70), (1.27, .06, .18, .98), (1.35, .0, -.28, .96), (1.45, .05, -.90, .42), (1.56, .08, -.97, -.18), (1.76, .14, -.88, -.45), (2.4, .14, -.88, -.42)),
+        pole_l=((0, -.1, -.3, -1), (.9, -.2, -.5, -.9), (1.35, .5, -.4, -.7), (1.65, .5, 0, -.9), (2.4, .5, 0, -.9)),
+        pole_r=((0, -.4, .6, -.7), (.9, -.3, .7, -.6), (1.2, -.7, .3, -.6), (1.35, -.8, .1, -.5), (1.62, -1, -.1, .1), (2.4, -1, -.1, .1)),
+    ))
+
+
+# The skates in the app: from the sole of the shoe to the edge of the blade.
+BLADE = .055
+
+
+def glided(t, hit=1.35, pace=1.5, stop=.4):
+    """How far a skater has slid past where the puck is hit: steady up to it, then to a stop."""
+    a = clamp(t - hit, -9, stop)
+    return -pace * (a - max(0, a) ** 2 / (2 * stop))
+
+
+def slap_shot(rig, hit=1.35):
+    """Ice Hockey: gliding in on both skates, a full wind-up, the weight onto the front leg through
+    the puck, and the stick up after it with the back skate off the ice."""
+    frames = strokes(rig, dict(
+        hit=hit, face=(-.05, -1, 0),
+        hands=dict(l=Grip(-.22, math.pi), r=Grip(.18, 0)), chest_off=(.27, .2, .2), ends=(-.27, 1),
+        root=((0, .06, .08, .70), (.55, .05, .13, .72), (.95, .05, .15, .72), (1.2, .03, 0, .62), (1.35, .02, -.12, .565), (1.6, 0, -.27, .60), (2.0, 0, -.30, .66), (2.4, 0, -.30, .67)),
+        hips=((0, -.9, .5, 0), (.6, -1.15, .42, 0), (.95, -1.2, .42, 0), (1.2, -.9, .5, .05), (1.35, -.55, .5, .05), (1.6, -.15, .45, 0), (2.4, -.1, .4, 0)),
+        chest=((0, -1.05, .55, 0), (.6, -1.75, .58, -.05), (.95, -2.0, .55, -.05), (1.15, -1.65, .55, 0), (1.35, -.85, .56, 0), (1.5, -.25, .48, 0), (1.8, .1, .42, 0), (2.4, .05, .42, 0)),
+        head=((0, -.7, .4, 0), (.95, -.85, .5, 0), (1.35, -.9, .55, 0), (1.62, -.25, .3, 0), (2.4, 0, .22, 0)),
+        foot_l=((0, -.03, -.27, -.3, 0, 0), (.8, -.03, -.27, -.3, 0, 0), (1.25, -.03, -.46, -.25, 0, 0), (2.4, -.03, -.46, -.15, 0, 0)),
+        foot_r=((0, .03, .36, -.6, 0, 0), (1.1, .03, .36, -.6, 0, 0), (1.35, .02, .44, -.6, .1, 0), (1.62, .02, .56, -.5, .6, .12), (2.0, .02, .56, -.45, .9, .22), (2.4, .02, .56, -.45, .9, .22)),
+        grip=((0, -.42, -.10, .785), (.5, -.42, -.02, .79), (.74, -.36, .30, .95), (.92, -.30, .44, 1.10), (1.04, -.30, .44, 1.11), (1.15, -.36, .26, .97), (1.25, -.42, -.04, .81), (1.35, -.42, -.34, .75), (1.44, -.26, -.62, .80), (1.55, -.02, -.80, .88), (1.75, .10, -.78, .97), (2.4, .12, -.78, .98)),
+        along=((0, -.66, 0, -.75), (.48, -.64, .15, -.75), (.72, -.35, .93, -.1), (.92, 0, .72, .68), (1.04, .05, .72, .68), (1.15, -.15, .98, .1), (1.25, -.58, .55, -.60), (1.35, -.66, -.06, -.75), (1.44, -.55, -.65, -.46), (1.56, -.28, -.88, .32), (1.75, .12, -.78, .62), (2.4, .15, -.74, .66)),
+        pole_l=((0, -.2, -.9, .2), (.9, -.6, -.6, -.4), (1.35, -.2, -.9, .4), (1.65, .8, -.2, -.2), (2.4, .8, 0, -.4)),
+        pole_r=((0, .3, .8, -.5), (.9, .2, .6, -.8), (1.32, .1, .8, -.58), (1.41, -.4, .75, -.4), (1.65, -.8, .4, -.4), (2.4, -.8, .3, -.6)),
+    ))
+    for i, f in enumerate(frames):
+        # The skates come off as the figure settles, so it is back down on its shoes by then.
+        on = V(0, glided(i / FPS), BLADE * (1 - smooth((i / FPS - 1.98) / .27)))
+        f['joints'] = {k: q + on for k, q in f['joints'].items()}
+        f['prop'][0] = f['prop'][0] + on
+    return frames
+
+
+# The net the puck goes into: VENUE.ice_rink in the app's constants.
+RINK_GOAL = dict(at=V(-.3, -1.7, 0), turn=.43, depth=.55)
+
+
+def slapped(along, side, radius, speed, into, high):
+    """A puck that slides along ahead of the skates until the blade meets it, `side` of the shaft. It
+    goes in `into` metres along the mouth and `high` off the ice, and drops down the net."""
+    turn = m.rz(RINK_GOAL['turn'])
+    across, inward = rotate(turn, X), rotate(turn, V(0, -1, 0))
+    mouth = RINK_GOAL['at'] + across * into + Z * high
+
+    def place(reel, t, _):
+        if not hasattr(reel, 'mark'):
+            hit = reel.body(reel.s['hit'])['propM']
+            at = column(hit, 3) + column(hit, 2) * along + column(hit, 0) * side
+            reel.mark = V(at.x, at.y - radius - .009, .018)
+            print('the puck is hit at', [round(c, 3) for c in reel.mark], 'blade', round(at.z, 3), 'mouth', [round(c, 3) for c in mouth])
+        a = t - reel.s['hit']
+        if a <= 0:
+            return (X, Y, Z), reel.mark + V(0, glided(t), 0)
+        way = mouth - reel.mark
+        # On past the posts to the back of the net.
+        flight = 1 + (RINK_GOAL['depth'] * .8 - radius) / way.dot(inward)
+        T = way.length() * flight / speed
+        c = reel.mark + way * (min(1, a / T) * flight)
+        late = max(0, a - T)
+        return (X, Y, Z), V(c.x, c.y, max(.018, c.z - .5 * G * late ** 2)) - inward * (.1 * (1 - math.exp(-4 * late)))
+    return place
+
+
+def golfer(rig):
+    """Golf: the recorded driver swing, on feet that stay put, with the hands closed on the club."""
+    frames, turn = [], m.rz(QUARTER)
+    LEAD, TRAIL = V(-.16, -.29, 0), V(-.14, .33, 0)
+    r = lambda q: rotate(turn, V(*q))
+    reel = dumped('golf')
+
+    def calm(n, k, wide=4):
+        # The recording's own tremor costs as many bytes as the swing does.
+        at = lambda f: f['joints'][k] if isinstance(k, str) else f['prop'][k]
+        near = [(math.exp(-(i / wide) ** 2), at(reel[n + i])) for i in range(-8, 9)]
+        whole = sum(w for w, _ in near)
+        return r([sum(w * q[c] for w, q in near) / whole for c in range(3)])
+
+    for n in range(GOLF_FROM, GOLF_FRAMES):
+        raw = reel[n]
+        src = {k: calm(n, k) for k in raw['joints'] if '_0' not in k or 'spine' in k or 'neck' in k}
+        src.update({k: r(raw['joints'][k]) for k in raw['joints'] if k not in src})
+        src['pelvis'] = src['pelvis'] - Z * .115
+        j = blend_dirs(rig, src, src, 0)
+        f = dict(joints=j, headR=m.mm(turn, [V(*q) for q in raw['headR']]))
+        # The back heel comes up through the ball and the foot turns to face the target.
+        up = smooth((n - 258) / 56)
+        stand(rig, f, 'l', LEAD, QUARTER + .42)
+        stand(rig, f, 'r', TRAIL, QUARTER + 1.1 * up, .95 * up)
+        g, d = calm(n, 0, 2.5), calm(n, 1, 2).unit()
+        g = g - Z * .115
+        f['stick'] = g, d
+        f['elbow'] = {s: src['lowerarm_' + s] - src['upperarm_' + s] for s in 'lr'}
+        # As the hands turn over, just past the ball, the trail elbow gives the grip room to pass.
+        f['elbow']['r'] = f['elbow']['r'] - X * (.055 * math.exp(-((n - 275) / 7) ** 2))
+        frames.append(f)
+    return take_hold(rig, frames, dict(r=Grip(.045, 0), l=Grip(-.045, math.pi)), lambda i, side, f: f['elbow'][side], (269 - GOLF_FROM, FRONT))
+
+
+
 REELS = {
     # `clock`: clip seconds to the reel's 60 Hz frame. `into`: the base motion's time at `land`.
     # `feet`: when each foot leaves for its place in the base, and how high it steps (0 = it slides
@@ -481,6 +1005,27 @@ REELS = {
         source='softball', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.32,
         clock=((0, 1), (2.25, 136), (2.8, 158)), stay=('l', 1.9), settle=(1.74, 2.25),
         feet=dict(l=(1.72, 2.1, 0), r=(1.75, 2.25, 0)), ball=pitched(.565, .068, 5.8, 8, 4.4)),
+    'golf_drive': dict(
+        pose=golfer, first=GOLF_FROM, base='lunge', into=2.08, land=2.25, hit=1.35,
+        clock=((0, 88), (.52, 108), (1.02, 208), (1.1, 218), (1.35, 269), (1.46, 284), (1.8, 318), (2.8, 330)),
+        stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.72, 2.1, 0), r=(1.8, 2.25, 0)),
+        ball=waiting(1.05, .02, .032, V(1.2, -34, 11))),
+    'cricket_drive': dict(
+        pose=cover_drive, base='lunge', into=1.95, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
+        stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        ball=bowled(.585, .017, .042, 6.2, .3, COVER * 9.5)),
+    'field_hockey_hit': dict(
+        pose=low_shot, base='lunge', into=2.02, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
+        stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        ball=scored(.67, .025, .04, V(4.8, -15, 1.5), HOCKEY_GOAL)),
+    'slap_shot': dict(
+        pose=slap_shot, base='bodyweight_squat', into=2.5, land=2.25, far=True, hit=1.35, clock=((0, 0), (2.4, 144)),
+        stay=('l', 1.95), settle=(1.76, 2.25), arms=(1.92, 2.25), feet=dict(l=(1.76, 2.1, 0), r=(1.72, 2.16, .04)),
+        ball=slapped(1.13, -.15, .05, 24, -.05, .45)),
+    'lacrosse_shot': dict(
+        pose=overhand_shot, base='lunge', into=2.02, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
+        stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        ball=pocketed(.63, -.015, .07)),
     # The recorded run, straight through the line and out of the picture.
     'track_finish': dict(
         source='track', turn=QUARTER, base='lunge', exit=AWAY, move=(.034, 10.07, 0), hit=1.32,
@@ -501,12 +1046,13 @@ class Runner:
         self.base = Base('sprint')
         self.rig = self.base.rig
 
-    def at(self, phase, y, speed=SPEED, drive=0):
+    def at(self, phase, y, speed=SPEED, drive=0, floor=None):
         s = self.base.at(phase % .5)
         j, hip = s['joints'], s['joints']['pelvis']
         tip = m.rx(drive)
         lower = .5 * (1 - math.cos(drive))
-        root = V(hip.x, y, hip.z - lower)
+        rise = floor or (lambda _: 0)
+        root = V(hip.x, y, hip.z - lower + rise(y))
         body = {k: root + rotate(tip, q - hip) for k, q in j.items()}
         # The eyes come up sooner than the chest does.
         up = m.rx(drive * .45)
@@ -517,9 +1063,15 @@ class Runner:
             ball = j['ball_' + side]
             behind = .42 * math.sin(drive)
             target = V(ball.x, y + (ball.y - hip.y) * speed / SPEED + behind, ball.z)
-            shoe = rotate(m.rx(drive * .5), j['foot_' + side] - ball)
+            tilt = m.rx(drive * .5)
+            if floor:
+                # On a hill the sole lies along the slope, from just before it lands.
+                steep = math.atan((rise(target.y - .05) - rise(target.y + .05)) / .1)
+                tilt = m.rx(drive * .5 - steep)
+                target += Z * rise(target.y)
+            shoe = rotate(tilt, j['foot_' + side] - ball)
             plant(self.rig, body, side, target, shoe, forward(j, side))
-            out['footUp' + side.upper()] = rotate(m.rx(drive * .5), s['footUp' + side.upper()])
+            out['footUp' + side.upper()] = rotate(tilt, s['footUp' + side.upper()])
         return out
 
 
@@ -785,11 +1337,690 @@ def block_start(rig, base):
     return frame, exit
 
 
+class Figure(m.Pose):
+    """A pose built up a limb at a time, for the moves where the body itself is the subject."""
+
+    def stand(self, side, ball, pitch=0, yaw=0, bend=None):
+        """A foot on (or over) the floor: `ball` is where the ball of the foot is, and `pitch` lifts the heel."""
+        shoe, up = self.shoe(side, pitch, yaw)
+        at = V(ball[0], ball[1], ball[2] + .004 + m.BALL_TO_SOLE * up.z)
+        knee, ankle = m.ik(self.j['thigh_' + side], at - shoe, bend or V(math.sin(yaw), -math.cos(yaw), 0),
+                           self.rig.length['calf_' + side], self.rig.length['foot_' + side])
+        self.leg_points(side, knee, ankle, pitch, yaw)
+
+    def limb(self, side, thigh, shin, toes, instep):
+        """A free leg by its directions. `instep` is where the top of the foot faces."""
+        knee = self.j['thigh_' + side] + thigh.unit() * self.rig.length['calf_' + side]
+        ankle = knee + shin.unit() * self.rig.length['foot_' + side]
+        toes = toes.unit()
+        up = (instep - toes * instep.dot(toes)).unit()
+        flat = self.rig.shoe[side]
+        self.j.update({'calf_' + side: knee, 'foot_' + side: ankle,
+                       'ball_' + side: ankle + toes * -flat.y + up * flat.z})
+        self.up[side] = up
+
+    def clear(self, side, least=.012):
+        """Lifts a free foot that would dip into the floor, by its heel or by its toes."""
+        ankle, ball, up = (self.j['foot_' + side], self.j['ball_' + side], self.up[side])
+        toes = ball - ankle
+        tip = ball + (toes - up * toes.dot(up)).unit() * .07
+        low = least - min(ball.z, tip.z, ankle.z - .075 * up.z)
+        if low <= 0:
+            return
+        lift = Z * low
+        knee, ankle = m.ik(self.j['thigh_' + side], ankle + lift, self.j['calf_' + side] - self.j['thigh_' + side],
+                           self.rig.length['calf_' + side], self.rig.length['foot_' + side])
+        self.j.update({'calf_' + side: knee, 'foot_' + side: ankle, 'ball_' + side: ankle + toes})
+
+    def gaze(self, yaw, pitch, bank=0):
+        self.head = m.body_rotation(pitch, bank, yaw)
+        for name in ('neck_02', 'head'):
+            self.j[name] = self.j[self.rig.parents[name]] + rotate(self.head, V(0, -.11, 1).unit()) * self.rig.length[name]
+
+
+def settle(rig, s, goal, w, steps):
+    """Pose `s` on its way into the base motion's `goal`. `steps`: how far each foot has gone, and its lift."""
+    a, b = s['joints'], goal['joints']
+    body = blend_dirs(rig, {**a, 'pelvis': mix(a['pelvis'], b['pelvis'], w)}, b, w)
+    out = {**s, 'joints': body, 'headR': ortho([mix(p, q, w) for p, q in zip(s['headR'], goal['headR'])])}
+    for side, _ in SIDES:
+        k, lift = steps[side]
+        key = 'footUp' + side.upper()
+        shoe = slerp(a['ball_' + side] - a['foot_' + side], b['ball_' + side] - b['foot_' + side], k) * rig.length['ball_' + side]
+        ball = mix(a['ball_' + side], b['ball_' + side], k) + Z * lift
+        plant(rig, body, side, ball, shoe * -1, mix(*((q['calf_' + side] - q['thigh_' + side]).unit() for q in (a, b)), w))
+        out[key] = slerp(s[key], goal[key], k)
+    return out
+
+
+def hop(t, a, b, lift):
+    """A foot's own step between two times: how far it has gone, and how high it is."""
+    u = clamp((t - a) / (b - a), 0, 1)
+    return smooth((u - .12) / .76), lift * math.sin(math.pi * u) ** 2
+
+
+def bump(t, a, b, c):
+    """Up from `a` to `b` and down again by `c`."""
+    return smooth((t - a) / (b - a)) * (1 - smooth((t - b) / (c - b)))
+
+
+def key(t, *keys):
+    return flow(t, *((a, V(b, 0, 0)) for a, b in keys)).x
+
+
+def roundhouse(rig, base):
+    """Martial arts: from a guard, the rear knee comes up and round from the side with the heel folded behind
+    it. The standing foot pivots until its heel points at the target, the hip turns over, and the shin
+    travels round level at chest height, instep first."""
+    land, HIT = 2.25, 1.14
+
+    def round_to(degrees, z):
+        """Level directions round the body: 0 is at the target, -90 out to the kicking side."""
+        a = math.radians(degrees)
+        return V(math.sin(a), -math.cos(a), z)
+
+    LEFT, RIGHT = V(.10, -.26, 0), V(-.17, .26, 0)
+
+    def fighter(t):
+        # How far the hips have turned over the standing leg.
+        turn = key(t, (.55, -.55), (.74, -.40), (.92, .55), (HIT, 1.58), (1.24, 1.86), (1.44, .95), (1.66, .05), (2.0, 0))
+        chest = key(t, (.55, -.50), (.74, -.50), (.92, .10), (HIT, .92), (1.24, 1.02), (1.44, .50), (1.66, .0), (2.0, 0))
+        back = key(t, (.55, .10), (.78, .14), (.95, -.20), (HIT, -.60), (1.24, -.60), (1.46, -.14), (1.70, .10))
+        root = flow(t, (.45, V(-.03, .02, .86)), (.74, V(.04, -.10, .85)), (.95, V(.07, -.17, .93)), (HIT, V(.07, -.20, .965)),
+                    (1.26, V(.07, -.20, .96)), (1.48, V(.05, -.17, .90)), (1.70, V(.02, -.10, .84)))
+        p = Figure(rig, root, back, hip_twist=turn, chest_twist=chest, arch=-.03)
+        p.gaze(chest * .35, .10 + .35 * min(0, back))
+        pivot = key(t, (.60, .35), (.80, .60), (1.0, 1.85), (HIT, 2.75), (1.28, 2.85), (1.50, 1.3), (1.68, .35))
+        heel = .30 * smooth((t - .74) / .14) * (1 - smooth((t - 1.40) / .2))
+        p.stand('l', LEFT, heel, pivot)
+        up = smooth((t - .70) / .12)
+        down = smooth((t - 1.50) / .20)
+        if t < .70:
+            p.stand('r', RIGHT, .35 + .45 * smooth((t - .56) / .14), -.75, V(-.45, -1, 0))
+        else:
+            q = Figure(rig, root, back, hip_twist=turn, chest_twist=chest, arch=-.03)
+            q.stand('r', RIGHT, .80, -.75, V(-.45, -1, 0))
+            a, c = q.j, None
+            step = lambda n, k: (a[n] - a[k]).unit()
+            off = (step('calf_r', 'thigh_r'), step('foot_r', 'calf_r'))
+            goal = base.at(INTO['roundhouse'] + t - land)['joints']
+            q.stand('r', V(goal['ball_r'].x, goal['ball_r'].y, 0), .15, -.35)
+            on = (step('calf_r', 'thigh_r'), step('foot_r', 'calf_r'))
+            # The knee leads round with the heel tucked behind it, the shin follows level, and the leg
+            # goes on through the target before it folds again.
+            thigh = flow(t, (.70, off[0]), (.88, round_to(-64, .12)), (1.00, round_to(-38, .36)), (1.08, round_to(-12, .48)),
+                         (HIT, round_to(8, .50)), (1.23, round_to(32, .50)), (1.36, round_to(14, .24)),
+                         (1.54, V(-.25, -.80, -.45)), (1.70, on[0]))
+            shin = flow(t, (.70, off[1]), (.88, round_to(-172, -.12)), (1.00, round_to(-112, .08)), (1.08, round_to(-52, .26)),
+                        (HIT, round_to(0, .38)), (1.23, round_to(30, .38)), (1.36, round_to(-70, -.10)),
+                        (1.54, V(-.15, .30, -.94)), (1.70, on[1]))
+            # The foot is pointed and its top faces the way it travels.
+            way = math.atan2(shin.x, -shin.y)
+            swing = bump(t, .80, 1.0, 1.50) if t < 1.0 else 1 - smooth((t - 1.36) / .16)
+            toes = mix(flow(t, (.70, V(-.60, -.45, -.75)), (.90, V(-.75, .30, -.55)), (1.38, V(-.75, .10, -.60)),
+                            (1.54, V(-.30, -.60, -.70)), (1.70, V(-.34, -.94, -.10))), shin.unit(), swing)
+            instep = mix(flow(t, (.70, V(-.3, -.7, .7)), (.90, V(-.5, -.75, .3)), (1.38, V(.2, -.9, .3)), (1.54, V(-.1, -.7, .7)),
+                              (1.70, Z)), V(math.cos(way), math.sin(way), .1), swing)
+            p.limb('r', thigh, shin, toes, instep)
+            p.clear('r')
+        for side, s in SIDES:
+            face = p.j['head']
+            guard = face + rotate(m.rz(chest * .8), V(.085 * s, -.20 if s > 0 else -.15, -.10))
+            if s < 0:
+                # The kicking side's arm swings down past the hip as the leg goes up.
+                sh = p.j['upperarm_r']
+                w = smooth((t - .80) / .26) * (1 - smooth((t - 1.24) / .26))
+                guard = mix(guard, sh + V(-.16, .22, -.42), w)
+                along = slerp(V(.15, -.35, 1), V(-.1, .35, -.9), w)
+                p.hand(side, guard, V(-.7, .3, -.7), along, V(.9, -.2, .2), 1.0)
+            else:
+                p.hand(side, guard, rotate(m.rz(chest), V(.5, -.25, -1)), V(-.1, -.25, 1), rotate(m.rz(chest), V(-1, .1, 0)), 1.0)
+        return p.frame()
+
+    def frame(t):
+        s = fighter(t)
+        if t < 1.7:
+            return s
+        goal = base.at(INTO['roundhouse'] + t - land)
+        return settle(rig, s, goal, smooth((t - 1.70) / .5), dict(l=hop(t, 1.76, 2.06, .07), r=(1, 0)))
+
+    return frame, land
+
+
+GRAVITY = V(0, 0, -9.81)
+
+
+def mass(j):
+    """The body's centre of mass, from its joints."""
+    parts = [(.14, j['pelvis']), (.25, j['spine_03']), (.13, j['spine_05']), (.08, j['head'])]
+    for side, _ in SIDES:
+        hip, knee, ankle = (j[n + side] for n in ('thigh_', 'calf_', 'foot_'))
+        shoulder, elbow, wrist = (j[n + side] for n in ('upperarm_', 'lowerarm_', 'hand_'))
+        parts += [(.10, mix(hip, knee, .45)), (.046, mix(knee, ankle, .45)), (.014, j['ball_' + side]),
+                  (.027, mix(shoulder, elbow, .45)), (.023, mix(elbow, wrist, .7))]
+    total = sum(w for w, _ in parts)
+    out = V(0, 0, 0)
+    for w, p in parts:
+        out = out + p * (w / total)
+    return out
+
+
+def ease_pose(rig, a, b, w):
+    """One pose turning into another, bone by bone, about the hips."""
+    return dict(joints=blend_dirs(rig, a['joints'], b['joints'], w),
+                headR=ortho([mix(p, q, w) for p, q in zip(a['headR'], b['headR'])]),
+                footUpL=slerp(a['footUpL'], b['footUpL'], w), footUpR=slerp(a['footUpR'], b['footUpR'], w), propM=None)
+
+
+def turned(s, turn, about, to):
+    """The whole body turned about a point, which moves to `to`."""
+    return dict(joints={k: to + rotate(turn, q - about) for k, q in s['joints'].items()}, headR=m.mm(turn, s['headR']),
+                footUpL=rotate(turn, s['footUpL']), footUpR=rotate(turn, s['footUpR']), propM=None)
+
+
+def airborne(rig, t, off, on, a, b, shapes, turn=None):
+    """Off the floor, nothing but gravity moves the centre of mass. `a` and `b` are the poses it leaves
+    and lands in. Each shape is (from, to, pose), and `turn` is the body's rotation at `t`."""
+    s = a
+    for start, end, pose in shapes:
+        s = ease_pose(rig, s, pose, smooth((t - start) / (end - start)))
+    T, now = on - off, t - off
+    ca, cb = mass(a['joints']), mass(b['joints'])
+    speed = (cb - ca) * (1 / T) - GRAVITY * (T / 2)
+    return turned(s, turn or m.rx(0), mass(s['joints']), ca + speed * now + GRAVITY * (now * now / 2))
+
+
+def leap(rig, base, into, land, off, on, out, crouch, arms, landed, shapes, turn):
+    """A two-foot jump: a dip and an arm swing, the flight, and the landing in the base motion's stance.
+    `out` is where each foot leaves from, `arms(t)` each hand's direction from its shoulder and its reach."""
+
+    def ground(t):
+        back = key(t, (.45, .04), (crouch, .52), (off - .10, .14), (off, -.03))
+        far = mix(out['l'], out['r'], .5)
+        root = flow(t, (.45, far + V(0, .10, .955)), (crouch, far + V(0, .22, .66)), (off - .10, far + V(0, .13, .88)),
+                    (off, far + V(0, .015, 1.075)))
+        p = Figure(rig, root, back, arch=-.04)
+        p.gaze(0, .3 * back)
+        for side, s in SIDES:
+            p.stand(side, out[side], .95 * smooth((t - (off - .13)) / .13), .10 * s)
+        return p
+
+    def swing(p, t):
+        for side, s in SIDES:
+            way, reach, palm = arms(t, side, s)
+            p.hand(side, p.j['upperarm_' + side] + way.unit() * reach, V(.6 * s, .5, -.3), None, palm, .35)
+        return p.frame()
+
+    def down(t):
+        """Landing: on the balls of the feet, then the hips and knees give."""
+        goal = base.at(into + t - land)['joints']
+        k = t - on
+        root = flow(k, (0, V(0, goal['pelvis'].y - .02, .95)), (.09, V(0, .06, .80)), (.20, V(0, .10, .70)), (.5, V(0, .06, .80)))
+        p = Figure(rig, root, key(k, (0, .14), (.12, .40), (.24, .46), (.5, .30)), arch=-.04)
+        p.gaze(0, .12)
+        for side, s in SIDES:
+            p.stand(side, landed(side, s, goal), .45 * (1 - smooth(k / .07)), .10 * s)
+        return swing(p, t)
+
+    def frame(t):
+        if t < off:
+            return swing(ground(t), t)
+        if t < on:
+            return airborne(rig, t, off, on, swing(ground(off), off), down(on), [*shapes, (on - .14, on, down(on))], turn(t))
+        return down(t)
+
+    return frame
+
+
+def back_tuck(rig, base):
+    """Gymnastics: a standing back tuck. Arms swing, the jump goes straight up, the knees come to the
+    chest and carry the body over, and it opens to land on its feet."""
+    land, off, on = 2.25, 1.0, 1.69
+    into = INTO['back_tuck']
+
+    def arms(t, side, s):
+        a = key(t, (.45, 1.2), (.62, .1), (.80, -2.2), (.90, -.9), (off, 1.42), (1.5, 1.0), (on, .15), (1.9, .25))
+        return V(.22 * s, -math.cos(a), math.sin(a)), .515, V(-s, 0, 0)
+
+    tuck = Figure(rig, V(0, 0, 0), .62, arch=.10)
+    tuck.gaze(0, .75)
+    for side, s in SIDES:
+        thigh, shin = V(.16 * s, -.84, .54), V(-.04 * s, .42, -.90)
+        tuck.limb(side, thigh, shin, V(0, -.30, -.95), V(0, -.95, .3))
+        knee = tuck.j['calf_' + side]
+        tuck.hand(side, knee + shin.unit() * .13 + V(.055 * s, -.055, 0), V(.8 * s, .2, -.5), V(-.25 * s, -.35, -.9), V(-.5 * s, .85, 0), .6)
+
+    def turn(t):
+        u = (t - off) / (on - off)
+        return m.rx(-key(u, (0, 0), (.15, .52), (.31, 1.68), (.5, 3.12), (.69, 4.56), (.86, 5.76), (1, 2 * math.pi)))
+
+    jump = leap(rig, base, into, land, off, on, dict(l=V(.12, -.38, 0), r=V(-.12, -.38, 0)), .80, arms,
+                lambda side, s, goal: V(goal['ball_' + side].x, goal['ball_' + side].y, 0),
+                [(off + .04, off + .24, tuck.frame()), ], turn)
+
+    def frame(t):
+        s = jump(t)
+        return s if t < on + .12 else settle(rig, s, base.at(into + t - land), smooth((t - on - .12) / .4), dict(l=(1, 0), r=(1, 0)))
+
+    return frame, land
+
+
+def over_water(y):
+    """The deck ends at y 0. Past its edge there is no floor to stand on."""
+    return 0 if y > -.05 else -9
+
+
+def streamlined(rig):
+    """One straight line from the hands to the toes, stood upright: each dive turns it over."""
+    p = Figure(rig, V(0, 0, 0), .05, arch=.03)
+    p.gaze(0, .10)
+    for side, s in SIDES:
+        down = V(-.075 * s, .02, -1)
+        p.limb(side, down, down, V(0, -.22, -.97), V(0, -1, .2))
+        p.hand(side, p.j['upperarm_' + side] + V(-.24 * s, -.04, 1).unit() * .525, V(.8 * s, .4, 0), V(-.10 * s, 0, 1), V(0, -1, 0), .1)
+    return p.frame()
+
+
+def splash(t, entry, water, y, high):
+    """It waits under the water, comes up where the hands go in, and falls back."""
+    k = t - entry
+    up = smooth(k / .09) * (1 - smooth((k - .13) / .26))
+    # Before and after it is far below, so it doesn't show where the water fades out.
+    down = .75 + 6 * (1 - smooth((k + .1) / .05) * (1 - smooth((k - .39) / .05)))
+    return m.transform((X, Y, Z), V(0, y, water - down + (down + high) * up))
+
+
+def through_one_hole(s, before, k, way):
+    """In the water the body follows its hands: from the pose `s` it slides along its own length, `way`,
+    for `k` seconds, starting at the speed it fell in with."""
+    fell = (mass(s['joints']) - mass(before['joints'])) * FPS
+    along = way.unit() * (max(0, fell.dot(way.unit())) * k + 4.9 * k * k)
+    return {**s, 'joints': {name: q + along for name, q in s['joints'].items()}}
+
+
+def platform_dive(rig, base):
+    """Diving: a forward dive in pike. Off both feet, the hands go to the toes at the top, the body opens
+    out and goes in hands first."""
+    WATER, off, on = -1.7, .74, 1.60
+    toes = dict(l=V(.075, .045, 0), r=V(-.075, .045, 0))
+
+    def ground(t):
+        back = key(t, (.40, .20), (.57, .50), (.66, .30), (off, .10))
+        root = flow(t, (.40, V(0, .16, .88)), (.57, V(0, .20, .70)), (.66, V(0, .13, .86)), (off, V(0, -.02, 1.07)))
+        p = Figure(rig, root, back, arch=-.03)
+        p.gaze(0, .15)
+        a = key(t, (.40, .9), (.57, -.35), (.66, .7), (off, 1.40))
+        for side, s in SIDES:
+            p.stand(side, toes[side], .95 * smooth((t - (off - .12)) / .12), .08 * s)
+            p.hand(side, p.j['upperarm_' + side] + V(.16 * s, -math.cos(a), math.sin(a)).unit() * .515, V(.6 * s, .5, -.3), None,
+                   V(-s, 0, 0), .15)
+        return p.frame()
+
+    pike = Figure(rig, V(0, 0, 0), 2.05, arch=.10)
+    pike.gaze(0, 1.75)
+    for side, s in SIDES:
+        down = V(-.06 * s, -.02, -1)
+        pike.limb(side, down, down, V(0, -.35, -.94), V(0, -1, .3))
+        pike.hand(side, pike.j['upperarm_' + side] + V(-.06 * s, .42, -.80).unit() * .52, V(.5 * s, -.6, .2), None, V(0, 1, 0), .1)
+    straight = streamlined(rig)
+    reach = max(q.z for q in straight['joints'].values()) - mass(straight['joints']).z
+    entry = turned(straight, m.rx(0), mass(straight['joints']), V(0, -1.35, WATER + reach))
+    T = on - off
+
+    def frame(t):
+        if t > on:
+            s = through_one_hole(frame(on), frame(on - 1 / FPS), t - on, V(0, 0, -1))
+        elif t < off:
+            s = ground(t)
+        else:
+            u = (t - off) / T
+            turn = key(u, (0, 0), (.22, .04), (.42, .28), (.60, 1.05), (.78, 2.25), (.92, 3.04), (1, math.pi))
+            s = airborne(rig, t, off, on, ground(off), entry, [(off + .02, off + .42 * T, pike.frame()), (off + .52 * T, off + .90 * T, straight)], m.rx(turn))
+        return {**s, 'propM': splash(t, on, WATER, -1.38, .02)}
+
+    frame.floor = over_water
+    return frame, AWAY
+
+
+def block_dive(rig, base):
+    """Swimming: a track start. Hands on the block's edge, both legs drive, and the body stretches out flat
+    over the water and slides in behind the hands."""
+    WATER, off, on = -.75, 1.16, 1.62
+    front, rear = V(.10, .045, 0), V(-.10, .44, 0)
+
+    def ground(t):
+        # On the block the hips sit level with the shoulders, no higher.
+        back = key(t, (.40, 1.58), (.68, 1.61), (.95, 1.45), (off, 1.12))
+        root = flow(t, (.40, V(0, .28, .62)), (.68, V(0, .31, .61)), (.84, V(0, .17, .67)), (1.0, V(0, -.13, .75)), (off, V(0, -.60, .73)))
+        p = Figure(rig, root, back, arch=.06 - .10 * smooth((t - .8) / .3))
+        p.gaze(0, key(t, (.40, 1.25), (.70, 1.15), (.95, .75), (off, .90)))
+        p.stand('l', front, .08 + 1.12 * smooth((t - .92) / (off - .92)), .05, V(.12, -1, .1))
+        # The back foot goes first, and trails.
+        gone = smooth((t - .92) / (off - .92))
+        p.stand('r', rear + V(0, -.26, .36) * gone, .75 + .60 * smooth((t - .80) / .3), -.05, V(-.12, -1, .1))
+        for side, s in SIDES:
+            hold = V(.19 * s, -.045, .11)
+            sh = p.j['upperarm_' + side]
+            out = smooth((t - .80) / (off - .80))
+            wrist = mix(hold, sh + V(-.05 * s * out, -1, .12 - .5 * (1 - out)).unit() * .52, smooth((t - .76) / .16))
+            p.hand(side, wrist, V(.8 * s, .3, .2), slerp(V(0, -.15, -1), V(0, -1, .1), out), slerp(V(0, 1, 0), V(0, 0, -1), out), .5 * (1 - out) + .1)
+        return p.frame()
+
+    straight = streamlined(rig)
+    dip, start = .68, 1.05
+    tilt = math.pi / 2 + dip
+    reach = max(q.z for q in straight['joints'].values()) - mass(straight['joints']).z
+    leaning = turned(straight, m.rx(start), mass(straight['joints']), V(0, 0, 0))
+    entry = turned(straight, m.rx(0), mass(straight['joints']), V(0, -2.50, WATER + reach * math.sin(dip)))
+    T = on - off
+
+    def frame(t):
+        if t > on:
+            s = through_one_hole(frame(on), frame(on - 1 / FPS), t - on, V(0, -math.cos(dip), -math.sin(dip)))
+        elif t < off:
+            s = ground(t)
+        else:
+            u = (t - off) / T
+            turn = key(u, (0, start), (.25, 1.22), (.5, 1.50), (.75, 1.85), (1, tilt)) - start
+            s = airborne(rig, t, off, on, ground(off), entry, [(off, off + .45 * T, leaning)], m.rx(turn))
+        return {**s, 'propM': splash(t, on, WATER, -2.50 - reach * math.cos(dip) + .04, 0)}
+
+    frame.floor = over_water
+    return frame, AWAY
+
+
+ARM = ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky')
+
+
+def arm_names(rig, side):
+    return {k for k in rig.order if k.endswith('_' + side) and any(n in k for n in ARM)}
+
+
+def dive_flat(rig, base, start, pace, off, on, phase):
+    """A run into a full-length dive: off the right foot, flat out, down on the chest and thighs together,
+    and sliding on. `start` is where the hips are at 0. Returns the pose at `t`, arms still the run's."""
+    run = Runner()
+    level(run.rig, base)
+    RATE, GRIP = .9, 6.5
+
+    def flat(lift, legs, eyes):
+        p = Figure(rig, V(0, 0, .125), math.pi / 2 - lift, arch=-.10 - lift)
+        p.gaze(0, eyes)
+        for side, s in SIDES:
+            p.limb(side, V(.07 * s, 1, -.05 + legs * .15), V(.02 * s, 1, .06 + legs * (1.2 if s > 0 else .8)), V(0, 1, -.15 + legs), V(0, -.1, -1))
+            p.hand(side, p.j['upperarm_' + side] + V(.05 * s, -.52, 0), V(.8 * s, .2, -.3), V(0, -1, 0), V(0, 0, -1), .2)
+        return p.frame()
+
+    def strides(t):
+        return run.at(phase + (t - off) * RATE, start - pace * t, pace / RATE, .04 * smooth((t - off + .3) / .3))
+
+    LEAN = .95
+    left = strides(off)
+    fly = turned(flat(.10, .05, .95), m.rx(-LEAN), V(0, 0, 0), V(0, 0, 0))
+    down = flat(.06, .02, .80)
+    far = mass(left['joints']).y - mass(down['joints']).y
+    T = on - off
+    hit = turned(down, m.rx(0), V(0, 0, 0), V(0, far - pace * .94 * T, 0))
+
+    def at(t):
+        if t < off:
+            return strides(t)
+        k = t - on
+        if k < 0:
+            u = 1 + k / T
+            turn = key(u, (0, 0), (.3, .28), (.65, .78), (1, LEAN))
+            level_now = turned(down, m.rx(-LEAN), V(0, 0, 0), V(0, 0, 0))
+            return airborne(rig, t, off, on, left, hit, [(off, off + .55 * T, fly), (on - .35 * T, on, level_now)], m.rx(turn))
+        # The legs whip up a little as the body stops falling, and the grass slows the slide.
+        pose = flat(.06, .02 + .30 * bump(k, 0, .11, .42), .80)
+        slid = min(k, pace / GRIP)
+        return turned(pose, m.rx(0), V(0, 0, 0), V(0, hit['joints']['pelvis'].y - pace * .94 * slid + GRIP * slid * slid / 2, 0))
+
+    return at
+
+
+def reached(rig, f, side, wrist, pole, along, palm, grip, w=1):
+    """Pose `f` with one arm sent to `wrist`, by `w`."""
+    p = m.Pose.__new__(m.Pose)
+    p.rig, p.j = rig, dict(f['joints'])
+    p.hand(side, wrist, pole, along, palm, grip)
+    f['joints'] = blend_dirs(rig, f['joints'], p.j, w, arm_names(rig, side))
+
+
+def try_dive(rig, base):
+    """Rugby: the ball in two hands all the way, a dive for the corner, and the ball pressed down over the
+    try line."""
+    off, on, pace, R = .92, 1.40, 5.3, .09
+    at = dive_flat(rig, base, 5.95, pace, off, on, .165)
+
+    def frame(t):
+        f = at(t)
+        j = f['joints']
+        chest = (j['upperarm_l'] + j['upperarm_r']) * .5
+        c = chest + flow(t, (.3, V(0, -.27, -.23)), (off - .10, V(0, -.27, -.21)), (off + .10, V(0, -.42, -.05)), (off + .28, V(0, -.50, .02)), (on, V(0, -.50, -.10)), (3, V(0, -.50, -.10)))
+        down = smooth((t - on + .10) / .11)
+        c = V(c.x * (1 - down), c.y, max(R + .004, mix(c, V(c.x, c.y, R + .004), down).z))
+        # Point up in the run, along the arms in the dive.
+        d = flow(t, (.3, V(0, -.62, .78)), (off - .08, V(0, -.70, .70)), (off + .22, V(0, -1, .10)), (on, V(0, -1, 0)), (3, V(0, -1, 0))).unit()
+        for side, s in SIDES:
+            out = X * s
+            reached(rig, f, side, c + out * (R + .054) - d * .050, V(1.1 * s, .3, .1 - .8 * (1 - down)), d + out * -.42, out * -1, 0)
+        side = X
+        f['propM'] = m.transform(m.matrix((side, d.cross(side), d)), c)
+        return f
+
+    return frame, AWAY
+
+
+def layout_grab(rig, base):
+    """Ultimate: the disc comes from behind, spinning, passes the runner's shoulder and sinks ahead. They
+    dive flat out and take it by the rim just off the grass."""
+    off, on, pace = .92, 1.40, 5.4
+    grab = on - .07
+    at = dive_flat(rig, base, 5.95, pace, off, on, .165)
+
+    def arms(t, under=None):
+        f = at(t)
+        j = f['joints']
+        sh = j['upperarm_r']
+        w = smooth((t - off + .06) / .26)
+        far = flow(t, (off, V(.02, -.40, .20)), (off + .30, V(.04, -.535, .06)), (grab, V(.05, -.54, .02)), (on + .06, V(.05, -.53, -.10)), (3, V(.05, -.53, -.10)))
+        wrist = sh + far
+        # The hand comes in level with the disc, from behind its rim, never down through it.
+        if under is not None:
+            wrist = mix(wrist, V(wrist.x, wrist.y, under), smooth((t - grab + .24) / .16))
+        wrist = V(wrist.x, wrist.y, max(wrist.z, .055))
+        reached(rig, f, 'r', wrist, V(-.6, .2, -.6), V(.05, -1, .06), V(-.31, .05, .95), .30, w)
+        # The other arm goes out ahead and lower, to take the landing.
+        sh = j['upperarm_l']
+        low = sh + flow(t, (off, V(.10, -.36, -.10)), (off + .30, V(.17, -.44, -.14)), (on, V(.20, -.42, -.12)), (3, V(.20, -.42, -.12)))
+        low = V(low.x, low.y, max(low.z, .045))
+        reached(rig, f, 'l', low, V(.9, .2, .3), V(.05, -1, .02), V(0, .1, -1), .15, w)
+        return f
+
+    def held(f):
+        j = f['joints']
+        knuckle = j['middle_01_r']
+        return knuckle + V(0, -.118, .020)
+
+    mark = held(arms(grab))
+    below = mark.z - arms(grab)['joints']['hand_r'].z
+    # Faster than the runner until the end, when it floats and they catch it up. It keeps to the camera's
+    # side of them, clear of the body.
+    flown = lambda t: mark + flow(t, (.50, V(-.42, 7.7, 1.58)), (.60, V(-.41, 5.98, 1.57)), (.70, V(-.39, 4.62, 1.53)), (.80, V(-.34, 3.55, 1.45)),
+                                  (.90, V(-.24, 2.68, 1.27)), (1.0, V(-.12, 1.94, .97)), (1.1, V(-.03, 1.32, .62)), (1.2, V(0, .74, .30)), (grab, V(0, 0, 0)))
+
+    def frame(t):
+        a = grab - t
+        f = arms(t, flown(t).z - below if a > 0 else None)
+        flat = m.mm(m.mm(m.rx(-.05), m.ry(-.30 - .15 * smooth(a / .5))), m.rz(6 * clamp(a, 0, .8)))
+        c = held(f) if a <= 0 else flown(t)
+        f['propM'] = m.transform(flat, c)
+        return f
+
+    return frame, AWAY
+
+
+def poms(s):
+    """A pom-pom in each fist, turning with the hand."""
+    out = dict(s)
+    for name, side in (('propM', 'r'), ('prop2M', 'l')):
+        j = s['joints']
+        wrist, knuckle = j['hand_' + side], j['middle_01_' + side]
+        z = (knuckle - wrist).unit()
+        x = j['index_01_' + side] - j['pinky_01_' + side]
+        x = (x - z * x.dot(z)).unit()
+        out[name] = m.transform(m.matrix((x, z.cross(x), z)), wrist + z * .085)
+    return out
+
+
+def toe_touch(rig, base):
+    """Cheer: a toe-touch jump. High V, the arms circle down, and at the top both legs lift out to the
+    hands with the toes pointed and the chest up. The feet land together."""
+    land, off, on = 2.25, .98, 1.60
+    into = INTO['toe_touch']
+
+    def arms(t, side, s):
+        way = flow(t, (.45, V(.50, -.12, .84)), (.60, V(.52, -.12, .82)), (.72, V(.80, -.30, .1)), (.84, V(.42, -.28, -.84)),
+                   (off, V(.72, -.28, .30)), (1.2, V(.93, -.33, -.05)), (on, V(.50, -.32, -.78)), (1.9, V(.34, -.38, -.75)))
+        return V(way.x * s, way.y, way.z), .522, V(0, -.3, -1)
+
+    top = Figure(rig, V(0, 0, 0), .10, arch=-.05)
+    top.gaze(0, .02)
+    for side, s in SIDES:
+        out = V(.90 * s, -.40, .17)
+        top.limb(side, out + V(0, 0, .02), out, out + V(0, 0, -.10), V(0, -.35, 1))
+        top.hand(side, top.j['upperarm_' + side] + V(.93 * s, -.36, -.02).unit() * .526, V(.2 * s, .5, -.6), None, V(0, -.3, -1), .35)
+
+    jump = leap(rig, base, into, land, off, on, dict(l=V(.065, -.14, 0), r=V(-.065, -.14, 0)), .82, arms,
+                lambda side, s, goal: V(.065 * s, goal['ball_' + side].y, 0), [(off + .03, off + .27, top.frame())], lambda t: None)
+
+    def frame(t):
+        s = jump(t)
+        if t > on + .12:
+            s = settle(rig, s, base.at(into + t - land), smooth((t - on - .12) / .45),
+                       dict(l=hop(t, 1.78, 1.98, .05), r=hop(t, 1.96, 2.18, .05)))
+        return poms(s)
+
+    return frame, land
+
+
+def double_leg(rig, base):
+    """Wrestling: a double-leg shot at nobody. From a staggered stance the chest drops low and forward with
+    the head up, the lead leg steps deep, the open hands go round where the legs would be and pull them
+    in, and the trail leg comes up outside and drives the body on and up."""
+    land, KNEE = 2.25, 1.08
+    start = dict(l=V(.20, 1.86, 0), r=V(-.17, 1.38, 0))
+    deep = V(-.16, .80, 0)
+    into = INTO['double_leg']
+
+    def shooter(t):
+        bent = key(t, (.5, .74), (.70, .84), (.88, 1.06), (KNEE, 1.02), (1.24, .92), (1.40, .74), (1.6, .40))
+        root = flow(t, (.45, V(0, 1.66, .74)), (.60, V(0, 1.62, .71)), (.76, V(0, 1.44, .55)), (.92, V(0, 1.06, .47)),
+                    (KNEE, V(-.02, .62, .45)), (1.20, V(-.03, .42, .47)), (1.34, V(-.02, .22, .55)), (1.6, V(0, .10, .60)))
+        goal = base.at(into + t - land)['joints']
+        up = V(goal['ball_l'].x, goal['ball_l'].y, 0)
+        side_on = key(t, (.5, -.12), (.95, -.10), (1.3, .10), (1.6, 0))
+
+        def pose(z):
+            p = Figure(rig, V(root.x, root.y, z), bent, hip_twist=side_on, chest_twist=side_on * .4, arch=-.10)
+            p.gaze(side_on * .3, .10)
+            # The lead foot: planted, a long low step, planted again, and up on its toes as the knee goes down.
+            k = smooth((t - .72) / .24)
+            heel = .30 * bump(t, .66, .76, .96) + 1.18 * smooth((t - .95) / .13)
+            p.stand('r', mix(start['r'], deep, k) + Z * (.07 * math.sin(math.pi * k)), heel, -.12, V(-.12, -1, -.35))
+            return p
+        # The knee rests on the mat and goes no lower.
+        z = root.z
+        if .95 < t < 1.28:
+            for _ in range(24):
+                if pose(z).j['calf_r'].z >= .062:
+                    break
+                z += .006
+            lo, hi = z - .006, z
+            for _ in range(12) if z > root.z else ():
+                mid = (lo + hi) / 2
+                lo, hi = (lo, mid) if pose(mid).j['calf_r'].z >= .062 else (mid, hi)
+            z = hi if z > root.z else z
+        p = pose(z)
+        # The trail leg pushes, then comes up and round to the outside.
+        off, on = .90, 1.24
+        k = (t - off) / (on - off)
+        push = .25 + .75 * smooth((t - .70) / .22)
+        if k <= 0:
+            p.stand('l', start['l'], push, .25, V(.2, -1, 0))
+        else:
+            q = clamp(k, 0, 1)
+            at = flow(q, (0, start['l']), (.35, V(.28, 1.30, .14)), (.7, V(.38, .42, .13)), (1, up))
+            p.stand('l', V(at.x, at.y, max(at.z, 0)), 1.0 * (1 - smooth(q / .8)), .25 - .05 * q, V(.25, -1, .1))
+        chest = p.j['spine_05']
+        for side, s in SIDES:
+            # Elbows in and hands open and apart in the stance, out wide at knee height, round behind the
+            # legs, then hauled in to the chest.
+            wrist = flow(t, (.5, chest + V(.20 * s, -.28, -.20)), (.76, chest + V(.24 * s, -.30, -.20)),
+                         (.94, V(.36 * s, chest.y - .36, .46)), (1.07, V(.37 * s, chest.y - .44, .42)),
+                         (1.20, V(.13 * s, chest.y - .46, .42)), (1.34, V(.07 * s, chest.y - .28, chest.z - .20)),
+                         (1.6, chest + V(.10 * s, -.25, -.22)))
+            wrap = smooth((t - 1.05) / .13)
+            p.hand(side, wrist, slerp(V(.45 * s, .75, -.6), V(1.0 * s, .15, -.1), smooth((t - .80) / .2)),
+                   slerp(V(.10 * s, -1, .15), V(-.95 * s, -.2, 0), wrap),
+                   slerp(V(-s, 0, -.25), V(-.2 * s, 1, 0), wrap), .12 + .5 * wrap)
+        return p.frame()
+
+    def frame(t):
+        s = shooter(t)
+        if t < 1.26:
+            return s
+        goal = base.at(into + t - land)
+        # No rest on the knee: the trail leg drives at once, and the lead foot steps through beside it.
+        return settle(rig, s, goal, smooth((t - 1.34) / .42), dict(l=(1, 0), r=hop(t, 1.26, 1.66, .10)))
+
+    return frame, land
+
+
+def trail_climb(rig, base):
+    """Cross country: off the flat and up a trail, short quick steps, driving the knees, and on out
+    of the picture still climbing."""
+    run, exit = Runner(), AWAY
+    level(run.rig, base)
+    RATE, PACE, START = .78, 4.15, 4.1
+    floor = hill(**TRAIL)
+
+    def frame(t):
+        # Leaning into the slope from the ankles, not folding at the waist.
+        lean = .16 * smooth((t - .35) / .5)
+        return run.at(.20 + t * RATE, START - PACE * t, PACE / RATE, lean, floor)
+
+    frame.floor = floor
+    return frame, exit
+
+
+# `VENUE.trail`: where the climb starts, how steep it is, and over how far it bends upward.
+TRAIL = dict(start=2.2, grade=.25, bend=.16)
+
+
+def hill(start, grade, bend):
+    return lambda y: grade * bend * math.log1p(math.exp(min(60, (start - y) / bend)))
+
+
 POSED = {
+    'trail_climb': (trail_climb, 'bodyweight_squat'),
+    'roundhouse': (roundhouse, 'bodyweight_squat'),
+    'back_tuck': (back_tuck, 'bodyweight_squat'),
+    'toe_touch': (toe_touch, 'bodyweight_squat'),
+    'platform_dive': (platform_dive, 'bodyweight_squat'),
+    'block_dive': (block_dive, 'bodyweight_squat'),
+    'double_leg': (double_leg, 'bodyweight_squat'),
+    'try_dive': (try_dive, 'lunge'),
+    'layout_grab': (layout_grab, 'lunge'),
     'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (touchdown, 'bodyweight_squat'),
     'clean_and_jerk': (clean_and_jerk, 'bodyweight_squat'),
 }
+
+
+# The base motion's time at the landing, for the posed moves that settle in it. The others leave.
+INTO = dict(clean_and_jerk=2.86, roundhouse=2.86, double_leg=2.86, back_tuck=2.86, toe_touch=2.86)
 
 
 # ---------------------------------------------------------------- assembling and checking
@@ -803,16 +2034,17 @@ DOWN = .0265   # a shoe's ball this low is on the floor
 SPREAD = 9     # frames over which a correction fades in or out
 
 
-def pin(rig, frames, land):
+def pin(rig, frames, land, floor=None):
     """Holds each foot still for as long as it is on the floor. From the landing on it stands where
-    the base motion has it."""
+    the base motion has it. `floor` is the ground's height along the run, where it isn't flat."""
+    floor = floor or (lambda y: 0)
     land = round(land * FPS) if land else len(frames)
     for side, _ in SIDES:
         name = 'ball_' + side
         at = [f['joints'][name] for f in frames]
         runs, start = [], None
         for i in range(len(at) + 1):
-            low = i < len(at) and at[i].z < DOWN
+            low = i < len(at) and at[i].z - floor(at[i].y) < DOWN
             if low and start is None:
                 start = i
             elif not low and start is not None:
@@ -820,7 +2052,7 @@ def pin(rig, frames, land):
                 start = None
         shift = [None] * len(at)
         for a, b in runs:
-            still = at[land] if b >= land else sorted(range(a, b + 1), key=lambda i: at[i].z)[0]
+            still = at[land] if b >= land else sorted(range(a, b + 1), key=lambda i: at[i].z - floor(at[i].y))[0]
             still = still if isinstance(still, V) else at[still]
             for i in range(a, b + 1):
                 shift[i] = V(still.x - at[i].x, still.y - at[i].y, 0) if i < land else V(0, 0, 0)
@@ -841,6 +2073,8 @@ def pin(rig, frames, land):
             if d.length() < 1e-5:
                 continue
             j = f['joints']
+            step = floor(j[name].y + d.y) - floor(j[name].y)
+            d += Z * (step if abs(step) < 1 else 0)   # not off the end of a deck
             hip, knee, foot = j['thigh_' + side], j['calf_' + side], j['foot_' + side]
             shoe = j[name] - foot
             knee, foot = m.ik(hip, foot + d, knee - hip, rig.length['calf_' + side], rig.length['foot_' + side])
@@ -850,7 +2084,7 @@ def pin(rig, frames, land):
 
 def assemble(rig, frame, land, leaves):
     play = round((land + (AFTER if leaves else TAIL)) * FPS)
-    frames = pin(rig, [ready(frame(i / FPS)) for i in range(play + 1)], None if leaves else land)
+    frames = pin(rig, [ready(frame(i / FPS)) for i in range(play + 1)], None if leaves else land, getattr(frame, 'floor', None))
     last, first = frames[-1], frames[0]
     for i in range(1, CLOSE):
         w = smooth(i / CLOSE)
@@ -875,7 +2109,7 @@ ENCODE = """
 import { writeFileSync } from 'node:fs'
 import { base64Module, defaultPlan, encodeMotion, JOINT_ORDER, PARENT, norm, sub } from './scripts/exercise-figure/motion-codec.mjs'
 import { base64ToBytes, decodeMotion, createFrameInputs, sampleMotion } from './lib/exerciseFigure/motion'
-const [name, land, base, into, tol, after] = process.argv.slice(1)
+const [name, land, base, into, tol, after, water] = process.argv.slice(1)
 const clip = JSON.parse(await Bun.stdin.text())
 const { frames } = clip
 const { bytes } = encodeMotion(clip, { tol: Number(tol), plan: defaultPlan(clip) })
@@ -888,12 +2122,14 @@ for (let i = 0; i <= Math.round(end * fps); i++) {
   sampleMotion(motion, i / fps, s)
   for (const j of JOINT_ORDER) { const e = 1000 * norm(sub(frames[i].joints[j], s.joints[j])); if (e > worst[0]) worst = [e, j]; finite &&= s.joints[j].every(Number.isFinite) }
   for (const k of ['propM', 'prop2M']) if (frames[i][k]) prop = Math.max(prop, 1000 * norm(sub(at(frames[i][k]), at(s[k]))))
-  for (const [ball, up] of [[s.joints.ball_l, s.footUpL], [s.joints.ball_r, s.footUpR]]) { const z = 1000 * (ball[2] - up[2] * .0075); if (z < sole[0]) sole = [z, i / fps] }
+  // Past the deck's edge a dive has no floor.
+  const floor = (j) => !water || s.joints[j][1] > -.05
+  for (const [ball, up] of [['ball_l', s.footUpL], ['ball_r', s.footUpR]].filter(([j]) => floor(j)).map(([j, up]) => [s.joints[j], up])) { const z = 1000 * (ball[2] - up[2] * .0075); if (z < sole[0]) sole = [z, i / fps] }
   if (i > 1) for (const j of ['pelvis', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'calf_l', 'calf_r', 'lowerarm_l', 'lowerarm_r']) {
     const a = frames[i - 2].joints[j], b = frames[i - 1].joints[j], c = frames[i].joints[j]
     const q = 100 * norm(a.map((v, k) => c[k] - 2 * b[k] + v)); if (q > jerk[0]) jerk = [q, j, i / fps]
     if (j.startsWith('foot')) { const n = j.replace('foot', 'ball'), p = frames[i - 1].joints[n], r = frames[i].joints[n]
-      if (Math.max(p[2], r[2]) < .013) { const d = 100 * Math.hypot(r[0] - p[0], r[1] - p[1]); if (d > slide[0]) slide = [d, n, i / fps] } }
+      if (floor(n) && Math.max(p[2], r[2]) < .013) { const d = 100 * Math.hypot(r[0] - p[0], r[1] - p[1]); if (d > slide[0]) slide = [d, n, i / fps] } }
   }
 }
 let join = null
@@ -911,7 +2147,9 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
+TOL = dict(lacrosse_shot=.0014, slap_shot=.0014, field_hockey_hit=.0014, golf_drive=.003,
+           cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023,
+           clean_and_jerk=.0008, layout_grab=.0016, trail_climb=.0013, back_tuck=.0015, toe_touch=.0015)
 
 
 def main():
@@ -932,15 +2170,16 @@ def main():
             print(name, 'moved', [round(c, 3) for c in reel.move])
         else:
             frame, land = POSED[name][0](base.rig, base)
-            into = 2.86 if name == 'clean_and_jerk' else None
-        rig = base.rig if spec or into else Runner().rig
+            into = INTO.get(name)
+        rig = base.rig
         frames = assemble(rig, frame, land, into is None)
         camera = dict(right=(0, -1, 0), dir=(-1, 0, 0), up=(0, 0, 1), uc=0, zc=1.2, ortho=4, aspect=1)
         # The file only says "a ball-like prop": the player knows each sport's equipment.
         consts = dict(clip=name, fps=FPS, prop='medball' if frames[0]['propM'] else None, camera=camera)
         if 'prop2M' in frames[0]:
             consts['prop2'] = 'medball'
-        subprocess.run(['bun', '-e', ENCODE, name, str(land), base_name, str(into or ''), str(TOL.get(name, .0008)), str(TAIL if into else AFTER)],
+        subprocess.run(['bun', '-e', ENCODE, name, str(land), base_name, str(into or ''), str(TOL.get(name, .0008)), str(TAIL if into else AFTER),
+                        'water' if getattr(frame, 'floor', None) is over_water else ''],
                        input=json.dumps(dict(name=name, consts=consts, frames=frames), allow_nan=False), text=True, cwd=REPO, check=True)
 
 

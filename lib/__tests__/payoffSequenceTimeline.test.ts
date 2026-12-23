@@ -2,6 +2,7 @@ import {
   PAYOFF_PHASES,
   PAYOFF_TIMES,
   createPayoffSequencePlayer,
+  type PayoffSequencePlayer,
 } from '../exerciseFigure/chalk/payoffSequence'
 import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
@@ -9,6 +10,7 @@ import {
   CASES,
   ATHLETES,
   LEAVERS,
+  LIERS,
   faded,
   play,
   playTo,
@@ -16,13 +18,16 @@ import {
   yaw,
   slot,
   shown,
+  waterAt,
 } from './support/payoff'
 
 /**
  * Every bone stays a rotation, and the hips never jump on screen. Someone who sprints out of the
  * picture crosses it at up to 7.4 m/s, or 0.124 m a frame.
  */
-function watchBody(leaves: boolean) {
+function watchBody(player: PayoffSequencePlayer, sport: string) {
+  const leaves = LEAVERS.includes(sport)
+  const lowest = LIERS.includes(sport) ? 0.1 : 0.3
   const pelvis = JOINT_NAMES.indexOf('pelvis') * 16
   let last: number | null = null
   let step = 0
@@ -43,12 +48,13 @@ function watchBody(leaves: boolean) {
         step = Math.max(step, Math.abs(at - last) / (running ? 0.13 : 0.05))
       }
       last = at
-      low = Math.min(low, z)
+      // Under the water is where a dive goes.
+      if (waterAt(player, b) === -Infinity) low = Math.min(low, z)
     },
     wrong: () => ({
       skewed: skew > 1e-5,
       jumped: step > 1,
-      sunk: !(low > 0.3),
+      sunk: !(low > lowest),
     }),
   }
 }
@@ -96,7 +102,7 @@ describe('payoff timeline', () => {
         const { glow } = player.getInk()
         if (!(glow >= 0 && glow <= 1)) bad ??= `${label} glow ${glow}`
       }
-      const body = watchBody(LEAVERS.includes(sport))
+      const body = watchBody(player, sport)
       const tail = athlete === 'female' ? watchTail() : null
       const opening = check('open')
       let t = play(player, 0, 8, (block, at) => {
@@ -127,18 +133,21 @@ describe('payoff timeline', () => {
     }
   )
 
-  it('keeps the ponytail calm when a move is tapped again while it plays', () => {
-    for (const [, sport, categoryId] of CASES)
+  it.each(CASES)(
+    '%s keeps the ponytail calm when its move is tapped again while it plays',
+    (_chain, sport, categoryId) => {
       for (const tap of [2.65, 3.2]) {
         const player = createPayoffSequencePlayer({ sport, categoryId, athlete: 'female' })
         const t = playTo(player, tap)
         player.selectPhase('sharpen')
         const tail = watchTail()
         play(player, t, 0.6, (b) => tail.see(b))
-        expect([sport, tap, tail.wrong().whipped]).toEqual([sport, tap, false])
+        expect([tap, tail.wrong().whipped]).toEqual([tap, false])
       }
-    // About a second alone, but it has passed 5 s on a busy Mac.
-  }, 30_000)
+    },
+    // Well under a second a sport alone, but a busy Mac has passed 5 s.
+    30_000
+  )
 
   it('films the dunk from the front of the board and never shows its back', () => {
     const player = createPayoffSequencePlayer({ sport: 'basketball' })

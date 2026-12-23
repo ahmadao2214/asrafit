@@ -87,6 +87,20 @@ it('names the move of every sport that has its own, with a season or not', () =>
     baseball: 'Send it over the fence.',
     softball: 'Send it over the fence.',
     badminton: 'Smash it down.',
+    'ultimate-frisbee': 'Lay out and grab it.',
+    rugby: 'Dive and ground it.',
+    swimming: 'Push long off the block.',
+    diving: 'Jump high, then fold.',
+    cheerleading: 'Jump and hit your toe touch.',
+    gymnastics: 'Swing, jump and tuck.',
+    wrestling: 'Shoot, then drive up.',
+    'martial-arts': 'Turn your hip over.',
+    'cross-country': 'Drive up the hill.',
+    golf: 'Split the fairway.',
+    cricket: 'Drive it through the covers.',
+    'field-hockey': 'Rattle the backboard.',
+    'ice-hockey': 'Rip the slap shot.',
+    lacrosse: 'Fire it top corner.',
   }
   for (const endsInTime of [true, false])
     expect(
@@ -106,8 +120,8 @@ it('has a line of its own for exactly the sports with a move of their own', () =
 
 it('names the first event under Sharpen only when the plan ends before it', () => {
   expect(payoffCueLine('basketball', 'sharpen', false)).toBe('Take it to the rim.')
-  expect(payoffCueLine('swimming', 'sharpen', true)).toBe('Take it to your first meet.')
-  expect(payoffCueLine('swimming', 'sharpen', false)).toBe('Bring it to game speed.')
+  expect(payoffCueLine('racquetball', 'sharpen', true)).toBe('Take it to your first game.')
+  expect(payoffCueLine('racquetball', 'sharpen', false)).toBe('Bring it to game speed.')
 })
 
 describe('buildPhaseSpecs', () => {

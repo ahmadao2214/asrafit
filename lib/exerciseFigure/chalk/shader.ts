@@ -50,7 +50,8 @@ function apparatusPaint(scheme: Scheme): string {
 }
 
 /**
- * Paint for materials 17..27, sRGB: seven balls and their marks, then wood, navy, white and cord.
+ * Paint for materials 17..28, sRGB: seven balls and their marks, then wood, navy, white, cord and
+ * a cricket ball's red.
  * The gear is painted as itself on both boards; only the cords take the board's pen.
  */
 function gearColours(scheme: Scheme): string {
@@ -72,12 +73,40 @@ function gearColours(scheme: Scheme): string {
     [navy, white],
     [white, ink],
     [night ? [0.8, 0.75, 0.68] : [0.46, 0.41, 0.37], ink],
+    [[0.72, 0.13, 0.12], white],
   ].flat()
   return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
 }
 
 // Cords are thinner than an outline, so they take none: 255 is a code no other surface writes.
-const CORD = ' if(m>26.5){return vec4f(col,1.);}\n'
+const CORD = ' if((m>26.5 && m<27.5) || m>42.5){return vec4f(col,1.);}\n'
+
+/** Paint for materials 40..47, sRGB: earth, grass, stone, water, its depths, a mat, its border and spray. */
+function placeColours(scheme: Scheme): string {
+  const rows =
+    scheme === 'chalkboard'
+      ? [
+          [0.52, 0.38, 0.26],
+          [0.45, 0.56, 0.33],
+          [0.56, 0.54, 0.5],
+          [0.25, 0.47, 0.6],
+          [0.1, 0.24, 0.35],
+          [0.18, 0.23, 0.32],
+          [0.72, 0.32, 0.19],
+          [0.87, 0.95, 0.98],
+        ]
+      : [
+          [0.71, 0.55, 0.39],
+          [0.38, 0.5, 0.26],
+          [0.62, 0.6, 0.56],
+          [0.5, 0.72, 0.82],
+          [0.33, 0.56, 0.69],
+          [0.72, 0.77, 0.84],
+          [0.93, 0.47, 0.3],
+          [0.7, 0.87, 0.94],
+        ]
+  return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
+}
 
 const GEAR_PAINT =
   () => /* wgsl */ `// The payoff sports' gear, by material from 17. A ball's marks are drawn per pixel. They soften
@@ -112,6 +141,12 @@ fn gearPaint(k:i32,q:vec3f)->vec3f{
   mark=smoothstep(.084-w,.084+w,z)*(1.-smoothstep(.1-w,.1+w,z));
  }
  return mix(base,select(day[2*k+1],night[2*k+1],dark),mark);
+}
+// The ground a sport is played on, by material from 40.
+fn placePaint(k:i32)->vec3f{
+ var night=${placeColours('chalkboard')};
+ var day=${placeColours('whiteboard')};
+ return select(day[k],night[k],paint.bg.w<.5);
 }
 `
 
@@ -200,7 +235,7 @@ fn grasp(pt:vec3f,anchor:vec3f)->vec3f{
    p+=u*max(0.,r+space-dot(d,u))*(1.-smoothstep(r+.009,r+.018,length(d)));
   }
  }
- return vec3f(p.xy,max(.0003,p.z));
+ return vec3f(p.xy,max(${gear ? 'select(.0003,-9.,scene.flags.x==3. && p.y<0.)' : '.0003'},p.z));
 }
 struct In {
  @location(0) point:vec4f, @location(1) normal:vec4f, @location(2) joints:vec4u,
@@ -265,7 +300,7 @@ fn deform(v:In)->Out{
   let tv=tailVertex(u32(v.point.x),u32(v.point.y),a);p=tv.p;n=tv.n;
   local=transpose(mat3x3f(a[0].xyz,a[1].xyz,a[2].xyz))*(p-a[3].xyz);
  }
- if(v.joints.x<55u){
+ ${gear ? '// Skates ride the feet while there is ice, and close up under the shoe as it comes down to the floor.\n if(v.joints.x==57u && v.joints.y<55u){p=vec3f(p.xy,max(p.z,0.))*step(.5,a[0].x);}\n' : ''}if(v.joints.x<55u){
   if(v.joints.w==1u || v.joints.w==2u){
    let center=vec4f(select(v.point.x,v.m0.x*.255-.128+sign(v.point.x)*.191,v.joints.w==2u),0.,v.point.z,1.);
    p=grasp(p,(xf*center).xyz);
@@ -292,14 +327,14 @@ fn deform(v:In)->Out{
     let q=abs(p.xy-scene.equipment[2][3].xy);
     if(all(q<=scene.dims.xy) && p.z>scene.dims.z-.025){level=scene.dims.z;}
    }
-   let bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
-   if(t>0.){
+   ${gear ? 'var' : 'let'} bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
+${gear ? '   if(scene.flags.x==3.){bend*=smoothstep(-.25,0.,sole.y);}\n' : ''}   if(t>0.){
     let h=v.point.z+.9605;
     p=sole+fwd*(cos(bend)*t-sin(bend)*h)+up*(sin(bend)*t+cos(bend)*h);
     let u=dot(n,up);let f=dot(n,fwd);
     n+=fwd*(cos(bend)*f-sin(bend)*u-f)+up*(sin(bend)*f+cos(bend)*u-u);
    }
-   p.z=max(p.z,level+.00035);
+${gear ? '   if(scene.flags.x==3.){level=select(0.,-9.,p.y<0.);}\n' : ''}   p.z=max(p.z,level+.00035);
   }
  }
  out.position=vec4f((dot(p,scene.right.xyz)-scene.right.w)*scene.up.w,(dot(p,scene.up.xyz)-scene.dir.w)*scene.up.w*scene.viewport.z,.5+${gear ? '.1' : '.125'}*dot(p,scene.dir.xyz),1.);
@@ -408,7 +443,7 @@ ${gear ? GEAR_PAINT() : ''}@fragment fn chalkCel(v:Out)->@location(0) vec4f {
   let i=min(6,i32(m+.5)-10);
   col=apparatusPaint(i);
   if(i==0){col=mix(col,apparatusPaint(1),1.-smoothstep(.036-stitchWidth,.036+stitchWidth,stitch));}
-${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
+${gear ? '  if(m>39.5){col=placePaint(i32(m+.5)-40);}else if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
  }else if(m<6.5){
   col=paint.trim.rgb*(.5+.55*shade)+.115*catchlight;
  }else if(m<7.5){

@@ -298,13 +298,13 @@ describe('First Run reveal', () => {
       ['soccer to its own move', 'soccer', null, 'Put it in the upper 90.'],
       [
         'a sport without one to its first game',
-        'lacrosse',
+        'racquetball',
         answers.seasonStart,
         'Take it to your first game.',
       ],
       [
         'a sport without one to game speed, with no season',
-        'lacrosse',
+        'racquetball',
         null,
         'Bring it to game speed.',
       ],

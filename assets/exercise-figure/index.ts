@@ -216,6 +216,21 @@ export const PAYOFF_MOTION_BASE64 = {
   get clean_and_jerk(): string {
     return require('./clean_and_jerk.wfm.ts').default
   },
+  get golf_drive(): string {
+    return require('./golf_drive.wfm.ts').default
+  },
+  get lacrosse_shot(): string {
+    return require('./lacrosse_shot.wfm.ts').default
+  },
+  get slap_shot(): string {
+    return require('./slap_shot.wfm.ts').default
+  },
+  get field_hockey_hit(): string {
+    return require('./field_hockey_hit.wfm.ts').default
+  },
+  get cricket_drive(): string {
+    return require('./cricket_drive.wfm.ts').default
+  },
   get gridiron_catch(): string {
     return require('./gridiron_catch.wfm.ts').default
   },
@@ -236,6 +251,33 @@ export const PAYOFF_MOTION_BASE64 = {
   },
   get track_finish(): string {
     return require('./track_finish.wfm.ts').default
+  },
+  get back_tuck(): string {
+    return require('./back_tuck.wfm.ts').default
+  },
+  get block_dive(): string {
+    return require('./block_dive.wfm.ts').default
+  },
+  get try_dive(): string {
+    return require('./try_dive.wfm.ts').default
+  },
+  get layout_grab(): string {
+    return require('./layout_grab.wfm.ts').default
+  },
+  get double_leg(): string {
+    return require('./double_leg.wfm.ts').default
+  },
+  get platform_dive(): string {
+    return require('./platform_dive.wfm.ts').default
+  },
+  get roundhouse(): string {
+    return require('./roundhouse.wfm.ts').default
+  },
+  get toe_touch(): string {
+    return require('./toe_touch.wfm.ts').default
+  },
+  get trail_climb(): string {
+    return require('./trail_climb.wfm.ts').default
   },
   get volleyball_spike(): string {
     return require('./volleyball_spike.wfm.ts').default
