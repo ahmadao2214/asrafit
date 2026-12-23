@@ -23,6 +23,10 @@ import { TourOverlay } from './TourOverlay'
 
 type Cursor = { index: number; direction: 1 | -1 }
 const beginning: Cursor = { index: 0, direction: 1 }
+/** How long a new athlete sees their plan before the tour opens over it. */
+export const TOUR_OPEN_DELAY_MS = 800
+/** Longer than the overlay's fade out, which a native screen reader can't focus through. */
+const RESTORE_FOCUS_MS = 500
 
 function currentTab(segments: readonly string[]): AthleteTabId | null {
   if (segments[0] !== '(athlete)') return null
@@ -112,11 +116,12 @@ function AthleteTour({
   useEffect(() => {
     if (tab !== 'today') setQuietToday(false)
   }, [tab])
-  const [invited, setInvited] = useState(false)
+  // The server gave this device the new athlete's one automatic tour. It waits
+  // for Program to be clear, so a tap at the wrong moment never loses it.
+  const [won, setWon] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const check =
-    eligible &&
-    (tab === 'profile' || (pending && tab === 'program') || claiming || invited || cursor)
+    eligible && (tab === 'profile' || (pending && tab === 'program') || claiming || won || cursor)
   const program = useQuery(api.userPrograms.getCurrentProgramState, check ? {} : 'skip')
   const session = useQuery(api.gppWorkoutSessions.getCurrentSession, check ? {} : 'skip')
   const claim = useMutation(api.onboarding.claimAppTour)
@@ -129,43 +134,43 @@ function AthleteTour({
   }, [])
   const automatic = useRef(false)
   const attempted = useRef(false)
-  const offering = safe && tab === 'program' && (pending || claiming || invited) && !cursor
+  // Replayed first: it is their tour now, even if the claim that spends it fails.
+  const replayedFirst = useRef(false)
+  const opening = safe && tab === 'program' && (pending || claiming || won) && !cursor
   const step = cursor ? steps[cursor.index] : steps[0]
-  const wanted = (offering || (safe && cursor)) && step.tab === tab ? tab : undefined
+  const wanted = (opening || (safe && cursor)) && step.tab === tab ? tab : undefined
   const target = wanted ? targets[step.id] : undefined
   const { width, height } = useWindowDimensions()
   const screen = { width, height, insets: useSafeAreaInsets() }
-  // The offer is inline. Never move the athlete's scroll position until they opt in.
+  // Nothing scrolls until the tour is open.
   const placement = usePlacement(cursor ? target : undefined, screen)
-  const ready = offering && !!target
+  const ready = opening && !!target && !reporting
 
-  // Convex publishes "offered" before the claim promise settles. Keep the
-  // original target registered until the server tells us who won the claim.
-  const stillReady = useRef(false)
-  useLayoutEffect(() => {
-    stillReady.current = ready
-    return () => {
-      stillReady.current = false
-    }
-  }, [ready])
+  // Spend the one automatic tour only after the plan has been on screen a moment.
   useEffect(() => {
-    if (!safe || tab !== 'program') {
-      attempted.current = false
-      setInvited(false)
-    }
+    if (tab !== 'program' || !safe) attempted.current = false
+    if (!ready || won || claiming || attempted.current || replayedFirst.current) return
+    const timer = setTimeout(() => {
+      attempted.current = true
+      setClaiming(true)
+      void claim({})
+        .then((mine) => {
+          if (mine) setWon(true)
+        })
+        .catch((error) => console.warn('Could not start the app tour', error))
+        .finally(() => setClaiming(false))
+    }, TOUR_OPEN_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [claim, claiming, ready, safe, tab, won])
+  useEffect(() => {
+    if (!won || !ready) return
+    automatic.current = true
+    setWon(false)
+    setCursor(beginning)
+  }, [won, ready])
+  useEffect(() => {
     if (!safe) setCursor(null)
-    if (reporting || !ready || claiming || attempted.current) return
-    attempted.current = true
-    setClaiming(true)
-    void claim({})
-      .then((won) => {
-        if (won && stillReady.current) {
-          setInvited(true)
-        }
-      })
-      .catch((error) => console.warn('Could not offer the app tour', error))
-      .finally(() => setClaiming(false))
-  }, [claim, claiming, ready, reporting, safe, tab])
+  }, [safe])
 
   // A native screen reader ignores a focus event while its view is behind
   // the modal. Cancel the restoration if another screen opens in the meantime.
@@ -187,7 +192,7 @@ function AthleteTour({
               element.focus({ preventScroll: true })
             } else AccessibilityInfo.sendAccessibilityEvent(node, 'focus')
           },
-          Platform.OS === 'web' ? 0 : 150
+          Platform.OS === 'web' ? 0 : RESTORE_FOCUS_MS
         )
       }
       if (!automatic.current) return
@@ -229,23 +234,21 @@ function AthleteTour({
       quietToday,
       tab: wanted,
       register,
-      start:
-        invited && ready && !reporting
-          ? () => {
-              automatic.current = true
-              setInvited(false)
-              setCursor(beginning)
-            }
-          : undefined,
       canReplay: safe && !claiming,
       replay: () => {
         if (safe && !active && !claiming) {
-          automatic.current = false
+          // Replayed before it ever opened by itself: this is the athlete's one automatic tour
+          if (pending && !won) {
+            replayedFirst.current = true
+            claim({}).catch((error) => console.warn('Could not start the app tour', error))
+          }
+          automatic.current = pending || won
+          setWon(false)
           go(0, 1)
         }
       },
     }),
-    [active, quietToday, wanted, register, safe, claiming, go, invited, ready, reporting]
+    [active, quietToday, wanted, register, safe, claiming, go, claim, pending, won]
   )
   return (
     <TourContext.Provider value={context}>

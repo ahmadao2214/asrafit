@@ -31,7 +31,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 - Proof is `01-promise` through `10-first-workout` (`06-reveal`, `07-save-plan`, `08-account`) and `startRecording/recording.mp4` under `e2e-artifacts/first-run/web/`.
 
 - Check that the welcome, questions, reveal and save sheet have no bug button.
-- After the save, choose Take a quick tour on Program, check the first workout hint, tap Skip, open Today and confirm the first workout offers Start Workout (`10-first-workout`).
+- After the save, wait for the tour to open by itself on Program, check the first workout hint, tap Skip, open Today and confirm the first workout offers Start Workout (`10-first-workout`).
 
 ## Gotchas
 
