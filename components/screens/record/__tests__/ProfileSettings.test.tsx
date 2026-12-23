@@ -56,32 +56,6 @@ function expectNoForbiddenCopy(rendered: ReturnType<typeof render>) {
 }
 
 describe('ProfileScreen', () => {
-  it('clips a long email in the middle on one line, and shows it in full on a tap', () => {
-    const email = 'alexandra.montgomery-okonkwo@example.com'
-    const rendered = render(
-      <ProfileScreen
-        sport="soccer"
-        scheme="chalkboard"
-        profile={{ name: 'Alexandra', email, category: 'Power' }}
-      />,
-      { wrapper: AllTheProviders }
-    )
-    const value = rendered.getByTestId('profile-email-value')
-    // One line, clipped in the middle so the start and the domain both stay
-    expect(value.props.numberOfLines).toBe(1)
-    expect(value.props.ellipsizeMode).toBe('middle')
-    expect(value.props.children).toBe(email)
-    const row = rendered.getByTestId('profile-email')
-    // The screen reader hears all of it either way; no chevron, since the row opens nothing
-    expect(row.props.accessibilityLabel).toBe(`Email, ${email}`)
-    expect(rendered.queryByTestId('profile-email-trail')).toBeNull()
-    fireEvent.press(row)
-    expect(rendered.getByTestId('profile-email-supporting').props.children).toBe(email)
-    expect(rendered.queryByTestId('profile-email-value')).toBeNull()
-    fireEvent.press(rendered.getByTestId('profile-email'))
-    expect(rendered.getByTestId('profile-email-value')).toBeTruthy()
-  })
-
   /** Renders at a phone width and text size (React Native's Jest setup reports a font scale of 2). */
   function atSize<T>(fontScale: number, width: number, body: () => T): T {
     const dims = jest
@@ -238,10 +212,11 @@ describe('ProfileScreen', () => {
   })
 
   it('centres a row icon on the row, like the chevron at its other end', () => {
-    const rendered = render(<ProfileScreen sport="soccer" scheme="chalkboard" />, {
-      wrapper: AllTheProviders,
-    })
-    const icon = rendered.getByTestId('profile-training-science-icon', {
+    const rendered = render(
+      <ProfileScreen sport="soccer" scheme="chalkboard" onOpenSettings={jest.fn()} />,
+      { wrapper: AllTheProviders }
+    )
+    const icon = rendered.getByTestId('profile-app-settings-icon', {
       hidden: true,
     })
     expect(
@@ -251,23 +226,19 @@ describe('ProfileScreen', () => {
   })
 
   it.each(SCHEMES)(
-    'shows the name, max tiles, training info, learn, feedback, and Sign out as text on %s',
+    'shows the name, max tiles, training info and one row for App settings on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
       const onEditMax = jest.fn()
-      const onOpenTrainingScience = jest.fn()
-      const onOpenFeedback = jest.fn()
+      const onEditEquipment = jest.fn()
       const onOpenSettings = jest.fn()
-      const onSignOut = jest.fn()
       const rendered = render(
         <ProfileScreen
           sport="basketball"
           scheme={scheme}
           onEditMax={onEditMax}
-          onOpenTrainingScience={onOpenTrainingScience}
-          onOpenFeedback={onOpenFeedback}
+          onEditEquipment={onEditEquipment}
           onOpenSettings={onOpenSettings}
-          onSignOut={onSignOut}
         />,
         { wrapper: AllTheProviders }
       )
@@ -278,16 +249,12 @@ describe('ProfileScreen', () => {
       expect(boardsOf(rendered)).toHaveLength(0)
       expect(rendered.getByText('Jordan Lee')).toBeTruthy()
       expect(rendered.getByTestId('profile-supporting').props.children).toBe('Novice · Basketball')
-      expect(rendered.getByTestId('profile-phase').props.children).toBe('Build')
-      expect(rendered.getByTestId('profile-week').props.children).toBe('Week 4')
       expect(rendered.getByTestId('profile-category-value').props.children).toBe('Power')
       expect(rendered.getByTestId('profile-training-days-value').props.children).toBe('3 a week')
       expect(rendered.getByTestId('profile-experience-value').props.children).toBe('1–2 years')
-      // A short address sits on one line like the other facts, and isn't a button
-      expect(rendered.getByTestId('profile-email-value').props.children).toBe(
-        'jordan.lee@example.com'
+      expect(rendered.getByTestId('profile-equipment').props.accessibilityLabel).toBe(
+        'Training equipment, Gym'
       )
-      expect(rendered.queryByTestId('profile-email-supporting')).toBeNull()
 
       expect(rendered.getByText('Back squat')).toBeTruthy()
       const squatValue = rendered.getByTestId('profile-max-back_squat-value')
@@ -296,39 +263,27 @@ describe('ProfileScreen', () => {
       fireEvent.press(rendered.getByTestId('profile-max-back_squat'))
       expect(onEditMax).toHaveBeenCalledWith('back_squat')
 
-      expect(rendered.getByText('Understand your program')).toBeTruthy()
+      // Every row carries an icon, so each fact is recognisable at a glance
       for (const id of [
-        'profile-training-science',
-        'profile-feedback-rate',
-        'profile-feedback-bug',
-        'profile-feedback-feature',
+        'profile-category',
+        'profile-training-days',
+        'profile-equipment',
+        'profile-experience',
         'profile-app-settings',
       ]) {
         expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
       }
-      // Training info rows carry an icon too, so each fact is recognisable at a glance
-      for (const id of [
-        'profile-category',
-        'profile-training-days',
-        'profile-experience',
-        'profile-assessment',
-        'profile-email',
-      ]) {
-        expect(rendered.getByTestId(`${id}-icon`, { hidden: true })).toBeTruthy()
-      }
-      fireEvent.press(rendered.getByTestId('profile-training-science'))
-      expect(onOpenTrainingScience).toHaveBeenCalledTimes(1)
-      fireEvent.press(rendered.getByTestId('profile-feedback-bug'))
-      expect(onOpenFeedback).toHaveBeenCalledWith('bug')
+      fireEvent.press(rendered.getByTestId('profile-equipment'))
+      expect(onEditEquipment).toHaveBeenCalledTimes(1)
       fireEvent.press(rendered.getByTestId('profile-app-settings'))
       expect(onOpenSettings).toHaveBeenCalledTimes(1)
 
-      const signOut = rendered.getByTestId('profile-sign-out')
-      expect(flatStyle(signOut).backgroundColor).toBe('transparent')
-      expect(flatStyle(signOut).borderWidth).toBe(0)
-      expect(flatStyle(signOut).minHeight).toBeGreaterThanOrEqual(44)
-      fireEvent.press(signOut)
-      expect(onSignOut).toHaveBeenCalledTimes(1)
+      // The app and the account live behind App settings, with nothing left here
+      expect(
+        rendered.queryByText(
+          /Week \d|Last assessment|Training Science|feedback|bug|Email|tour|Sign out/i
+        )
+      ).toBeNull()
 
       // No filled button face anywhere on Profile.
       const filled = rendered.UNSAFE_root.findAll(
@@ -535,20 +490,101 @@ describe('UnderstandingNumbersScreen', () => {
 })
 
 describe('SettingsScreen', () => {
-  it('keeps the report action on Profile when the Settings header has a Back control', () => {
-    const view = render(
-      <FeedbackOpener.Provider value={{ current: 'settings', isOpen: false, open: jest.fn() }}>
-        <ProfileScreen sport="soccer" scheme="chalkboard" onOpenFeedback={jest.fn()} />
-        <SettingsScreen sport="soccer" scheme="chalkboard" onBack={jest.fn()} />
-      </FeedbackOpener.Provider>,
+  it('clips a long email in the middle on one line, and shows it in full on a tap', () => {
+    const email = 'alexandra.montgomery-okonkwo@example.com'
+    const rendered = render(<SettingsScreen sport="soccer" scheme="chalkboard" email={email} />, {
+      wrapper: AllTheProviders,
+    })
+    const value = rendered.getByTestId('settings-email-value')
+    // One line, clipped in the middle so the start and the domain both stay
+    expect(value.props.numberOfLines).toBe(1)
+    expect(value.props.ellipsizeMode).toBe('middle')
+    expect(value.props.children).toBe(email)
+    const row = rendered.getByTestId('settings-email')
+    // The screen reader hears all of it either way; no chevron, since the row opens nothing
+    expect(row.props.accessibilityLabel).toBe(`Email, ${email}`)
+    expect(rendered.queryByTestId('settings-email-trail')).toBeNull()
+    fireEvent.press(row)
+    expect(rendered.getByTestId('settings-email-supporting').props.children).toBe(email)
+    expect(rendered.queryByTestId('settings-email-value')).toBeNull()
+    fireEvent.press(rendered.getByTestId('settings-email'))
+    expect(rendered.getByTestId('settings-email-value')).toBeTruthy()
+  })
+
+  it('lists the groups in order, with the account and Sign out last', () => {
+    const rendered = render(
+      <SettingsScreen
+        sport="soccer"
+        scheme="chalkboard"
+        appearanceLabel="Use device"
+        skinToneLabel="Dark"
+        email="jordan.lee@example.com"
+        onToggleAssistantExpanded={jest.fn()}
+        onSendFeedback={jest.fn()}
+        onReplayTour={jest.fn()}
+        onDeleteAccount={jest.fn()}
+      />,
       { wrapper: AllTheProviders }
     )
-    const profile = within(view.getByTestId('profile'))
-    expect(profile.getByRole('button', { name: /report a bug/i })).toBeTruthy()
-    const settings = within(view.getByTestId('settings'))
-    expect(settings.getByRole('button', { name: /back/i })).toBeTruthy()
-    expect(settings.queryByRole('button', { name: /report a bug/i })).toBeNull()
-    expect(settings.queryByTestId('send-feedback')).toBeNull()
+    const rows = rendered
+      .getAllByRole(/^(button|link|switch)$/ as never)
+      .map((node) => node.props.testID)
+    expect(rows.filter((id) => id !== 'settings-back')).toEqual([
+      'settings-appearance',
+      'settings-skin-tone',
+      'settings-analytics',
+      'settings-assistant-row',
+      'settings-send-feedback',
+      'settings-training-science',
+      'settings-support',
+      'settings-replay-tour',
+      'settings-privacy',
+      'settings-terms',
+      'settings-disclaimer',
+      'settings-delete-account',
+      'settings-sign-out',
+    ])
+    for (const label of ['Display', 'Data & privacy', 'Help & feedback', 'Legal', 'Account']) {
+      expect(rendered.getByText(label)).toBeTruthy()
+    }
+    expect(rendered.getByTestId('settings-email-value')).toHaveTextContent('jordan.lee@example.com')
+    expect(rendered.getByTestId('settings-assistant-row').props.accessibilityLabel).toBe('MCP, On')
+  })
+
+  it('sends feedback, replays the tour and signs out from its own rows', () => {
+    const onSendFeedback = jest.fn()
+    const onReplayTour = jest.fn()
+    const onSignOut = jest.fn()
+    const rendered = render(
+      <SettingsScreen
+        sport="soccer"
+        scheme="chalkboard"
+        onSendFeedback={onSendFeedback}
+        onReplayTour={onReplayTour}
+        onSignOut={onSignOut}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    fireEvent.press(rendered.getByTestId('settings-send-feedback'))
+    expect(onSendFeedback).toHaveBeenCalledTimes(1)
+    fireEvent.press(rendered.getByTestId('settings-replay-tour'))
+    expect(onReplayTour).toHaveBeenCalledTimes(1)
+    const signOut = rendered.getByTestId('settings-sign-out')
+    expect(flatStyle(signOut).backgroundColor).toBe('transparent')
+    expect(flatStyle(signOut).borderWidth).toBe(0)
+    expect(flatStyle(signOut).minHeight).toBeGreaterThanOrEqual(44)
+    fireEvent.press(signOut)
+    expect(onSignOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no account rows and no Sign out with nobody signed in', () => {
+    const rendered = render(
+      <SettingsScreen sport="soccer" scheme="chalkboard" showAccount={false} email="a@b.co" />,
+      { wrapper: AllTheProviders }
+    )
+    expect(rendered.queryByTestId('settings-account')).toBeNull()
+    expect(rendered.queryByTestId('settings-email')).toBeNull()
+    expect(rendered.queryByTestId('settings-sign-out')).toBeNull()
   })
 
   it.each(SCHEMES)('shows grouped rows with no filled button and no promo on %s', (scheme) => {
@@ -570,10 +606,6 @@ describe('SettingsScreen', () => {
       theme.instrumentBackground.hex
     )
     expect(boardsOf(rendered)).toHaveLength(0)
-    expect(rendered.getByText('Privacy')).toBeTruthy()
-    expect(rendered.getByText('Connect your AI assistant')).toBeTruthy()
-    expect(rendered.getByText('Support & legal')).toBeTruthy()
-    expect(rendered.getByText('Account')).toBeTruthy()
     const analytics = rendered.getByTestId('settings-analytics')
     expect(analytics.props.accessibilityRole).toBe('switch')
     expect(analytics.props.accessibilityState).toMatchObject({
@@ -594,6 +626,7 @@ describe('SettingsScreen', () => {
     for (const id of [
       'analytics',
       'assistant-row',
+      'training-science',
       'support',
       'privacy',
       'terms',

@@ -155,7 +155,6 @@ const EXECUTE_FLOWS = ['workout-equipment', 'workout-exit-resume', 'workout-log-
 const PROFILE_FLOWS = [
   'app-settings',
   'app-tour',
-  'feedback',
   'profile',
   'profile-experience',
   'settings-legal',
@@ -201,11 +200,11 @@ const ROUTE_FLOW_RULES = [
   },
   {
     match: /^(app\/\(athlete\)\/settings\.tsx$|components\/settings\/)/,
-    flows: ['app-settings', 'settings-telemetry', 'settings-legal', 'sign-in'],
+    // Replay app tour starts here, and Sign out ends the sign-in journey.
+    flows: ['app-settings', 'app-tour', 'settings-telemetry', 'settings-legal', 'sign-in'],
   },
   {
-    // Profile hosts the maxes, Training Science, the Feedback & support rows,
-    // App settings and Sign out.
+    // Profile hosts the maxes, the training answers and the App settings row.
     match: /^(app\/\(athlete\)\/profile\.tsx$|components\/screens\/record\/ProfileScreen\.tsx$)/,
     flows: PROFILE_FLOWS,
   },

@@ -17,7 +17,7 @@ The provider may set its own minimum age. AsraFit doesn't check it.
 ## The flow
 
 1. Assistant workout sharing is off for everyone, including athletes who connected an assistant before this existed.
-2. In Profile → App settings, the athlete turns on **Assistant access**. A sheet says what is read, what can change, who receives it and how to stop. **Allow access** saves the yes. **Not now**, or dismissing the sheet, saves nothing. The rest of the app works the same either way.
+2. In Profile → App settings → MCP, the athlete turns on **Assistant access**. A sheet says what is read, what can change, who receives it and how to stop. **Allow access** saves the yes. **Not now**, or dismissing the sheet, saves nothing. The rest of the app works the same either way.
 3. Only then does the app show the connector address and setup steps.
 4. The athlete adds the connector in their assistant and signs in through Clerk.
 5. Each tool call checks the Clerk token, then the saved permission, before it returns or changes anything.

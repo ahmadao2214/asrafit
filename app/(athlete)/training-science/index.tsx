@@ -10,17 +10,17 @@ import { useAndroidBack } from '../../../hooks/useAndroidBack'
 import { useTrainingScienceScreen } from '../../../hooks/useTrainingScienceScreen'
 
 /**
- * Training Science, opened from Profile. Understanding your numbers is the
+ * Training Science, opened from App settings or from a Profile row. Understanding your numbers is the
  * expanded section, shown in place with the athlete's own back squat 1RM; it
  * is not its own route (DESIGN.md), so Back returns to Training Science.
  */
 export default function TrainingSciencePage() {
   const router = useRouter()
-  // A Profile row links here with the section it explains (?section=factors)
-  const { section } = useLocalSearchParams<{ section?: string }>()
+  // A Profile row links here with the section it explains (?section=category)
+  const { section, from } = useLocalSearchParams<{ section?: string; from?: string }>()
   const screen = useTrainingScienceScreen()
   const [showNumbers, setShowNumbers] = useState(false)
-  // The tab navigator keeps this screen mounted after Back to Profile. Each
+  // The tab navigator keeps this screen mounted after Back. Each
   // arrival starts fresh, so a second link opens its own section, scrolled
   // into view, not the one the last visit left open.
   const [arrival, setArrival] = useState(0)
@@ -31,10 +31,11 @@ export default function TrainingSciencePage() {
     }, [])
   )
 
-  // Dismissing a parent stack can land on Today. Profile owns this visit.
-  const toProfile = () => router.navigate('/(athlete)/profile')
+  // Dismissing a parent stack can land on Today, so Back names the screen that opened this
+  const toOpener = () =>
+    router.navigate(from === 'settings' ? '/(athlete)/settings' : '/(athlete)/profile')
   const toScience = () => setShowNumbers(false)
-  useAndroidBack(showNumbers ? toScience : toProfile)
+  useAndroidBack(showNumbers ? toScience : toOpener)
 
   if (screen.loading) {
     return (
@@ -68,7 +69,7 @@ export default function TrainingSciencePage() {
       categoryDescription={screen.category?.description}
       initialSection={isScienceLink(section) ? section : null}
       onOpenNumbers={() => setShowNumbers(true)}
-      onBack={toProfile}
+      onBack={toOpener}
     />
   )
 }

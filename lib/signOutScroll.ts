@@ -1,4 +1,4 @@
-// Profile scrolls an inner view. Maestro web only scrolls the window, so the
+// App settings scrolls an inner view. Maestro web only scrolls the window, so the
 // #sign-out flow centers the button itself, then lets the person take over.
 
 export const SIGN_OUT_HASH = '#sign-out'

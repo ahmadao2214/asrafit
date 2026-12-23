@@ -54,28 +54,12 @@ appId: com.offseason.asrafit
       id: program-sessions
     timeout: 15000
 - takeScreenshot: 04-program-after-back
-# Settings and Training Science go back to Profile
+# Training Science goes back to App settings, and App settings to Profile
 - tapOn: "Profile"
 - extendedWaitUntil:
     visible:
       id: profile-title
     timeout: 30000
-- scrollUntilVisible:
-    element:
-      id: profile-training-science
-    direction: DOWN
-    timeout: 30000
-- tapOn:
-    id: profile-training-science
-- extendedWaitUntil:
-    visible:
-      id: training-science-back
-    timeout: 30000
-- back
-- extendedWaitUntil:
-    visible:
-      id: profile-training-science
-    timeout: 15000
 - scrollUntilVisible:
     element:
       id: profile-app-settings
@@ -87,6 +71,22 @@ appId: com.offseason.asrafit
     visible:
       id: settings-title
     timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: settings-training-science
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: settings-training-science
+- extendedWaitUntil:
+    visible:
+      id: training-science-back
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible:
+      id: settings-training-science
+    timeout: 15000
 - back
 - extendedWaitUntil:
     visible:

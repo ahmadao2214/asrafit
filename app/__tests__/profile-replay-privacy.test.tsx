@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, within } from '@testing-library/react-native'
+import { render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
@@ -43,10 +43,6 @@ jest.mock('../../hooks/useAuth', () => ({
     isLoading: false,
   }),
 }))
-jest.mock('../../components/SignOutButton', () => ({
-  useSignOut: () => jest.fn(),
-  useSignOutFollow: () => {},
-}))
 
 jest.mock('../../components/ReplayExcludedSurface', () => {
   const { createElement } = jest.requireActual('react')
@@ -59,7 +55,6 @@ jest.mock('../../components/ReplayExcludedSurface', () => {
 
 // eslint-disable-next-line import/first
 import ProfilePage from '../(athlete)/profile'
-import { FeedbackOpener } from '../../components/feedback/opener'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -74,7 +69,7 @@ const PROGRAM = {
   sportName: 'Basketball',
 }
 
-describe('Profile: manual feedback and replay privacy', () => {
+describe('Profile: replay privacy', () => {
   beforeEach(() => {
     mockProgram = PROGRAM
   })
@@ -88,23 +83,5 @@ describe('Profile: manual feedback and replay privacy', () => {
     mockProgram = undefined
     const { getByTestId } = render(<ProfilePage />, { wrapper: AllTheProviders })
     expect(within(getByTestId('replay-excluded')).getByTestId('profile-loading')).toBeTruthy()
-  })
-
-  it.each([
-    ['profile-feedback-rate', 'rating'],
-    ['profile-feedback-bug', 'bug'],
-    ['profile-feedback-feature', 'idea'],
-  ])('%s opens Send feedback on %s', (row, kind) => {
-    const open = jest.fn()
-    const { getByTestId } = render(
-      <FeedbackOpener.Provider value={{ current: 'profile', isOpen: false, open }}>
-        <ProfilePage />
-      </FeedbackOpener.Provider>,
-      { wrapper: AllTheProviders }
-    )
-    fireEvent.press(getByTestId(row))
-    expect(open.mock.calls).toEqual([
-      [{ screen: 'profile', control: 'profile', source: 'profile', kind }],
-    ])
   })
 })

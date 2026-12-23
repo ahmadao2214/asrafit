@@ -8,25 +8,21 @@ import { isSavableMax, MAX_POUNDS, type CoreMax } from '../components/screens/re
 import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'
 import { genderLabel, type Gender } from './gender'
 import { experienceLabel } from './profile'
-import { phaseWord } from './sportScreen'
+import { setupLabel, type EquipmentSetup } from './trainingEquipment'
 import { estimatedMax } from './workoutScreens'
 
 /** The fields of `getCurrentProgramState` that Profile reads. */
 export interface ProfileProgramState {
-  phase: string
-  week: number
   skillLevel: string
   sportName?: string | null
   categoryName?: string | null
+  equipmentSetup?: EquipmentSetup | null
 }
 
 /** The fields of a `getIntakeHistory` row that Profile reads. */
 export interface ProfileIntake {
   preferredTrainingDaysPerWeek: number
   yearsOfExperience: number
-  completedAt: number
-  /** `correction` is an experience answer changed from Profile, not an assessment. */
-  intakeType: string
 }
 
 /** The fields of a `getCoreLiftExercises` row that Profile reads. */
@@ -55,14 +51,12 @@ export function shortDateLabel(timestamp: number): string {
 
 export function toProfileFacts({
   name,
-  email,
   gender,
   program,
   intakes,
   trainingDays = null,
 }: {
   name: string | null | undefined
-  email: string | null | undefined
   gender?: Gender | null
   program: ProfileProgramState | null | undefined
   /** Newest first. */
@@ -70,20 +64,16 @@ export function toProfileFacts({
   trainingDays?: string | null
 }): ProfileFacts {
   const [intake] = intakes
-  const assessment = intakes.find((row) => row.intakeType !== 'correction')
   return {
     name: name?.trim() || 'Athlete',
-    email: email || null,
     gender: gender ? genderLabel(gender) : null,
     sport: program?.sportName || null,
     skillLevel: program?.skillLevel || null,
-    phase: program ? phaseWord(program.phase) : null,
-    week: program?.week ?? null,
     category: program?.categoryName || null,
     daysPerWeek: intake?.preferredTrainingDaysPerWeek ?? null,
     trainingDays,
+    equipment: program?.equipmentSetup ? setupLabel(program.equipmentSetup) : null,
     experience: intake ? experienceLabel(intake.yearsOfExperience) : null,
-    lastAssessment: assessment ? shortDateLabel(assessment.completedAt) : null,
   }
 }
 

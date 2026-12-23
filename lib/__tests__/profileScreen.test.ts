@@ -15,6 +15,7 @@ const PROGRAM = {
   skillLevel: 'Intermediate',
   sportName: 'Soccer',
   categoryName: 'Endurance',
+  equipmentSetup: { mode: 'home' as const, gear: ['bench' as const] },
 }
 const INTAKE = {
   preferredTrainingDaysPerWeek: 4,
@@ -28,28 +29,24 @@ describe('toProfileFacts', () => {
     expect(
       toProfileFacts({
         name: 'Jordan Lee',
-        email: 'j@example.com',
         gender: 'female',
         program: PROGRAM,
         intakes: [INTAKE],
       })
     ).toEqual({
       name: 'Jordan Lee',
-      email: 'j@example.com',
       gender: 'Female',
       sport: 'Soccer',
       skillLevel: 'Intermediate',
-      phase: 'Train',
-      week: 3,
       category: 'Endurance',
       daysPerWeek: 4,
       trainingDays: null,
+      equipment: 'Home',
       experience: '1–2 years',
-      lastAssessment: 'Sep 28',
     })
   })
 
-  it('shows a corrected experience, but dates the assessment from the last real one', () => {
+  it('shows a corrected experience', () => {
     const correction = {
       ...INTAKE,
       yearsOfExperience: 0,
@@ -58,17 +55,15 @@ describe('toProfileFacts', () => {
     }
     const facts = toProfileFacts({
       name: 'Jordan Lee',
-      email: null,
       program: PROGRAM,
       intakes: [correction, INTAKE],
     })
-    expect(facts).toMatchObject({ experience: 'New to training', lastAssessment: 'Sep 28' })
+    expect(facts).toMatchObject({ experience: 'New to training' })
   })
 
   it('leaves every program and intake fact null before they exist', () => {
     const facts = toProfileFacts({
       name: 'Jordan Lee',
-      email: null,
       program: null,
       intakes: [],
     })
@@ -78,14 +73,12 @@ describe('toProfileFacts', () => {
   })
 
   it('names a blank account Athlete rather than showing an empty title', () => {
-    expect(toProfileFacts({ name: '  ', email: null, program: null, intakes: [] }).name).toBe(
-      'Athlete'
-    )
+    expect(toProfileFacts({ name: '  ', program: null, intakes: [] }).name).toBe('Athlete')
   })
 
   it('keeps a very long name whole: the screen wraps it', () => {
     const name = 'Alexandra Montgomery-Okonkwo the Third'
-    expect(toProfileFacts({ name, email: null, program: null, intakes: [] }).name).toBe(name)
+    expect(toProfileFacts({ name, program: null, intakes: [] }).name).toBe(name)
   })
 })
 

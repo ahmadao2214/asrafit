@@ -38,7 +38,7 @@ export function SendFeedbackSheet({
   scheme,
 }: SendFeedbackSheetProps) {
   const source = origin.source ?? (origin.control === 'error' ? 'error_boundary' : 'screen')
-  const [kind, setKind] = useState<FeedbackKind>((!anonymous && origin.kind) || 'bug')
+  const [kind, setKind] = useState<FeedbackKind>('bug')
   const [bug, setBug] = useState<BugDraft>({
     title: '',
     details: '',

@@ -1,6 +1,7 @@
 url: ${VERIFY_URL}
 ---
-# An existing athlete starts on Today. Only replay takes them into the tour.
+# An existing athlete starts on Today. Only Replay app tour, in App settings,
+# takes them into the tour. It ends on the row that opens App settings.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -17,18 +18,20 @@ url: ${VERIFY_URL}
     visible:
       id: profile-title
     timeout: 30000
+- runFlow: ../subflows/_open-app-settings.yaml
 - repeat:
     while:
       notVisible:
-        id: "profile-replay-tour|Replay app tour"
+        id: "settings-replay-tour|Replay app tour"
     times: 4
     commands:
       - swipe:
-          start: 50%, 80%
-          end: 50%, 20%
-          duration: 600
+          start: 50%, 75%
+          end: 50%, 45%
+          duration: 500
+- takeScreenshot: 01b-replay-in-settings
 - tapOn:
-    id: "profile-replay-tour|Replay app tour"
+    id: "settings-replay-tour|Replay app tour"
 - extendedWaitUntil:
     visible:
       id: tour-hint-week
@@ -65,13 +68,11 @@ url: ${VERIFY_URL}
 - tapOn: "See Profile"
 - extendedWaitUntil:
     visible:
-      id: tour-hint-report
+      id: tour-hint-settings
     timeout: 15000
 - assertVisible:
-    id: "profile-feedback-bug|Report a bug"
-- assertVisible: ".*Report a bug privately.*"
-- assertNotVisible:
-    id: tour-report-bug
+    id: "profile-app-settings|App settings"
+- assertVisible: ".*Find Training Science and send feedback here.*"
 - assertVisible: "Skip"
 - takeScreenshot: 05-profile
 - tapOn: "Go to Today"
@@ -79,7 +80,7 @@ url: ${VERIFY_URL}
     visible: "Start Workout"
     timeout: 15000
 - assertNotVisible:
-    id: tour-hint-report
+    id: tour-hint-settings
 - takeScreenshot: 06-still-ready
 - tapOn: "Program"
 - extendedWaitUntil:

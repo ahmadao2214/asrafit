@@ -7,11 +7,13 @@ import {
   Clipboard,
   ClipboardCheck,
   Contrast,
-  Dumbbell,
   FileText,
+  Flag,
+  FlaskConical,
   HeartPulse,
   LifeBuoy,
   PersonStanding,
+  RotateCcw,
   ScanEye,
   Shield,
   Trash2,
@@ -20,19 +22,18 @@ import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
 import { CONNECTOR_NAME } from '../../../lib/connectorPrompt'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { setupLabel, type EquipmentSetup } from '../../../lib/trainingEquipment'
 import { Body, Divider, Overline, Supporting, TextAction } from '../../system'
+import { EmailRow } from './EmailRow'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
 /** A row's note while the athlete's choice isn't kept on the device. */
 export const NOT_SAVED = 'Not saved on this device'
-export const SKIN_TONE_NOT_SAVED = NOT_SAVED
 
 export type SettingsRowId =
-  | 'equipment'
   | 'skin-tone'
   | 'appearance'
+  | 'training-science'
   | 'support'
   | 'privacy'
   | 'terms'
@@ -91,7 +92,6 @@ export interface SettingsReplayRow {
 export interface SettingsScreenProps {
   sport: Sport | string
   scheme: Scheme
-  equipmentSetup?: EquipmentSetup
   /** The exercise figure's skin tone name, e.g. "Medium light". Omitted: no row. */
   skinToneLabel?: string
   /** The skin tone shown isn't kept on this device: the row says so. */
@@ -105,9 +105,9 @@ export interface SettingsScreenProps {
    * URL; `null` says the build has none. Defaults to a sample.
    */
   connectorAddress?: string | null
-  /** Hides the AI assistant section (nobody signed in, or the server can't offer it). */
+  /** Hides the MCP row (nobody signed in, or the server can't offer it). */
   showAssistant?: boolean
-  /** The assistant section is open. It starts closed (#267). */
+  /** The MCP row is open. It starts closed (#267). */
   assistantExpanded?: boolean
   onToggleAssistantExpanded?: () => void
   assistantChecked?: boolean
@@ -127,7 +127,7 @@ export interface SettingsScreenProps {
   /** Read by screen readers after a copy. Set (even to '') to mount the live region. */
   promptStatus?: string
   onCopyPrompt?: () => void
-  /** Hides the Privacy group (no signed-in athlete). */
+  /** Hides the Data & privacy group (no signed-in athlete). */
   showPrivacy?: boolean
   analyticsOn?: boolean
   /** Flips analytics. Without it, the row calls `onOpenRow('analytics')`. */
@@ -137,10 +137,17 @@ export interface SettingsScreenProps {
   /** A preference is saving: the switches wait. */
   privacySaving?: boolean
   privacyError?: string | null
+  /** Opens Send feedback. Without it, no row. */
+  onSendFeedback?: () => void
+  /** Without it, no row. */
+  onReplayTour?: () => void
+  replayTourDisabled?: boolean
   onOpenRow?: (row: SettingsRowId) => void
-  /** Hides the Account group (no signed-in athlete). */
+  /** Hides the Account group and Sign out (no signed-in athlete). */
   showAccount?: boolean
+  email?: string | null
   onDeleteAccount?: () => void
+  onSignOut?: () => void
   onBack?: () => void
   /** Rendered after the screen (the disclaimer and delete sheets). */
   overlay?: ReactNode
@@ -148,15 +155,13 @@ export interface SettingsScreenProps {
 }
 
 /**
- * App settings: training equipment, the figure's skin tone, appearance, privacy,
- * the AI assistant's access and (once allowed) its connector, support and legal,
- * then delete. No sport theme picker, no promo, no filled button. Delete stays a
- * row of words. Sign out lives on Profile.
+ * App settings: everything about the app and the account, in five groups, then
+ * Sign out as text. MCP opens in place. No filled button, and delete stays a
+ * row of words.
  */
 export function SettingsScreen({
   sport,
   scheme,
-  equipmentSetup,
   skinToneLabel,
   skinToneSaveFailed = false,
   appearanceLabel,
@@ -182,9 +187,14 @@ export function SettingsScreen({
   replay = null,
   privacySaving = false,
   privacyError = null,
+  onSendFeedback,
+  onReplayTour,
+  replayTourDisabled = false,
   onOpenRow,
   showAccount = true,
+  email,
   onDeleteAccount,
+  onSignOut,
   onBack,
   overlay,
   testID = 'settings',
@@ -195,6 +205,7 @@ export function SettingsScreen({
     : open('analytics')
   // With no address there is nothing to turn on, but a yes can still be taken back
   const showSwitch = Boolean(connectorAddress) || assistantOn
+  const mcpOpen = showAssistant && assistantExpanded
 
   return (
     <RecordShell
@@ -205,84 +216,66 @@ export function SettingsScreen({
       overlay={overlay}
       testID={testID}
     >
-      {equipmentSetup ? (
-        <RecordGroup
-          sport={sport}
-          scheme={scheme}
-          label="Training"
-          testID={`${testID}-training-group`}
-        >
-          <RecordRow
-            icon={Dumbbell}
-            label="Training equipment"
-            value={setupLabel(equipmentSetup)}
-            onPress={open('equipment')}
-            testID={`${testID}-equipment`}
-          />
-        </RecordGroup>
-      ) : null}
-      {skinToneLabel ? (
-        <RecordGroup
-          sport={sport}
-          scheme={scheme}
-          label="Exercise figure"
-          testID={`${testID}-figure-group`}
-        >
-          <RecordRow
-            icon={PersonStanding}
-            label="Skin tone"
-            value={skinToneLabel}
-            supporting={skinToneSaveFailed ? SKIN_TONE_NOT_SAVED : undefined}
-            accessibilityLabel={
-              skinToneSaveFailed
-                ? `Skin tone, ${skinToneLabel}, ${SKIN_TONE_NOT_SAVED.toLowerCase()}`
-                : undefined
-            }
-            onPress={open('skin-tone')}
-            testID={`${testID}-skin-tone`}
-          />
-        </RecordGroup>
-      ) : null}
-      {appearanceLabel ? (
+      {appearanceLabel || skinToneLabel ? (
         <RecordGroup
           sport={sport}
           scheme={scheme}
           label="Display"
           testID={`${testID}-display-group`}
         >
-          <RecordRow
-            icon={Contrast}
-            label="Appearance"
-            value={appearanceLabel}
-            supporting={appearanceSaveFailed ? NOT_SAVED : undefined}
-            accessibilityLabel={
-              appearanceSaveFailed
-                ? `Appearance, ${appearanceLabel}, ${NOT_SAVED.toLowerCase()}`
-                : undefined
-            }
-            onPress={open('appearance')}
-            testID={`${testID}-appearance`}
-          />
+          {appearanceLabel ? (
+            <RecordRow
+              icon={Contrast}
+              label="Appearance"
+              value={appearanceLabel}
+              supporting={appearanceSaveFailed ? NOT_SAVED : undefined}
+              accessibilityLabel={
+                appearanceSaveFailed
+                  ? `Appearance, ${appearanceLabel}, ${NOT_SAVED.toLowerCase()}`
+                  : undefined
+              }
+              onPress={open('appearance')}
+              testID={`${testID}-appearance`}
+            />
+          ) : null}
+          {skinToneLabel ? (
+            <RecordRow
+              icon={PersonStanding}
+              label="Figure skin tone"
+              value={skinToneLabel}
+              supporting={skinToneSaveFailed ? NOT_SAVED : undefined}
+              accessibilityLabel={
+                skinToneSaveFailed
+                  ? `Figure skin tone, ${skinToneLabel}, ${NOT_SAVED.toLowerCase()}`
+                  : undefined
+              }
+              onPress={open('skin-tone')}
+              testID={`${testID}-skin-tone`}
+            />
+          ) : null}
         </RecordGroup>
       ) : null}
-      {showPrivacy ? (
+
+      {showPrivacy || showAssistant ? (
         <YStack gap="$2" testID={assistantChecked ? `${testID}-access-checked` : undefined}>
           <RecordGroup
             sport={sport}
             scheme={scheme}
-            label="Privacy"
+            label="Data & privacy"
             testID={`${testID}-privacy-group`}
           >
-            <RecordRow
-              icon={ChartNoAxesColumn}
-              label="Share usage analytics"
-              supporting={ANALYTICS_SUPPORTING_COPY}
-              checked={analyticsOn}
-              disabled={privacySaving}
-              onPress={toggleAnalytics}
-              testID={`${testID}-analytics`}
-            />
-            {replay && analyticsOn ? (
+            {showPrivacy ? (
+              <RecordRow
+                icon={ChartNoAxesColumn}
+                label="Share usage analytics"
+                supporting={ANALYTICS_SUPPORTING_COPY}
+                checked={analyticsOn}
+                disabled={privacySaving}
+                onPress={toggleAnalytics}
+                testID={`${testID}-analytics`}
+              />
+            ) : null}
+            {showPrivacy && replay && analyticsOn ? (
               <RecordRow
                 icon={ScanEye}
                 label={REPLAY_ROW_COPY[replay.provider].label}
@@ -293,40 +286,25 @@ export function SettingsScreen({
                 testID={`${testID}-replay`}
               />
             ) : null}
-          </RecordGroup>
-          {privacyError ? (
-            <Supporting role="alert" testID={`${testID}-privacy-error`}>
-              {privacyError}
-            </Supporting>
-          ) : null}
-        </YStack>
-      ) : null}
-
-      {showAssistant ? (
-        <YStack gap="$2" testID={`${testID}-assistant`}>
-          {/* One row that opens in place (#267): most athletes never need the setup */}
-          <RecordGroup
-            sport={sport}
-            scheme={scheme}
-            label="Assistant"
-            testID={`${testID}-assistant-group`}
-          >
-            <RecordRow
-              icon={Bot}
-              label="Connect your AI assistant"
-              // Closed, the row says whether access is on; open, the switch says it
-              value={assistantExpanded ? undefined : assistantOn ? 'On' : 'Off'}
-              expanded={assistantExpanded}
-              onPress={onToggleAssistantExpanded}
-              testID={`${testID}-assistant-row`}
-            />
-            {assistantExpanded ? (
+            {/* One row that opens in place (#267): most athletes never need the setup */}
+            {showAssistant ? (
+              <RecordRow
+                icon={Bot}
+                label="MCP"
+                // Closed, the row says whether access is on; open, the switch says it
+                value={mcpOpen ? undefined : assistantOn ? 'On' : 'Off'}
+                expanded={assistantExpanded}
+                onPress={onToggleAssistantExpanded}
+                testID={`${testID}-assistant-row`}
+              />
+            ) : null}
+            {mcpOpen ? (
               <Supporting px="$4" py="$3" testID={`${testID}-assistant-intro`}>
                 Works with any assistant that takes an MCP connector, like Claude, ChatGPT or
                 Cursor. Logging sets stays in this app.
               </Supporting>
             ) : null}
-            {assistantExpanded && showSwitch ? (
+            {mcpOpen && showSwitch ? (
               <RecordRow
                 label="Assistant access"
                 supporting={
@@ -343,7 +321,7 @@ export function SettingsScreen({
               />
             ) : null}
             {/* The prompt and steps wait for the athlete's yes */}
-            {assistantExpanded && !assistantRestricted && (assistantOn || !connectorAddress) ? (
+            {mcpOpen && !assistantRestricted && (assistantOn || !connectorAddress) ? (
               <YStack px="$4" py="$3" testID={`${testID}-connector`}>
                 {connectorAddress ? (
                   <YStack gap="$4">
@@ -409,6 +387,11 @@ export function SettingsScreen({
               </YStack>
             ) : null}
           </RecordGroup>
+          {privacyError ? (
+            <Supporting role="alert" testID={`${testID}-privacy-error`}>
+              {privacyError}
+            </Supporting>
+          ) : null}
           {assistantError ? (
             <Supporting role="alert" testID={`${testID}-assistant-error`}>
               {assistantError}
@@ -417,7 +400,26 @@ export function SettingsScreen({
         </YStack>
       ) : null}
 
-      <RecordGroup sport={sport} scheme={scheme} label="Support & legal" testID={`${testID}-legal`}>
+      <RecordGroup
+        sport={sport}
+        scheme={scheme}
+        label="Help & feedback"
+        testID={`${testID}-help-group`}
+      >
+        {onSendFeedback ? (
+          <RecordRow
+            icon={Flag}
+            label="Send feedback"
+            onPress={onSendFeedback}
+            testID={`${testID}-send-feedback`}
+          />
+        ) : null}
+        <RecordRow
+          icon={FlaskConical}
+          label="Training Science"
+          onPress={open('training-science')}
+          testID={`${testID}-training-science`}
+        />
         <RecordRow
           icon={LifeBuoy}
           label="Help & Support"
@@ -425,6 +427,18 @@ export function SettingsScreen({
           onPress={open('support')}
           testID={`${testID}-support`}
         />
+        {onReplayTour ? (
+          <RecordRow
+            icon={RotateCcw}
+            label="Replay app tour"
+            onPress={onReplayTour}
+            disabled={replayTourDisabled}
+            testID={`${testID}-replay-tour`}
+          />
+        ) : null}
+      </RecordGroup>
+
+      <RecordGroup sport={sport} scheme={scheme} label="Legal" testID={`${testID}-legal`}>
         <RecordRow
           icon={Shield}
           label="Privacy Policy"
@@ -455,6 +469,7 @@ export function SettingsScreen({
             label="Account"
             testID={`${testID}-account-rows`}
           >
+            {email ? <EmailRow email={email} testID={`${testID}-email`} /> : null}
             <RecordRow
               icon={Trash2}
               label="Delete account"
@@ -466,6 +481,9 @@ export function SettingsScreen({
             Deletes your program, workout history and 1RM maxes from {APP_NAME} for good.
           </Supporting>
         </YStack>
+      ) : null}
+      {showAccount ? (
+        <TextAction label="Sign out" onPress={onSignOut} testID={`${testID}-sign-out`} />
       ) : null}
     </RecordShell>
   )

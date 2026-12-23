@@ -280,20 +280,6 @@ describe('Profile experience', () => {
     expect(mockChange.mock.calls.at(-1)).toEqual([{ experience: 'new', expectedUserId: 'user_2' }])
   })
 
-  it('dates Last assessment from the assessment, not the correction', () => {
-    mockIntakes = [
-      intake(3, { intakeType: 'correction', completedAt: new Date(2026, 10, 3).getTime() }),
-      intake(0),
-    ]
-    const { view } = openSheet()
-    expect(view.getByTestId('profile-experience').props.accessibilityLabel).toBe(
-      'Experience, 3+ years'
-    )
-    expect(view.getByTestId('profile-assessment').props.accessibilityLabel).toBe(
-      'Last assessment, Sep 28'
-    )
-  })
-
   it('only explains the answer when there is no plan to change', () => {
     mockProgram = null
     const { view, isOpen } = openSheet()

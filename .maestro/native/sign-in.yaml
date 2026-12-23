@@ -1,7 +1,7 @@
 # Native sign-in journey (#83): an onboarded persona signs in, reaches Today
-# with its workout board, opens Profile, signs out, and lands on the First Run.
+# with its workout board, opens Profile then App settings, signs out, and lands on the First Run.
 # Same steps as .maestro/journeys/sign-in.yaml, which signs out through a web
-# URL; native scrolls the Profile list to the button instead, and hides the
+# URL; native scrolls the App settings list to the button instead, and hides the
 # keyboard before Sign In.
 # The runner passes PERSONA_EMAIL with -e. Sign-in is Clerk's email code:
 # personas are `+clerk_test` addresses on the Clerk development instance,
@@ -63,15 +63,27 @@ appId: com.offseason.asrafit
     visible:
       id: profile-title
     timeout: 30000
-# Sign out is the last thing on Profile, below the fold: scroll to it.
 - scrollUntilVisible:
     element:
-      id: profile-sign-out
+      id: profile-app-settings
     direction: DOWN
     timeout: 30000
 - takeScreenshot: 04-profile
 - tapOn:
-    id: profile-sign-out
+    id: profile-app-settings
+- extendedWaitUntil:
+    visible:
+      id: settings-title
+    timeout: 30000
+# Sign out is the last thing in App settings, below the fold: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: settings-sign-out
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: 04b-settings
+- tapOn:
+    id: settings-sign-out
 # Signed out means the First Run, with "I have an account" one tap away.
 - extendedWaitUntil:
     visible:

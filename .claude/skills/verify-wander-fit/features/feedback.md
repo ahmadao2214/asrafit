@@ -6,8 +6,8 @@ An athlete rates the app privately, reports a bug, or requests a feature from in
 
 - `feedback-flag`: a quiet flag (`send-feedback`, "Send feedback") at the end of the top row on Program, History, Workout detail, the warm-up, the active exercise and a completed review. Today, exercise details, the finish summary, sheets, drawers and dialogs have none.
 - `send-feedback-sheet`: one sheet, "Send feedback", with `Bug`, `Idea` and `Rating` (`feedback-kind-bug`, `feedback-kind-idea`, `feedback-kind-rating`), each with its icon. The flag opens it on Bug. Changing the choice keeps what was typed. A choice can't change while one is sending.
-- `profile-feedback-entry`: Profile has a "Feedback & support" section whose three rows (`profile-feedback-rate`, `profile-feedback-bug`, `profile-feedback-feature`) open the same sheet on their own choice. There is no "My feedback" history.
-- `private-rating`: a 1–5 star rating with an optional note writes to `athlete_ratings`. Today asks for it after the 2nd completed workout in its own small sheet (`rating-prompt`, "Not now"), with a 45-day cooldown after a dismissal; the flag and Profile open it at any time.
+- `settings-send-feedback`: App settings has one Send feedback row, under Help & feedback, that opens the same sheet ([Settings legal](./settings-legal.md) opens it). There is no "My feedback" history.
+- `private-rating`: a 1–5 star rating with an optional note writes to `athlete_ratings`. Today asks for it after the 2nd completed workout in its own small sheet (`rating-prompt`, "Not now"), with a 45-day cooldown after a dismissal; the flag and App settings open it at any time.
 - `store-review-split`: the native store review (`expo-store-review`) never depends on the private rating. It asks on objective milestones (5th completed workout or 1st completed phase check-in, 90-day cooldown, no wait after a private rating) and only when `EXPO_PUBLIC_ENABLE_STORE_REVIEW` is set.
 - `bug-report` saves the title, details and severity in `bug_reports`. One line at the bottom (`bug-note`) names what goes with it: the account, the app version, and the workout, exercise and set when there is one, or else "the screen you’re on". URLs, replay IDs, credentials and attachments are never sent. The screen is the one the athlete is on; there is no picker.
 - `feature-request`: one of six categories, a title and details write to `feature_requests`.
@@ -17,7 +17,7 @@ An athlete rates the app privately, reports a bug, or requests a feature from in
 ## How to get to it (user POV)
 
 - Sign in and tap the flag at the top right of Program, History or a workout.
-- Or tap the Profile tab, then a row under "Feedback & support".
+- Or tap the Profile tab, App settings, then Send feedback.
 - "Report a bug", as text, appears if Google sign-in fails, Today cannot load the account, a workout is missing, a workout has no exercises, a page is missing or a screen fails to load. Signed out, the sheet is titled "Report a bug" and has no choices. A root crash has its own plain form. Loading, sign-in and the empty signed-out screens have none.
 - The rating also opens by itself on Today after the 2nd completed workout.
 
