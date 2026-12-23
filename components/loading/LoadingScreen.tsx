@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, Image, Platform, View } from 'react-native'
 import Animated, {
   Easing,
@@ -25,6 +25,7 @@ import {
 } from '../../lib/loadingMark'
 import { DEFAULT_SPORT, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
 import { Body, SystemThemeProvider, useSystemRoles } from '../system'
+import { LaunchContext } from '../launch/LaunchContext'
 import { LAUNCH_DRAW_MS, SplashMark, splashSource, useSplashDraw } from '../launch/SplashMark'
 import {
   ASRAFIT_FOOTROOM,
@@ -214,7 +215,9 @@ function LoadingInner({
   // Native screen readers skip a view at opacity 0 and iOS has no live
   // regions, so the status is announced when it shows on the focused screen,
   // and again if the athlete comes back to a wait that is still going.
-  const heard = shown && focused
+  // Under the launch art it is ready to take over but says nothing: a normal launch never shows it.
+  const covered = useContext(LaunchContext) !== null
+  const heard = shown && focused && !covered
   useEffect(() => (heard ? loadingMarkShows() : undefined), [heard])
   useEffect(() => {
     if (heard && !web) AccessibilityInfo.announceForAccessibility(message)

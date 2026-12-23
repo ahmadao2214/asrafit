@@ -25,6 +25,8 @@ const mockAnimation = {
   repeats: 0,
   cancels: 0,
   delays: [] as number[],
+  /** False: the drawing was cut short, as when the content arrives in the middle of it. */
+  finishes: true,
   /** Animations Reanimated would skip if Reduce Motion was on when the app started. */
   followsStartup: 0,
 }
@@ -44,7 +46,7 @@ jest.mock('react-native-reanimated', () => {
     ) => {
       follow(config.reduceMotion)
       if (to === 660 && config.duration === 660) mockAnimation.drawings += 1
-      callback?.(true)
+      callback?.(mockAnimation.finishes)
       return to
     },
     withRepeat: <T,>(
@@ -132,6 +134,7 @@ beforeEach(() => {
   mockAnimation.drawings = 0
   mockAnimation.repeats = 0
   mockAnimation.cancels = 0
+  mockAnimation.finishes = true
   mockAnimation.delays = []
   rememberAthleteSport(null)
   resetLoadingMarkHandover()
@@ -301,9 +304,18 @@ describe('LoadingScreen', () => {
       expect(paths().map((path) => path.strokeDashoffset)).toEqual([0, 0, 0, 0])
       const before = mockAnimation.cancels
       view.unmount()
-      expect(mockAnimation.cancels).toBeGreaterThan(before)
+      // the drawing and the hop
+      expect(mockAnimation.cancels).toBe(before + 2)
     }
   )
+
+  it('never starts the hop from a drawing that was cut short', () => {
+    mockAnimation.finishes = false
+    renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
+    act(() => screen.UNSAFE_getByType(SvgImage).props.onLoad())
+    expect(mockAnimation.drawings).toBe(1)
+    expect(mockAnimation.repeats).toBe(0)
+  })
 
   it.each([true, null])('shows a complete logo when Reduce Motion is %s', (reduced) => {
     mockReduced = reduced

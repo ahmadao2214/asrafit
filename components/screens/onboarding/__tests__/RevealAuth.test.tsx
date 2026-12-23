@@ -491,6 +491,20 @@ describe('SavePlanSheet sign-up steps', () => {
     expect(drawn()).toEqual(SPORT_MARKS.basketball.map((layer) => layer.d))
   })
 
+  it.each([
+    ['sheet-submit', {}],
+    ['sheet-signed-in', { signedInAs: 'a@b.co' }],
+    ['sheet-name-continue', { step: 'name' }],
+    ['sheet-create', { step: 'account' }],
+    ['sheet-verify', { step: 'code' }],
+  ] as const)('hops the sport just picked in %s while it sends', (button, props) => {
+    const view = render(<SavePlanSheet {...base} {...props} sport="soccer" isSubmitting />, {
+      wrapper: AllTheProviders,
+    })
+    const drawn = view.getByTestId(button, { includeHiddenElements: true }).findAllByType(Path)
+    expect(drawn.map((path) => path.props.d)).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
+  })
+
   it('submits the name and password steps from the keyboard', () => {
     const onSubmitName = jest.fn()
     const name = render(<SavePlanSheet {...base} step="name" onSubmitName={onSubmitName} />, {

@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect } from 'react'
-import { AppState, Dimensions, Image, Platform, Text, View, type HostInstance } from 'react-native'
+import { AccessibilityInfo, AppState, Dimensions, Image, Platform, Text, View, type HostInstance } from 'react-native'
 import { Image as SvgImage } from 'react-native-svg'
 import { withTiming } from 'react-native-reanimated'
 import { act, render } from '@testing-library/react-native'
@@ -11,6 +11,7 @@ import { LaunchArt, LAUNCH_EXIT_MS, exitFrame, markCenter } from '../LaunchArt'
 import { drawnFraction } from '../SplashMark'
 import { LaunchContext, useTodayLaunch, WelcomeMarkContext } from '../LaunchContext'
 import { LoadingGround } from '../LoadingGround'
+import { LoadingScreen } from '../../loading'
 
 jest.mock('react-native-worklets', () => ({ scheduleOnRN: (fn: () => void) => fn() }))
 jest.mock('react-native-reanimated', () => ({
@@ -186,6 +187,31 @@ describe('when sign-in outlasts the launch art', () => {
     expect(view.getByTestId('loading-mark', overlay)).toBeTruthy()
     expect(view.getByText('Loading…')).toBeTruthy()
   })
+
+  it.each([false, true])(
+    'says nothing under the art, then once when it lifts (Reduce Motion %s)',
+    (reduced) => {
+      mockReduced = reduced
+      const announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => {})
+      announce.mockClear()
+      const app = (screens: React.ReactNode) => (
+        <TamaguiProvider config={config}>
+          <LaunchBoundary>{screens}</LaunchBoundary>
+        </TamaguiProvider>
+      )
+      const view = render(app(null))
+      if (!reduced) completeDrawing(view)
+      // Signed in: Today's own wait mounts under the finished art
+      mockSegments = ['(athlete)']
+      view.rerender(app(<LoadingScreen scheme="chalkboard" message="Loading your workout…" />))
+      advance(2999)
+      expect(announce).not.toHaveBeenCalled()
+      advance(1)
+      expect(announce.mock.calls).toEqual([['Loading your workout…']])
+    }
+  )
 
   it('waits out the delay after art that never drew', () => {
     const view = render(waiting())
