@@ -4,7 +4,7 @@
  *
  * Usage:
  *   node scripts/exercise-figure/batch-encode.mjs \
- *     --zip /Users/azharahmad/Downloads/ultsportsanimbundle.zip \
+ *     --zip ~/Downloads/ultsportsanimbundle.zip \
  *     [--manifest scripts/exercise-figure/clips.manifest.json] \
  *     [--out assets/exercise-figure] \
  *     [--work <scratch-dir>] \
