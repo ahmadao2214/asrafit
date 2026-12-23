@@ -1,4 +1,3 @@
-import { useColorScheme } from 'react-native'
 import { TamaguiProvider, type TamaguiProviderProps } from 'tamagui'
 import { ToastProvider, ToastViewport } from '@tamagui/toast'
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo'
@@ -9,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { CurrentToast } from './CurrentToast'
 import { SentryAthleteSync } from './SentryAthleteSync'
+import { useAppColorScheme } from '../hooks/useAppearancePreference'
 import { config } from '../tamagui.config'
 
 // Create the Convex client ONCE outside the component to prevent re-creation on every render
@@ -21,14 +21,14 @@ const convexClient = new ConvexReactClient(convexUrl!, {
 })
 
 export function Provider({ children, ...rest }: Omit<TamaguiProviderProps, 'config'>) {
-  const colorScheme = useColorScheme()
+  const colorScheme = useAppColorScheme()
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <TamaguiProvider
           config={config}
-          defaultTheme={colorScheme === 'dark' ? 'dark' : 'light'}
+          defaultTheme={colorScheme}
           {...rest}
         >
           <ToastProvider

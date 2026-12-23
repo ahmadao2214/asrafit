@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Azhar · App settings gets Appearance (Use device, Whiteboard, Chalkboard), kept on the device, and no sport theme switch · Ember stays the one accent (#261).
 - 2026-12-21 · Builder · A swap stays a whole trade when the new days drop one of its slots: that slot keeps its side in `slotOverrides`, unseen, and shows it if the slot comes back. A leftover that belongs to no whole trade is dropped · otherwise one workout is there twice and another is gone (review of PR #460).
 - 2026-12-21 · Lead · A change of training days goes by the date at the athlete's UTC offset now, or the server's without one, never by the date sent · a save made just after midnight could rewrite the week that had just begun (review of PR #460).
 - 2026-12-21 · Lead · An open workout of an earlier phase holds a date against new training days only if it was moved there · on older programs two phases can share planned dates, and the current one wins (review of PR #460).

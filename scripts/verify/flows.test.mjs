@@ -742,6 +742,28 @@ describe('app settings skin tone journey (#250)', () => {
     }
   })
 
+  it('switches the appearance, finds it kept after a reload, and goes back to the device (#261)', () => {
+    const option = { system: 'Use device', whiteboard: 'Whiteboard', chalkboard: 'Chalkboard' }
+    const pick = (id) => (s) =>
+      s.name === 'tapOn' && s.id === `settings-appearance-${id}|${option[id]}.*`
+    const says = (label) => (s) => CHECKS.has(s.name) && !s.gone && s.id === `Appearance, ${label}`
+    const order = [
+      says('Use device'),
+      pick('whiteboard'),
+      pick('chalkboard'),
+      says('Chalkboard'),
+      (s) => s.name === 'openLink',
+      says('Chalkboard'),
+      pick('system'),
+      says('Use device'),
+    ]
+    expect(inOrder(steps, order)).toEqual(order.map(() => true))
+    // the row's testID is the same for every choice, so a check through it proves nothing
+    expect(
+      steps.filter((s) => CHECKS.has(s.name) && s.id?.startsWith('settings-appearance|'))
+    ).toEqual([])
+  })
+
   it('chooses a tone off the default in Settings before the workout reaches Execute', () => {
     const workout = journeySteps('workout-log-finish')
     const order = [
