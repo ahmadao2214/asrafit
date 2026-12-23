@@ -74,7 +74,7 @@ describe('release plan', () => {
   })
 
   it('ships an app change even when the newest merge only touched docs', () => {
-    // Review finding 1: the plan compares main with what is live, not with the previous commit.
+    // The plan compares main with what is live, not with the previous commit.
     // Main's head is a docs commit, but the live update came from before the app change.
     const plan = planRelease({
       platforms: both({ changed: true }),

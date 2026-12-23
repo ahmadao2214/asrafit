@@ -193,7 +193,7 @@ function DayLabel({ day, date, isToday }: { day: string; date: number; isToday: 
 // DRAG
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A drag held still, for the workbench: the row lifted `offsetY` from its place, over `overKey`. */
+/** A drag held still, for tests: the row lifted `offsetY` from its place, over `overKey`. */
 export interface HeldDrag {
   sourceKey: string
   overKey: string | null
@@ -587,7 +587,7 @@ export interface ProgramWeekScheduleScreenProps extends WeekScheduleData {
   onCancelMove?: () => void
   onOpenWorkout?: (day: ScheduleDay) => void
   onSelectTab?: (tab: SystemTabId) => void
-  /** The workbench holds a drag still. */
+  /** Tests hold a drag still. */
   heldDrag?: HeldDrag
   testID?: string
 }
@@ -621,7 +621,7 @@ function ProgramWeekScheduleInner({
   const reduced = useReducedMotion()
   // Unknown (native, first tick) counts as reduced: never start moving before we know.
   const still = reduced !== false
-  // The route says when a move is saving; the workbench doesn't, and has nothing to wait for.
+  // The route says when a move is saving. Without that (tests), there is nothing to wait for.
   const tracksSaving = savingProp !== undefined
   const saving = savingProp === true
 

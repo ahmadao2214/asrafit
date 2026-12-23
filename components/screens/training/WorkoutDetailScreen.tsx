@@ -38,8 +38,6 @@ export interface WorkoutDetailSheet<T> {
   onClose?: () => void
 }
 
-// The detail screens share DetailTopBar from TrainingParts; it is re-exported
-// here so existing imports keep working.
 export { DetailTopBar } from './TrainingParts'
 
 /** The reorder grip at the start of a lift row. */

@@ -4,7 +4,7 @@
 //   node scripts/lottie/build.mjs soccer    # just these slugs
 //
 // The checks that gate these files live in lib/sportAnimationChecks.ts and
-// run in Jest (lib/__tests__/sportAnimations.test.ts).
+// run under `bun test` (lib/__tests__/sportAnimations.test.ts).
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

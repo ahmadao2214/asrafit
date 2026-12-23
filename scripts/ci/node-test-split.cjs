@@ -22,7 +22,7 @@ const JEST_RN_ROOTS = [
 
 // Document why each suite needs the Node runtime or a parallel Jest shard.
 const JEST_NODE_FILES = [
-  // Real Chromium startup and five flows took 17s of the 30s serial Bun budget.
+  // Real Chromium startup and its flows take too much of the Bun run's time budget.
   'scripts/verify/pw-runner.test.mjs',
   // Runs PostHog's recorder in real Chromium.
   'lib/__tests__/webReplayPrivacy.test.ts',

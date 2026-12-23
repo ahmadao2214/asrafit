@@ -127,7 +127,7 @@ function exercisesWord(n: number): string {
   return n === 1 ? 'exercise' : 'exercises'
 }
 
-/** The workout's readouts: PRE-GAME and PREVIEW count it; FINAL says what it took. */
+/** The workout's readouts: PRE-GAME and PREVIEW count it; once done, they say what it took. */
 function workoutCells(workout: TodayWorkoutData, testID: string): ReadoutCell[] {
   const final = workout.done ? workout.final : null
   if (final) {
@@ -412,7 +412,7 @@ function TodayInner({
 
 /**
  * Today (Instrument): the date row, then the scoreboard (DESIGN.md, "The Today
- * scoreboard") and the one filled button. PRE-GAME before the session, FINAL
+ * scoreboard") and the one filled button. PRE-GAME before the session, no tag
  * once it's logged, OFF DAY on a rest day, PREVIEW for a locked phase, and the
  * setup board before there is a program. The board's title row opens the
  * workout; its warm-up row opens the warm-up in a sheet over Today.

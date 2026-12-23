@@ -402,7 +402,7 @@ function ProgramInner({
   testID,
 }: Required<Pick<ProgramScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<ProgramScreenProps, 'sport' | 'scheme' | 'testID'>) {
-  // Uncontrolled when the route doesn't keep the week (stories, tests).
+  // Uncontrolled when the route doesn't keep the week (tests).
   const [ownWeek, setOwnWeek] = useState(season.currentWeek)
   // Keyboard and screen-reader steps swap the card with no fade.
   const [stepped, setStepped] = useState(false)

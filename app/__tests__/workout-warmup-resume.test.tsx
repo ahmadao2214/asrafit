@@ -91,7 +91,7 @@ jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanim
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'chalkboard' }))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 // Execute reads the athlete's sport and scheme (useAthleteTheme); here the sport is the default
-// and the scheme is whatever useSportScheme gives (mocked or real), as before.
+// and the scheme is whatever useSportScheme gives (mocked or real).
 jest.mock('../../hooks/useAthleteTheme', () => ({
   useAthleteTheme: () => ({
     sport: 'basketball',

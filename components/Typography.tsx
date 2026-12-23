@@ -5,25 +5,10 @@ import { TYPE_SCALE, MIN_FONT_SIZE } from '../lib/typeScale'
 export { TYPE_SCALE, MIN_FONT_SIZE }
 
 /**
- * Type roles for the athlete app (design audit F08).
+ * Type roles for the exercise figure's developer tools. The app's screens use
+ * the roles in components/system/Typography.tsx instead.
  *
- * Six roles, each with a size and a unitless-equivalent line height in points:
- *
- * | Role         | Size/leading | Use                                                  |
- * |--------------|--------------|------------------------------------------------------|
- * | Display      | 28/34        | One per screen: the tab title or the exercise name   |
- * | Title        | 24/30        | A person's name or a detail screen's heading         |
- * | SectionTitle | 18/24        | A group of content on a screen ("Training info")     |
- * | Body         | 16/24        | Values, rows and controls                            |
- * | Supporting   | 14/20        | Secondary lines under a row or value                 |
- * | Caption      | 12/16        | Nonessential notes; never below 12                   |
- *
- * Display is the condensed athletic face (Bebas Neue), kept as a signature
- * for one moment per screen. Everything else is Plus Jakarta Sans in
- * sentence case: no stacked caps and no small tracked labels.
- *
- * Numbers that change (timers, loads, counts) use `numeric` for
- * fixed-width digits so they don't jitter.
+ * Display is Bebas Neue; the rest are Plus Jakarta Sans.
  */
 
 /** Fixed-width digits for values that change while you look at them. */

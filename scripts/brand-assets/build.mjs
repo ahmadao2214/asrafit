@@ -4,11 +4,10 @@
 //   node scripts/brand-assets/build.mjs            write assets/images/*
 //   node scripts/brand-assets/build.mjs --check    fail if any file is out of date
 //
-// Identity approved by Azhar on 2026-12-17: R01 "Starting line" AF, Basketball
-// Chalkboard theme. Source: AsraFit-identity-253/studio/sharpened/marks.json
-// (first mark), studio/themes.json basketball.chalkboard, R01-Icon-and-Outline.html.
-// The icon is the filled mark. The splash is the chalk outline only, drawn by the
-// same seeded deposit generator as the reference page, so the grain matches.
+// The approved identity: the R01 "Starting line" AF in the Basketball Chalkboard
+// colours (DESIGN.md, "App icon and launch"). The icon is the filled mark. The
+// splash is the chalk outline only, drawn by a seeded generator, so the grain
+// is the same on every run.
 //
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -26,7 +25,7 @@ export const COLORS = {
   splash: '#110c08', // splash background (instrumentBackground)
 }
 
-// The mark on its 100-unit grid, exactly as marks.json gives it.
+// The approved mark on its 100-unit grid.
 export const MARK_SVG_PATHS = {
   a: 'M12 77L42 23H55L60 77H46.5L45.5 65H32L25 77ZM36 54H45L44 38Z',
   f: 'M62 23H90L83 35H63ZM64 44H79L72 56H65Z',
@@ -47,7 +46,7 @@ export const CHALK_SEED = 128539
 export const ADAPTIVE_GRID_PX = 640
 export const SPLASH_WIDTH_PT = 150
 
-// ── chalk deposits (narrow mode of the reference generator, unchanged) ─────
+// ── chalk deposits ─────────────────────────────────────────────────────────
 /** Returns [x, y, alpha, size, color] squares on a 1000-unit paper. */
 export function chalkDeposits(paths = OUTLINES, seedStart = CHALK_SEED) {
   let seed = seedStart
