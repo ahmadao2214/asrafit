@@ -456,11 +456,14 @@ export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
 /** Shown for a birth month or year that can't be real; nothing is restricted. */
 export const BIRTH_INVALID_MESSAGE = 'Check your birth month and year.'
 
+/** Longer than the slide to the finish. */
+const BIRTH_CLEAR_MS = 500
+
 /**
  * The About step. The birth month and year live in memory only (`useBirthPicks`):
  * never in the draft, analytics, logs or the network. On Continue they become
  * an age group (`lib/ageCheck.ts`), which is saved with the check's version,
- * and the fields are cleared. An underage answer clears any group and
+ * and the fields are cleared once the page has left. An underage answer clears any group and
  * restricts the step on this device (`lib/ageCheckRestriction.ts`).
  *
  * The optional gender is held in memory too (`lib/firstRunGender.ts`), never in
@@ -589,8 +592,8 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
               setBirthError(BIRTH_INVALID_MESSAGE)
               return
             }
-            clearBirth()
             if (result.status === 'underage') {
+              clearBirth()
               clearFirstRunGender()
               const restricted = await ageCheckRestriction.restrict()
               setRestrictedUntil(restricted.restricted ? restricted.retryAt : null)
@@ -605,6 +608,8 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
             })
           }
           advance('reveal', { age_group: ageGroup })
+          // Cleared any sooner, the fields blank while the page slides away.
+          setTimeout(clearBirth, BIRTH_CLEAR_MS)
         } finally {
           checking.current = false
         }
