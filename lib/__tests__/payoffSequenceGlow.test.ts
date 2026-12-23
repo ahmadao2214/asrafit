@@ -216,7 +216,7 @@ describe('payoff muscle glow', () => {
   it('climbs with the distance runner, so the run-up stays level in the frame', () => {
     const player = createPayoffSequencePlayer({ sport: 'track-distance' })
     const heights: number[] = []
-    play(player, 0, 4.2, (b, at) => {
+    play(player, 0, 3.9, (b, at) => {
       if (at < 2.6) return
       const scene = b.subarray(BONE_FLOATS)
       const p = apply(b, JOINT_NAMES.indexOf('pelvis'), REST.pelvis)

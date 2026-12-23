@@ -170,6 +170,8 @@ const NET_AT = -2.8
 const TOUCHDOWN = 2.25
 /** The base motion's own frames after that, for the blend into it. */
 const TAIL = 0.45
+/** Clip seconds at which a run has left the picture, in the same script. */
+const AWAY = 2.08
 /** Lit from `on` until the contact at `hit`: the drive glows, the strike and the finish are clean. */
 const drive = (on: number, hit: number): Track =>
   track([
@@ -512,16 +514,18 @@ const DIRECTIONS = {
   block_start: {
     ink: LEGS,
     // Set, and the push out of the blocks.
-    effort: drive(0.5, 1.2),
+    effort: drive(0.4, 1.02),
+    // It rides out with the sprinter, then holds still and lets them go.
     shot: riding(
-      -112,
+      -108,
       5,
       track([
-        [0, 2.55],
-        [0.9, 2.45],
-        [1.56, 0.95],
-        [2.1, 0.1],
-        [2.7, 0],
+        [0, 2.6],
+        [0.7, 2.45],
+        [1.1, 1.35],
+        [1.5, -0.55],
+        [1.75, -1.3],
+        [2.1, -1.45],
       ]),
       track([
         [0, 0.8],
@@ -538,6 +542,7 @@ const DIRECTIONS = {
     ink: LEGS,
     // The last strides, out at the line.
     effort: drive(0.5, 1.36),
+    // It stops just past the line, and the runner does not.
     shot: riding(
       -128,
       9,
@@ -545,8 +550,9 @@ const DIRECTIONS = {
         [0, 7.4],
         [0.6, 5.4],
         [1.1, 2.5],
-        [1.6, 0.4],
-        [2.7, 0],
+        [1.5, 0.95],
+        [1.8, 0.65],
+        [2.1, 0.65],
       ]),
       always(1.12),
       always(2.9),
@@ -555,25 +561,30 @@ const DIRECTIONS = {
   },
   gridiron_catch: {
     ink: LEGS,
-    effort: drive(0.55, 1.2),
+    effort: drive(0.3, 1),
+    // Beside the run while the pass drops in from behind, then on ahead to the goal line.
     shot: riding(
-      -112,
-      4,
+      -78,
+      9,
       track([
-        [0, 2.1],
-        [0.3, 1.2],
-        [0.6, 0.35],
-        [0.9, 0],
-        [2.4, 0],
+        [0, 6.45],
+        [0.5, 3.6],
+        [0.9, 1.3],
+        [1.25, -0.9],
+        [1.6, -2.3],
+        [2.1, -2.35],
       ]),
       track([
-        [0, 1.35],
-        [0.7, 1.82],
+        [0, 1.2],
+        [0.5, 1.45],
+        [1.2, 1.4],
+        [1.8, 1.2],
       ]),
-      // Wide enough for the pylon behind and the pass coming in.
       track([
-        [0, 2.9],
-        [0.7, 4],
+        [0, 2.7],
+        [0.5, 3.3],
+        [1.2, 3.3],
+        [1.8, 2.9],
       ]),
       2.6
     ),
@@ -600,7 +611,6 @@ type ClipId = keyof typeof DIRECTIONS
 const PERFORMED: Partial<Record<ClipId, number>> = {
   // The dunk file closes its loop after 2.00 s, but the performance ends there.
   [DUNK]: 2,
-  gridiron_catch: 2 + TAIL,
   volleyball_spike: TOUCHDOWN + TAIL,
   soccer_strike: TOUCHDOWN + TAIL,
   pickleball_drop: TOUCHDOWN + TAIL,
@@ -608,8 +618,9 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   badminton_smash: TOUCHDOWN + TAIL,
   baseball_swing: TOUCHDOWN + TAIL,
   softball_swing: TOUCHDOWN + TAIL,
-  track_finish: TOUCHDOWN + TAIL,
-  block_start: TOUCHDOWN + TAIL,
+  gridiron_catch: AWAY + 0.1,
+  track_finish: AWAY + 0.1,
+  block_start: AWAY + 0.1,
   clean_and_jerk: TOUCHDOWN + TAIL,
 }
 
@@ -685,6 +696,8 @@ interface Segment {
   effort?: Track
   /** The base again: the glow of its first rep, which only absorbs the landing. */
   landing?: Track
+  /** How far everything drawn has faded into the board, 0 to 1, by motion time. */
+  gone?: Track
 }
 
 interface Chain {
@@ -893,8 +906,8 @@ interface SportMove {
   strike: string
   /** The clean pose Reduce Motion holds. */
   held: number
-  /** Clip seconds at touchdown. */
-  touchdown?: number
+  /** The athlete runs out of the picture instead of landing, and the base fades in without them. */
+  leaves?: boolean
   /** Where the move takes over, and for how long the two blend. */
   at?: number
   blend?: number
@@ -903,13 +916,15 @@ interface SportMove {
   hop?: number
 }
 
+/** No blend at all: shorter than any frame. */
+const CUT = 1e-4
 const middle = (s: Segment) => s.at + s.blend / 2
 
 function sportChain(move: SportMove): Chain {
-  const { clip, base, into, touchdown = TOUCHDOWN, blend = 0.3 } = move
+  const { clip, base, into, leaves, blend = 0.3 } = move
   const opener = OPENERS[move.opener]
   const { at = opener.at } = move
-  const start = LAND - touchdown
+  const start = LAND - TOUCHDOWN
   const time = move.time ?? ((t: number) => t - start)
   const chainTime = (s: number) => {
     let a = start
@@ -930,19 +945,22 @@ function sportChain(move: SportMove): Chain {
     time,
     shift: 0,
     hop: move.hop ?? 0.06,
+    gone: leaves ? (s) => smooth(AWAY - 0.12, AWAY - 0.02, s) : undefined,
   }
-  const [one, two] = opener.open
-  return {
-    prop: move.prop ?? null,
-    prop2: move.prop2,
-    opens: move.opener === 'rotation' ? 'kettlebell' : undefined,
-    apart: true,
-    env: move.env,
-    open: [
-      one,
-      two,
-      own,
-      {
+  // A run is cut away from once it is out of the picture, so the base never has to be run into.
+  const lands: Segment = leaves
+    ? {
+        clip: base,
+        at: start + AWAY,
+        blend: CUT,
+        cameraAt: start + AWAY,
+        cameraBlend: CUT,
+        time: (t) => into + Math.max(0, t - start - AWAY),
+        shift: 0,
+        landing: () => 0,
+        gone: (s) => 1 - smooth(into, into + LAND - start - AWAY, s),
+      }
+    : {
         clip: base,
         at: LAND,
         blend: 0.4,
@@ -951,8 +969,15 @@ function sportChain(move: SportMove): Chain {
         time: (t) => into + Math.max(0, t - LAND),
         shift: 0,
         landing: () => 0,
-      },
-    ],
+      }
+  const [one, two] = opener.open
+  return {
+    prop: move.prop ?? null,
+    prop2: move.prop2,
+    opens: move.opener === 'rotation' ? 'kettlebell' : undefined,
+    apart: true,
+    env: move.env,
+    open: [one, two, own, lands],
     build: opener.build,
     train: opener.train,
     sharpenFrom: Math.max(start, move.time ? at : start),
@@ -1148,36 +1173,38 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     clip: 'block_start',
     opener: 'power',
     base: 'bodyweight_squat',
-    into: 2.2,
+    into: 2.9,
+    leaves: true,
     env: 'starting_blocks',
-    drive: 0.62,
-    hit: 0.98,
+    drive: 0.45,
+    hit: 0.74,
     strike: 'start',
-    held: 1.06,
+    held: 1,
   }),
   distance: sportChain({
     clip: 'track_finish',
     opener: 'endurance',
     base: 'lunge',
-    into: 2,
+    into: 2.4,
+    leaves: true,
     env: 'finish_line',
     drive: 0.7,
     hit: 1.32,
     strike: 'finish',
-    held: 1.6,
+    held: 1.34,
   }),
   football: sportChain({
     clip: 'gridiron_catch',
     opener: 'strength',
     base: 'bodyweight_squat',
-    into: SQUAT_BOTTOM,
-    touchdown: 2,
+    into: 2.9,
+    leaves: true,
     prop: 'football',
     env: 'end_zone',
-    drive: 0.8,
-    hit: 1.36,
+    drive: 0.5,
+    hit: 1,
     strike: 'catch',
-    held: 1.34,
+    held: 1.03,
   }),
   weightlifting: sportChain({
     clip: 'clean_and_jerk',
@@ -1822,6 +1849,8 @@ interface Moment {
   effort: Track
   /** Set by a tap: whether its ball was in the air. It then stays so for the whole blend. */
   flying?: boolean
+  /** How far it has faded into the board, 0 (drawn in full) to 1. */
+  gone: number
 }
 /**
  * A shot whose `y` has become `off`: how far it centres from the athlete's hips. `venue` is how
@@ -1856,7 +1885,7 @@ function momentOf(s: Segment, t: number): Moment {
   const clip = loadClip(s.clip)
   const time = s.time(t)
   const effort = (time < clip.duration && s.landing) || s.effort || clip.effort
-  return { clip, time, shift: s.shift, effort }
+  return { clip, time, shift: s.shift, effort, gone: s.gone?.(time) ?? 0 }
 }
 
 /**
@@ -1967,7 +1996,7 @@ const PROP2_MATRIX = PROP_MATRIX + 16
 const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   soccer_strike: Infinity,
   volleyball_spike: Infinity,
-  gridiron_catch: 1.36,
+  gridiron_catch: 1,
 }
 const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
 /** A tap on the move that is playing: its ball leaves before the new one comes in. */
@@ -2171,7 +2200,7 @@ export function createPayoffSequencePlayer({
   function heldSample(): Sample {
     const [id, time] = chain.held[heldPhase]
     const clip = loadClip(id)
-    const b: Moment = { clip, time, shift: 0, effort: clip.effort }
+    const b: Moment = { clip, time, shift: 0, effort: clip.effort, gone: 0 }
     return { a: null, b, u: 1, here: hipsAt(b), framing: framingOf(b) }
   }
 
@@ -2254,6 +2283,14 @@ export function createPayoffSequencePlayer({
       }
     }
     writeMatrix(block, BONE_FLOATS + 44, M)
+  }
+
+  /** Fades the athlete, and what stands around them with them. */
+  function writeGone({ a, b, u }: Sample) {
+    const gone = a ? lerp(a.gone, b.gone, u) : b.gone
+    block[BONE_FLOATS + SCENE_HAIR + 2] = gone
+    const env = BONE_FLOATS + SCENE_HAIR + 1
+    block[env] = Math.max(block[env], gone)
   }
 
   function writeCamera(s: Sample, frame: FrameInputs) {
@@ -2347,6 +2384,7 @@ export function createPayoffSequencePlayer({
     block[BONE_FLOATS + 65] = (amount > 0.999 && kind && GRIP[kind]) || 0
     opening = kind !== null && kind === chain.opens
     writeEnv(s, frame.propM)
+    writeGone(s)
     writeCamera(s, frame)
 
     ;({ ink, glow } = glowOf(s))

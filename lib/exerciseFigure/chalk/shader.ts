@@ -109,7 +109,8 @@ fn gearPaint(k:i32,q:vec3f)->vec3f{
  * material/depth samples and draws the silhouette at a constant screen width.
  * `scene.hair.x` is 1 for the female athlete: her kit, her hair and the ponytail lofted from
  * `scene.tail`. At 0 every value is computed exactly as before she existed.
- * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1.
+ * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1, and
+ * `scene.hair.z` the same for the athlete and what they hold.
  * The gear program's depth range reaches 5 m each way, not 4: a long run-up starts that far out, and
  * so does the goal seen from behind the ball. That program also keeps a flat foot's
  * toe bend off exactly zero, where a software renderer returned a wrong angle and folded the toe.
@@ -282,7 +283,7 @@ fn deform(v:In)->Out{
  let supp=dot(v.m0,paint.support[0])+dot(v.m1,paint.support[1])+dot(v.m2,paint.support[2])+dot(v.m3,paint.support[3]);
  out.mat=vec4f(v.point.w,v.normal.w,select(prim,0.,v.joints.w==2u),select(supp,0.,v.joints.w==2u));
  out.facing=dot(xf[1].xyz,scene.dir.xyz);out.local=local;out.world=p;out.hand=v.joints.w;
- out.gone=select(0.,scene.hair.y,v.joints.x==57u);
+ out.gone=select(${gear ? 'scene.hair.z' : '0.'},scene.hair.y,v.joints.x==57u);
  return out;
 }
 @vertex fn skin(v:In)->Out{return deform(v);}

@@ -291,8 +291,8 @@ export const VENUE = {
   soccer_goal: { y: -2.6, x: [-0.4, 1.7], top: 2.15, depth: 0.6, corner: [0.42, 1.8] },
   /** Centre of the plate, under the point where the bat meets the ball. */
   home_plate: { x: -0.48, y: 0.2 },
-  /** The goal line the catch carries the athlete over. */
-  end_zone: { y: 0.95 },
+  /** The goal line the ball is carried over. */
+  end_zone: { y: -1.7 },
   /** The two shoes in the blocks: across, along. */
   starting_blocks: {
     pedals: [

@@ -12,12 +12,24 @@ import { BONE_ENV, BONE_PROP, BONE_PROP2, hasSportGear } from '../exerciseFigure
 import { meshesForClip, swappedMeshes } from '../exerciseFigure/chalk/meshes'
 import { chalkPalette } from '../exerciseFigure/chalk/palette'
 import { REST, apply } from '../exerciseFigure/chalk/pose'
+import { BONE_FLOATS } from '../exerciseFigure/chalk/renderer'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { CHALK_GEAR_SHADER, CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { JOINT_NAMES, base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
 import { BALL_RADIUS, BASKETBALL_RADIUS, HOOP, VENUE } from '../exerciseFigure/rig/constants'
 import { ALL_SPORTS } from '../sportTokens'
-import { FRAME, CASES, MOVES, play, playTo, slot, shown, fakeGpu } from './support/payoff'
+import {
+  FRAME,
+  CASES,
+  LEAVERS,
+  MOVES,
+  faded,
+  play,
+  playTo,
+  slot,
+  shown,
+  fakeGpu,
+} from './support/payoff'
 
 describe('payoff motions', () => {
   it('ships every motion a chain plays', () => {
@@ -71,7 +83,7 @@ describe('payoff motions', () => {
     const slugs = ALL_SPORTS.map((sport) => [sport, payoffChainFor(sport, 1)] as const)
     expect(slugs).toHaveLength(28)
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
-      expect.arrayContaining([...MOVES.map(({ sport }) => sport), 'weightlifting'])
+      expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
     expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(15)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
@@ -103,6 +115,34 @@ describe('payoff motions', () => {
     })
     // The drawn knees sit up to 2 cm off the motion's own joints.
     expect(Math.max(...apart)).toBeLessThan(0.025)
+  })
+
+  it.each(LEAVERS)('%s runs right out of the picture before the base fades in', (sport) => {
+    const categoryId = CASES.find(([, s]) => s === sport)![2]
+    // From a tall phone's canvas to a short one's.
+    for (const aspect of [0.8, 1.2]) {
+      const player = createPayoffSequencePlayer({ sport, categoryId })
+      player.setAspect(aspect)
+      let was = 0
+      let inView = 0
+      let first = NaN
+      play(player, 0, 5, (b, at) => {
+        const now = faded(b)
+        // The rearmost joint on screen, in half-widths of the picture: past 1 is out of it.
+        const rear = Math.min(
+          ...JOINT_NAMES.map((name, k) => {
+            const p = apply(b, k, REST[name])
+            const right = p[0] * b[BONE_FLOATS] + p[1] * b[BONE_FLOATS + 1]
+            return (right - b[BONE_FLOATS + 3]) * b[BONE_FLOATS + 11]
+          })
+        )
+        if (now > was && at < 4.18) inView = Math.max(inView, rear < 1 ? now : 0)
+        if (now < 0.02 && was >= 0.02) first = at
+        was = now
+      })
+      expect([sport, aspect, inView]).toEqual([sport, aspect, 0])
+      expect(first).toBeLessThan(PAYOFF_TIMES.land + 0.02)
+    }
   })
 
   it('stands the lifter in the squat with the bar locked out', () => {
@@ -372,11 +412,27 @@ describe('payoff gear', () => {
       closest('soccer_strike', ({ joints, propM }) => between(joints.ball_r, centre(propM!)))
     ).toBeLessThan(0.24)
     const caught = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.gridiron_catch))
-    for (const t of [1.36, 1.6, 1.9, 2.2]) {
+    for (const t of [1, 1.05, 1.2, 1.4, 1.7]) {
       const { joints, propM } = sampleMotion(caught, t)
-      const hands = [0, 1, 2].map((r) => (joints.hand_l[r] + joints.hand_r[r]) / 2)
-      expect(between(hands, centre(propM!))).toBeLessThan(0.24)
+      // Both hands take it, then the right arm carries it.
+      for (const hand of t < 1.1 ? [joints.hand_l, joints.hand_r] : [joints.hand_r])
+        expect(between(hand, centre(propM!))).toBeLessThan(0.24)
     }
+  })
+
+  it('throws the pass from behind the runner, toward the end zone they run into', () => {
+    const caught = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.gridiron_catch))
+    const at = (t: number) => {
+      const { joints, propM } = sampleMotion(caught, t)
+      return { hips: joints.pelvis[1], ball: propM![1][3], height: propM![2][3] }
+    }
+    // They run toward -Y. The ball starts upfield of them and well overhead, and is caught in front.
+    expect(at(0.5).ball - at(0.5).hips).toBeGreaterThan(1)
+    expect(at(0.5).height).toBeGreaterThan(2.5)
+    expect(at(1).ball).toBeLessThan(at(1).hips - 0.2)
+    // Caught short of the goal line, then carried over it.
+    expect(at(1).ball).toBeGreaterThan(VENUE.end_zone.y + 0.5)
+    expect(at(1.8).ball).toBeLessThan(VENUE.end_zone.y - 0.5)
   })
 
   it('keeps the badminton racquet above the floor through the follow-through', () => {
@@ -441,7 +497,7 @@ describe('payoff gear', () => {
 
   it('puts the shoes on the blocks until the gun', () => {
     const start = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.block_start))
-    const { joints } = sampleMotion(start, 0.8)
+    const { joints } = sampleMotion(start, 0.68)
     VENUE.starting_blocks.pedals.forEach(([x, y], k) => {
       const [bx, by] = joints[k ? 'ball_r' : 'ball_l']
       expect(Math.hypot(bx - x, by - y)).toBeLessThan(0.16)
@@ -450,8 +506,10 @@ describe('payoff gear', () => {
 
   it("sets the sprinter's fingertips on the track, behind the line", () => {
     const start = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.block_start))
-    for (const t of [0.45, 0.6, 0.75, 0.88]) {
+    for (const t of [0.35, 0.45, 0.6, 0.69]) {
       const { joints } = sampleMotion(start, t)
+      // Hips level with the shoulders at most. Any higher and the start looks comic.
+      expect(joints.pelvis[2]).toBeLessThan(joints.upperarm_l[2] + 0.02)
       for (const j of ['middle_03_l', 'middle_03_r'] as const) {
         expect(joints[j][2]).toBeLessThan(0.025)
         expect(joints[j][1]).toBeGreaterThan(VENUE.starting_blocks.line + 0.04)
@@ -503,7 +561,14 @@ describe('payoff gear', () => {
         let most = 0
         play(player, from, to, (b) => {
           const m = slot(b, two ? 1 : 0)
-          const at = Math.hypot(m[0], m[1], m[2]) > 0.02 ? [m[12], m[13], m[14]] : null
+          // Where it is on screen: a tap also takes the camera back to the start of the run.
+          const s = b.subarray(BONE_FLOATS)
+          const along = (o: number) => m[12] * s[o] + m[13] * s[o + 1] + m[14] * s[o + 2]
+          const [across, up] = [along(0) - s[3], along(8) - s[7]]
+          // Its center is in the picture, which is square here.
+          const inside = Math.max(Math.abs(across), Math.abs(up)) * s[11] < 1
+          const seen = inside && Math.hypot(m[0], m[1], m[2]) > 0.02
+          const at = seen ? [across, up] : null
           const now = last && at && at.map((v, i) => v - last![i])
           if (speed && now) most = Math.max(most, Math.hypot(...now.map((v, i) => v - speed![i])))
           last = at
@@ -579,7 +644,7 @@ describe('payoff gear', () => {
     for (const [sport, clip, at] of [
       ['soccer', 'soccer_strike', 3.4],
       ['volleyball', 'volleyball_spike', 3.62],
-      ['football', 'gridiron_catch', 3.25],
+      ['football', 'gridiron_catch', 2.9],
     ] as const) {
       const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64[clip]))
       const path = Array.from({ length: 700 }, (_, i) =>

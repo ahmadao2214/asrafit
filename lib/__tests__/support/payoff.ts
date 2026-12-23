@@ -5,7 +5,7 @@ import {
   type PayoffSequencePlayer,
 } from '../../exerciseFigure/chalk/payoffSequence'
 import { CHALK_PALETTE_FLOATS, chalkPalette } from '../../exerciseFigure/chalk/palette'
-import { BONE_FLOATS } from '../../exerciseFigure/chalk/renderer'
+import { BONE_FLOATS, SCENE_HAIR } from '../../exerciseFigure/chalk/renderer'
 import { apply } from '../../exerciseFigure/chalk/pose'
 
 export const FRAME = 1 / 60
@@ -49,14 +49,6 @@ export const MOVES: {
     land: 2.25,
   },
   { sport: 'pickleball', clip: 'pickleball_drop', base: 'lunge', into: 1.95, land: 2.25 },
-  {
-    sport: 'football',
-    clip: 'gridiron_catch',
-    base: 'bodyweight_squat',
-    into: 52 / 30,
-    land: 2,
-  },
-  { sport: 'track-distance', clip: 'track_finish', base: 'lunge', into: 2, land: 2.25 },
   { sport: 'tennis', clip: 'tennis_forehand', base: 'lunge', into: 1.95, land: 2.25 },
   { sport: 'baseball', clip: 'baseball_swing', base: 'lunge', into: 1.95, land: 2.25 },
   { sport: 'softball', clip: 'softball_swing', base: 'lunge', into: 1.95, land: 2.25 },
@@ -67,14 +59,9 @@ export const MOVES: {
     into: 1.95,
     land: 2.25,
   },
-  {
-    sport: 'track-sprints-jumps',
-    clip: 'block_start',
-    base: 'bodyweight_squat',
-    into: 2.2,
-    land: 2.25,
-  },
 ]
+/** The runs that leave the picture instead of landing. */
+export const LEAVERS = ['football', 'track-distance', 'track-sprints-jumps']
 export const ATHLETES = ['standard', 'female'] as const
 
 /** Plays from `t` for `seconds` at 60 Hz. Returns the clock it stopped at. */
@@ -103,6 +90,8 @@ export const yaw = (b: Float32Array) =>
   (Math.atan2(b[BONE_FLOATS + 1], b[BONE_FLOATS]) * 180) / Math.PI
 export const slot = (b: Float32Array, k: number) =>
   b.slice(BONE_FLOATS + 12 + k * 16, BONE_FLOATS + 28 + k * 16)
+/** How far the athlete has faded into the board, 0 (drawn in full) to 1. */
+export const faded = (b: Float32Array) => b[BONE_FLOATS + SCENE_HAIR + 2]
 export const shown = (m: Float32Array) => m.some((v) => v !== 0)
 
 /** A GPU that swallows everything but the palette last written and the size of each mesh drawn. */

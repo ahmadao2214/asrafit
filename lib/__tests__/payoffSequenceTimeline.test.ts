@@ -5,10 +5,13 @@ import {
 } from '../exerciseFigure/chalk/payoffSequence'
 import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
-import { CASES, ATHLETES, play, firstBad, yaw, slot, shown } from './support/payoff'
+import { CASES, ATHLETES, LEAVERS, faded, play, firstBad, yaw, slot, shown } from './support/payoff'
 
-/** Every bone stays a rotation, and the hips never jump on screen. */
-function watchBody() {
+/**
+ * Every bone stays a rotation, and the hips never jump on screen. Someone who sprints out of the
+ * picture crosses it at up to 7.4 m/s, or 0.124 m a frame.
+ */
+function watchBody(leaves: boolean) {
   const pelvis = JOINT_NAMES.indexOf('pelvis') * 16
   let last: number | null = null
   let step = 0
@@ -24,11 +27,15 @@ function watchBody() {
       // where the hips are on screen, metres
       const [x, y, z] = b.subarray(pelvis + 12, pelvis + 15)
       const at = x * b[BONE_FLOATS] + y * b[BONE_FLOATS + 1] - b[BONE_FLOATS + 3]
-      if (last !== null) step = Math.max(step, Math.abs(at - last))
+      if (last !== null && faded(b) < 0.5) step = Math.max(step, Math.abs(at - last))
       last = at
       low = Math.min(low, z)
     },
-    wrong: () => ({ skewed: skew > 1e-5, jumped: step > 0.05, sunk: !(low > 0.3) }),
+    wrong: () => ({
+      skewed: skew > 1e-5,
+      jumped: step > (leaves ? 0.13 : 0.05),
+      sunk: !(low > 0.3),
+    }),
   }
 }
 
@@ -49,7 +56,8 @@ function watchTail() {
       root = Math.max(root, Math.hypot(...from(point(0))))
       const now = from(point(9))
       reach = Math.max(reach, Math.hypot(...now))
-      if (tip) step = Math.max(step, Math.hypot(...now.map((v, r) => v - tip![r])))
+      if (tip && faded(b) < 0.5)
+        step = Math.max(step, Math.hypot(...now.map((v, r) => v - tip![r])))
       tip = now
     },
     wrong: () => ({ loose: root > 0.02, stretched: reach > 0.42, whipped: step > 0.09 }),
@@ -74,7 +82,7 @@ describe('payoff timeline', () => {
         const { glow } = player.getInk()
         if (!(glow >= 0 && glow <= 1)) bad ??= `${label} glow ${glow}`
       }
-      const body = watchBody()
+      const body = watchBody(LEAVERS.includes(sport))
       const tail = athlete === 'female' ? watchTail() : null
       const opening = check('open')
       let t = play(player, 0, 8, (block, at) => {

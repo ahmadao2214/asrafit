@@ -78,7 +78,7 @@ it('names the move of every sport that has its own, with a season or not', () =>
     soccer: 'Put it in the upper 90.',
     volleyball: 'Rise above the net.',
     pickleball: 'Drop it in the kitchen.',
-    football: 'Go up and get it.',
+    football: 'Haul in the touchdown.',
     weightlifting: 'Lock it overhead.',
     'general-fitness': 'Explode onto the box.',
     'track-sprints-jumps': 'Explode out of the blocks.',

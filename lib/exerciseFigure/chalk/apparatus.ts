@@ -995,8 +995,8 @@ const floorLine = (m: Geometry, [x, y]: readonly number[], [w, h]: readonly numb
   slab(m, [x, y, 0.002], [w, h, 0.002], MAT_LINE)
 
 /** The two lines of a lane, along the run. */
-const lane = (m: Geometry, y: number) => {
-  for (const s of [-1, 1]) floorLine(m, [s * 0.61, y], [0.045, 3.4])
+const lane = (m: Geometry, y: number, half = 3.4) => {
+  for (const s of [-1, 1]) floorLine(m, [s * 0.61, y], [0.045, half])
 }
 
 /** A ramp that rises from `from` to `to` along Y. */
@@ -1152,11 +1152,23 @@ function venue(m: Geometry, kind: SportVenue): void {
     }
     case 'end_zone': {
       const { y } = VENUE.end_zone
-      // The front corner of the end zone: its goal line, its sideline and the one pylon where they
-      // meet. A pylon on each side of the athlete looks like a small set of goalposts.
-      const side = 1.5
-      floorLine(m, [side - 2, y], [2, 0.06])
-      floorLine(m, [side, y - 1.9], [0.06, 1.96])
+      // The front corner of the end zone: its goal line, the sideline that runs up to it
+      // and on, and the one pylon where they meet. A pylon on each side of the athlete looks like a
+      // small set of goalposts.
+      const side = 1.3
+      floorLine(m, [side - 1.5, y], [1.5, 0.06])
+      floorLine(m, [side, y + 0.5], [0.06, 4.5])
+      // Painted stripes past the goal line, slanted as on a real field.
+      for (let k = 0; k < 5; k++) {
+        const far = y - 0.45 - 0.75 * k
+        const ids = [
+          [side - 0.2, far],
+          [side - 0.2, far - 0.2],
+          [side - 2.6, far - 1.1],
+          [side - 2.6, far - 0.9],
+        ].map(([a, b]) => m.vertex([a, b, 0.003], [0, 0, 1], [BONE_ENV, BONE_ENV, 0], MAT_WHITE))
+        m.I.push(ids[0], ids[2], ids[1], ids[0], ids[3], ids[2])
+      }
       slab(m, [side, y, 0.23], [0.055, 0.055, 0.23], MAT_RIM)
       return
     }
@@ -1165,7 +1177,7 @@ function venue(m: Geometry, kind: SportVenue): void {
       return
     case 'finish_line': {
       const { y } = VENUE.finish_line
-      lane(m, y)
+      lane(m, y - 0.6, 4.2)
       // Two rows of checks. Nothing stands up or crosses overhead: that looks like a hurdle.
       for (let k = 0; k < 8; k++) {
         const across = k >> 1
@@ -1181,7 +1193,7 @@ function venue(m: Geometry, kind: SportVenue): void {
     }
     case 'starting_blocks': {
       const { pedals, line } = VENUE.starting_blocks
-      lane(m, line - 1.2)
+      lane(m, line - 1.7, 3.9)
       floorLine(m, [0, line], [0.61, 0.04])
       slab(m, [0, 2.92, 0.02], [0.03, 0.4, 0.02], MAT_FRAME)
       // Each pedal is a wedge under a raised heel.
