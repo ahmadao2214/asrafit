@@ -378,12 +378,16 @@ export function calendarWeeks(
  * when they are new or were last set for a week this run reaches again (a
  * repeat, a new cycle). Earlier entries stay as they are, for the dates and
  * the streak of the weeks they covered.
+ *
+ * `notBefore` starts the phase no earlier than that date, for a first week too
+ * full for the workouts moved into it (`clearOfMoves`).
  */
 export function daysAfterCheckIn(
   program: DaysProgram,
   intake: DaysIntake,
   nextPhase: Phase,
-  startedAt: number
+  startedAt: number,
+  notBefore?: Date
 ): {
   calendarAnchors: CalendarAnchors
   trainingDaySets?: TrainingDaySet[]
@@ -391,24 +395,27 @@ export function daysAfterCheckIn(
 } {
   const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
   const chosen = nextDays(program)
+  const earliest = notBefore?.getTime() ?? -Infinity
   if (!hasDayRecord(program) && !chosen)
-    return { calendarAnchors: anchorsAfterCheckIn(program, nextPhase, startedAt, weeksPerPhase) }
+    return {
+      calendarAnchors: anchorsAfterCheckIn(program, nextPhase, startedAt, weeksPerPhase, earliest),
+    }
 
   // A set can start its week on another weekday than the anchor's, so the
   // phase before ends by the record
   const previous = PHASES[PHASES.indexOf(nextPhase) - 1]
-  const previousEnd =
-    previous &&
-    addDays(
-      trainingSchedule(program, intake).weekStart({ phase: previous, week: weeksPerPhase }),
-      7
-    ).getTime()
+  const previousEnd = previous
+    ? addDays(
+        trainingSchedule(program, intake).weekStart({ phase: previous, week: weeksPerPhase }),
+        7
+      ).getTime()
+    : -Infinity
   const calendarAnchors = anchorsAfterCheckIn(
     program,
     nextPhase,
     startedAt,
     weeksPerPhase,
-    previousEnd
+    Math.max(previousEnd, earliest)
   )
 
   const first: ProgramWeek = { phase: nextPhase, week: 1 }
