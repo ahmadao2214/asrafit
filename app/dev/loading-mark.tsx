@@ -13,21 +13,16 @@ import {
   useSystemRoles,
 } from '../../components/system'
 import { useSportScheme } from '../../hooks/useSportScheme'
-import {
-  DEFAULT_LOADING_MARK,
-  LOADING_MARK_DELAY_MS,
-  LOADING_MARK_VARIANTS,
-  type LoadingMarkVariant,
-} from '../../lib/loadingMark'
+import { LOADING_MARK_DELAY_MS } from '../../lib/loadingMark'
 import { DEFAULT_SPORT, type Scheme } from '../../lib/sportTokens'
 
 /**
- * Development only: the loading mark variants (#238) for the comparison
- * recordings. `?variant=draw-hop|hop|draw|lap&sport=soccer&scheme=whiteboard`. With
- * `&wait=3000` the wait ends after that long and a stand-in screen arrives,
- * then it starts again, so the delay, the loop and the stop all show. Lists
+ * Development only: the loading animation (#238) for recordings.
+ * `?sport=soccer&scheme=whiteboard`. With `&wait=3000` the wait ends after that
+ * long and a stand-in screen arrives, then it starts again, so the delay, the
+ * loop and the stop all show. Lists
  * (`sport=soccer,football,none&scheme=chalkboard,whiteboard`) step one item
- * per round; `none` is the AsraFit logo. `view=buttons` shows waiting buttons in
+ * per round; `none` is AsraFit's AF. `view=buttons` shows waiting buttons in
  * both schemes, `view=saving` the Save sheet while it saves, and `view=launch`
  * the launch ground handing over to a tab that is still loading. It sits
  * outside the route groups, so no auth guard applies; release builds send it
@@ -109,7 +104,6 @@ function listParam(value: string | string[] | undefined): string[] {
 
 function LoadingMarkDevScreen() {
   const params = useLocalSearchParams<{
-    variant?: string | string[]
     sport?: string | string[]
     scheme?: string | string[]
     wait?: string | string[]
@@ -127,9 +121,6 @@ function LoadingMarkDevScreen() {
   const sportParam = pick(params.sport)
   const sport = !sportParam || sportParam === 'none' ? null : sportParam
   const [view] = listParam(params.view)
-  const [variantParam] = listParam(params.variant)
-  const variant: LoadingMarkVariant =
-    LOADING_MARK_VARIANTS.find((known) => known === variantParam) ?? DEFAULT_LOADING_MARK
   const wait = Number(listParam(params.wait)[0]) || 0
   const [arrived, setArrived] = useState(false)
   useEffect(() => {
@@ -165,7 +156,6 @@ function LoadingMarkDevScreen() {
         <LoadingScreen
           key={round}
           scheme={scheme}
-          variant={variant}
           markSport={sport}
           message="Loading workout…"
           delayMs={wait ? LOADING_MARK_DELAY_MS : 0}

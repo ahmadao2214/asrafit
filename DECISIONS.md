@@ -4,11 +4,10 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
-- 2026-12-22 · Lead · With no sport known, the full-screen AsraFit logo hops after it draws, like the sport marks, where it used to draw once and hold · a long sign-in looked frozen, and Azhar asked for the loading animation on every wait (#238).
-- 2026-12-22 · Lead · The launch art counts as the first loading mark, so a sign-in that outlasts its 3 seconds carries the logo on, with no blank · the screen went empty for half a second and drew the logo again (#238).
-- 2026-12-22 · Builder · A waiting button hops a solid mark in the label's colour from its first frame, without the draw-in · the tint and thin lines don't read at 22pt, and most button waits end before a drawing would (#238).
-- 2026-12-22 · Builder · A button with no known sport hops the AsraFit AF. A Basketball theme counts as no sport unless the athlete's own sport is known to be basketball · Basketball is also the theme of every screen before a sport is picked (#238).
-- 2026-12-22 · Builder · A loading screen that takes over from another within 400 ms carries the mark on, with no blank and no second drawing · the sign-in check and the tab it opens are one wait to the athlete (#238).
+- 2026-12-23 · Azhar · The loading animation is Lanes: one pen draws the sport mark as three lines, in chalk on the chalkboard and a chisel-tip marker on the whiteboard. A waiting button keeps its label over a line that runs along its foot · picked from five rounds of moving prototypes; the bouncing mark looked cheap (#238).
+- 2026-12-23 · Lead · A loading screen that takes over from another within 400 ms carries the pen on at the same point · the sign-in check and the tab it opens are one wait to the athlete (#238).
+- 2026-12-23 · Lead · If sign-in outlasts the launch art, the pen starts at once from a clean board · the launch logo is smaller and higher, so carrying it on would jump (#238).
+- 2026-12-23 · Lead · Phones record the loading animation on the UI thread, in Skia · a wait is when JavaScript is busiest, and a pen that stutters looks broken (#238).
 - 2026-12-22 · Lead · History and Profile show their tab bar while the athlete's sport is still unknown, where it used to wait · every sport paints it the same since Ember, and a bar that pops in moves the screen (#396).
 - 2026-12-22 · Azhar · The sport mark is a loading animation, not a skeleton. The app needs skeletons too, and covers its error states · a skeleton shows the screen that is coming; the mark only says to wait (#396).
 - 2026-12-22 · Lead · Only the four tabs get a skeleton; every other full-screen wait keeps the loading mark · the tabs' layout is known before their data. A workout, a review or a check-in can turn into several different screens (#396).

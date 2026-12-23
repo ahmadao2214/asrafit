@@ -168,7 +168,7 @@ One filled button is the one action on the screen. A second action is text in th
 
 The face is `theme.button`. The label is `theme.ink` on a chalkboard and `theme.chalk` on a whiteboard. Height is 48. Radius is 14. A control is at least 44pt tall.
 
-While it waits, the button keeps its size and the loading mark hops in the label’s colour in place of the label: the athlete’s sport, or the AsraFit AF when no sport is known. Under Reduce Motion it shows words instead, such as “Saving…”. The app has no spinners.
+While it waits, the button keeps its size and its label, and a 4pt line in the marker runs along its foot, once every 1.5 seconds. Under Reduce Motion it shows words instead, such as “Saving…”. The app has no spinners.
 
 ```tsx
 const theme = sportTheme('basketball', 'chalkboard')
@@ -219,7 +219,7 @@ One quiet move per action. The First Run trip, and the first-game payoff, are th
 A wait shows one thing, and nothing at all for its first 450 ms (`LOADING_MARK_DELAY_MS`), so a fast load never flashes.
 
 - **Skeleton**: Today, Program, History and Profile, whose layout is known before the data. Built from `components/loading/Skeleton.tsx`, on the screen's own frame, ground and spacing, so the content lands where its shape was. Shapes are the words colour at 0.12, outlines at 0.18; no accent and no shimmer sweep. They breathe between full and half strength, and stand still under Reduce Motion.
-- **Loading mark**: every other full-screen wait (`LoadingScreen`).
+- **Loading mark**: every other full-screen wait (`LoadingScreen`). One pen draws the athlete's sport mark, or the AF when no sport is known: the outline as three lines side by side, the details as the pen passes them. Deep Ember, chalk and Ember follow each other, then the board is rubbed clean, every 2.5 seconds. Chalk on the chalkboard, a chisel-tip marker on the whiteboard. Under Reduce Motion the finished mark stands still.
 - A screen that already has its content keeps it while it refreshes.
 - A screen reader hears one line ("Loading your history…"), never the shapes.
 - Change a tab's layout and you change its skeleton in the same pull request.

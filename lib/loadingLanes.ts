@@ -36,7 +36,7 @@ export const LANES_LOOP_MS = 2500
 /** The passes in the order they are drawn: names of colors in BOARD_INK. */
 export const LANES_PASSES = ['deep', 'ink', 'mark'] as const
 /** The line's width in points, whatever size the mark is. */
-export const LANES_LINE = 2.3
+export const LANES_LINE = 2.31
 
 const PASS_GAP_MS = 210
 const LANE_GAP_MS = 70

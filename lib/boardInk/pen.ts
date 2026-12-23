@@ -6,7 +6,7 @@
  */
 import type { Scheme } from '../sportTokens'
 import type { Line, Point } from './geometry'
-import { clamp, pointAt } from './geometry'
+import { clamp, lerp, pointAt } from './geometry'
 
 /** "r,g,b", so a drawing can add its own alpha. */
 export type InkColor = string
@@ -129,13 +129,13 @@ export type ChalkGrain = (typeof CHALK_PASSES)[number]['grain']
  * that repeats. A stroke keeps chalk where the mix is above `threshold`,
  * fading over `softness`. `cells` is how many patches of noise fit the tile.
  */
-export const GRAIN_TILE = 512
+export const GRAIN_TILE = 256
 /** Points of board one tile covers. */
-export const GRAIN_TILE_POINTS = 256
+export const GRAIN_TILE_POINTS = 128
 export const GRAIN_LAYERS = [
-  { cells: 413, share: 0.42 },
-  { cells: 205, share: 0.4 },
-  { cells: 43, share: 0.18 },
+  { cells: 206, share: 0.42 },
+  { cells: 102, share: 0.4 },
+  { cells: 21, share: 0.18 },
 ] as const
 export const GRAINS: Readonly<
   Record<ChalkGrain, { seed: number; threshold: number; softness: number }>
@@ -152,5 +152,10 @@ export function nibStrokes(points: number): { count: number; spread: number } {
   'worklet'
   return { count: Math.max(3, Math.ceil(points * 1.3)), spread: points * 1.25 }
 }
+/** Small drawings get finer grain, though not as much finer as they are small. */
+export function grainSize(detail: number): number {
+  return lerp(1, detail, 0.75)
+}
+
 export const NIB_STROKE_SHARE = 0.42
 export const NIB_STROKE_EXTRA = 0.15

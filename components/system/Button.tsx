@@ -2,9 +2,9 @@ import React, { useState } from 'react'
 import { Platform, Pressable, type GestureResponderEvent, type HostInstance } from 'react-native'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { DEFAULT_SPORT, type Scheme, type Sport } from '../../lib/sportTokens'
+import type { Scheme, Sport } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
-import { InlineLoadingMark } from '../loading/InlineLoadingMark'
+import { WaitBar } from '../loading/WaitBar'
 import { useScaledType } from './textScale'
 import { useSystemRoles } from './tokens'
 import { Body } from './Typography'
@@ -19,15 +19,13 @@ export interface ActionButtonProps {
   label: string
   onPress?: () => void
   disabled?: boolean
-  /** Shows the loading mark (or static loading text under reduced motion, at full width) and blocks interaction while pending. */
+  /** Runs a line along the button's foot (or shows `loadingLabel` under reduced motion, at full width) and blocks interaction while pending. */
   loading?: boolean
   /** Static label shown while loading under reduced motion. Default `"Loading…"`. */
   loadingLabel?: string
   /** Stretches to container width by default. */
   fullWidth?: boolean
   sport?: Sport | string
-  /** The athlete's own sport, for the loading mark, where the button's screen knows it before the app does. */
-  markSport?: string
   scheme?: Scheme
   testID?: string
   accessibilityLabel?: string
@@ -47,7 +45,6 @@ export function ActionButton({
   loadingLabel = 'Loading…',
   fullWidth = true,
   sport,
-  markSport,
   scheme,
   testID,
   accessibilityLabel,
@@ -57,6 +54,7 @@ export function ActionButton({
   const [isPressed, setIsPressed] = useState(false)
   const isDisabled = disabled || loading
   const isReducedMotion = reducedMotion !== false
+  const waitsInWords = loading && isReducedMotion && fullWidth
   const type = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.control)
 
   return (
@@ -102,8 +100,8 @@ export function ActionButton({
         gap="$2"
         pointerEvents="none"
       >
-        {/* The label keeps its place while loading, so the button never changes width. */}
         <Text
+          testID={waitsInWords && testID ? `${testID}-loading-text` : undefined}
           fontFamily="$body"
           fontWeight="700"
           fontSize={type.fontSize}
@@ -118,54 +116,12 @@ export function ActionButton({
           shrink={1}
           color={roles.buttonLabel}
           selectable={false}
-          opacity={loading ? 0 : 1}
-          aria-hidden={loading || undefined}
         >
-          {label}
+          {waitsInWords ? loadingLabel : label}
         </Text>
-        {loading ? (
-          <XStack
-            position="absolute"
-            t={0}
-            b={0}
-            l={0}
-            r={0}
-            px="$2"
-            // The mark rests at the foot of its box, under the air it hops into
-            pb={isReducedMotion && fullWidth ? 0 : 6}
-            items="center"
-            justify="center"
-          >
-            {isReducedMotion && fullWidth ? (
-              <Text
-                testID={testID ? `${testID}-loading-text` : undefined}
-                fontFamily="$body"
-                fontWeight="700"
-                fontSize={type.fontSize}
-                lineHeight={type.lineHeight}
-                maxFontSizeMultiplier={MAX_FONT_SCALE.control}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-                text="center"
-                shrink={1}
-                color={roles.buttonLabel}
-                selectable={false}
-              >
-                {loadingLabel}
-              </Text>
-            ) : (
-              // Also a narrow button under Reduce Motion, where the words may not fit: held still.
-              <InlineLoadingMark
-                // Basketball is also the theme of every screen with no sport yet,
-                // so only another sport counts as the athlete's own here.
-                sport={markSport ?? (roles.sport === DEFAULT_SPORT ? undefined : roles.sport)}
-                color={roles.buttonLabel}
-                ground={roles.buttonFace}
-                testID={testID ? `${testID}-loading-mark` : undefined}
-              />
-            )}
-          </XStack>
+        {/* A narrow button keeps its label under Reduce Motion too, where longer words may not fit */}
+        {loading && !waitsInWords ? (
+          <WaitBar color={roles.marker} testID={testID ? `${testID}-loading-bar` : undefined} />
         ) : null}
       </XStack>
     </Pressable>

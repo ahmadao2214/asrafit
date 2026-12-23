@@ -124,7 +124,7 @@ The Tamagui v4 config sets `onlyAllowShorthands: true`, so longhand style props 
 
 ### Loading States
 
-The app has one loading animation, the sport mark that draws once and hops, and no spinners. `scripts/ci/guidance-checks.test.mjs` fails on `Spinner` from Tamagui and on `ActivityIndicator`.
+The app has one loading animation, a pen that draws the athlete's sport mark over and over (`lib/loadingLanes.ts`), and no spinners. `scripts/ci/guidance-checks.test.mjs` fails on `Spinner` from Tamagui and on `ActivityIndicator`.
 
 ```tsx
 import { LoadingScreen } from '../../components/loading'
@@ -134,8 +134,8 @@ if (data === undefined) {
 }
 ```
 
-- A button that waits: `<ActionButton loading loadingLabel="Saving…" />`.
-- Beside a line of words: `InlineLoadingMark` from `components/loading`.
+- A button that waits: `<ActionButton loading loadingLabel="Saving…" />`. A line runs along its foot.
+- Part of a screen, such as a sheet that is saving: `SmallLoadingMark` from `components/loading`, over one line of words.
 
 ## Convex Patterns
 

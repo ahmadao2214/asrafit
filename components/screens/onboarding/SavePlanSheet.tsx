@@ -18,7 +18,7 @@ import { acceptanceParts, acceptanceText, LEGAL_URLS, HEALTH_DISCLAIMER } from '
 import type { AgeGroup } from '../../../types'
 import { FeedbackChoices } from '../../feedback/FeedbackParts'
 import { GoogleIcon } from '../../GoogleIcon'
-import { InlineLoadingMark } from '../../loading'
+import { SmallLoadingMark } from '../../loading'
 import {
   ActionButton,
   Body,
@@ -516,18 +516,10 @@ function SavePlanSheetInner({
         ) : null}
 
         {step === 'saving' ? (
-          <XStack gap="$2" items="center" py="$4" ml={-7} testID={`${testID}-saving`}>
-            <InlineLoadingMark
-              sport={sport}
-              size={32}
-              color={roles.words}
-              ground={roles.instrumentBackground}
-            />
-            {/* The mark rests at the foot of its box, under the air it hops into */}
-            <Supporting opacity={1} mt="$3.5">
-              Saving your plan…
-            </Supporting>
-          </XStack>
+          <YStack gap="$3" items="center" py="$4" testID={`${testID}-saving`}>
+            <SmallLoadingMark sport={sport} scheme={roles.scheme} />
+            <Supporting opacity={1}>Saving your plan…</Supporting>
+          </YStack>
         ) : null}
 
         {step === 'choose' ? (
@@ -566,7 +558,6 @@ function SavePlanSheetInner({
               {`Signed in as ${signedInAs}`}
             </Supporting>
             <ActionButton
-              markSport={sport}
               testID={`${testID}-signed-in`}
               label="Save to this account"
               disabled={!accepted}
@@ -650,7 +641,6 @@ function SavePlanSheetInner({
 
               <View ref={submitRef} collapsable={false}>
                 <ActionButton
-                  markSport={sport}
                   testID={`${testID}-submit`}
                   label="Send code"
                   disabled={!accepted}
@@ -686,7 +676,6 @@ function SavePlanSheetInner({
             />
             <View ref={submitRef} collapsable={false}>
               <ActionButton
-                markSport={sport}
                 testID={`${testID}-name-continue`}
                 label="Send code"
                 loading={isSubmitting}
@@ -742,7 +731,6 @@ function SavePlanSheetInner({
             />
             <View ref={submitRef} collapsable={false}>
               <ActionButton
-                markSport={sport}
                 testID={`${testID}-create`}
                 label="Create account"
                 loading={isSubmitting}
@@ -787,7 +775,6 @@ function SavePlanSheetInner({
             />
             <View ref={submitRef} collapsable={false}>
               <ActionButton
-                markSport={sport}
                 testID={`${testID}-verify`}
                 label="Verify and save"
                 loading={isSubmitting}
