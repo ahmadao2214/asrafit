@@ -1,8 +1,8 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Every sport finishes with a move of its own (basketball squats, jumps, dunks
- * and lands back in the squat). Every other sport runs its training category's chain, from motions the
- * app already ships.
+ * on one canvas. Every sport but Racquetball finishes with a move of its own (basketball
+ * squats, jumps, dunks and lands back in the squat). Racquetball, and any sport not listed here, runs
+ * its training category's chain, from motions the app already ships.
  *
  * It differs from `player.ts` in one way: each frame can blend two motions. Everything after the
  * blend (skinning, renderer, ponytail physics) is the exercise figure's own.
@@ -88,7 +88,6 @@ type SportChainId =
   | 'layout'
   | 'golf'
   | 'cricket'
-  | 'racquetball'
   | 'field-hockey'
   | 'ice-hockey'
   | 'lacrosse'
@@ -847,24 +846,6 @@ const DIRECTIONS = {
       3.2
     ),
   },
-  racquetball_kill: {
-    ink: LEGS,
-    // The lunge down to the ball.
-    effort: drive(0.7, 1.35),
-    // From behind the hitting shoulder, where both walls show and the ball is clear of the legs.
-    shot: riding(
-      -112,
-      7,
-      track([
-        [0, -0.42],
-        [0.9, -0.48],
-        [1.35, -0.62],
-      ]),
-      always(1.05),
-      always(2.9),
-      3.4
-    ),
-  },
   cricket_drive: {
     ink: LEGS,
     // The stride onto the front foot.
@@ -917,7 +898,6 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   clean_and_jerk: TOUCHDOWN + TAIL,
   golf_drive: TOUCHDOWN + TAIL,
   cricket_drive: TOUCHDOWN + TAIL,
-  racquetball_kill: TOUCHDOWN + TAIL,
   field_hockey_hit: TOUCHDOWN + TAIL,
 }
 
@@ -1695,19 +1675,6 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'shot',
     held: 1.37,
   }),
-  racquetball: sportChain({
-    clip: 'racquetball_kill',
-    opener: 'rotation',
-    base: 'lunge',
-    into: 1.95,
-    prop: 'racquetball_racquet',
-    prop2: 'racquetball',
-    env: 'front_wall',
-    drive: 0.95,
-    hit: 1.35,
-    strike: 'kill',
-    held: 1.37,
-  }),
   cricket: sportChain({
     clip: 'cricket_drive',
     opener: 'rotation',
@@ -2037,13 +2004,12 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   'ultimate-frisbee': 'layout',
   golf: 'golf',
   cricket: 'cricket',
-  racquetball: 'racquetball',
   'field-hockey': 'field-hockey',
   'ice-hockey': 'ice-hockey',
   lacrosse: 'lacrosse',
 }
 
-/** Every sport has a chain of its own. One we don't know yet gets its training category's. */
+/** The sport's own chain, or its training category's for Racquetball and any sport not listed. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null
@@ -2617,7 +2583,6 @@ const PUT_AWAY: Partial<Record<ClipId, readonly [number, number]>> = {
   cricket_drive: [1.74, 1.94],
   field_hockey_hit: [1.74, 1.94],
   lacrosse_shot: [1.74, 1.94],
-  racquetball_kill: [1.78, 1.98],
 }
 const stillOut = ({ clip, time }: Moment) => {
   const away = PUT_AWAY[clip.id as ClipId]

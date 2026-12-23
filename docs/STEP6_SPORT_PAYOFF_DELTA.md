@@ -1,8 +1,8 @@
 # Step 6 sport payoffs: what ships, what is left
 
-The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, every sport performs a move of its own. A sport we add later plays its training category's chain until it gets one. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
+The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, every sport but Racquetball performs a move of its own. Racquetball, and any sport we add later, plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
-**All 28 sports have their own move.** Basketball shipped in #448. Wave 1 added twelve, and Wave 2 the other fifteen. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
+**27 of the 28 sports have their own move.** Basketball shipped in #448. Wave 1 added twelve, and Wave 2 fourteen. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
 ## Wave 1: ships its own move
 
@@ -28,16 +28,14 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | --- | --- | --- | --- | --- |
 | Golf | Driver off the tee | `golf_drive` | Driver, ball, tee | Split the fairway. |
 | Cricket | Cover drive | `cricket_drive` | Bat, ball, wicket, crease | Drive it through the covers. |
-| Racquetball | Kill shot | `racquetball_kill` | Teardrop racquet, blue ball, front corner of a closed court | Kill it low. |
 | Field Hockey | Hit on goal | `field_hockey_hit` | Short hooked stick, ball, half-size goal with boards | Rattle the backboard. |
 | Ice Hockey | Slap shot | `slap_shot` | Skates, long stick, puck, red net on its goal line, boards | Rip the slap shot. |
 | Lacrosse | Overhand shot | `lacrosse_shot` | Lacrosse stick, ball, goal and crease | Fire it top corner. |
 
-- **Golf is a recorded swing** from the website reel. The others are posed here. No reel shows a cover drive or a racquetball kill, and the stick sports' reels are hand-keyed for another camera.
+- **Golf is a recorded swing** from the website reel. The others are posed here. No reel shows a cover drive, and the stick sports' reels are hand-keyed for another camera.
 - **The lacrosse ball rides in the pocket.** While it does, the player puts it where the stick is, so the two grow, shrink and blend as one. The shot is the frame it leaves.
 - **Skates are part of the ice.** Their vertices belong to the venue, so they fade in and out with it, and are weighted to the feet, so they go where the shoes go. The clip glides 5.5 cm up, on the blades, and stops just after the shot. As the athlete comes back to the base they sink those 5.5 cm, and the blades close up under the shoes while the rink fades.
 - **Every stick is put away in the finish.** The base raises the hands to the chin, which would hold a stick across the face, so it shrinks into the hand while the body still holds the finish, and the arms come up after that (`PUT_AWAY` in the player, `arms` in the builder). The ball or puck stays where it was shot. After a tap these sticks also go sooner than other gear, before the arms can pull them through the body.
-- **The racquetball stays in front of the athlete.** It comes off the front wall, bounces once, is hit at the shins ahead of the front foot, and dies at the foot of the same wall. The court is drawn by its edges, seen from behind the hitting shoulder.
 - **The ice comes in before the feet are down.** Other places appear once the camera has nearly arrived. The skates have to be there when the opening jump lands.
 - **`strokes()` poses a two-handed stroke** from a few keys: hips, feet, where the grip is and where the stick points. `take_hold()` then fits both hands to one rigid grip, so neither can slide.
 
@@ -56,6 +54,10 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 | Swimming | Track start: hands on the block's edge, both legs drive, flat over the water, and in through one hole. Leaves under the water. | `block_dive` | A starting block, the pool's edge, water, a lane rope, and a splash | Push long off the block. |
 | Rugby | Diving try in the corner: the ball in two hands all the way, down on the chest, and the ball grounded over the line. Fades out as the slide slows. | `try_dive` | A white and navy ball, the try line, the touchline and the corner flag, far enough back that the slide stays clear of the post | Dive and ground it. |
 | Ultimate Frisbee | Layout catch: the disc flies in from behind, over the near shoulder, and sinks ahead. The runner dives flat out and takes the rim just off the grass. Fades out as the slide slows. | `layout_grab` | A white disc with one ring and a mark that shows its spin, the end zone's line, the sideline and a cone | Lay out and grab it. |
+
+## Racquetball: built and held back
+
+The kill shot passed the measurements but failed the naming test twice: 2 of 3 reviewers named the sport each time, and the third said tennis, then squash. A miss after two tries keeps today's ending ([`signature-moves/SPEC.md`](signature-moves/SPEC.md)), so Racquetball plays the Rotation chain. The line in Sharpen names its first event, or says "Bring it to game speed." when the plan can't end in time. The commit "Hold the racquetball kill back" takes the move out in one piece, so reverting it brings the move back.
 
 ## Known limits in Wave 1
 

@@ -15,10 +15,10 @@ export const SKIN = 40
 export const SHORTS = 14 * 4
 export const CASES: [PayoffChainId, string, number | null][] = [
   ['basketball', 'basketball', null],
-  // Every sport has a move of its own. One we add later shows its training category's chain.
+  // Racquetball shows its training category's chain, and so does a sport we add later.
   ['endurance', 'new-sport', 1],
   ['power', 'new-sport', 2],
-  ['rotation', 'new-sport', 3],
+  ['rotation', 'racquetball', 3],
   ['strength', 'new-sport', 4],
   ['soccer', 'soccer', 1],
   ['volleyball', 'volleyball', 2],
@@ -34,7 +34,6 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['badminton', 'badminton', 3],
   ['golf', 'golf', 3],
   ['cricket', 'cricket', 3],
-  ['racquetball', 'racquetball', 3],
   ['field-hockey', 'field-hockey', 1],
   ['ice-hockey', 'ice-hockey', 4],
   ['lacrosse', 'lacrosse', 1],
@@ -81,7 +80,6 @@ export const MOVES: {
   { sport: 'cheerleading', clip: 'toe_touch', base: 'bodyweight_squat', into: 2.86, land: 2.25 },
   { sport: 'golf', clip: 'golf_drive', base: 'lunge', into: 2.08, land: 2.25 },
   { sport: 'cricket', clip: 'cricket_drive', base: 'lunge', into: 1.95, land: 2.25 },
-  { sport: 'racquetball', clip: 'racquetball_kill', base: 'lunge', into: 1.95, land: 2.25 },
   { sport: 'field-hockey', clip: 'field_hockey_hit', base: 'lunge', into: 2.02, land: 2.25 },
   { sport: 'ice-hockey', clip: 'slap_shot', base: 'bodyweight_squat', into: 2.5, land: 2.25 },
   { sport: 'lacrosse', clip: 'lacrosse_shot', base: 'lunge', into: 2.02, land: 2.25 },

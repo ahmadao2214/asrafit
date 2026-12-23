@@ -228,9 +228,6 @@ export const PAYOFF_MOTION_BASE64 = {
   get field_hockey_hit(): string {
     return require('./field_hockey_hit.wfm.ts').default
   },
-  get racquetball_kill(): string {
-    return require('./racquetball_kill.wfm.ts').default
-  },
   get cricket_drive(): string {
     return require('./cricket_drive.wfm.ts').default
   },

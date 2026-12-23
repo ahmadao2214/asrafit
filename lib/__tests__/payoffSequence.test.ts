@@ -82,7 +82,7 @@ describe('payoff motions', () => {
     }
   })
 
-  it('gives Wave 1 its own move, each track event its own, and Wave 2 its category', () => {
+  it('gives every sport but Racquetball its own move, and each track event its own', () => {
     const slugs = ALL_SPORTS.map((sport) => [sport, payoffChainFor(sport, 1)] as const)
     expect(slugs).toHaveLength(28)
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
@@ -90,7 +90,7 @@ describe('payoff motions', () => {
     )
     expect(
       slugs.filter(([, chain]) => /^(endurance|power|rotation|strength)$/.test(chain))
-    ).toEqual([])
+    ).toEqual([['racquetball', 'endurance']])
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -269,7 +269,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(27)
+    expect(getters.length).toBe(26)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -508,7 +508,6 @@ function piecesOf({ v, i }: MeshBuffers): { volume: number; rim: number }[] {
 const EQUIPMENT = [
   ['golf', 3],
   ['cricket', 3],
-  ['racquetball', 3],
   ['field-hockey', 1],
   ['ice-hockey', 4],
   ['lacrosse', 1],
@@ -615,7 +614,6 @@ describe('payoff gear', () => {
     expect(closest('pickleball_drop', held(0.24))).toBeLessThan(0.12)
     expect(closest('golf_drive', held(1.05))).toBeLessThan(0.07)
     expect(closest('cricket_drive', held(0.585))).toBeLessThan(0.08)
-    expect(closest('racquetball_kill', held(0.33))).toBeLessThan(0.06)
     expect(closest('field_hockey_hit', held(0.67))).toBeLessThan(0.08)
     expect(closest('lacrosse_shot', held(0.63))).toBeLessThan(0.02)
     // The puck meets the middle of a blade that sticks out 0.3 m from the shaft.
@@ -652,40 +650,6 @@ describe('payoff gear', () => {
     expect(ball('golf_drive', 1.45)[2]).toBeGreaterThan(0.4)
     for (let t = 1.36; t < 1.7; t += 0.02) expect(ball('cricket_drive', t)[2]).toBeLessThan(0.4)
     expect(ball('cricket_drive', 1.5)[1]).toBeLessThan(ball('cricket_drive', 1.36)[1] - 0.6)
-  })
-
-  it('bounces the racquetball once off the front wall, and kills it into the bottom of that wall', () => {
-    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.racquetball_kill))
-    const ball = (t: number) => sampleMotion(motion, t).prop2M!.map((row) => row[3])
-    const wall = VENUE.front_wall.y + BALL_RADIUS.racquetball
-    const floor = BALL_RADIUS.racquetball
-    const path = Array.from({ length: 480 }, (_, k) => ({ t: k / 240, at: ball(k / 240) }))
-    // It touches the wall and never goes through it.
-    expect(Math.abs(Math.min(...path.map(({ at }) => at[1])) - wall)).toBeLessThan(0.02)
-
-    const before = path.filter(({ t }) => t > 0.45 && t < 1.34)
-    const off = before.reduce((a, b) => (b.at[1] < a.at[1] ? b : a))
-    // Off the wall at hip height, never hanging, one bounce between the wall and the racquet.
-    expect(off.at[2]).toBeGreaterThan(0.6)
-    const speeds = before
-      .slice(1)
-      .map(({ at }, k) => 240 * Math.hypot(...at.map((x, c) => x - before[k].at[c])))
-    expect(Math.min(...speeds)).toBeGreaterThan(1)
-    const low = before.filter(({ t }) => t > off.t).reduce((a, b) => (b.at[2] < a.at[2] ? b : a))
-    expect(Math.abs(low.at[2] - floor)).toBeLessThan(0.015)
-    expect(low.at[1]).toBeGreaterThan(wall + 0.5)
-    expect(low.at[1]).toBeLessThan(ball(1.35)[1] - 0.2)
-
-    // Hit at the shins, in front of the leading foot.
-    const { joints } = sampleMotion(motion, 1.35)
-    expect(ball(1.35)[2]).toBeLessThan(0.35)
-    expect(ball(1.35)[1]).toBeLessThan(joints.ball_l[1] - 0.1)
-    // Into the wall just above the floor. It dies there and never comes back to the athlete.
-    const after = path.filter(({ t }) => t > 1.35)
-    const met = after.reduce((a, b) => (b.at[1] < a.at[1] ? b : a))
-    expect(met.at[2]).toBeLessThan(0.15)
-    const back = after.filter(({ t }) => t > met.t).map(({ at }) => at[1])
-    expect(Math.max(...back)).toBeLessThan(wall + 0.5)
   })
 
   it('puts the field hockey ball between the posts, onto the boards', () => {
@@ -1011,7 +975,6 @@ describe('payoff gear', () => {
       'softball',
       'golf',
       'cricket',
-      'racquetball',
       'field-hockey',
       'ice-hockey',
       'lacrosse',

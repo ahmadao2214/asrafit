@@ -113,13 +113,6 @@ const SPORTS: Record<
     radius: BALL_RADIUS.field_hockey_ball,
     hands: 'lr',
   },
-  racquetball: {
-    category: 3,
-    strike: 'kill',
-    by: 'gear',
-    radius: BALL_RADIUS.racquetball,
-    hands: 'r',
-  },
   cricket: {
     category: 3,
     strike: 'stroke',
