@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, TextInput, useWindowDimensions, View as RNView } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import {
@@ -9,13 +10,14 @@ import {
   type Sport,
   type SportSlug,
 } from '../../../lib/sportTokens'
-import { STAGE_GUTTER, STAGE_MAX_WIDTH } from '../../../lib/firstRunStage'
+import { STAGE_GUTTER, STAGE_MAX_WIDTH, questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
 import { SportMark } from '../../sport-icon/SportMark'
 import { MUTED_OPACITY, Overline, Supporting, hexWithAlpha, systemRoles } from '../../system'
 import { ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
+import { useStageWindow } from './FirstRunStage'
 
 /** The eight sports the First Run pins above the rest, in two rows of four. */
 export const PINNED_SPORTS = [
@@ -137,7 +139,8 @@ interface SportTileProps {
   labelMinHeight?: number
   selected: boolean
   isTabStop: boolean
-  size: 'large' | 'small'
+  /** The tile's least height. Its mark takes half. */
+  height: number
   width: TileWidth
   markerColor: ColorTokens
   wordsColor: ColorTokens
@@ -154,7 +157,7 @@ function SportTile({
   labelMinHeight,
   selected,
   isTabStop,
-  size,
+  height,
   width,
   markerColor,
   wordsColor,
@@ -227,10 +230,10 @@ function SportTile({
       onPress={onSelect}
       style={{
         width,
-        minHeight: size === 'large' ? 104 : 96,
+        minHeight: height,
         paddingHorizontal: SPACE[1],
         paddingVertical: SPACE[2],
-        borderRadius: size === 'large' ? 16 : 12,
+        borderRadius: RADIUS_ROLES.container,
         borderWidth: selected ? 2 : 1,
         borderColor: String(borderColor),
         backgroundColor: 'transparent',
@@ -243,7 +246,7 @@ function SportTile({
         {/* Line in the words colour; the picked sport is solid in the marker. */}
         <SportMark
           sport={slug}
-          size={size === 'large' ? 52 : 48}
+          size={Math.round(height / 2)}
           finish={selected ? 'solid' : 'line'}
           color={String(selected ? markerColor : wordsColor)}
           ground={String(groundColor)}
@@ -267,6 +270,12 @@ function SportTile({
     </ChoicePressable>
   )
 }
+
+/** The popular tiles grow with the phone; the rest of the list keeps one size. */
+const POPULAR_TILE = { min: 104, max: 132 } as const
+const SMALL_TILE = 96
+/** Everything on the step besides the two rows of popular tiles: two labels, the search field and the gaps. */
+const AROUND_TILES = 16 + 12 + 8 + 12 + 16 + 12 + 48
 
 function SportGrid({ children }: { children: React.ReactNode }) {
   return (
@@ -333,7 +342,6 @@ export function FirstRunSportScreen({
   const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const { editing, startEditing, stopEditing } = useSearchEditing()
   const pick = (next: SportSlug) => {
-    // The court unfolds to draw the new sport.
     if (editing) {
       searchRef.current?.blur()
       stopEditing(0)
@@ -344,6 +352,8 @@ export function FirstRunSportScreen({
   const columns = popularColumns(width, fontScale)
   const popularWidth: TileWidth = columns === 4 ? '23.5%' : '48.5%'
   const tight = tightLabels(width, fontScale)
+  const room = questionRoom(useStageWindow(), useSafeAreaInsets())
+  const tileHeight = shareRoom(room - AROUND_TILES, 2, POPULAR_TILE.min, POPULAR_TILE.max)
 
   const pinnedSports = useMemo(
     () => PINNED_SPORTS.filter((slug) => availableSports.includes(slug)),
@@ -406,7 +416,7 @@ export function FirstRunSportScreen({
               labelMinHeight={twoLineRows.has(Math.floor(i / columns)) ? twoLines : undefined}
               selected={slug === selectedSlug}
               isTabStop={slug === tabStopSlug}
-              size="large"
+              height={tileHeight}
               width={popularWidth}
               markerColor={roles.marker}
               wordsColor={roles.words}
@@ -463,7 +473,7 @@ export function FirstRunSportScreen({
                 displayName={SPORT_DISPLAY_NAMES[slug]}
                 selected={slug === selectedSlug}
                 isTabStop={slug === tabStopSlug}
-                size="small"
+                height={SMALL_TILE}
                 width="31.5%"
                 markerColor={roles.marker}
                 wordsColor={roles.words}

@@ -12,6 +12,7 @@ import type {
   FirstRunSeasonScreenProps,
   FirstRunSportScreenProps,
 } from '../components/screens/onboarding'
+import { useBirthPicks } from '../components/screens/onboarding/FirstRunStage'
 import { api } from '../convex/_generated/api'
 import { AGE_CHECK_VERSION, checkAge, parseBirthYear } from '../lib/ageCheck'
 import { ageCheckRestriction } from '../lib/ageCheckRestrictionStorage'
@@ -42,6 +43,8 @@ import {
   shownSport,
   shownTrainingDays,
   sportIdForSlug,
+  FIRST_RUN_QUESTION_STEP,
+  type FirstRunQuestion,
 } from '../lib/firstRunScreens'
 import { genderToSave } from '../lib/gender'
 import { selectionFeedback } from '../lib/haptics'
@@ -89,6 +92,10 @@ export function useReachStep(step: FirstRunStep, visible = true) {
       // A relaunch during an edit lands on the finish, where the edit began.
       // A screen that only redirects is not where the athlete got to.
       if (visible && (!editing || step === 'reveal')) void reach(step)
+      // An answer still saving as the athlete leaves must not move the next screen on.
+      return () => {
+        advanced.current = true
+      }
     }, [reach, step, visible, editing])
   )
 
@@ -173,7 +180,7 @@ function useLatestAnswer<T>(stored: T, write: (answer: T) => Promise<unknown>) {
 }
 
 /** The draft, the sports list, and the sport the screens paint with. */
-function useFirstRunBase() {
+function useFirstRunBase(here: FirstRunQuestion = 'about') {
   const router = useRouter()
   const editing = useEditing()
   const scheme = useSportScheme()
@@ -193,8 +200,16 @@ function useFirstRunBase() {
     equipmentPreset:
       draft?.answers.equipmentSetup === undefined ? null : equipmentAnswer(draft.answers).preset,
     ageGroup: draft?.answers.ageGroup ?? null,
-    complete: editing,
     now,
+    onOpenQuestion: (question: FirstRunQuestion) => {
+      const route = STEP_ROUTES[question]
+      // Still one edit: whichever question it ends on goes back to the finish.
+      if (editing) router.replace(editHref(route))
+      // Back to a question still in the stack, or on to a later one.
+      else if (FIRST_RUN_QUESTION_STEP[question] < FIRST_RUN_QUESTION_STEP[here])
+        router.dismissTo(href(route))
+      else router.push(href(route))
+    },
   }
   const primaryLabel = editing ? 'Done' : 'Continue'
   return {
@@ -245,7 +260,7 @@ function useFirstRunWeek({ draft, sports, sport }: ReturnType<typeof useFirstRun
 
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
   const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo, primaryLabel } =
-    useFirstRunBase()
+    useFirstRunBase('sport')
   const advance = useReachStep('sport', ready)
   const availableSports = useMemo(() => availableSportSlugs(sports), [sports])
   if (!ready || !draft) return { ready: false, props: null }
@@ -285,7 +300,7 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
 
 export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
   const { scheme, draft, save, sport, ready, now, scorebug, backTo, primaryLabel } =
-    useFirstRunBase()
+    useFirstRunBase('season')
   const advance = useReachStep('season', ready)
   const { answer, change, submit, cancelAdvance } = useLatestAnswer<string | null | undefined>(
     draft?.answers.seasonStart,
@@ -325,9 +340,9 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
 }
 
 export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
-  const base = useFirstRunBase()
+  const base = useFirstRunBase('days')
   const { scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } = base
-  const { categoryId, templates } = useFirstRunWeek(base)
+  const { templates } = useFirstRunWeek(base)
   // The rows name dates, so they move on at midnight.
   const now = useCurrentDate()
   const advance = useReachStep('days', ready)
@@ -344,8 +359,6 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
       scheme,
       scorebug: { ...scorebug, now },
       trainingDays: answer,
-      categoryId,
-      equipmentPreset: equipmentAnswer(draft.answers).preset,
       templates,
       now,
       onChangeTrainingDays: (next: number[]) => change(shownTrainingDays(next)),
@@ -368,7 +381,8 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
  * gear is saved, so there is never a home setup with nothing in it.
  */
 export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
-  const { scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } = useFirstRunBase()
+  const { scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } =
+    useFirstRunBase('equipment')
   const advance = useReachStep('equipment', ready)
   const [active, setActive] = useState(true)
   useFocusEffect(
@@ -414,7 +428,7 @@ export function useFirstRunEquipment(): Adapted<FirstRunEquipmentScreenProps> {
 export const BIRTH_INVALID_MESSAGE = 'Check your birth month and year.'
 
 /**
- * The About step. The birth month and year live in this hook's state only:
+ * The About step. The birth month and year live in memory only (`useBirthPicks`):
  * never in the draft, analytics, logs or the network. On Continue they become
  * an age group (`lib/ageCheck.ts`), which is saved with the check's version,
  * and the fields are cleared. An underage answer clears any group and
@@ -425,7 +439,7 @@ export const BIRTH_INVALID_MESSAGE = 'Check your birth month and year.'
  */
 export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
   const { router, editing, scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } =
-    useFirstRunBase()
+    useFirstRunBase('about')
   // A draft saved on this step before Equipment had its own: ask that first,
   // or the finish would assume a full gym nobody chose.
   const skippedEquipment = !!draft && !editing && needsEquipment(draft.answers)
@@ -435,8 +449,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
     }, [skippedEquipment, router])
   )
   const gender = useFirstRunGender()
-  const [birthMonth, setBirthMonth] = useState('')
-  const [birthYear, setBirthYear] = useState('')
+  const [{ month: birthMonth, year: birthYear }, setBirth] = useBirthPicks()
   const [birthError, setBirthError] = useState<string | undefined>()
   const [restrictedUntil, setRestrictedUntil] = useState<number | null | undefined>(undefined)
   const checking = useRef(false)
@@ -481,10 +494,7 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
 
   const { years, strengthTrainingExperience } = draft.answers
   const checked = hasCurrentAgeCheck(draft.answers) ? draft.answers.ageGroup : undefined
-  const clearBirth = () => {
-    setBirthMonth('')
-    setBirthYear('')
-  }
+  const clearBirth = () => setBirth({ month: '', year: '' })
 
   return {
     ready: true,
@@ -503,11 +513,11 @@ export function useFirstRunAbout(): Adapted<FirstRunAboutScreenProps> {
       restrictedUntil,
       onChangeBirthMonth: (text) => {
         setBirthError(undefined)
-        setBirthMonth(text.replace(/\D/g, '').slice(0, 2))
+        setBirth({ month: text })
       },
       onChangeBirthYear: (text) => {
         setBirthError(undefined)
-        setBirthYear(text.replace(/\D/g, '').slice(0, 4))
+        setBirth({ year: text })
       },
       onSelectYears: (next) => {
         selectionFeedback()

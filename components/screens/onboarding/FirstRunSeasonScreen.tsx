@@ -1,27 +1,26 @@
 import React, { useMemo, useState } from 'react'
 import { Pressable, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, ChevronRight } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack } from 'tamagui'
-import { formatSeasonDate, MAX_SEASON_WEEKS, seasonStartForWeeks } from '../../../lib/firstRun'
+import { MAX_SEASON_WEEKS, seasonStartForWeeks } from '../../../lib/firstRun'
+import { questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { monthGrid } from '../../../lib/firstRunStory'
 import { boardSpecFor } from '../../../lib/sportBoards'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
-import {
-  Body,
-  MUTED_OPACITY,
-  Supporting,
-  hexWithAlpha,
-  spaceActivates,
-  systemRoles,
-} from '../../system'
+import { Body, MUTED_OPACITY, hexWithAlpha, spaceActivates, systemRoles } from '../../system'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { ChoiceCheck, ChoicePressable } from './FirstRunChoice'
-import { FirstRunShell } from './FirstRunShell'
+import { FirstRunShell, useHops } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
+import { useStageWindow } from './FirstRunStage'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
-const DAY_ROW = 44
+/** Six weeks of days share the room, no wider than a seventh of a phone. */
+const DAY_ROW = { min: 44, max: 50 } as const
+/** The month, the weekday letters, No set season and the gaps. */
+const AROUND_DAYS = 44 + 12 + 16 + 12 + 12 + 52
 
 function monthOf(iso: string): { y: number; m: number } {
   const [y, m] = iso.split('-').map(Number)
@@ -74,6 +73,14 @@ export function FirstRunSeasonScreen({
   const hasDate = seasonStart !== null
   const anchor = seasonStart ?? defaultDate
 
+  const room = questionRoom(useStageWindow(), useSafeAreaInsets())
+  const dayRow = shareRoom(room - AROUND_DAYS, 6, DAY_ROW.min, DAY_ROW.max)
+  const [hops, hop] = useHops()
+  const change = (next: string | null) => {
+    if (next !== seasonStart || !dateChosen) hop()
+    onChangeSeasonStart(next)
+  }
+
   const now = useMemo(() => new Date(), [])
   const [month, setMonth] = useState(() => monthOf(anchor))
   const bounds = useMemo(() => {
@@ -97,7 +104,7 @@ export function FirstRunSeasonScreen({
   }
 
   // A second tap brings the date back.
-  const toggleSeason = () => onChangeSeasonStart(hasDate ? null : anchor)
+  const toggleSeason = () => change(hasDate ? null : anchor)
 
   return (
     <FirstRunShell
@@ -105,8 +112,7 @@ export function FirstRunSeasonScreen({
       scheme={scheme}
       step={2}
       scorebug={{ ...scorebug, seasonStart, now: scorebug?.now ?? now }}
-      // The route waits for a date the athlete picked, not the one we suggest.
-      play={{ seasonStart: dateChosen ? seasonStart : null }}
+      hops={hops}
       title={`When is your ${firstEventLabel}?`}
       primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
@@ -173,7 +179,7 @@ export function FirstRunSeasonScreen({
           {cells.map((cell, index) => {
             if (!cell) {
               return (
-                <View key={`empty-${index}`} style={{ width: `${100 / 7}%`, height: DAY_ROW }} />
+                <View key={`empty-${index}`} style={{ width: `${100 / 7}%`, height: dayRow }} />
               )
             }
             const disabled = cell.disabled || cell.iso > latest
@@ -191,18 +197,18 @@ export function FirstRunSeasonScreen({
                 accessibilityLabel={label}
                 accessibilityState={{ selected, disabled }}
                 disabled={disabled}
-                onPress={() => onChangeSeasonStart(cell.iso)}
+                onPress={() => change(cell.iso)}
                 style={{
                   width: `${100 / 7}%`,
-                  height: DAY_ROW,
+                  height: dayRow,
                   alignItems: 'center',
                   justifyContent: 'center',
                   ...(disabled ? { cursor: 'auto' as const } : null),
                 }}
               >
                 <YStack
-                  width={DAY_ROW - 4}
-                  height={DAY_ROW - 4}
+                  width={dayRow - 4}
+                  height={dayRow - 4}
                   rounded={999}
                   items="center"
                   justify="center"
@@ -228,12 +234,6 @@ export function FirstRunSeasonScreen({
             )
           })}
         </View>
-
-        {hasDate ? (
-          <Supporting numeric testID="season-date-display">
-            {formatSeasonDate(seasonStart)}
-          </Supporting>
-        ) : null}
       </YStack>
 
       <ChoicePressable

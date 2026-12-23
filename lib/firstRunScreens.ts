@@ -126,16 +126,21 @@ export const FIRST_RUN_QUESTION_STEP = {
   equipment: 4,
   about: 5,
 } as const
+export type FirstRunQuestion = keyof typeof FIRST_RUN_QUESTION_STEP
+export type FirstRunQuestionStep = (typeof FIRST_RUN_QUESTION_STEP)[FirstRunQuestion]
 export const FIRST_RUN_TOTAL_STEPS = 6
 
 // ─── Equipment ──────────────────────────────────────────────────────────────
 
-export const EQUIPMENT_CHOICES: readonly { value: EquipmentPreset; label: string; hint: string }[] =
-  [
-    { value: 'bodyweight', label: 'Bodyweight', hint: 'No equipment needed' },
-    { value: 'gym', label: 'Full gym', hint: 'Racks, bars and machines' },
-    { value: 'home', label: 'Some equipment', hint: 'Choose your gear' },
-  ]
+export const EQUIPMENT_CHOICES: readonly {
+  value: EquipmentPreset
+  label: string
+  hint: string
+}[] = [
+  { value: 'bodyweight', label: 'Bodyweight', hint: 'No equipment needed' },
+  { value: 'gym', label: 'Full gym', hint: 'Racks, bars and machines' },
+  { value: 'home', label: 'Some equipment', hint: 'Choose your gear' },
+]
 
 export interface EquipmentAnswer {
   preset: EquipmentPreset

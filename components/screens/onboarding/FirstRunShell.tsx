@@ -1,11 +1,11 @@
-import React, { useState } from 'react'
+import React, { useReducer } from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useKeyboardOffset } from '../../../hooks/useWindowInsets'
 import { YStack } from 'tamagui'
-import { STAGE_MAX_WIDTH, stageLayout } from '../../../lib/firstRunStage'
-import { tripTarget, type TripAnswers, type TripStep } from '../../../lib/sportBoards/trip'
+import type { FirstRunQuestionStep } from '../../../lib/firstRunScreens'
+import { STAGE_MAX_WIDTH, stageHeight } from '../../../lib/firstRunStage'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   ActionButton,
@@ -25,18 +25,20 @@ import {
   type FirstRunStageState,
 } from './FirstRunStage'
 
+/** Counts the answers given on a page, for its mark to hop to. */
+export function useHops(): [hops: number, hop: () => void] {
+  return useReducer((count: number) => count + 1, 0)
+}
+
 export interface FirstRunShellProps {
   sport: Sport | string
   scheme: Scheme
-  /** Sport 1, season 2, days 3, equipment 4, about 5. The finish is 6 and reads FINAL. */
-  step: TripStep
+  step: FirstRunQuestionStep
   /** Live draft answers shown in the Broadcast Scorebug. */
   scorebug?: FirstRunScorebugSummary
-  /** Answers that move the play, where they differ from the scorebug's. */
-  play?: Partial<Omit<TripAnswers, 'step'>>
-  /** Extra rings around the athlete. */
-  rings?: number
-  /** Folds the court away while a field is being edited. */
+  /** Goes up each time the page's answer is given or changed (`useHops`). */
+  hops?: number
+  /** Folds the band away while a field is being edited. */
   collapsed?: boolean
   title: string
   supporting?: string
@@ -56,8 +58,7 @@ function FirstRunShellInner({
   scheme,
   step,
   scorebug,
-  play,
-  rings = 0,
+  hops = 0,
   collapsed = false,
   title,
   supporting,
@@ -81,18 +82,13 @@ function FirstRunShellInner({
     scheme,
     step,
     scorebug: scorebug ?? {},
-    trip: tripTarget(sport, { step, seasonStart: scorebug?.seasonStart, ...play }),
-    rings,
+    hops,
     collapsed,
     onBack,
     backLabel,
   }
   // The stage lies over the page, so the page keeps its height clear.
-  const [before] = useState(() => store?.get())
-  const height = useStageHeight(
-    insets.top + stageLayout(window, step, collapsed).total,
-    before ? insets.top + stageLayout(window, before.step, before.collapsed).total : undefined
-  )
+  const height = useStageHeight(insets.top + stageHeight(window, collapsed))
   const clear = useAnimatedStyle(() => ({ height: height.value }))
 
   return (
