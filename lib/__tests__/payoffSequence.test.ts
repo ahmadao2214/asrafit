@@ -436,14 +436,68 @@ describe('payoff muscle glow', () => {
       ({ glow }, i) =>
         i && i < seen.length - 1 && glow > seen[i - 1].glow && glow >= seen[i + 1].glow
     )
-    expect(peaks.length).toBeGreaterThanOrEqual(6)
-    // The chain's clock runs the sprint near true speed, so strikes are at 0.09 and 0.34 s.
-    for (const t of [0.09, 0.34]) {
-      const { ball_l, ball_r } = sampleMotion(sprint, t).joints
-      expect(Math.min(ball_l[2], ball_r[2])).toBeLessThan(0.015)
-    }
+    expect(peaks.length).toBeGreaterThanOrEqual(3)
+    // One pulse per full 0.5 s stride, centred on ground contact at 0.09 s.
+    const { ball_l, ball_r } = sampleMotion(sprint, 0.09).joints
+    expect(Math.min(ball_l[2], ball_r[2])).toBeLessThan(0.015)
     expect(Math.min(...peaks.map(({ glow }) => glow))).toBeGreaterThan(0.9)
     expect(Math.min(...seen.map(({ glow }) => glow))).toBeLessThan(0.2)
+  })
+
+  it('stays at or below three flashes a second across every chain', () => {
+    const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    const luminance = (rgb: readonly number[]) =>
+      0.2126 * toLinear(rgb[0]) + 0.7152 * toLinear(rgb[1]) + 0.0722 * toLinear(rgb[2])
+    const shorts = chalkPalette('', 'basketball', 'chalkboard').slice(14 * 4, 14 * 4 + 3)
+    const marker = chalkPalette('', 'basketball', 'chalkboard').slice(4, 7)
+    const lumAt = (glow: number) =>
+      luminance([0, 1, 2].map((i) => shorts[i] * (1 - glow) + marker[i] * glow))
+
+    const worstFlashes = (samples: { at: number; glow: number }[]) => {
+      // Collect alternating extrema where luminance moved by at least 0.10 (WCAG flash threshold).
+      const flips: number[] = []
+      let dir: -1 | 0 | 1 = 0
+      let anchor = lumAt(samples[0].glow)
+      let extremum = anchor
+      let extremumAt = samples[0].at
+      for (const { at, glow } of samples) {
+        const lum = lumAt(glow)
+        if (dir === 0) {
+          if (Math.abs(lum - anchor) >= 0.1) {
+            dir = lum > anchor ? 1 : -1
+            flips.push(at)
+            extremum = lum
+            extremumAt = at
+          }
+        } else if ((dir === 1 && lum >= extremum) || (dir === -1 && lum <= extremum)) {
+          extremum = lum
+          extremumAt = at
+        } else if (Math.abs(lum - extremum) >= 0.1) {
+          dir = dir === 1 ? -1 : 1
+          flips.push(extremumAt)
+          extremum = lum
+          extremumAt = at
+        }
+      }
+      let maxSwings = 0
+      for (let i = 0; i < flips.length; i++) {
+        let j = i
+        while (j < flips.length && flips[j] - flips[i] <= 1.0) j++
+        maxSwings = Math.max(maxSwings, j - i)
+      }
+      // One flash is a pair of opposing transitions (up + down).
+      return maxSwings / 2
+    }
+
+    for (const [chain, sport, categoryId] of CASES) {
+      const player = createPayoffSequencePlayer({ sport, categoryId })
+      const samples = glows(player, 10)
+      expect({ chain, flashes: worstFlashes(samples) }).toEqual({
+        chain,
+        flashes: expect.any(Number),
+      })
+      expect({ chain, overLimit: worstFlashes(samples) > 3 }).toEqual({ chain, overLimit: false })
+    }
   })
 
   it('holds build and train lit, and sharpen clean, under Reduce Motion', () => {
@@ -515,9 +569,17 @@ describe('payoff muscle glow', () => {
   it('fades the fill, its edge, its contour and its seal together', () => {
     expect(CHALK_SHADER.match(/let glow=1\.-clamp\(paint\.marker\.w,0\.,1\.\);/g)).toHaveLength(2)
     expect(CHALK_SHADER).toContain('col=mix(col,mix(band,tint,inside),line*glow);')
-    expect(CHALK_SHADER).toContain('if(inside>.86 && glow>.35){material=8.;}')
+    expect(CHALK_SHADER).toContain(
+      'if(inside>.86){if(glow>=.999){material=8.;}else if(material<3.5){material=10.+material;}}'
+    )
+    expect(CHALK_SHADER).toContain('let fadeEdge=1.-smoothstep(0.,.85,glow);')
+    expect(CHALK_SHADER).toContain(
+      'if(activeCount>0. && muscle<.5 && !(baseMat==3. && activeCount>=3.)){'
+    )
     expect(CHALK_SHADER).toContain('min(1.,activeCount*.77)*contour')
-    expect(CHALK_SHADER).toContain('shaded=mix(shaded,paint.marker.rgb,glow);')
+    expect(CHALK_SHADER).toContain(
+      'if(activeCount>=6. && (baseMat==3. || mat==8. || isFade) && coverage==1.){shaded=mix(shaded,paint.marker.rgb,contour);}'
+    )
   })
 })
 

@@ -394,7 +394,7 @@ fn apparatusPaint(i:i32)->vec3f{
  if(hairy){material=7.;}
  // Edge-on faces of the thin hoop parts would be all outline.
  if(m>12.5 && N.z<.35 && (m<14.5 || m>15.5)){material=15.;}
- if(inside>.86 && glow>.35){material=8.;}
+ if(inside>.86){if(glow>=.999){material=8.;}else if(material<3.5){material=10.+material;}}
  if(seat && ax<.007){material=9.;}
  if(v.gone>0.){col=mix(col,paint.bg.rgb,v.gone);material=14.;}
  return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
@@ -418,11 +418,14 @@ fn outlined(a:f32)->f32{
  let glow=1.-clamp(paint.marker.w,0.,1.);
  // The contour is gone by the glow at which the muscle stops being its own material (chalkCel).
  let contour=glow*smoothstep(.35,.6,glow);
- var sum=vec3f(0.);var coverage=0.;var solid=0.;var seatSeam=false;
+ let fadeEdge=1.-smoothstep(0.,.85,glow);
+ var sum=vec3f(0.);var coverage=0.;var solid=0.;var muscle=0.;var seatSeam=false;
  for(var k=0;k<4;k++){
   let val=textureLoad(lit,xy,k);
   sum+=val.rgb*.25;coverage+=select(0.,.25,val.a>0.);
-  solid+=select(0.,.25,val.a>.5 && val.a<.63);seatSeam=seatSeam || (val.a>.56 && val.a<.63);
+  solid+=select(0.,.25,val.a>.5 && val.a<.63);
+  muscle+=select(0.,.25,(val.a>.5 && val.a<.563) || (val.a>.688 && val.a<.876));
+  seatSeam=seatSeam || (val.a>.56 && val.a<.63);
  }
  let px=scene.viewport.w;
  let ink=select(vec3f(.137,.103,.08),vec3f(1.,.943,.829),dark);
@@ -443,6 +446,8 @@ fn outlined(a:f32)->f32{
  if(solid<1. && !seatSeam){
   let center=round(textureLoad(lit,xy,0).a*255.);
   let mat=floor(center/16.);
+  let isFade=mat>10.5 && mat<13.5;
+  let baseMat=select(mat,mat-10.,isFade);
   let nz=fract(center/16.);
   let radius=.86;
   var edge=0.;var activeCount=0.;var rim=0.;
@@ -460,15 +465,18 @@ fn outlined(a:f32)->f32{
     let q=xy+vec2i(round(dir*px*radius));
     let k=round(tap(q)*255.);
     let other=floor(k/16.);
-    if(other==8.){activeCount+=1.;}
+    let otherFade=other>10.5 && other<13.5;
+    let otherBase=select(other,other-10.,otherFade);
+    if(other==8. || otherFade){activeCount+=1.;}
     if(other>0. && other!=15.){
      rim+=outlined(k/255.);
-     if(mat>0. && mat<14. && other!=14. && other!=8. && other!=9.){
+     if(baseMat>0. && baseMat<14. && other!=14. && other!=8. && other!=9.){
       let dz=(textureLoad(depth,q,0)-z)*8.;
       let overlap=smoothstep(.046,.108,dz);
-      let boundary=f32(mat!=other && mat<other);
+      let boundary=f32(baseMat!=otherBase && baseMat<otherBase);
       let crease=smoothstep(.54,.87,abs(nz-fract(k/16.)))*smoothstep(.015,.048,dz);
-      edge=max(edge,max(max(overlap,crease),boundary));
+      let w=select(1.,fadeEdge,isFade || otherFade);
+      edge=max(edge,max(max(overlap,crease),boundary)*w);
      }
     }
    }
@@ -480,15 +488,15 @@ fn outlined(a:f32)->f32{
    shadow=vec4f(ink*a,a)+shadow*(1.-a);
   }
   if(coverage>0.){
-   let line=select(vec3f(.112,.08,.061),vec3f(.963,.91,.82),dark && (mat==3. || mat==4. || mat==5. || mat==7.));
+   let line=select(vec3f(.112,.08,.061),vec3f(.963,.91,.82),dark && (baseMat==3. || baseMat==4. || baseMat==5. || baseMat==7.));
    shaded=mix(shaded,line*coverage,edge*.56);
-   if(activeCount>0. && solid<.5 && !(mat==3. && activeCount>=3.)){
+   if(activeCount>0. && muscle<.5 && !(baseMat==3. && activeCount>=3.)){
     let stroke=vec3f(.034,.029,.025);
     shaded=mix(shaded,stroke*coverage,min(1.,activeCount*.77)*contour);
    }
    // A partially covered triangle on the pelvis may expose one sample of a
    // hidden shorts edge. Seal only surrounded samples, preserving the seam.
-   if(activeCount>=6. && glow>.35 && (mat==3. || mat==8.) && coverage==1.){shaded=mix(shaded,paint.marker.rgb,glow);}
+   if(activeCount>=6. && (baseMat==3. || mat==8. || isFade) && coverage==1.){shaded=mix(shaded,paint.marker.rgb,contour);}
   }
  }
  let fg=vec4f(shaded,coverage)+shadow*(1.-coverage);

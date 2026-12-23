@@ -181,8 +181,8 @@ const broadShotY = track([
   [2.6, -0.1],
 ])
 
-/** Two foot strikes in the sprint's half-second loop, each centred on its ground contact. */
-const STRIKE = { at: 0.09, every: 0.25 } as const
+/** One pulse per full sprint stride (0.5 s loop), centred on ground contact to stay under 3 flashes/s. */
+const STRIKE = { at: 0.09, every: 0.5 } as const
 const stride: Track = (t) =>
   0.575 + 0.425 * Math.cos((2 * Math.PI * (t - STRIKE.at)) / STRIKE.every)
 
