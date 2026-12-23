@@ -12,7 +12,7 @@ import { TYPE_SCALE } from '../../../lib/typeScale'
 import { Body, MUTED_OPACITY, hexWithAlpha, spaceActivates, systemRoles } from '../../system'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { ChoiceCheck, ChoicePressable } from './FirstRunChoice'
-import { FirstRunShell, useHops } from './FirstRunShell'
+import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 import { useStageWindow } from './FirstRunStage'
 
@@ -75,11 +75,6 @@ export function FirstRunSeasonScreen({
 
   const room = questionRoom(useStageWindow(), useSafeAreaInsets())
   const dayRow = shareRoom(room - AROUND_DAYS, 6, DAY_ROW.min, DAY_ROW.max)
-  const [hops, hop] = useHops()
-  const change = (next: string | null) => {
-    if (next !== seasonStart || !dateChosen) hop()
-    onChangeSeasonStart(next)
-  }
 
   const now = useMemo(() => new Date(), [])
   const [month, setMonth] = useState(() => monthOf(anchor))
@@ -104,7 +99,7 @@ export function FirstRunSeasonScreen({
   }
 
   // A second tap brings the date back.
-  const toggleSeason = () => change(hasDate ? null : anchor)
+  const toggleSeason = () => onChangeSeasonStart(hasDate ? null : anchor)
 
   return (
     <FirstRunShell
@@ -112,7 +107,6 @@ export function FirstRunSeasonScreen({
       scheme={scheme}
       step={2}
       scorebug={{ ...scorebug, seasonStart, now: scorebug?.now ?? now }}
-      hops={hops}
       title={`When is your ${firstEventLabel}?`}
       primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
@@ -197,7 +191,7 @@ export function FirstRunSeasonScreen({
                 accessibilityLabel={label}
                 accessibilityState={{ selected, disabled }}
                 disabled={disabled}
-                onPress={() => change(cell.iso)}
+                onPress={() => onChangeSeasonStart(cell.iso)}
                 style={{
                   width: `${100 / 7}%`,
                   height: dayRow,

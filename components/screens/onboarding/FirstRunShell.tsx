@@ -1,6 +1,5 @@
-import React, { useReducer } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
-import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import React from 'react'
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useKeyboardOffset } from '../../../hooks/useWindowInsets'
 import { YStack } from 'tamagui'
@@ -20,15 +19,9 @@ import {
   FirstRunStageView,
   StagePublisher,
   useFirstRunStage,
-  useStageHeight,
   useStageWindow,
   type FirstRunStageState,
 } from './FirstRunStage'
-
-/** Counts the answers given on a page, for its mark to hop to. */
-export function useHops(): [hops: number, hop: () => void] {
-  return useReducer((count: number) => count + 1, 0)
-}
 
 export interface FirstRunShellProps {
   sport: Sport | string
@@ -36,10 +29,6 @@ export interface FirstRunShellProps {
   step: FirstRunQuestionStep
   /** Live draft answers shown in the Broadcast Scorebug. */
   scorebug?: FirstRunScorebugSummary
-  /** Goes up each time the page's answer is given or changed (`useHops`). */
-  hops?: number
-  /** Folds the band away while a field is being edited. */
-  collapsed?: boolean
   title: string
   supporting?: string
   primaryLabel: string
@@ -60,8 +49,6 @@ function FirstRunShellInner({
   scheme,
   step,
   scorebug,
-  hops = 0,
-  collapsed = false,
   title,
   supporting,
   primaryLabel,
@@ -85,21 +72,18 @@ function FirstRunShellInner({
     scheme,
     step,
     scorebug: scorebug ?? {},
-    hops,
-    collapsed,
     onBack,
     backLabel,
   }
   // The stage lies over the page, so the page keeps its height clear.
-  const height = useStageHeight(insets.top + stageHeight(window, collapsed))
-  const clear = useAnimatedStyle(() => ({ height: height.value }))
+  const clear = { height: insets.top + stageHeight(window) }
 
   return (
     <YStack flex={1} bg={roles.boardSurface} testID={testID}>
       {store ? (
         <>
           <StagePublisher store={store} state={state} />
-          <Animated.View testID={`${testID}-stage-room`} style={clear} />
+          <View testID={`${testID}-stage-room`} style={clear} />
         </>
       ) : (
         <FirstRunStageView {...state} />

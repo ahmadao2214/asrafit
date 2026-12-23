@@ -260,7 +260,8 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
         const player = createPayoffSequencePlayer({ sport, categoryId: spec.category, athlete })
         let t = 0
         if (way === 'tap') {
-          for (; t < 6; t += FRAME) player.packed(t)
+          // The opening is over by now, so it can go by in the longest steps the player takes.
+          for (; t < 6; t += 0.1) player.packed(t)
           player.selectPhase('sharpen')
         }
         return { player, t }

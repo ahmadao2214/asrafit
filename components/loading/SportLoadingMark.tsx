@@ -176,7 +176,7 @@ interface PartProps {
  * an `intro` clock (Draw → Hop), the mark and its line first draw in where
  * the hop rests, so the first hop leaves from the finished drawing.
  */
-export function HopMark({
+function HopMark({
   sport,
   t,
   intro,

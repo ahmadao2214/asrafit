@@ -518,7 +518,8 @@ describe('payoff gear', () => {
           const t = playTo(player, tap)
           player.selectPhase(phase)
           // The hardest a ball changes speed is when it is hit, so a tap may not beat that.
-          const jump = steps(t, 1.5, player)
+          // Outside its own move the ball is gone within 0.6 s.
+          const jump = steps(t, phase === 'sharpen' ? 1.5 : 0.7, player)
           expect([chain, tap, phase, jump < plain + 0.05]).toEqual([chain, tap, phase, true])
         }
     }
